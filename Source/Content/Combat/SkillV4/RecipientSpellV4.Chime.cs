@@ -12,7 +12,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe DawnChime { get; } = WithEffect(new ChimeShape(), GatherTime, TravelTime, FlyChime,
-        new EffectRule(SpellEventKind.Actor, WakeFriend, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared),
+        RecipientChange.Clear("sleep").Rule(WakeFriend),
         AtHand);
 
     internal static bool CanChimeFriend(Actor caster, ActiveAbilityTarget target) =>
@@ -25,7 +25,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyChime(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 aim = actor?.data == null ? step.Aim : ChimeAim(actor);
         float progress = Mathf.Clamp01(age / TravelTime);
         return Vector3.Lerp(step.Origin, aim, PixelMotion.EaseOut(progress)) +

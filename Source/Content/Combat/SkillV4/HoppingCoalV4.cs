@@ -36,10 +36,10 @@ internal static class HoppingCoalV4
         Windup = ReleaseAt,
         Duration = FlightTime,
         Contact = new ContactRule(FlightContacts, FlightContacts),
-        ContactEvents = [new(SpellEventKind.Ground, FindVictim, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(FindVictim, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
         Effects =
         [
-            new(SpellEventKind.Actor, ApplyFire, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyFire, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -136,8 +136,11 @@ internal static class HoppingCoalV4
     }
 
     /// <summary>让四代安排阵位、起手与绘制，保留跳炭原来的专属画稿。</summary>
-    private sealed class CoalShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class CoalShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            hops.GetValue(cast, static _ => new())[part.Step.Index] = new CoalHop(cast, part);
+
         /// <summary>同一施术者可按四代时序抛出多份炭块。</summary>
         /// <param name="recipe">已经合成的整阵配方。</param>
         public bool CanSchedule(SpellRecipe recipe) => true;
@@ -194,7 +197,7 @@ internal static class HoppingCoalV4
             CoalHop hop = hops.GetValue(world.Cast, static _ => new())[frame.Seed];
             float at = frame.Progress * ReleaseAt;
             Vector3 centre = hop.AtCaster
-                ? LaunchPoint(world.Cast.Caster.current_position, frame.Aim, frame.Forward, at)
+                ? LaunchPoint((Vector2)world.Cast.Foot, frame.Aim, frame.Forward, at)
                 : frame.Position + CoalRise;
             float formed = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.025f, .103f, at));
             hop.Art(world).Flight(centre, frame.Forward, 0f, formed, hop.AtCaster && frame.Forward.y > .28f,

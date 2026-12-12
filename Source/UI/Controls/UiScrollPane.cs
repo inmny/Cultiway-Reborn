@@ -149,6 +149,8 @@ internal sealed class UiScrollPane
             backgroundRect.sizeDelta = new Vector2(backgroundWidth, 0f);
         }
 
+        if (Root.GetComponentInParent<UiJournalScope>(true) != null)
+            StyleJournalScrollbar(scrollbar, backgroundRect);
         scrollbar.direction = Scrollbar.Direction.BottomToTop;
         scrollbar.value = 1f;
         scrollbar.gameObject.SetActive(true);
@@ -157,6 +159,30 @@ internal sealed class UiScrollPane
         ScrollRect.verticalScrollbarSpacing = 0f;
         ScrollbarMask = maskObject;
         if (surfaceConfigured) ApplySurfaceLayout(true);
+    }
+
+    /// <summary>滚动比例和拖动仍由 Scrollbar 驱动。令握扣有固定尺寸，长短列表都能抓住。</summary>
+    internal static void StyleJournalScrollbar(Scrollbar scrollbar, RectTransform background)
+    {
+        if (background != null && background.TryGetComponent<Image>(out var rail))
+        {
+            UiJournal.Slice(rail, UiResources.Rail);
+            background.anchoredPosition = Vector2.zero;
+            background.sizeDelta = new Vector2(15, 0);
+        }
+        if (scrollbar.targetGraphic is not Image handle || scrollbar.handleRect.parent is not RectTransform slide) return;
+        // 滑动区域上下各留出端扣和半个最短滑块。端点时滑块恰好落在轨内。
+        slide.anchorMin = new Vector2(.5f, 0);
+        slide.anchorMax = new Vector2(.5f, 1);
+        slide.pivot = new Vector2(.5f, .5f);
+        slide.anchoredPosition = Vector2.zero;
+        slide.sizeDelta = new Vector2(13, -34);
+        scrollbar.handleRect.sizeDelta = new Vector2(0, 18);
+        scrollbar.handleRect.anchoredPosition = Vector2.zero;
+        UiJournal.Slice(handle, UiResources.Runner);
+        var grip = UiJournal.Art(handle.transform, "Clasp", 0, 0, 13, 15, UiResources.Clasp).rectTransform;
+        grip.anchorMin = grip.anchorMax = new Vector2(.5f, .5f);
+        grip.anchoredPosition = Vector2.zero;
     }
 
     /// <summary>应用无独立外框语义的普通表面和统一 Viewport 留白。</summary>
@@ -198,7 +224,9 @@ internal sealed class UiScrollPane
             return;
         }
 
-        UiResources.ApplySurface(surfaceBackground, surface);
+        if (surface == UiSurface.WindowInner && Root.GetComponentInParent<UiJournalScope>(true) != null)
+            UiJournal.Slice(surfaceBackground, UiResources.Wash);
+        else UiResources.ApplySurface(surfaceBackground, surface);
         Viewport.offsetMin = new Vector2(minimumContentInset, minimumContentInset);
         Viewport.offsetMax = new Vector2(-(reserved + minimumContentInset), -minimumContentInset);
     }

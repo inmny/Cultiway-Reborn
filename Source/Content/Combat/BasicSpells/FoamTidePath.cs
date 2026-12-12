@@ -10,7 +10,8 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="scope">本次施放的地块许可。</param>
 /// <param name="source">取水的实际位置。</param>
 /// <param name="aim">玩家点选的岸上位置。</param>
-internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vector2 source, Vector2 aim)
+internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vector2 source, Vector2 aim,
+    Core.SubWorlds.Runtime.SubWorldCombat local = null)
 {
     /// <summary>取水距离上限、入岸后最远推进量和接地高度上限，均按地格计。</summary>
     private const float SourceReach = 1.25f, FootLimit = .045f;
@@ -92,8 +93,16 @@ internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vec
     /// <param name="inWater">浪头此时是否还没过岸。</param>
     internal bool CanDraw(Vector2 point, bool inWater)
     {
+        if (local != null) return local.Wet(Vector2Int.FloorToInt(point)) == inWater;
         Surface surface = Read(map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)), scope);
         return surface == Surface.Shallow || !inWater && surface == Surface.Dry;
+    }
+
+    private Surface AtCell(Vector2Int cell)
+    {
+        if (local == null) return Read(map.GetTile(cell.x, cell.y), scope);
+        if (local.Wall(cell)) return Surface.Wall;
+        return local.Wet(cell) ? Surface.Shallow : Surface.Dry;
     }
 
     /// <summary>入岸前找第一段干地，入岸后找离开这段干地的位置。只擦过格角时仍保持原阶段。</summary>
@@ -106,7 +115,7 @@ internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vec
         float nearest = float.PositiveInfinity;
         foreach (Vector2Int cell in Cells(start, end))
         {
-            bool dry = Read(map.GetTile(cell.x, cell.y), scope) == Surface.Dry;
+            bool dry = AtCell(cell) == Surface.Dry;
             if (dry == leaving || !CellWindow(start, end, cell, out float enter, out float exit) ||
                 (exit - enter) * (to - from) <= .00001f || enter >= nearest) continue;
             nearest = enter;
@@ -127,7 +136,7 @@ internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vec
         Stop nearest = new(float.PositiveInfinity, default, default, Surface.Boundary);
         foreach (Vector2Int cell in Cells((Vector2)bounds.min - Vector2.one * .0001f, bounds.max))
         {
-            Surface surface = Read(map.GetTile(cell.x, cell.y), scope);
+            Surface surface = AtCell(cell);
             if (surface is Surface.Shallow or Surface.Dry) continue;
 
             Vector3 centre = new(cell.x + .5f, cell.y + .5f, 0f);
@@ -140,7 +149,7 @@ internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vec
             nearest = new Stop(at, point, away == Vector2.zero ? -Forward : away, surface);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, actor,
+        if (local == null && ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, actor,
                 out float barrierAt, out Vector3 barrierPoint) && barrierAt < nearest.At)
         {
             AbilityCapsule crest = first.At(last, barrierAt);
@@ -169,7 +178,7 @@ internal sealed class FoamTidePath(MapBox map, ConstructionWorldScope scope, Vec
 
         foreach (Vector2Int cell in Cells(oldFoot, newFoot))
         {
-            if (Read(map.GetTile(cell.x, cell.y), scope) != Surface.Dry ||
+            if (AtCell(cell) != Surface.Dry ||
                 !CellWindow(oldFoot, newFoot, cell, out float enter, out float leave)) continue;
             leave = Mathf.Min(leave, limit, at);
             if (!Clip(oldFoot.z, newFoot.z - oldFoot.z, 0f, FootLimit, ref enter, ref leave)) continue;

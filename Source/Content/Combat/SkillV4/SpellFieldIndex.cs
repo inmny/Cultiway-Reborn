@@ -6,16 +6,17 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>只登记实际落地的法域。主线程按附近地块查找，脉冲沿用原域的实时覆盖。</summary>
-internal static class SpellFieldIndex
+internal sealed class SpellFieldIndex
 {
+    internal static readonly SpellFieldIndex Main = new();
     /// <summary>每八格共用一个查询区。</summary>
     private const int BlockSize = 8;
     /// <summary>按地块查找可能覆盖该处的法域。</summary>
-    private static readonly Dictionary<Vector2Int, List<Entry>> blocks = new();
+    private readonly Dictionary<Vector2Int, List<Entry>> blocks = new();
     /// <summary>按本次施放回收它的全部法域。</summary>
-    private static readonly Dictionary<WorldSpellCast, List<Entry>> casts = new();
+    private readonly Dictionary<WorldSpellCast, List<Entry>> casts = new();
     /// <summary>不同阵位各有编号，同一法域的所有分片共用一个编号。</summary>
-    private static long nextId;
+    private long nextId;
 
     /// <summary>保留实际落地的那一份法域，离场后旧寄印不会转到同格的新法域。</summary>
     /// <param name="cast">法域所属施放。</param>
@@ -29,13 +30,13 @@ internal static class SpellFieldIndex
         /// <summary>脉冲直接更新的地格。</summary>
         internal readonly GroundCoverageV4.Field Field = field;
         /// <summary>本次法域编号。</summary>
-        internal readonly long Id = ++nextId;
+        internal readonly long Id = ++cast.Fields.nextId;
         /// <summary>仅用于借势，不作为导电水等世界材料登记。</summary>
         internal readonly string[] Materials = materials;
         /// <summary>原人物离场时仍可判断法域归属。</summary>
-        private readonly long owner = cast.Caster.id;
+        private readonly long owner = cast.LocalCaster?.Id ?? cast.Caster.id;
         /// <summary>独立生效后保留原攻击阵营。</summary>
-        private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+        private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
         /// <summary>只遍历查询区内的取样点。每片保留自己的传播起点，远处分片无需参与查询。</summary>
         internal readonly Dictionary<Vector2Int, List<(GroundCoverageV4.Field Piece, GroundCoverageV4.Site Site)>> Blocks = new();
         /// <summary>移除时使调用方已持有的地格同时失效。</summary>
@@ -48,6 +49,7 @@ internal static class SpellFieldIndex
         /// <param name="world">寻找法域的施放。</param>
         internal bool Friendly(WorldSpellCast world)
         {
+            if (world.Local != null) return world.Local == cast.Local && world.LocalCaster.Friendly == cast.LocalCaster.Friendly;
             Actor caster = world.Caster;
             if (cast == world || caster.id == owner) return true;
             Kingdom side = world.AttackKingdom ?? caster.kingdom;
@@ -84,7 +86,7 @@ internal static class SpellFieldIndex
     /// <param name="part">实际落地的阵位。</param>
     /// <param name="field">原域覆盖。</param>
     /// <param name="materials">这份作用实际提供的性质。</param>
-    internal static void Register(WorldSpellCast world, SpellInstance part, GroundCoverageV4.Field field, string[] materials)
+    internal void Register(WorldSpellCast world, SpellInstance part, GroundCoverageV4.Field field, string[] materials)
     {
         var entry = new Entry(world, part, field, materials);
         if (field.Pieces == null) Include(field);
@@ -119,14 +121,14 @@ internal static class SpellFieldIndex
     /// <param name="material">需要借用的材质，空引用表示寄印不限制材质。</param>
     /// <param name="allowEnemy">是否允许借用非友方的法域。</param>
     /// <param name="output">调用方复用的结果列表，每次查询先清空。</param>
-    internal static void Collect(WorldSpellCast world, Vector2 centre, float radius, string material, bool allowEnemy,
+    internal void Collect(WorldSpellCast world, Vector2 centre, float radius, string material, bool allowEnemy,
         List<Site> output)
     {
         output.Clear();
         if (blocks.Count == 0 || !(radius >= 0f) || world.Ended || world.Order.WorldScope?.IsValid() == false) return;
         Vector2 extent = Vector2.one * radius;
         Vector2Int low = Vector2Int.FloorToInt(Vector2.Max(Vector2.zero, centre - extent) / BlockSize);
-        Vector2Int high = Vector2Int.FloorToInt(Vector2.Min(new Vector2(MapBox.width, MapBox.height), centre + extent) / BlockSize);
+        Vector2Int high = Vector2Int.FloorToInt(Vector2.Min(new Vector2(world.Local?.Grid.Width ?? MapBox.width, world.Local?.Grid.Height ?? MapBox.height), centre + extent) / BlockSize);
         float squared = radius * radius;
         for (int y = low.y; y <= high.y; y++)
         for (int x = low.x; x <= high.x; x++)
@@ -155,7 +157,7 @@ internal static class SpellFieldIndex
     /// <summary>一处地面退场不影响同一次施放的其他阵位。</summary>
     /// <param name="world">原施放。</param>
     /// <param name="part">退场的阵位。</param>
-    internal static void Expire(WorldSpellCast world, SpellInstance part)
+    internal void Expire(WorldSpellCast world, SpellInstance part)
     {
         if (!casts.TryGetValue(world, out var entries)) return;
         for (int i = 0; i < entries.Count; i++)
@@ -170,7 +172,7 @@ internal static class SpellFieldIndex
 
     /// <summary>撤销整次施放时一并解除登记。</summary>
     /// <param name="world">结束的施放。</param>
-    internal static void Remove(WorldSpellCast world)
+    internal void Remove(WorldSpellCast world)
     {
         if (!casts.TryGetValue(world, out var entries)) return;
         foreach (var entry in entries) Unlink(entry);
@@ -179,7 +181,7 @@ internal static class SpellFieldIndex
 
     /// <summary>使旧取样点失效，并回收空查询区。</summary>
     /// <param name="entry">退出的法域。</param>
-    private static void Unlink(Entry entry)
+    private void Unlink(Entry entry)
     {
         entry.Removed = true;
         foreach (var key in entry.Blocks.Keys)
@@ -191,7 +193,7 @@ internal static class SpellFieldIndex
     }
 
     /// <summary>换世界时旧取样点立即失效。</summary>
-    internal static void Clear()
+    internal void Clear()
     {
         foreach (var entries in casts.Values)
             foreach (var entry in entries) entry.Removed = true;

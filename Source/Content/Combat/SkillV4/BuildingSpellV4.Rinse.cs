@@ -17,11 +17,11 @@ internal static partial class BuildingSpellV4
         Trajectory = FlowRinse,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchEave, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchEave, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
         Effects =
         [
-            new(SpellEventKind.ObjectContact, PutOutHouse, SpellRepeat.OncePerPart, emits: SpellEventKind.Extinguished),
+            new(SpellEventKind.ObjectContact, SpellOperations.Bind(PutOutHouse, SpellOperations.Structure(SpellEventKind.Extinguished, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Extinguished),
         ],
     };
 
@@ -85,7 +85,7 @@ internal static partial class BuildingSpellV4
             Vector3 origin = part.Step.Origin;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)WaterHand)
                 origin = SpatialActorPose.Hand(cast.Caster, forward,
-                    Mathf.Clamp(SpatialActorPose.Height(cast.Caster) * .27f, .20f, .48f));
+                    Mathf.Clamp(cast.BodyHeight * .27f, .20f, .48f));
             Vector3? aim = site.OnRoute ? null : Art(cast.Visuals, part.Frame, site).Eave;
             part.MoveOrigin(origin, forward, aim);
         }
@@ -114,6 +114,14 @@ internal static partial class BuildingSpellV4
 
         private static void Paint(in SpellFrame frame, ISpellBrush brush, float travel, float gather)
         {
+            if (brush is WorldSpellBrush { Cast.Local.Structure: { } building } local)
+            {
+                var axis = frame.Forward;
+                var art = local.UseArt(frame.Seed, root => new RinseArt(root, axis, local.Seed));
+                art.Eave = building.Foot + Vector3.forward * .9f;
+                art.Draw(frame.Position, axis, travel, gather, Size(frame));
+                return;
+            }
             if (brush is not WorldSpellBrush world ||
                 !sites.GetValue(world.Cast, static _ => new()).TryGetValue(frame.Seed, out TimberSite site) ||
                 !site.StillHere) return;
@@ -135,7 +143,7 @@ internal static partial class BuildingSpellV4
         private readonly RinseTimberDrawing drawing = new(root, -forward.x, seed);
         private RinseTimberCanopy canopy;
         private float lastSize;
-        internal Vector3 Eave { get; private set; }
+        internal Vector3 Eave { get; set; }
 
         internal void Track(Building building) => Eave = drawing.ReadContact(building);
 

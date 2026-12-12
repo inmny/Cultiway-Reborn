@@ -17,8 +17,8 @@ internal static class PillarFlakeV4
         Duration = RiseFor,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, StrikeDryTile, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, SpellOperations.Bind(StrikeDryTile, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth)],
     };
@@ -34,7 +34,7 @@ internal static class PillarFlakeV4
         Vector3 origin = context.Part.Step.Origin;
         Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
         if (origin.z <= .01f && (origin - tile.posV3).sqrMagnitude < .01f &&
-            !IsExposed(World.world, SpatialActorPose.Foot(cast.Caster), tile.posV3, cast.Order, kingdom, cast.Caster.id))
+            !IsExposed(World.world, cast.Foot, tile.posV3, cast.Order, kingdom, cast.Caster.id))
             return;
         context.Emit(new SpellEvent(SpellEventKind.Ground, tile.posV3, direction: context.Part.Frame.Forward));
     }
@@ -95,7 +95,7 @@ internal static class PillarFlakeV4
         private static FlakePicture Art(WorldSpellBrush world, in SpellFrame frame, Vector3 location)
         {
             int seed = unchecked((int)world.Cast.Id - frame.Seed);
-            bool right = Mathf.Abs(frame.Forward.x) > .12f ? frame.Forward.x > 0f : !world.Cast.Caster.flip;
+            bool right = Mathf.Abs(frame.Forward.x) > .12f ? frame.Forward.x > 0f : !(world.Cast.Caster?.flip ?? false);
             FlakePicture picture = world.UseArt(frame.Seed, root =>
                 new FlakePicture(new PillarFlakeDrawing(root, Vector2.zero, right, seed, default, Radius)));
             picture.Drawing.Place(location, right);

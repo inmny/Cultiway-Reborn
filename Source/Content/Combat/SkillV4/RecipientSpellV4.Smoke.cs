@@ -11,7 +11,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe SmokePearl { get; } = WithEffect(new SmokeShape(), 0f, .47f, FlySmoke,
-        new EffectRule(SpellEventKind.Actor, ApplySmoke, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+        RecipientChange.Apply("smoke", Duration, true).Rule(ApplySmoke),
         AtHand, SmokeTravel);
 
     internal static bool CanSendPlainSmoke(Actor caster, ActiveAbilityTarget target) =>
@@ -24,7 +24,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlySmoke(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 target = Vector3.MoveTowards(step.Aim, actor?.data == null ? step.Aim : SmokeAim(actor), AimSpeed * age);
         float progress = Mathf.Clamp01(age / SmokeTravel(step));
         return Vector3.Lerp(step.Origin, target, progress) + Vector3.forward * (4f * Arc * progress * (1f - progress));

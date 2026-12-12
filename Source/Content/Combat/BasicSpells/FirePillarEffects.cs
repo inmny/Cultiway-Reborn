@@ -13,8 +13,10 @@ internal static class FirePillarEffects
     /// <param name="source">本次火伤来源。</param>
     /// <param name="scale">本次实际施放倍率。</param>
     /// <param name="origin">主术或接续来源。</param>
+    internal const float Damage = 22f;
+
     internal static GetHitEvent PrepareDamage(Actor source, float scale, DamageOrigin origin) =>
-        CombatDamageEffects.PrepareDamage(source, 22f * scale, ElementComposition.Static.Fire, damageOrigin: origin);
+        CombatDamageEffects.PrepareDamage(source, Damage * scale, ElementComposition.Static.Fire, damageOrigin: origin);
 
     /// <summary>从实际柱脚到人物脚点确认屏障拦截。</summary>
     /// <param name="centre">喷发时的柱脚。</param>

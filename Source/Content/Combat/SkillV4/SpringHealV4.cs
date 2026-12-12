@@ -21,7 +21,7 @@ internal static class SpringHealV4
         Windup = SpringHealCast.GatherTime - SettleTime,
         Duration = SettleTime,
         SharesEffect = true,
-        Effects = [new(SpellEventKind.Expired, HealRecipient, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Expired, SpellOperations.Bind(HealRecipient, SpellOperations.Restore(0)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>确认锁定的人仍接触本份春息，从原恢复入口取得实际增加量。</summary>
@@ -98,8 +98,8 @@ internal static class SpringHealV4
                 result.Kind is not (SpellEventKind.Expired or SpellEventKind.Healed)) return;
 
             bool restored = result.Kind == SpellEventKind.Healed;
-            Actor recipient = FindRecipient(result.Target) ?? world.Cast.Caster;
-            float height = SpatialActorPose.Height(recipient);
+            Actor recipient = world.Cast.Local != null ? null : FindRecipient(result.Target) ?? world.Cast.Caster;
+            float height = recipient == null ? 1f : SpatialActorPose.Height(recipient);
             Vector3 anchor = result.Point;
             Vector3 size = frame.Size;
             SpringHealLeaves leaves = world.UseArt(frame.Seed, static root => new SpringHealLeaves(root));
@@ -115,7 +115,7 @@ internal static class SpringHealV4
         {
             if (brush is not WorldSpellBrush world) return;
             SpringHealLeaves leaves = world.UseArt(frame.Seed, static root => new SpringHealLeaves(root));
-            float height = SpatialActorPose.Height(world.Cast.Caster);
+            float height = world.Cast.BodyHeight;
             leaves.Draw(frame.Position, height, gather, -1f, false, frame.Size);
         }
     }

@@ -29,7 +29,8 @@ internal static class PatchNativeStatusVisuals
     [HarmonyPostfix, HarmonyPatch(typeof(Status), nameof(Status.finish))]
     private static void Removed(Status __instance, bool? __state)
     {
-        if (!__state.HasValue || !__instance.is_finished || __instance.sim_object is not Actor target ||
+        // 清世界时原版会先释放人物数据再结束状态，此时已没有可跟随的退场位置。
+        if (!__state.HasValue || !__instance.is_finished || __instance.sim_object is not Actor target || target.data == null ||
             __instance.asset?.GetExtend<StatusAssetExtend>().SpatialSettings is not { } settings) return;
         var receipt = new StatusReceipt(target, default, __instance.asset.id, 0f, 1);
         StatusService.PublishVisual(new StatusVisualChange(receipt, settings, StatusVisualPhase.Removed,

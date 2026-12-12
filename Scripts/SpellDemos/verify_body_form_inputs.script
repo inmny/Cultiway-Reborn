@@ -56,11 +56,6 @@ var editor = (WindowWanfaConstructionEditor)type.GetField("instance", F).GetValu
 var session = (ConstructionEditSession)Field(editor, "session");
 string before = JsonConvert.SerializeObject(session.Draft);
 void Click(string name) => editor.GetComponentsInChildren<Button>(false).Single(button => button.name == name).onClick.Invoke();
-void Action(string key)
-{
-    var row = editor.GetComponentsInChildren<WanfaEditorRow>(false).First(candidate => ((Text)Field(candidate, "_title")).text == T(key));
-    ((Button)Field(row, "_action")).onClick.Invoke();
-}
 void Equip()
 {
     if (!source.hasWeapon()) slot.setItem(sword, source);
@@ -76,7 +71,7 @@ string Status() => ((Text)Field(editor, "performanceStatus")).text;
 try
 {
     string form = session.Draft.Body.WeaponForm;
-    Action("PreviewPerformance"); Click("PreviewTarget"); await Frames();
+    Click("PreviewTarget"); await Frames();
     var menu = Field(editor, "menu");
     var options = (IList)Field(menu, "_options");
     int index = Enumerable.Range(0, options.Count).Single(i => (string)Field(options[i], "Label") == target.getName());
@@ -93,11 +88,13 @@ try
         await Shot("missing-weapon-" + lang);
     }
     Equip(); Click("PreviewReplay");
+    var control = type.Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
+    bool busy = (bool)control.GetMethod("IsBusy", F).Invoke(null, new object[] { source.id });
     Check(Field(editor, "performance") != null && ReferenceEquals(source.getWeapon(), sword) &&
-          JsonConvert.SerializeObject(session.Draft) == before && !BodyControlState.IsBusy(source.id),
+          JsonConvert.SerializeObject(session.Draft) == before && !busy,
         "同一铁剑装回后原草稿恢复预演，不改变草稿也不接管人物", Status());
     await Shot("recovered-weapon-en");
-    Click("PreviewClose"); Click("Close"); await Frames();
+    Click("Close"); await Frames();
     Check(Field(editor, "session") == null, "改回合适输入后可以直接关闭窗口");
     return new { passed = true, source = source.id, target = target.id, form };
 }

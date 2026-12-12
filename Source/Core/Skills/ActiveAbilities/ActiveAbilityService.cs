@@ -5,6 +5,12 @@ using Cultiway.Utils.Extension;
 
 namespace Cultiway.Core.Skills.ActiveAbilities;
 
+/// <summary>需要在战斗枚举中同步授予的提供方，另行提供无写入的查看入口。</summary>
+internal interface IAbilityInspection
+{
+    void Inspect(ActorExtend caster, ICollection<ActiveAbilityHandle> output);
+}
+
 /// <summary>
 /// 汇总所有主动能力来源，并为玩家控制和 AI 战斗提供同一套枚举、校验与释放入口。
 /// </summary>
@@ -28,7 +34,12 @@ public static class ActiveAbilityService
         ProvidersById.Add(provider.Id, provider);
     }
 
-    public static void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
+    public static void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output) => Collect(caster, output, false);
+
+    /// <summary>人物志只读取来源，不触发战斗时的同步或清除。</summary>
+    internal static void Inspect(ActorExtend caster, ICollection<ActiveAbilityHandle> output) => Collect(caster, output, true);
+
+    private static void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output, bool inspecting)
     {
         output.Clear();
         SkillCasterContext context = SkillCasterContextService.Resolve(caster);
@@ -36,7 +47,8 @@ public static class ActiveAbilityService
         using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(caster);
         for (int i = 0; i < Providers.Count; i++)
         {
-            Providers[i].Collect(context.Owner, output);
+            if (inspecting && Providers[i] is IAbilityInspection view) view.Inspect(context.Owner, output);
+            else Providers[i].Collect(context.Owner, output);
         }
     }
 

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using Cultiway.UI.Components;
+using Cultiway.Content.Combat.SkillV4;
+using static Cultiway.UI.UiJournal;
 using System.Linq;
-using Cultiway.Abstract;
+
 using Cultiway.Const;
 using Cultiway.Content;
 using Cultiway.Content.Components;
@@ -19,8 +21,8 @@ using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.api;
 using UnityEngine;
-using UnityEngine.UI;
-using Object = UnityEngine.Object;
+
+
 
 namespace Cultiway.UI;
 
@@ -56,7 +58,6 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
 
     private enum SemanticFilterState
     {
-        Off,
         Required,
         Excluded
     }
@@ -76,16 +77,6 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         public string[] ModifierNames;
         public SemanticAsset[] Semantics;
         public string SearchText;
-        public SkillEntityAnimation Animation;
-        public float BaseFrameInterval;
-    }
-
-    private sealed class GroupModel
-    {
-        public string Key;
-        public string Name;
-        public string Order;
-        public List<EntryModel> Entries;
     }
 
     private sealed class MageContext
@@ -120,16 +111,8 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
     }
 
     public const string Id = "Cultiway.UI.WindowMagicWebBrowser";
-    public static readonly Vector2 WindowSize = new(600f, 360f);
+    public static readonly Vector2 WindowSize = new(600f, 280f);
 
-    private const float RootWidth = 520f;
-    private const float RootHeight = 318f;
-    private const float FilterHeight = 110f;
-    private const float BodyCollapsedHeight = 290f;
-    private const float BodyExpandedHeight = 176f;
-    private const float LeftWidth = 258f;
-    private const float RightWidth = 258f;
-    private const int PageSize = 50;
     private const int MaxItemLevel = 35;
 
     private static readonly SkillBlueprintExporter Exporter = new();
@@ -143,39 +126,19 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
     private readonly List<EntryModel> _entries = new();
     private readonly HashSet<SemanticAsset> _elementFilters = new();
     private readonly Dictionary<SemanticAsset, SemanticFilterState> _semanticFilters = new();
-    private MonoObjPool<MagicWebBrowserRow> _rowPool;
-    private InputField _search;
-    private Button _groupButton;
-    private Button _sortButton;
-    private Button _directionButton;
-    private Button _filterButton;
-    private Text _resultCount;
-    private GameObject _filterRoot;
-    private Transform _filterContent;
-    private GameObject _dynamicFilterRoot;
-    private Text _minLevelText;
-    private Text _maxLevelText;
-    private Button _sourceFilterButton;
-    private Button _entityFilterButton;
-    private Button _trajectoryFilterButton;
-    private Toggle _understandableOnlyToggle;
-    private Toggle _hideKnownToggle;
-    private GameObject _body;
-    private GameObject _leftScroll;
-    private GameObject _rightScroll;
-    private Image _detailIcon;
-    private Text _detailName;
-    private Text _detailSummary;
-    private Text _detailSource;
-    private Text _detailSemantics;
-    private Text _detailModifiers;
-    private Text _detailCompatibility;
-    private readonly SkillAnimationPreviewPlayer _detailAnimationPreview = new();
+    private UiJournalCatalog<EntryModel> catalog;
+    private JournalInspection inspection;
+    private UiOptionMenu menu;
+    private Tab groups, sort, filters, reset, family, source;
+    private MageContext mage;
+    private string group;
+    private string familySignature;
+    private static string Web(string key) => ("Cultiway.MagicWeb.UI." + key).Localize();
+    private static string T(string key) => JournalInspection.T(key);
     private GroupMode _groupMode;
     private SortMode _sortMode;
     private SourceFilter _sourceFilter;
     private bool _sortDescending;
-    private bool _filterExpanded;
     private bool _understandableOnly;
     private bool _hideKnown;
     private int _minItemLevel;
@@ -184,196 +147,77 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
     private string _trajectoryFilter;
     private string[] _entityIds = Array.Empty<string>();
     private string[] _trajectoryIds = Array.Empty<string>();
-    private string _expandedGroupKey;
-    private bool _groupCollapsed;
-    private int _page;
-    private int _selectedEntityId = -1;
     private int _selectionVersion;
-    private int _displayedWorldYear = int.MinValue;
-    private bool _dirty = true;
+    private int _displayedWorldYear;
+    private bool dirty;
+    private static WindowMagicWebBrowser instance;
+
+    internal static void ClearWorldState()
+    {
+        if (instance == null) return;
+        instance.menu.Clear();
+        instance.inspection.Close();
+        instance.catalog.Clear(true);
+        instance.group = instance.familySignature = null;
+        instance.mage = null;
+        instance._entries.Clear();
+    }
 
     protected override void Init()
     {
-        UiWindowContext.Bind(BackgroundTransform);
-        var root = UiLayout.Create(BackgroundTransform, "MagicWebRoot", false, RootWidth, RootHeight,
-            4f);
-        root.transform.localPosition = new Vector3(0f, -8f);
-
-        CreateToolbar(root.transform);
-        CreateFilterBand(root.transform);
-        CreateBody(root.transform);
-
-        var manager = MagicWebManager.Instance;
-        if (manager != null) manager.Changed += HandleMagicWebChanged;
-        _selectionVersion = SelectedUnit.getSelectionVersion();
-        SetFilterExpanded(false);
+        instance = this;
+        var context = UiWindowContext.Bind(BackgroundTransform);
+        UiWideWindowFit.Attach(BackgroundTransform);
+        var journal = new UiJournal(context, UiResources.MoonValley);
+        menu = journal.Menu(context);
+        inspection = JournalInspection.Build(journal);
+        catalog = new UiJournalCatalog<EntryModel>(journal.Details, "Magic", item => item.Entry.Signature, Describe,
+            Refresh, item => Show(item, false), item => Show(item, true), inspection.Close);
+        groups = journal.Link(0, "Group", UiIcons.Options, ShowGroups);
+        sort = journal.Link(1, "Sort", UiIcons.Sort, ShowSort);
+        source = journal.Link(2, "Source", UiIcons.World, () =>
+        {
+            _sourceFilter = (SourceFilter)(((int)_sourceFilter + 1) % 3);
+            catalog.Restart();
+        });
+        filters = journal.Link(3, "Filters", UiIcons.Search, ShowFilters);
+        family = journal.Link(4, "Family", UiIcons.Spell, () =>
+        {
+            if (familySignature != null) familySignature = null;
+            else familySignature = _entries.FirstOrDefault(item => item.Entry.Signature == catalog.Selected)?.Entry.Profile.FamilySignature;
+            group = null;
+            catalog.Reset();
+        });
+        reset = journal.Link(5, "Reset", UiIcons.Reset, ResetView);
     }
 
     public override void OnNormalEnable()
     {
+        MagicWebManager.Instance.Changed += HandleMagicWebChanged;
         ReloadEntries();
+    }
+
+    public override void OnNormalDisable()
+    {
+        MagicWebManager.Instance.Changed -= HandleMagicWebChanged;
+        menu.Clear();
+        inspection.Close();
+        catalog.Clear();
+        _entries.Clear();
+        mage = null;
     }
 
     private void OnDestroy()
     {
-        var manager = MagicWebManager.Instance;
-        if (manager != null) manager.Changed -= HandleMagicWebChanged;
+        if (MagicWebManager.Instance != null) MagicWebManager.Instance.Changed -= HandleMagicWebChanged;
     }
+
+    private void HandleMagicWebChanged() => dirty = true;
 
     private void Update()
     {
-        if (!gameObject.activeInHierarchy) return;
-
-        var selectionVersion = SelectedUnit.getSelectionVersion();
-        if (_selectionVersion != selectionVersion)
-        {
-            _selectionVersion = selectionVersion;
-            Refresh();
-        }
-
-        var worldYear = GetWorldYear();
-        if (_displayedWorldYear != worldYear)
-        {
-            _displayedWorldYear = worldYear;
-            RefreshList();
-        }
-
-        if (_detailAnimationPreview.Advance(Time.unscaledDeltaTime))
-        {
-            _detailIcon.sprite = _detailAnimationPreview.CurrentSprite;
-        }
-    }
-
-    private void CreateToolbar(Transform parent)
-    {
-        var toolbar = UiLayout.Create(parent, "Toolbar", true, RootWidth, 24f, 4f);
-        _search = UiSearchField.Create(toolbar.transform, "Search", string.Empty,
-            "Cultiway.MagicWeb.UI.Placeholder.Search".Localize(), 110f, 22f).Input;
-        UiTooltip.Set(_search, "Cultiway.MagicWeb.UI.Tooltip.Search.Title",
-            "Cultiway.MagicWeb.UI.Tooltip.Search");
-        _search.onValueChanged.AddListener(_ => ApplyFilterChange());
-
-        _groupButton = UiElements.CreateIconTextButton(toolbar.transform, "Group", WanfaUiIcons.Entity,
-            string.Empty, 88f, 22f, CycleGroupMode);
-        UiTooltip.Set(_groupButton.gameObject, "Cultiway.MagicWeb.UI.Tooltip.Group.Title",
-            "Cultiway.MagicWeb.UI.Tooltip.Group");
-        _sortButton = UiElements.CreateIconTextButton(toolbar.transform, "Sort", UiIcons.Sort,
-            string.Empty, 80f, 22f, CycleSortMode);
-        UiTooltip.Set(_sortButton.gameObject, "Cultiway.MagicWeb.UI.Tooltip.Sort.Title",
-            "Cultiway.MagicWeb.UI.Tooltip.Sort");
-        _directionButton = UiElements.CreateIconButton(toolbar.transform, "Direction", UiIcons.MoveUp,
-            24f, 22f, ToggleSortDirection);
-        UiTooltip.Set(_directionButton.gameObject, "Cultiway.MagicWeb.UI.Tooltip.Direction.Title",
-            "Cultiway.MagicWeb.UI.Tooltip.Direction");
-        _filterButton = UiElements.CreateIconTextButton(toolbar.transform, "Filters", UiIcons.Options,
-            string.Empty, 60f, 22f, () => SetFilterExpanded(!_filterExpanded));
-        UiTooltip.Set(_filterButton.gameObject, "Cultiway.MagicWeb.UI.Tooltip.Filters.Title",
-            "Cultiway.MagicWeb.UI.Tooltip.Filters");
-        var reset = UiElements.CreateIconButton(toolbar.transform, "Reset", UiIcons.Reset, 24f, 22f,
-            ResetView);
-        UiTooltip.Set(reset.gameObject, "Cultiway.MagicWeb.UI.Tooltip.Reset.Title",
-            "Cultiway.MagicWeb.UI.Tooltip.Reset");
-        _resultCount = UiElements.CreateText(toolbar.transform, "ResultCount", string.Empty, 82f, 22f, 6,
-            TextAnchor.MiddleRight);
-    }
-
-    private void CreateFilterBand(Transform parent)
-    {
-        UiScrollPane filters = UiScrollPane.CreateVertical(parent, "FilterBand", RootWidth, FilterHeight);
-        filters.SetSurface(UiSurface.WindowInner, UiTheme.Current.Metrics.SpacingXs, false);
-        _filterContent = filters.Content;
-        _filterRoot = filters.Root.gameObject;
-
-        var rangeRow = UiLayout.Create(_filterContent, "LevelAndAssetFilters", true, RootWidth - 8f,
-            22f, 3f);
-        UiElements.CreateText(rangeRow.transform, "LevelLabel",
-            "Cultiway.MagicWeb.UI.Filter.ItemLevel".Localize(), 54f, 22f, 7);
-        UiElements.CreateIconButton(rangeRow.transform, "MinDown", UiIcons.Remove, 22f, 20f,
-            () => AdjustItemLevel(true, -1), 5f);
-        _minLevelText = UiElements.CreateText(rangeRow.transform, "MinLevel", string.Empty, 48f, 22f, 7,
-            TextAnchor.MiddleCenter, FontStyle.Bold);
-        UiElements.CreateIconButton(rangeRow.transform, "MinUp", UiIcons.Add, 22f, 20f,
-            () => AdjustItemLevel(true, 1), 5f);
-        UiElements.CreateText(rangeRow.transform, "Separator", "-", 8f, 22f, 7, TextAnchor.MiddleCenter);
-        UiElements.CreateIconButton(rangeRow.transform, "MaxDown", UiIcons.Remove, 22f, 20f,
-            () => AdjustItemLevel(false, -1), 5f);
-        _maxLevelText = UiElements.CreateText(rangeRow.transform, "MaxLevel", string.Empty, 48f,
-            22f, 7, TextAnchor.MiddleCenter, FontStyle.Bold);
-        UiElements.CreateIconButton(rangeRow.transform, "MaxUp", UiIcons.Add, 22f, 20f,
-            () => AdjustItemLevel(false, 1), 5f);
-        _sourceFilterButton = UiElements.CreateButton(rangeRow.transform, "Source", string.Empty, 92f, 20f,
-            CycleSourceFilter);
-
-        var assetRow = UiLayout.Create(_filterContent, "AssetFilters", true, RootWidth - 8f, 22f,
-            3f);
-        _entityFilterButton = UiElements.CreateButton(assetRow.transform, "Entity", string.Empty, 170f, 20f,
-            CycleEntityFilter);
-        _trajectoryFilterButton = UiElements.CreateButton(assetRow.transform, "Trajectory", string.Empty,
-            170f, 20f, CycleTrajectoryFilter);
-
-        var contextRow = UiLayout.Create(_filterContent, "MageFilters", true, RootWidth - 8f, 22f,
-            4f);
-        _understandableOnlyToggle = UiElements.CreateToggle(contextRow.transform, "UnderstandableOnly",
-            "Cultiway.MagicWeb.UI.Filter.UnderstandableOnly".Localize(), false, 136f, 20f);
-        _understandableOnlyToggle.onValueChanged.AddListener(value =>
-        {
-            _understandableOnly = value;
-            ApplyFilterChange();
-        });
-        _hideKnownToggle = UiElements.CreateToggle(contextRow.transform, "HideKnown",
-            "Cultiway.MagicWeb.UI.Filter.HideKnown".Localize(), false, 116f, 20f);
-        _hideKnownToggle.onValueChanged.AddListener(value =>
-        {
-            _hideKnown = value;
-            ApplyFilterChange();
-        });
-        UiElements.CreateText(contextRow.transform, "ContextHint",
-            "Cultiway.MagicWeb.UI.Filter.SelectedMage".Localize(), 240f, 20f, 6);
-    }
-
-    private void CreateBody(Transform parent)
-    {
-        _body = UiLayout.Create(parent, "Body", true, RootWidth, BodyCollapsedHeight, 4f);
-        UiScrollPane left = UiScrollPane.CreateVertical(_body.transform, "GroupedEntries", LeftWidth,
-            BodyCollapsedHeight);
-        left.SetWindowFrame(UiTheme.Current.Metrics.SpacingXs, false);
-        _leftScroll = left.Root.gameObject;
-        _rowPool = new MonoObjPool<MagicWebBrowserRow>(MagicWebBrowserRow.Prefab, left.Content);
-
-        UiScrollPane right = UiScrollPane.CreateVertical(_body.transform, "EntryDetail", RightWidth,
-            BodyCollapsedHeight);
-        right.SetSurface(UiSurface.WindowInner, UiTheme.Current.Metrics.SpacingXs, false);
-        _rightScroll = right.Root.gameObject;
-        var header = UiLayout.Create(right.Content, "Header", true, RightWidth - 8f, 58f, 4f,
-            TextAnchor.UpperLeft);
-        var icon = new GameObject("Icon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-        icon.transform.SetParent(header.transform, false);
-        UiLayout.SetSize(icon.transform, 54f, 54f);
-        _detailIcon = icon.GetComponent<Image>();
-        _detailIcon.preserveAspect = true;
-        var heading = UiLayout.Create(header.transform, "Heading", false, RightWidth - 66f, 54f, 2f);
-        _detailName = UiElements.CreateText(heading.transform, "Name", string.Empty, RightWidth - 66f, 22f,
-            9, TextAnchor.MiddleLeft, FontStyle.Bold);
-        _detailSummary = UiElements.CreateText(heading.transform, "Summary", string.Empty,
-            RightWidth - 66f, 30f, 6);
-        _detailSource = CreateDetailText(right.Content, "Source", 54f);
-        _detailSemantics = CreateDetailText(right.Content, "Semantics", 66f);
-        _detailModifiers = CreateDetailText(right.Content, "Modifiers", 100f);
-        _detailCompatibility = CreateDetailText(right.Content, "Compatibility", 110f);
-    }
-
-    private static Text CreateDetailText(Transform parent, string name, float height)
-    {
-        var text = UiElements.CreateText(parent, name, string.Empty, RightWidth - 8f, height, 7,
-            TextAnchor.UpperLeft);
-        text.verticalOverflow = VerticalWrapMode.Truncate;
-        return text;
-    }
-
-    private void HandleMagicWebChanged()
-    {
-        _dirty = true;
-        if (gameObject.activeInHierarchy) ReloadEntries();
+        if (dirty) ReloadEntries();
+        else if (_selectionVersion != SelectedUnit.getSelectionVersion() || _displayedWorldYear != GetWorldYear()) Refresh();
     }
 
     private void ReloadEntries()
@@ -391,8 +235,9 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         }
 
         RefreshFilterAssets();
-        RefreshDynamicFilters();
-        _dirty = false;
+        if (group != null && !_entries.Any(item => GetGroupKey(item) == group)) group = null;
+        if (familySignature != null && !_entries.Any(item => item.Entry.Profile.FamilySignature == familySignature)) familySignature = null;
+        dirty = false;
         _displayedWorldYear = GetWorldYear();
         Refresh();
     }
@@ -403,6 +248,8 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         var skill = container.GetComponent<SkillContainer>();
         var entityId = skill.SkillEntityAssetID;
         var trajectoryId = SkillBlueprintTrajectory.ResolveEffectiveId(container);
+        string entityName = SpellV4Catalog.TryGet(entityId, out var spell)
+            ? LMTools.GetOrKey(spell.Label) : LMTools.GetOrKey(entityId);
         var name = container.HasName ? container.Name.value : string.Empty;
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -411,7 +258,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
                 PreserveContainerNameAsCustom = true
             });
             name = exported.Blueprint == null
-                ? entityId.Localize()
+                ? entityName
                 : exported.Blueprint.GetDisplayName();
         }
 
@@ -428,11 +275,14 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
                 : $"{modifier.GetKey()}: {modifier.GetValue()}")
             .ToArray();
         var semantics = entry.Semantics.OrderBy(semantic => semantic.id, StringComparer.Ordinal).ToArray();
-        var animation = skill.Asset.IsAnimationIndexValid(skill.AnimationIndex)
-            ? skill.Asset.GetAnimation(skill.AnimationIndex)
-            : null;
-        var entityName = entityId.Localize();
-        var trajectoryName = trajectoryId.Localize();
+        if (spell != null)
+        {
+            var summary = new SpellV4Summary(entityId);
+            var traits = summary.Affixes?.Values.AsEnumerable() ?? Enumerable.Empty<string>();
+            modifierNames = modifierNames.Concat(traits).Distinct().ToArray();
+            if (string.IsNullOrWhiteSpace(name) || name == entityId) name = LMTools.GetOrKey(spell.Label);
+        }
+        var trajectoryName = LMTools.GetOrFallback(trajectoryId, Web("State.None"));
         var searchParts = new List<string>
         {
             name, entityId, entityName, trajectoryId, trajectoryName
@@ -456,133 +306,96 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
             ModifierNames = modifierNames,
             Semantics = semantics,
             SearchText = string.Join("\n", searchParts),
-            Animation = animation,
-            BaseFrameInterval = skill.MotionProfile.FrameInterval
         };
     }
 
     private void Refresh()
     {
-        if (_dirty)
-        {
-            ReloadEntries();
-            return;
-        }
-
-        UpdateControls();
-        RefreshList();
+        _selectionVersion = SelectedUnit.getSelectionVersion();
+        _displayedWorldYear = GetWorldYear();
+        mage = BuildMageContext();
+        var matches = _entries.Where(item => MatchesFilters(item, mage)).GroupBy(GetGroupKey)
+            .OrderBy(items => GetGroupOrder(items.First()), StringComparer.Ordinal)
+            .ThenBy(items => GetGroupName(items.First()), StringComparer.Ordinal).SelectMany(SortEntries);
+        groups.Text.text = group == null ? Web("Group." + _groupMode) :
+            GetGroupName(_entries.First(item => GetGroupKey(item) == group));
+        groups.Select(group != null);
+        source.Text.text = Web("Filter.Source." + _sourceFilter);
+        source.Select(_sourceFilter != SourceFilter.All);
+        sort.Text.text = Web("Sort." + _sortMode) + (_sortDescending ? " ↓" : " ↑");
+        int active = (_entityFilter == null ? 0 : 1) + (_trajectoryFilter == null ? 0 : 1) +
+            (_minItemLevel == 0 && _maxItemLevel == MaxItemLevel ? 0 : 1) + _elementFilters.Count + _semanticFilters.Count +
+            (mage != null && _understandableOnly ? 1 : 0) + (mage != null && _hideKnown ? 1 : 0);
+        filters.Text.text = string.Format(Web("Format.FilterCount"), active);
+        filters.Select(active > 0);
+        reset.Text.text = T("Reset");
+        family.Text.text = T("Family");
+        catalog.Bind(matches, Web("Placeholder.Search"), _entries.Count == 0 ? T("EmptyWeb") : Web("State.NoResults"));
+        family.Select(familySignature != null, familySignature != null || catalog.Selected != null);
     }
 
-    private void RefreshList()
-    {
-        if (_rowPool == null) return;
-        _rowPool.Clear();
-        var mage = BuildMageContext();
-        _understandableOnlyToggle.interactable = mage != null;
-        _hideKnownToggle.interactable = mage != null;
+    private static string Ring(EntryModel item) => string.Format(Web("Format.Ring"), item.Entry.Profile.Ring);
 
-        var filtered = _entries.Where(entry => MatchesFilters(entry, mage)).ToList();
-        var groups = BuildGroups(filtered);
-        if (groups.Count == 0)
+    private UiJournalCatalog<EntryModel>.Face Describe(EntryModel item)
+    {
+        var skill = item.Entry.Container.GetComponent<SkillContainer>();
+        string summary = $"{Ring(item)} · {item.ManaDemand:0.##} {SkillCastResources.Mana.id.Localize()}";
+        if (_sortMode == SortMode.Lifetime) summary = Lifetime(item);
+        if (_sortMode == SortMode.ItemLevel) summary = item.ItemLevelName;
+        if (_sortMode == SortMode.ModifierCount) summary = Web("Sort.ModifierCount") + " " + item.ModifierNames.Length;
+        return new(ActorSkillRow.DisplayIcon(skill), item.Name, summary, item.Entry.IsDefault ? null : "+");
+    }
+
+    private static string Lifetime(EntryModel item) => item.Entry.IsDefault ? Web("Lifetime.Permanent") :
+        string.Format(Web("Format.RemainingYears"), GetRemainingYears(item).ToString("0.0"));
+
+    /// <summary>查看只取查询结果，不延长魔网存续时间，也不改变角色掌握记录。</summary>
+    private void Show(EntryModel item, bool docked)
+    {
+        var entry = item.Entry;
+        if (entry.Container.IsNull)
         {
-            _expandedGroupKey = null;
-            _groupCollapsed = false;
-            _selectedEntityId = -1;
-            _resultCount.text = string.Format("Cultiway.MagicWeb.UI.Format.ResultCount".Localize(), 0,
-                _entries.Count);
-            ShowEmptyDetail();
-            UpdateFilterButton();
+            dirty = true;
             return;
         }
+        inspection.SelectEntry((item, _selectionVersion, _displayedWorldYear), docked, () => ReadResearch(item));
+    }
 
-        var expanded = groups.FirstOrDefault(group => group.Key == _expandedGroupKey);
-        if (expanded == null)
+    private void ReadResearch(EntryModel item)
+    {
+        var entry = item.Entry;
+        string publisher = entry.IsDefault ? Web("Source.Native") :
+            string.IsNullOrWhiteSpace(entry.PublisherName) ? Web("Source.UnknownPublisher") : entry.PublisherName;
+        var facts = new List<(string, string)>
         {
-            expanded = groups[0];
-            _expandedGroupKey = expanded.Key;
-            _groupCollapsed = false;
-            _page = 0;
-        }
-
-        var sortedExpanded = SortEntries(expanded.Entries).ToList();
-        var selected = filtered.FirstOrDefault(entry => entry.Entry.Container.Id == _selectedEntityId);
-        if (selected == null)
+            (T("Source"), publisher), (T("Lifetime"), Lifetime(item)),
+            (T("Ring"), Ring(item) + " · " + entry.Profile.PrimaryElement.GetName())
+        };
+        if (mage != null)
         {
-            selected = sortedExpanded[0];
-            _selectedEntityId = selected.Entry.Container.Id;
+            var match = ResolveCompatibility(item, mage);
+            facts.Add((mage.Actor.Base.getName(), Web(match.Understandable ? "Compatibility.Understandable" : "Compatibility.NotUnderstandable")));
+            facts.Add((T("AffinityNeed"), $"{match.Affinity:0.000} / {MagicSetting.MagicStudyAffinityThreshold:0.000}"));
+            facts.Add((T("RingLimit"), $"{entry.Profile.Ring} / {mage.MaxRing}"));
+            facts.Add((T("Known"), Web(match.KnownFamily ? "State.Yes" : "State.No")));
+            facts.Add((T("Capacity"), $"{mage.KnownCount} / {mage.Capacity}" + (match.CapacityFull ? " · " + T("Full") : "")));
         }
-
-        foreach (var group in groups)
-        {
-            var currentGroup = group;
-            var isExpanded = currentGroup.Key == _expandedGroupKey && !_groupCollapsed;
-            _rowPool.GetNext().SetupGroup(currentGroup.Name, currentGroup.Entries.Count, isExpanded, () =>
-            {
-                if (_expandedGroupKey == currentGroup.Key)
-                {
-                    _groupCollapsed = !_groupCollapsed;
-                }
-                else
-                {
-                    _expandedGroupKey = currentGroup.Key;
-                    _groupCollapsed = false;
-                }
-                _page = 0;
-                RefreshList();
-            });
-            if (!isExpanded) continue;
-
-            var sorted = SortEntries(currentGroup.Entries).ToList();
-            var pageCount = Math.Max(1, (sorted.Count + PageSize - 1) / PageSize);
-            _page = Math.Clamp(_page, 0, pageCount - 1);
-            var pageEntries = sorted.Skip(_page * PageSize).Take(PageSize).ToArray();
-            for (var index = 0; index < pageEntries.Length; index++)
-            {
-                var entry = pageEntries[index];
-                var currentEntry = entry;
-                var detail = string.Format("Cultiway.MagicWeb.UI.Format.EntrySummary".Localize(),
-                    currentEntry.ManaDemand.ToString("0.##", CultureInfo.InvariantCulture),
-                    SkillCastResources.Mana.id.Localize(),
-                    currentEntry.Entry.IsDefault
-                        ? "Cultiway.MagicWeb.UI.Source.Native".Localize()
-                        : "Cultiway.MagicWeb.UI.Source.Uploaded".Localize());
-                SkillContainer skill = currentEntry.Entry.Container.GetComponent<SkillContainer>();
-                var icon = skill.Asset.ResolveIcon(skill.AnimationIndex);
-                _rowPool.GetNext().SetupEntry(currentEntry.Entry.Container, icon, currentEntry.Name, detail,
-                    currentEntry.ItemLevelName,
-                    currentEntry.Entry.Container.Id == _selectedEntityId,
-                    pageCount == 1 && index == pageEntries.Length - 1, () =>
-                    {
-                        _selectedEntityId = currentEntry.Entry.Container.Id;
-                        RefreshList();
-                    });
-            }
-
-            if (pageCount > 1)
-            {
-                _rowPool.GetNext().SetupPager(_page, pageCount, () =>
-                {
-                    _page--;
-                    RefreshList();
-                }, () =>
-                {
-                    _page++;
-                    RefreshList();
-                });
-            }
-        }
-
-        _resultCount.text = string.Format("Cultiway.MagicWeb.UI.Format.ResultCount".Localize(), filtered.Count,
-            _entries.Count);
-        UpdateFilterButton();
-        UpdateDetail(selected, mage);
+        else facts.Add((T("Study"), T("SelectMage")));
+        if (!entry.IsDefault) facts.Add((T("Published"), $"{(int)(entry.PublishedWorldTime / TimeScales.SecPerYear)} · #{entry.PublisherActorId}"));
+        facts.Add((Web("Filter.ItemLevel"), item.ItemLevelName));
+        facts.Add((Web("Sort.ManaDemand"), item.ManaDemand.ToString("0.##")));
+        facts.Add((T("Motion"), item.EntityName + " · " + item.TrajectoryName));
+        facts.Add((T("Tags"), string.Join(" · ", item.Semantics.Select(tag => tag.GetName()))));
+        foreach (string modifier in item.ModifierNames) facts.Add((T("Traits"), modifier));
+        inspection.ShowSkill(entry.Container);
+        inspection.Prepend(facts);
     }
 
     private bool MatchesFilters(EntryModel entry, MageContext mage)
     {
-        var search = _search.text.Trim();
-        if (search.Length > 0 && entry.SearchText.IndexOf(search, StringComparison.OrdinalIgnoreCase) < 0)
-            return false;
+        if (!catalog.Matches(entry.SearchText)) return false;
+        if (group != null && group != GetGroupKey(entry)) return false;
+        if (familySignature != null && familySignature != entry.Entry.Profile.FamilySignature) return false;
         if (entry.ItemLevelValue < _minItemLevel || entry.ItemLevelValue > _maxItemLevel) return false;
         if (_sourceFilter == SourceFilter.Default && !entry.Entry.IsDefault) return false;
         if (_sourceFilter == SourceFilter.Uploaded && entry.Entry.IsDefault) return false;
@@ -600,25 +413,6 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         if (_understandableOnly && !compatibility.Understandable) return false;
         if (_hideKnown && compatibility.KnownFamily) return false;
         return true;
-    }
-
-    private List<GroupModel> BuildGroups(List<EntryModel> filtered)
-    {
-        return filtered.GroupBy(GetGroupKey)
-            .Select(group =>
-            {
-                var sample = group.First();
-                return new GroupModel
-                {
-                    Key = group.Key,
-                    Name = GetGroupName(sample),
-                    Order = GetGroupOrder(sample),
-                    Entries = group.ToList()
-                };
-            })
-            .OrderBy(group => group.Order, StringComparer.Ordinal)
-            .ThenBy(group => group.Name, StringComparer.Ordinal)
-            .ToList();
     }
 
     private string GetGroupKey(EntryModel entry)
@@ -688,76 +482,6 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
             .ThenBy(entry => entry.Entry.Container.Id);
     }
 
-    private void UpdateDetail(EntryModel entry, MageContext mage)
-    {
-        _detailName.text = entry.Name;
-        _detailSummary.text = string.Format("Cultiway.MagicWeb.UI.Format.DetailSummary".Localize(),
-            entry.ItemLevelName, SkillCastResources.Mana.id.Localize(),
-            entry.ManaDemand.ToString("0.##", CultureInfo.InvariantCulture), entry.EntityName,
-            entry.TrajectoryName);
-        _detailAnimationPreview.Configure(entry.Animation, entry.BaseFrameInterval);
-        _detailIcon.sprite = _detailAnimationPreview.CurrentSprite;
-        UiTooltip.Set(_detailIcon.gameObject,
-            () => SkillTooltip.Show(_detailIcon.gameObject, entry.Entry.Container));
-
-        var lifetime = entry.Entry.IsDefault
-            ? "Cultiway.MagicWeb.UI.Lifetime.Permanent".Localize()
-            : string.Format("Cultiway.MagicWeb.UI.Format.RemainingYears".Localize(),
-                GetRemainingYears(entry).ToString("0.0", CultureInfo.InvariantCulture));
-        if (entry.Entry.IsDefault)
-        {
-            _detailSource.text = string.Format("Cultiway.MagicWeb.UI.Format.NativeSource".Localize(), lifetime);
-        }
-        else
-        {
-            var publisher = string.IsNullOrWhiteSpace(entry.Entry.PublisherName)
-                ? "Cultiway.MagicWeb.UI.Source.UnknownPublisher".Localize()
-                : entry.Entry.PublisherName;
-            var uploadYear = Mathf.FloorToInt((float)(entry.Entry.PublishedWorldTime / TimeScales.SecPerYear));
-            _detailSource.text = string.Format("Cultiway.MagicWeb.UI.Format.UploadedSource".Localize(), publisher,
-                entry.Entry.PublisherActorId, uploadYear, lifetime);
-        }
-
-        _detailSemantics.text = string.Format("Cultiway.MagicWeb.UI.Format.Tags".Localize(),
-            string.Join("、", entry.Semantics.Select(semantic => semantic.GetName())));
-        _detailModifiers.text = string.Format("Cultiway.MagicWeb.UI.Format.Modifiers".Localize(),
-            entry.ModifierNames.Length == 0
-                ? "Cultiway.MagicWeb.UI.State.None".Localize()
-                : string.Join("\n", entry.ModifierNames));
-        if (mage == null)
-        {
-            _detailCompatibility.text = "Cultiway.MagicWeb.UI.Compatibility.NoMage".Localize();
-            return;
-        }
-
-        var compatibility = ResolveCompatibility(entry, mage);
-        var yes = "Cultiway.MagicWeb.UI.State.Yes".Localize();
-        var no = "Cultiway.MagicWeb.UI.State.No".Localize();
-        _detailCompatibility.text = string.Format("Cultiway.MagicWeb.UI.Format.Compatibility".Localize(),
-            mage.Actor.Base.getName(), mage.Actor.Base.data.id,
-            compatibility.Affinity.ToString("0.000", CultureInfo.InvariantCulture),
-            MagicSetting.MagicStudyAffinityThreshold.ToString("0.000", CultureInfo.InvariantCulture),
-            compatibility.AffinityAllowed ? yes : no,
-            entry.Entry.Profile.Ring, mage.MaxRing, compatibility.RingAllowed ? yes : no,
-            compatibility.KnownFamily ? yes : no,
-            mage.KnownCount, mage.Capacity, compatibility.CapacityFull ? yes : no,
-            compatibility.Understandable
-                ? "Cultiway.MagicWeb.UI.Compatibility.Understandable".Localize()
-                : "Cultiway.MagicWeb.UI.Compatibility.NotUnderstandable".Localize());
-    }
-
-    private void ShowEmptyDetail()
-    {
-        _detailAnimationPreview.Clear();
-        _detailIcon.sprite = null;
-        _detailName.text = "Cultiway.MagicWeb.UI.State.NoResults".Localize();
-        _detailSummary.text = string.Empty;
-        _detailSource.text = string.Empty;
-        _detailSemantics.text = string.Empty;
-        _detailModifiers.text = string.Empty;
-        _detailCompatibility.text = string.Empty;
-    }
-
     private static MageContext BuildMageContext()
     {
         if (!SelectedUnit.isSet()) return null;
@@ -802,9 +526,9 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
     private void RefreshFilterAssets()
     {
         _entityIds = _entries.Select(entry => entry.EntityId).Distinct(StringComparer.Ordinal)
-            .OrderBy(id => id.Localize(), StringComparer.Ordinal).ToArray();
+            .OrderBy(AssetLabel, StringComparer.Ordinal).ToArray();
         _trajectoryIds = _entries.Select(entry => entry.TrajectoryId).Distinct(StringComparer.Ordinal)
-            .OrderBy(id => id.Localize(), StringComparer.Ordinal).ToArray();
+            .OrderBy(AssetLabel, StringComparer.Ordinal).ToArray();
         if (_entityFilter != null && !_entityIds.Contains(_entityFilter, StringComparer.Ordinal))
             _entityFilter = null;
         if (_trajectoryFilter != null && !_trajectoryIds.Contains(_trajectoryFilter, StringComparer.Ordinal))
@@ -817,233 +541,130 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
             _semanticFilters.Remove(semantic);
     }
 
-    private void RefreshDynamicFilters()
-    {
-        if (_filterContent == null) return;
-        if (_dynamicFilterRoot != null) Object.DestroyImmediate(_dynamicFilterRoot);
+    private static UiOptionMenuOption Option(string label, Action action, bool selected = false) =>
+        new() { Label = label, Select = action, Selected = selected };
 
-        var presentSemantics = _entries.SelectMany(entry => entry.Semantics).Distinct().ToArray();
-        var presentElements = ElementSemantics.Where(presentSemantics.Contains).ToArray();
-        var semanticGroups = presentSemantics.Where(semantic => semantic.Facet.id != "element")
-            .GroupBy(semantic => semantic.Facet)
-            .OrderBy(group => ModClass.L.SemanticFacetLibrary.list.IndexOf(group.Key))
-            .ThenBy(group => group.Key.id, StringComparer.Ordinal)
-            .Select(group => (Facet: group.Key,
-                Semantics: group.OrderBy(semantic => semantic.GetName(), StringComparer.Ordinal).ToArray()))
-            .ToArray();
-        var rowCount = (presentElements.Length + 5) / 6 +
-                       semanticGroups.Sum(group => (group.Semantics.Length + 5) / 6);
-        var height = 18f * (1 + semanticGroups.Length) + 22f * rowCount + 4f;
-        _dynamicFilterRoot = UiLayout.Create(_filterContent, "DynamicFilters", false,
-            RootWidth - 8f, Math.Max(22f, height), 2f);
-        CreateFilterSection(_dynamicFilterRoot.transform, "Cultiway.MagicWeb.UI.Filter.Elements".Localize(),
-            presentElements, false);
-        foreach (var group in semanticGroups)
-        {
-            CreateFilterSection(_dynamicFilterRoot.transform, group.Facet.GetName(), group.Semantics, true);
-        }
+    private void Options(string title, IEnumerable<UiOptionMenuOption> choices, bool searchable = false)
+    {
+        if (inspection.gameObject.activeSelf) inspection.Browse();
+        menu.Show(title, choices.ToArray(), searchable);
     }
 
-    private void CreateFilterSection(
-        Transform parent,
-        string title,
-        IReadOnlyList<SemanticAsset> semantics,
-        bool triState)
-    {
-        if (semantics.Count == 0) return;
-        UiElements.CreateText(parent, $"Title_{title}", title, RootWidth - 12f, 16f, 7,
-            TextAnchor.MiddleLeft, FontStyle.Bold);
-        for (var offset = 0; offset < semantics.Count; offset += 6)
+    private void ShowGroups() => Options(Web("Tooltip.Group.Title"), Enum.GetValues(typeof(GroupMode)).Cast<GroupMode>()
+        .Select(mode => Option(Web("Group." + mode), () =>
         {
-            var row = UiLayout.Create(parent, $"Row_{title}_{offset}", true, RootWidth - 12f, 20f, 3f);
-            foreach (var semantic in semantics.Skip(offset).Take(6))
+            _groupMode = mode;
+            group = null;
+            catalog.Restart();
+            var choices = new List<UiOptionMenuOption> { Option(T("All"), catalog.Restart, true) };
+            foreach (var set in _entries.GroupBy(GetGroupKey).OrderBy(set => GetGroupOrder(set.First())))
+                choices.Add(Option($"{GetGroupName(set.First())} · {set.Count()}", () =>
+                {
+                    group = set.Key;
+                    catalog.Restart();
+                }));
+            Options(Web("Group." + mode), choices, true);
+        }, mode == _groupMode)));
+
+    private void ShowSort()
+    {
+        var choices = Enum.GetValues(typeof(SortMode)).Cast<SortMode>().Select(mode =>
+            Option(Web("Sort." + mode), () => { _sortMode = mode; Refresh(); }, mode == _sortMode)).ToList();
+        choices.Add(Option(T(_sortDescending ? "Ascending" : "Descending"), () => { _sortDescending = !_sortDescending; Refresh(); }));
+        Options(Web("Tooltip.Sort.Title"), choices);
+    }
+
+    private void ShowFilters()
+    {
+        var options = new List<UiOptionMenuOption>
+        {
+            Option(_entityFilter == null ? Web("Filter.AllEntities") : AssetLabel(_entityFilter), () => AssetFilter(true)),
+            Option(_trajectoryFilter == null ? Web("Filter.AllTrajectories") : AssetLabel(_trajectoryFilter), () => AssetFilter(false)),
+            Option(T("MinLevel") + " · " + FormatMagicItemLevel(ItemLevel.FromValue(_minItemLevel)), () => Grade(true)),
+            Option(T("MaxLevel") + " · " + FormatMagicItemLevel(ItemLevel.FromValue(_maxItemLevel)), () => Grade(false)),
+            Option(Web("TagCategory.Element"), () => Semantics(true)),
+            Option(T("Tags"), () => Semantics(false))
+        };
+        if (mage != null)
+        {
+            options.Add(Option(Web("Filter.UnderstandableOnly"), () => { _understandableOnly = !_understandableOnly; catalog.Restart(); }, _understandableOnly));
+            options.Add(Option(Web("Filter.HideKnown"), () => { _hideKnown = !_hideKnown; catalog.Restart(); }, _hideKnown));
+        }
+        Options(Web("Tooltip.Filters.Title"), options);
+    }
+
+    private void Grade(bool minimum)
+    {
+        int low = minimum ? 0 : _minItemLevel;
+        int high = minimum ? _maxItemLevel : MaxItemLevel;
+        Options(T(minimum ? "MinLevel" : "MaxLevel"), Enumerable.Range(low, high - low + 1).Select(value =>
+            Option(FormatMagicItemLevel(ItemLevel.FromValue(value)), () =>
             {
-                var currentSemantic = semantic;
-                Button button = null;
-                button = UiElements.CreateButton(row.transform, currentSemantic.id,
-                    currentSemantic.GetName(), 80f, 19f, () =>
-                    {
-                        if (triState)
-                        {
-                            var state = _semanticFilters.TryGetValue(currentSemantic, out var existing)
-                                ? existing
-                                : SemanticFilterState.Off;
-                            state = (SemanticFilterState)(((int)state + 1) % 3);
-                            if (state == SemanticFilterState.Off) _semanticFilters.Remove(currentSemantic);
-                            else _semanticFilters[currentSemantic] = state;
-                        }
-                        else if (!_elementFilters.Add(currentSemantic))
-                        {
-                            _elementFilters.Remove(currentSemantic);
-                        }
+                if (minimum) _minItemLevel = value;
+                else _maxItemLevel = value;
+                catalog.Restart();
+            }, value == (minimum ? _minItemLevel : _maxItemLevel))), true);
+    }
 
-                        UpdateChipVisual(button, currentSemantic, triState);
-                        ApplyFilterChange();
-                    });
-                UpdateChipVisual(button, currentSemantic, triState);
-                UiTooltip.Set(button.gameObject, currentSemantic.GetName(),
-                    triState
-                        ? "Cultiway.MagicWeb.UI.Tooltip.TagState".Localize()
-                        : "Cultiway.MagicWeb.UI.Tooltip.ElementState".Localize());
-            }
+    private string AssetLabel(string id)
+    {
+        if (SpellV4Catalog.TryGet(id, out var spell)) return LMTools.GetOrKey(spell.Label);
+        return LMTools.GetOrFallback(id, Web("State.None"));
+    }
+
+    private void AssetFilter(bool entity)
+    {
+        var ids = entity ? _entityIds : _trajectoryIds;
+        string title = Web(entity ? "Filter.AllEntities" : "Filter.AllTrajectories");
+        Options(title, ids.Prepend(null).Select(id => Option(id == null ? title : AssetLabel(id), () =>
+        {
+            if (entity) _entityFilter = id;
+            else _trajectoryFilter = id;
+            catalog.Restart();
+        }, id == (entity ? _entityFilter : _trajectoryFilter))), true);
+    }
+
+    private void Semantics(bool elements)
+    {
+        var tags = _entries.SelectMany(entry => entry.Semantics).Distinct()
+            .Where(tag => (tag.Facet.id == "element") == elements).OrderBy(tag => tag.GetName());
+        var choices = new List<UiOptionMenuOption>();
+        foreach (var tag in tags)
+        {
+            bool active = elements ? _elementFilters.Contains(tag) : _semanticFilters.ContainsKey(tag);
+            string label = tag.GetName();
+            if (!elements && active) label = (_semanticFilters[tag] == SemanticFilterState.Required ? "+ " : "− ") + label;
+            choices.Add(Option(label, () =>
+            {
+                if (elements)
+                {
+                    if (!_elementFilters.Add(tag)) _elementFilters.Remove(tag);
+                }
+                else if (!active) _semanticFilters[tag] = SemanticFilterState.Required;
+                else if (_semanticFilters[tag] == SemanticFilterState.Required) _semanticFilters[tag] = SemanticFilterState.Excluded;
+                else _semanticFilters.Remove(tag);
+                catalog.Restart();
+                Semantics(elements);
+            }, active));
         }
+        Options(elements ? Web("Filter.Elements") : T("TagHelp"), choices, true);
     }
 
-    private void UpdateChipVisual(Button button, SemanticAsset semantic, bool triState)
-    {
-        var state = triState
-            ? _semanticFilters.TryGetValue(semantic, out var current) ? current : SemanticFilterState.Off
-            : _elementFilters.Contains(semantic) ? SemanticFilterState.Required : SemanticFilterState.Off;
-        var prefix = state switch
-        {
-            SemanticFilterState.Required => "+ ",
-            SemanticFilterState.Excluded => "- ",
-            _ => string.Empty
-        };
-        button.GetComponentInChildren<Text>().text = prefix + semantic.GetName();
-        button.GetComponent<Image>().color = state switch
-        {
-            SemanticFilterState.Required => new Color(0.42f, 0.82f, 0.56f, 1f),
-            SemanticFilterState.Excluded => new Color(0.9f, 0.42f, 0.4f, 1f),
-            _ => Color.white
-        };
-    }
-
-    private void UpdateControls()
-    {
-        _groupButton.GetComponentInChildren<Text>().text = $"Cultiway.MagicWeb.UI.Group.{_groupMode}".Localize();
-        _sortButton.GetComponentInChildren<Text>().text = $"Cultiway.MagicWeb.UI.Sort.{_sortMode}".Localize();
-        UiElements.SetButtonIcon(_directionButton,
-            _sortDescending ? UiIcons.MoveDown : UiIcons.MoveUp);
-        _minLevelText.text = FormatMagicItemLevel(ItemLevel.FromValue(_minItemLevel));
-        _maxLevelText.text = FormatMagicItemLevel(ItemLevel.FromValue(_maxItemLevel));
-        _sourceFilterButton.GetComponentInChildren<Text>().text =
-            $"Cultiway.MagicWeb.UI.Filter.Source.{_sourceFilter}".Localize();
-        _entityFilterButton.GetComponentInChildren<Text>().text = _entityFilter == null
-            ? "Cultiway.MagicWeb.UI.Filter.AllEntities".Localize()
-            : _entityFilter.Localize();
-        _trajectoryFilterButton.GetComponentInChildren<Text>().text = _trajectoryFilter == null
-            ? "Cultiway.MagicWeb.UI.Filter.AllTrajectories".Localize()
-            : _trajectoryFilter.Localize();
-        UpdateFilterButton();
-    }
-
-    private void UpdateFilterButton()
-    {
-        var count = (_minItemLevel > 0 ? 1 : 0) + (_maxItemLevel < MaxItemLevel ? 1 : 0) +
-                    (_sourceFilter != SourceFilter.All ? 1 : 0) + (_entityFilter != null ? 1 : 0) +
-                    (_trajectoryFilter != null ? 1 : 0) + _elementFilters.Count + _semanticFilters.Count +
-                    (_understandableOnly ? 1 : 0) + (_hideKnown ? 1 : 0);
-        _filterButton.GetComponentInChildren<Text>().text = string.Format(
-            "Cultiway.MagicWeb.UI.Format.FilterCount".Localize(), count);
-    }
-
-    private void SetFilterExpanded(bool expanded)
-    {
-        _filterExpanded = expanded;
-        _filterRoot.SetActive(expanded);
-        var bodyHeight = expanded ? BodyExpandedHeight : BodyCollapsedHeight;
-        UiLayout.SetSize(_body.transform, RootWidth, bodyHeight);
-        UiLayout.SetSize(_leftScroll.transform, LeftWidth, bodyHeight);
-        UiLayout.SetSize(_rightScroll.transform, RightWidth, bodyHeight);
-        UpdateFilterButton();
-    }
-
-    private void CycleGroupMode()
-    {
-        _groupMode = (GroupMode)(((int)_groupMode + 1) % Enum.GetValues(typeof(GroupMode)).Length);
-        _expandedGroupKey = null;
-        _groupCollapsed = false;
-        _page = 0;
-        Refresh();
-    }
-
-    private void CycleSortMode()
-    {
-        _sortMode = (SortMode)(((int)_sortMode + 1) % Enum.GetValues(typeof(SortMode)).Length);
-        _page = 0;
-        Refresh();
-    }
-
-    private void ToggleSortDirection()
-    {
-        _sortDescending = !_sortDescending;
-        _page = 0;
-        Refresh();
-    }
-
-    private void CycleSourceFilter()
-    {
-        _sourceFilter = (SourceFilter)(((int)_sourceFilter + 1) % Enum.GetValues(typeof(SourceFilter)).Length);
-        ApplyFilterChange();
-    }
-
-    private void CycleEntityFilter()
-    {
-        _entityFilter = CycleAssetFilter(_entityFilter, _entityIds);
-        ApplyFilterChange();
-    }
-
-    private void CycleTrajectoryFilter()
-    {
-        _trajectoryFilter = CycleAssetFilter(_trajectoryFilter, _trajectoryIds);
-        ApplyFilterChange();
-    }
-
-    private static string CycleAssetFilter(string current, IReadOnlyList<string> values)
-    {
-        if (values.Count == 0) return null;
-        if (current == null) return values[0];
-        var index = -1;
-        for (var i = 0; i < values.Count; i++)
-        {
-            if (!string.Equals(values[i], current, StringComparison.Ordinal)) continue;
-            index = i;
-            break;
-        }
-        return index < 0 || index + 1 >= values.Count ? null : values[index + 1];
-    }
-
-    private void AdjustItemLevel(bool minimum, int delta)
-    {
-        if (minimum) _minItemLevel = Math.Clamp(_minItemLevel + delta, 0, _maxItemLevel);
-        else _maxItemLevel = Math.Clamp(_maxItemLevel + delta, _minItemLevel, MaxItemLevel);
-        ApplyFilterChange();
-    }
-
-    private static string FormatMagicItemLevel(ItemLevel itemLevel)
-    {
-        return SkillCastResources.Mana.ItemLevelFormatter(itemLevel);
-    }
-
-    private void ApplyFilterChange()
-    {
-        _page = 0;
-        Refresh();
-    }
+    private static string FormatMagicItemLevel(ItemLevel itemLevel) => SkillCastResources.Mana.ItemLevelFormatter(itemLevel);
 
     private void ResetView()
     {
-        _search.text = string.Empty;
         _groupMode = GroupMode.Entity;
         _sortMode = SortMode.Name;
         _sortDescending = false;
         _sourceFilter = SourceFilter.All;
         _minItemLevel = 0;
         _maxItemLevel = MaxItemLevel;
-        _entityFilter = null;
-        _trajectoryFilter = null;
+        group = familySignature = _entityFilter = _trajectoryFilter = null;
         _elementFilters.Clear();
         _semanticFilters.Clear();
-        _understandableOnly = false;
-        _hideKnown = false;
-        _understandableOnlyToggle.isOn = false;
-        _hideKnownToggle.isOn = false;
-        _expandedGroupKey = null;
-        _groupCollapsed = false;
-        _page = 0;
-        RefreshDynamicFilters();
-        Refresh();
+        _understandableOnly = _hideKnown = false;
+        catalog.Reset();
     }
 
     private static double GetRemainingYears(EntryModel entry)

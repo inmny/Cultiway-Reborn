@@ -18,6 +18,7 @@ internal static class WearableGuardV4
         {
             Origin = SpellOrigins.AtSource,
             Duration = .01f,
+            WornProtection = true,
             AfterTravel = lifetime,
             Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | Stops, Stops),
             Effects = [new(SpellEventKind.Actor, Attach, SpellRepeat.OncePerPart,
@@ -27,16 +28,22 @@ internal static class WearableGuardV4
     private static void Attach(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        Actor actor = World.world.units.get(context.Result.Target);
         Guard guard = cast.Visuals.FindArt<Guard>(context.Part.Step.Index);
+        if (cast.Local != null)
+        {
+            guard?.AttachLocal(context);
+            return;
+        }
+        Actor actor = World.world.units.get(context.Result.Target);
         if (actor?.data == null || guard == null || !guard.Attach(actor, context)) return;
         context.Part.HoldsStatus = guard.Holds;
         context.Emit(new SpellEvent(SpellEventKind.StatusApplied, SpatialActorPose.Foot(actor),
             actor.id, guard.Strength, context.Result.Direction));
     }
 
-    private sealed class GuardShape(Func<Transform, WorldSpellCast, int, Guard> create) : SpellShape, IWorldSpellContacts
+    private sealed class GuardShape(Func<Transform, WorldSpellCast, int, Guard> create) : SpellShape, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) => Art(cast.Visuals, part.Step.Index);
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)
         {
@@ -80,12 +87,31 @@ internal static class WearableGuardV4
         protected readonly MapBox Map = World.world;
         protected Actor Wearer { get; private set; }
         protected long WearerId { get; private set; }
-        protected float Age => (float)(Map.getCurWorldTime() - startedAt);
+        protected Core.SubWorlds.Runtime.SubWorldCombat.Fighter LocalWearer { get; private set; }
+        protected float Age => (float)((cast.Local?.Time ?? Map.getCurWorldTime()) - startedAt);
+        protected abstract void LocalHit(Vector3 point, float absorbed);
+
+        internal void AttachLocal(SpellEffectContext context)
+        {
+            var wearer = cast.Local.Find(context.Result.Target);
+            if (wearer == null || wearer.OnAbsorb != null) return;
+            LocalWearer = wearer;
+            startedAt = cast.Local.Time;
+            wearer.Shield = Strength = capacity * cast.EffectScale;
+            wearer.OnAbsorb = (amount, point) =>
+            {
+                LocalHit(point, amount);
+                context.Emit(new SpellEvent(SpellEventKind.Blocked, point, wearer.Id, amount, Vector2.right, SpellSubject.Actor));
+            };
+            wearer.Apply("guard", cast.Local.Time, context.Part.Recipe.AfterTravel);
+            context.Emit(SpellOperations.Applied(wearer, "guard", context.Part.Recipe.AfterTravel));
+        }
         protected bool Live => Map == World.world && Wearer?.data != null && Wearer.data == identity &&
             Wearer.id == WearerId && Wearer.isAlive();
         protected bool InScope => Live && cast.Order.WorldScope?.IsValid() != false && cast.Allows(Wearer.current_position);
         protected SpellEffectContext Activation;
         protected float Remaining;
+        public float Available => InScope ? Remaining : 0f;
         internal float Strength { get; private set; }
         internal bool Delivered, Incoming;
         public bool IsPresent => Wearer != null;
@@ -127,6 +153,12 @@ internal static class WearableGuardV4
 
         public void Dispose()
         {
+            if (LocalWearer != null)
+            {
+                LocalWearer.Clear("guard", cast.Local.Time);
+                LocalWearer.OnAbsorb = null;
+                LocalWearer.Shield = 0;
+            }
             Detach();
             DisposeDrawing();
         }

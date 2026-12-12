@@ -19,7 +19,7 @@ internal static class GeyserLiftV4
         Duration = .01f,
         AfterTravel = 1.55f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, LiftBody, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(LiftBody, SpellOperations.Move(0, 1.4f)), SpellRepeat.OncePerPart)],
     };
 
     private static ActiveAbilityTarget Remap(WorldSpellCast cast)

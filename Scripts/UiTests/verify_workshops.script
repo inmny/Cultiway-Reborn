@@ -1,0 +1,224 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Core;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Utils.Extension;
+if(!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+Config.paused=true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n=5){for(int i=0;i<n;i++)await Game.NextFrame();}
+ScrollWindow.hideAllEvent(false);
+await Frames(35);
+var trace=new List<string>();
+Transform Background()=>ScrollWindow.getCurrentWindow().transform.Find("Background");
+Transform Root()=>Background().Find("Journal");
+Button Btn(string path)=>Root().Find(path).GetComponent<Button>();
+void Click(string path)
+{
+    var button = Btn(path);
+    Check(button.isActiveAndEnabled && button.interactable, path + " 无法操作");
+    trace.Add(path);
+    button.onClick.Invoke();
+}
+void Pick(string text)
+{
+    var choices=Background().Find("OptionMenu").GetComponentsInChildren<Button>().Where(b=>b.name.StartsWith("Option")).ToList();
+    var option=choices.FirstOrDefault(b=>b.GetComponentInChildren<Text>().text==text);
+    if(option==null)throw new Exception(text+" 未找到 "+string.Join("/",choices.Select(b=>b.GetComponentInChildren<Text>().text).Take(25)));
+    trace.Add(text);option.onClick.Invoke();
+}
+async Task Shot(string name, int wait = 6)
+{
+    await Frames(wait);
+    Screen.Capture("jedit-" + name + ".png");
+    await Frames(3);
+}
+async Task Hide() { ScrollWindow.hideAllEvent(false); await Frames(35); }
+void Check(bool result,string detail){if(!result)throw new Exception(detail);}
+void AddPillar()
+{
+    Click("Details/Follow");
+    Pick("实伤");
+    var follows = Background().Find("FollowOptions");
+    Check(follows.gameObject.activeInHierarchy, "没有打开后招目录");
+    follows.Find("Search").GetComponent<InputField>().text = "炎柱";
+    var choice = follows.Find("Follow0").GetComponent<Button>();
+    Check(choice.GetComponentsInChildren<Text>().Any(t => t.text.Contains("炎柱")), "搜索结果未包含炎柱");
+    choice.onClick.Invoke();
+}
+var F = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+int Registered()=>((System.Collections.IEnumerable)typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations").GetProperty("Registered",F).GetValue(null)).Cast<object>().Count();
+
+// 术式推演，非法组合、接续选择、对照与入阁。
+int before=Registered();
+ScrollWindow.showWindow(WindowWanfaPavilion.Id);
+await Frames(33);
+Click("Navigation/Basis");
+Root().Find("Details/Search").GetComponent<InputField>().text="火球";
+Click("Details/Spell0");
+await Frames();
+Click("Inspection/Details/Use");
+await Frames(38);
+await Shot("spell");
+Click("Details/Opening");
+await Shot("sources");
+Pick("云发");
+await Shot("cloud",14);
+Click("Details/Pattern");
+Pick("环阵");
+await Shot("invalid");
+Check(Root().Find("Details/Status").GetComponent<Text>().text.Contains("阵"),"未指出互斥阵形");
+Click("Details/Pattern");
+Pick("扇面");
+await Shot("fan",17);
+Click("Details/Cadence");
+Pick("持续 毫秒 +160");
+await Shot("cadence",15);
+AddPillar();
+await Shot("follow",26);
+Click("Details/Trigger");
+Pick("每笔实伤");
+await Shot("every",31);
+Click("Navigation/Undo");
+string Trigger() => Root().Find("Details/TriggerChoice/Value").GetComponent<Text>().text;
+Check(Trigger().Contains("首笔"),"撤销没有恢复首笔实伤");
+Click("Navigation/Redo");
+Check(Trigger().Contains("每笔"),"重做没有恢复每笔实伤");
+Click("Navigation/Compare");
+await Shot("before",13);
+Click("Navigation/Compare");
+await Shot("after",19);
+Check(Registered()==before,"草稿写入世界");
+Click("Details/Save");
+await Shot("save");
+Check(Registered()==before+1 || Root().Find("Details/Status").GetComponent<Text>().text.Contains("已有"),"入阁未登记");
+Check(!Btn("Details/Save").interactable,"重复保存未阻止");
+trace.Add("登记 "+before+"→"+Registered());
+await Hide();
+
+// 炼器台，试改器形、放弃、再次进入和保存。
+var treasury = BaibaoPavilionService.Instance;
+var priorIds = treasury.Blueprints.Select(b=>b.Id).ToArray();
+var numPlans=priorIds.Length;
+WindowBaibaoForge.Open();
+await Frames(39);
+await Shot("forge");
+var actions=Root().Find("Details/Parameters").GetComponentsInChildren<Button>().Where(b=>b.name=="Action"&&b.interactable).ToList();
+trace.Add("actions "+actions.Count);
+actions.First().onClick.Invoke();
+await Shot("changed");
+Click("Stage/Compare");
+await Shot("original");
+Click("Stage/Compare");
+Click("Stage/Turn");
+Click("Stage/Anchors");
+await Shot("anchors");
+Click("Details/Page1");
+await Shot("parts");
+Root().Find("Details/Parameters").GetComponentsInChildren<Button>().First(b=>b.name=="Action"&&b.interactable&&b.GetComponentInChildren<Text>().text=="添加构件").onClick.Invoke();
+await Shot("picker");
+var picker = Background().Find("BaibaoAtomPicker");
+var bars = picker.GetComponentsInChildren<Scrollbar>();
+Check(bars.Length > 0, "选材区缺少滚动条");
+foreach (var bar in bars)
+{
+    var handle = bar.handleRect.GetComponent<Image>();
+    Check(handle.hasBorder && handle.type == Image.Type.Sliced, "玉滑块缺少切片");
+    Check(!bar.handleRect.Find("Clasp").GetComponent<Image>().raycastTarget, "握扣拦截拖动");
+}
+picker.GetComponentsInChildren<Button>().First(b => b.name == "Close").onClick.Invoke();
+await Frames();
+Click("Details/Page2");
+await Shot("appearance");
+// 原版图标若残留在 overrideSprite 中，全部色样都会变成染色的调色盘。
+var samples = Root().Find("Details/Parameters").GetComponentsInChildren<Image>()
+    .Where(image => image.sprite != null && image.sprite.name == "sample").ToArray();
+Check(samples.Length > 1 && samples.All(image => image.overrideSprite == image.sprite), "配色样本被图标覆盖");
+Check(samples.Select(image => image.color).Distinct().Count() > 1, "配色样本未使用实际颜色");
+Click("Details/Page3");
+await Shot("powers");
+Click("Details/Footer/Undo");
+Click("Details/Footer/Redo");
+Click("Details/Footer/Close");
+await Shot("confirm");
+Background().Find("Unsaved/Confirm/Actions/Discard").GetComponent<Button>().onClick.Invoke();
+await Frames(35);
+Check(BaibaoPavilionService.Instance.Blueprints.Count==numPlans,"放弃后写入法宝");
+WindowBaibaoForge.Open();
+await Frames(36);
+Root().Find("Details/Parameters").GetComponentsInChildren<Button>().First(b=>b.name=="Action"&&b.interactable).onClick.Invoke();
+await Frames();
+Root().Find("Details/Name").GetComponent<InputField>().onEndEdit.Invoke("烟霞"+Guid.NewGuid().ToString("N").Substring(0,6));
+Click("Details/Footer/Save");
+await Frames();
+trace.Add("保存后法宝数 "+numPlans+"→"+treasury.Blueprints.Count);
+Check(treasury.Blueprints.Count==numPlans+1,"未正式保存蓝图");
+await Hide();
+foreach(var plan in treasury.Blueprints.Where(plan=>!priorIds.Contains(plan.Id)).ToList()) treasury.Delete(plan.Id);
+
+// 构造编辑，原方案与独立学习副本分开。
+var tile=World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground));
+var source=World.world.units.createNewUnit("human",tile,pAdultAge:true);source.setName("沈青玄");World.world.units.checkContainer();
+var edited=new AbilityDefinition{ Id="test.journal."+source.id,Name="碧波剑",Resource="stamina",Cost=2.25f,Power=2f,Cooldown=.3f,Lifetime=1.35f,TargetRange=5.25f,
+Use=new ConstructionUse{Channels=ActiveAbilityChannel.World,Target=ActiveAbilityTargetMode.Point},Binding=new ConstructionBinding{Anchor=AbilityAnchor.Target},
+Root=new ConstructionNode{Id="sword",Form="sword",Matter="water",State="liquid",FollowMatter=true}};
+ConstructionEditing.Access.Import(edited);
+WindowWanfaConstructionEditor.Open(edited.Id,source);
+await Frames(36);
+await Shot("construct");
+Click("Stage/PreviewContacts");
+await Shot("contacts");
+Click("Details/Page1");
+await Shot("path");
+Click("Details/Page0");
+Root().Find("Details/Name").GetComponent<InputField>().onEndEdit.Invoke("沉渊剑");
+await Shot("construct-change");
+Check(ConstructionEditing.Access.Read(edited.Id).Name=="碧波剑","修改了来源");
+Click("Stage/Compare");
+Click("Stage/Compare");
+Click("Details/Footer/Close");
+await Shot("discard");
+Background().Find("Unsaved/Confirm/Actions/Discard").GetComponent<Button>().onClick.Invoke();
+await Frames(35);
+WindowWanfaConstructionEditor.Open(edited.Id,source);
+await Frames(38);
+Root().Find("Details/Name").GetComponent<InputField>().onEndEdit.Invoke("沉渊剑");
+Click("Details/Footer/LearnCopy");
+await Frames(5);
+Check(ConstructionEditing.Access.List(source.GetExtend()).Any(e=>e.Name=="沉渊剑"),"学会副本未写入");
+Check(ConstructionEditing.Access.Read(edited.Id).Name=="碧波剑","原术被覆盖");
+Click("Details/Footer/Close");
+await Frames(35);
+ScrollWindow.showWindow(WindowWanfaPavilion.Id);
+await Frames(35);
+
+// 从武器战技进入，用原版关闭操作触发二次确认。
+Click("Navigation/Technique");
+Root().Find("Details/Search").GetComponent<InputField>().text="贯阵刺";
+Click("Details/Spell0");
+await Frames();
+Click("Inspection/Details/Use");
+await Frames(35);
+AddPillar();
+await Shot("knight",15);
+Check(Btn("Details/Save").interactable,"战技未产生可保存的变式");
+int after=Registered();
+await Hide();
+await Frames(20);
+Check(Background().Find("Unsaved").gameObject.activeInHierarchy,"未提示未保存的战技");
+Background().Find("Unsaved/Confirm/Actions/Discard").GetComponent<Button>().onClick.Invoke();
+await Frames(35);
+Check(Registered()==after,"放弃战技写入世界");
+return new { spells=after, blueprints=numPlans, verified=trace };

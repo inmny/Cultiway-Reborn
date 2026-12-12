@@ -1,0 +1,208 @@
+key,cz,en
+Cultiway.Profile.Overview,总览,Overview
+Cultiway.Profile.Practice,修炼,Practice
+Cultiway.Profile.SkillPage,法术,Spells
+Cultiway.Profile.Items,行囊,Items
+Cultiway.Profile.Combat,战力,Combat
+Cultiway.Profile.Relations,关系,Relations
+Cultiway.Profile.Attributes,元素造诣,Elements
+Cultiway.Profile.Years,{0} 岁,Age {0}
+Cultiway.Profile.Origin,归属,Origin
+Cultiway.Profile.Wild,在野,Wild
+Cultiway.Profile.Health,生命,Health
+Cultiway.Profile.Stamina,体力,Stamina
+Cultiway.Profile.Activity,当前行动,Activity
+Cultiway.Profile.Idle,休息,Idle
+Cultiway.Profile.Progress,修炼进度,Progress
+Cultiway.Profile.Root,灵根,Affinity
+Cultiway.Profile.Manual,主修功法,Manual
+Cultiway.Profile.None,暂无,None
+Cultiway.Profile.Damage,攻击,Damage
+Cultiway.Profile.Armor,护甲,Armor
+Cultiway.Profile.Speed,速度,Speed
+Cultiway.Profile.Learned,已学法术  ·  {0},Spells  ·  {0}
+Cultiway.Profile.All,查看全部  >,View all  >
+Cultiway.Profile.NoSpells,尚未习得法术,No spells learned
+Cultiway.Profile.Kingdom,国家,Kingdom
+Cultiway.Profile.City,城市,City
+Cultiway.Profile.Clan,氏族,Clan
+Cultiway.Profile.Culture,文化,Culture
+Cultiway.Profile.Sect,宗门,Sect
+Cultiway.Inspect.Return,收起,Back
+Cultiway.Inspect.Technique,战技,Technique
+Cultiway.Inspect.Vigor,斗气消耗,Vigor
+Cultiway.Inspect.Cooldown,冷却,Cooldown
+Cultiway.Inspect.Rehearsal,演武 · 切磋,Sparring
+Cultiway.Inspect.MissingTarget,后招无合适目标,No valid follow-up target
+Cultiway.Inspect.UnavailableSlot,后招无法落位,No valid follow-up position
+Cultiway.Inspect.VeinBlocked,地脉起手需要干地,Earth vein needs dry ground
+Cultiway.Inspect.Shield,护盾,Shield
+Cultiway.Inspect.Damage,扣血 {0},HP lost {0}
+Cultiway.Inspect.Guarded,吸收 {0},Absorbed {0}
+Cultiway.Inspect.Restored,回血 {0},Healed {0}
+Cultiway.Inspect.Followed,后招 {0},Follow-ups {0}
+Cultiway.Inspect.Intercepted,挡实 {0},Blocked {0}
+Cultiway.Inspect.Applied,施加状态 {0},Applied {0}
+Cultiway.Inspect.Purged,解除 {0},Cleared {0}
+Cultiway.Inspect.Terrain,地块变化 {0},Tiles changed {0}
+Cultiway.Inspect.Recovered,恢复资源 {0},Restored {0}
+Cultiway.Inspect.Drained,消耗资源 {0},Drained {0}
+Cultiway.Inspect.Moved,位移 {0},Moved {0}
+Cultiway.Inspect.ChangedObject,物件变化 {0},Changed {0}
+Cultiway.Inspect.Obstructed,水帘试挡,Water screen
+Cultiway.Inspect.Pause,暂停,Pause
+Cultiway.Inspect.Play,继续,Play
+Cultiway.Inspect.Replay,重演,Replay
+Cultiway.Inspect.Loop,循环,Loop
+Cultiway.Inspect.Once,单次,Once
+Cultiway.Inspect.Block,设障,Block
+Cultiway.Inspect.Open,撤障,Clear
+Cultiway.Inspect.Left,左转,Left
+Cultiway.Inspect.Right,右转,Right
+Cultiway.Inspect.Anchors,挂点,Points
+Cultiway.Inspect.Model,器身,Model
+Cultiway.Inspect.Resource,消耗,Resource
+Cultiway.Inspect.Spell,法术,Spell
+Cultiway.Inspect.Grade,品阶,Grade
+Cultiway.Inspect.Range,射程,Range
+Cultiway.Inspect.Radius,作用半径,Radius
+Cultiway.Inspect.Tiles,{0:0.##} 格,{0:0.##} tiles
+Cultiway.Inspect.Seconds,{0:0.###} 秒,{0:0.###} s
+Cultiway.Inspect.Windup,起手,Windup
+Cultiway.Inspect.Count,阵位,Positions
+Cultiway.Inspect.Interval,出手间隔,Interval
+Cultiway.Inspect.Traits,词条与编排,Traits
+Cultiway.Inspect.MayFollow,可接后招,May trigger
+Cultiway.Inspect.Source,来源,Source
+Cultiway.Inspect.Item,物品,Item
+Cultiway.Inspect.Owner,持有者,Owner
+Cultiway.Inspect.MadeBy,制作者,Made by
+Cultiway.Inspect.Control,驾驭,Control
+Cultiway.Inspect.Stability,稳定,Stability
+Cultiway.Inspect.Parts,构件,Parts
+Cultiway.Inspect.Sealed,封存法术,Stored spell
+Cultiway.Inspect.Power,封存功力,Power
+Cultiway.Inspect.Formula,丹方,Formula
+Cultiway.Inspect.Effect,功效,Effect
+Cultiway.Inspect.Affinity,主性,Affinity
+Cultiway.Inspect.Equip,装备,Equip
+Cultiway.Inspect.Unequip,卸下,Unequip
+Cultiway.Inspect.Consume,服用,Use
+Cultiway.Inspect.Basis,基础术,Spells
+Cultiway.Inspect.Created,自创术,Devised
+Cultiway.Inspect.Designs,天下构造,Designs
+Cultiway.Inspect.Favorites,藏书,Favorites
+Cultiway.Inspect.Record,录制斗法,Record
+Cultiway.Inspect.NoMatch,暂无相符的术式,No matching spells
+Cultiway.Inspect.Search,查找术名、元素或词条,Spell name / element / trait
+Cultiway.Inspect.Author,创法者,Author
+Cultiway.Inspect.Current,当前,Now
+Cultiway.Inspect.NoArchive,未留有当时的记录,No surviving record
+Cultiway.Inspect.Future,尚未修至此境,Not yet reached
+Cultiway.Inspect.Outcome,成果,Record
+Cultiway.Inspect.Rehearse,演武,Play
+Cultiway.Inspect.Lower,较低境界 · 境界加成,Earlier rank · Bonuses
+Cultiway.Inspect.Higher,更高境界 · 境界加成,Higher rank · Bonuses
+Cultiway.Inspect.Realm,境界,Realm
+Cultiway.Inspect.Progress,进阶,Progress
+Cultiway.Inspect.Gate,当前条件,Requirement
+Cultiway.Inspect.PowerLevel,力量层次,Power
+Cultiway.Inspect.Elapsed,已持续 {0},Active for {0}
+Cultiway.Inspect.Remaining,剩余 {0} / {1},{0} / {1} remaining
+Cultiway.Inspect.Status,状态,Status
+Cultiway.Inspect.Duration,持续时间,Duration
+Cultiway.Inspect.AppliedBy,施加者,Applied by
+Cultiway.Inspect.Pulse,生效间隔,Interval
+Cultiway.Profile.Life,生平,Life
+Cultiway.Profile.Chronicle,生平纪事,Milestones
+Cultiway.Profile.Kin,亲缘师承,Kin & lineage
+Cultiway.Profile.Abilities,所掌能力,Abilities
+Cultiway.Profile.Back,返回,Back
+Cultiway.Profile.Dated,第{0}年  ·  {1},Year {0}  ·  {1}
+Cultiway.Profile.Born,诞生,Birth
+Cultiway.Profile.Advance,突破至{0},Reached {0}
+Cultiway.Profile.Granted,获授{0},Granted {0}
+Cultiway.Profile.Failed,尝试突破{0}未成,Failed to reach {0}
+Cultiway.Profile.Create,创法  ·  {0},Created  ·  {0}
+Cultiway.Profile.Created,自行创法,Original spell
+Cultiway.Profile.JoinMaster,拜{0}为师,Studied under {0}
+Cultiway.Profile.Graduate,出师  ·  {0},Graduated under {0}
+Cultiway.Profile.Study,受传  ·  {0},Inherited  ·  {0}
+Cultiway.Profile.NoKin,暂无可追溯的亲缘或师承,No recorded family or teacher
+Cultiway.Profile.Teacher,师父,Teacher
+Cultiway.Profile.Student,弟子,Student
+Cultiway.Profile.Successor,衣钵传人,Successor
+Cultiway.Profile.Transmission,传授功法 {0}  ·  传授法术 {1},Manuals {0}  ·  Spells {1}
+Cultiway.Profile.SectHead,掌门,Sect head
+Cultiway.Profile.Parent,双亲,Parent
+Cultiway.Profile.Child,子女,Child
+Cultiway.Profile.Partner,伴侣,Partner
+Cultiway.Profile.FromItem,来自器物,Item
+Cultiway.Profile.Innate,自身能力,Innate
+Cultiway.Profile.Martial,战技,Technique
+Cultiway.Profile.LearnedSource,已学法术,Learned spell
+Cultiway.Inspect.Checks,条件,Checks
+Cultiway.Inspect.Pending,前置尚未完成,Pending earlier steps
+Cultiway.Inspect.Satisfied,已满足,Met
+Cultiway.Inspect.InProgress,进行中,In progress
+Cultiway.Inspect.NeedsStart,待开始,Not started
+Cultiway.Inspect.Missing,未满足,Unmet
+Cultiway.Inspect.Related,相关资料,Related
+Cultiway.Inspect.Removal,解除方式,Removal
+Cultiway.Inspect.Both,可净化或驱散,Cleanse or dispel
+Cultiway.Inspect.Cleanse,可净化,Cleanse
+Cultiway.Inspect.Dispel,可驱散,Dispel
+Cultiway.Inspect.Special,由状态自身规则结束,Specific end conditions
+Cultiway.Profile.Pills,丹药,Elixirs
+Cultiway.Check.Preparation,突破准备,Preparation
+Cultiway.Check.Challenge,渡劫,Trial
+Cultiway.Check.FullWakan,灵气充盈,Full energy
+Cultiway.Check.ElementRoot,灵根,Affinity
+Cultiway.Check.QiFoundationReady,真气凝练,Qi refinement
+Cultiway.Check.Jindan,金丹,Golden core
+Cultiway.Check.SeedAwakeningReady,种子唤醒,Seed awakening
+Cultiway.Check.Yuanying,元婴,Nascent soul
+Cultiway.Check.NinefoldYuanying,元婴九转,Ninth cycle
+Cultiway.Check.Yuanshen,元神,Spirit
+Cultiway.Check.FullVigor,斗气充盈,Full vigor
+Cultiway.Check.FullSpirit,精神充盈,Full spirit
+Cultiway.Check.YaoPowerNearlyFull,妖力充盈,Full beast energy
+Cultiway.Check.BodyStabilityAbove,妖躯稳定,Stability
+Cultiway.Check.NoPendingDigestion,精华消化,Digestion
+Cultiway.Check.CoreForTransformation,妖丹完好,Intact beast core
+Cultiway.Profile.JoinSect,拜入{0},Joined {0}
+Cultiway.Inspect.Target,作用目标,Target
+Cultiway.Inspect.Activation,使用方式,Mode
+Cultiway.Catalog.Grid,图格,Grid
+Cultiway.Catalog.Compare,对照,Compare
+Cultiway.Catalog.Items,查找物品或类别,Item or category
+Cultiway.Inspect.NoCreations,本界尚无人创出术式,No spells devised in this world
+Cultiway.Inspect.Manage,打理,Manage
+Cultiway.Inspect.SortFilter,器形排序,Filter / sort
+Cultiway.Inspect.EmptyPlans,尚未藏有法宝\n可在左侧新建或收录,Forge or archive an artifact to start
+Cultiway.Inspect.EmptyGift,查看法宝后可将它加入套装,Inspect an artifact to add it to this set
+Cultiway.Inspect.NoPlans,没有相符的法宝,No matching artifacts
+Cultiway.Inspect.NoArtifacts,此人没有可收录的法宝,No artifacts to archive
+Cultiway.Inspect.Batch,批量选择,Select many
+Cultiway.Inspect.SearchItem,查找法宝,Find artifact
+Cultiway.Inspect.Reset,重置,Reset
+Cultiway.Inspect.Family,同族法术,Spell family
+Cultiway.Inspect.EmptyWeb,魔网尚未收录法术,No spells in the web
+Cultiway.Inspect.Lifetime,存续,Retention
+Cultiway.Inspect.Ring,环位,Ring
+Cultiway.Inspect.Study,亲和与环位,Affinity / Ring
+Cultiway.Inspect.Known,已知同族,Known family
+Cultiway.Inspect.SelectMage,选中法师可查看研习条件,Select a mage to check study requirements
+Cultiway.Inspect.Published,上传年份,Published
+Cultiway.Inspect.Motion,本体与轨迹,Form / path
+Cultiway.Inspect.Tags,术式特性,Traits
+Cultiway.Inspect.All,全部,All
+Cultiway.Inspect.Ascending,升序,Ascending
+Cultiway.Inspect.Descending,降序,Descending
+Cultiway.Inspect.MinLevel,最低品阶,Min grade
+Cultiway.Inspect.MaxLevel,最高品阶,Max grade
+Cultiway.Inspect.TagHelp,点选切换  + 必须包含  − 排除,Click to require (+) or exclude (−)
+Cultiway.Inspect.Capacity,法术容量,Capacity
+Cultiway.Inspect.Full,已满,Full
+Cultiway.Inspect.AffinityNeed,亲和与要求,Affinity / need
+Cultiway.Inspect.RingLimit,环位与上限,Ring / limit

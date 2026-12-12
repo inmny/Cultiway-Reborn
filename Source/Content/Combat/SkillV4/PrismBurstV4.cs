@@ -94,10 +94,10 @@ internal static class PrismBurstV4
         private void Read(Vector2 point, Vector2 axis, Vector3 size)
         {
             float length = RayLength(size), width = Width(size);
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             for (int index = 0; index < rays.Length; index++)
             {
-                rays[index] = flying ? new PrismRay(axis, length, width, default, null) :
+                rays[index] = flying || cast.Local != null ? new PrismRay(axis, length, width, default, null) :
                     Trace(World.world, Order, kingdom, cast.Caster.id, point, axis, length, width);
                 axis = rays[index].Side;
             }

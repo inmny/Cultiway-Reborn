@@ -29,7 +29,7 @@ internal static class SearThreadV4
         Trajectory = SpellTrajectories.Advance(SearThreadCast.Range / Travel),
         Duration = Travel,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, Burn, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Burn, SpellOperations.Status("burn", BurnDuration, BurnPerSecond)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtFoot(in CastAim aim, Vector3 slot) =>

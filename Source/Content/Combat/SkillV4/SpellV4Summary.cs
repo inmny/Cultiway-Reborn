@@ -16,9 +16,9 @@ internal sealed class SpellV4Summary
 
     /// <summary>沿登记时已经校验的接续关系读取成品。</summary>
     /// <param name="id">已学或已封存的法术编号。</param>
-    internal SpellV4Summary(string id)
+    internal SpellV4Summary(string id, SpellV4Design draft = null)
     {
-        if (SpellV4Creations.DesignOf(id) is not { } design) return;
+        if ((draft ?? SpellV4Creations.DesignOf(id)) is not { } design) return;
         foreach (string key in design.Affixes)
             Add(key, "Cultiway.SkillV4.Interaction." + key);
         if (design.Cadence is { } cadence)

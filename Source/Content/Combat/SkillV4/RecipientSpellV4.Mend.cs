@@ -10,8 +10,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe MendArmor { get; } = WithEffect(new MendShape(), MendArmorCast.GatherTime,
-        MendArmorCast.TravelTime, FlyPlates, new EffectRule(SpellEventKind.Actor, RepairArmor, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.StatusCleared), AtCasterFoot);
+        MendArmorCast.TravelTime, FlyPlates, RecipientChange.Clear("armor_break").Rule(RepairArmor), AtCasterFoot);
 
     internal static bool CanSendPlates(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && MendArmorCast.CanReach(caster, actor, target);
@@ -20,7 +19,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyPlates(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 foot = actor?.data == null ? step.Aim : SpatialActorPose.Foot(actor);
         float progress = Mathf.Clamp01(age / MendArmorCast.TravelTime);
         return Vector3.Lerp(step.Origin, foot, progress) + Vector3.forward * (.56f * progress * (1f - progress));

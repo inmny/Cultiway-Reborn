@@ -34,14 +34,31 @@ internal static class ChannelRippleV4
         internal void Capture(WorldSpellCast cast, Vector2 point, Dictionary<long, Vector3> feet)
         {
             feet.Clear();
+            if (cast.Local != null)
+            {
+                foreach (var actor in cast.LocalTargets(point, ChannelRippleCast.Range + 1f))
+                    if (cast.Local.Wet(Vector2Int.FloorToInt(actor.Foot))) feet[actor.Id] = actor.Foot;
+                return;
+            }
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             foreach (Actor actor in CombatTargeting.EnemiesAround(point, ChannelRippleCast.Range + 1f, enemies))
                 if (HasFeet(actor) && cast.Allows(actor.current_position)) feet[actor.id] = WetFoot(actor);
         }
     }
 
-    private sealed class RippleShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class RippleShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IWaterRoute, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var front = fronts.GetValue(part, static _ => new());
+            front.Path = new ChannelRipplePath(null, null, part.Step.Origin, part.Step.Forward, cast.Local);
+            front.Capture(cast, part.Step.Aim, front.Previous);
+            Art(cast.Visuals, part.Step.Index).Front = front;
+        }
+
+        public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+            scene.Channel(start, aim, false);
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
@@ -96,8 +113,7 @@ internal static class ChannelRippleV4
                 Vector2 tip = path.At(front.Distance);
                 Vector2 wet = path.At(Mathf.Max(0f, front.Distance - .01f));
                 bool bank = edge == ChannelRipplePath.Edge.Bank && front.Distance > 0f && cast.Allows(wet) &&
-                    ChannelRipplePath.Boundary(ChannelRipplePath.TileAt(World.world, wet), cast.Order.WorldScope) ==
-                    ChannelRipplePath.Edge.None;
+                    path.BoundaryAt(wet) == ChannelRipplePath.Edge.None;
                 contacts.Add(new SpellContact(last, new SpellEvent(bank ? SpellEventKind.WaterReached : SpellEventKind.Obstacle,
                     bank ? wet : tip, amount: front.Distance, direction: path.Direction)));
             }

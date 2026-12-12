@@ -20,12 +20,12 @@ internal static class TailwindV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, context => WorldSpellEffects.TouchClosestFriend(context, TransferReach, CanHasten),
+            new(SpellEventKind.Expired, SpellOperations.Bind(context => WorldSpellEffects.TouchClosestFriend(context, TransferReach, CanHasten), SpellOperations.AtCaster),
                 SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, Hasten, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Bind(Hasten, SpellOperations.Status("haste", TailwindCast.HasteTime)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.StatusApplied | SpellEventKind.Arrived),
         ],
     };
@@ -79,7 +79,7 @@ internal static class TailwindV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -113,7 +113,7 @@ internal static class TailwindV4
         {
             if (brush is not WorldSpellBrush world) return;
             Actor caster = world.Cast.Caster;
-            Actor body = (SpatialActorPose.Foot(caster) - frame.Position).sqrMagnitude < .04f ? caster : null;
+            Actor body = (world.Cast.Foot - frame.Position).sqrMagnitude < .04f ? caster : null;
             Art(world, frame.Seed).Draw(frame, body, frame.Position, time, 0f, false);
         }
 

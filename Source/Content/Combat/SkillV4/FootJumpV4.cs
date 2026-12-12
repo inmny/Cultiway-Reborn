@@ -35,7 +35,7 @@ internal static class FootJumpV4
         Duration = ThunderStompCast.FlightTime,
         AfterTravel = ThunderStompCast.Recovery,
         Contact = new ContactRule(Landing | Stop, Stop),
-        ContactEvents = [new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(ThunderStompCast.BaseDamage, ElementComposition.Static.Lightning)],
     };
 
@@ -57,8 +57,17 @@ internal static class FootJumpV4
             accepts: actor => !actor.isInAir() && jump.RouteIsOpen(effect.Result.Point, actor.current_position));
     }
 
-    private sealed class JumpShape(bool thunder) : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellMotion
+    private sealed class JumpShape(bool thunder) : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            float peak = part.Recipe.Trajectory(part.Step, part.Duration * .5f).z;
+            var control = new JumpControl(cast, part, null, null, thunder, Recovery, peak);
+            cast.Visuals.UseArt(part.Step.Index, root => new JumpArt(root, control, thunder, part.Step.Origin,
+                part.Step.Aim, part.Step.Forward, cast.Visuals.Seed - part.Step.Index,
+                ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size), part.Recipe.VisualScale));
+        }
+
         private float Recovery => thunder ? ThunderStompCast.Recovery : StoneHopCast.Recovery;
 
         public bool CanSchedule(SpellRecipe recipe)
@@ -153,18 +162,19 @@ internal static class FootJumpV4
         ConstructionWorldScope scope, bool thunder, float recovery, float peak) : IWorldSpellControl
     {
         internal Actor Actor { get; } = cast.Caster;
-        internal Vector3 Foot { get; private set; } = part.Step.Origin;
+        private Vector3 foot = part.Step.Origin;
+        internal Vector3 Foot { get => cast.LocalCaster?.Foot ?? foot; private set => foot = value; }
         internal float Windup => part.Recipe.Windup;
         internal float Peak { get; } = peak;
         internal Vector2 Direction => part.Step.Forward;
-        private readonly ActorData identity = cast.Caster.data;
+        private readonly ActorData identity = cast.Caster?.data;
         private readonly MapBox map = World.world;
         private float blockedAt = -1f, blockedHeight, landedAt = -1f;
         internal bool Blocked => blockedAt >= 0f;
         internal bool Landed => landedAt >= 0f;
         internal float LandedAt => landedAt;
 
-        private bool OwnsPose => map == World.world && stance.IsHeld && Actor.data == identity &&
+        private bool OwnsPose => map == World.world && stance?.IsHeld == true && Actor.data == identity &&
             Actor.current_position.Equals((Vector2)Foot) && Actor.position_height == Foot.z;
 
         private bool CanContinue() => OwnsPose && StoneHopCast.CanHop(Actor) && scope?.IsValid() != false;
@@ -257,10 +267,10 @@ internal static class FootJumpV4
         internal void Approach(float load, float age)
         {
             Vector3 foot = Control.Foot;
-            Vector3 hand = SpatialActorPose.Hand(Control.Actor, direction, .17f);
+            Vector3 hand = Control.Actor == null ? foot + Vector3.forward * .55f : SpatialActorPose.Hand(Control.Actor, direction, .17f);
             thunderArt?.Approach(foot, foot.z, hand, load, age);
             float time = age < 0f ? load * Control.Windup : age + Control.Windup;
-            stone?.Draw(foot, Control.Actor.actor_scale, time, age < 0f ? -1f : Control.Windup, -1f,
+            stone?.Draw(foot, Control.Actor?.actor_scale ?? 1f, time, age < 0f ? -1f : Control.Windup, -1f,
                 Control.Blocked, foot.z, Control.Peak);
         }
 
@@ -268,7 +278,7 @@ internal static class FootJumpV4
         {
             thunderArt?.Impact(point, age);
             float at = Control.Windup + Control.LandedAt;
-            stone?.Draw(point, Control.Actor.actor_scale, at + age, Control.Windup, at, Control.Blocked, 0f, Control.Peak);
+            stone?.Draw(point, Control.Actor?.actor_scale ?? 1f, at + age, Control.Windup, at, Control.Blocked, 0f, Control.Peak);
         }
 
         public void Dispose()

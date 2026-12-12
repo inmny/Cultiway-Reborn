@@ -36,7 +36,10 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private float elapsed;
     private readonly List<(SpellEvent Event, float At)> interactions = new();
     internal bool PenetrationContact { get; set; }
-    internal float? SourceHeight(int seed) => Cast.Sources?.Height(seed);
+    internal float? SourceHeight(int seed) => Cast?.Sources?.Height(seed);
+    internal int Seed => Cast == null ? 17 : unchecked((int)Cast.Id);
+    internal GroundCoverageV4.Field Ground(int index) => Cast.Ground(index);
+    internal SpellInstance GroundPart(int index) => Cast.GroundPart(index);
     internal void NoteInteraction(in SpellEvent result) => interactions.Add((result, elapsed));
 
     /// <summary>同拍读取挡点、剩余火芯及真正到达的水格。</summary>
@@ -92,10 +95,10 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         }
     }
 
-    internal WorldSpellBrush(Transform root)
+    internal WorldSpellBrush(Transform root, Rect? bounds = null)
     {
         this.root = root;
-        worldArea = new Rect(-16f, -24f, MapBox.width + 32, MapBox.height + 96);
+        worldArea = bounds ?? new Rect(-16f, -24f, MapBox.width + 32, MapBox.height + 96);
         int width = Mathf.CeilToInt(worldArea.width * Density);
         int height = Mathf.CeilToInt(worldArea.height * Density);
         canvas = new PixelWorldCanvas(root, "四代法术", RenderSortingLayerNames.EffectsTop_5, 9, width, height, Density);
@@ -103,7 +106,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     }
 
     internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
-        interactions.Count != 0 || Cast.Sources?.Active == true;
+        interactions.Count != 0 || Cast?.Sources?.Active == true;
     internal bool HasLiveSurface
     {
         get
@@ -114,6 +117,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         }
     }
     internal float Clock => elapsed;
+    internal double PictureTime => Cast?.Local?.Time ?? World.world.getCurWorldTime();
     internal WorldSpellCast Cast { get; set; }
 
     /// <summary>同一阵位从蓄势到退场只持有一套原画法。回调只提交本帧画面。</summary>
@@ -224,7 +228,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     internal void Publish()
     {
-        Cast.Sources?.Draw(canvas, Pixel, Density, unchecked((int)Cast.Id), elapsed);
+        Cast?.Sources?.Draw(canvas, Pixel, Density, Seed, elapsed);
         DrawInteractions();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
@@ -287,6 +291,13 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
             {
                 picture.Art.Dispose();
                 retired.Add(entry.Key);
+                continue;
+            }
+            // 演武只向本场的投影列表提交，避免注册到主地图的特效时钟。
+            if (Cast?.Local != null && picture.Art is EffectInstance localArt)
+            {
+                localArt.Update(PictureTime);
+                if (!localArt.Completed) localArt.Draw(Cast.Models.Draws);
             }
             picture.Used = false;
         }

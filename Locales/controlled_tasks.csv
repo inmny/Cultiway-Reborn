@@ -74,7 +74,7 @@ Cultiway.ControlledTask.Reason.CannotStudyMagicScroll,没有当前可以研读�
 Cultiway.ControlledTask.Reason.CannotImproveMagicSpell,没有达到改良阈值的已掌握法术
 Cultiway.ControlledTask.Reason.CannotCraftTalisman,没有足够灵气或可封入符箓的已掌握技能
 Cultiway.ControlledTask.Command.MoveToTile.Name,前往指定位置
-Cultiway.ControlledTask.Command.MoveToTile.Description,角色将尝试移动到选定地块；提交有效不代表异步寻路一定成功。
+Cultiway.ControlledTask.Command.MoveToTile.Description,前往所选地点。途中遇阻时会停止。
 Cultiway.ControlledTask.Command.XianCultivate.Name,闭关吐纳
 Cultiway.ControlledTask.Command.XianCultivate.Description,返回住宅并按当前功法积累灵气。
 Cultiway.ControlledTask.Command.PlantCultivate.Name,植修吐纳

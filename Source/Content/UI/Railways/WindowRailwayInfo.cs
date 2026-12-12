@@ -6,6 +6,7 @@ using Cultiway.Content.MapModeVisuals;
 using Cultiway.Content.Railways;
 using Cultiway.Core.Pathfinding;
 using Cultiway.UI;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
 using UnityEngine;
@@ -14,12 +15,12 @@ using UnityEngine.UI;
 namespace Cultiway.Content.UI.Railways;
 
 /// <summary>从列车与城市原有入口查看铁路，提供定位和原版绘轨工具入口。</summary>
-public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
+public sealed partial class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
 {
     /// <summary>原版窗口编号。</summary>
     public const string Id = "Cultiway.UI.WindowRailwayInfo";
     /// <summary>窗口尺寸。</summary>
-    public static readonly Vector2 WindowSize = new(600, 360);
+    public static readonly Vector2 WindowSize = CivicBook.Size;
     /// <summary>已创建的窗口。</summary>
     private static WindowRailwayInfo instance;
     /// <summary>当前列车；其他查看方式为零。</summary>
@@ -28,18 +29,14 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     private static long stationId;
     /// <summary>当前城市。</summary>
     private static long cityId;
-    /// <summary>窗口摘要。</summary>
-    private Text heading;
-    /// <summary>地图入口。</summary>
-    private Button map;
-    /// <summary>绘轨快捷入口。</summary>
-    private Button paint;
-    /// <summary>擦轨快捷入口。</summary>
-    private Button erase;
-    /// <summary>概况、车辆、货运、线路的固定页签。</summary>
-    private UiSegmentedTabs tabs;
-    /// <summary>语言切换时更新标签。</summary>
-    private readonly Button[] tabButtons = new Button[4];
+    /// <summary>共用的卷首、章节、正文与工具区。</summary>
+    private CivicBook book;
+    /// <summary>在底部保留铺轨和擦轨入口。</summary>
+    private UiJournal.Tab paint, erase;
+    /// <summary>当前车站或整列的运力。</summary>
+    private Text capacity;
+    /// <summary>各页的本地化键。</summary>
+    private readonly string[] chapterNames = { "Overview", "Vehicles", "Freight", "Lines" };
     /// <summary>当前页签，零为概况。</summary>
     private int page;
     /// <summary>切换页签时回到列表顶部。</summary>
@@ -84,31 +81,19 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
-        var m = UiTheme.Current.Metrics;
-        var root = UiLayout.Create(BackgroundTransform, "RailwayRoot", false, 520, 318, m.SpacingSm);
-        root.transform.localPosition = new Vector3(0, -8);
-        var toolbar = UiLayout.Create(root.transform, "Toolbar", true, 520, m.ControlMedium, m.SpacingSm);
-        heading = UiElements.CreateText(toolbar.transform, "Heading", "", 250, m.ControlMedium, 8,
-            TextAnchor.MiddleLeft, FontStyle.Bold);
-        paint = UiElements.CreateButton(toolbar.transform, "Paint", T("Draw"), 56, m.ControlSmall, () => SelectTool(false));
-        erase = UiElements.CreateButton(toolbar.transform, "Erase", T("Erase"), 56, m.ControlSmall, () => SelectTool(true));
-        UiTooltip.Set(paint.gameObject, "cultiway_draw_rails", "cultiway_draw_rails_description");
-        UiTooltip.Set(erase.gameObject, "cultiway_erase_rails", "cultiway_erase_rails_description");
-        map = UiElements.CreateIconTextButton(toolbar.transform, "Map", UiIcons.World, T("Map"), 140, m.ControlSmall, ShowMap);
-        UiTooltip.Set(map.gameObject, "Cultiway.Railways.Map", "Cultiway.Railways.MapTip");
-        var tabBar = UiLayout.Create(root.transform, "Pages", true, 520, m.ControlSmall, m.SpacingSm);
-        tabs = new UiSegmentedTabs();
-        string[] keys = { "Overview", "Vehicles", "Freight", "Lines" };
-        for (int i = 0; i < tabButtons.Length; i++)
-        {
-            int index = i;
-            tabButtons[i] = UiElements.CreateButton(tabBar.transform, "Page" + i, T(keys[i]), 126, m.ControlSmall, () => SelectPage(index));
-            tabs.Add(tabButtons[i]);
-        }
-        tabs.SetSelected(page);
-        var pane = UiScrollPane.CreateVertical(root.transform, "RailwayList", 520, 258);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetWindowFrame(m.SpacingMd);
-        scroll = pane.Content.GetComponentInParent<ScrollRect>();
+        string[] icons = { CivicArt.Station, CivicArt.Engine, CivicArt.Cargo, CivicArt.Network };
+        book = new CivicBook(context, "RailwayRoot", "Page", icons, i => T(chapterNames[i]), SelectPage,
+            () => WorldAtlas.Open(WorldAtlas.Layer.Railway,
+                stationId > 0 ? stationId : RailwayFleetService.Get(World.world.units.get(actorId))?.Home ?? 0), ShowMap);
+        capacity = UiJournal.Label(book.Footer, "Capacity", 4, 0, 416, 30, 10, UiJournal.Style.Muted);
+        paint = new UiJournal.Tab(book.Footer, "Paint", 429, 1, 113, 28, CivicArt.Network, () => SelectTool(false));
+        erase = new UiJournal.Tab(book.Footer, "Erase", 549, 1, 113, 28, UiIcons.Delete, () => SelectTool(true));
+        UiTooltip.Set(paint.Button.gameObject, "cultiway_draw_rails", "cultiway_draw_rails_description");
+        UiTooltip.Set(erase.Button.gameObject, "cultiway_erase_rails", "cultiway_erase_rails_description");
+        UiTooltip.Set(book.Related.Button.gameObject, "Cultiway.Railways.Map", "Cultiway.Railways.MapTip");
+        var pane = book.Pane;
+        scroll = pane.ScrollRect;
+        BuildPreview(pane.Content);
         routePreview = RailwayRoutePreview.Create(pane.Content);
         rows = new MonoObjPool<RailwayInfoRow>(RailwayInfoRow.Prefab, pane.Content, deactive_action: r => r.Unbind());
         empty = new UiEmptyState(pane.Viewport, "", 400, 80);
@@ -135,32 +120,38 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         nextRefresh = Time.unscaledTime + 1;
         rows.ResetToStart();
         routePreview.Hide();
+
         empty.SetVisible(false);
-        UiElements.SetButtonLabel(map, T("Map"));
-        UiElements.SetButtonLabel(paint, T("Draw")); UiElements.SetButtonLabel(erase, T("Erase"));
-        string[] pages = { "Overview", "Vehicles", "Freight", "Lines" };
-        for (int i = 0; i < tabButtons.Length; i++) UiElements.SetButtonLabel(tabButtons[i], T(pages[i]));
-        tabs.SetSelected(page);
+        paint.Text.text = T("Draw");
+        erase.Text.text = T("Erase");
+        capacity.text = "";
         var actor = World.world.units.get(actorId);
         var station = World.world.buildings.get(stationId);
         var city = World.world.cities.get(cityId);
-        heading.text = T("Title");
-        map.interactable = station?.asset == Buildings.TrainStation || RailwayFleetService.Get(actor)?.Home > 0;
-        if (actor?.asset == Actors.Train && actor.isAlive() && RailwayFleetService.Get(actor) is { } vehicle) ShowTrain(vehicle);
+        book.Related.Button.interactable = station?.asset == Buildings.TrainStation || RailwayFleetService.Get(actor)?.Home > 0;
+        bool trainSelected = actor?.asset == Actors.Train && actor.isAlive() && RailwayFleetService.Get(actor) != null;
+        if (!trainSelected || page > 1) consist.gameObject.SetActive(false);
+        trainSummary.gameObject.SetActive(trainSelected && page == 0);
+        if (station?.asset != Buildings.TrainStation || page != 0) stationView.gameObject.SetActive(false);
+        if (trainSelected) ShowTrain(RailwayFleetService.Get(actor));
         else if (station?.asset == Buildings.TrainStation) ShowStation(station);
         else if (city != null && city.isAlive())
         {
-            heading.text = city.name;
+            book.Bind(city.name, CivicArt.Village(city), city.kingdom, T("Map"), page);
             var stations = World.world.buildings.getSimpleList().Where(b => b.asset == Buildings.TrainStation && b.city == city).ToArray();
             if (stations.Length == 0) ShowEmpty(T("NoStation") + "\n" + T("NoStationTip"));
             if (stations.Length == 1)
             {
-                stationId = stations[0].id; map.interactable = true; ShowStation(stations[0]);
+                stationId = stations[0].id; book.Related.Button.interactable = true; ShowStation(stations[0]);
             }
             else foreach (var item in stations) Add(StationName(item), item.isNormal() ? T("Ready") : T("Incomplete"),
-                () => Locate(item.current_tile), () => OpenStation(item));
+                () => Locate(item.current_tile), () => OpenStation(item), icon: item.getLastColoredSprite());
         }
-        else ShowEmpty(T("InvalidSelection") + "\n" + T("InvalidSelectionTip"));
+        else
+        {
+            book.Bind(T("Title"), null, null, T("Map"), page);
+            ShowEmpty(T("InvalidSelection") + "\n" + T("InvalidSelectionTip"));
+        }
         rows.ClearUnsed();
     }
 
@@ -171,40 +162,43 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         var actor = vehicle.Actor; var body = vehicle.Body;
         var home = World.world.buildings.get(vehicle.Home);
         var data = TrainTransportSystem.Instance.Capture(actor);
-        heading.text = actor.getName();
-        if (page == 0)
+        book.Bind(actor.getName(), body.SectionFrame(0, 0), World.world.kingdoms.get(vehicle.Country), T("Map"), page);
+        capacity.text = page == 0 ? F("OwnershipValue", World.world.kingdoms.get(vehicle.Country)?.name ?? T("None"), CityName(vehicle.City))
+            : T("Home") + " · " + StationName(home) + "    " + VehicleState(vehicle, data);
+        if (page is 0 or 1) BindCars(vehicle);
+        if (page == 0 || (page == 1 && selectedCar == 0))
         {
-        Add(T("Ownership"), F("OwnershipValue", World.world.kingdoms.get(vehicle.Country)?.name ?? T("None"),
-                CityName(vehicle.City)), () => Locate(actor.current_tile),
-            home == null ? null : () => OpenStation(home));
-        Add(T("Home"), StationName(home));
-        Add(T("Locomotive"), F("HealthValue", actor.getHealth(), actor.getMaxHealth()) + " · " + VehicleState(vehicle, data));
-        if (data.Vehicle.StrandedElapsed > 0)
-            Add(T("Stranded"), F("StrandedValue", Seconds(Math.Max(0, TrainConfig.StrandedTimeout - data.Vehicle.StrandedElapsed))), state: UiControlState.Warning);
-        }
-        int passengerIndex = 0, cargoIndex = 0, load = RailwayTradeService.CargoLoad(actor);
-        if (page == 1) foreach (var car in body.Cars.Select((kind, index) => new { kind, index }))
-        {
-            int used;
-            if (car.kind == TrainCarKind.Passenger)
+            var aboard = F("PassengersValue", body.Carrier.countPassengers(), body.PassengerCapacity,
+                data.Stops.Sum(s => s.ToLoad.Length));
+            var cargo = F("CapacityValue", RailwayTradeService.CargoLoad(actor), body.CargoCapacity);
+            if (page == 0)
             {
-                int first = passengerIndex++ * 20;
-                used = body.Carrier.getPassengers().Count(p => { p.data.get(TrainPassengerService.SeatKey, out int seat, -1); return seat >= first && seat < first + 20; });
+                passengers.Text.text = aboard;
+                freight.Text.text = T("CargoTotal") + " · " + cargo;
+                locateTrain.Text.text = CivicArt.F("LocateTrain", CityName(vehicle.City));
+                homeStation.Text.text = T("Home") + " · " + StationName(home);
+                homeStation.Button.interactable = home != null;
+                if (data.Vehicle.StrandedElapsed > 0)
+                    Add(T("Stranded"), F("StrandedValue", Seconds(Math.Max(0, TrainConfig.StrandedTimeout - data.Vehicle.StrandedElapsed))),
+                        state: UiControlState.Warning, icon: UiResources.GetSprite(CivicArt.Engine));
             }
-            else { used = Math.Min(40, Math.Max(0, load - cargoIndex++ * 40)); }
-            Add(F("CarNumber", car.index + 1, T(car.kind == TrainCarKind.Passenger ? "Passenger" : "Cargo")),
-                F("CapacityValue", used, car.kind == TrainCarKind.Passenger ? 20 : 40) +
-                (car.kind == TrainCarKind.Cargo ? "\n" + CargoInCar(actor, cargoIndex - 1) : ""));
+            else
+            {
+                Add(T("PassengerTotal"), aboard, icon: UiResources.GetSprite(CivicArt.People));
+                Add(T("CargoTotal"), cargo, icon: UiResources.GetSprite(CivicArt.Cargo));
+            }
         }
-        if (page == 0 || page == 1) Add(T("PassengerTotal"), F("PassengersValue", body.Carrier.countPassengers(), body.PassengerCapacity,
-            data.Stops.Sum(s => s.ToLoad.Length)));
-        if (page == 0 || page == 2) Add(T("CargoTotal"), F("CapacityValue", load, body.CargoCapacity));
+        if (page == 2) Add(T("CargoTotal"), F("CapacityValue", RailwayTradeService.CargoLoad(actor), body.CargoCapacity),
+            icon: UiResources.GetSprite(CivicArt.Cargo));
         var next = data.Stops.FirstOrDefault(s => s.Station != vehicle.Station);
-        if (page == 0 || page == 3)
+        if (page is 0 or 3)
         {
-        Add(T("Journey"), F("JourneyValue", vehicle.Station == 0 ? T("BetweenStations") : StationName(World.world.buildings.get(vehicle.Station)),
-            StationName(World.world.buildings.get(next?.Station ?? 0)), Seconds(RemainingTime(vehicle, data, false))),
-            next == null ? null : () => Locate(World.world.buildings.get(next.Station)?.current_tile));
+            var current = vehicle.Station == 0 ? T("BetweenStations") : StationName(World.world.buildings.get(vehicle.Station));
+            string trip = next == null ? current + " · " + VehicleState(vehicle, data) :
+                F("JourneyValue", current, StationName(World.world.buildings.get(next.Station)), Seconds(RemainingTime(vehicle, data, false)));
+            if (page == 0) journey.Text.text = trip;
+            else Add(T("Journey"), trip, next == null ? null : () => Locate(World.world.buildings.get(next.Station)?.current_tile),
+                icon: UiResources.GetSprite(CivicArt.Network));
         }
         if (page == 3)
         {
@@ -226,37 +220,33 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             ShowFreight(vehicle);
             if (!vehicle.Freight.Active)
             {
-            var target = World.world.buildings.get(vehicle.Trade.Target);
-            Add(T("Trade"), F("TradeValue", StationName(target), T(vehicle.Trade.Settled ? "TradeSettled" :
-                vehicle.Trade.Visited ? "TradeVisited" : vehicle.Trade.Active ? "TradeOutbound" : "TradeIdle"),
-                RailwayTradeService.Gold(actor), Seconds(RemainingTime(vehicle, data, true))));
+                var target = World.world.buildings.get(vehicle.Trade.Target);
+                Add(T("Trade"), F("TradeValue", StationName(target), T(vehicle.Trade.Settled ? "TradeSettled" :
+                    vehicle.Trade.Visited ? "TradeVisited" : vehicle.Trade.Active ? "TradeOutbound" : "TradeIdle"),
+                    RailwayTradeService.Gold(actor), Seconds(RemainingTime(vehicle, data, true))), icon: target?.getLastColoredSprite());
             }
         }
-        if (page == 1) foreach (var person in body.Carrier.getPassengers())
-            Add(person.getName(), T("Onboard"), () => Locate(person.current_tile));
+        if (page == 1 && selectedCar == 0) foreach (var person in body.Carrier.getPassengers())
+            Add(person.getName(), T("Onboard"), () => Locate(person.current_tile), icon: ActorPortraitStage.Frame(person));
     }
 
     /// <summary>展示实际车站、归属车辆、许可可达站与所有相连工程。</summary>
     /// <param name="station">当前车站。</param>
     private void ShowStation(Building station)
     {
-        heading.text = StationName(station);
-        var tile = RailwayStationService.GetPassengerTile(station);
-        if (page == 0) Add(T("Station"), F("StationValue", station.kingdom?.name ?? T("None"),
-            T(station.isNormal() ? "Ready" : "Incomplete"), T(tile == null ? "NoEntrance" : "EntranceReady")),
-            () => Locate(tile ?? station.current_tile));
+        book.Bind(StationName(station), station.getLastColoredSprite() ?? UiResources.GetSprite(CivicArt.Station),
+            station.kingdom, T("Map"), page);
         var fleet = RailwayFleetService.Vehicles.Where(v => v.Home == station.id || v.Station == station.id).ToArray();
-        int waiting = PortalManager.SnapshotRequests().Where(r => !r.IsCompleted() && r.PortalType == Portals.TrainStation)
-            .SelectMany(r => r.Portals.Where(p => p.PortalBuilding == station).SelectMany(p => p.ToLoad)).Distinct().Count();
+        capacity.text = F("FleetSummary", fleet.Length, fleet.Sum(v => v.Body.PassengerCapacity), fleet.Sum(v => v.Body.CargoCapacity));
         var links = TrainTrackRepairSystem.InspectLines().Where(l => l.StationA == station.id || l.StationB == station.id).ToArray();
-        string reason = !station.isNormal() ? "Incomplete" : tile == null ? "NoEntrance" :
-            links.All(l => l.State != RailwayLinkState.Normal) ? "NoLine" : fleet.Length == 0 ? "NoVehicle" :
-            fleet.All(v => v.Mode == RailwayVehicleMode.Repairing) ? "Repairing" : "Ready";
         if (page == 0)
         {
-            Add(T("Demand"), F("DemandValue", waiting, T(reason)));
-            Add(T("Vehicles"), F("FleetSummary", fleet.Length, fleet.Sum(v => v.Body.PassengerCapacity), fleet.Sum(v => v.Body.CargoCapacity)));
-            Add(T("Entrance"), T("EntranceDescription"), () => Locate(RailwayStationService.TrackAnchor(station)));
+            int waiting = PortalManager.SnapshotRequests().Where(r => !r.IsCompleted() && r.PortalType == Portals.TrainStation)
+                .SelectMany(r => r.Portals.Where(p => p.PortalBuilding == station).SelectMany(p => p.ToLoad)).Distinct().Count();
+            string reason = !station.isNormal() ? "Incomplete" : RailwayStationService.GetPassengerTile(station) == null ? "NoEntrance" :
+                links.All(l => l.State != RailwayLinkState.Normal) ? "NoLine" : fleet.Length == 0 ? "NoVehicle" :
+                fleet.All(v => v.Mode == RailwayVehicleMode.Repairing) ? "Repairing" : "Ready";
+            BindStation(station, links, waiting, fleet.Length, reason);
         }
         if (page == 2 && station.city != null)
         {
@@ -264,18 +254,23 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             foreach (string resource in RailwayFreightService.Resources)
                 Add(ResourceName(resource), F("FreightCityStock", station.city.getResourcesAmount(resource),
                     RailwayFreightService.TargetAmount(level, resource), RailwayFreightService.Reserved(station.city.id, resource),
-                    RailwayFreightService.Incoming(station.city.id, resource)));
+                    RailwayFreightService.Incoming(station.city.id, resource)), icon: AssetManager.resources.get(resource).getSpriteIcon());
         }
-        if (page == 1) foreach (var vehicle in fleet)
-            Add(vehicle.Actor.getName(), F("VehicleValue", T("Mode." + vehicle.Mode),
-                StationName(World.world.buildings.get(vehicle.Station)), vehicle.Body.PassengerCapacity, vehicle.Body.CargoCapacity),
-                () => Locate(vehicle.Actor.current_tile), () => Open(vehicle.Actor));
-        if (page == 1 && fleet.Length == 0) Add(T("NoVehicle"), T("NoVehicleTip"));
+        if (page == 1)
+        {
+            // 单车站直接展示整列，车队名单只用各车当前的车头帧。
+            if (fleet.Length == 1) BindCars(fleet[0]);
+            foreach (var vehicle in fleet)
+                Add(vehicle.Actor.getName(), F("VehicleValue", T("Mode." + vehicle.Mode),
+                    StationName(World.world.buildings.get(vehicle.Station)), vehicle.Body.PassengerCapacity, vehicle.Body.CargoCapacity),
+                    () => Locate(vehicle.Actor.current_tile), () => Open(vehicle.Actor), icon: vehicle.Body.SectionFrame(0, 0));
+        }
+        if (page == 1 && fleet.Length == 0) Add(T("NoVehicle"), T("NoVehicleTip"), icon: UiResources.GetSprite(CivicArt.Engine));
         if (page == 2 && station.city != null)
             foreach (var shipment in RailwayFleetService.Vehicles.Where(v => v.Freight.Active &&
                          (v.Freight.SourceCity == station.city.id || v.Freight.TargetCity == station.city.id)))
                 Add(shipment.Actor.getName(), CityName(shipment.Freight.SourceCity) + " → " + CityName(shipment.Freight.TargetCity) +
-                    "\n" + T("FreightState." + shipment.Freight.State), open: () => Open(shipment.Actor));
+                    "\n" + T("FreightState." + shipment.Freight.State), open: () => Open(shipment.Actor), icon: shipment.Body.SectionFrame(0, 0));
         if (page != 3) return;
         routePreview.Bind(links);
         long country = station.kingdom?.id ?? 0;
@@ -283,19 +278,23 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             .Select(b => new { Station = b, Route = RailwayRouteService.Find(station.id, b.id, country, false,
                 RailwayFleetService.PassengerLength(country)) }).Where(t => t.Route != null).OrderBy(t => t.Route.Time).ToArray();
         foreach (var target in targets) Add(T("Reachable") + " · " + StationName(target.Station), Seconds(target.Route.Time),
-            () => Locate(target.Station.current_tile), () => OpenStation(target.Station));
-        if (targets.Length == 0) Add(T("NoReachable"), T("NoReachableTip"));
+            () => Locate(target.Station.current_tile), () => OpenStation(target.Station), icon: target.Station.getLastColoredSprite());
+        if (targets.Length == 0) Add(T("NoReachable"), T("NoReachableTip"), icon: UiResources.GetSprite(CivicArt.Network));
         foreach (var link in links)
         {
             var a = World.world.buildings.get(link.StationA); var b = World.world.buildings.get(link.StationB);
             var inside = new HashSet<int>(link.Tiles.Skip(1).Take(Math.Max(0, link.Tiles.Length - 2)));
             int occupied = RailwayFleetService.Vehicles.Count(v => v.Station == 0 && v.Body.Track.Any(t => inside.Contains(t.tile_id)));
             var bad = link.Tiles.Select(id => World.world.tiles_list[id]).FirstOrDefault(t => !ActorComponents.Train.IsTrackTile(t));
+            if (link.State is RailwayLinkState.Repairing or RailwayLinkState.Damaged or RailwayLinkState.Construction)
+                Add(CivicArt.T("Works"), CivicArt.F("WorkDone", link.Cursor, link.Tiles.Length, link.Laid, link.Paid),
+                    bad == null ? null : () => Locate(bad), state: UiControlState.Warning, icon: CivicArt.Icon("build"));
             Add(StationName(a) + " ↔ " + StationName(b), T(link.PlayerDrawn ? "DrawnLine" : "CityLine") + " · " + F("LineValue", T("Line." + link.State), Reason(link.Reason),
                     Math.Max(0, link.Tiles.Length - 1), Seconds((link.Tiles.Length - 1) / TrainConfig.TrackSpeed),
                     occupied, link.Cursor, link.Tiles.Length), () => Locate(bad ?? a?.current_tile ?? b?.current_tile),
                 state: link.State == RailwayLinkState.Normal ? UiControlState.Success :
-                    link.State == RailwayLinkState.Damaged ? UiControlState.Error : UiControlState.Warning);
+                    link.State == RailwayLinkState.Damaged ? UiControlState.Error : UiControlState.Warning,
+                icon: (a == station ? b : a)?.getLastColoredSprite());
         }
         Add(T("Legend"), T("LegendValue"));
     }
@@ -314,13 +313,13 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         foreach (var amount in data.Amounts)
             Add(ResourceName(amount.Key), F("FreightAmountValue",
                 data.State == RailwayFreightState.Reserved ? amount.Value : 0,
-                Math.Min(amount.Value, vehicle.Actor.inventory.getResource(amount.Key))));
+                Math.Min(amount.Value, vehicle.Actor.inventory.getResource(amount.Key))), icon: AssetManager.resources.get(amount.Key).getSpriteIcon());
     }
 
     /// <summary>按材料编号稳定排列背包，依次填满实际货厢；读档后同一背包得到同一分配。</summary>
     /// <param name="actor">实际车头。</param>
     /// <param name="index">货厢序号，不包含客厢。</param>
-    private static string CargoInCar(Actor actor, int index)
+    private string CargoInCar(Actor actor, int index)
     {
         if (!actor.inventory.hasResources()) return T("CargoEmpty");
         int skip = index * ActorComponents.Train.CargoPerCar, free = ActorComponents.Train.CargoPerCar;
@@ -330,7 +329,11 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             int ignored = Math.Min(skip, resource.Value.amount); skip -= ignored;
             int amount = Math.Min(free, resource.Value.amount - ignored);
             if (amount <= 0) continue;
-            parts.Add(ResourceName(resource.Key) + " " + amount); free -= amount;
+            string label = ResourceName(resource.Key);
+            parts.Add(label + " " + amount);
+            if (page == 1) Add(label, F("CapacityValue", amount, ActorComponents.Train.CargoPerCar),
+                icon: AssetManager.resources.get(resource.Key).getSpriteIcon());
+            free -= amount;
             if (free == 0) break;
         }
         return parts.Count == 0 ? T("CargoEmpty") : string.Join(" · ", parts);
@@ -338,7 +341,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
 
     /// <summary>材料名称沿用原版当前语言。</summary>
     /// <param name="resource">原版资源编号。</param>
-    private static string ResourceName(string resource)
+    internal static string ResourceName(string resource)
         => LocalizedTextManager.getText(AssetManager.resources.get(resource).getLocaleID());
 
     /// <summary>当前状态同时说明区间等待和受损停驶。</summary>
@@ -380,8 +383,8 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     /// <param name="locate">定位动作。</param>
     /// <param name="open">查看动作。</param>
     /// <param name="state">状态。</param>
-    private void Add(string title, string detail, Action locate = null, Action open = null, UiControlState state = UiControlState.Normal)
-        => rows.GetNext().Bind(title, detail, locate, open, state);
+    private void Add(string title, string detail, Action locate = null, Action open = null, UiControlState state = UiControlState.Normal, Sprite icon = null)
+        => rows.GetNext().Bind(title, detail, locate, open, state, icon);
 
     /// <summary>显示无可查看对象的说明，保持与正常列表相同的留白。</summary>
     /// <param name="message">当前空状态。</param>
@@ -392,7 +395,6 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     private void SelectPage(int index)
     {
         page = index;
-        tabs?.SetSelected(index);
         if (scroll != null) scroll.verticalNormalizedPosition = 1;
         Refresh();
     }
@@ -402,6 +404,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     private void SelectTool(bool remove)
     {
         GetComponent<ScrollWindow>().clickHide();
+        WorldAtlas.YieldToMap();
         GodPowers.SelectRailwayTool(remove);
     }
 
@@ -411,6 +414,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         long selected = stationId;
         if (selected == 0) selected = RailwayFleetService.Get(World.world.units.get(actorId))?.Home ?? 0;
         if (selected <= 0) return;
+        WorldAtlas.YieldToMap();
         RailwayMapOverlay.Select(selected);
         GetComponent<ScrollWindow>().clickHide();
     }
@@ -421,6 +425,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     {
         if (tile == null) return;
         instance.GetComponent<ScrollWindow>().clickHide();
+        WorldAtlas.YieldToMap();
         MoveCamera.instance.focusOn(tile.posV3);
     }
 

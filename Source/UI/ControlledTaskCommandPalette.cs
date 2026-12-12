@@ -19,15 +19,19 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
     private static ControlledTaskCommandLibrary CommandLibrary => ModClass.L.ControlledTaskCommandLibrary;
     private static ControlledTaskCommandPalette instance;
+    internal static Func<Actor, Item> NearbyWeapon;
+    internal static Func<Actor, long, Item, bool> PickUp;
+    private Item heldWeapon;
+    private Button usable, pickup;
+    private long offeredItem;
+    private bool usableOnly = true;
 
     private readonly List<ResolvedCommand> resolvedCommands = new();
     private readonly List<CategoryButton> categoryButtons = new();
     private readonly HashSet<ControlledTaskCategory> activeCategories = new();
-    private readonly Vector3[] corners = new Vector3[4];
 
     private PossessionUI boundUi;
     private RectTransform rootRect;
-    private RectTransform characterPanel;
     private RectTransform actionHintsPanel;
     private Button entryButton;
     private RectTransform entryRect;
@@ -186,7 +190,6 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         boundUi = ui;
         transform.SetParent(canvasRoot, false);
         UiLayout.Stretch(rootRect);
-        characterPanel = inner.Find("Character Panel") as RectTransform;
         actionHintsPanel = inner.Find("Right") as RectTransform;
         if (!visualsBuilt) BuildVisuals();
         if (reacquireRightPanel) AcquireRightPanel();
@@ -203,7 +206,10 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
         UiWindowFrame panel = UiWindowFrame.CreateContentSize(transform, "TaskCommandPanel",
             PanelWidth, PanelHeight, UiTheme.Current.Metrics.SpacingXs);
+        UiJournal.Slice(panel.Background, UiResources.Key);
+        UiJournal.Slice((Image)entryButton.targetGraphic, UiResources.Key);
         panelRect = panel.Root;
+        panelRect.gameObject.AddComponent<UiJournalScope>();
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0f);
         panelRect.pivot = new Vector2(0.5f, 0f);
         commandCanvasGroup = panel.Root.gameObject.AddComponent<CanvasGroup>();
@@ -211,7 +217,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         BuildHeader(panel.Content);
         BuildCategories(panel.Content);
         BuildSearch(panel.Content);
-        BuildCommandGrid(panel.Content, panel.Root);
+        BuildCommandGrid(panel.Content);
         BuildDetails(panel.Content);
         parameterPicker = new ControlledTaskParameterPicker(
             transform,
@@ -237,15 +243,39 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         icon.GetComponent<Image>().raycastTarget = false;
 
         Text title = UiElements.CreateText(row, "Title", "Cultiway.ControlledTask.UI.Title".Localize(),
-            230f, 22f, 9, TextAnchor.MiddleLeft, FontStyle.Bold);
+            230f, 22f, 11, TextAnchor.MiddleLeft, FontStyle.Bold);
+        title.color = UiJournal.Style.Gold;
         title.rectTransform.anchorMin = Vector2.zero;
         title.rectTransform.anchorMax = Vector2.one;
         title.rectTransform.offsetMin = new Vector2(25f, 1f);
-        title.rectTransform.offsetMax = new Vector2(-28f, -1f);
+        title.rectTransform.offsetMax = new Vector2(-158f, -1f);
         title.GetComponent<LayoutElement>().ignoreLayout = true;
         title.raycastTarget = false;
 
+        usable = HeaderAction("Usable", 216, () =>
+        {
+            usableOnly = !usableOnly;
+            confirmationCommandId = null;
+            RefreshCommands();
+            commandPane.ResetToTop();
+        });
+        pickup = HeaderAction("Pick", 151, () =>
+        {
+            if (!TryResolveSessionActor(out var current) || offeredItem == 0) return;
+            PickUp?.Invoke(current, offeredItem, heldWeapon);
+            RefreshCommands();
+        });
+        Button HeaderAction(string key, int x, Action action)
+        {
+            var button = UiElements.CreateButton(row, key, ("Cultiway.Hud." + key).Localize(), 61, 21, null);
+            button.onClick.AddListener(action.Invoke);
+            UiJournal.Place((RectTransform)button.transform, x, 1, 61, 21);
+            UiJournal.Slice((Image)button.targetGraphic, UiResources.Key);
+            return button;
+        }
+
         Button close = UiElements.CreateIconButton(row, "Close", UiIcons.Cancel, 24f, 22f, CloseSession, 4f);
+        UiJournal.Slice((Image)close.targetGraphic, UiResources.Key);
         RectTransform closeRect = close.GetComponent<RectTransform>();
         closeRect.anchorMin = closeRect.anchorMax = new Vector2(1f, 0.5f);
         closeRect.pivot = new Vector2(1f, 0.5f);
@@ -296,6 +326,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
     {
         searchField = UiSearchField.Create(parent, "Search", string.Empty,
             "Cultiway.ControlledTask.UI.Search".Localize(), 306f, 22f);
+        UiJournal.StyleSearch(searchField.Input);
         AnchorTop(searchField.Input.GetComponent<RectTransform>(), -58f);
         searchField.Input.onValueChanged.AddListener(_ =>
         {
@@ -306,11 +337,11 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         });
     }
 
-    private void BuildCommandGrid(Transform parent, RectTransform scrollbarTarget)
+    private void BuildCommandGrid(Transform parent)
     {
         commandPane = UiScrollPane.CreateGrid(parent, "Commands", 306f, 112f, 2,
             new Vector2(CommandSlotWidth, 28f), new Vector2(3f, 3f));
-        commandPane.AttachOriginalScrollbar(UiResources.GetOriginalScrollbarTemplate(), scrollbarTarget);
+        commandPane.AttachOriginalScrollbar(UiResources.GetOriginalScrollbarTemplate());
         AnchorTop(commandPane.Root, -84f);
         ControlledTaskCommandSlot template = ControlledTaskCommandSlot.CreateTemplate(commandPane.Content);
         template.gameObject.SetActive(false);
@@ -324,22 +355,22 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
     private void BuildDetails(Transform parent)
     {
-        detailTitle = UiElements.CreateText(parent, "DetailTitle", string.Empty, 190f, 17f, 8,
+        detailTitle = UiElements.CreateText(parent, "DetailTitle", string.Empty, 190f, 17f, 10,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         SetTopRect(detailTitle.rectTransform, new Vector2(7f, -200f), new Vector2(190f, 17f));
         detailTitle.color = UiTheme.Current.Palette.AccentText;
 
-        targetModeText = UiElements.CreateText(parent, "TargetMode", string.Empty, 108f, 17f, 7,
+        targetModeText = UiElements.CreateText(parent, "TargetMode", string.Empty, 108f, 17f, 9,
             TextAnchor.MiddleRight);
         SetTopRightRect(targetModeText.rectTransform, new Vector2(-7f, -200f), new Vector2(108f, 17f));
         targetModeText.color = UiTheme.Current.Palette.MutedText;
 
-        detailBody = UiElements.CreateText(parent, "DetailBody", string.Empty, 298f, 31f, 7,
+        detailBody = UiElements.CreateText(parent, "DetailBody", string.Empty, 298f, 31f, 9,
             TextAnchor.UpperLeft, FontStyle.Normal, VerticalWrapMode.Truncate);
         SetTopRect(detailBody.rectTransform, new Vector2(7f, -218f), new Vector2(298f, 31f));
         detailBody.resizeTextForBestFit = true;
         detailBody.resizeTextMinSize = 5;
-        detailBody.resizeTextMaxSize = 7;
+        detailBody.resizeTextMaxSize = 9;
 
         actionButton = UiElements.CreateIconTextButton(parent, "Execute", UiIcons.Confirm, string.Empty,
             116f, 24f, ExecuteSelected);
@@ -348,9 +379,10 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         actionRect.pivot = new Vector2(1f, 0f);
         actionRect.anchoredPosition = new Vector2(-7f, 6f);
         actionButtonText = actionButton.GetComponentInChildren<Text>();
+        actionButtonText.fontSize = 9;
 
         Text hint = UiElements.CreateText(parent, "InputHint", "Cultiway.ControlledTask.UI.InputHint".Localize(),
-            180f, 24f, 6, TextAnchor.MiddleLeft);
+            180f, 24f, 8, TextAnchor.MiddleLeft);
         RectTransform hintRect = hint.rectTransform;
         hintRect.anchorMin = hintRect.anchorMax = Vector2.zero;
         hintRect.pivot = Vector2.zero;
@@ -378,6 +410,8 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         parameterPicker?.CancelSilently();
         panelOpen = false;
         if (panelRect != null) panelRect.gameObject.SetActive(false);
+        heldWeapon = null;
+        offeredItem = 0;
         sessionActorId = 0;
         confirmationCommandId = null;
         submissionReasonLocaleKey = null;
@@ -390,6 +424,8 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         parameterPicker?.CancelSilently();
         panelOpen = false;
         if (panelRect != null) panelRect.gameObject.SetActive(false);
+        heldWeapon = null;
+        offeredItem = 0;
         sessionActorId = 0;
         confirmationCommandId = null;
         RestoreRightPanel();
@@ -417,14 +453,21 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         resolvedCommands.Clear();
         activeCategories.Clear();
         IReadOnlyList<ControlledTaskCommandAsset> commands = CommandLibrary.Commands;
-        for (var i = 0; i < commands.Count; i++) activeCategories.Add(commands[i].Category);
-        UpdateCategoryVisibility();
-
+        offeredItem = NearbyWeapon?.Invoke(actor)?.id ?? 0;
+        pickup.gameObject.SetActive(offeredItem != 0);
+        heldWeapon = offeredItem == 0 ? null : actor.getWeapon();
+        if (offeredItem != 0)
+        {
+            var label = (heldWeapon == null ? "Cultiway.Hud.Pick" : "Cultiway.Hud.Swap").Localize();
+            UiElements.SetButtonLabel(pickup, label);
+            UiTooltip.Set(pickup.gameObject, label, "Cultiway.Hud.PickHint".Localize());
+        }
+        UiJournal.SetKeySurface((Image)usable.targetGraphic, usableOnly);
+        usable.GetComponentInChildren<Text>().text = (usableOnly ? "Cultiway.Hud.Usable" : "Cultiway.ControlledTask.Category.All").Localize();
         string query = searchField.Input.text?.Trim() ?? string.Empty;
         for (var i = 0; i < commands.Count; i++)
         {
             ControlledTaskCommandAsset command = commands[i];
-            if (selectedCategory.HasValue && command.Category != selectedCategory.Value) continue;
             if (!MatchesSearch(command, query)) continue;
             ControlledTaskAvailability availability;
             try
@@ -437,9 +480,13 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
                 availability = ControlledTaskAvailability.Unavailable(
                     "Cultiway.ControlledTask.Reason.InternalError");
             }
+            if (usableOnly && !availability.Enabled) continue;
+            activeCategories.Add(command.Category);
             resolvedCommands.Add(new ResolvedCommand(command, availability));
         }
 
+        UpdateCategoryVisibility();
+        if (selectedCategory.HasValue) resolvedCommands.RemoveAll(row => row.Command.Category != selectedCategory.Value);
         if (!ContainsResolved(selectedCommandId))
             selectedCommandId = resolvedCommands.Count > 0 ? resolvedCommands[0].Command.id : null;
 
@@ -506,8 +553,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
             actionButtonText.text = "Cultiway.ControlledTask.UI.ConfirmExecute".Localize();
         else
             actionButtonText.text = "Cultiway.ControlledTask.UI.Execute".Localize();
-        UiStateStyle.ApplyVisual(actionButton,
-            resolved.Availability.Enabled ? UiControlState.Normal : UiControlState.Disabled);
+        UiJournal.SetKeySurface((Image)actionButton.targetGraphic, resolved.Availability.Enabled);
     }
 
     private void SelectCommand(string commandId)
@@ -589,6 +635,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         UiStateStyle.ApplyVisual(entryButton,
             panelOpen ? UiControlState.Selected : canOpen ? UiControlState.Normal : UiControlState.Disabled);
 
+        UiJournal.SetKeySurface((Image)entryButton.targetGraphic, panelOpen);
         int enabled = 0;
         IReadOnlyList<ControlledTaskCommandAsset> commands = CommandLibrary.Commands;
         if (canOpen)
@@ -629,6 +676,8 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
             selectedCategory = null;
             categoryTabs.SetSelected(categoryButtons[0].Button);
         }
+        foreach (var tab in categoryButtons)
+            UiJournal.SetTabSurface((Image)tab.Button.targetGraphic, selectedCategory == tab.Category);
     }
 
     private static bool MatchesSearch(ControlledTaskCommandAsset command, string query)
@@ -690,20 +739,9 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
     private void PositionHud()
     {
-        if (rootRect == null || characterPanel == null || entryRect == null || panelRect == null) return;
-        characterPanel.GetWorldCorners(corners);
-        Vector3 lowerLeft = rootRect.InverseTransformPoint(corners[0]);
-        Vector3 upperRight = rootRect.InverseTransformPoint(corners[2]);
-        float x = upperRight.x - rootRect.rect.xMin + 4f;
-        float y = (lowerLeft.y + upperRight.y) * 0.5f - rootRect.rect.yMin;
-        x = Mathf.Clamp(x, 4f, rootRect.rect.width - entryRect.rect.width - 4f);
-        entryRect.anchoredPosition = new Vector2(x, y);
-
-        float panelBottom = upperRight.y - rootRect.rect.yMin + 6f;
-        float panelHeight = panelRect.sizeDelta.y;
-        panelBottom = Mathf.Clamp(panelBottom, 4f,
-            Mathf.Max(4f, rootRect.rect.height - panelHeight - 4f));
-        panelRect.anchoredPosition = new Vector2(0f, panelBottom);
+        if (entryRect == null || panelRect == null) return;
+        entryRect.anchoredPosition = new Vector2(10, 23);
+        panelRect.anchoredPosition = new Vector2(0, Mathf.Clamp(50, 4, Mathf.Max(4, rootRect.rect.height - panelRect.rect.height - 4)));
     }
 
     private void SetEntryVisible(bool visible)

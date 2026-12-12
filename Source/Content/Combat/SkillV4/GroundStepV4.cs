@@ -114,7 +114,7 @@ internal static class GroundStepV4
         Vector3.Lerp(step.Origin, step.Aim, Mathf.SmoothStep(0f, 1f, time / GrappleTravel));
 
     private sealed class StepShape(StepKind kind, float windup) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
-        IWorldSpellMotion, IWorldSpellRoute
+        ISceneMotion, IWorldSpellRoute
     {
         /// <summary>可以以实际落脚为起点继续瞄准下一处地面。</summary>
         public bool ContinuesFromArrival => kind is StepKind.Wind or StepKind.Void;
@@ -214,6 +214,14 @@ internal static class GroundStepV4
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
+            if (brush is WorldSpellBrush { Cast.Local: not null } local)
+            {
+                var start = frame.Position;
+                var aim = frame.Aim;
+                var heading = frame.Forward;
+                int seed = local.Seed - frame.Seed;
+                local.UseArt(frame.Seed, root => new StepArt(root, kind, start, heading, aim, seed, 1f, 1f));
+            }
             if (brush is WorldSpellBrush world)
                 world.ContinueArt<StepArt>(frame.Seed)?.Draw(frame.Position, frame.Progress, 0f,
                     frame.Progress * windup);
@@ -229,7 +237,7 @@ internal static class GroundStepV4
         {
             if ((result.Kind & Stops) == 0 || brush is not WorldSpellBrush world ||
                 world.FindArt<StepArt>(frame.Seed) is not { } art) return;
-            double now = World.world.getCurWorldTime();
+            double now = world.Cast.Local?.Time ?? World.world.getCurWorldTime();
             bool arrived = result.Kind == SpellEventKind.Arrived;
             art.Stop(result.Point, now, arrived ? 1f : frame.Progress, frame.Age + windup, arrived);
             world.KeepArt(frame.Seed, art.Linger, age => art.DrawTail(now + age));

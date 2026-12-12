@@ -102,7 +102,7 @@ namespace Cultiway.Content.Skills
     public sealed partial class ConstructedAbilityService
     {
         /// <summary>沿用基础冰屏的容量级别，入射过强时由共同规则消耗。</summary>
-        private const float ReturnMirrorCapacity = 12f;
+        internal const float ReturnMirrorCapacity = 12f;
 
         /// <summary>现有仪镜提供薄面接触形状，沿用共同反射与伤害归属。</summary>
         private static readonly AbilityDefinition ReturnMirrorBarrier = MakeReturnMirrorBarrier(1f, ReturnMirrorCast.Rise);

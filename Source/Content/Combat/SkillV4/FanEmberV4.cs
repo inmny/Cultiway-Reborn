@@ -16,7 +16,7 @@ internal static class FanEmberV4
         Duration = Unfold,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFan, SpellOperations.Touch), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
@@ -55,13 +55,13 @@ internal static class FanEmberV4
     private sealed class FanShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
-            Dry(cast, step.Origin) && (step.Origin.z > .03f || step.Origin != SpatialActorPose.Foot(cast.Caster) ||
+            Dry(cast, step.Origin) && (step.Origin.z > .03f || step.Origin != cast.Foot ||
                 WallSparkContact.IsGrounded(World.world, cast.Caster));
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>

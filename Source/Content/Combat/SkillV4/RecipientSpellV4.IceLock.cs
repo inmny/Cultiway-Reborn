@@ -14,7 +14,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe IceLock { get; } = WithEffect(new LockShape(), Windup, .01f, SpellTrajectories.Still,
-        new EffectRule(SpellEventKind.Actor, BindIce, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+        RecipientChange.Apply("freeze", FreezeTime, false).Rule(BindIce),
         SpellOrigins.AtSlot);
 
     private static void BindIce(SpellEffectContext context)

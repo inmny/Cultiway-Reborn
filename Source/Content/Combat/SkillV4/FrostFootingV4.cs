@@ -21,6 +21,13 @@ internal static class FrostFootingV4
 
     private static void Form(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: { } scene })
+        {
+            if (!scene.Frozen.Add(scene.Site(context.Result.Point))) return;
+            scene.Changes++;
+            context.Emit(new SpellEvent(SpellEventKind.TileChanged, context.Result.Point, context.Result.Target));
+            return;
+        }
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         WorldTile tile = World.world.GetTile(Mathf.FloorToInt(touch.Point.x), Mathf.FloorToInt(touch.Point.y));

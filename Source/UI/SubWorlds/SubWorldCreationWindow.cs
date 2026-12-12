@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.SubWorlds;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
@@ -104,6 +105,10 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
     {
         instance = this;
         manager = openingManager ?? throw new InvalidOperationException("创建小世界窗口缺少 SubWorldManager");
+        var context = UiWindowContext.Bind(BackgroundTransform, hideOriginalScrollView: false);
+        UiMapSheet.Management(context);
+        var scrollbar = context.ScrollbarTemplate.GetComponentInChildren<Scrollbar>(true);
+        UiScrollPane.StyleJournalScrollbar(scrollbar, (RectTransform)scrollbar.transform.Find("Background"));
         ConfigureNativeContent();
 
         GameObject header = UiLayout.Create(ContentTransform, "Header", true, ContentWidth, 24f, 4f,
@@ -143,11 +148,12 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         settingsPage = CreatePage(ContentTransform, "SettingsPage");
         sectButton = UiElements.CreateIconTextButton(settingsPage.transform, "Sect", UiIcons.Options,
             "Cultiway.SubWorld.Create.Sect".Localize(), ContentWidth, UiTheme.Current.Metrics.ControlMedium, ChooseSect);
-        var context = UiWindowContext.Bind(BackgroundTransform, hideOriginalScrollView: false);
         var owner = ContentTransform.gameObject.GetComponent<CanvasGroup>() ??
                     ContentTransform.gameObject.AddComponent<CanvasGroup>();
         sectMenu = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig
         {
+            JournalDetails = (RectTransform)context.OriginalScrollView,
+            PanelWidth = ContentWidth + 20f,
             LocalizeLabels = true,
             SearchPlaceholder = "Cultiway.UI.OptionMenu.Placeholder.Search",
             EmptyText = "Cultiway.SubWorld.Create.NoSects",
@@ -577,7 +583,8 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         createButton.interactable = false;
         try
         {
-            manager.CreateFromWorld(selectedTemplateId, selectedWidth, selectedHeight, draftSettings, purpose, sectId);
+            long key = manager.CreateFromWorld(selectedTemplateId, selectedWidth, selectedHeight, draftSettings, purpose, sectId);
+            WorldAtlas.FollowCreatedRealm(key);
             Close();
         }
         catch (Exception exception)

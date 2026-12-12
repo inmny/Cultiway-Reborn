@@ -14,6 +14,11 @@ internal static class UiStateStyle
     public static void ApplyVisual(Button button, UiControlState state)
     {
         Image image = button.GetComponent<Image>();
+        if (state is UiControlState.Normal or UiControlState.Selected && button.GetComponentInParent<UiJournalEditScope>(true) != null)
+        {
+            UiJournal.SetKeySurface(image, state == UiControlState.Selected);
+            return;
+        }
         UiResources.ApplySurface(image,
             state == UiControlState.Destructive ? UiSurface.DestructiveButton : UiSurface.Button,
             ResolveColor(state));

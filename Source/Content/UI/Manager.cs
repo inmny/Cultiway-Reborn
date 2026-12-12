@@ -10,6 +10,7 @@ using Cultiway.Content.YaoBeasts;
 using Cultiway.Content.Sects;
 using Cultiway.Content.UI.CreatureInfoPages;
 using Cultiway.Content.UI.Railways;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Content.UI.Territories;
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Content.UI.KingdomPolicies;
@@ -23,6 +24,8 @@ using Cultiway.Core.WorldTools;
 using Cultiway.Patch;
 using Cultiway.UI;
 using Cultiway.UI.CreatureInfoPages;
+using Cultiway.UI.Components;
+using Cultiway.Content.Const;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -58,45 +61,56 @@ public class Manager : ICanInit
     public void Init()
     {
         Instance = this;
+        Cultiway.UI.Manager.BindPowerTitles();
         WindowRegionName.CreateAndInit(WindowRegionName.Id, WindowRegionName.WindowSize);
         TerritoryNameLayer.Initialize();
+        PatchMapBox.RegisterActionOnClearWorld(WorldAtlas.ClearWorldState);
+        var atlas = PowerButtonCreator.CreateSimpleButton("Cultiway.Atlas.Title", WorldAtlas.Toggle,
+            SpriteTextureLoader.getSprite("ui/icons/iconZones"));
+        UiTooltip.Set(atlas.gameObject, LocalizedTextManager.getText("Cultiway.Atlas.Title"),
+            LocalizedTextManager.getText("Cultiway.Atlas.Help"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.OTHERS, PowerTabSections.WorldTools, 150, "world.tools.atlas", atlas);
         PatchMapBox.RegisterActionOnClearWorld(WindowRegionName.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(TerritoryNameLayer.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(WindowRailwayInfo.ClearWorldState);
         WindowRailwayInfo.CreateAndInit(WindowRailwayInfo.Id, WindowRailwayInfo.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(nameof(RailwayPage), a => a.asset == Actors.Train,
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(RailwayPage), a => a.asset == Actors.Train,
             RailwayPage.Setup, RailwayPage.Show, _ => LocalizedTextManager.getText("Cultiway.Railways.Title"));
         WindowVillageDuties.CreateAndInit(WindowVillageDuties.Id, WindowVillageDuties.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowVillageDuties.ClearWorldState);
+        WindowDayLength.CreateAndInit(WindowDayLength.Id, new Vector2(320, 240));
+        var clock = PowerButtonCreator.CreateSimpleButton("Cultiway.Civic.Clock", () => ScrollWindow.showWindow(WindowDayLength.Id),
+            CivicArt.Icon("clock"));
+        UiTooltip.Set(clock.gameObject, CivicArt.T("Clock"), WindowKingdomPolicies.T("DayHint"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldTools, 160, "world.tools.clock", clock);
         WindowKingdomPolicies.CreateAndInit(WindowKingdomPolicies.Id, WindowKingdomPolicies.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowKingdomPolicies.ClearWorldState);
-        WindowNewCreatureInfo.RegisterPage(nameof(VillageMilitaryPage), VillageDutyService.IsResident,
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(VillageMilitaryPage), VillageDutyService.IsResident,
             VillageMilitaryPage.Setup, VillageMilitaryPage.Show, _ => WindowVillageDuties.T("Personnel"));
+        WindowNewCreatureInfo.ReadProfile = ActorProfileReader.Read;
+        ActorJournal.Register();
         PatchMapBox.RegisterActionOnClearWorld(WindowNewCreatureInfo.ClearWorldState);
-        WindowNewCreatureInfo.RegisterPage(nameof(CultisysOverviewPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultisysOverviewPage),
             a => Cultisyses.HasAnyCultisys(ResolveDisplayActor(a).GetExtend()),
             CultisysOverviewPage.Setup, CultisysOverviewPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(QiRefinementPage),
-            a => a.GetExtend().HasComponent<QiRefinementState>(),
-            QiRefinementPage.Setup, QiRefinementPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(XianBasePage), a => a.GetExtend().HasComponent<XianBase>(),
-            XianBasePage.Setup, XianBasePage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(JindanPage), a => a.GetExtend().HasComponent<Jindan>(),
-            JindanPage.Setup, JindanPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(YuanyingPage),
-            a => a.GetExtend().HasComponent<Yuanying>() || a.GetExtend().HasComponent<YuanyingSeed>(),
-            YuanyingPage.Setup, YuanyingPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(YuanshenPage),
-            a => ResolveDisplayActor(a).GetExtend().HasComponent<Yuanshen>(),
-            YuanshenPage.Setup, YuanshenPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(YaoPage), a => a.GetExtend().HasCultisys<Yao>(),
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.QiRefinement, nameof(QiRefinementPage),
+            "cultiway/ui/realm_pages/qi_refinement_base", a => a.HasComponent<QiRefinementState>(), QiRefinementPage.Setup, QiRefinementPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.XianBase, nameof(XianBasePage),
+            "cultiway/ui/realm_pages/foundation_base", a => a.HasComponent<XianBase>(), XianBasePage.Setup, XianBasePage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.Jindan, nameof(JindanPage),
+            "cultiway/ui/realm_pages/jindan_base", a => a.HasComponent<Jindan>(), JindanPage.Setup, JindanPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.Yuanying, nameof(YuanyingPage),
+            "cultiway/ui/realm_pages/yuanying_base", a => a.HasComponent<Yuanying>() || a.HasComponent<YuanyingSeed>(), YuanyingPage.Setup, YuanyingPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.Huashen, nameof(YuanshenPage),
+            "cultiway/ui/realm_pages/yuanying_base", a => a.HasComponent<Yuanshen>(), YuanshenPage.Setup, YuanshenPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YaoPage), a => a.GetExtend().HasCultisys<Yao>(),
             YaoPage.Setup, YaoPage.Show, _ => "Cultiway.YaoPage.Title".Localize());
         PatchMapBox.RegisterActionOnClearWorld(WindowYaoOrganEditor.ClearWorldState);
         WindowYaoOrganEditor.CreateAndInit(WindowYaoOrganEditor.Id, WindowYaoOrganEditor.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(nameof(CultibookPage), a => a.GetExtend().HasCultibook(), CultibookPage.Setup, CultibookPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(ElixirPage), a => a.GetExtend().HasMaster<ElixirAsset>(), ElixirPage.Setup, ElixirPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(SectPage), a => a.GetExtend().sect != null, SectPage.Setup, SectPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(ArtifactPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultibookPage), a => a.GetExtend().HasCultibook(), CultibookPage.Setup, CultibookPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Items, nameof(ElixirPage), a => a.GetExtend().HasMaster<ElixirAsset>(), ElixirPage.Setup, ElixirPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(SectPage), a => a.GetExtend().sect != null, SectPage.Setup, SectPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Items, nameof(ArtifactPage),
             a => a.GetExtend().HasEquippedArtifacts(),
             ArtifactPage.Setup, ArtifactPage.Show, ArtifactPage.GetTitle);
         CharacterPanelExtensions.RegisterProgressBar("cultiway_stamina",
@@ -111,17 +125,31 @@ public class Manager : ICanInit
         CharacterPanelExtensions.RegisterProgressBar("cultiway_vigor",
             a => a.GetExtend().HasCultisys<Knight>(),
             ReadVigorPanelValue);
-        PossessionStatusEffectsUi.Ensure();
+        ControlledTaskCommandPalette.NearbyWeapon = Combat.GroundWeaponService.Nearest;
+        ControlledTaskCommandPalette.PickUp = Combat.GroundWeaponService.Exchange;
+        ControlledActiveAbilityBar.ReadEffect = Combat.SkillV4.WorldSpellCast.RemainingEffect;
+        ControlledQuickChoice.Classify = handle => handle.ProviderId switch
+        {
+            ArtifactActiveAbilityProvider.ProviderId => ControlledQuickChoice.Group.Artifact,
+            KnightCombat.KnightTechniqueAbilityProvider.ProviderId => ControlledQuickChoice.Group.Weapon,
+            TalismanActiveAbilityProvider.ProviderId or MagicScrollActiveAbilityProvider.ProviderId => ControlledQuickChoice.Group.Paper,
+            _ => ControlledQuickChoice.Group.None,
+        };
+        ControlledQuickChoice.SourceImage = (actor, handle) =>
+            handle.ProviderId == KnightCombat.KnightTechniqueAbilityProvider.ProviderId && actor.getWeaponAsset() is { } weapon
+                ? Combat.EquippedWeaponVisualService.ResolveSprite(actor, weapon)
+                : handle.Source.TryGetComponent(out SpecialItem item) ? item.GetSprite() : null;
+        CharacterPanelExtensions.Realm = ActorProfileReader.Realm;
+        CharacterPanelExtensions.Shield = ActorProfileReader.Shield;
+        CharacterPanelExtensions.RegisterProgressBar("cultiway_mana",
+            a => a.GetExtend().HasCultisys<Magic>(),
+            a => new CharacterPanelProgressBarState(a.getMana(), a.getMaxMana(), "ui/icons/iconMana",
+                "Cultiway.CultisysTooltip.Resource.Mana", fillColor: UiTheme.Current.Journal.Mana));
 
-        WindowWorldWakan.CreateAndInit($"Cultiway.UI.{nameof(WindowWorldWakan)}");
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldWakan, 100,
-            WindowWorldWakan.WindowId,
-            PowerButtonCreator.CreateWindowButton(
-                $"Cultiway.UI.{nameof(WindowWorldWakan)} Title",
-                $"Cultiway.UI.{nameof(WindowWorldWakan)}",
-                SpriteTextureLoader.getSprite("cultiway/icons/iconWakan")
-            )
-        );
+        var wakan = PowerButtonCreator.CreateSimpleButton("Cultiway.Atlas.Wakan",
+            () => WorldAtlas.Open(WorldAtlas.Layer.Wakan), SpriteTextureLoader.getSprite("cultiway/icons/iconWakan"));
+        UiTooltip.Set(wakan.gameObject, LocalizedTextManager.getText("Cultiway.Atlas.Wakan"), LocalizedTextManager.getText("Cultiway.Atlas.WakanHint"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldWakan, 100, "Cultiway.UI.WindowWorldWakan", wakan);
         Cultiway.UI.Manager.AddButton(TabButtonType.RACE, PowerTabSections.RaceMain, 100,
             GodPowers.EasternHuman.id,
             PowerButtonCreator.CreateGodPowerButton(
@@ -211,15 +239,18 @@ public class Manager : ICanInit
     public void InitWanfa()
     {
         WindowActorTargetFilter.CreateAndInit(WindowActorTargetFilter.Id, WindowActorTargetFilter.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(nameof(Cultiway.UI.CreatureInfoPages.SkillPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Spells, nameof(Cultiway.UI.CreatureInfoPages.SkillPage),
             actor => actor.GetExtend().GetLearnedSkillsInOrder().Count > 0 ||
                      SourceGrantedSkillService.HasAny(actor.GetExtend()) ||
                      Core.Skills.ConstructionEditing.Access.List(actor.GetExtend()).Count > 0,
             Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
+        WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowWanfaPavilion.WindowSize);
+        PatchMapBox.RegisterActionOnClearWorld(WindowSpellWorkshop.ClearWorldState);
         WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);
+        PatchMapBox.RegisterActionOnClearWorld(WindowMagicWebBrowser.ClearWorldState);
 
         _magicWebButton = PowerButtonCreator.CreateWindowButton(
             $"{WindowMagicWebBrowser.Id} Title", WindowMagicWebBrowser.Id,
@@ -236,6 +267,7 @@ public class Manager : ICanInit
         WindowBaibaoForge.CreateAndInit(WindowBaibaoForge.Id, WindowBaibaoForge.WindowSize);
         WindowBaibaoArchive.CreateAndInit(WindowBaibaoArchive.Id, WindowBaibaoArchive.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowBaibaoArchive.ClearWorldState);
+        PatchMapBox.RegisterActionOnClearWorld(WindowBaibaoForge.ClearWorldState);
 
         PowerButton pavilionButton = PowerButtonCreator.CreateWindowButton(
             $"{WindowBaibaoPavilion.Id} Title", WindowBaibaoPavilion.Id,
@@ -246,11 +278,11 @@ public class Manager : ICanInit
         BaibaoArchiveButton = PowerButtonCreator.CreateGodPowerButton(
             WorldboxGame.GodPowers.BaibaoArchive.id, SpriteTextureLoader.getSprite(BaibaoUiIcons.Archive));
 
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 200,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 50,
             "world.tools.magic_web_archive", _magicWebButton, BaibaoArchiveButton);
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 100,
+        Cultiway.UI.Manager.AddButton(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 100,
             "world.pavilions_and_rains.wanfa", _wanfaPavilionButton);
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 200,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 200,
             "world.pavilions_and_rains.baibao", pavilionButton, BaibaoGrantButton);
         service.ArchiveRequested += WindowBaibaoArchive.Open;
     }
@@ -266,7 +298,7 @@ public class Manager : ICanInit
         UiPowerButtonAdapter.ApplyWorldToolConfigStyle(configButton);
         UpgradeRainButton = PowerButtonCreator.CreateGodPowerButton(
             WorldboxGame.GodPowers.UpgradeRain.id, SpriteTextureLoader.getSprite(DiliujiangIcon));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 300,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 300,
             WorldboxGame.GodPowers.UpgradeRain.id, configButton, UpgradeRainButton);
     }
 
@@ -274,7 +306,7 @@ public class Manager : ICanInit
     public void InitYaoAwakeningRain()
     {
         YaoBeasts.YaoAwakeningRainService.Initialize();
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 500,
+        Cultiway.UI.Manager.AddButton(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 500,
             WorldboxGame.GodPowers.YaoAwakeningRain.id,
             PowerButtonCreator.CreateGodPowerButton(WorldboxGame.GodPowers.YaoAwakeningRain.id,
                 SpriteTextureLoader.getSprite("cultiway/icons/world_tools/iconYaoAwakeningRain")));
@@ -292,7 +324,7 @@ public class Manager : ICanInit
         UiPowerButtonAdapter.ApplyWorldToolConfigStyle(configButton);
         ElementRootRainButton = PowerButtonCreator.CreateGodPowerButton(
             WorldboxGame.GodPowers.ElementRootRain.id, SpriteTextureLoader.getSprite(ElementRootRainIcon));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 400,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 400,
             WorldboxGame.GodPowers.ElementRootRain.id, configButton, ElementRootRainButton);
     }
 

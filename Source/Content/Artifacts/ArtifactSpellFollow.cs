@@ -142,10 +142,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     {
         var result = effect.Result;
         ((WorldSpellCast)effect.World).OriginArtifact = context.artifact;
-        foreach (var skill in owner.GetLearnedSkillsInOrder()
-                     .Where(skill => skill.TryGetComponent<SpecializedActiveAbility>(out var entry) &&
-                                     entry.ProviderId == LearnedSpellV4Abilities.Provider)
-                     .OrderBy(skill => SpellV4Catalog.IsBasis(skill.GetComponent<SpecializedActiveAbility>().EntryId)))
+        foreach (var skill in Candidates(owner))
         {
             string id = skill.GetComponent<SpecializedActiveAbility>().EntryId;
             if (!SpellV4Catalog.TryGet(id, out var definition) ||
@@ -189,8 +186,14 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         _ => false,
     };
 
-    /// <summary>选择与本次结果相符的攻击、防御或援助用途。</summary>
-    private static bool AcceptsRole(SpellEventKind kind, BasicSpellRole role) => kind switch
+    /// <summary>实战和演武都优先取已学成品，同类仍按学习顺序查找。</summary>
+    internal static IEnumerable<Entity> Candidates(ActorExtend owner) =>
+        owner.GetLearnedSkillsInOrder()
+            .Where(skill => skill.TryGetComponent<SpecializedActiveAbility>(out var entry) &&
+                            entry.ProviderId == LearnedSpellV4Abilities.Provider)
+            .OrderBy(skill => SpellV4Catalog.IsBasis(skill.GetComponent<SpecializedActiveAbility>().EntryId));
+
+    internal static bool AcceptsRole(SpellEventKind kind, BasicSpellRole role) => kind switch
     {
         SpellEventKind.Healed or SpellEventKind.StatusCleared => role is BasicSpellRole.Support or BasicSpellRole.Guard,
         SpellEventKind.Intercepted or SpellEventKind.Blocked => role is BasicSpellRole.Attack or BasicSpellRole.Control or BasicSpellRole.Guard,

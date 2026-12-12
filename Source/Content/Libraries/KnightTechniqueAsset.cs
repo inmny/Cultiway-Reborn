@@ -70,6 +70,7 @@ public sealed class KnightTechniqueActiveUseProfile
         group == null ? Construction : ResolveConstruction?.Invoke(group) ?? Construction;
     /// <summary>实战按这一招实际作用和身位临场选用。</summary>
     internal KnightCombat.KnightManeuverUse Maneuver;
+    internal KnightCombat.KnightArrowFlight? Flight;
     public KnightTechniqueUseHandler TryUse;
     /// <summary>已经确认出手的原动作允许使用真实装备发出离手的事物。</summary>
     internal Action<KnightTechniqueContext, Vector3, Vector2, int, SpellV4Cadence?, Action<SpellEvent, Vector2>, string[], Action<float>> Release;

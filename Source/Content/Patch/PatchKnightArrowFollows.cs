@@ -260,6 +260,21 @@ internal static class PatchKnightArrowFollows
     private enum ArrowFlash { Release, Hit, Guard, Ground }
 
     /// <summary>读原版箭在当前帧的真实位置和高度，实际飞行的箭沿原版箭身绘制尾迹和可能的装饰。</summary>
+    /// <summary>贴着真实离手位置绘制一道短的箭尾气流。</summary>
+    internal static void DrawWake(WorldSpellBrush brush, Vector3 at, Vector2 direction, KnightArrowFlight flight, bool strong)
+    {
+        Vector3 along = direction;
+        float span = flight == KnightArrowFlight.Pierce ? 1.95f : strong ? 1.22f : .64f;
+        float thickness = strong ? .09f : .045f;
+        brush.Line(at - along * span, at - along * .05f, thickness * 1.70f, "#58442F", .82f);
+        brush.Line(at - along * (span * .83f), at - along * .055f, thickness, "#E5AB59", .99f);
+        brush.Line(at - along * (span * .62f), at, thickness * .44f, "#FFF5CA", 1f);
+        if (!strong) return;
+        Vector3 side = new(-direction.y, direction.x, 0f);
+        brush.Line(at - along * (.75f * span) + side * .14f, at - along * .17f, .026f, "#FFD48A", .89f);
+        brush.Line(at - along * (.56f * span) - side * .13f, at - along * .11f, .032f, "#F2CB88", .90f);
+    }
+
     private sealed class ArrowDecorations : PixelWorldCast
     {
         private WorldSpellBrush brush;
@@ -280,21 +295,6 @@ internal static class PatchKnightArrowFollows
 
         /// <summary>余光留在真实点位，箭飞完后也能完整淡出。</summary>
         internal void Flash(Arrow arrow, Vector3 point, ArrowFlash kind) => flashes.Add((arrow, point, kind, Map.getCurWorldTime()));
-
-        /// <summary>贴着真实离手位置绘制一道短的箭尾气流。</summary>
-        private void DrawWake(Vector3 at, Vector2 direction, Arrow arrow)
-        {
-            Vector3 along = direction;
-            float span = arrow.Flight == KnightArrowFlight.Pierce ? 1.95f : arrow.Strong ? 1.22f : .64f;
-            float thickness = arrow.Strong ? .09f : .045f;
-            brush.Line(at - along * span, at - along * .05f, thickness * 1.70f, "#58442F", .82f);
-            brush.Line(at - along * (span * .83f), at - along * .055f, thickness, "#E5AB59", .99f);
-            brush.Line(at - along * (span * .62f), at, thickness * .44f, "#FFF5CA", 1f);
-            if (!arrow.Strong) return;
-            Vector3 side = new(-direction.y, direction.x, 0f);
-            brush.Line(at - along * (.75f * span) + side * .14f, at - along * .17f, .026f, "#FFD48A", .89f);
-            brush.Line(at - along * (.56f * span) - side * .13f, at - along * .11f, .032f, "#F2CB88", .90f);
-        }
 
         /// <summary>出手是弦口短弧，命中压出亮芯，硬挡沿触面向两侧开。</summary>
         private void PaintFlash((Arrow Arrow, Vector3 Point, ArrowFlash Kind, double At) flash, float age, float fade)
@@ -348,7 +348,7 @@ internal static class PatchKnightArrowFollows
                     brush.Line(landing - across * .21f, landing + across * .21f, .07f, "#72483A", .70f);
                     brush.Line(landing - (Vector3)direction * .16f, landing + (Vector3)direction * .16f, .035f, "#F0C77A", .85f);
                 }
-                DrawWake(point, direction, arrow);
+                DrawWake(brush, point, direction, arrow.Flight, arrow.Strong);
                 if (tags is not { Length: > 0 }) continue;
                 var frame = new SpellFrame(point, direction, Vector3.one,
                     (float)(Map.getCurWorldTime() - started), 1f, projectile.GetHashCode());

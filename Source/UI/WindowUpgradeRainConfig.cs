@@ -29,6 +29,7 @@ public sealed class WindowUpgradeRainConfig : AbstractWideWindow<WindowUpgradeRa
     protected override void Init()
     {
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         var root = UiLayout.Create(BackgroundTransform, "UpgradeRainRoot", false,
             RootWidth, RootHeight, 4f);
         root.transform.localPosition = new Vector3(0f, -8f);

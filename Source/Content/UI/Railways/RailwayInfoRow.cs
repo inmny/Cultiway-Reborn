@@ -11,6 +11,7 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
 {
     /// <summary>标题。</summary>
     private Text title;
+    private Image symbol;
     /// <summary>两行详情。</summary>
     private Text detail;
     /// <summary>定位按钮。</summary>
@@ -23,11 +24,18 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     /// <summary>解析自己创建的固定节点。</summary>
     protected override void OnInit()
     {
+        symbol = transform.Find("Symbol").GetComponent<Image>();
         title = transform.Find("Labels/Title").GetComponent<Text>();
         detail = transform.Find("Labels/Detail").GetComponent<Text>();
         locate = transform.Find("Locate").GetComponent<Button>();
         open = transform.Find("Open").GetComponent<Button>();
         chrome = UiListRowChrome.From(gameObject);
+        title.color = UiJournal.Style.Gold;
+        detail.color = UiJournal.Style.Ivory;
+        UiJournal.Fit(title, 9);
+        UiJournal.Fit(detail, 8);
+        UiJournal.SetKeySurface(locate.GetComponent<Image>(), false);
+        UiJournal.SetKeySurface(open.GetComponent<Image>(), false);
     }
 
     /// <summary>一次性绑定正文、动作和状态，复用时替换旧回调。</summary>
@@ -36,9 +44,11 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     /// <param name="onLocate">定位动作。</param>
     /// <param name="onOpen">查看动作。</param>
     /// <param name="state">当前语义状态。</param>
-    internal void Bind(string heading, string body, Action onLocate, Action onOpen, UiControlState state)
+    internal void Bind(string heading, string body, Action onLocate, Action onOpen, UiControlState state, Sprite icon)
     {
         Init(); title.text = heading; detail.text = body; chrome.SetState(state);
+        symbol.sprite = icon;
+        symbol.gameObject.SetActive(icon != null);
         locate.gameObject.SetActive(onLocate != null); open.gameObject.SetActive(onOpen != null);
         UiElements.SetButtonBinding(locate, onLocate, "Cultiway.Railways.Locate", "Cultiway.Railways.LocateTip");
         UiElements.SetButtonBinding(open, onOpen, "Cultiway.Railways.Open", "Cultiway.Railways.OpenTip");
@@ -48,6 +58,7 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     internal void Unbind()
     {
         if (locate == null) return;
+        symbol.sprite = null;
         locate.onClick.RemoveAllListeners(); open.onClick.RemoveAllListeners();
     }
 
@@ -55,12 +66,15 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     private static void _init()
     {
         var m = UiTheme.Current.Metrics;
-        var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(RailwayInfoRow), true, 460, 44, m.SpacingSm);
+        var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(RailwayInfoRow), true, 514, 50, m.SpacingSm);
         UiListRowChrome.Attach(obj, false);
         obj.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset((int)m.SpacingMd, (int)m.SpacingMd, (int)m.SpacingSm, (int)m.SpacingSm);
-        var labels = UiLayout.Create(obj.transform, "Labels", false, 392, 36, 0);
-        UiElements.CreateText(labels.transform, "Title", "", 392, 16, 8, TextAnchor.UpperLeft, FontStyle.Bold);
-        UiElements.CreateText(labels.transform, "Detail", "", 392, 20, 7, TextAnchor.UpperLeft);
+        var image = UiJournal.Block(obj.transform, "Symbol", 0, 0, 33, 33, Color.white);
+        image.preserveAspect = true;
+        UiLayout.SetSize(image.transform, 33, 33);
+        var labels = UiLayout.Create(obj.transform, "Labels", false, 395, 42, 0);
+        UiElements.CreateText(labels.transform, "Title", "", 395, 17, 11, TextAnchor.UpperLeft, FontStyle.Bold);
+        UiElements.CreateText(labels.transform, "Detail", "", 395, 25, 10, TextAnchor.UpperLeft);
         UiElements.CreateIconButton(obj.transform, "Locate", UiIcons.Select, m.ControlSmall, m.ControlSmall, () => { });
         UiElements.CreateIconButton(obj.transform, "Open", UiIcons.Info, m.ControlSmall, m.ControlSmall, () => { });
         Prefab = obj.AddComponent<RailwayInfoRow>();

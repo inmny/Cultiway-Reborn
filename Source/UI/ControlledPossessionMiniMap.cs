@@ -5,13 +5,13 @@ using Object = UnityEngine.Object;
 
 namespace Cultiway.UI;
 
-/// <summary>附体操控期间显示在左上角的角色中心局部小地图。</summary>
+/// <summary>附体操控期间显示在右上角的角色中心局部小地图。</summary>
 internal sealed class ControlledPossessionMiniMap : MonoBehaviour
 {
     private const string RootName = "CultiwayControlledPossessionMiniMap";
     private const int TextureSize = 64;
     private const int HalfExtent = TextureSize / 2;
-    private const float HudSize = 144f;
+    private const float HudSize = 102f;
     private const float HudMargin = 12f;
     private const float MapInset = 5f;
     private const float RefreshInterval = 0.25f;
@@ -96,7 +96,7 @@ internal sealed class ControlledPossessionMiniMap : MonoBehaviour
     private void BuildVisuals()
     {
         Image frame = GetComponent<Image>();
-        UiResources.ApplySurface(frame, UiSurface.WindowInner);
+        UiJournal.Slice(frame, UiResources.Key);
         frame.raycastTarget = false;
 
         GameObject mapObject = new("Map", typeof(RectTransform), typeof(RawImage));
@@ -138,9 +138,9 @@ internal sealed class ControlledPossessionMiniMap : MonoBehaviour
     {
         if (rootRect == null) return;
 
-        rootRect.anchorMin = rootRect.anchorMax = new Vector2(0f, 1f);
-        rootRect.pivot = new Vector2(0f, 1f);
-        rootRect.anchoredPosition = new Vector2(HudMargin, -HudMargin);
+        rootRect.anchorMin = rootRect.anchorMax = Vector2.one;
+        rootRect.pivot = Vector2.one;
+        rootRect.anchoredPosition = new Vector2(-HudMargin, -HudMargin - 52);
         rootRect.sizeDelta = new Vector2(HudSize, HudSize);
         rootRect.localScale = Vector3.one;
     }

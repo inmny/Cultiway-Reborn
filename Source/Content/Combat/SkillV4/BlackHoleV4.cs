@@ -51,13 +51,13 @@ internal static class BlackHoleV4
         Contact = new(SpellEventKind.Obstacle, SpellEventKind.Obstacle),
         ContactEvents =
         [
-            new(SpellEventKind.Released | SpellEventKind.Pulse, Pulse,
+            new(SpellEventKind.Released | SpellEventKind.Pulse, SpellOperations.Bind(Pulse, context => { SpellOperations.Pull(context); SpellOperations.Touch(context); }),
                 emits: SpellEventKind.Ground | SpellEventKind.Actor | SpellEventKind.Pulled | SpellEventKind.Obstacle,
                 cooldown: .01f),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, StrikeCore, emits: SpellEventKind.Damage | SpellEventKind.Blocked),
+            new(SpellEventKind.Actor, SpellOperations.Bind(StrikeCore, SpellOperations.Damage(CoreDamage, new Cultiway.Core.ElementComposition(entropy: 1f))), emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
 

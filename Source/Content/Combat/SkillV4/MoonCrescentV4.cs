@@ -16,7 +16,7 @@ internal static class MoonCrescentV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchCrescent, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchCrescent, SpellOperations.Touch), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg)],

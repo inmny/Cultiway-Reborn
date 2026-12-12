@@ -12,11 +12,11 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe WakeSpark { get; } = WithEffect(new WakeShape(), GatherTime, TravelTime, FlyWake,
-        new EffectRule(SpellEventKind.Actor, ClearWakeStun, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), AtHand);
+        RecipientChange.Clear("stun").Rule(ClearWakeStun), AtHand);
 
     private static Vector3 FlyWake(in CastStep step, float age)
     {
-        Actor target = World.world.units.get(step.TargetId);
+        Actor target = NativeTarget(step);
         Vector3 foot = target?.data != null ? SpatialActorPose.Foot(target) : step.Aim;
         return BoltPoint(step.Origin, foot, step.Forward, WakeScale(target), 1.2f, Mathf.Clamp01(age / TravelTime));
     }
@@ -58,7 +58,7 @@ internal static partial class RecipientSpellV4
         public override SpellEventKind CollectContacts(WorldSpellCast world, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)
         {
-            Actor target = World.world.units.get(part.Step.TargetId);
+            Actor target = NativeTarget(part.Step);
             if (target?.data != null && !Art(world.Visuals, part.Step.Index).HasStun(target))
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position)));
@@ -88,7 +88,7 @@ internal static partial class RecipientSpellV4
         internal void Track(SpellInstance current)
         {
             part = current;
-            Actor actor = World.world.units.get(current.Step.TargetId);
+            Actor actor = NativeTarget(current.Step);
             if (Stun != null || actor?.data == null || FindStun(actor) is not { } stun) return;
             identity = actor.data;
             Stun = stun;
@@ -109,7 +109,7 @@ internal static partial class RecipientSpellV4
             float clock = gather < 1f ? GatherTime * gather : GatherTime + travel * duration;
             float resolved = fade >= 0f ? clock : -1f;
             float heard = woke ? 1f : travel;
-            drawing.Draw(origin, point, point, axis, WakeScale(World.world.units.get(part?.Step.TargetId ?? 0)),
+            drawing.Draw(origin, point, point, axis, WakeScale(part == null ? null : NativeTarget(part.Step)),
                 clock + Mathf.Max(0f, fade), gather < 1f ? -1f : GatherTime, resolved,
                 heard, woke, 0, axis.x >= 0f, Sample);
 

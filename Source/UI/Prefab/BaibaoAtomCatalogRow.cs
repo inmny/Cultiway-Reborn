@@ -23,6 +23,11 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
         _focus = _icon.GetComponent<Button>();
         _title = transform.Find("Labels/Title").GetComponent<Text>();
         _detail = transform.Find("Labels/Detail").GetComponent<Text>();
+        _title.fontSize = UiJournalStyle.Body;
+        _title.color = UiJournal.Style.Gold;
+        _detail.fontSize = UiJournalStyle.Caption;
+        _detail.color = UiJournal.Style.Ivory;
+        UiJournal.Fit(_detail, 7);
         _action = transform.Find("Action").GetComponent<Button>();
     }
 
@@ -69,7 +74,7 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
         GameObject root = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(BaibaoAtomCatalogRow), true,
             232f, 42f, 4f, TextAnchor.MiddleLeft);
         HorizontalLayoutGroup layout = root.GetComponent<HorizontalLayoutGroup>();
-        layout.padding = new RectOffset(5, 4, 3, 3);
+        layout.padding = new RectOffset(8, 7, 3, 3);
         UiListRowChrome.Attach(root, false);
 
         GameObject icon = new("Icon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
@@ -81,10 +86,10 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
         focus.targetGraphic = iconImage;
         focus.navigation = new Navigation { mode = Navigation.Mode.None };
 
-        GameObject labels = UiLayout.Create(root.transform, "Labels", false, 155f, 36f, 0f);
-        UiElements.CreateText(labels.transform, "Title", string.Empty, 155f, 20f, 8,
+        GameObject labels = UiLayout.Create(root.transform, "Labels", false, 144f, 36f, 0f);
+        UiElements.CreateText(labels.transform, "Title", string.Empty, 144f, 20f, 8,
             TextAnchor.MiddleLeft, FontStyle.Bold);
-        UiElements.CreateText(labels.transform, "Detail", string.Empty, 155f, 16f, 6,
+        UiElements.CreateText(labels.transform, "Detail", string.Empty, 144f, 16f, 6,
             TextAnchor.MiddleLeft);
         UiElements.CreateIconButton(root.transform, "Action", UiIcons.Add, 28f, 26f, () => { });
         Prefab = root.AddComponent<BaibaoAtomCatalogRow>();

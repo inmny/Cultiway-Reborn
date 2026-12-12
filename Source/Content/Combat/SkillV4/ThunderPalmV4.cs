@@ -49,12 +49,12 @@ internal static class ThunderPalmV4
             PalmArt art = Art(cast.Visuals, part.Step.Index);
             art.Direction = part.Step.Forward;
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtPalm) return;
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             Actor target = art.Direct ? World.world.units.get(part.Step.TargetId) : null;
             Vector3 aim = target?.data == null ? part.Step.Aim : SpatialActorPose.Foot(target);
             Vector2 delta = aim - foot;
             if (delta.sqrMagnitude > .0001f) art.Direction = delta.normalized;
-            part.MoveOrigin(foot + Vector3.forward * (SpatialActorPose.Height(cast.Caster) * .55f), art.Direction, aim);
+            part.MoveOrigin(foot + Vector3.forward * (cast.BodyHeight * .55f), art.Direction, aim);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -94,7 +94,7 @@ internal static class ThunderPalmV4
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
 
         public bool CanRelease() => (stance == null || stance.IsHeld && IsSteady(cast.Caster) &&
-                (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .08f * .08f) &&
+                (cast.Foot - foot).sqrMagnitude <= .08f * .08f) &&
             cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
@@ -108,7 +108,7 @@ internal static class ThunderPalmV4
             Vector3 root = next.Position;
             if (!art.Direct && root.z <= .035f && part.Recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still)
             {
-                root.z += SpatialActorPose.Height(cast.Caster) * .55f;
+                root.z += cast.BodyHeight * .55f;
                 root -= (Vector3)art.Direction * .43f;
             }
             Vector3 touch = default;

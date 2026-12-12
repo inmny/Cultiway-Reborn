@@ -14,8 +14,12 @@ internal sealed class UiListRowChrome
     public Image Background { get; }
     public Button Button { get; }
 
+    private readonly bool journal;
+
     private UiListRowChrome(Image background, Button button)
     {
+        journal = background.GetComponentInParent<UiJournalScope>(true) != null;
+        if (journal) UiJournal.SetRowSurface(background, false);
         Background = background;
         Button = button;
     }
@@ -38,7 +42,13 @@ internal sealed class UiListRowChrome
 
     public void SetState(UiControlState state)
     {
-        UiStateStyle.ApplyRow(Background, state);
+        if (journal)
+        {
+            UiJournal.SetRowSurface(Background, state == UiControlState.Selected);
+            if (state is not (UiControlState.Selected or UiControlState.Normal))
+                Background.color = UiStateStyle.ResolveColor(state);
+        }
+        else UiStateStyle.ApplyRow(Background, state);
     }
 
     private static void MarkRoot(GameObject root)

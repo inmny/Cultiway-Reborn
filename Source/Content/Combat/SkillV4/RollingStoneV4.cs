@@ -35,8 +35,15 @@ internal static class RollingStoneV4
         return new AbilityCapsule(0, centre, centre, radius, null);
     }
 
-    private sealed class StoneShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class StoneShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var art = Art(cast.Visuals, part.Step.Index);
+            art.Part = part;
+            art.Radius = part.Volume.Half.x;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Part = part;
@@ -118,7 +125,7 @@ internal static class RollingStoneV4
         private RollingStoneDrawing drawing;
         private float visual;
 
-        internal bool CanRoll(Vector2 point) => owner.Allows(point) &&
+        internal bool CanRoll(Vector2 point) => owner.Local != null ? !owner.Local.Wall(Vector2Int.FloorToInt(point)) : owner.Allows(point) &&
             IsRollingGround(World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)));
 
         internal void Sweep(WorldSpellCast cast, in AbilityCapsule first, in AbilityCapsule last, Vector2 direction,

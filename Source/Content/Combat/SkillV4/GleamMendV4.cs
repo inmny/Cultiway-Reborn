@@ -27,7 +27,7 @@ internal static class GleamMendV4
         Windup = GatherTime,
         Duration = FlightTime,
         Contact = new ContactRule(FlightStops, FlightStops),
-        Effects = [new(SpellEventKind.Actor, Restore, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Restore, SpellOperations.Restore(Heal)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>排阵时以来源为起点；实际掌侧位置在蓄势中随人物更新。</summary>
@@ -40,7 +40,9 @@ internal static class GleamMendV4
     /// <param name="age">离手后的世界秒数。</param>
     private static Vector3 Fly(in CastStep step, float age)
     {
-        Actor recipient = World.world.units.get(step.TargetId);
+        if (step.World is WorldSpellCast { Local: { } scene } && scene.Find(step.TargetId) is { } local)
+            return FlightPoint(step.Origin, ActorHitBoundary.Create(local.Foot, 1f, Vector3.zero), Mathf.Clamp01(age / FlightTime));
+        Actor recipient = WorldSpellEffects.NativeTarget(step);
         return recipient?.data != null && recipient.isAlive() && !recipient.isRekt()
             ? FlightPoint(step.Origin, ReadBody(recipient), Mathf.Clamp01(age / FlightTime))
             : step.Origin;
@@ -50,7 +52,7 @@ internal static class GleamMendV4
     /// <param name="cast">本次施放的原请求。</param>
     /// <param name="step">当前阵位带来的目标身份。</param>
     private static Actor NamedRecipient(WorldSpellCast cast, in CastStep step) =>
-        step.IsFollowUp ? World.world.units.get(step.TargetId) : cast.Order.Object as Actor;
+        step.IsFollowUp ? WorldSpellEffects.NativeTarget(step) : cast.Order.Object as Actor;
 
     /// <summary>按原术条件检查人物仍在场、仍可触及且还缺生命。</summary>
     /// <param name="cast">当前施放的来源与许可。</param>

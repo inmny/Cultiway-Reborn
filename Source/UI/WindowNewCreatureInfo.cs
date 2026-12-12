@@ -5,12 +5,12 @@ using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Core;
 using Cultiway.UI.CreatureInfoPages;
+using Cultiway.UI.Components;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
 using NeoModLoader.api.attributes;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Cultiway.UI;
@@ -20,127 +20,98 @@ public interface IWorldBoundCreatureInfoPage
     void ClearWorldBinding();
 }
 
-public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
+/// <summary>人物志的详情分组。新页面在登记处选择归属，首屏独立于扩展页。</summary>
+public enum CreatureInfoSection { Overview, Practice, Spells, Items, Combat, Relations, Life }
+
+public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
 {
     private static readonly List<PageRegistration> _page_registrations = new();
     private static WindowNewCreatureInfo _instance;
     internal static Transform PageScrollbarTemplate { get; private set; }
 
-    private readonly List<CreatureInfoPage> _available_pages = new();
+    /// <summary>仅为确实访问过的详情创建内容，关闭时解除人物绑定。</summary>
+    private readonly Dictionary<string, CreatureInfoPage> pages = new();
+    private readonly List<PageRegistration> available = new();
+    private readonly List<UiJournal.Tab> sections = new();
+    private UiJournalChapters chapters;
+    private readonly List<PageRegistration> choices = new();
+    internal static Func<Actor, ActorProfile> ReadProfile;
+    internal static Func<Actor, string> RecentEvent;
+    private Actor actor;
+    private ActorOverview overview;
+    private ActorPortraitStage portrait;
+    internal static JournalInspection Inspection => _instance.inspection;
+    private JournalInspection inspection;
+    private PolygonGraph _armor_graph, _master_graph;
+    private CreatureInfoSection section;
+    private int selectedIndex;
 
-    private readonly Dictionary<string, CreatureInfoPage> _pages = new();
-
-    private readonly List<Tuple<string, StatValue>> _stat_values = new();
-    private Actor        _actor;
-    private ActorExtend _ae;
-    private PolygonGraph _armor_graph;
-    private string       _current_page;
-
-    private PolygonGraph _master_graph;
-
-    private Transform               _page_container;
-    private Transform               _page_entry_container;
-    private MonoObjPool<TextButton> _page_entry_pool;
-
-    public static void Show()
+    /// <summary>每个分组只声明一次名称和图标。</summary>
+    private static readonly (CreatureInfoSection Key, string Id, string Icon)[] groups =
     {
-        //if (Instance == null) CreateAndInit("Cultiway.UI.WindowNewCreatureInfo");
+        (CreatureInfoSection.Overview, "Overview", "iconTab"),
+        (CreatureInfoSection.Practice, "Practice", "iconCultivation"),
+        (CreatureInfoSection.Spells, "SkillPage", "world_tools/iconWanfaPavilion"),
+        (CreatureInfoSection.Items, "Items", "world_tools/iconBaibaoPavilion"),
+        (CreatureInfoSection.Combat, "Combat", "iconKnight"),
+        (CreatureInfoSection.Relations, "Relations", "iconMasterApprentice"),
+        (CreatureInfoSection.Life, "Life", "cultilog/log_cat_book")
+    };
 
-        ScrollWindow.showWindow(WindowId);
-        //Instance.GetComponent<ScrollWindow>().clickShow();
-        //ScrollWindow.showWindow(WindowId);
+    public static void Show() => ScrollWindow.showWindow(WindowId);
+
+    /// <summary>随身物品复用背包的装备、服药和归属复核。只为本次打开指定起始页。</summary>
+    private static Actor inventoryOwner;
+    internal static void ShowControlledInventory(Actor unit)
+    {
+        if (unit == null || unit.isRekt() || !ControllableUnit.isControllingUnit(unit) || ControllableUnit.count() != 1) return;
+        SelectedUnit.clear();
+        SelectedUnit.select(unit);
+        inventoryOwner = unit;
+        Show();
     }
 
     protected override void Init()
     {
         _instance = this;
-        UiWindowContext windowContext = UiWindowContext.Bind(BackgroundTransform, false);
+        var context = UiWindowContext.Bind(BackgroundTransform);
+        PageScrollbarTemplate = context.ScrollbarTemplate;
         UiWideWindowFit.Attach(BackgroundTransform);
-        VertFlexGrid stat_grid = VertFlexGrid.Instantiate(BackgroundTransform, pName: "Stat Grid");
-        stat_grid.Setup(200, new Vector2(18, 25), new Vector2(4, 2));
-        stat_grid.Background.enabled = false;
-        stat_grid.transform.localPosition = new Vector3(-200, 0);
-
-        var _pool = new MonoObjPool<StatValue>(StatValue.Prefab, stat_grid.transform);
-
-/*
-        register_stats_asset(WorldboxGame.BaseStats.IronArmor);
-        register_stats_asset(WorldboxGame.BaseStats.WoodArmor);
-        register_stats_asset(WorldboxGame.BaseStats.WaterArmor);
-        register_stats_asset(WorldboxGame.BaseStats.FireArmor);
-        register_stats_asset(WorldboxGame.BaseStats.EarthArmor);
-        register_stats_asset(WorldboxGame.BaseStats.NegArmor);
-        register_stats_asset(WorldboxGame.BaseStats.PosArmor);
-        register_stats_asset(WorldboxGame.BaseStats.EntropyArmor);
-        register_stats_asset(WorldboxGame.BaseStats.IronMaster);
-        register_stats_asset(WorldboxGame.BaseStats.WoodMaster);
-        register_stats_asset(WorldboxGame.BaseStats.WaterMaster);
-        register_stats_asset(WorldboxGame.BaseStats.FireMaster);
-        register_stats_asset(WorldboxGame.BaseStats.EarthMaster);
-        register_stats_asset(WorldboxGame.BaseStats.NegMaster);
-        register_stats_asset(WorldboxGame.BaseStats.PosMaster);
-        register_stats_asset(WorldboxGame.BaseStats.EntropyMaster);
-        void register_stats_asset(BaseStatAsset asset)
+        var layout = new UiJournal(context, UiResources.MoonValley);
+        portrait = layout.Stage.gameObject.AddComponent<ActorPortraitStage>();
+        portrait.Setup();
+        BuildLinks(layout);
+        overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells),
+            page => VisitChapter(page));
+        var nav = layout.Navigation;
+        float step = UiJournalStyle.NavigationStep;
+        float y = (nav.rect.height - groups.Length * step) / 2;
+        foreach (var group in groups)
         {
-            StatValue stat = _pool.GetNext();
-            stat.Setup(0,
-                SpriteTextureLoader.getSprite($"cultiway/icons/stats/{asset.id}") ??
-                SpriteTextureLoader.getSprite("ui/icons/iconDamage"), asset);
-            _stat_values.Add(new Tuple<string, StatValue>(asset.id, stat));
+            sections.Add(new UiJournal.Tab(nav, group.Id, 5, y + 2, nav.rect.width - 10, step - 4,
+                "cultiway/icons/" + group.Icon, () => SelectNavigation(group.Key)));
+            y += step;
         }
-
-        void register_stats(string id, Sprite sprite)
-        {
-            StatValue stat = _pool.GetNext();
-            stat.Setup(0, sprite, AssetManager.base_stats_library.get(id));
-            _stat_values.Add(new Tuple<string, StatValue>(id, stat));
-        }
-*/
-
-
-        Transform scroll_view_transform = windowContext.OriginalScrollView;
-        PageScrollbarTemplate = windowContext.ScrollbarTemplate;
-        scroll_view_transform.localPosition = new Vector3(158, 111);
-        scroll_view_transform.GetComponent<ScrollRect>().vertical = false;
-        scroll_view_transform.GetComponent<ScrollRect>().horizontal = true;
-        scroll_view_transform.GetComponent<RectTransform>().sizeDelta = new Vector2(230, 30);
-        _page_entry_container = scroll_view_transform.Find("Viewport/Content");
-        _page_entry_container.GetComponent<RectTransform>().sizeDelta = new Vector2(0, 30);
-        var fitter = _page_entry_container.gameObject.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-        var layout = _page_entry_container.gameObject.AddComponent<HorizontalLayoutGroup>();
-        layout.childAlignment = TextAnchor.MiddleLeft;
-        layout.childControlHeight = false;
-        layout.childControlWidth = false;
-        layout.childForceExpandHeight = false;
-        layout.childForceExpandWidth = false;
-        layout.spacing = 8;
-        layout.padding = new RectOffset(4, 4, 0, 0);
-        _page_entry_pool = new MonoObjPool<TextButton>(TextButton.Prefab, _page_entry_container);
-
-        _page_container = new GameObject("Pages", typeof(Image), typeof(HorizontalLayoutGroup)).transform;
-        _page_container.SetParent(BackgroundTransform);
-        _page_container.localPosition = new Vector3(158, -14);
-        _page_container.localScale = Vector3.one;
-        var page_bg = _page_container.GetComponent<Image>();
-        page_bg.sprite = UiResources.GetSprite(UiResources.WindowInner);
-        page_bg.type = Image.Type.Sliced;
-        _page_container.GetComponent<RectTransform>().sizeDelta = new Vector2(258, 220);
-        _page_container.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 5, 5);
-
-        RegisterPage(nameof(ElementRootPage), a => a.GetExtend().HasElementRoot(), ElementRootPage.Setup,
+        chapters = new UiJournalChapters(layout.Details, SelectPage);
+        inspection = JournalInspection.Build(layout);
+        RegisterPage(CreatureInfoSection.Practice, nameof(ElementRootPage), a => a.GetExtend().HasElementRoot(), ElementRootPage.Setup,
             ElementRootPage.Show, ElementRootPage.GetTitle);
-        RegisterPage(nameof(StatusEffectPage), a => a.GetExtend().GetStatuses().Count > 0, StatusEffectPage.Setup,
+        RegisterPage(CreatureInfoSection.Combat, nameof(StatusEffectPage), a => a.GetExtend().GetStatuses().Count > 0, StatusEffectPage.Setup,
             StatusEffectPage.Show);
-        RegisterPage(nameof(InventoryPage), a => a.GetExtend().GetItems().Any(), InventoryPage.Setup, InventoryPage.Show);
-        RegisterPage(nameof(ForcePage), a=>a.isAlive(), ForcePage.Setup, ForcePage.Show);
-        
-        create_pages();
+        RegisterPage(CreatureInfoSection.Items, nameof(InventoryPage), a => a.GetExtend().GetItems().Any(), InventoryPage.Setup, InventoryPage.Show);
+        RegisterPage(CreatureInfoSection.Relations, nameof(ForcePage), a => a.isAlive(), ForcePage.Setup, ForcePage.Show);
 
-        _armor_graph = PolygonGraph.Instantiate(BackgroundTransform, pName: "Armor Graph");
+        RegisterPage(CreatureInfoSection.Combat, "Attributes", a => true, SetupGraphs, (_, a) => DrawGraphs(a.stats),
+            _ => ActorOverview.T("Attributes"));
+    }
+
+    /// <summary>保留原有八项精通、抗性图和各元素的说明。</summary>
+    private void SetupGraphs(CreatureInfoPage page)
+    {
+        _armor_graph = PolygonGraph.Instantiate(page.transform, pName: "Armor Graph");
         _armor_graph.SetSize(new Vector2(100, 120));
-        _armor_graph.transform.localPosition = new Vector3(-30, -60);
-        _armor_graph.Setup("Cultiway.UI.ArmorGraph", 8, 0, new Color(0, 1, 1, 0.5f),
+        _armor_graph.transform.localPosition = new Vector3(61, 0);
+        _armor_graph.Setup("Cultiway.UI.ArmorGraph", 8, 0, UiJournal.Style.Jade * new Color(1,1,1,.55f),
             SpriteTextureLoader.getSprite("cultiway/special/Polygon8Background"),
             WorldboxGame.BaseStats.ArmorStats
                 .Select(id => AssetManager.base_stats_library.get(id))
@@ -149,10 +120,10 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
                     tip_name = x.translation_key
                 })).ToList());
 
-        _master_graph = PolygonGraph.Instantiate(BackgroundTransform, pName: "Master Graph");
+        _master_graph = PolygonGraph.Instantiate(page.transform, pName: "Master Graph");
         _master_graph.SetSize(new Vector2(100, 120));
-        _master_graph.transform.localPosition = new Vector3(-220, -60);
-        _master_graph.Setup("Cultiway.UI.MasterGraph", 8, 0, new Color(0, 1, 1, 0.5f),
+        _master_graph.transform.localPosition = new Vector3(-61, 0);
+        _master_graph.Setup("Cultiway.UI.MasterGraph", 8, 0, UiJournal.Style.Jade * new Color(1,1,1,.55f),
             SpriteTextureLoader.getSprite("cultiway/special/Polygon8Background"),
             WorldboxGame.BaseStats.MasterStats
                 .Select(id => AssetManager.base_stats_library.get(id))
@@ -164,9 +135,17 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
 
     public static void RegisterPage(string id, Func<Actor, bool> condition, Action<CreatureInfoPage> setup_action,
                                     Action<CreatureInfoPage, Actor> show_action, Func<ActorExtend, string> title_resolver = null)
+        => RegisterPage(CreatureInfoSection.Relations, id, condition, setup_action, show_action, title_resolver);
+
+    /// <summary>在玩法入口就近声明分组，旧扩展不指定时归入关系。</summary>
+    public static void RegisterPage(CreatureInfoSection section, string id, Func<Actor, bool> condition,
+        Action<CreatureInfoPage> setup_action, Action<CreatureInfoPage, Actor> show_action,
+        Func<ActorExtend, string> title_resolver = null)
     {
+        if (section == CreatureInfoSection.Overview) throw new ArgumentException(nameof(section));
         _page_registrations.Add(new PageRegistration
         {
+            section = section,
             id = id,
             condition = condition,
             setup_action = setup_action,
@@ -175,90 +154,129 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         });
     }
 
-    private void create_pages()
-    {
-        foreach (PageRegistration registration in _page_registrations)
-        {
-            CreatureInfoPage page = CreatureInfoPage.Instantiate(_page_container, pName: registration.id);
-            registration.setup_action?.Invoke(page);
-            _pages.Add(registration.id, page);
-        }
-    }
-
-    public override void OnNormalDisable()
-    {
-        ClearWorldBinding();
-    }
-
+    public override void OnNormalDisable() => ClearWorldBinding();
     internal static void ClearWorldState()
     {
+        inventoryOwner = null;
         _instance?.ClearWorldBinding();
     }
 
+    /// <summary>释放页面、物品、法术和原版肖像持有的对象。</summary>
     private void ClearWorldBinding()
     {
-        _actor = null;
-        _ae = null;
-        _current_page = null;
-        _available_pages.Clear();
-        _page_entry_pool.Clear();
-        foreach (CreatureInfoPage page in _pages.Values)
+        trail.Clear();
+        UnbindActor();
+    }
+
+    private void UnbindActor()
+    {
+        inspection?.Close();
+        actor = null;
+        available.Clear();
+        choices.Clear();
+        portrait?.Clear();
+        overview?.Clear();
+        foreach (var page in pages.Values)
         {
             page.gameObject.SetActive(false);
-            foreach (IWorldBoundCreatureInfoPage binding in page.GetComponents<MonoBehaviour>()
-                         .OfType<IWorldBoundCreatureInfoPage>())
-            {
+            foreach (var binding in page.GetComponents<MonoBehaviour>().OfType<IWorldBoundCreatureInfoPage>())
                 binding.ClearWorldBinding();
-            }
         }
     }
 
     [Hotfixable]
     public override void OnNormalEnable()
     {
-        _actor = SelectedUnit.unit;
-        _ae = _actor.GetExtend();
-        _page_entry_pool.Clear();
-        _available_pages.Clear();
+        trail.Clear();
+        BindActor(SelectedUnit.unit);
+        bool bag = actor == inventoryOwner && ControllableUnit.isControllingUnit(actor) && HasChapter(nameof(InventoryPage));
+        inventoryOwner = null;
+        if (bag) SelectSection(CreatureInfoSection.Items, nameof(InventoryPage));
+        else SelectSection(CreatureInfoSection.Overview);
+    }
 
-        if (_actor == null) return;
-        foreach ((var id, StatValue stat) in _stat_values)
+    private void BindActor(Actor unit)
+    {
+        UnbindActor();
+        actor = unit;
+        if (actor == null || actor.isRekt()) return;
+        foreach (var entry in _page_registrations)
+            if (entry.condition(actor)) available.Add(entry);
+        for (int i = 0; i < groups.Length; i++) sections[i].Text.text = ActorOverview.T(groups[i].Id);
+        portrait.Bind(actor);
+    }
+
+    /// <summary>切换分组时直接打开第一个有效详情。</summary>
+    private void SelectSection(CreatureInfoSection key, string pageId = null)
+    {
+        if (actor == null || actor.isRekt()) return;
+        inspection.Close();
+        section = key;
+        RefreshLinks();
+        choices.Clear();
+        foreach (var entry in available)
+            if (entry.section == key) choices.Add(entry);
+        for (int i = 0; i < groups.Length; i++)
         {
-            var value = _actor.stats[id];
-            stat.Setup(value);
+            var group = groups[i].Key;
+            sections[i].Select(group == key, group == CreatureInfoSection.Overview || available.Any(e => e.section == group));
         }
-
-        BaseStats stats = _actor.stats;
-        DrawGraphs(stats);
-
-        _current_page = null;
-
-        foreach (PageRegistration registration in _page_registrations)
-        {
-            if (!registration.condition(_actor)) continue;
-
-            if (!_pages.TryGetValue(registration.id, out CreatureInfoPage page)) continue;
-            var id = registration.id;
-            _available_pages.Add(page);
-            TextButton entry = _page_entry_pool.GetNext();
-            UnityAction on_click = () =>
-            {
-                _current_page = id;
-                UpdatePage();
-            };
-            if (registration.title_resolver != null)
-            {
-                entry.SetupLocalized(registration.title_resolver(_ae), on_click);
-            }
-            else
-            {
-                entry.Setup(registration.id, on_click);
-            }
-            entry.name = registration.id;
-        }
-        LayoutRebuilder.ForceRebuildLayoutImmediate(_page_entry_container.GetComponent<RectTransform>());
-
+        bool home = key == CreatureInfoSection.Overview;
+        overview.Root.gameObject.SetActive(home);
+        selectedIndex = pageId == null ? 0 : Mathf.Max(0, choices.FindIndex(entry => entry.id == pageId));
         UpdatePage();
+    }
+
+    /// <summary>换装或服药后重新判定有效页，最后一件卸下时切回背包。</summary>
+    internal static void ShowInventoryAfterChange()
+    {
+        var window = _instance;
+        Actor unit = window.actor;
+        if (unit == null || unit.isRekt()) return;
+        string current = window.choices[window.selectedIndex].id;
+        window.available.Clear();
+        foreach (var entry in _page_registrations)
+            if (entry.condition(unit)) window.available.Add(entry);
+        if (!window.available.Any(entry => entry.id == current)) current = nameof(InventoryPage);
+        window.portrait.SetArtifacts(unit, ReadProfile(unit).Artifacts);
+        window.SelectSection(window.available.Any(e => e.section == CreatureInfoSection.Items)
+            ? CreatureInfoSection.Items : CreatureInfoSection.Overview, current);
+    }
+
+    /// <summary>重新读取本页，保留当前分组与页码。</summary>
+    public void UpdatePage()
+    {
+        if (actor == null || actor.isRekt()) return;
+        if (section != CreatureInfoSection.Overview)
+        {
+            SelectPage(selectedIndex);
+            return;
+        }
+        chapters.Hide();
+        foreach (var page in pages.Values) page.gameObject.SetActive(false);
+        var profile = ReadProfile?.Invoke(actor) ?? new ActorProfile();
+        portrait.SetArtifacts(actor, profile.Artifacts);
+        overview.Bind(actor, profile);
+    }
+
+    /// <summary>切换同组详情，内容继续走原有注册回调。</summary>
+    private void SelectPage(int index)
+    {
+        if (actor == null || actor.isRekt() || index < 0 || index >= choices.Count) return;
+        selectedIndex = index;
+        chapters.Show(index, choices.Count, i => choices[i].title_resolver?.Invoke(actor.GetExtend()) ?? choices[i].id.Localize());
+        RectTransform pageHost = chapters.Content;
+        var selected = choices[index];
+        foreach (var page in pages.Values) page.gameObject.SetActive(false);
+        if (!pages.TryGetValue(selected.id, out var target))
+        {
+            target = CreatureInfoPage.Instantiate(pageHost, pName: selected.id);
+            selected.setup_action?.Invoke(target);
+            pages.Add(selected.id, target);
+        }
+        target.gameObject.SetActive(true);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(pageHost);
+        selected.show_action?.Invoke(target, actor);
     }
 
     [Hotfixable]
@@ -277,22 +295,9 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         _master_graph.Draw(master_values, Mathf.Max(master_values.Max(), 5));
     }
 
-    public void UpdatePage()
-    {
-        foreach (CreatureInfoPage page in _pages.Values) page.gameObject.SetActive(false);
-
-        foreach (TextButton entry in _page_entry_pool.ActiveObjs) entry.Button.interactable = true;
-
-        if (string.IsNullOrEmpty(_current_page) ||
-            !_pages.TryGetValue(_current_page, out CreatureInfoPage current_page)) return;
-        current_page.gameObject.SetActive(true);
-        LayoutRebuilder.ForceRebuildLayoutImmediate(_page_container.GetComponent<RectTransform>());
-        _page_registrations.Find(x => x.id == _current_page).show_action?.Invoke(current_page, _actor);
-        _page_entry_pool.ActiveObjs.First(x => x.name == _current_page).Button.interactable = false;
-    }
-
     private struct PageRegistration
     {
+        public CreatureInfoSection             section;
         public string                          id;
         public Func<Actor, bool>               condition;
         public Action<CreatureInfoPage>        setup_action;

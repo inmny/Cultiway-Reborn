@@ -11,8 +11,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe CleansePoison { get; } = WithEffect(new CleanseShape(), CleansePoisonCast.GatherTime,
-        CleansePoisonCast.TravelTime, FlyCleanse, new EffectRule(SpellEventKind.Actor, RemovePoison,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), AtHand);
+        CleansePoisonCast.TravelTime, FlyCleanse, RecipientChange.Clear("poison").Rule(RemovePoison), AtHand);
 
     internal static bool CanChooseCleanseFriend(Actor caster, BaseSimObject target) =>
         target is Actor actor && SkillTargetRelationResolver.IsFriendly(caster, actor);
@@ -22,7 +21,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyCleanse(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 aim = actor?.data == null ? step.Aim : CleansePoisonCast.TouchPoint(SpatialActorPose.Foot(actor),
             SpatialActorPose.Height(actor), step.Forward);
         return Vector3.Lerp(step.Origin, aim, Mathf.Clamp01(age / CleansePoisonCast.TravelTime));

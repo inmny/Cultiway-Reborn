@@ -82,9 +82,18 @@ internal static class SpiritGuardV4
             height = SpatialActorPose.Height(Wearer);
         }
 
+        protected override void LocalHit(Vector3 point, float absorbed) => hits.Add(new GuardHit(point, Vector2.right, Age, absorbed));
+
         internal override void Draw(in SpellFrame frame)
         {
             drawing ??= new SpiritGuardDrawing(root, seed, new SpellAppearance(frame.Size.z, 0f));
+            if (LocalWearer != null)
+            {
+                if (brokenAt < 0 && (LocalWearer.Shield <= 0 || Age >= Duration)) brokenAt = Age;
+                drawing.Draw(Age, new SpiritGuardPicture(LocalWearer.Foot, 1f, Strength, LocalWearer.Shield,
+                    brokenAt, false, frame.Forward, Vector2.right, LocalWearer.Foot, LocalWearer.Foot), hits);
+                return;
+            }
             if (Wearer == null)
             {
                 if (!Delivered)

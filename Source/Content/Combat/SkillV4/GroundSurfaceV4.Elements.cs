@@ -60,6 +60,7 @@ internal sealed partial class GroundSurfaceV4
     /// <summary>湿地的短青光贴在有效地格上，直接读取本来就用于导电的水渍。</summary>
     private void DrawLightningWetTiles()
     {
+        if (canvas.IsPreview) return;
         foreach (Vector2Int cell in activeMaterialCells)
         {
             WorldTile tile = World.world.GetTileSimple(cell.x, cell.y);

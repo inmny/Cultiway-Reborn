@@ -17,7 +17,7 @@ internal static class SandSprayV4
         Duration = Travel,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFan, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth)],
     };

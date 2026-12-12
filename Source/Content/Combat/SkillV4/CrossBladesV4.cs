@@ -25,8 +25,13 @@ internal static class CrossBladesV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class CrossShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class CrossShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -48,7 +53,7 @@ internal static class CrossBladesV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -97,7 +102,7 @@ internal static class CrossBladesV4
     private sealed class CrossControl(WorldSpellCast cast, SpellInstance part, CrossArt art, ActorActionControl stance,
         Vector3 foot) : IWorldSpellControl
     {
-        private bool Holds => stance == null || stance.IsHeld && (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .12f * .12f;
+        private bool Holds => stance == null || stance.IsHeld && (cast.Foot - foot).sqrMagnitude <= .12f * .12f;
         public bool CanRelease() => Holds && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
@@ -135,11 +140,11 @@ internal static class CrossBladesV4
             float span = WorldSpellEffects.GroundScale(frame.ContactSize);
             float size = frame.Size.z / frame.ContactSize.z;
             Grand = size > 1f;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            low = OpenBlade(false, Mathf.Lerp(.29f, 1f, open), frame.Position, Forward, span, World.world, kingdom,
-                cast.Caster.id, Allowed);
-            high = OpenBlade(true, Mathf.Lerp(.23f, 1f, open), frame.Position, Forward, span, World.world, kingdom,
-                cast.Caster.id, Allowed);
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
+            low = OpenBlade(false, Mathf.Lerp(.29f, 1f, open), frame.Position, Forward, span, cast.Local == null ? World.world : null, kingdom,
+                cast.Caster?.id ?? 0, Allowed);
+            high = OpenBlade(true, Mathf.Lerp(.23f, 1f, open), frame.Position, Forward, span, cast.Local == null ? World.world : null, kingdom,
+                cast.Caster?.id ?? 0, Allowed);
             drawing ??= new CrossBladesDrawing(root, frame.Position, seed, span, new SpellAppearance(size, .24f));
             drawing.Place(frame.Position, true);
         }

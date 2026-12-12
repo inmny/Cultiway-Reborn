@@ -34,8 +34,9 @@ internal static class EmberStarCast
     /// <param name="caster">烬星实际归属的人物。</param>
     /// <param name="scale">本次施放的效果倍率。</param>
     /// <param name="origin">主伤害或接续伤害。</param>
+    internal const float BaseDamage = 62f;
     internal static GetHitEvent PrepareFireDamage(Actor caster, float scale, DamageOrigin origin = DamageOrigin.Primary) =>
-        CombatDamageEffects.PrepareDamage(caster, 62f * scale, ElementComposition.Static.Fire,
+        CombatDamageEffects.PrepareDamage(caster, BaseDamage * scale, ElementComposition.Static.Fire,
             damageOrigin: origin, attackType: AttackType.Fire);
 
     /// <summary>按坍缩经过的时间计算实际爆开的外沿。</summary>

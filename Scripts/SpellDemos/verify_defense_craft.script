@@ -66,7 +66,7 @@ async Task<AbilityDefinition> LearnShield()
     var window = ScrollWindow.getCurrentWindow();
     var pavilion = window?.GetComponentInChildren<WindowWanfaPavilion>(true);
     Check(pavilion != null, "普通入口已打开万法阁", window?.screen_id);
-    pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name == "New").onClick.Invoke();
+    pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name == "Designs").onClick.Invoke();
     await Frames();
     pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name.StartsWith("Option") &&
         b.GetComponentInChildren<Text>().text == "沉肩架盾").onClick.Invoke();

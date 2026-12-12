@@ -43,7 +43,7 @@ internal static class TrapV4
             static (art, point, direction, age, time) => art.Open(point, direction, age / FumePodCast.PuffFor, time),
             FumePodCast.FoldFor, FumePodCast.PuffFor),
         FumePodCast.WaitFor,
-        new EffectRule(SpellEventKind.Actor, ApplyPoison, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied));
+        new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(ApplyPoison, SpellOperations.Status("poison", FumePodCast.PoisonFor, FumePodCast.PoisonPerSecond)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied));
 
     /// <summary>基础陷阱在指定位置伏地，组合词条可给它别的起点、数量与路线。</summary>
     private static SpellRecipe Build(SpellShape shape, float seconds, EffectRule effect) => new(shape)
@@ -96,7 +96,7 @@ internal static class TrapV4
         Func<WorldSpellCast, Vector2, bool> dry, Func<Transform, int, float, T> create,
         Action<T, Vector3, Vector3> place, Action<T, float, float> cover,
         Action<T, Vector3, Vector2, float, float> trigger, float fadeTime, float strikeTime)
-        : SpellShape, IWorldSpellContacts, IWorldSpellLaunch, IWorldSpellPlacement where T : class, IDisposable
+        : SpellShape, ISpellEntryContacts, IWorldSpellLaunch, IWorldSpellPlacement where T : class, IDisposable
     {
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume) => canPlace(world, step.Aim);
 
@@ -112,7 +112,7 @@ internal static class TrapV4
             List<SpellContact> contacts)
         {
             Vector3 position = next.Position;
-            if (position.z <= .035f && !dry(world, position))
+            if (position.z <= .035f && !Dry(world, position))
             {
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, position)));
                 return SpellEventKind.None;
@@ -138,7 +138,7 @@ internal static class TrapV4
                         after = Vector3.Lerp(before, after, fraction);
                     }
                     else if (((Vector2)after - centre).sqrMagnitude > reach * reach) continue;
-                    if (!dry(world, after) || fraction > first || fraction == first && id != 0 && footstep.Key >= id)
+                    if (!Dry(world, after) || fraction > first || fraction == first && id != 0 && footstep.Key >= id)
                         continue;
                     id = footstep.Key;
                     foot = after;
@@ -156,9 +156,18 @@ internal static class TrapV4
             return SpellEventKind.None;
         }
 
+        private bool Dry(WorldSpellCast cast, Vector2 point) => cast.Local is { } scene
+            ? !scene.Wet(Vector2Int.FloorToInt(point)) && !scene.Wall(Vector2Int.FloorToInt(point)) : dry(cast, point);
+
         private void ReadFeet(WorldSpellCast world, Vector3 centre, float reach, Dictionary<long, Vector3> feet)
         {
             feet.Clear();
+            if (world.Local != null)
+            {
+                foreach (var target in world.LocalTargets(centre, reach + 2f))
+                    if (target.Foot.z <= .001f && Dry(world, target.Foot)) feet[target.Id] = target.Foot;
+                return;
+            }
             var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
             foreach (Actor actor in CombatTargeting.EnemiesAround(centre, reach + 2f, enemies))
                 if (!actor.asset.is_boat && !actor.isInAir() && !actor.isFlying() && actor.position_height <= .001f &&

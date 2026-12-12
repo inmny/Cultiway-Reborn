@@ -1,50 +1,43 @@
-using Cultiway.Utils;
-using System.Text;
+using System.Collections.Generic;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Cultiway.UI.CreatureInfoPages;
 
-public class StatusEffectPage : MonoBehaviour
+public class StatusEffectPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 {
-    public Text Text { get; private set; }
+    private readonly List<UiJournal.Entry> rows = new();
+    private UiScrollPane list;
+
     public static void Setup(CreatureInfoPage page)
     {
-        var this_page = page.gameObject.AddComponent<StatusEffectPage>();
-        var text = page.gameObject.AddComponent<Text>();
-
-        text.font = Cultiway.UI.UiTheme.Current.Font;
-        text.fontSize = 8;
-
-        this_page.Text = text;
+        var view = page.gameObject.AddComponent<StatusEffectPage>();
+        view.list = UiScrollPane.CreateVertical(page.transform, "Statuses", 246, 208);
     }
+
     [Hotfixable]
     public static void Show(CreatureInfoPage page, Actor actor)
     {
-        var ae = actor.GetExtend();
-        var sb = new StringBuilder();
-
-        foreach (var status_entity in ae.GetStatuses())
+        var view = page.GetComponent<StatusEffectPage>();
+        view.ClearWorldBinding();
+        int index = 0;
+        foreach (var status in actor.GetExtend().GetStatuses())
         {
-            var status = status_entity.GetComponent<StatusComponent>().Type;
-            var time = status_entity.GetComponent<AliveTimer>().value;
-            string line = $"{status.GetName()} {time:F1}s";
-            if (status_entity.HasComponent<AliveTimeLimit>())
-            {
-                line += $"/{status_entity.GetComponent<AliveTimeLimit>().value:F1}s";
-            }
-            else
-            {
-                line += "/∞";
-            }
-            sb.AppendLine(line);
+            if (!StatusService.IsActive(status)) continue;
+            var asset = status.GetComponent<StatusComponent>().Type;
+            if (index == view.rows.Count) view.rows.Add(new UiJournal.Entry(view.list.Content, "Status"));
+            view.rows[index++].Bind(asset.GetSpriteIcon(), asset.GetName(), PossessionStatusEffectIcon.GetTimeText(status),
+                () => WindowNewCreatureInfo.Inspection.ShowStatus(status));
         }
+        view.list.ResetToTop();
+    }
 
-        var this_page = page.GetComponent<StatusEffectPage>();
-        this_page.Text.text = sb.ToString();
+    public void ClearWorldBinding()
+    {
+        foreach (var row in rows) row.Clear();
     }
 }

@@ -1,0 +1,92 @@
+key,cz,en
+Cultiway.UI.DayLength Title,世界历法,World calendar
+Cultiway.Civic.Clock,世界历法,World calendar
+Cultiway.Civic.Agriculture,农政,Farming
+Cultiway.Civic.Welfare,民生,Welfare
+Cultiway.Civic.Service,劳役与军制,Service
+Cultiway.Civic.Tenure,田制,Land tenure
+Cultiway.Civic.Private,私有,Family
+Cultiway.Civic.Public,公有,Public
+Cultiway.Civic.Enable,启用,Enable
+Cultiway.Civic.Disable,停用,Disable
+Cultiway.Civic.NoMill,缺风车,No mill
+Cultiway.Civic.OpenVillage,查看村务,Manage village
+Cultiway.Civic.Pending,待颁 {0} 项,{0} changes
+Cultiway.Civic.Enacted,国策已颁布,Policies enacted
+Cultiway.Civic.Reach,施行范围 · 本国 {0} 村,Applies to all {0} villages
+Cultiway.Civic.Mills,风车 {0} 座 · {1} 村缺风车 · 原粮 {2},{0} mills · {1} villages without mills · {2} grain
+Cultiway.Civic.Residents,辖内人口 {0},Population {0}
+Cultiway.Civic.Loyalty,城市忠诚修正  {0:+0;-0;0} → {1:+0;-0;0},Loyalty modifier  {0:+0;-0;0} → {1:+0;-0;0}
+Cultiway.Civic.Revert,撤回,Revert
+Cultiway.Civic.Issue,颁布国策,Enact policies
+Cultiway.Civic.PublicFarms.Steps,村庄统筹|集中开垦|收成入仓,Plan|Village fields|Store grain
+Cultiway.Civic.PrivateFarms.Steps,划地|分户经营|收成入仓,Plots|Family fields|Store grain
+Cultiway.Civic.SeasonalFarming.Steps,播种|生长|收获,Sow|Grow|Harvest
+Cultiway.Civic.GrainMilling.Steps,原粮|风车|口粮,Grain|Mill|Food
+Cultiway.Civic.FertilizerYield.Steps,幼苗|施肥|增产,Seedlings|Fertilize|Extra yield
+Cultiway.Civic.ConstructionPriority.Steps,内城扩张|退耕|营建,Expansion|Retire fields|Construction
+Cultiway.Civic.Education.Steps,适龄儿童|进图书馆|读书,Pupils|Library|Reading
+Cultiway.Civic.ChildLabor.Steps,适龄孩童|参与劳作|产出入库,Eligible children|Work|Store goods
+Cultiway.Civic.HomelessRelief.Steps,无房居民|寻找空房|临时借宿,Unhoused|Vacancy|Night shelter
+Cultiway.Civic.WorkCalendar.Steps,居民|工作月历|作息,Residents|Calendar|Routine
+Cultiway.Civic.OccupationPlanning.Steps,劳力|分配岗位|生产,Workers|Assign|Produce
+Cultiway.Civic.ArmyOrganization.Steps,士兵|编队|操练,Soldiers|Form units|Train
+Cultiway.Civic.VillageScope,本村 · {0},Village · {0}
+Cultiway.Civic.Mayor,村长 {0} · 人口 {1},Leader {0} · Pop. {1}
+Cultiway.Civic.Garrison,驻军 {0} / {1} · 后备 {2},Garrison {0} / {1} · Reserve {2}
+Cultiway.Civic.Citizens,管理 {0} · 特殊 {1},Managers {0} · Special {1}
+Cultiway.Civic.Workforce,工人 {0} · 全村在岗 {1},Workers {0} · On duty {1}
+Cultiway.Civic.Land,田块 {0} · 风车 {1},Fields {0} · Mills {1}
+Cultiway.Civic.Raw,原粮 {0},Grain {0}
+Cultiway.Civic.Carried,在途 {0},In transit {0}
+Cultiway.Civic.Milling,加工 {0} 人,Millers {0}
+Cultiway.Civic.Food,存粮 {0},Food {0}
+Cultiway.Civic.Back,返回,Back
+Cultiway.Civic.FieldSettings,田制设置,Plot size
+Cultiway.Civic.InvalidField,请调整起步田块或每户上限,Adjust plot size or household limit
+Cultiway.Civic.NewField,起步田块 {0} × {1} · {2} 格,Starting plot {0} × {1} · {2} tiles
+Cultiway.Civic.PlotArea,{0} · {1} 格,{0} · {1} tiles
+Cultiway.Civic.Month,当前 {0} 月 · 草稿全年工作 {1} 个月,Month {0} · {1} working months
+Cultiway.Civic.SowSpring,播春麦,Sow spring
+Cultiway.Civic.SowWinter,播冬麦,Sow winter
+Cultiway.Civic.CutSpring,收春麦,Reap spring
+Cultiway.Civic.CutWinter,收冬麦,Reap winter
+Cultiway.Civic.Override,农忙和紧急防卫可打断休息,Harvest and defense may interrupt rest
+Cultiway.Civic.Staff,定员,Fixed
+Cultiway.Civic.Staffed,已分配 {0} / {1} · 在岗 {2},Assigned {0} / {1} · Working {2}
+Cultiway.Civic.Automatic,自动,Auto
+Cultiway.Civic.Off,停用,Off
+Cultiway.Civic.Level,全村可用 {0} 人 · 已分配 {1} 人 · 其中适龄儿童 {2} 人,Available {0} · Assigned {1} · Eligible minors {2}
+Cultiway.Civic.Formation,每队 {0} 人 · 每营 {1} 队 · 每军 {2} 营,{0} per squad · {1} squads per battalion · {2} battalions
+Cultiway.Civic.LocateTrain,定位列车 · 属地 {0},Locate train · Based in {0}
+Cultiway.Civic.BoardingPoint,定位上下客点,Locate platform
+Cultiway.Civic.Queue,候车 {0},Waiting {0}
+Cultiway.Civic.Fleet,列车 {0},Trains {0}
+Cultiway.Civic.OpenLines,通车 {0} 线,{0} open routes
+Cultiway.Civic.Works,轨道工程,Track works
+Cultiway.Civic.WorkDone,查验 {0}/{1} 格 · 已铺 {2} 格 · 已付 {3} 份材料,Checked {0}/{1} · Laid {2} · Paid {3} batches
+Cultiway.Civic.StateNoFarmers,缺农民,No farmers
+Cultiway.Civic.StateRest,休息,Rest
+Cultiway.Civic.StateNoLand,缺地,No land
+Cultiway.Civic.StateWaitingMill,待加工,To mill
+Cultiway.Civic.StateWaitingGrowth,生长中,Growing
+Cultiway.Civic.StateNoPath,路不通,No path
+Cultiway.Civic.StateWorking,经营中,Working
+Cultiway.Civic.StateInnerRetirement,退耕,Retiring
+Cultiway.Civic.Sample,展示前 {0} 个位置,First {0} slots
+Cultiway.Civic.PublicFarms.Summary,村庄围绕风车统耕，家庭田收完后逐步退出。,Villages farm around mills. Family plots retire after harvest.
+Cultiway.Civic.PrivateFarms.Summary,各户依劳力开田，收成仍归村仓。,Households tend their own plots and share the village stores.
+Cultiway.Civic.SeasonalFarming.Summary,春麦当年收，冬麦越冬后收。农忙可打断休息。,Winter wheat ripens next year. Harvest can interrupt rest.
+Cultiway.Civic.GrainMilling.Summary,收获原粮后须经风车加工，停用后可直接收获口粮。,Mill raw grain into food. Disable for direct food harvests.
+Cultiway.Civic.FertilizerYield.Summary,每株幼麦可施肥一次，收获时基础产量翻倍。,Fertilize young wheat once to double the base yield.
+Cultiway.Civic.ConstructionPriority.Summary,城建可占农田，成熟作物保留最后一次收获。,Building may replace fields after a final ripe harvest.
+Cultiway.Civic.Education.Summary,适龄儿童空闲时到图书馆读书，工作任务优先。,Eligible children read in their free time. Work takes priority.
+Cultiway.Civic.ChildLabor.Summary,达到工作年龄的儿童可参与生产，成年后方可入伍。,Children of working age may work. Enlistment requires adulthood.
+Cultiway.Civic.HomelessRelief.Summary,无家可归的居民可在本村空屋临时借宿。,Residents without a home may use vacant rooms overnight.
+Cultiway.Civic.WorkCalendar.Summary,村庄按月安排劳作与休息，急务可打断休息。,Villages schedule work by month. Emergencies interrupt rest.
+Cultiway.Civic.OccupationPlanning.Summary,按物资和人口分工，也可单独指定各村职业人数。,Assign jobs by need or set staffing by village.
+Cultiway.Civic.ArmyOrganization.Summary,全国统一军制，各村按军功任命并列队操练。,Village forces share ranks and train under officers chosen by merit.
+Cultiway.Civic.Duty,轮值人数,Duty roster
+Cultiway.Civic.Sites,地物,Local sites
+Cultiway.Civic.Gather,采集点,Gathering sites
+Cultiway.Civic.Town,村庄 · {0}  ▾,Village · {0}  ▾

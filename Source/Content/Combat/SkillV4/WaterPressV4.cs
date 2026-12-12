@@ -30,11 +30,11 @@ internal static class WaterPressV4
             SpellEventKind.Ground | SpellEventKind.Obstacle),
         ContactEvents =
         [
-            new(SpellEventKind.Ground, CollectFoot, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, SpellOperations.Bind(CollectFoot, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, PushFoot, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Actor, SpellOperations.Bind(PushFoot, SpellOperations.Move(1f)), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Arrived | SpellEventKind.Blocked | SpellEventKind.Interrupted),
         ],
     };
@@ -119,8 +119,13 @@ internal static class WaterPressV4
     }
 
     /// <summary>让水楔尖端、实际触地范围和画法读取四代当前的阵位姿态。</summary>
-    private sealed class PressShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class PressShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            parts.GetValue(cast, static _ => new())[part.Step.Index] = part;
+        }
+
         /// <summary>每份阵位在排阵和出手时都要有能承接水楔的地块。</summary>
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             AllowsGround(World.world, step.Aim, cast.Order.WorldScope, cast.WorldAbility);

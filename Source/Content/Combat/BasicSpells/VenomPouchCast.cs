@@ -34,7 +34,7 @@ internal static partial class VenomPouchCast
     internal const float ReleaseAt = .12f, SweepStep = .0125f, SplashTime = .34f;
 
     /// <summary>普通毒的标称秒数、基础每秒伤害与允许上毒的脚下高度。</summary>
-    private const float PoisonDuration = 2.5f, PoisonPerSecond = 2f;
+    internal const float PoisonDuration = 2.5f, PoisonPerSecond = 2f;
     internal const float GroundReach = .16f;
 
     internal static Vector3 ReadHand(Actor actor, Vector2 direction, float floor)

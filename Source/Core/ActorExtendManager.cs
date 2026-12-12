@@ -53,7 +53,7 @@ public class ActorExtendManager : ExtendComponentManager<ActorExtend>
 
     public bool Has(Actor actor)
     {
-        return _actor_to_extend.TryGetValue(actor.data, out var val);
+        return TryGet(actor, out _);
     }
 
     /// <summary>只读取得已经存在的角色扩展，不创建 ECS 实体。</summary>

@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.SpiritVeins;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Core;
 using Cultiway.Core.Libraries;
 using Cultiway.UI;
@@ -67,7 +68,7 @@ public partial class WorldboxGame
                 if (tile == null) return false;
                 var obj = GetGeoRegionForTile(tile);
                 if (obj == null) return false;
-                GeoRegion.selectAndInspect(obj);
+                WorldAtlas.Open(WorldAtlas.Layer.Region, obj.getID());
                 return true;
             };
 		    GeoRegion.selected_tab_action_meta = new MetaTypeActionAsset(AssetManager.meta_type_library.defaultClickActionZone);
@@ -302,7 +303,7 @@ public partial class WorldboxGame
             Sect sect = GetSectForTile(tile);
             if (sect == null) return false;
 
-            Sect.selectAndInspect(sect, false, true, false);
+            WorldAtlas.Open(WorldAtlas.Layer.Sect, sect.getID());
             return true;
         }
 

@@ -29,10 +29,10 @@ internal static class CopperHookV4
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Obstacle, SpellEventKind.None),
         ContactEvents =
         [
-            new(SpellEventKind.Released | SpellEventKind.Expired, TrackContacts,
+            new(SpellEventKind.Released | SpellEventKind.Expired, SpellOperations.Bind(TrackContacts, SpellOperations.Touch),
                 emits: SpellEventKind.Actor | SpellEventKind.Obstacle),
         ],
-        Effects = [new(SpellEventKind.Actor, PreparePull, SpellRepeat.OncePerPart, emits: SpellEventKind.Pulled)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(PreparePull, SpellOperations.Move(-2f)), SpellRepeat.OncePerPart, emits: SpellEventKind.Pulled)],
     };
 
     /// <summary>默认从人物脚点上方甩出低飞钩头。</summary>
@@ -97,8 +97,13 @@ internal static class CopperHookV4
         flights.TryGetValue(cast, out var parts) && parts.TryGetValue(seed, out var flight) ? flight : null;
 
     /// <summary>铜钩的体积、原铜面画法和对原版人物的收腕控制。</summary>
-    private sealed class HookShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class HookShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            flights.GetValue(cast, static _ => new())[part.Step.Index] = new HookFlight(part, cast, null);
+        }
+
         /// <summary>阵位与去向可以由四代重新安排。</summary>
         /// <param name="recipe">合成后的整份施放配方。</param>
         public bool CanSchedule(SpellRecipe recipe) => true;
@@ -198,7 +203,7 @@ internal static class CopperHookV4
         private readonly float flightTime = part.Recipe.Trajectory == (TrajectoryRule)FlyToAim
             ? FlightTime(part.Step) : part.Recipe.Duration;
         private readonly CombatTargeting.CastEnemies enemies =
-            new(cast.Caster.id, cast.Order.AttackKingdom ?? cast.Caster.kingdom);
+            new(cast.Caster?.id ?? 0, cast.Order.AttackKingdom ?? cast.Caster?.kingdom);
 
         /// <summary>离手事件提供的触点发送入口。</summary>
         private SpellEffectContext contacts;

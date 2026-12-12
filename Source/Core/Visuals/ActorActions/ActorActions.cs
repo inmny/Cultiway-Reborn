@@ -45,6 +45,9 @@ internal sealed class ActorAction(Actor actor, ActorActionId id, ActorActionSour
     private readonly bool looping = source == ActorActionSource.Activity && duration > ActorActionClips.Get(id).Total;
     private readonly long actorId = actor.id;
     private double endAt = now + duration;
+    /// <summary>附体读条与角色姿态共用执行器发布的阶段和进度。</summary>
+    internal ActorActionPhase Phase => phase;
+    internal float Progress => Mathf.Clamp01(progress);
     private ActorActionPhase phase;
     private float progress;
     internal Vector2 Direction { get; private set; } = direction;

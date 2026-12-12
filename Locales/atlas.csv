@@ -1,0 +1,168 @@
+key,cz,en
+Cultiway.Atlas.Title,山河志,Atlas
+Cultiway.Atlas.Help,在地图上查阅宗门、聚落、交通与洞天,Explore sects and settlements on the map
+Cultiway.Atlas.Sect,宗门,Sects
+Cultiway.Atlas.Kingdom,国家,Nations
+Cultiway.Atlas.Village,村庄,Villages
+Cultiway.Atlas.Railway,铁路,Railways
+Cultiway.Atlas.Region,地区,Regions
+Cultiway.Atlas.Realm,小世界,Realms
+Cultiway.Atlas.Details,详情,Details
+Cultiway.Atlas.Directory,名录,Index
+Cultiway.Atlas.Locate,定位,Locate
+Cultiway.Atlas.Search,按名称或资料查找,Search by name or details
+Cultiway.Atlas.DirectoryCount,共 {0} 处 · 选取地点查看,Choose a place · {0} in total
+Cultiway.Atlas.NoPlaces,本界尚无此类地点,None in this world yet
+Cultiway.Atlas.NoEntries,这里暂无记录,No records yet
+Cultiway.Atlas.Natural,山川,Landforms
+Cultiway.Atlas.Custom,划区,Districts
+Cultiway.Atlas.WorldSize,{0} × {1} 格 · 地物 {2},{0} × {1} tiles · {2} sites
+Cultiway.Atlas.PeopleFood,人口 {0} · 存粮 {1},{0} residents · {1} food
+Cultiway.Atlas.Cities,辖村 {0} · 都城 {1},{0} villages · Capital {1}
+Cultiway.Atlas.SectPlace,{0} · 门人 {1},{0} · {1} members
+Cultiway.Atlas.Area,{0} · {1} 格,{0} · {1} tiles
+Cultiway.Atlas.Zones,辖区 {0} 块,{0} zones
+Cultiway.Atlas.Zone,区块,Zone
+Cultiway.Atlas.None,暂无,None
+Cultiway.Atlas.SectHead,掌门 {0} · 门人 {1} · {2},Master {0} · {1} members · {2}
+Cultiway.Atlas.Residence,山门,Hall
+Cultiway.Atlas.Members,门人,People
+Cultiway.Atlas.Heritage,传承,Legacy
+Cultiway.Atlas.SectLand,驻地 {0} 区 · 建筑 {1},{0} zones · {1} buildings
+Cultiway.Atlas.BuildingSite,宗门建筑,Sect building
+Cultiway.Atlas.Built,已建成,Built
+Cultiway.Atlas.Building,营建中,Under construction
+Cultiway.Atlas.Member,弟子,Disciple
+Cultiway.Atlas.Founder,开山祖师 · {0},Founder · {0}
+Cultiway.Atlas.Leader,掌门,Master
+Cultiway.Atlas.Doctrine,道统,Doctrine
+Cultiway.Atlas.Books,功法 {0} · 丹方 {1} · 术书 {2},Manuals {0} · Recipes {1} · Spells {2}
+Cultiway.Atlas.Level,宗门 {0} 级 · 声望 {1},Rank {0} · Renown {1}
+Cultiway.Atlas.Treasures,库藏 {0} 件,{0} stored items
+Cultiway.Atlas.Vein,灵脉,Veins
+Cultiway.Atlas.Supply,蓄灵 {0:0.#} · 月供 {1:0.#},Stored {0:0.#} · Monthly {1:0.#}
+Cultiway.Atlas.CitiesTab,辖境,Settlements
+Cultiway.Atlas.Law,国策,Policies
+Cultiway.Atlas.Food,供给,Supply
+Cultiway.Atlas.King,君主,Ruler
+Cultiway.Atlas.Impact,施行于 {0} 村 · 忠诚 {1:+0;-0;0},{0} villages · Loyalty {1:+0;-0;0}
+Cultiway.Atlas.Stocks,粮 {0} · 木 {1} · 石 {2},Food {0} · Wood {1} · Stone {2}
+Cultiway.Atlas.Fields,农田,Fields
+Cultiway.Atlas.Residents,人丁,People
+Cultiway.Atlas.Duties,村务,Manage
+Cultiway.Atlas.Grain,农产,Harvest
+Cultiway.Atlas.Mill,原粮 {0} · 风车 {1},Grain {0} · Mills {1}
+Cultiway.Atlas.Stores,村仓,Stores
+Cultiway.Atlas.Windmill,风车,Mill
+Cultiway.Atlas.Plot,{0} × {1} 格 · 农户 {2} 人,{0} × {1} tiles · {2} farmers
+Cultiway.Atlas.Mayor,村长,Leader
+Cultiway.Atlas.Resident,村民,Resident
+Cultiway.Atlas.Traffic,相接线路 {0} · 列车 {1},{0} connections · {1} trains
+Cultiway.Atlas.Lines,线路,Routes
+Cultiway.Atlas.Fleet,列车,Trains
+Cultiway.Atlas.Freight,货运,Freight
+Cultiway.Atlas.Station,站务,Station
+Cultiway.Atlas.Length,{0} · {1} 格,{0} · {1} tiles
+Cultiway.Atlas.Broken,断轨处,Track break
+Cultiway.Atlas.Position,位置 {0} · {1},Location {0} · {1}
+Cultiway.Atlas.Cargo,库存 {0} · 目标 {1} · 预留 {2},Stock {0} · Target {1} · Held {2}
+Cultiway.Atlas.Adjacent,相邻,Nearby
+Cultiway.Atlas.Overlap,交叠,Overlap
+Cultiway.Atlas.Rename,更名,Rename
+Cultiway.Atlas.Entrance,入口,Gateway
+Cultiway.Atlas.Anchor,界标,Anchor
+Cultiway.Atlas.Settlement,驻地,Camp
+Cultiway.Atlas.Clock,时流,Time
+Cultiway.Atlas.Leave,出界,Leave
+Cultiway.Atlas.Observe,入界,Observe
+Cultiway.Atlas.FounderRole,开辟者,Founder
+Cultiway.Atlas.Homes,居所 {0} · 入住 {1},{0} homes · {1} moved in
+Cultiway.Atlas.Spring,灵泉,Spring
+Cultiway.Atlas.SpringStock,余灵 {0:0.#},{0:0.#} remaining
+Cultiway.Atlas.Work,营造,Works
+Cultiway.Atlas.Idle,暂无在建工程,No ongoing works
+Cultiway.Atlas.Progress,已施工 {0},Progress {0}
+Cultiway.Atlas.Local,轮值 {0} · 动物 {1} · 采集点 {2},Duty {0} · Animals {1} · Resources {2}
+Cultiway.Atlas.Paused,暂停 · 点击恢复,Paused · Click to resume
+Cultiway.Atlas.Speed,{0} 倍速,{0}× speed
+Cultiway.Atlas.LocalTime,只调整此界时流,Only affects this realm
+Cultiway.Atlas.Create,开辟,Create
+Cultiway.Atlas.Guest,来客,Visitor
+Cultiway.Atlas.Year,第 {0} 年,Year {0}
+Cultiway.Atlas.Census,门人 {0} · 成人 {1} · 幼年 {2},Members {0} · Adults {1} · Young {2}
+Cultiway.Atlas.Read,传阅 {0} 次,Read {0} times
+Cultiway.Atlas.Hall,正殿,Main hall
+Cultiway.Atlas.LocalSite,界内建筑,Local building
+Cultiway.Atlas.Tree,林木,Tree
+Cultiway.Atlas.Herb,草木,Plant
+Cultiway.Atlas.Hive,蜂巢,Hive
+Cultiway.Atlas.Fruit,果丛,Fruit bush
+Cultiway.Atlas.Mineral,矿藏,Minerals
+Cultiway.Atlas.Library,藏书阁,Library
+Cultiway.Atlas.Storehouse,库房,Storehouse
+Cultiway.Atlas.House,弟子居所,Disciples' quarters
+Cultiway.Atlas.Wakan,灵气,Qi
+Cultiway.Atlas.WakanHint,观察天地灵浊与各城气息,Inspect the tide and settlements
+Cultiway.Atlas.Rising,涨潮 · {0:0.#} 年后转落,Rising · {0:0.#} years left
+Cultiway.Atlas.Ebb,落潮 · {0:0.#} 年后转涨,Ebb · {0:0.#} years left
+Cultiway.Atlas.Pure,天地灵气,World qi
+Cultiway.Atlas.Turbid,天地浊气,Turbid qi
+Cultiway.Atlas.PureRange,灵气分布,Qi range
+Cultiway.Atlas.TurbidRange,浊气分布,Turbid range
+Cultiway.Atlas.TotalMean,总量 {0:G4} · 均值 {1:G3},Total {0:G4} · mean {1:G3}
+Cultiway.Atlas.Limits,最低 {0:G3} · 最高 {1:G3},Low {0:G3} · high {1:G3}
+Cultiway.Atlas.Breath,城心灵气 {0:G3} · 浊气 {1:G3},Qi {0:G3} · turbid {1:G3}
+Cultiway.Atlas.TeacherLink,{0} 传艺于 {1},{0} taught {1}
+Cultiway.Power.Land,天地,World
+Cultiway.Power.LandHint,灵气、地貌、小世界与时辰,Qi and worlds
+Cultiway.Power.Life,生灵,Life
+Cultiway.Power.LifeHint,族群与生物,Peoples and creatures
+Cultiway.Power.Practice,修行,Practice
+Cultiway.Power.PracticeHint,法术、法宝、魔网和灵雨,Spells and relics
+Cultiway.Power.Making,造物,Build
+Cultiway.Power.MakingHint,放置建筑与设施,Structures
+Cultiway.Power.Powers,神通,Powers
+Cultiway.Power.PowersHint,投放天降之物,Drops
+Cultiway.Power.Factions,势力,Realms
+Cultiway.Power.FactionsHint,山河志、领地和铁路,Atlas and railways
+Cultiway.Power.Observe,观察,Inspect
+Cultiway.Power.ObserveHint,地图图层、模组与世界设置,Layers and settings
+Cultiway.Power.Debug,调试,Debug
+Cultiway.Power.DebugHint,开发工具,Development tools
+Cultiway.Power.Preview,查看范围,Preview
+Cultiway.Power.Change,改条件,Edit
+Cultiway.Power.Matches,符合条件的人物,Matching people
+Cultiway.Power.MatchCount,全图 {0} 人,World · {0}
+Cultiway.Power.Observation,中心观察区,Center view
+Cultiway.Power.NearMatches,区域内 {0} 人,In view · {0}
+Cultiway.Power.FitMap,全图,Fit
+Cultiway.Power.MapGestures,拖动平移 · 滚轮缩放 · 点击居中,Drag to pan · Scroll to zoom · Click to center
+Cultiway.Power.FindMatch,定位人物,Locate match
+Cultiway.Power.None,没有匹配人物,No matches
+Cultiway.Power.Done,完成设置,Done
+Cultiway.UI.WindowModInfo Title,模组介绍,Cultiway
+Cultiway.UI.WindowSourcelessDamageLevelConfig Title,无来源伤害等级配置,Ambient damage
+Cultiway.UI.WindowRealmNames Title,境界名称,Realm names
+Cultiway.SelectedGeoRegion.Overview,概况,Overview
+Cultiway.Sect.Leader,掌门,Leader
+Cultiway.UI.WindowActorTargetFilter Title,目标筛选,Targets
+Cultiway.UI.WindowUpgradeRainConfig Title,帝流浆配置,Growth rain
+Cultiway.UI.WindowElementRootRainConfig Title,灵根雨配置,Root rain
+Cultiway.Hud.Identity,{0} 岁 · 等级 {1} · 击败 {2},Age {0} · Lv. {1} · Kills {2}
+Cultiway.Hud.Prepare,蓄势,Ready
+Cultiway.Hud.Act,施展,Cast
+Cultiway.Hud.Bag,随身物品,Inventory
+Cultiway.Hud.BagHint,查看背包、穿卸法宝或服用丹药,Equip items and take elixirs
+Cultiway.Hud.Artifact,法宝,Relics
+Cultiway.Hud.Weapon,持械招式,Techniques
+Cultiway.Hud.Paper,符箓与卷轴,Seals and scrolls
+Cultiway.Hud.Cycle,点击选中下一项 · {0} 项可选,Select next · {0} available
+Cultiway.Hud.Lasting,持续,Active
+Cultiway.Hud.Pick,拾取兵器,Pick up
+Cultiway.Hud.PickHint,取用最近的落地兵器，原手持物留在地上,Take the nearest weapon and leave your current one on the ground
+Cultiway.Hud.Usable,可执行,Ready
+Cultiway.Inspect.Demo,演武,Duel
+Cultiway.Inspect.BackModel,器身,Model
+Cultiway.UI.WindowYaoOrganEditor Title,妖兽器官,Beast organs
+sect,宗门,Sect
+Cultiway.Hud.Swap,交换兵器,Swap

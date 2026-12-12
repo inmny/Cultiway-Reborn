@@ -44,7 +44,7 @@ async Task<AbilityDefinition> LearnGuard()
     ScrollWindow.showWindow(WindowWanfaPavilion.Id);
     await Frames();
     var pavilion = UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();
-    pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name == "New").onClick.Invoke();
+    pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name == "Designs").onClick.Invoke();
     await Frames();
     pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name.StartsWith("Option") &&
         b.GetComponentInChildren<Text>().text == "架掌").onClick.Invoke();

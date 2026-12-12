@@ -16,6 +16,7 @@ using NeoModLoader.General;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.UI;
+using static Cultiway.UI.UiJournalEditor;
 
 namespace Cultiway.UI;
 
@@ -55,9 +56,10 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
     }
 
     public const string Id = "Cultiway.UI.WindowBaibaoForge";
-    public static readonly Vector2 WindowSize = new(600f, 380f);
-    private const float RootHeight = 338f;
-    private const float EditorContentHeight = 254f;
+    public static readonly Vector2 WindowSize = new(612f, 346f);
+    private static WindowBaibaoForge instance;
+    private UiJournalEditor editor;
+    private Button saveCopy;
     private static ArtifactBlueprint _pendingBlueprint;
     private static bool _pendingCopyOnly;
     private static bool _pendingNew;
@@ -75,13 +77,11 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
     private bool _resumeAfterClose;
     private ExitMode _pendingExitMode;
     private EditorPage _page;
-    private CanvasGroup _editorCanvas;
     private InputField _nameInput;
     private Button _nameMode;
     private Text _draftState;
     private BaibaoArtifactPreview _preview;
-    private Button[] _tabButtons;
-    private readonly UiSegmentedTabs _tabs = new();
+    private JournalInspection inspection;
     private MonoObjPool<BaibaoEditorRow> _rowPool;
     private Button _undoButton;
     private Button _redoButton;
@@ -115,30 +115,38 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     protected override void Init()
     {
-        UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
-
-        GameObject root = UiLayout.Create(BackgroundTransform, "BaibaoEditorRoot", false, 520f,
-            RootHeight, 4f);
-        root.transform.localPosition = new Vector3(0f, -8f);
-        _editorCanvas = root.AddComponent<CanvasGroup>();
-        CreateHeader(root.transform);
-
-        GameObject body = UiLayout.Create(root.transform, "Body", true, 520f, 280f, 4f,
-            TextAnchor.UpperLeft);
-        CreatePreview(body.transform);
-        GameObject editor = UiLayout.Create(body.transform, "Editor", false, 358f, 280f, 4f);
-        CreateTabs(editor.transform);
-        UiScrollPane editorPane = UiScrollPane.CreateVertical(editor.transform, "EditorContent", 358f,
-            EditorContentHeight);
-        editorPane.AttachOriginalScrollbar(context.ScrollbarTemplate);
-        editorPane.SetWindowFrame(UiTheme.Current.Metrics.SpacingMd);
-        _rowPool = new MonoObjPool<BaibaoEditorRow>(BaibaoEditorRow.Prefab, editorPane.Content);
-
-        CreateFooter(root.transform);
-        _atomPicker = new BaibaoAtomPicker(BackgroundTransform, _editorCanvas, context.ScrollbarTemplate,
-            () => _draft.Blueprint, () => _draft.AutoName, () => _draft.AutoAppearance,
-            ToggleAtomFromPicker);
-        CreateConfirmationPanel();
+        instance = this;
+        var context = UiWindowContext.Bind(BackgroundTransform);
+        var labels = Enum.GetNames(typeof(EditorPage)).Select(id => ("Cultiway.Baibao.UI.Tab." + id).Localize()).ToArray();
+        editor = new UiJournalEditor(context, 356, "Cultiway.Baibao.UI.Placeholder.ArtifactName".Localize(),
+            labels, i => SelectPage((EditorPage)i), RefreshPreview);
+        _nameInput = editor.Name;
+        _nameInput.characterLimit = 24;
+        _nameInput.onEndEdit.AddListener(ApplyCustomName);
+        _nameMode = new UiJournal.Tab(editor.Journal.Details, "NameMode", 245, 7, 108, 26, UiIcons.Edit, ToggleNameMode).Button;
+        UiTooltip.Set(_nameMode.gameObject, "Cultiway.Baibao.UI.Tooltip.NameMode.Title", "Cultiway.Baibao.UI.Tooltip.NameMode");
+        _draftState = editor.State;
+        inspection = JournalInspection.Build(editor.Journal);
+        _preview = new BaibaoArtifactPreview(editor.Stage, inspection);
+        _rowPool = new MonoObjPool<BaibaoEditorRow>(BaibaoEditorRow.Prefab, editor.Parameters.Content);
+        Button Tool(int index, string id, string key, UnityEngine.Events.UnityAction action) =>
+            Command(editor.Footer, index, 6, id, ("Cultiway.Baibao.UI.Action." + key).Localize(), action, id == "Save");
+        _undoButton = Tool(0, "Undo", "Undo", Undo);
+        _redoButton = Tool(1, "Redo", "Redo", Redo);
+        Tool(2, "Reset", "DiscardChanges", DiscardChanges);
+        saveCopy = Tool(3, "SaveCopy", "SaveCopy", SaveCopy);
+        _saveButton = Tool(4, "Save", "Save", TrySave);
+        Tool(5, "Close", "Cancel", RequestBack);
+        _atomPicker = new BaibaoAtomPicker(BackgroundTransform, editor.Journal, context.ScrollbarTemplate,
+            () => _draft.Blueprint, () => _draft.AutoName, () => _draft.AutoAppearance, ToggleAtomFromPicker);
+        _confirmation = Confirm(BackgroundTransform, editor.Journal.Canvas, "Cultiway.Baibao.UI.Tip.UnsavedChanges".Localize(),
+            ("Save", "Cultiway.Baibao.UI.Action.SaveAndClose".Localize(), () =>
+            {
+                TrySave();
+                if (!IsDirty()) CompleteExit();
+            }),
+            ("Discard", "Cultiway.Baibao.UI.Action.Discard".Localize(), CompleteExit),
+            ("Continue", "Cultiway.Baibao.UI.Action.ContinueEditing".Localize(), () => SetConfirmation(false)));
     }
 
     public override void OnNormalEnable()
@@ -175,88 +183,44 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     public override void OnNormalDisable()
     {
+        inspection.Close();
         _atomPicker.Hide();
-        if (_draft == null || !IsDirty() || _closingApproved) return;
+        _preview.Clear();
+        if (_draft == null) return;
+        if (!IsDirty() || _closingApproved)
+        {
+            ReleaseDraft();
+            return;
+        }
         _resumeAfterClose = true;
         World.world.StartCoroutine(ReopenAfterClose());
     }
 
-    private void CreateHeader(Transform root)
+    private void ReleaseDraft()
     {
-        GameObject header = UiLayout.Create(root, "Header", true, 520f, 24f, 4f);
-        _nameInput = UiElements.CreateInput(header.transform, "Name", string.Empty,
-            "Cultiway.Baibao.UI.Placeholder.ArtifactName".Localize(), 196f, 22f);
-        _nameInput.characterLimit = 24;
-        _nameInput.onEndEdit.AddListener(ApplyCustomName);
-        UiTooltip.Set(_nameInput, "Cultiway.Baibao.UI.Placeholder.ArtifactName",
-            "Cultiway.Baibao.UI.Tooltip.ArtifactName");
-        _nameMode = UiElements.CreateIconTextButton(header.transform, "NameMode", UiIcons.Edit,
-            string.Empty, 92f, 22f, ToggleNameMode);
-        UiTooltip.Set(_nameMode.gameObject, "Cultiway.Baibao.UI.Tooltip.NameMode.Title",
-            "Cultiway.Baibao.UI.Tooltip.NameMode");
-        _draftState = UiElements.CreateText(header.transform, "DraftState", string.Empty, 224f, 22f, 6,
-            TextAnchor.MiddleRight);
+        _resumeAfterClose = false;
+        _undo.Clear();
+        _redo.Clear();
+        _rowPool.Clear();
+        _draft = _savedDraft = null;
+        _preview.Clear();
+        _atomPicker.Hide();
+        SetConfirmation(false);
     }
 
-    private void CreatePreview(Transform body)
+    internal static void ClearWorldState()
     {
-        GameObject root = UiElements.CreatePanel(body, "Preview", false, 158f, 280f, 3f,
-            TextAnchor.UpperCenter);
-        _preview = new BaibaoArtifactPreview(root.transform, 146f, 268f);
+        _pendingBlueprint = null;
+        _pendingCopyOnly = _pendingNew = false;
+        if (instance == null) return;
+        instance.ReleaseDraft();
+        if (instance.gameObject.activeInHierarchy) instance.GetComponent<ScrollWindow>().clickHide();
     }
 
-    private void CreateTabs(Transform editor)
+    private void OnDestroy()
     {
-        GameObject tabs = UiLayout.Create(editor, "Tabs", true, 358f, 22f, 4f);
-        string[] names =
-        {
-            "Cultiway.Baibao.UI.Tab.Basic", "Cultiway.Baibao.UI.Tab.Composition",
-            "Cultiway.Baibao.UI.Tab.Appearance", "Cultiway.Baibao.UI.Tab.Ability",
-            "Cultiway.Baibao.UI.Tab.Overview",
-        };
-        string[] icons =
-        {
-            BaibaoUiIcons.Pavilion, BaibaoUiIcons.Composition, BaibaoUiIcons.Appearance,
-            BaibaoUiIcons.Ability, UiIcons.Info,
-        };
-        _tabButtons = new Button[names.Length];
-        for (int i = 0; i < names.Length; i++)
-        {
-            EditorPage page = (EditorPage)i;
-            _tabButtons[i] = UiElements.CreateIconTextButton(tabs.transform, page.ToString(), icons[i],
-                names[i].Localize(), 68f, 21f, () => SelectPage(page));
-            _tabs.Add(_tabButtons[i]);
-            UiTooltip.Set(_tabButtons[i].gameObject, names[i],
-                $"Cultiway.Baibao.UI.Tooltip.Tab.{page}".Localize());
-        }
-    }
-
-    private void CreateFooter(Transform root)
-    {
-        GameObject footer = UiLayout.Create(root, "Footer", true, 520f, 26f, 4f);
-        _undoButton = CreateFooterButton(footer.transform, "Undo", UiIcons.Undo,
-            "Cultiway.Baibao.UI.Action.Undo", "Cultiway.Baibao.UI.Tooltip.Undo", Undo);
-        _redoButton = CreateFooterButton(footer.transform, "Redo", UiIcons.Undo,
-            "Cultiway.Baibao.UI.Action.Redo", "Cultiway.Baibao.UI.Tooltip.Redo", Redo);
-        UiElements.SetButtonIcon(_redoButton, UiIcons.Undo, true);
-        CreateFooterButton(footer.transform, "Reset", UiIcons.Reset,
-            "Cultiway.Baibao.UI.Action.DiscardChanges", "Cultiway.Baibao.UI.Tooltip.DiscardChanges",
-            DiscardChanges);
-        UiElements.CreateText(footer.transform, "Spacer", string.Empty, 312f, 24f);
-        CreateFooterButton(footer.transform, "SaveCopy", UiIcons.Copy,
-            "Cultiway.Baibao.UI.Action.SaveCopy", "Cultiway.Baibao.UI.Tooltip.SaveCopy", SaveCopy, 34f);
-        _saveButton = CreateFooterButton(footer.transform, "Save", UiIcons.Save,
-            "Cultiway.Baibao.UI.Action.Save", "Cultiway.Baibao.UI.Tooltip.Save", TrySave, 38f);
-        CreateFooterButton(footer.transform, "Close", UiIcons.Cancel,
-            "Cultiway.Baibao.UI.Action.Cancel", "Cultiway.Baibao.UI.Tooltip.Cancel", RequestBack);
-    }
-
-    private static Button CreateFooterButton(Transform parent, string name, string icon, string title,
-        string description, UnityEngine.Events.UnityAction action, float width = 28f)
-    {
-        Button button = UiElements.CreateIconButton(parent, name, icon, width, 23f, action);
-        UiTooltip.Set(button.gameObject, title, description);
-        return button;
+        _preview?.Clear();
+        if (instance == this) instance = null;
     }
 
     private void RefreshAssets()
@@ -311,8 +275,13 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
         if (_draft == null) return;
         _undoButton.interactable = _undo.Count > 0;
         _redoButton.interactable = _redo.Count > 0;
-        _saveButton.interactable = !_existing || IsDirty();
+        string problem = BaibaoPavilionService.Instance.Validate(_draft.Blueprint);
+        saveCopy.interactable = problem == null;
+        _saveButton.interactable = problem == null && IsDirty();
+        editor.SetComparison(false, _undo.Count > 0 || _existing && IsDirty());
         RefreshHeader();
+        _draftState.color = problem == null ? UiJournal.Style.Jade : UiTheme.Current.Palette.Error;
+        if (problem != null) _draftState.text = problem;
         RefreshPreview();
         RefreshPage();
     }
@@ -336,15 +305,13 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     private void RefreshPreview()
     {
-        ArtifactBlueprint blueprint = _draft.Blueprint;
-        _preview.Show(blueprint, true, "Cultiway.Baibao.UI.State.BlueprintValid".Localize(),
-            new Color(0.65f, 1f, 0.72f, 1f));
+        _preview.Show((editor.Original ? _savedDraft : _draft).Blueprint);
     }
 
     private void RefreshPage()
     {
         _rowPool.Clear();
-        _tabs.SetSelected((int)_page);
+        editor.Select((int)_page);
         switch (_page)
         {
             case EditorPage.Basic:
@@ -557,6 +524,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             {
                 GameObject line = UiLayout.Create(controls, $"{role.Key}{start / schemesPerLine}", true,
                     306f, 22f, 2f, TextAnchor.MiddleLeft);
+                line.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(10, 6, 0, 0);
                 UiElements.CreateText(line.transform, "Role",
                     start == 0 ? ColorRoleName(role.Key) : string.Empty,
                     48f, 21f, 7, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -566,8 +534,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
                     ArtifactAppearanceColorSchemeDef scheme = schemes[start + i];
                     Button swatch = UiElements.CreateSwatchButton(line.transform, scheme.Key,
                         BaibaoPresentation.GetColorSchemeSwatch(scheme, role), 18f,
-                        () => SelectColorRole(role.Key, scheme.Key));
-                    UiStateStyle.SetSelected(swatch, selectedScheme == scheme.Key);
+                        () => SelectColorRole(role.Key, scheme.Key), selectedScheme == scheme.Key);
                     UiTooltip.Set(swatch.gameObject,
                         $"{ColorRoleName(role.Key)} · {BaibaoPresentation.GetColorSchemeName(scheme.Key)}",
                         ColorRoleDescription(role.Key));
@@ -775,10 +742,22 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     private void ApplyMutation(Action mutation, bool recompose = true)
     {
-        _undo.Push(_draft.DeepClone());
+        var previous = _draft.DeepClone();
+        try
+        {
+            mutation();
+            if (recompose) Recompose();
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.IO.InvalidDataException)
+        {
+            _draft = previous;
+            RefreshAll();
+            _draftState.text = error.Message;
+            _draftState.color = UiTheme.Current.Palette.Error;
+            return;
+        }
+        _undo.Push(previous);
         _redo.Clear();
-        mutation();
-        if (recompose) Recompose();
         RefreshAll();
     }
 
@@ -948,6 +927,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     private void ApplyCustomName(string value)
     {
+        if (_draft == null) return;
         string name = value.Trim();
         if (name.Length == 0 || !_draft.AutoName && name == _draft.Blueprint.Name)
         {
@@ -1073,36 +1053,6 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             return;
         }
         GetComponent<ScrollWindow>().clickHide();
-    }
-
-    private void CreateConfirmationPanel()
-    {
-        UiWindowFrame frame = UiWindowFrame.CreateContentSize(BackgroundTransform, "UnsavedConfirmation",
-            272f, 74f, UiTheme.Current.Metrics.SpacingMd);
-        frame.Root.localPosition = Vector3.zero;
-        GameObject panel = UiLayout.Create(frame.Content, "Layout", false, 272f, 74f, 6f,
-            TextAnchor.MiddleCenter);
-        UiElements.CreateText(panel.transform, "Message",
-            "Cultiway.Baibao.UI.Tip.UnsavedChanges".Localize(), 272f, 30f, 9,
-            TextAnchor.MiddleCenter, FontStyle.Bold);
-        GameObject actions = UiLayout.Create(panel.transform, "Actions", true, 272f, 28f, 5f,
-            TextAnchor.MiddleCenter);
-        UiElements.CreateIconTextButton(actions.transform, "Save", UiIcons.Save,
-            "Cultiway.Baibao.UI.Action.SaveAndClose".Localize(), 86f, 24f, () =>
-            {
-                BaibaoSaveResult result = _canUpdate
-                    ? BaibaoPavilionService.Instance.Update(_draft.Blueprint)
-                    : _saveAsCopy
-                        ? BaibaoPavilionService.Instance.SaveCopy(_draft.Blueprint)
-                        : BaibaoPavilionService.Instance.SaveNew(_draft.Blueprint);
-                if (!HandleSaveResult(result, "Cultiway.Baibao.UI.Tip.Forged")) return;
-                CompleteExit();
-            });
-        UiElements.CreateIconTextButton(actions.transform, "Discard", UiIcons.Reset,
-            "Cultiway.Baibao.UI.Action.Discard".Localize(), 82f, 24f, CompleteExit);
-        UiElements.CreateIconTextButton(actions.transform, "Continue", UiIcons.Edit,
-            "Cultiway.Baibao.UI.Action.ContinueEditing".Localize(), 94f, 24f, () => SetConfirmation(false));
-        _confirmation = new UiModal(frame.Root.gameObject, _editorCanvas);
     }
 
     private void SetConfirmation(bool visible)

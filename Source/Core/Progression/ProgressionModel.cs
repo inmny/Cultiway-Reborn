@@ -251,6 +251,13 @@ public readonly struct ProgressionResolution
         new(ProgressionResolutionState.NoProgress, payload, reason);
 }
 
+/// <summary>一项自然进阶条件的只读结果。上游条件不足时，不启动准备或挑战。</summary>
+public readonly struct ProgressionCheck(string label, ProgressionGateResult? result)
+{
+    public readonly string Label = label;
+    public readonly ProgressionGateResult? Result = result;
+}
+
 /// <summary>
 ///     进阶状态查询结果，不会执行随机判定或修改角色。
 /// </summary>
@@ -399,6 +406,17 @@ public sealed class ProgressionTransitionAsset<T> where T : struct, ICultisysCom
 
     /// <summary>立即条件列表。每项都必须无副作用；自然突破按声明顺序检查。</summary>
     public List<ProgressionRequirement<T>> Requirements { get; } = new();
+
+    private readonly Dictionary<ProgressionRequirement<T>, string> labels = new();
+
+    /// <summary>明确可独立查询的只读条件。未标注的外部回调仍按原顺序短路。</summary>
+    public void Require(string label, ProgressionRequirement<T> check)
+    {
+        Requirements.Add(check);
+        labels[check] = label;
+    }
+
+    internal string LabelOf(ProgressionRequirement<T> check) => labels.TryGetValue(check, out var key) ? key : null;
 
     /// <summary>可选的长期准备阶段，例如创建组织并积累资源。</summary>
     public IProgressionStage Preparation { get; set; }

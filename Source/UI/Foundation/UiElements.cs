@@ -63,6 +63,8 @@ internal static class UiElements
         UiLayout.SetSize(obj.transform, width, height);
         UiResources.ApplySurface(obj.GetComponent<Image>(), UiSurface.Button);
         Button button = obj.GetComponent<Button>();
+        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null)
+            UiJournal.SetKeySurface(obj.GetComponent<Image>(), false);
         if (action != null) button.onClick.AddListener(action);
         return button;
     }
@@ -206,6 +208,7 @@ internal static class UiElements
         input.textComponent = text;
         input.placeholder = placeholderText;
         input.text = value;
+        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null) UiJournal.StyleSearch(input);
         return input;
     }
 
@@ -229,6 +232,16 @@ internal static class UiElements
         slider.maxValue = maxValue;
         slider.wholeNumbers = false;
         slider.navigation = new Navigation { mode = Navigation.Mode.None };
+        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null)
+        {
+            if (slider.fillRect?.GetComponent<Image>() is { } fill) fill.color = UiJournal.Style.Jade;
+            if (slider.handleRect?.GetComponent<Image>() is { } handle)
+            {
+                UiJournal.Slice(handle, UiResources.Clasp);
+                handle.preserveAspect = true;
+                slider.transition = Selectable.Transition.None;
+            }
+        }
         slider.SetValueWithoutNotify(Mathf.Clamp(value, minValue, maxValue));
         return slider;
     }
@@ -291,13 +304,11 @@ internal static class UiElements
     }
 
     public static Button CreateSwatchButton(Transform parent, string name, Color color, float size,
-        UnityAction action)
+        UnityAction action, bool selected)
     {
-        Button button = CreateIconButton(parent, name, UiIcons.Color, size, size, action);
-        Image icon = button.transform.Find("Icon").GetComponent<Image>();
-        icon.sprite = null;
-        icon.color = color;
-        icon.preserveAspect = false;
+        Button button = CreateIconButton(parent, name, UiResources.Sample, size, size, action, 3f);
+        UiResources.SetImage(button.GetComponent<Image>(), selected ? UiResources.SampleSelected : UiResources.SampleSeat);
+        button.transform.Find("Icon").GetComponent<Image>().color = color;
         return button;
     }
 }

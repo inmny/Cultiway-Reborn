@@ -19,10 +19,10 @@ internal static class ReedSparkV4
         ContactEvents =
         [
             new(SpellEventKind.Released, StartDrawing, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Expired, PlantContactV4.Contact, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(PlantContactV4.Contact, SpellOperations.TouchObject), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, Ignite, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Ignite, SpellOperations.Structure(SpellEventKind.StatusApplied, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .47f;

@@ -21,7 +21,7 @@ internal static class WaterSurgeV4
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchWater, SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchWater, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached),
         ],
         Effects = [WorldSpellEffects.Damage(Damage, ElementComposition.Static.Water)],
     };

@@ -9,7 +9,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe Stamina { get; } = Build(new SpringShape(), StaminaSpringCast.GatherTime,
-        StaminaSpringCast.ContactTime - StaminaSpringCast.GatherTime, FollowFeet, RestoreStamina, AtFeet);
+        StaminaSpringCast.ContactTime - StaminaSpringCast.GatherTime, FollowFeet, RestoreStamina, RecipientChange.Restore("stamina", StaminaSpringCast.MaxStaminaGain), AtFeet);
 
     private static float RestoreStamina(WorldSpellCast world, Actor actor)
     {
@@ -24,7 +24,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FollowFeet(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         return actor?.data != null ? SpatialActorPose.Foot(actor) : step.Origin;
     }
 

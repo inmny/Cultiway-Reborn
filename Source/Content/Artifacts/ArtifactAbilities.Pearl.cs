@@ -25,10 +25,10 @@ public partial class ArtifactAbilities
     private const string ResonanceRestore = "resonance_restore";
     private static readonly SpellOpening PearlOpening = new(.28f, .84f, 215f, lead: .84f);
     private const float PearlInterval = .22f;
-    private const float PearlBaseMultiplier = .32f;
+    internal const float PearlBaseMultiplier = .32f;
 
     /// <summary>一轮五行直接使用已登记的基础术，器物只接管出手点和节拍。</summary>
-    private static readonly (string Id, SpellRecipe Recipe, float Range)[] PearlShots =
+    internal static readonly (string Id, SpellRecipe Recipe, float Range)[] PearlShots =
     [
         ("v4.ricochet_needle", PearlShot(RicochetNeedleV4.Recipe),
             RicochetNeedleCast.Range),
@@ -220,7 +220,7 @@ public partial class ArtifactAbilities
         RecipeComposer.Compose(basis, new SpellAffix { Origin = SpellOrigins.AtSource, Windup = 0f, Trajectory = basis.ElevatedTrajectory, Opening = PearlOpening });
 
     /// <summary>旧法珠再次发动时也至少轮转完整一轮。</summary>
-    private static int PearlShotCount(ArtifactAbilityInstance ability) =>
+    internal static int PearlShotCount(ArtifactAbilityInstance ability) =>
         Mathf.Max(PearlShots.Length, ability.GetInteger(PulseCount));
 
     /// <summary>这一拍只受理一个基础术。飞行、挡实和受伤都等待该基础术报告。</summary>

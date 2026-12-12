@@ -21,7 +21,7 @@ internal static class WashCircleV4
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
         Effects =
         [
-            new(SpellEventKind.Actor, Wash, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
+            new(SpellEventKind.Actor, SpellOperations.Bind(Wash, SpellOperations.Clear("poison")), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
         ],
     };
 
@@ -67,7 +67,7 @@ internal static class WashCircleV4
             float scale = WorldSpellEffects.GroundScale(frame.Size);
             if (frame.LandedAge >= Spread(scale) + Drain(scale)) return;
             if (frame.LandedAge >= 0f && (frame.Position.z > .01f ||
-                !CanSpreadAt(world.Cast.Caster, frame.Position, world.Cast.Order))) return;
+                world.Cast.Local == null && !CanSpreadAt(world.Cast.Caster, frame.Position, world.Cast.Order))) return;
             Art(world, frame.Seed).Draw(world.Cast, frame, scale);
         }
 

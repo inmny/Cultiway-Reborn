@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Abstract;
 using Cultiway.Core;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace Cultiway.UI;
 
-/// <summary>在附体人物面板上方展示全部当前可选主动能力，并允许点击直选。</summary>
+/// <summary>在附体人物面板上方按页展示当前主动能力，并允许点击直选。</summary>
 internal sealed class ControlledActiveAbilityBar : MonoBehaviour
 {
     private const string RootName = "CultiwayControlledActiveAbilityBar";
@@ -19,34 +19,31 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
     private const string TooltipDetailKey = "cultiway_control_ability_tooltip_detail";
     private const string UnknownAbilityKey = "cultiway_control_ability_unknown";
     private const int MaxColumns = 10;
-    private const float MinBarWidth = 230f;
-    private const float HeaderHeight = 14f;
-    private const float CharacterPanelGap = 6f;
-    private const float SafeHorizontalMargin = 12f;
-    private const float FallbackBottom = 44f;
-
+    private const float FallbackBottom = 8f;
+    private const float NameWidth = 244f;
+    private const float HeaderHeight = 20f;
     private static ControlledActiveAbilityBar _instance;
-
     private readonly List<ActiveAbilityHandle> _abilities = new();
-    private readonly Vector3[] _panelCorners = new Vector3[4];
-    private readonly Vector3[] _hintsCorners = new Vector3[4];
-    private PossessionUI _boundUi;
+    private readonly ControlledActiveAbilitySlot[] _slots = new ControlledActiveAbilitySlot[MaxColumns];
     private Actor _actor;
     private RectTransform _rootRect;
-    private RectTransform _characterPanel;
-    private RectTransform _actionHintsPanel;
-    private RectTransform _gridRect;
-    private RectTransform _headerRect;
-    private GridLayoutGroup _gridLayout;
     private Text _header;
+    private Button previous, next;
+    private ControlledQuickChoice[] groups;
     private Canvas _canvas;
     private CanvasGroup _canvasGroup;
-    private MonoObjPool<ControlledActiveAbilitySlot> _slotPool;
-    private int _layoutAbilityCount = -1;
-    private int _layoutColumns = -1;
-    private float _layoutParentWidth = -1f;
-    private bool _visualsBuilt;
     private bool _visible;
+    private int selectionVersion, selected, first, columns;
+    private float refreshAt, nextLinks;
+    private uint learnedRevision;
+    private Item weapon;
+    private readonly HashSet<ActiveAbilityHandle> links = new();
+    private Image progress;
+    private Text phase;
+    internal static System.Func<Actor, float> ReadEffect;
+    private ActorActionPhase? displayedPhase;
+    private string language;
+    internal static int Count => _instance != null && _instance._visible ? _instance._abilities.Count : 0;
 
     internal static void Ensure()
     {
@@ -80,202 +77,189 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         SetVisible(false);
     }
 
+    /// <summary>只在切换人物、翻页或定期核对清单时读取资料。施放入口仍按实时能力校验。</summary>
     private void Update()
     {
-        if (ControlledPossessionInputGate.BlocksPossessionActions || !EnsureBound() ||
-            !ControlledCultivatorSkillControls.TryGetControlledActor(out Actor actor))
+        if (ControlledPossessionInputGate.BlocksPossessionActions || ScrollWindow.isWindowActive() ||
+            !ControlledCultivatorSkillControls.TryGetControlledActor(out var actor))
         {
             Hide();
             return;
         }
-
-        int selectedIndex = ControlledCultivatorSkillControls.CollectSelectableAbilities(actor, _abilities);
-        if (selectedIndex < 0)
+        if (_header == null)
         {
-            Hide();
-            return;
+            Transform inner = PossessionUI.instance?.transform.Find("Inner");
+            if (inner == null) return;
+            transform.SetParent(inner, false);
+            _canvas = GetComponentInParent<Canvas>();
+            BuildVisuals();
         }
-
-        _actor = actor;
-        ActorExtend caster = actor.GetExtend();
-        ApplyLayout(_abilities.Count);
-        PositionAboveCharacterPanel();
-
-        _slotPool.ResetToStart();
-        ActiveAbilityDescriptor selectedDescriptor = default;
-        for (int i = 0; i < _abilities.Count; i++)
+        int capacity = Mathf.Clamp((int)((((RectTransform)transform.parent).rect.width - 164) / 36), 1, MaxColumns);
+        var caster = actor.GetExtend();
+        if (_actor != actor || learnedRevision != caster.LearnedSkillRevision || weapon != actor.getWeapon() ||
+            columns != capacity || Time.unscaledTime >= refreshAt ||
+            selectionVersion != ControlledCultivatorSkillControls.SelectionVersion ||
+            language != LocalizedTextManager.instance.language)
         {
-            ActiveAbilityHandle handle = _abilities[i];
-            ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(caster, handle);
-            ActiveAbilityControlState controlState = ActiveAbilityService.ResolveControlState(caster, handle);
-            string shortcut = ResolveShortcutLabel(i);
-            if (i == selectedIndex) selectedDescriptor = descriptor;
-            ControlledActiveAbilitySlot slot = _slotPool.GetNext();
-            slot.transform.SetSiblingIndex(i + 1);
-            slot.Setup(
-                handle,
-                descriptor,
-                controlState,
-                shortcut,
-                i == selectedIndex,
-                BuildTooltipSummary(caster, handle, descriptor),
-                BuildTooltipDetail(descriptor, controlState, shortcut));
+            nextLinks = 0;
+            learnedRevision = caster.LearnedSkillRevision;
+            weapon = actor.getWeapon();
+            _actor = actor;
+            columns = capacity;
+            selectionVersion = ControlledCultivatorSkillControls.SelectionVersion;
+            language = LocalizedTextManager.instance.language;
+            refreshAt = Time.unscaledTime + .25f;
+            selected = ControlledCultivatorSkillControls.CollectSelectableAbilities(actor, _abilities);
+            if (selected < 0)
+            {
+                foreach (var slot in _slots) slot.Clear();
+                SetVisible(false);
+            }
+            else ShowPage();
         }
-        _slotPool.ClearUnsed();
-
-        string selectedName = ResolveAbilityName(selectedDescriptor);
-        _header.text = string.Format(HeaderFormatKey.Localize(), selectedIndex + 1, _abilities.Count, selectedName);
-        SetVisible(true);
+        if (!_visible) return;
+        UpdateCast(actor);
+        if (Time.unscaledTime >= nextLinks)
+        {
+            nextLinks = Time.unscaledTime + .075f;
+            links.Clear();
+            ControlledCultivatorSkillControls.ReadLinks?.Invoke(caster, links);
+            bool left = false, right = false;
+            foreach (var link in links)
+            {
+                int index = _abilities.IndexOf(link);
+                left |= index >= 0 && index < first;
+                right |= index >= first + columns;
+            }
+            UiJournal.SetKeySurface((Image)previous.targetGraphic, left);
+            UiJournal.SetKeySurface((Image)next.targetGraphic, right);
+        }
+        for (int i = 0; i < columns && first + i < _abilities.Count; i++)
+            _slots[i].Refresh(caster, links.Contains(_abilities[first + i]));
     }
 
-    private bool EnsureBound()
+    /// <summary>执行器归还动作后立刻收起读条。避免用技能冷却反推蓄势。</summary>
+    private void UpdateCast(Actor actor)
     {
-        PossessionUI ui = PossessionUI.instance;
-        if (ui == null) return false;
-        if (_boundUi == ui && transform.parent != null && _characterPanel != null)
+        ActorActionPhase? current = null;
+        if (ActorActions.TryRead(actor, World.world.getCurWorldTime(), out var action) && action.Driven &&
+            action.Source == ActorActionSource.Ability && action.Phase is ActorActionPhase.Prepare or ActorActionPhase.Act)
         {
-            if (!_visualsBuilt) BuildVisuals();
-            return true;
+            current = action.Phase;
+            progress.fillAmount = action.Progress;
         }
+        else if (ReadEffect?.Invoke(actor) is float remaining && remaining > 0)
+        {
+            current = ActorActionPhase.Recover;
+            progress.fillAmount = remaining;
+        }
+        if (displayedPhase == current) return;
+        displayedPhase = current;
+        phase.gameObject.SetActive(current.HasValue);
+        if (!current.HasValue) return;
+        bool preparing = current == ActorActionPhase.Prepare;
+        progress.color = preparing ? UiJournal.Style.Gold : UiJournal.Style.Jade;
+        phase.text = (current == ActorActionPhase.Recover ? "Cultiway.Hud.Lasting" : preparing ? "Cultiway.Hud.Prepare" : "Cultiway.Hud.Act").Localize();
+    }
 
-        Transform parent = ui.transform.Find("Inner") ?? ui.transform.FindRecursive("Inner") ?? ui.transform;
-        transform.SetParent(parent, false);
-        transform.SetAsLastSibling();
-        _boundUi = ui;
-        _canvas = GetComponentInParent<Canvas>();
-        _characterPanel = (parent.Find("Character Panel") ?? parent.FindRecursive("Character Panel"))
-            ?.GetComponent<RectTransform>();
-        _actionHintsPanel = (parent.Find("Right") ?? parent.FindRecursive("Right"))?.GetComponent<RectTransform>();
-        ConfigureRootRect();
-        if (!_visualsBuilt) BuildVisuals();
-        _layoutAbilityCount = -1;
-        return _characterPanel != null;
+    /// <summary>上下页直接选中对应页首项，轮选和数字键继续使用原始全表顺序。</summary>
+    private void Turn(int step)
+    {
+        int pages = (_abilities.Count + columns - 1) / columns;
+        if (pages < 2) return;
+        int page = (first / columns + step + pages) % pages;
+        SelectAbility(_abilities[page * columns]);
     }
 
     private void BuildVisuals()
     {
-        GameObject headerObject = new("CurrentAbility", typeof(RectTransform), typeof(Text));
-        headerObject.transform.SetParent(transform, false);
-        _headerRect = headerObject.GetComponent<RectTransform>();
-        _header = headerObject.GetComponent<Text>();
-        _header.font = UiTheme.Current.Font;
-        _header.fontSize = 7;
-        _header.fontStyle = FontStyle.Bold;
-        _header.alignment = TextAnchor.MiddleCenter;
-        _header.color = UiTheme.Current.Palette.PrimaryText;
-        _header.horizontalOverflow = HorizontalWrapMode.Wrap;
-        _header.verticalOverflow = VerticalWrapMode.Truncate;
-        _header.resizeTextForBestFit = true;
-        _header.resizeTextMinSize = 5;
-        _header.resizeTextMaxSize = 7;
-        _header.raycastTarget = false;
-
-        GameObject gridObject = new("Abilities", typeof(RectTransform), typeof(GridLayoutGroup));
-        gridObject.transform.SetParent(transform, false);
-        _gridRect = gridObject.GetComponent<RectTransform>();
-        _gridLayout = gridObject.GetComponent<GridLayoutGroup>();
-        _gridLayout.startCorner = GridLayoutGroup.Corner.UpperLeft;
-        _gridLayout.startAxis = GridLayoutGroup.Axis.Horizontal;
-        _gridLayout.childAlignment = TextAnchor.UpperCenter;
-        _gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-
-        ControlledActiveAbilitySlot template = ControlledActiveAbilitySlot.CreateTemplate(_gridRect);
-        template.gameObject.SetActive(false);
-        _slotPool = new MonoObjPool<ControlledActiveAbilitySlot>(
-            template,
-            _gridRect,
-            slot => slot.Initialize(SelectAbility),
-            null,
-            slot => slot.Clear());
-        _visualsBuilt = true;
+        groups = [new(transform, ControlledQuickChoice.Group.Artifact, Choose),
+            new(transform, ControlledQuickChoice.Group.Weapon, Choose), new(transform, ControlledQuickChoice.Group.Paper, Choose)];
+        var plaque = UiJournal.Art(transform, "Selection", 0, 0, NameWidth, HeaderHeight, UiResources.Inscription);
+        _header = UiJournal.Label(plaque.transform, "CurrentAbility", 47, 0, NameWidth - 94, HeaderHeight, 9,
+            UiJournal.Style.Gold, TextAnchor.MiddleCenter);
+        phase = UiJournal.Label(plaque.transform, "Phase", 36, -18, 38, 16, 9, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
+        var channel = UiJournal.Art(phase.transform, "Channel", 38, 1, 127, 14, UiResources.Channel);
+        progress = UiJournal.Art(channel.transform, "Progress", 9, 4, 109, 6, UiResources.Liquid);
+        progress.type = Image.Type.Filled;
+        progress.fillMethod = Image.FillMethod.Horizontal;
+        phase.gameObject.SetActive(false);
+        previous = Arrow(UiIcons.Previous, -1);
+        next = Arrow(UiIcons.Next, 1);
+        var template = ControlledActiveAbilitySlot.CreateTemplate(transform);
+        for (int i = 0; i < MaxColumns; i++)
+        {
+            _slots[i] = i == 0 ? template : Instantiate(template, transform, false);
+        }
+        foreach (var slot in _slots)
+        {
+            slot.Initialize(SelectAbility);
+            slot.gameObject.SetActive(false);
+        }
     }
 
-    private void ApplyLayout(int abilityCount)
+    private Button Arrow(string icon, int step)
     {
-        RectTransform parentRect = transform.parent as RectTransform;
-        float parentWidth = parentRect == null ? MinBarWidth : Mathf.Max(1f, parentRect.rect.width);
-        float slotSize = UiTheme.Current.Metrics.ControlLarge;
-        float spacing = UiTheme.Current.Metrics.SpacingXs;
-        float padding = UiTheme.Current.Metrics.SpacingSm;
-        float availableWidth = Mathf.Max(slotSize + padding * 2f, parentWidth - SafeHorizontalMargin * 2f);
-        int widthColumns = Mathf.Max(1,
-            Mathf.FloorToInt((availableWidth - padding * 2f + spacing) / (slotSize + spacing)));
-        int columns = Mathf.Clamp(Mathf.Min(abilityCount, MaxColumns), 1, widthColumns);
-        if (_layoutAbilityCount == abilityCount && _layoutColumns == columns &&
-            Mathf.Approximately(_layoutParentWidth, parentWidth)) return;
-
-        _layoutAbilityCount = abilityCount;
-        _layoutColumns = columns;
-        _layoutParentWidth = parentWidth;
-
-        int rows = Mathf.CeilToInt(abilityCount / (float)columns);
-        float gridWidth = columns * slotSize + (columns - 1) * spacing;
-        float gridHeight = rows * slotSize + (rows - 1) * spacing;
-        float barWidth = Mathf.Min(availableWidth, Mathf.Max(MinBarWidth, gridWidth + padding * 2f));
-        float barHeight = padding * 2f + gridHeight + UiTheme.Current.Metrics.SpacingXs + HeaderHeight;
-
-        _rootRect.sizeDelta = new Vector2(barWidth, barHeight);
-        _gridRect.anchorMin = _gridRect.anchorMax = new Vector2(0.5f, 0f);
-        _gridRect.pivot = new Vector2(0.5f, 0f);
-        _gridRect.anchoredPosition = new Vector2(0f, padding);
-        _gridRect.sizeDelta = new Vector2(gridWidth, gridHeight);
-        _gridLayout.cellSize = new Vector2(slotSize, slotSize);
-        _gridLayout.spacing = new Vector2(spacing, spacing);
-        _gridLayout.constraintCount = columns;
-
-        _headerRect.anchorMin = new Vector2(0f, 0f);
-        _headerRect.anchorMax = new Vector2(1f, 0f);
-        _headerRect.pivot = new Vector2(0.5f, 0f);
-        _headerRect.anchoredPosition = new Vector2(0f, padding + gridHeight + UiTheme.Current.Metrics.SpacingXs);
-        _headerRect.sizeDelta = new Vector2(-padding * 2f, HeaderHeight);
-        LayoutRebuilder.ForceRebuildLayoutImmediate(_gridRect);
+        var key = UiJournal.Art(transform, step < 0 ? "Previous" : "Next", 0, 0, 22, 22, UiResources.Key);
+        UiJournal.Art(key.transform, "Arrow", 4, 4, 14, 14, icon);
+        return UiJournal.Action(key, () => Turn(step));
     }
 
-    private void PositionAboveCharacterPanel()
+    /// <summary>始终只有一行。能力增加时把剩余项目放到下一页。</summary>
+    private void ShowPage()
     {
-        RectTransform parentRect = transform.parent as RectTransform;
-        float barBottom = FallbackBottom;
-        if (parentRect == null)
+        first = selected / columns * columns;
+        int count = Mathf.Min(columns, _abilities.Count - first);
+        float row = count * 36 - 3;
+        bool paged = _abilities.Count > columns;
+        foreach (var group in groups) group.Reset();
+        for (int i = 0; i < _abilities.Count; i++)
         {
-            _rootRect.anchoredPosition = new Vector2(0f, barBottom);
-            return;
+            var kind = ControlledQuickChoice.Classify(_abilities[i]);
+            if (kind != ControlledQuickChoice.Group.None) groups[(int)kind - 1].Include(i, i == selected);
         }
-
-        if (_characterPanel != null)
+        float inner = row + (paged ? 54 : 0);
+        float width = Mathf.Max(NameWidth, inner + 148);
+        _rootRect.localScale = Vector3.one * Mathf.Min(1, (((RectTransform)transform.parent).rect.width - 144) / width);
+        _rootRect.sizeDelta = new Vector2(width, 56);
+        UiJournal.Place((RectTransform)_header.transform.parent, (width - NameWidth) / 2, 0, NameWidth, HeaderHeight);
+        previous.gameObject.SetActive(paged);
+        next.gameObject.SetActive(paged);
+        float left = (width - inner) / 2, right = left + inner;
+        UiJournal.Place((RectTransform)previous.transform, left, 28, 22, 22);
+        UiJournal.Place((RectTransform)next.transform, right - 22, 28, 22, 22);
+        float edge = left - 40;
+        if (groups[0].Show(_actor, _abilities, selected, edge)) edge -= 33;
+        groups[1].Show(_actor, _abilities, selected, edge);
+        groups[2].Show(_actor, _abilities, selected, right + 10);
+        var caster = _actor.GetExtend();
+        for (int i = 0; i < _slots.Length; i++)
         {
-            _characterPanel.GetWorldCorners(_panelCorners);
-            Vector3 localTop = parentRect.InverseTransformPoint(_panelCorners[1]);
-            barBottom = localTop.y - parentRect.rect.yMin + CharacterPanelGap;
+            var slot = _slots[i];
+            if (i >= count) { slot.Clear(); continue; }
+            int index = first + i;
+            var handle = _abilities[index];
+            var descriptor = ActiveAbilityService.Describe(caster, handle);
+            bool current = index == selected;
+            UiJournal.Place((RectTransform)slot.transform, (width - row) / 2 + i * 36, current ? 19 : 23, 33, 33);
+            slot.Bind(handle, descriptor, ResolveShortcutLabel(index), current, BuildTooltipSummary(caster, handle, descriptor));
+            if (current)
+                _header.text = string.Format(HeaderFormatKey.Localize(), index + 1, _abilities.Count, ResolveAbilityName(descriptor));
         }
+        SetVisible(true);
+    }
 
-        if (_actionHintsPanel != null && _actionHintsPanel.gameObject.activeInHierarchy)
-        {
-            _actionHintsPanel.GetWorldCorners(_hintsCorners);
-            Vector3 hintsBottomLeft = parentRect.InverseTransformPoint(_hintsCorners[0]);
-            Vector3 hintsTopRight = parentRect.InverseTransformPoint(_hintsCorners[2]);
-            float rootCenterX = Mathf.Lerp(parentRect.rect.xMin, parentRect.rect.xMax, 0.5f);
-            float rootLeft = rootCenterX - _rootRect.rect.width * _rootRect.pivot.x;
-            float rootRight = rootCenterX + _rootRect.rect.width * (1f - _rootRect.pivot.x);
-            float rootBottom = parentRect.rect.yMin + barBottom;
-            float rootTop = rootBottom + _rootRect.rect.height;
-            bool overlapsHorizontally = rootLeft < hintsTopRight.x && rootRight > hintsBottomLeft.x;
-            bool overlapsVertically = rootBottom < hintsTopRight.y && rootTop > hintsBottomLeft.y;
-            if (overlapsHorizontally && overlapsVertically)
-            {
-                barBottom = hintsTopRight.y - parentRect.rect.yMin + CharacterPanelGap;
-            }
-        }
-
-        _rootRect.anchoredPosition = new Vector2(0f, barBottom);
+    private void Choose(int index)
+    {
+        if (index >= 0 && index < _abilities.Count) SelectAbility(_abilities[index]);
     }
 
     private void SelectAbility(ActiveAbilityHandle handle)
     {
-        if (_actor == null || !ControlledCultivatorSkillControls.SelectAbility(_actor, handle)) return;
-        PositionAboveCharacterPanel();
+        if (_actor != null) ControlledCultivatorSkillControls.SelectAbility(_actor, handle);
     }
 
-    private static string BuildTooltipSummary(
+    internal static string BuildTooltipSummary(
         ActorExtend caster,
         ActiveAbilityHandle handle,
         ActiveAbilityDescriptor descriptor)
@@ -291,7 +275,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         return string.Format(TooltipSummaryKey.Localize(), relation, targetMode, rangeText);
     }
 
-    private static string BuildTooltipDetail(
+    internal static string BuildTooltipDetail(
         ActiveAbilityDescriptor descriptor,
         ActiveAbilityControlState controlState,
         string shortcut)
@@ -322,7 +306,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         };
     }
 
-    private static string ResolveControlState(ActiveAbilityControlState state)
+    internal static string ResolveControlState(ActiveAbilityControlState state)
     {
         if (state.IsActive) return "cultiway_control_ability_state_active".Localize();
         return state.BlockReason switch
@@ -367,7 +351,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         };
     }
 
-    private static string ResolveActivationMode(ActiveAbilityActivationMode mode)
+    internal static string ResolveActivationMode(ActiveAbilityActivationMode mode)
     {
         return mode switch
         {
@@ -383,19 +367,24 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         _rootRect.anchorMin = _rootRect.anchorMax = new Vector2(0.5f, 0f);
         _rootRect.pivot = new Vector2(0.5f, 0f);
         _rootRect.anchoredPosition = new Vector2(0f, FallbackBottom);
-        _rootRect.sizeDelta = new Vector2(MinBarWidth, HeaderHeight + UiTheme.Current.Metrics.ControlLarge);
+        _rootRect.sizeDelta = new Vector2(NameWidth, HeaderHeight + UiTheme.Current.Metrics.ControlLarge);
     }
+
+    private void OnDisable() => Hide();
 
     private void Hide()
     {
         _actor = null;
+        weapon = null;
+        links.Clear();
         _abilities.Clear();
-        if (_visible) _slotPool?.Clear();
+        if (_visible) foreach (var slot in _slots) slot.Clear();
         SetVisible(false);
     }
 
     private void SetVisible(bool visible)
     {
+        if (_visible == visible && _canvasGroup != null && _canvasGroup.alpha == (visible ? 1f : 0f)) return;
         _visible = visible;
         if (_canvasGroup == null) return;
         _canvasGroup.alpha = visible ? 1f : 0f;
@@ -412,7 +401,13 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
 /// <summary>能力带中的固定尺寸图标槽。</summary>
 internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
 {
-    private const float SelectedRotation = 15f;
+    private ActiveAbilityDescriptor descriptor;
+    private string summary, shortcut;
+    private float cooldownStart;
+    private int seconds;
+    private ActiveAbilityControlState last;
+    private bool dirty;
+    private Image link;
 
     private ActiveAbilityHandle _handle;
     private Action<ActiveAbilityHandle> _select;
@@ -441,7 +436,7 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         rootRect.sizeDelta = new Vector2(size, size);
 
         Image background = root.GetComponent<Image>();
-        UiResources.ApplySurface(background, UiSurface.Button);
+        UiJournal.Slice(background, UiResources.SampleSeat);
         Button button = root.GetComponent<Button>();
         button.targetGraphic = background;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -460,6 +455,9 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         Image cooldownOverlay = cooldownOverlayObject.GetComponent<Image>();
         UiLayout.Stretch(cooldownOverlay.rectTransform, metrics.SpacingXs, metrics.SpacingXs,
             metrics.SpacingXs, metrics.SpacingXs);
+        cooldownOverlay.sprite = UiResources.GetSprite(UiResources.Key);
+        cooldownOverlay.type = Image.Type.Filled;
+        cooldownOverlay.fillMethod = Image.FillMethod.Radial360;
         cooldownOverlay.color = new Color(0f, 0f, 0f, 0.58f);
         cooldownOverlay.raycastTarget = false;
         cooldownOverlayObject.SetActive(false);
@@ -491,16 +489,16 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         resourceMarker.color = UiTheme.Current.Palette.Error;
         resourceMarker.gameObject.SetActive(false);
 
-        Text shortcutLabel = CreateOverlayText(root.transform, "Shortcut", 7, TextAnchor.MiddleCenter);
+        Text shortcutLabel = CreateOverlayText(root.transform, "Shortcut", 9, TextAnchor.MiddleCenter);
         RectTransform shortcutRect = shortcutLabel.rectTransform;
         shortcutRect.anchorMin = shortcutRect.anchorMax = Vector2.zero;
         shortcutRect.pivot = Vector2.zero;
-        shortcutRect.anchoredPosition = new Vector2(1f, 1f);
-        shortcutRect.sizeDelta = new Vector2(9f, 9f);
-        shortcutLabel.color = UiTheme.Current.Palette.AccentText;
+        shortcutRect.anchoredPosition = new Vector2(0, -2f);
+        shortcutRect.sizeDelta = new Vector2(12f, 14f);
+        shortcutLabel.color = UiJournal.Style.Gold;
         Outline shortcutOutline = shortcutLabel.gameObject.AddComponent<Outline>();
         shortcutOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
-        shortcutOutline.effectDistance = new Vector2(0.6f, -0.6f);
+        shortcutOutline.effectDistance = new Vector2(1f, -1f);
 
         return root.GetComponent<ControlledActiveAbilitySlot>();
     }
@@ -516,6 +514,8 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         Text text = textObject.GetComponent<Text>();
         text.font = UiTheme.Current.Font;
         text.fontSize = fontSize;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
         text.fontStyle = FontStyle.Bold;
         text.alignment = alignment;
         text.color = UiTheme.Current.Palette.PrimaryText;
@@ -528,6 +528,10 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         _select = select;
         if (_initialized) return;
         _button = GetComponent<Button>();
+        // 追击沿用金色包角，亮玉底与当前选中的金角区分开。
+        link = UiJournal.Art(transform, "Link", -1, -1, 35, 35, UiResources.SampleSelected);
+        link.transform.SetSiblingIndex(0);
+        link.gameObject.SetActive(false);
         _icon = transform.Find("Icon").GetComponent<Image>();
         _cooldownOverlay = transform.Find("CooldownOverlay").GetComponent<Image>();
         _cooldownText = transform.Find("CooldownText").GetComponent<Text>();
@@ -539,24 +543,46 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         _initialized = true;
     }
 
-    internal void Setup(
-        ActiveAbilityHandle handle,
-        ActiveAbilityDescriptor descriptor,
-        ActiveAbilityControlState controlState,
-        string shortcut,
-        bool selected,
-        string tooltipSummary,
-        string tooltipDetail)
+    /// <summary>翻页、换招或文字变化时才重绑提示和图标。</summary>
+    internal void Bind(ActiveAbilityHandle handle, ActiveAbilityDescriptor data, string key, bool selected, string info)
     {
+        bool changed = _handle != handle || !gameObject.activeSelf;
+        if (changed) cooldownStart = 0;
+        dirty |= changed || descriptor.Name != data.Name || descriptor.ActivationMode != data.ActivationMode ||
+                 summary != info || shortcut != key || Tooltip.isShowingFor(gameObject);
         _handle = handle;
-        Sprite icon = descriptor.Icon ?? LoadFallbackIcon();
-        if (_displayedIcon != icon)
+        descriptor = data;
+        summary = info;
+        shortcut = key;
+        gameObject.SetActive(true);
+        Sprite icon = data.Icon ?? LoadFallbackIcon();
+        if (_displayedIcon != icon) _icon.sprite = _displayedIcon = icon;
+        if (changed || _selected != selected)
         {
-            _displayedIcon = icon;
-            _icon.sprite = icon;
-            _icon.overrideSprite = icon;
+            _selected = selected;
+            UiJournal.Slice((Image)_button.targetGraphic, selected ? UiResources.SampleSelected : UiResources.SampleSeat);
         }
+    }
 
+    /// <summary>当前页的冷却按真实剩余时间收回，状态或倒数秒数变化时才更换文字。</summary>
+    internal void Refresh(ActorExtend caster, bool available)
+    {
+        var controlState = ActiveAbilityService.ResolveControlState(caster, _handle);
+        bool linked = available && controlState.CanUse;
+        if (linked != link.gameObject.activeSelf) link.gameObject.SetActive(linked);
+        if (linked)
+            link.color = Color.Lerp(UiJournal.Style.Jade, new Color(.25f, 1.4f, 1.5f), Mathf.PingPong(Time.unscaledTime * 5, 1));
+        int remaining = Mathf.CeilToInt(controlState.CooldownRemaining);
+        cooldownStart = Mathf.Max(cooldownStart, controlState.CooldownRemaining);
+        if (cooldownStart > 0) _cooldownOverlay.fillAmount = controlState.CooldownRemaining / cooldownStart;
+        if (remaining <= 0) cooldownStart = 0;
+        if (!dirty && remaining == seconds && last.BlockReason == controlState.BlockReason &&
+            last.IsActive == controlState.IsActive) return;
+        last = controlState;
+        seconds = remaining;
+        dirty = false;
+        string tooltipSummary = summary;
+        string tooltipDetail = ControlledActiveAbilityBar.BuildTooltipDetail(descriptor, controlState, shortcut);
         bool cooldown = !controlState.IsActive &&
                         controlState.BlockReason == ActiveAbilityControlBlockReason.Cooldown &&
                         controlState.CooldownRemaining > 0f;
@@ -594,23 +620,14 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
             }
         }
 
-        if (_selected == selected) return;
-        _selected = selected;
-        transform.localRotation = Quaternion.Euler(0f, 0f, selected ? SelectedRotation : 0f);
     }
 
     internal void Clear()
     {
+        if (!gameObject.activeSelf) return;
         _handle = default;
-        if (!_initialized) return;
-        _cooldownOverlay.gameObject.SetActive(false);
-        _cooldownText.gameObject.SetActive(false);
-        _activeMarker.gameObject.SetActive(false);
-        _resourceMarker.gameObject.SetActive(false);
-        _shortcutLabel.gameObject.SetActive(false);
-        if (!_selected) return;
-        _selected = false;
-        transform.localRotation = Quaternion.identity;
+        descriptor = default;
+        gameObject.SetActive(false);
     }
 
     private void Select()

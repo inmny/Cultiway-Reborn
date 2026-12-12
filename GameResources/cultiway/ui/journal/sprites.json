@@ -1,0 +1,17 @@
+{
+  "Default": { "PixelsPerUnit": 1, "PivotY": 0.5 },
+  "Specific": [
+    { "Path": "leaf.png", "BorderL": 56, "BorderR": 56, "BorderB": 15, "BorderT": 15, "PivotY": 0.5 },
+    { "Path": "leaf_lit.png", "BorderL": 56, "BorderR": 56, "BorderB": 15, "BorderT": 15, "PivotY": 0.5 },
+    { "Path": "inkwell.png", "BorderL": 9, "BorderR": 9, "BorderB": 6, "BorderT": 6, "PivotY": 0.5 },
+    { "Path": "choice.png", "BorderL": 36, "BorderR": 18, "BorderB": 10, "BorderT": 10, "PivotY": 0.5 },
+    { "Path": "key.png", "BorderL": 7, "BorderR": 7, "BorderB": 6, "BorderT": 6, "PivotY": 0.5 },
+    { "Path": "rail.png", "BorderL": 0, "BorderR": 0, "BorderB": 10, "BorderT": 10, "PivotY": 0.5 },
+    { "Path": "runner.png", "BorderL": 0, "BorderR": 0, "BorderB": 8, "BorderT": 8, "PivotY": 0.5 },
+    { "Path": "wash.png", "BorderL": 46, "BorderR": 14, "BorderB": 20, "BorderT": 20, "PivotY": 0.5 },
+    { "Path": "chosen.png", "BorderL": 14, "BorderR": 14, "BorderB": 8, "BorderT": 8, "PivotY": 0.5 },
+    { "Path": "rest.png", "BorderL": 10, "BorderR": 10, "BorderB": 8, "BorderT": 8, "PivotY": 0.5 },
+    { "Path": "channel.png", "BorderL": 11, "BorderR": 11, "BorderB": 4, "BorderT": 4, "PivotY": 0.5 },
+    { "Path": "inscription.png", "BorderL": 46, "BorderR": 46, "PivotY": 0.5 }
+  ]
+}

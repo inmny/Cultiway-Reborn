@@ -27,9 +27,9 @@ internal static class HeavyDewV4
         ContactEvents =
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, ContactNearest, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, SpellOperations.Bind(ContactNearest, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, Weaken, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Weaken, SpellOperations.Status("weaken", WeakenTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     /// <summary>原露团从脚前抬起，每份保留它自己的起点和瞄点。</summary>
@@ -152,7 +152,7 @@ internal static class HeavyDewV4
             int seed = unchecked((int)world.Cast.Id - frame.Seed);
             float radius = Radius * WorldSpellEffects.GroundScale(frame.Size);
             return world.UseArt(frame.Seed, root => new DewPicture(new HeavyDewDrawing(root, aim, forward,
-                seed, radius, default, Vector2.Distance(world.Cast.Caster.current_position, aim))));
+                seed, radius, default, Vector2.Distance((Vector2)world.Cast.Foot, aim))));
         }
     }
 }

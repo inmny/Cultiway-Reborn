@@ -6,6 +6,7 @@ using Cultiway.Content.VillageDuties;
 using Cultiway.Content.VillageMilitary;
 using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.UI;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
 using UnityEngine;
@@ -19,7 +20,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>原版窗口编号。</summary>
     public const string Id = "Cultiway.UI.WindowVillageDuties";
     /// <summary>沿用原版宽窗口的安全显示尺寸。</summary>
-    public static readonly Vector2 WindowSize = new(640, 380);
+    public static readonly Vector2 WindowSize = CivicBook.Size;
     /// <summary>当前窗口实例。</summary>
     private static WindowVillageDuties instance;
     /// <summary>打开时固定的村庄编号。</summary>
@@ -34,22 +35,25 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private int page;
     /// <summary>每页固定容器。</summary>
     private readonly GameObject[] pages = new GameObject[6];
-    /// <summary>页签按钮。</summary>
-    private readonly Button[] tabButtons = new Button[6];
-    /// <summary>互斥页签状态。</summary>
-    private UiSegmentedTabs tabs;
+    /// <summary>村庄与车站共用的卷首和目录。</summary>
+    private CivicBook book;
     /// <summary>页面共享的原版滚动区域。</summary>
     private ScrollRect scroll;
     /// <summary>普通背景内容的交互组，供模态框临时禁用。</summary>
     private CanvasGroup owner;
-    /// <summary>当前村庄标题。</summary>
-    private Text heading;
-    /// <summary>当前国家统一政策入口。</summary>
-    private Button policies;
-    /// <summary>编制设置会影响的国家与村庄数量。</summary>
-    private Text organizationScope;
-    /// <summary>总览正文。</summary>
-    private Text overview;
+    /// <summary>布阵、名册、称谓共用的页眉。</summary>
+    private readonly UiJournal.Tab[] armyTabs = new UiJournal.Tab[3];
+    private readonly RectTransform[] armyPanels = new RectTransform[3];
+    private readonly UiJournal.Tab[] scaleLabels = new UiJournal.Tab[4];
+    private Text formationCaption;
+    private int armyPage;
+    /// <summary>村情与农田共用画幅，按当前页绑定。</summary>
+    private CivicMap villageMap;
+    private CivicFlow villageFlow;
+    private readonly UiJournal.Tab[] shortcuts = new UiJournal.Tab[5];
+    private Text summary, villageState;
+    private Image leader;
+    private readonly string[] chapterNames = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms" };
     /// <summary>待应用配置与人数预览。</summary>
     private Text feedback;
     /// <summary>统一提交按钮。</summary>
@@ -116,8 +120,24 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <param name="selectedPage">首次展示的页面序号。</param>
     public static void Open(City city, int selectedPage = 0)
     {
+        if (city != null && WorldAtlas.ReturnToEditor(WorldAtlas.Layer.Village, city.id) &&
+            cityId == city.id && instance?.draft != null)
+        {
+            ScrollWindow.showWindow(Id);
+            return;
+        }
         cityId = city?.id ?? 0; bindRequested = true;
-        if (instance != null) { instance.page = selectedPage; instance.farmFamily = long.MinValue; }
+        if (instance != null)
+        {
+            instance.page = selectedPage;
+            instance.farmFamily = long.MinValue;
+            instance.selectedFarm = long.MinValue;
+            instance.editFarm = false;
+            instance.peoplePage = instance.farmPage = 0;
+            instance.scroll.verticalNormalizedPosition = 1;
+            instance.expanded.Clear();
+            instance.previewUnit = instance.previewLevel = instance.armyPage = 0;
+        }
         ScrollWindow.showWindow(Id); instance?.Refresh();
     }
 
@@ -144,31 +164,26 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         var m = UiTheme.Current.Metrics;
-        var root = UiLayout.Create(BackgroundTransform, "VillageDuties", false, 560, 330, m.SpacingSm);
-        root.transform.localPosition = new Vector3(0, -8); owner = root.AddComponent<CanvasGroup>();
-        var top = UiLayout.Create(root.transform, "Heading", true, 560, m.ControlSmall, m.SpacingSm);
-        heading = UiElements.CreateText(top.transform, "Title", "", 440, m.ControlSmall, 9, TextAnchor.MiddleLeft, FontStyle.Bold);
-        policies = UiElements.CreateButton(top.transform, "Policies", "", 116, m.ControlSmall,
-            () => { var city = City; if (city != null) WindowKingdomPolicies.Open(city.kingdom, city); });
-        var bar = UiLayout.Create(root.transform, "Tabs", true, 560, m.ControlSmall, m.SpacingSm);
-        tabs = new UiSegmentedTabs();
-        string[] keys = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms" };
-        for (int i = 0; i < keys.Length; i++)
-        {
-            int index = i;
-            var button = tabButtons[i] = UiElements.CreateButton(bar.transform, "Tab" + i, T(keys[i]),
-                (560 - (keys.Length - 1) * m.SpacingSm) / keys.Length, m.ControlSmall, () => SelectPage(index));
-            translated.Add((button.GetComponentInChildren<Text>(), keys[i])); tabs.Add(button);
-        }
-        var pane = UiScrollPane.CreateVertical(root.transform, "Content", 560, 214);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetWindowFrame(m.SpacingMd);
+        string[] icons = { CivicArt.CityIcon, CivicArt.Folder + "calendar", CivicArt.Army, CivicArt.People,
+            CivicArt.Folder + "build", CivicArt.Grain };
+        book = new CivicBook(context, "VillageDuties", "Tab", icons, i => T(chapterNames[i]), SelectPage,
+            () => WorldAtlas.FromEditor(WorldAtlas.Layer.Village, cityId),
+            () => { if (City is { } city) WindowKingdomPolicies.Open(city.kingdom, city); });
+        owner = book.Owner;
+        var pane = book.Pane;
         scroll = pane.ScrollRect;
-        for (int i = 0; i < pages.Length; i++) pages[i] = UiLayout.Create(pane.Content, "Page" + i, false, 500, 200, m.SpacingSm);
+        for (int i = 0; i < pages.Length; i++)
+        {
+            pages[i] = i is 0 or 1 or 2 or 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 240).gameObject :
+                UiLayout.Create(pane.Content, "Page" + i, false, 520, 200, m.SpacingSm, TextAnchor.UpperCenter);
+        }
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();
-        var footer = UiLayout.Create(root.transform, "Actions", true, 560, m.ControlMedium, m.SpacingSm);
-        apply = Button(footer.transform, "Apply", 92, ApplyDraft);
-        Button(footer.transform, "Cancel", 92, ReloadDraft);
-        feedback = UiElements.CreateText(footer.transform, "Feedback", "", 368, m.ControlMedium, 7, TextAnchor.MiddleLeft);
+        feedback = UiJournal.Label(book.Footer, "Feedback", 4, 0, 419, 30, 10, UiJournal.Style.Muted);
+        var cancel = Button(book.Footer, "Cancel", 106, ReloadDraft);
+        UiJournal.Place((RectTransform)cancel.transform, 429, 1, 106, 28);
+        apply = Button(book.Footer, "Apply", 121, ApplyDraft);
+        UiJournal.Place((RectTransform)apply.transform, 541, 1, 121, 28);
+        UiJournal.SetTabSurface(apply.GetComponent<Image>(), true);
         options = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig {
             PanelWidth = 300, ColumnCount = 2, CloseText = T("Close"), CloseTooltipTitle = "Cultiway.Village.Close",
             CloseTooltipDescription = "Cultiway.Village.Close", SearchPlaceholder = T("Search"), EmptyText = T("None") });
@@ -183,17 +198,10 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private Button Button(Transform parent, string key, float width, Action action)
     {
         var button = UiElements.CreateButton(parent, key, T(key), width, UiTheme.Current.Metrics.ControlMedium, action.Invoke);
-        translated.Add((button.GetComponentInChildren<Text>(), key)); return button;
-    }
-
-    /// <summary>创建统一的本地化说明。</summary>
-    /// <param name="parent">说明所属区域。</param>
-    /// <param name="key">说明文字编号。</param>
-    /// <param name="height">预留的正文高度。</param>
-    private Text Text(Transform parent, string key, float height = 24)
-    {
-        var text = UiElements.CreateText(parent, key, T(key), 500, height, 7, TextAnchor.UpperLeft);
-        translated.Add((text, key)); return text;
+        var label = button.GetComponentInChildren<Text>();
+        label.fontSize = 10;
+        UiJournal.Fit(label, 7);
+        translated.Add((label, key)); return button;
     }
 
     /// <summary>原版返回窗口时保留未提交草稿。</summary>
@@ -234,15 +242,21 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>整体刷新可见页面的统计、条目和语义状态。</summary>
     private void Refresh()
     {
-        if (heading == null || !Config.game_loaded) return;
+        if (book == null || !Config.game_loaded) return;
         nextRefresh = Time.unscaledTime + 1;
         if (bindRequested || draft == null) { ReloadDraft(); return; }
         var city = City;
-        if (city == null || !city.isAlive()) { heading.text = T("InvalidCity"); apply.interactable = false; return; }
+        if (city == null || !city.isAlive())
+        {
+            book.Bind(T("InvalidCity"), null, null, WindowKingdomPolicies.T("Title"), page);
+            book.Pane.Root.gameObject.SetActive(false);
+            apply.interactable = false;
+            return;
+        }
+        book.Pane.Root.gameObject.SetActive(true);
         if (city.kingdom.id != draftKingdomId) { ReloadDraft(); return; }
         foreach (var item in translated) item.text.text = T(item.key);
-        heading.text = city.name + " · " + T("Title"); tabs.SetSelected(page);
-        policies.GetComponentInChildren<Text>().text = WindowKingdomPolicies.T("Title");
+        book.Bind(city.name, CivicArt.Village(city), city.kingdom, WindowKingdomPolicies.T("Title"), page);
         for (int i = 0; i < pages.Length; i++) pages[i].SetActive(i == page);
         var data = VillageMilitaryService.Get(city);
         if (page == 0) RefreshOverview(city, data);
@@ -262,7 +276,8 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (instance == null) return;
         instance.draft = null; instance.expanded.Clear(); instance.modal?.Hide();
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
-        instance.farmRows?.Clear(); instance.farmFamily = long.MinValue;
+        instance.farmFamily = long.MinValue;
+        instance.selectedFarm = long.MinValue;
         if (instance.gameObject.activeInHierarchy) instance.GetComponent<ScrollWindow>().clickHide();
     }
 

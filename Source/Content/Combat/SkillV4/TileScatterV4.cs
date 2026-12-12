@@ -10,8 +10,13 @@ using static Cultiway.Content.Combat.BasicSpells.TileScatterCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
 {
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        Art(cast.Visuals, part);
+    }
+
     private const SpellEventKind Stop = SpellEventKind.Obstacle | SpellEventKind.Ground | SpellEventKind.WaterReached;
     private const float Beat = .095f;
     private static readonly Flight[] volley = CreateVolley(1f);
@@ -29,7 +34,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
         DurationByStep = static step => Profile(step).Duration + .09f,
         Trajectory = Toss,
         Contact = new ContactRule(Stop, Stop),
-        ContactEvents = [new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth, repeat: SpellRepeat.OncePerFormationTarget)],
     };
 
@@ -93,7 +98,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
     private sealed class TilePicture(Transform root, WorldSpellCast cast, SpellInstance part) : IDisposable
     {
         private readonly MapBox map = World.world;
-        private readonly bool held = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand;
+        private readonly bool held = cast.Local == null && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand;
         private readonly Flight profile = Profile(part.Step);
         private readonly Dictionary<long, Vector3> previousFeet = new(), contactFeet = new();
         private TileScatterDrawing drawing;
@@ -152,7 +157,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
             if (released && !Flight.Released) Flight.Release(part.Step.Origin, part.Step.Aim);
             if (Flight.Released && Flight.Hit.Kind == Surface.None && part.Frame.Velocity.sqrMagnitude > .00001f)
                 Flight.Direction = part.Frame.Forward;
-            drawing.Draw(time, cast.Caster.isAlive(), cast.Caster.current_position.y, drawFlights, Hand,
+            drawing.Draw(time, cast.LocalCaster?.Alive ?? cast.Caster.isAlive(), cast.Foot.y, drawFlights, Hand,
                 part.Step.FormationIndex, Mathf.Max(0, part.Recipe.Count - 1 - part.Step.FormationIndex));
         }
 

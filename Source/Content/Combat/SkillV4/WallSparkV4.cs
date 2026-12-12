@@ -23,13 +23,14 @@ internal static class WallSparkV4
     /// <summary>默认从身前打向所选铁墙，回闪触敌和雷伤分别登记。</summary>
     internal static SpellRecipe Recipe { get; } = new(new SparkShape())
     {
+        NeedsWall = true,
         Origin = AtHand,
         Trajectory = ToWall,
         Windup = ReleaseAt,
         Duration = Range / Speed,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Ground, TraceReturn, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
-        Effects = [new(SpellEventKind.Actor, ApplyLightning, SpellRepeat.OncePerPart,
+        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TraceReturn, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(ApplyLightning, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Lightning)), SpellRepeat.OncePerPart,
             emits: SpellEventKind.Damage | SpellEventKind.Blocked)],
     };
 
@@ -78,8 +79,14 @@ internal static class WallSparkV4
     }
 
     /// <summary>把四代阵位的蓄势、雷头和停止点交给原有像素画法。</summary>
-    private sealed class SparkShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class SparkShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var parts = flights.GetOrCreateValue(cast);
+            parts[part.Step.Index] = new Flight(part, cast, parts);
+        }
+
         /// <summary>阵位可以分拍或另设发端，各份各自检查所选的铁墙。</summary>
         /// <param name="recipe">本次用于排阵的配方。</param>
         public bool CanSchedule(SpellRecipe recipe) => true;
@@ -161,10 +168,10 @@ internal static class WallSparkV4
         private const float SweepStep = .025f;
 
         /// <summary>击铜锁定阵位实际点选的墙格。</summary>
-        private readonly WorldTile selected = TileAt(World.world, part.Step.Aim);
+        private readonly WorldTile selected = cast.Local == null ? TileAt(World.world, part.Step.Aim) : null;
 
         /// <summary>去程和墙外短闪使用相同的敌我归属。</summary>
-        private readonly Kingdom kingdom = cast.Order.AttackKingdom ?? cast.Caster.kingdom;
+        private readonly Kingdom kingdom = cast.Order.AttackKingdom ?? cast.Caster?.kingdom;
 
         /// <summary>蓄势时只重算配方原本的手发起点。</summary>
         private readonly bool hand = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand;

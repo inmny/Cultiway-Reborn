@@ -10,8 +10,17 @@ using static Cultiway.Content.Combat.BasicSpells.FishLeapCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellMotion
+internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, IWaterRoute
 {
+    public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+        scene.Channel(start, aim, true);
+
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        cast.Visuals.UseArt(part.Step.Index, root => new Leap(root, cast, part, null, null, false, part.Duration,
+            new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds)));
+    }
+
     private const SpellEventKind End = SpellEventKind.Interrupted | SpellEventKind.Expired;
 
     internal static SpellRecipe Recipe { get; } = new(new FishLeapV4())
@@ -100,7 +109,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
         ConstructionWorldScope scope, bool returning, float travel, SpellAppearance look) : IWorldSpellControl
     {
         private readonly Actor actor = cast.Caster;
-        private readonly ActorData identity = cast.Caster.data;
+        private readonly ActorData identity = cast.Caster?.data;
         private readonly MapBox map = World.world;
         private readonly FishLeapDrawing art = new(root, part.Step.Origin, part.Step.Aim, returning, travel,
             unchecked((int)cast.Id - part.Step.Index), look);
@@ -109,7 +118,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
         private bool cleared;
         internal float Windup => part.Recipe.Windup;
         private Vector2 Direction => part.Step.Forward;
-        private bool OwnsPose => map == World.world && stance.IsHeld && identity == actor.data &&
+        private bool OwnsPose => map == World.world && stance?.IsHeld == true && identity == actor.data &&
             actor.current_position.Equals((Vector2)foot) && actor.position_height == foot.z;
 
         private bool Stable => OwnsPose && CanMove(actor) && scope?.IsValid() != false;
@@ -166,7 +175,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
             actor.updatePos();
         }
 
-        internal void Draw(float time, float launched) => art.Draw(foot, foot.z, time, launched, land < 0f ? -1f : Windup + land);
+        internal void Draw(float time, float launched) => art.Draw(cast.LocalCaster?.Foot ?? foot, cast.LocalCaster?.Foot.z ?? foot.z, time, launched, land < 0f ? -1f : Windup + land);
 
         public void Dispose()
         {
@@ -174,7 +183,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
             cleared = true;
             if (OwnsPose && !actor.under_forces && !actor.isInAir() && !Cultiway.Content.Skills.ConstructedActorImpulse.Owns(actor))
                 Place(foot, 0f);
-            stance.Dispose();
+            stance?.Dispose();
             art.Dispose();
         }
     }

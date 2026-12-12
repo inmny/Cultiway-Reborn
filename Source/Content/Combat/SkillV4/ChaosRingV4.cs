@@ -21,8 +21,13 @@ internal static class ChaosRingV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(entropy: 1f))],
     };
 
-    private sealed class RingShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch
+    private sealed class RingShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part);
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)

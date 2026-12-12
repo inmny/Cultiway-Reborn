@@ -13,7 +13,7 @@ internal static class FlameRingV4
     private const float PeakTime = PressTime + RiseTime;
 
     /// <summary>在峰值处检查环带，可与不同的命中效果搭配。</summary>
-    private static readonly EffectRule RingContacts = new(SpellEventKind.Pulse, CollectContacts,
+    private static readonly EffectRule RingContacts = new(SpellEventKind.Pulse, SpellOperations.Bind(CollectContacts, SpellOperations.Touch),
         SpellRepeat.OncePerPart, emits: SpellEventKind.Actor | SpellEventKind.Obstacle);
 
     /// <summary>默认压红、上翻时只打一次，之后留出内塌和火屑收势。</summary>
@@ -26,7 +26,7 @@ internal static class FlameRingV4
         ContactEvents = [RingContacts],
         Effects =
         [
-            new(SpellEventKind.Actor, ApplyFire, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyFire, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };

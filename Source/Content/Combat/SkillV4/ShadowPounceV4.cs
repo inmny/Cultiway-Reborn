@@ -17,7 +17,7 @@ internal static class ShadowPounceV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, TouchAround, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, SpellOperations.Bind(TouchAround, SpellOperations.Touch), emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg)],
     };

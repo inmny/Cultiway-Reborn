@@ -12,6 +12,7 @@ using Cultiway.Utils.Extension;
 using NeoModLoader.api;
 using UnityEngine;
 using UnityEngine.UI;
+using static Cultiway.UI.UiJournalEditor;
 
 namespace Cultiway.UI;
 
@@ -21,7 +22,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     /// <summary>沿用原版宽窗口的稳定编号及尺寸。</summary>
     public const string Id = "Cultiway.UI.WindowWanfaConstructionEditor";
     /// <summary>与现有万法阁相同的外部尺寸。</summary>
-    public static readonly Vector2 WindowSize = new(600f, 360f);
+    public static readonly Vector2 WindowSize = new(782f, 362f);
     /// <summary>打开窗口前冻结的来源。</summary>
     private static string pendingId;
     /// <summary>可选的实际学习者。</summary>
@@ -59,7 +60,8 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     /// <summary>复用万法阁参数行。</summary>
     private MonoObjPool<WanfaEditorRow> rows;
     /// <summary>窗口内的互斥页。</summary>
-    private readonly UiSegmentedTabs tabs = new();
+    private UiJournalEditor editor;
+    private CompiledAbility originalPlan;
 
     /// <summary>从目录或人物页打开当前正式构造。</summary>
     /// <param name="id">构造编号。</param>
@@ -76,67 +78,36 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     protected override void Init()
     {
         instance = this; access = ConstructionEditing.Access;
-        UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
-        UiWideWindowFit.Attach(BackgroundTransform);
-        GameObject root = UiLayout.Create(BackgroundTransform, "ConstructionEditor", false, 520f, 318f, 4f);
-        root.transform.localPosition = new Vector3(0f, -8f);
-        CanvasGroup canvas = root.AddComponent<CanvasGroup>();
-        GameObject header = UiLayout.Create(root.transform, "Header", true, 520f, 24f, 4f);
-        nameInput = UiElements.CreateInput(header.transform, "Name", "", T("Name"), 248f, 24f);
-        nameInput.characterLimit = 128;
-        nameInput.onEndEdit.AddListener(value => { if (!refreshing) Change(() => session.Draft.Name = value); });
-        learnerButton = UiElements.CreateIconTextButton(header.transform, "Learner", UiIcons.Select, T("ChooseLearner"), 248f, 24f, ChooseLearner);
-        GameObject navigation = UiLayout.Create(root.transform, "Pages", true, 520f, 22f, 4f);
+        var context = UiWindowContext.Bind(BackgroundTransform);
         string[] pages = { "Properties", "Path", "BodyMotion", "Placement", "ImpactPage", "StepsPage" };
-        for (int i = 0; i < pages.Length; i++)
+        editor = new UiJournalEditor(context, 532, T("Name"), pages.Select(T).ToArray(),
+            index => { page = index; Refresh(); }, RestartPerformancePreview, selection: true);
+        var host = editor.Journal.Details;
+        nameInput = editor.Name;
+        nameInput.characterLimit = 128;
+        nameInput.onEndEdit.AddListener(value =>
         {
-            int index = i;
-            Button button = UiElements.CreateButton(navigation.transform, "Page" + i, T(pages[i]), (520f - 4f * (pages.Length - 1)) / pages.Length, 22f,
-                () => { page = index; Refresh(); });
-            tabs.Add(button);
-            BindText(button.GetComponentInChildren<Text>(), pages[i]);
-        }
-        GameObject selection = UiLayout.Create(root.transform, "Selection", true, 520f, 22f, 4f);
-        partButton = UiElements.CreateIconTextButton(selection.transform, "Part", UiIcons.Options, T("Part"), 180f, 22f, ChoosePart);
-        summary = UiElements.CreateText(selection.transform, "Summary", "", 316f, 22f, 6);
-        UiScrollPane pane = UiScrollPane.CreateVertical(root.transform, "Parameters", 520f, 180f);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetWindowFrame(UiTheme.Current.Metrics.SpacingMd);
-        rows = new MonoObjPool<WanfaEditorRow>(WanfaEditorRow.Prefab, pane.Content);
-        state = UiElements.CreateText(root.transform, "State", "", 500f, 28f, 6);
-        GameObject footer = UiLayout.Create(root.transform, "Footer", true, 520f, 22f, 4f);
-        undoButton = UiElements.CreateIconButton(footer.transform, "Undo", UiIcons.Undo, 28f, 22f, () => History(undo, redo));
-        redoButton = UiElements.CreateIconButton(footer.transform, "Redo", UiIcons.Undo, 28f, 22f, () => History(redo, undo), iconRotation: 180f);
-        copyButton = UiElements.CreateButton(footer.transform, "LearnCopy", T("LearnCopy"), 132f, 22f, () => Save(false));
-        replaceButton = UiElements.CreateButton(footer.transform, "Replace", T("Replace"), 132f, 22f, () => Save(true));
-        Button close = UiElements.CreateButton(footer.transform, "Close", T("Close"), 88f, 22f, RequestClose);
-        BindText(copyButton.GetComponentInChildren<Text>(), "LearnCopy");
-        BindText(replaceButton.GetComponentInChildren<Text>(), "Replace");
-        BindText(close.GetComponentInChildren<Text>(), "Close");
-        locateIssueButton = UiElements.CreateButton(footer.transform, "LocateIssue", T("LocateIssue"), 88f, 22f, LocateIssue);
-        BindText(locateIssueButton.GetComponentInChildren<Text>(), "LocateIssue");
-        locateIssueButton.gameObject.SetActive(false);
-        BindText((Text)nameInput.placeholder, "Name");
-        UiTooltip.Set(undoButton.gameObject, "Cultiway.Construction.Undo", "Cultiway.Construction.Undo");
-        UiTooltip.Set(redoButton.gameObject, "Cultiway.Construction.Redo", "Cultiway.Construction.Redo");
+            if (!refreshing && session != null && value != session.Draft.Name) Change(() => session.Draft.Name = value);
+        });
+        learnerButton = new UiJournal.Tab(host, "Learner", 421, 8, 109, 24, UiIcons.Select, ChooseLearner).Button;
+        partButton = new UiJournal.Tab(host, "Part", 3, 63, 173, 25, null, ChoosePart).Button;
+        summary = UiJournal.Label(host, "Summary", 183, 63, 340, 25, UiJournalStyle.Caption, UiJournal.Style.Gold);
+        rows = new MonoObjPool<WanfaEditorRow>(WanfaEditorRow.Prefab, editor.Parameters.Content);
+        state = editor.State;
+        Button Tool(int i, string key, UnityEngine.Events.UnityAction click) =>
+            Command(editor.Footer, i, 6, key, T(key), click, key == "LearnCopy");
+        undoButton = Tool(0, "Undo", () => History(undo, redo));
+        redoButton = Tool(1, "Redo", () => History(redo, undo));
+        copyButton = Tool(2, "LearnCopy", () => Save(false));
+        replaceButton = Tool(3, "Replace", () => Save(true));
+        locateIssueButton = Tool(4, "LocateIssue", LocateIssue);
+        Tool(5, "Close", RequestClose);
         UiTooltip.Set(copyButton.gameObject, "Cultiway.Construction.LearnCopy", "Cultiway.Construction.CopyHint");
         UiTooltip.Set(replaceButton.gameObject, "Cultiway.Construction.Replace", "Cultiway.Construction.ReplaceHint");
-        menu = new UiOptionMenu(BackgroundTransform, canvas, context.ScrollbarTemplate, new UiOptionMenuConfig
-        {
-            SearchThreshold = 0,
-            SearchPlaceholder = "Cultiway.Construction.Search",
-            EmptyText = "Cultiway.Construction.Empty",
-            CloseText = "Cultiway.Construction.Close",
-            LocalizeLabels = true,
-            CloseTooltipTitle = "Cultiway.Construction.Close",
-            CloseTooltipDescription = "Cultiway.Construction.Close"
-        });
-        UiWindowFrame confirm = UiWindowFrame.CreateContentSize(BackgroundTransform, "Unsaved", 260f, 100f);
-        GameObject content = UiLayout.Create(confirm.Content, "Body", false, 260f, 100f, 4f);
-        BindText(UiElements.CreateText(content.transform, "Message", T("Unsaved"), 252f, 36f, 7), "Unsaved");
-        BindText(UiElements.CreateButton(content.transform, "Discard", T("Discard"), 252f, 24f, CloseNow).GetComponentInChildren<Text>(), "Discard");
-        BindText(UiElements.CreateButton(content.transform, "Continue", T("Continue"), 252f, 24f, () => closeModal.Hide()).GetComponentInChildren<Text>(), "Continue");
-        closeModal = new UiModal(confirm.Root.gameObject, canvas);
-        InitPerformancePreview(canvas);
+        menu = editor.Journal.Menu(context, searchThreshold: 0);
+        closeModal = Confirm(BackgroundTransform, editor.Journal.Canvas, T("Unsaved"),
+            ("Discard", T("Discard"), CloseNow), ("Continue", T("Continue"), () => closeModal.Hide()));
+        InitPerformancePreview();
     }
 
     /// <summary>绑定冻结的打开请求，或恢复原版关闭后弹出的未保存提示。</summary>
@@ -151,8 +122,11 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
             Cultiway.Core.Visuals.Forms.FormResources.Reloaded += ResourcesReloaded;
         }
         session = next;
+        originalPlan = null;
+        editor.SetComparison(false);
         learner = pendingActor; learnerId = learner?.data?.id ?? 0;
         pendingId = null; pendingActor = null;
+        ResetAim();
         contactPanels.Clear();
         undo.Clear(); redo.Clear(); part = page = handle = bodyHandle = stepChoice = nativeChoice = operationScope = 0; curvePurpose = 0; curveLayer = 0; closingApproved = false; Refresh();
     }
@@ -209,7 +183,12 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
             undoButton.interactable = undo.Count > 0; redoButton.interactable = redo.Count > 0;
             copyButton.interactable = valid && HasLearner;
             replaceButton.interactable = copyButton.interactable && access.List(learner.GetExtend()).Any(e => e.Id == session.SourceId);
-            rows.Clear(); tabs.SetSelected(page);
+            rows.Clear();
+            editor.Select(page);
+            bool changed = !session.Matches(session.Draft);
+            if (!changed) originalPlan = previewPlan;
+            editor.SetComparison(editor.Original, changed && originalPlan != null);
+            RestartPerformancePreview();
             if (ShowMissingForm()) return;
             if (page == 0) Properties(); else if (page == 1) PathPage(); else if (page == 2) BodyPage(); else if (page == 3) PlacementPage(); else if (page == 4) ImpactPage(); else StepsPage();
         }
@@ -238,7 +217,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
                 Label = a.getName(),
                 SearchText = a.getName() + " " + LMTools.GetOrFallback(a.asset.id, "") + " " + a.asset.id,
                 Selected = HasLearner && learnerId == id,
-                Select = () => { learner = World.world.units.get(id); learnerId = id; Refresh(); }
+                Select = () => { learner = World.world.units.get(id); learnerId = id; ResetAim(); Refresh(); }
             };
         }).ToArray(), true, "Cultiway.Construction.EmptyLearners");
     }
@@ -249,7 +228,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     {
         if (refreshing || session == null) return;
         if (undo.Count == 64) undo.RemoveAt(0);
-        undo.Add(ConstructionEditing.Copy(session.Draft)); redo.Clear(); change(); Refresh();
+        undo.Add(ConstructionEditing.Copy(session.Draft)); redo.Clear(); change(); editor.SetComparison(false); Refresh();
     }
 
     /// <summary>完整恢复资料，不把界面对象写入历史。</summary>
@@ -258,7 +237,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     private void History(List<AbilityDefinition> from, List<AbilityDefinition> to)
     {
         if (from.Count == 0) return;
-        to.Add(ConstructionEditing.Copy(session.Draft)); session.Draft = from[from.Count - 1]; from.RemoveAt(from.Count - 1); Refresh();
+        to.Add(ConstructionEditing.Copy(session.Draft)); session.Draft = from[from.Count - 1]; from.RemoveAt(from.Count - 1); editor.SetComparison(false); Refresh();
     }
 
     /// <summary>经正式入口保存并学习，再以新修订作为后续编辑基线。</summary>
@@ -291,7 +270,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     {
         ClosePerformancePreview();
         StopListening();
-        session = null; previewPlan = null; learner = null; learnerId = 0; ClearConstructionIssue();
+        session = null; originalPlan = previewPlan = null; learner = null; learnerId = 0; ClearConstructionIssue();
         undo.Clear(); redo.Clear(); parts.Clear(); rows.Clear(); menu.Clear();
     }
 
@@ -308,14 +287,14 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
     private void ResourcesReloaded(int version)
     {
         ClosePerformancePreview();
-        previewPlan = null;
+        originalPlan = previewPlan = null;
         if (session != null && gameObject.activeInHierarchy) Refresh();
     }
 
     /// <summary>销毁窗口时解除世界和资源通知，不让旧预览继续持有资源。</summary>
     private void OnDestroy()
     {
-        ReleasePerformanceViewport();
+        ClosePerformancePreview();
         StopListening();
         if (instance == this) instance = null;
     }

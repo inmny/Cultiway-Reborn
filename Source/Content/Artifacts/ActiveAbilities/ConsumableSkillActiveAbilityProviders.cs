@@ -22,7 +22,7 @@ namespace Cultiway.Content.Artifacts.ActiveAbilities;
 /// <summary>
 /// 将封存 SkillContainer 的一次性物品适配为统一主动能力。具体载体只负责权限、参数和消耗表现。
 /// </summary>
-internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityProvider, IActiveAbilityTargetAdvisor
+internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityProvider, IActiveAbilityTargetAdvisor, IAbilityAimPreview
 {
     public abstract string Id { get; }
     protected virtual bool UsesMana => false;
@@ -111,6 +111,13 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         if (V4Recipe(payload) is { } spell) return spell.Range;
         SkillUseProfileAsset useProfile = payload.Skill.GetComponent<SkillContainer>().Asset.UseProfile;
         return caster.GetSkillCastRange(target) * useProfile.RangeMultiplier;
+    }
+
+    /// <summary>只读封存的成品术，预览期间不发起使用或扣除物品。</summary>
+    public void Preview(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, AbilityAimPreview result)
+    {
+        if (TryResolve(caster, handle, out var payload) && V4Recipe(payload) is { } spell)
+            SpellAimPreview.Read(caster, spell.Id, target, result);
     }
 
     public float ResolveEffectRadius(ActorExtend caster, ActiveAbilityHandle handle)

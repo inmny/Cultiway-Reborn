@@ -32,17 +32,17 @@ internal static class EmberStarV4
         Contact = new(SpellEventKind.Interrupted, SpellEventKind.Interrupted),
         ContactEvents =
         [
-            new(SpellEventKind.Pulse | SpellEventKind.Expired, CollectCollapse,
+            new(SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(CollectCollapse, SpellOperations.Touch),
                 emits: SpellEventKind.Ground | SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, ApplyPull,
+            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(ApplyPull, SpellOperations.Pull),
                 emits: SpellEventKind.Pulled),
-            new(SpellEventKind.Actor, ApplyBlastDamage, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyBlastDamage, SpellOperations.Damage(EmberStarCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
-            new(SpellEventKind.Pulse | SpellEventKind.Expired, IgniteGround),
-            new(SpellEventKind.Pulse, ApplyResidualHeat),
+            new(SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(IgniteGround, SpellOperations.Ignite)),
+            new(SpellEventKind.Pulse, SpellOperations.Bind(ApplyResidualHeat, SpellOperations.Ignite)),
         ],
     };
 

@@ -9,8 +9,13 @@ using static Cultiway.Content.Combat.BasicSpells.MetalNeedlesCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
 {
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        Art(cast.Visuals, part);
+    }
+
     internal static SpellRecipe Recipe { get; } = new(new MetalNeedlesV4())
     {
         Origin = AtHand,

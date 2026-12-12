@@ -1,0 +1,98 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Config.paused = true;
+Game.Resume();
+const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+Type Find(string name) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Field(object value, string key) => value.GetType().GetField(key, all).GetValue(value);
+object Read(object value, string key) => value.GetType().GetProperty(key, all).GetValue(value);
+object Call(object value, string method, params object[] args) => value.GetType().GetMethod(method, all).Invoke(value, args);
+void Check(bool pass, string reason) { if (!pass) throw new Exception(reason); }
+var api = Find("SpellRehearsal");
+var catalog = Find("SpellV4Catalog");
+using var session = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new[] {
+    catalog.GetMethod("RecipeFor", all).Invoke(null, new object[] { "v4.fireball" }) });
+var old = Read(session, "Scene");
+var previous = ((IList)Read(old, "Fighters"))[0];
+bool stray = false;
+Action stale = () => stray = true;
+Call(old, "Enqueue", stale);
+Call(session, "Restart", true, false);
+var current = Read(session, "Scene");
+Call(old, "Flush");
+Check(!stray && !(bool)Call(old, "Enqueue", stale) && (bool)Read(old, "Closed"), "重播后旧回执仍有效");
+Check(!(bool)Call(current, "Owns", previous), "同号人物跨场");
+var fighters = (IList)Read(current, "Fighters");
+var payer = fighters[0];
+var opponent = fighters[1];
+float funds = (float)Field(payer, "Resource");
+float other = (float)Field(opponent, "Resource");
+for (int i = 0; i < 60; i++) Call(session, "Advance", .033f);
+Check((int)Field(current, "Intercepts") == 1 && (int)Field(current, "HealthLost") == 0, "水帘没有挡实");
+Check((float)Field(opponent, "Resource") == other && (float)Field(payer, "Resource") == funds, "释放后重复扣费");
+Call(session, "Restart", false, false);
+var scene = Read(session, "Scene");
+var target = ((IList)Read(scene, "Fighters"))[1];
+var poison = Call(target, "Apply", "poison", 0d, 3d, 3f);
+var burn = Call(target, "Apply", "burn", 0d, 3d, 2f);
+Call(target, "Clear", "burn", .01d);
+Check((bool)Field(burn, "Removed") && !(bool)Field(poison, "Removed"), "净化串到了其他状态");
+for (int i = 0; i < 12; i++) Call(session, "Advance", .1f);
+Check((long)Field(poison, "Pulses") == 1 && (long)Field(burn, "Pulses") == 0, "两份状态共用了生效计次");
+Call(target, "Clear", "poison", 1.2d);
+var next = Call(target, "Apply", "poison", 1.2d, 3d, 3f);
+Check((bool)Field(poison, "Removed") && !ReferenceEquals(next, poison), "同名状态冒领了旧实例");
+Call(session, "Restart", false, false);
+var last = Read(session, "Scene");
+Call(last, "Enqueue", stale);
+Call(session, "End");
+Call(last, "Flush");
+Check(!stray && (bool)Read(last, "Closed"), "关窗后仍收旧回执");
+// 同一复生术，分别面对倒地、已获救和预算不足的场内目标。
+var revive = catalog.GetMethod("RecipeFor", all).Invoke(null, new object[] { "v4.revive_ally" });
+float fee = (float)Field(revive, "EffectCost");
+Check(fee > 0, "复生费用缺失");
+foreach (string mode in new[] { "fallen", "rescued", "insufficient" })
+{
+    using var resurrection = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new[] { revive });
+    var local = Read(resurrection, "Scene");
+    var team = (IList)Read(local, "Fighters");
+    var caster = team[0];
+    var ally = team[1];
+    var budget = caster.GetType().GetField("Resource", all);
+    Check((int)Field(ally, "Health") == 0, "场中缺少倒地目标");
+    if (mode == "rescued") ally.GetType().GetField("Health", all).SetValue(ally, 1);
+    if (mode == "insufficient") budget.SetValue(caster, fee * .5f);
+    float before = (float)budget.GetValue(caster);
+    for (int i = 0; i < 130 && !(bool)Read(resurrection, "Finished"); i++) Call(resurrection, "Advance", .05f);
+    float paid = before - (float)budget.GetValue(caster);
+    Check(Math.Abs(paid - (mode == "fallen" ? fee : 0f)) < .01f, "按效果支付错误 " + mode);
+    Check(((int)Field(ally, "Health") > 0) == (mode != "insufficient"), "复生结果异常 " + mode);
+    Check((bool)Read(resurrection, "Finished"), "复生未能收势 " + mode);
+}
+var activation = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Visuals.TalismanVfxManager+Activation", true);
+foreach (bool scroll in new[] { false, true })
+{
+    var fireball = catalog.GetMethod("RecipeFor", all).Invoke(null, new object[] { "v4.fireball" });
+    using var item = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new[] { fireball });
+    var paper = Activator.CreateInstance(activation, all, null, new object[] { "v4.fireball", 1, scroll, Color.yellow, .8f }, null);
+    Call(item, "Seal", paper);
+    object beforeRelease = Read(item, "Scene");
+    Call(item, "Advance", .033f);
+    Call(item, "Restart", false, false);
+    Check((int)Field(beforeRelease, "UsedItems") == 0, "未出手就消耗了封存份额");
+    var after = Read(item, "Scene");
+    var user = ((IList)Read(after, "Fighters"))[0];
+    float initial = (float)Field(user, "Resource");
+    for (int i = 0; i < 90; i++) Call(item, "Advance", .05f);
+    Check((int)Field(after, "UsedItems") == 1 && (int)Field(after, "HealthLost") == 24, "封存术未正确释放");
+    Check(initial == (float)Field(user, "Resource"), "预付后重复扣费");
+}
+return new { funds, other, fee, protectedTarget = true, isolated = true, paperForms = 2 };

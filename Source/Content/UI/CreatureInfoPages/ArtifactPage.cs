@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Cultiway.Abstract;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
@@ -8,11 +7,11 @@ using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.UI;
 using Cultiway.UI.Prefab;
+using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.General;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Cultiway.Content.UI.CreatureInfoPages;
 
@@ -21,38 +20,19 @@ namespace Cultiway.Content.UI.CreatureInfoPages;
 /// </summary>
 public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 {
-    private MonoObjPool<SpecialItemDisplay> _special_item_pool;
-    private static Vector2 _size;
+    private UiScrollPane list;
+    private readonly List<UiJournal.Entry> rows = new();
 
     public static void Setup(CreatureInfoPage page)
     {
         var this_page = page.gameObject.AddComponent<ArtifactPage>();
-        var grid = page.gameObject.AddComponent<GridLayoutGroup>();
-        var fitter = page.gameObject.AddComponent<ContentSizeFitter>();
-        page.GetComponent<RectTransform>().pivot = new(0.5f, 1);
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        grid.cellSize = new(18, 18);
-        grid.spacing = new(2, 2);
-        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-
-        this_page._special_item_pool = new MonoObjPool<SpecialItemDisplay>(SpecialItemDisplay.Prefab,
-            page.transform, deactive_action: display => display.Clear());
+        this_page.list = UiScrollPane.CreateVertical(page.transform, "Artifacts", 246, 208);
     }
 
     public static void Show(CreatureInfoPage page, Actor actor)
     {
-        var size = page.GetComponent<RectTransform>().sizeDelta;
-        if (size != _size)
-        {
-            _size = size;
-            var grid = page.GetComponent<GridLayoutGroup>();
-            grid.constraintCount = (int)(size.x / (grid.cellSize.x + grid.spacing.x));
-            var padding = (int)((size.x - grid.constraintCount * (grid.cellSize.x + grid.spacing.x) + grid.spacing.x) / 2);
-            grid.padding = new(padding, padding, 0, 0);
-        }
-
         var this_page = page.GetComponent<ArtifactPage>();
-        this_page._special_item_pool.Clear();
+        this_page.ClearWorldBinding();
         var actorExtend = actor.GetExtend();
         List<Entity> artifacts = new(actorExtend.GetEquippedArtifacts());
         artifacts.Sort((left, right) =>
@@ -64,17 +44,26 @@ public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             int stateOrder = rightRelation.state.CompareTo(leftRelation.state);
             return stateOrder != 0 ? stateOrder : left.Id.CompareTo(right.Id);
         });
-        foreach (var item in artifacts)
+        for (int i = 0; i < artifacts.Count; i++)
         {
-            SpecialItemDisplay display = this_page._special_item_pool.GetNext();
+            var item = artifacts[i];
+            if (i == this_page.rows.Count) this_page.rows.Add(new UiJournal.Entry(this_page.list.Content, "EquippedArtifact"));
             EquippedArtifactRelation relation = actorExtend.E
                 .GetRelation<EquippedArtifactRelation, Entity>(item);
-            display.Setup(item.GetComponent<SpecialItem>(), () =>
+            var sprite = item.GetComponent<SpecialItem>().GetSprite();
+            string title = item.TryGetComponent(out EntityName name) ? name.value : LM.Get(item.GetComponent<ItemShape>().shape_id);
+            string summary = $"{item.GetComponent<ItemLevel>().GetName()}  ·  {relation.state.GetName()}  ·  {relation.mode.GetName()}";
+            this_page.rows[i].Bind(sprite, title, summary, () =>
             {
-                actorExtend.UnequipArtifact(item, suppressAutoEquip: true);
-                Show(page, actor);
-            }, relation.state.GetStateColor());
+                WindowNewCreatureInfo.Inspection.ShowItem(item, actor, JournalInspection.T("Unequip"), () =>
+                {
+                    if (!item.IsNull && actorExtend.IsArtifactEquipped(item))
+                        actorExtend.UnequipArtifact(item, suppressAutoEquip: true);
+                    WindowNewCreatureInfo.ShowInventoryAfterChange();
+                });
+            });
         }
+        this_page.list.ResetToTop();
     }
 
     public static string GetTitle(ActorExtend actor)
@@ -86,6 +75,7 @@ public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 
     public void ClearWorldBinding()
     {
-        _special_item_pool.Clear();
+        foreach (var row in rows) row.Clear();
     }
+
 }

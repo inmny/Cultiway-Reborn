@@ -29,7 +29,7 @@ internal static class FrostFoldV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
-        Effects = [new(SpellEventKind.Actor, Slow, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Slow, SpellOperations.Status("slow", FrostFoldCast.SlowTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 StartFold(in CastAim aim, Vector3 slot) =>

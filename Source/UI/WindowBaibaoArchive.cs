@@ -3,7 +3,8 @@ using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Content.Artifacts.Baibao;
 using Cultiway.UI.Components;
-using Cultiway.UI.Prefab;
+using Cultiway.Core.Components;
+using static Cultiway.UI.UiJournal;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.api;
@@ -16,22 +17,18 @@ namespace Cultiway.UI;
 public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive>
 {
     public const string Id = "Cultiway.UI.WindowBaibaoArchive";
-    public static readonly Vector2 WindowSize = new(600f, 380f);
-    private const float RootHeight = 338f;
+    public static readonly Vector2 WindowSize = new(600f, 280f);
     private static Actor _pendingActor;
     private static WindowBaibaoArchive _instance;
 
     private readonly HashSet<int> _selectedArtifactIds = new();
     private Actor _actor;
-    private MonoObjPool<BaibaoArchiveRow> _rowPool;
-    private BaibaoBlueprintInspector _inspector;
-    private Text _actorName;
-    private Text _itemCount;
-    private Text _selectedCount;
-    private Button _selectAll;
-    private Button _clearSelection;
-    private Button _archiveSelected;
-    private int _activeArtifactId;
+    private UiJournalCatalog<Entity> catalog;
+    private JournalInspection inspection;
+    private Tab pavilion, batch, selectAll, clearSelection, archive;
+    private bool selecting;
+    private static BaibaoPavilionService Service => BaibaoPavilionService.Instance;
+    private static string Caption(string id) => ("Cultiway.Baibao.UI.Action." + id).Localize();
 
     public static void Open(Actor actor)
     {
@@ -43,34 +40,33 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
     protected override void Init()
     {
         _instance = this;
-        UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
-        GameObject root = UiLayout.Create(BackgroundTransform, "BaibaoArchiveRoot", false, 520f,
-            RootHeight, 4f);
-        root.transform.localPosition = new Vector3(0f, -8f);
-        CreateToolbar(root.transform);
-        CreateSelectionBar(root.transform);
-        GameObject body = UiLayout.Create(root.transform, "Body", true, 520f, 284f, 4f,
-            TextAnchor.UpperLeft);
-        UiScrollPane catalog = UiScrollPane.CreateVertical(body.transform, "ArtifactList", 318f, 284f);
-        catalog.AttachOriginalScrollbar(context.ScrollbarTemplate);
-        catalog.SetWindowFrame(UiTheme.Current.Metrics.SpacingMd);
-        _rowPool = new MonoObjPool<BaibaoArchiveRow>(BaibaoArchiveRow.Prefab, catalog.Content,
-            deactive_action: row => row.ClearWorldBinding());
-        _inspector = new BaibaoBlueprintInspector(body.transform, 198f, 284f);
+        var context = UiWindowContext.Bind(BackgroundTransform);
+        UiWideWindowFit.Attach(BackgroundTransform);
+        var journal = new UiJournal(context, UiResources.MoonValley);
+        inspection = JournalInspection.Build(journal);
+        catalog = new UiJournalCatalog<Entity>(journal.Details, "Artifact", item => item.Id.ToString(),
+            Describe, Refresh, Pick, item => Show(item, true), inspection.Close);
+        pavilion = journal.Link(0, "Pavilion", BaibaoUiIcons.Pavilion, OpenPavilion);
+        batch = journal.Link(1, "Batch", UiIcons.Select, () =>
+        {
+            selecting = !selecting;
+            ClearSelection();
+        });
+        selectAll = journal.Link(2, "SelectAll", UiIcons.Confirm, SelectAll);
+        clearSelection = journal.Link(3, "Clear", UiIcons.Reset, ClearSelection);
+        archive = journal.Link(4, "Archive", BaibaoUiIcons.Archive, ArchiveSelected);
     }
 
     public override void OnNormalEnable()
     {
         _actor = _pendingActor;
-        _selectedArtifactIds.Clear();
-        _activeArtifactId = 0;
+        pavilion.Text.text = Caption("BackToPavilion");
+        selectAll.Text.text = Caption("SelectAll");
+        clearSelection.Text.text = Caption("ClearSelection");
         Refresh();
     }
 
-    public override void OnNormalDisable()
-    {
-        ClearWorldBinding();
-    }
+    public override void OnNormalDisable() => ClearWorldBinding();
 
     internal static void ClearWorldState()
     {
@@ -82,115 +78,64 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
     {
         _actor = null;
         _selectedArtifactIds.Clear();
-        _activeArtifactId = 0;
-        _rowPool.Clear();
-        _inspector.Clear();
-    }
-
-    private void CreateToolbar(Transform root)
-    {
-        GameObject toolbar = UiLayout.Create(root, "Toolbar", true, 520f, 24f, 4f);
-        Button back = UiElements.CreateIconButton(toolbar.transform, "Back", BaibaoUiIcons.Pavilion, 28f,
-            22f, OpenPavilion);
-        UiTooltip.Set(back.gameObject, "Cultiway.Baibao.UI.Action.BackToPavilion",
-            "Cultiway.Baibao.UI.Tooltip.BackToPavilion");
-        _actorName = UiElements.CreateText(toolbar.transform, "ActorName", string.Empty, 372f, 22f, 8,
-            TextAnchor.MiddleLeft, FontStyle.Bold);
-        _itemCount = UiElements.CreateText(toolbar.transform, "ItemCount", string.Empty, 112f, 22f, 6,
-            TextAnchor.MiddleRight);
-    }
-
-    private void CreateSelectionBar(Transform root)
-    {
-        GameObject bar = UiLayout.Create(root, "Selection", true, 520f, 22f, 4f);
-        _selectedCount = UiElements.CreateText(bar.transform, "SelectedCount", string.Empty, 244f, 21f, 6,
-            TextAnchor.MiddleLeft);
-        _selectAll = UiElements.CreateIconTextButton(bar.transform, "SelectAll", UiIcons.Confirm,
-            "Cultiway.Baibao.UI.Action.SelectAll".Localize(), 88f, 21f, SelectAll);
-        UiTooltip.Set(_selectAll.gameObject, "Cultiway.Baibao.UI.Action.SelectAll",
-            "Cultiway.Baibao.UI.Tooltip.SelectAllArchive");
-        _clearSelection = UiElements.CreateIconTextButton(bar.transform, "Clear", UiIcons.Reset,
-            "Cultiway.Baibao.UI.Action.ClearSelection".Localize(), 88f, 21f, ClearSelection);
-        UiTooltip.Set(_clearSelection.gameObject, "Cultiway.Baibao.UI.Action.ClearSelection",
-            "Cultiway.Baibao.UI.Tooltip.ClearArchiveSelection");
-        _archiveSelected = UiElements.CreateIconTextButton(bar.transform, "Archive", BaibaoUiIcons.Archive,
-            "Cultiway.Baibao.UI.Action.ArchiveSelected".Localize(), 88f, 21f, ArchiveSelected);
-        UiTooltip.Set(_archiveSelected.gameObject, "Cultiway.Baibao.UI.Action.ArchiveSelected",
-            "Cultiway.Baibao.UI.Tooltip.ArchiveSelected");
+        selecting = false;
+        catalog.Clear(true);
+        inspection.Close();
     }
 
     private void Refresh()
     {
-        _rowPool.Clear();
-        if (_actor == null || !_actor.isAlive())
-        {
-            _actorName.text = "Cultiway.Baibao.UI.State.TargetUnavailable".Localize();
-            _itemCount.text = string.Empty;
-            _selectedCount.text = string.Empty;
-            _selectAll.interactable = false;
-            _clearSelection.interactable = false;
-            _archiveSelected.interactable = false;
-            _inspector.Clear();
-            return;
-        }
-
-        BaibaoPavilionService service = BaibaoPavilionService.Instance;
-        List<Entity> artifacts = service.GetArchivableArtifacts(_actor);
-        HashSet<int> present = new(artifacts.Select(artifact => artifact.Id));
-        _selectedArtifactIds.RemoveWhere(id => !present.Contains(id));
-        if (artifacts.All(artifact => artifact.Id != _activeArtifactId))
-            _activeArtifactId = artifacts.FirstOrDefault().Id;
-
-        _actorName.text = _actor.getName();
-        _itemCount.text = string.Format("Cultiway.Baibao.UI.Format.ArtifactCount".Localize(), artifacts.Count);
-        int available = 0;
-        for (int i = 0; i < artifacts.Count; i++)
-        {
-            Entity artifact = artifacts[i];
-            bool archived = service.IsArchived(artifact, _actor);
-            if (!archived) available++;
-            _rowPool.GetNext().Setup(artifact, archived, artifact.Id == _activeArtifactId,
-                _selectedArtifactIds.Contains(artifact.Id),
-                () => SelectArtifact(artifact.Id),
-                () => ToggleSelection(artifact.Id));
-        }
-
-        _selectedCount.text = string.Format("Cultiway.Baibao.UI.Format.ArchiveSelectedCount".Localize(),
-            _selectedArtifactIds.Count, available);
-        _selectAll.interactable = available > 0;
-        _clearSelection.interactable = _selectedArtifactIds.Count > 0;
-        _archiveSelected.interactable = _selectedArtifactIds.Count > 0;
-        RefreshInspector(artifacts);
+        bool valid = _actor != null && _actor.isAlive();
+        List<Entity> items = valid ? Service.GetArchivableArtifacts(_actor) : new();
+        var present = new HashSet<int>(items.Select(item => item.Id));
+        _selectedArtifactIds.IntersectWith(present);
+        batch.Text.text = selecting ? Caption("Cancel") : JournalInspection.T("Batch");
+        batch.Select(selecting, items.Count > 0 || selecting);
+        foreach (var tab in new[] { selectAll, clearSelection, archive }) tab.Button.gameObject.SetActive(selecting);
+        selectAll.Select(false, valid);
+        clearSelection.Select(false, _selectedArtifactIds.Count > 0);
+        archive.Select(true, _selectedArtifactIds.Count > 0);
+        archive.Text.text = Caption("Archive") + " " + _selectedArtifactIds.Count;
+        string hint = valid ? _actor.getName() + " · " + JournalInspection.T("SearchItem") : "";
+        var filtered = items.Where(item => catalog.Matches(Name(item)));
+        catalog.Bind(filtered, hint, !valid ? "Cultiway.Baibao.UI.State.TargetUnavailable".Localize() :
+            items.Count == 0 ? JournalInspection.T("NoArtifacts") : JournalInspection.T("NoPlans"));
     }
 
-    private void RefreshInspector(IReadOnlyList<Entity> artifacts)
+    private static string Name(Entity item) => item.HasName ? item.Name.value : JournalInspection.T("Item");
+
+    private UiJournalCatalog<Entity>.Face Describe(Entity item)
     {
-        Entity artifact = artifacts.FirstOrDefault(item => item.Id == _activeArtifactId);
-        if (!artifact.IsAvailable())
+        bool archived = Service.IsArchived(item, _actor);
+        string grade = item.TryGetComponent(out ItemLevel level) ? level.GetName() : "";
+        string mark = archived ? "✓" : selecting && _selectedArtifactIds.Contains(item.Id) ? "+" : null;
+        return new(item.GetComponent<SpecialItem>().GetSprite(), Name(item),
+            archived ? Caption("Archived") : grade, mark, archived ? Style.Muted : Style.Gold);
+    }
+
+    private void Pick(Entity item)
+    {
+        if (!selecting) Show(item, false);
+        else if (!item.IsNull && !Service.IsArchived(item, _actor))
         {
-            _inspector.Clear();
+            if (!_selectedArtifactIds.Add(item.Id)) _selectedArtifactIds.Remove(item.Id);
+            Refresh();
+        }
+    }
+
+    private void Show(Entity item, bool docked)
+    {
+        if (item.IsNull || _actor == null || !_actor.isAlive())
+        {
+            Refresh();
             return;
         }
-        BaibaoPavilionService service = BaibaoPavilionService.Instance;
-        bool archived = service.IsArchived(artifact, _actor);
-        ArtifactBlueprint blueprint = ArtifactBlueprintCodec.Capture(artifact, _actor);
-        _inspector.Show(blueprint, new BaibaoBlueprintInspectorActions
+        bool archived = Service.IsArchived(item, _actor);
+        inspection.SelectEntry((item, archived), docked, () =>
         {
-            Archive = archived ? null : () => ArchiveOne(artifact),
-            ArchiveVisible = true,
+            if (archived) inspection.ShowItem(item, _actor);
+            else inspection.ShowItem(item, _actor, Caption("Archive"), () => ArchiveOne(item));
         });
-    }
-
-    private void SelectArtifact(int id)
-    {
-        _activeArtifactId = id;
-        Refresh();
-    }
-
-    private void ToggleSelection(int id)
-    {
-        if (!_selectedArtifactIds.Add(id)) _selectedArtifactIds.Remove(id);
-        Refresh();
     }
 
     private void SelectAll()
@@ -211,7 +156,12 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
 
     private void ArchiveOne(Entity artifact)
     {
-        BaibaoSaveResult result = BaibaoPavilionService.Instance.Archive(artifact, _actor);
+        if (_actor == null || !_actor.isAlive() || !Service.GetArchivableArtifacts(_actor).Contains(artifact))
+        {
+            Refresh();
+            return;
+        }
+        BaibaoSaveResult result = Service.Archive(artifact, _actor);
         WindowBaibaoPavilion.ShowSaveResult(result, "Cultiway.Baibao.UI.Tip.Archived");
         _selectedArtifactIds.Remove(artifact.Id);
         Refresh();

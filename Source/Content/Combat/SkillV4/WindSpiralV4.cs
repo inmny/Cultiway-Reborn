@@ -33,7 +33,7 @@ internal static class WindSpiralV4
         var point = context.Result.Point;
         if (!world.Allows(point)) return;
         if (context.Result.Kind == SpellEventKind.Expired && point.z <= .01f &&
-            GroundCoverageV4.OpenGround(World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y))))
+            (world.Local != null || GroundCoverageV4.OpenGround(GroundCoverageV4.At(point))))
             context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: context.Result.Direction));
         context.Emit(new SpellEvent(SpellEventKind.Pulse, point, direction: context.Result.Direction));
     }

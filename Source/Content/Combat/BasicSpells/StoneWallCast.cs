@@ -35,6 +35,7 @@ internal static class StoneWallCast
     internal const float Warning = .22f, Rise = .12f, Lifetime = 2.6f, DustTime = .36f;
 
     /// <summary>共同岩墙的原尺寸为五格。</summary>
+    internal const float Resistance = 36f;
     private const float WallScale = HalfLength * 2f / 5f;
 
     /// <summary>共同岩墙的原尺寸为五格。四格墙沿用原形状的承托和贴地边界。</summary>
@@ -162,7 +163,7 @@ internal static class StoneWallCast
             definition.Root.Children[0].Scale *= size;
             definition.Root.Operations[0].Seconds = Mathf.Clamp(look.Seconds, Rise, 1.2f);
         }
-        var resistance = CombatDamageEffects.PrepareEffect(source, 36f, ElementComposition.Static.Earth);
+        var resistance = CombatDamageEffects.PrepareEffect(source, Resistance, ElementComposition.Static.Earth);
         return ConstructedAbilityService.StartTrackedStoneWall(source, definition, target, resistance, normal, out barrier);
     }
 }

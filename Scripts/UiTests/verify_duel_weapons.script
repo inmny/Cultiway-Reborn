@@ -1,0 +1,63 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Content.KnightCombat;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Config.paused=true;
+Game.Resume();
+const BindingFlags all = BindingFlags.Static|BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+var api=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellRehearsal");
+var results=new List<object>();
+var designType=api.Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design");
+var compile=api.Assembly.GetType("Cultiway.Content.KnightCombat.KnightSpellV4").GetMethod("Compile",all);
+foreach (string group in new[]{"spear","sword","shield","axe","hammer","bow"})
+foreach (var technique in KnightTechniqueCatalog.GetByWeaponGroup(group))
+{
+    bool follow = technique.id.EndsWith("SpearBreach") || technique.id.EndsWith("BowQuick");
+    bool guard = technique.id.EndsWith("ShieldBrace");
+    object variant = null;
+    if (follow || guard)
+    {
+        var design=Activator.CreateInstance(designType);
+        designType.GetField("Rules").SetValue(design,4);
+        designType.GetField("Basis").SetValue(design,technique.id);
+        designType.GetField("WeaponGroup").SetValue(design,group);
+        designType.GetField("Follow").SetValue(design,"v4.fire_pillar");
+        designType.GetField("AutoFollow").SetValue(design,true);
+        designType.GetField("On").SetValue(design, guard ? Cultiway.Core.Skills.Spells.SpellEventKind.Blocked : Cultiway.Core.Skills.Spells.SpellEventKind.Damage);
+        variant=compile.Invoke(null,new[]{design});
+    }
+    using var session = (IDisposable)api.GetMethod("TryTechnique",all).Invoke(null,new object[]{technique,group,variant});
+    if(session==null) throw new Exception(technique.id+" 未受理");
+    var scene = api.GetProperty("Scene",all).GetValue(session);
+    var step=api.GetMethod("Advance",all);
+    int Stat(string field) => (int)scene.GetType().GetField(field,all).GetValue(scene);
+    for(int i=0;i<320 && !(bool)api.GetProperty("Finished",all).GetValue(session);i++)
+    {
+        step.Invoke(session,new object[]{.034f});
+        if(i%48==0)await Game.NextFrame();
+    }
+    if(!(bool)api.GetProperty("Finished",all).GetValue(session)) throw new Exception(technique.id+" 未收束");
+    if (!(bool)api.GetProperty("Painted",all).GetValue(session)) throw new Exception(technique.id + " 未绘制");
+    if (variant != null && Stat("FollowUps") != 1) throw new Exception(technique.id + " 未接炎柱");
+    if (guard && Stat("Intercepts") != 1) throw new Exception(technique.id + " 未挡实");
+    int hp = Stat("HealthLost"), applied = Stat("Applications"), moved = Stat("Moves"), block = Stat("Intercepts");
+    if (hp + applied + moved + block == 0) throw new Exception(technique.id + " 没有作用记录");
+    if (technique.id.EndsWith("SpearBreach"))
+    {
+        var people = (System.Collections.IList)scene.GetType().GetProperty("Fighters", all).GetValue(scene);
+        var facing = people[0].GetType().GetField("FacingRight", all);
+        var foot = people[0].GetType().GetProperty("Foot", all);
+        var weapon = api.GetProperty("Weapon", all).GetValue(session);
+        bool mirrored = (bool)weapon.GetType().GetProperty("MirrorRestWeapon", all).GetValue(weapon);
+        if (((Vector3)foot.GetValue(people[0])).x <= ((Vector3)foot.GetValue(people[1])).x ||
+            (bool)facing.GetValue(people[0]) || !(bool)facing.GetValue(people[1]) || !mirrored)
+            throw new Exception("贯阵刺穿过目标后，收枪和两人朝向未同步");
+    }
+    results.Add(new { group, technique.id, follow, guard, hp, applied, moved, block, next = Stat("FollowUps") });
+}
+if (results.Count == 0) throw new Exception("战技目录为空");
+return results;

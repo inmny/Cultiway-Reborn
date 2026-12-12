@@ -26,6 +26,13 @@ public sealed class WanfaEditorRow : APrefabPreview<WanfaEditorRow>
         _detail = transform.Find("Header/Detail").GetComponent<Text>();
         InlineControls = transform.Find("Header/InlineControls");
         _action = transform.Find("Header/Action").GetComponent<Button>();
+        UiJournal.SetKeySurface(_action.GetComponent<Image>(), false);
+        _title.color = UiJournal.Style.Gold;
+        _detail.color = UiJournal.Style.Muted;
+        _title.fontSize = UiJournalStyle.Body;
+        _detail.fontSize = UiJournalStyle.Caption;
+        UiJournal.Fit(_title, 7);
+        UiJournal.Fit(_detail, 6);
         Controls = transform.Find("Controls");
     }
 
@@ -95,6 +102,7 @@ public sealed class WanfaEditorRow : APrefabPreview<WanfaEditorRow>
         var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(WanfaEditorRow), false, 500f, 32f, 2f);
         UiListRowChrome.Attach(obj, false);
         var header = UiLayout.Create(obj.transform, "Header", true, 500f, 28f, 4f);
+        header.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(10, 7, 0, 0);
         var modifierIcon = SkillModifierIcon.Create(header.transform, "ModifierIcon", 24f);
         modifierIcon.gameObject.SetActive(false);
         var assetIcon = new GameObject("AssetIcon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));

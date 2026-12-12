@@ -16,7 +16,7 @@ internal static class VineSnapV4
         Duration = LashTime,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SweepStrip, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(SweepStrip, SpellOperations.Touch), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Wood)],

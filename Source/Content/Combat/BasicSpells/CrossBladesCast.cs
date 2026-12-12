@@ -84,6 +84,7 @@ internal static class CrossBladesCast
         Vector2 axis = (forward + across * slope).normalized;
         var start = ShapeAt(upper, axis, SeedSize, foot, forward, across, span);
         var end = ShapeAt(upper, axis, size, foot, forward, across, span);
+        if (map == null) return new Blade(end, axis, default, null);
         Bounds sweep = AbilityContactIndex.Swept(start, end);
         float limit = 1f;
         Vector3 stop = default;

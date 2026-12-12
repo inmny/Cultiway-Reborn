@@ -47,7 +47,7 @@ internal static class ForkedFlameV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -82,7 +82,7 @@ internal static class ForkedFlameV4
         Vector3 foot) : IWorldSpellControl
     {
         private bool Stable => stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0225f;
+            (cast.Foot - foot).sqrMagnitude <= .0225f;
         public bool CanRelease() => Stable && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
@@ -107,7 +107,7 @@ internal static class ForkedFlameV4
         private ForkedFlameDrawing drawing;
         private Vector3 foot;
         private float time = ReleaseAt;
-        internal float Linger => Mathf.Max(branches[0].StopAt, branches[1].StopAt) + drawing.TailTime;
+        internal float Linger => (cast.Local != null ? time : Mathf.Max(branches[0].StopAt, branches[1].StopAt)) + drawing.TailTime;
 
         private WorldTile Tile(Vector2 point) => World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         private bool Allowed(WorldTile tile) => tile != null &&
@@ -128,9 +128,9 @@ internal static class ForkedFlameV4
             Place(frame);
             float extent = WorldSpellEffects.GroundScale(frame.ContactSize);
             float reach = ForkedFlameCast.Range * extent, radius = Radius * extent;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             foreach (Branch branch in branches)
-                branch.PreviewReach = FirstObstruction(foot, branch.Axis, reach - radius, radius, World.world,
+                branch.PreviewReach = cast.Local == null && FirstObstruction(foot, branch.Axis, reach - radius, radius, World.world,
                     kingdom, cast.Caster.id, Allowed, out _, out _, out float end) ? EdgeAt(end, radius) : reach;
             DrawAt(age);
         }
@@ -141,7 +141,7 @@ internal static class ForkedFlameV4
             float present = ReleaseAt + frame.LandedAge;
             float scale = WorldSpellEffects.GroundScale(frame.ContactSize);
             float reach = ForkedFlameCast.Range * scale, radius = Radius * scale;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
             CombatTargeting.CaptureBodies(foot, reach, enemies, touched, bodies);
             found.Clear();

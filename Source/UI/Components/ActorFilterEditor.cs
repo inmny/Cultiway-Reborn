@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Cultiway.Utils.Extension;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Core.ActorFiltering;
 using NeoModLoader.api;
 using UnityEngine;
@@ -27,6 +29,9 @@ internal sealed class ActorFilterEditor : IDisposable
     private readonly Button[] _symbolButtons = new Button[6];
     private readonly List<Button> _predicateButtons = new();
     private Text _expressionText;
+    private Button inspect;
+    private readonly Transform settingsPage;
+    private ActorMatchMap map;
     private Text _semanticsText;
     private TipButton _expressionTip;
     private Button _undoExpressionButton;
@@ -39,8 +44,9 @@ internal sealed class ActorFilterEditor : IDisposable
 
     public ActorFilterEditor(Transform root, float width, float expressionHeight, float browserHeight,
         Transform scrollbarMaskTemplate, ActorFilterSettings settings, string emptyExpressionKey,
-        string semanticsKey)
+        string semanticsKey, Transform settingsPage = null)
     {
+        this.settingsPage = settingsPage ?? root;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _emptyExpressionKey = emptyExpressionKey;
         _semanticsKey = semanticsKey;
@@ -90,21 +96,23 @@ internal sealed class ActorFilterEditor : IDisposable
         var bar = UiLayout.Create(root, "ExpressionBar", true, width, height, 4f,
             TextAnchor.MiddleLeft);
         Image barBackground = bar.AddComponent<Image>();
-        UiResources.ApplySurface(barBackground, UiSurface.WindowInner);
+        UiJournal.SetRowSurface(barBackground, false);
         _expressionText = UiElements.CreateText(bar.transform, "Expression", string.Empty,
-            width - 68f, height, 7, TextAnchor.MiddleLeft);
+            width - 140f, height, 8, TextAnchor.MiddleLeft);
         UiTooltip.Set(_expressionText.gameObject,
             "Cultiway.ActorFilter.UI.Section.Expression", _emptyExpressionKey);
         _expressionTip = _expressionText.GetComponent<TipButton>();
 
+        inspect = UiElements.CreateButton(bar.transform, "Preview", "Cultiway.Power.Preview".Localize(), 66, 26, ShowMap);
+        UiJournal.SetKeySurface((Image)inspect.targetGraphic, false);
         _undoExpressionButton = UiElements.CreateIconButton(bar.transform, "Undo", UiIcons.Undo,
-            30f, 30f, _settings.RemoveLastToken, 5f);
+            30f, 30f, () => _settings.RemoveLastToken(), 5f);
         UiTooltip.Set(_undoExpressionButton.gameObject,
             "Cultiway.ActorFilter.UI.Action.UndoExpression",
             "Cultiway.ActorFilter.UI.Action.UndoExpression.Description");
 
         _clearExpressionButton = UiElements.CreateIconButton(bar.transform, "Clear", UiIcons.Reset,
-            30f, 30f, _settings.ClearExpression, 5f);
+            30f, 30f, () => _settings.ClearExpression(), 5f);
         UiTooltip.Set(_clearExpressionButton.gameObject,
             "Cultiway.ActorFilter.UI.Action.ClearExpression",
             "Cultiway.ActorFilter.UI.Action.ClearExpression.Description");
@@ -163,10 +171,19 @@ internal sealed class ActorFilterEditor : IDisposable
         return button;
     }
 
+    private void ShowMap()
+    {
+        if (!_settings.TrySnapshot(out var filter)) return;
+        if (map == null) map = ActorMatchMap.Create(settingsPage);
+        map.Show(filter, _settings == Core.WorldTools.UpgradeRainService.Settings.Filter);
+    }
+
     private void Refresh()
     {
         if (_expressionText == null) return;
         var state = _settings.ExpressionState;
+        inspect.interactable = state.IsComplete;
+        map?.Close();
         if (state.IsEmpty)
         {
             _expressionText.text = _emptyExpressionKey.Localize();
@@ -284,7 +301,7 @@ internal sealed class ActorFilterEditor : IDisposable
         for (var i = 0; i < _categoryButtons.Length; i++)
         {
             if (_categoryButtons[i] == null) continue;
-            UiStateStyle.SetSelected(_categoryButtons[i], i == _filterTypeIndex);
+            UiJournal.SetTabSurface((Image)_categoryButtons[i].targetGraphic, i == _filterTypeIndex);
         }
     }
 
@@ -315,7 +332,7 @@ internal sealed class ActorFilterEditor : IDisposable
         card.transform.SetParent(_optionContent, false);
         UiLayout.SetSize(card.transform, OptionCardWidth, OptionCardHeight);
         var cardImage = card.GetComponent<Image>();
-        UiResources.ApplySurface(cardImage, UiSurface.Button);
+        UiJournal.SetKeySurface(cardImage, false);
 
         UnityAction append = () => AppendPredicate(descriptor, option);
         var cardButton = card.GetComponent<Button>();

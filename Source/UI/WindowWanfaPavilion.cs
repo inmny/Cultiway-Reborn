@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.UI.Components;
+using Cultiway.Utils.Extension;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Wanfa;
@@ -14,34 +16,22 @@ namespace Cultiway.UI;
 public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfaPavilion>
 {
     public const string Id = "Cultiway.UI.WindowWanfaPavilion";
-    public static readonly Vector2 WindowSize = new(600f, 360f);
+    public static readonly Vector2 WindowSize = new(600f, 280f);
     private UiOptionMenu _optionMenu;
     private bool listening;
+    private SpellIndex index;
 
     protected override void Init()
     {
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var root = UiLayout.Create(BackgroundTransform, "WanfaRoot", false, 520f, 318f, 4f);
-        root.transform.localPosition = new Vector3(0f, -8f);
-        var toolbar = UiLayout.Create(root.transform, "Toolbar", true, 520f, 24f, 4f);
-        UiElements.CreateIconTextButton(toolbar.transform, "Constructions", UiIcons.Edit,
-            ShareText("WorldConstructions"), 140f, 22f, ShowCreationChoices);
-        UiElements.CreateIconTextButton(toolbar.transform, "Favorites", UiIcons.Favorite,
-            ShareText("ConstructionLibrary"), 140f, 22f, ShowConstructionLibrary);
-        var record = UiElements.CreateIconButton(toolbar.transform, "PixelFxExport", UiIcons.Save, 28f, 22f,
-            RecordPixelFx);
-        UiTooltip.Set(record.gameObject, "Cultiway.PixelFx.Record", "Cultiway.PixelFx.RecordHint");
-        _optionMenu = new UiOptionMenu(BackgroundTransform, root.AddComponent<CanvasGroup>(), context.ScrollbarTemplate,
-            new UiOptionMenuConfig
-            {
-                SearchPlaceholder = "Cultiway.Construction.Search",
-                EmptyText = "Cultiway.Construction.Empty",
-                CloseText = "Cultiway.Construction.Close",
-                LocalizeLabels = true,
-                CloseTooltipTitle = "Cultiway.UI.OptionMenu.Action.Close",
-                CloseTooltipDescription = "Cultiway.UI.OptionMenu.Tooltip.Close",
-            });
+        var journal = new UiJournal(context, UiResources.MoonValley);
+        index = new SpellIndex(journal, ShowCreationChoices, ShowConstructionLibrary, RecordPixelFx);
+        _optionMenu = journal.Menu(context, () =>
+        {
+            _optionMenu.Hide();
+            index.ShowSection(null);
+        });
     }
 
     public override void OnNormalEnable()
@@ -51,12 +41,13 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
             WanfaPavilionService.Instance.WorldStateClearing += ClearConstructionMenus;
             listening = true;
         }
-        ShowCreationChoices();
+        index.Open();
     }
 
     public override void OnNormalDisable()
     {
-        ClearConstructionMenus();
+        _optionMenu.Clear();
+        index.Clear();
         StopListening();
     }
 
@@ -89,6 +80,7 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
     /// <summary>搜索当前世界的构造，并打开所选构造的正式改造入口。</summary>
     private void ShowCreationChoices()
     {
+        index.ShowSection("Designs");
         var options = new List<UiOptionMenuOption>
         {
             new() { Label = ShareText("ConstructionLibrary"), IconPath = UiIcons.Favorite, Select = ShowConstructionLibrary }
@@ -97,7 +89,8 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
         {
             ConstructionEntry item = entry;
             Actor creator = item.Creator == 0 ? null : World.world.units.get(item.Creator);
-            string name = item.Name ?? LocalizedTextManager.getText("Cultiway.Construction.Unnamed");
+            string name = string.IsNullOrEmpty(item.Name) ? LocalizedTextManager.getText("Cultiway.Construction.Unnamed")
+                : LMTools.GetOrKey(item.Name);
             string label = creator == null ? name : string.Format(LocalizedTextManager.getText("Cultiway.Construction.ByAuthor"), name, creator.getName());
             options.Add(new UiOptionMenuOption
             {

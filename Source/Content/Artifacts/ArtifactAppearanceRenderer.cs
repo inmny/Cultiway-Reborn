@@ -471,15 +471,19 @@ public static class ArtifactAppearanceRenderer
         return true;
     }
 
-    private static bool TryGetMesh(Entity item, out ArtifactAppearanceMesh mesh)
+    internal static bool TryGetMesh(Entity item, out ArtifactAppearanceMesh mesh)
     {
         mesh = null;
-        if (!item.TryGetComponent(out ArtifactAppearance appearance)) return false;
+        return item.TryGetComponent(out ArtifactAppearance appearance) && TryGetMesh(appearance, out mesh);
+    }
+
+    /// <summary>图鉴和世界中的器物按相同外观共用网格，不创建物品实体。</summary>
+    internal static bool TryGetMesh(ArtifactAppearance appearance, out ArtifactAppearanceMesh mesh)
+    {
+        mesh = null;
         ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
-        if (!catalog.Templates.TryGetValue(appearance.template_key, out ArtifactAppearanceTemplateDef template))
-        {
+        if (string.IsNullOrEmpty(appearance.template_key) || !catalog.Templates.TryGetValue(appearance.template_key, out var template))
             return false;
-        }
         mesh = GetMesh(appearance, template, catalog, appearance.GetCacheKey());
         return mesh != null;
     }

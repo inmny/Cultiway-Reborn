@@ -21,7 +21,7 @@ internal static class RoundThrowV4
     private static readonly ConditionalWeakTable<SpellInstance, SweepState> sweeps = new();
 
     internal static SpellRecipe Snowball { get; } = Make(new SnowShape(), SnowballCast.ReleaseAt,
-        SnowFlight, SnowDuration, new EffectRule(SpellEventKind.Actor, Slow, SpellRepeat.OncePerPart,
+        SnowFlight, SnowDuration, new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(Slow, SpellOperations.Status("slow", SnowballCast.SlowTime)), SpellRepeat.OncePerPart,
             emits: SpellEventKind.StatusApplied));
 
     internal static SpellRecipe LobStone { get; } = Make(new RockShape(), LobStoneCast.ReleaseAt,
@@ -37,9 +37,9 @@ internal static class RoundThrowV4
         ContactEvents =
         [
             new(SpellEventKind.Released, PrepareFlight, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Ground, RingNearest, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, SpellOperations.Bind(RingNearest, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, Stun, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Stun, SpellOperations.Status("stunned", DroppedBellCast.StunTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static SpellRecipe Make(SpellShape shape, float windup, TrajectoryRule route,

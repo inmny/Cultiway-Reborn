@@ -138,8 +138,8 @@ internal static class BranchSnapV4
         {
             if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0) return;
             float time = Windup + frame.Progress * Swing;
-            HeldTree tree = trees.GetValue(world.Cast, static _ => new())[frame.Seed];
-            BranchPose pose = tree.StopPose ?? ShapeAt(frame.Position, frame.Forward, frame.ContactSize, time);
+            trees.GetValue(world.Cast, static _ => new()).TryGetValue(frame.Seed, out var tree);
+            BranchPose pose = tree?.StopPose ?? ShapeAt(frame.Position, frame.Forward, frame.ContactSize, time);
             Vector3 point = result.Point;
             bool struck = result.Kind == SpellEventKind.Actor;
             float scale = frame.Size.z;

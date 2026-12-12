@@ -11,7 +11,7 @@ Cultiway.Railways.Overview,概况,Overview
 Cultiway.Railways.Vehicles,车辆编组,Trains and cars
 Cultiway.Railways.Lines,线路,Lines
 Cultiway.Railways.RouteDiagram,路线简图,Route diagram
-Cultiway.Railways.RouteDiagramLegend,白点：车站 · 黄点：列车 · 线路颜色对应运营状态,White: stations · Yellow: train · Line colours show service state
+Cultiway.Railways.RouteDiagramLegend,站房为车站 · 车头为列车 · 锤子标出断轨,Stations and trains follow the track. A hammer marks a break.
 Cultiway.Railways.Draw,绘轨,Draw rails
 Cultiway.Railways.Erase,擦轨,Erase rails
 Cultiway.Railways.Stranded,无法返站,Unable to return

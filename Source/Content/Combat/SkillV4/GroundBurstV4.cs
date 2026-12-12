@@ -274,7 +274,7 @@ internal static class GroundBurstV4
         /// <summary>同一逻辑帧内共用地格列表。</summary>
         private void Refresh()
         {
-            double now = World.world.getCurWorldTime();
+            double now = world.Local?.Time ?? World.world.getCurWorldTime();
             if (checkedAt == now) return;
             field.Refresh();
             checkedAt = now;

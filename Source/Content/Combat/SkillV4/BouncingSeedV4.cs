@@ -46,14 +46,14 @@ internal static class BouncingSeedV4
         float distance = Mathf.Clamp(Vector2.Distance(foot, step.Aim), 1.7f, BouncingSeedCast.Range);
         Vector2 landing = Vector2.Lerp(step.Origin, foot + step.Forward * distance, .56f);
         float duration = TossTime(distance);
-        Vector3 end = new(landing.x, landing.y, Ground(landing) + Radius);
+        Vector3 end = new(landing.x, landing.y, (step.World is WorldSpellCast { Local: not null } ? 0f : Ground(landing)) + Radius);
         return Ballistic(step.Origin, end, duration, age);
     }
 
     private static Vector3 Ballistic(Vector3 from, Vector3 end, float duration, float age) =>
         Vector3.LerpUnclamped(from, end, age / duration) + Vector3.forward * (.5f * Gravity * age * (duration - age));
 
-    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
+    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISceneMotion, IWorldSpellOpeningProjectile
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -65,6 +65,11 @@ internal static class BouncingSeedV4
         {
             SeedArt art = Art(cast.Visuals, part.Step.Index);
             if (art.Bounced) return art.Rebound(age);
+            if (cast.Local != null && planned.z <= Radius && age > 0f)
+            {
+                art.Bounce(part, (Vector2)planned, age, planned, part.Frame.ContactSize.z, part.Step.Forward);
+                return art.Rebound(age);
+            }
             return part.Recipe.Trajectory == (TrajectoryRule)Toss || part.Recipe.FlightRoute != SpellFlightRoute.Native
                 ? planned : planned + Vector3.forward * Ground(planned);
         }
@@ -85,8 +90,8 @@ internal static class BouncingSeedV4
             float time = frame.Progress * ReleaseAt;
             float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.067f, ReleaseAt, time));
             Vector3 point = frame.Position;
-            Vector3 hand = Hand(world.Cast.Caster, frame.Forward, 1f);
-            if ((point - hand).sqrMagnitude < .00001f) point = Hand(world.Cast.Caster, frame.Forward, drive);
+            Vector3 hand = world.Cast.Local == null ? Hand(world.Cast.Caster, frame.Forward, 1f) : point;
+            if (world.Cast.Local == null && (point - hand).sqrMagnitude < .00001f) point = Hand(world.Cast.Caster, frame.Forward, drive);
             Art(world, frame.Seed).Flight(point, frame.Forward, 0f, time, VisualSize(frame));
         }
 
@@ -200,16 +205,19 @@ internal static class BouncingSeedV4
                 _ => SpellEventKind.Obstacle,
             };
             if (kind == SpellEventKind.Ground)
-            {
-                bounce = point;
-                bounceAge = Mathf.Lerp(fromAge, next.Age, at);
-                bounceCentre = Vector3.Lerp(from, to, at);
-                bounceCentre.z = point.z + Radius * size.z;
-                axis = heading;
-                reboundDistance = Mathf.Max(.92f, Vector2.Dot((Vector2)part.Step.Aim - (Vector2)point, axis));
-            }
+                Bounce(part, point, Mathf.Lerp(fromAge, next.Age, at), Vector3.Lerp(from, to, at), size.z, heading);
             float fractionOfFrame = Mathf.InverseLerp(part.Frame.Age, next.Age, Mathf.Lerp(fromAge, next.Age, at));
             results.Add(new SpellContact(fractionOfFrame, new SpellEvent(kind, point, target, direction: heading)));
+        }
+
+        internal void Bounce(SpellInstance part, Vector3 point, float age, Vector3 centre, float scale, Vector2 heading)
+        {
+            bounce = point;
+            bounceAge = age;
+            bounceCentre = centre;
+            bounceCentre.z = point.z + Radius * scale;
+            axis = heading;
+            reboundDistance = Mathf.Max(.92f, Vector2.Dot((Vector2)part.Step.Aim - (Vector2)point, axis));
         }
 
         internal void Flight(Vector3 point, Vector2 forward, float age, float time, float size)

@@ -59,7 +59,7 @@ internal static class SummonAndPortalV4
         Origin = static (in CastAim _, Vector3 slot) => Centre(slot),
         Windup = .36f,
         Duration = .12f,
-        Effects = [new(SpellEventKind.Released, Summon, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        Effects = [new(SpellEventKind.Released, SpellOperations.Bind(Summon, SpellOperations.Summon), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
     /// <summary>在两端先画门基，实际开门后让独立的门接管通行和画面。</summary>
@@ -69,7 +69,7 @@ internal static class SummonAndPortalV4
         Origin = static (in CastAim aim, Vector3 slot) => Entrance(aim.Source, slot),
         Windup = .42f,
         Duration = .12f,
-        Effects = [new(SpellEventKind.Released, Open, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Released, SpellOperations.Bind(Open, SpellOperations.Portal), SpellRepeat.OncePerPart)],
     };
 
     /// <summary>以实际脚点所在的方格中心作为站立点。</summary>

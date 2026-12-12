@@ -16,12 +16,12 @@ internal static class StoneSkinV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, WorldSpellEffects.TouchCasterAndGround, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(WorldSpellEffects.TouchCasterAndGround, SpellOperations.AtCaster), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, GuardCaster, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, SpellOperations.Bind(GuardCaster, SpellOperations.Status("stone_skin", StoneSkinCast.Duration)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -79,7 +79,7 @@ internal static class StoneSkinV4
             Vector2 origin = frame.Position;
             int seed = unchecked((int)world.Cast.Id - frame.Seed);
             return world.UseArt(frame.Seed, root =>
-                new StoneSkinDrawing(root, origin, SpatialActorPose.Height(person), person.flip, seed));
+                new StoneSkinDrawing(root, origin, world.Cast.BodyHeight, person?.flip ?? false, seed));
         }
 
         private static void Draw(StoneSkinDrawing drawing, WorldSpellCast cast, in SpellFrame frame, float gather,
@@ -87,8 +87,8 @@ internal static class StoneSkinV4
         {
             float size = Scale(frame);
             float gatherFor = size > 1f ? GrandGather : GatherTime;
-            Vector3 foot = applied ? SpatialActorPose.Foot(cast.Caster) : frame.Position;
-            Vector2 display = applied ? cast.Caster.move_jump_offset + cast.Caster.shake_offset : Vector2.zero;
+            Vector3 foot = applied ? cast.Foot : frame.Position;
+            Vector2 display = applied && cast.Local == null ? cast.Caster.move_jump_offset + cast.Caster.shake_offset : Vector2.zero;
             drawing.Draw(foot, display, gather * gatherFor + after, after, gatherFor, settled, applied, false);
             if (size <= 1f) return;
             Vector2 debris = (Vector2)foot + frame.Forward * 1.65f;

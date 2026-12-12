@@ -68,7 +68,7 @@ internal static class StoneAndCharmV4
             Windup = charm ? .19f : .30f,
             Duration = charm ? .42f : .16f,
             Contact = new ContactRule(stops, stops, force: charm ? 1f : 0f),
-            Effects = [new(SpellEventKind.Actor, touch => Apply(touch, charm), SpellRepeat.OncePerPart,
+            Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(touch => Apply(touch, charm), SpellOperations.Status(charm ? "charmed" : "petrified", charm ? CharmTime : StoneTime)), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.StatusApplied)],
         };
     }

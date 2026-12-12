@@ -94,6 +94,7 @@ public partial class Cultisyses : ExtendLibrary<BaseCultisysAsset, Cultisyses>
         InitKnight();
         InitYao();
         ActorExtend.RegisterActionOnNewCreature(actor => RecheckAvailableCultisyses(actor));
+        ProgressionLifecycle.RegisterCommitted(ActorChronicle.OnProgression);
         ProgressionLifecycle.RegisterCommitted(BreakthroughVisualTrigger.OnProgressionCommitted);
     }
 

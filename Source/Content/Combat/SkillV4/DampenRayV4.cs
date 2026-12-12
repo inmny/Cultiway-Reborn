@@ -27,7 +27,7 @@ internal static class DampenRayV4
         Windup = Windup,
         Duration = DampenRayCast.Range / Speed + .10f,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, Weaken, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Weaken, SpellOperations.Status("weaken", Duration)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     /// <summary>起手先放在预估胸高，准备中再读取原姿势。</summary>
@@ -54,8 +54,8 @@ internal static class DampenRayV4
     {
         internal Actor Actor { get; } = actor;
         internal float Power { get; } = power;
-        private ActorData Data { get; } = actor.data;
-        internal AbilityCapsule Body { get; set; } = ReadBody(actor);
+        private ActorData Data { get; } = actor?.data;
+        internal AbilityCapsule Body { get; set; } = actor == null ? default : ReadBody(actor);
         internal Vector3 Start { get; set; }
         internal Vector3 Launch { get; set; }
         internal Vector3 FlashOffset { get; set; }
@@ -69,8 +69,11 @@ internal static class DampenRayV4
         ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor), Vector3.zero);
 
     /// <summary>短签的实芯前行，旧画稿和障碍查询都沿同一条签轴。</summary>
-    private sealed class RayShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class RayShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            targets.GetValue(cast, static _ => new())[part.Step.Index] = new RayTarget(null, 0) { Launch = part.Step.Origin };
+
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume)
         {
             var parts = targets.GetValue(world, static _ => new());
@@ -180,7 +183,7 @@ internal static class DampenRayV4
             float fade = weakened ? HitFade : EmptyFade;
             world.KeepArt(frame.Seed, fade, age =>
             {
-                Vector3? flash = weakened && state.Actor.isAlive()
+                Vector3? flash = weakened && state.Actor?.isAlive() == true
                     ? SpatialActorPose.Foot(state.Actor) + state.FlashOffset : null;
                 drawing.Settle(point, direction, age / fade, blocked, flash);
             });

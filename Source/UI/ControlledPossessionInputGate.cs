@@ -16,7 +16,8 @@ internal static class ControlledPossessionInputGate
 
     internal static bool ConsumesPointerInput()
     {
-        return ControlledActiveAbilityBar.ConsumesPointerInput() ||
+        return CharacterPanelExtensionHost.ConsumesPointerInput() ||
+               ControlledActiveAbilityBar.ConsumesPointerInput() ||
                ControlledPossessionInfoButtons.ConsumesPointerInput() ||
                ControlledTaskCommandPalette.ConsumesPointerInput() ||
                ControlledTaskTargetSelection.ConsumesPointerInput() ||

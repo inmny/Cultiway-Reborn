@@ -31,6 +31,20 @@ internal readonly struct UiFrameInsets
 /// <summary>原版公共 UI 资源的唯一声明和加载入口。</summary>
 internal static class UiResources
 {
+    /// <summary>卷册共用像素图件。各窗口的题材背景独立传入。</summary>
+    internal const string MoonValley = "cultiway/ui/moon_valley";
+    private const string journal = "cultiway/ui/journal/";
+    internal const string Binding = journal + "binding", Plaque = journal + "plaque",
+        Back = journal + "return", Dismiss = journal + "dismiss", Shade = journal + "shade",
+        Chosen = journal + "chosen", Rest = journal + "rest", Inscription = journal + "inscription",
+        Socket = journal + "socket", Channel = journal + "channel", Liquid = journal + "liquid",
+        Rule = journal + "rule", Shadow = journal + "shadow",
+        Leaf = journal + "leaf", LitLeaf = journal + "leaf_lit", Wash = journal + "wash",
+        Inkwell = journal + "inkwell", Key = journal + "key", Choice = journal + "choice",
+        Sample = journal + "sample", SampleSeat = journal + "sample_seat", SampleSelected = journal + "sample_selected",
+        Rail = journal + "rail", Runner = journal + "runner", Clasp = journal + "clasp";
+
+    public const string UnitAvatar = "ui/AvatarLoader";
     public const string Button = "ui/special/button";
     public const string WindowInner = "ui/special/windowInnerSliced";
     public const string WindowEmpty = "ui/special/windowEmptyFrame";
@@ -108,6 +122,7 @@ internal static class UiResources
 /// <summary>跨功能复用的动作图标；领域图标继续由所属功能声明。</summary>
 internal static class UiIcons
 {
+    public const string Spell = "cultiway/icons/iconMagic";
     public const string Search = "ui/icons/iconBrowse";
     public const string Favorite = "ui/icons/iconFavoriteStar";
     public const string Equipped = "ui/icons/iconFavoriteWeapon";
@@ -133,7 +148,6 @@ internal static class UiIcons
     public const string Cancel = "ui/icons/iconClose";
     public const string Options = "ui/icons/iconOptions";
     public const string Info = "ui/icons/iconMainInfo";
-    public const string Color = "ui/icons/iconColorCustomization";
     public const string World = "ui/icons/iconWorldInfo";
     public const string ToggleOn = "ui/icons/iconOn";
     public const string ToggleOff = "ui/icons/iconOff";

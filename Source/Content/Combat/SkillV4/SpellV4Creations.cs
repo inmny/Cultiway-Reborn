@@ -61,6 +61,7 @@ internal static class SpellV4Creations
     private const int CandidateLimit = 16;
     /// <summary>按结构编号共用同一份成品和已编译的执行规则。</summary>
     private static readonly Dictionary<string, CompiledSpellV4> designs = new(StringComparer.Ordinal);
+    internal static IEnumerable<CompiledSpellV4> Registered => designs.Values;
 
     /// <summary>当前世界已登记的完整成品。</summary>
     internal static CompiledSpellV4 Find(string id) => id != null && designs.TryGetValue(id, out var design) ? design : null;
@@ -374,7 +375,11 @@ internal static class SpellV4Creations
             Entity skill = knight ? KnightTechniqueSkills.CreateVariant(spell, actor.Base)
                 : LearnedSpellV4Abilities.CreateLearnable(spell.Id, actor.Base, false);
             skill.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = source });
-            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added) return spell.Id;
+            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added)
+            {
+                ActorChronicle.Add(actor.Base, "Create", spell.Id, skill.HasName ? skill.Name.value : null);
+                return spell.Id;
+            }
             Discard(skill, spell.Id, added);
         }
         return null;

@@ -348,6 +348,10 @@ internal static partial class SpellV4Catalog
 
     private static void SetPayment(BasicSpellDefinition definition, SpellRecipe recipe)
     {
+        recipe.Range = definition.Range;
+        recipe.Radius = definition.Radius;
+        recipe.Relation = definition.Relation;
+        recipe.SelfTarget = definition.TargetMode == ActiveAbilityTargetMode.Self;
         recipe.UpfrontCost = definition.PayOnEffect ? 0f : definition.Cost;
         recipe.EffectCost = definition.PayOnEffect ? definition.Cost : 0f;
         recipe.HasEffectPayment = definition.PayOnEffect;

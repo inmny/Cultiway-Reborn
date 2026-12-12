@@ -85,13 +85,13 @@ public partial class WorldboxGame
 
             ControlledCultivatorPossessionUi.Register(
                 CastControlledSkillId,
-                () => ControlledCultivatorSkillControls.GetState().HasSkill,
+                () => ControlledActiveAbilityBar.Count > 0,
                 () => CastLabelKey,
                 () => GetHotkeyText(CastControlledSkill, "R"),
                 () => CastHintKey);
             ControlledCultivatorPossessionUi.Register(
                 CycleControlledSkillId,
-                () => ControlledCultivatorSkillControls.GetState().CanCycleSkill,
+                () => ControlledActiveAbilityBar.Count > 1,
                 () => CycleLabelKey,
                 () => GetHotkeyText(CycleControlledSkill, "E"));
             ControlledActiveAbilityBar.Ensure();

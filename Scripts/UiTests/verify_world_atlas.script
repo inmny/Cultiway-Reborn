@@ -1,0 +1,505 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Railways;
+using Cultiway.Content.SubWorlds;
+using Cultiway.Content.FamilyFarming;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("要求独立游戏");
+Game.Resume();
+Config.paused = true;
+LocalizedTextManager.instance.setLanguage("cz");
+var world = World.world;
+var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var atlas = assembly.GetType("Cultiway.Content.UI.Atlas.WorldAtlas");
+var layer = atlas.GetNestedType("Layer", flags);
+void Open(string kind, long key = long.MinValue) => atlas.GetMethod("Open", flags).Invoke(null, new object[] { Enum.Parse(layer, kind), key });
+Transform Host() => CanvasMain.instance.canvas_ui.transform.Find("WorldAtlas");
+Transform Sheet() => Host().Find("Sheet");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+var trace = new List<string>();
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+string Title() => Sheet().Find("Name").GetComponent<Text>().text;
+string Note(int i) => Sheet().Find("Item" + i + "/Name").GetComponent<Text>().text;
+void Raycast(string path)
+{
+    var button = Sheet().Find(path).GetComponent<Button>();
+    var canvas = CanvasMain.instance.canvas_ui;
+    var rect = (RectTransform)button.transform;
+    var screen = RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, rect.TransformPoint(rect.rect.center));
+    var pointer = new PointerEventData(EventSystem.current)
+    {
+        position = screen
+    };
+    var hits = new List<RaycastResult>();
+    EventSystem.current.RaycastAll(pointer, hits);
+    Check(hits.First().gameObject == button.gameObject, "地图拦截按钮");
+    trace.Add(path + " 碰撞 " + string.Join(",", hits.Take(4).Select(h => h.gameObject.name)));
+}
+
+void Click(string path)
+{
+    var button = Sheet().Find(path).GetComponent<Button>();
+    if (!button.isActiveAndEnabled || !button.interactable)
+        throw new Exception("不可用 " + path);
+    button.onClick.Invoke();
+}
+
+async Task Shot(string name, int wait = 10)
+{
+    await Frames(wait);
+    Screen.Capture("atlas6-" + name + ".png");
+    await Frames(3);
+    trace.Add(name + " " + Sheet().Find("Name").GetComponent<Text>().text + " " + Sheet().Find("Count").GetComponent<Text>().text);
+}
+
+async Task Hide()
+{
+    await Frames(4);
+    if (ScrollWindow.isAnimationActive())
+        ScrollWindow.finishAnimations();
+    var current = ScrollWindow.getCurrentWindow();
+    if (current == null)
+        return;
+    current.clickHide();
+    await Frames(38);
+    Check(!current.gameObject.activeInHierarchy && !ScrollWindow.isWindowActive(), "残留窗口 " + current.name);
+}
+
+var manager = typeof(Cultiway.ModClass).GetProperty("SubWorldManager", flags).GetValue(Cultiway.ModClass.I);
+Button WindowButton(string name) => ScrollWindow.getCurrentWindow().GetComponentsInChildren<Button>().First(b => b.name == name);
+long? Focused() => (long? )manager.GetType().GetProperty("FocusedInstanceId", flags).GetValue(manager);
+// 验证空名录和底栏入口。
+await Hide();
+trace.Add("初始 " + world.cities.list.Count + " / " + WorldboxGame.I.GeoRegions.Count + " " + MapBox.width);
+atlas.GetMethod("Toggle", flags).Invoke(null, null);
+await Frames();
+Check(Host().gameObject.activeInHierarchy, "无法打开山河志");
+Click("Railway");
+Check(Sheet().Find("Empty").GetComponent<Text>().text.Length > 0, "空站点名录未提示");
+Click("Close");
+// 在独立游戏创建居民、跨站实轨、宗门驻点和农田。
+bool Ground(WorldTile t) => t != null && t.main_type.ground && !t.Type.block && !t.Type.liquid &&
+    !t.Type.damage_units && !t.isOnFire();
+var site = world.zone_calculator.zones
+    .Where(z => z.centerTile.x > 25 && z.centerTile.x < MapBox.width - 25 &&
+        z.centerTile.y > 20 && z.centerTile.y < MapBox.height - 20 && z.canStartCityHere() && z.isGoodForNewCity())
+    .OrderByDescending(z => z.neighbours_all.Append(z).Sum(n => n.tiles.Count(Ground)))
+    .ThenByDescending(z => z.neighbours_all.Sum(n => n.tiles.Count(t => t.Type.is_biome)))
+    .First();
+int sx = site.centerTile.x, sy = site.centerTile.y;
+WorldTile Tile(int x, int y) => world.GetTile(sx + x, sy + y);
+var founder = world.units.createNewUnit("human", site.centerTile, pAdultAge: true);
+founder.setName("沈青玄");
+var kingdom = world.kingdoms.makeNewCivKingdom(founder);
+founder.setCulture(world.cultures.newCulture(founder, true));
+founder.joinLanguage(world.languages.newLanguage(founder, true));
+kingdom.setUnitMetas(founder);
+world.units.checkContainer();
+world.cultures.checkLists();
+world.languages.checkLists();
+var city = world.cities.buildNewCity(founder, site);
+founder.joinCity(city);
+kingdom.setCapital(city);
+world.cities.checkLists();
+world.kingdoms.checkLists();
+foreach (var z in site.neighbours_all.Where(z => z.centerTile.Type.ground))
+    if (z.city == null)
+        city.addZone(z);
+var sect = WorldboxGame.I.Sects.newObject();
+sect.Setup(founder);
+sect.data.name = "望岳宗";
+for (int a = 0; a < 9; a++)
+{
+    var actor = world.units.createNewUnit("human", Tile(a - 4, 2), pAdultAge: true);
+    actor.joinCity(city);
+    actor.GetExtend().SetSect(sect);
+}
+
+world.units.checkContainer();
+WorldboxGame.I.Sects.checkLists();
+var station = world.buildings.addBuilding(Cultiway.Content.Buildings.TrainStation.id, Tile(-7, -5));
+var end = world.buildings.addBuilding(Cultiway.Content.Buildings.TrainStation.id, Tile(8, 6));
+var planner = assembly.GetType("Cultiway.Content.Railways.RailTrackRoutePlanner");
+var route = (List<WorldTile>)planner.GetMethod("BuildPath", flags).Invoke(null, new object[] { station, end });
+Check(route.Count > 10, "场地无法规划两站间的轨道");
+foreach (var t in route)
+{
+    planner.GetMethod("ClearForTrack", flags).Invoke(null, new object[] { t });
+    t.setTopTileType(Cultiway.Content.TopTileTypes.TrainTrack);
+}
+typeof(TrainTrackRepairSystem).GetMethod("RegisterLink", flags).Invoke(null, new object[] { station, end, route });
+trace.Add($"对象 {sect.getID()} {kingdom.id} {city.id} {station.id} {end.id}");
+var service = assembly.GetType("Cultiway.Content.Railways.RailwayFleetService");
+var prior = DebugConfig.isOn(DebugOption.CityInfiniteResources);
+Actor engine;
+try
+{
+    DebugConfig.setOption(DebugOption.CityInfiniteResources, true);
+    var cars = new[] { TrainCarKind.Passenger, TrainCarKind.Passenger, TrainCarKind.Cargo };
+    var built = service.GetMethod("TryBuild", flags).Invoke(null, new object[] { station, cars });
+    Check(built != null, "未造出客货混编列车");
+    engine = (Actor)built.GetType().GetField("Actor", flags).GetValue(built);
+    trace.Add("列车 " + engine.id);
+}
+finally
+{
+    DebugConfig.setOption(DebugOption.CityInfiniteResources, prior);
+}
+var purpose = Enum.Parse(assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"), "Station");
+var realm = (long)manager.GetType().GetMethod("CreateFromWorld", flags).Invoke(manager, new object[] { SubWorldTemplates.BoringPlains.id, 48, 48, null, purpose, sect.getID() });
+// 随机地形会令线路向西绕行，入口石像须避开实轨和田块。
+var gateTile = site.neighbours_all.Append(site).SelectMany(z => z.tiles)
+    .Where(t => Ground(t) && t.building == null && !t.Type.farm_field &&
+        !route.Any(r => Math.Abs(t.x - r.x) <= 2 && Math.Abs(t.y - r.y) <= 2))
+    .OrderBy(t => Math.Abs(t.x - sx) + Math.Abs(t.y - sy + 9)).First();
+var gate = world.buildings.addBuilding("statue", gateTile);
+manager.GetType().GetMethod("TrySetEntrance", flags).Invoke(manager, new object[] { realm, gate });
+manager.GetType().GetMethod("FocusMainWorld", flags).Invoke(manager, null);
+MoveCamera.instance.focusOn(Tile(6, 0).posV3);
+MoveCamera.instance.forceZoom(21);
+await Frames(40);
+var pos = MoveCamera.instance.transform.position;
+var zoom = world.camera.orthographicSize;
+// 宗门详情和人物志往返。
+Open("Sect", sect.getID());
+await Shot("sect");
+Check(Title() == sect.name, "首个宗门未选中");
+Raycast("Topic1");
+Click("Locate");
+await Shot("residence", 25);
+Click("Inspect");
+await Shot("sectdetail", 42);
+Check(ScrollWindow.isCurrentWindow(WorldboxGame.MetaTypes.Sect.window_name), "宗门详情未打开");
+await Hide();
+Click("Topic1");
+await Shot("members");
+Click("Locate");
+await Shot("people");
+Check(Host().Find("Pin0").gameObject.activeInHierarchy, "门人未进入镜头");
+Click("Next");
+Check(Note(0).Length > 0, "门人翻页失败");
+Click("Previous");
+Click("Item0");
+await Shot("profile", 42);
+Check(ScrollWindow.isWindowActive(), "未打开人物志");
+await Hide();
+await Shot("return");
+Check(Title() == sect.name && Note(0).Contains(founder.getName()), "丢失门人选择");
+Click("Topic2");
+await Shot("legacy");
+MoveCamera.instance.transform.position = pos;
+MoveCamera.instance.forceZoom(zoom);
+await Frames();
+// 政策草稿、村务、沿线往返和实际断轨。
+Open("Kingdom", kingdom.id);
+Click("Topic1");
+await Shot("kingdom");
+Click("Inspect");
+await Shot("laws", 42);
+LocalizedTextManager.instance.setLanguage("en");
+WindowButton("GrainMilling").onClick.Invoke();
+await Shot("enPolicy");
+LocalizedTextManager.instance.setLanguage("cz");
+WindowButton("PrivateFarms").onClick.Invoke();
+WindowButton("Off").onClick.Invoke();
+await Shot("public");
+WindowButton("Cancel").onClick.Invoke();
+WindowButton("GrainMilling").onClick.Invoke();
+WindowButton("City").onClick.Invoke();
+await Shot("citymenu");
+var menu = ScrollWindow.getCurrentWindow().transform.Find("Background/OptionMenu");
+menu.GetComponentsInChildren<Button>().First(b => b.name == "Close").onClick.Invoke();
+WindowButton("Education").onClick.Invoke();
+WindowButton("On").onClick.Invoke();
+var age = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>().First(b => b.name == "Age");
+age.text = "17";
+await Shot("education");
+WindowButton("Changes").onClick.Invoke();
+await Shot("pending");
+menu.GetComponentsInChildren<Button>().First(b => b.name == "Close").onClick.Invoke();
+WindowButton("Map").onClick.Invoke();
+await Frames(34);
+Check(!ScrollWindow.isWindowActive() && Sheet().gameObject.activeInHierarchy, "国策回卷失败");
+Click("Inspect");
+await Frames(48);
+Check(age.text == "17", "政策草稿丢失");
+WindowButton("Apply").onClick.Invoke();
+Check(Cultiway.Content.KingdomPolicies.KingdomPolicyService.Get(kingdom).SchoolAdmissionAge == 17, "入学年龄未写入");
+await Hide();
+ScrollWindow.showWindow("Cultiway.UI.DayLength");
+await Shot("clock", 46);
+var seconds = ScrollWindow.getCurrentWindow().GetComponentInChildren<InputField>();
+seconds.text = "0";
+WindowButton("Apply").onClick.Invoke();
+Check(ScrollWindow.isWindowActive() && Cultiway.Core.WorldCalendar.DaySeconds > 0, "无效日长意外应用");
+seconds.text = "17";
+WindowButton("Apply").onClick.Invoke();
+await Frames(38);
+Check(Cultiway.Core.WorldCalendar.DaySeconds == 17, "世界日长未保存");
+// 国策切换会清除测试田地原属户，在国策验证结束后建立农户样本。
+var farm = FamilyFarmService.Get(city);
+farm.Plots.Add(new FamilyFarmPlot { Id = farm.NextId++, Owner = -founder.id, X = sx - 7, Y = sy + 4, Width = 6, Height = 5 });
+// 独立测试场景中另放三户田地，留出轨道和站房。
+foreach (var (left, bottom, widthInTiles, heightInTiles) in new[] { (-12, 3, 5, 5), (1, 4, 4, 4), (-10, -1, 5, 3) })
+{
+    var farmer = world.units.createNewUnit("human", Tile(left, bottom), pAdultAge: true);
+    farmer.joinCity(city);
+    farm.Plots.Add(new FamilyFarmPlot
+    {
+        Id = farm.NextId++, Owner = -farmer.id, X = sx + left, Y = sy + bottom,
+        Width = widthInTiles, Height = heightInTiles
+    });
+    for (int x = 0; x < widthInTiles; x++)
+    for (int y = 0; y < heightInTiles; y++)
+    {
+        var patch = Tile(left + x, bottom + y);
+        if (patch.building != null || route.Contains(patch)) continue;
+        MapAction.terraformTop(patch, TopTileLibrary.field);
+        if (x > 0) world.buildings.addBuilding("wheat", patch);
+    }
+}
+world.units.checkContainer();
+Open("Village", city.id);
+await Shot("village");
+Click("Topic1");
+await Shot("farms");
+Click("Inspect");
+await Shot("duties", 42);
+WindowButton("Farm1").onClick.Invoke();
+await Shot("farmer", 15);
+WindowButton("FarmSettings").onClick.Invoke();
+await Shot("fieldsize");
+var draftFields = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>();
+var width = draftFields.First(f => f.name == "Count0");
+width.text = "12";
+Check(!WindowButton("Apply").interactable, "超过面积仍可应用");
+Check(!ScrollWindow.getCurrentWindow().GetComponentsInChildren<Image>().Any(i => i.name == "Cell"), "无效田块仍有旧预览");
+width.text = "4";
+WindowButton("Apply").onClick.Invoke();
+Check(FamilyFarmService.Get(city).Width == 4, "田制设置未保存");
+// 用真实风车校验生产流程取图。站房占地比轨道宽，单独留出站房的范围。
+var millTile = site.neighbours_all.Append(site).SelectMany(z => z.tiles)
+    .Where(t => t.zone.city == city && Ground(t) && t.building == null &&
+        Math.Abs(t.x - sx) <= 12 && Math.Abs(t.y - sy) <= 10 &&
+        !new[] { station, end, gate }.Any(b => Math.Abs(t.x - b.current_tile.x) <= 6 && Math.Abs(t.y - b.current_tile.y) <= 5) &&
+        !route.Any(r => Math.Abs(t.x - r.x) <= 3 && Math.Abs(t.y - r.y) <= 3) &&
+        !farm.Plots.Any(plot => t.x >= plot.X - 2 && t.x <= plot.X + plot.Width + 1 &&
+                              t.y >= plot.Y - 2 && t.y <= plot.Y + plot.Height + 1))
+    .OrderBy(t => Math.Abs(t.x - sx) + Math.Abs(t.y - sy)).FirstOrDefault();
+if (millTile != null) world.buildings.addBuilding("windmill_human_0", millTile);
+for (int chapter = 0; chapter < 5; chapter++)
+{
+    WindowButton("Tab" + chapter).onClick.Invoke();
+    await Shot("village" + chapter, 12);
+    if (chapter == 1)
+    {
+        var january = ScrollWindow.getCurrentWindow().GetComponentsInChildren<Toggle>().First(t => t.name == "Month0");
+        bool before = january.isOn;
+        january.isOn = !before;
+        WindowButton("Cancel").onClick.Invoke();
+        Check(january.isOn == before, "工作月历未撤回");
+    }
+    if (chapter == 2)
+    {
+        var columns = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>().First(t => t.name == "Columns");
+        columns.text = "4";
+        await Shot("march", 36);
+        WindowButton("PreviewScale1").onClick.Invoke();
+        await Shot("battalion", 24);
+        WindowButton("PreviewScale2").onClick.Invoke();
+        await Shot("regiment", 24);
+        WindowButton("ArmyPage1").onClick.Invoke();
+        await Shot("armyRoster");
+        WindowButton("ArmyFormation").onClick.Invoke();
+        await Shot("actualArmy");
+        WindowButton("ArmyPage2").onClick.Invoke();
+        await Shot("armyTitles");
+        WindowButton("ArmyPage0").onClick.Invoke();
+        Check(columns.text == "4", "军制切页丢失草稿");
+        columns.text = "-1";
+        Check(!WindowButton("Apply").interactable, "无效列数未拦截");
+        WindowButton("Cancel").onClick.Invoke();
+        Check(columns.text == "0", "阵列列数未恢复自动");
+    }
+    if (chapter == 4)
+    {
+        var fixedButton = WindowButton("Fixed");
+        var jobKey = fixedButton.transform.parent.name.Substring("Occupation_".Length);
+        fixedButton.onClick.Invoke();
+        WindowButton("Apply").onClick.Invoke();
+        var policy = Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city).Policy;
+        Check(policy.OccupationTargets.TryGetValue(jobKey, out int count) && count > 0, "定员未写回本村");
+    }
+}
+LocalizedTextManager.instance.setLanguage("en");
+WindowButton("Tab5").onClick.Invoke();
+WindowButton("FarmSettings").onClick.Invoke();
+await Shot("enVillage");
+LocalizedTextManager.instance.setLanguage("cz");
+await Hide();
+Open("Railway", station.id);
+await Shot("rail");
+Check(Note(1) != "断轨处", "完好的线路被标出断点");
+Click("Item0");
+await Shot("neighbor");
+long Current() => (long)atlas.GetField("id", flags).GetValue(Host().GetComponent(atlas));
+Check(Current() == end.id, "相邻车站未选中");
+Click("Back");
+await Frames();
+Check(Current() == station.id, "回到原站失败");
+Click("Inspect");
+await Shot("station", 42);
+Check(WindowButton("Boarding").isActiveAndEnabled && WindowButton("Track").isActiveAndEnabled, "站场定位按钮缺失");
+WindowButton("Page1").onClick.Invoke();
+await Shot("fleet");
+WindowButton("Car1").onClick.Invoke();
+await Frames();
+Check(ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t => t.name == "Selected" && t.text.Contains("载客")),
+    "从本站车队进入客厢后丢失选择");
+Cultiway.Content.UI.Railways.WindowRailwayInfo.OpenStation(station);
+await Frames();
+WindowButton("Page2").onClick.Invoke();
+await Shot("freight");
+WindowButton("Page3").onClick.Invoke();
+await Shot("track");
+Cultiway.Content.UI.Railways.WindowRailwayInfo.Open(engine);
+await Shot("locomotive", 40);
+WindowButton("Car1").onClick.Invoke();
+await Shot("passenger");
+WindowButton("Car3").onClick.Invoke();
+await Shot("emptycargo");
+engine.addToInventory("wood", 15);
+engine.addToInventory("stone", 8);
+WindowButton("Car3").onClick.Invoke();
+await Shot("cargo");
+Check(ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t => t.name == "Contents" && t.text.Contains("23")),
+    "载货量未随实物更新");
+LocalizedTextManager.instance.setLanguage("en");
+WindowButton("Page3").onClick.Invoke();
+await Shot("enRail");
+LocalizedTextManager.instance.setLanguage("cz");
+await Hide();
+var broken = route[route.Count / 2];
+broken.setTileTypes("soil_low", null);
+typeof(TrainTrackRepairSystem).GetMethod("MarkTileDamaged", flags).Invoke(null, new object[] { broken });
+Click("Topic0");
+await Shot("broken");
+Click("Inspect");
+await Frames(48);
+WindowButton("Page3").onClick.Invoke();
+await Shot("repair");
+await Hide();
+Check(Note(1) == "断轨处", "缺失断轨位置");
+Check(Sheet().Find("Item1/Note").GetComponent<Text>().text == $"位置 {broken.x} · {broken.y}", "断点偏移");
+Click("Item1");
+await Shot("breakpoint");
+// 自然区搜索、相邻区导航和手绘划区更名。
+Open("Region");
+await Shot("regions");
+var search = Sheet().Find("Search").GetComponent<InputField>();
+var localRegion = WorldboxGame.I.GeoRegions.list.OrderByDescending(r => r.data.TileCount).FirstOrDefault();
+search.text = localRegion?.name ?? Note(0);
+await Shot("search");
+Click("Item0");
+await Shot("region", 30);
+Click("Topic1");
+await Shot("adjacent");
+Click("Inspect");
+await Shot("geodetail", 48);
+Check(ScrollWindow.isCurrentWindow(WorldboxGame.MetaTypes.GeoRegion.window_name), "地区详情未打开");
+await Hide();
+Click("Back");
+Check(search.text.Length > 0, "返回后检索丢失");
+search.text = "";
+var territories = assembly.GetType("Cultiway.Content.Territories.TerritoryService");
+var err = territories.GetMethod("Create", flags).Invoke(null, new object[] { site });
+Check(err == null, "创建划区失败 " + err);
+Click("Topic1");
+await Frames();
+Click("Item0");
+await Shot("district");
+Click("Inspect");
+await Shot("rename", 48);
+var dialog = ScrollWindow.getCurrentWindow();
+dialog.GetComponentInChildren<InputField>().text = "风泊原";
+dialog.GetComponentsInChildren<Button>().First(b => b.name == "Save").onClick.Invoke();
+await Frames(38);
+Check(Title() == "风泊原", "地区更名失败 " + Title());
+await Shot("renamed");
+// 经过创建页实际开辟生态小世界，并检查建筑检索、驻地与本地时钟。
+Open("Realm");
+Click("Inspect");
+await Shot("create", 46);
+WindowButton("Ecology").onClick.Invoke();
+await Frames();
+var editor = assembly.GetType("Cultiway.UI.SubWorlds.SubWorldCreationWindow");
+var grid = (Transform)editor.GetField("templateGrid", flags).GetValue(ScrollWindow.getCurrentWindow().GetComponent(editor));
+grid.GetComponentInChildren<Button>().onClick.Invoke();
+await Shot("settings");
+WindowButton("Create").onClick.Invoke();
+await Shot("created", 42);
+Check(Focused().HasValue && Current() == Focused(), "开辟后未跟随新世界");
+Click("Inspect");
+await Frames(33);
+var catalog = assembly.GetType("Cultiway.UI.SubWorlds.SubWorldBuildingCatalogWindow");
+string chosen = null;
+catalog.GetMethod("Open", flags).Invoke(null, new object[] { new Action<string>(x => chosen = x) });
+await Shot("catalog", 48);
+var picker = ScrollWindow.getCurrentWindow();
+picker.GetComponentInChildren<InputField>().text = "statue";
+await Frames(6);
+picker.GetComponentsInChildren<Button>().First(b => b.GetComponentInChildren<Text>()?.text == "statue").onClick.Invoke();
+await Frames(28);
+Check(chosen == "statue", "建筑菜单未回调");
+Open("Realm", realm);
+await Shot("gate");
+Click("Inspect");
+await Shot("realm", 42);
+Check(Focused() == realm, "未入界");
+Click("Item0");
+await Shot("building");
+Check(Focused() == realm, "定位建筑时意外出界");
+Click("Topic2");
+Click("Item2");
+Config.paused = false;
+await Frames(18);
+Config.paused = true;
+Click("Topic2");
+await Shot("speed", 24);
+Check(Sheet().Find("Item0/Note").GetComponent<Text>().text == "2 倍速", "时流指令未生效");
+Click("Inspect");
+await Frames(36);
+Check(!Focused().HasValue, "未出界");
+Click("Close");
+await Frames(36);
+Check(Vector3.Distance(pos, MoveCamera.instance.transform.position) < .1f && Math.Abs(world.camera.orthographicSize - zoom) < .1f, "镜头或缩放未归还");
+trace.Add("复原 " + Vector3.Distance(pos, MoveCamera.instance.transform.position) + " " + Math.Abs(world.camera.orthographicSize - zoom));
+Open("Realm", -100);
+await Frames();
+Check(Current() == long.MinValue, "无效世界未回名录");
+atlas.GetMethod("ClearWorldState", flags).Invoke(null, null);
+await Frames();
+Check(Host() == null, "残留山河志");
+trace.Add("通过");
+return trace;

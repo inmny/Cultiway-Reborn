@@ -14,7 +14,10 @@ internal static class ActorActionDisplay
 
     /// <summary>原版整身帧默认朝左。近乎竖直出手时保留人物的左右朝向。</summary>
     internal static bool FacesRight(Actor actor, Vector2 direction) =>
-        actor.asset.can_flip && Mathf.Abs(direction.x) > .12f ? direction.x > 0f : actor.flip;
+        actor.asset.can_flip ? ResolveFacing(direction, actor.flip) : actor.flip;
+
+    internal static bool ResolveFacing(Vector2 direction, bool previous) =>
+        Mathf.Abs(direction.x) > .12f ? direction.x > 0f : previous;
 
     /// <summary>供本轮身体和装备共用，跟随原版可见列表的顺序。</summary>
     internal static void Begin(int count)

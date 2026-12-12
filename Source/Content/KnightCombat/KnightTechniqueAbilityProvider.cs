@@ -19,7 +19,7 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>通过专用执行逻辑向玩家和 AI 公开角色已经学会的骑士战技。</summary>
-internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
+internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, IAbilityAimPreview
 {
     internal const string ProviderId = "content.knight_techniques";
 
@@ -96,6 +96,22 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         if (!TryResolveContext(caster, technique, activeTarget, false, out KnightTechniqueContext context))
             return false;
         return technique.ActiveUse.PrepareCondition?.Invoke(context) ?? true;
+    }
+
+    /// <summary>显示玩家这次动作的末步。自动选招才有的转向和追步不套到手动输入上。</summary>
+    public void Preview(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, AbilityAimPreview result)
+    {
+        if (target.Object is not Actor foe || !TryResolveHandle(caster, handle, out var technique, out _)) return;
+        var actor = caster.Base;
+        if (!CanUse(caster, handle, target) || !KnightFootwork.TryPlan(actor, foe, technique,
+                technique.ActiveUse.Maneuver, false, default, 0, out var mirrored, out _, out var end) || mirrored)
+        {
+            result.Mark(foe.current_position, true);
+            return;
+        }
+        if ((end - actor.current_position).sqrMagnitude < .01f) return;
+        result.Segments.Add((actor.current_position, end, false));
+        result.Mark(end, false);
     }
 
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)

@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Cultiway.Content.ActiveAbilities;
 
 /// <summary>把元婴显化和蜕变提供的主动形态接入统一主动能力系统。</summary>
-internal sealed class CoreFormationActiveAbilityProvider : IActiveAbilityProvider
+internal sealed class CoreFormationActiveAbilityProvider : IActiveAbilityProvider, IAbilityInspection
 {
     /// <summary>统一主动能力系统使用的稳定 Provider ID。</summary>
     public const string ProviderId = "content.core_formation";
@@ -24,11 +24,16 @@ internal sealed class CoreFormationActiveAbilityProvider : IActiveAbilityProvide
     public string Id => ProviderId;
 
     /// <summary>枚举角色当前所有带主动配置的合并效果族。</summary>
-    public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
+    public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output) => Collect(caster, output, true);
+
+    /// <summary>仅解析当前成果，不刷新授予或被动状态。</summary>
+    public void Inspect(ActorExtend caster, ICollection<ActiveAbilityHandle> output) => Collect(caster, output, false);
+
+    private void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output, bool synchronize)
     {
         using var effects = new ListPool<CoreFormationResolvedEffect>();
         CoreFormationEffectResolver.Resolve(caster, effects);
-        if (!CoreFormationEffectResolver.Synchronize(caster, effects)) return;
+        if (synchronize && !CoreFormationEffectResolver.Synchronize(caster, effects)) return;
         for (var i = 0; i < effects.Count; i++)
         {
             CoreFormationEffectDefinition definition = effects[i].Definition;

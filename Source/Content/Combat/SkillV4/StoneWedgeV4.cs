@@ -24,11 +24,11 @@ internal static class StoneWedgeV4
         Contact = new ContactRule(Stops, Stops),
         ContactEvents =
         [
-            new(SpellEventKind.ObjectContact, TouchFooting, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.ObjectContact, SpellOperations.Bind(TouchFooting, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.ObjectContact, DamageBuilding, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage),
+            new(SpellEventKind.ObjectContact, SpellOperations.Bind(DamageBuilding, SpellOperations.Structure(SpellEventKind.Damage, (int)StoneWedgeCast.Damage)), SpellRepeat.OncePerPart, emits: SpellEventKind.Damage),
         ],
     };
 
@@ -68,8 +68,12 @@ internal static class StoneWedgeV4
         internal bool Grounded;
     }
 
-    private sealed class WedgeShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class WedgeShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            sites.GetValue(cast, static _ => new())[part.Step.Index] = new WedgeSite(new Site(null, null,
+                    (Vector2)part.Step.Aim - part.Step.Forward * Setback, part.Step.Aim, part.Step.Forward));
+
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)
         {
             var locks = sites.GetValue(cast, static _ => new());

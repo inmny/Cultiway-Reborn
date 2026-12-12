@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.UI;
 using Cultiway.UI.Prefab;
+using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.UI;
@@ -113,20 +115,25 @@ internal sealed class XianRealmHeaderView
     {
         GameObject root = UiLayout.Create(parent, "Realm Header", true,
             XianRealmPagePresentation.PageWidth, 48f, 4f, TextAnchor.MiddleLeft);
-        RealmEmblemView emblem = RealmEmblemView.Create(root.transform, 44f);
+        var record = parent.GetComponentInParent<RealmRecord>(true);
+        RealmEmblemView emblem = record == null
+            ? RealmEmblemView.Create(root.transform, 44f)
+            : RealmEmblemView.Create(record.Figure, record.Figure.rect.width);
 
-        GameObject textColumn = UiLayout.Create(root.transform, "Summary", false, 198f, 46f, 1f);
-        Text name = UiElements.CreateText(textColumn.transform, "Name", string.Empty, 198f, 20f, 9,
+        float width = record == null ? 198f : XianRealmPagePresentation.PageWidth;
+        GameObject textColumn = UiLayout.Create(root.transform, "Summary", false, width, 46f, 1f);
+        Text name = record?.Name ?? UiElements.CreateText(textColumn.transform, "Name", string.Empty, width, 20f, 9,
             TextAnchor.MiddleLeft, FontStyle.Bold);
-        name.color = UiTheme.Current.Palette.AccentText;
-        ConfigureBestFit(name, 6, 9);
-        Text primary = UiElements.CreateText(textColumn.transform, "Primary", string.Empty, 198f, 12f, 7,
+        if (record == null) ConfigureBestFit(name, 6, 9);
+        float height = record == null ? 12f : 22f;
+        Text primary = UiElements.CreateText(textColumn.transform, "Primary", string.Empty, width, height, 11,
             TextAnchor.MiddleLeft, FontStyle.Bold);
-        ConfigureBestFit(primary, 5, 7);
-        Text secondary = UiElements.CreateText(textColumn.transform, "Secondary", string.Empty, 198f, 12f, 7,
+        primary.color = UiJournal.Style.Gold;
+        ConfigureBestFit(primary, 7, record == null ? 7 : 11);
+        Text secondary = UiElements.CreateText(textColumn.transform, "Secondary", string.Empty, width, height, 10,
             TextAnchor.MiddleLeft);
-        secondary.color = UiTheme.Current.Palette.MutedText;
-        ConfigureBestFit(secondary, 5, 7);
+        secondary.color = UiJournal.Style.Ivory;
+        ConfigureBestFit(secondary, 7, record == null ? 7 : 10);
 
         return new XianRealmHeaderView(emblem, name, primary, secondary);
     }
@@ -155,60 +162,43 @@ internal sealed class XianRealmHeaderView
     }
 }
 
-/// <summary>筑基三花或五气区域中的单个图标数值。</summary>
-internal sealed class FoundationMetricCell
+/// <summary>三花、五气和成果成分共用卷册图例。图标保留元素色，数值用浅色保证可读。</summary>
+internal sealed class RealmMetric
 {
-    private readonly CharacterPanelIconValue value;
-    private readonly string iconPath;
+    private readonly Image root;
+    private readonly Text value;
     private readonly string label;
-    private readonly Color activeColor;
+    private readonly Color color;
 
-    private FoundationMetricCell(
-        CharacterPanelIconValue value,
-        string iconPath,
-        string label,
-        Color activeColor)
+    internal RealmMetric(Transform parent, string name, string iconPath, string label, Color color)
     {
-        this.value = value;
-        this.iconPath = iconPath;
         this.label = label;
-        this.activeColor = activeColor;
+        this.color = Color.Lerp(color, UiJournal.Style.Ivory, .55f);
+        const float width = XianRealmPagePresentation.MetricCellWidth;
+        const float height = XianRealmPagePresentation.MetricCellHeight;
+        root = UiJournal.Block(parent, name, 0, 0, width, height, Color.clear);
+        UiLayout.SetSize(root.transform, width, height);
+        UiJournal.Art(root.transform, "Icon", 0, 4, 14, 14, iconPath).preserveAspect = true;
+        value = UiJournal.Label(root.transform, "Value", 15, 0, width - 15, height,
+            UiJournalStyle.Caption, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
     }
 
-    /// <summary>复用原版 ui/IconValue 创建带 windowInnerSliced 表面的品阶单元。</summary>
-    public static FoundationMetricCell Create(
-        Transform parent,
-        string name,
-        string iconPath,
-        string label,
-        Color activeColor)
-    {
-        CharacterPanelIconValue value = CharacterPanelIconValue.Instantiate(parent, false, name);
-        UiLayout.SetSize(value.transform,
-            XianRealmPagePresentation.MetricCellWidth,
-            XianRealmPagePresentation.MetricCellHeight);
-        return new FoundationMetricCell(value, iconPath, label, activeColor);
-    }
-
-    /// <summary>刷新品阶文本，并在 Tooltip 中保留精确的原始强度。</summary>
-    public void SetValue(float amount)
+    internal void SetStrength(float amount)
     {
         bool active = XianRealmPagePresentation.IsPositive(amount);
-        string levelName = active
-            ? StrengthLevelFormatter.GetLevelName(amount, Cultisyses.Xian.DisplayStyle)
+        value.text = active ? StrengthLevelFormatter.GetLevelName(amount, Cultisyses.Xian.DisplayStyle)
             : "Cultiway.RealmPage.Foundation.Unformed".Localize();
-        string detail = active
-            ? string.Format("Cultiway.RealmPage.Foundation.RawStrength".Localize(),
-                XianRealmPagePresentation.FormatNumber(amount))
-            : string.Empty;
-        value.Setup(new CharacterPanelIconValueState(
-            levelName,
-            iconPath,
-            label,
-            detail,
-            textColor: active
-                ? activeColor
-                : UiTheme.Current.Palette.Disabled));
+        value.color = active ? color : UiJournal.Style.Muted;
+        string detail = active ? string.Format("Cultiway.RealmPage.Foundation.RawStrength".Localize(),
+            XianRealmPagePresentation.FormatNumber(amount)) : string.Empty;
+        UiTooltip.Set(root.gameObject, label, value.text, detail);
+    }
+
+    internal void SetRatio(float ratio)
+    {
+        value.text = Mathf.Clamp01(ratio).ToString("P0");
+        value.color = XianRealmPagePresentation.IsPositive(ratio) ? color : UiJournal.Style.Muted;
+        UiTooltip.Set(root.gameObject, label, value.text);
     }
 }
 
@@ -216,9 +206,9 @@ internal sealed class FoundationMetricCell
 internal sealed class FoundationMetricGroup
 {
     private readonly UiWeightedSegmentBar bar;
-    private readonly FoundationMetricCell[] cells;
+    private readonly RealmMetric[] cells;
 
-    private FoundationMetricGroup(UiWeightedSegmentBar bar, FoundationMetricCell[] cells)
+    private FoundationMetricGroup(UiWeightedSegmentBar bar, RealmMetric[] cells)
     {
         this.bar = bar;
         this.cells = cells;
@@ -242,10 +232,10 @@ internal sealed class FoundationMetricGroup
 
         GameObject row = UiLayout.Create(root.transform, "Metrics", true,
             XianRealmPagePresentation.PageWidth, 33f, 5f, TextAnchor.MiddleCenter);
-        var cells = new FoundationMetricCell[labels.Length];
+        var cells = new RealmMetric[labels.Length];
         for (var i = 0; i < cells.Length; i++)
         {
-            cells[i] = FoundationMetricCell.Create(row.transform, $"Metric {i}",
+            cells[i] = new RealmMetric(row.transform, $"Metric {i}",
                 iconPaths[i], labels[i], colors[i]);
         }
         return new FoundationMetricGroup(bar, cells);
@@ -255,50 +245,7 @@ internal sealed class FoundationMetricGroup
     public void SetValues(float[] values, Color[] colors)
     {
         bar.SetSegments(values, colors);
-        for (var i = 0; i < cells.Length; i++) cells[i].SetValue(values[i]);
-    }
-}
-
-/// <summary>八元素比例条下方与筑基指标统一外观的占比单元。</summary>
-internal sealed class ElementLegendEntry
-{
-    private readonly CharacterPanelIconValue value;
-    private readonly int elementIndex;
-
-    private ElementLegendEntry(CharacterPanelIconValue value, int elementIndex)
-    {
-        this.value = value;
-        this.elementIndex = elementIndex;
-    }
-
-    /// <summary>复用原版 ui/IconValue 创建固定尺寸的元素占比单元。</summary>
-    public static ElementLegendEntry Create(Transform parent, int elementIndex)
-    {
-        CharacterPanelIconValue value = CharacterPanelIconValue.Instantiate(
-            parent,
-            false,
-            $"Element {elementIndex}");
-        UiLayout.SetSize(value.transform,
-            XianRealmPagePresentation.MetricCellWidth,
-            XianRealmPagePresentation.MetricCellHeight);
-        return new ElementLegendEntry(value, elementIndex);
-    }
-
-    /// <summary>按实际占比刷新数值；零占比仍保留槽位以稳定两行布局。</summary>
-    public void SetValue(float ratio)
-    {
-        float normalized = XianRealmPagePresentation.IsPositive(ratio)
-            ? Mathf.Clamp01(ratio)
-            : 0f;
-        string percentage = normalized.ToString("P0");
-        value.Setup(new CharacterPanelIconValueState(
-            percentage,
-            XianRealmPagePresentation.ElementIconPaths[elementIndex],
-            ElementIndex.ElementNames[elementIndex].Localize(),
-            percentage,
-            textColor: normalized > 0f
-                ? XianRealmPagePresentation.GetElementColor(elementIndex)
-                : UiTheme.Current.Palette.Disabled));
+        for (var i = 0; i < cells.Length; i++) cells[i].SetStrength(values[i]);
     }
 }
 
@@ -337,8 +284,8 @@ internal sealed class CoreFormationAtomEntry
         Text label = UiElements.CreateText(root.transform, "Name", string.Empty, 62f, 18f, 6,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 4;
-        label.resizeTextMaxSize = 6;
+        label.resizeTextMinSize = 6;
+        label.resizeTextMaxSize = 8;
         var entry = new CoreFormationAtomEntry(root, icon, label);
         UiTooltip.Set(root, entry.ShowTooltip);
         return entry;
@@ -388,15 +335,20 @@ internal sealed class CoreFormationAtomEntry
     }
 }
 
-/// <summary>代表法术的首帧预览和名称行。</summary>
+/// <summary>显示成果的代表法术，可在演武小世界中查看。</summary>
 internal sealed class RepresentativeSkillView
 {
     private readonly GameObject iconObject;
     private readonly Image icon;
     private readonly Text name;
 
-    private RepresentativeSkillView(GameObject iconObject, Image icon, Text name)
+    private readonly Button preview;
+    private string spellId;
+
+    private RepresentativeSkillView(GameObject iconObject, Image icon, Text name, Button preview)
     {
+        this.preview = preview;
+        preview.onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowRealmSpell(spellId, name.text));
         this.iconObject = iconObject;
         this.icon = icon;
         this.name = name;
@@ -408,7 +360,7 @@ internal sealed class RepresentativeSkillView
         GameObject root = UiLayout.Create(parent, "Representative Skill", true,
             XianRealmPagePresentation.PageWidth, 16f, 3f, TextAnchor.MiddleLeft);
         Text title = UiElements.CreateText(root.transform, "Title",
-            "Cultiway.RealmPage.Skill.Title".Localize(), 58f, 16f, 7,
+            "Cultiway.RealmPage.Skill.Title".Localize(), 58f, 16f, 9,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         title.color = UiTheme.Current.Palette.AccentText;
 
@@ -419,12 +371,16 @@ internal sealed class RepresentativeSkillView
         Image icon = iconObject.GetComponent<Image>();
         icon.preserveAspect = true;
 
-        Text name = UiElements.CreateText(root.transform, "Name", string.Empty, 168f, 16f, 7,
+        Text name = UiElements.CreateText(root.transform, "Name", string.Empty, 112f, 16f, 9,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         name.resizeTextForBestFit = true;
-        name.resizeTextMinSize = 5;
-        name.resizeTextMaxSize = 7;
-        return new RepresentativeSkillView(iconObject, icon, name);
+        name.resizeTextMinSize = 6;
+        name.resizeTextMaxSize = 9;
+        var tab = new UiJournal.Tab(root.transform, "Rehearse", 177, -6, 68, 28, null, null);
+        tab.Button.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        tab.Text.text = JournalInspection.T("Rehearse");
+        tab.Select(true);
+        return new RepresentativeSkillView(iconObject, icon, name, tab.Button);
     }
 
     /// <summary>刷新法术首帧、名称和现有编辑器说明。</summary>
@@ -433,6 +389,8 @@ internal sealed class RepresentativeSkillView
         SkillEntityAsset asset = XianRealmPagePresentation.ResolveRepresentativeSkill(skillId);
         string skillName = XianRealmPagePresentation.ResolveSkillName(actor, asset);
         name.text = skillName;
+        spellId = skillId;
+        preview.gameObject.SetActive(asset != null && SpellV4Catalog.TryGet(skillId, out _));
         iconObject.SetActive(asset != null);
         if (asset == null) return;
 

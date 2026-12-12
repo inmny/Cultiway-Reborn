@@ -24,7 +24,7 @@ internal static class WarmLanternV4
         Trajectory = FlyToSeat,
         Duration = TravelTime,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, HoldAndClear, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(HoldAndClear, SpellOperations.Clear("weakness")), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
     };
 
     internal static bool CanSend(Actor caster, ActiveAbilityTarget target) =>
@@ -38,7 +38,7 @@ internal static class WarmLanternV4
 
     private static Vector3 FlyToSeat(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = WorldSpellEffects.NativeTarget(step);
         float travel = Mathf.Clamp01(age / TravelTime);
         if (actor?.data == null) return Vector3.Lerp(step.Origin, step.Aim, travel);
         LanternPose pose = ReadLanternPose(actor);

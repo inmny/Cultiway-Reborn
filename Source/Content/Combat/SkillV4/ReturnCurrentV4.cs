@@ -91,8 +91,11 @@ internal static class ReturnCurrentV4
         }
     }
 
-    private sealed class CurrentShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class CurrentShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWaterRoute
     {
+        public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+            scene.Channel(start, aim, false);
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource &&
@@ -174,21 +177,21 @@ internal static class ReturnCurrentV4
             const float approach = .36f;
             Vector2 axis = Current?.Axis ?? frame.Forward;
             Vector3 origin = Current?.Origin ?? frame.Position - (Vector3)(axis * approach);
-            float length = Current?.Length ?? approach;
+            float length = Current?.Length ?? (cast.Local == null ? approach : Vector2.Distance(frame.Position, cast.OrderedPoint));
             lift = origin.z;
             if (Drawing == null || Mathf.Abs(frame.Size.z - visual) > .025f)
             {
                 Drawing?.Dispose();
                 visual = frame.Size.z;
                 Drawing = new ReturnCurrentDrawing(root, origin, axis, length, seed, point =>
-                    !grounded && lift > Height || IsOpen(TileAt(World.world, point), cast.Order.WorldScope),
+                    cast.Local != null ? cast.Local.Wet(Vector2Int.FloorToInt(point)) : !grounded && lift > Height || IsOpen(TileAt(World.world, point), cast.Order.WorldScope),
                     new SpellAppearance(visual, 0f));
             }
             if (!grounded || Current == null)
                 Drawing.Place(origin, axis, length);
             grounded = Current != null;
             if (!grounded)
-                Drawing.Show(approach, 0f, false, frame.Age);
+                Drawing.Show(cast.Local == null ? approach : Mathf.PingPong(frame.Age * OutSpeed, Mathf.Max(.1f, length)), 0f, false, frame.Age);
             else
                 Drawing.Show(Current.Distance, Current.TurnDistance, Current.TurnAt >= 0f, Current.Time,
                     Current.GroundedTurn ? Current.Time - Current.TurnAt : -1f);

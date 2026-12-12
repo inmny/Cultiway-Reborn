@@ -6,8 +6,9 @@ using Cultiway.Content.Artifacts.Baibao;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.UI.Components;
-using Cultiway.UI.Prefab;
 using NeoModLoader.api;
+using static Cultiway.UI.UiJournal;
+
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,8 +24,7 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
     }
 
     public const string Id = "Cultiway.UI.WindowBaibaoPavilion";
-    public static readonly Vector2 WindowSize = new(600f, 380f);
-    private const float RootHeight = 338f;
+    public static readonly Vector2 WindowSize = new(600f, 280f);
     private static readonly string[] SortNamePaths =
     {
         "Cultiway.Baibao.UI.Sort.Manual",
@@ -33,181 +33,148 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
         "Cultiway.Baibao.UI.Sort.Quality",
     };
 
-    private MonoObjPool<BaibaoArtifactRow> _rowPool;
-    private InputField _search;
-    private Button _shapeFilterButton;
-    private Toggle _favoriteOnly;
-    private Button _sortButton;
-    private Button _clearGift;
-    private Button _beginGift;
-    private Button _targetFilterButton;
-    private Text _resultCount;
-    private Text _giftCount;
-    private BaibaoBlueprintInspector _inspector;
+    private UiJournalCatalog<ArtifactBlueprint> catalog;
+    private JournalInspection inspection;
     private UiOptionMenu _optionMenu;
-    private readonly UiSegmentedTabs _viewTabs = new();
-    private CanvasGroup _rootCanvas;
-    private GameObject _deleteConfirmation;
-    private UiModal _deleteModal;
-    private Text _deleteMessage;
+    private Tab all, favorite, shapes, gift, forge, archive;
+    private bool favoritesOnly;
+    private static BaibaoPavilionService Service => BaibaoPavilionService.Instance;
+    private static string TextOf(string key) => ("Cultiway.Baibao.UI." + key).Localize();
     private ArtifactShapeAsset[] _shapes = [];
-    private string _activeBlueprintId;
     private int _shapeFilter;
     private int _sort;
     private PavilionView _view;
 
     protected override void Init()
     {
-        UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
-
-        GameObject root = UiLayout.Create(BackgroundTransform, "BaibaoRoot", false, 520f, RootHeight,
-            4f);
-        root.transform.localPosition = new Vector3(0f, -8f);
-        _rootCanvas = root.AddComponent<CanvasGroup>();
-
-        CreateToolbar(root.transform);
-        CreateViewBar(root.transform);
-        GameObject body = UiLayout.Create(root.transform, "Body", true, 520f, 284f, 4f,
-            TextAnchor.UpperLeft);
-        UiScrollPane catalog = UiScrollPane.CreateVertical(body.transform, "BlueprintList", 318f, 284f);
-        catalog.AttachOriginalScrollbar(context.ScrollbarTemplate);
-        catalog.SetWindowFrame(UiTheme.Current.Metrics.SpacingMd);
-        _rowPool = new MonoObjPool<BaibaoArtifactRow>(BaibaoArtifactRow.Prefab, catalog.Content);
-        _inspector = new BaibaoBlueprintInspector(body.transform, 198f, 284f);
-        _optionMenu = new UiOptionMenu(BackgroundTransform, _rootCanvas, context.ScrollbarTemplate,
-            new UiOptionMenuConfig
-            {
-                SearchPlaceholder = "Cultiway.UI.OptionMenu.Placeholder.Search".Localize(),
-                EmptyText = "Cultiway.UI.OptionMenu.State.Empty".Localize(),
-                CloseText = "Cultiway.UI.OptionMenu.Action.Close".Localize(),
-                CloseTooltipTitle = "Cultiway.UI.OptionMenu.Action.Close",
-                CloseTooltipDescription = "Cultiway.UI.OptionMenu.Tooltip.Close",
-            });
-        CreateDeleteConfirmation();
-
-        BaibaoPavilionService.Instance.Changed += Refresh;
-        RefreshShapes();
+        var context = UiWindowContext.Bind(BackgroundTransform);
+        UiWideWindowFit.Attach(BackgroundTransform);
+        var journal = new UiJournal(context, UiResources.MoonValley);
+        inspection = JournalInspection.Build(journal);
+        _optionMenu = journal.Menu(context);
+        catalog = new UiJournalCatalog<ArtifactBlueprint>(journal.Details, "Blueprint", plan => plan.Id,
+            Describe, Refresh, plan => Show(plan, false), plan => Show(plan, true), inspection.Close);
+        all = journal.Link(0, "Catalog", BaibaoUiIcons.Pavilion, () =>
+        {
+            _view = PavilionView.Catalog;
+            favoritesOnly = false;
+            _shapeFilter = 0;
+            catalog.Reset();
+        });
+        shapes = journal.Link(1, "Filter", BaibaoUiIcons.Shape, ShowFilters);
+        favorite = journal.Link(2, "FavoriteOnly", UiIcons.Favorite, () =>
+        {
+            favoritesOnly = !favoritesOnly;
+            catalog.Restart();
+        });
+        gift = journal.Link(3, "GiftSet", UiIcons.Gift, ShowGiftSet);
+        forge = journal.Link(4, "Forge", BaibaoUiIcons.Forge, WindowBaibaoForge.Open);
+        archive = journal.Link(5, "Archive", BaibaoUiIcons.Archive, BeginArchive);
+        UiTooltip.Set(archive.Button.gameObject, "Cultiway.Baibao.UI.Action.Archive", "Cultiway.Baibao.UI.Tooltip.BeginArchive");
     }
 
     public override void OnNormalEnable()
     {
+        Service.Changed += Refresh;
         RefreshShapes();
+        all.Text.text = TextOf("View.Catalog");
+        favorite.Text.text = TextOf("Label.FavoriteOnly");
+        forge.Text.text = TextOf("Action.NewArtifact");
+        archive.Text.text = TextOf("Action.Archive");
         Refresh();
     }
 
-    private void OnDestroy()
+    public override void OnNormalDisable()
     {
-        BaibaoPavilionService.Instance.Changed -= Refresh;
+        Service.Changed -= Refresh;
+        _optionMenu.Clear();
+        inspection.Close();
+        catalog.Clear();
     }
 
-    private void CreateToolbar(Transform root)
-    {
-        GameObject toolbar = UiLayout.Create(root, "Toolbar", true, 520f, 24f, 4f);
-        Button forge = UiElements.CreateIconButton(toolbar.transform, "Forge", BaibaoUiIcons.Forge, 28f, 22f,
-            WindowBaibaoForge.Open);
-        UiTooltip.Set(forge.gameObject, "Cultiway.Baibao.UI.Action.NewArtifact",
-            "Cultiway.Baibao.UI.Tooltip.Forge");
-        Button archive = UiElements.CreateIconButton(toolbar.transform, "Archive", BaibaoUiIcons.Archive, 28f,
-            22f, BeginArchive);
-        UiTooltip.Set(archive.gameObject, "Cultiway.Baibao.UI.Action.Archive",
-            "Cultiway.Baibao.UI.Tooltip.BeginArchive");
-
-        _search = UiSearchField.Create(toolbar.transform, "Search", string.Empty,
-            "Cultiway.Baibao.UI.Placeholder.Search".Localize(), 158f, 22f).Input;
-        UiTooltip.Set(_search, "Cultiway.Baibao.UI.Placeholder.Search",
-            "Cultiway.Baibao.UI.Tooltip.Search");
-        _search.onValueChanged.AddListener(_ => Refresh());
-
-        _shapeFilterButton = UiElements.CreateIconTextButton(toolbar.transform, "ShapeFilter",
-            BaibaoUiIcons.Shape, string.Empty, 104f, 22f, ShowShapeMenu);
-        UiTooltip.Set(_shapeFilterButton.gameObject,
-            "Cultiway.Baibao.UI.Tooltip.ShapeFilter.Title", "Cultiway.Baibao.UI.Tooltip.ShapeFilter.Menu");
-        _favoriteOnly = UiElements.CreateIconToggle(toolbar.transform, "FavoriteOnly", UiIcons.Favorite,
-            false, 28f, 22f, UiIconToggleStyle.Favorite);
-        UiTooltip.Set(_favoriteOnly, "Cultiway.Baibao.UI.Label.FavoriteOnly",
-            "Cultiway.Baibao.UI.Tooltip.FavoriteOnly");
-        _favoriteOnly.onValueChanged.AddListener(_ => Refresh());
-        _sortButton = UiElements.CreateIconTextButton(toolbar.transform, "Sort", UiIcons.Sort,
-            string.Empty, 92f, 22f, ShowSortMenu);
-        UiTooltip.Set(_sortButton.gameObject, "Cultiway.Baibao.UI.Tooltip.Sort.Title",
-            "Cultiway.Baibao.UI.Tooltip.Sort.Menu");
-        _resultCount = UiElements.CreateText(toolbar.transform, "ResultCount", string.Empty, 58f, 22f, 6,
-            TextAnchor.MiddleRight);
-    }
-
-    private void CreateViewBar(Transform root)
-    {
-        GameObject views = UiLayout.Create(root, "Views", true, 520f, 22f, 4f);
-        Button catalogTab = UiElements.CreateIconTextButton(views.transform, "Catalog", BaibaoUiIcons.Pavilion,
-            "Cultiway.Baibao.UI.View.Catalog".Localize(), 112f, 21f, () => SelectView(PavilionView.Catalog));
-        Button giftTab = UiElements.CreateIconTextButton(views.transform, "GiftSet", UiIcons.Gift,
-            "Cultiway.Baibao.UI.View.GiftSet".Localize(), 112f, 21f, () => SelectView(PavilionView.GiftSet));
-        _viewTabs.Add(catalogTab);
-        _viewTabs.Add(giftTab);
-        _giftCount = UiElements.CreateText(views.transform, "GiftCount", string.Empty, 138f, 21f, 6,
-            TextAnchor.MiddleLeft);
-        _targetFilterButton = UiElements.CreateIconButton(views.transform, "TargetFilter", UiIcons.TargetFilter,
-            28f, 21f, ShowTargetFilter, 4f);
-        UiTooltip.Set(_targetFilterButton.gameObject, "Cultiway.Baibao.UI.Action.TargetFilter",
-            "Cultiway.Baibao.UI.Tooltip.TargetFilter");
-        _clearGift = UiElements.CreateIconButton(views.transform, "ClearGift", UiIcons.Reset, 34f, 21f,
-            () => BaibaoPavilionService.Instance.ClearSelected());
-        UiTooltip.Set(_clearGift.gameObject, "Cultiway.Baibao.UI.Action.ClearGiftSet",
-            "Cultiway.Baibao.UI.Tooltip.ClearGiftSet");
-        _beginGift = UiElements.CreateIconTextButton(views.transform, "BeginGift", UiIcons.Gift,
-            "Cultiway.Baibao.UI.Action.Grant".Localize(), 76f, 21f, BeginGrant);
-        UiTooltip.Set(_beginGift.gameObject, "Cultiway.Baibao.UI.Action.Grant",
-            "Cultiway.Baibao.UI.Tooltip.BeginGrant");
-    }
+    private void OnDestroy() => Service.Changed -= Refresh;
 
     private void Refresh()
     {
-        if (_rowPool == null) return;
-        _rowPool.Clear();
-        BaibaoPavilionService service = BaibaoPavilionService.Instance;
-        IEnumerable<ArtifactBlueprint> query = service.Blueprints;
-        if (_view == PavilionView.GiftSet) query = query.Where(blueprint => service.IsSelected(blueprint.Id));
+        IEnumerable<ArtifactBlueprint> query = Service.Blueprints;
+        bool gifts = _view == PavilionView.GiftSet;
+        if (gifts) query = query.Where(plan => Service.IsSelected(plan.Id));
+        if (favoritesOnly) query = query.Where(plan => plan.Favorite);
+        if (_shapeFilter > 0) query = query.Where(plan => plan.ShapeId == _shapes[_shapeFilter - 1].id);
+        if (catalog.Query.Length > 0) query = query.Where(plan => MatchesSearch(plan, catalog.Query));
+        all.Select(!gifts && !favoritesOnly && _shapeFilter == 0);
+        favorite.Select(favoritesOnly);
+        shapes.Select(_shapeFilter != 0 || _sort != 0);
+        shapes.Text.text = _shapeFilter == 0 ? JournalInspection.T("SortFilter") : BaibaoPresentation.GetShapeName(_shapes[_shapeFilter - 1]);
+        gift.Select(gifts);
+        gift.Text.text = TextOf("Action.Grant") + " " + Service.SelectedBlueprintCount;
+        string empty = !Service.Blueprints.Any() ? "EmptyPlans" : gifts && Service.SelectedBlueprintCount == 0 ? "EmptyGift" : "NoPlans";
+        catalog.Bind(Sort(query), TextOf("Placeholder.Search"), JournalInspection.T(empty));
+    }
 
-        string search = _search.text.Trim();
-        if (search.Length > 0) query = query.Where(blueprint => MatchesSearch(blueprint, search));
-        if (_shapeFilter > 0)
+    private static UiJournalCatalog<ArtifactBlueprint>.Face Describe(ArtifactBlueprint plan) => new(
+        Service.GetIcon(plan), plan.Name, $"{plan.Level.GetName()} · {plan.MaterialData.stability:0%}",
+        Service.IsSelected(plan.Id) ? "+" : plan.Favorite ? "★" : null);
+
+    private void Show(ArtifactBlueprint plan, bool docked)
+    {
+        inspection.SelectEntry(plan, docked, () => inspection.ShowBlueprint(plan, () => Manage(plan)));
+    }
+
+    private static UiOptionMenuOption Option(string key, string icon, Action action) =>
+        new() { Label = TextOf(key), IconPath = icon, Select = action };
+
+    private void ShowFilters()
+    {
+        if (inspection.gameObject.activeSelf) inspection.Browse();
+        _optionMenu.Show(JournalInspection.T("SortFilter"), new[]
         {
-            string shapeId = _shapes[_shapeFilter - 1].id;
-            query = query.Where(blueprint => blueprint.ShapeId == shapeId);
-        }
-        if (_favoriteOnly.isOn) query = query.Where(blueprint => blueprint.Favorite);
-        query = Sort(query);
-        List<ArtifactBlueprint> visible = query.ToList();
+            Option("Tooltip.ShapeFilter.Title", BaibaoUiIcons.Shape, ShowShapeMenu),
+            Option("Tooltip.Sort.Title", UiIcons.Sort, ShowSortMenu)
+        });
+    }
 
-        if (visible.All(blueprint => blueprint.Id != _activeBlueprintId))
-            _activeBlueprintId = visible.FirstOrDefault()?.Id;
-        bool allowMove = _view == PavilionView.Catalog && _sort == 0 && search.Length == 0 &&
-                         _shapeFilter == 0 && !_favoriteOnly.isOn;
-        for (int i = 0; i < visible.Count; i++)
+    private void ShowGiftSet()
+    {
+        _view = PavilionView.GiftSet;
+        favoritesOnly = false;
+        _shapeFilter = 0;
+        catalog.Reset();
+        var actions = new List<UiOptionMenuOption> { Option("Action.TargetFilter", UiIcons.TargetFilter, ShowTargetFilter) };
+        if (Service.SelectedBlueprintCount > 0)
         {
-            ArtifactBlueprint blueprint = visible[i];
-            _rowPool.GetNext().Setup(blueprint, blueprint.Id == _activeBlueprintId,
-                service.IsSelected(blueprint.Id),
-                () => SelectBlueprint(blueprint.Id),
-                () => service.SetFavorite(blueprint.Id, !blueprint.Favorite),
-                () => service.ToggleSelected(blueprint.Id));
+            actions.Add(Option("Action.Grant", UiIcons.Gift, BeginGrant));
+            actions.Add(Option("Action.ClearGiftSet", UiIcons.Reset, Service.ClearSelected));
         }
+        _optionMenu.Show(gift.Text.text, actions);
+    }
 
-        _resultCount.text = string.Format("Cultiway.Baibao.UI.Format.ResultCount".Localize(), visible.Count);
-        _giftCount.text = string.Format("Cultiway.Baibao.UI.Format.GiftSetCount".Localize(),
-            service.SelectedBlueprintCount);
-        _clearGift.interactable = service.SelectedBlueprintCount > 0;
-        _beginGift.interactable = service.SelectedBlueprintCount > 0;
-        _viewTabs.SetSelected((int)_view);
-        var targetFilter = service.GrantTargetFilter;
-        UiStateStyle.ApplyVisual(_targetFilterButton, !targetFilter.ExpressionState.IsComplete
-            ? UiControlState.Error
-            : targetFilter.Expression.Count > 0 ? UiControlState.Selected : UiControlState.Normal);
-        UiElements.SetButtonLabel(_shapeFilterButton, _shapeFilter == 0
-            ? "Cultiway.Baibao.UI.Filter.AllShapes".Localize()
-            : BaibaoPresentation.GetShapeName(_shapes[_shapeFilter - 1]));
-        UiElements.SetButtonLabel(_sortButton, SortNamePaths[_sort].Localize());
-        RefreshInspector(allowMove);
+    /// <summary>操作绑定到实际选中的蓝图。删除确认始终持有同一份编号。</summary>
+    private void Manage(ArtifactBlueprint plan)
+    {
+        Show(plan, true);
+        var actions = new List<UiOptionMenuOption>
+        {
+            Option("Action.Edit", UiIcons.Edit, () => WindowBaibaoForge.Open(plan)),
+            Option("Action.SaveCopy", UiIcons.Copy, () => WindowBaibaoForge.OpenCopy(plan)),
+            Option(plan.Favorite ? "Action.Unfavorite" : "Action.Favorite", UiIcons.Favorite,
+                () => Service.SetFavorite(plan.Id, !plan.Favorite))
+        };
+        if (Service.Validate(plan) == null)
+            actions.Add(Option(Service.IsSelected(plan.Id) ? "Action.RemoveFromGift" : "Action.AddToGift", UiIcons.Gift,
+                () => Service.ToggleSelected(plan.Id)));
+        if (_view == PavilionView.Catalog && _sort == 0 && catalog.Query.Length == 0 && _shapeFilter == 0 && !favoritesOnly)
+        {
+            actions.Add(Option("Action.MoveUp", UiIcons.MoveUp, () => Service.Move(plan.Id, -1)));
+            actions.Add(Option("Action.MoveDown", UiIcons.MoveDown, () => Service.Move(plan.Id, 1)));
+        }
+        actions.Add(Option("Action.Delete", UiIcons.Delete, () =>
+            _optionMenu.Show(string.Format(TextOf("Format.ConfirmDelete"), plan.Name), new[]
+            {
+                Option("Action.Cancel", UiIcons.Cancel, _optionMenu.Hide),
+                Option("Action.ConfirmDelete", UiIcons.Delete, () => Service.Delete(plan.Id))
+            })));
+        _optionMenu.Show(plan.Name, actions);
     }
 
     private IEnumerable<ArtifactBlueprint> Sort(IEnumerable<ArtifactBlueprint> query)
@@ -219,43 +186,6 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
             3 => query.OrderByDescending(blueprint => (int)blueprint.Level),
             _ => query.OrderBy(blueprint => blueprint.SortOrder),
         };
-    }
-
-    private void RefreshInspector(bool allowMove)
-    {
-        BaibaoPavilionService service = BaibaoPavilionService.Instance;
-        ArtifactBlueprint blueprint = service.Get(_activeBlueprintId);
-        if (blueprint == null)
-        {
-            _inspector.Clear();
-            return;
-        }
-
-        _inspector.Show(blueprint, new BaibaoBlueprintInspectorActions
-        {
-            Edit = () => WindowBaibaoForge.Open(blueprint),
-            Copy = () => WindowBaibaoForge.OpenCopy(blueprint),
-            Favorite = () => service.SetFavorite(blueprint.Id, !blueprint.Favorite),
-            Gift = service.Validate(blueprint) == null ? () => service.ToggleSelected(blueprint.Id) : null,
-            MoveUp = () => service.Move(blueprint.Id, -1),
-            MoveDown = () => service.Move(blueprint.Id, 1),
-            Delete = () => ShowDeleteConfirmation(blueprint),
-            FavoriteSelected = blueprint.Favorite,
-            GiftSelected = service.IsSelected(blueprint.Id),
-            CanMove = allowMove,
-        });
-    }
-
-    private void SelectBlueprint(string id)
-    {
-        _activeBlueprintId = id;
-        Refresh();
-    }
-
-    private void SelectView(PavilionView view)
-    {
-        _view = view;
-        Refresh();
     }
 
     private void ShowShapeMenu()
@@ -306,7 +236,7 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
     private void SetShapeFilter(int index)
     {
         _shapeFilter = index;
-        Refresh();
+        catalog.Restart();
     }
 
     private void SetSort(int index)
@@ -354,48 +284,6 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
     {
         return !string.IsNullOrWhiteSpace(value) &&
                value.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
-    private void CreateDeleteConfirmation()
-    {
-        UiWindowFrame frame = UiWindowFrame.CreateContentSize(BackgroundTransform, "DeleteConfirmation",
-            264f, 74f, UiTheme.Current.Metrics.SpacingSm);
-        _deleteConfirmation = frame.Root.gameObject;
-        _deleteConfirmation.transform.localPosition = Vector3.zero;
-        GameObject panelContent = UiLayout.Create(frame.Content, "Layout", false, 264f, 74f, 6f,
-            TextAnchor.MiddleCenter);
-        _deleteMessage = UiElements.CreateText(panelContent.transform, "Message", string.Empty, 264f,
-            34f, 8, TextAnchor.MiddleCenter, FontStyle.Bold);
-        GameObject actions = UiLayout.Create(panelContent.transform, "Actions", true, 264f,
-            25f, 6f, TextAnchor.MiddleCenter);
-        Button confirm = UiElements.CreateIconTextButton(actions.transform, "Confirm", UiIcons.Delete,
-            "Cultiway.Baibao.UI.Action.ConfirmDelete".Localize(), 104f, 23f, ConfirmDelete);
-        UiTooltip.Set(confirm.gameObject, "Cultiway.Baibao.UI.Action.ConfirmDelete",
-            "Cultiway.Baibao.UI.Tooltip.ConfirmDelete");
-        Button cancel = UiElements.CreateIconTextButton(actions.transform, "Cancel", UiIcons.Cancel,
-            "Cultiway.Baibao.UI.Action.Cancel".Localize(), 90f, 23f, HideDeleteConfirmation);
-        UiTooltip.Set(cancel.gameObject, "Cultiway.Baibao.UI.Action.Cancel",
-            "Cultiway.Baibao.UI.Tooltip.CancelDelete");
-        _deleteModal = new UiModal(_deleteConfirmation, _rootCanvas);
-    }
-
-    private void ShowDeleteConfirmation(ArtifactBlueprint blueprint)
-    {
-        _activeBlueprintId = blueprint.Id;
-        _deleteMessage.text = string.Format("Cultiway.Baibao.UI.Format.ConfirmDelete".Localize(), blueprint.Name);
-        _deleteModal.Show();
-    }
-
-    private void ConfirmDelete()
-    {
-        string id = _activeBlueprintId;
-        HideDeleteConfirmation();
-        BaibaoPavilionService.Instance.Delete(id);
-    }
-
-    private void HideDeleteConfirmation()
-    {
-        _deleteModal.Hide();
     }
 
     internal static void ShowSaveResult(BaibaoSaveResult result, string savedKey)

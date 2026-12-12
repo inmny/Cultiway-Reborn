@@ -1,5 +1,6 @@
 using Cultiway.Utils;
 using System;
+using Cultiway.Content.UI.Atlas;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Core;
@@ -113,6 +114,8 @@ namespace Cultiway.UI
             var region = meta_object;
             if (region == null || region.isRekt()) return;
 
+            var atlas = showStatRow("Cultiway.Atlas.Title", LocalizedTextManager.getText("Cultiway.Atlas.Locate"), MetaType.None, -1L, "iconZones");
+            atlas.on_click_value = () => WorldAtlas.Open(WorldAtlas.Layer.Region, region.getID());
             GeoRegionManager manager = WorldboxGame.I.GeoRegions;
             GeoRegionAsset category = region.GetCategory();
             List<Kingdom> kingdoms = manager.GetKingdomsInRegion(region, int.MaxValue);

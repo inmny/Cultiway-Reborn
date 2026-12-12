@@ -83,7 +83,7 @@ try
         favorites.Clear();
         try
         {
-            B(pavilion, "New").onClick.Invoke(); Choice(menu, T("ConstructionLibrary")).onClick.Invoke(); await Frames();
+            B(pavilion, "Favorites").onClick.Invoke(); await Frames();
             Check(((Text)Field(menu, "_title")).text == T("ShareEmptyLibrary") && Options(menu).Count == 1 &&
                 Choice(menu, T("SharePaste")).interactable, "空收藏仍说明状态并保留导入入口");
             await Shot("empty-collection-cz-small");
@@ -103,7 +103,7 @@ try
             definition.Creator = 0;
             ConstructedAbilityService.Register(definition);
         }
-        B(pavilion, "New").onClick.Invoke(); await Frames();
+        B(pavilion, "Designs").onClick.Invoke(); await Frames();
         var pane = Field(menu, "_optionsPane");
         var scroll = (ScrollRect)Property(pane, "ScrollRect");
         var search = (InputField)Field(menu, "_search");
@@ -140,7 +140,7 @@ try
             "关弹层立即归还按钮并清除旧选项");
         firstButton.onClick.Invoke();
         Check(Options(menu).Count == 0 && pavilion.gameObject.activeInHierarchy, "归还的按钮已经移除旧点击");
-        B(pavilion, "New").onClick.Invoke(); await Frames();
+        B(pavilion, "Designs").onClick.Invoke(); await Frames();
         Check(ReferenceEquals(firstButton, Buttons(menu)[0]), "长目录再次打开复用按钮");
         ((InputField)Field(menu, "_search")).text = "last mark"; await Frames();
         Choice(menu, longName).onClick.Invoke(); await Frames();
@@ -165,7 +165,7 @@ try
             ScrollWindow.showWindow(WindowWanfaPavilion.Id); await Frames();
             var pavilion = UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();
             var pMenu = Field(pavilion, "_optionMenu");
-            B(pavilion, "New").onClick.Invoke();
+            B(pavilion, "Designs").onClick.Invoke();
             ScrollWindow.showWindow(WindowWanfaPavilion.Id); await Frames();
             Check(Listen(service.GetType(), service, "Changed", pavilion) == 1 &&
                 Listen(service.GetType(), service, "WorldStateClearing", pavilion) == 1, "同一万法阁始终只监听一次：" + cycle);
@@ -178,8 +178,6 @@ try
             var menu = Field(editor, "menu");
             Check(Listen(access.GetType(), access, "WorldClearing", editor) == 1 && Listen(typeof(FormResources), null, "Reloaded", editor) == 1,
                 "每次打开改造只监听一次：" + cycle);
-            var row = editor.GetComponentsInChildren<WanfaEditorRow>(false).First(r => ((Text)Field(r, "_title")).text == T("PreviewPerformance"));
-            ((Button)Field(row, "_action")).onClick.Invoke(); await Frames();
             Check(Field(editor, "performanceViewport") != null && ((RawImage)Field(editor, "performanceImage")).texture != null,
                 "打开真实形体预览：" + cycle);
             if (cycle == 0) await Shot("preview-cz-small");

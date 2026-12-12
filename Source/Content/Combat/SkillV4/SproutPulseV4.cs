@@ -17,9 +17,9 @@ internal static class SproutPulseV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, ContactCrops, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Ground, SpellOperations.Bind(ContactCrops, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, GrowCrop, SpellRepeat.OncePerTarget, emits: SpellEventKind.Grown)],
+        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(GrowCrop, SpellOperations.Structure(SpellEventKind.Grown, 1)), SpellRepeat.OncePerTarget, emits: SpellEventKind.Grown)],
     };
 
     private static bool CanGrow(WorldTile tile) =>

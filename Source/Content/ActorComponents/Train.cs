@@ -255,22 +255,29 @@ public sealed class Train : BaseActorComponent
             GetSectionPose(i, out var head, out float angle, out bool shown);
             renderer.enabled = shown;
             int facing = Mathf.RoundToInt(angle / 90f);
-            string direction = SectionDirection(facing);
-            string kind = i == 0 ? "head" : cars[i - 1] == TrainCarKind.Passenger ? "passenger" : "cargo";
-            var sprites = frames[kind + "/" + direction];
-            var frame = sprites[(int)(distance * 2f) % sprites.Length];
-            if (kind == "passenger" && actor.kingdom != null)
-            {
-                // 沿用原版紫色模板换国家色与图集缓存，不给整节车厢叠色。
-                var color = actor.kingdom.getColor();
-                color.initColor();
-                frame = DynamicSprites.getIcon(frame, color);
-            }
+            var frame = SectionFrame(i, facing);
             renderer.sprite = frame;
             renderer.transform.localScale = Vector3.one * SectionSpriteScale(frame.bounds.size, facing);
             renderer.transform.position = head + SpriteOffset;
             renderer.transform.localEulerAngles = new Vector3(0f, 0f, angle - facing * 90f);
         }
+    }
+
+    /// <summary>车头为零。编组画卷和实际行车共用方向帧、距离动画与国家色。</summary>
+    internal Sprite SectionFrame(int index, int facing)
+    {
+        string direction = SectionDirection(facing);
+        string kind = index == 0 ? "head" : cars[index - 1] == TrainCarKind.Passenger ? "passenger" : "cargo";
+        var sprites = frames[kind + "/" + direction];
+        var frame = sprites[(int)(distance * 2f) % sprites.Length];
+        if (kind == "passenger" && actor.kingdom != null)
+        {
+            // 沿用原版紫色模板换国家色与图集缓存，不给整节车厢叠色。
+            var color = actor.kingdom.getColor();
+            color.initColor();
+            frame = DynamicSprites.getIcon(frame, color);
+        }
+        return frame;
     }
 
     /// <summary>按各方向贴图的纵向或横向长度等比缩放，不拉伸车体。</summary>

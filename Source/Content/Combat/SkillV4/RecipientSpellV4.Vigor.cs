@@ -15,15 +15,14 @@ internal static partial class RecipientSpellV4
     private static readonly ConditionalWeakTable<SpellInstance, StartingWeakness> vigorWeaknesses = new();
 
     internal static SpellRecipe UnbindVigor { get; } = WithEffect(new VigorShape(), GatherTime,
-        TravelTime + PressTime, FlyVigor, new EffectRule(SpellEventKind.Actor, RemoveWeakness,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), AtHand);
+        TravelTime + PressTime, FlyVigor, RecipientChange.Clear("weaken").Rule(RemoveWeakness), AtHand);
 
     internal static bool CanSendVigor(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && CanReach(caster, actor, target);
 
     private static Vector3 FlyVigor(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 point = actor?.data == null ? step.Aim : ReadPose(actor, step.Forward).Chest;
         return StripPoint(step.Origin, point, Mathf.Clamp01(age / TravelTime));
     }
@@ -49,7 +48,7 @@ internal static partial class RecipientSpellV4
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             base.UpdateLaunch(world, part);
-            if (World.world.units.get(part.Step.TargetId) is { data: not null } actor)
+            if (NativeTarget(part.Step) is { data: not null } actor)
                 Watch(vigorWeaknesses.GetValue(part, _ => new StartingWeakness(actor)), actor);
         }
 
@@ -57,7 +56,7 @@ internal static partial class RecipientSpellV4
             List<SpellContact> contacts)
         {
             if (vigorWeaknesses.TryGetValue(part, out StartingWeakness starting) &&
-                World.world.units.get(part.Step.TargetId) is { data: not null } actor)
+                NativeTarget(part.Step) is { data: not null } actor)
                 Watch(starting, actor);
             return base.CollectContacts(world, part, next, contacts);
         }

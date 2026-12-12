@@ -19,7 +19,7 @@ internal static class FlowSilverV4
         Trajectory = Slide,
         Duration = OpenAt + (FlowSilverCast.Range - OpenLead) / Speed,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Obstacle, NoteWallFoot, emits: SpellEventKind.Ground)],
+        ContactEvents = [new(SpellEventKind.Obstacle, SpellOperations.Bind(NoteWallFoot, SpellOperations.AtGround), emits: SpellEventKind.Ground)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
@@ -39,8 +39,13 @@ internal static class FlowSilverV4
             context.Emit(new SpellEvent(SpellEventKind.Ground, foot, direction: context.Part.Frame.Forward));
     }
 
-    private sealed class RibbonShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class RibbonShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part);
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFoot)

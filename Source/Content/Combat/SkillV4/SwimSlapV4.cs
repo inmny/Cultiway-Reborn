@@ -30,7 +30,8 @@ internal static class SwimSlapV4
         Effects = [new(SpellEventKind.Actor, PushSwimmer, SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached)],
     };
 
-    private static Vector3 AtApproach(in CastAim aim, Vector3 slot) => slot;
+    private static Vector3 AtApproach(in CastAim aim, Vector3 slot) => aim.World is WorldSpellCast { Local: not null }
+        ? slot - (Vector3)aim.Forward * Mathf.Min(Approach, Vector2.Distance(aim.Source, slot)) : slot;
 
     private static Vector3 Slide(in CastStep step, float age) => step.Origin + (Vector3)(step.Forward * (age * Speed));
 
@@ -42,6 +43,19 @@ internal static class SwimSlapV4
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
         var selected = targets.GetValue(cast, static _ => new())[context.Part.Step.Index];
+        if (cast.Local != null)
+        {
+            var person = cast.Local.Find(hit.Target);
+            if (person is not { Alive: true } || !selected.Path.AllowsWater(person.Foot)) return;
+            Vector2 foot = person.Foot;
+            Vector2 axis = hit.DirectionOr(context.Part.Frame.Forward);
+            Vector2 end = selected.Path.Limit(foot, foot + axis * PushDistance);
+            float shift = Vector2.Dot(end - foot, axis);
+            if (shift < MinStep) return;
+            person.Move(end);
+            context.Emit(new SpellEvent(SpellEventKind.WaterReached, end, person.Id, shift, axis, from: foot));
+            return;
+        }
         Actor actor = selected.Actor;
         if (!selected.StillSwimming(cast) || actor.id != hit.Target || !CanPush(actor)) return;
         Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
@@ -83,17 +97,26 @@ internal static class SwimSlapV4
 
     private sealed class Swimmer(Actor actor, SwimSlapPath path)
     {
-        private readonly ActorData data = actor.data;
+        private readonly ActorData data = actor?.data;
         internal Actor Actor { get; } = actor;
         internal SwimSlapPath Path { get; } = path;
         internal Vector2 Previous;
-        internal bool SameActor => data == Actor.data;
+        internal bool SameActor => data != null && data == Actor.data;
         internal bool StillSwimming(WorldSpellCast cast) => SameActor && IsSwimming(Actor) &&
             Hostile(cast, Actor) && Path.AllowsWater(Actor.current_position);
     }
 
-    private sealed class SlapShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class SlapShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IWaterRoute
     {
+        public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+            scene.Channel(start, aim, false);
+
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            targets.GetValue(cast, static _ => new())[part.Step.Index] = new Swimmer(null, new SwimSlapPath(null, null, cast.Local))
+            {
+                Previous = cast.Local.Find(part.Step.TargetId)?.Foot ?? part.Step.Aim
+            };
+
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)
         {
             var swimmers = targets.GetValue(cast, static _ => new());
@@ -123,25 +146,29 @@ internal static class SwimSlapV4
             List<SpellContact> contacts)
         {
             Swimmer chosen = targets.GetValue(cast, static _ => new())[part.Step.Index];
-            if (!chosen.StillSwimming(cast))
+            var person = cast.Local?.Find(part.Step.TargetId);
+            bool wet = cast.Local == null ? chosen.StillSwimming(cast) :
+                person is { Alive: true } && chosen.Path.AllowsWater(person.Foot);
+            if (!wet)
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position)));
                 return SpellEventKind.None;
             }
-            Vector2 swimmer = chosen.Actor.current_position, beforeSwimmer = chosen.Previous;
+            Vector2 swimmer = person == null ? chosen.Actor.current_position : person.Foot;
+            Vector2 beforeSwimmer = chosen.Previous;
             chosen.Previous = swimmer;
             if (next.Position.z > .04f) return SpellEventKind.None;
             Vector2 start = part.Frame.Position.z > .04f ? next.Position : part.Frame.Position;
             Vector2 finish = chosen.Path.Limit(start, next.Position);
-            float height = SwimHeight(chosen.Actor);
-            float radius = Mathf.Clamp(chosen.Actor.actor_scale * 2.3f, .12f, .28f);
+            float height = person == null ? SwimHeight(chosen.Actor) : .18f;
+            float radius = person != null ? .22f : Mathf.Clamp(chosen.Actor.actor_scale * 2.3f, .12f, .28f);
             Vector2 forward = next.Forward;
             if (AbilityPairSweep.Find(Lip(start, part.Frame.Forward, height, part.Frame.Size.x),
                     Lip(finish, forward, height, next.Size.x), Body(beforeSwimmer, height, radius),
                     Body(swimmer, height, radius), out float at, out Vector3 point, out _) &&
                 chosen.Path.AllowsWater(point) && chosen.Path.Limit(Vector2.Lerp(start, finish, at), point).Equals((Vector2)point) &&
                 chosen.Path.Limit(point, Vector2.Lerp(beforeSwimmer, swimmer, at)).Equals(Vector2.Lerp(beforeSwimmer, swimmer, at)))
-                contacts.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, point, chosen.Actor.id,
+                contacts.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, point, person?.Id ?? chosen.Actor.id,
                     direction: forward)));
             else if (!finish.Equals((Vector2)next.Position))
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Obstacle, finish, direction: forward)));

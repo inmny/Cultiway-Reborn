@@ -22,12 +22,12 @@ internal static class DuneFanV4
         Duration = Travel,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, CollectContacts, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(CollectContacts, SpellOperations.Touch), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground | SpellEventKind.Obstacle | SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, ApplyEarthDamage, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyEarthDamage, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Earth)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };

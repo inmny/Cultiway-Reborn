@@ -185,7 +185,7 @@ public partial class Cultisyses
                 ResolveNatural = ResolveMagicBreakthrough,
                 ResolveGrant = ResolveMagicBreakthrough
             };
-            transition.Requirements.Add(RequireFullSpirit);
+            transition.Require("Cultiway.Check.FullSpirit", RequireFullSpirit);
             transition.SuccessCosts.Add(ConsumeSpiritAfterBreakthrough);
             profile.AddRealm(new RealmProgressionAsset<Magic>(level)
             {

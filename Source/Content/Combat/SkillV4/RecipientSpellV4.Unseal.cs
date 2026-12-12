@@ -13,8 +13,7 @@ internal static partial class RecipientSpellV4
     private const float FaceContact = .01f;
 
     internal static SpellRecipe UnsealVoice { get; } = WithEffect(new UnsealShape(), CloseTime - FaceContact,
-        FaceContact, SpellTrajectories.Still, new EffectRule(SpellEventKind.Actor, Unseal,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), SpellOrigins.AtSlot);
+        FaceContact, SpellTrajectories.Still, RecipientChange.Clear("silence").Rule(Unseal), SpellOrigins.AtSlot);
 
     internal static bool CanSendUnseal(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && CanReach(caster, actor, target);

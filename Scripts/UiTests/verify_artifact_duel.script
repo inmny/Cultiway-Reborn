@@ -1,0 +1,132 @@
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能使用独立调试环境");
+Config.paused=true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n=6){for(int i=0;i<n;i++)await Game.NextFrame();}
+ScrollWindow.hideAllEvent(false); await Frames(16);
+var actor=World.world.units.createNewUnit("human",World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground)),pAdultAge:true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner=actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan=1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"),pActor:actor),actor);
+if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{0,0,1,0,0,0,0,0}));
+if (!owner.HasCultisys<Magic>()) owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level=4;
+var items = new List<Friflo.Engine.ECS.Entity>();
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] {typeof(ActorExtend),typeof(string)}, null)
+    .Invoke(null, new object[] {owner,"v4.fire_pillar"});
+void Give(string name, ArtifactShapeAsset shape, params ArtifactAtomAsset[] atoms)
+{
+    var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = shape, Atoms = atoms, Level = new ItemLevel { Stage=shape==ItemShapes.Bell?2:3, Level=shape==ItemShapes.Bell?4:8 }, Name = name
+    });
+    var item = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+    owner.AddSpecialItem(item);
+    items.Add(item);
+    if (name=="青冥") owner.EquipArtifact(item,locked:true,mode:ArtifactEquipMode.Standby,priority:100);
+}
+Give("镇狱玄塔", ItemShapes.Tower, ArtifactAtoms.PrisonTower, ArtifactAtoms.EarthCore, ArtifactAtoms.FrostJade, ArtifactAtoms.GuardianHalo);
+Give("青冥", ItemShapes.Sword, ArtifactAtoms.SwordBreaker, ArtifactAtoms.EarthCore, ArtifactAtoms.VoidStone, ArtifactAtoms.LayeredRealmMark);
+Give("山河印", ItemShapes.Seal, ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern, ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze);
+Give("护法钟", ItemShapes.Bell, ArtifactAtoms.PurifyingBell, ArtifactAtoms.Iron);
+Give("五行珠", ItemShapes.Pearl, ArtifactAtoms.ElementPearl, ArtifactAtoms.SunfireGlass, ArtifactAtoms.StarlightMarrow, ArtifactAtoms.TransformationPattern);
+Give("流云袍", ItemShapes.Robe, ArtifactAtoms.CloudRobe, ArtifactAtoms.VoidSilk, ArtifactAtoms.VoidMark, ArtifactAtoms.CloudPattern);
+Give("太虚鼎", ItemShapes.Ding, ArtifactAtoms.SpiritDing, ArtifactAtoms.SunfireGlass, ArtifactAtoms.VoidStone, ArtifactAtoms.DevouringVortex, ArtifactAtoms.TransformationPattern);
+actor.updateStats();
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(36);
+// 详情页持有演武场。用局部时钟取样，确认退出后回到器身。
+var page = typeof(WindowNewCreatureInfo).GetProperty("Inspection",bf)?.GetValue(null) ?? typeof(WindowNewCreatureInfo).GetField("Inspection",bf).GetValue(null);
+var results = new List<string>();
+var exercised = new HashSet<string>();
+object Read(object instance,string name) => instance.GetType().GetField(name,bf)?.GetValue(instance) ?? instance.GetType().GetProperty(name,bf)?.GetValue(instance);
+void Do(object instance,string name,params object[] args) => instance.GetType().GetMethod(name,bf).Invoke(instance,args);
+int oldHP = actor.data.health;
+var oldWakan = owner.GetCultisys<Xian>().wakan;
+foreach(var item in items)
+{
+    Do(page,"ShowItem",item,actor,null,null);
+    foreach (var ability in item.GetComponent<ArtifactAbilitySet>().abilities)
+    {
+        var asset = Cultiway.Content.Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
+        if (asset.active_use == null) continue;
+        var frequency = asm.GetType("Cultiway.Core.Skills.Spells.SpellDamageFrequency");
+        string name = ability.ability_id.Split('.').Last();
+        if (name is not ("TreasureTowerPrison" or "FlyingSwordAttack" or "MountainSealFall" or "GoldenBellBarrier" or "FivePhasePearlStrike" or "SplittingSwordArray" or "FireballProjection")) continue;
+        exercised.Add(name);
+        Do(page,"Demonstrate",ability,actor,Enum.Parse(frequency,"First"));
+        var spell = Read(page,"spell");
+        if (spell == null) throw new Exception(name+" no preview");
+        Do(page,"Control",0);
+        object scene = Read(spell,"Scene");
+        for(int i=0;i<2200 && !(bool)Read(spell,"Finished");i++)
+        {
+            Do(spell,"Advance",.065f);
+            if(i==12 || i==3 || i==7 || i==18)
+            {
+                Do(page,"RefreshArena");
+                await Frames(2);
+                Screen.Capture("rehearsal-"+name+i+".png");
+                await Frames(6);
+            }
+        }
+        if (!(bool)Read(spell,"Finished")) throw new Exception(name+" 仍在运行");
+        if (name=="GoldenBellBarrier" && (float)Read(scene,"Absorbed")<=0) throw new Exception("护罩没有吸收伤害");
+        if (name=="MountainSealFall" && (int)Read(scene,"FollowUps")!=1) throw new Exception("山岳印接续失败");
+        results.Add(name+" lost="+Read(scene,"HealthLost")+" follow="+Read(scene,"FollowUps")+" shield="+Read(scene,"Absorbed")+" end="+Read(spell,"Finished"));
+        if (name == "FlyingSwordAttack")
+        {
+            Do(spell,"Restart",true,false);
+            scene = Read(spell,"Scene");
+            for(int i=0;i<80;i++)
+            {
+                Do(spell,"Advance",.025f);
+                if ((int)Read(scene,"Intercepts")>0) break;
+            }
+            Do(page,"RefreshArena");
+            await Frames(2);
+            Screen.Capture("rehearsal-block-"+name+".png");
+            await Frames(6);
+            if(name=="FlyingSwordAttack" && ((int)Read(scene,"Intercepts")!=1 || (int)Read(scene,"HealthLost")!=0))
+                throw new Exception("冰屏未挡住飞剑");
+            results.Add("block="+Read(scene,"Intercepts")+" lost="+Read(scene,"HealthLost"));
+        }
+        Do(page,"Control",2);
+        if (!(bool)Read(scene,"Closed")) throw new Exception("scene survived");
+    }
+    Do(page,"Close");
+}
+ScrollWindow.hideAllEvent(false);
+await Frames(24);
+if (oldHP!=actor.data.health || oldWakan!=owner.GetCultisys<Xian>().wakan) throw new Exception("main actor changed");
+foreach (var name in new[]{"MountainSealFall", "FlyingSwordAttack", "TreasureTowerPrison", "GoldenBellBarrier"})
+    if (!exercised.Contains(name)) throw new Exception("缺少演武样本 " + name);
+return results;

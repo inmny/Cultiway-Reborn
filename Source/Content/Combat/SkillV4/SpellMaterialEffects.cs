@@ -55,6 +55,15 @@ internal static class SpellMaterialEffects
     {
         var world = (WorldSpellCast)effect.World;
         Vector3 point = effect.Result.Point;
+        if (world.Local is { } local)
+        {
+            if (world.Allows(point) && effect.Part.ContactForce > 0 && local.Frozen.Remove(local.Site(point)))
+            {
+                local.Changes++;
+                effect.Emit(new SpellEvent(SpellEventKind.TileChanged, point, local.Site(point), subject: SpellSubject.Tile));
+            }
+            return;
+        }
         WorldTile tile = GroundCoverageV4.At(point);
         double heat = effect.Part.ContactForce * world.EffectScale;
         if (heat <= 0 || !world.Allows(tile, effect.Part.Step.FollowPermission)) return;
@@ -106,17 +115,19 @@ internal static class SpellMaterialEffects
         var starts = new List<AbilityCapsule> { seed };
         if (effect.Result.Ground is { } footprint)
         {
-            var field = new GroundCoverageV4.Field(footprint, tile => world.Allows(tile), GroundCoverageV4.Surface.OpenAir);
+            var field = world.Local == null
+                ? new GroundCoverageV4.Field(footprint, tile => world.Allows(tile), GroundCoverageV4.Surface.OpenAir)
+                : new GroundCoverageV4.Field(world, footprint, effect.Part.Step.FollowPermission);
             field.Refresh();
             foreach (var site in field.Active)
             {
                 Vector2 cell = site.Point;
-                if (!IsWater(cell)) continue;
+                if (!(world.Local?.Wet(Vector2Int.FloorToInt(cell)) ?? IsWater(cell))) continue;
                 starts.Add(new AbilityCapsule(0, cell, cell, .025f, null));
             }
         }
         float cellSize = WorldMaterialService.ConductingCell;
-        var source = WorldMaterialService.ConductingWater(starts, settings.Range);
+        var source = world.Local == null ? WorldMaterialService.ConductingWater(starts, settings.Range) : LocalWater();
         source.RemoveAll(water => !Open(world, water.Footprint(cellSize).center));
         float power = (effect.Result.Amount > 0f ? Mathf.Clamp01(effect.Result.Amount) : 1f) * 14f;
         var trace = new AbilityConduction(source, starts, [], settings, cellSize, power);
@@ -133,12 +144,31 @@ internal static class SpellMaterialEffects
             waves[beat].Add(index);
         }
         var hit = new HashSet<long>();
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
+        var enemies = world.Local != null ? default : new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
         for (int beat = 0; beat < waves.Count; beat++)
         {
             List<int> cells = waves[beat];
             if (beat == 0) Advance(effect, cells);
             else effect.Delay(beat * Interval, next => Advance(next, cells));
+        }
+
+        List<ConductingWater> LocalWater()
+        {
+            var result = new List<ConductingWater>();
+            var scene = world.Local;
+            int span = Mathf.CeilToInt(settings.Range + effect.Part.Volume.Reach);
+            for (int y = (int)point.y - span; y <= (int)point.y + span; y++)
+            for (int x = (int)point.x - span; x <= (int)point.x + span; x++)
+                if (scene.Wet(new Vector2Int(x,y)))
+                    result.Add(new ConductingWater(x, y, 0, 0, new Rect(x,y,1,1), -1, scene.Grid.GetIndex(x,y)));
+            return result;
+        }
+
+        bool Conducts(ConductingWater cell, float depthNeeded, out ConductingWater actual)
+        {
+            if (world.Local == null) return WorldMaterialService.StillConducting(cell, depthNeeded, out actual);
+            actual = cell;
+            return world.Local.Wet(new Vector2Int(cell.X, cell.Y));
         }
 
         void Advance(SpellEffectContext next, List<int> cells)
@@ -147,9 +177,9 @@ internal static class SpellMaterialEffects
             foreach (int index in cells)
             {
                 int parent = trace.Parents[index];
-                if (parent >= 0 && (!reached[parent] || !WorldMaterialService.StillConducting(trace.Route[parent],
+                if (parent >= 0 && (!reached[parent] || !Conducts(trace.Route[parent],
                         settings.MinimumDepth, out var previous) || !Open(world, previous.Footprint(cellSize).center))) continue;
-                if (!WorldMaterialService.StillConducting(trace.Route[index], settings.MinimumDepth, out var actual)) continue;
+                if (!Conducts(trace.Route[index], settings.MinimumDepth, out var actual)) continue;
                 Rect area = actual.Footprint(cellSize);
                 float travelCost = settings.TravelCost * Mathf.Max(area.width, area.height);
                 if (!Open(world, area.center) || power < travelCost) continue;
@@ -160,21 +190,28 @@ internal static class SpellMaterialEffects
                 Vector3? from = parent < 0 ? null : (Vector3)trace.Route[parent].Footprint(cellSize).center;
                 next.Emit(new SpellEvent(SpellEventKind.WaterReached, contact, amount: area.width,
                     subject: SpellSubject.Tile, from: from));
-                foreach (Actor target in CombatTargeting.EnemiesAround(area.center, area.size.magnitude + .2f, enemies))
+                if (world.Local != null)
                 {
-                    Vector3 foot = SpatialActorPose.Foot(target);
+                    foreach (var target in world.LocalTargets(area.center, area.size.magnitude + .2f)) Strike(target.Foot, target.Id);
+                }
+                else foreach (Actor target in CombatTargeting.EnemiesAround(area.center, area.size.magnitude + .2f, enemies))
+                    Strike(SpatialActorPose.Foot(target), target.id);
+
+                void Strike(Vector3 foot, long targetId)
+                {
                     if (hit.Count >= settings.MaximumTargets || power < settings.DamagePerTarget ||
-                        foot.z > actual.Bottom + actual.Depth + .28f || !area.Contains(foot) || !hit.Add(target.id)) continue;
+                        foot.z > actual.Bottom + actual.Depth + .28f || !area.Contains(foot) || !hit.Add(targetId)) return;
                     power -= settings.DamagePerTarget;
-                    var touch = new SpellEvent(SpellEventKind.Actor, foot, target.id, direction: next.Result.Direction);
+                    var touch = new SpellEvent(SpellEventKind.Actor, foot, targetId, direction: next.Result.Direction);
                     WorldSpellEffects.ApplyDamage(next.WithResult(touch), settings.DamagePerTarget, ElementComposition.Static.Lightning);
                 }
             }
-            WorldMaterialService.PulseConduction(visible, World.world.getCurWorldTime());
+            if (world.Local == null) WorldMaterialService.PulseConduction(visible, World.world.getCurWorldTime());
         }
     }
 
     private static bool Open(WorldSpellCast world, Vector2 point) => world.Allows(point) &&
-        GroundCoverageV4.At(point)?.Type is { block: false, wall: false } &&
-        GroundCoverageV4.At(point).top_type?.wall != true;
+        (world.Local != null ? !world.Local.Wall(Vector2Int.FloorToInt(point)) :
+            GroundCoverageV4.At(point)?.Type is { block: false, wall: false } &&
+            GroundCoverageV4.At(point).top_type?.wall != true);
 }

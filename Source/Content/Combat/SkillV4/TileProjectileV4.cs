@@ -148,6 +148,13 @@ internal static partial class TileProjectileV4
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world) return;
+            if (world.Cast.Local != null)
+            {
+                var ice = Art(world, frame);
+                ice.SetLightSize(frame.Size);
+                ice.Approach(frame.Position, frame.Forward, frame.Progress, new Color32(149, 211, 233, 255));
+                return;
+            }
             WorldTile target = Tile(frame.Aim);
             if (target == null) return;
             ThawTileDrawing art = Art(world, frame);
@@ -158,6 +165,17 @@ internal static partial class TileProjectileV4
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world) return;
+            if (world.Cast.Local != null)
+            {
+                if (result.Kind == SpellEventKind.TileContact) Art(world, frame).RememberFrost(new Color32(149, 211, 233, 255));
+                if (result.Kind != SpellEventKind.TileChanged) return;
+                var earth = Art(world, frame);
+                earth.PlaceGround(result.Point);
+                earth.RestoreSurface(new Color32(152, 111, 67, 255));
+                Vector2 axis = frame.Forward;
+                world.KeepArt(frame.Seed, ThawTileCast.SettleTime, age => earth.Settle(axis, age));
+                return;
+            }
             if (result.Kind == SpellEventKind.TileContact && Tile(result.Point) is { } ice)
                 Art(world, frame).RememberFrost(ice.getColor());
             if (result.Kind != SpellEventKind.TileChanged || Tile(result.Point) is not { } land) return;

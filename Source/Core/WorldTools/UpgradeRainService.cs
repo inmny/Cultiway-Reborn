@@ -200,7 +200,7 @@ public static class UpgradeRainService
         }
     }
 
-    private static string[] ResolveCultisysIds(ActorExtend actor, ActorFilterToken[] compiledExpression)
+    internal static string[] ResolveCultisysIds(ActorExtend actor, ActorFilterToken[] compiledExpression)
     {
         var result = new List<string>();
         var registered = ProgressionService.RegisteredCultisyses;

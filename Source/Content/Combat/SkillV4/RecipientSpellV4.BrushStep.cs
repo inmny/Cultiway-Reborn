@@ -14,12 +14,11 @@ internal static partial class RecipientSpellV4
     private const float BrushTravel = ContactTime - ReleaseTime;
 
     internal static SpellRecipe BrushStep { get; } = WithEffect(new BrushStepShape(), ReleaseTime, BrushTravel,
-        FlyBrush, new EffectRule(SpellEventKind.Actor, ClearFootSlow, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.StatusCleared), SpellOrigins.AtSource);
+        FlyBrush, RecipientChange.Clear("slow").Rule(ClearFootSlow), SpellOrigins.AtSource);
 
     private static Vector3 FlyBrush(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 foot = actor?.data == null ? step.Aim : SpatialActorPose.Foot(actor);
         float progress = Mathf.Clamp01(age / BrushTravel);
         return Vector3.Lerp(step.Origin, foot, progress * (1.65f - .65f * progress));
@@ -46,7 +45,7 @@ internal static partial class RecipientSpellV4
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             base.UpdateLaunch(world, part);
-            Actor receiver = World.world.units.get(part.Step.TargetId);
+            Actor receiver = NativeTarget(part.Step);
             int seed = unchecked((int)world.Id - part.Step.Index);
             BrushStepArt art = world.Visuals.UseArt(part.Step.Index, root => Create(root, seed));
             art.Origin = part.Step.Origin;
@@ -61,7 +60,7 @@ internal static partial class RecipientSpellV4
             List<SpellContact> contacts)
         {
             BrushStepArt art = world.Visuals.FindArt<BrushStepArt>(part.Step.Index);
-            Actor actor = World.world.units.get(part.Step.TargetId);
+            Actor actor = NativeTarget(part.Step);
             if (actor?.data != null && (art?.Slow == null || art.Slow.id != art.SlowId || ReadSlowness(actor) != art.Slow))
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position)));

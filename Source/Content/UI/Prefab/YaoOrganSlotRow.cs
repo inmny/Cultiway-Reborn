@@ -52,6 +52,8 @@ public sealed class YaoOrganSlotRow : APrefabPreview<YaoOrganSlotRow>
         _organName.text = organName;
         _detail.text = detail;
         _chrome.SetState(UiControlState.Normal);
+        _slotName.color = UiJournal.Style.Gold;
+        _detail.color = UiJournal.Style.Muted;
         _icon.gameObject.SetActive(!string.IsNullOrEmpty(iconPath));
         if (!string.IsNullOrEmpty(iconPath)) _icon.sprite = UiResources.GetSprite(iconPath);
 
@@ -63,6 +65,10 @@ public sealed class YaoOrganSlotRow : APrefabPreview<YaoOrganSlotRow>
             "Cultiway.YaoOrganEditor.Tooltip.Pick");
         UiElements.SetButtonBinding(_remove, removeOrgan, "Cultiway.YaoOrganEditor.Action.Remove",
             "Cultiway.YaoOrganEditor.Tooltip.Remove", hasOrgan);
+        UiJournal.SetKeySurface((Image)_rankDown.targetGraphic, false);
+        UiJournal.SetKeySurface((Image)_rankUp.targetGraphic, false);
+        UiJournal.SetKeySurface((Image)_pick.targetGraphic, false);
+        UiJournal.SetKeySurface((Image)_remove.targetGraphic, false);
     }
 
     private static void _init()

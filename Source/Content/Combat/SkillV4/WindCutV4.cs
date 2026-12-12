@@ -59,8 +59,11 @@ internal static class WindCutV4
     }
 
     /// <summary>使用原游戏身体边界及原三段风刃。</summary>
-    private sealed class BladeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow
+    private sealed class BladeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            State(cast, part.Step.Index).Part = part;
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) => State(cast, part.Step.Index).Part = part;
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,

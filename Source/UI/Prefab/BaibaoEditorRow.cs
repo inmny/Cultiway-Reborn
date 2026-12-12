@@ -35,6 +35,13 @@ public sealed class BaibaoEditorRow : APrefabPreview<BaibaoEditorRow>
         _labels = transform.Find("Header/Labels");
         _inlineControls = transform.Find("Header/InlineControls");
         _action = transform.Find("Header/Action").GetComponent<Button>();
+        UiJournal.SetKeySurface(_action.GetComponent<Image>(), false);
+        _title.color = UiJournal.Style.Gold;
+        _detail.color = UiJournal.Style.Muted;
+        _title.fontSize = UiJournalStyle.Body;
+        _detail.fontSize = UiJournalStyle.Caption;
+        UiJournal.Fit(_title, 7);
+        UiJournal.Fit(_detail, 6);
         _controls = transform.Find("Controls");
     }
 
@@ -62,6 +69,7 @@ public sealed class BaibaoEditorRow : APrefabPreview<BaibaoEditorRow>
         UiElements.SetButtonIcon(_action, actionIcon);
         UiElements.SetButtonLabel(_action, actionLabel);
         UiTooltip.Set(_action.gameObject, actionLabel, detail);
+        _action.GetComponent<TipButton>().showOnClick = false;
     }
 
     public void SetTooltip(string title, string description, string detail = null)

@@ -64,7 +64,7 @@ internal sealed class RipenBerriesDrawing : IDisposable
         Vector2 point = position ?? BranchPoint(flight);
         canvas.Place(point, false);
         canvas.Clear();
-        if (MapBox.isRenderGameplay() && World.world.quality_changer.shouldRenderBuildings())
+        if (canvas.IsPreview || MapBox.isRenderGameplay() && World.world.quality_changer.shouldRenderBuildings())
         {
             float open = SmoothStep(0f, .61f, InverseLerp(.10f, ContactTime, flight));
             float alpha = SmoothStep(0f, 1f, InverseLerp(.015f, .088f, flight));

@@ -38,6 +38,7 @@ public sealed class WindowElementRootRainConfig : AbstractWideWindow<WindowEleme
     protected override void Init()
     {
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         UiScrollPane pane = UiScrollPane.CreateVertical(BackgroundTransform, "ElementRootRainScroll",
             ScrollWidth, RootHeight);
         pane.Root.localPosition = new Vector3(0f, -8f);
@@ -49,7 +50,7 @@ public sealed class WindowElementRootRainConfig : AbstractWideWindow<WindowEleme
         _filterEditor = new ActorFilterEditor(pane.Content, RootWidth, ExpressionHeight, BrowserHeight,
             context.ScrollbarTemplate, ElementRootRainService.Settings.Filter,
             "Cultiway.ElementRootRain.UI.Expression.Empty",
-            "Cultiway.ElementRootRain.UI.Filter.Semantics");
+            "Cultiway.ElementRootRain.UI.Filter.Semantics", pane.Root);
 
         ElementRootRainService.Settings.Changed += Refresh;
         Refresh();

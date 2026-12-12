@@ -14,8 +14,13 @@ using static Cultiway.Content.Combat.BasicSpells.WingSweepCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
+internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody, ISpellPartArt
 {
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        cast.Visuals.UseArt(part.Step.Index, root => new Wing(root, cast, part, null, part.Step.Origin, true));
+    }
+
     internal static SpellRecipe Recipe { get; } = new(new WingSweepV4())
     {
         Origin = SpellOrigins.AtSource,
@@ -24,7 +29,7 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
         Duration = SweepEnd - ReleaseAt,
         AfterTravel = FinishAt - SweepEnd,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Interrupted, SpellEventKind.Interrupted),
-        Effects = [new(SpellEventKind.Actor, Push, SpellRepeat.OncePerTarget,
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Push, SpellOperations.Move(1.6f)), SpellRepeat.OncePerTarget,
             emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
     };
 
@@ -176,6 +181,21 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
         {
             drawing ??= new WingSweepDrawing(root, pivot, Aim, half, reaches,
                 new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), unchecked((int)cast.Id + part.Step.Index));
+            if (cast.Local != null)
+            {
+                swept = Mathf.SmoothStep(0f, 2f * half, part.Frame.Progress);
+                while (reached < reaches.Length && reached * AngleStep <= swept)
+                {
+                    var axis = Axis(Aim, half, reached * AngleStep);
+                    tip = 0;
+                    for (float distance = .1f; distance <= Outer; distance += .1f)
+                    {
+                        if (cast.Local.Wall(Vector2Int.FloorToInt(pivot + axis * distance))) break;
+                        tip = distance;
+                    }
+                    reaches[reached++] = tip;
+                }
+            }
             float front = reached != 0 ? tip : OpenDistance(caster, map, pivot, Axis(Aim, half, 0f), Outer, scope);
             drawing.Draw(pivot, at, swept, front, reached, facts);
         }

@@ -32,8 +32,13 @@ internal static class SkySpearV4
     private static Vector3 Fly(in CastStep step, float age) =>
         step.Origin + (step.Aim - step.Origin).normalized * (age * Speed);
 
-    private sealed class SpearShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class SpearShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            cast.Visuals.UseArt(part.Step.Index, root => new SpearArt(root, cast, part, false));
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)

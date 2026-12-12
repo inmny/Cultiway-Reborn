@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Abstract;
+using System.Linq;
+using Cultiway.UI.Prefab;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
@@ -8,43 +9,27 @@ using Cultiway.Content.Utils;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
-using Cultiway.UI.Prefab;
+
+using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Cultiway.UI.CreatureInfoPages;
 
 /// <summary>
-/// 单位信息窗口的背包页，按特殊物品分类提供筛选、排序和滚动浏览。
+/// 单位信息窗口的背包页，按特殊物品分类提供检索、对照和查看。
 /// </summary>
 public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 {
     private const string AllItemsIconPath = "ui/icons/iconFavoriteItems";
-    private const float FilterBarHeight = 24f;
-    private const float FilterBarSpacing = 4f;
-    // 生物信息页扣除 WindowEmpty 边框和滚动条槽后只能稳定容纳六列 28px 单元格。
-    private const int ColumnCount = 6;
-
-    private static readonly Vector2 CellSpacing = new(2f, 2f);
-
-    private readonly List<CategoryTab> _categoryButtons = new();
-    private readonly UiSegmentedTabs _categoryTabs = new();
-
+    private readonly List<(SpecialItemCategoryAsset Category, Button Button)> categories = new();
     private Actor _actor;
     private ActorExtend _actorExtend;
-    private Text _countText;
-    private UiEmptyState _emptyState;
-    private RectTransform _filterBar;
-    private MonoObjPool<InventoryItemDisplay> _itemPool;
-    private UiScrollPane _itemsPane;
     private SpecialItemCategoryAsset _selectedCategory;
+    private UiJournalCatalog<InventoryEntry> catalog;
 
-    /// <summary>
-    /// 为背包页构建固定筛选栏和滚动物品网格。
-    /// </summary>
     public static void Setup(CreatureInfoPage page)
     {
         InventoryPage inventoryPage = page.gameObject.AddComponent<InventoryPage>();
@@ -64,146 +49,39 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     /// </summary>
     private void Build(Transform parent)
     {
-        GameObject root = new("Inventory Root", typeof(RectTransform));
-        root.transform.SetParent(parent, false);
-        UiLayout.Stretch(root.GetComponent<RectTransform>());
-
-        Transform filterBar = CreateFilterBar(root.transform);
-        _filterBar = filterBar.GetComponent<RectTransform>();
-        CreateCategoryButton(
-            filterBar,
-            "All",
-            AllItemsIconPath,
-            "Cultiway.Inventory.Filter.All".Localize(),
-            "Cultiway.Inventory.Filter.All.Description".Localize(),
-            null);
-
-        foreach (SpecialItemCategoryAsset category in ModClass.L.SpecialItemCategoryLibrary.GetOrdered())
+        var root = UiJournal.Block(parent, "Inventory Root", 0, 0, 246, 208, Color.clear).rectTransform;
+        UiLayout.Stretch(root);
+        var options = ModClass.L.SpecialItemCategoryLibrary.GetOrdered().ToList();
+        options.Insert(0, null);
+        float step = 240f / options.Count;
+        foreach (var category in options)
         {
-            CreateCategoryButton(
-                filterBar,
-                category.id,
-                category.iconPath,
-                category.GetName(),
-                category.descriptionKey.Localize(),
-                category);
+            var socket = UiJournal.Art(root, category?.id ?? "All", 2 + step * categories.Count, 0, step, 24, UiResources.Socket);
+            socket.preserveAspect = true;
+            var icon = UiJournal.Art(socket.transform, "Icon", (step - 16) / 2, 4, 16, 16, category?.iconPath ?? AllItemsIconPath);
+            icon.preserveAspect = true;
+            var button = UiJournal.Action(socket, () =>
+            {
+                _selectedCategory = category;
+                catalog.Restart();
+            });
+            categories.Add((category, button));
         }
-
-        CreateFlexibleSpacer(filterBar);
-        _countText = UiElements.CreateText(filterBar, "Count", string.Empty, 58f, 22f, 6,
-            TextAnchor.MiddleRight, FontStyle.Bold);
-        UiTooltip.Set(
-            _countText.gameObject,
-            "Cultiway.Inventory.Count".Localize(),
-            "Cultiway.Inventory.Count.Description".Localize());
-
-        _itemsPane = UiScrollPane.CreateGrid(
-            root.transform,
-            "Items",
-            1f,
-            1f,
-            ColumnCount,
-            new Vector2(InventoryItemDisplay.CellSize, InventoryItemDisplay.CellSize),
-            CellSpacing);
-        UiLayout.Stretch(
-            _itemsPane.Root,
-            0f,
-            0f,
-            0f,
-            FilterBarHeight + FilterBarSpacing);
-        _itemsPane.AttachOriginalScrollbar(WindowNewCreatureInfo.PageScrollbarTemplate);
-        _itemsPane.SetWindowFrame(UiTheme.Current.Metrics.SpacingSm);
-        GridLayoutGroup itemGrid = _itemsPane.Content.GetComponent<GridLayoutGroup>();
-        itemGrid.childAlignment = TextAnchor.UpperLeft;
-        itemGrid.padding = new RectOffset(4, 4, 4, 4);
-
-        _itemPool = new MonoObjPool<InventoryItemDisplay>(
-            InventoryItemDisplay.Prefab,
-            _itemsPane.Content,
-            deactive_action: display => display.Clear());
-        _emptyState = new UiEmptyState(
-            _itemsPane.Viewport,
-            "Cultiway.Inventory.Empty".Localize(),
-            190f,
-            32f);
-        _emptyState.SetVisible(false);
+        catalog = new UiJournalCatalog<InventoryEntry>(root, "Item", entry => entry.Item.Id.ToString(), Describe,
+            Refresh, Inspect, compact: true);
     }
 
-    /// <summary>
-    /// 创建固定在页面顶部的分类筛选栏。
-    /// </summary>
-    private static Transform CreateFilterBar(Transform parent)
-    {
-        GameObject bar = new("Filters", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-        bar.transform.SetParent(parent, false);
-
-        RectTransform rect = bar.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = Vector2.one;
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(0f, FilterBarHeight);
-
-        HorizontalLayoutGroup layout = bar.GetComponent<HorizontalLayoutGroup>();
-        layout.spacing = UiTheme.Current.Metrics.SpacingXs;
-        layout.childAlignment = TextAnchor.MiddleLeft;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = false;
-        layout.childForceExpandHeight = false;
-        return bar.transform;
-    }
-
-    /// <summary>
-    /// 在分类按钮与数量文本之间创建弹性空间，使隐藏分类后数量仍保持右对齐。
-    /// </summary>
-    private static void CreateFlexibleSpacer(Transform parent)
-    {
-        GameObject spacer = new("Flexible Spacer", typeof(RectTransform), typeof(LayoutElement));
-        spacer.transform.SetParent(parent, false);
-        LayoutElement layout = spacer.GetComponent<LayoutElement>();
-        layout.minWidth = 0f;
-        layout.preferredWidth = 0f;
-        layout.flexibleWidth = 1f;
-    }
-
-    /// <summary>
-    /// 创建一个分类图标按钮并纳入互斥选中状态管理。
-    /// </summary>
-    private void CreateCategoryButton(
-        Transform parent,
-        string name,
-        string iconPath,
-        string title,
-        string description,
-        SpecialItemCategoryAsset category)
-    {
-        Button button = UiElements.CreateIconButton(
-            parent,
-            name,
-            iconPath,
-            28f,
-            22f,
-            () => SelectCategory(category),
-            4f);
-        UiTooltip.Set(button.gameObject, title, description);
-        _categoryTabs.Add(button);
-        _categoryButtons.Add(new CategoryTab(category, button));
-    }
-
-    /// <summary>
-    /// 绑定角色；更换角色时重置分类并从滚动区顶部开始。
-    /// </summary>
     private void Bind(Actor actor)
     {
-        bool actorChanged = _actor != actor;
+        bool changed = _actor != actor;
         _actor = actor;
         _actorExtend = actor.GetExtend();
-        if (actorChanged)
+        if (changed)
         {
             _selectedCategory = null;
+            catalog.Reset();
         }
-        Refresh(actorChanged);
+        else Refresh();
     }
 
     public void ClearWorldBinding()
@@ -211,77 +89,65 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         _actor = null;
         _actorExtend = null;
         _selectedCategory = null;
-        _itemPool.Clear();
+        catalog.Clear(true);
     }
 
-    /// <summary>
-    /// 切换当前分类并重建可见物品。
-    /// </summary>
-    private void SelectCategory(SpecialItemCategoryAsset category)
+    private static string Name(Entity item) => item.HasName ? item.Name.value :
+        LMTools.GetOrFallback(item.GetComponent<SpecialItem>().Shape.shape_id, JournalInspection.T("Item"));
+
+    private static UiJournalCatalog<InventoryEntry>.Face Describe(InventoryEntry entry)
     {
-        if (_selectedCategory == category) return;
-
-        _selectedCategory = category;
-        Refresh(true);
+        var item = entry.Item;
+        string grade = item.TryGetComponent(out ItemLevel level) ? level.GetName() : entry.Category?.GetName();
+        if (entry.Equipped) grade += " · " + entry.State.GetName();
+        return new(item.GetComponent<SpecialItem>().GetSprite(), Name(item), grade,
+            entry.Equipped ? "+" : null, entry.Equipped ? entry.State.GetStateColor() : null,
+            target =>
+            {
+                if (!item.IsNull) Tooltip.show(target, WorldboxGame.Tooltips.SpecialItem.id, new TooltipData { tip_name = item.Id.ToString() });
+            });
     }
 
-    /// <summary>
-    /// 从角色库存创建稳定快照，统一刷新筛选状态、格子和空状态。
-    /// </summary>
-    private void Refresh(bool resetScroll)
+    /// <summary>库存变更后只重新绑定当前页，操作仍要核实实际归属。</summary>
+    private void Refresh()
     {
         if (_actorExtend == null) return;
-
-        float previousScrollPosition = _itemsPane.ScrollRect.verticalNormalizedPosition;
-        List<InventoryEntry> entries = CreateEntries();
-        Dictionary<SpecialItemCategoryAsset, int> categoryCounts = CountCategories(entries);
-
-        if (_selectedCategory != null &&
-            (!categoryCounts.TryGetValue(_selectedCategory, out int selectedCount) || selectedCount == 0))
+        var entries = CreateEntries();
+        foreach (var (category, button) in categories)
         {
-            _selectedCategory = null;
+            int count = category == null ? entries.Count : entries.Count(entry => entry.Category == category);
+            string name = category?.GetName() ?? "Cultiway.Inventory.Filter.All".Localize();
+            UiTooltip.Set(button.gameObject, $"{name} · {count}", (category?.descriptionKey ?? "Cultiway.Inventory.Filter.All.Description").Localize());
+            button.GetComponent<TipButton>().showOnClick = false;
+            button.interactable = count != 0 || category == null;
+            button.image.color = category == _selectedCategory ? UiJournal.Style.Gold : UiJournal.Style.Muted;
         }
+        catalog.Bind(entries.Where(entry => (_selectedCategory == null || entry.Category == _selectedCategory) &&
+            (catalog.Matches(Name(entry.Item)) || catalog.Matches(entry.Category?.GetName()))),
+            "Cultiway.Catalog.Items".Localize(), (entries.Count == 0 ? "Cultiway.Inventory.Empty" : "Cultiway.Inventory.FilterEmpty").Localize());
+    }
 
-        _itemPool.Clear();
-        int visibleCount = 0;
-        for (int i = 0; i < entries.Count; i++)
+    private void Inspect(InventoryEntry entry)
+    {
+        Entity item = entry.Item;
+        if (item.IsNull || !_actorExtend.GetItems().Contains(item))
         {
-            InventoryEntry entry = entries[i];
-            if (_selectedCategory != null && entry.Category != _selectedCategory) continue;
-
-            Entity item = entry.Item;
-            UnityAction clickAction = entry.IsArtifact
-                ? () => ToggleArtifact(item)
-                : entry.IsElixir && IsCurrentControlledActor()
-                    ? () => ConsumeElixir(item)
-                    : null;
-            _itemPool.GetNext().Setup(
-                item.GetComponent<SpecialItem>(),
-                clickAction,
-                entry.Equipped,
-                entry.Equipped ? entry.State.GetStateColor() : Color.white);
-            visibleCount++;
+            Refresh();
+            return;
         }
-
-        UpdateCategoryButtons(categoryCounts);
-        _countText.text = string.Format(
-            "Cultiway.Inventory.Format.Count".Localize(),
-            visibleCount,
-            entries.Count);
-        _emptyState.Text.text = entries.Count == 0
-            ? "Cultiway.Inventory.Empty".Localize()
-            : "Cultiway.Inventory.FilterEmpty".Localize();
-        _emptyState.SetVisible(visibleCount == 0);
-
-        LayoutRebuilder.ForceRebuildLayoutImmediate(_itemsPane.Content.GetComponent<RectTransform>());
-        if (resetScroll)
+        var inspection = WindowNewCreatureInfo.Inspection;
+        if (entry.IsArtifact)
         {
-            _itemsPane.ResetToTop();
+            inspection.ShowItem(item, _actor, JournalInspection.T(entry.Equipped ? "Unequip" : "Equip"), () =>
+            {
+                if (item.IsNull || !_actorExtend.GetItems().Contains(item)) return;
+                if (_actorExtend.IsArtifactEquipped(item) == entry.Equipped) ToggleArtifact(item);
+                else Refresh();
+            });
         }
-        else
-        {
-            _itemsPane.ScrollRect.verticalNormalizedPosition = previousScrollPosition;
-        }
+        else if (entry.IsElixir && IsCurrentControlledActor())
+            inspection.ShowItem(item, _actor, JournalInspection.T("Consume"), () => ConsumeElixir(item));
+        else inspection.ShowItem(item, _actor);
     }
 
     /// <summary>
@@ -335,50 +201,6 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         return result != 0 ? result : left.Item.Id.CompareTo(right.Item.Id);
     }
 
-    /// <summary>
-    /// 统计各分类包含的物品数量，用于禁用空分类。
-    /// </summary>
-    private static Dictionary<SpecialItemCategoryAsset, int> CountCategories(
-        List<InventoryEntry> entries)
-    {
-        Dictionary<SpecialItemCategoryAsset, int> counts = new();
-        for (int i = 0; i < entries.Count; i++)
-        {
-            SpecialItemCategoryAsset category = entries[i].Category;
-            if (category == null) continue;
-            counts.TryGetValue(category, out int count);
-            counts[category] = count + 1;
-        }
-        return counts;
-    }
-
-    /// <summary>
-    /// 刷新分类按钮的选中态和可用状态。
-    /// </summary>
-    private void UpdateCategoryButtons(
-        Dictionary<SpecialItemCategoryAsset, int> categoryCounts)
-    {
-        Button selectedButton = null;
-        for (int i = 0; i < _categoryButtons.Count; i++)
-        {
-            CategoryTab tab = _categoryButtons[i];
-            bool available = tab.Category == null ||
-                             categoryCounts.TryGetValue(tab.Category, out int count) && count > 0;
-            tab.Button.gameObject.SetActive(available);
-            tab.Button.interactable = true;
-            if (tab.Category == _selectedCategory)
-            {
-                selectedButton = tab.Button;
-            }
-        }
-
-        _categoryTabs.SetSelected(selectedButton);
-        LayoutRebuilder.ForceRebuildLayoutImmediate(_filterBar);
-    }
-
-    /// <summary>
-    /// 切换法宝装备关系并刷新当前网格，同时保留滚动位置。
-    /// </summary>
     private void ToggleArtifact(Entity item)
     {
         if (_actorExtend.IsArtifactEquipped(item))
@@ -389,7 +211,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         {
             _actorExtend.EquipArtifact(item, locked: true);
         }
-        Refresh(false);
+        WindowNewCreatureInfo.ShowInventoryAfterChange();
     }
 
     /// <summary>只有当前唯一受控角色能从自己的背包手动服用丹药。</summary>
@@ -416,27 +238,12 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         _actor.setStatsDirty();
         _actor.updateStats();
         ShowTip(string.Format("Cultiway.Inventory.Elixir.Consumed".Localize(), name));
-        Refresh(false);
+        WindowNewCreatureInfo.ShowInventoryAfterChange();
     }
 
     private static void ShowTip(string text)
     {
         if (!string.IsNullOrEmpty(text)) WorldTip.showNow(text, false, "top", 2.5f);
-    }
-
-    /// <summary>
-    /// 分类按钮及其对应分类；分类为 null 时表示“全部”。
-    /// </summary>
-    private readonly struct CategoryTab
-    {
-        public readonly SpecialItemCategoryAsset Category;
-        public readonly Button Button;
-
-        public CategoryTab(SpecialItemCategoryAsset category, Button button)
-        {
-            Category = category;
-            Button = button;
-        }
     }
 
     /// <summary>

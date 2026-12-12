@@ -22,7 +22,7 @@ internal static class RoofPebbleV4
         DurationByStep = static step => Time(step),
         Windup = Release,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.ObjectContact, Chip, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Chip, SpellOperations.Structure(SpellEventKind.Damage, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>

@@ -26,8 +26,18 @@ internal static class FrostFanV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class FanShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody
+    private sealed class FanShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody, ISpellPartArt, ISceneSweep
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
+        }
+
+        public void SweepLocal(WorldSpellCast cast, SpellInstance part, in SpellFrame frame, List<SpellContact> contacts)
+        {
+            if (frame.LandedAge >= 0f) Art(cast.Visuals, part.Step.Index).Advance(frame, contacts);
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -116,7 +126,9 @@ internal static class FrostFanV4
         private Dictionary<long, Vector2> previous = new(), current = new();
         private FrostFanDrawing preview, drawing;
 
-        internal bool Open(Vector2 point) => IsLand(TileAt(World.world, point)) && cast.Allows(point);
+        internal bool Open(Vector2 point) => cast.Local == null
+            ? IsLand(TileAt(World.world, point)) && cast.Allows(point)
+            : !cast.Local.Wall(Vector2Int.FloorToInt(point)) && !cast.Local.Wet(Vector2Int.FloorToInt(point));
 
         internal void Advance(in SpellFrame frame, List<SpellContact> contacts)
         {
@@ -132,24 +144,35 @@ internal static class FrostFanV4
             float fraction = Mathf.InverseLerp(Clock, end, finish);
             float scale = WorldSpellEffects.GroundScale(frame.Size);
             float near = FrontAt(Clock), far = FrontAt(finish);
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             current.Clear();
-            foreach (Actor actor in CombatTargeting.EnemiesAround(origin, FrostFanCast.Range * scale + 2f, enemies))
+            float range = FrostFanCast.Range * scale + 2f;
+            if (cast.Local != null)
             {
-                if (!IsLow(actor) || touched.Contains(actor.id)) continue;
-                Vector2 foot = actor.current_position;
-                current[actor.id] = foot;
-                if (!previous.TryGetValue(actor.id, out Vector2 before)) before = foot;
+                foreach (var actor in cast.LocalTargets(origin, range))
+                    if (actor.Foot.z <= GroundHeight) Check(actor.Id, actor.Foot);
+            }
+            else
+            {
+                var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
+                foreach (Actor actor in CombatTargeting.EnemiesAround(origin, range, enemies))
+                    if (IsLow(actor)) Check(actor.id, actor.current_position);
+            }
+
+            void Check(long id, Vector2 foot)
+            {
+                if (touched.Contains(id)) return;
+                current[id] = foot;
+                if (!previous.TryGetValue(id, out Vector2 before)) before = foot;
                 Vector2 after = Vector2.Lerp(before, foot, fraction);
                 Vector2 localStart = Local(before, scale), localEnd = Local(after, scale);
                 float earliest = float.PositiveInfinity;
                 for (int wing = -1; wing <= 1; wing += 2)
                     if (Overlap(localStart, localEnd, near, far, wing, out float enter, out float leave))
                         earliest = Mathf.Min(earliest, FirstAllowed(before, after, enter, leave, Open));
-                if (float.IsPositiveInfinity(earliest)) continue;
-                touched.Add(actor.id);
+                if (float.IsPositiveInfinity(earliest)) return;
+                touched.Add(id);
                 contacts.Add(new SpellContact(fraction * earliest, new SpellEvent(SpellEventKind.Actor,
-                    Vector2.Lerp(before, after, earliest), actor.id, direction: Forward)));
+                    Vector2.Lerp(before, after, earliest), id, direction: Forward)));
             }
             (previous, current) = (current, previous);
             Clock = finish;

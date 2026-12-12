@@ -1,134 +1,99 @@
 using System.Linq;
 using Cultiway.Content.Artifacts.Baibao;
-using Cultiway.Content.Libraries;
+using Cultiway.Content.UI;
+using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.UI;
+using static Cultiway.UI.UiJournal;
+using static Cultiway.UI.UiJournalEditor;
 
 namespace Cultiway.UI.Components;
 
-/// <summary>百宝阁相关窗口共用的法宝预览，顶部显示方形图像与摘要，下方显示完整构件和能力信息。</summary>
+/// <summary>炼器台同一时刻只显示一件器物。对照、换材和改色沿用观察角与挂点开关。</summary>
 internal sealed class BaibaoArtifactPreview
 {
-    private readonly Image _preview;
-    private readonly UiSegmentedTabs _modes = new();
-    private readonly Text _name;
-    private readonly Text _subtitle;
-    private readonly Text _metrics;
-    private readonly Text _details;
-    private readonly Text _status;
-    private ArtifactBlueprint _blueprint;
-    private bool _draftPreview;
-    private bool _worldPreview;
+    private readonly RawImage picture;
+    private readonly Image sample;
+    private readonly Text caption, effects;
+    private readonly Button rotate, anchors, mode;
+    private ArtifactInspection model;
+    private ArtifactBlueprint plan;
+    private int view;
+    private float angle;
+    private bool mark;
 
-    public BaibaoArtifactPreview(Transform parent, float width, float height)
+    internal BaibaoArtifactPreview(RectTransform stage, JournalInspection inspection)
     {
-        const float modeHeight = 20f;
-        const float summaryHeight = 80f;
-        const float statusHeight = 24f;
-        const float spacing = 3f;
-        float innerWidth = width - 8f;
-        float frameSize = width >= 180f ? 80f : 70f;
-        float informationWidth = innerWidth - frameSize - spacing;
-        float detailsHeight = Mathf.Max(38f,
-            height - modeHeight - summaryHeight - statusHeight - spacing * 3f);
-
-        GameObject root = UiLayout.Create(parent, "ArtifactPreviewContent", false, width, height,
-            spacing, TextAnchor.UpperCenter);
-        GameObject modes = UiLayout.Create(root.transform, "PreviewModes", true, innerWidth,
-            modeHeight, spacing, TextAnchor.MiddleCenter);
-        float modeWidth = (innerWidth - spacing) * 0.5f;
-        Button iconMode = UiElements.CreateIconTextButton(modes.transform, "Icon", BaibaoUiIcons.Pavilion,
-            "Cultiway.Baibao.UI.Preview.Icon".Localize(), modeWidth, 19f, () => SetPreviewMode(false));
-        Button worldMode = UiElements.CreateIconTextButton(modes.transform, "World", UiIcons.World,
-            "Cultiway.Baibao.UI.Preview.World".Localize(), modeWidth, 19f, () => SetPreviewMode(true));
-        _modes.AddRange(new[] { iconMode, worldMode });
-
-        GameObject summary = UiLayout.Create(root.transform, "Summary", true, innerWidth,
-            summaryHeight, spacing, TextAnchor.UpperLeft);
-        UiWindowFrame previewFrame = UiWindowFrame.CreateOuterSize(summary.transform, "Preview",
-            frameSize, frameSize, UiTheme.Current.Metrics.SpacingSm, false);
-
-        GameObject imageObject = new("Image", typeof(RectTransform), typeof(Image));
-        imageObject.transform.SetParent(previewFrame.Content, false);
-        RectTransform imageRect = imageObject.GetComponent<RectTransform>();
-        UiLayout.Stretch(imageRect);
-        _preview = imageObject.GetComponent<Image>();
-        _preview.preserveAspect = true;
-        _preview.raycastTarget = false;
-
-        GameObject information = UiLayout.Create(summary.transform, "Information", false,
-            informationWidth, summaryHeight, 0f, TextAnchor.UpperLeft);
-        _name = UiElements.CreateText(information.transform, "Name", string.Empty, informationWidth, 30f,
-            8, TextAnchor.UpperLeft, FontStyle.Bold);
-        _subtitle = UiElements.CreateText(information.transform, "Subtitle", string.Empty, informationWidth,
-            18f, 6, TextAnchor.MiddleLeft);
-        _metrics = UiElements.CreateText(information.transform, "Metrics", string.Empty, informationWidth,
-            32f, 6, TextAnchor.UpperLeft);
-
-        _details = UiElements.CreateText(root.transform, "Details", string.Empty, innerWidth, detailsHeight,
-            6, TextAnchor.UpperLeft);
-        _status = UiElements.CreateText(root.transform, "Status", string.Empty, innerWidth, statusHeight, 6,
-            TextAnchor.UpperLeft);
-        Clear();
+        float width = stage.rect.width;
+        Art(stage, "Inscription", 0, 39, width, 28, UiResources.Inscription);
+        caption = Label(stage, "Caption", 37, 39, width - 74, 28, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
+        picture = new GameObject("Model", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        picture.transform.SetParent(stage, false);
+        picture.raycastTarget = false;
+        Place(picture.rectTransform, (width - 156) / 2, 63, 156, 156);
+        sample = Block(stage, "Sprite", (width - 114) / 2, 82, 114, 114, Color.white);
+        sample.preserveAspect = true;
+        effects = Label(stage, "Effects", 3, 219, width - 6, 25, UiJournalStyle.Caption, Style.Ivory, TextAnchor.MiddleCenter);
+        rotate = Command(stage, 0, 4, "Turn", TextOf("Turn"), () =>
+        {
+            angle = Mathf.Repeat(angle + 30, 360);
+            model.Turn(30);
+        }, y: 246);
+        anchors = Command(stage, 1, 4, "Anchors", JournalInspection.T("Anchors"), () =>
+        {
+            mark = !mark;
+            model.ToggleAnchors();
+        }, y: 246);
+        Command(stage, 3, 4, "Demo", JournalInspection.T("Demo"), () =>
+        {
+            if (plan != null) inspection.ShowBlueprint(plan, null);
+        }, y: 246);
+        mode = Command(stage, 2, 4, "View", "", () =>
+        {
+            view = (view + 1) % 3;
+            Draw();
+        }, y: 246);
     }
 
-    public void Show(ArtifactBlueprint blueprint, bool draftPreview, string validStatus, Color validColor)
+    internal void Show(ArtifactBlueprint blueprint)
     {
-        _blueprint = blueprint;
-        _draftPreview = draftPreview;
-        _name.text = blueprint.Name;
-        _subtitle.text = $"{BaibaoPresentation.GetShapeName(blueprint)}  ·  {blueprint.Level.GetName()}";
-        _metrics.text = string.Format("Cultiway.Baibao.UI.Format.InspectorMetrics".Localize(),
-            blueprint.MaterialData.ingredient_count, blueprint.MaterialData.stability,
-            blueprint.ControlProfile.complexity);
-
-        string atoms = string.Join("、", (blueprint.AtomData.entries ?? [])
-            .Select(entry => Cultiway.Content.Libraries.Manager.ArtifactAtomLibrary.get(entry.atom_id))
-            .Where(atom => atom != null && atom.category != ArtifactAtomCategory.Shape)
-            .Take(3)
-            .Select(BaibaoPresentation.GetAtomName));
-        string abilities = string.Join("、", (blueprint.AbilitySet.abilities ?? [])
-            .Take(2)
-            .Select(ability => BaibaoPresentation.GetAbilityName(ability.ability_id)));
-        _details.text = string.Format("Cultiway.Baibao.UI.Format.InspectorEffects".Localize(),
-            string.IsNullOrEmpty(atoms) ? "Cultiway.Baibao.UI.State.None".Localize() : atoms,
-            string.IsNullOrEmpty(abilities) ? "Cultiway.Baibao.UI.State.None".Localize() : abilities);
-
-        string error = BaibaoPavilionService.Instance.Validate(blueprint);
-        _status.text = error ?? validStatus;
-        _status.color = error == null ? validColor : UiTheme.Current.Palette.Error;
-        RefreshPreview();
+        plan = blueprint;
+        caption.text = BaibaoPresentation.GetShapeName(plan) + " · " + plan.Level.GetName();
+        string names = string.Join(" · ", (plan.AbilitySet.abilities ?? []).Select(a => BaibaoPresentation.GetAbilityName(a.ability_id)));
+        effects.text = string.IsNullOrEmpty(names) ? "Cultiway.Baibao.UI.State.NoAbility".Localize() : names;
+        UiTooltip.Set(effects.gameObject, plan.Name, effects.text,
+            string.Format("Cultiway.Baibao.UI.Format.InspectorMetrics".Localize(), plan.MaterialData.ingredient_count,
+                plan.MaterialData.stability, plan.ControlProfile.complexity));
+        Draw();
     }
 
-    public void Clear()
+    private void Draw()
     {
-        _blueprint = null;
-        _preview.sprite = null;
-        _name.text = "Cultiway.Baibao.UI.State.NoSelection".Localize();
-        _subtitle.text = string.Empty;
-        _metrics.text = "Cultiway.Baibao.UI.Detail.SelectArtifact".Localize();
-        _details.text = string.Empty;
-        _status.text = string.Empty;
-        _modes.SetSelected(_worldPreview ? 1 : 0);
+        model?.Dispose();
+        model = view == 0 ? ArtifactInspection.TryCreate(plan.Appearance) : null;
+        if (model != null)
+        {
+            if (angle != 0) model.Turn(angle);
+            if (mark) model.ToggleAnchors();
+        }
+        picture.texture = model?.Image;
+        picture.enabled = rotate.interactable = model != null;
+        anchors.interactable = model?.HasAnchors == true;
+        sample.enabled = model == null;
+        var service = BaibaoPavilionService.Instance;
+        sample.sprite = model != null ? null : view == 1 ? service.GetPreviewIcon(plan) : service.GetPreviewWorldSprite(plan);
+        UiElements.SetButtonLabel(mode, TextOf(view == 0 ? "Icon" : view == 1 ? "World" : "Model"));
     }
 
-    private void SetPreviewMode(bool world)
+    internal void Clear()
     {
-        _worldPreview = world;
-        RefreshPreview();
-    }
-
-    private void RefreshPreview()
-    {
-        _modes.SetSelected(_worldPreview ? 1 : 0);
-        if (_blueprint == null) return;
-
-        BaibaoPavilionService service = BaibaoPavilionService.Instance;
-        _preview.sprite = _draftPreview
-            ? _worldPreview ? service.GetPreviewWorldSprite(_blueprint) : service.GetPreviewIcon(_blueprint)
-            : _worldPreview ? service.GetWorldSprite(_blueprint) : service.GetIcon(_blueprint);
-        UiTooltip.Set(_preview.gameObject, _blueprint.Name,
-            _worldPreview ? "Cultiway.Baibao.UI.Tooltip.WorldPreview" :
-                "Cultiway.Baibao.UI.Tooltip.IconPreview");
+        picture.texture = null;
+        sample.sprite = null;
+        model?.Dispose();
+        model = null;
+        plan = null;
+        angle = view = 0;
+        mark = false;
+        UiTooltip.Clear(effects.gameObject);
     }
 }

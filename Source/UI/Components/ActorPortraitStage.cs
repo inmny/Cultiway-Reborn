@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Cultiway.UI;
+
+/// <summary>独立的原版人物展示区，只在可见时推进光点与随身法宝，不改动地图单位。</summary>
+internal sealed class ActorPortraitStage : MonoBehaviour
+{
+    /// <summary>月下山谷站台在展示区内的位置。</summary>
+    private const float FootLevel = .802f;
+    private UnitAvatarLoader avatar;
+    private Text nameplate;
+    private RectTransform holder;
+    private readonly Image[] stars = new Image[18];
+    private readonly Image[] treasures = new Image[CreatureInfoPages.ActorProfile.MaxArtifacts];
+    private float width, height;
+    private int count;
+
+    /// <summary>背景与人物、持物、器物分层，所有子图裁在同一展示区域内。</summary>
+    internal void Setup()
+    {
+        var frame = (RectTransform)transform;
+        width = frame.rect.width;
+        height = frame.rect.height;
+        frame.gameObject.AddComponent<RectMask2D>();
+        UiJournal.Art(frame, "FootShadow", width / 2 - 36, height * FootLevel - 6, 72, 14, UiResources.Shadow);
+        for (int i = 0; i < stars.Length; i++)
+            stars[i] = UiJournal.Block(frame, "Firefly", 0, 0, i % 3 == 0 ? 2 : 1, 1, UiJournal.Style.Gold);
+        holder = UiJournal.Block(frame, "Portrait", 0, 0, width, height, Color.clear).rectTransform;
+        for (int i = 0; i < treasures.Length; i++)
+        {
+            var icon = UiJournal.Block(frame, "Equipped", 0, 0, 52, 52, Color.white);
+            icon.preserveAspect = true;
+            icon.gameObject.AddComponent<Button>().targetGraphic = icon;
+            icon.raycastTarget = true;
+            treasures[i] = icon;
+        }
+        var plate = UiJournal.Art(frame, "Inscription", 0, height - 37, width, 29, UiResources.Inscription);
+        float inset = plate.sprite.border.x / plate.pixelsPerUnit;
+        nameplate = UiJournal.Label(frame, "ActorName", inset, height - 36, width - 2 * inset, 27,
+            UiJournalStyle.Title, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
+    }
+
+    /// <summary>用原版肖像的着色与动画容器读取本人整身帧，暂停世界时同样有效。</summary>
+    internal static Sprite Frame(Actor actor)
+    {
+        if (actor.kingdom == null || actor.asset.has_override_sprite || actor.asset.is_boat) return null;
+        var data = new ActorAvatarData();
+        data.setData(actor);
+        var animation = DynamicActorSpriteCreatorUI.getContainerForUI(data.asset, data.is_adult,
+            data.getTextureAsset(), data.mutation_skin_asset, data.is_egg, data.egg_asset);
+        return animation?.walking?.frames is { Length: > 0 } frames ? data.getColoredSprite(frames[0], animation) : null;
+    }
+
+    /// <summary>原版肖像组件负责肤色、武器、逐帧挂点和状态图层。</summary>
+    internal void Bind(Actor actor)
+    {
+        nameplate.text = actor.getName();
+        avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
+        avatar.avatarSize = 3.55f;
+        if (actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
+            !actor.asset.is_boat && !actor.isHovering() && !actor.isTouchingLiquid() && !actor.isLying() &&
+            !(actor.getStatusesDict()?.Count > 0))
+        {
+            var pose = new ActorAvatarData();
+            pose.setData(actor);
+            pose.is_stop_idle_animation = true;
+            avatar.load(pose);
+        }
+        else avatar.load(actor);
+        ((RectTransform)avatar.transform).anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + 7 * avatar.transform.localScale.y);
+        foreach (Graphic graphic in avatar.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+    }
+
+    /// <summary>仅展示已有器物。切回总览时刷新，原版肖像保留动画进度。</summary>
+    internal void SetArtifacts(Actor owner, IReadOnlyList<(Entity Item, Sprite Icon)> icons)
+    {
+        count = Mathf.Min(icons.Count, treasures.Length);
+        for (int i = 0; i < treasures.Length; i++)
+        {
+            var button = treasures[i].GetComponent<Button>();
+            button.onClick.RemoveAllListeners();
+            treasures[i].gameObject.SetActive(i < count);
+            treasures[i].sprite = i < count ? icons[i].Icon : null;
+            if (i >= count) continue;
+            var item = icons[i].Item;
+            button.onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowItem(item, owner));
+        }
+    }
+
+    /// <summary>原版加载器持有单位强引用，关闭时连同其临时动画池一起释放。</summary>
+    internal void Clear()
+    {
+        if (avatar != null)
+        {
+            avatar.gameObject.SetActive(false);
+            Destroy(avatar.gameObject);
+            avatar = null;
+        }
+        count = 0;
+        foreach (var icon in treasures)
+        {
+            icon.GetComponent<Button>().onClick.RemoveAllListeners();
+            icon.gameObject.SetActive(false);
+            icon.sprite = null;
+        }
+        nameplate.text = "";
+    }
+
+    /// <summary>窗口使用真实时间，暂停世界也能观察；不在每帧重新取装备。</summary>
+    private void Update()
+    {
+        float time = Time.unscaledTime;
+        for (int i = 0; i < stars.Length; i++)
+        {
+            float phase = Mathf.Repeat(i * .618f + time * (.07f + i % 4 * .016f), 1);
+            stars[i].rectTransform.anchoredPosition = new Vector2(
+                Mathf.Round(13 + (i * 47) % (int)(width - 26) + 6 * Mathf.Sin(phase * 6 + i)),
+                -Mathf.Round(height * (.81f - phase * .55f)));
+            Color tint = i % 3 == 2 ? UiJournal.Style.Jade : UiJournal.Style.Gold;
+            tint.a = Mathf.Sin(phase * Mathf.PI);
+            stars[i].color = tint;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            float phase = i * 2.1f + time;
+            treasures[i].rectTransform.anchoredPosition = new Vector2(
+                width * (i == 1 ? .82f : .18f) + 6 * Mathf.Sin(phase), -height * (.46f + i * .105f) + 5 * Mathf.Cos(phase));
+        }
+    }
+}

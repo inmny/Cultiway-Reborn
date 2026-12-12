@@ -47,6 +47,7 @@ internal sealed partial class WaveStrideDrawing : IDisposable
 
     /// <summary>实际经过的世界、行进方向和浪墙外观。</summary>
     private readonly MapBox map;
+    private readonly Core.SubWorlds.Runtime.SubWorldCombat local;
     private readonly Vector2 forward, side;
     private readonly SpellAppearance appearance;
     private readonly ConstructionWorldScope scope;
@@ -67,9 +68,10 @@ internal sealed partial class WaveStrideDrawing : IDisposable
     /// <param name="abilityId">核对地块许可用的法术编号。</param>
     /// <param name="seed">水屑的随机起点。</param>
     internal WaveStrideDrawing(Transform root, MapBox map, Vector2 origin, Vector2 destination,
-        SpellAppearance appearance, ConstructionWorldScope scope, string abilityId, int seed)
+        SpellAppearance appearance, ConstructionWorldScope scope, string abilityId, int seed, Core.SubWorlds.Runtime.SubWorldCombat local = null)
     {
         this.map = map;
+        this.local = local;
         this.appearance = appearance;
         this.scope = scope;
         this.abilityId = abilityId;
@@ -129,7 +131,7 @@ internal sealed partial class WaveStrideDrawing : IDisposable
             if (age <= 0f || age >= 1f) continue;
 
             Vector2 below = chip.Point - forward * (.08f + .30f * age) + side * (chip.Lane * (1f + .56f * age));
-            if (WaveStrideCast.TileAt(map, below)?.Type != TileLibrary.shallow_waters) continue;
+            if (local != null ? !local.Wet(Vector2Int.FloorToInt(below)) : WaveStrideCast.TileAt(map, below)?.Type != TileLibrary.shallow_waters) continue;
             Vector2 pixel = Pixel(below);
             float spread = Mathf.Sin(age * Mathf.PI);
             float opacity = 1f - age * age;

@@ -9,8 +9,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe DazeShade { get; } = WithEffect(new DazeShape(), DazeShadeCast.PrepareTime,
-        DazeShadeCast.FlightLimit, FlyDaze, new EffectRule(SpellEventKind.Actor, DazeEnemy,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied), AtShadow, extraStops: SpellEventKind.Obstacle,
+        DazeShadeCast.FlightLimit, FlyDaze, RecipientChange.Apply("confusion", DazeShadeCast.ConfusedTime, false).Rule(DazeEnemy), AtShadow, extraStops: SpellEventKind.Obstacle,
             pursuitSpeed: DazeShadeCast.Speed);
 
     internal static bool CanSendDaze(Actor caster, ActiveAbilityTarget target) =>
@@ -23,7 +22,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyDaze(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 aim = actor?.data == null ? step.Aim + Vector3.forward * .22f :
             SpatialActorPose.Foot(actor) + Vector3.forward * (SpatialActorPose.Height(actor) * .35f);
         float turn = Mathf.Sin(Mathf.PI * Mathf.Clamp01(age / .23f));

@@ -29,13 +29,18 @@ internal sealed class FormPreviewViewport : IDisposable
 
     internal FormPreviewViewport(Vector3 source, Vector3 target)
     {
-        bounds = new Bounds(source, Vector3.one * 2f);
-        bounds.Encapsulate(target);
+        Frame(source, target);
         wire = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.DontSave };
         wire.SetColor("_Color", new Color(.3f, 1f, .8f));
         wire.SetInt("_ZTest", (int)CompareFunction.Always);
         wire.SetInt("_ZWrite", 0);
         outline.MarkDynamic();
+    }
+
+    internal void Frame(Vector3 source, Vector3 target)
+    {
+        bounds = new Bounds(source, Vector3.one * .5f);
+        bounds.Encapsulate(target);
     }
 
     internal void Draw(IReadOnlyList<FormVisualInstance> visuals, IReadOnlyList<AbilityCapsule> contacts, float time, bool showContacts)
@@ -66,9 +71,13 @@ internal sealed class FormPreviewViewport : IDisposable
         pixels.Clear();
         remaining.Clear();
         foreach (FormVisualInstance visual in visuals)
-            if (!PixelFxPresentation.TryPaint(visual, time, pixels)) remaining.Add(visual);
+        {
+            // 地图画法按俯视方向投影。核对立体接触时，让轮廓和器形使用同一份网格姿态。
+            bool inspectMesh = showContacts && visual.Resource.Meshes.Length > 0 && visual.PartCount > 0;
+            if (inspectMesh || !PixelFxPresentation.TryPaint(visual, time, pixels)) remaining.Add(visual);
+        }
 
-        float size = Mathf.Max(1.2f, bounds.extents.magnitude * 1.15f);
+        float size = Mathf.Max(.46f, bounds.extents.magnitude * 1.06f);
         Vector3 eye = bounds.center + new Vector3(.28f, -.92f, .68f).normalized * (size * 3f);
         Matrix4x4 view = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
                          Matrix4x4.TRS(eye, Quaternion.LookRotation(bounds.center - eye, Vector3.forward), Vector3.one).inverse;
@@ -78,7 +87,7 @@ internal sealed class FormPreviewViewport : IDisposable
         commands.Clear();
         commands.SetRenderTarget(Image);
         commands.SetViewport(area);
-        commands.ClearRenderTarget(true, true, new Color(.055f, .069f, .081f));
+        commands.ClearRenderTarget(true, true, Color.clear);
         commands.SetViewProjectionMatrices(view, projection);
         FormResource transparency = null;
         foreach (FormVisualInstance visual in remaining)

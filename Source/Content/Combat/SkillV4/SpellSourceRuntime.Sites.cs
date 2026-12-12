@@ -15,7 +15,7 @@ internal sealed partial class SpellSourceRuntime
         Vector2 focus = group.Aim.Target;
         float radius = imprint ? 1.1f : Min(7.5f, Max(3f, group.Source.Reach));
         var areas = new List<SpellFieldIndex.Site>();
-        SpellFieldIndex.Collect(world, focus, radius, imprint ? null : group.Material, group.Source.Adaptive, areas);
+        world.Fields.Collect(world, focus, radius, imprint ? null : group.Material, group.Source.Adaptive, areas);
         var candidates = new List<SiteCandidate>();
         var used = new HashSet<Vector2Int>();
         foreach (var site in areas)
@@ -25,7 +25,18 @@ internal sealed partial class SpellSourceRuntime
             if (!world.Allows(point, b.Permission) || !used.Add(cell)) continue;
             candidates.Add(new SiteCandidate(point, site.Material, site, null));
         }
-        if (!imprint && BorrowedMatter.Supports(group.Material))
+        if (world.Local is { } scene && !imprint)
+        {
+            foreach (var pair in scene.Materials)
+            {
+                var cell = new Vector2Int(scene.Grid.GetX(pair.Key), scene.Grid.GetY(pair.Key));
+                if (pair.Value != group.Material || scene.Wall(cell) || !used.Add(cell)) continue;
+                var point = new Vector2(cell.x + .5f, cell.y + .5f);
+                if ((point - focus).sqrMagnitude <= radius * radius)
+                    candidates.Add(new SiteCandidate(point, pair.Value, null, null));
+            }
+        }
+        if (world.Local == null && !imprint && BorrowedMatter.Supports(group.Material))
         {
             int reach = CeilToInt(radius);
             var origin = Vector2Int.FloorToInt(focus);

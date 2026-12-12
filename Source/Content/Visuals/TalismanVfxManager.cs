@@ -42,7 +42,7 @@ internal static partial class TalismanVfxManager
         pixels.Clear();
         for (int i = activations.Count - 1; i >= 0; i--)
         {
-            if (activations[i].Draw(now)) continue;
+            if (activations[i].Draw(now, pixels)) continue;
             activations[i].Listed = false;
             activations.RemoveAt(i);
         }
@@ -111,14 +111,39 @@ internal static partial class TalismanVfxManager
             if (direction.sqrMagnitude < .0001f) direction = caster.isActor() && caster.a.flip ? Vector3.left : Vector3.right;
             direction.Normalize();
             hand = caster.isActor() ? SpatialActorPose.Hand(caster.a, direction, height * .48f) : caster.GetSimPos();
+            Raise(height, progress);
+        }
+
+        private void Raise(float height, float progress)
+        {
             float lift = PixelMotion.EaseOut(progress);
             float elevation = size * (scroll ? .24f : .43f);
             Vector3 clearOfFace = Vector3.right * (.38f * (1f - Mathf.Abs(direction.x)) * height);
             Position = hand + (direction * (size * .23f) + Vector3.forward * elevation + clearOfFace) * lift;
         }
 
-        internal bool Draw(double now)
+        /// <summary>本地施术只交给当前窗口的画层，释放时点由首份真实出手决定。</summary>
+        internal void Sample(Vector3 foot, float progress, bool released, double now, List<PixelDraw> output)
         {
+            if (phase != Phase.Released)
+            {
+                preparation = Mathf.Clamp01(progress);
+                size = Scale;
+                direction = Vector3.right;
+                hand = foot + new Vector3(.32f, 0, .48f);
+                Raise(1f, released ? 1f : preparation);
+                phase = released ? Phase.Released : Phase.Preparing;
+                if (released) changedAt = now;
+            }
+            Draw(now, output);
+        }
+
+        internal void Reset() => phase = Phase.Hidden;
+        private List<PixelDraw> destination;
+
+        internal bool Draw(double now, List<PixelDraw> output)
+        {
+            destination = output;
             float age = (float)(now - changedAt);
             switch (phase)
             {
@@ -227,17 +252,17 @@ internal static partial class TalismanVfxManager
                     Color.Lerp(hot, new Color(.44f, .21f, .20f), t * .62f), (1f - t) * bright);
             }
         }
+
+        private void AddImage(PixelImage art, Vector3 center, float width, float height, Color tint, float alpha,
+            bool light = false)
+        {
+            Color32 color = tint;
+            destination.Add(new PixelDraw(art, PixelFxMeshView.Shared(center), PixelFxMeshView.Shared(Vector3.right * width),
+                PixelFxMeshView.Shared(Vector3.forward * height), PixelPlacement.Billboard,
+                new Rgba32(color.r, color.g, color.b, (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha) * 255f)),
+                light, relativeHeight: true));
+        }
     }
 
     private enum Phase { Hidden, Preparing, Released, Withdrawing }
-
-    private static void AddImage(PixelImage art, Vector3 center, float width, float height, Color tint, float alpha,
-        bool light = false)
-    {
-        Color32 color = tint;
-        pixels.Add(new PixelDraw(art, PixelFxMeshView.Shared(center), PixelFxMeshView.Shared(Vector3.right * width),
-            PixelFxMeshView.Shared(Vector3.forward * height), PixelPlacement.Billboard,
-            new Rgba32(color.r, color.g, color.b, (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha) * 255f)),
-            light, relativeHeight: true));
-    }
 }

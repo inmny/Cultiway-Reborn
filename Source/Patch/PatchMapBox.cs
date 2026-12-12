@@ -201,6 +201,7 @@ internal static class PatchMapBox
         WorldboxGame.I.ClearWorldReferences();
         ControlledPossessionMiniMap.ClearWorldState();
         ControlledSkillTargetSelection.ClearWorldState();
+        ControlledCultivatorSkillControls.ClearWorldState();
         ControlledTaskTargetSelection.ClearWorldState();
         ControlledTaskCommandPalette.ClearWorldState();
         ModClass.I.CustomMapModeManager.BeginWorldClear();

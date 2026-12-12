@@ -15,6 +15,8 @@ namespace Cultiway.Core;
 
 internal static class ControlledCultivatorSkillControls
 {
+    /// <summary>玩法层从本人的已学招式中筛选此刻仍可追击的候选。</summary>
+    internal static Action<ActorExtend, HashSet<ActiveAbilityHandle>> ReadLinks;
     private static readonly Dictionary<long, ActiveAbilityHandle> SelectedAbilities = new();
 
     internal static bool CastSelectedSkill()
@@ -41,9 +43,7 @@ internal static class ControlledCultivatorSkillControls
         }
 
         ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(actor.GetExtend(), ability);
-        ControlledSkillAim aim = ResolveAim(actor, descriptor);
-        var attackKingdom = World.world.kingdoms_wild.get("possessed");
-        if (TryCastSelectedSkill(actor, ability, descriptor, aim, attackKingdom, selectionArea))
+        if (TryCastSelectedSkill(actor, ability, descriptor, selectionArea))
             return true;
 
         ShowTip("暂时无法释放主动能力");
@@ -63,18 +63,13 @@ internal static class ControlledCultivatorSkillControls
         return true;
     }
 
-    internal static ControlledSkillControlState GetState()
-    {
-        if (!TryGetControlledActor(out var actor)) return ControlledSkillControlState.Inactive;
+    /// <summary>按键切换后通知显示层立即读取最新顺序。</summary>
+    internal static int SelectionVersion { get; private set; }
 
-        var hasSkill = TryGetSelectedAttackAbility(actor, out ActiveAbilityHandle selectedAbility, out int skillCount);
-        return new ControlledSkillControlState(
-            actor,
-            hasSkill,
-            skillCount,
-            hasSkill ? GetAbilityName(actor.GetExtend(), selectedAbility) : string.Empty,
-            skillCount > 1
-        );
+    internal static void ClearWorldState()
+    {
+        SelectedAbilities.Clear();
+        SelectionVersion++;
     }
 
     internal static bool TryGetControlledActor(out Actor actor)
@@ -104,6 +99,7 @@ internal static class ControlledCultivatorSkillControls
         if (selectedIndex < 0) return false;
 
         int next = Mod(selectedIndex + Math.Sign(direction == 0 ? 1 : direction), candidates.Count);
+        SelectionVersion++;
         SelectedAbilities[ResolveSelectionOwnerId(actor)] = candidates[next];
         ability = candidates[next];
         return true;
@@ -111,21 +107,11 @@ internal static class ControlledCultivatorSkillControls
 
     private static bool TryGetSelectedAttackAbility(Actor actor, out ActiveAbilityHandle ability)
     {
-        return TryGetSelectedAttackAbility(actor, out ability, out _);
-    }
-
-    private static bool TryGetSelectedAttackAbility(
-        Actor actor,
-        out ActiveAbilityHandle ability,
-        out int count)
-    {
         ability = default;
-        count = 0;
         using var candidates = new ListPool<ActiveAbilityHandle>();
         int selectedIndex = CollectSelectableAbilities(actor, candidates);
         if (selectedIndex < 0) return false;
 
-        count = candidates.Count;
         ability = candidates[selectedIndex];
         return true;
     }
@@ -145,10 +131,7 @@ internal static class ControlledCultivatorSkillControls
                 if (candidates[i] == selected) return i;
             }
         }
-        else
-        {
-            SelectedAbilities[selectionOwnerId] = candidates[0];
-        }
+        SelectedAbilities[selectionOwnerId] = candidates[0];
         return 0;
     }
 
@@ -162,6 +145,7 @@ internal static class ControlledCultivatorSkillControls
         for (int i = 0; i < candidates.Count; i++)
         {
             if (candidates[i] != ability) continue;
+            SelectionVersion++;
             SelectedAbilities[ResolveSelectionOwnerId(actor)] = ability;
             return true;
         }
@@ -176,6 +160,7 @@ internal static class ControlledCultivatorSkillControls
         using var candidates = new ListPool<ActiveAbilityHandle>();
         if (CollectSelectableAbilities(actor, candidates) < 0 || index >= candidates.Count) return false;
         ActiveAbilityHandle ability = candidates[index];
+        SelectionVersion++;
         SelectedAbilities[ResolveSelectionOwnerId(actor)] = ability;
         ShowTip($"当前能力：{GetAbilityName(actor.GetExtend(), ability)}");
         return true;
@@ -249,13 +234,30 @@ internal static class ControlledCultivatorSkillControls
     }
 
     private static bool TryCastSelectedSkill(Actor actor, ActiveAbilityHandle ability,
-        ActiveAbilityDescriptor descriptor, ControlledSkillAim aim, Kingdom attackKingdom,
-        SkillTargetSelectionArea selectionArea)
+        ActiveAbilityDescriptor descriptor, SkillTargetSelectionArea selectionArea)
     {
         var caster = actor.GetExtend();
         ActiveAbilityChannel channels = descriptor.Channels;
         if (!CanUseAbilityControlsNow(actor, channels)) return false;
+        var abilityTarget = ReadTarget(actor, ability, descriptor, selectionArea);
+        if (!ActiveAbilityService.TryUse(caster, ability, abilityTarget, ActiveAbilityUseOrigin.Player)) return false;
 
+        var aimPos = abilityTarget.Object?.GetSimPos() ?? abilityTarget.Position;
+        if ((channels & ActiveAbilityChannel.Combat) == 0) return true;
+        actor.startAttackCooldown();
+        actor.punchTargetAnimation(aimPos, true, actor.hasRangeAttack());
+        actor.lookTowardsPosition(aimPos);
+        actor.setPossessionAttackHappened();
+        return true;
+    }
+
+    /// <summary>长按瞄准和松手受理共用光标、距离、关系和区域内候选的优先顺序。</summary>
+    internal static ActiveAbilityTarget ReadTarget(Actor actor, ActiveAbilityHandle ability,
+        ActiveAbilityDescriptor descriptor, SkillTargetSelectionArea selectionArea)
+    {
+        var aim = ResolveAim(actor, descriptor);
+        var caster = actor.GetExtend();
+        var attackKingdom = World.world.kingdoms_wild.get("possessed");
         BaseSimObject target = aim.Target;
         Vector3 targetPos = aim.TargetPos;
         bool aimsAtPoint = descriptor.TargetMode == ActiveAbilityTargetMode.Point ||
@@ -288,21 +290,12 @@ internal static class ControlledCultivatorSkillControls
                                target != null && !target.isRekt() &&
                                MatchesTargetRelation(actor, target, descriptor.TargetRelation) &&
                                IsWithinAbilityRange(caster, ability, target);
-        var abilityTarget = new ActiveAbilityTarget(
+        return new ActiveAbilityTarget(
             useTrackedTarget ? target : null,
             useTrackedTarget ? target.GetSimPos() : clampedTargetPos,
             selectionArea,
             manualTargets,
             attackKingdom);
-        if (!ActiveAbilityService.TryUse(caster, ability, abilityTarget, ActiveAbilityUseOrigin.Player)) return false;
-
-        var aimPos = useTrackedTarget ? target.GetSimPos() : clampedTargetPos;
-        if ((channels & ActiveAbilityChannel.Combat) == 0) return true;
-        actor.startAttackCooldown();
-        actor.punchTargetAnimation(aimPos, true, actor.hasRangeAttack());
-        actor.lookTowardsPosition(aimPos);
-        actor.setPossessionAttackHappened();
-        return true;
     }
 
     private static ControlledSkillAim ResolveAim(Actor actor, ActiveAbilityDescriptor descriptor)
@@ -553,28 +546,5 @@ internal static class ControlledCultivatorSkillControls
             Target = target;
             TargetPos = targetPos;
         }
-    }
-}
-
-internal readonly struct ControlledSkillControlState
-{
-    public static readonly ControlledSkillControlState Inactive = new();
-
-    public readonly Actor Actor;
-    public readonly bool HasSkill;
-    public readonly int SkillCount;
-    public readonly string SkillName;
-    public readonly bool CanCycleSkill;
-
-    public bool Active => Actor != null;
-
-    public ControlledSkillControlState(Actor actor, bool hasSkill, int skillCount, string skillName,
-        bool canCycleSkill)
-    {
-        Actor = actor;
-        HasSkill = hasSkill;
-        SkillCount = skillCount;
-        SkillName = skillName;
-        CanCycleSkill = canCycleSkill;
     }
 }

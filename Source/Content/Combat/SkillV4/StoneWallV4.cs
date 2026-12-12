@@ -16,6 +16,7 @@ internal static class StoneWallV4
     internal static SpellRecipe Recipe { get; } = new(new WallShape())
     {
         Origin = SpellOrigins.AtSlot,
+        ConstructedBarrier = Resistance,
         Windup = Warning,
         Duration = .01f,
         AfterTravel = Lifetime + DustTime,
@@ -46,7 +47,18 @@ internal static class StoneWallV4
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) Art(world, frame).Draw(frame);
+            if (brush is not WorldSpellBrush world) return;
+            if (world.Cast.Local != null && frame.LandedAge >= 0f)
+            {
+                var half = Measure(frame).Half;
+                half.z *= Mathf.Clamp01(frame.LandedAge / Rise);
+                var centre = frame.Position + Vector3.forward * half.z;
+                var pose = new PixelFx.EffectPose(new(centre.x, centre.y, centre.z), new(frame.Forward.x, frame.Forward.y, 0),
+                    new(half.x * 2, half.y * 2, half.z * 2), default, 1f, world.Clock, true);
+                StoneWallDrawing.DrawWall(pose, world.Cast.Models.Draws);
+                return;
+            }
+            Art(world, frame).Draw(frame);
         }
 
         private static WallArt Art(WorldSpellBrush world, in SpellFrame frame)

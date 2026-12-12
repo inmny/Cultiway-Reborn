@@ -81,7 +81,6 @@ Cultiway.WorldLog.YaoNirvanaStarted,$actor$ 受到致命重伤，化为涅槃体
 Cultiway.WorldLog.YaoNirvanaReborn,$actor$ 从灰烬中原地重生
 Cultiway.WorldLog.YaoTailLife,$actor$ 以一条尾命代死，侥幸活了下来
 Cultiway.WorldLog.YaoBirthResolved,$actor$ 出生，血脉为 $value$
-Cultiway.UI.WindowYaoOrganEditor Title,妖兽器官
 Cultiway.YaoOrganEditor.Open,器官编辑
 Cultiway.YaoOrganEditor.Tooltip.Open,打开器官编辑窗口，直接调整这只妖兽的器官
 Cultiway.YaoOrganEditor.Format.Target,{0} · {1}

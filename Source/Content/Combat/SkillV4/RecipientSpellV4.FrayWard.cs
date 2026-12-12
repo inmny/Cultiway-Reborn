@@ -12,7 +12,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe FrayWard { get; } = WithEffect(new WardShape(), Gather, Travel, FlyWard,
-        new EffectRule(SpellEventKind.Actor, RemoveWard, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared),
+        RecipientChange.Clear("ward").Rule(RemoveWard),
         AtHand, extraStops: SpellEventKind.Obstacle);
 
     private static Vector3 FlyWard(in CastStep step, float age) =>
@@ -41,7 +41,7 @@ internal static partial class RecipientSpellV4
             base.UpdateLaunch(world, part);
             WardArt art = world.Visuals.UseArt(part.Step.Index, static root => new WardArt(root));
             art.Origin = part.Step.Origin;
-            Actor actor = World.world.units.get(part.Step.TargetId);
+            Actor actor = NativeTarget(part.Step);
             if (art.Guard != null || actor?.data == null) return;
             var scope = world.Order.WorldScope;
             art.Scope = scope == null ? null :
@@ -55,7 +55,7 @@ internal static partial class RecipientSpellV4
             List<SpellContact> contacts)
         {
             WardArt art = world.Visuals.FindArt<WardArt>(part.Step.Index);
-            Actor actor = World.world.units.get(part.Step.TargetId);
+            Actor actor = NativeTarget(part.Step);
             if (actor?.data != null && (art?.Guard == null || art.Guard.InvalidReason(actor) != null))
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position)));

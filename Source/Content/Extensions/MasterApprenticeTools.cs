@@ -105,6 +105,7 @@ public static class MasterApprenticeTools
             IsSuccessor = false
         });
         
+        ActorChronicle.Add(apprentice.Base, "JoinMaster", person: master.Base);
         // 更新师傅状态
         ref var state = ref master.GetOrAddComponent<MasterApprenticeState>();
         state.ApprenticeCount++;
@@ -188,6 +189,7 @@ public static class MasterApprenticeTools
 
         string relationTypeId = relation.RelationTypeId;
         ae.E.RemoveRelation<MasterApprenticeRelation>(master.GetExtend().E);
+        ActorChronicle.Add(ae.Base, "Graduate", person: master);
         
         // 更新师傅状态
         ref var state = ref master.GetExtend().GetOrAddComponent<MasterApprenticeState>();
@@ -253,6 +255,7 @@ public static class MasterApprenticeTools
         
         // 更新师徒关系
         UpdateRelationAfterTeaching(master, apprentice);
+        ActorChronicle.Add(apprentice.Base, "Study", cultibook.id, cultibook.Name, person: master.Base);
         
         SectVerifyLog.Log("TeachCultibook", $"master={SectVerifyLog.Actor(master.Base)} apprentice={SectVerifyLog.Actor(apprentice.Base)} cultibook={cultibook.id} gained={gainedMastery:F1} relation={SectVerifyLog.Relation(ModClass.L.MasterApprenticeTypeLibrary.GetOrDefault(apprentice.GetMasterRelation().RelationTypeId))}");
         
@@ -492,6 +495,7 @@ public static class MasterApprenticeTools
             IsSuccessor = false
         });
 
+        ActorChronicle.Add(actor, "JoinMaster", person: master);
         ref MasterApprenticeState state = ref masterExtend.GetOrAddComponent<MasterApprenticeState>();
         state.ApprenticeCount++;
         EnsureMasterStateDefaults(sect, masterExtend, ref state);

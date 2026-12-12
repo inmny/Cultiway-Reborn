@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using static Cultiway.UI.UiJournal;
+
+namespace Cultiway.UI;
+
+/// <summary>目录只保留当页的图文和点击入口，翻页、搜索和对照视图共用同一份选择。</summary>
+internal sealed class UiJournalCatalog<T>
+{
+    /// <summary>仅在条目可见时读取图像和说明。标志可用于装备、收藏或批选。</summary>
+    internal readonly struct Face(Sprite icon, string name, string summary, string mark = null, Color? tint = null, Action<GameObject> hover = null)
+    {
+        internal readonly Sprite Icon = icon;
+        internal readonly string Name = name, Summary = summary, Mark = mark;
+        internal readonly Color? Tint = tint;
+        internal readonly Action<GameObject> Hover = hover;
+    }
+
+    private readonly List<T> items = new();
+    private readonly Func<T, string> key;
+    private readonly Func<T, Face> describe;
+    private readonly Action<T> inspect;
+    private readonly Action<T> preview;
+    private readonly Action emptyPreview;
+    private readonly Action refresh;
+    private readonly InputField search;
+    private readonly Tab mode, previous, next;
+    private readonly Text count, empty;
+    private readonly Cell[] cells = new Cell[12];
+    private const float Width = 240;
+    private readonly float inset, top, space;
+    private string selection;
+    private int offset;
+    private readonly bool canCompare;
+    private bool comparing;
+    private int Capacity => comparing ? 4 : cells.Length;
+    internal string Query => search.text.Trim();
+    internal string Selected => selection;
+    internal bool Matches(string value) => value?.IndexOf(Query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+    /// <summary>紧凑模式嵌入人物志的章节，顶部给物品分类留出一行。</summary>
+    internal UiJournalCatalog(RectTransform host, string cellName, Func<T, string> key, Func<T, Face> describe,
+        Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false, Action cancel = null)
+    {
+        this.key = key;
+        this.describe = describe;
+        this.refresh = refresh;
+        this.inspect = inspect;
+        this.preview = preview;
+        this.emptyPreview = emptyPreview;
+        inset = compact ? 2 : 10;
+        float x = inset;
+        float y = compact ? 25 : 8;
+        float bottom = compact ? 180 : 218;
+        top = y + 32;
+        space = bottom - top - 2;
+        search = UiSearchField.Create(host, "Search", "", "", Width - 64, 24).Input;
+        StyleSearch(search);
+        Place((RectTransform)search.transform, x, y, Width - 64, 24);
+        search.onValueChanged.AddListener(_ => Restart());
+        mode = new Tab(host, cancel == null ? "Compare" : "Cancel", x + Width - 62, y, 62, 24, null,
+            () => { if (cancel == null) Toggle(); else cancel(); });
+        canCompare = cancel == null;
+        Rule(host, x, y + 28, Width);
+        empty = Label(host, "Empty", x, top, Width, space, UiJournalStyle.Body, Style.Muted, TextAnchor.MiddleCenter);
+        for (int i = 0; i < cells.Length; i++)
+        {
+            int slot = i;
+            cells[i] = new Cell(host, cellName + i, () => Pick(slot));
+        }
+        previous = new Tab(host, "Previous", x, bottom, 55, 26, null, () => Move(-1));
+        next = new Tab(host, "Next", x + Width - 55, bottom, 55, 26, null, () => Move(1));
+        previous.Text.text = "<";
+        next.Text.text = ">";
+        count = Label(host, "Page", x + 55, bottom, Width - 110, 26, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
+    }
+
+    /// <summary>重新应用条件，保留当前关键字。</summary>
+    internal void Restart()
+    {
+        offset = 0;
+        selection = null;
+        refresh();
+    }
+
+    internal void Reset()
+    {
+        search.SetTextWithoutNotify("");
+        Restart();
+    }
+
+    /// <summary>排序、物品变化和从详情返回时按稳定标识找回选中对象。</summary>
+    internal void Bind(IEnumerable<T> results, string hint, string emptyMessage)
+    {
+        ((Text)search.placeholder).text = hint;
+        items.Clear();
+        items.AddRange(results);
+        int index = selection == null ? -1 : items.FindIndex(item => key(item) == selection);
+        if (index < 0) selection = null;
+        else offset = index / Capacity * Capacity;
+        empty.text = items.Count == 0 ? emptyMessage : "";
+        Render();
+    }
+
+    private void Toggle()
+    {
+        comparing = !comparing;
+        int current = items.FindIndex(item => key(item) == selection);
+        offset = Math.Max(offset, current) / Capacity * Capacity;
+        Render();
+    }
+
+    private void Move(int direction)
+    {
+        selection = null;
+        offset += direction * Capacity;
+        Render();
+    }
+
+    private void Pick(int slot)
+    {
+        if (offset + slot >= items.Count) return;
+        T item = items[offset + slot];
+        selection = key(item);
+        Paint();
+        inspect(item);
+    }
+
+    private void Render()
+    {
+        offset = Mathf.Clamp(offset, 0, Math.Max(0, items.Count - 1) / Capacity * Capacity);
+        if (selection == null && items.Count > 0 && preview != null) selection = key(items[offset]);
+        Paint();
+        if (items.Count == 0) emptyPreview?.Invoke();
+        else if (preview != null) preview(items.First(item => key(item) == selection));
+    }
+
+    private void Paint()
+    {
+        mode.Text.text = (!canCompare ? "Cultiway.Catalog.Back" : comparing ? "Cultiway.Catalog.Grid" : "Cultiway.Catalog.Compare").Localize();
+        mode.Select(comparing);
+        previous.Select(false, offset > 0);
+        next.Select(false, offset + Capacity < items.Count);
+        count.text = items.Count == 0 ? "" : $"{offset / Capacity + 1} / {(items.Count + Capacity - 1) / Capacity}  ·  {items.Count}";
+        float height = space / (comparing ? Capacity : 3);
+        for (int i = 0; i < cells.Length; i++)
+        {
+            if (i >= Capacity || offset + i >= items.Count)
+            {
+                cells[i].Clear();
+                continue;
+            }
+            T item = items[offset + i];
+            float x = inset + (comparing ? 0 : i % 4 * Width / 4);
+            cells[i].Show(describe(item), selection == key(item), comparing, x,
+                top + (comparing ? i : i / 4) * height, comparing ? Width : Width / 4, height);
+        }
+    }
+
+    internal void Clear(bool forget = false)
+    {
+        items.Clear();
+        foreach (var cell in cells) cell.Clear();
+        if (!forget) return;
+        search.SetTextWithoutNotify("");
+        selection = null;
+        offset = 0;
+    }
+
+    /// <summary>同一格在网格与对照行间切换，图标只使用静态缩略图。</summary>
+    private sealed class Cell
+    {
+        private readonly Image root, socket, icon;
+        private readonly Text title, summary, mark;
+
+        internal Cell(Transform host, string id, Action pick)
+        {
+            root = Block(host, id, 0, 0, 1, 1, Color.clear);
+            Action(root, pick.Invoke);
+            socket = Art(root.transform, "Socket", 0, 0, 36, 36, UiResources.Socket);
+            icon = Block(root.transform, "Icon", 0, 0, 26, 26, Color.white);
+            icon.preserveAspect = true;
+            title = Label(root.transform, "Name", 0, 0, 1, 1, UiJournalStyle.Body, Style.Ivory);
+            summary = Label(root.transform, "Summary", 0, 0, 1, 1, UiJournalStyle.Caption, Style.Muted, TextAnchor.MiddleRight);
+            mark = Label(root.transform, "Mark", 0, 0, 16, 15, UiJournalStyle.Caption, Style.Gold, TextAnchor.MiddleCenter);
+        }
+
+        internal void Show(Face face, bool selected, bool row, float x, float y, float w, float h)
+        {
+            root.gameObject.SetActive(true);
+            if (row) SetRowSurface(root, selected);
+            else
+            {
+                root.sprite = null;
+                root.color = Color.clear;
+            }
+            socket.color = selected ? Style.Jade : Color.white;
+            Place(root.rectTransform, x + 1, y + 1, w - 2, h - 2);
+            float size = Mathf.Min(37, h - (row ? 4 : 17));
+            float left = row ? 6 : (w - size) / 2 - 1;
+            Place(socket.rectTransform, left, 1, size, size);
+            Place(icon.rectTransform, left + 4, 5, size - 8, size - 8);
+            Place(mark.rectTransform, left + size - 9, 0, 16, 15);
+            icon.sprite = face.Icon;
+            icon.enabled = face.Icon != null;
+            mark.text = face.Mark;
+            mark.color = face.Tint ?? Style.Gold;
+            title.text = face.Name;
+            title.color = selected ? Style.Jade : Style.Ivory;
+            title.alignment = row ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
+            if (row) Place(title.rectTransform, 50, 0, 85, h - 2);
+            else Place(title.rectTransform, 1, size, w - 4, h - size - 2);
+            summary.enabled = row;
+            if (row)
+            {
+                Place(summary.rectTransform, 137, 0, w - 149, h - 2);
+                summary.text = face.Summary;
+            }
+            if (face.Hover == null) UiTooltip.Set(root.gameObject, face.Name, face.Summary);
+            else UiTooltip.Set(root.gameObject, () => face.Hover(root.gameObject));
+            root.GetComponent<TipButton>().showOnClick = false;
+        }
+
+        internal void Clear()
+        {
+            icon.sprite = null;
+            UiTooltip.Clear(root.gameObject);
+            root.gameObject.SetActive(false);
+        }
+    }
+}

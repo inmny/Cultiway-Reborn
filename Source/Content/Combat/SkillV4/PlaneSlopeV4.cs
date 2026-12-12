@@ -67,7 +67,7 @@ internal static class PlaneSlopeV4
 
         private static RidgeArt Art(WorldSpellBrush world, in SpellFrame frame)
         {
-            WorldTile mountain = Tile(frame.Aim);
+            WorldTile mountain = world.Cast.Local == null ? Tile(frame.Aim) : null;
             int seed = unchecked((int)world.Cast.Id - frame.Seed);
             Vector2 forward = frame.Forward;
             return world.UseArt(frame.Seed, root =>
@@ -75,7 +75,7 @@ internal static class PlaneSlopeV4
                 if (mountain == null)
                     return new RidgeArt(new PlaneSlopeDrawing(root, Vector2.zero, new Vector2(-forward.y, forward.x),
                         -forward, forward, 0f, seed, default), 0f);
-                var face = PlaneSlopeCast.ReadFace(World.world, mountain, world.Cast.Caster.current_position, false);
+                var face = PlaneSlopeCast.ReadFace(World.world, mountain, (Vector2)world.Cast.Foot, false);
                 float height = mountain.Type.block_height;
                 return new RidgeArt(new PlaneSlopeDrawing(root, face.Touch, face.Along, face.Outward,
                     face.Direction, height, seed, default), height);

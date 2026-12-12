@@ -40,7 +40,7 @@ public static class VillageRectangularFormationPlanner
     /// <param name="index">下级在本层的顺序。</param>
     /// <param name="capacity">本层实际矩形数。</param>
     /// <param name="child">单个下级的完整宽深。</param>
-    private static Vector2Int BlockOffset(int index, int capacity, Vector2Int child)
+    internal static Vector2Int BlockOffset(int index, int capacity, Vector2Int child)
     {
         int columns = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(capacity)));
         return new Vector2Int((2 * (index % columns) - columns + 1) * (child.x / 2 + Spacing),

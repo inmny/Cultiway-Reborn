@@ -75,6 +75,7 @@ public class PossessionStatusEffectIcon : APrefabPreview<PossessionStatusEffectI
     public void Clear()
     {
         Init();
+        _tip.setHoverAction(null);
         gameObject.SetActive(false);
     }
 
@@ -105,19 +106,19 @@ public class PossessionStatusEffectIcon : APrefabPreview<PossessionStatusEffectI
         Prefab = obj.AddComponent<PossessionStatusEffectIcon>();
     }
 
-    private static string GetTimeText(Entity statusEntity)
+    internal static string GetTimeText(Entity statusEntity)
     {
         if (statusEntity.IsNull || !statusEntity.HasComponent<AliveTimer>()) return string.Empty;
 
         float elapsed = Mathf.Max(0f, statusEntity.GetComponent<AliveTimer>().value);
         if (!statusEntity.HasComponent<AliveTimeLimit>())
         {
-            return $"已持续 {FormatTime(elapsed)}";
+            return string.Format("Cultiway.Inspect.Elapsed".Localize(), FormatTime(elapsed));
         }
 
         float limit = Mathf.Max(0f, statusEntity.GetComponent<AliveTimeLimit>().value);
-        float remain = Mathf.Max(0f, limit - elapsed);
-        return $"剩余 {FormatTime(remain)} / {FormatTime(limit)}";
+        float remain = Core.Combat.StatusService.Remaining(statusEntity);
+        return string.Format("Cultiway.Inspect.Remaining".Localize(), FormatTime(remain), FormatTime(limit));
     }
 
     private static string FormatTime(float value)

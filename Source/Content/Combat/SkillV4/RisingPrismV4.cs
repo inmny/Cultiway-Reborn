@@ -42,8 +42,13 @@ internal static class RisingPrismV4
 
     private static float Floor(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
-    private sealed class PrismShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class PrismShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            cast.Visuals.UseArt(part.Step.Index, root => new PrismArt(root, cast, part));
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -64,7 +69,7 @@ internal static class RisingPrismV4
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            float height = SpatialActorPose.Height(cast.Caster);
+            float height = cast.BodyHeight;
             Vector3 origin = UsesHand(part)
                 ? Hand(cast.Caster, part.Step.Forward, part.Step.Aim, Mathf.Clamp(height, .55f, 1.15f), 1f)
                 : part.Step.Origin;
@@ -122,7 +127,7 @@ internal static class RisingPrismV4
         private readonly List<int> faces = new();
         private readonly RisingPrismDrawing picture = new(root, unchecked((int)cast.Id + part.Step.Index),
             part.Recipe.VisualScale > 1f);
-        private readonly float bodyScale = Mathf.Clamp(SpatialActorPose.Height(cast.Caster), .55f, 1.15f);
+        private readonly float bodyScale = Mathf.Clamp(cast.BodyHeight, .55f, 1.15f);
         private Vector3 rebound;
         internal float FadeTime => part.Recipe.VisualScale > 1f ? GrandFade : Fade;
 
@@ -145,7 +150,7 @@ internal static class RisingPrismV4
         internal void Draw(in SpellFrame frame, bool gathering)
         {
             Vector3 anchor = frame.Position;
-            if (gathering && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
+            if (cast.Local == null && gathering && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
                 anchor = Hand(cast.Caster, part.Step.Forward, part.Step.Aim, bodyScale, frame.Progress);
             AbilityCapsule form = Form(frame, anchor, gathering ? .26f + .74f * frame.Progress : DrawScale(frame.Age));
             picture.Flight(form, Floor(anchor), frame.Forward, frame.Forward.y > .2f && (gathering || frame.Age < .08f),

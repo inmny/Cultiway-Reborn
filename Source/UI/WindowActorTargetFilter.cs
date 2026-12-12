@@ -41,6 +41,7 @@ public sealed class WindowActorTargetFilter : AbstractWideWindow<WindowActorTarg
     {
         ActorFilterCatalog.Initialize();
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         GameObject root = UiLayout.Create(BackgroundTransform, "ActorTargetFilterRoot", false,
             RootWidth, RootHeight, UiTheme.Current.Metrics.SpacingSm);
         root.transform.localPosition = new Vector3(0f, -8f);

@@ -11,6 +11,8 @@ namespace Cultiway.Content.Combat.BasicSpells;
 
 internal interface ISpellDamageGuard
 {
+    /// <summary>此刻仍可用于抵挡的额度。</summary>
+    float Available { get; }
     void Absorb(ActorExtend target, BaseSimObject attacker, ref float damage);
 }
 

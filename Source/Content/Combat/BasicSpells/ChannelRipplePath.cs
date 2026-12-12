@@ -9,7 +9,8 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="scope">本次可选的地块许可。</param>
 /// <param name="origin">施术者实际入水脚点。</param>
 /// <param name="direction">点选确定的单位朝向。</param>
-internal sealed class ChannelRipplePath(MapBox map, ConstructionWorldScope scope, Vector2 origin, Vector2 direction)
+internal sealed class ChannelRipplePath(MapBox map, ConstructionWorldScope scope, Vector2 origin, Vector2 direction,
+    Core.SubWorlds.Runtime.SubWorldCombat local = null)
 {
     /// <summary>浪头的半宽、前后厚度及两侧向后弯的斜率。</summary>
     internal const float HalfWidth = .46f, FrontDepth = .30f, Bend = .43f;
@@ -48,9 +49,12 @@ internal sealed class ChannelRipplePath(MapBox map, ConstructionWorldScope scope
     /// <param name="from">已经抵达的位置。</param>
     /// <param name="to">本段在未受阻时的末端。</param>
     /// <param name="fraction">真实触边在本段的位置比例。</param>
+    internal Edge BoundaryAt(Vector2 point) => local == null ? Boundary(TileAt(map, point), scope) :
+        local.Wet(Vector2Int.FloorToInt(point)) ? Edge.None : Edge.Bank;
+
     internal Edge FirstEdge(Vector2 from, Vector2 to, out float fraction)
     {
-        Edge edge = Boundary(TileAt(map, from), scope);
+        Edge edge = BoundaryAt(from);
         fraction = 0f;
         if (edge != Edge.None) return edge;
 
@@ -63,7 +67,7 @@ internal sealed class ChannelRipplePath(MapBox map, ConstructionWorldScope scope
         {
             double enter = 0d, exit = nearest;
             if (!ClipCell(from, delta, column, row, ref enter, ref exit) || exit <= 0d) continue;
-            Edge boundary = Boundary(map.GetTile(column, row), scope);
+            Edge boundary = BoundaryAt(new Vector2(column, row));
             if (boundary == Edge.None) continue;
             edge = boundary;
             nearest = enter;
@@ -77,7 +81,7 @@ internal sealed class ChannelRipplePath(MapBox map, ConstructionWorldScope scope
     /// <param name="point">待显示或接触的水面点。</param>
     /// <param name="along">此点在主方向的投影距离。</param>
     internal bool IsConnected(Vector2 point, float along) =>
-        Boundary(TileAt(map, point), scope) == Edge.None && FirstEdge(At(along), point, out _) == Edge.None;
+        BoundaryAt(point) == Edge.None && FirstEdge(At(along), point, out _) == Edge.None;
 
     /// <summary>将移动脚点和浪头放在同一段时间里，先裁出碰撞时段，再找真正接入浅水的第一点。</summary>
     /// <param name="from">上一拍取得的脚点和高度。</param>
@@ -166,7 +170,7 @@ internal sealed class ChannelRipplePath(MapBox map, ConstructionWorldScope scope
     /// <summary>取得指定格仍可通过的实际状态。</summary>
     /// <param name="column">地图横坐标。</param>
     /// <param name="row">地图纵坐标。</param>
-    private bool IsWetCell(int column, int row) => Boundary(map.GetTile(column, row), scope) == Edge.None;
+    private bool IsWetCell(int column, int row) => BoundaryAt(new Vector2(column, row)) == Edge.None;
 
     /// <summary>反向触到格边时把边外一格纳入检查，平行时沿原版坐标所归地块走。</summary>
     /// <param name="from">这一轴的起点。</param>

@@ -44,7 +44,8 @@ public sealed class QiRefinementPage : MonoBehaviour, IWorldBoundCreatureInfoPag
     {
         if (actor.isRekt()) return;
         ActorExtend actorExtend = actor.GetExtend();
-        CoreFormationSnapshot formation = actorExtend.GetComponent<QiRefinementState>().formation;
+        if (!actorExtend.TryGetComponent(out QiRefinementState state) || !actorExtend.HasCultisys<Xian>()) return;
+        CoreFormationSnapshot formation = state.formation;
         int layers = formation.IsValid ? formation.refinement : 0;
         int nextMilestone = Cultisyses.MinimumFoundationQiLayers;
         string name = formation.IsFinalized

@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.UI;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int count = 5)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block);
+var actor = World.world.units.createNewUnit("human", tile, pAdultAge: true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+owner.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 0f, 1.5f, 2.5f, 0f, 0f, 0f, 0f, 1f });
+Cultisyses.Xian.GrantToRealm(owner, XianLevels.Jindan);
+for (int i = 0; i < 4; i++) Cultisyses.Xian.GrantNextMinor(owner);
+Cultisyses.Magic.GrantToRealm(owner, 3);
+actor.setStatsDirty();
+actor.updateStats();
+var info = (WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance",
+    BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).GetValue(null);
+var journal = info.transform.Find("Background/Journal");
+var inspection = journal.Find("Inspection");
+Transform Record() => inspection.Find("Details/Record");
+var checks = new List<string>();
+void Check(bool ok, string description)
+{
+    if (!ok) throw new Exception(description);
+    checks.Add(description);
+}
+async Task Press(string button)
+{
+    var entry = info.GetComponentsInChildren<Button>().FirstOrDefault(b => b.name == button);
+    if (entry == null || !entry.interactable) throw new Exception("无法点击 " + button);
+    entry.onClick.Invoke();
+    await Frames();
+}
+async Task Capture(string name)
+{
+    Screen.Capture("practice-" + name + ".png");
+    await Frames(3);
+}
+string TextAt(string node) => inspection.Find(node).GetComponent<Text>().text;
+bool InRealm(int level) => TextAt("Stage/Route/RealmName") == Cultisyses.Xian.GetLevelName(level);
+bool HasPage(string page) => Record().Find(page)?.gameObject.activeInHierarchy == true;
+async Task Open()
+{
+    SelectedUnit.select(actor);
+    WindowNewCreatureInfo.Show();
+    await Frames(32);
+    await Press("Path");
+    if (TextAt("Stage/Mode") != Cultisyses.Xian.GetName()) await Press("NextPath");
+}
+await Open();
+var gold = owner.GetComponent<Jindan>();
+var health = actor.getHealth();
+float energy = owner.GetCultisys<Xian>().wakan;
+Check(InRealm(2) && TextAt("Stage/Route/RecordName") == gold.formation.canonical_name, "从总览打开本人的金丹");
+await Capture("current");
+await Press("Use");
+Check(HasPage("JindanPage") && Record().GetComponentsInChildren<Text>().Any(t => t.text.Contains(gold.stage + "转")), "转数来自本人记录");
+await Capture("gold");
+await Press("Rehearse");
+var image = inspection.Find("Stage/Picture").GetComponent<RawImage>();
+Check(image.enabled && image.texture is RenderTexture, "代表法术进入演武");
+await Frames(18);
+await Capture("spell");
+await Press("DismissDetail");
+Check(HasPage("JindanPage") && image.texture == null, "收起演武恢复原金丹页并释放画布");
+await Press("Left");
+Check(HasPage("XianBasePage"), "筑基归档");
+await Capture("foundation");
+await Press("Left");
+Check(HasPage("QiRefinementPage"), "真气归档");
+await Capture("qi");
+await Press("Middle");
+await Press("Right");
+Check(InRealm(3) && !Record().gameObject.activeInHierarchy && !inspection.Find("Details/Use").gameObject.activeSelf, "未达境界只显示公开资料");
+await Capture("next");
+await Press("NextPath");
+Check(TextAt("Stage/Route/RealmName") == Cultisyses.Magic.GetLevelName(3), "兼修切换到魔法");
+await Capture("secondary");
+await Press("PreviousPath");
+Check(InRealm(2), "切回当前境界");
+await Press("DismissDetail");
+Check(journal.Find("Details/Overview").gameObject.activeInHierarchy, "返回总览");
+Check(actor.getHealth() == health && owner.GetCultisys<Xian>().wakan == energy && owner.GetComponent<Jindan>().stage == gold.stage,
+    "演武未改变生命、灵气和凝练层数");
+ScrollWindow.hideAllEvent(false);
+await Frames(25);
+Cultisyses.Xian.GrantToRealm(owner, XianLevels.Huashen);
+await Open();
+await Press("Use");
+Check(HasPage("YuanshenPage"), "化神查看元神");
+var soul = inspection.Find("Stage/Route/YuanshenPage");
+Check(soul.Find("Spirit").GetComponent<Image>().enabled && soul.Find("Aura").GetComponent<RawImage>().texture is RenderTexture, "元神使用本人投影与像素光效");
+await Capture("spirit");
+await Press("Left");
+Check(HasPage("YuanyingPage"), "元婴谱系");
+var infant = inspection.Find("Stage/Route/YuanyingPage");
+Check(soul.Find("Aura").GetComponent<RawImage>().texture == null && !infant.Find("Spirit").GetComponent<Image>().enabled, "收起元神时释放纹理");
+var body = (RectTransform)infant.Find("InnerSelf");
+float startY = body.anchoredPosition.y;
+await Frames(12);
+Check(body.GetComponent<Image>().sprite != null && !Mathf.Approximately(body.anchoredPosition.y, startY), "元婴按本人整身帧浮动");
+await Capture("infant");
+await Press("Rehearse");
+await Press("DismissDetail");
+Check(InRealm(3) && HasPage("YuanyingPage"), "归档演武回到对应历史境界");
+ScrollWindow.hideAllEvent(false);
+await Frames(25);
+Check(!inspection.gameObject.activeSelf && !Record().gameObject.activeSelf, "关窗清除展示");
+return checks;

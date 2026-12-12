@@ -13,7 +13,7 @@ internal static partial class RecipientSpellV4
 
     internal static SpellRecipe RestoreGait { get; } = WithEffect(new GaitShape(),
         RestoreGaitCast.ContactTime - HeelContact, HeelContact, FollowHeel,
-        new EffectRule(SpellEventKind.Actor, RestoreStep, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared),
+        RecipientChange.Clear("crippled").Rule(RestoreStep),
         AtHeel);
 
     internal static bool CanSendGait(Actor caster, ActiveAbilityTarget target) =>
@@ -22,7 +22,7 @@ internal static partial class RecipientSpellV4
     private static Vector3 AtHeel(in CastAim aim, Vector3 slot) => slot;
 
     private static Vector3 FollowHeel(in CastStep step, float age) =>
-        World.world.units.get(step.TargetId) is { data: not null } actor
+        NativeTarget(step) is { data: not null } actor
             ? RestoreGaitCast.ReadHeel(actor, out _, out _) : step.Origin;
 
     private static void RestoreStep(SpellEffectContext context)

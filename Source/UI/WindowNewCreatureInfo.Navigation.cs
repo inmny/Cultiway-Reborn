@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using Cultiway.UI.CreatureInfoPages;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.UI;
+
+public partial class WindowNewCreatureInfo
+{
+    /// <summary>跨人物只记编号。重新打开时按当前世界重新找人和有效章节。</summary>
+    private readonly Stack<(long Person, CreatureInfoSection Section, string Chapter, int Offset, Action Restore)> trail = new();
+    internal static readonly Dictionary<string, (string Id, string Title)> PracticeSources = new();
+    private UiJournal.Tab previousActor;
+    private UiJournal.Tab recent;
+    internal static Actor ViewedActor => _instance?.actor;
+
+    private void BuildLinks(UiJournal layout)
+    {
+        previousActor = new UiJournal.Tab(layout.Stage, "JournalBack", 12, 5, layout.Stage.rect.width - 24, 30,
+            null, GoBack);
+        recent = new UiJournal.Tab(layout.Stage, "Recent", 0, 5, layout.Stage.rect.width, 30, null,
+            () => SelectSection(CreatureInfoSection.Life));
+    }
+
+    /// <summary>直接选择导航项结束本人的章节往返，保留跨人物的上一级。</summary>
+    private void SelectNavigation(CreatureInfoSection key)
+    {
+        while (trail.Count > 0 && trail.Peek().Person == actor.id) trail.Pop();
+        SelectSection(key);
+    }
+
+    private void RefreshLinks()
+    {
+        var parent = trail.Count == 0 ? null : World.world.units.get(trail.Peek().Person);
+        previousActor.Button.gameObject.SetActive(trail.Count > 0);
+        previousActor.Text.text = "<  " + (parent == null || parent.isRekt() || parent == actor
+            ? ActorOverview.T("Back") : parent.getName());
+        bool showRecent = trail.Count == 0 && section == CreatureInfoSection.Overview;
+        recent.Button.gameObject.SetActive(showRecent);
+        if (showRecent) recent.Text.text = RecentEvent?.Invoke(actor) ?? actor.getBirthday();
+    }
+
+    private void Remember(Action restore)
+    {
+        string chapter = choices.Count == 0 ? null : choices[selectedIndex].id;
+        int offset = chapter != null && pages.TryGetValue(chapter, out var page)
+            ? page.GetComponent<ActorJournalPage>()?.Offset ?? 0 : 0;
+        trail.Push((actor.id, section, chapter, offset, restore));
+    }
+
+    /// <summary>在当前卷册里读亲友资料，地图选中对象仍归原版管理。</summary>
+    internal static void Visit(Actor other)
+    {
+        var window = _instance;
+        if (other == null || other.isRekt() || other == window.actor) return;
+        window.Remember(null);
+        window.BindActor(other);
+        window.SelectSection(CreatureInfoSection.Overview);
+    }
+
+    internal static bool HasChapter(string id) => _instance.available.Exists(entry => entry.id == id);
+
+    /// <summary>只跳到确实可用的资料页。可附带原境界的恢复动作。</summary>
+    internal static void VisitChapter(string id, Action restore = null)
+    {
+        var window = _instance;
+        if (!HasChapter(id)) return;
+        window.Remember(restore);
+        window.SelectSection(window.available.Find(entry => entry.id == id).section, id);
+    }
+
+    private void GoBack()
+    {
+        while (trail.Count > 0)
+        {
+            var previous = trail.Pop();
+            var unit = World.world.units.get(previous.Person);
+            if (unit == null || unit.isRekt()) continue;
+            if (unit != actor)
+            {
+                BindActor(unit);
+                portrait.SetArtifacts(unit, ReadProfile(unit).Artifacts);
+            }
+            bool availablePage = previous.Chapter != null && HasChapter(previous.Chapter);
+            SelectSection(availablePage ? previous.Section : CreatureInfoSection.Overview, previous.Chapter);
+            if (availablePage && previous.Offset > 0)
+                pages[previous.Chapter].GetComponent<ActorJournalPage>()?.Render(previous.Offset);
+            previous.Restore?.Invoke();
+            return;
+        }
+        RefreshLinks();
+    }
+}

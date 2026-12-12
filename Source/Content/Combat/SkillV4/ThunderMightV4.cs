@@ -19,12 +19,12 @@ internal static class ThunderMightV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, context => WorldSpellEffects.TouchClosestFriend(context, TransferRange, CanStart),
+            new(SpellEventKind.Expired, SpellOperations.Bind(context => WorldSpellEffects.TouchClosestFriend(context, TransferRange, CanStart), SpellOperations.AtCaster),
                 SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, Apply, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Bind(Apply, SpellOperations.Status("might", ThunderMightCast.Duration)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.StatusApplied | SpellEventKind.Ground | SpellEventKind.Arrived),
         ],
     };
@@ -60,7 +60,7 @@ internal static class ThunderMightV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)SpellOrigins.AtSource) return;
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             GatheredStep hold = stances.GetValue(part, _ => new GatheredStep(foot));
             hold.Grounded &= HasFooting(cast.Caster);
             hold.Farthest = Mathf.Max(hold.Farthest, Vector2.Distance(hold.Start, foot));
@@ -86,7 +86,7 @@ internal static class ThunderMightV4
                 result.Kind is not (SpellEventKind.Expired or SpellEventKind.StatusApplied)) return;
             Actor receiver = result.Kind == SpellEventKind.StatusApplied ? World.world.units.get(result.Target) : null;
             ActorData identity = receiver?.data;
-            bool flip = receiver?.flip ?? world.Cast.Caster.flip;
+            bool flip = receiver?.flip ?? (world.Cast.Caster?.flip ?? false);
             Vector3 point = result.Point;
             SpellFrame ended = frame;
             MightArt art = Art(world, frame.Seed);
@@ -103,8 +103,8 @@ internal static class ThunderMightV4
         {
             if (brush is not WorldSpellBrush world) return;
             Actor caster = world.Cast.Caster;
-            Actor model = (SpatialActorPose.Foot(caster) - frame.Position).sqrMagnitude < .04f ? caster : null;
-            Art(world, frame.Seed).Draw(frame, model, frame.Position, caster.flip, time, -1f, false);
+            Actor model = (world.Cast.Foot - frame.Position).sqrMagnitude < .04f ? caster : null;
+            Art(world, frame.Seed).Draw(frame, model, frame.Position, caster?.flip ?? false, time, -1f, false);
         }
 
         private static MightArt Art(WorldSpellBrush world, int index) => world.UseArt(index, root => new MightArt(root));

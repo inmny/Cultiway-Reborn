@@ -71,8 +71,11 @@ internal static class IceLanceV4
         }
     }
 
-    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile
+    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Part = part;
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             LanceArt art = Art(cast.Visuals, part.Step.Index);
@@ -115,7 +118,7 @@ internal static class IceLanceV4
             LanceArt art = Art(world, frame.Seed);
             float clock = ReleaseAt * frame.Progress;
             Vector3 tip = art.UsesHand ? IceLanceDrawing.ChargeTip(world.Cast.Caster, frame.Forward, clock) : frame.Position;
-            Vector2 line = art.UsesHand ? world.Cast.Caster.current_position : art.LineOrigin;
+            Vector2 line = art.UsesHand ? (Vector2)world.Cast.Foot : art.LineOrigin;
             art.Use(world.Cast, frame).Draw(clock, tip, frame.Forward, line, art.GuideReach, frame.ContactSize);
         }
 
@@ -150,7 +153,7 @@ internal static class IceLanceV4
     private sealed class LanceArt(Transform root, int seed) : IDisposable
     {
         internal SpellInstance Part;
-        internal bool UsesHand => !Part.IsFollowUp && Part.Recipe.Origin == (OriginRule)AtTip;
+        internal bool UsesHand => Part.Step.World is not WorldSpellCast { Local: not null } && !Part.IsFollowUp && Part.Recipe.Origin == (OriginRule)AtTip;
         internal bool NativeFlight => UsesHand && Part.Recipe.Trajectory == (TrajectoryRule)Fly;
         internal Vector2 LineOrigin => (Vector2)Part.Step.Origin - Part.Step.Forward * (NativeFlight ? LaunchLead : 0f);
         internal float GuideReach => NativeFlight ? IceLanceCast.Range :
