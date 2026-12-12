@@ -63,6 +63,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     public void Craft(ActorExtend ae, Entity craftingElixir, IHasInventory receiver, Entity[] batch)
     {
         var batchLevel = CalculateBatchLevel(batch);
+        craftingElixir.AddComponent(MaterialFacts.Record(batch));
         var elixirComponent = new Elixir
         {
             elixir_id = id,
@@ -85,9 +86,6 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
 
         // 能力结算与配方回调都在材料销毁前执行；这里抛错仍可由半成品失败事务处理。
         craft_action?.Invoke(ae, craftingElixir, batch);
-        var value = craftingElixir.GetComponent<Elixir>().value;
-        var potencyLevel = Mathf.FloorToInt(Mathf.Log10(Mathf.Max(0f, value) + 1f));
-        var level = ItemLevel.FromValue(batchLevel + potencyLevel);
         ArtifactProductionResultEvent productionResult = ArtifactProductionService.DispatchResult(
             ae,
             ArtifactProductionProcesses.Alchemy,
@@ -98,8 +96,12 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
             QualityBonus = productionResult.QualityBonus
         };
         ArtifactAbilityDispatcher.Dispatch(ae.E, result);
-        level = ItemLevel.FromValue(level + result.QualityBonus);
         int outputCount = ArtifactProductionService.ResolveOutputCount(productionResult.YieldMultiplier);
+        // 分丸共享同一炉总药力，成品逐丸记录剂量，品阶也按单丸计算。
+        ref var finished = ref craftingElixir.GetComponent<Elixir>();
+        finished.value /= outputCount;
+        int potencyLevel = Mathf.FloorToInt(Mathf.Log10(Mathf.Max(0f, finished.value) + 1f));
+        var level = ItemLevel.FromValue(ItemLevel.FromValue(batchLevel + potencyLevel) + result.QualityBonus);
         string finalName = GetName();
 
         // 从销毁材料开始即进入不可逆提交区；此后的附加通知不得把已提交成品重新判为失败。
@@ -185,8 +187,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
         if (ingredients == null || ingredients.Length == 0) return false;
 
         var candidates = inventory.GetItems()
-            .Where(item => !item.IsNull && item.Tags.Has<TagIngredient>() &&
-                           !item.Tags.HasAny(Tags.Get<TagConsumed, TagOccupied, TagRecycle>()))
+            .Where(Crafting.MaterialWorkshop.Available)
             .OrderBy(item => item.Id)
             .Select(item => new Candidate(item, IngredientSemanticService.Build(item)))
             .ToArray();
@@ -254,11 +255,14 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     private static float CalculateBatchPotency(Entity[] ingredients)
     {
         if (ingredients == null || ingredients.Length == 0) return 0f;
+        var dose = 0f;
         var rootStrength = 0f;
         var jindanStrength = 0f;
         for (var i = 0; i < ingredients.Length; i++)
         {
             var ingredient = ingredients[i];
+            var portion = new MaterialFacts(ingredient).Lot;
+            dose += portion.Units / 100f * (1f + .25f * portion.Activity);
             if (ingredient.TryGetComponent(out ElementRoot root))
                 rootStrength += Mathf.Log(1f + Mathf.Max(0f, root.GetStrength()), 2f);
             if (ingredient.TryGetComponent(out Jindan jindan))
@@ -266,7 +270,7 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
         }
 
         var averageLevel = CalculateBatchLevel(ingredients);
-        return ingredients.Length + averageLevel / 18f + rootStrength * 0.5f + jindanStrength * 0.5f;
+        return dose + averageLevel / 18f + rootStrength * 0.5f + jindanStrength * 0.5f;
     }
 
     public void OnDelete()

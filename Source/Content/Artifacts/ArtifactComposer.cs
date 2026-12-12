@@ -163,7 +163,7 @@ public static class ArtifactComposer
             },
             Atoms = atoms,
             MaterialData = context.material_data,
-            Appearance = appearanceOverride ?? ComposeAppearance(shape, atoms, compositionKey),
+            Appearance = appearanceOverride ?? ComposeAppearance(shape, atoms, compositionKey, context.material_data.materials),
             AbilitySet = abilities.ability_set,
             AbilityRuntime = abilities.runtime,
         };
@@ -260,7 +260,7 @@ public static class ArtifactComposer
     private static ArtifactAppearance ComposeAppearance(
         ArtifactShapeAsset shape,
         IReadOnlyList<ArtifactAtomSelection> atoms,
-        string compositionKey)
+        string compositionKey, ArtifactMaterialRecord[] stock)
     {
         var catalog = ArtifactAppearanceCatalogLoader.Current;
         var shapeKey = shape.appearance_family;
@@ -275,14 +275,14 @@ public static class ArtifactComposer
         }
 
         var template = templates[StableIndex($"{compositionKey}|template|{shapeKey}", templates.Count)];
-        return ComposeAppearance(template, atoms, compositionKey);
+        return ComposeAppearance(template, atoms, compositionKey, stock);
     }
 
     /// <summary>按指定模板执行正式的 variant 与配色选择，供运行时预览复用真实组合规则。</summary>
     internal static ArtifactAppearance ComposeAppearance(
         ArtifactAppearanceTemplateDef template,
         IReadOnlyList<ArtifactAtomSelection> atoms,
-        string compositionKey)
+        string compositionKey, ArtifactMaterialRecord[] stock = null)
     {
         var catalog = ArtifactAppearanceCatalogLoader.Current;
         var parts = new List<ArtifactAppearancePart>();
@@ -294,7 +294,7 @@ public static class ArtifactComposer
         foreach (var placement in placements)
         {
             ArtifactAppearanceModuleDef module = catalog.Modules[placement.Module];
-            var variant = PickVariant(module, placement, atoms, compositionKey, template.Key);
+            var variant = PickVariant(module, placement, atoms, compositionKey, template.Key, stock);
             parts.Add(new ArtifactAppearancePart
             {
                 slot = placement.Slot,
@@ -318,10 +318,17 @@ public static class ArtifactComposer
         ArtifactAppearancePlacementDef placement,
         IReadOnlyList<ArtifactAtomSelection> atoms,
         string compositionKey,
-        string templateKey)
+        string templateKey, ArtifactMaterialRecord[] stock)
     {
-        var candidates = module.Variants
-            .Where(variant => variant.GetAnchor(placement.Anchor) != null)
+        var compatible = module.Variants.Where(variant => variant.GetAnchor(placement.Anchor) != null).ToArray();
+        foreach (var variant in compatible)
+        {
+            var required = variant.MaterialStructure;
+            if (required != MaterialStructure.None && stock != null && stock.Any(row =>
+                    (row.lot.Structure & required) == required)) return variant;
+        }
+        var candidates = compatible
+            .Where(variant => variant.MaterialStructure == MaterialStructure.None)
             .ToArray();
 
         var maxScore = candidates.Max(variant => VariantScore(atoms, module.Key, variant.Key));

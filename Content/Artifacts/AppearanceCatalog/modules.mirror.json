@@ -9,7 +9,7 @@
           "key": "full_moon",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
-            { "key": "focus", "position": [0, 0, 0.12] }
+            { "key": "focus", "position": [0, 0, 0.085] }
           ],
           "parts": [
             { "primitive": "cylinder", "material": "glass", "surface": "crystal", "height": 0.12, "radius": [0.55, 0.55], "segments": 18, "rotation": [90, 0, 0] },
@@ -20,7 +20,7 @@
           "key": "sixfold_jade",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
-            { "key": "focus", "position": [0, 0, 0.13] }
+            { "key": "focus", "position": [0, 0, 0.04] }
           ],
           "parts": [
             { "primitive": "cylinder", "material": "glass", "surface": "jade", "height": 0.13, "radius": [0.58, 0.52], "segments": 6, "rotation": [90, 0, 0] },
@@ -31,7 +31,7 @@
           "key": "water_drop",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
-            { "key": "focus", "position": [0, 0, 0.13] }
+            { "key": "focus", "position": [0, 0, 0.04] }
           ],
           "parts": [
             { "primitive": "poly_prism", "material": "glass", "surface": "crystal", "depth": 0.13, "points": [[0, 0.68], [0.44, 0.22], [0.52, -0.18], [0.30, -0.52], [0, -0.62], [-0.30, -0.52], [-0.52, -0.18], [-0.44, 0.22]] },

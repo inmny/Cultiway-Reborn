@@ -1,0 +1,727 @@
+const frost = ramp("11355c 1a759a 49bdd1 9ff0e8 dcfef7 ffffee", 0.31),
+  blush = ramp("5d1c49 a23a68 e57699 fdb3bd ffe4d8 fffff1", 0.32),
+  plum = ramp("281843 573e89 897adb ccbafa eee5ff fffbe6", 0.28),
+  hornStone = ramp("161430 273453 395877 7da6ae bde1ce fafce3", 0.47),
+  moon = ramp("1e2958 5458a1 9294e3 e9dfff fffffa", 0.5, 0.13);
+const polar = (a, r, y) => [sin(a) * r, y, cos(a) * r];
+function lotus(g, t, state, style, split, lit) {
+  const mat = [frost, blush, plum][style],
+    open = state < 1 ? mix(0.13, 0.6, state) : mix(0.6, 1, state - 1),
+    breath = sin(t * 1.65) * 0.024;
+  const base = -0.48 - split * 0.31;
+  for (let side of [-1, 1]) {
+    g.surface(
+      46,
+      10,
+      (u, v) => {
+        const a = (u * 0.953 + 0.03) * tau - 0.23 * side,
+          r = v * (1 + 0.055 * sin(a * 5) + 0.035 * cos(a * 11));
+        return [
+          side * 0.64 + sin(a) * r * 1.29,
+          base - 0.27 + 0.19 * v + 0.07 * sin(4 * a) * v + 0.13 * sin(a) * v * side,
+          0.12 + cos(a) * r * 1.27,
+        ];
+      },
+      leaf,
+      (u, v) => (abs(sin(u * 53.41)) < 0.045 / v ? 0.17 : -0.04 + sin(v * 38 + u * 8) * 0.018),
+    );
+  }
+  const pos = (l, i, u, v) => {
+    let w = u * 2 - 1,
+      a = (tau * i) / [10, 9, 8, 7][l] + l * 0.42 + sin(v * pi) * 0.04;
+    let f = open * (1 - 0.135 * l) + breath,
+      angle = 0.2 + f * 1.25 - l * 0.052 + 0.07 * sin(i * 8 + l),
+      len = [1.73, 1.61, 1.4, 1.13][l] * (1 + 0.06 * sin(i * 53.3));
+    let width = pow(max(0.0001, sin(pi * v)), 0.69) * [0.61, 0.526, 0.427, 0.318][l] * (0.88 + 0.21 * open),
+      bend = sin(pi * v);
+    let r =
+      0.13 +
+      len * v * sin(angle) +
+      (0.47 - 0.42 * f) * bend +
+      0.095 * cos(angle) * bend * (1 - w * w) +
+      split * (0.29 - 0.05 * l);
+    let y =
+      base +
+      0.055 * l +
+      len * v * cos(angle) +
+      0.25 * pow(v, 5) +
+      0.19 * bend * w * w +
+      0.1 * v * w * sin(i * 6.1) -
+      0.09 * bend +
+      split * l * 0.26;
+    return [
+      r * sin(a) + w * width * cos(a),
+      y,
+      r * cos(a) - w * width * sin(a),
+      0.22 * v - 0.15 + 0.14 * w * w + 0.065 * cos(w * 8) * bend,
+    ];
+  };
+  for (let l = 0; l < 4; l++)
+    for (let i = 0; i < [10, 9, 8, 7][l]; i++) {
+      let fn = (u, v) => pos(l, i, u, v);
+      g.surface(10, 15, fn, mat, (u, v) => {
+        let w = abs(u - 0.5) * 2,
+          vein = abs(sin((w + 0.12 * sin(v * pi) * w) * pi * 3));
+        if (w > 0.963 || v > 0.96) return 0.26;
+        if (vein < 0.11 && v < 0.85) return 0.13;
+        return (
+          0.034 * cos(w * 31 - v * 3) +
+          0.03 * sin(v * 14 + w * 19) +
+          (lit ? 0.125 * pow((1 + sin(v * 5 - t * 2 + i * 0.4)) * 0.5, 6) : 0)
+        );
+      });
+      if (l < 2 && i % 3 === 0) {
+        let p = fn(0.48, 0.68);
+        p[1] += 0.034;
+        g.ball(p, 0.047, light, 7);
+      }
+    }
+  const y = base + 0.47 + split * 1.06;
+  g.ball([0, y, 0], [0.32, 0.23, 0.32], gold, 18);
+  for (let j = 0; j < 26; j++) {
+    let a = (tau * j) / 26,
+      r = 0.245 + 0.14 * (j % 2),
+      h = 0.29 + 0.08 * sin(j * 4.29);
+    const tip = polar(a, r, y + h + breath);
+    g.line([polar(a, 0.155, y - 0.09), polar(a, 0.9 * r, y + 0.14), tip], 0.014, gold);
+    g.ball(tip, [0.034, 0.059, 0.034], spark, 6);
+  }
+  for (let j = 0; j < 8; j++) g.ball(polar((tau * j) / 8, 0.16, y + 0.2), 0.055, ivory, 7);
+  {
+    const p = [0, y + 0.41 + 0.05 * sin(t * 2), 0];
+    g.ball(p, 0.135, lit ? light : mat, 12);
+  }
+}
+function antler(g, at, side, s, mat, broken, lit, t, split = 0) {
+  function path(v, branch) {
+    let x = 0.26 * sin(v * 4) + 0.92 * v,
+      y = 2.68 * v,
+      z = -0.39 * v + 0.08 * sin(v * 9);
+    if (branch) {
+      let b = [0, 0.235, 0.49, 0.64][branch],
+        p = path(b, 0),
+        dir = branch === 1 ? -1 : 1;
+      return add(p, [
+        dir * (0.8 * sin(v * 1.56) + 0.08 * sin(v * 5)) * (branch === 3 ? 0.77 : 1) + dir * split * 0.25,
+        v * v * 0.51 + v * (branch === 3 ? 0.22 : 0.56) + split * 0.11,
+        0.22 * sin(v * 3 + branch) * v,
+      ]);
+    }
+    return [x, y, z];
+  }
+  for (let j = 0; j < 4; j++) {
+    if (broken && j === 3) continue;
+    let end = broken && j === 0 ? 0.588 : 1,
+      steps = j ? 15 : 33;
+    function skin(u, v) {
+      let a = u * tau,
+        b = v * end,
+        p = path(b, j),
+        dir = unit(sub(path(b + 0.001, j), p)),
+        r =
+          (j ? 0.151 : 0.301) * pow(1 - b, 0.72) * (0.98 + 0.054 * cos(b * 76) + 0.049 * cos(a * 7 + b * 4));
+      return [
+        at[0] + side * s * (p[0] + dir[1] * cos(a) * r),
+        at[1] + s * (p[1] - dir[0] * cos(a) * r),
+        at[2] + s * (p[2] + sin(a) * r),
+        0.29 * b - 0.09,
+      ];
+    }
+    g.surface(12, steps, skin, mat, (u, v) => {
+      let a = u * tau,
+        b = v * end;
+      if (b > 0.83) return gold;
+      if (!j && b < 0.13) {
+        if (b < 0.018 || b > 0.12) return gold;
+        let band = abs(0.064 - b + 0.026 * sin(9 * a));
+        if (band < 0.009 || abs(0.064 - b - 0.026 * sin(9 * a)) < 0.009) return gold;
+        return b > 0.035 && b < 0.093 ? ink : bronze;
+      }
+      if (abs(sin(a * 2 + b * 3 + 0.4 * sin(31 * b) + 0.18 * cos(68 * b))) < 0.115 && !broken)
+        return lit ? light : gold;
+      return 0.06 * cos(a * 7 + b * 4) - 0.11 * pow(sat(cos(b * 76)), 4);
+    });
+    if (broken && !j) {
+      let p = path(end, 0);
+      g.ball(
+        [at[0] + side * s * p[0], at[1] + s * p[1], at[2] + s * p[2]],
+        [0.159 * s, 0.056 * s, 0.16 * s],
+        ivory,
+      );
+    }
+  }
+}
+function horn(g, t, state, style, split, lit) {
+  let mat = [hornStone, ivory, jade][style],
+    o = [-0.37, -1.48, 0];
+  if (state !== 2) {
+    antler(g, o, 1, 1.14, mat, state === 1, lit, t, split);
+    g.ball(o, [0.315, 0.07, 0.315], ivory, 14);
+    return;
+  }
+  for (let i = 0; i < 5; i++) {
+    let a = t * 0.29 + i * 1.6,
+      y = (i - 2) * (0.51 + 0.23 * split),
+      r = 0.78 - i * 0.084;
+    g.surface(
+      32,
+      4,
+      (u, v) => add(polar(u * tau, r + 0.02 * sin(u * 31), y + 0.25 * v), [0.3 * sin(a), 0, 0.26 * cos(a)]),
+      mat,
+      (u, v) => (v > 0.8 || v < 0.12 ? gold : 0.06 * sin(u * 67)),
+    );
+    g.surface(
+      36,
+      14,
+      (u, v) => add(polar(u * tau, r * v, y + 0.25), [0.3 * sin(a), 0, 0.26 * cos(a)]),
+      ivory,
+      (u, v) => (sin(v * 44 + sin(u * 39) * 0.32) > 0.86 ? bronze : 0),
+    );
+  }
+}
+function pill(g, t, state, style, split, lit) {
+  const shell = [red, jade, lilac][style],
+    fire = [spark, light, moon][style],
+    r = 1.22;
+  const coord = (u, v, radius) => [
+    radius * sin(u * tau) * cos(pi * (v - 0.5)),
+    radius * sin(pi * (v - 0.5)),
+    radius * cos(u * tau) * cos(pi * (v - 0.5)),
+  ];
+  const cracking = (u, v) =>
+    sin(6 * pi * u + 5 * v + 0.53 * sin(25 * v) + 0.2 * sin(67 * v) + 0.1 * sin(155 * v));
+  const center = (v) => 0.5 + 0.09 * sin(v * 4 * pi) + 0.026 * sin(26 * v);
+  const cut = (u, v) =>
+    state === 2
+      ? cos(tau * (u - 0.04)) > 0.25 && v > 0.15 && v < 0.85
+      : state === 1 && abs(cracking(u, v)) < 0.065 + v * 0.071;
+  const core = 0.72 + 0.034 * sin(2 * t);
+  g.ball([0, 0, 0], core, lit ? fire : ivory, 27, (u, v) =>
+    sin(9 * tau * u + 4 * sin(v * 8) - t) > 0.35 ? -0.21 : 0,
+  );
+  for (let i = 0; i < 3; i++) {
+    let a = i * 2.094 + t * 0.22;
+    g.tube((v) => coord(v + a, 0.5 + 0.18 * sin(v * tau + a), 0.84), 0.028, i % 2 ? gold : fire, 37, 5);
+  }
+  for (let side of [-1, 1]) {
+    const skin = (u, v) => {
+      let h = 0.5 + side * v * 0.499,
+        p = coord(u, h, r + 0.008 * sin(u * 41) * cos(v * 43));
+      p[1] += split * side * 0.72;
+      return p;
+    };
+    g.surface(54, 24, skin, shell, (u, v) => {
+      let y = 0.5 + side * v * 0.5;
+      if (cut(u, y)) return null;
+      let s = sin(u * 4 * tau + 1.35 * sin(y * 10 + u * tau)),
+        f = y - center(u);
+      if (abs(f) < 0.01 || abs(f - 0.04) < 0.005) return gold;
+      let vein = sin(y * 42 + s * 4 + cos(y * 21 + u * 6 * tau) * 2 + sin(u * tau * 3));
+      if (vein > 0.975 && abs(f) < 0.24 && s > -0.45) return lit ? spark : gold;
+      if (state === 1 && abs(cracking(u, y)) < 0.24) return gold;
+      return (
+        0.08 * vein +
+        0.04 * sin(151 * u + cos(y * 56) * 7) * cos(126 * y) +
+        0.06 * s +
+        (lit ? 0.13 * sin(f * 8 - t) : 0)
+      );
+    });
+    if (split > 0.01)
+      g.surface(
+        52,
+        12,
+        (u, v) => {
+          let p = coord(u, 0.5, r * v);
+          p[1] = side * split * 0.72;
+          return p;
+        },
+        ivory,
+        (u, v) => (v < 0.53 ? shell : sin(v * 73) > 0.49 ? gold : 0),
+      );
+  }
+  for (let j = 0; j < 6; j++) {
+    let u0 = (j + 0.01) / 6,
+      side = j % 2 === 0 ? 1 : -1;
+    const mark = (a) => {
+      let u = u0 + 0.05 * cos(a * 10) * a,
+        v = 0.5 + side * (0.19 + 0.115 * sin(a * 10) * a);
+      let p = coord(u, v, r + 0.015);
+      p[1] += split * side * 0.72;
+      return p;
+    };
+    if (state === 0 || (state === 2 && cos(tau * (u0 - 0.04)) < 0))
+      g.tube(mark, (v) => 0.012 + 0.02 * v, gold, 27, 5);
+  }
+}
+function makeWriting() {
+  const ctx = canvas(240, 520).getContext("2d");
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  function stroke(points, width, color = "red") {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    points.forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.stroke();
+  }
+  for (let i of [10, 17])
+    stroke(
+      [
+        [i, 29],
+        [i, 506 - i],
+        [240 - i, 506 - i],
+        [240 - i, 29],
+      ],
+      i === 10 ? 4 : 1.7,
+      "blue",
+    );
+  for (let side of [-1, 1]) {
+    const half = (path, w, c) =>
+      stroke(
+        path.map(([x, y]) => [120 + side * x, y]),
+        w,
+        c,
+      );
+    for (let j = 0; j < 3; j++)
+      half(
+        [
+          [4, 40 + j * 16],
+          [41, 54 + j * 16],
+          [81, 40 + j * 16],
+          [67, 62 + j * 16],
+        ],
+        6,
+      );
+    half(
+      [
+        [4, 90],
+        [60, 99],
+        [74, 119],
+        [49, 165],
+        [72, 195],
+        [40, 227],
+        [79, 263],
+        [57, 287],
+        [76, 310],
+      ],
+      7,
+    );
+    half(
+      [
+        [23, 109],
+        [38, 126],
+        [17, 151],
+        [24, 166],
+      ],
+      5,
+    );
+    half(
+      [
+        [8, 297],
+        [59, 333],
+        [43, 361],
+        [21, 348],
+        [39, 336],
+      ],
+      7,
+    );
+    for (let j = 0; j < 3; j++)
+      half(
+        [
+          [6, 373 + j * 19],
+          [31, 388 + j * 19],
+          [80, 358 + j * 19],
+        ],
+        6,
+      );
+    half(
+      [
+        [87, 432],
+        [87, 471],
+        [52, 471],
+        [52, 451],
+        [71, 451],
+      ],
+      4,
+      "blue",
+    );
+    for (let j = 0; j < 6; j++)
+      half(
+        [
+          [93, 137 + 31 * j],
+          [87, 147 + 31 * j],
+          [93, 154 + 31 * j],
+        ],
+        3,
+        "blue",
+      );
+  }
+  stroke(
+    [
+      [114, 32],
+      [126, 64],
+      [120, 112],
+      [93, 186],
+      [153, 158],
+      [94, 251],
+      [156, 225],
+      [111, 307],
+      [128, 283],
+      [121, 435],
+      [108, 460],
+    ],
+    11,
+  );
+  stroke(
+    [
+      [67, 204],
+      [169, 203],
+    ],
+    7,
+  );
+  stroke(
+    [
+      [67, 284],
+      [170, 268],
+    ],
+    7,
+  );
+  stroke(
+    [
+      [120, 427],
+      [143, 453],
+      [120, 476],
+      [97, 453],
+      [120, 427],
+    ],
+    5,
+  );
+  for (let y of [202, 275])
+    stroke(
+      [
+        [120, y - 11],
+        [131, y],
+        [120, y + 11],
+        [109, y],
+        [120, y - 11],
+      ],
+      6,
+      "blue",
+    );
+  return ctx.getImageData(0, 0, 240, 520).data;
+}
+const writing = makeWriting(),
+  paperMat = ramp("683823 b46b31 d9a654 f1c86c ffe59c fffbd9"),
+  bluePaper = ramp("10152f 20315b 335887 568cbc 89d4f0 b6ffff"),
+  palePaper = ramp("495653 a3b09d c2c9b2 edebd8 ffffee");
+function talisman(g, t, state, style, split, lit) {
+  const paper = [paperMat, bluePaper, palePaper][style],
+    pigment = [red, ivory, ink][style];
+  let cutoff = state === 2 ? 0.56 + 0.07 * sin(t * 1.4) : 1.2;
+  let burn = (u) => cutoff + 0.043 * sin(8 * u) + 0.028 * sin(42 * u) + 0.007 * cos(130 * u);
+  function sheet(u, v, z = 0) {
+    let h = (u - 0.5) * 1.66;
+    return [
+      h + 0.18 * v * v * sin(6 * v - t),
+      1.86 - 3.72 * v + 0.14 * h * h * sin(7 * v - t),
+      0.25 * sin(v * 7 - t) * v + 0.24 * v * v + 0.18 * h * h * cos(v * 5 + t) + z,
+    ];
+  }
+  g.surface(16, 48, sheet, paper, (u, v) => {
+    if (v > burn(u)) return null;
+    if (burn(u) - v < 0.022) return bronze;
+    if (u < 0.007 || u > 0.993 || v > 0.992 || v < 0.007) return gold;
+    return (
+      0.032 * sin(352 * u + sin(v * 15)) + 0.053 * sin(v * 834 + sin(23 * u)) + 0.026 * cos(312 * u - 599 * v)
+    );
+  });
+  for (let side of [1, -1])
+    g.surface(
+      16,
+      48,
+      (u, v) => sheet(u, v, (0.019 + split * 0.57) * side),
+      pigment,
+      (u, v) => {
+        if (v > burn(u)) return null;
+        let k = 4 * (floor(sat(v) * 519) * 240 + floor(sat(u) * 239));
+        if (!writing[k + 3]) return null;
+        if (writing[k + 2]) return style === 0 ? bronze : gold;
+        if (lit && state !== 0 && v < (t * 0.4) % 1.25) return style === 1 ? light : spark;
+        return 0.02;
+      },
+    );
+  for (let side of [-1, 1]) {
+    g.tube((u) => sheet(u, 0.027, 0.012 * side), 0.054, gold, 13, 7);
+    g.line([sheet(0.27, 0.026), [0, 2.13, 0.02], sheet(0.73, 0.026)], 0.021, red);
+  }
+  g.ball([0, 1.76, 0.067], [0.14, 0.135, 0.065], jade);
+  if (state === 2 && lit) {
+    for (let j = 0; j < 41; j++) {
+      let u = j / 40,
+        v = burn(u),
+        p = sheet(u, v),
+        h = 0.05 + 0.29 * pow(sat(cos(j * 8 + t * 9)), 2);
+      g.tube(
+        (f) => add(p, [f * 0.062 * sin(f * 6 + t * 7 + j), f * h, 0.06 + f * 0.14]),
+        (f) => 0.044 * (1 - f),
+        j % 3 ? spark : red,
+        6,
+        4,
+      );
+    }
+  }
+}
+function dragon(g, t, state, style, split, lit) {
+  const scales = [jade, ice, red][style],
+    hair = [frost, plum, coral][style];
+  const spine = [
+    [0.02, 0.87, 0.58],
+    [0.69, 1.04, 0.37],
+    [1.29, 0.82, 0.12],
+    [1.36, 0.38, -0.12],
+    [0.83, 0.04, -0.27],
+    [-0.36, -0.12, -0.29],
+    [-1.12, -0.45, -0.06],
+    [-1.26, -0.91, 0.22],
+    [-0.52, -1.27, 0.34],
+    [0.52, -1.34, 0.33],
+    [1.36, -1.13, 0.09],
+    [1.74, -0.83, -0.29],
+    [1.79, -0.57, -0.63],
+  ];
+  function body(v) {
+    let a = v * (spine.length - 1),
+      i = floor(a),
+      s = a - i;
+    const p = (j) => spine[max(0, min(i + j, spine.length - 1))];
+    let q = p(0).map((x, j) => {
+      let A = p(-1)[j],
+        B = p(1)[j],
+        C = p(2)[j];
+      return x + 0.5 * s * (B - A + s * (2 * A - 5 * x + 4 * B - C + s * (3 * (x - B) + C - A)));
+    });
+    return add(q, [
+      0.083 * sin(10 * v - t * 1.4),
+      (0.05 + 0.135 * v) * sin(11 * v - 1.8 * t),
+      0.12 * sin(9 * v - t * 1.4),
+    ]);
+  }
+  const width = (v) => 0.336 * pow(max(0, 1 - v * v), 0.72) + 0.015;
+  g.tube(body, width, scales, 84, 22, (u, v) => {
+    let x = v * 48,
+      y = (u - 0.25) * 14,
+      ring = x + 0.19 * cos(y * pi * 2 + pi * floor(x + 0.2)),
+      dist = abs(y);
+    if (dist > 6.4) return sin(v * 328) > 0.79 ? bronze : ivory;
+    if (dist > 6.08) return gold;
+    let q = (ring + 1) % 1;
+    return q > 0.87 ? -0.19 : 0.112 * cos(y * tau) + 0.14 * (1 - q) - 0.045;
+  });
+  for (let i = 1; i <= 40; i++) {
+    const v = i / 41,
+      d = unit(sub(body(v + 0.005), body(v - 0.005))),
+      up = [-d[1], d[0], 0],
+      r = width(v),
+      p = add(body(v), up, r * 0.75 + split * 0.26);
+    let len = 0.1 + 0.22 * (1 - v) + 0.07 * sin(i * 5);
+    g.tube(
+      (f) => add(add(p, up, f * len), d, 0.26 * f * f),
+      (f) => 0.088 * (1 - f),
+      i % 3 ? hair : gold,
+      5,
+      5,
+    );
+  }
+  for (let j = -3; j <= 3; j++) {
+    let tip = body(1);
+    g.tube(
+      (f) => add(tip, [f * (0.059 * j + 0.23 * sin(t + f * 4)), f * (0.58 - 0.045 * abs(j)), f * j * 0.12]),
+      (f) => 0.073 * sin(f * pi) * 0.7 + 0.035 * (1 - f),
+      j % 2 ? hair : gold,
+      9,
+      5,
+    );
+  }
+  for (let side of [-1, 1])
+    for (let j = 0; j < 2; j++) {
+      let p = body(j ? 0.61 : 0.106),
+        toe = add(p, [j ? -0.27 : -0.06, j ? -0.56 : -1.06, 0.73 * side]);
+      let joint = add(p, [j ? 0.24 : 0.35, j ? -0.32 : -0.46, 0.57 * side]);
+      g.line([p, joint], (f) => 0.165 - 0.051 * f, scales, 10);
+      g.ball(joint, 0.129, scales);
+      g.line(
+        [joint, toe],
+        (f) => 0.116 - 0.042 * f,
+        scales,
+        9,
+        (u, v) => (abs(v - 0.78) < 0.07 ? gold : 0.05 * sin(v * 26)),
+      );
+      g.ball(toe, [0.136, 0.087, 0.104], scales);
+      for (let k = 0; k < 3; k++)
+        g.line(
+          [add(joint, [0, k * 0.081, 0]), add(joint, [0.22 + k * 0.055, 0.12 + k * 0.048, 0.07 * side])],
+          (f) => 0.058 * (1 - f),
+          hair,
+        );
+      for (let i = -1; i <= 1; i++)
+        g.line(
+          [toe, add(toe, [-0.12, i * 0.086, 0.05]), add(toe, [-0.22, i * 0.131 - 0.14, 0.075])],
+          (v) => 0.052 * (1 - v),
+          ivory,
+        );
+    }
+  const head = body(0),
+    pt = (x, y, z = 0) => add(head, [x, y, z]);
+  for (let s of [-1, 1]) {
+    for (let i = 0; i < 9; i++) {
+      let a = i * 0.32 + 0.44,
+        p = pt(0.06 + 0.06 * i, 0.36 * cos(a), s * (0.327 + 0.18 * split)),
+        L = 0.51 + 0.18 * cos(i * 4);
+      g.tube(
+        (f) => add(p, [L * f, f * 0.29 * cos(a) + 0.09 * sin(7 * f + t * 2) * f, s * 0.13 * sin(f * pi)]),
+        (f) => 0.114 * (1 - f),
+        i % 3 ? hair : gold,
+        8,
+        6,
+      );
+    }
+    const root = pt(-0.11, 0.27 + 0.21 * split, 0.21 * s);
+    if (state !== 0) antler(g, root, 1, 0.335, hornStone, state === 2 && s === 1, lit, t);
+    g.tube(
+      (f) => pt(f * 0.46, 0.15 + 0.21 * f, s * (0.22 + 0.31 * f)),
+      (f) => 0.123 * (1 - f),
+      gold,
+      7,
+      7,
+    );
+  }
+  g.ball(pt(-0.2, 0.032), [0.532, 0.43, 0.439], scales, 23, (u, v) => 0.04 * cos(v * 33 + 3 * cos(u * 42)));
+  g.ball(pt(-0.68, -0.083), [0.427, 0.201, 0.293], scales, 17);
+  g.ball(pt(-0.746, -0.247), [0.385, 0.09, 0.27], ink, 15);
+  g.ball(pt(-0.674, -0.323), [0.462, 0.092, 0.259], ivory, 17);
+  g.ball(pt(-1.01, -0.078), [0.228, 0.181, 0.274], scales, 14);
+  for (let s of [-1, 1]) {
+    for (let k = 0; k < 5; k++) {
+      let p = pt(-0.37 + 0.064 * k, -0.04 - 0.048 * k, s * 0.421);
+      g.tube(
+        (v) => add(p, [0.27 * v, 0.06 * sin(pi * v) + v * (0.12 - 0.042 * k), s * 0.062 * v]),
+        (v) => 0.042 * (1 - v),
+        k === 0 ? ivory : hair,
+        7,
+        5,
+      );
+    }
+    g.ball(pt(-1.117, 0.018, 0.15 * s), [0.069, 0.053, 0.065], ink);
+    g.ball(pt(-0.525, 0.09, s * 0.321), [0.171, 0.107, 0.085], ink);
+    g.ball(pt(-0.57, 0.087, s * 0.388), [0.108, 0.057, 0.043], lit ? spark : gold);
+    g.ball(pt(-0.599, 0.083, s * 0.429), [0.018, 0.056, 0.014], ink);
+    g.line(
+      [
+        pt(-0.71, 0.106, 0.29 * s),
+        pt(-0.41, 0.259, 0.42 * s),
+        pt(-0.07, 0.301, 0.44 * s),
+        pt(0.15, 0.42, 0.38 * s),
+      ],
+      (f) => 0.07 * (1 - 0.88 * f),
+      ivory,
+    );
+    for (let i = 0; i < 3; i++)
+      g.line(
+        [pt(-0.94 + i * 0.139, -0.183, 0.222 * s), pt(-0.89 + i * 0.139, -0.354 + 0.023 * i, 0.247 * s)],
+        (f) => 0.044 * (1 - f),
+        ivory,
+      );
+    g.tube(
+      (f) =>
+        pt(
+          -1 - 0.61 * sin(4.45 * f) - 0.09 * f,
+          -0.012 + 0.165 * sin(6 * f + t) * f - 0.85 * f,
+          s * (0.229 + 0.63 * f),
+        ),
+      (f) => 0.027 * (1 - 0.82 * f),
+      gold,
+      28,
+      6,
+    );
+  }
+  for (let i = -2; i <= 2; i++)
+    g.tube(
+      (f) =>
+        pt(-0.945 + 0.37 * f * f + 0.074 * sin(6 * f + t) * f, -0.37 - 0.46 * f + 0.016 * i * i, 0.088 * i),
+      (f) => 0.064 * (1 - f),
+      hair,
+      11,
+      6,
+    );
+}
+
+// 守山傀儡。胸前悬芯，两侧羽片绕肩轴开合，背后的金环与身躯共用深度缓冲。
+function sentinel(g, time, state, style, split) {
+  const pulse = sin(time);
+  const y = pulse * 0.068;
+  const crown = y + 0.68 + 0.32 * split;
+  g.ball([0, y - 0.25, 0], [0.68, 0.77, 0.56], ink, 18);
+  g.ball([0, crown, 0.12], [0.72, 0.54, 0.61], bronze, 18);
+  g.ball([0, crown, 0.33], [0.64, 0.41, 0.49], ink, 16);
+  g.tube((u) => polar(u * tau, 0.61, crown + 0.17), 0.067, gold, 30, 6);
+  g.tube(
+    (u) => [1.08 * cos(u * tau), y + 0.29 + 1.08 * sin(u * tau), -0.62 - 0.24 * split],
+    0.06,
+    gold,
+    40,
+    6,
+  );
+  for (const side of [-1, 1]) {
+    g.tube(
+      (u) => [side * (0.15 + 0.31 * u), crown + 0.11 * u, 0.814 - 0.14 * u * u],
+      (u) => 0.079 * (1 - 0.42 * u),
+      light,
+    );
+    g.tube(
+      (u) => [side * (0.44 + 0.36 * u), crown + 0.3 + 0.64 * u * u, 0.03 - 0.2 * u],
+      (u) => 0.16 * (1 - u) + 0.006,
+      gold,
+      12,
+      6,
+    );
+    const shoulder = side * (0.74 + split * 0.29);
+    g.ball([shoulder, y + 0.07, 0.04], [0.31, 0.34, 0.37], bronze, 12);
+    g.ball([shoulder, y + 0.07, 0.37], [0.17, 0.17, 0.09], jade, 10);
+    for (let i = 0; i < 5; i++) {
+      let bend = 0.6 - 0.32 * i + pulse * 0.11;
+      g.surface(
+        10,
+        12,
+        (u, v) => {
+          const w = (2 * u - 1) * (0.065 + 0.195 * sin(v * pi)) * (1 - v * 0.42);
+          const length = v * (1.21 - 0.05 * i + 0.17 * split);
+          return [
+            shoulder + side * (cos(bend) * length - w * sin(bend)),
+            y + 0.14 + sin(bend) * length + w * cos(bend) - v * v * 0.51,
+            0.04 + i * 0.067 + 0.086 * sin(pi * u) - 0.28 * v,
+          ];
+        },
+        i % 2 ? jade : bronze,
+        (u, v) =>
+          u < 0.088 || u > 0.91 || v > 0.89 ? gold : abs(u - 0.5) < 0.055 ? light : 0.08 * cos(v * 18),
+      );
+    }
+    for (let i = 0; i < 3; i++)
+      g.tube(
+        (u) => [
+          side * (0.22 + i * 0.15) * (0.85 + 0.2 * sin(pi * u)),
+          y - 0.41 - u * (1.22 - 0.21 * i) - 0.28 * split,
+          0.1 + 0.085 * cos(5 * u + time),
+        ],
+        (u) => 0.13 * (1 - u * u) + 0.011,
+        i === 1 ? gold : jade,
+      );
+  }
+  g.ball([0, crown - 0.14, 0.82], [0.1, 0.145, 0.115], gold);
+  const front = 0.57 + split * 0.65;
+  g.tube((u) => [0.403 * cos(u * tau), y - 0.19 + 0.403 * sin(u * tau), front], 0.083, gold, 28, 7);
+  g.ball([0, y - 0.19, front], [0.33, 0.33, 0.33], jade, 15, (u, v) =>
+    abs(v - 0.5 + sin(6 * u * tau) * 0.09) < 0.045 ? gold : 0,
+  );
+  g.ball([0, y - 0.19, front + 0.31], [0.14, 0.14, 0.08], light, 12);
+}

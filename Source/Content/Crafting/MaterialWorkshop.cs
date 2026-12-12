@@ -1,0 +1,179 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Content.Semantics;
+using Cultiway.Content.Skills;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Core.Libraries;
+using Cultiway.Utils;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using static Cultiway.Content.Components.MaterialStructure;
+
+namespace Cultiway.Content.Crafting;
+
+/// <summary>一次短工序的试算结果，试算不动库存。</summary>
+internal readonly struct MaterialCut(string form, ItemShapeAsset shape, MaterialStructure keep,
+    int main, int scrap, int loss, float activity)
+{
+    internal readonly string Form = form;
+    internal readonly ItemShapeAsset Shape = shape;
+    internal readonly MaterialStructure Keep = keep;
+    internal readonly int Main = main, Scrap = scrap, Loss = loss;
+    internal readonly float Activity = activity;
+}
+
+/// <summary>工序读取可用结构。确认时重读原件并锁住，所有产物交付完成后才销毁原件。</summary>
+internal static class MaterialWorkshop
+{
+    /// <summary>炼器、选药、制符和手工处理共用占用检查。筹备中的法术也保有原物。</summary>
+    internal static bool Available(Entity item) => ConstructedInventoryInputs.IsMaterial(item) &&
+        item.HasComponent<ItemLevel>() && item.HasComponent<ItemCreation>();
+
+    /// <summary>按实际形态和用途列出下一步，成分的损耗向上取整。</summary>
+    internal static IEnumerable<MaterialCut> Options(Entity item)
+    {
+        if (!Available(item)) yield break;
+        var facts = new MaterialFacts(item);
+        var lot = facts.Lot;
+        if (lot.Units < 4) yield break;
+        var shape = facts.Shape.Type;
+        MaterialCut Step(string form, ItemShapeAsset output, MaterialStructure keep, int percent,
+            float activity = 1, int remainder = 0)
+        {
+            int loss = (lot.Units * percent + 99) / 100;
+            int scrap = lot.Units * remainder / 100;
+            return new MaterialCut(form, output, keep, lot.Units - loss - scrap, scrap, loss, activity);
+        }
+        if (lot.Form == "Whole" && (lot.Structure & (Grain | Mineral)) != 0)
+            yield return Step("Cut", shape, lot.Structure & ~ThunderVein, 5, remainder: 27);
+        if (lot.Form is "Whole" or "Cut" or "Scrap" && (lot.Structure & (Grain | Mineral)) != 0)
+            yield return Step("Powder", ItemShapes.Stone, None, 10, .7f);
+        if ((lot.Structure & Fibre) != 0 && lot.Form == "Whole")
+        {
+            yield return Step("Thread", ItemShapes.Silk, Thread, 13, .8f);
+            yield return Step("Paper", ItemShapes.Silk, Writable, 18, .6f);
+        }
+        if ((lot.Structure & Thread) != 0)
+            yield return Step("Paper", ItemShapes.Silk, Writable, 6, .75f);
+        if ((lot.Structure & Living) != 0 && lot.Form == "Whole")
+            yield return Step("Petals", ItemShapes.Flower, Living, 12, .95f);
+        if ((lot.Structure & Living) != 0 || lot.Form == "Powder")
+            yield return Step("Extract", ItemShapes.Liquid, None, 20, .92f);
+        if (lot.Form == "Extract")
+            yield return Step("Refined", ItemShapes.Liquid, None, 15);
+        if (lot.Form is "Whole" or "Cut" && (lot.Structure & Mineral) != 0)
+            yield return Step("Ingot", shape, Mineral, 12);
+        if (lot.Form == "Ingot") yield return Step("Tempered", shape, Mineral | Writable, 5);
+    }
+
+    /// <summary>纸张承载活性，符墨传递灵力。按剩余份量折算，演武和真实投送读取同一批数据。</summary>
+    internal static float InscriptionScale(Entity item)
+    {
+        if (!item.TryGetComponent(out CraftIngredients batch)) return 1;
+        float bonus = 0;
+        foreach (var input in batch.Inputs)
+        {
+            float quality = input.Form switch
+            {
+                "Paper" => (input.Activity + input.Conduction) * .5f,
+                "Powder" => input.Conduction,
+                "Extract" or "Refined" => input.Activity,
+                _ => 0
+            };
+            bonus += quality * input.Units * .0025f;
+        }
+        return 1 + Mathf.Min(.5f, bonus);
+    }
+
+    /// <summary>优先使用已经制成的纸和墨。原材料不会被自动研磨，缺项沿用基础载体。</summary>
+    internal static void Inscribe(ActorExtend owner, Entity product)
+    {
+        Entity paper = default, ink = default;
+        foreach (var item in owner.GetItems())
+        {
+            if (!item.TryGetComponent(out MaterialLot lot) || !Available(item)) continue;
+            if (paper.IsNull && lot.Form == "Paper") paper = item;
+            if (ink.IsNull && (lot.Form == "Powder" && lot.Conduction >= .5f ||
+                lot.Form is "Extract" or "Refined" && lot.Activity >= .5f)) ink = item;
+            if (!paper.IsNull && !ink.IsNull) break;
+        }
+        if (paper.IsNull && ink.IsNull) return;
+        var inputs = new[] { paper, ink }.Where(item => !item.IsNull).ToArray();
+        product.AddComponent(MaterialFacts.Record(inputs));
+        float scale = InscriptionScale(product);
+        if (product.HasComponent<Talisman>()) product.GetComponent<Talisman>().Strength *= scale;
+        else product.GetComponent<MagicScroll>().Strength *= scale;
+        foreach (var input in inputs) input.DeleteEntity();
+    }
+
+    /// <summary>交付实际加工产物。所有入口都重新核对持有者和上一次试算的批次。</summary>
+    internal static bool TryProcess(Actor actor, Entity input, string form, out Entity output)
+    {
+        output = default;
+        if (actor == null || actor.isRekt() || !actor.isAlive() || !Available(input)) return false;
+        var owner = actor.GetExtend();
+        if (!owner.GetItems().Contains(input)) return false;
+        var step = Options(input).FirstOrDefault(option => option.Form == form);
+        if (step.Shape == null || step.Main <= 0) return false;
+        var facts = new MaterialFacts(input);
+        var parent = facts.Lot;
+        parent.Batch ??= Guid.NewGuid().ToString("N");
+        var products = new List<Entity>(2);
+        input.AddTag<TagOccupied>();
+        try
+        {
+            MakeChild(step.Shape, step.Form, step.Main, step.Loss, step.Keep, step.Activity, true);
+            if (step.Scrap > 0)
+                MakeChild(facts.Shape.Type, "Scrap", step.Scrap, 0, parent.Structure & (Grain | Mineral), .5f, false);
+            foreach (var product in products) owner.AddSpecialItem(product);
+            owner.ExtractSpecialItem(input);
+            input.DeleteEntity();
+            output = products[0];
+            return true;
+        }
+        catch
+        {
+            foreach (var child in products)
+                if (!child.IsNull) child.DeleteEntity();
+            if (!input.IsNull && !owner.GetItems().Contains(input)) owner.AddSpecialItem(input);
+            throw;
+        }
+        finally
+        {
+            if (!input.IsNull) input.RemoveTag<TagOccupied>();
+        }
+
+        // 主件继承唯一的修为资料。边料只保留物性，不能重复取得整颗金丹或仙基。
+        void MakeChild(ItemShapeAsset shape, string kind, int units, int loss, MaterialStructure structure,
+            float activity, bool primary)
+        {
+            var lot = parent;
+            lot.Parent = parent.Batch;
+            lot.Batch = Guid.NewGuid().ToString("N");
+            lot.Units = units;
+            lot.Loss = loss;
+            lot.Form = kind;
+            lot.Structure = structure;
+            lot.Activity *= activity;
+            string title = ("Cultiway.Inspect.Material." + kind).Localize();
+            var child = SpecialItemUtils.StartBuild(shape, facts.Creation.created_time, facts.Creation.creator,
+                1e6f, facts.Creation.creator_asset_id).AddTag<TagIngredient>().AddComponent(lot)
+                .AddComponent(ItemLevel.FromValue((int)facts.Level * units / parent.Units))
+                .AddComponent(new EntityName(title + " · " + facts.Shape.shape_id.Localize())).Build();
+            products.Add(child);
+            if (input.TryGetComponent(out AliveTimer age)) child.AddComponent(age);
+            if (input.TryGetComponent(out AliveTimeLimit limit)) child.AddComponent(limit);
+            if (primary)
+            {
+                if (facts.Root is { } root) child.AddComponent(root);
+                if (facts.Core is { } core) child.AddComponent(core);
+                if (facts.Foundation is { } foundation) child.AddComponent(foundation);
+            }
+            IngredientColorService.Apply(child);
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using Cultiway.Content.Semantics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,7 +21,7 @@ public static class ArtifactMaterialSemantics
         for (int i = 0; i < ingredients.Count; i++)
         {
             ArtifactMaterialRecord record = Capture(ingredients[i]);
-            string key = record.GetIdentityKey();
+            string key = record.GetIdentityKey() + "|" + record.lot.Batch;
             if (grouped.TryGetValue(key, out ArtifactMaterialRecord existing))
             {
                 existing.count++;
@@ -112,19 +113,18 @@ public static class ArtifactMaterialSemantics
     /// <summary>从单个材料实体提取来源、金丹名称、品质、元素和三花强度记录。</summary>
     public static ArtifactMaterialRecord Capture(Entity ingredient)
     {
-        ItemShape shape = ingredient.GetComponent<ItemShape>();
-        ItemLevel level = ingredient.GetComponent<ItemLevel>();
-        ItemCreation creation = ingredient.GetComponent<ItemCreation>();
+        var facts = new MaterialFacts(ingredient);
         ArtifactMaterialRecord record = new()
         {
-            shape_id = shape.shape_id,
-            source_asset_id = creation.creator_asset_id ?? string.Empty,
+            shape_id = facts.Shape.shape_id,
+            lot = facts.Lot,
+            source_asset_id = facts.Creation.creator_asset_id ?? string.Empty,
             jindan_name = string.Empty,
-            quality = level,
+            quality = facts.Level,
             count = 1,
         };
 
-        if (ingredient.TryGetComponent(out ElementRoot root))
+        if (facts.Root is { } root)
         {
             record.iron += Mathf.Max(0f, root.Iron);
             record.wood += Mathf.Max(0f, root.Wood);
@@ -135,7 +135,7 @@ public static class ArtifactMaterialSemantics
             record.pos += Mathf.Max(0f, root.Pos);
             record.entropy += Mathf.Max(0f, root.Entropy);
         }
-        if (ingredient.TryGetComponent(out XianBase xianBase))
+        if (facts.Foundation is { } xianBase)
         {
             record.iron += Mathf.Max(0f, xianBase.iron);
             record.wood += Mathf.Max(0f, xianBase.wood);
@@ -146,7 +146,7 @@ public static class ArtifactMaterialSemantics
             record.qi = Mathf.Max(0f, xianBase.qi);
             record.shen = Mathf.Max(0f, xianBase.shen);
         }
-        if (ingredient.TryGetComponent(out Jindan jindan))
+        if (facts.Core is { } jindan)
         {
             record.jindan_name = jindan.GetName();
             record.jindan_strength = Mathf.Max(0f, jindan.strength);

@@ -32,6 +32,11 @@ public sealed class ArtifactAppearanceVariantDef
     /// 两者都未提供时才使用旧的 parts 几何。
     /// </summary>
     [JsonProperty("model")] public string Model;
+    /// <summary>只有实物具备该连续结构时，本变体才参与自动装配。</summary>
+    /// <summary>能接通的术式材质与断路时的部件。</summary>
+    [JsonProperty("conducts")] public string Conducts;
+    [JsonProperty("broken_variant")] public string BrokenVariant;
+    [JsonProperty("material_structure")] public Components.MaterialStructure MaterialStructure;
     [JsonProperty("anchors")] public ArtifactAppearanceAnchorDef[] Anchors = [];
     /// <summary>OBJ 材质名到表面着色类型的映射，不在模型文件中固化最终颜色。</summary>
     [JsonProperty("material_surfaces")] public Dictionary<string, string> MaterialSurfaces = new();

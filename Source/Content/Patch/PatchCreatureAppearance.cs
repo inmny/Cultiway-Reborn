@@ -50,6 +50,8 @@ public static class PatchCreatureAppearance
         Sprite pinned = ConstructedAbilityService.PinnedNativeSprite(owner.id);
         if (pinned != null) return pinned;
         if (body == null) return body;
+        if ((owner.asset == Actors.Plant || owner.asset == Actors.GhostFire) &&
+            UI.CreationInspection.WorldFrame(owner, body) is { } frame) return frame;
         nativeFrame ??= owner.calculateMainSprite();
         // 原版整身画布直接取完整的外观，装备与器官按自然帧的层次合成。
         return CreatureAppearanceService.ComposeActorFrame(owner, body, nativeFrame)?.Sprite ?? body;

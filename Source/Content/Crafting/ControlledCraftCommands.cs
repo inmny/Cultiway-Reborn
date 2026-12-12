@@ -228,10 +228,7 @@ internal sealed class ArtifactCraftCommandConfigurator : IControlledTaskCommandC
 
     internal static bool IsValidMaterial(Entity item)
     {
-        return !item.IsNull && item.Tags.Has<TagIngredient>() &&
-               !item.Tags.HasAny(Tags.Get<TagConsumed, TagOccupied, TagRecycle, TagUncompleted>()) &&
-               item.HasComponent<ItemShape>() && item.HasComponent<ItemLevel>() &&
-               item.HasComponent<ItemCreation>();
+        return MaterialWorkshop.Available(item);
     }
 }
 
@@ -353,9 +350,7 @@ internal static class CraftSessionService
             for (int i = 0; i < ingredients.Count; i++)
             {
                 Entity ingredient = ingredients[i];
-                if (ingredient.IsNull || ingredient.Tags.HasAny(
-                        Tags.Get<TagConsumed, TagOccupied, TagRecycle, TagUncompleted>()) ||
-                    ingredient.GetIncomingLinks<CraftOccupyingRelation>().Entities.Count > 0)
+                if (!MaterialWorkshop.Available(ingredient))
                 {
                     reasonLocaleKey = "Cultiway.ControlledTask.Reason.MaterialsUnavailable";
                     return false;
@@ -379,7 +374,7 @@ internal static class CraftSessionService
             for (int i = 0; i < ingredients.Count; i++)
             {
                 Entity ingredient = ingredients[i];
-                craftingItem.AddRelation(new CraftOccupyingRelation { item = ingredient });
+                craftingItem.AddRelation(new CraftOccupyingRelation { item = ingredient, sequence = i + 1 });
                 ingredient.AddTag<TagConsumed>();
                 tagged.Add(ingredient);
             }

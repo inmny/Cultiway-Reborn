@@ -442,7 +442,7 @@ internal static class GroundCoverageV4
         for (int index = 0; index <= steps; index++)
         {
             WorldTile tile = At(Vector2.Lerp(start, end, index / (float)steps));
-            if (!world.Allows(tile) || !OpenGround(tile)) return false;
+            if (world?.Allows(tile) == false || !OpenGround(tile)) return false;
         }
         return true;
     }

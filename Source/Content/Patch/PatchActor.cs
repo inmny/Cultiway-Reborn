@@ -224,8 +224,8 @@ internal static class PatchActor
             WorldWakanService.GetTileId(tile_pos.x, tile_pos.y),
             CultivationResources.DeathDirtyWakanYield);
         
-        if (!dead_ae.HasCultisys<Xian>()) return;
-        if (!dead_ae.HasComponent<XianBase>()) return;
+        int hornRank = MaterialFacts.Rank(dead_ae, "yao.horn.thunder");
+        if (hornRank == 0 && (!dead_ae.HasCultisys<Xian>() || !dead_ae.HasComponent<XianBase>())) return;
 
         IHasInventory receiver = null;
         if (__instance.attackedBy != null)
@@ -270,7 +270,10 @@ internal static class PatchActor
             jindan_component = jindan;
             param.Add(jindan.GetName());
         }
-        var shape_asset = IngredientShapeGenerator.ResolveShapeAsset(__instance, dead_ae, param.ToArray()) ?? ItemShapes.ElementRoot;
+        var shape_asset = hornRank > 0 ? ItemShapes.Horn : IngredientShapeGenerator.ResolveShapeAsset(__instance, dead_ae, param.ToArray()) ?? ItemShapes.ElementRoot;
+        // 留根采收后的莲株只能留下根部，死亡不会再生成已经摘走的花。
+        if (Crafting.LotusHarvest.IsLotus(__instance))
+            shape_asset = Crafting.LotusHarvest.Ready(__instance) ? ItemShapes.Lotus : ItemShapes.Root;
         var shape_name = LM.Has(shape_asset.id) ? LM.Get(shape_asset.id) : shape_asset.id;
         param.Add(shape_name);
         var power_level = dead_ae.GetPowerLevel();
@@ -286,6 +289,8 @@ internal static class PatchActor
                 Mathf.Pow(10, Mathf.Min(power_level, 6)), __instance.asset?.id ?? string.Empty);
 
         item_builder.AddTag<TagIngredient>();
+        item_builder.AddComponent(MaterialFacts.Harvest(shape_asset, $"{MapBox.current_world_seed_id}/{__instance.id}",
+            hornRank > 0 ? "yao.horn.thunder" : null));
         item_builder.AddComponent(item_level);
         if (element_root_component.HasValue)
         {

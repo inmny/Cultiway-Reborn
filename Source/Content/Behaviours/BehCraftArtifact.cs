@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using ai.behaviours;
 using Cultiway.Const;
@@ -74,9 +75,12 @@ public class BehCraftArtifact : BehCityActor
                 craftingItem.RemoveComponent<CraftingArtifact>();
                 craftingItem.RemoveTag<TagUncompleted>();
                 craftingItem.AddComponent(new Artifact());
+                ArtifactInlay.Install(craftingItem, materialData);
                 craftingItem.GetComponent<AliveTimeLimit>().value =
                     craftingItem.GetComponent<ItemLevel>() * 10 * TimeScales.SecPerYear;
-                int outputCount = ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier);
+                // 带有唯一完整器官的部件只能安装到一件成品上。
+                int outputCount = materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
+                    ? 1 : ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier);
                 for (int i = 1; i < outputCount; i++)
                 {
                     Entity clone = ArtifactProductionService.CloneProduct(craftingItem);

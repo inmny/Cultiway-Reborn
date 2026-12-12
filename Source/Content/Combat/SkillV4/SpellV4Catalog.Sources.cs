@@ -58,7 +58,7 @@ internal static partial class SpellV4Catalog
     };
 
     /// <summary>创法和施放共用同一判定。先检查能否离身，再看真实的接触方式和运动。</summary>
-    private static SpellDelivery DeliveryFor(BasicSpellDefinition definition, SpellRecipe recipe)
+    internal static SpellDelivery DeliveryFor(BasicSpellDefinition definition, SpellRecipe recipe)
     {
         if (recipe.Source != null || recipe.SingleActivation || definition.PayOnEffect ||
             recipe.Shape is IWorldSpellBody or IWorldSpellResolvedAim or IWorldSpellSelfFollow ||

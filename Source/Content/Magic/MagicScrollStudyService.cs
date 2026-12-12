@@ -187,7 +187,7 @@ public static class MagicScrollStudyService
     {
         candidate = default;
         if (scroll.IsNull || !scroll.HasComponent<MagicScroll>() ||
-            scroll.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>())) return false;
+            scroll.HasComponent<Crafting.InscribedDevice>() || scroll.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>())) return false;
 
         var skillContainer = scroll.GetComponent<MagicScroll>().SkillContainer;
         if (skillContainer.IsNull || !skillContainer.HasComponent<SkillContainer>())

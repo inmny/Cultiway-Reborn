@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class SpellSourceRuntime
 {
     /// <summary>裂隙、符片和浮石共用的顶点缓冲。</summary>
-    private readonly Vector2[] facet = new Vector2[4];
+    private static readonly Vector2[] facet = new Vector2[4];
 
     /// <summary>按整阵画主体，只让正在准备和刚确认的出口局部发亮。</summary>
     private void DrawSource(PixelWorldCanvas c, Func<Vector3, Vector2> project, float unit, Group g,
@@ -74,7 +74,7 @@ internal sealed partial class SpellSourceRuntime
     private static Vector2 Radial(float angle, float ratio = 1f) => new(Cos(angle), Sin(angle) * ratio);
 
     /// <summary>双尖切面。</summary>
-    private void Shard(PixelWorldCanvas c, Vector2 p, Vector2 arm, Vector2 cross, string color, float opacity)
+    private static void Shard(PixelWorldCanvas c, Vector2 p, Vector2 arm, Vector2 cross, string color, float opacity)
     {
         facet[0] = p + arm;
         facet[1] = p + cross;
@@ -84,7 +84,7 @@ internal sealed partial class SpellSourceRuntime
     }
 
     /// <summary>内层星纹和外层刻度反向转动，发力时沿着六个阵眼透光。</summary>
-    private void Seal(PixelWorldCanvas c, Vector2 p, float r, float ratio, float t, float a, Ink ink, float pulse)
+    private static void Seal(PixelWorldCanvas c, Vector2 p, float r, float ratio, float t, float a, Ink ink, float pulse)
     {
         c.Disc(p, r, r * ratio, ink.Deep, a * .79f);
         c.Disc(p, r * .84f, r * ratio * .84f, ink.Belly, a * .89f);

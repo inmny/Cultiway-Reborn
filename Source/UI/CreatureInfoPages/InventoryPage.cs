@@ -147,6 +147,8 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         }
         else if (entry.IsElixir && IsCurrentControlledActor())
             inspection.ShowItem(item, _actor, JournalInspection.T("Consume"), () => ConsumeElixir(item));
+        else if (IsCurrentControlledActor() && Content.Crafting.MaterialWorkshop.Options(item).Any())
+            inspection.ShowWorkshop(item, _actor, Refresh);
         else inspection.ShowItem(item, _actor);
     }
 

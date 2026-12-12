@@ -281,7 +281,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     /// <summary>已付费的器物从给定挂点施放基础术，人物继续执行自己的动作。</summary>
     internal static WorldSpellCast Project(string ability, SpellRecipe recipe, Actor caster, Vector3 source,
-        in ActiveAbilityTarget order, string carrierAbility, Func<bool> canRelease, Func<Vector3?> outlet = null, float openingSide = 1f, float range = 0f)
+        in ActiveAbilityTarget order, string carrierAbility, Func<bool> canRelease, Func<Vector3?> outlet = null, float openingSide = 1f,
+        float range = 0f, bool allowDistant = false)
     {
         var shot = order;
         var input = new PixelWorldCastInput(caster, shot.Position, opponents: shot.AttackKingdom, options: shot);
@@ -296,7 +297,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             cast.projectileRange = range;
             cast.HasPrepaidSource = canRelease;
             return cast;
-        }, ownsCaster: false);
+        }, ownsCaster: false, allowDistant: allowDistant);
     }
 
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>

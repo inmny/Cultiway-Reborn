@@ -41,6 +41,13 @@
       "key": "sword_guard3d",
       "variants": [
         {
+          "key": "thunder_horn",
+          "material_structure": "ThunderVein",
+          "conducts": "lightning",
+          "broken_variant": "crescent",
+          "anchors": [{ "key": "center", "position": [0, 0, 0] }]
+        },
+        {
           "key": "bar",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }],
           "parts": [
@@ -76,6 +83,11 @@
     {
       "key": "sword_grip3d",
       "variants": [
+        {
+          "key": "silk_knot",
+          "material_structure": "Thread",
+          "anchors": [{ "key": "top", "position": [0, 0, 0] }]
+        },
         {
           "key": "wrapped",
           "anchors": [{ "key": "top", "position": [0, 0, 0] }],
@@ -179,7 +191,10 @@
       "variants": [
         {
           "key": "bronze_round",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [
+            { "key": "center", "position": [0, 0, 0] },
+            { "key": "focus", "position": [0, 0, 0.1725] }
+          ],
           "parts": [
             { "primitive": "cylinder", "material": "metal", "height": 0.20, "radius": [0.72, 0.70], "segments": 16, "rotation": [90, 0, 0] },
             { "primitive": "cylinder", "material": "glass", "height": 0.22, "radius": [0.48, 0.47], "segments": 16, "rotation": [90, 0, 0], "offset": [0, 0, 0.07] },
@@ -194,7 +209,10 @@
         },
         {
           "key": "jade_hex",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [
+            { "key": "center", "position": [0, 0, 0] },
+            { "key": "focus", "position": [0, 0, 0.125] }
+          ],
           "parts": [
             { "primitive": "cylinder", "material": "metal", "height": 0.20, "radius": [0.74, 0.66], "segments": 6, "rotation": [90, 0, 0] },
             { "primitive": "cylinder", "material": "glass", "height": 0.22, "radius": [0.48, 0.42], "segments": 10, "rotation": [90, 0, 0], "offset": [0, 0, 0.07] },

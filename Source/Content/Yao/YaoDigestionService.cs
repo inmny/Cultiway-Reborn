@@ -240,6 +240,14 @@ public static class YaoDigestionService
     {
         organId = null;
         rank = 0;
+        // 亲和精华只传递器官的生长倾向，实物仍由死亡产材系统逐件处理。
+        if (fragmentId != null && fragmentId.StartsWith("organ/", StringComparison.Ordinal))
+        {
+            string[] pieces = fragmentId.Split('/');
+            if (pieces.Length != 3 || !int.TryParse(pieces[2], out rank) || rank <= 0) return false;
+            organId = pieces[1];
+            return Libraries.Manager.CreatureOrganLibrary.get(organId) != null;
+        }
         foreach (var fragment in fragments)
         {
             if (fragment.fragmentId != fragmentId) continue;
@@ -281,6 +289,14 @@ public static class YaoDigestionService
     /// <summary>按猎物的真实语义特征匹配白名单碎片；没有匹配返回 null。</summary>
     private static string MatchFragment(ActorExtend victim)
     {
+        if (victim.HasCultisys<Yao>() && victim.TryGetComponent(out CreatureCompositions.Components.CreaturePhenotype body)
+            && body.IsValid && body.Organs.Count > 0)
+        {
+            var organ = body.Organs[0];
+            foreach (var candidate in body.Organs)
+                if (candidate.Rank > organ.Rank) organ = candidate;
+            return $"organ/{organ.OrganId}/{organ.Rank}";
+        }
         SemanticProfile profile = victim.GetSemanticProfile();
         foreach (var fragment in fragments)
         {

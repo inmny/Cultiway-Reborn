@@ -73,6 +73,7 @@ internal sealed class SpellRehearsal : IDisposable
     private SubWorldCombat.Fighter counterpart;
     private double finishedAt;
     private TalismanVfxManager.Activation paper;
+    private float inscriptionScale = 1f;
     private readonly List<PixelDraw> foreground = new();
     internal void UseFigure(Sprite sprite)
     {
@@ -114,8 +115,9 @@ internal sealed class SpellRehearsal : IDisposable
         return false;
     }
 
-    internal void Seal(TalismanVfxManager.Activation activation)
+    internal void Seal(TalismanVfxManager.Activation activation, float scale = 1f)
     {
+        inscriptionScale = scale;
         paper = activation;
         if (paper != null) Restart(false);
     }
@@ -296,6 +298,7 @@ internal sealed class SpellRehearsal : IDisposable
         }
         primary = WorldSpellCast.StartLocal(Scene, caster, viewport.transform, recipe, aim, "primary", fields, paper != null, models);
         if (primary == null) return false;
+        primary.LocalEffectScale = inscriptionScale;
         bool needsBarrier = recipe.Contact.Query == SpellEventKind.Obstacle &&
             (events & SpellEventKind.Blocked) != 0;
         if (protects || Blocked || needsBarrier || recipe.GuardsOpening)

@@ -14,6 +14,7 @@ namespace Cultiway.Content.UI.CreatureInfoPages;
 /// <summary>人物信息窗口中的妖兽详情页：境界、妖力、身体、血脉与消化情况。</summary>
 public sealed class YaoPage : MonoBehaviour
 {
+    private UnityEngine.UI.Button bodyButton;
     private Text summary;
     private Text bodyText;
     private Text bloodlineText;
@@ -35,6 +36,11 @@ public sealed class YaoPage : MonoBehaviour
         UiTooltip.Set(editOrgans.gameObject, "Cultiway.YaoOrganEditor.Open",
             "Cultiway.YaoOrganEditor.Tooltip.Open");
 
+        component.bodyButton = UiElements.CreateIconTextButton(root.transform, "BodyModel", UiIcons.Edit,
+            "Cultiway.Inspect.TrueForm".Localize(), 110f, 22f, () =>
+            {
+                if (_editorActor != null && !_editorActor.isRekt()) WindowNewCreatureInfo.Inspection.ShowBody(_editorActor);
+            }).GetComponent<UnityEngine.UI.Button>();
         component.summary = UiElements.CreateText(
             root.transform, "YaoSummary", string.Empty,
             XianRealmPagePresentation.PageWidth, 30f, 7, TextAnchor.UpperLeft);
@@ -63,6 +69,8 @@ public sealed class YaoPage : MonoBehaviour
         YaoPage component = page.GetComponent<YaoPage>();
         _editorActor = actor;
         ActorExtend extend = actor.GetExtend();
+        component.bodyButton.gameObject.SetActive(extend.E.TryGetComponent(out CreatureCompositions.Components.CreaturePhenotype phenotype)
+            && phenotype.BodyPlanId == "yao.dragon");
         if (!extend.HasCultisys<Yao>())
         {
             component.summary.text = "Cultiway.YaoPage.NotYao".Localize();

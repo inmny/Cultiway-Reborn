@@ -31,6 +31,7 @@ public class BehFindTargetForCollector : BehCityActor
 
     private bool isTargetOk(Actor pActor, Actor pTarget)
     {
+        if (Crafting.LotusHarvest.IsLotus(pTarget) && !Crafting.LotusHarvest.Ready(pTarget)) return false;
         return !(pTarget == pActor) && pActor.canAttackTarget(pTarget) &&
                pTarget.current_tile.isSameIsland(pActor.current_tile);
     }

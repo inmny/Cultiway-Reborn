@@ -18,6 +18,7 @@ public static class ArtifactAppearanceCatalogLoader
         var root = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "Artifacts", "AppearanceCatalog");
         Current = LoadFrom(root);
         ArtifactAppearanceRenderer.ClearCache();
+        UI.CreationInspection.ClearIcons();
         ArtifactAbilityVisuals.ClearThemeCache();
     }
 

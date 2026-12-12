@@ -4,6 +4,10 @@
 
 from __future__ import annotations
 
+import json
+import math
+from pathlib import Path
+
 from .builder import ModelBuilder, crescent_outline
 from .motifs import cloud_pair, diamond_rune, jewel, lotus, small_bell, star_rune, tassel, trigram
 
@@ -71,7 +75,56 @@ def sword_blade(variant: str) -> ModelBuilder:
     return mesh
 
 
+def _thunder_guard() -> ModelBuilder:
+    """用灵物谱角面的离线采样制作左右对称的导灵剑格。"""
+    mesh = sword_guard("crescent")
+    source = Path(__file__).resolve().parents[2] / "CreationModels" / "antler.json"
+    branches = json.loads(source.read_text("utf8"))
+    for branch, rows in enumerate(branches):
+        for j, (lower, upper) in enumerate(zip(rows, rows[1:])):
+            for i in range(len(lower)):
+                next_i = (i + 1) % len(lower)
+                material, surface = ("edge", "polished_metal") if j in (0, 8) else ("metal", "bone")
+                if i == (1 + j // 3) % len(lower):
+                    material, surface = "gem", "emissive"
+                points = [lower[i], lower[next_i], upper[next_i]]
+                if upper[i] != upper[next_i]:
+                    points.append(upper[i])
+                if branch < len(branches) // 2:
+                    points.reverse()
+                mesh.face(f"vein_{branch}", material, surface, [tuple(p) for p in points])
+    return mesh
+
+
+def _silk_knot() -> ModelBuilder:
+    """在原缠柄的顶端锚点下编丝，穗根束起，穗尾逐渐散开。"""
+    mesh = sword_grip_legacy("wrapped")
+    radii = (.025, .039, .05, .022, .032, .036, .038, .035, .025, .008)
+    for strand in range(8):
+        angle = math.tau * strand / 8
+        previous = []
+        for row, radius in enumerate(radii):
+            t = row / (len(radii) - 1)
+            spread = .025 + .12 * t ** 2
+            x = math.sin(angle + 5 * t) * spread + .23 * t ** 2
+            y = -.8 - t * (.64 + .09 * math.cos(angle))
+            z = math.cos(angle + 5 * t) * spread + .085 * math.sin(t * math.pi)
+            points = [(x + radius, y, z), (x, y, z + radius), (x - radius, y, z), (x, y, z - radius)]
+            material, surface = "wrap", "silk"
+            if row in (1, 4):
+                material, surface = "pommel", "polished_metal"
+            elif row in (2, 3):
+                material, surface = "gem", "emissive"
+            for i in range(len(previous)):
+                k = (i + 1) % len(points)
+                mesh.face(f"tassel_{strand}", material, surface, (previous[i], previous[k], points[k], points[i]))
+            previous = points
+    return mesh
+
+
 def sword_guard(variant: str) -> ModelBuilder:
+    if variant == "thunder_horn":
+        return _thunder_guard()
     mesh = ModelBuilder()
     if variant == "bar":
         mesh.extrude("ritual_bar", "metal", "polished_metal", ((-0.55, -0.06), (-0.43, 0.08), (-0.12, 0.05), (0, 0.11), (0.12, 0.05), (0.43, 0.08), (0.55, -0.06), (0.22, -0.10), (-0.22, -0.10)), 0.20)
@@ -94,6 +147,8 @@ def sword_guard(variant: str) -> ModelBuilder:
 
 
 def sword_grip_legacy(variant: str) -> ModelBuilder:
+    if variant == "silk_knot":
+        return _silk_knot()
     mesh = ModelBuilder()
     if variant == "wrapped":
         mesh.box("wrapped_grip", "grip", "wood", (0.22, 0.78, 0.20), (0, -0.40, 0))

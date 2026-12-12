@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Cultiway.Content.Components;
+using Cultiway.Content.Crafting;
+using Cultiway.Utils.Extension;
+using Cultiway.Core.Components;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace Cultiway.Content.UI;
+
+/// <summary>物品小图共用一张图集。只为当前查看的实物加载一张有方向和拆解图的图集。</summary>
+internal sealed class CreationInspection : IDisposable
+{
+    /// <summary>行号与灵物模型导出表对应。</summary>
+    internal enum Shape { Lotus, Horn, Slices, Pill, Seal, Dragon, Sentinel, Drake }
+
+    /// <summary>静态小图按形态和材质共享，不保留物品、宿主或世界引用。</summary>
+    private static readonly Dictionary<(Shape Shape, int Style), Sprite> icons = new();
+    private static Texture2D atlas;
+    private static Texture2D world;
+    private static readonly Dictionary<(bool Mobile, int Frame, float Height), Sprite> mapFrames = new();
+    private readonly Texture2D sheet;
+    private int angle;
+    private bool opened;
+    private float elapsed;
+    private int frame = -1;
+
+    /// <summary>当前是否展示部件分离的结构。</summary>
+    internal bool Opened => opened;
+
+    /// <summary>从实际形态及材料选图，普通金丹材料与可服用丹药各自处理。</summary>
+    private static (Shape Shape, int Style)? Resolve(Entity item)
+    {
+        if (!item.TryGetComponent(out ItemShape shape)) return null;
+        if (item.TryGetComponent(out InscribedDevice device) && device.Mobile) return (Shape.Sentinel, 0);
+        item.TryGetComponent(out MaterialLot lot);
+        if (item.HasComponent<Elixir>())
+        {
+            int color = 0;
+            if (item.TryGetComponent(out CraftIngredients batch))
+                foreach (var input in batch.Inputs)
+                {
+                    if (input.Conduction >= .9f) { color = 2; break; }
+                    if (input.Activity > .3f) color = 1;
+                }
+            return (Shape.Pill, color);
+        }
+        if (item.HasComponent<Talisman>())
+        {
+            int paper = 0;
+            if (item.TryGetComponent(out CraftIngredients materials))
+                foreach (var input in materials.Inputs)
+                    paper = Math.Max(paper, input.Form == "Paper" ? 2 : 1);
+            return (Shape.Seal, paper);
+        }
+        if (!item.Tags.Has<TagIngredient>()) return null;
+        if (shape.Type == ItemShapes.Horn)
+            return (lot.Form is "Cut" or "Scrap" ? Shape.Slices : Shape.Horn, lot.Conduction >= .9f ? 0 : 1);
+        if (shape.Type != ItemShapes.Lotus) return null;
+        int style = item.TryGetComponent(out ElementRoot root) && root.Fire > root.Water ? 1 : 0;
+        return (Shape.Lotus, style);
+    }
+
+    /// <summary>原图标入口在没有专用形态时仍能使用旧资源。</summary>
+    internal static Sprite Icon(Entity item) => Resolve(item) is { } key ? GetIcon(key.Shape, key.Style) : null;
+
+    /// <summary>背包、提示与人物志取同一版小图。</summary>
+    internal static Sprite GetIcon(Shape shape, int style = 0)
+    {
+        if (icons.TryGetValue((shape, style), out var sprite)) return sprite;
+        atlas ??= Load("icons");
+        if (!atlas) return null;
+        var rect = new Rect(style * 32, atlas.height - ((int)shape + 1) * 32, 32, 32);
+        sprite = Sprite.Create(atlas, rect, Vector2.one * .5f, 32, 0, SpriteMeshType.FullRect);
+        icons.Add((shape, style), sprite);
+        return sprite;
+    }
+
+    /// <summary>原版批量绘制完成后，按莲株成熟度或当前傀儡的飞行动画取世界小图。</summary>
+    internal static Sprite WorldFrame(Actor actor, Sprite basis)
+    {
+        if (!basis) return null;
+        bool mobile = actor.asset == Actors.GhostFire;
+        int frame;
+        if (mobile)
+        {
+            if (!actor.TryGetExtend(out var owner) || !owner.HasComponent<DeviceCarrier>()) return null;
+            frame = (int)(World.world.getCurWorldTime() * 8) & 7;
+        }
+        else
+        {
+            if (!LotusHarvest.IsLotus(actor)) return null;
+            frame = LotusHarvest.GrowthFrame(actor);
+        }
+        float height = basis.rect.height / basis.pixelsPerUnit;
+        var key = (mobile, frame, height);
+        if (mapFrames.TryGetValue(key, out var sprite)) return sprite;
+        world ??= Load("world");
+        if (!world || height <= 0) return null;
+        var rect = new Rect(frame * 32, mobile ? 0 : 32, 32, 32);
+        sprite = Sprite.Create(world, rect, new Vector2(.5f, mobile ? .1f : .22f),
+            (mobile ? 18 : 22) / height, 0, SpriteMeshType.FullRect);
+        mapFrames.Add(key, sprite);
+        return sprite;
+    }
+
+    /// <summary>资源重载时释放旧的小图，已展开的大图由对应窗口归还。</summary>
+    internal static void ClearIcons()
+    {
+        foreach (var icon in icons.Values) Object.Destroy(icon);
+        icons.Clear();
+        foreach (var sprite in mapFrames.Values) Object.Destroy(sprite);
+        mapFrames.Clear();
+        Object.Destroy(world);
+        world = null;
+        Object.Destroy(atlas);
+        atlas = null;
+    }
+
+    /// <summary>图集使用最近邻采样，上传后归还像素副本。</summary>
+    private static Texture2D Load(string name)
+    {
+        string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "CreationModels", name + ".png");
+        if (!File.Exists(path)) return null;
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+        {
+            name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave
+        };
+        if (texture.LoadImage(File.ReadAllBytes(path), true)) return texture;
+        Object.Destroy(texture);
+        return null;
+    }
+
+    private CreationInspection(Texture2D sheet) => this.sheet = sheet;
+
+    /// <summary>仅在玩家选择查看时申请动态画面。</summary>
+    internal static CreationInspection Open(Entity item) => Resolve(item) is { } key ? Open(key.Shape, key.Style) : null;
+
+    /// <summary>打开一个已登记的模型。</summary>
+    internal static CreationInspection Open(Shape shape, int style = 0)
+    {
+        var texture = Load(shape.ToString().ToLowerInvariant() + style);
+        return texture ? new CreationInspection(texture) : null;
+    }
+
+    /// <summary>切换前后左右与拆解方位。展开时每步转两个方位。</summary>
+    internal void Select(int command)
+    {
+        if (command == 2) opened = !opened;
+        else angle = (angle + (command == 0 ? -1 : 1) * (opened ? 2 : 1) + 16) % 16;
+    }
+
+    /// <summary>固定视角展示结构，正面展示待机。画面无变化时无需写入界面。</summary>
+    internal void Draw(RawImage image, float delta)
+    {
+        elapsed = (elapsed + delta) % 1f;
+        int next = opened ? 24 + angle / 2 : angle == 0 ? 16 + (int)(elapsed * 8) : angle;
+        if (next == frame && image.texture == sheet) return;
+        frame = next;
+        image.texture = sheet;
+        image.uvRect = new Rect(frame % 8 / 8f, (3 - frame / 8) / 4f, 1 / 8f, .25f);
+    }
+
+    /// <summary>关窗与换世界时释放当前图集。</summary>
+    public void Dispose() => Object.Destroy(sheet);
+}

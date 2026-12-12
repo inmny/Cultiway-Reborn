@@ -9,6 +9,8 @@ namespace Cultiway.Content.Components;
 /// </summary>
 public struct ArtifactMaterialRecord
 {
+    /// <summary>原料实际形态和用量。旧成品保留原有记录。</summary>
+    public MaterialLot lot;
     public string shape_id;
     public string source_asset_id;
 
@@ -37,6 +39,12 @@ public struct ArtifactMaterialRecord
             .Append(source_asset_id).Append('|')
             .Append(jindan_name).Append('|')
             .Append(quality);
+        if (lot.Units > 0)
+        {
+            builder.Append('|').Append(lot.Form).Append('|').Append(lot.Units).Append('|').Append((int)lot.Structure);
+            Append(builder, lot.Conduction);
+            Append(builder, lot.Activity);
+        }
         Append(builder, iron);
         Append(builder, wood);
         Append(builder, water);

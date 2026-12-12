@@ -82,13 +82,18 @@ public class BehCraftTalisman : BehaviourActionActor
             else
                 item.AddComponent(ItemLevel.FromValue(result.QualityBonus));
         }
-        int outputCount = ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier);
+        Crafting.MaterialWorkshop.Inscribe(ae, item);
+        int outputCount = item.HasComponent<CraftIngredients>() ? 1 : Mathf.Min(
+            ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier),
+            1 + Mathf.FloorToInt(xian.wakan / wakan_to_take));
+        if (outputCount > 1) WakanResourceService.Spend(ae, ref xian, (outputCount - 1) * wakan_to_take);
         IHasInventory receiver = pObject.city != null && Randy.randomChance(0.6f)
             ? pObject.city.GetExtend()
             : ae;
         ArtifactProductionService.AddOutputs(receiver, item, outputCount, clone =>
         {
-            Entity engravedSkill = clone.GetComponent<Talisman>().SkillContainer;
+            ref var copy = ref clone.GetComponent<Talisman>();
+            Entity engravedSkill = copy.SkillContainer = ConsumableSpellSnapshot.Capture(copy.SkillContainer);
             clone.AddRelation(new SkillMasterRelation { SkillContainer = engravedSkill });
         });
         result.Feedback.Publish(ArtifactVisualChannels.CraftResult);

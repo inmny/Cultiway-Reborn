@@ -312,7 +312,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
 
     /// <summary>已占用、已支付或正在回收的纸张不会再出现在施法候选中。</summary>
     private static bool IsAvailable(Entity item) => !item.IsNull &&
-        !item.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>());
+        !item.HasComponent<Crafting.InscribedDevice>() && !item.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>());
 
     /// <summary>读取当前主动能力实际使用的人物载体位置。</summary>
     protected static Vector3 ResolveCastOrigin(ActorExtend caster)

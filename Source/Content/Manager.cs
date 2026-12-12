@@ -91,6 +91,15 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTransportSystem());
         ModClass.I.GeneralLogicSystems.Add(new TeleportArraySystem());
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.InscribedDevices.Clear);
+        InventoryLifecycle.RegisterBeforeItemExtracted((_, item) => Crafting.InscribedDevices.Recall(item));
+        InventoryLifecycle.RegisterBeforeItemAdded((inventory, item) =>
+        {
+            if (item.TryGetComponent(out Crafting.InscribedDevice device) && device.Owner != 0 &&
+                (inventory is not ActorExtend owner || owner.Base.id != device.Owner)) Crafting.InscribedDevices.Recall(item);
+        });
+        ModClass.I.GeneralLogicSystems.Add(new InscribedDeviceSystem());
+        ModClass.I.GeneralLogicSystems.Add(new DeviceCarrierSystem());
         ModClass.I.GeneralLogicSystems.Add(new CraftInterruptionSystem(ModClass.I.W));
         ModClass.I.GeneralLogicSystems.Add(new CityDistributeItemsSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenSoulCarrierSystem());
