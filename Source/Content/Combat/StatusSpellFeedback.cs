@@ -27,6 +27,6 @@ internal static class StatusSpellFeedback
             StatusService.RecordContact(receipt.Instance, actor, point, direction);
         return new SpellEvent(receipt.Removed > 0 ? SpellEventKind.StatusCleared : SpellEventKind.StatusApplied,
             point, actor.id, receipt.Removed > 0 ? receipt.Removed : receipt.Remaining, direction,
-            SpellSubject.Actor, ground: ground, recipientFoot: foot);
+            SpellSubject.Actor, ground: ground, recipientFoot: foot).WithStatus(receipt);
     }
 }

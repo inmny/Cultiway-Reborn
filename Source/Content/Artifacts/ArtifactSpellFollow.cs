@@ -141,6 +141,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         Action<SpellEvent, SpellEvent> showFollow, IReadOnlyList<Vector2> hits = null, bool pointOnly = false)
     {
         var result = effect.Result;
+        ((WorldSpellCast)effect.World).OriginArtifact = context.artifact;
         foreach (var skill in owner.GetLearnedSkillsInOrder()
                      .Where(skill => skill.TryGetComponent<SpecializedActiveAbility>(out var entry) &&
                                      entry.ProviderId == LearnedSpellV4Abilities.Provider)

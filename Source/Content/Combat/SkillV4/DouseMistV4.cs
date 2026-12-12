@@ -76,7 +76,7 @@ internal static class DouseMistV4
     }
 
     /// <summary>按四代实际位置摆放原水幕，在灭火之后留住原来的蒸汽。</summary>
-    private sealed class SheetShape : SpellShape, ISpellRemoteDrop
+    private sealed class SheetShape : SpellShape
     {
         /// <summary>用水幕真正覆盖的地面圆确定落水作用区。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, Radius);

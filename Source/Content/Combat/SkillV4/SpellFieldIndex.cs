@@ -1,0 +1,201 @@
+using System.Collections.Generic;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>只登记实际落地的法域。主线程按附近地块查找，脉冲沿用原域的实时覆盖。</summary>
+internal static class SpellFieldIndex
+{
+    /// <summary>每八格共用一个查询区。</summary>
+    private const int BlockSize = 8;
+    /// <summary>按地块查找可能覆盖该处的法域。</summary>
+    private static readonly Dictionary<Vector2Int, List<Entry>> blocks = new();
+    /// <summary>按本次施放回收它的全部法域。</summary>
+    private static readonly Dictionary<WorldSpellCast, List<Entry>> casts = new();
+    /// <summary>不同阵位各有编号，同一法域的所有分片共用一个编号。</summary>
+    private static long nextId;
+
+    /// <summary>保留实际落地的那一份法域，离场后旧寄印不会转到同格的新法域。</summary>
+    /// <param name="cast">法域所属施放。</param>
+    /// <param name="part">本次生效的阵位。</param>
+    /// <param name="field">实时覆盖。</param>
+    /// <param name="materials">地面作用声明的可借性质，首项为主材质。</param>
+    internal sealed class Entry(WorldSpellCast cast, SpellInstance part, GroundCoverageV4.Field field, string[] materials)
+    {
+        /// <summary>原施放的独立阵位。</summary>
+        internal readonly SpellInstance Part = part;
+        /// <summary>脉冲直接更新的地格。</summary>
+        internal readonly GroundCoverageV4.Field Field = field;
+        /// <summary>本次法域编号。</summary>
+        internal readonly long Id = ++nextId;
+        /// <summary>仅用于借势，不作为导电水等世界材料登记。</summary>
+        internal readonly string[] Materials = materials;
+        /// <summary>原人物离场时仍可判断法域归属。</summary>
+        private readonly long owner = cast.Caster.id;
+        /// <summary>独立生效后保留原攻击阵营。</summary>
+        private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+        /// <summary>只遍历查询区内的取样点。每片保留自己的传播起点，远处分片无需参与查询。</summary>
+        internal readonly Dictionary<Vector2Int, List<(GroundCoverageV4.Field Piece, GroundCoverageV4.Site Site)>> Blocks = new();
+        /// <summary>移除时使调用方已持有的地格同时失效。</summary>
+        internal bool Removed;
+        /// <summary>原施放、阵位、任务边界及对应地面仍然存在。</summary>
+        internal bool Active => !Removed && !cast.Ended && !Part.Ended && cast.Ground(Part.Step.Index) == Field &&
+                                cast.Order.WorldScope?.IsValid() != false;
+
+        /// <summary>本人前招可用。人物离场后按落地时的阵营判断，避免把回收后的人物当作原主。</summary>
+        /// <param name="world">寻找法域的施放。</param>
+        internal bool Friendly(WorldSpellCast world)
+        {
+            Actor caster = world.Caster;
+            if (cast == world || caster.id == owner) return true;
+            Kingdom side = world.AttackKingdom ?? caster.kingdom;
+            if (side == null || kingdom == null || side.isEnemy(kingdom)) return false;
+            Actor source = cast.Caster;
+            if (source?.data != null && source.id == owner && source.isAlive() &&
+                SkillTargetRelationResolver.HasHostileRelation(caster, source, side)) return false;
+            return side == kingdom || side.getAlliance() is { } alliance && alliance == kingdom.getAlliance();
+        }
+    }
+
+    /// <summary>可跨拍持有的实际取样点。出手前应再读一次有效性。</summary>
+    /// <param name="entry">原法域。</param>
+    /// <param name="point">原法域在这一格的取样位置。</param>
+    /// <param name="material">实际借用的性质，寄印使用主材质。</param>
+    internal readonly struct Site(Entry entry, Vector3 point, string material)
+    {
+        /// <summary>实际落点，窄条不强行换成格心。</summary>
+        internal readonly Vector3 Point = point;
+        /// <summary>所属法域编号。</summary>
+        internal long Id => entry?.Id ?? 0;
+        /// <summary>原地面作用提供的材质。</summary>
+        internal readonly string Material = material;
+        /// <summary>原域有效且这一格仍能从原分片起点到达。</summary>
+        internal bool Active => entry != null && entry.Active && entry.Field.StillCovers(Point);
+    }
+
+    /// <summary>创法只需确认这种材质有地面作用提供。</summary>
+    /// <param name="material">需要借用的材质。</param>
+    internal static bool Supports(string material) => GroundAreaV4.Supports(material);
+
+    /// <summary>首次落地按各分片可能经过的格子登记一次，扩张和墙体变化无需重建索引。</summary>
+    /// <param name="world">本次施放。</param>
+    /// <param name="part">实际落地的阵位。</param>
+    /// <param name="field">原域覆盖。</param>
+    /// <param name="materials">这份作用实际提供的性质。</param>
+    internal static void Register(WorldSpellCast world, SpellInstance part, GroundCoverageV4.Field field, string[] materials)
+    {
+        var entry = new Entry(world, part, field, materials);
+        if (field.Pieces == null) Include(field);
+        else foreach (var piece in field.Pieces) Include(piece);
+        if (entry.Blocks.Count == 0) return;
+
+        if (!casts.TryGetValue(world, out var entries)) casts.Add(world, entries = new());
+        entries.Add(entry);
+        foreach (var key in entry.Blocks.Keys)
+        {
+            if (!blocks.TryGetValue(key, out var nearby)) blocks.Add(key, nearby = new());
+            nearby.Add(entry);
+        }
+
+        void Include(GroundCoverageV4.Field piece)
+        {
+            var sites = piece.Candidates;
+            for (int i = 0; i < sites.Count; i++)
+            {
+                var site = sites[i];
+                var key = new Vector2Int(site.Cell.x / BlockSize, site.Cell.y / BlockSize);
+                if (!entry.Blocks.TryGetValue(key, out var samples)) entry.Blocks.Add(key, samples = new());
+                samples.Add((piece, site));
+            }
+        }
+    }
+
+    /// <summary>先筛附近原域，再按圆内实际地格和当前墙面确认。同一法域的重叠分片只取一次。</summary>
+    /// <param name="world">本次查询所属施放。</param>
+    /// <param name="centre">查询圆心。</param>
+    /// <param name="radius">以地格为单位的半径。</param>
+    /// <param name="material">需要借用的材质，空引用表示寄印不限制材质。</param>
+    /// <param name="allowEnemy">是否允许借用非友方的法域。</param>
+    /// <param name="output">调用方复用的结果列表，每次查询先清空。</param>
+    internal static void Collect(WorldSpellCast world, Vector2 centre, float radius, string material, bool allowEnemy,
+        List<Site> output)
+    {
+        output.Clear();
+        if (blocks.Count == 0 || !(radius >= 0f) || world.Ended || world.Order.WorldScope?.IsValid() == false) return;
+        Vector2 extent = Vector2.one * radius;
+        Vector2Int low = Vector2Int.FloorToInt(Vector2.Max(Vector2.zero, centre - extent) / BlockSize);
+        Vector2Int high = Vector2Int.FloorToInt(Vector2.Min(new Vector2(MapBox.width, MapBox.height), centre + extent) / BlockSize);
+        float squared = radius * radius;
+        for (int y = low.y; y <= high.y; y++)
+        for (int x = low.x; x <= high.x; x++)
+        {
+            var key = new Vector2Int(x, y);
+            if (!blocks.TryGetValue(key, out var nearby)) continue;
+            foreach (var entry in nearby)
+            {
+                if (material != null && System.Array.IndexOf(entry.Materials, material) < 0) continue;
+                if (entry.Field.Active.Count == 0 || !entry.Active || !allowEnemy && !entry.Friendly(world)) continue;
+
+                // 八乘八的查询区用一个整数去重。先确认分片可达，再占用该格。
+                ulong seen = 0;
+                foreach (var (piece, site) in entry.Blocks[key])
+                {
+                    if ((site.Point - centre).sqrMagnitude > squared) continue;
+                    ulong bit = 1UL << (site.Cell.y % BlockSize * BlockSize + site.Cell.x % BlockSize);
+                    if ((seen & bit) != 0 || !piece.StillCovers(site.Point) || !world.Allows(site.Point)) continue;
+                    seen |= bit;
+                    output.Add(new Site(entry, site.Point, material ?? entry.Materials[0]));
+                }
+            }
+        }
+    }
+
+    /// <summary>一处地面退场不影响同一次施放的其他阵位。</summary>
+    /// <param name="world">原施放。</param>
+    /// <param name="part">退场的阵位。</param>
+    internal static void Expire(WorldSpellCast world, SpellInstance part)
+    {
+        if (!casts.TryGetValue(world, out var entries)) return;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Part != part) continue;
+            Unlink(entries[i]);
+            entries.RemoveAt(i);
+            if (entries.Count == 0) casts.Remove(world);
+            return;
+        }
+    }
+
+    /// <summary>撤销整次施放时一并解除登记。</summary>
+    /// <param name="world">结束的施放。</param>
+    internal static void Remove(WorldSpellCast world)
+    {
+        if (!casts.TryGetValue(world, out var entries)) return;
+        foreach (var entry in entries) Unlink(entry);
+        casts.Remove(world);
+    }
+
+    /// <summary>使旧取样点失效，并回收空查询区。</summary>
+    /// <param name="entry">退出的法域。</param>
+    private static void Unlink(Entry entry)
+    {
+        entry.Removed = true;
+        foreach (var key in entry.Blocks.Keys)
+        {
+            var nearby = blocks[key];
+            nearby.Remove(entry);
+            if (nearby.Count == 0) blocks.Remove(key);
+        }
+    }
+
+    /// <summary>换世界时旧取样点立即失效。</summary>
+    internal static void Clear()
+    {
+        foreach (var entries in casts.Values)
+            foreach (var entry in entries) entry.Removed = true;
+        casts.Clear();
+        blocks.Clear();
+    }
+}

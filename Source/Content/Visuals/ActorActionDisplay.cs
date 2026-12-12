@@ -12,6 +12,10 @@ internal static class ActorActionDisplay
     private static int visibleCount;
     internal static bool HasItemAngles { get; private set; }
 
+    /// <summary>原版整身帧默认朝左。近乎竖直出手时保留人物的左右朝向。</summary>
+    internal static bool FacesRight(Actor actor, Vector2 direction) =>
+        actor.asset.can_flip && Mathf.Abs(direction.x) > .12f ? direction.x > 0f : actor.flip;
+
     /// <summary>供本轮身体和装备共用，跟随原版可见列表的顺序。</summary>
     internal static void Begin(int count)
     {
@@ -44,7 +48,7 @@ internal static class ActorActionDisplay
         else if (action == null && !reaction.HasValue) return;
 
         Vector3 baseScale = data.scales[index];
-        bool facingRight = actor.asset.can_flip && Mathf.Abs(direction.x) > .12f ? direction.x > 0f : actor.flip;
+        bool facingRight = FacesRight(actor, direction);
         float sign = facingRight ? 1f : -1f;
         Vector3 angles = data.rotations[index];
         if (followsAim && actor.asset.can_flip)

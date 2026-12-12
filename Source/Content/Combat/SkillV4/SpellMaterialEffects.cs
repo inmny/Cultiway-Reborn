@@ -25,12 +25,75 @@ internal static class SpellMaterialEffects
     internal static readonly EffectRule Conduct = new(SpellEventKind.Ground, ConductGround, SpellRepeat.OncePerPart,
         emits: SpellEventKind.WaterReached | SpellEventKind.Damage | SpellEventKind.Blocked);
 
+    /// <summary>雷借水时沿用真实水路的最低导电深度。</summary>
+    internal static float ConductingDepth => settings.MinimumDepth;
+
     /// <summary>真实水面和已落实到世界格的法术水都可以熄灭火体。</summary>
     internal static bool IsWater(Vector2 point)
     {
         var cell = new Vector2Int(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         var tile = World.world.GetTile(cell.x, cell.y);
-        return tile?.Type is { liquid: true, lava: false } || WorldMaterialService.HasGroundSpellWater(cell);
+        return WorldMaterialService.IsNativeWater(tile) || WorldMaterialService.HasGroundSpellWater(cell);
+    }
+
+    /// <summary>由主材质和实际落地能力选取反应，位置和派生法术均沿用原回执。</summary>
+    internal static void Assign(SpellRecipe recipe, string material)
+    {
+        recipe.Material = material;
+        if (material != SpellV4Decorations.Fire || (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) == 0) return;
+        foreach (var rule in recipe.Effects)
+            if (rule == Heat) return;
+        recipe.Effects = new List<EffectRule>(recipe.Effects) { Heat };
+    }
+
+    private static readonly EffectRule Heat = new(SpellEventKind.Ground, HeatGround, SpellRepeat.OncePerPart,
+        emits: SpellEventKind.TileChanged);
+
+    /// <summary>火体真正落地才传热。只处理触点所在格，遇冰先融冰，干地上的木料共用有限余力。</summary>
+    /// <param name="effect">已经确认的落地接触。</param>
+    internal static void HeatGround(SpellEffectContext effect)
+    {
+        var world = (WorldSpellCast)effect.World;
+        Vector3 point = effect.Result.Point;
+        WorldTile tile = GroundCoverageV4.At(point);
+        double heat = effect.Part.ContactForce * world.EffectScale;
+        if (heat <= 0 || !world.Allows(tile, effect.Part.Step.FollowPermission)) return;
+
+        if (tile.main_type.ocean && tile.canBeUnFrozen())
+        {
+            // 原版浅水解冻可能连带邻格，有地块权限限制时不能越界解冻。
+            if (world.Order.WorldScope == null || tile.main_type?.fast_freeze == false)
+            {
+                tile.unfreeze(tile.health);
+                if (!tile.isFrozen() && WorldMaterialService.IsNativeWater(tile)) ReportThaw();
+            }
+            return;
+        }
+        if (WorldMaterialService.Count == 0) return;
+        var contact = WorldMaterialService.GroundProbe(tile.pos);
+        double now = World.world.getCurWorldTime();
+        if (WorldMaterialService.HasGroundMatter(tile.pos, "water", "solid") &&
+            WorldMaterialService.ChangeSpellWater(world.Caster.id, new[] { contact }, false, now, world.Id, world.Definition))
+        {
+            if (WorldMaterialService.HasGroundMatter(tile.pos, "water", "liquid")) ReportThaw();
+            return;
+        }
+
+        if (!WorldMaterialService.HasGroundMatter(tile.pos, "wood")) return;
+        var wood = new List<WorldThermalContact>();
+        WorldMaterialService.QueryWood(AbilityContactIndex.Swept(contact, contact), false, wood);
+        foreach (var candidate in wood)
+        {
+            double taken = WorldMaterialService.HeatWood(candidate.Id, contact, heat, world.Caster.id, point);
+            if (taken <= 0) continue;
+            heat -= taken;
+            if (WorldMaterialService.ReadWood(candidate.Id, contact, out var row))
+                WorldMaterialService.ReportBurning(row, "heat", point, now, taken, sourceCast: world.Id);
+            if (heat <= 0) break;
+        }
+
+        void ReportThaw() => effect.Emit(new SpellEvent(SpellEventKind.TileChanged, point,
+            direction: effect.Result.Direction, subject: SpellSubject.Tile));
     }
 
     private static void ConductGround(SpellEffectContext effect)

@@ -28,7 +28,7 @@ internal static class StarDropV4
     private static Vector3 Fall(in CastStep step, float age) =>
         Vector3.Lerp(step.Origin, step.Aim, FallDistance(Mathf.Clamp01(age / FallFor)));
 
-    private sealed class StarShape : SpellShape, IWorldSpellContactFollow, ISpellRemoteDrop
+    private sealed class StarShape : SpellShape, IWorldSpellContactFollow
     {
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, Radius);
 

@@ -28,12 +28,13 @@ public static partial class CombatStatusEffects
     {
         StatusTickState tick = status.GetComponent<StatusTickState>();
         float amount = tick.Value * interval;
-        if (amount <= 0f) return;
+        if (!(amount > 0f)) return;
 
+        ref StatusComponent effect = ref status.GetComponent<StatusComponent>();
+        var pulses = effect.Pulses ??= new StatusPulseCounter(status, effect.id);
         GetHitEvent damage = default;
         if (attackType.HasValue)
         {
-            StatusComponent effect = status.GetComponent<StatusComponent>();
             BaseSimObject source = effect.Source;
             if (source.isRekt() || source is Actor actual && actual.data?.id != effect.SourceActorId)
                 source = null;
@@ -52,20 +53,20 @@ public static partial class CombatStatusEffects
         {
             if (!owner.TryGetComponent(out ActorBinder binder)) continue;
             Actor target = binder.Actor;
-            if (target == null || !target.isAlive() || !target.hasHealth()) continue;
+            if (target?.data == null || target.data.id != binder.ID || !target.isAlive() || !target.hasHealth()) continue;
 
             if (attackType.HasValue)
             {
                 damage.TargetID = target.id;
-                if (status.HasComponent<StatusAnimationState>())
-                    damage.Observation = new DamageObservation(damage.AttackerID, target.id,
-                        result => StatusService.RecordPulse(status, target, result.HealthLost)) { Pending = true };
+                damage.Observation = new DamageObservation(damage.AttackerID, target.id,
+                    result => StatusService.RecordPulse(pulses, target, StatusChangeKind.Damage, result.HealthLost))
+                    { Pending = true, TargetIdentity = target.data };
                 EventSystemHub.Publish(damage);
             }
             else
             {
                 float restored = CombatResourceEffects.RestoreHealthResult(target, amount);
-                StatusService.RecordPulse(status, target, restored);
+                StatusService.RecordPulse(pulses, target, StatusChangeKind.Healing, restored);
             }
         }
     }

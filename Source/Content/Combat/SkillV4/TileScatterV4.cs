@@ -115,7 +115,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
         internal void Prepare()
         {
             Vector3 aim = part.Step.Aim;
-            if (part.Recipe.Layout == SpellLayout.Column && part.Recipe.Count == 3 && part.Recipe.Spacing == .95f)
+            if (part.Recipe.Source == null && part.Recipe.Layout == SpellLayout.Column && part.Recipe.Count == 3 && part.Recipe.Spacing == .95f)
             {
                 Vector2 anchor = part.IsFollowUp ? origin : cast.Caster.current_position;
                 Vector2 end = anchor + heading * profile.Distance + new Vector2(-heading.y, heading.x) * profile.Spread;

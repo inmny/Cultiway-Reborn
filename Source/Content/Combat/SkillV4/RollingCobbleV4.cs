@@ -15,6 +15,7 @@ internal static class RollingCobbleV4
 
     internal static SpellRecipe Recipe { get; } = new(new CobbleShape())
     {
+        SurfaceBound = true,
         Origin = FromGround,
         Trajectory = Roll,
         Windup = ReleaseAt,

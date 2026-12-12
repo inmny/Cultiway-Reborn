@@ -120,7 +120,7 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
     /// <param name="planned">配方里的直线路线。</param>
     public Vector3 PositionAt(WorldSpellCast cast, SpellInstance part, float age, Vector3 planned)
     {
-        if (part.Recipe.Trajectory != Flight) return planned;
+        if (part.Recipe.Trajectory != Flight && part.Recipe.Source == null) return planned;
         SpellFrame frame = part.Frame;
         float step = Mathf.Min(age, part.Duration) - frame.Age;
         if (step <= 0f) return frame.Position;
@@ -145,7 +145,7 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         }
 
         Vector3 point = frame.Position + (Vector3)(direction * (Speed * step));
-        point.z = height;
+        point.z = part.Recipe.Source == null ? height : Mathf.Min(height, planned.z);
         return point;
     }
 

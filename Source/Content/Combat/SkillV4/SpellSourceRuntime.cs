@@ -1,4 +1,6 @@
 using System;
+using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Visuals.WorldEffects;
@@ -7,8 +9,8 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>整阵共用一团连续移动的云。各阵位只负责云口及实际出手的反馈。</summary>
-internal sealed class RemoteCloudDrawing
+/// <summary>整阵共用一次起势与收势。每份独立记录真实出口和出手反馈。</summary>
+internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
 {
     private const float RiseTime = .45f, FadeTime = .72f;
 
@@ -16,8 +18,6 @@ internal sealed class RemoteCloudDrawing
     {
         internal readonly string Deep = deep, Belly = belly, Face = face, Ridge = ridge, Wisp = wisp, Flash = flash;
     }
-    private static readonly Ink Bank = new("#222e43", "#39495d", "#626e7c", "#93a4ac", "#b3c9cb", "#e4efdb");
-    private static readonly Ink Storm = new("#1d213c", "#3b4062", "#59698e", "#829bbe", "#aad3ea", "#e5fcff");
 
     /// <summary>从云脊顶部开始顺时针围住下沉的云腹。每层的边缘错开以留出暗面。</summary>
     private static readonly Vector2[] Silhouette =
@@ -60,18 +60,32 @@ internal sealed class RemoteCloudDrawing
     private readonly Vector2[] bankBody = new Vector2[BankSamples * 2], bankFace = new Vector2[BankSamples * 2];
     private readonly Vector2[] large = new Vector2[Silhouette.Length], small = new Vector2[Curl.Length];
     private readonly Dictionary<int, Outlet> outlets = new();
-    private readonly List<Cloud> clouds = new();
+    private readonly List<Group> groups = new();
 
-    /// <summary>一组已受理的阵位从成云到散去只画一次主体。</summary>
-    private sealed class Cloud(float begins, bool withdrawOnInterrupt, Ink colors)
+    /// <summary>一组已受理的阵位从预备到散去只画一次主体。</summary>
+    private sealed class Group(float begins, bool withdrawOnInterrupt, string material, SpellSource source)
     {
         internal readonly float Begins = begins;
         internal readonly bool WithdrawOnInterrupt = withdrawOnInterrupt;
-        internal readonly Ink Colors = colors;
+        internal readonly SpellSource Source = source;
+        internal readonly string Material = material;
+        internal readonly Ink Colors = Palette(material);
         internal readonly List<Beat> Beats = new();
         internal int Cursor, Pending;
         internal float End = -1f, LastDraw = -1f;
         internal Rect Body;
+        /// <summary>整阵的原始施放意图及这一轮借用的模型。</summary>
+        internal CastAim Aim;
+        internal ArtifactBodyDrawing.Body Borrowed;
+        internal SpriteRenderer Figure;
+        /// <summary>按起手时的整阵朝向显化，人物转身和分拍弹道不再翻动法相。</summary>
+        internal bool FigureFacesRight;
+        internal Vector3 Centre;
+        /// <summary>本次显化的虚门出口，数量不超过该阵的实际份数。</summary>
+        internal Vector3[] Gates;
+        internal bool Invalid;
+        internal Binding Binding;
+        internal float Pulse = -1f;
     }
 
     /// <summary>齐发的几个口共享本拍云体的中心和宽度。</summary>
@@ -83,112 +97,148 @@ internal sealed class RemoteCloudDrawing
         internal float FinishedAt;
     }
 
-    /// <summary>单个云口存储位置与回执，不持有云体。</summary>
-    private sealed class Outlet(Cloud cloud, Beat beat, in CastStep step)
+    /// <summary>单个出口保存位置与回执。</summary>
+    private sealed class Outlet(Group group, Beat beat, in CastStep step)
     {
-        internal readonly Cloud Owner = cloud;
+        internal readonly Group Owner = group;
         internal readonly Beat Beat = beat;
         internal readonly int Index = step.Index;
-        internal Vector3 Point = SpellProjectileOptions.Outlet(step);
+        internal readonly int Slot = step.FormationIndex;
+        internal readonly Vector3 OriginalAim = step.Aim, OriginalOrigin = step.Origin;
+        internal BindingMark Mark;
+        internal Actor Victim;
+        internal long VictimId;
+
+        internal Vector3 Point = group.Source.Outlet(step);
         internal float Near, End = -1f;
         internal bool Released;
+        internal bool Prepared;
+        internal float Opened;
     }
 
-    /// <summary>是否还要保留至少一团正在形成、施放或散去的云。</summary>
-    internal bool HasCloud => clouds.Count > 0;
+    /// <summary>是否还要保留仍在起手、维持或收势的施法源。</summary>
+    internal bool Active => groups.Count > 0;
 
     /// <summary>画落雷时由同一云口确定可用的纵向通路。</summary>
-    internal bool Contains(int slot) => outlets.ContainsKey(slot);
+    internal float? Height(int slot) => outlets.TryGetValue(slot, out var outlet) ? outlet.Owner.Source.Height : null;
 
-    /// <summary>从已经验准的阵位建立一份云体计划，首拍起手时即可连贯显示。</summary>
-    internal void Plan(IReadOnlyList<CastStep> steps, float preparation, bool arranged)
+    /// <summary>从已经验准的阵位建立一份起手计划，首拍起手时即可连贯显示。</summary>
+    internal bool Plan(IReadOnlyList<CastStep> steps, SpellRecipe recipe, in CastAim aim, SpellEffectContext? trigger)
     {
         CastStep first = steps[0];
-        var cloud = new Cloud(first.Start - preparation, arranged && !first.IsFollowUp,
-            first.Shape is ISpellOverheadStrike ? Storm : Bank) { Pending = steps.Count };
+        var group = new Group(first.Start - recipe.Preparation, !first.IsFollowUp,
+            recipe.Material, recipe.Source) { Pending = steps.Count, Aim = aim };
+        if (recipe.Source.Kind == SpellSourceKind.Avatar)
+            group.FigureFacesRight = ActorActionDisplay.FacesRight(world.Caster, aim.Forward);
+        if (recipe.Source.Kind == SpellSourceKind.Gate &&
+            recipe.Source.Delivery is not (SpellDelivery.Drop or SpellDelivery.Overhead))
+            group.Gates = GateLocations(group, steps.Count);
+        if (recipe.Source.Kind is SpellSourceKind.Imprint or SpellSourceKind.Borrow &&
+            !Bind(group, steps.Count, recipe.FollowPermission, trigger)) return false;
         Beat beat = null;
         foreach (CastStep step in steps)
         {
             if (beat == null || step.Start != beat.Due)
             {
                 beat = new Beat(step.Start);
-                cloud.Beats.Add(beat);
+                group.Beats.Add(beat);
             }
-            var outlet = new Outlet(cloud, beat, step);
+            var outlet = new Outlet(group, beat, step);
             outlets.Add(step.Index, outlet);
             beat.Ports.Add(outlet);
             beat.Pending++;
         }
-        clouds.Add(cloud);
+        groups.Add(group);
+        return true;
     }
 
-    /// <summary>确认出手前，云口仍跟随这一份的实际位置及当地时钟。</summary>
+    /// <summary>确认出手前，出口仍跟随这一份的实际位置及当地时钟。</summary>
     internal void Prepare(SpellInstance part, float now)
     {
         if (!outlets.TryGetValue(part.Step.Index, out var outlet) || outlet.End >= 0f || outlet.Owner.End >= 0f)
             return;
-        outlet.Point = SpellProjectileOptions.Outlet(part.Step);
+        if (!outlet.Prepared) outlet.Opened = now;
+        outlet.Prepared = true;
+        ResolveOutlet(outlet, part, now);
+        part.SourceOutlet = outlet.Point;
         outlet.Near = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, 0f, part.Step.Start - (now - part.PausedSeconds)));
     }
 
-    /// <summary>云口收到实发回执才翻开，最后一拍结束后整个云体才开始散去。</summary>
+    /// <summary>收到实发回执才点亮出口，最后一拍结束后整个来源才开始散去。</summary>
     internal void Finish(int slot, float now, bool released)
     {
         if (!outlets.TryGetValue(slot, out var outlet) || outlet.End >= 0f) return;
         outlet.End = now;
         outlet.Released = released && outlet.Owner.End < 0f;
+        if (outlet.Released)
+        {
+            outlet.Owner.Pulse = now;
+            if (outlet.Mark != null) outlet.Mark.Pulse = now;
+            outlet.Owner.Borrowed?.Pulse(World.world.getCurWorldTime());
+        }
         if (--outlet.Beat.Pending == 0) outlet.Beat.FinishedAt = now;
-        if (--outlet.Owner.Pending == 0 && outlet.Owner.End < 0f) outlet.Owner.End = now;
+        if (--outlet.Owner.Pending == 0 && outlet.Owner.End < 0f) Retire(outlet.Owner, now);
     }
 
-    /// <summary>被打断的整阵在原处收束，已经确认的出手仍可留下短促的云口。</summary>
+    /// <summary>被打断的整阵在原处收束，已经确认的出手仍可留下短促的余光。</summary>
     internal void Withdraw(float now, bool sourceAlive)
     {
-        foreach (Cloud cloud in clouds)
-            if (cloud.End < 0f && (!sourceAlive || cloud.WithdrawOnInterrupt)) cloud.End = now;
+        foreach (Group group in groups)
+            if (group.End < 0f && (!sourceAlive || group.WithdrawOnInterrupt)) Retire(group, now);
     }
 
-    /// <summary>只画整阵当前这一团云，再把局部出手反馈画在前面。</summary>
+    /// <summary>只画整阵的施法源，再把局部出手反馈画在前面。</summary>
     internal void Draw(PixelWorldCanvas canvas, Func<Vector3, Vector2> project, float density, int seed, float now)
     {
-        for (int index = clouds.Count - 1; index >= 0; index--)
+        for (int index = groups.Count - 1; index >= 0; index--)
         {
-            Cloud cloud = clouds[index];
-            if (cloud.End >= 0f && now - cloud.End >= FadeTime)
+            Group group = groups[index];
+            if (group.End >= 0f && now - group.End >= FadeTime)
             {
-                foreach (Beat beat in cloud.Beats)
+                foreach (Beat beat in group.Beats)
                     foreach (Outlet outlet in beat.Ports) outlets.Remove(outlet.Index);
-                clouds.RemoveAt(index);
+                RemoveFigure(group);
+                groups.RemoveAt(index);
                 continue;
             }
-            if (now < cloud.Begins) continue;
-            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(cloud.Begins, cloud.Begins + RiseTime,
-                cloud.End < 0f ? now : cloud.End));
-            float fade = cloud.End < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (now - cloud.End) / FadeTime);
+            if (now < group.Begins) continue;
+            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(group.Begins, group.Begins + RiseTime,
+                group.End < 0f ? now : group.End));
+            float fade = group.End < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (now - group.End) / FadeTime);
             if (rise * (1f - fade) <= .008f) continue;
 
-            if (cloud.LastDraw < 0f) cloud.Body = Guide(cloud, now, project);
-            else if (cloud.End < 0f)
+            if (group.LastDraw < 0f) group.Body = Guide(group, now, project);
+            else if (group.End < 0f)
             {
-                float move = 1f - Mathf.Exp((cloud.LastDraw - now) * 15f);
-                cloud.Body = Blend(cloud.Body, Guide(cloud, now, project), move);
+                float move = 1f - Mathf.Exp((group.LastDraw - now) * 15f);
+                group.Body = Blend(group.Body, Guide(group, now, project), move);
             }
-            cloud.LastDraw = now;
-            DrawBank(canvas, cloud, now, density, rise, fade);
-            foreach (Beat beat in cloud.Beats)
+            group.LastDraw = now;
+            if (group.Binding != null)
+            {
+                DrawBindings(canvas, project, density, group, now, rise, fade);
+                continue;
+            }
+            if (group.Source.Kind != SpellSourceKind.Cloud)
+            {
+                DrawSource(canvas, project, density, group, now, rise, fade);
+                continue;
+            }
+            DrawBank(canvas, group, now, density, rise, fade, seed);
+            foreach (Beat beat in group.Beats)
                 foreach (Outlet outlet in beat.Ports) DrawBreach(canvas, project, outlet, now, density, seed, rise * (1f - fade));
         }
     }
 
     /// <summary>在确认出手的阵位和下一拍之间连续移动。未收到回执时，最多移到当拍云口。</summary>
-    private static Rect Guide(Cloud cloud, float now, Func<Vector3, Vector2> project)
+    private static Rect Guide(Group group, float now, Func<Vector3, Vector2> project)
     {
-        while (cloud.Cursor + 1 < cloud.Beats.Count && cloud.Beats[cloud.Cursor].Pending == 0)
-            cloud.Cursor++;
-        Beat next = cloud.Beats[cloud.Cursor];
+        while (group.Cursor + 1 < group.Beats.Count && group.Beats[group.Cursor].Pending == 0)
+            group.Cursor++;
+        Beat next = group.Beats[group.Cursor];
         Rect destination = Bounds(next, project);
-        if (cloud.Cursor == 0) return destination;
-        Beat previous = cloud.Beats[cloud.Cursor - 1];
+        if (group.Cursor == 0) return destination;
+        Beat previous = group.Beats[group.Cursor - 1];
         float progress = Mathf.InverseLerp(previous.FinishedAt, Mathf.Max(next.Due, previous.FinishedAt + .12f), now);
         return Blend(Bounds(previous, project), destination, progress);
     }
@@ -211,21 +261,28 @@ internal sealed class RemoteCloudDrawing
         new(Vector2.Lerp(first.position, second.position, progress), Vector2.Lerp(first.size, second.size, progress));
 
     /// <summary>画一次完整轮廓，云脊和薄云丝以连续时钟沿同一块云面滑动。</summary>
-    private void DrawBank(PixelWorldCanvas canvas, Cloud cloud, float now, float density, float rise, float fade)
+    private void DrawBank(PixelWorldCanvas canvas, Group group, float now, float density, float rise, float fade, int seed)
     {
-        float roll = (now - cloud.Begins) * 2.35f;
+        float roll = (now - group.Begins) * 2.35f;
         float opacity = rise * (1f - fade);
-        float width = (density * 2.38f + cloud.Body.width * .62f) * Mathf.Lerp(.58f, 1f, rise) * (1f + fade * .14f);
-        float height = (density * 1.15f + cloud.Body.height * .68f) * Mathf.Lerp(.49f, 1f, rise) * (1f - fade * .43f);
-        Vector2 centre = cloud.Body.center + density * new Vector2(.16f * Mathf.Sin(roll) + fade * .70f,
+        float width = (density * (group.Source.Expanded ? 3.4f : 2.38f) + group.Body.width * .62f) * Mathf.Lerp(.58f, 1f, rise) * (1f + fade * .14f);
+        float height = (density * (group.Source.Expanded ? 1.56f : 1.15f) + group.Body.height * .68f) * Mathf.Lerp(.49f, 1f, rise) * (1f - fade * .43f);
+        Vector2 centre = group.Body.center + density * new Vector2(.16f * Mathf.Sin(roll) + fade * .70f,
             -.53f - fade * .42f + .09f * Mathf.Cos(roll * .72f));
-        Ink color = cloud.Colors;
-        if (cloud.Body.width >= density)
+        Ink color = group.Colors;
+        if (group.Body.width >= density)
         {
-            height += density * Mathf.Min(cloud.Body.width / density * .14f, .95f) * (1f - fade * .60f);
+            height += density * Mathf.Min(group.Body.width / density * .14f, .95f) * (1f - fade * .60f);
             DrawWideBank(canvas, centre, new Vector2(width, height), density, color, opacity, roll);
-            return;
         }
+        else DrawCompactBank(canvas, centre, width, height, color, opacity, roll, fade);
+        DrawMaterial(canvas, group, centre, new Vector2(width, height), density, opacity, roll, seed);
+    }
+
+    /// <summary>逐拍移行时云脊在一团云内翻卷。</summary>
+    private void DrawCompactBank(PixelWorldCanvas canvas, Vector2 centre, float width, float height,
+        Ink color, float opacity, float roll, float fade)
+    {
         Paint(canvas, Silhouette, centre, width, height, color.Deep, opacity * .98f, roll);
         Paint(canvas, Face, centre, width * .93f, height * .94f, color.Belly, opacity, roll);
         Paint(canvas, Face, centre + new Vector2(width * -.09f, height * -.24f), width * .75f, height * .67f,

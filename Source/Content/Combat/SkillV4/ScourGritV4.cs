@@ -17,6 +17,7 @@ internal static class ScourGritV4
 
     internal static SpellRecipe Recipe { get; } = new(new GritShape())
     {
+        SurfaceBound = true,
         Origin = AtFoot,
         Trajectory = Skim,
         Windup = Windup,

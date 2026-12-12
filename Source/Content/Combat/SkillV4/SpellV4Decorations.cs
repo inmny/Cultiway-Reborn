@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Core.Semantics;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
@@ -14,9 +12,9 @@ internal static partial class SpellV4Decorations
     /// <summary>炎柱公开的附焰。</summary>
     internal const string Fire = "fire";
     /// <summary>五种按后招元素选取的装饰名称。</summary>
-    private const string Lightning = "lightning", Earth = "earth", Water = "water", Yin = "yin", Yang = "yang";
+    internal const string Lightning = "lightning", Earth = "earth", Water = "water", Yin = "yin", Yang = "yang";
     /// <summary>沿用已有元素的装饰名称。</summary>
-    private const string Metal = "metal", Wood = "wood", Chaos = "chaos";
+    internal const string Metal = "metal", Wood = "wood", Chaos = "chaos";
     /// <summary>后招配方可以明确指定的装饰名称。</summary>
     internal const string Wind = "wind", Ice = "ice", Space = "space", Time = "time";
     /// <summary>让相邻碎片落在轮廓不同位置的角度间隔。</summary>
@@ -32,24 +30,12 @@ internal static partial class SpellV4Decorations
             [Chaos] = DrawChaos, [Space] = DrawSpace, [Time] = DrawTime,
         };
 
-    /// <summary>装配时读后招已登记的元素。配方主动公开的装饰优先。</summary>
-    /// <param name="definition">接续选择的基础术。</param>
-    /// <param name="recipe">后招使用的配方。</param>
-    internal static IReadOnlyList<string> ForFollow(BasicSpellDefinition definition, SpellRecipe recipe)
+    /// <summary>优先沿用法体主动公开的装饰，其他法体使用本招元素。</summary>
+    internal static IReadOnlyList<string> ForFollow(SpellRecipe recipe)
     {
         if (recipe.PublicDecorations.Count != 0) return recipe.PublicDecorations;
-        var element = SpellV4Catalog.ResolveElement(definition.Id, definition.Icon);
-        if (element == SkillSemantics.Element.Lightning) return [Lightning];
-        if (element == SkillSemantics.Element.Earth) return [Earth];
-        if (element == SkillSemantics.Element.Water) return [Water];
-        if (element == SkillSemantics.Element.Neg) return [Yin];
-        if (element == SkillSemantics.Element.Pos) return [Yang];
-        if (element == SkillSemantics.Element.Iron) return [Metal];
-        if (element == SkillSemantics.Element.Wood) return [Wood];
-        if (element == SkillSemantics.Element.Wind) return [Wind];
-        if (element == SkillSemantics.Element.Ice) return [Ice];
-        if (element == SkillSemantics.Element.Entropy) return [Chaos];
-        return [];
+        if (recipe.Material == null) return [];
+        return [recipe.Material];
     }
 
     /// <summary>粗蓝折电贴着外缘跳动，折角和电叉比主干先暗下去。</summary>

@@ -37,7 +37,6 @@ internal static partial class SpellV4Catalog
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
         [SpellProjectileOptions.Guard] = new() { GuardsOpening = true },
         [SpellProjectileOptions.Pierce] = new() { Penetrations = 2 },
-        [SpellProjectileOptions.Remote] = new() { RemoteRelease = true },
         [SpellMaterialEffects.ConductionId] = new() { AddEffects = [SpellMaterialEffects.Conduct] },
     };
 
@@ -106,7 +105,7 @@ internal static partial class SpellV4Catalog
             return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Caster,
                 Target = FollowTarget.Caster, CheckAim = true };
         }
-        if (recipe.Shape is IWorldSpellGroundBurst || SupportsGroundFollow(definition, recipe))
+        if (recipe.Source != null || recipe.Shape is IWorldSpellGroundBurst || SupportsGroundFollow(definition, recipe))
             return SpellV4Follow.AtGround(id, on);
         if (recipe.Shape is IWorldSpellDirectionalFollow && !recipe.SingleActivation)
             return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Result, Aim = FollowPoint.Forward,
@@ -137,10 +136,18 @@ internal static partial class SpellV4Catalog
     /// <summary>按实际运动与柱脚大小提供可用词条。</summary>
     internal static string[] AffixOptions(string basis)
     {
-        if (!bases.TryGetValue(basis, out var entry) || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition)) return [];
+        if (!bases.TryGetValue(basis, out var entry)) return [];
         var recipe = entry.Recipe;
-        if (recipe.Count != 1 || recipe.SingleActivation) return [];
         var result = new List<string>();
+        SpellDelivery delivery = DeliveryFor(entry.Definition, recipe);
+        foreach (var source in sources)
+            if (Supports(source.Value, delivery, recipe.Material))
+            {
+                result.AddRange([source.Key, ExpandedSource(source.Key)]);
+                if (HasThird(source.Value)) result.Add(source.Key + "_master");
+            }
+        if (recipe.Count != 1 || recipe.SingleActivation || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition))
+            return result.ToArray();
         if (recipe.Shape is IWorldSpellGroundBurst) result.AddRange([GatherForce, DeepGatherForce]);
         if (recipe.Shape is IWorldSpellReturningProjectile) result.Add(ReturnSweep);
         if (recipe.Shape is IWorldSpellOpeningProjectile) result.AddRange([OrbitRelease, DeepOrbitRelease]);
@@ -152,13 +159,12 @@ internal static partial class SpellV4Catalog
             result.AddRange(["arc", "low_arc", "sky_fall", FlankFlight, DiveFlight, SpellProjectileOptions.Guard]);
         }
         if (SpellProjectileOptions.CanPierce(recipe)) result.Add(SpellProjectileOptions.Pierce);
-        if (SpellProjectileOptions.CanReleaseRemotely(recipe)) result.Add(SpellProjectileOptions.Remote);
         if ((RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) != 0)
             result.Add(SpellMaterialEffects.ConductionId);
         return result.ToArray();
     }
 
-    internal static bool IsOpening(string id) => id is OrbitRelease or DeepOrbitRelease;
+    internal static bool IsOpening(string id) => id is OrbitRelease or DeepOrbitRelease || IsSource(id);
     internal static bool IsFlight(string id) => id is "arc" or "low_arc" or "sky_fall" or FlankFlight or DiveFlight or ReturnSweep;
 
     /// <summary>出手和弹道各占一项。空降出手有自己的起点。</summary>
@@ -239,25 +245,29 @@ internal static partial class SpellV4Catalog
         if (design.Cadence is { Layout: SpellV4Layout.Ring } &&
             design.Affixes.Any(ConflictsWithRing))
             throw new InvalidDataException("环阵从已经成形的阵位离手");
-        bool remote = design.Affixes.Contains(SpellProjectileOptions.Remote);
-        if (remote && (design.Affixes.Any(IsOpening) || design.Affixes.Any(IsFlight) ||
-                       design.Cadence?.Layout is SpellV4Layout.Ring or SpellV4Layout.Route ||
+        string source = design.Affixes.FirstOrDefault(IsSource);
+        if (source != null && (design.Cadence?.Layout is SpellV4Layout.Ring or SpellV4Layout.Route ||
                        design.Arrangement?.Mode is SpellArrangementMode.Ring or SpellArrangementMode.Route))
-            throw new InvalidDataException("远端出手需要自己的云口和独立阵位");
+            throw new InvalidDataException("施法源需要独立的出口和阵位");
         var affixes = new List<SpellAffix>(4);
+        string[] options = design.Rules == 1 || design.Affixes.Length == 0 ? null : AffixOptions(design.Basis);
         foreach (string affixId in design.Affixes)
         {
-            if (!affixRules.TryGetValue(affixId, out var affix) ||
-                design.Rules != 1 && !AffixOptions(design.Basis).Contains(affixId))
+            if (IsSource(affixId)) continue;
+            if (!affixRules.TryGetValue(affixId, out var affix) || options != null && !options.Contains(affixId))
                 throw new InvalidDataException("主术不支持词条「" + affixId + "」");
             affixes.Add(affix);
         }
 
+        SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
+        if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
+        if (design.Cadence is { } cadence) recipe = ApplyCadence(design.Basis, recipe, cadence);
+        if (source != null) ApplySource(source, main.Definition, main.Recipe, recipe);
         SpellRecipe followRecipe = null;
         float followCost = 0f;
         if (design.Follow != null)
         {
-            var actualResults = RecipeComposer.AvailableEvents(RecipeComposer.Compose(main.Recipe, affixes.ToArray()));
+            var actualResults = RecipeComposer.AvailableEvents(recipe);
             var rule = design.AutoFollow && (actualResults & design.On) == design.On && CanReference(design)
                 ? ResultFollow(design.Follow, design.On) : null;
             if (!design.AutoFollow && design.Follow != design.Basis && bases.TryGetValue(design.Follow, out var legacy) &&
@@ -269,16 +279,20 @@ internal static partial class SpellV4Catalog
             bool onFinalArrival = (design.Cadence?.Mode ?? design.Arrangement?.Mode) == SpellArrangementMode.Route &&
                 design.On == SpellEventKind.Arrived;
             followRecipe = RecipeFor(design.Follow);
-            affixes.Add(rule.Build(followRecipe, follow,
+            if (design.Imprint != ImprintTiming.Default)
+            {
+                if (followRecipe.Source?.Kind != SpellSourceKind.Imprint)
+                    throw new InvalidDataException("这门后招没有寄印出口");
+                followRecipe = followRecipe.Copy();
+                followRecipe.Source = followRecipe.Source.WithTiming(design.Imprint);
+            }
+            recipe = RecipeComposer.Compose(recipe, rule.Build(followRecipe, follow,
                 oncePerCast: true, finalRoutePart: onFinalArrival,
                 payOnSchedule: main.Definition.PayOnEffect || design.DamageFrequency != SpellDamageFrequency.Legacy,
                 frequency: design.DamageFrequency));
             followCost = follow.Cost;
         }
 
-        SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
-        if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
-        if (design.Cadence is { } cadence) recipe = ApplyCadence(design.Basis, recipe, cadence);
         if (recipe.Penetrations > 0)
         {
             var contact = recipe.Contact;
@@ -288,13 +302,13 @@ internal static partial class SpellV4Catalog
         }
         if (recipe.GuardsOpening && !recipe.FormsRing)
             throw new InvalidDataException("待发拦截需要实际成形的环阵");
-        if (recipe.RemoteRelease) SpellProjectileOptions.ConfigureRemoteRelease(recipe);
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
             throw new InvalidDataException("人物只能沿可通行的实际路线施法");
         float spread = recipe.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :
             Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
         int components = design.Affixes.Length + (design.Arrangement != null || design.Cadence.HasValue ? 1 : 0);
         float concentration = deepGathered ? 1.25f : gathered ? .65f : 0f;
+        if (IsExpanded(source)) concentration += recipe.Source.Adaptive ? .30f : .15f;
         float ownCost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components + concentration));
         float cost = ownCost + followCost;
         recipe.HasEffectPayment |= followRecipe?.HasEffectPayment == true;

@@ -108,6 +108,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal static bool HasActive => active.Count != 0;
     protected override bool HoldsCaster => reflectionCount == 0 && !detached;
     protected override bool SurvivesSource => brush?.HasLiveSurface == true;
+    /// <summary>外部器物接续只借用该件原器的挂点。</summary>
+    internal Friflo.Engine.ECS.Entity OriginArtifact;
     internal Actor Caster => caster;
     internal Transform VisualRoot => Root;
     internal string WorldAbility => scopeAbility;
@@ -230,7 +232,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
         Vector3 source = sourcePoint ?? new(caster.current_position.x, caster.current_position.y, caster.position_height);
         Vector2 direction = aim - source;
-        if (direction.sqrMagnitude < 1e-6f) direction = caster.flip ? Vector2.left : Vector2.right;
+        if (direction.sqrMagnitude < 1e-6f) direction = caster.is_looking_left ? Vector2.left : Vector2.right;
         return cast.runner.Schedule(recipe, new CastAim(source, aim, direction, order.Object?.getID() ?? 0))
             ? cast : null;
     }
@@ -294,8 +296,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     private double externalUntil;
     private Dictionary<int, PreparedProjectileGuard> openingGuards;
-    /// <summary>已确认编排的云体画稿随本次施放和实际回执推进。</summary>
-    internal RemoteCloudDrawing RemoteCloud { get; private set; }
+    /// <summary>已确认编排的施法源画稿随本次施放和实际回执推进。</summary>
+    internal SpellSourceRuntime Sources { get; private set; }
 
     protected override void Begin(PixelWorldCastInput input)
     {
@@ -314,7 +316,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))
             interruptedWaves = true;
         this.elapsed = elapsed;
-        if (RemoteCloud != null && (interruptedWaves || !SourceAlive)) RemoteCloud.Withdraw(elapsed, SourceAlive);
+        if (Sources != null && (interruptedWaves || !SourceAlive)) Sources.Withdraw(elapsed, SourceAlive);
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Decorations.Painters);
@@ -325,6 +327,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     protected override void OnCancel()
     {
         cancelling = true;
+        Sources?.Close();
+        SpellFieldIndex.Remove(this);
         FinishActorAction(false, 0f);
         active.Remove(this);
         runner.Cancel();
@@ -358,7 +362,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
         bool holdsBody = part.Step.Shape is IWorldSpellBody || actorAction.Id == ActorActionId.Channel;
         float duration = holdsBody ? part.Duration : actorAction.Clip.Action;
-        float progress = duration > 0f ? part.Frame.Age / duration : 1f;
+        float progress = duration > 0f ? (part.Frame.Age + part.TransitAge) / duration : 1f;
         actorAction.Set(ActorActionPhase.Act, progress, direction);
         if (!holdsBody && progress >= 1f) FinishActorAction(true, part.Frame.Age);
     }
@@ -396,7 +400,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
         bool needsPose = actsAgain || part.Step.FormationIndex == 0 || body != null && !part.Recipe.PoseOncePerFormation;
         if (actionPart != null || !needsPose || StartActorAction(part, body == null)) return true;
-        if (part.Recipe.FormsRing) interruptedWaves = true;
+        if (part.Recipe.FormsRing || part.Recipe.Source != null) interruptedWaves = true;
         return false;
     }
 
@@ -416,6 +420,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorldParts.UpdatePreparation(SpellInstance part)
     {
+        if (part.Recipe.Source != null) UpdateSourceAim(part);
         if (PrepaidVisual is { } paper && !firstWaveReleased && !part.IsFollowUp)
         {
             if (prepaidLead == null || part.Step.Start < prepaidLead.Step.Start) prepaidLead = part;
@@ -435,7 +440,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && detached && projectileOutlet?.Invoke() is { } outlet)
             part.MoveOrigin(outlet, part.NominalForward);
         else if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
-        else if (((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
+        else if (part.Recipe.Source == null && ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
                   part.Recipe.Arrangement is { Mode: SpellArrangementMode.Spread, Independent: false }) && !detached &&
                  !part.IsFollowUp && PowerLevel == null && reflectionCount == 0)
         {
@@ -445,15 +450,77 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
     }
 
-    void ISpellWorldOpening.PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps) =>
-        (RemoteCloud ??= new RemoteCloudDrawing()).Plan(steps, recipe.Preparation, recipe.Arrangement != null);
+    /// <summary>锁定受术者的起点随人移动。范围内寻敌的每拍在预警开始时固定落点。</summary>
+    private void UpdateSourceAim(SpellInstance part)
+    {
+        SpellSource source = part.Recipe.Source;
+        CastStep step = part.Step;
+        if (source.SearchRadius > 0f)
+        {
+            if (part.AimLocked || step.Start - (elapsed - part.PausedSeconds) > source.LockAhead) return;
+            part.AimLocked = true;
+            Vector2 centre = step.Aim;
+            float angle = step.FormationIndex * 2.39996f + (step.Index - step.FormationIndex) * .78f;
+            Vector2 focus = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (.7f * source.SearchRadius);
+            Vector2 aim = Allows(focus, step.FollowPermission) ? focus : centre;
+            float nearest = float.PositiveInfinity;
+            long selected = 0;
+            var enemies = new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom);
+            foreach (Actor enemy in CombatTargeting.EnemiesAround(centre, source.SearchRadius, enemies))
+            {
+                Vector2 foot = enemy.current_position;
+                float distance = (foot - focus).sqrMagnitude;
+                if (enemy.position_height > part.Volume.Half.z || !Allows(foot, step.FollowPermission) ||
+                    distance > nearest || distance == nearest && enemy.id >= selected) continue;
+                aim = foot;
+                nearest = distance;
+                selected = enemy.id;
+            }
+            part.MoveOrigin(aim, step.Forward, aim);
+        }
+        else if (source.Delivery == SpellDelivery.Recipient || part.Recipe.SharesEffect ||
+                 source.Delivery == SpellDelivery.Site && step.TargetId != 0 && part.Recipe.Shape is IWorldSpellPlacement)
+        {
+            Actor target = step.TargetId != 0 ? World.world.units.get(step.TargetId) : caster;
+            if (target?.data == null || !target.isAlive()) return;
+            Vector3 aim = SpatialActorPose.Foot(target);
+            Vector3 origin = step.Origin + (aim - step.Aim);
+            if (source.Delivery == SpellDelivery.Recipient) origin.z = source.Height;
+            part.MoveOrigin(origin, step.Forward, aim);
+        }
+    }
+
+    void ISpellWorldOpening.DrawDelivery(SpellInstance part)
+    {
+        brush.ContinueArt<IDisposable>(part.Step.Index);
+        SpellSourceRuntime.DrawDelivery(brush, part);
+    }
+
+    SpellEvent ISpellWorldOpening.TraceDelivery(SpellInstance part, Vector3 from, Vector3 to)
+    {
+        float wall = FindFlightWall(from, to, .09f, part.Step.FollowPermission);
+        if (ConstructedAbilityService.FindFlightBarrier(from, to, .12f, AttackKingdom ?? Source.kingdom, Source.id,
+                part.ContactForce, wall, out float at, out Vector3 point, out Action confirm) && at < wall)
+        {
+            confirm?.Invoke();
+            return new SpellEvent(SpellEventKind.Blocked, point, amount: part.ContactForce, direction: part.Step.Forward);
+        }
+        return wall <= 1f ? new SpellEvent(SpellEventKind.Obstacle, Vector3.Lerp(from, to, wall),
+            direction: part.Step.Forward) : default;
+    }
+
+    bool ISpellWorldOpening.PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps, in CastAim aim, SpellEffectContext? trigger) =>
+        (Sources ??= new SpellSourceRuntime(this)).Plan(steps, recipe, aim, trigger);
+
+    bool ISpellWorldOpening.ContinueOpening(SpellInstance part, float local, out bool wait) =>
+        Sources.Continue(part, local, elapsed, out wait);
 
     void ISpellWorldOpening.PrepareBody(SpellInstance part)
     {
-        if (part.Recipe.RemoteRelease)
+        if (part.Recipe.Source != null)
         {
-            if (CanPrepareWave(part)) RemoteCloud?.Prepare(part, elapsed);
-            else RemoteCloud?.Finish(part.Step.Index, elapsed, false);
+            if (CanPrepareWave(part)) Sources?.Prepare(part, elapsed);
+            else Sources?.Finish(part.Step.Index, elapsed, false);
         }
         if (!part.Recipe.GuardsOpening || !part.Recipe.FormsRing || !CanPrepareWave(part) || HasPrepaidSource != null ||
             elapsed - part.PausedSeconds - part.PreparationAt < SpellRingFormation.FormSeconds ||
@@ -491,6 +558,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     bool ISpellWorldParts.CanRelease(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
+        if (part.Recipe.Source != null && (Sources?.CanRelease(part) != true ||
+            !Allows(part.SourceOutlet, part.Step.FollowPermission))) return false;
         if (projectileRange > 0f && !part.IsFollowUp) part.LimitAim(projectileRange);
         if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) &&
             FindFlightWall(part.OpeningAnchor, part.Step.Origin, part.Volume.Half.z, part.Step.FollowPermission) <= 1f)
@@ -514,8 +583,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     private bool CanPrepareWave(SpellInstance part)
     {
         if (part.IsFollowUp) return SourceAlive;
+        if (part.Recipe.Source != null) return SourceAlive && !interruptedWaves;
         if (part.Recipe.Arrangement is not { } arrangement) return SourceAlive;
-        if (arrangement.Independent && firstWaveReleased && !part.Recipe.RemoteRelease) return true;
+        if (arrangement.Independent && firstWaveReleased) return true;
         return SourceAlive && !interruptedWaves;
     }
 
@@ -587,6 +657,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         SpellEventKind query = part.Step.Shape is IWorldSpellContacts contacts
             ? contacts.CollectContacts(this, part, next, results)
             : part.Queries;
+        if (part.Recipe.Source is { DeliversProjectile: true })
+        {
+            const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
+            query |= barriers & ~part.Recipe.Contact.Query;
+        }
         SpellVolume first = part.Volume;
         SpellVolume last = part.VolumeAt(next);
         Vector3 from = part.Frame.Position, to = next.Position;
@@ -607,8 +682,15 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if ((query & SpellEventKind.Obstacle) != 0)
         {
             float at = FindFlightWall(from, to, first.Half.z, part.Step.FollowPermission);
-            if (at <= 1f) results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle,
-                Vector3.Lerp(from, to, at), direction: next.Forward)));
+            if (at <= 1f)
+            {
+                Vector3 point = Vector3.Lerp(from, to, at);
+                bool repairsTarget = part.Recipe.Source != null && Tile(point) == Tile(part.Step.Aim) &&
+                    Allows(point, part.Step.FollowPermission) &&
+                    (RecipeComposer.AvailableEvents(part.Recipe) & SpellEventKind.Repaired) != 0;
+                if (!repairsTarget)
+                    results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle, point, direction: next.Forward)));
+            }
         }
         if ((query & SpellEventKind.Blocked) != 0)
         {
@@ -705,11 +787,16 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
+        Sources?.Observe(part, result, elapsed);
         if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);
-        if (part.Recipe.RemoteRelease && result.Kind is SpellEventKind.Released or SpellEventKind.Interrupted)
-            RemoteCloud?.Finish(part.Step.Index, elapsed, result.Kind == SpellEventKind.Released);
+        if (part.Recipe.Source != null && result.Kind is SpellEventKind.Released or SpellEventKind.Interrupted)
+            Sources?.Finish(part.Step.Index, elapsed, result.Kind == SpellEventKind.Released);
         brush.PenetrationContact = part.AwaitingPenetration && result.Kind == SpellEventKind.Actor;
-        part.DrawFeedback(result, brush);
+        if (part.InTransit)
+        {
+            if (result.Kind is SpellEventKind.Obstacle or SpellEventKind.Blocked) brush.NoteInteraction(result);
+        }
+        else part.DrawFeedback(result, brush);
         brush.PenetrationContact = false;
         if ((result.Kind == SpellEventKind.Intercepted && part.Recipe.GuardsOpening) ||
             result.Kind == SpellEventKind.Damage && part.Recipe.Penetrations > 0 ||

@@ -18,6 +18,7 @@ internal static class DuskLullV4
         Origin = AtFeet,
         Windup = DuskLullCast.GatherTime,
         Trajectory = Pursue,
+        PursuitSpeed = DuskLullCast.Speed,
         Duration = DuskLullCast.FlightLimit,
         Contact = new ContactRule(Stops, Stops),
         Effects = [new(SpellEventKind.Actor, ApplySleep, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],

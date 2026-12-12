@@ -13,11 +13,20 @@ internal enum StatusMerge
     SameSource, AnySource, Independent, LimitedBySource, Strongest
 }
 
-/// <summary>已经发生的施加、刷新或解除。批量解除用同一份回执汇报总数。</summary>
+/// <summary>状态实际发生的变化。只有自然走完时限才算到期。</summary>
+internal enum StatusChangeKind
+{
+    Applied, Refreshed, Damage, Healing, Removed, Cleansed, Dispelled, Expired, Death
+}
+
+/// <summary>一次实际变化。批量解除用同一份回执汇报总数。</summary>
 /// <param name="Target">实际持有者。</param><param name="Instance">单次变更的模组实例。</param>
 /// <param name="Id">单次变更的状态编号，批量时为空。</param><param name="Remaining">施加后的实际秒数。</param>
 /// <param name="Removed">实际解除的层数。</param>
-internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id, float Remaining, int Removed = 0)
+/// <param name="kind">实际变化或解除原因。</param><param name="Amount">周期实际扣血或恢复量。</param>
+/// <param name="serial">周期确认时的序号，允许已入队的受击晚于实体回收。</param>
+internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id, float Remaining, int Removed = 0,
+    StatusChangeKind? kind = null, float Amount = 0f, long? serial = null)
 {
     /// <summary>实际持有者。</summary>
     internal Actor Target { get; } = Target;
@@ -30,9 +39,15 @@ internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id,
     /// <summary>实际解除的层数。</summary>
     internal int Removed { get; } = Removed;
 
+    /// <summary>实际变化或解除原因。</summary>
+    internal StatusChangeKind Kind { get; } = kind ?? (Removed > 0 ? StatusChangeKind.Removed : StatusChangeKind.Applied);
+    /// <summary>周期实际扣血或恢复量。</summary>
+    internal float Amount { get; } = Amount;
+    /// <summary>变化发生时该实例已经确认的周期次数。</summary>
+    internal long PulseSerial { get; } = serial ?? StatusService.PulseSerial(Instance);
 
-    /// <summary>施加或解除确实发生。</summary>
-    internal bool Changed => this.Target != null && (this.Remaining > 0f || this.Removed > 0);
+    /// <summary>状态确实发生变化。</summary>
+    internal bool Changed => this.Target != null && (this.Remaining > 0f || this.Removed > 0 || this.Amount > 0f);
 }
 
 /// <summary>画面可使用的已确认状态变化。</summary>
@@ -58,6 +73,17 @@ internal readonly struct StatusVisualChange(StatusReceipt Receipt, StatusSpatial
 /// <summary>施加、查询和解除角色身上的模组状态。</summary>
 internal static class StatusService
 {
+    /// <summary>按实际持有者逐份通知，批量解除只逐层通知一次，不依赖画面。</summary>
+    internal static event Action<StatusReceipt> Changed;
+
+    /// <summary>只发布已确认的结果，调用者沿用同一份回执。</summary>
+    /// <param name="receipt">本次实际结算资料。</param>
+    internal static StatusReceipt Confirm(StatusReceipt receipt)
+    {
+        if (receipt.Changed) Changed?.Invoke(receipt);
+        return receipt;
+    }
+
     /// <summary>跟身画面和独立余势共用的变化通知。</summary>
     internal static event Action<StatusVisualChange> VisualChanged;
 
@@ -86,16 +112,33 @@ internal static class StatusService
             status.AddComponent(new StatusAnimationState { ScaleMultiplier = 1f });
     }
 
-    /// <summary>记录真正发生的状态作用。零伤害和零回复不推进画面。</summary>
-    internal static void RecordPulse(Entity status, Actor target, float amount)
+    /// <summary>读取原实例累计的真实周期次数，刷新不清零，已销毁的实例返回零。</summary>
+    /// <param name="status">施加回执中的实例。</param>
+    internal static long PulseSerial(Entity status) =>
+        !status.IsNull && status.TryGetComponent(out StatusComponent data) ? data.Pulses?.Serial ?? 0L : 0L;
+
+    /// <summary>核对原实例是否仍由该活人持有，不为查询新建人物资料。</summary>
+    /// <param name="status">施加回执中的实例。</param><param name="actor">要核对的持有者。</param>
+    internal static bool HeldBy(Entity status, Actor actor) =>
+        actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.hasHealth() && IsActive(status) &&
+        actor.TryGetExtend(out ActorExtend owner) && !owner.E.IsNull &&
+        owner.E.GetComponent<ActorBinder>().ID == actor.data.id &&
+        owner.E.TryGetRelation<StatusRelation, Entity>(status, out _);
+
+    /// <summary>先确认实扣或实回，再按需绘制。到期前已入队的最后一跳结算时可能已过时限。</summary>
+    /// <param name="pulses">发起周期作用的原实例计数。</param><param name="target">实际受影响的人物。</param>
+    /// <param name="kind">伤害或恢复。</param><param name="amount">结算后的实际数值。</param>
+    internal static void RecordPulse(StatusPulseCounter pulses, Actor target, StatusChangeKind kind, float amount)
     {
-        if (!(amount > 0f) || target?.data == null || !IsActive(status) ||
-            !status.HasComponent<StatusAnimationState>() ||
-            !target.GetExtend().E.TryGetRelation<StatusRelation, Entity>(status, out _)) return;
+        if (!(amount > 0f) || target?.data == null) return;
+        Entity status = pulses.Instance;
+        float remaining = status.IsNull ? 0f : Remaining(status);
+        var receipt = Confirm(new StatusReceipt(target, status, pulses.Id, remaining,
+            kind: kind, Amount: amount, serial: ++pulses.Serial));
+        if (!HeldBy(status, target) || !status.HasComponent<StatusAnimationState>()) return;
         status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
-        var effect = status.GetComponent<StatusComponent>().Type;
-        PublishVisual(new StatusVisualChange(new StatusReceipt(target, status, effect.id, Remaining(status)),
-            effect.SpatialSettings, StatusVisualPhase.Pulse, amount));
+        PublishVisual(new StatusVisualChange(receipt, status.GetComponent<StatusComponent>().Type.SpatialSettings,
+            StatusVisualPhase.Pulse, amount));
     }
 
     /// <summary>状态已经启用，且仍处于有效时限内。</summary>
@@ -206,7 +249,16 @@ internal static class StatusService
         }
         if (created) Attach(owner, status);
         else target.setStatsDirty();
-        var receipt = new StatusReceipt(target, status, effect.id, Remaining(status));
+        return ConfirmApplication(target, status, effect, created);
+    }
+
+    /// <summary>挂载和刷新都在持有关系生效后回报。</summary>
+    /// <param name="target">实际持有者。</param><param name="status">已挂载的状态。</param>
+    /// <param name="effect">状态定义。</param><param name="created">是否首次挂载。</param>
+    private static StatusReceipt ConfirmApplication(Actor target, Entity status, StatusEffectAsset effect, bool created)
+    {
+        var receipt = Confirm(new StatusReceipt(target, status, effect.id, Remaining(status),
+            kind: created ? StatusChangeKind.Applied : StatusChangeKind.Refreshed));
         PublishVisual(new StatusVisualChange(receipt, effect.SpatialSettings, StatusVisualPhase.Applied));
         return receipt;
     }
@@ -238,7 +290,8 @@ internal static class StatusService
     /// <summary>对外保留已经配置好、尚待挂到角色身上的状态入口。</summary>
     internal static bool AttachPrepared(ActorExtend owner, Entity status)
     {
-        if (status.TryGetComponent(out StatusComponent data) && status.TryGetComponent(out AliveTimeLimit timeLimit))
+        if (status.IsNull || !status.TryGetComponent(out StatusComponent data)) return false;
+        if (status.TryGetComponent(out AliveTimeLimit timeLimit))
         {
             if (!StatusEffectSuppression.TryResolveDuration(
                     owner, data.Type, timeLimit.value, data.Source, data.SourcePowerLevel, out float duration))
@@ -246,13 +299,9 @@ internal static class StatusService
             status.GetComponent<AliveTimeLimit>().value = duration;
         }
 
+        bool created = !owner.E.TryGetRelation<StatusRelation, Entity>(status, out _);
         Attach(owner, status);
-        if (status.HasComponent<StatusAnimationState>())
-        {
-            StatusEffectAsset effect = status.GetComponent<StatusComponent>().Type;
-            PublishVisual(new StatusVisualChange(new StatusReceipt(owner.Base, status, effect.id, Remaining(status)),
-                effect.SpatialSettings, StatusVisualPhase.Applied));
-        }
+        if (IsActive(status)) ConfirmApplication(owner.Base, status, data.Type, created);
         return true;
     }
 
@@ -269,20 +318,37 @@ internal static class StatusService
         owner.Base.setStatsDirty();
     }
 
-    /// <summary>解除持有关系，结算完成后将同一份回执交给画面和调用者。</summary>
-    internal static StatusReceipt Remove(ActorExtend owner, Entity status)
+    /// <summary>主动解除人物持有的状态。</summary>
+    /// <param name="owner">原持有者。</param><param name="status">待解除的实例。</param>
+    /// <param name="reason">主动解除的原因。</param>
+    internal static StatusReceipt Remove(ActorExtend owner, Entity status, StatusChangeKind reason = StatusChangeKind.Removed)
+        => Remove(owner.E, status, reason);
+
+    /// <summary>先断开持有关系再通知结束。死亡优先于到期，只有主动解除才计入法术解除层数。</summary>
+    /// <param name="owner">原持有者的实体。</param><param name="status">待解除或回收的实例。</param>
+    /// <param name="reason">仍有余时的解除原因。</param>
+    internal static StatusReceipt Remove(Entity owner, Entity status, StatusChangeKind reason = StatusChangeKind.Removed)
     {
-        if (status.IsNull || !owner.E.TryGetRelation<StatusRelation, Entity>(status, out _)) return default;
-        Actor actor = owner.Base;
-        bool active = actor?.data != null && IsActive(status);
-        var result = active ? new StatusReceipt(actor, status, status.GetComponent<StatusComponent>().id, 0f, 1) : default;
-        owner.E.RemoveRelation<StatusRelation>(status);
-        actor?.setStatsDirty();
-        if (status.GetIncomingLinks<StatusRelation>().Count == 0)
+        if (owner.IsNull || status.IsNull || !owner.TryGetComponent(out ActorBinder binder) ||
+            !owner.TryGetRelation<StatusRelation, Entity>(status, out _)) return default;
+
+        // 回收系统和主动解除共用这一步，先摘下以免回调重复处理同一层。
+        bool active = IsActive(status);
+        owner.RemoveRelation<StatusRelation>(status);
+        if (!status.Tags.Has<TagRecycle>() && status.GetIncomingLinks<StatusRelation>().Count == 0)
             ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-        if (active)
-            PublishVisual(new StatusVisualChange(result, status.GetComponent<StatusComponent>().Type.SpatialSettings,
-                StatusVisualPhase.Removed, Early: true));
+
+        Actor actor = binder.Actor;
+        if (actor?.data == null || actor.data.id != binder.ID) return default;
+        actor.setStatsDirty();
+        if (!actor.isAlive() || !actor.hasHealth()) reason = StatusChangeKind.Death;
+        else if (Remaining(status) <= 0f) reason = StatusChangeKind.Expired;
+        var result = Confirm(new StatusReceipt(actor, status, status.GetComponent<StatusComponent>().id, 0f, 1, reason));
+
+        // 自然结束由原画面自行收尾，不产生提前解除效果。
+        if (!active || reason == StatusChangeKind.Death) return default;
+        PublishVisual(new StatusVisualChange(result, status.GetComponent<StatusComponent>().Type.SpatialSettings,
+            StatusVisualPhase.Removed, Early: true));
         return result;
     }
 

@@ -166,6 +166,17 @@ internal static class SpellV4Creations
             SpellEventKind on = previous?.On ?? SpellEventKind.None;
             bool autoFollow = previous?.AutoFollow ?? false;
             var frequency = previous?.DamageFrequency ?? SpellDamageFrequency.Legacy;
+            var timing = previous?.Imprint ?? ImprintTiming.Default;
+            if (previous is { AutoFollow: true, On: SpellEventKind.StatusApplied } && request.Level >= 3 &&
+                SpellV4Catalog.RecipeFor(follow)?.Source?.Kind == SpellSourceKind.Imprint &&
+                explored.Add(original + "/imprint"))
+            {
+                var choices = new[] { ImprintTiming.Cadence, ImprintTiming.Hurt, ImprintTiming.Absorbed,
+                    ImprintTiming.Expired, ImprintTiming.Purged };
+                foreach (var choice in choices.OrderBy(_ => random.Next()))
+                    if (choice != timing && Build(previous.ChangeImprint(choice)) is { } reactive)
+                        yield return (reactive, original);
+            }
             if (previous?.RefineDamage(request.Level) is { } refined && Build(refined) is { } betterFollow)
                 yield return (betterFollow, original);
 
@@ -175,7 +186,7 @@ internal static class SpellV4Creations
                 {
                     var candidate = Build(new SpellV4Design { Rules = 3, Basis = basis, Affixes = previous.Affixes,
                         Cadence = upgrade, Follow = previous.Follow, On = previous.On, AutoFollow = previous.AutoFollow,
-                        DamageFrequency = frequency });
+                        DamageFrequency = frequency, Imprint = timing });
                     if (candidate != null) yield return (candidate, original);
                 }
             }
@@ -187,7 +198,19 @@ internal static class SpellV4Creations
                 var upgrade = Build(new SpellV4Design { Rules = cadence.HasValue ? 3 : 2, Basis = basis,
                     Affixes = affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
                         .OrderBy(id => id, StringComparer.Ordinal).ToArray(), Cadence = cadence, Follow = follow, On = on,
-                    AutoFollow = autoFollow, DamageFrequency = frequency });
+                    AutoFollow = autoFollow, DamageFrequency = frequency, Imprint = timing });
+                if (upgrade != null) yield return (upgrade, original);
+            }
+
+            if (affixes.FirstOrDefault(SpellV4Catalog.IsSource) is { } sourceId &&
+                SpellV4Catalog.UpgradeSource(sourceId, request.Level) is { } nextSource &&
+                explored.Add(original + "/source"))
+            {
+                var upgrade = Build(new SpellV4Design { Rules = previous.Rules, Basis = basis,
+                    Affixes = affixes.Select(id => id == sourceId ? nextSource : id)
+                        .OrderBy(id => id, StringComparer.Ordinal).ToArray(),
+                    Arrangement = arrangement, Cadence = cadence, Follow = follow, On = on,
+                    AutoFollow = autoFollow, DamageFrequency = frequency, Imprint = timing });
                 if (upgrade != null) yield return (upgrade, original);
             }
 
@@ -197,7 +220,7 @@ internal static class SpellV4Creations
                     Basis = basis, Affixes = affixes.Select(id => id == SpellV4Catalog.OrbitRelease
                         ? SpellV4Catalog.DeepOrbitRelease : id).OrderBy(id => id, StringComparer.Ordinal).ToArray(),
                     Arrangement = arrangement, Cadence = cadence, Follow = follow, On = on,
-                    AutoFollow = autoFollow, DamageFrequency = frequency });
+                    AutoFollow = autoFollow, DamageFrequency = frequency, Imprint = timing });
                 if (upgrade != null) yield return (upgrade, original);
             }
 
@@ -206,10 +229,11 @@ internal static class SpellV4Creations
                 affixes.Any(id => SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id));
             bool hasRoom = affixes.Count + (hasPattern ? 1 : 0) < capacity;
             string[] options = hasRoom || canCompleteFlight && cadence.HasValue && affixes.Count == 1
-                ? allowed.Where(id => !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
+                ? allowed.Where(id => !SpellV4Catalog.IsExpanded(id) && !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
                 (cadence?.Layout != SpellV4Layout.Ring || !SpellV4Catalog.ConflictsWithRing(id)) &&
                 (id != SpellProjectileOptions.Guard || cadence?.Layout == SpellV4Layout.Ring) &&
-                (id != SpellProjectileOptions.Remote || cadence?.Layout is not (SpellV4Layout.Ring or SpellV4Layout.Route)) &&
+                (!SpellV4Catalog.IsSource(id) || cadence?.Layout is not (SpellV4Layout.Ring or SpellV4Layout.Route) &&
+                    arrangement?.Mode is not (SpellArrangementMode.Ring or SpellArrangementMode.Route)) &&
                 SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
                 (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
             var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
@@ -232,6 +256,7 @@ internal static class SpellV4Creations
                 var compatible = availableFollows.Where(pair => pair.Spell == follow).ToArray();
                 on = compatible[random.Next(compatible.Length)].Result;
                 autoFollow = true;
+                timing = ImprintTiming.Default;
                 frequency = on == SpellEventKind.Damage ? SpellDamageFrequency.First : SpellDamageFrequency.Legacy;
             }
             if (!changeFollow || previous == null && request.Level >= 3 && random.Next(2) == 0)
@@ -248,7 +273,7 @@ internal static class SpellV4Creations
                 Rules = cadence.HasValue ? 3 : 2, Basis = basis,
                 Affixes = affixes.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
                 Arrangement = arrangement, Cadence = cadence, Follow = follow, On = on, AutoFollow = autoFollow,
-                DamageFrequency = frequency,
+                DamageFrequency = frequency, Imprint = timing,
             });
             if (spell != null) yield return (spell, original);
         }

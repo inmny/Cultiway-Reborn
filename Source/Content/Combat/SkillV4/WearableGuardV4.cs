@@ -30,6 +30,7 @@ internal static class WearableGuardV4
         Actor actor = World.world.units.get(context.Result.Target);
         Guard guard = cast.Visuals.FindArt<Guard>(context.Part.Step.Index);
         if (actor?.data == null || guard == null || !guard.Attach(actor, context)) return;
+        context.Part.HoldsStatus = guard.Holds;
         context.Emit(new SpellEvent(SpellEventKind.StatusApplied, SpatialActorPose.Foot(actor),
             actor.id, guard.Strength, context.Result.Direction));
     }
@@ -102,6 +103,10 @@ internal static class WearableGuardV4
             Remaining = Strength = capacity * cast.EffectScale;
             return true;
         }
+
+        /// <summary>只允许仍在生效的原始护持实例供给寄印。</summary>
+        internal bool Holds(long actor) => Live && actor == WearerId &&
+            active.TryGetValue(actor, out var guard) && ReferenceEquals(guard, this);
 
         protected void Detach()
         {

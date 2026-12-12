@@ -20,6 +20,7 @@ internal static class SwimSlapV4
 
     internal static SpellRecipe Recipe { get; } = new(new SlapShape())
     {
+        SurfaceBound = true,
         Origin = AtApproach,
         Trajectory = Slide,
         Windup = Gather,

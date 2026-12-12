@@ -400,7 +400,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         {
             Kind = field ? SkillImpactKind.Field : SkillImpactKind.Projectile,
             EffectRadius = spell.Radius,
-            Lifetime = recipe.Duration + (recipe.Arrangement is { Slots.Length: > 0 } schedule ? schedule.Slots.Last().Delay * .001f : 0f),
+            Lifetime = recipe.Duration + (recipe.Source?.Transit ?? 0f) + (recipe.Arrangement is { Slots.Length: > 0 } schedule
+                ? schedule.Slots.Last().Delay * .001f : (recipe.Count - 1) * recipe.Interval),
             ExpectedTargets = (recipe.Arrangement?.Mode is SpellArrangementMode.Route or SpellArrangementMode.Pulse
                 ? 1 : Mathf.Max(1, recipe.Count)) + (design?.Follow == null ? 0f : 1f),
             CostMultiplier = 1f,
@@ -418,7 +419,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             },
         };
         var (form, trajectory) = DescribeMotion(design?.Basis ?? spell.Id, recipe, field);
-        var element = SpellV4Catalog.ResolveElement(design?.Basis ?? spell.Id, spell.Icon);
+        var element = SpellV4Catalog.ResolveElement(recipe);
         asset.Element = ResolveComposition(element);
         asset.AddSemantics(element, form, spell.Role switch
         {
@@ -428,7 +429,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         });
         if (design?.Follow is string follow && SpellV4Catalog.TryGet(follow, out var next))
         {
-            var secondary = SpellV4Catalog.ResolveElement(next.Id, next.Icon);
+            var secondary = SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(next.Id));
             var composition = asset.Element;
             var after = ResolveComposition(secondary);
             for (int i = 0; i < ElementIndex.Count; i++) composition[i] += .4f * after[i];

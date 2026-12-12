@@ -31,6 +31,8 @@ public partial class ActorExtend
 {
     /// <summary>通知已经实际扣除的生命及确认位置，原目标已回收时身份为空。</summary>
     internal static event Action<Actor, BaseSimObject, int, Vector3?> HealthLossConfirmed;
+    /// <summary>只有实际消耗的盾量才通知寄托于护盾持有者的效果。</summary>
+    internal static event Action<Actor, float> ShieldAbsorptionConfirmed;
 
     public static void RegisterCombatActionOnAttack(Action<ActorExtend, BaseSimObject, ListPool<CombatActionAsset>> action)
     {
@@ -643,6 +645,7 @@ public partial class ActorExtend
 
         DamageSettlement ConfirmReaction(DamageSettlement settled)
         {
+            if (settled.ShieldAbsorbed > 0f) ShieldAbsorptionConfirmed?.Invoke(Base, settled.ShieldAbsorbed);
             if (!contactOwnsFeedback && Base.isAlive() && (attacker != null || contactPoint.HasValue || settled.ShieldAbsorbed > 0f))
             {
                 Vector2 away = contactPoint.HasValue ? Base.current_position - (Vector2)contactPoint.Value :

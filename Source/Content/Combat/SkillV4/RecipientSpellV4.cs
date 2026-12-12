@@ -28,13 +28,14 @@ internal static partial class RecipientSpellV4
 
     private static SpellRecipe WithEffect(SpellShape shape, float windup, float travel, TrajectoryRule trajectory,
         EffectRule effect, OriginRule origin, Func<CastStep, float> duration = null,
-        SpellEventKind extraStops = SpellEventKind.None) => new(shape)
+        SpellEventKind extraStops = SpellEventKind.None, float pursuitSpeed = 0f) => new(shape)
     {
         Origin = origin ?? AtHand,
         Windup = windup,
         Trajectory = trajectory,
         Duration = travel,
         DurationByStep = duration,
+        PursuitSpeed = pursuitSpeed,
         Contact = new ContactRule(Stops | extraStops, Stops | extraStops),
         Effects = [effect],
     };

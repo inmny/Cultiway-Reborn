@@ -82,7 +82,7 @@ internal sealed class SpellV4Follow
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: frequency != SpellDamageFrequency.Legacy ? SpellDamageGate.IsDamage : TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
-                decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)
+                decorations: Decorate ? SpellV4Decorations.ForFollow(recipe) : null)
             {
                 DamageFrequency = frequency,
                 UsesFormationGround = commitOnSchedule && NeedsGround(recipe),
@@ -94,7 +94,7 @@ internal sealed class SpellV4Follow
     /// <summary>接续必须等前招的落区或实际脚点收齐。</summary>
     internal bool NeedsGround(SpellRecipe recipe) =>
         recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites ||
-        Origin == FollowPoint.Ground && Aim == FollowPoint.Ground && Offset == 0f &&
+        recipe.Source?.Kind != SpellSourceKind.Imprint && Origin == FollowPoint.Ground && Aim == FollowPoint.Ground && Offset == 0f &&
         recipe.Shape is GroundAreaV4.AreaShape or IWorldSpellGroundBurst;
 
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
@@ -123,7 +123,8 @@ internal sealed class SpellV4Follow
         Vector3 origin = Point(originRule, effect, world, target, direction, effect.Result.Point);
         Vector3 aim = Point(aimRule, effect, world, target, direction, origin);
         string permission = definition.PermissionId ?? definition.Id;
-        if (originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&
+        if ((recipe.Source?.Kind != SpellSourceKind.Imprint || recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites) &&
+            originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&
             effect.Result.Ground is { } coverage)
         {
             if (GroundAreaV4.Inherit(recipe, coverage) is { } inherited)

@@ -192,8 +192,7 @@ internal static class WaterOrbV4
     }
 
     /// <summary>滴尖位置、空中球体和原来的聚水、投影与水花画法。</summary>
-    private sealed class OrbShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch, IWorldSpellDirectionalFollow,
-        ISpellRemoteFlight
+    private sealed class OrbShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch, IWorldSpellDirectionalFollow
     {
         /// <summary>水弹查询原版墙面和旧屏障，返回公用执行器还需查询的触点类型。</summary>
         /// <param name="cast">本次施放所属世界。</param>

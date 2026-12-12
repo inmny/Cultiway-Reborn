@@ -68,14 +68,20 @@ internal static class ElementalStormsV4
     };
 
     /// <summary>同一朵雷云从出手到结束共安排四次带独立预警的正式落雷。</summary>
-    internal static SpellRecipe ThunderRecipe { get; } = new(new CloudShape())
+    internal static SpellRecipe ThunderRecipe { get; } = BuildThunder();
+
+    private static SpellRecipe BuildThunder()
     {
-        Origin = GroundSlot,
-        Windup = .32f,
-        Duration = 3.88f,
-        PulseInterval = CloudInterval,
-        Effects = [new(SpellEventKind.Released | SpellEventKind.Pulse, ScheduleStrike)],
-    };
+        SpellRecipe strike = LightningV4.Recipe.Copy();
+        strike.Source = new SpellSource(SpellDelivery.Overhead, CloudHeight,
+            CloudRadius - LightningSkills.Basic.Radius * StrikeScale, strike.Windup);
+        strike.Windup += .32f;
+        strike.Interval = CloudInterval;
+        strike.Count = 4;
+        strike.PoseOncePerFormation = true;
+        strike.Size = new Vector3(StrikeScale, StrikeScale, 1f);
+        return strike;
+    }
 
     /// <summary>移动风暴要有一小段路，防止把贴脚点击变成原地持续伤害。</summary>
     /// <param name="caster">施术者。</param>
@@ -91,11 +97,6 @@ internal static class ElementalStormsV4
     /// <param name="slot">本份终点。</param>
     private static Vector3 NearCaster(in CastAim aim, Vector3 slot) =>
         Vector2.Lerp(aim.Source, slot, .18f);
-
-    /// <summary>把雷云阵位落到地面，云体在它上方成形。</summary>
-    /// <param name="aim">本次瞄准资料。</param>
-    /// <param name="slot">雷云所在阵位。</param>
-    private static Vector3 GroundSlot(in CastAim aim, Vector3 slot) => (Vector2)slot;
 
     /// <summary>每拍用当时的风暴位置找敌人，进入和离开范围都取当前脚点。</summary>
     /// <param name="effect">风暴释放或周期作用的时点。</param>
@@ -127,45 +128,6 @@ internal static class ElementalStormsV4
             world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.31f });
         effect.EmitStatus(applied);
-    }
-
-    /// <summary>每拍先在云下挑选落点，然后交给普通四代落雷完成预警和真实接地。</summary>
-    /// <param name="effect">同一朵云的释放或周期事件。</param>
-    private static void ScheduleStrike(SpellEffectContext effect)
-    {
-        var world = (WorldSpellCast)effect.World;
-        SpellFrame frame = effect.Part.Frame;
-        Vector2 centre = effect.Result.Point;
-        if (!world.Allows(centre)) return;
-
-        // 先扣出整道落雷的半径，保证每个警戒圈都能落在云下。
-        float scale = WorldSpellEffects.GroundScale(frame.Size);
-        float search = (CloudRadius - LightningSkills.Basic.Radius * StrikeScale) * scale;
-        int beat = effect.Result.Kind == SpellEventKind.Released ? 0 :
-            Mathf.RoundToInt(effect.Part.NextPulse / CloudInterval);
-        Vector2 focus = centre + Unit(beat * 2.39996f + frame.Seed * .78f) * (search * .7f);
-        Vector2 point = world.Allows(focus) ? focus : centre;
-        float nearest = float.PositiveInfinity;
-        long selected = 0;
-        Actor caster = world.Caster;
-        var enemies = new CombatTargeting.CastEnemies(caster.id, world.AttackKingdom ?? caster.kingdom);
-        foreach (Actor enemy in CombatTargeting.EnemiesAround(centre, search, enemies))
-        {
-            Vector2 foot = enemy.current_position;
-            float distance = (foot - focus).sqrMagnitude;
-            if (enemy.position_height > LightningCast.GroundHeight || !world.Allows(foot) || distance > nearest ||
-                distance == nearest && enemy.id >= selected) continue;
-            point = foot;
-            nearest = distance;
-            selected = enemy.id;
-        }
-
-        // 落点从预警开始锁住。到放电时由原术检查当前位置、屏障和地表。
-        SpellRecipe strike = LightningV4.Recipe.Copy();
-        strike.Size = Vector3.Scale(frame.Size, new Vector3(StrikeScale, StrikeScale,
-            CloudHeight / LightningSkills.Basic.Height));
-        strike.KeepsCastDamageOrigin = true;
-        effect.Spawn(strike, new CastAim(point, point, frame.Forward));
     }
 
     /// <summary>把一个角度转为地面方向。</summary>
@@ -298,59 +260,6 @@ internal static class ElementalStormsV4
                 Vector3 shard = previous + (Vector3)(Unit(turn + band * 2.0944f + 2.2f) * (.08f * reach)) +
                     Vector3.forward * (.42f * height);
                 brush.Line(previous, shard, .15f, "#b6eeff", strength);
-            }
-        }
-    }
-
-    /// <summary>云身在同一个阵位翻动，靠下一拍的亮边与落点预警告知放电。</summary>
-    private sealed class CloudShape : SpellShape
-    {
-        /// <summary>用云下的覆盖范围描述这朵云占用的阵位。</summary>
-        /// <param name="frame">当前云的位置与尺寸。</param>
-        public override SpellVolume Measure(in SpellFrame frame) =>
-            WorldSpellEffects.GroundVolume(frame, CloudRadius);
-
-        /// <summary>云团聚起时先在地面投下影子。</summary>
-        /// <param name="frame">初次起势的画面。</param>
-        /// <param name="brush">世界像素画笔。</param>
-        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
-            Paint(frame, brush, frame.Progress, 0f);
-
-        /// <summary>每道落雷蓄势时抬亮云底，最后一闪后云团收散。</summary>
-        /// <param name="frame">同一朵雷云的活动时间。</param>
-        /// <param name="brush">世界像素画笔。</param>
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            float cycle = Mathf.Repeat(frame.Age, CloudInterval);
-            float charge = cycle < LightningSkills.Basic.Windup
-                ? cycle / LightningSkills.Basic.Windup
-                : 1f - Mathf.InverseLerp(LightningSkills.Basic.Windup, LightningSkills.Basic.Windup + .12f, cycle);
-            Paint(frame, brush, 1f - Mathf.InverseLerp(.92f, 1f, frame.Progress), charge);
-        }
-
-        /// <summary>横向厚云层的暗缘在下，短促的淡紫高光沿云口亮起。</summary>
-        /// <param name="frame">雷云的阵位、时间及尺寸。</param>
-        /// <param name="brush">世界像素画笔。</param>
-        /// <param name="strength">云团聚散的程度。</param>
-        /// <param name="charge">与本拍落雷对应的蓄势亮度。</param>
-        private static void Paint(in SpellFrame frame, ISpellBrush brush, float strength, float charge)
-        {
-            float scale = WorldSpellEffects.GroundScale(frame.Size);
-            float width = scale * Mathf.Lerp(.58f, 1f, strength);
-            Vector3 baseOfCloud = frame.Position + Vector3.forward * (CloudHeight * frame.Size.z);
-            brush.Disc(frame.Position, new Vector2(2.95f, 1.28f) * width, "#252c40", strength * .37f);
-            for (int i = -2; i <= 2; i++)
-            {
-                float wave = Mathf.Sin(frame.Age * 2.7f + i * 1.4f + frame.Seed);
-                float span = 1.28f - Mathf.Abs(i) * .18f;
-                Vector3 lump = baseOfCloud + new Vector3(i * 1.02f * width, -.5f * width,
-                    (.23f + wave * .14f) * width);
-                brush.Disc(lump, new Vector2(span + .16f, .72f) * width, "#29273e", strength);
-                brush.Disc(lump + Vector3.forward * (.53f * width), new Vector2(span, .67f) * width,
-                    i % 2 == 0 ? "#625e82" : "#494669", strength);
-                if (charge > .12f && i % 2 == 0)
-                    brush.Line(lump + new Vector3(-.36f, -.06f) * width, lump + new Vector3(.43f, .12f) * width,
-                        .19f * width, "#c0acfa", strength * charge);
             }
         }
     }

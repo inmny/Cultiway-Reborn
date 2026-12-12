@@ -18,6 +18,8 @@ internal interface IWorldSpellSurface : IDisposable
 /// <summary>把四代的世界坐标和真实触点交给现有画法，装饰走独立的共用画层。</summary>
 internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 {
+    /// <summary>原版法体画层把一格高度投到地图纵轴上的距离。</summary>
+    internal const float HeightProjection = .83f;
     private const float Density = 12f;
     private const float WaterRise = .17f, WaterDrain = .24f;
     private readonly Transform root;
@@ -34,7 +36,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private float elapsed;
     private readonly List<(SpellEvent Event, float At)> interactions = new();
     internal bool PenetrationContact { get; set; }
-    internal bool IsRemoteSource(int seed) => Cast.RemoteCloud?.Contains(seed) == true;
+    internal float? SourceHeight(int seed) => Cast.Sources?.Height(seed);
     internal void NoteInteraction(in SpellEvent result) => interactions.Add((result, elapsed));
 
     /// <summary>同拍读取挡点、剩余火芯及真正到达的水格。</summary>
@@ -101,7 +103,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     }
 
     internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
-        interactions.Count != 0 || Cast.RemoteCloud?.HasCloud == true;
+        interactions.Count != 0 || Cast.Sources?.Active == true;
     internal bool HasLiveSurface
     {
         get
@@ -222,7 +224,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     internal void Publish()
     {
-        Cast.RemoteCloud?.Draw(canvas, Pixel, Density, unchecked((int)Cast.Id), elapsed);
+        Cast.Sources?.Draw(canvas, Pixel, Density, unchecked((int)Cast.Id), elapsed);
         DrawInteractions();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
@@ -300,7 +302,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         canvas.Bar(Pixel(from), Pixel(to), width * Density * .5f, color, alpha);
 
     private Vector2 Pixel(Vector3 point) =>
-        new((point.x - worldArea.xMin) * Density, (worldArea.yMax - (point.y + point.z * .83f)) * Density);
+        new((point.x - worldArea.xMin) * Density, (worldArea.yMax - (point.y + point.z * HeightProjection)) * Density);
 
     public void Dispose()
     {

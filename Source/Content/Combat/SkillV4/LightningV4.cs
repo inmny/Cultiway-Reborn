@@ -90,7 +90,7 @@ internal static class LightningV4
         if (!(power > 0f)) return;
 
         strike.Flashed = 0f;
-        float remaining = ConstructedAbilityService.ConductOverhead(centre, (effect.Part.Recipe.RemoteRelease ? SpellProjectileOptions.CloudHeight : LightningSkills.Basic.Height * frame.Size.z),
+        float remaining = ConstructedAbilityService.ConductOverhead(centre, effect.Part.Recipe.Source?.Height ?? LightningSkills.Basic.Height * frame.Size.z,
             kingdom, caster.id, power, (point, absorbed) =>
             {
                 strike.Shields.Add(point);
@@ -235,7 +235,7 @@ internal static class LightningV4
         private static LightningDrawing UseArt(WorldSpellBrush world, in SpellFrame frame)
         {
             Vector2 centre = frame.Position;
-            float height = world.IsRemoteSource(frame.Seed) ? SpellProjectileOptions.CloudHeight : LightningSkills.Basic.Height * frame.Size.z;
+            float height = world.SourceHeight(frame.Seed) ?? LightningSkills.Basic.Height * frame.Size.z;
             float radius = Radius(frame.Size);
             return world.UseArt(frame.Seed, root => new LightningDrawing(root, centre, height, radius, 0, new(1f, 0f)));
         }

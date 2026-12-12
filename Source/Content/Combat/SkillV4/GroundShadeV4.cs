@@ -18,6 +18,7 @@ internal static class GroundShadeV4
 
     internal static SpellRecipe Recipe { get; } = new(new ShadeShape())
     {
+        SurfaceBound = true,
         Origin = SpellOrigins.AtSource,
         Trajectory = Glide,
         Windup = ReleaseAt,

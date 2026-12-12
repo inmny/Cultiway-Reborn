@@ -55,7 +55,7 @@ internal static partial class SpellV4Catalog
 
         if (ExtentLimit(basis, SpellV4Layout.Tempo) >= 20)
             yield return OpeningCadence(basis, SpellV4Layout.Tempo);
-        if (recipe.Count != 1) yield break;
+        if (recipe.Count != 1 && recipe.Source == null) yield break;
         if (recipe.SharesEffect) yield return OpeningCadence(basis, SpellV4Layout.Pulse);
         if (!AllowsSlots(definition) || definition.Range < 2.2f) yield break;
 
@@ -193,7 +193,7 @@ internal static partial class SpellV4Catalog
     private static int MinimumBeat(SpellRecipe recipe, SpellV4Layout layout) => layout == SpellV4Layout.Route
         ? Mathf.CeilToInt((recipe.Windup + recipe.Duration + recipe.AfterTravel + .09f) * 1000f)
         : layout == SpellV4Layout.Ring ? SpellRingFormation.MinimumBeat :
-            Mathf.Max(layout == SpellV4Layout.Pulse ? 340 : 240, Mathf.CeilToInt(recipe.Windup * 1000f) + 40);
+            Mathf.Max(layout == SpellV4Layout.Pulse ? 340 : 240, Mathf.CeilToInt((recipe.Windup - (recipe.Source?.LockAhead ?? 0f)) * 1000f) + 40);
 
     /// <summary>横向、纵向和朝向受原术的距离与阵位精度约束。</summary>
     private static int ExtentLimit(string basis, SpellV4Layout layout)

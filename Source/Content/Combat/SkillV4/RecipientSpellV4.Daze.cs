@@ -10,7 +10,8 @@ internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe DazeShade { get; } = WithEffect(new DazeShape(), DazeShadeCast.PrepareTime,
         DazeShadeCast.FlightLimit, FlyDaze, new EffectRule(SpellEventKind.Actor, DazeEnemy,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied), AtShadow, extraStops: SpellEventKind.Obstacle);
+            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied), AtShadow, extraStops: SpellEventKind.Obstacle,
+            pursuitSpeed: DazeShadeCast.Speed);
 
     internal static bool CanSendDaze(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && DazeShadeCast.CanReach(caster, actor, target);

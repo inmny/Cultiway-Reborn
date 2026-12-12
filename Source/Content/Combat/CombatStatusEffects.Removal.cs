@@ -44,26 +44,36 @@ public static partial class CombatStatusEffects
         if (target == null || target.isRekt() || effect == null || maximum <= 0) return default;
         var owner = target.GetExtend();
         StatusReceipt removed = default;
+        var reason = RemovalKind(effect.GetExtend<StatusAssetExtend>());
         foreach (Entity instance in owner.GetStatuses())
         {
             var state = instance.GetComponent<StatusComponent>();
             if (state.Type != effect || source != null && !StatusService.MatchesSource(state, source)) continue;
-            removed = MergeRemovals(removed, StatusService.Remove(owner, instance));
+            removed = MergeRemovals(removed, StatusService.Remove(owner, instance, reason));
             if (removed.Removed >= maximum) break;
         }
         return removed;
     }
 
     /// <summary>精确解除已经找到的那一层状态。</summary>
-    internal static StatusReceipt RemoveInstanceResult(Actor target, Entity status) =>
-        StatusService.IsActive(status) ? StatusService.Remove(target.GetExtend(), status) : default;
+    internal static StatusReceipt RemoveInstanceResult(Actor target, Entity status)
+    {
+        if (!StatusService.HeldBy(status, target)) return default;
+        var effect = status.GetComponent<StatusComponent>().Type;
+        return StatusService.Remove(target.GetExtend(), status, RemovalKind(effect.GetExtend<StatusAssetExtend>()));
+    }
+
+    /// <summary>指定解除沿用状态登记的性质，未登记的状态只报告解除。</summary>
+    private static StatusChangeKind RemovalKind(StatusAssetExtend rules) => rules.negative
+        ? StatusChangeKind.Cleansed : rules.DispelPriority > 0 ? StatusChangeKind.Dispelled : StatusChangeKind.Removed;
 
     /// <summary>保留只需判断是否解除成功的调用方式。</summary>
     internal static bool DetachSharedStatus(Actor target, Entity status) => RemoveInstanceResult(target, status).Changed;
 
     /// <summary>合计同一次作用对同一人物解除的层数。</summary>
     internal static StatusReceipt MergeRemovals(StatusReceipt first, StatusReceipt next) => next.Removed == 0 ? first :
-        first.Removed == 0 ? next : new StatusReceipt(first.Target, default, null, 0f, first.Removed + next.Removed);
+        first.Removed == 0 ? next : new StatusReceipt(first.Target, default, null, 0f, first.Removed + next.Removed,
+            first.Kind == next.Kind ? first.Kind : StatusChangeKind.Removed);
 
     /// <summary>排序后每次只解除一层，按已完成的解除扣减名额。</summary>
     private static StatusReceipt RemoveByPriority(Actor target, int maximum, bool dispel)
@@ -72,11 +82,14 @@ public static partial class CombatStatusEffects
         if (maximum <= 0) maximum = int.MaxValue;
         var owner = target.GetExtend();
         StatusReceipt removed = default;
+        var reason = dispel ? StatusChangeKind.Dispelled : StatusChangeKind.Cleansed;
         while (removed.Removed < maximum)
         {
             var pick = SelectRemoval(target, owner, dispel);
             if (pick.Priority <= 0) break;
-            var current = pick.Vanilla == null ? StatusService.Remove(owner, pick.Shared) : RemoveVanilla(target, pick.Vanilla);
+            var current = pick.Vanilla == null
+                ? StatusService.Remove(owner, pick.Shared, reason)
+                : RemoveVanilla(target, pick.Vanilla, reason);
             if (!current.Changed) break;
             removed = MergeRemovals(removed, current);
         }
@@ -114,7 +127,7 @@ public static partial class CombatStatusEffects
         if (!target.getStatusesDict().TryGetValue(id, out Status status) || status.sim_object != target || status.is_finished)
             return default;
         float remaining = (float)status.getRemainingTime();
-        return remaining > 0f ? new StatusReceipt(target, default, id, remaining) : default;
+        return remaining > 0f ? StatusService.Confirm(new StatusReceipt(target, default, id, remaining)) : default;
     }
 
     /// <summary>指定术能解除指定的原版状态，回执仍由真实结束结果产生。</summary>
@@ -122,17 +135,18 @@ public static partial class CombatStatusEffects
     {
         if (target == null || target.isRekt()) return default;
         foreach (Status status in target.getStatuses())
-            if (status.asset?.id == id) return RemoveVanilla(target, status);
+            if (status.asset?.id == id)
+                return RemoveVanilla(target, status, RemovalKind(status.asset.GetExtend<StatusAssetExtend>()));
         return default;
     }
 
     /// <summary>原版负责结束自己的状态，确认完成后才计为解除。</summary>
-    private static StatusReceipt RemoveVanilla(Actor target, Status status)
+    private static StatusReceipt RemoveVanilla(Actor target, Status status, StatusChangeKind reason)
     {
         if (status.is_finished || status.getRemainingTime() <= 0d) return default;
         string id = status.asset.id;
         target.finishStatusEffect(id);
-        return status.is_finished ? new StatusReceipt(target, default, id, 0f, 1) : default;
+        return status.is_finished ? StatusService.Confirm(new StatusReceipt(target, default, id, 0f, 1, reason)) : default;
     }
 
     /// <summary>两套状态参与统一排序时用到的资料。</summary>

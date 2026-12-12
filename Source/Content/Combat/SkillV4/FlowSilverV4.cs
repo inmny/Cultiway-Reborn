@@ -14,6 +14,7 @@ internal static class FlowSilverV4
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle;
     internal static SpellRecipe Recipe { get; } = new(new RibbonShape())
     {
+        SurfaceBound = true,
         Origin = AtFoot,
         Trajectory = Slide,
         Duration = OpenAt + (FlowSilverCast.Range - OpenLead) / Speed,

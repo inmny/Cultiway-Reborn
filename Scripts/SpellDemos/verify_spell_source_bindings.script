@@ -1,0 +1,369 @@
+// 从实际已学入口核对寄印宿主、真实地面出口和反应。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Friflo.Engine.ECS;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-bindings");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var failures = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(65.5f, 77.5f), aim = new(71.4f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results, failures }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    bool Matches(ActiveAbilityHandle handle) => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id;
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    if (handles.Any(Matches)) return handles.Single(Matches);
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    handles.Clear();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(Matches);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 67; row <= 89; row++)
+for (int column = 56; column <= 84; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var caster = Train(Make(camp, "human"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+const BindingFlags instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+Type designType = V4("SpellV4Design");
+var restore = V4("SpellV4Creations").GetMethod("Restore", flags);
+var identity = designType.GetMethod("Identity", instance);
+const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+var third = Make(away, "orc");
+var partner = Train(Make(away, "human"));
+partner.Base.joinKingdom(caster.Base.kingdom);
+var hostile = Train(Make(away,"orc"));
+var attuned = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Mark.Example") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Mark.Example")
+        .SetStats(new BaseStats { [BaseStatses.MaxWakan.id] = 1800 }).SetDuration(10000).Build();
+foreach(var mage in new[]{caster,partner,hostile}) CombatStatusEffects.ApplyStatus(mage.Base,attuned,10000,mage.Base);
+async System.Threading.Tasks.Task Wait(double seconds)
+{
+    double end = World.world.getCurWorldTime()+seconds;
+    await Game.WaitUntil(()=> World.world.getCurWorldTime()>=end, 1800);
+}
+ActiveAbilityHandle Design(ActorExtend mage,string basis,string modifier=null,string follow=null,SpellEventKind on=SpellEventKind.StatusApplied,bool many=false,bool together=false,int timing=0)
+{
+    if(modifier==null && follow==null) return Learn(mage,basis);
+    var draft=new JObject{["Rules"]=3,["Basis"]=basis,["Affixes"]=modifier==null?new JArray():new JArray(modifier)};
+    if(many) draft["Cadence"]=new JObject{["Layout"]=3,["Extent"]=4,["Duration"]=2040,["Interval"]=510,["Together"]=together};
+    if(follow!=null){ draft["Follow"]=follow;draft["On"]=(int)on;draft["AutoFollow"]=true; }
+    if(timing!=0) draft["Imprint"]=timing;
+    var design=draft.ToObject(designType);
+    restore.Invoke(null,new[]{design});
+    return Learn(mage,(string)identity.Invoke(design,null));
+}
+bool Use(ActorExtend mage, ActiveAbilityHandle handle,Vector2 position,Actor who=null)
+{
+    mage.Base.attack_timer=0;
+    mage.GetCultisys<Xian>().wakan=1500;
+    SkillCooldownService.ClearAll(mage);
+    return ActiveAbilityService.TryUse(mage,handle,new ActiveAbilityTarget(who,position,attackKingdom:mage.Base.kingdom),ActiveAbilityUseOrigin.Script);
+}
+var sword = Train(Make(away, "human"));
+var boost = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SharedSpell.FilmSword") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SharedSpell.FilmSword")
+        .SetStats(new BaseStats { [BaseStatses.MaxWakan.id] = 10000,
+            [nameof(Cultiway.WorldboxGame.BaseStats.DivineSense)] = 10000 }).SetDuration(10000).Build();
+CombatStatusEffects.ApplyStatus(sword.Base, boost, 10000, sword.Base);
+sword.MarkCultiwayStatsDirty();
+var swordSpec = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+{
+    Shape = ItemShapes.Sword, Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+    Level = new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 }, Name = "引锋飞剑",
+}));
+var swordAbility = swordSpec.AbilitySet.abilities.Single(a => a.ability_id == ArtifactAbilities.FlyingSwordAttack.id);
+swordSpec.AbilitySet = new ArtifactAbilitySet { abilities = new[] { swordAbility } };
+Entity swordItem = ArtifactBlueprintCodec.Materialize(swordSpec, sword.Base.getName());
+sword.AddSpecialItem(swordItem);
+Check(sword.EquipArtifact(swordItem, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "实际装备原飞剑");
+ArtifactLoadoutPlanner.Refresh(sword, false, 0);
+typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", all).Invoke(null, new object[] { swordItem });
+
+
+var aide=Train(Make(away,"human"));
+aide.Base.joinKingdom(caster.Base.kingdom);
+CombatStatusEffects.ApplyStatus(aide.Base,attuned,10000,aide.Base);
+var cases=new Dictionary<string,string>
+{
+    ["split-field"]="两片霜滩 · 间隙不出冰",["well-hurt"]="春泉实回 · 回血寄印",["well-full"]="春泉满血 · 不落印",
+    ["seal-expire"]="自然到期 · 末击",["seal-safe"]="提前净化 · 撤印",["seal-purge"]="净化反击 · 末击",
+    ["seal-hurt"]="实扣后回应",["seal-guard"]="护身罡 · 挡实后反击",["seal-quiet"]="护身罡 · 无接触",
+    ["seal-blade"]="实装飞剑 · 实伤寄印",["field-sign"]="法域寄印 · 环泉",
+    ["adapt-fire"]="易势 · 火源转移",["river-link"]="沿水传导 · 借水出冰",["enemy-refuse"]="汇势不借敌域",
+    ["seal-run"]="寄印 · 持印者移动", ["seal-venom"]="毒发实伤 · 随身炎柱",["seal-clean"]="首柱后净化",
+    ["seal-many"]="分印 · 同一毒沼的三个宿主",["seal-shift"]="迁印 · 一人净化后",
+    ["borrow-river"]="沿河借水 · 冰棱",["borrow-flame"]="地火 · 火球", ["borrow-douse"]="灭火收势",
+    ["borrow-ring"]="环泉 · 水弹",["borrow-frost"]="霜滩 · 冰棱",["borrow-wall"]="霜滩 · 铁墙截断",
+    ["borrow-enemy"]="易势 · 敌方霜滩",["borrow-thaw"]="融冰后借水",["borrow-dry"]="无水拒绝",
+};
+Config.paused=false;
+await Wait(2.2);
+foreach(var row in cases.Where(x=>selection.StartsWith("__") || selection.Split(',').Contains(x.Key)))
+{
+    string key=row.Key;
+    try
+    {
+        Config.paused=true;
+        foreach(Actor actor in new[]{enemy,second,third,caster.Base,partner.Base,hostile.Base,sword.Base,aide.Base})
+        {
+            CombatStatusEffects.RemoveStatus(actor,Cultiway.Content.StatusEffects.Poison);
+            CombatStatusEffects.RemoveStatus(actor,Cultiway.Content.StatusEffects.Slow);
+            actor.finishStatusEffect(strings.S_Status.burning);
+            Place(actor,away);
+            actor.setHealth(actor.getMaxHealth());
+        }
+        for(int y=66;y<=89;y++)for(int x=55;x<=88;x++)
+        {
+            WorldTile tile=World.world.GetTileSimple(x,y);
+            if(tile.isOnFire()) tile.stopFire();
+            if(tile.building!=null)tile.building.removeBuildingFinal();
+            if(tile.isFrozen())tile.unfreeze(999);
+            tile.setTileTypes(TileLibrary.soil_low,TopTileLibrary.grass_low,true);
+        }
+        bool split=key=="split-field",well=key.StartsWith("well-");
+        bool guard=key is "seal-guard" or "seal-quiet";
+        int timing=key switch {"seal-hurt"=>2,"seal-guard" or "seal-quiet"=>3,"seal-expire" or "seal-safe"=>4,"seal-purge"=>5,_=>0};
+        bool status=!guard && key.StartsWith("seal-") && key is not ("seal-run" or "seal-blade"), multi=key is "seal-many" or "seal-shift";
+        bool area=split || key is "field-sign" or "enemy-refuse" or "borrow-ring" or "borrow-frost" or "borrow-wall" or "borrow-enemy";
+        bool ring=key is "borrow-ring" or "field-sign",fire=key is "adapt-fire" or "borrow-flame" or "borrow-douse",ice=split || key is "enemy-refuse" or "borrow-river" or "borrow-frost" or "borrow-enemy" or "borrow-wall";
+        Vector2 centre=new(71.5f,77.5f), goal=new(75.5f,77.5f);
+        Vector2 host=new(70.5f,77.5f);
+        var supplier=key is "borrow-enemy" or "enemy-refuse"?hostile:partner;
+        if(key=="seal-blade") Place(sword.Base,new Vector2(66.25f,77.5f));
+        Place(caster.Base,new Vector2(69.25f,74.45f));
+        Place(enemy,key.StartsWith("seal-")?host:goal);
+        Place(second,multi?host+new Vector2(1.3f,1.25f):new Vector2(76.4f,79.25f));
+        Place(third,multi?host+new Vector2(-1.3f,-1.15f):new Vector2(77.1f,76.1f));
+        if(split) Place(aide.Base,new Vector2(67.5f,82.5f));
+        if(area) Place(supplier.Base,new Vector2(66.25f,79.1f));
+        if(key is "borrow-river" or "river-link")
+            for(int x=67;x<=71;x++)for(int y=74;y<=81;y++)
+                World.world.GetTileSimple(x,y).setTileTypes(TileLibrary.shallow_waters,null,true);
+        if(key=="borrow-wall")
+            for(int y=73;y<=81;y++)World.world.GetTileSimple(73,y).setTileTypes(TileLibrary.soil_low,TopTileLibrary.wall_iron,true);
+        if(key=="borrow-thaw")
+        {
+            var frozen=Tile(centre);
+            frozen.setTileTypes(TileLibrary.shallow_waters,null,true);
+            frozen.freeze(999);
+            frozen.health=100;
+            Check(frozen.isFrozen(),"冰面已形成");
+        }
+        var flames=new[]{new Vector2(69.5f,77.5f),new Vector2(71.5f,80.5f),new Vector2(72.5f,75.5f),new Vector2(70.5f,79.5f),new Vector2(72.5f,77.5f)};
+        if(fire)foreach(var point in flames) Tile(point).startFire(pForce:true);
+        var mod = key=="seal-shift"?"imprint_release_master": multi?"imprint_release_deep":"imprint_release";
+        if(key=="seal-blade") Design(sword,"v4.fireball","imprint_release",many:true);
+        var handle=well?Design(caster,"v4.spring_well",follow:Design(caster,"v4.water_orb","imprint_release",many:true).EntryId,on:SpellEventKind.Healed):
+            guard?Design(caster,"v4.spirit_guard",follow:Design(caster,"v4.fireball","imprint_release").EntryId,timing:timing):
+            key=="seal-blade"? new ActiveAbilityHandle("content.artifact",swordItem,swordAbility.instance_id):
+            key=="field-sign"?Design(caster,"v4.water_orb","imprint_release",many:true):
+            key=="river-link"?Design(caster,"v4.lightning","conduct_through_water",Design(caster,"v4.ice_lance","borrow_release_deep",many:true).EntryId,SpellEventKind.WaterReached):
+            status ? Design(caster,"v4.poison_pool",follow:Design(caster,"v4.fire_pillar",mod,many:timing==0).EntryId,timing:timing) :
+            key=="seal-run"?Design(caster,"v4.fireball",mod,many:true):
+            key=="borrow-thaw"?Design(caster,"v4.fireball",follow:Design(caster,"v4.water_orb","borrow_release").EntryId,on:SpellEventKind.TileChanged):
+            Design(caster,fire?"v4.fireball":ice?"v4.ice_lance":"v4.water_orb",key is "borrow-enemy" or "adapt-fire"?"borrow_release_master":"borrow_release_deep",many:true);
+        var camera=World.world.camera;
+        camera.transform.position=new Vector3(72,split?77.5f:well?76.15f:78.65f,camera.transform.position.z);
+        float zoom=key=="seal-blade"?14.7f:split?11.6f:8.9f;
+        MoveCamera.instance.forceZoom(zoom);camera.orthographicSize=zoom;World.world.setZoomOrthographic(zoom);
+        Config.ui_main_hidden=true;WorldTip.hideNow();
+        Config.paused=false;
+        await Wait(.24);
+        if(key=="well-hurt")caster.Base.setHealth(caster.Base.getMaxHealth()/2);
+        string folder=PixelFxExport.Begin(row.Value,8f,30,output);
+        double start=World.world.getCurWorldTime();
+        await Wait(.31);
+        if(area)
+        {
+            Check(Use(supplier,Design(supplier,ring?"v4.spring_ring":"v4.frost_bank"),split?centre-Vector2.up*4f:centre),"先行法域 "+key);
+            if(split) Check(Use(aide,Design(aide,"v4.frost_bank"),centre+Vector2.up*4f),"第二块法域");
+            await Wait(.88);
+        }
+        var kept=new HashSet<PixelWorldCast>();
+        double begin=World.world.getCurWorldTime();
+        bool accepted=Use(key=="seal-blade"?sword:caster,handle,guard||well?caster.Base.current_position:key.StartsWith("seal-")?host:key is "river-link" or "borrow-thaw"?centre:key=="field-sign"?centre+new Vector2(2.25f,0f):goal,key is "seal-run" or "seal-blade"?enemy:null);
+        var notes=new List<object>();
+        bool strike=false,cleared=false;
+        double clearedAt=-1;
+        var serial=assembly.GetType("Cultiway.Core.Combat.StatusService").GetMethod("PulseSerial",flags);
+        long previous=0;
+        while(World.world.getCurWorldTime()-begin<(status?4.6:key=="borrow-dry"?1.0:4.45))
+        {
+            foreach(var cast in casts.Where(c=>c.Definition==handle.EntryId || key=="seal-blade" && c.Definition==ArtifactAbilities.FlyingSwordAttack.id))kept.Add(cast);
+            double t=World.world.getCurWorldTime()-begin;
+            if(key=="seal-guard" && !strike && t>.75)
+            {
+                var iron=ElementComposition.Static.Iron;
+                caster.GetHit(10f,ref iron,enemy,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:4f);
+                strike=true;
+            }
+            if(key=="seal-hurt" && !strike && t>.75)
+            {
+                var iron=ElementComposition.Static.Iron;
+                enemy.GetExtend().GetHit(9f,ref iron,caster.Base,AttackType.Other,ignore_damage_reduction:true,attacker_power_level_override:4f);
+                strike=true;
+            }
+            if(key=="seal-run" || status && !multi && key!="seal-hurt")
+            {
+                var next=host+new Vector2((float)Math.Min(4.6,t*1.44),(float)Math.Sin(t*2.15)*1.15f);
+                enemy.current_position=next;enemy.setCurrentTile(Tile(next));enemy.updatePos();
+            }
+            if(status && CombatStatusEffects.TryGetStatus(enemy,Cultiway.Content.StatusEffects.Poison,caster.Base,out var state))
+            {
+                long tick=(long)serial.Invoke(null,new object[]{state});
+                if(tick>previous){notes.Add(new{t,tick,x=enemy.current_position.x,y=enemy.current_position.y});previous=tick;}
+                if(!cleared && (key is "seal-clean" or "seal-shift" or "seal-safe" or "seal-purge") && t>1.27)
+                {
+                    cleared=CombatStatusEffects.CleanseNegativeStatuses(enemy)>0;
+                    if(cleared)clearedAt=t;
+                }
+            }
+            if((key=="borrow-douse" || key=="adapt-fire") && !cleared && t>1.28)
+            {
+                for(int x=65;x<=83;x++)for(int y=70;y<=85;y++)World.world.GetTileSimple(x,y).stopFire();
+                if(key=="adapt-fire") World.world.GetTileSimple(76,81).startFire(pForce:true);
+                cleared=true;clearedAt=t;
+            }
+            await Game.NextFrame();
+        }
+        Config.paused=true;
+        if(PixelFxExport.Recording) PixelFxExport.End();
+        await Game.WaitUntil(()=>!PixelFxExport.Recording,1000);
+        var events=kept.SelectMany(c=>c.Facts).Select(f=>new{phase=f.Phase,t=f.WorldTime-begin,x=f.Point.x,y=f.Point.y,z=f.Height,damage=f.HealthLost,target=f.Target}).ToArray();
+        var shots=events.Where(e=>e.phase.StartsWith("V4 Released") && e.z>.1f).ToArray();
+        var hits=events.Count(e=>e.damage>0);
+        bool passed=key switch
+        {
+            "split-field"=>shots.Any(e=>e.y<76.6f) && shots.Any(e=>e.y>78.4f) && shots.All(e=>Math.Abs(e.y-centre.y)>.85f),
+            "well-hurt"=>shots.Length>0 && events.Any(e=>e.phase.Contains("Healed") && e.t<shots[0].t),
+            "well-full"=>accepted && shots.Length==0 && !events.Any(e=>e.phase.Contains("Healed")),
+            "seal-guard"=>accepted && shots.Length==1 && events.Any(e=>e.phase.Contains("Blocked")&&e.t<=shots[0].t),
+            "seal-quiet"=>accepted && shots.Length==0 && !events.Any(e=>e.phase.Contains("Blocked")),
+            "seal-expire"=>shots.Length==1 && shots[0].t>2.9,
+            "seal-safe"=>accepted && cleared && shots.Length==0,
+            "seal-purge"=>cleared && shots.Length==1 && shots[0].t>=clearedAt,
+            "seal-hurt"=>shots.Length==1 && shots[0].t>=.75 && shots[0].t<1 && hits>0,
+            "seal-blade"=>shots.Length>=1 && hits>0 && events.Any(e=>e.phase.Contains("接续受理")),
+            "field-sign"=>shots.Length>=1 && shots.All(s=>Vector2.Distance(centre,new Vector2(s.x,s.y))>1.5f),
+            "adapt-fire"=>shots.Any(s=>s.t>clearedAt && s.y>81f),
+            "river-link"=>shots.Length>0 && events.Any(e=>e.phase.Contains("WaterReached")),
+            "borrow-dry" or "enemy-refuse"=>!accepted && shots.Length==0,
+            "seal-clean"=>cleared && shots.Length==1 && shots[0].t<clearedAt,
+            "seal-venom"=>shots.Length>=2 && shots.Length<=notes.Count && hits>0,
+            "seal-many"=>shots.Select(s=>Math.Round(s.x,1)).Distinct().Count()>=3,
+            "seal-shift"=>cleared && shots.Any(s=>s.t>clearedAt),
+            "seal-run"=>shots.Length==5 && shots[^1].x-shots[0].x>2f && hits>0,
+            "borrow-wall"=>shots.Length>0 && shots.All(s=>s.x<73f) && events.Any(e=>e.phase.StartsWith("V4 Obstacle")),
+            "borrow-ring"=>shots.Length>0 && shots.All(s=>Vector2.Distance(centre,new Vector2(s.x,s.y))>1.55f),
+            "borrow-douse"=>shots.Length>0 && shots.Length<5 && shots.All(s=>s.t<clearedAt),
+            "borrow-thaw"=>!Tile(centre).isFrozen() && shots.Length==2 && events.Any(e=>e.phase.StartsWith("V4 TileChanged")),
+            _=>shots.Length>0 && hits>0,
+        };
+        results.Add(new{key,title=row.Value,folder,accepted,passed,offset=begin-start,clearedAt,notes,hits,events});
+        if(!passed) failures.Add(key+" 未满足预期");else checks.Add(key+" 通过");
+        Save();
+    }
+    catch(Exception e)
+    {
+        if(PixelFxExport.Recording) PixelFxExport.End();
+        failures.Add(key+" "+e);Save();
+    }
+}
+return new{checks,failures,output};

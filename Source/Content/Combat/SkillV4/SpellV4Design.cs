@@ -42,6 +42,17 @@ internal sealed class SpellV4Design
     /// <summary>实伤接续的进阶。缺省保持旧成品的编号和触发规则。</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public SpellDamageFrequency DamageFrequency;
+    /// <summary>只在实际施加状态后接寄印时保存。缺省不改变既有编号。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public ImprintTiming Imprint;
+
+    /// <summary>在已学的施加状态接寄印上，只推演放行条件。</summary>
+    internal SpellV4Design ChangeImprint(ImprintTiming timing)
+    {
+        var next = (SpellV4Design)MemberwiseClone();
+        next.Imprint = timing;
+        return next;
+    }
 
     internal SpellV4Design RefineDamage(int level)
     {
@@ -78,6 +89,7 @@ internal sealed class SpellV4Design
         if (Cadence is { } cadence)
             structure += FormattableString.Invariant(
                 $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
+        if (Imprint != ImprintTiming.Default) structure += $"|imprint:{(int)Imprint}";
         if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
         if (DamageFrequency != SpellDamageFrequency.Legacy) structure += $"|damage:{(int)DamageFrequency}";
@@ -88,6 +100,9 @@ internal sealed class SpellV4Design
     /// <summary>读档和登记共用的边界检查，避免坏资料进入结构编号。</summary>
     internal void Validate()
     {
+        if (Imprint is < ImprintTiming.Default or > ImprintTiming.Purged ||
+            Imprint != ImprintTiming.Default && (!AutoFollow || On != SpellEventKind.StatusApplied || Follow == null || IsKnight))
+            throw new InvalidDataException("寄印时机需要先确认实际状态");
         if (DamageFrequency is < SpellDamageFrequency.Legacy or > SpellDamageFrequency.Every ||
             DamageFrequency != SpellDamageFrequency.Legacy && (Follow == null || On != SpellEventKind.Damage))
             throw new InvalidDataException("实伤接续等级需要实际伤害和明确的后招");

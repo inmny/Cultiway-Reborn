@@ -42,28 +42,45 @@ internal static class GroundAreaV4
             volume.Round), source.Inner * scale);
     }
 
+    /// <summary>地面作用明确提供的材质，创法不依赖当前地图上有没有人施法。</summary>
+    private static readonly HashSet<string> availableMaterials = new();
+
+    /// <summary>查询已有地面作用能否提供这种材质。</summary>
+    /// <param name="material">需要借用的材质。</param>
+    internal static bool Supports(string material) => availableMaterials.Contains(material);
+
     internal static readonly SpellRecipe LightningLane = Build(1.5f, 5.5f, 2.55f, GroundCadenceV4.Interval,
-        GroundSurfaceStyle.Lightning, SpellEventKind.Actor, Conduct, SpellEventKind.Damage | SpellEventKind.Blocked, round: false);
+        GroundSurfaceStyle.Lightning, [SpellV4Decorations.Lightning],
+        SpellEventKind.Actor, Conduct, SpellEventKind.Damage | SpellEventKind.Blocked, round: false);
     internal static readonly SpellRecipe FrostBank = Build(3.1f, 3.1f, 3.2f, .15f,
-        GroundSurfaceStyle.Frost, SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied, grow: .9f);
+        GroundSurfaceStyle.Frost, [SpellV4Decorations.Ice],
+        SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied, grow: .9f);
     internal static readonly SpellRecipe SpringWell = Build(3.1f, 3.1f, 3.5f, .75f,
-        GroundSurfaceStyle.Spring, SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true);
+        GroundSurfaceStyle.Spring, [SpellV4Decorations.Wood, SpellV4Decorations.Water],
+        SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true);
     internal static readonly SpellRecipe SpringRing = Build(3.1f, 3.1f, 3.5f, .75f,
-        GroundSurfaceStyle.Spring, SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true, ring: true);
+        GroundSurfaceStyle.Spring, [SpellV4Decorations.Wood, SpellV4Decorations.Water],
+        SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true, ring: true);
     internal static readonly SpellRecipe EmberTrail = Build(1.25f, 1.25f, 1.45f, .45f,
-        GroundSurfaceStyle.Ember, SpellEventKind.Actor, effect => WorldSpellEffects.ApplyDamage(effect, 5f,
+        GroundSurfaceStyle.Ember, [SpellV4Decorations.Fire],
+        SpellEventKind.Actor, effect => WorldSpellEffects.ApplyDamage(effect, 5f,
             ElementComposition.Static.Fire), SpellEventKind.Damage | SpellEventKind.Blocked);
     internal static readonly SpellRecipe MudPool = Build(2.8f, 2.8f, 3.1f, .15f,
-        GroundSurfaceStyle.Mud, SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied);
+        GroundSurfaceStyle.Mud, [SpellV4Decorations.Earth, SpellV4Decorations.Water],
+        SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied);
     internal static readonly SpellRecipe PoisonPool = Build(2.2f, 2.2f, 2.4f, .3f,
-        GroundSurfaceStyle.Poison, SpellEventKind.AreaEntered, Poison, SpellEventKind.StatusApplied, windup: 0f);
+        GroundSurfaceStyle.Poison, [SpellV4Decorations.Poison],
+        SpellEventKind.AreaEntered, Poison, SpellEventKind.StatusApplied, windup: 0f);
 
     private static SpellRecipe Build(float width, float depth, float duration, float interval, GroundSurfaceStyle style,
-        SpellEventKind on, Action<SpellEffectContext> apply, SpellEventKind emits, bool friendly = false,
+        string[] materials, SpellEventKind on, Action<SpellEffectContext> apply, SpellEventKind emits, bool friendly = false,
         bool round = true, bool ring = false, float grow = 0f, float windup = .24f)
     {
-        return new SpellRecipe(new AreaShape(width, depth, style, friendly, round, ring))
+        // 第一项为主材质，其余只供借势。能借水不代表地面留下了可导电的水体。
+        availableMaterials.UnionWith(materials);
+        return new SpellRecipe(new AreaShape(width, depth, style, materials, friendly, round, ring))
         {
+            Material = materials[0],
             Origin = GroundSlot,
             Windup = windup,
             Duration = duration,
@@ -129,8 +146,8 @@ internal static class GroundAreaV4
     }
 
     /// <summary>同一份逻辑覆盖供预警、脚点查找、地面材质和本拍雷路读取。</summary>
-    internal sealed class AreaShape(float width, float depth, GroundSurfaceStyle style, bool friendly,
-        bool round, bool ring, SpellGroundFootprint? inherited = null) : SpellShape
+    internal sealed class AreaShape(float width, float depth, GroundSurfaceStyle style, string[] materials,
+        bool friendly, bool round, bool ring, SpellGroundFootprint? inherited = null) : SpellShape
     {
         private sealed class Occupants
         {
@@ -142,7 +159,7 @@ internal static class GroundAreaV4
         private bool Lightning => style == GroundSurfaceStyle.Lightning;
 
         internal AreaShape WithFootprint(in SpellGroundFootprint footprint) =>
-            new(width, depth, style, friendly, round, ring, footprint);
+            new(width, depth, style, materials, friendly, round, ring, footprint);
 
         private SpellVolume Measure(in SpellFrame frame, Vector3 size) => inherited is { } source
             ? new SpellVolume(source.Volume.Centre,
@@ -190,9 +207,13 @@ internal static class GroundAreaV4
             float at = effect.Result.Kind == SpellEventKind.Released ? 0f : effect.Part.NextPulse;
             float scale = effect.Part.Recipe.GrowthSeconds > 0f
                 ? Mathf.Lerp(FrostStartingScale, 1f, at / effect.Part.Recipe.GrowthSeconds) : 1f;
-            if (!expired)
+            if (expired) SpellFieldIndex.Expire(world, effect.Part);
+            else
             {
                 field.Refresh(scale, collectWalls: Lightning);
+                // 预警也会刷新覆盖，只有实际落地后才开放。后续脉冲直接更新同一份地格。
+                if (effect.Result.Kind == SpellEventKind.Released)
+                    SpellFieldIndex.Register(world, effect.Part, field, materials);
                 if (field.Active.Count != 0) effect.RecordGround(field.Footprint);
             }
             int beat = Lightning ? GroundCadenceV4.Beat(at) : 0;

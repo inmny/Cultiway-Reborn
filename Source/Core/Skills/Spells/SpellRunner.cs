@@ -57,8 +57,12 @@ internal interface ISpellWorldOpening
 {
     Vector3 OpeningAnchor(SpellInstance part);
     float OpeningSide { get; }
-    void PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps);
+    bool PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps, in CastAim aim, SpellEffectContext? trigger);
+    /// <summary>待发份额可等候真实回执，也可因失去载体而撤回。</summary>
+    bool ContinueOpening(SpellInstance part, float local, out bool wait);
     void PrepareBody(SpellInstance part);
+    SpellEvent TraceDelivery(SpellInstance part, Vector3 from, Vector3 to);
+    void DrawDelivery(SpellInstance part);
 }
 
 public interface ISpellWorldMotion
@@ -84,10 +88,10 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
     public SpellInstance Part { get; } = part;
     public SpellEvent Result { get; } = result;
 
-    public bool Spawn(SpellRecipe recipe, in CastAim aim) => runner.Schedule(recipe, aim, Part.Depth + 1);
+    public bool Spawn(SpellRecipe recipe, in CastAim aim) => runner.Schedule(recipe, aim, Part.Depth + 1, trigger: this);
 
     internal bool Spawn(SpellRecipe recipe, in CastAim aim, Action<SpellEvent> onReleased) =>
-        runner.Schedule(recipe, aim, Part.Depth + 1, onReleased);
+        runner.Schedule(recipe, aim, Part.Depth + 1, onReleased, this);
 
     /// <summary>读取本批实际生效对象的脚点，后招按已学编排决定最多用几个。</summary>
     internal IReadOnlyList<Vector2> GroundHits() => formationHits ?? runner.GroundHits(Part, Result);
@@ -121,6 +125,13 @@ public sealed class SpellInstance
     internal bool Started, Released, Ended;
     internal readonly bool TracksTravel;
     internal float NextPulse;
+    internal float TransitAge;
+    /// <summary>阵位与出手点分离时，投送从实际离手时的出口开始，离手后不再跟随。</summary>
+    internal Vector3 SourceOutlet;
+    /// <summary>由独立护持法体提供的持续关系。移除或换人后不能继续寄印。</summary>
+    internal Func<long, bool> HoldsStatus;
+    internal bool InTransit => Released && Recipe.Source != null && TransitAge < Recipe.Source.Transit;
+    internal bool AimLocked;
     /// <summary>同一人物的上一段实际路线。</summary>
     internal SpellInstance PreviousRoute;
     /// <summary>上一段是否真正抵达。</summary>
@@ -299,7 +310,13 @@ public sealed class SpellInstance
     {
         float age = now - PreparationAt;
         if (Recipe.Preparation <= 0f || age < 0f) return;
-        float formTime = Recipe.FormsRing ? SpellRingFormation.FormSeconds : Recipe.Preparation;
+        if (Recipe.Source is { LockAhead: > 0f } source)
+        {
+            if (!AimLocked) return;
+            age = Mathf.Max(0f, age - (Recipe.Preparation - source.LockAhead));
+        }
+        float formTime = Recipe.Source is { LockAhead: > 0f } locked ? locked.LockAhead :
+            Recipe.FormsRing ? SpellRingFormation.FormSeconds : Recipe.Preparation;
         Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size * Recipe.VisualScale,
             age, Mathf.Clamp01(age / formTime), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
             movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing), brush);
@@ -421,7 +438,8 @@ public sealed class SpellRunner(ISpellWorld world)
         return new SpellInstance(recipe, step, 0, []);
     }
 
-    internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth, Action<SpellEvent> onReleased = null)
+    internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth, Action<SpellEvent> onReleased = null,
+        SpellEffectContext? trigger = null)
     {
         if (cancelled || depth > MaxChainDepth) return false;
         if (recipe.PreparedTraits == null) recipe = RecipeComposer.Compose(recipe);
@@ -457,6 +475,9 @@ public sealed class SpellRunner(ISpellWorld world)
             scheduled[index] = step;
         }
 
+        // 先锁定可用施法源，再占额度。没有真实宿主或材料时，接续可以退回预付。
+        if (recipe.Source != null && World is ISpellWorldOpening opening &&
+            !opening.PlanOpening(recipe, scheduled, aim, trigger)) return false;
         FormationGround formation = null;
         if (count > 1 && UsesFormationGround(recipe.Effects))
         {
@@ -484,8 +505,6 @@ public sealed class SpellRunner(ISpellWorld world)
             previous = part;
         }
         nextIndex += scheduled.Length;
-        if (recipe.RemoteRelease && World is ISpellWorldOpening opening)
-            opening.PlanOpening(recipe, scheduled);
         return true;
     }
 
@@ -574,6 +593,21 @@ public sealed class SpellRunner(ISpellWorld world)
                 continue;
             }
             float local = current - part.PausedSeconds;
+            bool wait = false;
+            if (!part.Released && part.Recipe.Source != null && World is ISpellWorldOpening gate)
+            {
+                if (!gate.ContinueOpening(part, local, out wait))
+                {
+                    Interrupt(part);
+                    continue;
+                }
+                // 等状态回执时保持蓄势，仍需跟随宿主和更新实际预警。
+                if (wait)
+                {
+                    part.PausedSeconds += current - previous;
+                    local = current - part.PausedSeconds;
+                }
+            }
             if (local < part.PreparationAt) continue;
             if (!part.Started)
             {
@@ -600,7 +634,7 @@ public sealed class SpellRunner(ISpellWorld world)
                 }
                 (World as ISpellWorldOpening)?.PrepareBody(part);
             }
-            if (local >= part.Step.Start) Advance(part, local - part.Step.Start, time);
+            if (!wait && local >= part.Step.Start) Advance(part, local - part.Step.Start, time);
         }
         foreach (SpellInstance part in parts)
         {
@@ -659,7 +693,15 @@ public sealed class SpellRunner(ISpellWorld world)
             }
             part.ConfirmOpening();
             part.Released = true;
-            Dispatch(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
+            if (part.InTransit)
+                World.Report(part, new SpellEvent(SpellEventKind.Released, part.SourceOutlet,
+                    direction: part.Frame.Forward));
+            else Dispatch(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
+        }
+        if (part.InTransit)
+        {
+            if (!Deliver(part, requestedAge, time)) return;
+            requestedAge -= recipe.Source.Transit;
         }
 
         float total = part.Duration + recipe.AfterTravel;
@@ -672,6 +714,42 @@ public sealed class SpellRunner(ISpellWorld world)
             }
         }
         AdvanceSegment(part, age, requestedAge, total, time);
+    }
+
+    /// <summary>投送到达前只结算真实阻挡。到达后在原阵位启动同一份作用，保留其计费与接续额度。</summary>
+    private bool Deliver(SpellInstance part, float requestedAge, ISpellWorldTime time)
+    {
+        SpellSource source = part.Recipe.Source;
+        float until = Mathf.Min(requestedAge, source.Transit);
+        Vector3 from = source.Position(part, part.TransitAge);
+        Vector3 to = source.Position(part, until);
+        float fraction = time?.TravelFraction(part, from, to) ?? 1f;
+        if (fraction < 1f)
+        {
+            until = Mathf.Lerp(part.TransitAge, until, fraction);
+            part.PausedSeconds += requestedAge - until;
+            to = Vector3.Lerp(from, to, fraction);
+        }
+        if (World is ISpellWorldOpening opening && until > part.TransitAge)
+        {
+            SpellEvent stop = opening.TraceDelivery(part, from, to);
+            if (stop.Kind != SpellEventKind.None)
+            {
+                Dispatch(part, stop);
+                part.Ended = true;
+                return false;
+            }
+        }
+        part.TransitAge = until;
+        if (part.InTransit) return false;
+        part.PausedSeconds += source.Transit;
+        if (!World.CanPlace(part.Step, part.Volume))
+        {
+            Interrupt(part);
+            return false;
+        }
+        ApplyPayload(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
+        return true;
     }
 
     private bool AdvanceSegment(SpellInstance part, float age, float requestedAge, float total, ISpellWorldTime time)
@@ -690,7 +768,7 @@ public sealed class SpellRunner(ISpellWorld world)
             destination = segment.At(fraction);
         }
         SpellFrame next = part.FrameAt(destination, age);
-        if (recipe.Contact.Query != SpellEventKind.None)
+        if (recipe.Contact.Query != SpellEventKind.None || recipe.Source?.DeliversProjectile == true)
         {
             contacts.Clear();
             World.CollectContacts(part, next, contacts);
@@ -773,6 +851,11 @@ public sealed class SpellRunner(ISpellWorld world)
         if (result.Kind == SpellEventKind.Arrived) part.Arrived = true;
         part.Formation?.Observe(part, result);
         World.Report(part, result);
+        ApplyPayload(part, result);
+    }
+
+    private void ApplyPayload(SpellInstance part, in SpellEvent result)
+    {
         ApplyRules(part, result, part.Recipe.ContactEvents, 0);
         ApplyRules(part, result, part.Recipe.Effects, part.Recipe.ContactEvents.Count);
     }
@@ -967,7 +1050,8 @@ public sealed class SpellRunner(ISpellWorld world)
         foreach (SpellInstance part in parts)
         {
             if (part.Ended) continue;
-            if (part.Released) part.Draw(brush, decorations);
+            if (part.InTransit && World is ISpellWorldOpening source) source.DrawDelivery(part);
+            else if (part.Released) part.Draw(brush, decorations);
             else part.DrawPreparation(current - part.PausedSeconds, brush);
         }
     }

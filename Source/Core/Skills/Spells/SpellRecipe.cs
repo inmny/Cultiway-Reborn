@@ -64,8 +64,18 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
         _ => SpellSubject.Position,
     };
 
-    internal SpellEvent OnGround(in SpellGroundFootprint ground) => new(Kind, Point, Target, Amount,
-        Direction, Subject, From, Tiles, GuardHeld, ground, RecipientFoot);
+    /// <summary>状态结算的原始回执，其他事件为空。</summary>
+    internal Combat.StatusReceipt Status { get; }
+
+    /// <summary>补充落区或状态回执时，保留同一次结算的其余资料。</summary>
+    private SpellEvent(in SpellEvent original, SpellGroundFootprint? ground, Combat.StatusReceipt status)
+        : this(original.Kind, original.Point, original.Target, original.Amount, original.Direction, original.Subject,
+            original.From, original.Tiles, original.GuardHeld, ground, original.RecipientFoot) => Status = status;
+
+    /// <summary>附上实际生效或解除的状态实例。</summary>
+    internal SpellEvent WithStatus(Combat.StatusReceipt status) => new(this, Ground, status);
+
+    internal SpellEvent OnGround(in SpellGroundFootprint ground) => new(this, ground, Status);
 
     public Vector2 DirectionOr(Vector2 fallback) =>
         Direction.sqrMagnitude > 1e-6f ? Direction.normalized : fallback;
@@ -128,6 +138,8 @@ public sealed class SpellRecipe(SpellShape shape)
     public SpellShape Shape { get; private set; } = shape ?? throw new ArgumentNullException(nameof(shape));
     public OriginRule Origin = SpellOrigins.AtSlot;
     public TrajectoryRule Trajectory = SpellTrajectories.Still;
+    /// <summary>高处离手时，允许法体提供自带下降和反弹的路线。</summary>
+    internal TrajectoryRule ElevatedTrajectory;
     public SpellLayout Layout;
     public int Count = 1;
     public float Spacing;
@@ -141,8 +153,12 @@ public sealed class SpellRecipe(SpellShape shape)
     internal int Penetrations;
     /// <summary>待发法体可以花费自己的强度挡下投射物。</summary>
     internal bool GuardsOpening;
-    /// <summary>同一编排从阵位上方的共同云层出手。</summary>
-    internal bool RemoteRelease;
+    /// <summary>本段原有法体之外的施法源，未指定时从原起点直接出手。</summary>
+    internal SpellSource Source;
+    /// <summary>本段自身的元素，与图标、后招装饰和出手点无关。</summary>
+    internal string Material;
+    /// <summary>需要沿地表运行的法体必须先送到地面。</summary>
+    internal bool SurfaceBound;
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
     internal float Preparation => Mathf.Max(Windup, FormsRing ? SpellRingFormation.FirstRelease : Opening.Seconds);
     public bool PoseOncePerFormation;
@@ -164,6 +180,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal bool KeepsCastDamageOrigin;
     public float Duration = 1f;
     public Func<CastStep, float> DurationByStep;
+    /// <summary>按速度追向目标的法体在改变来源后仍需足够的飞行时间。</summary>
+    internal float PursuitSpeed;
     public float AfterTravel;
     public float PulseInterval;
     public Vector3 Size = Vector3.one;
@@ -207,7 +225,6 @@ public sealed class SpellAffix
     internal SpellFlightRoute? FlightRoute;
     internal int? Penetrations;
     internal bool? GuardsOpening;
-    internal bool? RemoteRelease;
     public float? PulseInterval;
     public Vector3? Growth;
     public float? GrowthSeconds;
@@ -243,7 +260,6 @@ public static class RecipeComposer
             ReplaceValue(ref result.FlightRoute, affix.FlightRoute, replaced, nameof(affix.FlightRoute));
             ReplaceValue(ref result.Penetrations, affix.Penetrations, replaced, nameof(affix.Penetrations));
             ReplaceValue(ref result.GuardsOpening, affix.GuardsOpening, replaced, nameof(affix.GuardsOpening));
-            ReplaceValue(ref result.RemoteRelease, affix.RemoteRelease, replaced, nameof(affix.RemoteRelease));
             ReplaceValue(ref result.Windup, affix.Windup, replaced, nameof(affix.Windup));
             ReplaceValue(ref result.PulseInterval, affix.PulseInterval, replaced, nameof(affix.PulseInterval));
             ReplaceValue(ref result.Growth, affix.Growth, replaced, nameof(affix.Growth));
@@ -319,6 +335,8 @@ public static class RecipeComposer
             SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
         if (recipe.Contact.Barrier > 0f || recipe.GuardsOpening) available |= SpellEventKind.Intercepted;
         if (recipe.PulseInterval > 0f) available |= SpellEventKind.Pulse;
+        if (recipe.Source is { Transit: > 0f } or { DeliversProjectile: true })
+            available |= SpellEventKind.Obstacle | SpellEventKind.Blocked;
         SpellEventKind previous;
         do
         {

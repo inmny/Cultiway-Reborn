@@ -23,6 +23,7 @@ internal static class DampenRayV4
     {
         Origin = AtChest,
         Trajectory = Fly,
+        PursuitSpeed = Speed,
         Windup = Windup,
         Duration = DampenRayCast.Range / Speed + .10f,
         Contact = new ContactRule(Stops, Stops),

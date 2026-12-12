@@ -175,7 +175,7 @@ var stagger = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SharedSpell.
 
 const int remoteBeat = 510;
 ActiveAbilityHandle Variant(ActorExtend owner, string basis, string[] affixes, int layout = -1, bool melee = false,
-    int extent = 12, bool together = false)
+    int extent = 12, bool together = false, string follow = null, SpellEventKind trigger = SpellEventKind.Damage)
 {
     Array.Sort(affixes, StringComparer.Ordinal);
     var data = new JObject { ["Rules"] = melee ? 4 : 3, ["Basis"] = basis, ["Affixes"] = new JArray(affixes) };
@@ -183,6 +183,12 @@ ActiveAbilityHandle Variant(ActorExtend owner, string basis, string[] affixes, i
     if (layout == 3) data["Cadence"] = new JObject
         { ["Layout"] = 3, ["Extent"] = extent, ["Interval"] = remoteBeat, ["Duration"] = remoteBeat * 4,
           ["Together"] = together };
+    if (follow != null)
+    {
+        data["Follow"] = follow;
+        data["AutoFollow"] = true;
+        data["On"] = (int)trigger;
+    }
     if (melee) data["WeaponGroup"] = "hammer";
     object design = data.ToObject(designType);
     restore.Invoke(null, new[] { design });
@@ -204,6 +210,21 @@ async System.Threading.Tasks.Task Advance(double seconds)
 
 var remote = new Dictionary<string, (string Basis, string Title)>
 {
+    ["mend"] = ("v4.gleam_mend", "云发 · 萤合"),
+    ["follow"] = ("v4.ice_lance", "云发 · 冰棱实伤接炎柱"),
+    ["pool"] = ("v4.poison_pool", "云发 · 毒沼"),
+    ["volley"] = ("v4.homing_volley", "云发 · 追星矢"),
+    ["needles"] = ("v4.metal_needles", "云发 · 金针"),
+    ["deposit"] = ("v4.fire_pillar", "云发 · 炎柱"),
+    ["wall-follow"] = ("v4.fire_pillar", "云发 · 铁墙受阻接落雷"),
+    ["deposit-wall"] = ("v4.fire_pillar", "云发 · 铁墙截住炎柱"),
+    ["rolling"] = ("v4.rolling_stone", "云发 · 滚石"),
+    ["split"] = ("v4.chaos_splinters", "云发 · 乱晶"),
+    ["piercing"] = ("v4.ice_lance", "云发 · 冰棱"),
+    ["rock"] = ("v4.lob_stone", "云发 · 飞岩"),
+    ["downpour"] = ("v4.healing_rain", "云发 · 润雨"),
+    ["legacy"] = ("v4.thunder_cloud", "引雷云 · 逐拍寻敌"),
+    ["flank"] = ("v4.fireball", "云发 · 火球侧绕"),
     ["rain"] = ("v4.fireball", "远端分波 · 流星火雨"),
     ["thunder"] = ("v4.lightning", "远端分波 · 雷云"),
     ["bough"] = ("v4.falling_bough", "远端分波 · 坠枝"),
@@ -216,8 +237,32 @@ var remote = new Dictionary<string, (string Basis, string Title)>
     ["thunder-interrupt"] = ("v4.lightning", "远端分波 · 雷云中断"),
     ["thunder-together"] = ("v4.lightning", "远端分波 · 单团雷云齐发"),
 };
+var sources = new Dictionary<string,string> { ["remote"] = "云发", ["array"] = "法阵", ["gate"] = "虚门",
+    ["vein"] = "地脉", ["core"] = "灵核", ["avatar"] = "法相", ["artifact"] = "浮器" };
+var sourceCases = new Dictionary<string,string>();
+foreach (var pair in sources)
+foreach (var sample in new[] { ("ball", "v4.fireball", "火球"), ("water", "v4.water_orb", "水弹"), ("pillar", "v4.fire_pillar", "炎柱") })
+{
+    string scene = pair.Key + "-" + sample.Item1;
+    sourceCases.Add(scene, pair.Key + "_release");
+    remote.Add(scene, (sample.Item2, pair.Value + " · " + sample.Item3));
+}
+remote["deep-ball"] = ("v4.fireball", "虚门进阶 · 火球");
+sourceCases.Add("deep-ball", "gate_release_deep");
+// 横向起手故意让人物先看向另一侧。竖直和原地出手按当时人物的左右朝向显化。
+var facingCases = new Dictionary<string, (Vector2 Direction, bool Right)>
+{
+    ["avatar-left"] = (Vector2.left, false), ["avatar-up"] = (Vector2.up, true),
+    ["avatar-down"] = (Vector2.down, false), ["avatar-self"] = (Vector2.zero, true),
+};
+foreach (var test in facingCases)
+{
+    remote.Add(test.Key, ("v4.fireball", "法相朝向 · " + test.Key));
+    sourceCases.Add(test.Key, "avatar_release");
+}
 bool Selected(string key) => selection.StartsWith("__") ||
-    (selection == "remote-all" ? remote.ContainsKey(key) : selection.Split(',').Contains(key));
+    selection == "avatar-facing" && key.StartsWith("avatar-") ||
+    (selection == "source-all" ? sourceCases.ContainsKey(key) : selection == "remote-all" ? remote.ContainsKey(key) && !sourceCases.ContainsKey(key) : selection.Split(',').Contains(key));
 var cases = new (string Key, string Title)[]
 {
     ("fire-guard", "火球 · 挡箭后离阵"), ("sword-guard", "飞剑 · 挡箭后离阵"),
@@ -225,14 +270,70 @@ var cases = new (string Key, string Title)[]
     ("water-fire", "火球触水 · 蒸汽熄散"), ("water-lightning", "落雷 · 浅水逐拍传导"),
     ("water-hammer", "落锤 · 岸边震波进入浅水"), ("water-wall", "落雷 · 铁墙截断水路"),
 }.Concat(remote.Select(entry => (Key: entry.Key, Title: entry.Value.Title)));
-if (selection == "remote-all")
+if (selection == "remote-all" || selection == "source-all" || selection.Contains("catalog") || selection.Contains("rolling"))
 {
     Type catalog = V4("SpellV4Catalog");
     var bases = (IDictionary)catalog.GetField("bases", flags).GetValue(null);
     var affixes = catalog.GetMethod("AffixOptions", flags);
     var eligible = bases.Keys.Cast<string>().Where(id =>
         ((string[])affixes.Invoke(null, new object[] { id })).Contains("remote_release"));
-    Check(new HashSet<string>(eligible).SetEquals(remote.Values.Select(value => value.Basis)), "录制覆盖目录全部可领悟的云发法体");
+    var available = new HashSet<string>(eligible);
+    var compile = catalog.GetMethod("CompileDesign", flags);
+    foreach (string name in sources.Keys)
+    {
+        int count = 0;
+        foreach (string id in bases.Keys.Cast<string>())
+        {
+            string modifier = name + "_release";
+            if (!((string[])affixes.Invoke(null, new object[] { id })).Contains(modifier)) continue;
+            var draft = new JObject { ["Rules"] = 3, ["Basis"] = id, ["Affixes"] = new JArray(modifier) }.ToObject(designType);
+            object compiled = compile.Invoke(null, new[] { draft });
+            var deep = new JObject { ["Rules"] = 3, ["Basis"] = id, ["Affixes"] = new JArray(modifier + "_deep") }.ToObject(designType);
+            var advanced = compile.Invoke(null, new[] { deep });
+            var advancedRecipe = advanced.GetType().GetProperty("Recipe", instance).GetValue(advanced);
+            if (!Field<bool>(Field<object>(advancedRecipe, "Source"), "Expanded")) throw new Exception("进阶未生效 " + id);
+            var built = compiled.GetType().GetProperty("Recipe", instance).GetValue(compiled);
+            var delivery = Field<object>(Field<object>(built, "Source"), "Delivery").ToString();
+            if (name != "remote" && name != "array" && name != "gate" && delivery is "Overhead" or "Drop")
+                throw new Exception("非法竖直投送 " + id);
+            count++;
+        }
+        Check(count > 0, name + " 通过正式编译 " + count);
+    }
+    var vessel = new JObject { ["Rules"] = 3, ["Basis"] = "v4.fireball",
+        ["Affixes"] = new JArray("artifact_release") }.ToObject(designType);
+    var example = compile.Invoke(null, new[] { vessel });
+    var definition = example.GetType().GetProperty("Definition", all).GetValue(example);
+    Check(!Field<Func<Actor,bool>>(definition, "Ready").Invoke(caster.Base), "没有运转法宝的修士不能用浮器");
+    var initial = new JObject { ["Rules"] = 3, ["Basis"] = "v4.fireball",
+        ["Affixes"] = new JArray("gate_release"),
+        ["Cadence"] = new JObject { ["Layout"] = 3, ["Extent"] = 12, ["Interval"] = 510, ["Duration"] = 2040 } }.ToObject(designType);
+    restore.Invoke(null, new[] { initial });
+    string prior = (string)identity.Invoke(initial, null);
+    var request = Activator.CreateInstance(V4("SpellV4CreationRequest"));
+    request.GetType().GetField("Level").SetValue(request, 4);
+    request.GetType().GetField("Inspiration").SetValue(request, Cultiway.Content.Skills.ConstructedAbilityService.ReadInspiration(caster));
+    request.GetType().GetField("Known").SetValue(request, new[] { prior });
+    var candidates = (IEnumerable)V4("SpellV4Creations").GetMethod("Generate", flags).Invoke(null, new object[] { request, 17, prior });
+    Check(candidates.Cast<object>().Any(pair =>
+    {
+        object candidate = Field<object>(pair, "Item1");
+        object draft = candidate.GetType().GetProperty("Design", all).GetValue(candidate);
+        return Field<string[]>(draft, "Affixes").Contains("gate_release_deep") && Field<object>(draft, "Cadence") != null;
+    }), "从已学虚门推演进阶并保留编排");
+    var plans = new Dictionary<string,string>();
+    foreach (string id in available)
+    {
+        var design = new JObject { ["Rules"] = 3, ["Basis"] = id, ["Affixes"] = new JArray("remote_release") }.ToObject(designType);
+        var entry = compile.Invoke(null, new[] { design });
+        var recipe = entry.GetType().GetProperty("Recipe", instance).GetValue(entry);
+        object source = Field<object>(recipe, "Source");
+        plans[id] = Field<object>(source, "Delivery") + "/" + Field<string>(recipe, "Material");
+    }
+    File.WriteAllText(Path.Combine(output, "sources.json"), JObject.FromObject(plans).ToString());
+    Check(remote.Where(item => item.Key != "legacy").All(item => available.Contains(item.Value.Basis)), "所有演示通过正式创法筛选");
+    Check(!available.Contains("v4.thunder_cloud") && !available.Contains("v4.wind_step") &&
+        !available.Contains("v4.thunder_stomp"), "内建云源不叠加，人物动作留在本人身上");
 }
 Config.paused = false;
 await Advance(2.1f);
@@ -243,20 +344,33 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
     try
     {
         bool weather = remote.TryGetValue(key, out var cloud);
-        bool close = key is "bough" or "hail" or "blade";
+        bool compare = sourceCases.TryGetValue(key, out string modifier);
+        bool borrow = compare && modifier == "artifact_release";
+        bool close = key.EndsWith("-pillar") || key is "bough" or "hail" or "blade" or "rock" or "deposit" or "deposit-wall" or "wall-follow" or "downpour";
+        bool native = key is "mend" or "follow" or "pool" or "legacy" or "needles" or "volley" or "rolling" or "split" or "piercing";
         bool water = key.StartsWith("water-");
         Vector2 origin = key switch
         {
+            "rock" or "deposit" or "deposit-wall" or "wall-follow" or "downpour" => new Vector2(71.25f, 77.5f),
+            "mend" => new Vector2(70f, 77.5f),
+            "rolling" or "needles" or "split" or "piercing" or "follow" => new Vector2(68.5f, 77.5f),
             "bough" or "hail" or "blade" => new Vector2(71.6f, 77.25f),
             "douse" or "orb" => new Vector2(69.35f, 77.5f),
             "water-hammer" => new Vector2(66.5f, 77.25f),
             _ => camp,
         };
+        if (compare) origin = new Vector2(key.EndsWith("-ball") ? 65.5f : key.EndsWith("-pillar") ? 69.75f : 68.9f, 77.5f);
         Vector2 target = weather ? new Vector2(73.5f, 77.5f) : new Vector2(73.65f, 77.5f);
         if (key == "water-lightning" || key == "water-wall") target = new Vector2(69.5f, 77.5f);
         if (key == "water-hammer") target = origin + Vector2.right * 1.1f;
         if (key == "fire-pierce") target = new Vector2(79.5f, 77.5f);
-        ActorExtend owner = key == "water-hammer" ? knight : key == "sword-guard" ? sword : caster;
+        bool facingTest = facingCases.TryGetValue(key, out var facing);
+        if (facingTest)
+        {
+            origin = new Vector2(key == "avatar-left" ? 77.3f : 71.4f, 77.5f);
+            target = origin + facing.Direction * (key == "avatar-left" ? 8f : 4f);
+        }
+        ActorExtend owner = key == "water-hammer" ? knight : key == "sword-guard" || borrow ? sword : caster;
         foreach (var person in new[] { caster.Base, sword.Base, knightPerson, enemy, second, third, attacker })
         {
             person.finishStatusEffect(strings.S_Status.burning);
@@ -287,9 +401,9 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         }
         if (key == "water-wall")
             for (int y = 75; y <= 79; y++) World.world.GetTileSimple(72, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
-        if (key is "rain-wall" or "pierce-wall")
+        if (key is "rain-wall" or "pierce-wall" or "deposit-wall" or "wall-follow")
         {
-            int wallX = key == "rain-wall" ? 73 : 70;
+            int wallX = key == "pierce-wall" ? 70 : 73;
             for (int y = 74; y <= 80; y++) World.world.GetTileSimple(wallX, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
         }
         if (key == "douse")
@@ -305,9 +419,15 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         {
             Place(enemy, new Vector2(68.15f, 77.5f)); Place(second, new Vector2(69.65f, 77.5f)); Place(third, new Vector2(72f, 77.5f));
         }
+        else if (facingTest)
+        {
+            Place(enemy, target);
+            Place(second, target + facing.Direction * 2.25f);
+            Place(third, target - facing.Direction * 3f);
+        }
         else if (weather)
         {
-            Place(enemy, close ? target : target + Vector2.left * 3f);
+            Place(enemy, key is "deposit-wall" or "wall-follow" ? target + Vector2.left * 1.3f : close || native ? target : target + Vector2.left * 3f);
             Place(second, target + Vector2.right * 2.25f); Place(third, target + Vector2.right * 4f);
         }
         else if (key is "water-hammer" or "water-lightning" or "water-wall")
@@ -322,9 +442,18 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         {
             foe.setHealth(foe.getMaxHealth()); owner.Base.addAggro(foe); foe.addAggro(owner.Base);
         }
-        ActiveAbilityHandle handle = weather
-            ? Variant(owner, cloud.Basis, new[] { "remote_release" }, 3, extent: close ? 6 : 12,
-                together: key == "thunder-together")
+        if (key == "mend")
+        {
+            Place(knightPerson, target);
+            knightPerson.joinKingdom(owner.Base.kingdom);
+            knightPerson.setHealth(knightPerson.getMaxHealth() / 2);
+        }
+        string[] modifiers = compare ? new[] { modifier } : key == "flank" ? new[] { "remote_release", "flank_flight" } : new[] { "remote_release" };
+        ActiveAbilityHandle handle = key == "legacy" ? Learn(owner, cloud.Basis) : weather
+            ? Variant(owner, cloud.Basis, modifiers, native ? -1 : 3, extent: close ? 6 : 12,
+                together: key == "thunder-together",
+                follow: key == "follow" ? "v4.fire_pillar" : key == "wall-follow" ? "v4.lightning" : null,
+                trigger: key == "wall-follow" ? SpellEventKind.Obstacle : SpellEventKind.Damage)
             : key switch
         {
             "fire-guard" => Variant(owner, "v4.fireball", new[] { "intercept_before_release" }, 10),
@@ -337,12 +466,13 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             _ => throw new InvalidOperationException(key),
         };
         var camera = World.world.camera;
-        float zoom = weather ? 12.2f : water || key == "fire-pierce" ? 8.5f : 7.6f;
-        camera.transform.position = new Vector3(weather ? 73f : water || key == "fire-pierce" ? 71.4f : 69.45f, weather ? 80.2f : 78.6f, camera.transform.position.z);
+        float zoom = compare ? 10.5f : weather ? 12.2f : water || key == "fire-pierce" ? 8.5f : 7.6f;
+        camera.transform.position = new Vector3(compare ? 71.4f : weather ? 73f : water || key == "fire-pierce" ? 71.4f : 69.45f, weather ? 80.2f : 78.6f, camera.transform.position.z);
         MoveCamera.instance.forceZoom(zoom); camera.orthographicSize = zoom; World.world.setZoomOrthographic(zoom);
         WorldTip.hideNow();
         Config.paused = false;
         await Advance(.25f);
+        if (key == "downpour") owner.Base.setHealth(owner.Base.getMaxHealth() / 3);
         var before = new[] { enemy.getHealth(), second.getHealth(), third.getHealth() };
         float captureSeconds = key == "water-hammer" || weather ? 8f : 4f;
         string folder = PixelFxExport.Begin(row.Title, captureSeconds, 30, output);
@@ -355,27 +485,45 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             owner.Base.data.stamina = 100;
             owner.GetCultisys<Knight>().vigor = owner.Base.stats[BaseStatses.MaxVigor.id];
         }
-        else owner.GetCultisys<Xian>().wakan = key == "sword-guard" ? 4000 : 300;
+        else owner.GetCultisys<Xian>().wakan = key == "sword-guard" || borrow ? 4000 : 300;
         var found = new HashSet<PixelWorldCast>();
         var cloudSamples = new List<(double Time, int Count, Vector2 Centre, bool Retiring)>();
-        var cloudProperty = weather ? V4("WorldSpellCast").GetProperty("RemoteCloud", all) : null;
-        var targetOrder = new ActiveAbilityTarget(key == "sword-guard" ? enemy : null, target, attackKingdom: owner.Base.kingdom);
+        string cloudMaterial = null;
+        var cloudProperty = weather ? V4("WorldSpellCast").GetProperty("Sources", all) : null;
+        var targetOrder = new ActiveAbilityTarget(key == "sword-guard" ? enemy : key == "mend" ? knightPerson : null, target, attackKingdom: owner.Base.kingdom);
+        var turn = typeof(Actor).GetMethod("setFlip", all);
+        bool expectedRight = !facingTest || facing.Right;
+        bool isAvatar = key.StartsWith("avatar-");
+        int facingFrames = 0, facingErrors = 0;
+        bool turned = false;
         var state = ActiveAbilityService.ResolveControlState(owner, handle);
+        if (isAvatar) turn.Invoke(owner.Base, new object[] { facingTest && (facing.Direction.x != 0f || expectedRight) });
         Check(ActiveAbilityService.TryUse(owner, handle, targetOrder, ActiveAbilityUseOrigin.Script), "正式受理 " + key + " " + state.BlockReason);
         foreach (var cast in casts.Where(cast => cast.Definition == handle.EntryId)) found.Add(cast);
         double used = World.world.getCurWorldTime();
         bool stopped = false, arrow = false;
         object scheduledGuard = null;
         Vector3 shotPoint = default;
-        while (World.world.getCurWorldTime() - began < (weather ? 4.8 : 3.6))
+        while (World.world.getCurWorldTime() - began < (key == "legacy" ? 5.4 : weather ? 4.8 : 3.6))
         {
             await Game.NextFrame();
             foreach (var cast in casts.Where(cast => cast.Definition == handle.EntryId)) found.Add(cast);
             if (weather && found.FirstOrDefault() is { } recording && cloudProperty.GetValue(recording) is { } drawing)
             {
-                var bodies = Field<IList>(drawing, "clouds");
+                var bodies = Field<IList>(drawing, "groups");
                 var body = bodies.Count > 0 ? bodies[0] : null;
                 bool drawn = body != null && Field<float>(body, "LastDraw") >= 0f;
+                if (drawn && isAvatar && Field<SpriteRenderer>(body, "Figure") is { } figure)
+                {
+                    facingFrames++;
+                    if (figure.flipX != expectedRight) facingErrors++;
+                    if (facingTest && !turned && recording.Facts.Any(f => f.Phase.StartsWith("V4 Released")))
+                    {
+                        turn.Invoke(owner.Base, new object[] { !expectedRight });
+                        turned = true;
+                    }
+                }
+                if (drawn) cloudMaterial ??= Field<string>(body, "Material");
                 cloudSamples.Add((World.world.getCurWorldTime() - used, drawn ? bodies.Count : 0,
                     drawn ? Field<Rect>(body, "Body").center : default, drawn && Field<float>(body, "End") >= 0f));
             }
@@ -421,7 +569,7 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             (string)f["Kind"] == "Released" && (double)f["Time"] > (double)strike["Time"]);
         bool sameBladeHit = bladeRelease != null && film["events"].Any(f => (long)f["Cast"] == (long)strike["Cast"] &&
             (string)f["Kind"] == "Damage" && (double)f["Time"] > (double)bladeRelease["Time"]);
-        bool passed = key switch
+        bool passed = compare ? correctBeats && damage.Length > 0 : key switch
         {
             "fire-guard" => absorbed > 0 && shieldTap != null && events.Any(f => f.at >= shieldTap.at &&
                 f.phase == shieldTap.phase.Replace("Intercepted", "Released")),
@@ -433,6 +581,24 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             "water-lightning" or "water-hammer" => waterCount > 2 &&
                 events.Any(f => f.target == enemy.id && f.damage > 0) && events.All(f => f.target != second.id || f.damage == 0),
             "water-wall" => waterCount > 0 && events.All(f => f.damage == 0) && events.Where(f => f.phase.StartsWith("V4 WaterReached")).All(f => f.x < 72f),
+            "mend" => releaseCount == 1 && airborne && events.Any(f => f.phase.StartsWith("V4 Healed") && f.target == knightPerson.id),
+            "pool" => releaseCount == 1 && airborne && events.Any(f => f.phase.StartsWith("V4 StatusApplied")),
+            "follow" => releaseCount == 2 && releases[0].Height >= 6.79f && damage.Length > 0 && damage[0].at <= releases[1].at &&
+                events.Any(f => f.phase.Contains("接续受理 · v4.fire_pillar")),
+            "legacy" => releaseCount == 4 && events.Count(f => f.phase.StartsWith("V4 Ground")) == 4 &&
+                releases.Skip(1).Select((hit, index) => Math.Abs(hit.at - releases[index].at - 1.05) < .041).All(ok => ok),
+            "needles" => releaseCount == 3 && airborne && damage.Length > 0,
+            "volley" => releaseCount == 5 && airborne && damage.Length > 0,
+            "rolling" or "piercing" => releaseCount == 1 && airborne && damage.Length > 0,
+            "split" => events.Any(f => f.phase.StartsWith("V4 Split")) && releaseCount > 1 && damage.Length > 0,
+            "deposit" or "rock" or "flank" => correctBeats && airborne && damage.Length > 0,
+            "wall-follow" => releaseCount == 6 && events.Any(f => f.phase == "V4 Obstacle · 2") &&
+                events.Any(f => f.phase.Contains("接续受理 · v4.lightning")) &&
+                events.Any(f => f.phase == "V4 Ground · 5" && Math.Abs(f.x - 73.5f) < .01f) &&
+                !events.Any(f => f.phase == "V4 Damage · 2"),
+            "deposit-wall" => correctBeats && airborne && events.Any(f => f.phase.StartsWith("V4 Obstacle") && f.Height > 0f) &&
+                !damage.Any(hit => events.Any(f => f.phase == hit.phase.Replace("Damage", "Obstacle"))),
+            "downpour" => correctBeats && airborne && events.Any(f => f.phase.StartsWith("V4 Healed")),
             "thunder-interrupt" => stopped && releaseCount == 1 && events.Count(f => f.phase.StartsWith("V4 Interrupted")) == 4,
             "rain-wall" => correctBeats && airborne && events.Any(f => f.phase.StartsWith("V4 Obstacle") && f.Height > 0f),
             "douse" => correctBeats && airborne && events.Any(f => f.phase.StartsWith("V4 Extinguished")),
@@ -444,11 +610,34 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         };
         if (weather)
         {
+            string expectedMaterial = cloud.Basis switch
+            {
+                "v4.gleam_mend" => "yang",
+                "v4.poison_pool" => "poison",
+                "v4.homing_volley" or "v4.metal_needles" => "metal",
+                "v4.lob_stone" or "v4.rolling_stone" => "earth",
+                "v4.fire_pillar" => "fire",
+                "v4.healing_rain" => "water",
+                "v4.chaos_splinters" => "chaos",
+                "v4.ice_lance" => "ice",
+                "v4.thunder_cloud" => "lightning",
+                "v4.lightning" => "lightning",
+                "v4.fireball" => "fire",
+                "v4.hail_fall" => "ice",
+                "v4.falling_bough" => "wood",
+                "v4.water_orb" or "v4.douse_mist" => "water",
+                "v4.star_drop" => "chaos",
+                "v4.hanging_blade" => "metal",
+                _ => throw new InvalidOperationException(cloud.Basis),
+            };
+            if (isAvatar) passed &= facingFrames >= 10 && facingErrors == 0 && (!facingTest || turned);
+            passed &= cloudMaterial == expectedMaterial;
             passed &= oneCloud && !(bool)actionBusy.Invoke(null, new object[] { owner.Base.id });
-            if (correctBeats) passed &= inFlight.Length >= 15 && inFlight.All(sample => sample.Count == 1) && drift > 24f;
+            if (correctBeats && !compare) passed &= inFlight.Length >= 15 && inFlight.All(sample => sample.Count == 1) && drift > 24f;
         }
         results.Add(new { key, row.Title, folder, passed, losses, absorbed, releaseCount, waterCount, events,
-            cloud = new { oneCloud, observedFrames = inFlight.Length, drift } });
+            avatar = new { expectedRight, facingFrames, facingErrors, turned },
+            cloud = new { material = cloudMaterial, oneCloud, observedFrames = inFlight.Length, drift } });
         if (key == "water-hammer")
         {
             ControllableUnit.remove(knightPerson); knightPerson.finishStatusEffect("possessed");

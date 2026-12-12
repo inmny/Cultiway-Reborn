@@ -16,6 +16,7 @@ internal static class RollingStoneV4
 
     internal static SpellRecipe Recipe { get; } = new(new StoneShape())
     {
+        SurfaceBound = true,
         Origin = FromFoot,
         Trajectory = Roll,
         Windup = ReleaseAt,

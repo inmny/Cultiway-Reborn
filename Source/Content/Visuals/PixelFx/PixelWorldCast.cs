@@ -251,6 +251,7 @@ public abstract class PixelWorldCast
     internal static void Clear()
     {
         while (Active.Count > 0) Active[Active.Count - 1].Cancel();
+        Combat.SkillV4.SpellFieldIndex.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
     }

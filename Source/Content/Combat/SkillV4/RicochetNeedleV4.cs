@@ -19,6 +19,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
     {
         Origin = AtHand,
         Trajectory = SpellTrajectories.Advance(Speed),
+        ElevatedTrajectory = ProjectFromElevation,
         Duration = (RicochetNeedleCast.Range - LaunchLead - Length * .5f) / Speed,
         Windup = ReleaseAt,
         Contact = new ContactRule(SpellEventKind.Reflected | Stop, Stop),
@@ -26,7 +27,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
     };
 
     /// <summary>高处器物发出的回针沿原速度压至瞄点高度，擦墙仍沿用回针原来的转向。</summary>
-    internal static Vector3 ProjectFromElevation(in CastStep step, float age)
+    private static Vector3 ProjectFromElevation(in CastStep step, float age)
     {
         float distance = age * Speed;
         Vector3 point = step.Origin + (Vector3)step.Forward * distance;

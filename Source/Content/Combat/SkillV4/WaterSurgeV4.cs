@@ -13,6 +13,7 @@ internal static class WaterSurgeV4
     /// <summary>基础版从脚边送出十格，沿波前采集真实触点。</summary>
     internal static SpellRecipe Recipe { get; } = new(new WaveShape())
     {
+        SurfaceBound = true,
         Origin = AtFeet,
         Trajectory = SpellTrajectories.Advance(Range / Travel),
         Windup = Windup,

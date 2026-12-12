@@ -39,6 +39,8 @@ internal static class GroundCoverageV4
         internal readonly List<Site> Active = new();
         internal readonly List<(Vector2 Point, int Section)> Stops = new();
         internal SpellVolume Volume { get; private set; }
+        /// <summary>可能覆盖的地格只用于划分查询范围，是否生效仍由本拍覆盖决定。</summary>
+        internal IReadOnlyList<Site> Candidates => sites;
         internal float Inner => footprint.Inner;
         internal SpellGroundFootprint Footprint
         {
@@ -309,8 +311,19 @@ internal static class GroundCoverageV4
             return weights[index] > 0f;
         }
 
+        /// <summary>复查原域仍覆盖该格，并从实际分片的起点重走一次，避开两拍间新建的墙。</summary>
+        /// <param name="point">本次借用的真实地格取样点。</param>
+        internal bool StillCovers(Vector2 point)
+        {
+            if (!HasCellAt(point)) return false;
+            if (Pieces == null) return Trace(footprint.Source, point, out _, out _, fresh: true);
+            for (int i = 0; i < Pieces.Count; i++)
+                if (Pieces[i].StillCovers(point)) return true;
+            return false;
+        }
+
         /// <summary>沿实际穿过的格子检查传播，所有支路在同一拍复用查到的墙和地面。</summary>
-        private bool Trace(Vector2 start, Vector2 end, out Vector2 last, out Vector2Int? wall)
+        private bool Trace(Vector2 start, Vector2 end, out Vector2 last, out Vector2Int? wall, bool fresh = false)
         {
             last = start;
             wall = null;
@@ -321,7 +334,7 @@ internal static class GroundCoverageV4
             float stepY = Mathf.Abs(offset.y) > .00001f ? 1f / Mathf.Abs(offset.y) : float.PositiveInfinity;
             float crossX = float.IsPositiveInfinity(stepX) ? stepX : (x > 0 ? cell.x + 1f - start.x : start.x - cell.x) * stepX;
             float crossY = float.IsPositiveInfinity(stepY) ? stepY : (y > 0 ? cell.y + 1f - start.y : start.y - cell.y) * stepY;
-            while (CanCross(cell, out wall))
+            while (CanCross(cell, out wall, fresh))
             {
                 if (cell == target) return true;
                 if (cell.x == target.x) crossX = float.PositiveInfinity;
@@ -329,7 +342,7 @@ internal static class GroundCoverageV4
                 float cross = Mathf.Min(crossX, crossY);
                 last = Vector2.Lerp(start, end, Mathf.Max(0f, cross - .003f));
                 if (Mathf.Abs(crossX - crossY) <= .00001f &&
-                    (!CanCross(cell + new Vector2Int(x, 0), out wall) || !CanCross(cell + new Vector2Int(0, y), out wall)))
+                    (!CanCross(cell + new Vector2Int(x, 0), out wall, fresh) || !CanCross(cell + new Vector2Int(0, y), out wall, fresh)))
                     return false;
                 if (crossX <= cross + .00001f)
                 {
@@ -345,16 +358,16 @@ internal static class GroundCoverageV4
             return false;
         }
 
-        private bool CanCross(Vector2Int cell, out Vector2Int? wall)
+        private bool CanCross(Vector2Int cell, out Vector2Int? wall, bool fresh)
         {
-            if (!accessibility.TryGetValue(cell, out byte pass))
+            if (fresh || !accessibility.TryGetValue(cell, out byte pass))
             {
                 WorldTile tile = World.world.GetTile(cell.x, cell.y);
                 bool wallTile = tile?.top_type?.wall == true || tile?.Type?.wall == true;
                 pass = tile == null || !allows(tile) ? (byte)0 :
                     surface == Surface.ThroughWalls ? (byte)1 : wallTile ? (byte)2 :
                     surface == Surface.OpenAir || OpenGround(tile) ? (byte)1 : (byte)0;
-                accessibility.Add(cell, pass);
+                if (!fresh) accessibility.Add(cell, pass);
             }
             wall = pass == 2 ? cell : (Vector2Int?)null;
             return pass == 1;

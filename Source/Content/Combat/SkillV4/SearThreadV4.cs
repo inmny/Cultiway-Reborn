@@ -23,6 +23,7 @@ internal static class SearThreadV4
 
     internal static SpellRecipe Recipe { get; } = new(new ThreadShape())
     {
+        SurfaceBound = true,
         Origin = AtFoot,
         Windup = Windup,
         Trajectory = SpellTrajectories.Advance(SearThreadCast.Range / Travel),

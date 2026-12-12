@@ -46,7 +46,7 @@ internal static class FallingBoughV4
     }
 
     /// <summary>只负责原落木形状以及对应各阶段的原像素画稿。</summary>
-    private sealed class BoughShape : SpellShape, ISpellRemoteDrop
+    private sealed class BoughShape : SpellShape
     {
         /// <summary>枝条着地时实际扫到的圆形区域。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, Radius);
