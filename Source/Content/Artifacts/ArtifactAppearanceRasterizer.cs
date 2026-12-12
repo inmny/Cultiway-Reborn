@@ -21,14 +21,19 @@ internal readonly struct ArtifactAppearanceProjection
     public readonly Vector3 Rotation;
     public readonly float Scale;
     public readonly Vector3 Light;
+    private readonly Quaternion? inspection;
+
+    internal Vector3 Rotate(Vector3 point) => inspection is { } pose
+        ? pose * point : ArtifactAppearanceMath.RotateEuler(point, Rotation);
 
     public ArtifactAppearanceProjection(
         int size,
         Vector3 target,
         Vector3 rotation,
         float scale,
-        Vector3 light)
+        Vector3 light, Quaternion? inspection = null)
     {
+        this.inspection = inspection;
         Size = size;
         Target = target;
         Rotation = rotation;
@@ -82,20 +87,44 @@ internal static class ArtifactAppearanceRasterizer
             ArtifactAppearanceRenderKind.WorldActive => 2,
             _ => 1,
         };
-        List<BakeLayer> layers = BakeLayers(mesh, catalog, projection, sampleScale);
-        return Compose(layers, appearance, catalog, projection, kind, sampleScale);
+        return Compose(mesh, appearance, catalog, projection, kind, sampleScale);
     }
 
     /// <summary>卷册只在选中或转动器身时按原配色重新投影，所有角度共用一种比例。</summary>
     internal static ArtifactAppearancePixelFrame Inspect(ArtifactAppearanceMesh mesh, ArtifactAppearance appearance,
-        ArtifactAppearanceTemplateDef template, ArtifactAppearanceCatalog catalog, int size, float turn)
+        ArtifactAppearanceTemplateDef template, ArtifactAppearanceCatalog catalog, int size, float turn,
+        float tilt = 0, SemanticBuffer buffer = null)
     {
-        var original = ResolveProjection(mesh, template, catalog.Canvas, ArtifactAppearanceRenderKind.WorldActive);
-        var projection = new ArtifactAppearanceProjection(size, (mesh.Min + mesh.Max) * .5f,
-            original.Rotation + Vector3.up * turn, (size - 10) / Mathf.Max(.001f, (mesh.Max - mesh.Min).magnitude),
-            original.Light);
-        return Compose(BakeLayers(mesh, catalog, projection, 1), appearance, catalog, projection,
-            ArtifactAppearanceRenderKind.WorldActive, 1);
+        var view = template.GetView("inspection");
+        var camera = CameraRotation(view?.Camera ?? template.Camera);
+        Vector3 target = (mesh.Min + mesh.Max) * .5f;
+        // 先围绕器身的立轴旋转，再俯仰镜头。观察时光源相对相机固定。
+        var pose = Quaternion.AngleAxis(camera.z, Vector3.forward) *
+                   Quaternion.AngleAxis(Mathf.Clamp(-camera.x + tilt, -90, 90), Vector3.right);
+        var orientation = pose * Quaternion.AngleAxis(camera.y + turn, Vector3.up);
+        var projection = new ArtifactAppearanceProjection(size, target, Vector3.zero,
+            (size - 10) / (2 * TurnRadius(mesh, target, pose)),
+            Quaternion.Inverse(orientation) * LightDirection(template.Light), orientation);
+        return Compose(mesh, appearance, catalog, projection, ArtifactAppearanceRenderKind.WorldActive, 1, buffer);
+    }
+
+    // 对每个顶点求旋转一周的投影上界。细长器物可以斜放，转到侧面时也不拉近镜头。
+    private static float TurnRadius(ArtifactAppearanceMesh mesh, Vector3 center, Quaternion pose)
+    {
+        Vector3 up = pose * Vector3.up;
+        float x = Mathf.Abs(up.x), y = Mathf.Abs(up.y);
+        float width = Mathf.Sqrt(Mathf.Max(0, 1 - x * x));
+        float height = Mathf.Sqrt(Mathf.Max(0, 1 - y * y));
+        float result = .001f;
+        foreach (var face in mesh.Faces)
+        foreach (var point in face.Points)
+        {
+            var p = point - center;
+            float r = Mathf.Sqrt(p.x * p.x + p.z * p.z);
+            result = Mathf.Max(result, Mathf.Abs(p.y) * x + r * width);
+            result = Mathf.Max(result, Mathf.Abs(p.y) * y + r * height);
+        }
+        return result;
     }
 
     internal static ArtifactAppearanceProjection ResolveProjection(
@@ -176,55 +205,32 @@ internal static class ArtifactAppearanceRasterizer
         return new ArtifactAppearanceProjection(size, target, rotation, available / extent, LightDirection(light));
     }
 
-    private static List<BakeLayer> BakeLayers(
-        ArtifactAppearanceMesh mesh,
-        ArtifactAppearanceCatalog catalog,
-        ArtifactAppearanceProjection projection,
-        int sampleScale)
-    {
-        List<BakeLayer> layers = new();
-        Dictionary<string, BakeLayer> bySlot = new(StringComparer.Ordinal);
-        for (int faceIndex = 0; faceIndex < mesh.Faces.Length; faceIndex++)
-        {
-            ArtifactAppearanceMeshFace face = mesh.Faces[faceIndex];
-            if (!bySlot.TryGetValue(face.Slot, out BakeLayer layer))
-            {
-                layer = new BakeLayer(projection.Size * sampleScale, face.Slot, face.Order);
-                bySlot.Add(face.Slot, layer);
-                layers.Add(layer);
-            }
-            RasterFace(face, layer, catalog, projection, sampleScale);
-        }
-        layers.Sort((left, right) => left.Order.CompareTo(right.Order));
-        return layers;
-    }
-
     private static void RasterFace(
         ArtifactAppearanceMeshFace face,
-        BakeLayer layer,
+        SemanticBuffer layer,
         ArtifactAppearanceCatalog catalog,
         ArtifactAppearanceProjection projection,
         int sampleScale)
     {
-        Vector3[] cameraPoints = new Vector3[face.Points.Length];
-        Vector3[] worldNormals = new Vector3[face.Points.Length];
-        Vector3[] cameraNormals = new Vector3[face.Points.Length];
+        int count = face.Points.Length;
+        layer.EnsureVertexCapacity(count);
+        var cameraPoints = layer.CameraPoints;
+        var worldNormals = layer.WorldNormals;
+        var cameraNormals = layer.CameraNormals;
         Vector3 fallbackNormal = ArtifactAppearanceMath.FaceNormal(face.Points);
-        for (int i = 0; i < cameraPoints.Length; i++)
+        for (int i = 0; i < count; i++)
         {
-            cameraPoints[i] = ArtifactAppearanceMath.RotateEuler(
-                face.Points[i] - projection.Target,
-                projection.Rotation);
+            cameraPoints[i] = projection.Rotate(face.Points[i] - projection.Target);
             worldNormals[i] = face.Normals.Length == face.Points.Length
                 ? face.Normals[i]
                 : fallbackNormal;
             cameraNormals[i] = ArtifactAppearanceMath.Normalize(
-                ArtifactAppearanceMath.RotateEuler(worldNormals[i], projection.Rotation),
+                projection.Rotate(worldNormals[i]),
                 Vector3.forward);
         }
         if (ArtifactAppearanceMath.FaceNormal(cameraPoints).z < 0f)
         {
-            for (int i = 0; i < worldNormals.Length; i++)
+            for (int i = 0; i < count; i++)
             {
                 worldNormals[i] = -worldNormals[i];
                 cameraNormals[i] = -cameraNormals[i];
@@ -233,19 +239,19 @@ internal static class ArtifactAppearanceRasterizer
         ArtifactAppearanceSurfaceStyleDef style = ResolveSurface(catalog, face.Surface);
         byte emission = (byte)Mathf.Clamp(Mathf.RoundToInt(style.EmissionLayer * 3f), 0, 3);
         Vector3 cameraLight = ArtifactAppearanceMath.Normalize(
-            ArtifactAppearanceMath.RotateEuler(projection.Light, projection.Rotation),
+            projection.Rotate(projection.Light),
             Vector3.forward);
         Vector3 cameraHalf = ArtifactAppearanceMath.Normalize(cameraLight + Vector3.forward, Vector3.forward);
-        Vector3[] projected = new Vector3[cameraPoints.Length];
+        var projected = cameraPoints;
         float center = (layer.Size - 1) * 0.5f;
-        for (int i = 0; i < projected.Length; i++)
+        for (int i = 0; i < count; i++)
         {
             projected[i] = new Vector3(
                 center + cameraPoints[i].x * projection.Scale * sampleScale,
                 center - cameraPoints[i].y * projection.Scale * sampleScale,
                 cameraPoints[i].z);
         }
-        for (int i = 1; i < projected.Length - 1; i++)
+        for (int i = 1; i < count - 1; i++)
         {
             RasterTriangle(
                 projected[0],
@@ -266,6 +272,8 @@ internal static class ArtifactAppearanceRasterizer
                 face.Material,
                 face.Surface,
                 face.ObjectName,
+                face.Slot,
+                face.Order,
                 emission,
                 layer);
         }
@@ -312,8 +320,10 @@ internal static class ArtifactAppearanceRasterizer
         string material,
         string surface,
         string objectName,
+        string slot,
+        int order,
         byte emission,
-        BakeLayer layer)
+        SemanticBuffer layer)
     {
         int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
         int maxX = Mathf.Min(layer.Size - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
@@ -332,7 +342,12 @@ internal static class ArtifactAppearanceRasterizer
                 if (w0 < -1e-6f || w1 < -1e-6f || w2 < -1e-6f) continue;
                 float depth = a.z * w0 + b.z * w1 + c.z * w2;
                 int index = y * layer.Size + x;
-                if (depth <= layer.Depth[index]) continue;
+                float distance = depth - layer.Depth[index];
+                if (distance < -1e-7f) continue;
+                if (distance <= 1e-7f && (order < layer.Orders[index] ||
+                    (order == layer.Orders[index] && distance <= 0))) continue;
+                layer.Orders[index] = order;
+                layer.Slots[index] = slot;
                 Vector3 normalWorld = ArtifactAppearanceMath.Normalize(
                     normalWorldA * w0 + normalWorldB * w1 + normalWorldC * w2,
                     Vector3.forward);
@@ -352,14 +367,19 @@ internal static class ArtifactAppearanceRasterizer
     }
 
     private static ArtifactAppearancePixelFrame Compose(
-        IReadOnlyList<BakeLayer> layers,
+        ArtifactAppearanceMesh mesh,
         ArtifactAppearance appearance,
         ArtifactAppearanceCatalog catalog,
         ArtifactAppearanceProjection projection,
         ArtifactAppearanceRenderKind kind,
-        int sampleScale)
+        int sampleScale,
+        SemanticBuffer buffer = null)
     {
-        SemanticBuffer semantics = MergeLayers(layers);
+        // 直接深度合成，等深处由槽位层次决定。转动时复用当前窗口的缓冲。
+        int width = projection.Size * sampleScale;
+        var semantics = buffer != null && buffer.Size == width ? buffer : new SemanticBuffer(width);
+        if (semantics == buffer) semantics.Clear();
+        foreach (var face in mesh.Faces) RasterFace(face, semantics, catalog, projection, sampleScale);
         if (sampleScale > 1) semantics = DownsampleSemantics(semantics, sampleScale, catalog);
         int size = semantics.Size;
         ApplySurfacePatterns(semantics, catalog);
@@ -389,34 +409,6 @@ internal static class ArtifactAppearanceRasterizer
             : BuildShadow(semantics.Materials, size);
         Color32[] composite = Composite(body, emission);
         return new ArtifactAppearancePixelFrame(size, body, emission, shadow, composite, projection);
-    }
-
-    private static SemanticBuffer MergeLayers(IReadOnlyList<BakeLayer> layers)
-    {
-        SemanticBuffer output = new(layers[0].Size);
-        for (int layerIndex = 0; layerIndex < layers.Count; layerIndex++)
-        {
-            BakeLayer layer = layers[layerIndex];
-            for (int index = 0; index < output.Materials.Length; index++)
-            {
-                if (layer.Materials[index] == null) continue;
-                float candidate = layer.Depth[index];
-                bool nearer = candidate > output.Depth[index] + 1e-7f;
-                bool orderedTie = Mathf.Abs(candidate - output.Depth[index]) <= 1e-7f &&
-                                  layer.Order >= output.Orders[index];
-                if (!nearer && !orderedTie) continue;
-                output.Depth[index] = candidate;
-                output.Slots[index] = layer.Slot;
-                output.Materials[index] = layer.Materials[index];
-                output.Surfaces[index] = layer.Surfaces[index];
-                output.Objects[index] = layer.Objects[index];
-                output.Positions[index] = layer.Positions[index];
-                output.Lights[index] = layer.Lights[index];
-                output.Emissions[index] = layer.Emissions[index];
-                output.Orders[index] = layer.Order;
-            }
-        }
-        return output;
     }
 
     private static SemanticBuffer DownsampleSemantics(
@@ -1014,37 +1006,7 @@ internal static class ArtifactAppearanceRasterizer
         return (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
     }
 
-    private sealed class BakeLayer
-    {
-        internal readonly int Size;
-        internal readonly string Slot;
-        internal readonly int Order;
-        internal readonly float[] Depth;
-        internal readonly string[] Materials;
-        internal readonly string[] Surfaces;
-        internal readonly string[] Objects;
-        internal readonly Vector3[] Positions;
-        internal readonly float[] Lights;
-        internal readonly byte[] Emissions;
-
-        internal BakeLayer(int size, string slot, int order)
-        {
-            Size = size;
-            Slot = slot;
-            Order = order;
-            int count = size * size;
-            Depth = new float[count];
-            Materials = new string[count];
-            Surfaces = new string[count];
-            Objects = new string[count];
-            Positions = new Vector3[count];
-            Lights = new float[count];
-            Emissions = new byte[count];
-            for (int i = 0; i < count; i++) Depth[i] = EmptyDepth;
-        }
-    }
-
-    private sealed class SemanticBuffer
+    internal sealed class SemanticBuffer
     {
         internal readonly int Size;
         internal readonly float[] Depth;
@@ -1056,6 +1018,18 @@ internal static class ArtifactAppearanceRasterizer
         internal readonly float[] Lights;
         internal readonly byte[] Emissions;
         internal readonly int[] Orders;
+
+        internal Vector3[] CameraPoints = [];
+        internal Vector3[] WorldNormals = [];
+        internal Vector3[] CameraNormals = [];
+
+        internal void EnsureVertexCapacity(int count)
+        {
+            if (CameraPoints.Length >= count) return;
+            CameraPoints = new Vector3[count];
+            WorldNormals = new Vector3[count];
+            CameraNormals = new Vector3[count];
+        }
 
         internal SemanticBuffer(int size)
         {
@@ -1070,7 +1044,16 @@ internal static class ArtifactAppearanceRasterizer
             Lights = new float[count];
             Emissions = new byte[count];
             Orders = new int[count];
-            for (int i = 0; i < count; i++)
+            Clear();
+        }
+
+        internal void Clear()
+        {
+            // 只有通过深度测试的像素才有材质，其余通道仅在有材质时读取。
+            Array.Clear(Materials, 0, Materials.Length);
+            Array.Clear(Emissions, 0, Emissions.Length);
+            Array.Clear(Objects, 0, Objects.Length);
+            for (int i = 0; i < Depth.Length; i++)
             {
                 Depth[i] = EmptyDepth;
                 Orders[i] = int.MinValue;

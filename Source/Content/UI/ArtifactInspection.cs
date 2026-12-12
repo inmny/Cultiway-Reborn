@@ -11,14 +11,15 @@ namespace Cultiway.Content.UI;
 /// <summary>选中一件法宝期间保留一张可重复写入的图。挂点和器身使用同一次观察角。</summary>
 internal sealed class ArtifactInspection : IDisposable
 {
-    private const int Size = 112;
+    private const int Size = 160;
     private readonly ArtifactAppearance appearance;
     internal ArtifactAppearance Appearance => appearance;
     private readonly ArtifactAppearanceMesh mesh;
     private readonly ArtifactAppearanceTemplateDef template;
     private readonly List<Vector3> anchors = new();
     private readonly ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
-    private float turn;
+    private readonly ArtifactAppearanceRasterizer.SemanticBuffer buffer = new(Size);
+    private float turn, tilt;
     private bool showAnchors;
     internal readonly Texture2D Image = new(Size, Size, TextureFormat.RGBA32, false)
         { filterMode = FilterMode.Point, hideFlags = HideFlags.DontSave };
@@ -51,8 +52,9 @@ internal sealed class ArtifactInspection : IDisposable
         Draw();
     }
 
-    internal void Turn(float degrees)
+    internal void Turn(float degrees, float elevation = 0)
     {
+        tilt = Mathf.Clamp(tilt + elevation, -120, 100);
         turn = Mathf.Repeat(turn + degrees, 360);
         Draw();
     }
@@ -65,14 +67,14 @@ internal sealed class ArtifactInspection : IDisposable
 
     private void Draw()
     {
-        var frame = ArtifactAppearanceRasterizer.Inspect(mesh, appearance, template, catalog, Size, turn);
+        var frame = ArtifactAppearanceRasterizer.Inspect(mesh, appearance, template, catalog, Size, turn, tilt, buffer);
         var pixels = ArtifactAppearanceRenderer.ToUnityPixels(frame.Composite, Size);
         if (showAnchors)
         {
             var pose = frame.Projection;
             foreach (var anchor in anchors)
             {
-                Vector3 projected = ArtifactAppearanceMath.RotateEuler(anchor - pose.Target, pose.Rotation) * pose.Scale;
+                Vector3 projected = pose.Rotate(anchor - pose.Target) * pose.Scale;
                 int x = Mathf.RoundToInt(projected.x + (Size - 1) * .5f);
                 int y = Mathf.RoundToInt(projected.y + (Size - 1) * .5f);
                 if (x < 2 || x >= Size - 2 || y < 2 || y >= Size - 2) continue;

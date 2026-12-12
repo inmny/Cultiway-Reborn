@@ -17,6 +17,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 28, "pitch": 19, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": -38, "pitch": 34, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -38, "pitch": 34, "roll": 0 }, "margin": 3 }
       ],
@@ -51,34 +52,25 @@
           "slot": "ears",
           "module": "ding_ears3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.02,
-            0
-          ],
-          "z": 30
+          "position": [0, 0.02, 0],
+          "z": 30,
+          "attach_to": {"slot": "vessel", "anchor": "center"}
         },
         {
           "slot": "core",
           "module": "ding_core3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.18,
-            0
-          ],
-          "z": 40
+          "position": [0, 0.18, 0],
+          "z": 40,
+          "attach_to": {"slot": "vessel", "anchor": "center"}
         },
         {
           "slot": "lid",
           "module": "ding_lid3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.41,
-            0
-          ],
-          "z": 50
+          "position": [0, 0, 0],
+          "z": 50,
+          "attach_to": {"slot": "vessel", "anchor": "seat"}
         }
       ]
     },
@@ -98,6 +90,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -28, "pitch": 22, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": 32, "pitch": 38, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 32, "pitch": 38, "roll": 0 }, "margin": 3 }
       ],
@@ -142,49 +135,28 @@
           "slot": "ears",
           "module": "ding_ears3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.02,
-            0
-          ],
-          "rotation": [
-            0,
-            8,
-            0
-          ],
-          "z": 30
+          "position": [0, 0.02, 0],
+          "rotation": [0, 8, 0],
+          "z": 30,
+          "attach_to": {"slot": "vessel", "anchor": "center"}
         },
         {
           "slot": "core",
           "module": "ding_core3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.18,
-            0
-          ],
-          "rotation": [
-            0,
-            8,
-            0
-          ],
-          "z": 40
+          "position": [0, 0.18, 0],
+          "rotation": [0, 8, 0],
+          "z": 40,
+          "attach_to": {"slot": "vessel", "anchor": "center"}
         },
         {
           "slot": "lid",
           "module": "ding_lid3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.41,
-            0
-          ],
-          "rotation": [
-            0,
-            8,
-            0
-          ],
-          "z": 50
+          "position": [0, 0, 0],
+          "rotation": [0, 8, 0],
+          "z": 50,
+          "attach_to": {"slot": "vessel", "anchor": "seat"}
         }
       ]
     }

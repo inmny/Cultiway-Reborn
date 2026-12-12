@@ -1364,11 +1364,14 @@ Cultiway.Baibao.Appearance.Module.ding3d,鼎体
 Cultiway.Baibao.Appearance.Variant.sword_blade3d.crystal,晶锋
 Cultiway.Baibao.Appearance.Variant.sword_blade3d.jade,玉刃
 Cultiway.Baibao.Appearance.Variant.sword_blade3d.long_thorn,长锥
+Cultiway.Baibao.Appearance.Variant.sword_blade3d.star_blade,双锋星脊
 Cultiway.Baibao.Appearance.Variant.sword_guard3d.bar,横格
 Cultiway.Baibao.Appearance.Variant.sword_guard3d.crescent,月牙
 Cultiway.Baibao.Appearance.Variant.sword_guard3d.wing,飞翼
+Cultiway.Baibao.Appearance.Variant.sword_guard3d.thunder_horn,雷角剑格
 Cultiway.Baibao.Appearance.Variant.sword_grip3d.wrapped,缠柄
 Cultiway.Baibao.Appearance.Variant.sword_grip3d.ringed,环柄
+Cultiway.Baibao.Appearance.Variant.sword_grip3d.silk_knot,莲丝结穗
 Cultiway.Baibao.Appearance.Variant.seal_mountain3d.green,青岳
 Cultiway.Baibao.Appearance.Variant.seal_mountain3d.amber,琥珀岳
 Cultiway.Baibao.Appearance.Variant.robe_panel3d.wide_blue,沧蓝广袖
@@ -1453,6 +1456,7 @@ Cultiway.Baibao.Appearance.Module.tower_level3d,塔层
 Cultiway.Baibao.Appearance.Variant.banner_cloth3d.cloud_war_banner,云纹战幡
 Cultiway.Baibao.Appearance.Variant.banner_cloth3d.spirit_script_streamer,灵书流幡
 Cultiway.Baibao.Appearance.Variant.banner_cloth3d.swallow_tail_pennon,燕尾令旗
+Cultiway.Baibao.Appearance.Variant.banner_cloth3d.river_banner,逐浪日幡
 Cultiway.Baibao.Appearance.Variant.banner_finial3d.beast_crown,兽首幡冠
 Cultiway.Baibao.Appearance.Variant.banner_finial3d.crescent_moon,新月幡首
 Cultiway.Baibao.Appearance.Variant.banner_finial3d.spearhead,枪锋幡首
@@ -1465,6 +1469,7 @@ Cultiway.Baibao.Appearance.Variant.banner_tassel3d.twin_silk,双股丝穗
 Cultiway.Baibao.Appearance.Variant.bell_body3d.ancient_bronze,古铜钟身
 Cultiway.Baibao.Appearance.Variant.bell_body3d.jade_temple_bell,玉质梵钟
 Cultiway.Baibao.Appearance.Variant.bell_body3d.thunder_cloud_bell,雷云法钟
+Cultiway.Baibao.Appearance.Variant.bell_body3d.chime,列乳编钟
 Cultiway.Baibao.Appearance.Variant.bell_clapper3d.iron_heart,铁心钟舌
 Cultiway.Baibao.Appearance.Variant.bell_clapper3d.jade_tongue,玉质钟舌
 Cultiway.Baibao.Appearance.Variant.bell_clapper3d.thunder_seed,雷种钟舌
@@ -1486,6 +1491,7 @@ Cultiway.Baibao.Appearance.Variant.ding_legs3d.three_beast,三兽鼎足
 Cultiway.Baibao.Appearance.Variant.ding_lid3d.domed_lid,穹顶鼎盖
 Cultiway.Baibao.Appearance.Variant.ding_lid3d.open_flame,明焰鼎盖
 Cultiway.Baibao.Appearance.Variant.ding_lid3d.pagoda_lid,宝塔鼎盖
+Cultiway.Baibao.Appearance.Variant.ding_lid3d.incense_lid,透火莲盖
 Cultiway.Baibao.Appearance.Variant.ding_vessel3d.ancient_round,古圆鼎腹
 Cultiway.Baibao.Appearance.Variant.ding_vessel3d.jade_cauldron,玉质鼎腹
 Cultiway.Baibao.Appearance.Variant.ding_vessel3d.square_belly,方腹鼎身
@@ -1495,6 +1501,7 @@ Cultiway.Baibao.Appearance.Variant.fan_handle3d.jade_spine_handle,玉脊扇柄
 Cultiway.Baibao.Appearance.Variant.fan_leaf3d.black_iron_leaf,玄铁扇面
 Cultiway.Baibao.Appearance.Variant.fan_leaf3d.cloud_silk_leaf,云绢扇面
 Cultiway.Baibao.Appearance.Variant.fan_leaf3d.crane_feather_leaf,鹤羽扇面
+Cultiway.Baibao.Appearance.Variant.fan_leaf3d.peacock_fan,孔雀翎
 Cultiway.Baibao.Appearance.Variant.fan_pendant3d.jade_tablet_pendant,玉牌扇坠
 Cultiway.Baibao.Appearance.Variant.fan_pendant3d.moon_ring_pendant,月环扇坠
 Cultiway.Baibao.Appearance.Variant.fan_pendant3d.red_double_tassel,赤色双穗
@@ -1504,6 +1511,7 @@ Cultiway.Baibao.Appearance.Variant.fan_ribs3d.jade_seven_ribs,玉质七骨
 Cultiway.Baibao.Appearance.Variant.gourd_body3d.golden_double_calabash,金纹双腹葫芦
 Cultiway.Baibao.Appearance.Variant.gourd_body3d.jade_spirit_gourd,玉质蕴灵葫芦
 Cultiway.Baibao.Appearance.Variant.gourd_body3d.void_swallowing_gourd,吞虚葫芦
+Cultiway.Baibao.Appearance.Variant.gourd_body3d.vine_gourd,缠枝玉壶
 Cultiway.Baibao.Appearance.Variant.gourd_mouth3d.bronze_neck,青铜葫芦颈
 Cultiway.Baibao.Appearance.Variant.gourd_mouth3d.lotus_mouth,莲瓣葫芦口
 Cultiway.Baibao.Appearance.Variant.gourd_mouth3d.spatial_rim,空纹葫芦口
@@ -1522,6 +1530,7 @@ Cultiway.Baibao.Appearance.Variant.mirror_crown3d.phoenix_wings,凤翼镜冠
 Cultiway.Baibao.Appearance.Variant.mirror_frame3d.cloud_frame,云纹镜框
 Cultiway.Baibao.Appearance.Variant.mirror_frame3d.lotus_frame,莲瓣镜框
 Cultiway.Baibao.Appearance.Variant.mirror_frame3d.sun_ring,日轮镜框
+Cultiway.Baibao.Appearance.Variant.mirror_frame3d.phoenix_frame,双凤回翎
 Cultiway.Baibao.Appearance.Variant.mirror_handle3d.cloud_loop,云环镜柄
 Cultiway.Baibao.Appearance.Variant.mirror_handle3d.ritual_scepter,礼杖镜柄
 Cultiway.Baibao.Appearance.Variant.mirror_handle3d.straight_jade,直玉镜柄
@@ -1537,6 +1546,7 @@ Cultiway.Baibao.Appearance.Variant.pearl_core3d.thunder_vein_pearl,雷脉灵珠
 Cultiway.Baibao.Appearance.Variant.pearl_halo3d.solar_glyph_halo,日纹珠环
 Cultiway.Baibao.Appearance.Variant.pearl_halo3d.star_script_halo,星篆珠环
 Cultiway.Baibao.Appearance.Variant.pearl_halo3d.water_ripple_halo,水波珠环
+Cultiway.Baibao.Appearance.Variant.pearl_halo3d.star_orbit,浑天分度环
 Cultiway.Baibao.Appearance.Variant.pearl_shell3d.dragon_armillary_shell,龙纹浑天珠壳
 Cultiway.Baibao.Appearance.Variant.pearl_shell3d.lotus_petal_shell,莲瓣珠托
 Cultiway.Baibao.Appearance.Variant.pearl_shell3d.void_lattice_shell,虚空经纬珠壳
@@ -1549,6 +1559,7 @@ Cultiway.Baibao.Appearance.Variant.robe_body3d.star_veil,星纱袍身
 Cultiway.Baibao.Appearance.Variant.robe_collar3d.crossed_jade,交领玉襟
 Cultiway.Baibao.Appearance.Variant.robe_collar3d.feather_mantle,羽披领
 Cultiway.Baibao.Appearance.Variant.robe_collar3d.high_cloud,高云领
+Cultiway.Baibao.Appearance.Variant.robe_collar3d.crane_stole,鹤羽披帛
 Cultiway.Baibao.Appearance.Variant.robe_hem3d.split_ribbons,分岔飘带
 Cultiway.Baibao.Appearance.Variant.robe_hem3d.talisman_fringe,符箓垂边
 Cultiway.Baibao.Appearance.Variant.robe_hem3d.wave_border,水波袍缘
@@ -1564,6 +1575,7 @@ Cultiway.Baibao.Appearance.Variant.seal_body3d.tall_tablet,高碑印身
 Cultiway.Baibao.Appearance.Variant.seal_crown3d.dragon_loop,蟠龙印钮
 Cultiway.Baibao.Appearance.Variant.seal_crown3d.guardian_lion,镇印狮钮
 Cultiway.Baibao.Appearance.Variant.seal_crown3d.mountain_peak,山岳印钮
+Cultiway.Baibao.Appearance.Variant.seal_crown3d.mountain_range,叠嶂印钮
 Cultiway.Baibao.Appearance.Variant.seal_face3d.celestial_eye,天目印面
 Cultiway.Baibao.Appearance.Variant.seal_face3d.eight_trigrams,八卦印面
 Cultiway.Baibao.Appearance.Variant.seal_face3d.heaven_script,天书印面
@@ -1582,6 +1594,7 @@ Cultiway.Baibao.Appearance.Variant.tower_base3d.octagonal_stone_base,八角石�
 Cultiway.Baibao.Appearance.Variant.tower_eaves3d.broad_square_eaves,阔方塔檐
 Cultiway.Baibao.Appearance.Variant.tower_eaves3d.octagonal_lotus_eaves,八角莲檐
 Cultiway.Baibao.Appearance.Variant.tower_eaves3d.suspended_bell_eaves,悬铃塔檐
+Cultiway.Baibao.Appearance.Variant.tower_eaves3d.pagoda_roof,八角悬铃檐
 Cultiway.Baibao.Appearance.Variant.tower_finial3d.heaven_sword_spire,天剑塔刹
 Cultiway.Baibao.Appearance.Variant.tower_finial3d.lotus_spire,莲华塔刹
 Cultiway.Baibao.Appearance.Variant.tower_finial3d.seven_pearl_spire,七星珠刹

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from . import relief
 from .builder import ModelBuilder
 from .motifs import cloud_pair, diamond_rune, jewel, star_rune, tassel
 
@@ -15,6 +16,7 @@ def build_robe(module: str, variant: str) -> ModelBuilder | None:
 
 def robe_body(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
+    relief.robe_train(mesh)
     if variant == "cloud_fall":
         mesh.cloth_panel(
             "cloud_fall_body", "cloth", "silk", 0.70, 1.88, 0.12,
@@ -63,6 +65,8 @@ def robe_body(variant: str) -> ModelBuilder:
 
 
 def robe_collar(variant: str) -> ModelBuilder:
+    if variant == "crane_stole":
+        return relief.crane_stole()
     mesh = ModelBuilder()
     if variant == "crossed_jade":
         mesh.extrude("collar_left", "trim", "polished_metal", ((-0.40, 0.18), (-0.18, 0.22), (0.10, -0.20), (-0.04, -0.27)), 0.11, (0, 0, 0.03))

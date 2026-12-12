@@ -122,7 +122,7 @@ internal static class ArtifactAppearanceGeometry
             Vector3 anchor = ArtifactAppearanceMath.Vec3(
                 variant.GetAnchor(placement.Anchor).Position,
                 Vector3.zero);
-            Vector3 position = ArtifactAppearanceMath.Vec3(placement.Position, Vector3.zero);
+            if (!TryGetOrigin(appearance, catalog, placement, out var position)) continue;
             Vector3 rotation = ArtifactAppearanceMath.Vec3(placement.Rotation, Vector3.zero);
             Vector3 scale = ArtifactAppearanceMath.Vec3(placement.Scale, Vector3.one);
             foreach (ArtifactAppearanceLocalFace localFace in ReadVariantFaces(variant))
@@ -182,6 +182,24 @@ internal static class ArtifactAppearanceGeometry
         }
         if (placement == null) return false;
 
+        return TryGetAnchor(appearance, catalog, placement, anchorKey, out point);
+    }
+
+    private static bool TryGetOrigin(ArtifactAppearance appearance, ArtifactAppearanceCatalog catalog,
+        ArtifactAppearancePlacementDef placement, out Vector3 position)
+    {
+        position = ArtifactAppearanceMath.Vec3(placement.Position, Vector3.zero);
+        if (placement.AttachTo == null) return true;
+        if (placement.Parent == null || !TryGetAnchor(appearance, catalog, placement.Parent,
+                placement.AttachTo.Anchor, out var socket)) return false;
+        position += socket;
+        return true;
+    }
+
+    private static bool TryGetAnchor(ArtifactAppearance appearance, ArtifactAppearanceCatalog catalog,
+        ArtifactAppearancePlacementDef placement, string anchorKey, out Vector3 point)
+    {
+        point = default;
         ArtifactAppearancePart? part = FindPart(appearance, placement);
         if (!part.HasValue) return false;
         ArtifactAppearanceVariantDef variant = catalog.Modules[placement.Module]
@@ -196,7 +214,8 @@ internal static class ArtifactAppearanceGeometry
         point = ArtifactAppearanceMath.RotateEuler(
             point,
             ArtifactAppearanceMath.Vec3(placement.Rotation, Vector3.zero));
-        point += ArtifactAppearanceMath.Vec3(placement.Position, Vector3.zero);
+        if (!TryGetOrigin(appearance, catalog, placement, out var origin)) return false;
+        point += origin;
         return true;
     }
 

@@ -119,6 +119,9 @@ public sealed class ArtifactAppearancePlacementDef
     [JsonProperty("slot")] public string Slot;
     [JsonProperty("module")] public string Module;
     [JsonProperty("anchor")] public string Anchor = "origin";
+    // 仅引用前序槽位。位置是器身坐标系内相对该接点的偏移，子件有独立的旋转与比例。
+    [JsonProperty("attach_to")] public ArtifactAppearanceAnchorBindingDef AttachTo;
+    [JsonIgnore] internal ArtifactAppearancePlacementDef Parent;
     [JsonProperty("position")] public float[] Position = [0f, 0f, 0f];
     [JsonProperty("rotation")] public float[] Rotation = [0f, 0f, 0f];
     [JsonProperty("scale")] public float[] Scale = [1f, 1f, 1f];

@@ -17,6 +17,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -13, "pitch": 9, "roll": -11}},
         { "key": "world_idle", "camera": { "yaw": -12, "pitch": 12, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -12, "pitch": 12, "roll": 0 }, "margin": 3 }
       ],
@@ -40,39 +41,26 @@
           "slot": "ribs",
           "module": "fan_ribs3d",
           "anchor": "hinge",
-          "position": [
-            0,
-            0.15,
-            0.04
-          ],
-          "z": 20
+          "position": [0, 0, 0.035],
+          "z": 20,
+          "attach_to": {"slot": "leaf", "anchor": "hinge"}
         },
         {
           "slot": "handle",
           "module": "fan_handle3d",
           "anchor": "top",
-          "position": [
-            0,
-            0.15,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "z": 30,
+          "attach_to": {"slot": "leaf", "anchor": "hinge"}
         },
         {
           "slot": "pendant",
           "module": "fan_pendant3d",
           "anchor": "knot",
-          "position": [
-            0,
-            -0.56,
-            0.02
-          ],
-          "rotation": [
-            0,
-            0,
-            7
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 7],
+          "z": 40,
+          "attach_to": {"slot": "handle", "anchor": "base"}
         }
       ]
     },
@@ -92,6 +80,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 13, "pitch": 12, "roll": 11}},
         { "key": "world_idle", "camera": { "yaw": 32, "pitch": 20, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 32, "pitch": 20, "roll": 0 }, "margin": 3 }
       ],
@@ -125,49 +114,28 @@
           "slot": "ribs",
           "module": "fan_ribs3d",
           "anchor": "hinge",
-          "position": [
-            0,
-            0.15,
-            0.045
-          ],
-          "rotation": [
-            0,
-            -5,
-            0
-          ],
-          "z": 20
+          "position": [0, 0, 0.035],
+          "rotation": [0, -5, 0],
+          "z": 20,
+          "attach_to": {"slot": "leaf", "anchor": "hinge"}
         },
         {
           "slot": "handle",
           "module": "fan_handle3d",
           "anchor": "top",
-          "position": [
-            0,
-            0.15,
-            0
-          ],
-          "rotation": [
-            0,
-            -5,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "rotation": [0, -5, 0],
+          "z": 30,
+          "attach_to": {"slot": "leaf", "anchor": "hinge"}
         },
         {
           "slot": "pendant",
           "module": "fan_pendant3d",
           "anchor": "knot",
-          "position": [
-            0,
-            -0.56,
-            0.02
-          ],
-          "rotation": [
-            0,
-            -5,
-            -9
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "rotation": [0, -5, -9],
+          "z": 40,
+          "attach_to": {"slot": "handle", "anchor": "base"}
         }
       ]
     }

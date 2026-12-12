@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 
+from . import relief
 from .builder import ModelBuilder
 from .motifs import bead_chain, cloud_pair, diamond_rune, jewel, lotus, small_bell, star_rune
 
@@ -64,6 +65,8 @@ def pearl_shell(variant: str) -> ModelBuilder:
 
 
 def pearl_halo(variant: str) -> ModelBuilder:
+    if variant == "star_orbit":
+        return relief.star_orbit()
     mesh = ModelBuilder()
     if variant == "solar_glyph_halo":
         mesh.ring("solar_halo", "rim", "polished_metal", (0.72, 0.72), (0.62, 0.62), 0.10, 16)
@@ -130,10 +133,16 @@ def tower_level(variant: str) -> ModelBuilder:
     if variant == "golden_scripture_chamber":
         mesh.frustum("scripture_chamber", "metal", "polished_metal", (0.38, 0.35), (0.34, 0.31), 0.54, 4, start_angle=45)
         mesh.frustum("scripture_sill", "ridge", "aged_metal", (0.40, 0.37), (0.38, 0.35), 0.07, 4, (0, -0.255, 0), start_angle=45)
-        for x in (-0.26, 0.26):
-            mesh.beveled_box(f"chamber_window_{x}", "right", "aged_metal", (0.13, 0.24, 0.045), 0.03, (x, 0, 0.34))
-            diamond_rune(mesh, f"window_glint_{x}", (x, 0, 0.38), 0.042, material="glint", surface="emissive")
-        mesh.ribbon("chamber_edge", "edge", "polished_metal", ((-0.28, 0.20), (0.28, 0.20)), 0.032, 0.03, (0, 0, 0.38))
+        window = ModelBuilder()
+        window.box("recess", "right", "aged_metal", (.34,.395,.04), (0,0,.232))
+        for x in (-.198, .198):
+            window.box("post", "ridge", "polished_metal", (.052,.53,.066), (x,0,.24))
+        for x in (-.106,0,.106):
+            window.box("light", "core", "emissive", (.055,.216,.022), (x,.015,.254))
+        for y in (-.143,.17):
+            window.box("header", "edge", "polished_metal", (.396,.028,.048), (0,y,.254))
+        for index in range(4):
+            mesh.extend(window, rotation=(0,index*90,0), prefix=f"window_{index}_")
     elif variant == "jade_octagonal_level":
         mesh.frustum("jade_octagonal", "top", "jade", (0.41, 0.38), (0.35, 0.32), 0.56, 8, start_angle=22.5)
         mesh.frustum("jade_sill", "rim", "polished_metal", (0.42, 0.39), (0.40, 0.37), 0.065, 8, (0, -0.27, 0), start_angle=22.5)
@@ -149,6 +158,8 @@ def tower_level(variant: str) -> ModelBuilder:
 
 
 def tower_eaves(variant: str) -> ModelBuilder:
+    if variant == "pagoda_roof":
+        return relief.pagoda_roof()
     mesh = ModelBuilder()
     if variant == "broad_square_eaves":
         mesh.frustum("broad_eaves", "metal", "aged_metal", (0.64, 0.60), (0.34, 0.32), 0.19, 4, start_angle=45)
@@ -164,7 +175,7 @@ def tower_eaves(variant: str) -> ModelBuilder:
     else:
         mesh.frustum("bell_eaves", "right", "stone", (0.62, 0.58), (0.33, 0.31), 0.19, 8, start_angle=22.5)
         for index, (x, z) in enumerate(((-0.50, 0.46), (0.50, 0.46), (-0.50, -0.46), (0.50, -0.46))):
-            small_bell(mesh, f"eave_bell_{index}", (x, -0.12, z), 0.14, material="main", surface="polished_metal")
+            small_bell(mesh, f"eave_bell_{index}", (x*.77, -0.12, z*.77), 0.14, material="main", surface="polished_metal")
         star_rune(mesh, "eave_glint", (0, -0.02, 0.48), 0.06, points=4, material="glint", surface="emissive")
     return mesh
 

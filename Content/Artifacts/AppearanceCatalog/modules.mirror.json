@@ -67,7 +67,8 @@
             { "primitive": "tube", "material": "edge", "surface": "polished_metal", "radius": 0.035, "segments": 6, "points": [[-0.62, -0.28, 0.04], [-0.78, -0.42, 0.04], [-0.62, -0.52, 0.04], [-0.48, -0.44, 0.04]] },
             { "primitive": "tube", "material": "edge", "surface": "polished_metal", "radius": 0.035, "segments": 6, "points": [[0.62, -0.28, 0.04], [0.78, -0.42, 0.04], [0.62, -0.52, 0.04], [0.48, -0.44, 0.04]] }
           ]
-        }
+        },
+        {"key": "phoenix_frame", "anchors": [{"key": "center", "position": [0, 0, 0]}]}
       ]
     },
     {

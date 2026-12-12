@@ -3,6 +3,178 @@
 # variant: cloud_fall
 mtllib cloud_fall.mtl
 s off
+v 0.005000 0.855000 -0.038000
+v -0.135000 0.827000 -0.109000
+v -0.180000 0.552000 -0.168000
+v -0.020000 0.580000 -0.097000
+v -0.020000 0.580000 -0.122000
+v -0.180000 0.552000 -0.193000
+v -0.135000 0.827000 -0.134000
+v 0.005000 0.855000 -0.063000
+v -0.275000 0.855000 -0.038000
+v -0.340000 0.580000 -0.097000
+v -0.340000 0.580000 -0.122000
+v -0.275000 0.855000 -0.063000
+v -0.127000 0.092000 -0.196000
+v -0.004000 0.120000 -0.125000
+v -0.004000 0.120000 -0.150000
+v -0.127000 0.092000 -0.221000
+v -0.250000 0.120000 -0.125000
+v -0.250000 0.120000 -0.150000
+v -0.176000 -0.348000 -0.229000
+v 0.004000 -0.320000 -0.158000
+v 0.004000 -0.320000 -0.183000
+v -0.176000 -0.348000 -0.254000
+v -0.356000 -0.320000 -0.158000
+v -0.356000 -0.320000 -0.183000
+v -0.230000 -0.708000 -0.255000
+v 0.002000 -0.680000 -0.184000
+v 0.002000 -0.680000 -0.209000
+v -0.230000 -0.708000 -0.280000
+v -0.462000 -0.680000 -0.184000
+v -0.462000 -0.680000 -0.209000
+v -0.296000 -0.956000 -0.229000
+v -0.102000 -0.928000 -0.158000
+v -0.102000 -0.928000 -0.183000
+v -0.296000 -0.956000 -0.254000
+v -0.490000 -0.928000 -0.158000
+v -0.490000 -0.928000 -0.183000
+v -0.326237 0.676389 -0.166500
+v -0.285763 0.687611 -0.166500
+v -0.228478 0.474963 -0.166500
+v -0.228478 0.474963 -0.203500
+v -0.285763 0.687611 -0.203500
+v -0.326237 0.676389 -0.203500
+v 0.011972 0.309253 -0.166500
+v -0.011972 0.274747 -0.166500
+v -0.011972 0.274747 -0.203500
+v 0.011972 0.309253 -0.203500
+v -0.261522 0.449037 -0.166500
+v -0.261522 0.449037 -0.203500
+v -0.005000 0.855000 -0.038000
+v 0.135000 0.827000 -0.109000
+v 0.180000 0.552000 -0.168000
+v 0.020000 0.580000 -0.097000
+v 0.020000 0.580000 -0.122000
+v 0.180000 0.552000 -0.193000
+v 0.135000 0.827000 -0.134000
+v -0.005000 0.855000 -0.063000
+v 0.275000 0.855000 -0.038000
+v 0.340000 0.580000 -0.097000
+v 0.340000 0.580000 -0.122000
+v 0.275000 0.855000 -0.063000
+v 0.127000 0.092000 -0.196000
+v 0.004000 0.120000 -0.125000
+v 0.004000 0.120000 -0.150000
+v 0.127000 0.092000 -0.221000
+v 0.250000 0.120000 -0.125000
+v 0.250000 0.120000 -0.150000
+v 0.176000 -0.348000 -0.229000
+v -0.004000 -0.320000 -0.158000
+v -0.004000 -0.320000 -0.183000
+v 0.176000 -0.348000 -0.254000
+v 0.356000 -0.320000 -0.158000
+v 0.356000 -0.320000 -0.183000
+v 0.230000 -0.708000 -0.255000
+v -0.002000 -0.680000 -0.184000
+v -0.002000 -0.680000 -0.209000
+v 0.230000 -0.708000 -0.280000
+v 0.462000 -0.680000 -0.184000
+v 0.462000 -0.680000 -0.209000
+v 0.296000 -0.956000 -0.229000
+v 0.102000 -0.928000 -0.158000
+v 0.102000 -0.928000 -0.183000
+v 0.296000 -0.956000 -0.254000
+v 0.490000 -0.928000 -0.158000
+v 0.490000 -0.928000 -0.183000
+v 0.285763 0.687611 -0.166500
+v 0.326237 0.676389 -0.166500
+v 0.261522 0.449037 -0.166500
+v 0.261522 0.449037 -0.203500
+v 0.326237 0.676389 -0.203500
+v 0.285763 0.687611 -0.203500
+v 0.011972 0.274747 -0.166500
+v -0.011972 0.309253 -0.166500
+v -0.011972 0.309253 -0.203500
+v 0.011972 0.274747 -0.203500
+v 0.228478 0.474963 -0.166500
+v 0.228478 0.474963 -0.203500
+v 0.158000 0.550000 -0.165500
+v 0.142353 0.618554 -0.165500
+v 0.112621 0.604235 -0.165500
+v 0.125000 0.550000 -0.165500
+v 0.142353 0.618554 -0.202500
+v 0.158000 0.550000 -0.202500
+v 0.125000 0.550000 -0.202500
+v 0.112621 0.604235 -0.202500
+v 0.098511 0.673529 -0.165500
+v 0.077936 0.647729 -0.165500
+v 0.098511 0.673529 -0.202500
+v 0.077936 0.647729 -0.202500
+v 0.035158 0.704039 -0.165500
+v 0.027815 0.671866 -0.165500
+v 0.035158 0.704039 -0.202500
+v 0.027815 0.671866 -0.202500
+v -0.035158 0.704039 -0.165500
+v -0.027815 0.671866 -0.165500
+v -0.035158 0.704039 -0.202500
+v -0.027815 0.671866 -0.202500
+v -0.098511 0.673529 -0.165500
+v -0.077936 0.647729 -0.165500
+v -0.098511 0.673529 -0.202500
+v -0.077936 0.647729 -0.202500
+v -0.142353 0.618554 -0.165500
+v -0.112621 0.604235 -0.165500
+v -0.142353 0.618554 -0.202500
+v -0.112621 0.604235 -0.202500
+v -0.158000 0.550000 -0.165500
+v -0.125000 0.550000 -0.165500
+v -0.158000 0.550000 -0.202500
+v -0.125000 0.550000 -0.202500
+v -0.142353 0.481446 -0.165500
+v -0.112621 0.495765 -0.165500
+v -0.142353 0.481446 -0.202500
+v -0.112621 0.495765 -0.202500
+v -0.098511 0.426471 -0.165500
+v -0.077936 0.452271 -0.165500
+v -0.098511 0.426471 -0.202500
+v -0.077936 0.452271 -0.202500
+v -0.035158 0.395961 -0.165500
+v -0.027815 0.428134 -0.165500
+v -0.035158 0.395961 -0.202500
+v -0.027815 0.428134 -0.202500
+v 0.035158 0.395961 -0.165500
+v 0.027815 0.428134 -0.165500
+v 0.035158 0.395961 -0.202500
+v 0.027815 0.428134 -0.202500
+v 0.098511 0.426471 -0.165500
+v 0.077936 0.452271 -0.165500
+v 0.098511 0.426471 -0.202500
+v 0.077936 0.452271 -0.202500
+v 0.142353 0.481446 -0.165500
+v 0.112621 0.495765 -0.165500
+v 0.142353 0.481446 -0.202500
+v 0.112621 0.495765 -0.202500
+v 0.021971 0.580241 -0.207990
+v 0.000000 0.639000 -0.207990
+v -0.021971 0.580241 -0.207990
+v -0.021971 0.580241 -0.224010
+v 0.000000 0.639000 -0.224010
+v 0.021971 0.580241 -0.224010
+v -0.084644 0.577503 -0.207990
+v -0.084644 0.577503 -0.224010
+v -0.035550 0.538449 -0.207990
+v -0.035550 0.538449 -0.224010
+v -0.052313 0.477997 -0.207990
+v -0.052313 0.477997 -0.224010
+v -0.000000 0.512620 -0.207990
+v -0.000000 0.512620 -0.224010
+v 0.052313 0.477997 -0.207990
+v 0.052313 0.477997 -0.224010
+v 0.035550 0.538449 -0.207990
+v 0.035550 0.538449 -0.224010
+v 0.084644 0.577503 -0.207990
+v 0.084644 0.577503 -0.224010
 v -0.350000 0.940000 0.085750
 v -0.375200 0.752000 0.087657
 v -0.281400 0.752000 0.100468
@@ -429,729 +601,1017 @@ v 0.156508 -0.610646 0.217500
 v 0.156508 -0.610646 0.182500
 v 0.095345 -0.608750 0.217500
 v 0.095345 -0.608750 0.182500
-o cloud_fall_body
+o train
 usemtl cloth__surface__silk
 f 1 2 3 4
-o cloud_fall_body_back
+o train_back
 f 5 6 7 8
-o cloud_fall_body
-f 4 3 9 10
-o cloud_fall_body_back
-f 11 12 6 5
-o cloud_fall_body
-f 10 9 13 14
-o cloud_fall_body_back
-f 15 16 12 11
-o cloud_fall_body
-f 14 13 17 18
-o cloud_fall_body_back
-f 19 20 16 15
-o cloud_fall_body
-f 18 17 21 22
-o cloud_fall_body_back
-f 23 24 20 19
-o cloud_fall_body
-f 22 21 25 26
-o cloud_fall_body_back
-f 27 28 24 23
-o cloud_fall_body
-f 26 25 29 30
-o cloud_fall_body_back
-f 31 32 28 27
-o cloud_fall_body
-f 30 29 33 34
-o cloud_fall_body_back
-f 35 36 32 31
-o cloud_fall_body
-f 2 37 38 3
-o cloud_fall_body_back
-f 6 39 40 7
-o cloud_fall_body
-f 3 38 41 9
-o cloud_fall_body_back
-f 12 42 39 6
-o cloud_fall_body
-f 9 41 43 13
-o cloud_fall_body_back
-f 16 44 42 12
-o cloud_fall_body
-f 13 43 45 17
-o cloud_fall_body_back
-f 20 46 44 16
-o cloud_fall_body
-f 17 45 47 21
-o cloud_fall_body_back
-f 24 48 46 20
-o cloud_fall_body
-f 21 47 49 25
-o cloud_fall_body_back
-f 28 50 48 24
-o cloud_fall_body
-f 25 49 51 29
-o cloud_fall_body_back
-f 32 52 50 28
-o cloud_fall_body
-f 29 51 53 33
-o cloud_fall_body_back
-f 36 54 52 32
-o cloud_fall_body
-f 37 55 56 38
-o cloud_fall_body_back
-f 39 57 58 40
-o cloud_fall_body
-f 38 56 59 41
-o cloud_fall_body_back
-f 42 60 57 39
-o cloud_fall_body
-f 41 59 61 43
-o cloud_fall_body_back
-f 44 62 60 42
-o cloud_fall_body
-f 43 61 63 45
-o cloud_fall_body_back
-f 46 64 62 44
-o cloud_fall_body
-f 45 63 65 47
-o cloud_fall_body_back
-f 48 66 64 46
-o cloud_fall_body
-f 47 65 67 49
-o cloud_fall_body_back
-f 50 68 66 48
-o cloud_fall_body
-f 49 67 69 51
-o cloud_fall_body_back
-f 52 70 68 50
-o cloud_fall_body
-f 51 69 71 53
-o cloud_fall_body_back
-f 54 72 70 52
-o cloud_fall_body
-f 55 73 74 56
-o cloud_fall_body_back
-f 57 75 76 58
-o cloud_fall_body
-f 56 74 77 59
-o cloud_fall_body_back
-f 60 78 75 57
-o cloud_fall_body
-f 59 77 79 61
-o cloud_fall_body_back
-f 62 80 78 60
-o cloud_fall_body
-f 61 79 81 63
-o cloud_fall_body_back
-f 64 82 80 62
-o cloud_fall_body
-f 63 81 83 65
-o cloud_fall_body_back
-f 66 84 82 64
-o cloud_fall_body
-f 65 83 85 67
-o cloud_fall_body_back
-f 68 86 84 66
-o cloud_fall_body
-f 67 85 87 69
-o cloud_fall_body_back
-f 70 88 86 68
-o cloud_fall_body
-f 69 87 89 71
-o cloud_fall_body_back
-f 72 90 88 70
-o cloud_fall_body
-f 73 91 92 74
-o cloud_fall_body_back
-f 75 93 94 76
-o cloud_fall_body
-f 74 92 95 77
-o cloud_fall_body_back
-f 78 96 93 75
-o cloud_fall_body
-f 77 95 97 79
-o cloud_fall_body_back
-f 80 98 96 78
-o cloud_fall_body
-f 79 97 99 81
-o cloud_fall_body_back
-f 82 100 98 80
-o cloud_fall_body
-f 81 99 101 83
-o cloud_fall_body_back
-f 84 102 100 82
-o cloud_fall_body
-f 83 101 103 85
-o cloud_fall_body_back
-f 86 104 102 84
-o cloud_fall_body
-f 85 103 105 87
-o cloud_fall_body_back
-f 88 106 104 86
-o cloud_fall_body
-f 87 105 107 89
-o cloud_fall_body_back
-f 90 108 106 88
-o cloud_fall_body
-f 91 109 110 92
-o cloud_fall_body_back
-f 93 111 112 94
-o cloud_fall_body
-f 92 110 113 95
-o cloud_fall_body_back
-f 96 114 111 93
-o cloud_fall_body
-f 95 113 115 97
-o cloud_fall_body_back
-f 98 116 114 96
-o cloud_fall_body
-f 97 115 117 99
-o cloud_fall_body_back
-f 100 118 116 98
-o cloud_fall_body
-f 99 117 119 101
-o cloud_fall_body_back
-f 102 120 118 100
-o cloud_fall_body
-f 101 119 121 103
-o cloud_fall_body_back
-f 104 122 120 102
-o cloud_fall_body
-f 103 121 123 105
-o cloud_fall_body_back
-f 106 124 122 104
-o cloud_fall_body
-f 105 123 125 107
-o cloud_fall_body_back
-f 108 126 124 106
-o cloud_fall_body
-f 109 127 128 110
-o cloud_fall_body_back
-f 111 129 130 112
-o cloud_fall_body
-f 110 128 131 113
-o cloud_fall_body_back
-f 114 132 129 111
-o cloud_fall_body
-f 113 131 133 115
-o cloud_fall_body_back
-f 116 134 132 114
-o cloud_fall_body
-f 115 133 135 117
-o cloud_fall_body_back
-f 118 136 134 116
-o cloud_fall_body
-f 117 135 137 119
-o cloud_fall_body_back
-f 120 138 136 118
-o cloud_fall_body
-f 119 137 139 121
-o cloud_fall_body_back
-f 122 140 138 120
-o cloud_fall_body
-f 121 139 141 123
-o cloud_fall_body_back
-f 124 142 140 122
-o cloud_fall_body
-f 123 141 143 125
-o cloud_fall_body_back
-f 126 144 142 124
-o cloud_fall_body
-f 127 145 146 128
-o cloud_fall_body_back
-f 129 147 148 130
-o cloud_fall_body
-f 128 146 149 131
-o cloud_fall_body_back
-f 132 150 147 129
-o cloud_fall_body
-f 131 149 151 133
-o cloud_fall_body_back
-f 134 152 150 132
-o cloud_fall_body
-f 133 151 153 135
-o cloud_fall_body_back
-f 136 154 152 134
-o cloud_fall_body
-f 135 153 155 137
-o cloud_fall_body_back
-f 138 156 154 136
-o cloud_fall_body
-f 137 155 157 139
-o cloud_fall_body_back
-f 140 158 156 138
-o cloud_fall_body
-f 139 157 159 141
-o cloud_fall_body_back
-f 142 160 158 140
-o cloud_fall_body
-f 141 159 161 143
-o cloud_fall_body_back
-f 144 162 160 142
-o cloud_fall_body
-f 145 163 164 146
-o cloud_fall_body_back
-f 147 165 166 148
-o cloud_fall_body
-f 146 164 167 149
-o cloud_fall_body_back
-f 150 168 165 147
-o cloud_fall_body
-f 149 167 169 151
-o cloud_fall_body_back
-f 152 170 168 150
-o cloud_fall_body
-f 151 169 171 153
-o cloud_fall_body_back
-f 154 172 170 152
-o cloud_fall_body
-f 153 171 173 155
-o cloud_fall_body_back
-f 156 174 172 154
-o cloud_fall_body
-f 155 173 175 157
-o cloud_fall_body_back
-f 158 176 174 156
-o cloud_fall_body
-f 157 175 177 159
-o cloud_fall_body_back
-f 160 178 176 158
-o cloud_fall_body
-f 159 177 179 161
-o cloud_fall_body_back
-f 162 180 178 160
-o cloud_fall_body
-f 163 181 182 164
-o cloud_fall_body_back
-f 165 183 184 166
-o cloud_fall_body
-f 164 182 185 167
-o cloud_fall_body_back
-f 168 186 183 165
-o cloud_fall_body
-f 167 185 187 169
-o cloud_fall_body_back
-f 170 188 186 168
-o cloud_fall_body
-f 169 187 189 171
-o cloud_fall_body_back
-f 172 190 188 170
-o cloud_fall_body
-f 171 189 191 173
-o cloud_fall_body_back
-f 174 192 190 172
-o cloud_fall_body
-f 173 191 193 175
-o cloud_fall_body_back
-f 176 194 192 174
-o cloud_fall_body
-f 175 193 195 177
-o cloud_fall_body_back
-f 178 196 194 176
-o cloud_fall_body
-f 177 195 197 179
-o cloud_fall_body_back
-f 180 198 196 178
-o cloud_fall_body_edge
+o train_rim
+usemtl ridge__surface__polished_metal
 f 1 2 7 8
-f 34 33 36 35
-f 2 37 40 7
-f 33 53 54 36
-f 37 55 58 40
-f 53 71 72 54
-f 55 73 76 58
-f 71 89 90 72
-f 73 91 94 76
-f 89 107 108 90
-f 91 109 112 94
-f 107 125 126 108
-f 109 127 130 112
-f 125 143 144 126
-f 127 145 148 130
-f 143 161 162 144
-f 145 163 166 148
-f 161 179 180 162
-f 163 181 184 166
-f 179 197 198 180
-f 1 4 5 8
-f 4 10 11 5
-f 10 14 15 11
-f 14 18 19 15
-f 18 22 23 19
-f 22 26 27 23
-f 26 30 31 27
-f 30 34 35 31
-f 181 182 183 184
-f 182 185 186 183
-f 185 187 188 186
-f 187 189 190 188
-f 189 191 192 190
-f 191 193 194 192
-f 193 195 196 194
-f 195 197 198 196
+f 4 1 8 5
+o train
+usemtl fold__surface__silk
+f 2 9 10 3
+o train_back
+f 6 11 12 7
+o train_rim
+usemtl ridge__surface__polished_metal
+f 2 9 12 7
+f 9 10 11 12
+o train
+usemtl cloth__surface__silk
+f 4 3 13 14
+o train_back
+f 15 16 6 5
+o train_rim
+usemtl ridge__surface__polished_metal
+f 14 4 5 15
+o train
+usemtl fold__surface__silk
+f 3 10 17 13
+o train_back
+f 16 18 11 6
+o train_rim
+usemtl ridge__surface__polished_metal
+f 10 17 18 11
+o train
+usemtl cloth__surface__silk
+f 14 13 19 20
+o train_back
+f 21 22 16 15
+o train_rim
+usemtl ridge__surface__polished_metal
+f 20 14 15 21
+o train
+usemtl fold__surface__silk
+f 13 17 23 19
+o train_back
+f 22 24 18 16
+o train_rim
+usemtl ridge__surface__polished_metal
+f 17 23 24 18
+o train
+usemtl cloth__surface__silk
+f 20 19 25 26
+o train_back
+f 27 28 22 21
+o train_rim
+usemtl ridge__surface__polished_metal
+f 26 20 21 27
+o train
+usemtl fold__surface__silk
+f 19 23 29 25
+o train_back
+f 28 30 24 22
+o train_rim
+usemtl ridge__surface__polished_metal
+f 23 29 30 24
+o train
+usemtl cloth__surface__silk
+f 26 25 31 32
+o train_back
+f 33 34 28 27
+o train_rim
+usemtl ridge__surface__polished_metal
+f 31 32 33 34
+f 32 26 27 33
+o train
+usemtl fold__surface__silk
+f 25 29 35 31
+o train_back
+f 34 36 30 28
+o train_rim
+usemtl ridge__surface__polished_metal
+f 29 35 36 30
+f 35 31 34 36
+o yoke
+usemtl trim__surface__polished_metal
+f 37 38 39
+f 40 41 42
+f 39 43 44
+f 45 46 40
+f 39 44 47
+f 48 45 40
+f 39 47 37
+f 42 48 40
+o yoke_edge
+f 38 39 40 41
+f 39 43 46 40
+f 43 44 45 46
+f 44 47 48 45
+f 47 37 42 48
+f 37 38 41 42
+o train
+usemtl cloth__surface__silk
+f 49 50 51 52
+o train_back
+f 53 54 55 56
+o train_rim
+usemtl ridge__surface__polished_metal
+f 49 50 55 56
+f 52 49 56 53
+o train
+usemtl fold__surface__silk
+f 50 57 58 51
+o train_back
+f 54 59 60 55
+o train_rim
+usemtl ridge__surface__polished_metal
+f 50 57 60 55
+f 57 58 59 60
+o train
+usemtl cloth__surface__silk
+f 52 51 61 62
+o train_back
+f 63 64 54 53
+o train_rim
+usemtl ridge__surface__polished_metal
+f 62 52 53 63
+o train
+usemtl fold__surface__silk
+f 51 58 65 61
+o train_back
+f 64 66 59 54
+o train_rim
+usemtl ridge__surface__polished_metal
+f 58 65 66 59
+o train
+usemtl cloth__surface__silk
+f 62 61 67 68
+o train_back
+f 69 70 64 63
+o train_rim
+usemtl ridge__surface__polished_metal
+f 68 62 63 69
+o train
+usemtl fold__surface__silk
+f 61 65 71 67
+o train_back
+f 70 72 66 64
+o train_rim
+usemtl ridge__surface__polished_metal
+f 65 71 72 66
+o train
+usemtl cloth__surface__silk
+f 68 67 73 74
+o train_back
+f 75 76 70 69
+o train_rim
+usemtl ridge__surface__polished_metal
+f 74 68 69 75
+o train
+usemtl fold__surface__silk
+f 67 71 77 73
+o train_back
+f 76 78 72 70
+o train_rim
+usemtl ridge__surface__polished_metal
+f 71 77 78 72
+o train
+usemtl cloth__surface__silk
+f 74 73 79 80
+o train_back
+f 81 82 76 75
+o train_rim
+usemtl ridge__surface__polished_metal
+f 79 80 81 82
+f 80 74 75 81
+o train
+usemtl fold__surface__silk
+f 73 77 83 79
+o train_back
+f 82 84 78 76
+o train_rim
+usemtl ridge__surface__polished_metal
+f 77 83 84 78
+f 83 79 82 84
+o yoke
+usemtl trim__surface__polished_metal
+f 85 86 87
+f 88 89 90
+f 87 91 92
+f 93 94 88
+f 87 92 95
+f 96 93 88
+f 87 95 85
+f 90 96 88
+o yoke_edge
+f 86 87 88 89
+f 87 91 94 88
+f 91 92 93 94
+f 92 95 96 93
+f 95 85 90 96
+f 85 86 89 90
+o crest
+f 97 98 99 100
+f 101 102 103 104
+f 97 102 101 98
+f 99 104 103 100
+f 98 105 106 99
+f 107 101 104 108
+f 98 101 107 105
+f 106 108 104 99
+f 105 109 110 106
+f 111 107 108 112
+f 105 107 111 109
+f 110 112 108 106
+f 109 113 114 110
+f 115 111 112 116
+f 109 111 115 113
+f 114 116 112 110
+f 113 117 118 114
+f 119 115 116 120
+f 113 115 119 117
+f 118 120 116 114
+f 117 121 122 118
+f 123 119 120 124
+f 117 119 123 121
+f 122 124 120 118
+f 121 125 126 122
+f 127 123 124 128
+f 121 123 127 125
+f 126 128 124 122
+f 125 129 130 126
+f 131 127 128 132
+f 125 127 131 129
+f 130 132 128 126
+f 129 133 134 130
+f 135 131 132 136
+f 129 131 135 133
+f 134 136 132 130
+f 133 137 138 134
+f 139 135 136 140
+f 133 135 139 137
+f 138 140 136 134
+f 137 141 142 138
+f 143 139 140 144
+f 137 139 143 141
+f 142 144 140 138
+f 141 145 146 142
+f 147 143 144 148
+f 141 143 147 145
+f 146 148 144 142
+f 145 149 150 146
+f 151 147 148 152
+f 145 147 151 149
+f 150 152 148 146
+f 149 97 100 150
+f 102 151 152 103
+f 149 151 102 97
+f 100 103 152 150
+o crest_light
+usemtl gem__surface__jade
+f 153 154 155
+f 156 157 158
+f 153 155 159
+f 160 156 158
+f 153 159 161
+f 162 160 158
+f 153 161 163
+f 164 162 158
+f 153 163 165
+f 166 164 158
+f 153 165 167
+f 168 166 158
+f 153 167 169
+f 170 168 158
+f 169 171 153
+f 158 172 170
+o crest_light_edge
+f 154 155 156 157
+f 155 159 160 156
+f 159 161 162 160
+f 161 163 164 162
+f 163 165 166 164
+f 165 167 168 166
+f 167 169 170 168
+f 169 171 172 170
+f 171 153 158 172
+f 153 154 157 158
+o cloud_fall_body
+usemtl cloth__surface__silk
+f 173 174 175 176
+o cloud_fall_body_back
+f 177 178 179 180
+o cloud_fall_body
+f 176 175 181 182
+o cloud_fall_body_back
+f 183 184 178 177
+o cloud_fall_body
+f 182 181 185 186
+o cloud_fall_body_back
+f 187 188 184 183
+o cloud_fall_body
+f 186 185 189 190
+o cloud_fall_body_back
+f 191 192 188 187
+o cloud_fall_body
+f 190 189 193 194
+o cloud_fall_body_back
+f 195 196 192 191
+o cloud_fall_body
+f 194 193 197 198
+o cloud_fall_body_back
+f 199 200 196 195
+o cloud_fall_body
+f 198 197 201 202
+o cloud_fall_body_back
+f 203 204 200 199
+o cloud_fall_body
+f 202 201 205 206
+o cloud_fall_body_back
+f 207 208 204 203
+o cloud_fall_body
+f 174 209 210 175
+o cloud_fall_body_back
+f 178 211 212 179
+o cloud_fall_body
+f 175 210 213 181
+o cloud_fall_body_back
+f 184 214 211 178
+o cloud_fall_body
+f 181 213 215 185
+o cloud_fall_body_back
+f 188 216 214 184
+o cloud_fall_body
+f 185 215 217 189
+o cloud_fall_body_back
+f 192 218 216 188
+o cloud_fall_body
+f 189 217 219 193
+o cloud_fall_body_back
+f 196 220 218 192
+o cloud_fall_body
+f 193 219 221 197
+o cloud_fall_body_back
+f 200 222 220 196
+o cloud_fall_body
+f 197 221 223 201
+o cloud_fall_body_back
+f 204 224 222 200
+o cloud_fall_body
+f 201 223 225 205
+o cloud_fall_body_back
+f 208 226 224 204
+o cloud_fall_body
+f 209 227 228 210
+o cloud_fall_body_back
+f 211 229 230 212
+o cloud_fall_body
+f 210 228 231 213
+o cloud_fall_body_back
+f 214 232 229 211
+o cloud_fall_body
+f 213 231 233 215
+o cloud_fall_body_back
+f 216 234 232 214
+o cloud_fall_body
+f 215 233 235 217
+o cloud_fall_body_back
+f 218 236 234 216
+o cloud_fall_body
+f 217 235 237 219
+o cloud_fall_body_back
+f 220 238 236 218
+o cloud_fall_body
+f 219 237 239 221
+o cloud_fall_body_back
+f 222 240 238 220
+o cloud_fall_body
+f 221 239 241 223
+o cloud_fall_body_back
+f 224 242 240 222
+o cloud_fall_body
+f 223 241 243 225
+o cloud_fall_body_back
+f 226 244 242 224
+o cloud_fall_body
+f 227 245 246 228
+o cloud_fall_body_back
+f 229 247 248 230
+o cloud_fall_body
+f 228 246 249 231
+o cloud_fall_body_back
+f 232 250 247 229
+o cloud_fall_body
+f 231 249 251 233
+o cloud_fall_body_back
+f 234 252 250 232
+o cloud_fall_body
+f 233 251 253 235
+o cloud_fall_body_back
+f 236 254 252 234
+o cloud_fall_body
+f 235 253 255 237
+o cloud_fall_body_back
+f 238 256 254 236
+o cloud_fall_body
+f 237 255 257 239
+o cloud_fall_body_back
+f 240 258 256 238
+o cloud_fall_body
+f 239 257 259 241
+o cloud_fall_body_back
+f 242 260 258 240
+o cloud_fall_body
+f 241 259 261 243
+o cloud_fall_body_back
+f 244 262 260 242
+o cloud_fall_body
+f 245 263 264 246
+o cloud_fall_body_back
+f 247 265 266 248
+o cloud_fall_body
+f 246 264 267 249
+o cloud_fall_body_back
+f 250 268 265 247
+o cloud_fall_body
+f 249 267 269 251
+o cloud_fall_body_back
+f 252 270 268 250
+o cloud_fall_body
+f 251 269 271 253
+o cloud_fall_body_back
+f 254 272 270 252
+o cloud_fall_body
+f 253 271 273 255
+o cloud_fall_body_back
+f 256 274 272 254
+o cloud_fall_body
+f 255 273 275 257
+o cloud_fall_body_back
+f 258 276 274 256
+o cloud_fall_body
+f 257 275 277 259
+o cloud_fall_body_back
+f 260 278 276 258
+o cloud_fall_body
+f 259 277 279 261
+o cloud_fall_body_back
+f 262 280 278 260
+o cloud_fall_body
+f 263 281 282 264
+o cloud_fall_body_back
+f 265 283 284 266
+o cloud_fall_body
+f 264 282 285 267
+o cloud_fall_body_back
+f 268 286 283 265
+o cloud_fall_body
+f 267 285 287 269
+o cloud_fall_body_back
+f 270 288 286 268
+o cloud_fall_body
+f 269 287 289 271
+o cloud_fall_body_back
+f 272 290 288 270
+o cloud_fall_body
+f 271 289 291 273
+o cloud_fall_body_back
+f 274 292 290 272
+o cloud_fall_body
+f 273 291 293 275
+o cloud_fall_body_back
+f 276 294 292 274
+o cloud_fall_body
+f 275 293 295 277
+o cloud_fall_body_back
+f 278 296 294 276
+o cloud_fall_body
+f 277 295 297 279
+o cloud_fall_body_back
+f 280 298 296 278
+o cloud_fall_body
+f 281 299 300 282
+o cloud_fall_body_back
+f 283 301 302 284
+o cloud_fall_body
+f 282 300 303 285
+o cloud_fall_body_back
+f 286 304 301 283
+o cloud_fall_body
+f 285 303 305 287
+o cloud_fall_body_back
+f 288 306 304 286
+o cloud_fall_body
+f 287 305 307 289
+o cloud_fall_body_back
+f 290 308 306 288
+o cloud_fall_body
+f 289 307 309 291
+o cloud_fall_body_back
+f 292 310 308 290
+o cloud_fall_body
+f 291 309 311 293
+o cloud_fall_body_back
+f 294 312 310 292
+o cloud_fall_body
+f 293 311 313 295
+o cloud_fall_body_back
+f 296 314 312 294
+o cloud_fall_body
+f 295 313 315 297
+o cloud_fall_body_back
+f 298 316 314 296
+o cloud_fall_body
+f 299 317 318 300
+o cloud_fall_body_back
+f 301 319 320 302
+o cloud_fall_body
+f 300 318 321 303
+o cloud_fall_body_back
+f 304 322 319 301
+o cloud_fall_body
+f 303 321 323 305
+o cloud_fall_body_back
+f 306 324 322 304
+o cloud_fall_body
+f 305 323 325 307
+o cloud_fall_body_back
+f 308 326 324 306
+o cloud_fall_body
+f 307 325 327 309
+o cloud_fall_body_back
+f 310 328 326 308
+o cloud_fall_body
+f 309 327 329 311
+o cloud_fall_body_back
+f 312 330 328 310
+o cloud_fall_body
+f 311 329 331 313
+o cloud_fall_body_back
+f 314 332 330 312
+o cloud_fall_body
+f 313 331 333 315
+o cloud_fall_body_back
+f 316 334 332 314
+o cloud_fall_body
+f 317 335 336 318
+o cloud_fall_body_back
+f 319 337 338 320
+o cloud_fall_body
+f 318 336 339 321
+o cloud_fall_body_back
+f 322 340 337 319
+o cloud_fall_body
+f 321 339 341 323
+o cloud_fall_body_back
+f 324 342 340 322
+o cloud_fall_body
+f 323 341 343 325
+o cloud_fall_body_back
+f 326 344 342 324
+o cloud_fall_body
+f 325 343 345 327
+o cloud_fall_body_back
+f 328 346 344 326
+o cloud_fall_body
+f 327 345 347 329
+o cloud_fall_body_back
+f 330 348 346 328
+o cloud_fall_body
+f 329 347 349 331
+o cloud_fall_body_back
+f 332 350 348 330
+o cloud_fall_body
+f 331 349 351 333
+o cloud_fall_body_back
+f 334 352 350 332
+o cloud_fall_body
+f 335 353 354 336
+o cloud_fall_body_back
+f 337 355 356 338
+o cloud_fall_body
+f 336 354 357 339
+o cloud_fall_body_back
+f 340 358 355 337
+o cloud_fall_body
+f 339 357 359 341
+o cloud_fall_body_back
+f 342 360 358 340
+o cloud_fall_body
+f 341 359 361 343
+o cloud_fall_body_back
+f 344 362 360 342
+o cloud_fall_body
+f 343 361 363 345
+o cloud_fall_body_back
+f 346 364 362 344
+o cloud_fall_body
+f 345 363 365 347
+o cloud_fall_body_back
+f 348 366 364 346
+o cloud_fall_body
+f 347 365 367 349
+o cloud_fall_body_back
+f 350 368 366 348
+o cloud_fall_body
+f 349 367 369 351
+o cloud_fall_body_back
+f 352 370 368 350
+o cloud_fall_body_edge
+f 173 174 179 180
+f 206 205 208 207
+f 174 209 212 179
+f 205 225 226 208
+f 209 227 230 212
+f 225 243 244 226
+f 227 245 248 230
+f 243 261 262 244
+f 245 263 266 248
+f 261 279 280 262
+f 263 281 284 266
+f 279 297 298 280
+f 281 299 302 284
+f 297 315 316 298
+f 299 317 320 302
+f 315 333 334 316
+f 317 335 338 320
+f 333 351 352 334
+f 335 353 356 338
+f 351 369 370 352
+f 173 176 177 180
+f 176 182 183 177
+f 182 186 187 183
+f 186 190 191 187
+f 190 194 195 191
+f 194 198 199 195
+f 198 202 203 199
+f 202 206 207 203
+f 353 354 355 356
+f 354 357 358 355
+f 357 359 360 358
+f 359 361 362 360
+f 361 363 364 362
+f 363 365 366 364
+f 365 367 368 366
+f 367 369 370 368
 o cloud_front_-1_front_skirt
-f 199 200 201 202
+f 371 372 373 374
 o cloud_front_-1_front_skirt_back
-f 203 204 205 206
+f 375 376 377 378
 o cloud_front_-1_front_skirt
-f 202 201 207 208
+f 374 373 379 380
 o cloud_front_-1_front_skirt_back
-f 209 210 204 203
+f 381 382 376 375
 o cloud_front_-1_front_skirt
-f 208 207 211 212
+f 380 379 383 384
 o cloud_front_-1_front_skirt_back
-f 213 214 210 209
+f 385 386 382 381
 o cloud_front_-1_front_skirt
-f 212 211 215 216
+f 384 383 387 388
 o cloud_front_-1_front_skirt_back
-f 217 218 214 213
+f 389 390 386 385
 o cloud_front_-1_front_skirt
-f 200 219 220 201
+f 372 391 392 373
 o cloud_front_-1_front_skirt_back
-f 204 221 222 205
+f 376 393 394 377
 o cloud_front_-1_front_skirt
-f 201 220 223 207
+f 373 392 395 379
 o cloud_front_-1_front_skirt_back
-f 210 224 221 204
+f 382 396 393 376
 o cloud_front_-1_front_skirt
-f 207 223 225 211
+f 379 395 397 383
 o cloud_front_-1_front_skirt_back
-f 214 226 224 210
+f 386 398 396 382
 o cloud_front_-1_front_skirt
-f 211 225 227 215
+f 383 397 399 387
 o cloud_front_-1_front_skirt_back
-f 218 228 226 214
+f 390 400 398 386
 o cloud_front_-1_front_skirt
-f 219 229 230 220
+f 391 401 402 392
 o cloud_front_-1_front_skirt_back
-f 221 231 232 222
+f 393 403 404 394
 o cloud_front_-1_front_skirt
-f 220 230 233 223
+f 392 402 405 395
 o cloud_front_-1_front_skirt_back
-f 224 234 231 221
+f 396 406 403 393
 o cloud_front_-1_front_skirt
-f 223 233 235 225
+f 395 405 407 397
 o cloud_front_-1_front_skirt_back
-f 226 236 234 224
+f 398 408 406 396
 o cloud_front_-1_front_skirt
-f 225 235 237 227
+f 397 407 409 399
 o cloud_front_-1_front_skirt_back
-f 228 238 236 226
+f 400 410 408 398
 o cloud_front_-1_front_skirt
-f 229 239 240 230
+f 401 411 412 402
 o cloud_front_-1_front_skirt_back
-f 231 241 242 232
+f 403 413 414 404
 o cloud_front_-1_front_skirt
-f 230 240 243 233
+f 402 412 415 405
 o cloud_front_-1_front_skirt_back
-f 234 244 241 231
+f 406 416 413 403
 o cloud_front_-1_front_skirt
-f 233 243 245 235
+f 405 415 417 407
 o cloud_front_-1_front_skirt_back
-f 236 246 244 234
+f 408 418 416 406
 o cloud_front_-1_front_skirt
-f 235 245 247 237
+f 407 417 419 409
 o cloud_front_-1_front_skirt_back
-f 238 248 246 236
+f 410 420 418 408
 o cloud_front_-1_front_skirt
-f 239 249 250 240
+f 411 421 422 412
 o cloud_front_-1_front_skirt_back
-f 241 251 252 242
+f 413 423 424 414
 o cloud_front_-1_front_skirt
-f 240 250 253 243
+f 412 422 425 415
 o cloud_front_-1_front_skirt_back
-f 244 254 251 241
+f 416 426 423 413
 o cloud_front_-1_front_skirt
-f 243 253 255 245
+f 415 425 427 417
 o cloud_front_-1_front_skirt_back
-f 246 256 254 244
+f 418 428 426 416
 o cloud_front_-1_front_skirt
-f 245 255 257 247
+f 417 427 429 419
 o cloud_front_-1_front_skirt_back
-f 248 258 256 246
+f 420 430 428 418
 o cloud_front_-1_front_skirt
-f 249 259 260 250
+f 421 431 432 422
 o cloud_front_-1_front_skirt_back
-f 251 261 262 252
+f 423 433 434 424
 o cloud_front_-1_front_skirt
-f 250 260 263 253
+f 422 432 435 425
 o cloud_front_-1_front_skirt_back
-f 254 264 261 251
+f 426 436 433 423
 o cloud_front_-1_front_skirt
-f 253 263 265 255
+f 425 435 437 427
 o cloud_front_-1_front_skirt_back
-f 256 266 264 254
+f 428 438 436 426
 o cloud_front_-1_front_skirt
-f 255 265 267 257
+f 427 437 439 429
 o cloud_front_-1_front_skirt_back
-f 258 268 266 256
+f 430 440 438 428
 o cloud_front_-1_front_skirt
-f 259 269 270 260
+f 431 441 442 432
 o cloud_front_-1_front_skirt_back
-f 261 271 272 262
+f 433 443 444 434
 o cloud_front_-1_front_skirt
-f 260 270 273 263
+f 432 442 445 435
 o cloud_front_-1_front_skirt_back
-f 264 274 271 261
+f 436 446 443 433
 o cloud_front_-1_front_skirt
-f 263 273 275 265
+f 435 445 447 437
 o cloud_front_-1_front_skirt_back
-f 266 276 274 264
+f 438 448 446 436
 o cloud_front_-1_front_skirt
-f 265 275 277 267
+f 437 447 449 439
 o cloud_front_-1_front_skirt_back
-f 268 278 276 266
+f 440 450 448 438
 o cloud_front_-1_front_skirt_edge
-f 199 200 205 206
-f 216 215 218 217
-f 200 219 222 205
-f 215 227 228 218
-f 219 229 232 222
-f 227 237 238 228
-f 229 239 242 232
-f 237 247 248 238
-f 239 249 252 242
-f 247 257 258 248
-f 249 259 262 252
-f 257 267 268 258
-f 259 269 272 262
-f 267 277 278 268
-f 199 202 203 206
-f 202 208 209 203
-f 208 212 213 209
-f 212 216 217 213
-f 269 270 271 272
-f 270 273 274 271
-f 273 275 276 274
-f 275 277 278 276
+f 371 372 377 378
+f 388 387 390 389
+f 372 391 394 377
+f 387 399 400 390
+f 391 401 404 394
+f 399 409 410 400
+f 401 411 414 404
+f 409 419 420 410
+f 411 421 424 414
+f 419 429 430 420
+f 421 431 434 424
+f 429 439 440 430
+f 431 441 444 434
+f 439 449 450 440
+f 371 374 375 378
+f 374 380 381 375
+f 380 384 385 381
+f 384 388 389 385
+f 441 442 443 444
+f 442 445 446 443
+f 445 447 448 446
+f 447 449 450 448
 o cloud_front_1_front_skirt
-f 279 280 281 282
+f 451 452 453 454
 o cloud_front_1_front_skirt_back
-f 283 284 285 286
+f 455 456 457 458
 o cloud_front_1_front_skirt
-f 282 281 287 288
+f 454 453 459 460
 o cloud_front_1_front_skirt_back
-f 289 290 284 283
+f 461 462 456 455
 o cloud_front_1_front_skirt
-f 288 287 291 292
+f 460 459 463 464
 o cloud_front_1_front_skirt_back
-f 293 294 290 289
+f 465 466 462 461
 o cloud_front_1_front_skirt
-f 292 291 295 296
+f 464 463 467 468
 o cloud_front_1_front_skirt_back
-f 297 298 294 293
+f 469 470 466 465
 o cloud_front_1_front_skirt
-f 280 299 300 281
+f 452 471 472 453
 o cloud_front_1_front_skirt_back
-f 284 301 302 285
+f 456 473 474 457
 o cloud_front_1_front_skirt
-f 281 300 303 287
+f 453 472 475 459
 o cloud_front_1_front_skirt_back
-f 290 304 301 284
+f 462 476 473 456
 o cloud_front_1_front_skirt
-f 287 303 305 291
+f 459 475 477 463
 o cloud_front_1_front_skirt_back
-f 294 306 304 290
+f 466 478 476 462
 o cloud_front_1_front_skirt
-f 291 305 307 295
+f 463 477 479 467
 o cloud_front_1_front_skirt_back
-f 298 308 306 294
+f 470 480 478 466
 o cloud_front_1_front_skirt
-f 299 309 310 300
+f 471 481 482 472
 o cloud_front_1_front_skirt_back
-f 301 311 312 302
+f 473 483 484 474
 o cloud_front_1_front_skirt
-f 300 310 313 303
+f 472 482 485 475
 o cloud_front_1_front_skirt_back
-f 304 314 311 301
+f 476 486 483 473
 o cloud_front_1_front_skirt
-f 303 313 315 305
+f 475 485 487 477
 o cloud_front_1_front_skirt_back
-f 306 316 314 304
+f 478 488 486 476
 o cloud_front_1_front_skirt
-f 305 315 317 307
+f 477 487 489 479
 o cloud_front_1_front_skirt_back
-f 308 318 316 306
+f 480 490 488 478
 o cloud_front_1_front_skirt
-f 309 319 320 310
+f 481 491 492 482
 o cloud_front_1_front_skirt_back
-f 311 321 322 312
+f 483 493 494 484
 o cloud_front_1_front_skirt
-f 310 320 323 313
+f 482 492 495 485
 o cloud_front_1_front_skirt_back
-f 314 324 321 311
+f 486 496 493 483
 o cloud_front_1_front_skirt
-f 313 323 325 315
+f 485 495 497 487
 o cloud_front_1_front_skirt_back
-f 316 326 324 314
+f 488 498 496 486
 o cloud_front_1_front_skirt
-f 315 325 327 317
+f 487 497 499 489
 o cloud_front_1_front_skirt_back
-f 318 328 326 316
+f 490 500 498 488
 o cloud_front_1_front_skirt
-f 319 329 330 320
+f 491 501 502 492
 o cloud_front_1_front_skirt_back
-f 321 331 332 322
+f 493 503 504 494
 o cloud_front_1_front_skirt
-f 320 330 333 323
+f 492 502 505 495
 o cloud_front_1_front_skirt_back
-f 324 334 331 321
+f 496 506 503 493
 o cloud_front_1_front_skirt
-f 323 333 335 325
+f 495 505 507 497
 o cloud_front_1_front_skirt_back
-f 326 336 334 324
+f 498 508 506 496
 o cloud_front_1_front_skirt
-f 325 335 337 327
+f 497 507 509 499
 o cloud_front_1_front_skirt_back
-f 328 338 336 326
+f 500 510 508 498
 o cloud_front_1_front_skirt
-f 329 339 340 330
+f 501 511 512 502
 o cloud_front_1_front_skirt_back
-f 331 341 342 332
+f 503 513 514 504
 o cloud_front_1_front_skirt
-f 330 340 343 333
+f 502 512 515 505
 o cloud_front_1_front_skirt_back
-f 334 344 341 331
+f 506 516 513 503
 o cloud_front_1_front_skirt
-f 333 343 345 335
+f 505 515 517 507
 o cloud_front_1_front_skirt_back
-f 336 346 344 334
+f 508 518 516 506
 o cloud_front_1_front_skirt
-f 335 345 347 337
+f 507 517 519 509
 o cloud_front_1_front_skirt_back
-f 338 348 346 336
+f 510 520 518 508
 o cloud_front_1_front_skirt
-f 339 349 350 340
+f 511 521 522 512
 o cloud_front_1_front_skirt_back
-f 341 351 352 342
+f 513 523 524 514
 o cloud_front_1_front_skirt
-f 340 350 353 343
+f 512 522 525 515
 o cloud_front_1_front_skirt_back
-f 344 354 351 341
+f 516 526 523 513
 o cloud_front_1_front_skirt
-f 343 353 355 345
+f 515 525 527 517
 o cloud_front_1_front_skirt_back
-f 346 356 354 344
+f 518 528 526 516
 o cloud_front_1_front_skirt
-f 345 355 357 347
+f 517 527 529 519
 o cloud_front_1_front_skirt_back
-f 348 358 356 346
+f 520 530 528 518
 o cloud_front_1_front_skirt_edge
-f 279 280 285 286
-f 296 295 298 297
-f 280 299 302 285
-f 295 307 308 298
-f 299 309 312 302
-f 307 317 318 308
-f 309 319 322 312
-f 317 327 328 318
-f 319 329 332 322
-f 327 337 338 328
-f 329 339 342 332
-f 337 347 348 338
-f 339 349 352 342
-f 347 357 358 348
-f 279 282 283 286
-f 282 288 289 283
-f 288 292 293 289
-f 292 296 297 293
-f 349 350 351 352
-f 350 353 354 351
-f 353 355 356 354
-f 355 357 358 356
+f 451 452 457 458
+f 468 467 470 469
+f 452 471 474 457
+f 467 479 480 470
+f 471 481 484 474
+f 479 489 490 480
+f 481 491 494 484
+f 489 499 500 490
+f 491 501 504 494
+f 499 509 510 500
+f 501 511 514 504
+f 509 519 520 510
+f 511 521 524 514
+f 519 529 530 520
+f 451 454 455 458
+f 454 460 461 455
+f 460 464 465 461
+f 464 468 469 465
+f 521 522 523 524
+f 522 525 526 523
+f 525 527 528 526
+f 527 529 530 528
 o cloud_fall_overlap
 usemtl fold__surface__silk
-f 359 360 361
-f 362 363 364
-f 361 365 366
-f 367 368 362
-f 361 366 369
-f 370 367 362
-f 361 369 359
-f 364 370 362
+f 531 532 533
+f 534 535 536
+f 533 537 538
+f 539 540 534
+f 533 538 541
+f 542 539 534
+f 533 541 531
+f 536 542 534
 o cloud_fall_overlap_edge
-f 360 361 362 363
-f 361 365 368 362
-f 365 366 367 368
-f 366 369 370 367
-f 369 359 364 370
-f 359 360 363 364
+f 532 533 534 535
+f 533 537 540 534
+f 537 538 539 540
+f 538 541 542 539
+f 541 531 536 542
+f 531 532 535 536
 o body_cloud_left
 usemtl fold__surface__polished_metal
-f 371 372 373
-f 374 375 376
-f 377 378 379
-f 380 381 382
-f 379 383 384
-f 385 386 380
-f 379 384 387
-f 388 385 380
-f 379 387 389
-f 390 388 380
-f 377 379 389
-f 390 380 382
-f 377 389 391
-f 392 390 382
-f 393 377 391
-f 392 382 394
-f 393 391 395
-f 396 392 394
-f 373 393 395
-f 396 394 374
-f 371 373 395
-f 396 374 376
-f 395 397 371
-f 376 398 396
+f 543 544 545
+f 546 547 548
+f 549 550 551
+f 552 553 554
+f 551 555 556
+f 557 558 552
+f 551 556 559
+f 560 557 552
+f 551 559 561
+f 562 560 552
+f 549 551 561
+f 562 552 554
+f 549 561 563
+f 564 562 554
+f 565 549 563
+f 564 554 566
+f 565 563 567
+f 568 564 566
+f 545 565 567
+f 568 566 546
+f 543 545 567
+f 568 546 548
+f 567 569 543
+f 548 570 568
 o body_cloud_left_edge
-f 372 373 374 375
-f 373 393 394 374
-f 393 377 382 394
-f 377 378 381 382
-f 378 379 380 381
-f 379 383 386 380
-f 383 384 385 386
-f 384 387 388 385
-f 387 389 390 388
-f 389 391 392 390
-f 391 395 396 392
-f 395 397 398 396
-f 397 371 376 398
-f 371 372 375 376
+f 544 545 546 547
+f 545 565 566 546
+f 565 549 554 566
+f 549 550 553 554
+f 550 551 552 553
+f 551 555 558 552
+f 555 556 557 558
+f 556 559 560 557
+f 559 561 562 560
+f 561 563 564 562
+f 563 567 568 564
+f 567 569 570 568
+f 569 543 548 570
+f 543 544 547 548
 o body_cloud_right
-f 399 400 401
-f 402 403 404
-f 405 406 407
-f 408 409 410
-f 411 405 407
-f 408 410 412
-f 411 407 413
-f 414 408 412
-f 411 413 415
-f 416 414 412
-f 417 411 415
-f 416 412 418
-f 417 415 419
-f 420 416 418
-f 421 417 419
-f 420 418 422
-f 421 419 423
-f 424 420 422
-f 401 421 423
-f 424 422 402
-f 401 423 425
-f 426 424 402
-f 401 425 399
-f 404 426 402
+f 571 572 573
+f 574 575 576
+f 577 578 579
+f 580 581 582
+f 583 577 579
+f 580 582 584
+f 583 579 585
+f 586 580 584
+f 583 585 587
+f 588 586 584
+f 589 583 587
+f 588 584 590
+f 589 587 591
+f 592 588 590
+f 593 589 591
+f 592 590 594
+f 593 591 595
+f 596 592 594
+f 573 593 595
+f 596 594 574
+f 573 595 597
+f 598 596 574
+f 573 597 571
+f 576 598 574
 o body_cloud_right_edge
-f 400 401 402 403
-f 401 421 422 402
-f 421 417 418 422
-f 417 411 412 418
-f 411 405 410 412
-f 405 406 409 410
-f 406 407 408 409
-f 407 413 414 408
-f 413 415 416 414
-f 415 419 420 416
-f 419 423 424 420
-f 423 425 426 424
-f 425 399 404 426
-f 399 400 403 404
+f 572 573 574 575
+f 573 593 594 574
+f 593 589 590 594
+f 589 583 584 590
+f 583 577 582 584
+f 577 578 581 582
+f 578 579 580 581
+f 579 585 586 580
+f 585 587 588 586
+f 587 591 592 588
+f 591 595 596 592
+f 595 597 598 596
+f 597 571 576 598
+f 571 572 575 576

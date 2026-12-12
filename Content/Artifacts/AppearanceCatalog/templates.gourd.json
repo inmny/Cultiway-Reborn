@@ -17,6 +17,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -25, "pitch": 13, "roll": 12}},
         { "key": "world_idle", "camera": { "yaw": -32, "pitch": 20, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -32, "pitch": 20, "roll": 0 }, "margin": 3 }
       ],
@@ -40,39 +41,26 @@
           "slot": "mouth",
           "module": "gourd_mouth3d",
           "anchor": "base",
-          "position": [
-            0,
-            0.66,
-            0
-          ],
-          "z": 20
+          "position": [0, 0, 0],
+          "z": 20,
+          "attach_to": {"slot": "body", "anchor": "neck"}
         },
         {
           "slot": "stopper",
           "module": "gourd_stopper3d",
           "anchor": "base",
-          "position": [
-            0,
-            1.06,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "z": 30,
+          "attach_to": {"slot": "mouth", "anchor": "top"}
         },
         {
           "slot": "tie",
           "module": "gourd_tie3d",
           "anchor": "knot",
-          "position": [
-            0,
-            0.76,
-            0.34
-          ],
-          "rotation": [
-            0,
-            0,
-            -8
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "rotation": [0, 0, -8],
+          "z": 40,
+          "attach_to": {"slot": "mouth", "anchor": "cord"}
         }
       ]
     },
@@ -92,6 +80,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 25, "pitch": 16, "roll": -12}},
         { "key": "world_idle", "camera": { "yaw": 30, "pitch": 26, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 30, "pitch": 26, "roll": 0 }, "margin": 3 }
       ],
@@ -125,49 +114,28 @@
           "slot": "mouth",
           "module": "gourd_mouth3d",
           "anchor": "base",
-          "position": [
-            -0.07,
-            0.65,
-            0
-          ],
-          "rotation": [
-            0,
-            -7,
-            -5
-          ],
-          "z": 20
+          "position": [0, 0, 0],
+          "rotation": [0, -7, -5],
+          "z": 20,
+          "attach_to": {"slot": "body", "anchor": "neck"}
         },
         {
           "slot": "stopper",
           "module": "gourd_stopper3d",
           "anchor": "base",
-          "position": [
-            -0.1,
-            1.05,
-            0
-          ],
-          "rotation": [
-            0,
-            -7,
-            -5
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "rotation": [0, -7, -5],
+          "z": 30,
+          "attach_to": {"slot": "mouth", "anchor": "top"}
         },
         {
           "slot": "tie",
           "module": "gourd_tie3d",
           "anchor": "knot",
-          "position": [
-            -0.02,
-            0.75,
-            0.34
-          ],
-          "rotation": [
-            0,
-            -7,
-            10
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "rotation": [0, -7, 10],
+          "z": 40,
+          "attach_to": {"slot": "mouth", "anchor": "cord"}
         }
       ]
     }

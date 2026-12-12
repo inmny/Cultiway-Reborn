@@ -34,7 +34,8 @@
             { "primitive": "poly_prism", "material": "edge", "depth": 0.045, "points": [[-0.23, 0.10], [-0.10, 0.28], [-0.04, 0.12]], "offset": [0, 0, 0.075] },
             { "primitive": "poly_prism", "material": "edge", "depth": 0.045, "points": [[0.23, 0.10], [0.10, 0.28], [0.04, 0.12]], "offset": [0, 0, 0.075] }
           ]
-        }
+        },
+        {"key": "star_blade", "anchors": [{"key": "hilt", "position": [0, 0, 0]}]}
       ]
     },
     {

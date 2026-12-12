@@ -7,7 +7,7 @@
       "variants": [
         {
           "key": "square_bevel",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "socket", "position": [0, 0.072, 0]}],
           "parts": [
             { "primitive": "beveled_box", "material": "right", "surface": "jade", "size": [1.28, 0.28, 0.98], "bevel": 0.13, "offset": [0, -0.14, 0] },
             { "primitive": "beveled_box", "material": "ridge", "surface": "polished_metal", "size": [1.12, 0.09, 0.84], "bevel": 0.09, "offset": [0, 0.02, 0] }
@@ -15,7 +15,7 @@
         },
         {
           "key": "octagonal_step",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "socket", "position": [0, 0.072, 0]}],
           "parts": [
             { "primitive": "cylinder", "material": "right", "surface": "stone", "height": 0.30, "radius": [0.70, 0.54], "segments": 8, "offset": [0, -0.15, 0] },
             { "primitive": "cylinder", "material": "ridge", "surface": "aged_metal", "height": 0.08, "radius": [0.61, 0.46], "segments": 8, "offset": [0, 0.03, 0] }
@@ -23,7 +23,7 @@
         },
         {
           "key": "lotus_plinth",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "socket", "position": [0, 0.072, 0]}],
           "parts": [
             { "primitive": "cylinder", "material": "right", "surface": "jade", "height": 0.20, "radius": [0.56, 0.44], "segments": 12, "offset": [0, -0.12, 0] },
             { "primitive": "radial_repeat", "count": 8, "radius": 0.47, "offset": [0, 0.00, 0], "part": { "primitive": "ellipsoid", "material": "top", "surface": "jade", "radius": [0.19, 0.09, 0.10], "segments": 8, "rings": 4, "rotation": [0, 0, 18] } },
@@ -37,7 +37,7 @@
       "variants": [
         {
           "key": "jade_block",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "crest", "position": [0, 0.64, 0]}],
           "parts": [
             { "primitive": "beveled_box", "material": "top", "surface": "jade", "size": [1.02, 0.72, 0.78], "bevel": 0.12, "offset": [0, 0.36, 0] },
             { "primitive": "beveled_box", "material": "left", "surface": "jade", "size": [0.88, 0.08, 0.66], "bevel": 0.08, "offset": [0, 0.05, 0.02] }
@@ -45,7 +45,7 @@
         },
         {
           "key": "tall_tablet",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "crest", "position": [0, 0.68, 0]}],
           "parts": [
             { "primitive": "beveled_box", "material": "top", "surface": "stone", "size": [0.84, 0.86, 0.68], "bevel": 0.10, "offset": [0, 0.43, 0] },
             { "primitive": "box", "material": "ridge", "surface": "aged_metal", "size": [0.66, 0.055, 0.055], "offset": [0, 0.20, 0.37] },
@@ -54,7 +54,7 @@
         },
         {
           "key": "round_dragon",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "crest", "position": [0, 0.64, 0]}],
           "parts": [
             { "primitive": "cylinder", "material": "top", "surface": "aged_metal", "height": 0.76, "radius": [0.53, 0.42], "segments": 12, "offset": [0, 0.38, 0] },
             { "primitive": "torus", "material": "ridge", "surface": "polished_metal", "major_radius": 0.48, "minor_radius": 0.035, "segments": 14, "tube_segments": 5, "offset": [0, 0.14, 0] },
@@ -101,7 +101,8 @@
             { "primitive": "tube", "material": "ridge", "surface": "polished_metal", "radius": 0.055, "segments": 7, "points": [[-0.28, 0.18, 0], [-0.38, 0.05, 0], [-0.22, 0.0, 0], [0, 0.10, 0], [0.22, 0, 0], [0.38, 0.05, 0], [0.28, 0.18, 0]] },
             { "primitive": "ellipsoid", "material": "gem", "surface": "crystal", "radius": [0.09, 0.11, 0.07], "segments": 8, "rings": 4, "offset": [0, 0.66, 0.02] }
           ]
-        }
+        },
+        {"key": "mountain_range", "anchors": [{"key": "base", "position": [0, 0, 0]}, {"key": "focus", "position": [-0.05, 0.96, -0.08]}]}
       ]
     },
     {

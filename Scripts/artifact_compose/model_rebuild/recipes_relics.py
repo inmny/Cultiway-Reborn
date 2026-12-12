@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 
+from . import relief
 from .builder import ModelBuilder, crescent_outline
 from .motifs import bead_chain, cloud_pair, diamond_rune, flame, jewel, lotus, small_bell, star_rune, tassel
 
@@ -34,6 +35,8 @@ def banner_pole(variant: str) -> ModelBuilder:
 
 
 def banner_cloth(variant: str) -> ModelBuilder:
+    if variant == "river_banner":
+        return relief.river_banner()
     mesh = ModelBuilder()
     if variant == "cloud_war_banner":
         mesh.cloth_panel(
@@ -113,24 +116,28 @@ def banner_tassel(variant: str) -> ModelBuilder:
 
 
 def bell_body(variant: str) -> ModelBuilder:
+    if variant == "chime":
+        return relief.chime()
     mesh = ModelBuilder()
     if variant == "ancient_bronze":
         profile = ((0.22, 0.56), (0.37, 0.42), (0.43, 0.10), (0.46, -0.28), (0.53, -0.58))
-        mesh.lathe("ancient_bell", "metal", "aged_metal", profile, 12, cap_bottom=False)
+        mesh.lathe("ancient_bell", "metal", "aged_metal", profile, 12, cap_top=False)
         for y in (0.24, -0.18):
             mesh.torus(f"bronze_band_{y}", "ridge", "polished_metal", 0.44 + (0.08 if y < 0 else 0), 0.035, 12, 4, (0, y, 0))
         diamond_rune(mesh, "bronze_inscription", (0, -0.04, 0.47), 0.14, material="main", surface="emissive")
     elif variant == "jade_temple_bell":
         profile = ((0.20, 0.56), (0.34, 0.44), (0.40, 0.02), (0.50, -0.56))
-        mesh.lathe("jade_bell", "metal", "jade", profile, 14, cap_bottom=False)
+        mesh.lathe("jade_bell", "metal", "jade", profile, 14, cap_top=False)
         lotus(mesh, "temple_lotus", (0, -0.13, 0.45), 0.18, petals=5, material="edge", surface="polished_metal")
         for y in (0.34, -0.38):
             mesh.torus(f"jade_bell_band_{y}", "edge", "polished_metal", 0.38 if y > 0 else 0.50, 0.032, 14, 4, (0, y, 0))
     else:
         profile = ((0.18, 0.56), (0.36, 0.40), (0.45, 0.06), (0.52, -0.56))
-        mesh.lathe("thunder_bell", "right", "aged_metal", profile, 10, cap_bottom=False)
+        mesh.lathe("thunder_bell", "right", "aged_metal", profile, 10, cap_top=False)
         mesh.ribbon("thunder_vein_left", "glint", "emissive", ((-0.10, 0.34), (0.06, 0.12), (-0.08, -0.08), (0.12, -0.34)), 0.06, 0.05, (0, 0, 0.48))
         mesh.ribbon("thunder_vein_right", "rim", "polished_metal", ((0.18, 0.42), (0.02, 0.18), (0.18, -0.02)), 0.045, 0.04, (0, 0, 0.46))
+    mesh.lathe("lining", "handle", "aged_metal", ((.465, profile[-1][1]),(.388,-.27),(.33, .173),(.224,.375)), 12, cap_bottom=False)
+    mesh.lathe("suspension", "handle", "aged_metal", ((.057,.565),(.042,.1)), 8)
     return mesh
 
 
@@ -160,14 +167,14 @@ def bell_mouth(variant: str) -> ModelBuilder:
 def bell_clapper(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
     if variant == "iron_heart":
-        mesh.lathe("iron_stem", "handle", "aged_metal", ((0.055, 0.31), (0.06, -0.26)), 8)
+        mesh.lathe("iron_stem", "handle", "aged_metal", ((0.055, 0.34), (0.06, -0.26)), 8)
         mesh.ellipsoid("iron_heart", "metal", "aged_metal", (0.14, 0.18, 0.12), 8, 4, (0, -0.34, 0))
     elif variant == "jade_tongue":
-        mesh.ribbon("jade_cord", "wrap", "silk", ((0, 0.31), (0.03, -0.12)), 0.055, 0.045)
+        mesh.ribbon("jade_cord", "wrap", "silk", ((0, 0.34), (0.03, -0.12)), 0.055, 0.045)
         mesh.beveled_box("jade_tongue", "gem", "jade", (0.22, 0.48, 0.11), 0.07, (0, -0.24, 0))
         diamond_rune(mesh, "tongue_glint", (0, -0.22, 0.08), 0.07, material="glint", surface="emissive")
     else:
-        mesh.ribbon("thunder_chain", "ridge", "polished_metal", ((0, 0.31), (-0.04, 0.02), (0.04, -0.20)), 0.05, 0.05)
+        mesh.ribbon("thunder_chain", "ridge", "polished_metal", ((0, 0.34), (-0.04, 0.02), (0.04, -0.20)), 0.05, 0.05)
         jewel(mesh, "thunder_seed", (0, -0.34, 0), 0.16, material="core", surface="emissive", squash=1.25)
         star_rune(mesh, "seed_glint", (0, -0.34, 0.14), 0.08, points=5)
     return mesh
@@ -183,8 +190,7 @@ def bell_crown(variant: str) -> ModelBuilder:
         mesh.extrude("lotus_hook", "main", "jade", ((-0.22, -0.18), (-0.16, 0.16), (0, 0.37), (0.16, 0.16), (0.22, -0.18), (0, -0.04)), 0.15)
         lotus(mesh, "hook_lotus", (0, 0.20, 0.10), 0.14, petals=5, material="edge")
     else:
-        mesh.extrude("heavenly_arch", "handle", "polished_metal", ((-0.28, -0.18), (-0.26, 0.13), (-0.14, 0.35), (0, 0.22), (0.14, 0.35), (0.26, 0.13), (0.28, -0.18), (0.15, -0.08), (0, 0.06), (-0.15, -0.08)), 0.15)
-        diamond_rune(mesh, "arch_core", (0, 0.16, 0.11), 0.08)
+        return relief.bell_arch()
     return mesh
 
 
@@ -197,10 +203,12 @@ def fan_ribs(variant: str) -> ModelBuilder:
     }
     count, material, surface, width = configs[variant]
     for index in range(count):
-        x = -0.78 + 1.56 * index / max(1, count - 1)
+        angle = math.radians(-47 + 94 * index / (count - 1))
+        x = 1.075 * math.sin(angle)
+        tip = 1.075 * math.cos(angle) - .38
         mesh.extrude(
             f"rib_{index:02d}", material, surface,
-            ((-width, -0.38), (x - width * 0.35, 0.66), (x + width * 0.35, 0.66), (width, -0.38)),
+            ((-width, -0.38), (x - width * 0.35, tip), (x + width * 0.35, tip), (width, -0.38)),
             0.08,
             (0, 0, 0.03),
         )
@@ -216,6 +224,8 @@ def fan_ribs(variant: str) -> ModelBuilder:
 
 
 def fan_leaf(variant: str) -> ModelBuilder:
+    if variant == "peacock_fan":
+        return relief.peacock_fan()
     mesh = ModelBuilder()
     if variant == "cloud_silk_leaf":
         outline = ((-0.86, 0.22), (-0.72, 0.54), (-0.30, 0.71), (0, 0.74), (0.30, 0.71), (0.72, 0.54), (0.86, 0.22), (0, -0.38))
@@ -276,6 +286,8 @@ def fan_pendant(variant: str) -> ModelBuilder:
 
 
 def gourd_body(variant: str) -> ModelBuilder:
+    if variant == "vine_gourd":
+        return relief.vine_gourd()
     mesh = ModelBuilder()
     if variant == "golden_double_calabash":
         mesh.lathe(
@@ -324,14 +336,19 @@ def gourd_body(variant: str) -> ModelBuilder:
 
 def gourd_mouth(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
+    mesh.torus("collar", "ridge", "polished_metal", .178,.036,12,4,(0,-.083,0))
+    mesh.torus("lip", "edge", "polished_metal", .19,.026,12,4,(0,.166,0))
     if variant == "bronze_neck":
-        mesh.lathe("bronze_neck", "rim", "aged_metal", ((0.16, -0.18), (0.17, 0.14), (0.23, 0.24)), 10)
+        mesh.lathe("bronze_neck", "rim", "aged_metal", ((0.16, -0.18), (0.17, 0.14), (0.23, 0.24)), 10, cap_top=False)
         mesh.torus("neck_edge", "edge", "polished_metal", 0.22, 0.035, 10, 4, (0, 0.19, 0))
     elif variant == "lotus_mouth":
-        mesh.lathe("lotus_neck", "metal", "jade", ((0.13, -0.18), (0.15, 0.12), (0.20, 0.20)), 10)
-        lotus(mesh, "mouth_lotus", (0, 0.20, 0), 0.18, petals=6, material="main", surface="polished_metal")
+        mesh.lathe("lotus_neck", "metal", "jade", ((0.13, -0.18), (0.15, 0.12), (0.20, 0.20)), 10, cap_top=False)
+        petal = ModelBuilder()
+        petal.extrude("lip", "edge", "polished_metal", ((0, .22), (-.075,.14), (0,.038), (.075,.14)), .038, (0,0,.18))
+        for i in range(8):
+            mesh.extend(petal, rotation=(0,i*45,0),prefix=f"lip_{i}_")
     else:
-        mesh.lathe("spatial_neck", "right", "aged_metal", ((0.14, -0.18), (0.16, 0.13), (0.24, 0.22)), 10)
+        mesh.lathe("spatial_neck", "right", "aged_metal", ((0.14, -0.18), (0.16, 0.13), (0.24, 0.22)), 10, cap_top=False)
         mesh.torus("spatial_rim", "core", "emissive", 0.22, 0.045, 12, 4, (0, 0.19, 0))
         for index in range(3):
             angle = math.tau * index / 3
@@ -356,6 +373,7 @@ def gourd_stopper(variant: str) -> ModelBuilder:
 
 def gourd_tie(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
+    mesh.ribbon("loop_cord", "wrap", "silk", ((0, .19), (0, .165)), .06, .265, (0,0,-.115))
     if variant == "red_silk_knot":
         tassel(mesh, "gourd_silk", (0, 0.18, 0), 0.56, strands=3, material="charm")
         mesh.ring("silk_loop", "wrap", "silk", (0.24, 0.17), (0.15, 0.09), 0.07, 10, (0, 0.12, 0))

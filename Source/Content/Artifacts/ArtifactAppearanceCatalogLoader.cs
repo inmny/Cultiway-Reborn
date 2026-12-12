@@ -252,31 +252,31 @@ public static class ArtifactAppearanceCatalogLoader
             view.Light ??= new JObject();
             if (view.Size < 0 || view.Size > 256 || view.Margin < 0) return false;
         }
-        HashSet<string> placementSlots = new(StringComparer.Ordinal);
+        Dictionary<string, ArtifactAppearancePlacementDef> placementSlots = new(StringComparer.Ordinal);
         foreach (var placement in template.Placements)
         {
             if (placement == null || string.IsNullOrEmpty(placement.Slot) ||
-                !placementSlots.Add(placement.Slot) || string.IsNullOrEmpty(placement.Module)) return false;
+                placementSlots.ContainsKey(placement.Slot) || string.IsNullOrEmpty(placement.Module)) return false;
             if (!catalog.Modules.TryGetValue(placement.Module, out var module))
             {
                 ModClass.LogWarning($"法器外观模板 {template.Key} 引用了不存在的模块 {placement.Module}");
                 return false;
             }
             placement.Anchor ??= "origin";
-            var ok = false;
-            foreach (var variant in module.Variants)
-            {
-                if (variant.GetAnchor(placement.Anchor) != null)
-                {
-                    ok = true;
-                    break;
-                }
-            }
-            if (!ok)
+            if (module.Variants.Any(v => v.GetAnchor(placement.Anchor) == null))
             {
                 ModClass.LogWarning($"法器外观模板 {template.Key} 的放置 {placement.Slot} 找不到锚点 {placement.Anchor}");
                 return false;
             }
+            if (placement.AttachTo is { } link &&
+                (string.IsNullOrEmpty(link.Slot) || string.IsNullOrEmpty(link.Anchor) ||
+                 !placementSlots.TryGetValue(link.Slot, out placement.Parent) ||
+                 catalog.Modules[placement.Parent.Module].Variants.Any(v => v.GetAnchor(link.Anchor) == null)))
+            {
+                ModClass.LogWarning($"法器外观模板 {template.Key} 的 {placement.Slot} 找不到前序接点 {link.Slot}.{link.Anchor}");
+                return false;
+            }
+            placementSlots.Add(placement.Slot, placement);
         }
         return true;
     }

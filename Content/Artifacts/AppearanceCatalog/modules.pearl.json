@@ -98,7 +98,8 @@
             { "primitive": "radial_repeat", "count": 8, "radius": 0.64, "rotation": [90, 0, 0], "part": { "primitive": "torus", "material": "core", "surface": "emissive", "major_radius": 0.08, "minor_radius": 0.015, "segments": 9, "tube_segments": 4, "rotation": [90, 0, 0] } },
             { "primitive": "tube", "material": "glint", "surface": "emissive", "radius": 0.018, "segments": 5, "points": [[0, 0.58, 0.05], [0.34, -0.46, 0.05], [-0.55, 0.18, 0.05], [0.55, 0.18, 0.05], [-0.34, -0.46, 0.05], [0, 0.58, 0.05]] }
           ]
-        }
+        },
+        {"key": "star_orbit", "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "focus", "position": [0, 0, 0.61]}]}
       ]
     },
     {

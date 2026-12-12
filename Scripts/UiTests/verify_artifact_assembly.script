@@ -1,0 +1,88 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Components;
+using Cultiway.Content.Libraries;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能在独立调试环境检查器身");
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+await Game.NextFrame();
+var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+var assembly = typeof(ArtifactComposer).Assembly;
+var catalog = ArtifactAppearanceCatalogLoader.Current;
+var compose = typeof(ArtifactComposer).GetMethods(flags).Single(m => m.Name == "ComposeAppearance" &&
+    m.GetParameters()[0].ParameterType == typeof(ArtifactAppearanceTemplateDef));
+var inspection = assembly.GetType("Cultiway.Content.UI.ArtifactInspection");
+var create = inspection.GetMethod("TryCreate", flags, null, new[] { typeof(ArtifactAppearance) }, null);
+var resolve = assembly.GetType("Cultiway.Content.Artifacts.ArtifactAppearanceGeometry").GetMethod("TryGetAnchor", flags);
+var label = assembly.GetType("Cultiway.UI.BaibaoPresentation").GetMethod("GetVariantName", flags);
+var variants = new HashSet<string>();
+int links = 0, combinations = 0;
+foreach (var template in catalog.Templates.Values)
+{
+    if (template.GetView("inspection") == null) throw new Exception("缺少观察视角 " + template.Key);
+    // 让每个槽位轮流使用它的全部款式。此处直接换模型，以便覆盖有材料要求的外形。
+    int samples = template.Placements.Max(p => catalog.Modules[p.Module].Variants.Length);
+    for (int sample = 0; sample < samples; sample++)
+    {
+        var look = (ArtifactAppearance)compose.Invoke(null, new object[]
+            { template, Array.Empty<ArtifactAtomSelection>(), "inspection" + sample, null });
+        for (int i = 0; i < look.parts.Length; i++)
+        {
+            var module = catalog.Modules[look.parts[i].module];
+            string key = module.Variants[sample % module.Variants.Length].Key;
+            look.parts[i].variant = key;
+            if (variants.Add(module.Key + "." + key))
+            {
+                string name = (string)label.Invoke(null, new object[] { module.Key, key });
+                if (!name.Any(c => c >= '\u4e00' && c <= '\u9fff')) throw new Exception("缺少部件名 " + name);
+            }
+        }
+        Vector3 Point(ArtifactAppearancePlacementDef slot, string anchor)
+        {
+            var args = new object[] { look, catalog, slot, anchor, null };
+            if (!(bool)resolve.Invoke(null, args)) throw new Exception(template.Key + " / " + slot.Slot + "." + anchor);
+            return (Vector3)args[4];
+        }
+        foreach (var part in template.Placements)
+        {
+            if (part.AttachTo == null) continue;
+            var parent = template.Placements.Single(p => p.Slot == part.AttachTo.Slot);
+            var offset = new Vector3(part.Position[0], part.Position[1], part.Position[2]);
+            var delta = Point(part, part.Anchor) - Point(parent, part.AttachTo.Anchor) - offset;
+            if (delta.magnitude > .0001f) throw new Exception(template.Key + " 接点偏移 " + part.Slot);
+            links++;
+        }
+        using (var preview = (IDisposable)create.Invoke(null, new object[] { look }))
+        {
+            var image = (Texture2D)inspection.GetField("Image", flags).GetValue(preview);
+            Color32[] ReadImage()
+            {
+                var pixels = image.GetPixels32();
+                if (pixels.Count(p => p.a > 0) < 90) throw new Exception("器身缺失 " + template.Key);
+                if (pixels.Where((p, i) => p.a > 0 && (i % image.width == 0 || i % image.width == image.width - 1 ||
+                    i < image.width || i >= pixels.Length - image.width)).Any())
+                    throw new Exception("器身裁边 " + template.Key);
+                return pixels;
+            }
+            var first = ReadImage();
+            var turn = inspection.GetMethod("Turn", flags);
+            turn.Invoke(preview, new object[] { 180f, 0f });
+            ReadImage();
+            turn.Invoke(preview, new object[] { -180f, -85f });
+            ReadImage();
+            turn.Invoke(preview, new object[] { 0f, 85f });
+            if (!ReadImage().SequenceEqual(first)) throw new Exception("回正残影 " + template.Key);
+        }
+        combinations++;
+        await Game.NextFrame();
+    }
+}
+if (catalog.Templates.Count < 32 || variants.Count < 167 ||
+    variants.Count != catalog.Modules.Values.Sum(m => m.Variants.Length)) throw new Exception("法宝目录覆盖不完整");
+return new { templates = catalog.Templates.Count, variants = variants.Count, combinations, links };
