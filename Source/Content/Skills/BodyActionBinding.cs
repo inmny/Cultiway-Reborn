@@ -284,6 +284,20 @@ internal sealed partial class BodyActionBinding
         }
     }
 
+    /// <summary>本地人物用标准体型和实际器形建立握点，无需创建主世界装备。</summary>
+    internal BodyActionBinding(CompiledBodyAction action, Vector3 forward, Vector3 target, float targetHeight)
+    {
+        this.action = action;
+        Direction = Facing = forward;
+        aimHeight = target.z + targetHeight * .55f;
+        aimPoint = target;
+        hand = FormResources.Load("hand");
+        if (action.WeaponForm == null) return;
+        weapon = FormResources.Load(action.WeaponForm);
+        grip = weapon.Grip(action.Grip);
+        weaponMatter = "iron";
+    }
+
     /// <summary>可选身体确实支持实际肢段时才绑定；失败发生在取得控制和支付之前。</summary>
     /// <param name="actor">实际身体。</param><param name="action">本次动作。</param>
     /// <param name="direction">本手瞄准方向。</param><param name="targetFoot">目标实际脚下。</param>

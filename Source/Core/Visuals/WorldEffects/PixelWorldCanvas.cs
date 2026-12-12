@@ -26,6 +26,8 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private readonly int width, height;
     private readonly float density;
     private readonly PixelWorldSharedLayers.Layer shared;
+    private readonly PixelPreviewViewport preview;
+    internal bool IsPreview => preview != null;
     private readonly PixelWorldBatch independent;
     private readonly Material nativeMaterial;
     private readonly List<Stroke> strokes = new();
@@ -60,6 +62,11 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         this.width = width;
         this.height = height;
         density = pixelsPerTile;
+        if (parent != null && !parent.gameObject.activeInHierarchy && (preview = parent.GetComponentInParent<PixelPreviewViewport>(true)) != null)
+        {
+            preview.Attach(this, layer, order);
+            return;
+        }
         if (PixelWorldBatch.SupportedShader() is not { } shader) return;
         if (material == null) shared = PixelWorldSharedLayers.Join(this, parent, shader, layer, order);
         else
@@ -496,6 +503,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     public void Dispose()
     {
         Hide();
+        if (preview != null) preview.Detach(this);
         if (shared != null) PixelWorldSharedLayers.Leave(shared, this);
         else independent?.Dispose();
     }

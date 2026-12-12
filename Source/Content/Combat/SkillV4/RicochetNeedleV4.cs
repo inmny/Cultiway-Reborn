@@ -97,7 +97,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
         private int reflections;
         private Vector2 basisX = Vector2.right, basisY = Vector2.up;
         private Vector3 knee, nominalKnee;
-        private Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+        private Vector3 foot = cast.Foot;
         private readonly List<int> faces = new();
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> prior = new();
@@ -120,7 +120,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
         internal void Sweep(WorldSpellCast world, SpellInstance part, in SpellFrame next, List<SpellContact> results)
         {
             windup = part.Recipe.Windup;
-            foot = part.Recipe.Origin == (OriginRule)AtHand ? SpatialActorPose.Foot(cast.Caster) : part.Step.Origin;
+            foot = part.Recipe.Origin == (OriginRule)AtHand ? cast.Foot : part.Step.Origin;
             if (part.Recipe.VisualScale > 1f)
                 grand ??= new RicochetNeedleGrandDrawing(root,
                     new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds));

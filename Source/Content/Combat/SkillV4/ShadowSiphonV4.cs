@@ -21,7 +21,7 @@ internal static class ShadowSiphonV4
         AfterTravel = .025f,
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg),
-            new(SpellEventKind.Damage, SendReturn, SpellRepeat.OncePerPart)],
+            new(SpellEventKind.Damage, SpellOperations.Bind(SendReturn, SpellOperations.DrainLife), SpellRepeat.OncePerPart)],
     };
 
     private static Vector3 NearFoot(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .08f;
@@ -68,8 +68,15 @@ internal static class ShadowSiphonV4
         }, new CastAim(hit.Point, receiver, -outward, source.id));
     }
 
-    private sealed class ShadowShape(bool returning) : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts
+    private sealed class ShadowShape(bool returning) : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            art.Launch = part.Step.Origin;
+            art.Axis = part.Step.Forward;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             ShadowArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);

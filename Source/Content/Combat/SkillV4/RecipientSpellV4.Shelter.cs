@@ -13,8 +13,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe BarkShelter { get; } = WithEffect(new ShelterShape(), GatherTime, TravelTime,
-        FlyShelter, new EffectRule(SpellEventKind.Actor, AttachShelter, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.StatusApplied), AtHand);
+        FlyShelter, RecipientChange.Apply("guard", Duration, true).Rule(AttachShelter), AtHand);
 
     internal static bool CanShelterFriend(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && CanReach(caster, actor, target);
@@ -24,7 +23,7 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyShelter(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 landing = actor?.data == null ? step.Aim : ShelterLanding(actor);
         float progress = Mathf.Clamp01(age / TravelTime);
         return Vector3.Lerp(step.Origin, landing, progress) + Vector3.forward * (.84f * progress * (1f - progress));

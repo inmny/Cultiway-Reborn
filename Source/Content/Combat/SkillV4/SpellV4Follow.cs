@@ -84,6 +84,7 @@ internal sealed class SpellV4Follow
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
                 decorations: Decorate ? SpellV4Decorations.ForFollow(recipe) : null)
             {
+                Continuation = recipe,
                 DamageFrequency = frequency,
                 UsesFormationGround = commitOnSchedule && NeedsGround(recipe),
                 TryApplyOnce = commitOnSchedule ? effect => TryCast(effect, recipe, definition, beginPayment, payOnSchedule: payOnSchedule, resource: resource) : null,
@@ -107,21 +108,24 @@ internal sealed class SpellV4Follow
         var world = (WorldSpellCast)effect.World;
         if (RequireDirection && effect.Result.Direction.sqrMagnitude <= 1e-6f) return false;
         if (recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites && effect.Result.Ground == null) return false;
-        BaseSimObject target = Select(world, effect.Result, definition);
-        if (target == null && (definition.TargetMode == ActiveAbilityTargetMode.Object ||
+        BaseSimObject target = world.Local == null ? Select(world, effect.Result, definition) : null;
+        var localTarget = world.Local == null ? null : world.SelectLocal(this, effect.Result, definition);
+        Vector3? foot = localTarget?.Foot ?? (target is Actor actor ? SpatialActorPose.Foot(actor) :
+            target != null ? (Vector3?)target.current_position : null);
+        if (!foot.HasValue && (definition.TargetMode == ActiveAbilityTargetMode.Object ||
             Target != FollowTarget.None && !Fallback.HasValue))
         {
-            world.ReportFollowRejection(effect, definition.Id, "缺少合格目标");
+            world.ReportFollowRejection(effect, definition.Id, "缺少合格目标", missingTarget: true);
             return false;
         }
 
         Vector2 direction = Direction == FollowDirection.PreviousForward ? effect.Part.Frame.Forward :
             effect.Result.DirectionOr(effect.Part.Frame.Forward);
         if (Direction == FollowDirection.Reverse) direction = -direction;
-        FollowPoint originRule = target == null && Origin == FollowPoint.Target ? Fallback ?? Origin : Origin;
-        FollowPoint aimRule = target == null && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
-        Vector3 origin = Point(originRule, effect, world, target, direction, effect.Result.Point);
-        Vector3 aim = Point(aimRule, effect, world, target, direction, origin);
+        FollowPoint originRule = !foot.HasValue && Origin == FollowPoint.Target ? Fallback ?? Origin : Origin;
+        FollowPoint aimRule = !foot.HasValue && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
+        Vector3 origin = Point(originRule, effect, world, foot, direction, effect.Result.Point);
+        Vector3 aim = Point(aimRule, effect, world, foot, direction, origin);
         string permission = definition.PermissionId ?? definition.Id;
         if ((recipe.Source?.Kind != SpellSourceKind.Imprint || recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites) &&
             originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&
@@ -145,12 +149,26 @@ internal sealed class SpellV4Follow
                 origin = aim = centre;
             }
         }
-        if (recipe.Shape is IWorldSpellRoute route && CheckAim &&
+        if (world.Local == null && recipe.Shape is IWorldSpellRoute route && CheckAim &&
             !route.CanTraverse(world.Caster, origin, new ActiveAbilityTarget(null, aim,
                 attackKingdom: world.AttackKingdom, worldScope: world.Order.WorldScope), permission)) return false;
         if (Direction == FollowDirection.ToAim && ((Vector2)(aim - origin)).sqrMagnitude > 1e-6f)
             direction = ((Vector2)(aim - origin)).normalized;
         origin += (Vector3)(direction * Offset);
+        if (world.Local != null)
+        {
+            float cost = payOnSchedule || beginPayment != null ? recipe.UpfrontCost : 0f;
+            if (world.LocalCaster.Resource < cost) return false;
+            long identity = definition.TargetMode == ActiveAbilityTargetMode.Point ? 0 : localTarget?.Id ?? 0;
+            if (!world.Allows(origin) || !world.Allows(aim) ||
+                !effect.Spawn(recipe, new CastAim(origin, aim, direction, identity), onReleased))
+            {
+                world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
+                return false;
+            }
+            world.LocalCaster.Resource -= cost;
+            return true;
+        }
         BaseSimObject selected = definition.TargetMode == ActiveAbilityTargetMode.Point ? null : target;
         var order = new ActiveAbilityTarget(selected, aim, attackKingdom: world.AttackKingdom,
             runtimeData: world.Order.RuntimeData, worldScope: world.Order.WorldScope);
@@ -197,13 +215,12 @@ internal sealed class SpellV4Follow
     }
 
     private Vector3 Point(FollowPoint point, SpellEffectContext effect, WorldSpellCast world,
-        BaseSimObject target, Vector2 direction, Vector3 origin) => point switch
+        Vector3? foot, Vector2 direction, Vector3 origin) => point switch
     {
         FollowPoint.Ground => (Vector2)effect.Result.Point,
-        FollowPoint.Caster => SpatialActorPose.Foot(world.Caster),
-        FollowPoint.OriginalAim => world.Order.Position,
-        FollowPoint.Target when target is Actor actor => SpatialActorPose.Foot(actor),
-        FollowPoint.Target when target != null => (Vector2)target.current_position,
+        FollowPoint.Caster => world.Foot,
+        FollowPoint.OriginalAim => world.OrderedPoint,
+        FollowPoint.Target when foot.HasValue => foot.Value,
         FollowPoint.Forward => origin + (Vector3)(direction * Distance),
         _ => effect.Result.Point,
     };

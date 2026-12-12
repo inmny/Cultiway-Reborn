@@ -27,9 +27,9 @@ internal static class DawnLineV4
         Contact = new ContactRule(SweepKinds | SpellEventKind.Arrived, SpellEventKind.Arrived),
         ContactEvents =
         [
-            new(SpellEventKind.Arrived, EmitContact, SpellRepeat.OncePerPart, emits: SweepKinds),
+            new(SpellEventKind.Arrived, SpellOperations.Bind(EmitContact, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SweepKinds),
         ],
-        Effects = [new(SpellEventKind.Actor, Heal, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Heal, SpellOperations.Restore(DawnLineCast.BaseHeal)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>排阵时使用脚位上方的低位发端；蓄势期间复核真实体高。</summary>
@@ -77,8 +77,11 @@ internal static class DawnLineV4
     }
 
     /// <summary>给共用执行器提供曙线的轮廓及原像素画法。</summary>
-    private sealed class LightShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class LightShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            flights.GetOrCreateValue(cast)[part.Step.Index] = new Flight(part, cast);
+
         /// <summary>每束光可使用独立的阵位、时序与路线。</summary>
         /// <param name="recipe">本次组合后的配方。</param>
         public bool CanSchedule(SpellRecipe recipe) => true;
@@ -194,6 +197,11 @@ internal static class DawnLineV4
             SpellRecipe recipe = part.Recipe;
             Vector3 size = recipe.Size * recipe.VisualScale;
             Grand = CrownExtent(size) > 1f || CrownExtent(Vector3.Scale(size, recipe.Growth)) > 1f;
+            if (cast.Local != null)
+            {
+                Reach = Vector2.Distance(part.Step.Origin, part.Step.Aim);
+                return;
+            }
             kingdom = cast.Order.AttackKingdom ?? cast.Caster.kingdom;
             requiresAssigned = part.IsFollowUp ? part.Step.TargetId != 0 : cast.Order.Object is Actor;
             if (!requiresAssigned) return;
@@ -228,7 +236,7 @@ internal static class DawnLineV4
                 aim = assigned.current_position;
             Vector2 offset = aim - (Vector2)origin;
             Vector2 direction = offset.sqrMagnitude > .0001f ? offset.normalized :
-                fromCaster ? (cast.Caster.flip ? Vector2.right : Vector2.left) : step.Forward;
+                fromCaster ? (cast.FacingRight ? Vector2.right : Vector2.left) : step.Forward;
             part.MoveOrigin(origin, direction);
         }
 

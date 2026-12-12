@@ -14,6 +14,8 @@ internal static class ReturnMirrorV4
 {
     internal static SpellRecipe Recipe { get; } = new(new MirrorShape())
     {
+        ConstructedBarrier = ConstructedAbilityService.ReturnMirrorCapacity,
+        Reflects = true,
         Origin = AtReach,
         Duration = .01f,
         AfterTravel = Lifetime + Tail,
@@ -133,7 +135,7 @@ internal static class ReturnMirrorV4
                 picture ??= new ReturnMirrorDrawing(root, seen, frame.Forward, unchecked((int)cast.Id + seed),
                     size, RiseTime(size), new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f));
                 picture.Place(seen, frame.Forward);
-                picture.Draw(Mathf.Lerp(.014f, .068f, frame.Progress), -1f, reflected);
+                picture.Draw(cast.Local == null ? Mathf.Lerp(.014f, .068f, frame.Progress) : frame.Age, -1f, reflected);
                 return;
             }
             double now = World.world.getCurWorldTime();

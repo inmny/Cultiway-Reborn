@@ -22,12 +22,17 @@ internal static class ThornPierceV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Wood)],
     };
 
-    private sealed class ThornShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class ThornShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part);
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
             Art(cast.Visuals, part);
         }
 

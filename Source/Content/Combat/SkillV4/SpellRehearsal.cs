@@ -1,0 +1,411 @@
+using Cultiway.Const;
+using Cultiway.Utils.Extension;
+using Cultiway.Content.Visuals;
+using System.Collections.Generic;
+using PixelFx;
+using System;
+using Cultiway.Core;
+using Cultiway.Core.Skills;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.SubWorlds.Runtime;
+using UnityEngine;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>查看页只布置参演者、下达命令并控制局部时钟，交锋由各自的四代施放推进。</summary>
+internal sealed class SpellRehearsal : IDisposable
+{
+    private readonly SpellRecipe recipe;
+    private float techniqueCost;
+    internal SpellRecipe Recipe => recipe;
+    internal KnightDuel Weapon { get; private set; }
+
+    internal static SpellRehearsal TryTechnique(KnightTechniqueAsset technique, string group, CompiledSpellV4 variant = null)
+    {
+        var motion = variant?.Knight?.Motion ?? technique.ActiveUse?.ConstructionFor(group);
+        if (motion?.Body == null || motion.Body.WeaponForm == null && technique.ActiveUse.Flight == null || PixelWorldBatch.SupportedShader() == null) return null;
+        var plan = AbilityCompiler.Compile(motion);
+        var session = new SpellRehearsal(variant?.Recipe);
+        try
+        {
+            session.techniqueCost = variant?.Knight.Cost ?? technique.VigorCost;
+            session.Weapon = new KnightDuel(technique, group, plan, session.viewport.transform, variant?.Design.Cadence);
+            if (session.Restart(false)) return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+        session.Dispose();
+        return null;
+    }
+    private readonly PixelPreviewViewport viewport;
+    private WorldSpellCast primary, counter, terrain;
+    private SubWorldCombat.Fighter counterpart;
+    private double finishedAt;
+    private TalismanVfxManager.Activation paper;
+    private readonly List<PixelDraw> foreground = new();
+    internal void UseFigure(Sprite sprite)
+    {
+        models.Actor = sprite;
+    }
+    private readonly LocalSpellModels models = new();
+    private Action<SubWorldCombat.Fighter> configure;
+
+    /// <summary>只复制数值，后续重播不再读取或持有原人物的装备和组件。</summary>
+    internal void Snapshot(Actor actor, float? paidPower = null)
+    {
+        if (actor?.data == null || actor.isRekt()) return;
+        if (UsesArtifact(recipe)) models.Snapshot(actor);
+        var owner = actor.GetExtend();
+        int maximum = Mathf.Max(1, actor.getMaxHealth());
+        float power = owner.GetPowerLevel();
+        float[] armor = (float[])owner.s_armor.Clone();
+        float[] mastery = new float[ElementIndex.Count];
+        for (int i = 0; i < mastery.Length; i++) mastery[i] = actor.stats[WorldboxGame.BaseStats.MasterStats[i]];
+        if (Weapon != null) Weapon.Strength = Mathf.Max(1f, actor.stats[strings.S.damage]);
+        configure = fighter =>
+        {
+            float ratio = (float)fighter.Health / fighter.Maximum;
+            fighter.Maximum = maximum;
+            fighter.Health = Mathf.Max(1, Mathf.RoundToInt(maximum * ratio));
+            fighter.Power = paidPower ?? power;
+            Array.Copy(armor, fighter.Armor, armor.Length);
+            fighter.MasteryMultiplier = element => CombatDamageEffects.ResolveMasteryMultiplier(null, mastery, element);
+        };
+        configure(Scene.Fighters[0]);
+    }
+    private static bool UsesArtifact(SpellRecipe current)
+    {
+        if (current == null) return false;
+        if (current.Source?.Kind == SpellSourceKind.Artifact) return true;
+        foreach (var effect in current.Effects)
+            if (UsesArtifact(effect.Continuation)) return true;
+        return false;
+    }
+
+    internal void Seal(TalismanVfxManager.Activation activation)
+    {
+        paper = activation;
+        if (paper != null) Restart(false);
+    }
+    internal Rect View { get; private set; }
+    internal SubWorldCombat Scene { get; private set; }
+    internal bool Painted => viewport.Painted;
+    internal RenderTexture Ground => viewport.Ground;
+    internal RenderTexture Image => viewport.Image;
+    internal bool CanBlock => Weapon == null && (recipe.Contact.Stop & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0;
+    internal bool Blocked { get; private set; }
+    internal bool Finished => finishedAt >= 0 && Scene.Time >= finishedAt + .65;
+    internal bool PersonalShield { get; private set; }
+
+    internal static SpellRehearsal TryCreate(SpellRecipe recipe)
+    {
+        if (recipe == null || PixelWorldBatch.SupportedShader() == null) return null;
+        var session = new SpellRehearsal(recipe);
+        try
+        {
+            if (session.Restart(false)) return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+        session.Dispose();
+        return null;
+    }
+
+    private SpellRehearsal(SpellRecipe recipe)
+    {
+        this.recipe = recipe;
+        viewport = PixelPreviewViewport.Create();
+    }
+
+    /// <summary>从固定地面坐标重建一场。水帘本身也是一次独立施放。</summary>
+    internal bool Restart(bool blocked, bool shield = false)
+    {
+        End();
+        viewport.ResetPaint();
+        models.Begin();
+        paper?.Reset();
+        finishedAt = -1;
+        Blocked = blocked && CanBlock;
+        PersonalShield = shield;
+        Scene = new SubWorldCombat(64, 10000f);
+        if (Weapon != null)
+        {
+            View = Weapon.Start(Scene, shield);
+            FaceEachOther(Scene.Fighters[1]);
+            if (Scene.Fighters[0].Resource < techniqueCost) return false;
+            Scene.Fighters[0].Resource -= techniqueCost;
+            PrepareLinks(recipe, Scene, Scene.Fighters[1].Foot);
+            configure?.Invoke(Scene.Fighters[0]);
+            if (recipe != null)
+            {
+                primary = WorldSpellCast.ExternalLocal(Scene, viewport.transform, recipe, models);
+            }
+            return true;
+        }
+        Vector3 target = new(34.5f, 32.5f, 0);
+        float distance = recipe.Range > 0 ? Mathf.Min(7f, recipe.Range * .8f) : 1.2f;
+        Vector3 start = target - Vector3.right * distance;
+        bool protects = recipe.Contact.Barrier > 0f || recipe.WornProtection || recipe.ConstructedBarrier > 0f;
+        bool friendly = WorldSpellCast.FriendlyTarget(recipe);
+        bool fromFoot = recipe.Origin == (OriginRule)SpellOrigins.AtSource;
+        if (fromFoot && recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && !protects)
+        {
+            float openingReach = recipe.Shape.Measure(new SpellFrame(target, Vector2.right, recipe.Size, 0, 1, 0)).Half.x;
+            start = target - Vector3.right * Mathf.Min(distance, Mathf.Max(1.1f, openingReach * .76f));
+        }
+        if (recipe.TerrainOperation is { } operation)
+            TileOperationV4.Get(operation).Prepare(Scene, Scene.Site(target));
+        var caster = Scene.Add(start, true);
+        configure?.Invoke(caster);
+        var requirement = RecipientChange.For(recipe);
+        var events = RecipeComposer.AvailableEvents(recipe);
+        bool building = (events & (SpellEventKind.ObjectContact | SpellEventKind.Repaired | SpellEventKind.Grown)) != 0;
+        if (recipe.NeedsWall)
+        {
+            Scene.Structure = Scene.Add(target, false, "building");
+            Scene.Materials[Scene.Site(target)] = SpellV4Decorations.Metal;
+        }
+        if (recipe.Shape is IWorldSpellResolvedAim) friendly = true;
+        if (recipe.Shape is IWaterRoute route) route.PrepareWater(Scene, start, target);
+        if (protects) friendly = false;
+        var victim = Scene.Add(target, friendly, building ? "building" : "human");
+        if (recipe.NeedsWall) victim.Move(target - Vector3.right * .62f);
+        if (building)
+        {
+            Scene.Structure = victim;
+            victim.Health /= 2;
+            if ((events & SpellEventKind.Extinguished) != 0) victim.Apply("burn", 0, double.PositiveInfinity);
+        }
+        if (recipe.NeedsMotion || (events & SpellEventKind.Braked) != 0)
+        {
+            var moving = fromFoot ? caster : victim;
+            moving.Velocity = Vector3.right * .65f;
+        }
+        if (recipe.NeedsHeight)
+        {
+            target.z = .68f;
+            victim.Move(target);
+        }
+        if (recipe.Shape is ISpellEntryContacts)
+        {
+            victim.Move(target + Vector3.right * 1.3f);
+            victim.Velocity = Vector3.left * 2f;
+        }
+        if ((events & SpellEventKind.Healed) != 0 && (recipe.SelfTarget || (events & SpellEventKind.Damage) != 0))
+            caster.Health /= 2;
+        if ((events & SpellEventKind.StatusCleared) != 0 && requirement == null)
+            foreach (string status in new[] { "poison", "concealed", "haste", "weakness", "boost" })
+                victim.Apply(status, 0, double.PositiveInfinity);
+        if ((events & SpellEventKind.Extinguished) != 0 && recipe.TerrainOperation == null)
+            Scene.Burning.Add(Scene.Site(target));
+        requirement?.Prepare(victim);
+        if (friendly) victim.Health /= 2;
+
+        if (recipe.Shape is IWorldSpellResolvedAim) victim.Health = 0;
+        if (recipe.SelfTarget && (events & SpellEventKind.Braked) != 0) caster.Velocity = Vector3.right * .65f;
+        if ((events & SpellEventKind.Arrived) != 0 && (events & SpellEventKind.Healed) != 0) victim.Health = victim.Maximum / 2;
+        if (shield) victim.Shield = 35f;
+        if (recipe.Shape is GroundAreaV4.AreaShape { Ring: true }) victim.Move(target + Vector3.up * 2.25f);
+        if (recipe.Count > 1 || recipe.Penetrations > 0 || HasSecondaryTargets(recipe) || (events & SpellEventKind.Split) != 0)
+        {
+            var other = Scene.Add(target + (recipe.Penetrations > 0 ? Vector3.left * 1.8f : Vector3.up * 1.75f), friendly);
+            requirement?.Prepare(other);
+            if (friendly) other.Health /= 2;
+        }
+        Vector2 normal = new(.8f, -.6f);
+        Vector3 centre = (start + target) * .5f;
+        var aim = recipe.WornProtection || recipe.SelfTarget && recipe.Shape is not ISpellTravel ? new CastAim(start, start, Vector2.right, caster.Id) :
+            protects ? new CastAim(start, centre, normal) : new CastAim(start, target, Vector2.right, victim.Id);
+        FaceEachOther(victim);
+        var fields = new SpellFieldIndex();
+        PrepareLinks(recipe, Scene, target);
+        if (recipe.Source?.Kind == SpellSourceKind.Borrow)
+        {
+            foreach (var basis in SpellV4Catalog.Recipes)
+            {
+                if (basis.Recipe.Shape is not GroundAreaV4.AreaShape area || !area.Provides(recipe.Material)) continue;
+                Vector3 centreOfField = target - Vector3.right * 1.1f;
+                terrain = WorldSpellCast.StartLocal(Scene, caster, viewport.transform, basis.Recipe,
+                    new CastAim(start, centreOfField, Vector2.right), basis.Definition.Id, fields);
+                if (terrain == null) return false;
+                while (Scene.Released == 0 && Scene.Time < 1.5)
+                {
+                    Scene.Clock.Accumulate(Scene.Clock.Profile.fixed_step, true);
+                    Scene.Clock.CompleteTick();
+                    Scene.Flush();
+                    terrain.StepLocal();
+                }
+                break;
+            }
+        }
+        primary = WorldSpellCast.StartLocal(Scene, caster, viewport.transform, recipe, aim, "primary", fields, paper != null, models);
+        if (primary == null) return false;
+        bool needsBarrier = recipe.Contact.Query == SpellEventKind.Obstacle &&
+            (events & SpellEventKind.Blocked) != 0;
+        if (protects || Blocked || needsBarrier || recipe.GuardsOpening)
+        {
+            bool falling = (recipe.Contact.Query & SpellEventKind.Actor) == 0;
+            bool attacks = protects || recipe.GuardsOpening;
+            var reply = attacks ? new CastAim(target, start, Vector2.left, caster.Id) :
+                new CastAim(target, falling ? target : target - Vector3.right * 1.25f, -normal);
+            counter = WorldSpellCast.StartLocal(Scene, victim, viewport.transform,
+                attacks ? Incoming(recipe) : SpellV4Content.WaterVeil, reply, "counter", fields);
+            if (counter == null) return false;
+            primary.Opponent = counter;
+            counter.Opponent = primary;
+        }
+        Vector3 size = Vector3.Scale(recipe.Size, recipe.Growth);
+        var sample = new SpellFrame(target, Vector2.right, size, 0, 1, 0);
+        float reach = recipe.Shape.Measure(sample).Reach;
+        float height = Mathf.Max(recipe.Source?.Height ?? 0f, recipe.Origin(aim.InWorld(primary), target).z + size.z * 3f);
+        float width = Mathf.Max(14f, (reach + 5f) * 2f, height * 1.5f + 5f);
+        if (recipe.Count > 1) width = Mathf.Max(width, 18f);
+        Vector2 span = new(width, width / 1.2f);
+        View = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .273f) - span * .5f, span);
+        return true;
+    }
+
+    private static SpellRecipe Incoming(SpellRecipe defense)
+    {
+        if (defense.ConstructedBarrier <= 0f && !defense.GuardsOpening) return SpellV4Content.Fireball;
+        var shot = SpellV4Content.Fireball.Copy();
+        shot.Origin = SpellOrigins.AboveSource(.62f);
+        shot.Trajectory = SpellTrajectories.LevelToAim(.42f);
+        shot.Windup = defense.Reflects || defense.GuardsOpening ? .06f : .27f;
+        return shot;
+    }
+
+    private static void PrepareLinks(SpellRecipe current, SubWorldCombat scene, Vector2 point)
+    {
+        if (current == null) return;
+        if (current.Source?.Kind == SpellSourceKind.Borrow && current.Material is { } material)
+        {
+            for (int offset = -2; offset <= 2; offset++)
+            {
+                var at = point + new Vector2(offset, .85f);
+                if (scene.Contains(at)) scene.Materials[scene.Site(at)] = material;
+            }
+        }
+        foreach (var effect in current.Effects)
+        {
+            if (effect == SpellMaterialEffects.Conduct) scene.Channel(point, point + Vector2.right * 2, false);
+            if (effect.Continuation != null) PrepareLinks(effect.Continuation, scene, point);
+        }
+    }
+
+    private static bool HasSecondaryTargets(SpellRecipe recipe)
+    {
+        foreach (var effect in recipe.Effects)
+            if (effect.Events == SpellEventKind.Damage && effect.Emits == SpellEventKind.None && effect.Continuation == null) return true;
+        return false;
+    }
+
+    internal void Advance(float delta)
+    {
+        if (Scene == null || Scene.Closed || primary == null && Weapon == null) return;
+        var clock = Scene.Clock;
+        clock.Accumulate(delta, true);
+        int budget = clock.Profile.max_ticks_per_frame;
+        while (clock.HasPendingTick && budget-- > 0)
+        {
+            clock.CompleteTick();
+            Scene.Flush();
+            terrain?.StepLocal();
+            if (Scene.Time >= Scene.FrozenUntil) counter?.StepLocal();
+            Weapon?.Step(Scene, Report);
+            primary?.StepLocal();
+            bool ticking = false;
+            foreach (var actor in Scene.Fighters)
+            {
+                if (actor.Alive && actor.Velocity != Vector3.zero && Scene.Time >= Scene.FrozenUntil)
+                {
+                    float speed = actor.Has("slow", Scene.Time) ? .74f : 1f;
+                    var next = actor.Foot + actor.Velocity * (clock.Profile.fixed_step * speed);
+                    if (!Scene.Wall(Vector2Int.FloorToInt(next))) actor.Move(next);
+                }
+                ticking |= Pulse(actor, "burn", ElementComposition.Static.Fire);
+                ticking |= Pulse(actor, "poison", ElementComposition.Static.Poison);
+            }
+            UpdateFacing();
+            if (finishedAt < 0 && !ticking && !Scene.Pending && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
+                finishedAt = Scene.Time;
+        }
+        foreground.Clear();
+        if (paper != null)
+        {
+            float window = Mathf.Min(recipe.Preparation, TalismanVfxManager.PreparationWindow);
+            float remaining = recipe.Preparation - (float)Scene.Time;
+            if (primary.HasReleased || remaining <= window && window > 0)
+                paper.Sample(Scene.Fighters[0].Foot, window > 0 ? 1 - remaining / window : 1,
+                    primary.HasReleased, Scene.Time, foreground);
+        }
+        if (terrain != null) foreground.AddRange(terrain.Models.Draws);
+        if (counter != null) foreground.AddRange(counter.Models.Draws);
+        if (primary != null) foreground.AddRange(primary.Models.Draws);
+        viewport.Draw(View, foreground);
+    }
+
+    private void FaceEachOther(SubWorldCombat.Fighter target)
+    {
+        counterpart = target;
+        Scene.Fighters[0].FacingRight = true;
+        UpdateFacing();
+    }
+
+    /// <summary>按同一拍的动作和脚点转身。受术者也可能是友方，交错时保留上一拍的朝向。</summary>
+    private void UpdateFacing()
+    {
+        var caster = Scene.Fighters[0];
+        if (caster.Alive)
+        {
+            Vector2 aim = Weapon?.ActionDirection ?? (Vector2)(counterpart.Foot - caster.Foot);
+            caster.FacingRight = ActorActionDisplay.ResolveFacing(aim, caster.FacingRight);
+        }
+        for (int i = 1; i < Scene.Fighters.Count; i++)
+        {
+            var actor = Scene.Fighters[i];
+            if (actor == Scene.Structure || !actor.Alive) continue;
+            actor.FacingRight = ActorActionDisplay.ResolveFacing(caster.Foot - actor.Foot, actor.FacingRight);
+        }
+    }
+
+    private bool Pulse(SubWorldCombat.Fighter actor, string key, ElementComposition element)
+    {
+        if (!actor.Alive || actor.Status(key) is not { Damage: > 0f } status || status.Next > status.Until + .0001)
+            return false;
+        if (Scene.Time < status.Next) return true;
+        status.Next += 1;
+        if (WorldSpellCast.ResolveLocal(Scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
+        return true;
+    }
+
+    private void Report(SpellEvent result)
+    {
+        if (result.Kind != SpellEventKind.None) primary?.SubmitExternal(result);
+    }
+
+    private void End()
+    {
+        Weapon?.Dispose();
+        Scene?.Close();
+        counterpart = null;
+        primary?.Cancel();
+        counter?.Cancel();
+        terrain?.Cancel();
+        primary = counter = terrain = null;
+    }
+
+    public void Dispose()
+    {
+        End();
+        viewport.Release();
+    }
+}

@@ -98,6 +98,8 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
     /// <summary>连同当前命中目标一起送回直接伤害回执，可供飞行法体决定是否继续。</summary>
     internal bool ConfirmsDirectHit { get; set; }
+    /// <summary>生成场景或核对联动条件时沿用正式编排保留的后招资料。</summary>
+    internal SpellRecipe Continuation { get; set; }
     internal bool UsesFormationGround { get; set; }
     internal SpellDamageFrequency DamageFrequency { get; set; }
 }
@@ -105,6 +107,9 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
 /// <summary>一次施放的归属位置、瞄点和朝向。</summary>
 public readonly struct CastAim(Vector3 source, Vector3 target, Vector2 forward, long targetId = 0)
 {
+    internal ISpellWorld World { get; }
+    private CastAim(in CastAim aim, ISpellWorld world) : this(aim.Source, aim.Target, aim.Forward, aim.TargetId) => World = world;
+    internal CastAim InWorld(ISpellWorld world) => new(this, world);
     public Vector3 Source { get; } = source;
     public Vector3 Target { get; } = target;
     public Vector2 Forward { get; } = forward.sqrMagnitude > 1e-6f ? forward.normalized : Vector2.right;
@@ -157,6 +162,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal SpellSource Source;
     /// <summary>本段自身的元素，与图标、后招装饰和出手点无关。</summary>
     internal string Material;
+    /// <summary>实际作用要求的地面操作，由布景和接触共同读取。</summary>
+    internal string TerrainOperation;
     /// <summary>需要沿地表运行的法体必须先送到地面。</summary>
     internal bool SurfaceBound;
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
@@ -169,6 +176,11 @@ public sealed class SpellRecipe(SpellShape shape)
     /// <summary>本段确实生效时才结算的费用；其余费用仍由各自的正式入口支付。</summary>
     internal float EffectCost;
     internal float UpfrontCost;
+    internal float Range, Radius;
+    internal float ConstructedBarrier;
+    internal bool Reflects, NeedsWall;
+    internal Usage.SkillUseTargetRelation? Relation;
+    internal bool SelfTarget, WornProtection, NeedsMotion, NeedsHeight;
     internal bool HasEffectPayment;
     internal string PaymentResource;
     /// <summary>一次作用的数值可以按份额分配到多拍。</summary>

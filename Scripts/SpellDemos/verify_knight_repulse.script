@@ -76,11 +76,14 @@ try
     var before = enemies.Select(enemy => enemy.data.health).ToArray();
     source.attack_timer = 0;
     owner.GetCultisys<Knight>().vigor = 200f;
+    var control = typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
+    var busy = control.GetMethod("IsBusy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+    bool Busy() => (bool)busy.Invoke(null, new object[] { source.id });
     var self = new ActiveAbilityTarget(source, source.GetSimPos());
     Check(ActiveAbilityService.TryUse(owner, handle, self, ActiveAbilityUseOrigin.Script) && starts.Count == 1 &&
           Math.Abs(owner.GetCultisys<Knight>().vigor - 155f) < .001f &&
           SkillCooldownService.GetRemaining(owner, handle.Source) == 6f &&
-          BodyControlState.HasControl(source.id, BodyOccupancy.Stance),
+          Busy(),
         "原入口只付 45 点斗气并启动 6 秒冷却");
     source.attack_timer = 999;
     if (swap) weapon = Equip(source, equipment);
@@ -117,7 +120,7 @@ try
             new { moved = target.current_position.x - 66.45f, immune = immune.current_position.y });
     }
     await Advance(.28f);
-    Check(!BodyControlState.IsBusy(source.id) && ReferenceEquals(source.getWeapon(), weapon),
+    Check(!Busy() && ReferenceEquals(source.getWeapon(), weapon),
         "收势或中断归还身体和原物");
     return new { passed = true, move, ability };
 }

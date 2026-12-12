@@ -24,8 +24,14 @@ internal static class FlameBreathV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private sealed class BreathShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class BreathShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            cast.Visuals.UseArt(part.Step.Index, root => new BreathArt(root, cast, part.Step.Index, part.Step.Forward,
+                .6f, part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -48,7 +54,7 @@ internal static class FlameBreathV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -71,7 +77,7 @@ internal static class FlameBreathV4
         Vector3 atStart) : IWorldSpellControl
     {
         private bool SameFoot => stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - atStart).sqrMagnitude <= .0225f;
+            (cast.Foot - atStart).sqrMagnitude <= .0225f;
 
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 

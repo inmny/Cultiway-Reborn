@@ -11,15 +11,14 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe ClearBlight { get; } = WithEffect(new BlightShape(), ReleaseAt,
-        ContactAt - ReleaseAt, FlyBlight, new EffectRule(SpellEventKind.Actor, CleanBlight,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), AtHand);
+        ContactAt - ReleaseAt, FlyBlight, RecipientChange.Clear("blight").Rule(CleanBlight), AtHand);
 
     internal static bool CanClearAnyFriend(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && CanReach(caster, actor, target);
 
     private static Vector3 FlyBlight(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         return actor?.data == null ? step.Aim : LeafAt(step.Origin, actor, age + ReleaseAt, out _);
     }
 

@@ -1,0 +1,183 @@
+using Cultiway.Content.Visuals;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Libraries;
+using System.Linq;
+using System;
+using Cultiway.Content.AIGC;
+using Cultiway.Content.Artifacts.ActiveAbilities;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.UI;
+using Cultiway.Content.Utils;
+using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
+using Cultiway.Core.Skills.Components;
+using Cultiway.UI.Prefab;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+namespace Cultiway.UI.Components;
+
+internal sealed partial class JournalInspection
+{
+    internal static string T(string key) => ("Cultiway.Inspect." + key).Localize();
+
+    private void Add(string key, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) lines.Add((key, value));
+    }
+
+    internal void ShowStatus(Entity status)
+    {
+        if (!StatusService.IsActive(status)) return;
+        Close();
+        var data = status.GetComponent<StatusComponent>();
+        var asset = data.Type;
+        Add(T("Duration"), PossessionStatusEffectIcon.GetTimeText(status));
+        if (data.Source is Actor source && !source.isRekt() && StatusService.MatchesSource(data, source))
+            Add(T("AppliedBy"), source.getName());
+        Add(T("Effect"), asset.GetDescription());
+        if (asset.TickSettings.enabled && asset.TickSettings.interval > 0)
+            Add(T("Pulse"), string.Format(T("Seconds"), asset.TickSettings.interval));
+        Present(asset.GetName(), T("Status"), asset.GetSpriteIcon());
+    }
+
+    internal void ShowSkill(Entity entity, string origin = null)
+    {
+        if (entity.IsNull || !entity.TryGetComponent(out SkillContainer skill)) return;
+        Close();
+        string id = skill.SkillEntityAssetID;
+        string name = entity.HasName ? entity.Name.value : null;
+        if (entity.TryGetComponent(out SpecializedActiveAbility special) && special.ProviderId == KnightTechniqueAbilityProvider.ProviderId)
+        {
+            var version = SpellV4Creations.Find(special.EntryId);
+            var technique = version?.Knight?.Technique;
+            if (technique != null || KnightTechniqueCatalog.TryGet(special.EntryId, out technique))
+            {
+                ShowTechnique(technique, version, SelectedUnit.unit, name);
+                return;
+            }
+        }
+        if (SpellV4Catalog.TryGet(id, out var definition))
+        {
+            string creator = null;
+            if (entity.TryGetComponent(out SpellV4Author author) && author.ActorId > 0)
+                creator = World.world.units.get(author.ActorId)?.getName();
+            string resource = null;
+            if (skill.CastResourceRequirement is { IsConfigured: true } requirement)
+                resource = requirement.ResourceAssetIds.Count == 1 ? requirement.ResourceAssetIds[0].Localize() :
+                    SkillCastResourceFormatter.Format(requirement);
+            ShowSpell(definition, name, resource, origin, creator, SelectedUnit.unit);
+            return;
+        }
+        Add(T("Source"), origin);
+        Add(T("Resource"), SkillCastResourceFormatter.Format(skill.CastResourceRequirement));
+        if (entity.TryGetComponent(out ItemLevel level)) Add(T("Grade"), level.GetName());
+        Present(name ?? LMTools.GetOrFallback(id, T("Spell")), T("Spell"), ActorSkillRow.DisplayIcon(skill));
+    }
+
+    internal void ShowTechnique(KnightTechniqueAsset technique, CompiledSpellV4 version, Actor performer = null, string name = null)
+    {
+        Close();
+        string group = version?.Design.WeaponGroup ?? technique.WeaponGroup ?? technique.Style.WeaponGroups.FirstOrDefault();
+        arenaActor = performer;
+        Add(T("Vigor"), (version?.Knight.Cost ?? technique.VigorCost).ToString("0.##"));
+        Add(T("Cooldown"), string.Format(T("Seconds"), technique.Cooldown));
+        if (version?.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
+            Add(T("MayFollow"), LMTools.GetOrKey(follow.Label));
+        if (group != null) spell = SpellRehearsal.TryTechnique(technique, group, version);
+        spell?.Snapshot(performer);
+        Add(T("Effect"), technique.ResolveDescription());
+        Present(name ?? technique.ResolveName(), T("Technique"), technique.ResolveIcon());
+    }
+
+    internal void ShowSpell(BasicSpellDefinition definition, string name = null, string resource = null,
+        string origin = null, string creator = null, Actor performer = null)
+    {
+        Close();
+        var recipe = SpellV4Catalog.RecipeFor(definition.Id);
+        string basis = LMTools.GetOrKey(definition.Label);
+        string element = SpellV4Catalog.ResolveElement(recipe).GetName();
+        string cost = definition.Cost.ToString("0.##");
+        if (!string.IsNullOrEmpty(resource)) cost += " " + resource;
+        Add((SpellV4Summary.Prefix + (definition.PayOnEffect ? "effect_cost" : "cost")).Localize(), cost);
+        if (definition.Range > 0) Add(T("Range"), string.Format(T("Tiles"), definition.Range));
+        if (definition.Radius > 0) Add(T("Radius"), string.Format(T("Tiles"), definition.Radius));
+        if (recipe != null)
+        {
+            if (recipe.Preparation > 0) Add(T("Windup"), string.Format(T("Seconds"), recipe.Preparation));
+            if (recipe.Count > 1) Add(T("Count"), recipe.Count.ToString());
+            var design = SpellV4Creations.DesignOf(definition.Id);
+            if (design?.Cadence is { Together: false } cadence && cadence.Interval > 0)
+                Add(T("Interval"), string.Format(T("Seconds"), cadence.Interval * .001f));
+            var summary = new SpellV4Summary(definition.Id);
+            if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
+            Add(T("MayFollow"), summary.Follow);
+            spell = SpellRehearsal.TryCreate(recipe);
+            spell?.Snapshot(performer);
+            arenaActor = performer;
+        }
+        Add(T("Source"), origin);
+        Add(T("Author"), creator);
+        string label = string.IsNullOrWhiteSpace(name) ? basis : name;
+        Sprite icon = UiResources.GetSprite("cultiway/icons/" + definition.Icon) ?? UiResources.GetSprite(UiIcons.Spell);
+        string subtitle = label == basis ? element : element + "  ·  " + basis;
+        Present(label, subtitle, icon);
+    }
+
+    internal void ShowItem(Entity item, Actor owner, string action = null, Action apply = null)
+    {
+        if (item.IsNull || !item.TryGetComponent(out SpecialItem special) || owner == null || owner.isRekt()) return;
+        Close();
+        string shape = LMTools.GetOrFallback(special.Shape.shape_id, T("Item"));
+        string kind = item.TryGetComponent(out ItemLevel level) ? shape + "  ·  " + level.GetName() : shape;
+        string name = item.TryGetComponent(out EntityName named) ? named.value : shape;
+        Add(T("Owner"), owner.getName());
+        if (item.TryGetComponent(out ItemCreation made)) Add(T("MadeBy"), made.creator);
+        if (item.HasComponent<Artifact>())
+        {
+            artifact = ArtifactInspection.TryCreate(item);
+            if (owner.GetExtend().TryGetArtifactEquipRelation(item, out var relation))
+                Add(T("Control"), relation.state.GetName() + "  ·  " + relation.mode.GetName());
+            if (item.TryGetComponent(out ArtifactAbilitySet abilities) && abilities.abilities != null)
+                foreach (var ability in abilities.abilities)
+                {
+                    var asset = Content.Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
+                    if (asset != null) Add(asset.GetName(), asset.GetDescription(ability));
+                }
+            if (item.TryGetComponent(out ArtifactMaterialData material))
+                Add(T("Stability"), $"{material.stability * 100:0.#}%");
+            if (item.TryGetComponent(out ArtifactAppearance appearance)) Add(T("Parts"), appearance.parts.Length.ToString());
+        }
+        else if (SealedSpellDescription.Read(item) is { Spell: not null } seal)
+        {
+            arenaActor = owner;
+            Add(T("Sealed"), seal.Spell);
+            Add(T("Power"), seal.Power.ToString("0.##"));
+            if (seal.Affixes != null) Add(T("Traits"), string.Join(" · ", seal.Affixes.Values));
+            Add(T("MayFollow"), seal.Follow);
+            var stored = item.TryGetComponent(out Talisman paper) ? paper.SkillContainer : item.GetComponent<MagicScroll>().SkillContainer;
+            if (!stored.IsNull && stored.TryGetComponent(out SkillContainer container))
+            {
+                spell = SpellRehearsal.TryCreate(SpellV4Catalog.RecipeFor(container.SkillEntityAssetID));
+                spell?.Snapshot(owner, seal.Power);
+                spell?.Seal(TalismanVfxManager.Capture(item, stored, item.HasComponent<MagicScroll>(), seal.Power));
+            }
+        }
+        else if (item.TryGetComponent(out Elixir elixir) && elixir.Type != null)
+        {
+            Add(T("Formula"), elixir.Type.GetName());
+            Add(T("Effect"), LMTools.GetOrKey(elixir.Type.description_key));
+        }
+        else if (item.Tags.Has<TagIngredient>())
+        {
+            var context = IngredientNameGenerator.CreateContext(item);
+            Add(T("Source"), context.SourceName);
+            Add(T("Affinity"), IngredientNameGenerator.LocalizeElement(context.PrimaryElementIndex));
+        }
+        Present(name, kind, special.GetSprite(), action, apply);
+    }
+}

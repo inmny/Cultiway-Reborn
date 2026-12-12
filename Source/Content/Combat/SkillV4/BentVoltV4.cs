@@ -26,17 +26,20 @@ internal static class BentVoltV4
 
     private static Vector3 FromShoulder(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .50f;
 
-    private sealed class BentShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class BentShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            UpdateLaunch(cast, part);
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             BentArt art = Art(cast.Visuals, part.Step.Index);
             art.Part = part;
             if (!art.NativePath) return;
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             Vector2 toward = (Vector2)(part.Step.Aim - foot);
             Vector2 axis = toward.sqrMagnitude > .000001f ? toward.normalized : part.Step.Forward;
-            float height = Mathf.Clamp(SpatialActorPose.Height(cast.Caster) * .55f, .36f, .82f);
+            float height = Mathf.Clamp(cast.BodyHeight * .55f, .36f, .82f);
             art.Place(foot + Vector3.forward * height, axis, toward.magnitude);
             part.MoveOrigin(art.Path.Knots[0], axis);
         }
@@ -106,7 +109,7 @@ internal static class BentVoltV4
             Part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still;
 
         internal float Reach(WorldSpellCast cast) =>
-            Mathf.Clamp(Vector2.Distance(cast.Caster.current_position, cast.Order.Position), .30f, BentVoltCast.Range);
+            Mathf.Clamp(Vector2.Distance(cast.Foot, cast.OrderedPoint), .30f, BentVoltCast.Range);
 
         internal void Place(Vector3 origin, Vector2 axis, float reach)
         {
@@ -114,14 +117,28 @@ internal static class BentVoltV4
             Placed = true;
         }
 
-        private WallSparkContact.Stop Block(WorldSpellCast cast, Vector3 from, Vector3 to, float radius) =>
-            WallSparkContact.First(World.world, from, to, radius, null, scope,
-                cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
+        private WallSparkContact.Stop Block(WorldSpellCast cast, Vector3 from, Vector3 to, float radius)
+        {
+            if (cast.Local == null)
+                return WallSparkContact.First(World.world, from, to, radius, null, scope,
+                    cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
+            float at = WorldSpellCast.FindFlightWall(new SpellFlightSegment(from, to), radius, cast);
+            return new WallSparkContact.Stop(at, Vector3.Lerp(from, to, at), default, null);
+        }
 
         internal void Advance(WorldSpellCast cast, SpellInstance part, in SpellFrame frame, List<SpellContact> contacts)
         {
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            CombatTargeting.CaptureBodies(Path.Knots[0], BentVoltCast.Range + 1f, enemies, noExclusions, bodies);
+            if (cast.Local != null)
+            {
+                bodies.Clear();
+                foreach (var target in cast.LocalTargets(Path.Knots[0], BentVoltCast.Range + 1f))
+                    bodies.Add(new CombatTargeting.TargetBody(target.Id, 1f, ActorHitBoundary.Create(target.Foot, 1f, default)));
+            }
+            else
+            {
+                var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
+                CombatTargeting.CaptureBodies(Path.Knots[0], BentVoltCast.Range + 1f, enemies, noExclusions, bodies);
+            }
             float previous = Mathf.Max(0f, part.Frame.LandedAge), elapsed = frame.LandedAge;
             float limit = Mathf.Min(Path.Length, elapsed * Speed);
             for (int leg = 0; leg < BentVoltPath.LegCount; leg++)

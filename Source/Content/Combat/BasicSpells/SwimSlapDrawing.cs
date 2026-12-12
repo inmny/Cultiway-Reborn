@@ -229,7 +229,7 @@ internal sealed class SwimSlapDrawing : IDisposable
             {
                 float depth = strip / 7f;
                 Vector2 point = Vector2.Lerp(rim, back, depth);
-                if (!SwimSlapPath.IsShallow(path.TileAt(point))) continue;
+                if (!path.ShallowAt(point)) continue;
 
                 float crestHeight = Mathf.Max(0f, lift * (1f - depth * depth));
                 Vector2 pixel = Pixel(point);
@@ -264,7 +264,7 @@ internal sealed class SwimSlapDrawing : IDisposable
             Vector2 around = -forward * Mathf.Cos(angle) + side * Mathf.Sin(angle);
             Vector2 point = Vector2.Lerp(contact, swimmer + around * (.20f + .22f * age + .12f * varied),
                 Mathf.Clamp01(age * 4.4f));
-            if (!SwimSlapPath.IsShallow(path.TileAt(point))) continue;
+            if (!path.ShallowAt(point)) continue;
 
             float lift = height * (1f - age) + age * (1f - age) * (.62f + .72f * varied);
             Vector2 pixel = Pixel(point + Vector2.up * lift);

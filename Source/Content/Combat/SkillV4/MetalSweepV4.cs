@@ -24,8 +24,13 @@ internal static class MetalSweepV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class EdgeShape : SpellShape, IWorldSpellBody
+    private sealed class EdgeShape : SpellShape, IWorldSpellBody, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            cast.Visuals.UseArt(part.Step.Index, root => new EdgeArt(root, cast, part, cast.BodyHeight, 1f));
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -66,7 +71,7 @@ internal static class MetalSweepV4
         Vector3 atStart) : IWorldSpellControl
     {
         private bool SameFoot => stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - atStart).sqrMagnitude <= .0144f;
+            (cast.Foot - atStart).sqrMagnitude <= .0144f;
 
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 

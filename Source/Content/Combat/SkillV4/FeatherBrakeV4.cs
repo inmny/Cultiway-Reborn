@@ -13,11 +13,12 @@ internal static class FeatherBrakeV4
     internal static SpellRecipe Recipe { get; } = new(new BrakeShape())
     {
         Windup = GatherTime,
+        NeedsMotion = true,
         Duration = .01f,
         AfterTravel = GrandFeatherTime + .07f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | SpellEventKind.Expired,
             SpellEventKind.Expired),
-        Effects = [new(SpellEventKind.Actor, BrakeFeet, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(BrakeFeet, SpellOperations.Brake), SpellRepeat.OncePerPart)],
     };
 
     private static void BrakeFeet(SpellEffectContext context)

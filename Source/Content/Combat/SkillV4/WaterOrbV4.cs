@@ -32,10 +32,10 @@ internal static class WaterOrbV4
         ContactEvents =
         [
             new(SpellEventKind.Released, RememberLaunch, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Ground, CollectSplashContacts, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Ground, SpellOperations.Bind(CollectSplashContacts, SpellOperations.Touch), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.WaterReached),
         ],
-        Effects = [new(SpellEventKind.Actor, SplashDamage, SpellRepeat.OncePerTarget, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(SplashDamage, SpellOperations.Damage(WaterOrbCast.Damage, Cultiway.Core.ElementComposition.Static.Water)), SpellRepeat.OncePerTarget, emits: SpellEventKind.Damage)],
     };
 
     /// <summary>沿用原起点规则的水弹在聚水时跟随人物，保留已经锁定的阵位。</summary>
@@ -80,6 +80,7 @@ internal static class WaterOrbV4
     private static void RememberLaunch(SpellEffectContext effect)
     {
         var world = (WorldSpellCast)effect.World;
+        if (world.Local != null) return;
         Actor caster = world.Caster;
         var payload = CombatDamageEffects.PrepareDamage(caster, WaterOrbCast.Damage * world.EffectScale,
             ElementComposition.Static.Water, damageOrigin: world.OriginFor(effect.Part));

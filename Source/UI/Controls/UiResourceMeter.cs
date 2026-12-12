@@ -7,21 +7,20 @@ namespace Cultiway.UI;
 internal sealed class UiResourceMeter
 {
     private readonly Text title, amount;
-    private readonly RectTransform fill;
-    private readonly float width;
+    private readonly Image fill;
 
     internal UiResourceMeter(Transform parent, float x, float y, float total)
     {
-        title = UiJournal.Label(parent, "Resource", x, y, 36, 18, UiJournalStyle.Caption, UiJournal.Style.Ivory);
+        const int labelWidth = 48;
+        title = UiJournal.Label(parent, "Resource", x, y, labelWidth, 18, UiJournalStyle.Caption, UiJournal.Style.Ivory);
         amount = UiJournal.Label(parent, "Amount", x + total - 80, y, 80, 18, UiJournalStyle.Caption,
             UiJournal.Style.Ivory, TextAnchor.MiddleRight);
-        width = total - 121;
-        var track = UiJournal.Block(parent, "Track", x + 36, y + 5, width + 2, 8, UiJournal.Style.Ink);
-        fill = UiJournal.Block(track.transform, "Fill", 1, 1, width, 6, Color.white).rectTransform;
-        fill.pivot = new Vector2(0, .5f);
-        fill.anchoredPosition = new Vector2(1, -4);
-        var gloss = UiJournal.Block(fill, "Light", 0, 0, 0, 1, new Color(1,1,1,.36f));
-        gloss.rectTransform.anchorMax = Vector2.one;
+        float width = total - labelWidth - 80;
+        var track = UiJournal.Art(parent, "Track", x + labelWidth, y + 2, width, 14, UiResources.Channel);
+        fill = UiJournal.Art(track.transform, "Fill", 9, 4, width - 18, 6, UiResources.Liquid);
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Horizontal;
+        fill.fillOrigin = (int)Image.OriginHorizontal.Left;
     }
 
     /// <summary>无上限时显示实际量，不伪造满条。</summary>
@@ -29,7 +28,7 @@ internal sealed class UiResourceMeter
     {
         title.text = label;
         amount.text = maximum > 0 ? $"{value:0} / {maximum:0}" : $"{value:0}";
-        fill.GetComponent<Image>().color = color;
-        fill.sizeDelta = new Vector2(maximum > 0 ? width * Mathf.Clamp01(value / maximum) : 0, 6);
+        fill.color = color;
+        fill.fillAmount = maximum > 0 ? Mathf.Clamp01(value / maximum) : 0;
     }
 }

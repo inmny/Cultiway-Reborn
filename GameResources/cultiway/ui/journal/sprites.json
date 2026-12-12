@@ -1,0 +1,9 @@
+{
+  "Default": { "PixelsPerUnit": 1, "PivotY": 0.5 },
+  "Specific": [
+    { "Path": "chosen.png", "BorderL": 14, "BorderR": 14, "BorderB": 8, "BorderT": 8, "PivotY": 0.5 },
+    { "Path": "rest.png", "BorderL": 10, "BorderR": 10, "BorderB": 8, "BorderT": 8, "PivotY": 0.5 },
+    { "Path": "channel.png", "BorderL": 11, "BorderR": 11, "BorderB": 4, "BorderT": 4, "PivotY": 0.5 },
+    { "Path": "inscription.png", "BorderL": 46, "BorderR": 46, "PivotY": 0.5 }
+  ]
+}

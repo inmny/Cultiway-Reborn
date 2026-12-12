@@ -27,11 +27,11 @@ internal static class ScourGritV4
         ContactEvents =
         [
             new(SpellEventKind.Released, RememberPower, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Expired, SettleGround, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Expired, SpellOperations.Bind(SettleGround, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, SpellOperations.Bind(BreakArmor, SpellOperations.Status("armor_break", ScourGritCast.BreakDuration)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -45,7 +45,7 @@ internal static class ScourGritV4
     private static GritPass State(SpellInstance part) => states.GetValue(part, static _ => new());
 
     private static void RememberPower(SpellEffectContext context) =>
-        State(context.Part).Power = ((WorldSpellCast)context.World).Caster.GetExtend().GetPowerLevel();
+        State(context.Part).Power = ((WorldSpellCast)context.World).CasterPower;
 
     private static void SettleGround(SpellEffectContext context)
     {

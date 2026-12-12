@@ -6,6 +6,7 @@ using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.UI;
+using Friflo.Engine.ECS;
 using static Cultiway.UI.UiJournal;
 
 namespace Cultiway.UI.CreatureInfoPages;
@@ -14,8 +15,9 @@ namespace Cultiway.UI.CreatureInfoPages;
 internal sealed class ActorProfile
 {
     internal const int MaxArtifacts = 3;
-    internal readonly List<Sprite> Artifacts = new(MaxArtifacts);
-    internal string Realm, Path, Emblem, Progress;
+    internal readonly List<(Entity Item, Sprite Icon)> Artifacts = new(MaxArtifacts);
+    internal string Realm, Path, Emblem, Progress, Requirement;
+    internal readonly List<string> AdditionalRealms = new();
     internal CultisysDisplayLine? Resource;
     internal readonly List<CultisysDisplayLine> Facts = new(2);
 }
@@ -40,12 +42,14 @@ internal sealed class ActorOverview
     {
         Root = Block(host, "Overview", 0, 0, UiJournalStyle.DetailWidth, host.GetComponent<RectTransform>().rect.height,
             Color.clear).rectTransform;
-        emblem = Block(Root, "Path", 15, 13, 33, 33, Color.white);
+        Art(Root, "PathSetting", 9, 8, 44, 44, UiResources.Socket);
+        emblem = Block(Root, "Path", 16, 15, 30, 30, Color.white);
         emblem.preserveAspect = true;
-        realm = Label(Root, "Realm", 56, 10, 138, 22, UiJournalStyle.Title, Style.Gold);
+        realm = Label(Root, "Realm", 62, 10, 130, 22, UiJournalStyle.Title, Style.Gold);
         age = Label(Root, "Age", 193, 10, 51, 22, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
-        identity = Label(Root, "Origin", 56, 32, 188, 15, UiJournalStyle.Caption, Style.Muted);
-        Rule(Root, 15, 54, 230);
+        identity = Label(Root, "Origin", 62, 30, 182, 26, UiJournalStyle.Caption, Style.Muted);
+        identity.horizontalOverflow = HorizontalWrapMode.Wrap;
+
         health = new UiResourceMeter(Root, 16, 61, 228);
         reserve = new UiResourceMeter(Root, 16, 82, 228);
         Rule(Root, 15, 107, 230);
@@ -58,16 +62,16 @@ internal sealed class ActorOverview
         }
         Rule(Root, 15, 193, 230);
         caption = Label(Root, "Learned", 16, 197, 143, 17, UiJournalStyle.Body, Style.Gold);
-        var button = Block(Root, "OpenSpells", 175, 196, 70, 18, Style.Paper);
+        var button = Art(Root, "OpenSpells", 175, 196, 70, 18, UiResources.Rest);
         more = Action(button, () => openSpells());
         moreLabel = Label(button.transform, "All", 0, 0, 69, 18, UiJournalStyle.Caption, Style.Jade, TextAnchor.MiddleRight);
         empty = Label(Root, "NoSpells", 16, 215, 226, 28, UiJournalStyle.Caption, Style.Muted);
         for (int i = 0; i < slots.Length; i++)
         {
-            var slot = Block(Root, "Spell" + i, 16 + i * 39, 216, 31, 30, Style.Divider);
-            Block(slot.transform, "Inset", 1, 1, 29, 28, Style.Ink);
-            slots[i] = Block(slot.transform, "Icon", 3, 3, 25, 24, Color.white);
+            var slot = Art(Root, "Spell" + i, 13 + i * 39, 215, 35, 35, UiResources.Socket);
+            slots[i] = Block(slot.transform, "Icon", 6, 6, 23, 23, Color.white);
             slots[i].preserveAspect = true;
+            slots[i].gameObject.AddComponent<Button>().targetGraphic = slots[i];
             slots[i].raycastTarget = true;
         }
     }
@@ -83,6 +87,8 @@ internal sealed class ActorOverview
                         UiResources.GetSprite("cultiway/icons/iconCultivation");
         string place = ae.sect?.name ?? actor.city?.name ?? ForcePage.Civilization(actor);
         identity.text = string.Join("  ·  ", profile.Path ?? T("Origin"), string.IsNullOrWhiteSpace(place) ? T("Wild") : place);
+        if (profile.AdditionalRealms.Count > 0)
+            identity.text += "  ·  " + string.Join("  ·  ", profile.AdditionalRealms);
         health.Set(T("Health"), actor.getHealth(), actor.getMaxHealth(), Style.Health);
         if (profile.Resource is { } resource)
         {
@@ -99,7 +105,13 @@ internal sealed class ActorOverview
         Line(0, "Activity", actor.hasTask() ? actor.ai.task.getLocalizedText() : T("Idle"));
         if (profile.Path != null)
         {
-            Line(1, "Progress", profile.Progress);
+            Line(1, "Progress", profile.Requirement ?? profile.Progress);
+            if (profile.Requirement != null)
+            {
+                values[1].color = Style.Gold;
+                values[1].raycastTarget = true;
+                UiTooltip.Set(values[1].gameObject, profile.Progress, profile.Requirement);
+            }
             for (int i = 0; i < 2; i++)
             {
                 if (i >= profile.Facts.Count)
@@ -135,7 +147,9 @@ internal sealed class ActorOverview
             var skill = learned[i];
             if (!skill.TryGetComponent(out SkillContainer container)) continue;
             icon.sprite = ActorSkillRow.DisplayIcon(container);
+            icon.GetComponent<Button>().onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowSkill(skill));
             UiTooltip.Set(icon.gameObject, () => { if (!skill.IsNull) SkillTooltip.Show(icon.gameObject, skill); });
+            icon.GetComponent<TipButton>().showOnClick = false;
         }
     }
 
@@ -148,8 +162,12 @@ internal sealed class ActorOverview
     /// <summary>主动释放悬停回调对原技能的引用。</summary>
     internal void Clear()
     {
+        UiTooltip.Clear(values[1].gameObject);
+        values[1].raycastTarget = false;
+        values[1].color = Style.Ivory;
         foreach (var icon in slots)
         {
+            icon.GetComponent<Button>().onClick.RemoveAllListeners();
             UiTooltip.Clear(icon.gameObject);
             icon.sprite = null;
         }

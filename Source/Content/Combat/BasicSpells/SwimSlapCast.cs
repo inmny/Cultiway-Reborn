@@ -37,7 +37,8 @@ internal static class SwimSlapCast
     internal const float Speed = 4.6f, SlideTime = .12f, Fade = .32f;
 
     /// <summary>浪缘厚度、取水长度、完整推距及可确认位移，单位为格。</summary>
-    private const float LipRadius = .065f, Approach = 1.22f, PushDistance = .5f;
+    private const float LipRadius = .065f;
+    internal const float Approach = 1.22f, PushDistance = .5f;
     internal const float MinStep = .004f;
 
     /// <summary>支付前拒绝不在近处浅水游泳的对象和没有取水线的方向。</summary>

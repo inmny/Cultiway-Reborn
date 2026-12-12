@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Friflo.Engine.ECS;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,6 +8,8 @@ namespace Cultiway.UI;
 /// <summary>独立的原版人物展示区，只在可见时推进光点与随身法宝，不改动地图单位。</summary>
 internal sealed class ActorPortraitStage : MonoBehaviour
 {
+    /// <summary>月下山谷站台在展示区内的位置。</summary>
+    private const float FootLevel = .802f;
     private UnitAvatarLoader avatar;
     private Text nameplate;
     private RectTransform holder;
@@ -22,22 +25,22 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         width = frame.rect.width;
         height = frame.rect.height;
         frame.gameObject.AddComponent<RectMask2D>();
-        var art = UiJournal.Block(frame, "MoonPass", 0, 0, width, height, Color.white);
-        art.sprite = UiResources.GetSprite("cultiway/ui/moon_pass");
-        art.enabled = art.sprite != null;
+        UiJournal.Art(frame, "FootShadow", width / 2 - 36, height * FootLevel - 6, 72, 14, UiResources.Shadow);
         for (int i = 0; i < stars.Length; i++)
             stars[i] = UiJournal.Block(frame, "Firefly", 0, 0, i % 3 == 0 ? 2 : 1, 1, UiJournal.Style.Gold);
         holder = UiJournal.Block(frame, "Portrait", 0, 0, width, height, Color.clear).rectTransform;
         for (int i = 0; i < treasures.Length; i++)
         {
-            var icon = UiJournal.Block(frame, "Equipped", 0, 0, 43, 43, Color.white);
+            var icon = UiJournal.Block(frame, "Equipped", 0, 0, 52, 52, Color.white);
             icon.preserveAspect = true;
+            icon.gameObject.AddComponent<Button>().targetGraphic = icon;
+            icon.raycastTarget = true;
             treasures[i] = icon;
         }
-        UiJournal.Block(frame, "Shade", 2, height - 35, width - 4, 33, new Color(.02f, .08f, .11f, .82f));
-        nameplate = UiJournal.Label(frame, "ActorName", 12, height - 34, width - 24, 30,
+        var plate = UiJournal.Art(frame, "Inscription", 0, height - 37, width, 29, UiResources.Inscription);
+        float inset = plate.sprite.border.x / plate.pixelsPerUnit;
+        nameplate = UiJournal.Label(frame, "ActorName", inset, height - 36, width - 2 * inset, 27,
             UiJournalStyle.Title, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
-        UiJournal.Trim(frame, width, height, UiJournal.Style.Bronze);
     }
 
     /// <summary>原版肖像组件负责肤色、武器、逐帧挂点和状态图层。</summary>
@@ -45,20 +48,34 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     {
         nameplate.text = actor.getName();
         avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
-        avatar.avatarSize = 3.3f;
-        avatar.load(actor);
-        ((RectTransform)avatar.transform).anchoredPosition = new Vector2(0, -height * .29f + 7 * avatar.transform.localScale.y);
+        avatar.avatarSize = 3.55f;
+        if (actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
+            !actor.asset.is_boat && !actor.isHovering() && !actor.isTouchingLiquid() && !actor.isLying() &&
+            !(actor.getStatusesDict()?.Count > 0))
+        {
+            var pose = new ActorAvatarData();
+            pose.setData(actor);
+            pose.is_stop_idle_animation = true;
+            avatar.load(pose);
+        }
+        else avatar.load(actor);
+        ((RectTransform)avatar.transform).anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + 7 * avatar.transform.localScale.y);
         foreach (Graphic graphic in avatar.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
     }
 
     /// <summary>仅展示已有器物。切回总览时刷新，原版肖像保留动画进度。</summary>
-    internal void SetArtifacts(IReadOnlyList<Sprite> icons)
+    internal void SetArtifacts(Actor owner, IReadOnlyList<(Entity Item, Sprite Icon)> icons)
     {
         count = Mathf.Min(icons.Count, treasures.Length);
         for (int i = 0; i < treasures.Length; i++)
         {
-            treasures[i].enabled = i < count;
-            treasures[i].sprite = i < count ? icons[i] : null;
+            var button = treasures[i].GetComponent<Button>();
+            button.onClick.RemoveAllListeners();
+            treasures[i].gameObject.SetActive(i < count);
+            treasures[i].sprite = i < count ? icons[i].Icon : null;
+            if (i >= count) continue;
+            var item = icons[i].Item;
+            button.onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowItem(item, owner));
         }
     }
 
@@ -74,7 +91,8 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         count = 0;
         foreach (var icon in treasures)
         {
-            icon.enabled = false;
+            icon.GetComponent<Button>().onClick.RemoveAllListeners();
+            icon.gameObject.SetActive(false);
             icon.sprite = null;
         }
         nameplate.text = "";
@@ -98,7 +116,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         {
             float phase = i * 2.1f + time;
             treasures[i].rectTransform.anchoredPosition = new Vector2(
-                width * (i == 1 ? .78f : .22f) + 6 * Mathf.Sin(phase), -height * (.46f + i * .105f) + 5 * Mathf.Cos(phase));
+                width * (i == 1 ? .82f : .18f) + 6 * Mathf.Sin(phase), -height * (.46f + i * .105f) + 5 * Mathf.Cos(phase));
         }
     }
 }

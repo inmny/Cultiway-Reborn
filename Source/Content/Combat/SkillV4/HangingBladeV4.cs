@@ -32,7 +32,9 @@ internal static class HangingBladeV4
 
     private static Vector3 AboveSlot(in CastAim aim, Vector3 slot)
     {
-        float wall = Surface(World.world, slot, out _).z - GroundAt(slot);
+        float wall = aim.World is WorldSpellCast { Local: { } scene }
+            ? scene.Wall(Vector2Int.FloorToInt(slot)) ? 1.35f : 0f
+            : Surface(World.world, slot, out _).z - GroundAt(slot);
         return new Vector3(slot.x, slot.y, Mathf.Max(DropHeight, wall + .65f));
     }
 
@@ -50,6 +52,13 @@ internal static class HangingBladeV4
         float span = HalfSpan * frame.Size.x, width = HalfWidth * frame.Size.y;
         Rect area = Footprint(center, span, width);
         var ground = new SpellGroundFootprint(new SpellVolume(center, new Vector3(width, span, .04f), Vector2.right, false), center);
+        if (cast.Local != null)
+        {
+            foreach (var target in cast.LocalTargets(center, Mathf.Sqrt(span * span + width * width)))
+                if (area.Contains(target.Foot) && target.Foot.z <= FootHeight * frame.Size.z)
+                    context.Emit(new SpellEvent(SpellEventKind.Actor, target.Foot, target.Id, direction: Vector2.right, ground: ground));
+            return;
+        }
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
         foreach (Actor actor in CombatTargeting.EnemiesAround(center, Mathf.Sqrt(span * span + width * width), enemies))
         {
@@ -63,6 +72,8 @@ internal static class HangingBladeV4
 
     private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellContacts
     {
+
+
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             Allows(World.world, step.Aim, cast.Order.WorldScope, volume.Half.x, volume.Half.y);
 
@@ -130,7 +141,7 @@ internal static class HangingBladeV4
             SpellFrame stopped = frame;
             Vector3 contact = result.Point;
             bool blocked = result.Kind == SpellEventKind.Obstacle;
-            if (!blocked)
+            if (!blocked && world.Cast.Local == null)
                 GroundImpactDrawing.Play(result, new Vector2(HalfSpan * frame.ContactSize.x, HalfWidth * frame.ContactSize.y),
                     GroundImpactMarks.BladeCut | GroundImpactMarks.Dust | GroundImpactMarks.Sparks,
                     unchecked((int)world.Cast.Id - frame.Seed), world.Cast.Allows);
@@ -141,7 +152,7 @@ internal static class HangingBladeV4
 
         private static BladeArt Art(WorldSpellBrush world, int part)
         {
-            int seed = unchecked((int)world.Cast.Id - part);
+            int seed = unchecked(world.Seed - part);
             return world.UseArt(part, root => new BladeArt(root, seed));
         }
     }

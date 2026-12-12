@@ -37,7 +37,7 @@ internal static class FrostFanCast
 
     /// <summary>交给正常防御处理的基础冰伤和足下高度上限。</summary>
     internal const float BaseDamage = 20f;
-    private const float GroundHeight = .10f;
+    internal const float GroundHeight = .10f;
 
     /// <summary>按人物当前的世界脚点检查能否在实地起脚。</summary>
     /// <param name="source">准备施放霜棘的人物。</param>

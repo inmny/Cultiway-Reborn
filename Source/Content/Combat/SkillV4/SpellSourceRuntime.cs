@@ -129,7 +129,9 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         var group = new Group(first.Start - recipe.Preparation, !first.IsFollowUp,
             recipe.Material, recipe.Source) { Pending = steps.Count, Aim = aim };
         if (recipe.Source.Kind == SpellSourceKind.Avatar)
-            group.FigureFacesRight = ActorActionDisplay.FacesRight(world.Caster, aim.Forward);
+            group.FigureFacesRight = world.Local != null
+                ? ActorActionDisplay.ResolveFacing(aim.Forward, world.FacingRight)
+                : ActorActionDisplay.FacesRight(world.Caster, aim.Forward);
         if (recipe.Source.Kind == SpellSourceKind.Gate &&
             recipe.Source.Delivery is not (SpellDelivery.Drop or SpellDelivery.Overhead))
             group.Gates = GateLocations(group, steps.Count);
@@ -219,6 +221,9 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
                 DrawBindings(canvas, project, density, group, now, rise, fade);
                 continue;
             }
+            if (world.Local != null && group.Source.Kind == SpellSourceKind.Artifact)
+                world.Models.Artifact(group.Aim.Source, group.Source.Expanded, age: now - group.Begins,
+                    group.Pulse < 0 ? -1f : now - group.Pulse, rise * (1f - fade), draw: true);
             if (group.Source.Kind != SpellSourceKind.Cloud)
             {
                 DrawSource(canvas, project, density, group, now, rise, fade);

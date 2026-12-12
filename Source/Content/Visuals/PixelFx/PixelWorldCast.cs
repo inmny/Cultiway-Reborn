@@ -57,7 +57,7 @@ public abstract class PixelWorldCast
     public static AlgorithmCatalog<Func<PixelWorldCastInput, PixelWorldCast>> Algorithms { get; } = new();
 
     /// <summary>本次施放的独立编号与定义编号。</summary>
-    public long Id { get; private set; }
+    public long Id { get; protected set; }
     public string Definition { get; private set; }
 
     /// <summary>已经发生的实机事实与自然结束状态。</summary>
@@ -251,7 +251,7 @@ public abstract class PixelWorldCast
     internal static void Clear()
     {
         while (Active.Count > 0) Active[Active.Count - 1].Cancel();
-        Combat.SkillV4.SpellFieldIndex.Clear();
+        Combat.SkillV4.SpellFieldIndex.Main.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
     }

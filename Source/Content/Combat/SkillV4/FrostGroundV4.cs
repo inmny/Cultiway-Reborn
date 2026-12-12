@@ -19,9 +19,9 @@ internal static class FrostGroundV4
         ContactEvents =
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, GatherFeet, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, SpellOperations.Bind(GatherFeet, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, Slow, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Slow, SpellOperations.Status("slow", FrostGroundCast.SlowTime)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied)],
     };
 
     private static void GatherFeet(SpellEffectContext context) =>

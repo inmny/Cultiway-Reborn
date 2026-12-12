@@ -28,3 +28,84 @@ Cultiway.Profile.City,城市,City
 Cultiway.Profile.Clan,氏族,Clan
 Cultiway.Profile.Culture,文化,Culture
 Cultiway.Profile.Sect,宗门,Sect
+Cultiway.Inspect.Return,收起,Back
+Cultiway.Inspect.Technique,战技,Technique
+Cultiway.Inspect.Vigor,斗气消耗,Vigor
+Cultiway.Inspect.Cooldown,冷却,Cooldown
+Cultiway.Inspect.Rehearsal,演武 · 切磋,Sparring
+Cultiway.Inspect.MissingTarget,后招无合适目标,No valid follow-up target
+Cultiway.Inspect.UnavailableSlot,后招无法落位,No valid follow-up position
+Cultiway.Inspect.VeinBlocked,地脉起手需要干地,Earth vein needs dry ground
+Cultiway.Inspect.Shield,护盾,Shield
+Cultiway.Inspect.Damage,扣血 {0},HP lost {0}
+Cultiway.Inspect.Guarded,吸收 {0},Absorbed {0}
+Cultiway.Inspect.Restored,回血 {0},Healed {0}
+Cultiway.Inspect.Followed,后招 {0},Follow-ups {0}
+Cultiway.Inspect.Intercepted,挡实 {0},Blocked {0}
+Cultiway.Inspect.Applied,施加状态 {0},Applied {0}
+Cultiway.Inspect.Purged,解除 {0},Cleared {0}
+Cultiway.Inspect.Terrain,地块变化 {0},Tiles changed {0}
+Cultiway.Inspect.Recovered,恢复资源 {0},Restored {0}
+Cultiway.Inspect.Drained,消耗资源 {0},Drained {0}
+Cultiway.Inspect.Moved,位移 {0},Moved {0}
+Cultiway.Inspect.ChangedObject,物件变化 {0},Changed {0}
+Cultiway.Inspect.Obstructed,水帘试挡,Water screen
+Cultiway.Inspect.Pause,暂停,Pause
+Cultiway.Inspect.Play,继续,Play
+Cultiway.Inspect.Replay,重演,Replay
+Cultiway.Inspect.Loop,循环,Loop
+Cultiway.Inspect.Once,单次,Once
+Cultiway.Inspect.Block,设障,Block
+Cultiway.Inspect.Open,撤障,Clear
+Cultiway.Inspect.Left,左转,Left
+Cultiway.Inspect.Right,右转,Right
+Cultiway.Inspect.Anchors,挂点,Points
+Cultiway.Inspect.Model,器身,Model
+Cultiway.Inspect.Resource,消耗,Resource
+Cultiway.Inspect.Spell,法术,Spell
+Cultiway.Inspect.Grade,品阶,Grade
+Cultiway.Inspect.Range,射程,Range
+Cultiway.Inspect.Radius,作用半径,Radius
+Cultiway.Inspect.Tiles,{0:0.##} 格,{0:0.##} tiles
+Cultiway.Inspect.Seconds,{0:0.###} 秒,{0:0.###} s
+Cultiway.Inspect.Windup,起手,Windup
+Cultiway.Inspect.Count,阵位,Positions
+Cultiway.Inspect.Interval,出手间隔,Interval
+Cultiway.Inspect.Traits,词条与编排,Traits
+Cultiway.Inspect.MayFollow,可接后招,May trigger
+Cultiway.Inspect.Source,来源,Source
+Cultiway.Inspect.Item,物品,Item
+Cultiway.Inspect.Owner,持有者,Owner
+Cultiway.Inspect.MadeBy,制作者,Made by
+Cultiway.Inspect.Control,驾驭,Control
+Cultiway.Inspect.Stability,稳定,Stability
+Cultiway.Inspect.Parts,构件,Parts
+Cultiway.Inspect.Sealed,封存法术,Stored spell
+Cultiway.Inspect.Power,封存功力,Power
+Cultiway.Inspect.Formula,丹方,Formula
+Cultiway.Inspect.Effect,功效,Effect
+Cultiway.Inspect.Affinity,主性,Affinity
+Cultiway.Inspect.Equip,装备,Equip
+Cultiway.Inspect.Unequip,卸下,Unequip
+Cultiway.Inspect.Consume,服用,Use
+Cultiway.Inspect.Basis,基础术,Spells
+Cultiway.Inspect.Created,自创术,Devised
+Cultiway.Inspect.Designs,天下构造,Designs
+Cultiway.Inspect.Favorites,藏书,Favorites
+Cultiway.Inspect.Record,录制斗法,Record
+Cultiway.Inspect.NoMatch,暂无相符的术式,No matching spells
+Cultiway.Inspect.Search,查找术名、元素或词条,Spell name / element / trait
+Cultiway.Inspect.Author,创法者,Author
+Cultiway.Inspect.Current,当前,Now
+Cultiway.Inspect.Lower,较低境界 · 境界加成,Earlier rank · Bonuses
+Cultiway.Inspect.Higher,更高境界 · 境界加成,Higher rank · Bonuses
+Cultiway.Inspect.Realm,境界,Realm
+Cultiway.Inspect.Progress,进阶,Progress
+Cultiway.Inspect.Gate,当前条件,Requirement
+Cultiway.Inspect.PowerLevel,力量层次,Power
+Cultiway.Inspect.Elapsed,已持续 {0},Active for {0}
+Cultiway.Inspect.Remaining,剩余 {0} / {1},{0} / {1} remaining
+Cultiway.Inspect.Status,状态,Status
+Cultiway.Inspect.Duration,持续时间,Duration
+Cultiway.Inspect.AppliedBy,施加者,Applied by
+Cultiway.Inspect.Pulse,生效间隔,Interval

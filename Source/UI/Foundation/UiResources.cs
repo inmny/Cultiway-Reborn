@@ -31,6 +31,15 @@ internal readonly struct UiFrameInsets
 /// <summary>原版公共 UI 资源的唯一声明和加载入口。</summary>
 internal static class UiResources
 {
+    /// <summary>卷册共用像素图件。各窗口的题材背景独立传入。</summary>
+    internal const string MoonValley = "cultiway/ui/moon_valley";
+    private const string journal = "cultiway/ui/journal/";
+    internal const string Binding = journal + "binding", Plaque = journal + "plaque",
+        Back = journal + "return", Dismiss = journal + "dismiss", Shade = journal + "shade",
+        Chosen = journal + "chosen", Rest = journal + "rest", Inscription = journal + "inscription",
+        Socket = journal + "socket", Channel = journal + "channel", Liquid = journal + "liquid",
+        Rule = journal + "rule", Shadow = journal + "shadow";
+
     public const string UnitAvatar = "ui/AvatarLoader";
     public const string Button = "ui/special/button";
     public const string WindowInner = "ui/special/windowInnerSliced";

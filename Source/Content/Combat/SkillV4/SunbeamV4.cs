@@ -17,7 +17,7 @@ internal static class SunbeamV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchBand, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchBand, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(pos: 1f))],
     };

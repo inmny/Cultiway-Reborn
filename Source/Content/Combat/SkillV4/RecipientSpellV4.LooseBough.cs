@@ -12,8 +12,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe LooseBough { get; } = WithEffect(new LooseBoughShape(), GatherTime, TravelTime,
-        FlyBough, new EffectRule(SpellEventKind.Actor, UnbindFoot, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.StatusCleared), SpellOrigins.AtSource);
+        FlyBough, RecipientChange.Clear("bind").Rule(UnbindFoot), SpellOrigins.AtSource);
 
     private static Vector3 FlyBough(in CastStep step, float age) =>
         LeafAt(step.Origin, step.Aim, step.Forward, Mathf.Clamp01(age / TravelTime));
@@ -40,7 +39,7 @@ internal static partial class RecipientSpellV4
         {
             base.UpdateLaunch(world, part);
             LooseBoughArt art = world.Visuals.UseArt(part.Step.Index, static root => new LooseBoughArt(root));
-            Actor actor = World.world.units.get(part.Step.TargetId);
+            Actor actor = NativeTarget(part.Step);
             if (!art.Binding.IsNull || actor?.data == null) return;
             var original = world.Order.WorldScope;
             var scope = original == null ? null :

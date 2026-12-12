@@ -14,8 +14,8 @@ internal static class FlareCrackV4
         Duration = RiseTime,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, LandOnDryGround, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, TouchAlongBand, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, SpellOperations.Bind(LandOnDryGround, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Ground, SpellOperations.Bind(TouchAlongBand, SpellOperations.Touch), emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };

@@ -7,8 +7,10 @@ namespace Cultiway.Core.Skills.Spells;
 /// <summary>逐份施放资料。瞄点与出手点可由不同规则得到。</summary>
 public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, float start, int index,
     long targetId = 0, SpellShape shape = null, bool isFollowUp = false, int formationIndex = 0,
-    bool leadsWave = false, Vector2 castForward = default, float effectShare = 1f, string followPermission = null)
+    bool leadsWave = false, Vector2 castForward = default, float effectShare = 1f, string followPermission = null, ISpellWorld world = null)
 {
+    /// <summary>轨迹查询沿用创建阵位时的世界，移动起点时一起保留。</summary>
+    internal ISpellWorld World { get; } = world;
     public Vector3 Origin { get; } = origin;
     public Vector3 Aim { get; } = aim;
     public Vector2 Forward { get; } = forward;
@@ -231,7 +233,7 @@ public sealed class SpellInstance
     private void PlaceLaunch(Vector3 origin, Vector2 forward, Vector3? aim = null, long? targetId = null)
     {
         Step = new CastStep(origin, aim ?? Step.Aim, forward, Step.Start, Step.Index, targetId ?? Step.TargetId,
-            Step.Shape, Step.IsFollowUp, Step.FormationIndex, Step.LeadsWave, Step.CastForward, Step.EffectShare, Step.FollowPermission);
+            Step.Shape, Step.IsFollowUp, Step.FormationIndex, Step.LeadsWave, Step.CastForward, Step.EffectShare, Step.FollowPermission, Step.World);
         Frame = new SpellFrame(origin, forward, Frame.Size, 0f, 0f, Step.Index, aim: Step.Aim);
     }
 
@@ -462,13 +464,13 @@ public sealed class SpellRunner(ISpellWorld world)
             CastAim lane = arrangement != null ? arrangement.Aim(aim, part) :
                 recipe.Layout == SpellLayout.Fan ? FanAim(recipe, aim, index) : aim;
             Vector3 slot = arrangement == null ? lane.Target + (Vector3)Offset(recipe, lane, index) : lane.Target;
-            Vector3 origin = recipe.Origin(lane, slot);
+            Vector3 origin = recipe.Origin(lane.InWorld(World), slot);
             float delay = arrangement == null ? index * recipe.Interval : part.Delay * .001f;
             bool leadsWave = index == 0 || arrangement != null && arrangement.Slots[index - 1].Delay != part.Delay;
             float share = arrangement == null ? 1f : arrangement.EvenShares ? 1f / recipe.Count : part.Power * .01f;
             var step = new CastStep(origin, slot, lane.Forward, cadence.At(delay),
                 nextIndex + index, lane.TargetId, recipe.Shape, depth != 0, index, leadsWave, aim.Forward,
-                share, recipe.FollowPermission);
+                share, recipe.FollowPermission, World);
             Vector3 size = recipe.GrowthSeconds > 0f ? recipe.Size : Vector3.Scale(recipe.Size, recipe.Growth);
             var frame = new SpellFrame(origin, lane.Forward, size, 0f, 0f, step.Index, aim: slot);
             if (!World.CanPlace(step, recipe.Shape.Measure(frame))) return false;

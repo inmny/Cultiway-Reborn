@@ -16,7 +16,7 @@ internal static partial class RecipientSpellV4
 
     internal static SpellRecipe UncurseTouch { get; } = WithEffect(new UncurseShape(), ContactTime - UncurseContact,
         UncurseContact, SpellTrajectories.Still,
-        new EffectRule(SpellEventKind.Actor, UndoCurse, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared),
+        RecipientChange.Clear("curse").Rule(UndoCurse),
         SpellOrigins.AtSlot);
 
     internal static bool CanUncurseAnyFriend(Actor caster, ActiveAbilityTarget target) =>
@@ -39,7 +39,7 @@ internal static partial class RecipientSpellV4
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             base.UpdateLaunch(world, part);
-            if (World.world.units.get(part.Step.TargetId) is { data: not null } actor)
+            if (NativeTarget(part.Step) is { data: not null } actor)
                 startingCurses.GetValue(part, _ => new CurseAtLaunch(FindCurse(actor)?.data));
         }
 

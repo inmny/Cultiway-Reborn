@@ -21,7 +21,7 @@ internal static class RebuffTideV4
         AfterTravel = FinishAfter,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | SpellEventKind.Interrupted,
             SpellEventKind.Interrupted),
-        Effects = [new(SpellEventKind.Actor, Push, emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Push, SpellOperations.Move(2f)), emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
     };
 
     private static void Push(SpellEffectContext context)
@@ -51,8 +51,13 @@ internal static class RebuffTideV4
         });
     }
 
-    private sealed class TideShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class TideShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Axis = part.Step.Forward;
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)

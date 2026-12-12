@@ -21,7 +21,7 @@ internal static partial class RecipientSpellV4
     private static Vector3 FlyWisp(in CastStep step, float age)
     {
         Vector3 initial = step.Aim;
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 sought = actor?.data == null ? initial : WispTarget(actor);
         Vector3 corrected = initial + Vector3.ClampMagnitude(sought - initial,
             Mathf.Min(CorrectionRange, CorrectionSpeed * age));

@@ -18,13 +18,13 @@ internal static partial class RecipientSpellV4
 
     internal static SpellRecipe SteadyStep { get; } = WithEffect(new SteadyShape(),
         ContactTime - SlideContact, SlideContact, FollowSlide,
-        new EffectRule(SpellEventKind.Actor, Steady, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
+        new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(Steady, SpellOperations.Brake), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
         AtSlide);
 
     private static Vector3 AtSlide(in CastAim aim, Vector3 slot) => slot;
 
     private static Vector3 FollowSlide(in CastStep step, float age) =>
-        World.world.units.get(step.TargetId) is { data: not null } actor ? SpatialActorPose.Foot(actor) : step.Origin;
+        NativeTarget(step) is { data: not null } actor ? SpatialActorPose.Foot(actor) : step.Origin;
 
     private static void Steady(SpellEffectContext context)
     {
@@ -52,7 +52,7 @@ internal static partial class RecipientSpellV4
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             base.UpdateLaunch(world, part);
-            Actor actor = World.world.units.get(part.Step.TargetId);
+            Actor actor = NativeTarget(part.Step);
             if (actor?.data != null && !slides.TryGetValue(part, out _) &&
                 ConstructedActorImpulse.TryGetGroundPush(actor, out var motion, out _))
                 slides.Add(part, new HeldSlide(actor, motion));

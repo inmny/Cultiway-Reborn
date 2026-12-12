@@ -34,7 +34,7 @@ internal static class TimeStopV4
         Windup = .38f,
         Duration = Duration,
         PublicDecorations = [SpellV4Decorations.Time],
-        Effects = [new(SpellEventKind.Released, Start, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Released, SpellOperations.Bind(Start, SpellOperations.Freeze), SpellRepeat.OncePerPart)],
     };
 
     /// <summary>一处区域对应唯一的实际法术实例、施术人物资料和地图。</summary>

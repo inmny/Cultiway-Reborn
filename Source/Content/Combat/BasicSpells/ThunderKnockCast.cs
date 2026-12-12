@@ -31,7 +31,7 @@ ActiveAbilityTargetMode.Point)
 
     /// <summary>起势、匀速行进、前缘成形与状态的世界时间。</summary>
     internal const float ReleaseAt = .075f, Speed = 18f, FullAt = ReleaseAt + .40f / Speed;
-    private const float StaggerTime = .40f;
+    internal const float StaggerTime = .40f;
 
     /// <summary>前缘横向半长、圆边半径、恒定离地轴高及贴地判定余量。</summary>
     internal const float EdgeSpan = .43f, EdgeRadius = .15f, EdgeHeight = .16f;

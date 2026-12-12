@@ -35,6 +35,13 @@ internal static class LightningLinkV4
     {
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
+        if (cast.Local != null)
+        {
+            var next = cast.LocalTargets(hit.Point, JumpRange).Where(actor => actor.Id != hit.Target)
+                .OrderBy(actor => (actor.Foot - hit.Point).sqrMagnitude).FirstOrDefault();
+            if (next != null) Fork(context, next.Foot, next.Id);
+            return;
+        }
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
         Vector2 point = hit.Point;
         Actor target = CombatTargeting.EnemiesAround(point, JumpRange, enemies)
@@ -42,7 +49,13 @@ internal static class LightningLinkV4
             .OrderBy(actor => (actor.current_position - point).sqrMagnitude)
             .ThenBy(actor => actor.id).FirstOrDefault();
         if (target == null) return;
-        Vector2 axis = (target.current_position - point).normalized;
+        Fork(context, target.current_position, target.id);
+    }
+
+    private static void Fork(SpellEffectContext context, Vector3 foot, long id)
+    {
+        var hit = context.Result;
+        Vector2 axis = ((Vector2)(foot - hit.Point)).normalized;
         context.Spawn(new SpellRecipe(shape)
         {
             Origin = SpellOrigins.AtSource,
@@ -54,11 +67,18 @@ internal static class LightningLinkV4
             GrowthSeconds = context.Part.Recipe.GrowthSeconds,
             Contact = Recipe.Contact,
             Effects = [WorldSpellEffects.Damage(BaseDamage * JumpScale, ElementComposition.Static.Lightning)],
-        }, new CastAim(hit.Point, target.current_position, axis, target.id));
+        }, new CastAim(hit.Point, foot, axis, id));
     }
 
-    private sealed class LinkShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class LinkShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            art.Launch = part.Step.Origin;
+            art.Jump = part.IsFollowUp;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)Hand)

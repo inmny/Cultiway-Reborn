@@ -16,14 +16,13 @@ internal static partial class RecipientSpellV4
     private static readonly ConditionalWeakTable<SpellInstance, HeldStun> rouseStuns = new();
 
     internal static SpellRecipe RouseStance { get; } = WithEffect(new RouseShape(), RouseStanceCast.GatherTime,
-        RouseStanceCast.TravelTime, FlyRouse, new EffectRule(SpellEventKind.Actor, Rouse,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), AtHand);
+        RouseStanceCast.TravelTime, FlyRouse, RecipientChange.Clear("stun").Rule(Rouse), AtHand);
 
     private static float EarSide(Vector2 heading) => heading.x < 0f ? 1f : -1f;
 
     private static Vector3 FlyRouse(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 ear = actor?.data != null && actor.isAlive() ? Ear(actor, step.Forward) : step.Aim;
         float progress = Mathf.Clamp01(age / RouseStanceCast.TravelTime);
         return Vector3.Lerp(step.Origin, ear, PixelMotion.EaseOut(progress)) +
@@ -65,7 +64,7 @@ internal static partial class RecipientSpellV4
         public override void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             base.UpdateLaunch(world, part);
-            Actor actor = World.world.units.get(part.Step.TargetId);
+            Actor actor = NativeTarget(part.Step);
             if (actor?.data == null) return;
             if (!rouseStuns.TryGetValue(part, out _) && FindStun(actor) is { } stun)
                 rouseStuns.Add(part, new HeldStun(actor, stun));

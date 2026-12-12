@@ -1,3 +1,5 @@
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core.Combat;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -14,6 +16,9 @@ internal static class WorldSpellEffects
 {
     /// <summary>以横纵两轴中较大的一轴缩放圆形范围。</summary>
     internal static float GroundScale(Vector3 size) => Mathf.Max(size.x, size.y);
+
+    internal static Actor NativeTarget(in CastStep step) =>
+        step.World is WorldSpellCast { Local: not null } ? null : World.world.units.get(step.TargetId);
 
     internal static Actor ActorAtSlot(in CastStep step, Predicate<Actor> eligible)
     {
@@ -133,12 +138,25 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         Vector3 point = context.Result.Point;
         if (!world.Allows(point)) return;
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom,
-            preferSelected ? context.Part.Step.TargetId : 0L);
         float radius = context.Part.Volume.Half.x;
         SpellGroundFootprint ground = context.Result.Ground ??
             SpellGroundFootprint.Circle(point, radius, context.Part.Frame.Forward);
         ground = ConfirmGround(context, ground);
+        if (world.Local != null)
+        {
+            foreach (var target in world.LocalTargets(point, radius))
+            {
+                var foot = target.Foot;
+                if ((relativeHeight ? Mathf.Abs(foot.z - point.z) : foot.z) > footHeight || !IncludesGround(ground, foot)) continue;
+                Vector2 away = foot - point;
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id,
+                    direction: away.sqrMagnitude > 1e-6f ? away.normalized : context.Part.Frame.Forward,
+                    ground: ground, recipientFoot: foot));
+            }
+            return;
+        }
+        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom,
+            preferSelected ? context.Part.Step.TargetId : 0L);
         foreach (Actor actor in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
@@ -182,6 +200,11 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         if (!world.Allows(touch.Point)) return;
+        if (world.Local != null)
+        {
+            world.QueueLocal(context, amount, element);
+            return;
+        }
         var hit = CombatDamageEffects.PrepareDamage(world.Caster, amount * world.EffectScale * context.Part.RemainingForce, element,
             damageOrigin: world.OriginFor(context.Part));
         Vector2 direction = touch.DirectionOr(context.Part.Frame.Forward);
@@ -189,13 +212,44 @@ internal static class WorldSpellEffects
         {
             Actor actor = World.world.units.get(touch.Target);
             Vector2? foot = actor?.data == null ? touch.RecipientFoot : (Vector2)SpatialActorPose.Foot(actor);
-            confirm(report.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, touch.Point, touch.Target, report.HealthLost, direction,
-                    ground: touch.Ground, recipientFoot: foot)
-                : report.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, touch.Point, touch.Target, report.ShieldAbsorbed, direction,
-                        SpellSubject.Actor, ground: touch.Ground, recipientFoot: foot)
-                    : default);
+            confirm(DamageResult(touch, direction, report, foot));
         }));
     }
+
+    /// <summary>穿行与接续共用已经确认的生命差和护盾吸收量。</summary>
+    internal static SpellEvent DamageResult(SpellEvent touch, Vector2 forward, DamageSettlement report, Vector2? foot)
+    {
+        Vector2 direction = touch.DirectionOr(forward);
+        return report.HealthLost > 0
+            ? new SpellEvent(SpellEventKind.Damage, touch.Point, touch.Target, report.HealthLost, direction,
+                ground: touch.Ground, recipientFoot: foot)
+            : report.ShieldAbsorbed > 0f
+                ? new SpellEvent(SpellEventKind.Blocked, touch.Point, touch.Target, report.ShieldAbsorbed, direction,
+                    SpellSubject.Actor, ground: touch.Ground, recipientFoot: foot)
+                : default;
+    }
+
+    internal static void Restore(SpellEffectContext context, float fraction)
+    {
+        var world = (WorldSpellCast)context.World;
+        SpellEvent contact = context.Result;
+        if (world.Local is { } local)
+        {
+            var recipient = local.Find(contact.Target);
+            int added = recipient.Heal(recipient.Maximum * fraction * world.EffectScale, local.Time);
+            if (added > 0) context.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, added,
+                contact.Direction, ground: contact.Ground));
+            return;
+        }
+        Actor target = World.world.units.get(contact.Target);
+        if (target?.data == null || !target.isAlive() || !world.Allows(contact.Point)) return;
+        var before = SpringHealCast.ReadLife(target);
+        float asked = Mathf.Min(before.Maximum * fraction * world.EffectScale, before.Maximum - before.Current);
+        if (!(asked > 0f)) return;
+        CombatResourceEffects.RestoreHealth(target, asked);
+        float restored = SpringHealCast.ReadLife(target).Current - before.Current;
+        if (restored > 0f)
+            context.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, restored, contact.Direction, ground: contact.Ground));
+    }
+
 }

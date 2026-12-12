@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class TileOperationV4(string name, SpellEventKind result, Func<WorldSpellCast, WorldTile, bool> accepts,
+internal sealed partial class TileOperationV4(string name, SpellEventKind result, Func<WorldSpellCast, WorldTile, bool> accepts,
     Func<WorldTile, bool> change)
 {
     internal readonly string Name = name;

@@ -23,7 +23,7 @@ internal static class ActorProfileReader
             if (!item.TryGetComponent(out SpecialItem artifact)) continue;
             var sprite = artifact.GetSprite();
             if (sprite == null) continue;
-            profile.Artifacts.Add(sprite);
+            profile.Artifacts.Add((item, sprite));
             if (profile.Artifacts.Count == ActorProfile.MaxArtifacts) break;
         }
 
@@ -38,7 +38,17 @@ internal static class ActorProfileReader
         profile.Path = path.GetName();
         profile.Realm = level >= 0 && level < path.LevelNumber ? path.GetLevelName(level) : profile.Path;
         profile.Emblem = path.IconPath;
-        profile.Progress = CultisysPresentation.FormatProgression(path.QueryProgression(owner));
+        var progression = path.QueryProgression(owner);
+        profile.Progress = CultisysPresentation.FormatProgression(progression);
+        if (progression.Available && progression.Gate.State is ProgressionGateState.Blocked or ProgressionGateState.NotReady)
+            profile.Requirement = CultisysPresentation.ResolveProgressionReason(progression);
+        foreach (var other in ProgressionService.RegisteredCultisyses)
+        {
+            if (other == path || !other.IsOwnedBy(owner)) continue;
+            int rank = other.GetCurrentLevel(owner);
+            string name = rank >= 0 && rank < other.LevelNumber ? other.GetLevelName(rank) : other.GetName();
+            profile.AdditionalRealms.Add(name);
+        }
         if (path == Cultisyses.Xian)
         {
             profile.Resource = CultisysDisplayLine.CreateProgress("Cultiway.CultisysTooltip.Resource.Wakan",

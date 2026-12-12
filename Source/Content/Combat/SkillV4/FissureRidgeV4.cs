@@ -25,8 +25,13 @@ internal static class FissureRidgeV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class RidgeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class RidgeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;

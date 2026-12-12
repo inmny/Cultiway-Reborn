@@ -14,12 +14,12 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe MudSnare { get; } = WithEffect(new MudShape(), Windup, Travel, FlyMud,
-        new EffectRule(SpellEventKind.Actor, StickMud, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+        RecipientChange.Apply("slow", SlowDuration, false).Rule(StickMud),
         AtHand, extraStops: SpellEventKind.Obstacle | SpellEventKind.Blocked);
 
     private static Vector3 FlyMud(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 foot = actor?.data == null ? step.Aim : SpatialActorPose.Foot(actor);
         float progress = Mathf.Clamp01(age / Travel);
         Vector3 point = Vector3.Lerp(step.Origin, foot, progress * (1.45f - .45f * progress));

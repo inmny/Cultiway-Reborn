@@ -522,11 +522,7 @@ public partial class ActorExtend
         }
         if (!ignore_damage_reduction)
         {
-            if (power_level_gap > 0)
-            {
-                damage = Mathf.Log(Mathf.Max(damage, 1),
-                    Mathf.Pow(DamageCalcHyperParameters.PowerBase, power_level_gap));
-            }
+            damage = ApplyPowerSuppression(damage, power_level_gap);
 
             if (damage_debug != null)
             {
@@ -536,7 +532,7 @@ public partial class ActorExtend
 
             if (damage >= 1)
             {
-                var damage_ratio = GetDamageReductionPassRatio(ref damage_composition, damage_debug);
+                var damage_ratio = GetDamageReductionPassRatio(s_armor, ref damage_composition, damage_debug);
                 damage = Mathf.Clamp(damage * damage_ratio, 0, int.MaxValue >> 2);
             }
         }
@@ -680,7 +676,10 @@ public partial class ActorExtend
         Base.setAttackTarget(spatialAttacker);
     }
 
-    private float GetDamageReductionPassRatio(ref ElementComposition damage_composition,
+    internal static float ApplyPowerSuppression(float damage, float gap) => gap <= 0f ? damage :
+        Mathf.Log(Mathf.Max(damage, 1), Mathf.Pow(DamageCalcHyperParameters.PowerBase, gap));
+
+    internal static float GetDamageReductionPassRatio(float[] s_armor, ref ElementComposition damage_composition,
         CombatDamageDebugRecord damage_debug)
     {
         var damage_ratio = 1 - s_armor[ElementIndex.Entropy + 1];
@@ -734,7 +733,7 @@ public partial class ActorExtend
     /// <summary>
     /// 判断本次伤害是否应套用同境界/高打低的最低伤害保护。
     /// </summary>
-    private static bool ShouldApplyMinimumDamage(float damage, float power_level_gap)
+    internal static bool ShouldApplyMinimumDamage(float damage, float power_level_gap)
     {
         if (damage <= 0) return false;
         if (power_level_gap > 0) return false;
@@ -744,7 +743,7 @@ public partial class ActorExtend
     /// <summary>
     /// 在满足境界规则时，把结算伤害抬到至少 1 点。
     /// </summary>
-    private static float ApplyMinimumDamage(float damage, bool should_apply_minimum_damage)
+    internal static float ApplyMinimumDamage(float damage, bool should_apply_minimum_damage)
     {
         return should_apply_minimum_damage ? Mathf.Max(damage, 1f) : damage;
     }

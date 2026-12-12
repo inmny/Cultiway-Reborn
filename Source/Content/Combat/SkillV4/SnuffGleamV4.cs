@@ -14,7 +14,7 @@ internal static class SnuffGleamV4
 {
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Interrupted;
     private static readonly ConditionalWeakTable<WorldSpellCast, Dictionary<int, Target>> targets = new();
-    private static readonly EffectRule clearBoost = new(SpellEventKind.Actor, RemoveBoost,
+    private static readonly EffectRule clearBoost = new(SpellEventKind.Actor, SpellOperations.Bind(RemoveBoost, SpellOperations.Clear("boost")),
         SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared);
 
     internal static SpellRecipe Recipe { get; } = new(new RibbonShape())

@@ -17,9 +17,9 @@ internal static class GrainBreathV4
         Duration = Flight,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, PlantContactV4.Contact, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Expired, SpellOperations.Bind(PlantContactV4.Contact, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, Grow, SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
+        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Grow, SpellOperations.Structure(SpellEventKind.Grown, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .48f;

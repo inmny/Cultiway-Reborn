@@ -32,14 +32,59 @@ internal sealed class UiWindowContext
         return new UiWindowContext(background, originalScrollView, scrollbarTemplate);
     }
 
-    /// <summary>只给使用卷册布局的窗口着色，保留原版标题本地化及按钮。</summary>
-    internal void ApplyJournalTitle()
+    /// <summary>替换本窗口的装饰。原生按钮、动画、提示与历史回调继续工作。</summary>
+    internal void ApplyJournalFrame()
     {
-        var plate = Background.Find("TitleBackground")?.GetComponent<Image>();
-        var label = Background.Find("Title")?.GetComponent<Text>();
-        if (plate != null) plate.color = UiTheme.Current.Journal.TitleTint;
-        if (label != null) label.color = UiTheme.Current.Journal.Gold;
+        var window = Background.parent;
+        var frame = (RectTransform)Background;
+        float center = frame.rect.width / 2;
+        frame.GetComponent<Image>().color = Color.clear;
+        Image plate = Find<Image>(frame, "TitleBackground");
+        Text title = Find<Text>(frame, "Title");
+        Replace(plate, UiResources.Plaque);
+        UiJournal.Place(plate.rectTransform, center - 124, -28, 248, 42);
+        UiJournal.Place(title.rectTransform, center - 52, -18, 104, 23);
+        title.alignment = TextAnchor.MiddleCenter;
+        title.color = UiTheme.Current.Journal.Gold;
+        title.fontSize = UiJournalStyle.Title;
+        UiJournal.Fit(title, UiJournalStyle.Caption);
+        plate.transform.SetAsLastSibling();
+        title.transform.SetAsLastSibling();
+
+        var close = Find<Image>(window, "CloseBackground");
+        close.color = Color.clear;
+        Replace(Find<Image>(close.transform, "Close Button/Icon"), UiResources.Dismiss);
+        var back = Find<RectTransform>(window, "BackButtonContainer");
+        var arrow = Find<Image>(back, "BackButtonBackground");
+        arrow.color = Color.clear;
+        Replace(Find<Image>(arrow.transform, "Button/Icon"), UiResources.Back);
+        var previous = Find<Image>(back, "PreviousWindowIcon");
+        Replace(previous, UiResources.Socket);
+        Find<Image>(previous.transform, "Button").color = Color.clear;
+
+        var point = frame.InverseTransformPoint(close.rectTransform.TransformPoint(close.rectTransform.rect.center));
+        point.x = -point.x;
+        MoveCenter(arrow.rectTransform, frame.TransformPoint(point));
+        MoveCenter(previous.rectTransform, frame.TransformPoint(point + Vector3.right * 27));
+        back.SetAsLastSibling();
     }
+
+    /// <summary>定位缺失时指出原版节点，便于游戏更新后排查。</summary>
+    private static T Find<T>(Transform root, string path) where T : Component =>
+        root.Find(path)?.GetComponent<T>() ??
+        throw new InvalidOperationException($"窗口 {root.name} 缺少 {path} 上的 {typeof(T).Name}");
+
+    /// <summary>保留图像的交互设置，改用独立像素图。</summary>
+    private static void Replace(Image image, string path)
+    {
+        image.type = Image.Type.Simple;
+        image.sprite = UiResources.GetSprite(path);
+        image.color = Color.white;
+    }
+
+    /// <summary>原版锚点各异，移动中心时保留原有轴心与尺寸。</summary>
+    private static void MoveCenter(RectTransform target, Vector3 center) =>
+        target.position += center - target.TransformPoint(target.rect.center);
 
     /// <summary>按原版 empty prefab 的基准尺寸，使宽窗口的返回按钮保持原有左上角边距。</summary>
     public static void PositionBackButton(Transform background)

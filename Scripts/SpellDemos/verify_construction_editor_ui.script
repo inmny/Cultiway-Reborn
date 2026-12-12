@@ -62,6 +62,7 @@ template.Root.Children=new[]{new ConstructionNode{Id="decoration",Form="sword",M
 ConstructedAbilityService.Register(template);
 ScrollWindow.showWindow(WindowWanfaPavilion.Id);await Frames();
 var pavilion=UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();
+pavilion.transform.Find("Background/Journal/Navigation/Designs").GetComponent<Button>().onClick.Invoke();
 object catalogue=Field(pavilion,"_optionMenu");var catalogueEntries=(IList)Field(catalogue,"_options");
 int catalogueIndex=Enumerable.Range(0,catalogueEntries.Count).First(i=>((string)Field(catalogueEntries[i],"Label")).Contains(template.Name));
 await Shot("world-catalogue-cz");

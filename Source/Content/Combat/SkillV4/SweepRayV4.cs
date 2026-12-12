@@ -10,8 +10,16 @@ using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
+internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt
 {
+    public void SweepLocal(WorldSpellCast cast, SpellInstance part, in SpellFrame frame, List<SpellContact> contacts) =>
+        cast.Visuals.FindArt<Ray>(part.Step.Index)?.CollectContacts(frame, contacts, cast.Visuals);
+
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        cast.Visuals.UseArt(part.Step.Index, root => new Ray(root, cast, part, null, part.Step.Origin, 1f, false));
+    }
+
     internal static SpellRecipe Recipe { get; } = new(new SweepRayV4())
     {
         Origin = SpellOrigins.AtSource,
@@ -64,7 +72,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
         Vector3 foot, float side, bool local) : IWorldSpellControl
     {
         private readonly MapBox map = World.world;
-        private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+        private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
         private readonly float spread = WorldSpellEffects.GroundScale(part.Frame.ContactSize);
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
@@ -81,7 +89,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
         private float Finish => Recover + (Grand ? GrandFinish - GrandRecover : FinishAt - RecoverAt);
         private Vector2 Aim => part.Step.Forward;
         private bool SameFoot => stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0144f;
+            (cast.Foot - foot).sqrMagnitude <= .0144f;
 
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin);
 
@@ -96,7 +104,9 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
             cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f));
 
         private float Clip(Vector3 pivot, Vector2 axis, float range) =>
-            ObstructedReach(pivot, axis, range, map, Allows, kingdom, cast.Caster.id);
+            cast.Local == null ? ObstructedReach(pivot, axis, range, map, Allows, kingdom, cast.Caster.id) :
+                range * Mathf.Min(1f, WorldSpellCast.FindFlightWall(new SpellFlightSegment(pivot,
+                    pivot + (Vector3)axis * range), 0, cast));
 
         private Edge EdgeAt(Vector3 pivot, float at)
         {
@@ -129,6 +139,26 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
             }
             float end = Mathf.Min(at, Recover);
             if (end <= time) return;
+            if (cast.Local != null)
+            {
+                var anchorPoint = Pivot(Path(end));
+                finalEdge = EdgeAt(anchorPoint, end);
+                var startEdge = EdgeAt(Pivot(Path(time)), time);
+                foreach (var actor in cast.LocalTargets(anchorPoint, Reach))
+                {
+                    if (touched.Contains(actor.Id)) continue;
+                    var gap = (Vector2)(actor.Foot - anchorPoint);
+                    float sweep = Vector2.SignedAngle(startEdge.Direction, finalEdge.Direction);
+                    float crossed = Vector2.SignedAngle(startEdge.Direction, gap);
+                    if (Mathf.Abs(sweep) < .0001f || crossed / sweep < 0 || crossed / sweep > 1 ||
+                        gap.magnitude > finalEdge.Reach || gap.magnitude < StartAt) continue;
+                    touched.Add(actor.Id);
+                    results.Add(new SpellContact(crossed / sweep,
+                        new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id, direction: gap.normalized)));
+                }
+                time = end;
+                return;
+            }
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom, cast.Order.Object?.getID() ?? 0L);
             CombatTargeting.CaptureBodies(next.Position, Reach, enemies, touched, bodies);
             float start = time;

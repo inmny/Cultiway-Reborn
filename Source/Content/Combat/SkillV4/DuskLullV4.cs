@@ -21,14 +21,14 @@ internal static class DuskLullV4
         PursuitSpeed = DuskLullCast.Speed,
         Duration = DuskLullCast.FlightLimit,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, ApplySleep, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(ApplySleep, SpellOperations.Status("sleeping", DuskLullCast.SleepTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtFeet(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .18f;
 
     private static Vector3 Pursue(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = WorldSpellEffects.NativeTarget(step);
         Vector3 aim = actor?.data == null ? step.Aim + Vector3.forward * .18f :
             SpatialActorPose.Foot(actor) + Vector3.forward * (SpatialActorPose.Height(actor) * .32f);
         return Vector3.MoveTowards(step.Origin, aim, age * DuskLullCast.Speed);

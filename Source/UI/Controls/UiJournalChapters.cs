@@ -32,8 +32,8 @@ internal sealed class UiJournalChapters
 
     private Button Arrow(float x, int step)
     {
-        var image = UiJournal.Block(root, step < 0 ? "Previous" : "Next", x, 6, 22, 24, UiJournal.Style.Rail);
-        UiJournal.Label(image.transform, "Arrow", 0, 0, 22, 24, 11, UiJournal.Style.Gold, TextAnchor.MiddleCenter)
+        var image = UiJournal.Art(root, step < 0 ? "Previous" : "Next", x, 6, 22, 22, UiResources.Socket);
+        UiJournal.Label(image.transform, "Arrow", 0, 0, 22, 22, 11, UiJournal.Style.Gold, TextAnchor.MiddleCenter)
             .text = step < 0 ? "<" : ">";
         return UiJournal.Action(image, () => select(offset + step * tabs.Length));
     }
@@ -41,7 +41,7 @@ internal sealed class UiJournalChapters
     internal void Hide() => root.gameObject.SetActive(false);
 
     /// <summary>只解析可见页的动态标题。页码从零开始。</summary>
-    internal void Show(int index, int count, Func<int, string> title)
+    internal void Show(int index, int count, Func<int, string> resolveTitle)
     {
         root.gameObject.SetActive(true);
         offset = index / tabs.Length * tabs.Length;
@@ -56,12 +56,12 @@ internal sealed class UiJournalChapters
         {
             var tab = tabs[i];
             int position = offset + i;
-            tab.Button.gameObject.SetActive(position < count);
-            if (position >= count) continue;
-            tab.Text.text = title(position);
+            bool shown = position < count;
+            tab.Button.gameObject.SetActive(shown);
+            if (!shown) continue;
+            tab.Text.text = resolveTitle(position);
             tab.Select(position == index);
-            UiJournal.Place((RectTransform)tab.Button.transform, inset + width * i, 6, width - 2, 24);
-            UiJournal.Place(tab.Text.rectTransform, 4, 0, width - 10, 24);
+            UiJournal.Place((RectTransform)tab.Button.transform, inset + width * i, 2, width - 2, 30);
         }
     }
 }

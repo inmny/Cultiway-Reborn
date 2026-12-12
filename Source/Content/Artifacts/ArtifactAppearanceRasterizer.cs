@@ -86,6 +86,18 @@ internal static class ArtifactAppearanceRasterizer
         return Compose(layers, appearance, catalog, projection, kind, sampleScale);
     }
 
+    /// <summary>卷册只在选中或转动器身时按原配色重新投影，所有角度共用一种比例。</summary>
+    internal static ArtifactAppearancePixelFrame Inspect(ArtifactAppearanceMesh mesh, ArtifactAppearance appearance,
+        ArtifactAppearanceTemplateDef template, ArtifactAppearanceCatalog catalog, int size, float turn)
+    {
+        var original = ResolveProjection(mesh, template, catalog.Canvas, ArtifactAppearanceRenderKind.WorldActive);
+        var projection = new ArtifactAppearanceProjection(size, (mesh.Min + mesh.Max) * .5f,
+            original.Rotation + Vector3.up * turn, (size - 10) / Mathf.Max(.001f, (mesh.Max - mesh.Min).magnitude),
+            original.Light);
+        return Compose(BakeLayers(mesh, catalog, projection, 1), appearance, catalog, projection,
+            ArtifactAppearanceRenderKind.WorldActive, 1);
+    }
+
     internal static ArtifactAppearanceProjection ResolveProjection(
         ArtifactAppearanceMesh mesh,
         ArtifactAppearanceTemplateDef template,

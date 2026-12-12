@@ -1,3 +1,4 @@
+using Cultiway.Core.SubWorlds.Runtime;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.Spells;
@@ -82,17 +83,18 @@ internal static class GroundCoverageV4
         }
 
         internal Field(WorldSpellCast world, in SpellGroundFootprint footprint, string permission = null)
-            : this(footprint, tile => world.Allows(tile, permission), Surface.Ground) { }
+            : this(footprint, tile => world.Allows(tile, permission), Surface.Ground, world.Local) { }
 
-        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface)
+        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface, SubWorldCombat local = null)
         {
+            this.local = local;
             this.allows = allows;
             this.footprint = footprint;
             this.surface = surface;
             if (footprint.Pieces is { } pieces)
             {
                 var fields = new List<Field>(pieces.Count);
-                foreach (var piece in pieces) fields.Add(new Field(piece, allows, surface));
+                foreach (var piece in pieces) fields.Add(new Field(piece, allows, surface, local));
                 Pieces = fields;
                 return;
             }
@@ -102,8 +104,10 @@ internal static class GroundCoverageV4
             Vector2 centre = area.Centre;
             Vector2Int low = Vector2Int.FloorToInt(centre - Vector2.one * (area.Reach + .5f));
             Vector2Int high = Vector2Int.FloorToInt(centre + Vector2.one * (area.Reach + .5f));
-            for (int row = Mathf.Max(low.y, 0); row <= Mathf.Min(high.y, MapBox.height - 1); row++)
-            for (int column = Mathf.Max(low.x, 0); column <= Mathf.Min(high.x, MapBox.width - 1); column++)
+            int rows = local?.Grid.Height ?? MapBox.height;
+            int columns = local?.Grid.Width ?? MapBox.width;
+            for (int row = Mathf.Max(low.y, 0); row <= Mathf.Min(high.y, rows - 1); row++)
+            for (int column = Mathf.Max(low.x, 0); column <= Mathf.Min(high.x, columns - 1); column++)
             {
                 Vector2Int cell = new(column, row);
                 if (inheritedCells != null && !inheritedCells.Contains(cell)) continue;
@@ -298,7 +302,8 @@ internal static class GroundCoverageV4
             float turn = Mathf.Repeat(Mathf.Atan2(offset.y, offset.x) / (2f * Mathf.PI) + .5f / GroundCadenceV4.Branches, 1f);
             int arm = Mathf.FloorToInt(turn * GroundCadenceV4.Branches) % GroundCadenceV4.Branches;
             int index = section * GroundCadenceV4.Branches + arm;
-            float weight = distance + (WetSurface.Contains(World.world, World.world.GetTileSimple(site.Cell.x, site.Cell.y)) ? 1f : 0f);
+            bool wet = local?.Wet(site.Cell) ?? WetSurface.Contains(World.world, World.world.GetTileSimple(site.Cell.x, site.Cell.y));
+            float weight = distance + (wet ? 1f : 0f);
             if (weight <= weights[index]) return;
             weights[index] = weight;
             tips[index] = site.Point;
@@ -358,8 +363,15 @@ internal static class GroundCoverageV4
             return false;
         }
 
+        private readonly SubWorldCombat local;
+
         private bool CanCross(Vector2Int cell, out Vector2Int? wall, bool fresh)
         {
+            if (local != null)
+            {
+                wall = local.Wall(cell) ? cell : null;
+                return !wall.HasValue && !local.Wet(cell);
+            }
             if (fresh || !accessibility.TryGetValue(cell, out byte pass))
             {
                 WorldTile tile = World.world.GetTile(cell.x, cell.y);

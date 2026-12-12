@@ -21,7 +21,7 @@ internal static class SandMeteorV4
         Windup = FallAt,
         Duration = FallLimit - FallAt,
         Contact = new ContactRule(Stops | SpellEventKind.Actor, Stops),
-        ContactEvents = [new(SpellEventKind.Ground, TouchGroundedEnemies, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchGroundedEnemies, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth)],
     };
 
@@ -61,8 +61,11 @@ internal static class SandMeteorV4
         }
     }
 
-    private sealed class MeteorShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class MeteorShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Part = part;
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Part = part;

@@ -27,11 +27,11 @@ internal static class VenomPouchV4
         ContactEvents =
         [
             new(SpellEventKind.Released, SavePower, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Ground, TouchFeet, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, ApplyPoison, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyPoison, SpellOperations.Status("poison", VenomPouchCast.PoisonDuration, VenomPouchCast.PoisonPerSecond)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -47,7 +47,7 @@ internal static class VenomPouchV4
     private static DropContact ContactFor(SpellInstance part) => drops.GetValue(part, static _ => new());
 
     private static void SavePower(SpellEffectContext context) =>
-        ContactFor(context.Part).Power = ((WorldSpellCast)context.World).Caster.GetExtend().GetPowerLevel();
+        ContactFor(context.Part).Power = ((WorldSpellCast)context.World).CasterPower;
 
     private static void TouchFeet(SpellEffectContext context)
     {

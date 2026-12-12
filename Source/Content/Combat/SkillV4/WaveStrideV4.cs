@@ -136,8 +136,19 @@ internal static class WaveStrideV4
     }
 
     /// <summary>踏浪浪头在脚下，画法使用运行中已确认的水面。</summary>
-    private sealed class WaveShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody
+    private sealed class WaveShape : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWaterRoute, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            cast.Visuals.UseArt(part.Step.Index, root => new WavePicture(
+                new WaveStrideDrawing(root, null, part.Step.Origin, part.Step.Aim,
+                    new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), null, cast.WorldAbility,
+                    cast.Visuals.Seed - part.Step.Index, cast.Local), part.Duration));
+        }
+
+        public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+            scene.Channel(start, aim, true);
+
         /// <summary>收到四代请求时先验证配方可以由一个人物完成。</summary>
         /// <param name="recipe">本次施放的完整配方。</param>
         bool IWorldSpellBody.CanSchedule(SpellRecipe recipe) => WaveStrideV4.CanSchedule(recipe);
@@ -169,6 +180,12 @@ internal static class WaveStrideV4
             if (brush is not WorldSpellBrush world) return;
             var picture = world.FindArt<WavePicture>(frame.Seed);
             if (picture == null) return;
+            if (world.Cast.Local is { } local && local.Wet(Vector2Int.FloorToInt(frame.Position)))
+            {
+                float previous = Mathf.Max(0, frame.Age - local.Clock.Profile.fixed_step);
+                Vector2 from = (Vector2)frame.Position - (Vector2)frame.Velocity * (frame.Age - previous);
+                picture.Drawing.NoteWater(from, frame.Position, 0, 1, previous, frame.Age);
+            }
             world.UseArt(frame.Seed, picture.Reuse).Draw(frame);
         }
     }

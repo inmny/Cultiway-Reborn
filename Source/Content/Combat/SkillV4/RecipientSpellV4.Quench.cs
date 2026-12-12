@@ -12,15 +12,14 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe QuenchAlly { get; } = WithEffect(new QuenchShape(), GatherTime,
-        TravelTime, FlyQuench, new EffectRule(SpellEventKind.Actor, QuenchPerson,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.Extinguished), AtHand);
+        TravelTime, FlyQuench, RecipientChange.Clear("burn", SpellEventKind.Extinguished).Rule(QuenchPerson), AtHand);
 
     internal static bool CanQuenchAnyFriend(Actor caster, BaseSimObject target) =>
         target is Actor { data: not null } actor && SkillTargetRelationResolver.IsFriendly(caster, actor);
 
     private static Vector3 FlyQuench(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 foot = actor?.data == null ? step.Aim : SpatialActorPose.Foot(actor);
         return WaterPoint(step.Origin, foot, Mathf.Clamp01(age / TravelTime));
     }

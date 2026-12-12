@@ -61,11 +61,13 @@ internal sealed partial class SpellSourceRuntime
                 point = CorePosition(group, age);
                 break;
             case SpellSourceKind.Avatar:
-                group.Centre = SpatialActorPose.Foot(world.Caster) - forward * 1.75f + up * (3.9f * extent);
+                group.Centre = (world.LocalCaster?.Foot ?? SpatialActorPose.Foot(world.Caster)) - forward * 1.75f + up * (3.9f * extent);
                 point = Palm(group, age);
                 break;
             case SpellSourceKind.Artifact:
-                if (!SampleBody(group, out point)) group.Invalid = true;
+                if (world.Local != null)
+                    point = world.Models.Artifact(anchor, source.Expanded, age, group.Pulse < 0 ? -1f : now - group.Pulse, 1f, draw: false);
+                else if (!SampleBody(group, out point)) group.Invalid = true;
                 break;
         }
         if (source.Delivery == SpellDelivery.Flight && source.Kind is SpellSourceKind.Borrow or SpellSourceKind.Vein)
@@ -114,7 +116,7 @@ internal sealed partial class SpellSourceRuntime
     }
 
     /// <summary>浮器只能取用当前运转且没有独立外放的原件。</summary>
-    private static Entity FindItem(Actor actor)
+    internal static Entity FindItem(Actor actor)
     {
         foreach (Entity item in actor.GetExtend().GetOperatingArtifacts())
             if (!item.HasComponent<ArtifactIndependentMotion>() && !item.HasComponent<ArtifactDeployment>() &&
@@ -151,6 +153,13 @@ internal sealed partial class SpellSourceRuntime
     {
         if (!outlets.TryGetValue(part.Step.Index, out var port) || port.Owner.Invalid || port.Owner.End >= 0f) return false;
         if (port.Owner.Source.Kind != SpellSourceKind.Vein) return true;
+        if (world.Local is { } local)
+        {
+            var cell = Vector2Int.FloorToInt(port.Point);
+            if (!local.Wall(cell) && !local.Wet(cell)) return true;
+            local.MissingDryGround = true;
+            return false;
+        }
         var tile = World.world.GetTile(FloorToInt(port.Point.x), FloorToInt(port.Point.y));
         return tile != null && !tile.Type.block && !tile.Type.liquid && tile.top_type?.wall != true;
     }

@@ -17,21 +17,32 @@ internal sealed class UiJournal
     public readonly RectTransform Navigation, Stage, Details;
 
     /// <summary>按实际窗口尺寸分配中间的展示宽度。</summary>
-    /// <param name="background">原版宽窗口背景。</param>
-    public UiJournal(Transform background)
+    /// <param name="context">属于当前窗口的原版节点。</param>
+    /// <param name="landscape">整幅底画，按内容选择。</param>
+    public UiJournal(UiWindowContext context, string landscape)
     {
-        var size = ((RectTransform)background).rect.size;
-        float w = size.x, h = size.y;
-        var shell = Block(background, "Journal", 2, 2, w - 4, h - 4, Style.Ink).rectTransform;
+        var background = (RectTransform)context.Background;
+        float w = background.rect.width, h = background.rect.height;
+        var shell = Art(background, "Journal", 0, 0, w, h, landscape).rectTransform;
         shell.gameObject.AddComponent<UiJournalScope>();
-        Trim(shell, w - 4, h - 4, Style.Bronze);
+        Art(shell, "Shade", 0, 0, RailWidth + 42, h, UiResources.Shade);
         float inner = h - 2 * Margin;
-        Navigation = Block(shell, "Navigation", Margin - 2, Margin - 2, RailWidth, inner, Style.Rail).rectTransform;
+        Navigation = Block(shell, "Navigation", Margin, Margin, RailWidth, inner, Color.clear).rectTransform;
         float stageWidth = w - 2 * (Margin + Gap) - RailWidth - DetailWidth;
-        Stage = Block(shell, "Stage", Margin - 2 + RailWidth + Gap, Margin - 2, stageWidth, inner, Style.Rail).rectTransform;
-        Details = Block(shell, "Details", w - 2 - Margin - DetailWidth, Margin - 2, DetailWidth, inner, Style.Paper).rectTransform;
-        Trim(Navigation, RailWidth, inner, Style.Divider);
-        Trim(Details, DetailWidth, inner, Style.Divider);
+        Stage = Block(shell, "Stage", Margin + RailWidth + Gap, Margin, stageWidth, inner, Color.clear).rectTransform;
+        Details = Block(shell, "Details", w - Margin - DetailWidth, Margin, DetailWidth, inner, Color.clear).rectTransform;
+        Art(shell, "Binding", 0, 0, w, h, UiResources.Binding);
+        context.ApplyJournalFrame();
+    }
+
+    /// <summary>题材插画和界面配件共用定位，图像不接管鼠标。</summary>
+    internal static Image Art(Transform host, string name, float x, float y, float w, float h, string path)
+    {
+        var art = Block(host, name, x, y, w, h, Color.white);
+        art.sprite = UiResources.GetSprite(path);
+        art.enabled = art.sprite != null;
+        if (art.hasBorder) art.type = Image.Type.Sliced;
+        return art;
     }
 
     /// <summary>统一使用左上角坐标，避免随父节点锚点漂移。</summary>
@@ -74,31 +85,9 @@ internal sealed class UiJournal
         text.resizeTextMaxSize = text.fontSize;
     }
 
-    /// <summary>四边细铜线与错落的像素包角。</summary>
-    internal static void Trim(RectTransform host, float w, float h, Color color)
-    {
-        foreach (bool far in new[] { false, true })
-        {
-            float x = far ? w - 2 : 1, y = far ? h - 2 : 1;
-            Block(host, "Edge", 4, y, w - 8, 1, color);
-            Block(host, "Edge", x, 4, 1, h - 8, color);
-            foreach (bool bottom in new[] { false, true })
-            {
-                float cy = bottom ? h - 4 : 2;
-                Block(host, "Corner", far ? w - 10 : 2, cy, 8, 2, Style.Bronze);
-                Block(host, "Corner", far ? w - 4 : 2, bottom ? h - 10 : 2, 2, 8, Style.Bronze);
-                Block(host, "Stud", far ? w - 7 : 5, bottom ? h - 7 : 5, 2, 2, Style.Gold);
-            }
-        }
-    }
-
-    /// <summary>带中央金菱的章节分隔线。</summary>
-    internal static void Rule(Transform parent, float x, float y, float width)
-    {
-        Block(parent, "Rule", x, y, width, 1, Style.Divider);
-        Block(parent, "Seal", x + width / 2 - 2, y - 1.5f, 4, 4, Style.Bronze).transform.localRotation =
-            Quaternion.Euler(0, 0, 45);
-    }
+    /// <summary>玉钉居中，两端的金线渐隐。</summary>
+    internal static void Rule(Transform parent, float x, float y, float width) =>
+        Art(parent, "Rule", x, y - 4, width, 9, UiResources.Rule);
 
     /// <summary>导航、标签与概览快捷入口共用点击和焦点反馈。</summary>
     internal static Button Action(Image image, UnityAction onClick)
@@ -113,8 +102,59 @@ internal sealed class UiJournal
         colors.disabledColor = new Color(.65f, .65f, .65f);
         colors.fadeDuration = .08f;
         button.colors = colors;
-        button.onClick.AddListener(onClick);
+        if (onClick != null) button.onClick.AddListener(onClick);
         return button;
+    }
+
+    internal static void SetTabSurface(Image image, bool selected)
+    {
+        image.overrideSprite = null;
+        image.sprite = UiResources.GetSprite(selected ? UiResources.Chosen : UiResources.Rest);
+        image.type = Image.Type.Sliced;
+        image.color = Color.white;
+    }
+
+    internal static void StyleSearch(InputField search)
+    {
+        SetTabSurface(search.GetComponent<Image>(), false);
+        search.textComponent.color = Style.Ivory;
+        search.placeholder.color = Style.Muted;
+    }
+
+    /// <summary>具有图标、名称和一行摘要的可复用卷册条目。</summary>
+    internal sealed class Entry
+    {
+        private readonly Image icon;
+        private readonly Text title, state;
+        private readonly Button button;
+
+        internal Entry(Transform host, string id)
+        {
+            var row = Block(host, id, 0, 0, 236, 46, Style.Row);
+            button = Action(row, null);
+            Art(row.transform, "Socket", 2, 2, 42, 42, UiResources.Socket);
+            icon = Block(row.transform, "Item", 7, 7, 32, 32, Color.white);
+            icon.preserveAspect = true;
+            title = Label(row.transform, "Name", 51, 3, 177, 20, Body, Style.Gold);
+            state = Label(row.transform, "State", 51, 24, 177, 17, Caption, Style.Jade);
+        }
+
+        internal void Bind(Sprite sprite, string name, string summary, UnityAction select)
+        {
+            button.gameObject.SetActive(true);
+            icon.sprite = sprite;
+            title.text = name;
+            state.text = summary;
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(select);
+        }
+
+        internal void Clear()
+        {
+            button.onClick.RemoveAllListeners();
+            icon.sprite = null;
+            button.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>共用主导航与页签，选中时同时改变文字、底色和金边。</summary>
@@ -122,30 +162,37 @@ internal sealed class UiJournal
     {
         internal readonly Button Button;
         internal readonly Text Text;
-        private readonly Image surface, marker, symbol;
+        private readonly Image surface, symbol;
+        private readonly Sprite chosen, rest;
 
         public Tab(Transform host, string name, float x, float y, float w, float h, string icon, UnityAction click)
         {
-            surface = Block(host, name, x, y, w, h, Style.Rail);
+            surface = Art(host, name, x, y, w, h, UiResources.Rest);
+            rest = surface.sprite;
+            chosen = UiResources.GetSprite(UiResources.Chosen);
             Button = Action(surface, click);
-            marker = Block(surface.transform, "Focus", 0, 2, 2, h - 4, Style.Gold);
+            // 按两种状态中较宽的端饰留白，切换选中项时文字位置稳定。
+            float left = Mathf.Max(rest.border.x, chosen.border.x) / surface.pixelsPerUnit;
+            float right = Mathf.Max(rest.border.z, chosen.border.z) / surface.pixelsPerUnit;
             if (icon != null)
             {
-                symbol = Block(surface.transform, "Symbol", 7, (h - 17) / 2, 17, 17, Color.white);
-                symbol.sprite = UiResources.GetSprite(icon);
+                symbol = Art(surface.transform, "Symbol", left, (h - 17) / 2, 17, 17, icon);
                 symbol.preserveAspect = true;
-                symbol.enabled = symbol.sprite != null;
+                left += 19;
             }
-            float inset = symbol == null ? 4 : 29;
-            Text = Label(surface.transform, "Label", inset, 0, w - inset - 4, h, symbol == null ? Caption : Body,
-                Style.Ivory, symbol == null ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft);
+            Text = Label(surface.transform, "Label", left, 0, w - left - right, h, icon == null ? Caption : Body,
+                Style.Ivory, icon == null ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft);
+            var label = Text.rectTransform;
+            label.anchorMin = Vector2.zero;
+            label.anchorMax = Vector2.one;
+            label.offsetMin = new Vector2(left, 0);
+            label.offsetMax = new Vector2(-right, 0);
         }
 
         /// <summary>空分组保留位置，但不允许打开空白内容。</summary>
         internal void Select(bool selected, bool available = true)
         {
-            marker.enabled = selected;
-            surface.color = selected ? Style.Selected : Style.Rail;
+            surface.sprite = selected ? chosen : rest;
             Text.color = selected ? Style.Gold : available ? Style.Ivory : Style.Divider;
             Button.interactable = available;
             if (symbol != null) symbol.color = available ? Color.white : new Color(1, 1, 1, .3f);

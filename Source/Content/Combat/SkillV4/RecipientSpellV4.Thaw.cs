@@ -10,15 +10,14 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe ThawAid { get; } = WithEffect(new ThawShape(), ThawAidCast.GatherTime,
-        ThawAidCast.TravelTime, FlyWarmBreath, new EffectRule(SpellEventKind.Actor, ThawActor,
-            SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared), AtHand);
+        ThawAidCast.TravelTime, FlyWarmBreath, RecipientChange.Clear("freeze").Rule(ThawActor), AtHand);
 
     internal static bool CanSendWarmth(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && ThawAidCast.CanReach(caster, actor, target);
 
     private static Vector3 FlyWarmBreath(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 foot = actor?.data == null ? step.Aim : SpatialActorPose.Foot(actor);
         return ThawAidCast.BreathPoint(step.Origin, foot, Mathf.Clamp01(age / ThawAidCast.TravelTime));
     }

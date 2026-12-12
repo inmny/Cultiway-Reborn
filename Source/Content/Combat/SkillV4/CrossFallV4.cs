@@ -20,7 +20,7 @@ internal static class CrossFallV4
         Windup = ReleaseAt,
         Duration = DropFor,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Water)],
     };
 

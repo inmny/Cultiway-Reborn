@@ -11,18 +11,17 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe LoosenWind { get; } = WithEffect(new LoosenShape(), GatherTime, TravelTime,
-        FlyLoosen, new EffectRule(SpellEventKind.Actor, ClearSlow, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.StatusCleared), SpellOrigins.AtSource);
+        FlyLoosen, RecipientChange.Clear("slow").Rule(ClearSlow), SpellOrigins.AtSource);
 
     internal static bool CanSendLoosening(Actor caster, ActiveAbilityTarget target) =>
         target.Object is Actor actor && CanReach(caster, actor, target);
 
     private static Vector3 FlyLoosen(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
-        if (actor?.data == null) return step.Origin;
+        Actor actor = NativeTarget(step);
+        if (actor?.data == null && !IsLocal(step)) return step.Origin;
         float progress = Mathf.Clamp01(age / TravelTime);
-        return Vector3.Lerp(step.Origin, SpatialActorPose.Foot(actor), progress) +
+        return Vector3.Lerp(step.Origin, IsLocal(step) ? step.Aim : SpatialActorPose.Foot(actor), progress) +
             Vector3.forward * (.72f * progress * (1f - progress));
     }
 

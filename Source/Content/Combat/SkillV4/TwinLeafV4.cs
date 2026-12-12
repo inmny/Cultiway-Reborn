@@ -28,14 +28,19 @@ internal static class TwinLeafV4
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * LaunchLead + Vector3.forward * .44f;
 
-    private sealed class LeafShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class LeafShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Launch = part.Step.Origin;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
             {
-                Vector3 foot = SpatialActorPose.Foot(cast.Caster);
-                foot.z += Mathf.Clamp(SpatialActorPose.Height(cast.Caster) * .54f, .25f, .82f);
+                Vector3 foot = cast.Foot;
+                foot.z += Mathf.Clamp(cast.BodyHeight * .54f, .25f, .82f);
                 part.MoveOrigin(foot + (Vector3)part.Step.Forward * LaunchLead, part.Step.Forward);
             }
             Art(cast.Visuals, part.Step.Index).Launch = part.Step.Origin;
@@ -111,7 +116,7 @@ internal static class TwinLeafV4
         internal void Draw(in SpellFrame frame, float age, Meeting? stop = null)
         {
             Vector2 axis = frame.Forward;
-            bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : cast.Caster.flip;
+            bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : cast.FacingRight;
             float visual = frame.Size.z / frame.ContactSize.z;
             drawing ??= new TwinLeafDrawing(root, Launch - (Vector3)axis * LaunchLead, Launch, axis, right,
                 seed, new SpellAppearance(visual, .22f), WorldSpellEffects.GroundScale(frame.ContactSize));

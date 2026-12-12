@@ -22,7 +22,7 @@ internal static class WindPruneV4
         Windup = ReleaseAt,
         Duration = FlightLimit,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.ObjectContact, Prune, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Prune, SpellOperations.Structure(SpellEventKind.Damage, Damage)), SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
     };
 
     /// <summary>排阵时用预估掌高，蓄势时再回到真实手前。</summary>
@@ -31,6 +31,8 @@ internal static class WindPruneV4
     /// <summary>按原刃速赶往树冠的位置。</summary>
     private static Vector3 SeekBranch(in CastStep step, float age)
     {
+        if (step.World is WorldSpellCast { Local.Structure: { } treeTarget })
+            return Vector3.MoveTowards(step.Origin, treeTarget.Foot + Vector3.forward, Speed * age);
         WorldTile tile = Tile(step.Aim);
         return tile?.building is { } tree && CanPrune(tree) &&
                WindPruneContact.TryTreeSection(tree, false, out var branch)
@@ -141,7 +143,7 @@ internal static class WindPruneV4
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world) return;
-            float travelled = targets.GetValue(world.Cast, static _ => new())[frame.Seed].Travelled;
+            float travelled = world.Cast.Local != null ? frame.Age * Speed : targets.GetValue(world.Cast, static _ => new())[frame.Seed].Travelled;
             Art(world, frame.Seed).Draw(frame.Position, frame.Forward, ReleaseAt + frame.Age, true, travelled,
                 -1f, default, Vector2.zero, false, false, WorldSpellEffects.GroundScale(frame.Size));
         }
@@ -152,10 +154,10 @@ internal static class WindPruneV4
             if (brush is not WorldSpellBrush world ||
                 (result.Kind & (Stops | SpellEventKind.Damage | SpellEventKind.Expired)) == 0) return;
             WindPruneDrawing art = Art(world, frame.Seed);
-            PruneTarget target = targets.GetValue(world.Cast, static _ => new())[frame.Seed];
+            targets.GetValue(world.Cast, static _ => new()).TryGetValue(frame.Seed, out var target);
             Vector3 tip = frame.Position, contact = result.Point;
             Vector2 forward = frame.Forward, outward = result.DirectionOr(-forward);
-            float clock = ReleaseAt + frame.Age, travelled = target.Travelled;
+            float clock = ReleaseAt + frame.Age, travelled = target?.Travelled ?? frame.Age * Speed;
             float size = WorldSpellEffects.GroundScale(frame.Size);
             bool pruned = result.Kind == SpellEventKind.Damage, blocked = result.Kind == SpellEventKind.Obstacle;
             world.KeepArt(frame.Seed, Recovery, age => art.Draw(tip, forward, clock + age, true, travelled, age,

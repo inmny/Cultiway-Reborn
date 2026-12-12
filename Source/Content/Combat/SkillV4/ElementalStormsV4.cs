@@ -109,6 +109,12 @@ internal static class ElementalStormsV4
     {
         var world = (WorldSpellCast)effect.World;
         SpellEvent contact = effect.Result;
+        if (world.Local != null)
+        {
+            SpellOperations.ApplyStatus(effect, "burn", CombatStatusEffects.BurnDuration,
+                contact.Amount * CombatStatusEffects.BurnRatio);
+            return;
+        }
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(target.current_position)) return;
         var hit = CombatDamageEffects.PrepareEffect(world.Caster, contact.Amount, ElementComposition.Static.Fire,
@@ -122,6 +128,12 @@ internal static class ElementalStormsV4
     {
         var world = (WorldSpellCast)effect.World;
         SpellEvent contact = effect.Result;
+        if (world.Local is { } local)
+        {
+            if (local.Find(contact.Target) is not { Alive: true } victim) return;
+            SpellOperations.ApplyStatus(effect, "slow", 1.45f);
+            return;
+        }
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(target.current_position)) return;
         var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.45f, world.Caster,

@@ -471,7 +471,7 @@ public static class ArtifactAppearanceRenderer
         return true;
     }
 
-    private static bool TryGetMesh(Entity item, out ArtifactAppearanceMesh mesh)
+    internal static bool TryGetMesh(Entity item, out ArtifactAppearanceMesh mesh)
     {
         mesh = null;
         if (!item.TryGetComponent(out ArtifactAppearance appearance)) return false;

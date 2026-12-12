@@ -31,14 +31,19 @@ internal static class FlameElbowV4
     private static Vector3 AtMouth(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)(aim.Forward * Lead) + Vector3.forward * Lift;
 
-    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Inbound = part.Step.Forward;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             ElbowArt art = Art(cast.Visuals, part.Step.Index);
             art.Inbound = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtMouth)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster) + (Vector3)(part.Step.Forward * Lead) +
+                part.MoveOrigin(cast.Foot + (Vector3)(part.Step.Forward * Lead) +
                     Vector3.forward * Lift, part.Step.Forward);
         }
 
@@ -99,7 +104,7 @@ internal static class FlameElbowV4
         {
             placed = true;
             mouth = position + Vector3.forward * (position.z <= .035f ? Lift : 0f);
-            outbound = TurnDirection(Inbound, cast.Caster.flip);
+            outbound = TurnDirection(Inbound, cast.FacingRight);
             float distance = ScaleRoute(scale), radius = ScaleRadius(scale);
             elbow = mouth + (Vector3)(Inbound * InboundReach * distance);
             end = elbow + (Vector3)(outbound * OutboundReach * distance);

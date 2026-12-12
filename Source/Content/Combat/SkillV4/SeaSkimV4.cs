@@ -25,7 +25,7 @@ internal static class SeaSkimV4
         Effects =
         [
             WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Water),
-            new(SpellEventKind.Damage, SplashBank, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Damage, SpellOperations.Bind(SplashBank, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
     };
 
@@ -86,12 +86,23 @@ internal static class SeaSkimV4
         }
     }
 
-    private sealed class SkimShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class SkimShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWaterRoute, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Skimmer = new MovingSkimmer
+            {
+                Path = new SeaSkimPath(null, null, part.Step.Origin, part.Step.Aim, part.Recipe.Size.x, cast.Local)
+            };
+        }
+
+        public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+            scene.Channel(start, aim, false);
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin((Vector2)SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin((Vector2)cast.Foot, part.Step.Forward);
             Art(cast.Visuals, part.Step.Index).Skimmer = parts.GetValue(part, static _ => new());
         }
 
@@ -197,6 +208,7 @@ internal static class SeaSkimV4
         {
             SeaSkimPath path = Skimmer?.Path ?? new SeaSkimPath(World.world, cast.Order.WorldScope, frame.Position,
                 frame.Position + (Vector3)frame.Forward * SeaSkimCast.Range, frame.ContactSize.x);
+            if (cast.Local != null && Skimmer != null) Skimmer.Distance = Mathf.Max(0f, frame.LandedAge) * Skimmer.Path.Speed;
             float distance = Skimmer?.Distance ?? 0f;
             float lift = Skimmer?.Path == null ? frame.Position.z : 0f;
             Use(path, frame.Size.z).Draw(distance, distance / path.Speed + Mathf.Max(0f, age), age,

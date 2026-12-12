@@ -86,7 +86,7 @@ try
     }
     void Library()
     {
-        Choose("ConstructionLibrary");
+        pavilion.transform.Find("Background/Journal/Navigation/Favorites").GetComponent<Button>().onClick.Invoke();
     }
     Library(); await Shot("construction-collection-cz");
     LocalizedTextManager.instance.setLanguage("en");

@@ -32,12 +32,7 @@ public sealed partial class ConstructedAbilityService
         ActorAction action = running.ActionPresentation;
         if (action == null) return;
 
-        // 发力与接触共用扫角。其余动作沿用施放者的锁定方向。
-        Vector2 direction = running.Direction;
-        if (action.Clip.FollowsAim && cast.BodyPose is { } pose)
-            direction = body.AimFromFootwork || body.Strike is { Arc: not 0f }
-                ? pose.EffectorRotation * Vector3.forward
-                : pose.Forward;
+        Vector2 direction = ActionDirection(cast, action.Clip, running.Direction);
         float age = cast.Age;
         float release = index == 0 ? body.ReleaseAt : stage.From;
         AbilityCastPhase phase = cast.Phase;
@@ -55,6 +50,16 @@ public sealed partial class ConstructedAbilityService
         else if (cast.BodyStageHadContact && action.Clip.ContactPose.HasValue)
             action.Set(ActorActionPhase.Contact, 1f, direction);
         else action.Set(ActorActionPhase.Act, Mathf.InverseLerp(release, stage.Until, age), direction);
+    }
+
+    /// <summary>地图与演武共用发力方向。扫击跟随当前扫角，其余动作保留锁定方向。</summary>
+    internal static Vector2 ActionDirection(AbilityCast cast, ActorActionClip clip, Vector2 locked)
+    {
+        if (!clip.FollowsAim || cast.BodyPose is not { } pose) return locked;
+        var body = cast.Plan.Body;
+        return body.AimFromFootwork || body.Strike is { Arc: not 0f }
+            ? pose.EffectorRotation * Vector3.forward
+            : pose.Forward;
     }
 
     /// <summary>按实际作用和持物选择共用整身动作。</summary>

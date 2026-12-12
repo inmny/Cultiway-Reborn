@@ -21,7 +21,7 @@ internal static class ShadowShearsV4
         Windup = Gather,
         Duration = Travel,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SnipHaste, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(SnipHaste, SpellOperations.Clear("haste")), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
     };
 
     internal static bool CanAim(Actor source, ActiveAbilityTarget order) =>
@@ -38,8 +38,13 @@ internal static class ShadowShearsV4
         context.EmitStatus(CombatStatusEffects.RemoveInstanceResult(actor, art.Haste));
     }
 
-    private sealed class ShearsShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class ShearsShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds).Axis = part.Step.Forward;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             ShearsArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
@@ -54,7 +59,7 @@ internal static class ShadowShearsV4
                 }
             }
             bool onFeet = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
-            Vector3 origin = onFeet ? SpatialActorPose.Foot(cast.Caster) : part.Step.Origin;
+            Vector3 origin = onFeet ? cast.Foot : part.Step.Origin;
             Vector3 aim = art.Target?.data != null && art.Target.data == art.Identity
                 ? SpatialActorPose.Foot(art.Target) : part.Step.Aim;
             Vector2 axis = (Vector2)(aim - origin);

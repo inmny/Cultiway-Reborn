@@ -54,14 +54,17 @@ internal static class EmberSickleV4
         internal AbilityCapsule Section(int index) => Boundary(index, Pose, Root, Forward, Side);
     }
 
-    private sealed class SickleShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody
+    private sealed class SickleShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Part = part;
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             ActorActionControl stance = null;
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtChest)
             {
                 stance = ActorActionControl.TryStart(cast.Caster.id);
@@ -76,10 +79,10 @@ internal static class EmberSickleV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtChest) return;
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             Vector2 forward = (Vector2)part.Step.Aim - (Vector2)foot;
             forward = forward.sqrMagnitude > .000001f ? forward.normalized : part.Step.Forward;
-            float height = Mathf.Clamp(SpatialActorPose.Height(cast.Caster) * .36f, .25f, .55f);
+            float height = Mathf.Clamp(cast.BodyHeight * .36f, .25f, .55f);
             float lead = part.Recipe.Trajectory == (TrajectoryRule)SweepForward ? keyframes[0].Lead : 0f;
             part.MoveOrigin(foot + (Vector3)(forward * lead) + Vector3.forward * height, forward);
         }
@@ -122,7 +125,7 @@ internal static class EmberSickleV4
             new (AbilityCapsule, AbilityCapsule, Bounds)[RibCount - 1];
 
         public bool CanRelease() => cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim) &&
-            (stance == null || stance.IsHeld && (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0225f);
+            (stance == null || stance.IsHeld && (cast.Foot - foot).sqrMagnitude <= .0225f);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {
@@ -221,7 +224,7 @@ internal static class EmberSickleV4
         private float physical, visual;
 
         internal bool Facing(WorldSpellCast cast, Vector2 forward) => Mathf.Abs(forward.x) > .01f
-            ? forward.x > 0f : cast.Caster.flip;
+            ? forward.x > 0f : cast.FacingRight;
 
         internal Arc Shape(WorldSpellCast cast, in SpellFrame frame, Vector3 size)
         {

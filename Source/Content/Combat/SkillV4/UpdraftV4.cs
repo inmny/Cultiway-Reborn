@@ -20,7 +20,7 @@ internal static class UpdraftV4
         Duration = .01f,
         AfterTravel = .58f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, Raise, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Raise, SpellOperations.Move(0, 1f)), SpellRepeat.OncePerPart)],
     };
 
     private static void Raise(SpellEffectContext context)

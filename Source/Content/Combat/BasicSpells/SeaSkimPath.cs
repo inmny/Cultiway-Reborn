@@ -10,7 +10,8 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="origin">施术者出手时在浅水里的位置。</param>
 /// <param name="aim">玩家点选的位置。</param>
 /// <param name="widthScale">梭面横向展开的倍率。</param>
-internal sealed class SeaSkimPath(MapBox map, ConstructionWorldScope scope, Vector2 origin, Vector2 aim, float widthScale)
+internal sealed class SeaSkimPath(MapBox map, ConstructionWorldScope scope, Vector2 origin, Vector2 aim, float widthScale,
+    Core.SubWorlds.Runtime.SubWorldCombat local = null)
 {
     /// <summary>水线是原版地面相对高度零，梭体在水线上下各占相同的厚度。</summary>
     internal const float HalfHeight = .11f, Length = 1.02f, TailAtRelease = .14f, HalfWidth = .19f;
@@ -59,11 +60,11 @@ internal sealed class SeaSkimPath(MapBox map, ConstructionWorldScope scope, Vect
 
     /// <summary>刚好能托住梭体或尾涡的原版浅水。</summary>
     /// <param name="point">实际水面位置。</param>
-    internal bool IsWater(Vector2 point) => Obstruction(TileAt(point)) == null;
+    internal bool IsWater(Vector2 point) => local?.Wet(Vector2Int.FloorToInt(point)) ?? Obstruction(TileAt(point)) == null;
 
     /// <summary>确认巨相的白浪终点仍在真实干岸格。</summary>
     /// <param name="point">岸边的实际位置。</param>
-    internal bool IsDryBank(Vector2 point) => Obstruction(TileAt(point)) == "割沫破岸";
+    internal bool IsDryBank(Vector2 point) => local != null ? !local.Wet(Vector2Int.FloorToInt(point)) : Obstruction(TileAt(point)) == "割沫破岸";
 
     /// <summary>按实际梭尖离出手点的距离取位置。</summary>
     /// <param name="distance">梭尖已经走过的距离。</param>

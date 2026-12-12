@@ -50,13 +50,16 @@ internal static class FrostAwlV4
         internal Dictionary<long, AbilityCapsule> Before = new(), After = new();
     }
 
-    private sealed class AwlShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class AwlShape : SpellShape, ITipLanding, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Part = part;
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Part = part;
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtLaunch) return;
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             Vector2 delta = part.Step.Aim - foot;
             Vector2 direction = delta.sqrMagnitude > .000001f ? delta.normalized : part.Step.Forward;
             part.MoveOrigin(LaunchAt(foot, part.Step.Aim, direction), direction);
@@ -71,7 +74,14 @@ internal static class FrostAwlV4
             Bounds bounds = AbilityContactIndex.Swept(first, last);
             MapBox map = World.world;
             Flight flight = flights.GetValue(part, static _ => new());
-            CaptureBodies(map, bounds.center, cast.Caster.id, flight.After);
+            if (cast.Local == null) CaptureBodies(map, bounds.center, cast.Caster.id, flight.After);
+            else
+            {
+                flight.After.Clear();
+                foreach (var actor in cast.Local.Fighters)
+                    if (actor != cast.LocalCaster && actor.Alive && actor != cast.Local.Structure)
+                        flight.After[actor.Id] = ActorHitBoundary.Create(actor.Foot, 1f, default);
+            }
             float limit = next.Position.z > .00001f ? float.PositiveInfinity :
                 Mathf.InverseLerp(previous.Position.z, next.Position.z, 0f);
             Vector3 point = next.Position;
@@ -80,17 +90,36 @@ internal static class FrostAwlV4
                 point = Vector3.Lerp(previous.Position, next.Position, limit);
                 point.z = 0f;
             }
-            WorldTile tile = WallSparkContact.TileAt(map, point);
-            bool blocked = FirstWall(map, cast.Order.WorldScope, first, last, bounds, ref limit, ref point,
-                ref tile, out _);
+            WorldTile tile = null;
+            bool blocked;
+            if (cast.Local == null)
+            {
+                tile = WallSparkContact.TileAt(map, point);
+                blocked = FirstWall(map, cast.Order.WorldScope, first, last, bounds, ref limit, ref point, ref tile, out _);
+            }
+            else
+            {
+                float wall = WorldSpellCast.FindFlightWall(new SpellFlightSegment(previous.Position, next.Position), 0f, cast);
+                blocked = wall <= 1f && wall <= limit;
+                if (blocked)
+                {
+                    limit = wall;
+                    point = Vector3.Lerp(previous.Position, next.Position, limit);
+                }
+            }
             long target = FirstBody(first, last, bounds, flight.After, flight.Before, 0f, 1f, limit,
                 out float nearest, ref point);
             if (target != 0)
             {
-                Actor victim = map.units.get(target);
-                var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                    part.Step.TargetId);
-                bool enemy = enemies.Matches(victim) && cast.Allows(victim.current_position);
+                bool enemy;
+                if (cast.Local != null) enemy = cast.Local.Find(target).Friendly != cast.LocalCaster.Friendly;
+                else
+                {
+                    Actor victim = map.units.get(target);
+                    var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
+                        part.Step.TargetId);
+                    enemy = enemies.Matches(victim) && cast.Allows(victim.current_position);
+                }
                 contacts.Add(new SpellContact(nearest,
                     new SpellEvent(enemy ? SpellEventKind.Actor : SpellEventKind.Blocked, point, target,
                         direction: next.Forward)));
@@ -98,7 +127,7 @@ internal static class FrostAwlV4
             else if (limit <= 1f)
             {
                 SpellEventKind kind = blocked ? SpellEventKind.Obstacle :
-                    tile?.is_liquid == true ? SpellEventKind.WaterReached : SpellEventKind.Ground;
+                    (cast.Local?.Wet(Vector2Int.FloorToInt(point)) ?? tile?.is_liquid == true) ? SpellEventKind.WaterReached : SpellEventKind.Ground;
                 contacts.Add(new SpellContact(limit, new SpellEvent(kind, point, tile?.tile_id ?? 0L,
                     direction: next.Forward)));
             }

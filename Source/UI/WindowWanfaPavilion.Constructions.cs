@@ -10,11 +10,16 @@ public sealed partial class WindowWanfaPavilion
 {
     private static string ShareText(string key) => ConstructionShareNotice.Text(key);
 
-    private void ClearConstructionMenus() => _optionMenu?.Clear();
+    private void ClearConstructionMenus()
+    {
+        _optionMenu?.Clear();
+        index?.Clear();
+    }
 
     /// <summary>收藏显示已保存的独立修订，换世界仍从同一份本机资料读取。</summary>
     private void ShowConstructionLibrary()
     {
+        index.ShowSection("Favorites");
         var options = new List<UiOptionMenuOption>
         {
             new() { Label = ShareText("SharePaste"), IconPath = UiIcons.Add, Select = ReadConstructionClipboard }
@@ -42,7 +47,11 @@ public sealed partial class WindowWanfaPavilion
         new UiOptionMenuOption
         {
             Label = ShareText("ShareCopyText"),
-            Select = () => ConstructionShareNotice.Run(() => ConstructionShareNotice.Copy(saved))
+            Select = () =>
+            {
+                index.ShowSection(null);
+                ConstructionShareNotice.Run(() => ConstructionShareNotice.Copy(saved));
+            }
         },
         new UiOptionMenuOption
         {

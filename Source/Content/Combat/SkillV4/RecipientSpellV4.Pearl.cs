@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static partial class RecipientSpellV4
 {
-    internal static SpellRecipe SpiritPearl { get; } = Build(new PearlShape(), 0f, .55f, FlyPearl, RestoreSpirit,
+    internal static SpellRecipe SpiritPearl { get; } = Build(new PearlShape(), 0f, .55f, FlyPearl, RestoreSpirit, RecipientChange.Restore("spirit", SpiritPearlCast.Recovery),
         duration: PearlTravel, extraStops: SpellEventKind.Intercepted);
 
     internal static bool CanSendSpirit(Actor caster, ActiveAbilityTarget target) =>
@@ -25,7 +25,7 @@ internal static partial class RecipientSpellV4
     private static Vector3 FlyPearl(in CastStep step, float age)
     {
         float progress = Mathf.Clamp01(age / PearlTravel(step));
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
         Vector3 target = actor?.data == null ? step.Aim :
             Vector3.MoveTowards(step.Aim, ChestCentre(actor), SpiritPearlCast.SteeringSpeed * age);
         return Vector3.Lerp(step.Origin, target, progress) +

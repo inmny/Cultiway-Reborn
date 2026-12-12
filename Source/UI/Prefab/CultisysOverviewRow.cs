@@ -13,14 +13,17 @@ public sealed class CultisysOverviewRow : APrefabPreview<CultisysOverviewRow>
 {
     private const float RowWidth = 238f;
     private Image _icon;
+    private Button _button;
     private Text _name;
     private Text _realm;
     private Text _progression;
 
     protected override void OnInit()
     {
-        UiListRowChrome.From(gameObject);
+        _button = UiListRowChrome.From(gameObject).Button;
         _icon = transform.Find("Icon").GetComponent<Image>();
+        _icon.gameObject.AddComponent<Button>().onClick.AddListener(_button.onClick.Invoke);
+        _icon.gameObject.AddComponent<TipButton>().showOnClick = false;
         _name = transform.Find("Labels/Name").GetComponent<Text>();
         _realm = transform.Find("Labels/Detail/Realm").GetComponent<Text>();
         _progression = transform.Find("Labels/Detail/Progression").GetComponent<Text>();
@@ -42,15 +45,21 @@ public sealed class CultisysOverviewRow : APrefabPreview<CultisysOverviewRow>
         _progression.text = CultisysPresentation.FormatProgression(query);
         _progression.color = CultisysPresentation.ResolveProgressionColor(query);
         UiTooltip.Set(_icon.gameObject, () => CultisysTooltip.Show(_icon.gameObject, asset, actor));
+        _button.onClick.RemoveAllListeners();
+        _button.onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowRoute(asset, actor));
     }
 
-    internal void ClearWorldBinding() => UiTooltip.Clear(_icon.gameObject);
+    internal void ClearWorldBinding()
+    {
+        UiTooltip.Clear(_icon.gameObject);
+        _button.onClick.RemoveAllListeners();
+    }
 
     private static void _init()
     {
         GameObject obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(CultisysOverviewRow), true,
             RowWidth, 38f, 3f, TextAnchor.MiddleLeft);
-        UiListRowChrome.Attach(obj, false);
+        UiListRowChrome.Attach(obj, true);
 
         GameObject icon = new("Icon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
         icon.transform.SetParent(obj.transform, false);

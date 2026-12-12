@@ -33,7 +33,7 @@ internal static class ScourGritCast
 
     /// <summary>起手、状态和一次收砂所用的世界秒数。</summary>
     internal const float Windup = .13f, SettleTime = .23f;
-    private const float BreakDuration = 1.2f;
+    internal const float BreakDuration = 1.2f;
 
     /// <summary>检查近距离的独立点选及作用许可。</summary>
     /// <param name="source">原版施术者。</param>

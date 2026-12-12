@@ -12,8 +12,8 @@ namespace Cultiway.UI.Prefab;
 /// </summary>
 internal sealed class InventoryItemDisplay : APrefabPreview<InventoryItemDisplay>
 {
-    internal const float CellSize = 28f;
-    private const float IconSize = 22f;
+    internal const float CellSize = 33f;
+    private const float IconSize = 23f;
     private const float MarkerSize = 8f;
 
     private Image _background;
@@ -38,9 +38,7 @@ internal sealed class InventoryItemDisplay : APrefabPreview<InventoryItemDisplay
     {
         Init();
         _itemDisplay.Setup(item, clickAction, Color.white);
-        UiStateStyle.ApplyRow(
-            _background,
-            equipped ? UiControlState.Selected : UiControlState.Normal);
+        _background.color = equipped ? Color.white : UiJournal.Style.Muted;
         _equippedMarker.gameObject.SetActive(equipped);
         _equippedMarker.color = stateColor;
         name = $"InventoryItem_{item.self.Id}";
@@ -52,7 +50,7 @@ internal sealed class InventoryItemDisplay : APrefabPreview<InventoryItemDisplay
     }
 
     /// <summary>
-    /// 构建固定 28px 格子，并在绑定物品前确定内部图标尺寸。
+    /// 物品图和装备标志共用卷册插槽。
     /// </summary>
     private static void _init()
     {
@@ -61,7 +59,7 @@ internal sealed class InventoryItemDisplay : APrefabPreview<InventoryItemDisplay
         rootRect.sizeDelta = new Vector2(CellSize, CellSize);
 
         Image background = obj.GetComponent<Image>();
-        UiResources.ApplySurface(background, UiSurface.Button);
+        background.sprite = UiResources.GetSprite(UiResources.Socket);
         background.raycastTarget = false;
 
         GameObject itemObject = Object.Instantiate(
@@ -69,6 +67,7 @@ internal sealed class InventoryItemDisplay : APrefabPreview<InventoryItemDisplay
             obj.transform,
             false);
         itemObject.name = "Item";
+        itemObject.GetComponent<TipButton>().showOnClick = false;
         RectTransform itemRect = itemObject.GetComponent<RectTransform>();
         itemRect.anchorMin = itemRect.anchorMax = new Vector2(0.5f, 0.5f);
         itemRect.pivot = new Vector2(0.5f, 0.5f);

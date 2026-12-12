@@ -38,6 +38,8 @@ internal sealed partial class SpellSourceRuntime
         internal string Material;
         internal bool Valid = true;
         internal Actor Actor;
+        internal Core.SubWorlds.Runtime.SubWorldCombat.Fighter LocalHost;
+        internal Core.SubWorlds.Runtime.SubWorldCombat.LocalStatus LocalStatus;
         internal long Identity;
         internal Building Building;
         internal Entity Status, Item;
@@ -62,6 +64,17 @@ internal sealed partial class SpellSourceRuntime
         {
             binding.Environment = true;
             FindSites(group, group.Begins);
+        }
+        else if (world.Local != null)
+        {
+            binding.FollowFoot = true;
+            if (trigger is { } cause)
+            {
+                binding.Parent = cause.Part.Step.Index - cause.Part.Step.FormationIndex;
+                binding.On = cause.Result.Kind;
+            }
+            var hit = trigger?.Result ?? new SpellEvent(SpellEventKind.Actor, group.Aim.Target, group.Aim.TargetId);
+            Attach(group, hit, group.Begins);
         }
         else if (trigger is { } effect)
         {
@@ -100,7 +113,7 @@ internal sealed partial class SpellSourceRuntime
         foreach (var mark in binding.Marks)
             if (Refresh(group, mark))
             {
-                Listen(group);
+                if (world.Local == null) Listen(group);
                 return true;
             }
         return false;
@@ -124,6 +137,24 @@ internal sealed partial class SpellSourceRuntime
     private void Attach(Group group, in SpellEvent result, float now, System.Func<long, bool> attached = null)
     {
         Binding binding = group.Binding;
+        if (world.Local != null)
+        {
+            long id = result.Subject is SpellSubject.Actor or SpellSubject.Object ? result.Target : group.Aim.TargetId;
+            var host = id == 0 ? world.LocalCaster : world.Local.Find(id);
+            if (host is not { Alive: true }) return;
+            var attachedStatus = host.Status(result.Status.Id);
+            if (result.Kind == SpellEventKind.StatusApplied && attachedStatus == null) return;
+            foreach (var existing in binding.Marks)
+                if (existing.LocalHost == host && existing.LocalStatus == attachedStatus) return;
+            var entry = new BindingMark
+            {
+                LocalHost = host, Identity = host.Id, Opened = now, LocalStatus = attachedStatus,
+                Periodic = attachedStatus?.Damage > 0 && group.Source.Timing == ImprintTiming.Default
+            };
+            entry.Consumed = LocalSerial(entry, group.Source.Timing);
+            binding.Marks.Add(entry);
+            return;
+        }
         if (result.Subject == SpellSubject.Object)
         {
             var building = World.world.buildings.get(result.Target);
@@ -195,7 +226,7 @@ internal sealed partial class SpellSourceRuntime
         bool reactive = g.Source.Timing is ImprintTiming.Hurt or ImprintTiming.Absorbed or ImprintTiming.Expired or ImprintTiming.Purged;
         if ((selected.Periodic || reactive) && local >= part.Step.Start && selected.LastBeat != port.Beat.Ports[0].Index)
         {
-            long serial = selected.Periodic ? StatusService.PulseSerial(selected.Status) : selected.Confirmed;
+            long serial = selected.LocalHost != null ? LocalSerial(selected, g.Source.Timing) : selected.Periodic ? StatusService.PulseSerial(selected.Status) : selected.Confirmed;
             if (selected.Terminal && selected.Consumed != 0) return false;
             if (serial <= selected.Consumed)
             {
@@ -213,7 +244,18 @@ internal sealed partial class SpellSourceRuntime
     /// <summary>每拍重读人物脚点、所属关系和法域有效格。空地、残影和同名新状态不接管旧出口。</summary>
     private bool Refresh(Group group, BindingMark mark)
     {
-        if (mark.Actor != null)
+        if (mark.LocalHost is { } host)
+        {
+            if (!host.Alive) return false;
+            if (mark.LocalStatus is { } state && (state.Removed || world.Local.Time >= state.Until))
+            {
+                var ending = state.Removed ? ImprintTiming.Purged : ImprintTiming.Expired;
+                if (group.Source.Timing != ending) return false;
+                mark.Terminal = true;
+            }
+            mark.Point = host.Foot + Vector3.forward * 1.78f;
+        }
+        else if (mark.Actor != null)
         {
             var actor = mark.Actor;
             if (actor.data?.id != mark.Identity || !actor.isAlive()) return false;
@@ -250,12 +292,24 @@ internal sealed partial class SpellSourceRuntime
         {
             if (!site.Active) return false;
         }
+        else if (world.Local is { } scene)
+        {
+            if (!scene.Contains(mark.Point) || !scene.Materials.TryGetValue(scene.Site(mark.Point), out string held) || held != mark.Material) return false;
+        }
         else if (mark.Tile == null || mark.Tile.Type.block || mark.Tile.top_type?.wall == true ||
                  BorrowedMatter.Medium(mark.Tile, group.Material) != mark.Material) return false;
         return world.Allows(mark.Point, group.Binding.Permission);
     }
 
     /// <summary>只随人移动尚未离手的瞄点。落地后留下的法域独立运作。</summary>
+    private static long LocalSerial(BindingMark mark, ImprintTiming timing) => timing switch
+    {
+        ImprintTiming.Hurt => mark.LocalHost.Injuries,
+        ImprintTiming.Absorbed => mark.LocalHost.Absorptions,
+        ImprintTiming.Expired or ImprintTiming.Purged => mark.Terminal ? 1 : 0,
+        _ => mark.LocalStatus?.Pulses ?? 0
+    };
+
     private void AimFromHost(Outlet port, SpellInstance part)
     {
         var group = port.Owner;

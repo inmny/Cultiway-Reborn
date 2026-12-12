@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.UI;
+using UnityEngine;
+using UnityEngine.UI;
+using static Cultiway.UI.UiJournal;
+
+namespace Cultiway.UI.Components;
+
+/// <summary>卷册共用的查看页。原列表保留在后台，退出时恢复同一位置。</summary>
+internal sealed partial class JournalInspection : MonoBehaviour
+{
+    private UiJournal journal;
+    private Text title, subtitle, note, pageNumber;
+    private Image emblem, still;
+    private RawImage picture;
+    private RectTransform stage;
+    private readonly List<(string Key, string Value)> lines = new();
+    private readonly Text[] keys = new Text[4], values = new Text[4];
+    private Button prior, next, execute, dismiss, left, middle, right, fourth;
+    private Action use;
+    private ArtifactInspection artifact;
+    private SpellRehearsal spell;
+    private int start;
+    private float clock;
+    private bool paused, slow, looping;
+
+    internal static JournalInspection Build(UiJournal layout)
+    {
+        var stage = layout.Stage;
+        var root = Block(stage.parent, "Inspection", 0, 0, 0, 0, Color.clear).rectTransform;
+        root.anchorMin = Vector2.zero;
+        root.anchorMax = Vector2.one;
+        root.offsetMin = root.offsetMax = Vector2.zero;
+        var page = root.gameObject.AddComponent<JournalInspection>();
+        page.journal = layout;
+        page.Setup();
+        root.SetSiblingIndex(layout.Navigation.GetSiblingIndex());
+        root.gameObject.SetActive(false);
+        return page;
+    }
+
+    private void Setup()
+    {
+        RectTransform Pane(RectTransform source)
+        {
+            var pane = Block(transform, source.name, 0, 0, source.rect.width, source.rect.height, Color.clear).rectTransform;
+            pane.anchoredPosition = source.anchoredPosition;
+            return pane;
+        }
+        stage = Pane(journal.Stage);
+        var details = Pane(journal.Details);
+        float width = stage.rect.width;
+        var dusk = Art(stage, "Dusk", -100, -3, width + 162, 262, UiResources.Shade);
+        dusk.color = Style.Dusk;
+        note = Label(stage, "Mode", 0, 8, width, 19, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
+        still = Block(stage, "Still", (width - 110) / 2, 70, 110, 110, Color.white);
+        still.preserveAspect = true;
+        picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        picture.transform.SetParent(stage, false);
+        picture.raycastTarget = false;
+        left = Command(stage, "Left", 0, 218, 50, () => Control(0));
+        middle = Command(stage, "Middle", 52, 218, 50, () => Control(1));
+        right = Command(stage, "Right", 104, 218, 50, () => Control(2));
+        fourth = Command(stage, "Fourth", 156, 218, 50, () => Control(3));
+        Art(details, "Socket", 9, 8, 44, 44, UiResources.Socket);
+        emblem = Block(details, "Icon", 16, 15, 30, 30, Color.white);
+        emblem.preserveAspect = true;
+        title = Label(details, "Title", 62, 6, 184, 26, UiJournalStyle.Title, Style.Gold);
+        subtitle = Label(details, "Subtitle", 62, 32, 184, 19, UiJournalStyle.Caption, Style.Jade);
+        Rule(details, 15, 59, 230);
+        for (int i = 0; i < keys.Length; i++)
+        {
+            int y = 64 + 36 * i;
+            keys[i] = Label(details, "Key", 16, y, 63, 34, UiJournalStyle.Caption, Style.Muted);
+            values[i] = Label(details, "Value", 82, y, 162, 34, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
+            values[i].horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+        Rule(details, 15, 210, 230);
+        prior = Command(details, "PreviousDetail", 10, 218, 36, () => ShowPage(start - keys.Length));
+        pageNumber = Label(details, "Page", 46, 218, 34, 30, UiJournalStyle.Caption, Style.Ivory, TextAnchor.MiddleCenter);
+        next = Command(details, "NextDetail", 80, 218, 36, () => ShowPage(start + keys.Length));
+        execute = Command(details, "Use", 120, 218, 63, Execute);
+        dismiss = Command(details, "DismissDetail", 185, 218, 65, Close);
+    }
+
+    private static Button Command(RectTransform host, string id, float x, float y, float w, Action action)
+    {
+        var tab = new Tab(host, id, x, y, w, 30, null, () => action());
+        tab.Select(id == "DismissDetail");
+        return tab.Button;
+    }
+
+    private static void Caption(Button button, string text)
+    {
+        button.gameObject.SetActive(!string.IsNullOrEmpty(text));
+        button.GetComponentInChildren<Text>(true).text = text;
+    }
+
+    private void ShowPage(int offset)
+    {
+        start = offset;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var line = i + start < lines.Count ? lines[i + start] : default;
+            keys[i].text = line.Key;
+            values[i].text = line.Value;
+            UiTooltip.Clear(values[i].gameObject);
+            values[i].raycastTarget = !string.IsNullOrEmpty(line.Value);
+            if (values[i].raycastTarget) UiTooltip.Set(values[i].gameObject, line.Key, line.Value);
+        }
+        bool paged = lines.Count > keys.Length;
+        Caption(prior, paged ? "<" : null);
+        Caption(next, paged ? ">" : null);
+        prior.interactable = offset > 0;
+        next.interactable = offset + keys.Length < lines.Count;
+        pageNumber.text = paged ? $"{offset / keys.Length + 1}/{Mathf.CeilToInt((float)lines.Count / keys.Length)}" : "";
+    }
+
+    private void Present(string name, string kind, Sprite icon, string action = null, Action apply = null)
+    {
+        Tooltip.hideTooltipNow();
+        journal.Details.gameObject.SetActive(false);
+        journal.Stage.gameObject.SetActive(false);
+        gameObject.SetActive(true);
+        title.text = name;
+        subtitle.text = kind;
+        emblem.sprite = still.sprite = icon;
+        picture.enabled = artifact != null || spell != null;
+        still.enabled = !picture.enabled;
+        use = apply;
+        Caption(execute, action);
+        Caption(dismiss, T("Return"));
+        if (artifact != null)
+        {
+            picture.texture = artifact.Image;
+            Place(picture.rectTransform, (journal.Stage.rect.width - 188) / 2, 30, 188, 188);
+            note.text = T("Model");
+        }
+        else if (spell != null)
+        {
+            picture.texture = spell.Image;
+            Place(picture.rectTransform, 0, 55, journal.Stage.rect.width, journal.Stage.rect.width / 1.2f);
+            paused = slow = false;
+            looping = true;
+            spell.Advance(0);
+            BindArena();
+        }
+        else note.text = kind;
+        Controls();
+        ShowPage(0);
+    }
+
+    private void Controls()
+    {
+        if (spell != null)
+        {
+            RefreshArena();
+            Caption(left, T(spell.Finished ? "Replay" : paused ? "Play" : "Pause"));
+            Caption(middle, slow ? "0.5×" : "1×");
+            Caption(right, T(looping ? "Loop" : "Once"));
+            Caption(fourth, T(spell.PersonalShield ? "Open" : spell.CanBlock && !spell.Blocked ? "Block" : "Shield"));
+        }
+        else
+        {
+            Caption(left, artifact != null ? T("Left") : null);
+            Caption(middle, artifact != null ? T("Right") : null);
+            Caption(right, artifact?.HasAnchors == true ? T("Anchors") : null);
+            Caption(fourth, null);
+        }
+    }
+
+    private void Control(int index)
+    {
+        if (path != null)
+        {
+            SelectLevel(index == 1 ? currentLevel : selectedLevel + index - 1);
+            return;
+        }
+        if (artifact != null)
+        {
+            if (index == 2) artifact.ToggleAnchors();
+            else artifact.Turn(index == 0 ? -30 : 30);
+            return;
+        }
+        if (spell == null) return;
+        switch (index)
+        {
+            case 0 when !spell.Finished: paused = !paused; break;
+            case 1: slow = !slow; break;
+            case 2: looping = !looping; break;
+            default:
+                bool change = index == 3;
+                bool screen = change ? spell.CanBlock && !spell.Blocked && !spell.PersonalShield : spell.Blocked;
+                bool shield = change ? !screen && !spell.PersonalShield : spell.PersonalShield;
+                spell.Restart(screen, shield);
+                paused = false;
+                break;
+        }
+        Controls();
+    }
+
+    private void Update()
+    {
+        if (spell == null || paused) return;
+        clock += Time.unscaledDeltaTime;
+        if (clock < 1f / 30f) return;
+        spell.Advance(Mathf.Min(clock, .08f) * (slow ? .5f : 1));
+        clock = 0;
+        RefreshArena();
+        if (!spell.Finished) return;
+        if (looping) spell.Restart(spell.Blocked, spell.PersonalShield);
+        else
+        {
+            paused = true;
+            Controls();
+        }
+    }
+
+    private void Execute()
+    {
+        var action = use;
+        Close();
+        action?.Invoke();
+    }
+
+    internal void Close()
+    {
+        if (!gameObject.activeSelf) return;
+        Tooltip.hideTooltipNow();
+        gameObject.SetActive(false);
+        journal.Stage.gameObject.SetActive(true);
+        journal.Details.gameObject.SetActive(true);
+    }
+
+    private void OnDisable()
+    {
+        ClearArena();
+        picture.texture = null;
+        ClearRoute();
+        still.sprite = emblem.sprite = null;
+        artifact?.Dispose();
+        artifact = null;
+        spell?.Dispose();
+        spell = null;
+        clock = 0;
+        use = null;
+        lines.Clear();
+        foreach (var value in values) UiTooltip.Clear(value.gameObject);
+    }
+}

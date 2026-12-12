@@ -1,0 +1,60 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Config.paused = true;
+Game.Resume();
+var module = typeof(ActorExtend).Assembly;
+const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+Type Find(string name) => module.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var catalog = Find("SpellV4Catalog");
+var api = Find("SpellRehearsal");
+var list = (IEnumerable)catalog.GetProperty("Recipes", all).GetValue(null);
+var observed = new List<object>();
+
+var saved = World.world.units.getSimpleList().Where(unit=>unit?.data!=null).Select(unit => (unit,h:unit.getHealth())).ToArray();
+var live = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", all).GetValue(null);
+int started = live.Count;
+foreach(object pair in list)
+{
+    var def = pair.GetType().GetField("Item1").GetValue(pair);
+    var recipe = (SpellRecipe)pair.GetType().GetField("Item2").GetValue(pair);
+    string id = (string)(def.GetType().GetProperty("Id",all)?.GetValue(def) ?? def.GetType().GetField("Id",all).GetValue(def));
+    using var session = (IDisposable)api.GetMethod("TryCreate",all).Invoke(null, new object[]{recipe});
+    if (session == null) throw new Exception(id + " 未受理");
+    for(int variant = 0; variant < (id == "v4.fireball" ? 3 : 1); variant++)
+    {
+        if (variant > 0) api.GetMethod("Restart", all).Invoke(session,new object[]{variant==1,variant==2});
+        var scene = api.GetProperty("Scene",all).GetValue(session);
+        int Stat(string key) => (int)scene.GetType().GetField(key,all).GetValue(scene);
+        for(int i=0; i<500 && !(bool)api.GetProperty("Finished",all).GetValue(session); i++)
+        {
+            api.GetMethod("Advance",all).Invoke(session,new object[]{.034f});
+            if(i%45==0) await Game.NextFrame();
+        }
+        if (!(bool)api.GetProperty("Finished",all).GetValue(session) || Stat("Released")==0) throw new Exception(id+" 没有正常收束");
+        int lost=Stat("HealthLost"), blocks=Stat("Intercepts");
+        float absorbed=(float)scene.GetType().GetField("Absorbed",all).GetValue(scene);
+        if(id=="v4.fireball" && (variant==0 ? lost==0 : lost!=0 || (variant==1 ? blocks==0 : absorbed<=0))) throw new Exception($"火球 {variant} 扣血 {lost} 拦截 {blocks} 吸收 {absorbed}");
+        if (id == "v4.poison_pool" && (lost != 9 || Stat("Applications") != 1)) throw new Exception("毒沼周期异常");
+        if (id == "v4.spring_well" && Stat("HealthRestored") != 20) throw new Exception("春泉回复异常");
+        if (id == "v4.cleanse_poison" && Stat("Purged") != 1) throw new Exception("净化未回报");
+        bool paint = (bool)api.GetProperty("Painted", all).GetValue(session);
+        if (!paint) throw new Exception(id + " 没有绘制输出");
+        int moved = Stat("Moves"), objects = Stat("ObjectChanges"), changes = Stat("Changes");
+        int purged = Stat("Purged"), healed = Stat("HealthRestored"), applied = Stat("Applications");
+        float up = (float)scene.GetType().GetField("Recovered", all).GetValue(scene);
+        float down = (float)scene.GetType().GetField("Drained", all).GetValue(scene);
+        if (lost + blocks + absorbed + moved + objects + changes + purged + up + down + healed + applied == 0)
+            throw new Exception(id + " 没有作用记录");
+        observed.Add(new { id, paint, variant, lost, blocks, absorbed, moved, objects, changes, purged, up, down, healed, applied });
+    }
+}
+if (observed.Count == 0) throw new Exception("基础术目录为空");
+if (live.Count != started || saved.Any(entry => entry.unit.getHealth()!=entry.h)) throw new Exception("主世界有变动");
+return new { observed };

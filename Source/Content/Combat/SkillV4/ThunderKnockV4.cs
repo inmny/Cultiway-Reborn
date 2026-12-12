@@ -24,7 +24,7 @@ internal static class ThunderKnockV4
         Duration = .01f,
         AfterTravel = .18f,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, StaggerAt, SpellRepeat.OncePerTarget,
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(StaggerAt, SpellOperations.Status("stagger", ThunderKnockCast.StaggerTime)), SpellRepeat.OncePerTarget,
             emits: SpellEventKind.StatusApplied | SpellEventKind.Intercepted)],
     };
 
@@ -42,8 +42,13 @@ internal static class ThunderKnockV4
             context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, target.id, applied.Remaining, touch.Direction));
     }
 
-    private sealed class KnockShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class KnockShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Direction = part.Step.Forward;
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Direction = part.Step.Forward;

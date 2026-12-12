@@ -113,6 +113,14 @@ internal static partial class TileProjectileV4
         {
             if (result.Kind != SpellEventKind.TileChanged || brush is not WorldSpellBrush world) return;
             Vector2 point = result.Point, forward = frame.Forward;
+            if (world.Cast.Local != null)
+            {
+                var cooled = Art(world, frame);
+                cooled.PlaceGround(point);
+                cooled.ReadSurface(new Color32(104, 69, 52, 255));
+                world.KeepArt(frame.Seed, ChillLavaCast.SettleTime, age => cooled.Settle(forward, age, true));
+                return;
+            }
             WorldTile tile = World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
             var art = Art(world, frame);
             TileTypeBase surface = tile.Type;

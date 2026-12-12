@@ -72,9 +72,18 @@ internal static class ClayGuardV4
             Detach();
         }
 
+        protected override void LocalHit(Vector3 point, float absorbed) => hits.Add(new ClayHit(point, Vector2.right, Age, absorbed, seed + hits.Count));
+
         internal override void Draw(in SpellFrame frame)
         {
             drawing ??= new ClayGuardDrawing(root, new SpellAppearance(frame.Size.z, 0f));
+            if (LocalWearer != null)
+            {
+                drawing.Place(LocalWearer.Foot, frame.Forward);
+                if (releasedAt < 0 && (LocalWearer.Shield <= 0 || Age >= Duration)) releasedAt = Age;
+                drawing.Draw(Age, releasedAt, Strength, hits);
+                return;
+            }
             if (Wearer == null)
             {
                 if (Delivered) return;

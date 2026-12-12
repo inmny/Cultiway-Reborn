@@ -23,6 +23,10 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
     {
         _chrome = UiListRowChrome.From(gameObject);
         _icon = transform.Find("Icon").GetComponent<Image>();
+        var inspectIcon = _icon.gameObject.AddComponent<Button>();
+        inspectIcon.targetGraphic = _icon;
+        inspectIcon.onClick.AddListener(_chrome.Button.onClick.Invoke);
+        _icon.gameObject.AddComponent<TipButton>().showOnClick = false;
         _labelsLayout = transform.Find("Labels").GetComponent<LayoutElement>();
         _name = transform.Find("Labels/Name").GetComponent<Text>();
         _detail = transform.Find("Labels/Detail").GetComponent<Text>();
@@ -42,6 +46,8 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
         _detail.text = detail ?? SkillCastResourceFormatter.FormatItemLevel(skill.CastResourceRequirement,
             container.GetComponent<ItemLevel>());
         _icon.sprite = DisplayIcon(skill);
+        _chrome.Button.onClick.RemoveAllListeners();
+        _chrome.Button.onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowSkill(container, detail));
         UiTooltip.Set(_icon.gameObject, () => SkillTooltip.Show(_icon.gameObject, container));
         _labelsLayout.preferredWidth = 196f;
         _edit.gameObject.SetActive(false);
@@ -54,10 +60,12 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
     public void SetupConstruction(ConstructionEntry entry, Action edit)
     {
         Init();
+        _chrome.Button.onClick.RemoveAllListeners();
+        _chrome.Button.onClick.AddListener(edit.Invoke);
         _name.text = entry.Name ?? LocalizedTextManager.getText("Cultiway.Construction.Unnamed");
         _detail.text = string.Format(LocalizedTextManager.getText("Cultiway.Construction.ActorDetail"), entry.Revision, entry.Forms);
         _labelsLayout.preferredWidth = 164f;
-        UiResources.SetImage(_icon, UiIcons.Options);
+        _icon.sprite = UiResources.GetSprite(UiIcons.Options);
         UiTooltip.Set(_icon.gameObject, _name.text, _detail.text);
         _edit.gameObject.SetActive(true);
         _edit.interactable = true;
@@ -68,6 +76,7 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
 
     internal void ClearWorldBinding()
     {
+        _chrome.Button.onClick.RemoveAllListeners();
         _edit.onClick.RemoveAllListeners();
         UiTooltip.Clear(_icon.gameObject);
     }
@@ -75,7 +84,7 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
     private static void _init()
     {
         var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(ActorSkillRow), true, 238f, 38f, 3f);
-        UiListRowChrome.Attach(obj, false);
+        UiListRowChrome.Attach(obj, true);
         var icon = new GameObject("Icon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
         icon.transform.SetParent(obj.transform, false);
         UiLayout.SetSize(icon.transform, 34f, 34f);

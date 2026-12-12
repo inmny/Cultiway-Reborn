@@ -49,6 +49,15 @@ internal sealed class MendTimberDrawing : IDisposable
 
     /// <summary>跟随原版屋身的当前图片、摇晃、翻转和缩放。</summary>
     /// <param name="building">仍在原处的那座建筑。</param>
+    internal void Track(Vector2 foot)
+    {
+        Foot = foot;
+        housePosition = foot;
+        spots[0] = foot + new Vector2(.2f, .66f);
+        spots[1] = foot + new Vector2(-.52f, .78f);
+        spots[2] = foot + new Vector2(-.15f, .36f);
+    }
+
     internal void Track(Building building)
     {
         Sprite sprite = building.last_main_sprite ?? building.calculateMainSprite();
@@ -120,7 +129,7 @@ internal sealed class MendTimberDrawing : IDisposable
     /// <param name="emptyAge">空收后经过的时间，正常阶段为负值。</param>
     internal void Draw(float time, float emptyAge, Vector3? route = null)
     {
-        if (!MapBox.isRenderGameplay() || !World.world.quality_changer.shouldRenderBuildings())
+        if (!front.InWindow && (!MapBox.isRenderGameplay() || !World.world.quality_changer.shouldRenderBuildings()))
         {
             rear.Hide();
             front.Hide();
@@ -218,13 +227,18 @@ internal sealed class MendTimberDrawing : IDisposable
         private const float Span = Size / PixelsPerTile;
         private static readonly Bounds Frame = new(Vector3.zero, new Vector3(Span, Span, .01f));
         private readonly PixelWorldBatch gpu;
+        private readonly PixelWorldCanvas window;
+        internal bool InWindow => window != null;
+        private static string ColorKey(Rgba32 color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
         /// <summary>创建隐藏的原版画层，第一帧画好后才显示。</summary>
         /// <param name="root">所属世界画层的根节点。</param>
         /// <param name="name">游戏中辨认画层的名字。</param>
         /// <param name="sortingLayer">原版地面或物件画层。</param>
         internal Layer(Transform root, string name, string sortingLayer)
         {
-            if (PixelWorldBatch.SupportedShader() is { } shader)
+            if (root != null && root.GetComponentInParent<PixelPreviewViewport>(true) != null)
+                window = new PixelWorldCanvas(root, name, sortingLayer, 0, Size, Size, PixelsPerTile);
+            else if (PixelWorldBatch.SupportedShader() is { } shader)
                 gpu = new PixelWorldBatch(root, shader, name, sortingLayer, 0);
         }
 
@@ -232,6 +246,8 @@ internal sealed class MendTimberDrawing : IDisposable
         /// <param name="position">包含画层深度的世界坐标。</param>
         internal void Place(Vector3 position)
         {
+            window?.Clear();
+            window?.Place(position, false);
             if (gpu == null) return;
             gpu.Place(position, LibraryMaterials.instance.mat_world_object.color);
             gpu.Begin(new Rect(-Span * .5f, -Span * .5f, Span, Span), PixelsPerTile);
@@ -242,30 +258,35 @@ internal sealed class MendTimberDrawing : IDisposable
         /// <param name="points">切面的像素边界。</param>
         internal void Poly(Rgba32 color, params Vector2[] points)
         {
+            window?.Poly(ColorKey(color), color.A / 255f, points);
             gpu?.Poly(new Color32(color.R, color.G, color.B, color.A), points, 0, points.Length);
         }
 
         /// <summary>同一像素格中的楔片压影。</summary>
         internal void Disc(Vector2 centre, float radiusX, float radiusY, Rgba32 color)
         {
+            window?.Disc(centre, radiusX, radiusY, ColorKey(color), color.A / 255f);
             gpu?.Disc(centre, radiusX, radiusY, new Color32(color.R, color.G, color.B, color.A));
         }
 
         /// <summary>提交本帧像素并让原版相机绘制。</summary>
         internal void Publish()
         {
+            window?.Publish();
             if (gpu != null) PixelWorldSharedLayers.AddIndependentMesh(gpu.Publish(Frame));
         }
 
         /// <summary>原版不显示建筑的视图也隐藏木楔。</summary>
         internal void Hide()
         {
+            window?.Hide();
             gpu?.Hide();
         }
 
         /// <summary>回收这次创建的画层与贴图。</summary>
         public void Dispose()
         {
+            window?.Dispose();
             gpu?.Dispose();
         }
     }

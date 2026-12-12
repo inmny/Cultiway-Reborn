@@ -55,7 +55,7 @@ internal static class ReviveAllyV4
         Trajectory = SpellTrajectories.Still,
         Windup = .66f,
         Duration = .025f,
-        Effects = [new(SpellEventKind.Expired, Raise, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        Effects = [new(SpellEventKind.Expired, SpellOperations.Bind(Raise, SpellOperations.Revive), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
     /// <summary>一次已发生的死亡与从原版对象脱离的人物资料。</summary>

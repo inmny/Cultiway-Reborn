@@ -17,11 +17,11 @@ internal static class GustPalmV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFan, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, Push, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Bind(Push, SpellOperations.Move(2f)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Arrived | SpellEventKind.Blocked),
         ],
     };
@@ -84,7 +84,7 @@ internal static class GustPalmV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>

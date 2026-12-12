@@ -67,7 +67,7 @@ internal sealed partial class KnightWeaponStroke
         if (path.Count == 0) return;
         var head = path[path.Count - 1];
         float glow = 1f - Mathf.Clamp01((time - head.At) / .09f);
-        if (glow <= .1f || maneuver == KnightManeuver.Skyfall && Source.position_height > 1.9f) return;
+        if (glow <= .1f || maneuver == KnightManeuver.Skyfall && Height > 1.9f) return;
         Vector2 center = Pixel(head.Tip);
         Vector2 edge = head.RimSide + head.RimUp * .45f;
         if (edge.sqrMagnitude < 1f) edge = new Vector2(-head.Forward.y, head.Forward.x) * 2.3f;

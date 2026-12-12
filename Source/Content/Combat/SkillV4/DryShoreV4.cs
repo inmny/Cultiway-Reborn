@@ -71,14 +71,14 @@ internal static class DryShoreV4
             DryShoreDrawing art = Art(world, frame);
             Vector2 centre = result.Point;
             Vector2 inward = (centre - (Vector2)frame.Aim).normalized;
-            if (inward == Vector2.zero)
+            if (inward == Vector2.zero && world.Cast.Local == null)
             {
                 float closest = float.PositiveInfinity;
                 WorldTile tile = World.world.GetTile(Mathf.FloorToInt(centre.x), Mathf.FloorToInt(centre.y));
                 foreach (WorldTile neighbor in tile.neighbours)
                 {
                     if (!DryShoreCast.IsBareSand(neighbor)) continue;
-                    float distance = ((Vector2)neighbor.posV3 - world.Cast.Caster.current_position).sqrMagnitude;
+                    float distance = ((Vector2)neighbor.posV3 - (Vector2)world.Cast.Foot).sqrMagnitude;
                     if (distance >= closest) continue;
                     inward = tile.pos - neighbor.pos;
                     closest = distance;

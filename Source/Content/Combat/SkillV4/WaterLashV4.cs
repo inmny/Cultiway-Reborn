@@ -34,8 +34,8 @@ internal static class WaterLashV4
     private sealed class LashState(Actor recipient, float lift)
     {
         internal Actor Target { get; } = recipient;
-        internal long Id { get; } = recipient.id;
-        internal ActorData Identity { get; } = recipient.data;
+        internal long Id { get; } = recipient?.id ?? 0;
+        internal ActorData Identity { get; } = recipient?.data;
         internal float Lift { get; } = lift;
         internal float Reach { get; set; }
         internal AbilityCapsule Body { get; set; }
@@ -56,8 +56,12 @@ internal static class WaterLashV4
     }
 
     /// <summary>绘制和扫掠都从原水鞭的同一弯曲水带读取数据。</summary>
-    private sealed class LashShape : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts
+    private sealed class LashShape : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            casts.GetValue(cast, static _ => new())[part.Step.Index] = new LashState(null, cast.BodyHeight * .52f)
+                { Reach = Vector2.Distance(part.Step.Origin, part.Step.Aim) };
+
         /// <summary>保留原指定目标；重复施放也只认同一个原版人物。</summary>
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)
         {
@@ -65,7 +69,7 @@ internal static class WaterLashV4
             if (parts.TryGetValue(step.Index, out LashState existing)) return existing.CanReach(cast);
             Actor target = World.world.units.get(step.TargetId);
             if (target?.data == null) return false;
-            var state = new LashState(target, SpatialActorPose.Height(cast.Caster) * .52f);
+            var state = new LashState(target, cast.BodyHeight * .52f);
             if (!state.CanReach(cast)) return false;
             state.Aim(step.Origin);
             parts.Add(step.Index, state);
@@ -79,7 +83,7 @@ internal static class WaterLashV4
             if (!state.CanReach(cast)) return;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFeet)
             {
-                Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+                Vector3 foot = cast.Foot;
                 Vector2 axis = state.Target.current_position - (Vector2)foot;
                 part.MoveOrigin(foot, axis.sqrMagnitude > 1e-6f ? axis.normalized : part.Step.Forward);
             }
@@ -162,7 +166,7 @@ internal static class WaterLashV4
             if (brush is not WorldSpellBrush world || (result.Kind & (Stop | SpellEventKind.Expired)) == 0) return;
             LashState state = State(world.Cast, frame.Seed);
             bool hit = result.Kind == SpellEventKind.Actor, clipped = hit || result.Kind == SpellEventKind.Obstacle;
-            if (!clipped) Sample(state.Path, state, frame.Position, frame.Forward, frame.Progress, frame.Size, false);
+            if (!clipped || world.Cast.Local != null) Sample(state.Path, state, frame.Position, frame.Forward, frame.Progress, frame.Size, false);
             WaterLashDrawing art = Art(world, frame);
             float clock = Windup + Swing * frame.Progress;
             Vector3 point = result.Point;

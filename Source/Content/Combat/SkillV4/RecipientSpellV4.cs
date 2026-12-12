@@ -16,15 +16,14 @@ internal static partial class RecipientSpellV4
     private static readonly ConditionalWeakTable<WorldSpellCast, Dictionary<int, Recipient>> targets = new();
 
     internal static SpellRecipe Mana { get; } = Build(new ManaShape(), ManaDewCast.GatherTime, ManaDewCast.TravelTime,
-        FlyMana, RestoreMana);
+        FlyMana, RestoreMana, RecipientChange.Restore("mana", ManaDewCast.ManaGain));
     internal static SpellRecipe Nourish { get; } = Build(new NourishShape(), NourishDewCast.GatherTime,
-        NourishDewCast.TravelTime, FlyNourish, RestoreNourishment);
+        NourishDewCast.TravelTime, FlyNourish, RestoreNourishment, RecipientChange.Restore("food", NourishDewCast.MaxNutritionGain));
 
     private static SpellRecipe Build(SpellShape shape, float windup, float travel, TrajectoryRule trajectory,
-        Func<WorldSpellCast, Actor, float> restore, OriginRule origin = null, Func<CastStep, float> duration = null,
+        Func<WorldSpellCast, Actor, float> restore, RecipientChange change, OriginRule origin = null, Func<CastStep, float> duration = null,
         SpellEventKind extraStops = SpellEventKind.None) =>
-        WithEffect(shape, windup, travel, trajectory, new EffectRule(SpellEventKind.Actor, contact => Apply(contact, restore),
-            SpellRepeat.OncePerPart, emits: SpellEventKind.ResourceRestored), origin, duration, extraStops);
+        WithEffect(shape, windup, travel, trajectory, change.Rule(contact => Apply(contact, restore)), origin, duration, extraStops);
 
     private static SpellRecipe WithEffect(SpellShape shape, float windup, float travel, TrajectoryRule trajectory,
         EffectRule effect, OriginRule origin, Func<CastStep, float> duration = null,
@@ -38,6 +37,7 @@ internal static partial class RecipientSpellV4
         PursuitSpeed = pursuitSpeed,
         Contact = new ContactRule(Stops | extraStops, Stops | extraStops),
         Effects = [effect],
+        NeedsMotion = (effect.Emits & SpellEventKind.Arrived) != 0,
     };
 
     private static void Apply(SpellEffectContext context, Func<WorldSpellCast, Actor, float> restore)
@@ -68,6 +68,9 @@ internal static partial class RecipientSpellV4
         return actor.getNutrition() - before;
     }
 
+    private static bool IsLocal(in CastStep step) => step.World is WorldSpellCast { Local: not null };
+    private static Actor NativeTarget(in CastStep step) => WorldSpellEffects.NativeTarget(step);
+
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .48f;
     private static Vector2 Offset(Actor actor) => actor.move_jump_offset + actor.shake_offset;
 
@@ -82,9 +85,9 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyMana(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
-        if (actor?.data == null) return step.Origin;
-        AbilityCapsule chest = Chest(actor);
+        Actor actor = NativeTarget(step);
+        if (actor?.data == null && !IsLocal(step)) return step.Origin;
+        AbilityCapsule chest = IsLocal(step) ? ActorHitBoundary.Create(step.Aim, 1f, Vector3.zero) : Chest(actor);
         float travel = Mathf.Clamp01(age / ManaDewCast.TravelTime);
         float advance = travel * (.75f + .25f * travel);
         return Vector3.Lerp(step.Origin, (chest.A + chest.B) * .5f, advance) +
@@ -93,10 +96,10 @@ internal static partial class RecipientSpellV4
 
     private static Vector3 FlyNourish(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
-        if (actor?.data == null) return step.Origin;
+        Actor actor = NativeTarget(step);
+        if (actor?.data == null && !IsLocal(step)) return step.Origin;
         float travel = Mathf.Clamp01(age / NourishDewCast.TravelTime);
-        return Vector3.Lerp(step.Origin, SpatialActorPose.Foot(actor), travel) + Vector3.forward * (.92f * travel * (1f - travel));
+        return Vector3.Lerp(step.Origin, IsLocal(step) ? step.Aim : SpatialActorPose.Foot(actor), travel) + Vector3.forward * (.92f * travel * (1f - travel));
     }
 
     private sealed class Recipient(Actor actor, AbilityCapsule body)
@@ -120,7 +123,7 @@ internal static partial class RecipientSpellV4
                 Recipient target = Track(world, step);
                 return target == null || target.StillHere && CanReach(world, target.Actor);
             }
-            Actor actor = World.world.units.get(step.TargetId);
+            Actor actor = NativeTarget(step);
             return actor?.data != null && CanReach(world, actor);
         }
 
@@ -133,7 +136,7 @@ internal static partial class RecipientSpellV4
             var parts = targets.GetValue(world, static _ => new());
             if (parts.TryGetValue(step.Index, out var tracked)) return tracked;
             Actor actor = chooseAtSlot ? WorldSpellEffects.ActorAtSlot(step, candidate => CanReach(world, candidate)) :
-                World.world.units.get(step.TargetId);
+                NativeTarget(step);
             if (actor?.data == null) return null;
             var recipient = new Recipient(actor, Boundary(actor));
             parts.Add(step.Index, recipient);

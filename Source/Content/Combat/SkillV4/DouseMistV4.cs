@@ -23,9 +23,9 @@ internal static class DouseMistV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, ContactFire, emits: SpellEventKind.TileContact),
+            new(SpellEventKind.Ground, SpellOperations.Bind(ContactFire, SpellOperations.TouchFire), emits: SpellEventKind.TileContact),
         ],
-        Effects = [new(SpellEventKind.TileContact, Extinguish, SpellRepeat.OncePerTarget, emits: SpellEventKind.Extinguished)],
+        Effects = [new(SpellEventKind.TileContact, SpellOperations.Bind(Extinguish, SpellOperations.Extinguish), SpellRepeat.OncePerTarget, emits: SpellEventKind.Extinguished)],
     };
 
     /// <summary>保留水幕从缓到快下压的原节奏。</summary>

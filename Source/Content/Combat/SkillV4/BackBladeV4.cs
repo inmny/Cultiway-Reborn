@@ -23,8 +23,13 @@ internal static class BackBladeV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class BladeShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class BladeShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part.Step.Index).Reverse = -part.Step.Forward;
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -47,7 +52,7 @@ internal static class BackBladeV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -88,7 +93,7 @@ internal static class BackBladeV4
         Vector3 sourceFoot) : IWorldSpellControl
     {
         private bool Still => stance == null || stance.IsHeld && IsSteady(cast.Caster) &&
-            (SpatialActorPose.Foot(cast.Caster) - sourceFoot).sqrMagnitude <= .10f * .10f;
+            (cast.Foot - sourceFoot).sqrMagnitude <= .10f * .10f;
 
         public bool CanRelease() => Still && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
@@ -120,7 +125,7 @@ internal static class BackBladeV4
         internal float EndedAt { get; private set; } = -1f;
         internal bool Ended => EndedAt >= 0f;
 
-        private float Shoulder => SpatialActorPose.Height(cast.Caster) * .52f;
+        private float Shoulder => cast.BodyHeight * .52f;
 
         private AbilityCapsule Steel(Vector3 position, float breadth, float open) =>
             ShapeAt(position + Vector3.forward * Shoulder, Reverse, breadth, open);

@@ -29,7 +29,7 @@ internal static class VenomMistCast
     internal const float ReleaseAt = .24f, FadeAt = 1.14f, EndAt = 1.68f;
 
     /// <summary>交给普通抗性和护盾处理的单次毒伤害。</summary>
-    private const float BaseDamage = 20f;
+    internal const float BaseDamage = 20f;
 
     /// <summary>按离手后的时间计算前缘，让新旧画面和命中共用同一条扩散曲线。</summary>
     /// <param name="age">离手后经过的世界秒数。</param>

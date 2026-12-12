@@ -28,12 +28,12 @@ internal static class VenomMistV4
         PulseInterval = 1f / 60f,
         ContactEvents =
         [
-            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, SweepFront,
+            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(SweepFront, SpellOperations.Touch),
                 emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Released | SpellEventKind.Actor, ApplyPoisonDamage, SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Released | SpellEventKind.Actor, SpellOperations.Bind(ApplyPoisonDamage, SpellOperations.Damage(VenomMistCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Poison)), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };

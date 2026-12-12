@@ -41,8 +41,13 @@ internal static class CurvedTwigV4
         return point;
     }
 
-    private sealed class TwigShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class TwigShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            cast.Visuals.UseArt(part.Step.Index, root => new TwigArt(root, cast, part));
+        }
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -65,7 +70,7 @@ internal static class CurvedTwigV4
             Vector3 origin = part.Step.Origin, aim = part.Step.Aim;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand)
             {
-                Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+                Vector3 foot = cast.Foot;
                 origin = foot + (Vector3)(part.Step.Forward * StartAt) + Vector3.forward * (HalfDepth + .35f);
                 if (part.Recipe.Trajectory == (TrajectoryRule)Curve)
                     aim = (Vector2)foot + part.Step.Forward * Mathf.Clamp(Vector2.Distance(aim, foot), 1.15f, CurvedTwigCast.Range);
@@ -110,7 +115,7 @@ internal static class CurvedTwigV4
         Vector3 foot) : IWorldSpellControl
     {
         public bool CanRelease() => (stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0225f) &&
+            (cast.Foot - foot).sqrMagnitude <= .0225f) &&
             cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)

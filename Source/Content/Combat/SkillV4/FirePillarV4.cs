@@ -45,6 +45,11 @@ internal static class FirePillarV4
         Vector3 centre = effect.Result.Point;
         if (!world.Allows(centre, effect.Part.Step.FollowPermission)) return;
 
+        if (world.Local != null)
+        {
+            WorldSpellEffects.ContactGroundCircle(effect, effect.Part.Volume.Half.z * 2f, relativeHeight: true);
+            return;
+        }
         Actor caster = world.Caster;
         var enemies = new CombatTargeting.CastEnemies(caster.id,
             world.Order.AttackKingdom ?? caster.kingdom, effect.Part.Step.TargetId);
@@ -70,6 +75,11 @@ internal static class FirePillarV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent contact = effect.Result;
         if (!world.Allows(contact.Point, effect.Part.Step.FollowPermission)) return;
+        if (world.Local != null)
+        {
+            WorldSpellEffects.ApplyDamage(effect, FirePillarEffects.Damage, Core.ElementComposition.Static.Fire);
+            return;
+        }
         var ground = contact.Ground;
 
         Actor caster = world.Caster;
@@ -129,7 +139,7 @@ internal static class FirePillarV4
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
             if (result.Kind != SpellEventKind.Expired || brush is not WorldSpellBrush world ||
-                !world.Cast.Allows(result.Point)) return;
+                world.Cast?.Allows(result.Point) == false) return;
 
             FirePillarDrawing art = Art(world, frame);
             Camera camera = World.world.camera;
@@ -148,7 +158,7 @@ internal static class FirePillarV4
         /// <param name="frame">这一份炎柱的阵位编号和实际尺寸。</param>
         private static FirePillarDrawing Art(WorldSpellBrush world, in SpellFrame frame)
         {
-            int seed = frame.Seed, castSeed = unchecked((int)world.Cast.Id - seed);
+            int seed = frame.Seed, castSeed = unchecked(world.Seed - seed);
             bool enlarged = GroundScale(frame.ContactSize) > 1.10f;
             return world.UseArt(seed, root => new FirePillarDrawing(root, castSeed, new SpellAppearance(1f, 0f),
                 actualSize: enlarged));

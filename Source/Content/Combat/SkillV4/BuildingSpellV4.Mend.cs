@@ -21,11 +21,11 @@ internal static partial class BuildingSpellV4
         Duration = PlaceFor,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchTimber, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchTimber, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
         Effects =
         [
-            new(SpellEventKind.ObjectContact, Mend, SpellRepeat.OncePerPart, emits: SpellEventKind.Repaired),
+            new(SpellEventKind.ObjectContact, SpellOperations.Bind(Mend, SpellOperations.Structure(SpellEventKind.Repaired, MendTimberCast.RepairLimit)), SpellRepeat.OncePerPart, emits: SpellEventKind.Repaired),
         ],
     };
 
@@ -119,6 +119,14 @@ internal static partial class BuildingSpellV4
 
         private static void Paint(in SpellFrame frame, ISpellBrush brush, float time)
         {
+            if (brush is WorldSpellBrush { Cast.Local.Structure: { } building } local)
+            {
+                var axis = frame.Forward;
+                var art = local.UseArt(frame.Seed, root => new TimberArt(root, -1f, axis));
+                art.Drawing.Track(building.Foot);
+                art.Draw(time, -1f, null, Scale(frame), false, -1f);
+                return;
+            }
             if (brush is not WorldSpellBrush world ||
                 !sites.GetValue(world.Cast, static _ => new()).TryGetValue(frame.Seed, out TimberSite site) ||
                 !site.StillHere) return;
@@ -127,7 +135,7 @@ internal static partial class BuildingSpellV4
 
         internal static TimberArt Art(WorldSpellBrush world, in SpellFrame frame, TimberSite site)
         {
-            float side = world.Cast.Caster.current_position.x - site.Building.current_position.x;
+            float side = world.Cast.Foot.x - site.Building.current_position.x;
             if (Mathf.Abs(side) < .15f) side = frame.Forward.x >= 0f ? -1f : 1f;
             Vector2 approach = frame.Forward;
             TimberArt art = world.UseArt(frame.Seed, root => new TimberArt(root, Mathf.Sign(side), approach));

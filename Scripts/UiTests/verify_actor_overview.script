@@ -8,6 +8,7 @@ using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Utils.Extension;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Artifacts;
@@ -69,9 +70,52 @@ Check(!details.Find("Overview/Origin").GetComponent<Text>().text.Contains("nomad
 Check(info.GetComponentsInChildren<Text>().Any(t=>t.text=="太虚剑典"),"功法未显示");
 Check(details.GetComponentsInChildren<Text>().Any(t=>t.text=="灵气"),"修士资源不匹配");
 await Capture("hero");
+var inspection = bg.Find("Journal/Inspection");
+var picture = inspection.Find("Stage/Picture").GetComponent<RawImage>();
+string InspectTitle()=>inspection.Find("Details/Title").GetComponent<Text>().text;
+var priorHealth = actor.getHealth();
+var priorSpirit = owner.GetCultisys<Xian>().wakan;
+var priorItems = owner.GetItems().Count();
+details.Find("Overview/Spell0/Icon").GetComponent<Button>().onClick.Invoke();
+await Frames(10);
+Check(inspection.gameObject.activeInHierarchy && picture.texture is RenderTexture,"总览没有打开法体画布");
+var duel = inspection.Find("Stage/Duel");
+var combatants = duel.Cast<Transform>().Where(node => node.name == "Fighter").ToArray();
+Check(combatants.Length == 2 && combatants[0].localScale.x < 0f && combatants[1].localScale.x > 0f,
+    "火球演示中的人物没有相向站立");
+string firstSpell = InspectTitle();
+Btn("Left").onClick.Invoke();
+await Capture("fire");
+Btn("Fourth").onClick.Invoke();
+await Frames(15);
+await Capture("obstacle");
+Btn("Middle").onClick.Invoke();
+Btn("DismissDetail").onClick.Invoke();
+Check(picture.texture==null && stage.gameObject.activeInHierarchy,"退出后仍持有法术画布");
+stage.GetComponentsInChildren<Button>().First(button=>button.name=="Equipped").onClick.Invoke();
+await Capture("sword");
+Check(picture.texture is Texture2D && owner.IsArtifactEquipped(sword),"查看器身改变了装备或未绘制原模型");
+Btn("Middle").onClick.Invoke();
+if (inspection.Find("Stage/Right").gameObject.activeSelf) Btn("Right").onClick.Invoke();
+await Capture("anchors");
+Btn("DismissDetail").onClick.Invoke();
 Btn("OpenSpells").onClick.Invoke();await Frames();
 Check(Current()=="SkillPage","查看全部未打开法术页 "+Current());
 Check(info.GetComponentsInChildren<Cultiway.UI.Prefab.ActorSkillRow>().All(row=>row.transform.Find("Icon").GetComponent<Image>().sprite!=null),"法术行图标缺失");
+var skillRows = info.GetComponentsInChildren<Cultiway.UI.Prefab.ActorSkillRow>();
+for (int i=0;i<5;i++)
+{
+    if(i==0) skillRows[i].transform.Find("Icon").GetComponent<Button>().onClick.Invoke();
+    else skillRows[i].GetComponent<Button>().onClick.Invoke();
+    Check(picture.texture is RenderTexture,"列表演示缺失 "+InspectTitle());
+    if(i==0)Check(firstSpell==InspectTitle(),"同一法术的标题不一致");
+    await Frames(20);
+    await Capture("spell-"+i);
+    Btn("DismissDetail").onClick.Invoke();
+    Check(Current()=="SkillPage","收起后丢失原页面");
+}
+Check(priorHealth==actor.getHealth()&&priorSpirit==owner.GetCultisys<Xian>().wakan&&priorItems==owner.GetItems().Count(),"演示影响了真实角色");
+var chapterWidths = new List<float>();
 foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","Overview"})
 {
     var btn=Btn(id);
@@ -80,8 +124,47 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
     await Capture(id);
     visited.Add(id+"="+Current());
     Check(id=="Overview" ? Current()=="" : Current()!=""&&!Current().Contains(","),"页面重叠或未打开 "+id);
+    if(id=="Practice" || id=="Items" || id=="SkillPage")
+    {
+        var tabs = details.Find("Chapters").GetComponentsInChildren<Button>()
+            .Where(button => button.name=="Chapter").Select(button => button.image).ToArray();
+        Check(tabs.Length > 0 && tabs.All(image => image.type == Image.Type.Sliced && image.hasBorder),
+            id+" 页签缺少九宫格切片");
+        var selected = tabs.First();
+        var edges = selected.canvasRenderer.GetMesh().vertices.Select(vertex => vertex.x)
+            .Distinct().OrderBy(x => x).ToArray();
+        Check(edges.Length==4 && Mathf.Approximately(edges[1]-edges[0],14) && Mathf.Approximately(edges[3]-edges[2],14),
+            id+" 玉饰实际边界异常 "+string.Join(",",edges));
+        chapterWidths.Add(selected.rectTransform.rect.width);
+    }
     if(id=="Combat")Check(Current()=="Attributes"&&info.GetComponentsInChildren<Cultiway.UI.Prefab.PolygonGraph>().Length==2,"战力图缺失");
+    if(id=="Items")
+    {
+        Btn("EquippedArtifact").onClick.Invoke();
+        Check(owner.IsArtifactEquipped(sword) && Btn("Use").interactable,"查看法宝改变了装备");
+        Btn("DismissDetail").onClick.Invoke();
+        details.Find("Chapters").GetComponentsInChildren<Button>().Last(button=>button.name=="Chapter").onClick.Invoke();
+        await Capture("bag");
+        var item=info.GetComponentsInChildren<Cultiway.UI.Prefab.SpecialItemDisplay>().First();
+        item.Button.onClick.Invoke();
+        await Capture("bag-item");
+        Check(owner.IsArtifactEquipped(sword) && picture.texture != null,"背包查看不应卸下法宝");
+        Btn("Use").onClick.Invoke();await Frames();
+        Check(!owner.IsArtifactEquipped(sword) && Current()=="InventoryPage","卸下后没有返回背包");
+        item=info.GetComponentsInChildren<Cultiway.UI.Prefab.SpecialItemDisplay>().First();
+        item.Button.onClick.Invoke();Btn("Use").onClick.Invoke();await Frames();
+        Check(owner.IsArtifactEquipped(sword),"背包不能重新装备");
+    }
     if(id!="Practice")continue;
+    var pathRow=info.GetComponentsInChildren<Cultiway.UI.Prefab.CultisysOverviewRow>().First();
+    pathRow.GetComponent<Button>().onClick.Invoke();
+    await Capture("route");
+    string realm=InspectTitle();
+    Btn("Left").onClick.Invoke();
+    Check(InspectTitle()!=realm,"无法查看较低境界");
+    Btn("Middle").onClick.Invoke();
+    Check(InspectTitle()==realm,"无法回到本人境界");
+    Btn("DismissDetail").onClick.Invoke();
     var first=Current();
     Check(Btn("Next").interactable&&!Btn("Previous").interactable,"第一页的翻页状态错误");
     Btn("Next").onClick.Invoke();await Frames();
@@ -90,8 +173,51 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
     Btn("Previous").onClick.Invoke();await Frames();
     Check(Current()==first,"未回到修炼首页");
 }
+Check(chapterWidths.Distinct().Count()==3,"未覆盖三种页签宽度");
 ScrollWindow.hideAllEvent(false);await Frames(25);
 Check(actorField.GetValue(info)==null&&Equipment()==0,"关窗仍持有原人物或装备");
+void CheckHit(Button button)
+{
+    var canvas = button.GetComponentInParent<Canvas>().rootCanvas;
+    var icon = (RectTransform)button.transform.Find("Icon");
+    var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+    var point = RectTransformUtility.WorldToScreenPoint(camera, icon.TransformPoint(icon.rect.center));
+    var pointer = new PointerEventData(EventSystem.current) { position = point };
+    var hits = new List<RaycastResult>();
+    EventSystem.current.RaycastAll(pointer, hits);
+    Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == button,
+        button.name + " 的图像与点击区错位");
+}
+SelectedUnit.select(actor);
+ScrollWindow.showWindow("unit");
+await Frames(40);
+var original = ScrollWindow.getCurrentWindow();
+Check(original.screen_id == "unit", "未能进入原版单位窗口");
+WindowNewCreatureInfo.Show();
+await Frames(42);
+var back = info.transform.Find("BackButtonContainer/BackButtonBackground/Button").GetComponent<Button>();
+var close = info.transform.Find("CloseBackground/Close Button").GetComponent<Button>();
+CheckHit(back);
+CheckHit(close);
+await Capture("history");
+back.onClick.Invoke();
+await Frames(42);
+Check(ScrollWindow.getCurrentWindow() == original, "返回没有恢复原版单位窗口");
+WindowNewCreatureInfo.Show();
+await Frames(42);
+close.onClick.Invoke();
+await Frames(30);
+Check(!info.gameObject.activeInHierarchy && actorField.GetValue(info) == null, "原版关闭按钮未释放人物志");
+visited.Add("unit → history → unit → close");
+Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(actor,Cultiway.Content.StatusEffects.Slow,4f,actor);
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();await Frames(30);
+Btn("Combat").onClick.Invoke();await Frames();
+var statuses=details.Find("Chapters").GetComponentsInChildren<Button>().First(button=>button.name=="Chapter");
+statuses.onClick.Invoke();await Frames();
+Btn("Status").onClick.Invoke();await Capture("status");
+Check(inspection.GetComponentsInChildren<Text>().Any(text=>text.text==actor.getName()),"状态来源缺失");
+ScrollWindow.hideAllEvent(false);await Frames(30);
 void ResetPaths(Actor unit)
 {
     var e=unit.GetExtend();
@@ -131,4 +257,28 @@ foreach(string path in new[]{"Knight","Magic"})
     ScrollWindow.hideAllEvent(false);await Frames(25);
     Check(actorField.GetValue(info)==null,"关窗未释放 "+path);
 }
-return new{visited=visited.ToArray(), actor=actor.id, wolf=wolf.id};
+ScrollWindow.showWindow(WindowWanfaPavilion.Id);
+await Frames(40);
+var pavilion=ScrollWindow.getCurrentWindow();
+var catalog=pavilion.transform.Find("Background/Journal");
+Check(catalog!=null,"万法阁未接入卷册");
+await Capture("catalog");
+catalog.Find("Navigation/Designs").GetComponent<Button>().onClick.Invoke();
+await Capture("designs");
+var menu=pavilion.transform.Find("Background/OptionMenu");
+Check(menu.gameObject.activeInHierarchy,"天下构造未打开");
+menu.GetComponentsInChildren<Button>().First(button=>button.name=="Close").onClick.Invoke();
+await Frames();
+catalog.Find("Details/Next").GetComponent<Button>().onClick.Invoke();
+catalog.Find("Details/Previous").GetComponent<Button>().onClick.Invoke();
+catalog.Find("Details/Search").GetComponent<InputField>().text="火球";
+await Capture("catalog-filter");
+catalog.Find("Details/Spell0").GetComponent<Button>().onClick.Invoke();
+await Frames(12);
+var playback=catalog.Find("Inspection/Stage/Picture").GetComponent<RawImage>();
+Check(playback.texture is RenderTexture,"万法阁没有演示法体");
+Check(catalog.Find("Inspection/Details/Title").GetComponent<Text>().text==firstSpell,"万法阁与人物的同一基础术不一致");
+await Capture("catalog-fire");
+ScrollWindow.hideAllEvent(false);await Frames(28);
+Check(playback.texture==null,"万法阁关窗仍在演示");
+return new{visited=visited.ToArray(), firstSpell, chapterWidths=chapterWidths.ToArray(), actor=actor.id, wolf=wolf.id};

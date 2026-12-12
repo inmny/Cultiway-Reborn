@@ -25,7 +25,7 @@ internal static partial class StoneWedgeCast
     {
         /// <summary>锁定时的建筑对象、编号和接触格。</summary>
         internal readonly Building Building = building;
-        internal readonly long Id = building.id;
+        internal readonly long Id = building?.id ?? 0;
         internal readonly WorldTile Cell = cell;
 
         /// <summary>相邻实地、建筑外沿和从脚下顶向建筑的方向。</summary>

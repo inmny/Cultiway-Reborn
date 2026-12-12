@@ -113,6 +113,7 @@ internal static partial class KnightWeaponTechniques
         var profile = Profile(skill, new AbilityDefinition { Body = body, Lifetime = body.Keys[body.Keys.Length - 1].At,
             Resource = "vigor", Cost = skill.VigorCost, Cooldown = skill.Cooldown }, minimum, range, width);
         profile.Maneuver = new KnightManeuverUse(maneuver, minimum, range, choosesOpenSide: side);
+        profile.Flight = flight;
         profile.ReleasesInFan = fan;
         profile.ReleasesEachStage = rounds;
         profile.Release = (context, start, forward, stage, cadence, confirm, decorations, expectFlight) =>
@@ -155,8 +156,8 @@ internal static partial class KnightWeaponTechniques
         Vector2 axis = (aim - (Vector2)start).normalized;
         if (axis.sqrMagnitude < .001f || Vector2.Distance(aim, start) > range + 4f) return;
         bool fan = cadence is { Layout: SpellV4Layout.Fan };
-        int count = flight == KnightArrowFlight.Rain ? 6 : fan ? cadence.Value.Count : flight == KnightArrowFlight.Fan ? 3 : 1;
-        bool strong = flight is KnightArrowFlight.Heavy or KnightArrowFlight.Pierce or KnightArrowFlight.Dive || stage == 2;
+        int count = ArrowCount(flight, cadence);
+        bool strong = StrongArrow(flight, stage);
         if (stage == 2) power *= 1.45f;
         string arrowId = context.Technique.id + "." + projectileId + (fan ? ".fan" : stage == 2 ? ".final" : "");
         if (AssetManager.projectiles.get(arrowId) == null)
@@ -167,33 +168,14 @@ internal static partial class KnightWeaponTechniques
             AssetManager.projectiles.add(copy);
         }
         AttackDamageScaleContext.RegisterProjectile(arrowId, power);
-        var side = new Vector2(-axis.y, axis.x);
         for (int i = 0; i < count; i++)
         {
-            Vector2 landing = aim;
-            float at = 0f;
-            if (flight == KnightArrowFlight.Rain)
-            {
-                landing += side * ((i % 3 - 1) * 1.25f + (i < 3 ? -.17f : .17f)) + axis * (i < 3 ? -.62f : .72f);
-                at = (i < 3 ? .98f : 1.21f) + i % 3 * .032f;
-            }
-            else if (flight == KnightArrowFlight.Pierce)
-            {
-                landing = (Vector2)start + axis * range;
-                at = range / 23f;
-            }
-            else if (fan)
-                landing = (Vector2)start + (Vector2)(Quaternion.Euler(0f, 0f,
-                    SpellV4Catalog.SpreadAngle(i, count, cadence.Value.Extent)) * (aim - (Vector2)start));
-            else if (count > 1) landing += side * ((i - 1) * 1.45f);
-            else if (flight == KnightArrowFlight.Dive) at = .32f;
+            var (landing, at, endHeight) = ArrowPath(start, aim, flight, range, cadence, i, count, strong);
             float height = Mathf.Max(.25f, start.z);
             bool aimed = (landing - aim).sqrMagnitude < .001f && !target.isRekt() && flight != KnightArrowFlight.Rain;
             var arrow = World.world.projectiles.spawn(caster, aimed ? target : null, arrowId, (Vector2)start, landing,
                 aimed ? target.getHeight() : 0f, height, pForcedKingdom: context.ActiveTarget.AttackKingdom ?? caster.kingdom);
             if (arrow == null) continue;
-            if (at == 0f) at = Mathf.Max(.12f, Vector2.Distance(start, landing) / (strong ? 19f : 16f));
-            float endHeight = flight == KnightArrowFlight.Rain ? 0f : .38f;
             PatchConstructedProjectileBarrier.AimArrow(arrow, start, landing, at, endHeight);
             expectFlight?.Invoke(at);
             PatchKnightArrowFollows.Track(arrow, caster, (landing - (Vector2)start).normalized, confirm, decorations,
@@ -201,5 +183,41 @@ internal static partial class KnightWeaponTechniques
         }
         if (count > 1 && !string.IsNullOrEmpty(asset.sound_launch))
             MusicBox.playSound(asset.sound_launch, start.x, start.y, pGameViewOnly: true);
+    }
+
+    internal static int ArrowCount(KnightArrowFlight flight, SpellV4Cadence? cadence) =>
+        flight == KnightArrowFlight.Rain ? 6 : cadence is { Layout: SpellV4Layout.Fan } fan ? fan.Count :
+            flight == KnightArrowFlight.Fan ? 3 : 1;
+
+    internal static bool StrongArrow(KnightArrowFlight flight, int stage) =>
+        flight is KnightArrowFlight.Heavy or KnightArrowFlight.Pierce or KnightArrowFlight.Dive || stage == 2;
+
+    /// <summary>从同一次松弦的位置和阵位求落点、飞行时间和落地高度。</summary>
+    internal static (Vector2 Point, float Time, float Height) ArrowPath(Vector3 start, Vector2 aim,
+        KnightArrowFlight flight, float range, SpellV4Cadence? cadence, int i, int count, bool strong)
+    {
+        Vector2 axis = (aim - (Vector2)start).normalized;
+        bool fan = cadence is { Layout: SpellV4Layout.Fan };
+        var side = new Vector2(-axis.y, axis.x);
+        Vector2 landing = aim;
+        float at = 0f;
+        if (flight == KnightArrowFlight.Rain)
+        {
+            landing += side * ((i % 3 - 1) * 1.25f + (i < 3 ? -.17f : .17f)) + axis * (i < 3 ? -.62f : .72f);
+            at = (i < 3 ? .98f : 1.21f) + i % 3 * .032f;
+        }
+        else if (flight == KnightArrowFlight.Pierce)
+        {
+            landing = (Vector2)start + axis * range;
+            at = range / 23f;
+        }
+        else if (fan)
+            landing = (Vector2)start + (Vector2)(Quaternion.Euler(0f, 0f,
+                SpellV4Catalog.SpreadAngle(i, count, cadence.Value.Extent)) * (aim - (Vector2)start));
+        else if (count > 1) landing += side * ((i - 1) * 1.45f);
+        else if (flight == KnightArrowFlight.Dive) at = .32f;
+        if (at == 0f) at = Mathf.Max(.12f, Vector2.Distance(start, landing) / (strong ? 19f : 16f));
+        float endHeight = flight == KnightArrowFlight.Rain ? 0f : .38f;
+        return (landing, at, endHeight);
     }
 }

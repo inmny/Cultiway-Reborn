@@ -1,0 +1,63 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Config.paused = true;
+Game.Resume();
+var module = typeof(ActorExtend).Assembly;
+const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+Type Find(string name) => module.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var catalog = Find("SpellV4Catalog");
+var api = Find("SpellRehearsal");
+var saved = World.world.units.getSimpleList().Where(unit=>unit?.data!=null).Select(unit => (unit,h:unit.getHealth())).ToArray();
+var live = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", all).GetValue(null);
+int started = live.Count;
+var keys = new[] { "v4.fireball", "v4.spring_well", "v4.poison_pool" };
+var list = (IEnumerable)catalog.GetProperty("Recipes", all).GetValue(null);
+var designType = Find("SpellV4Design");
+var failures = new List<string>();
+int count = 0, fired = 0, missing = 0, slots = 0;
+var seen = new HashSet<string>();
+foreach (object pair in list)
+{
+    var def = pair.GetType().GetField("Item1").GetValue(pair);
+    string id = (string)(def.GetType().GetProperty("Id",all)?.GetValue(def) ?? def.GetType().GetField("Id",all).GetValue(def));
+    foreach(string affix in keys)
+    {
+        if (id == affix) continue;
+        var design = Activator.CreateInstance(designType);
+        designType.GetField("Basis").SetValue(design, affix);
+        designType.GetField("Follow").SetValue(design, id);
+        designType.GetField("On").SetValue(design, affix == "v4.fireball" ? SpellEventKind.Damage : affix == "v4.spring_well" ? SpellEventKind.Healed : SpellEventKind.StatusApplied);
+        designType.GetField("AutoFollow").SetValue(design, true);
+        object compiled;
+        try { compiled = catalog.GetMethod("CompileDesign", all).Invoke(null, new[] { design }); }
+        catch (TargetInvocationException ex) when (ex.InnerException is System.IO.InvalidDataException) { continue; }
+        var recipe = (SpellRecipe)compiled.GetType().GetProperty("Recipe", all).GetValue(compiled);
+        try
+        {
+            using var session = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new object[] { recipe });
+            if (session == null) { failures.Add(id + " " + affix + " rejected"); continue; }
+            var scene = api.GetProperty("Scene", all).GetValue(session);
+            int Stat(string key) => (int)scene.GetType().GetField(key, all).GetValue(scene);
+            for (int i = 0; i < 110 && !(bool)api.GetProperty("Finished", all).GetValue(session); i++)
+                api.GetMethod("Advance", all).Invoke(session, new object[] { .15f });
+            if (!(bool)api.GetProperty("Finished", all).GetValue(session) || Stat("Released") == 0 || !(bool)api.GetProperty("Painted", all).GetValue(session))
+                failures.Add(id + " " + affix + " incomplete");
+            if (Stat("FollowUps") > 0) { fired++; seen.Add(id); }
+            else if (Stat("MissingTarget") > 0) missing++;
+            else if (Stat("UnavailableSlot") > 0) slots++;
+            count++;
+            if (count % 3 == 0) await Game.NextFrame();
+        }
+        catch(Exception e) { failures.Add(id + " " + affix + " " + e.GetBaseException().Message); }
+    }
+}
+if (live.Count != started || saved.Any(entry => entry.unit.getHealth() != entry.h)) throw new Exception("主世界有变动");
+if (fired == 0 || failures.Count > 0) throw new Exception("后招复验失败 " + string.Join(" / ", failures.Take(12)));
+return new { count, fired, unique = seen.Count, missing, slots };

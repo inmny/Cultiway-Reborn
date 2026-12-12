@@ -24,7 +24,7 @@ internal static class GuideBranchV4
         Duration = ReachTime,
         AfterTravel = PullTime + RecoverTime + .10f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Pulled | SpellEventKind.Blocked, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Pull, SpellOperations.Move(-1.5f)), SpellRepeat.OncePerPart)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
@@ -47,8 +47,13 @@ internal static class GuideBranchV4
         art.StartPull(source);
     }
 
-    private sealed class GuideShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
+    private sealed class GuideShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part);
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             GuideArt art = Art(cast.Visuals, part);
@@ -209,7 +214,7 @@ internal static class GuideBranchV4
         internal void Draw(in SpellFrame frame, bool prep)
         {
             Vector2 axis = part.Step.Forward;
-            Vector3 hand = Local(part) ? CasterHand(cast.Caster, axis) : part.Step.Origin;
+            Vector3 hand = cast.Local == null && Local(part) ? CasterHand(cast.Caster, axis) : part.Step.Origin;
             Vector3 head = Acted ? tip : frame.Position;
             if (prep && Local(part))
                 head = hand + (Vector3)(axis * .14f) + Vector3.forward * (.03f + .08f * frame.Progress);

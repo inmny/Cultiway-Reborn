@@ -18,8 +18,8 @@ internal static class RipenBerriesV4
         Origin = AtHand,
         Trajectory = Fly,
         Duration = Flight,
-        ContactEvents = [new(SpellEventKind.Expired, Contact, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact)],
-        Effects = [new(SpellEventKind.ObjectContact, SetFruit, SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
+        ContactEvents = [new(SpellEventKind.Expired, SpellOperations.Bind(Contact, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact)],
+        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(SetFruit, SpellOperations.Structure(SpellEventKind.Grown, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .62f;
@@ -72,7 +72,7 @@ internal static class RipenBerriesV4
             Vector2 source = world.Caster.current_position, foot = target.Center;
             float dist = source.x - foot.x;
             Branch branch = branches.GetValue(part, _ => new Branch(RipenBerriesCast.ReadDelay(target.Plant),
-                Mathf.Abs(dist) > .05f ? Mathf.Sign(dist) : world.Caster.flip ? -1f : 1f));
+                Mathf.Abs(dist) > .05f ? Mathf.Sign(dist) : world.FacingRight ? -1f : 1f));
             Vector3 scale = target.Plant.getCurrentScale();
             branch.Touch = new Vector3(foot.x + branch.Side * scale.x * 2.8f, foot.y, scale.y * 2.5f);
             Vector3 origin = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand
@@ -119,8 +119,8 @@ internal static class RipenBerriesV4
         private static RipenBerriesDrawing Art(WorldSpellBrush world, in SpellFrame frame)
         {
             PlantContactV4.Target plant = PlantContactV4.For(world.Cast, frame.Seed);
-            float distance = plant == null ? -frame.Forward.x : world.Cast.Caster.current_position.x - plant.Center.x;
-            float side = Mathf.Abs(distance) > .05f ? Mathf.Sign(distance) : world.Cast.Caster.flip ? -1f : 1f;
+            float distance = plant == null ? -frame.Forward.x : world.Cast.Foot.x - plant.Center.x;
+            float side = Mathf.Abs(distance) > .05f ? Mathf.Sign(distance) : (world.Cast.Caster?.flip ?? false) ? -1f : 1f;
             var art = world.UseArt(frame.Seed, root => new RipenBerriesDrawing(root, Vector2.zero, Vector2.zero, side));
             art.SetSize(frame.Size);
             return art;

@@ -7,11 +7,12 @@ using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Usage;
 using UnityEngine;
+using Fighter = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat.Fighter;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>扇形发出五枚星矢，每枚按自己的方向选敌和转弯。</summary>
-internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts
+internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMotion, ISceneContacts
 {
     /// <summary>追星矢的稳定编号。</summary>
     private const string Id = "v4.homing_volley";
@@ -82,35 +83,58 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
     {
         var cast = (WorldSpellCast)context.World;
         SpellInstance part = context.Part;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        var picture = cast.Visuals.UseArt(part.Step.Index, _ => new ArrowPicture(enemies));
         Vector2 start = part.Frame.Position;
-        Vector2 centre = cast.Order.Position;
-        Actor named = World.world.units.get(part.Step.TargetId);
-        bool canName = named?.data != null && enemies.Matches(named) && cast.Allows(named.current_position) &&
-            (named.current_position - start).sqrMagnitude <= TrackDistance * TrackDistance;
-        if (canName && part.Step.FormationIndex * 2 == part.Recipe.Count - 1)
+        Vector2 centre = cast.Local == null ? cast.Order.Position : part.Step.Aim;
+        bool middle = part.Step.FormationIndex * 2 == part.Recipe.Count - 1;
+        float best = float.PositiveInfinity;
+        long winner = long.MaxValue;
+
+        bool InRange(Vector2 point) => cast.Allows(point) && (point - start).sqrMagnitude <= TrackDistance * TrackDistance;
+
+        bool Prefer(long id, Vector2 point)
         {
-            picture.Lock(named);
+            if (!InRange(point)) return false;
+            Vector2 offset = point - start;
+            float alignment = Vector2.Dot(part.Frame.Forward, offset.normalized);
+            if (alignment <= 0f) return false;
+            float score = (point - centre).magnitude * .35f + (1f - alignment) * 10f;
+            if (score > best || score == best && id >= winner) return false;
+            best = score;
+            winner = id;
+            return true;
+        }
+
+        if (cast.Local != null)
+        {
+            var arrow = cast.Visuals.UseArt(part.Step.Index, _ => new ArrowPicture(default));
+            var selected = cast.Local.Find(part.Step.TargetId);
+            if (selected is { Alive: true } && selected.Friendly != cast.LocalCaster.Friendly && InRange(selected.Foot))
+            {
+                if (middle)
+                {
+                    arrow.LocalTarget = selected;
+                    return;
+                }
+                centre = selected.Foot;
+            }
+            foreach (var enemy in cast.LocalTargets(centre, SearchRadius))
+                if (Prefer(enemy.Id, enemy.Foot)) arrow.LocalTarget = enemy;
             return;
         }
-        if (canName) centre = named.current_position;
-
-        Actor winner = null;
-        float best = float.PositiveInfinity;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, SearchRadius, enemies))
+        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
+        var picture = cast.Visuals.UseArt(part.Step.Index, _ => new ArrowPicture(enemies));
+        Actor named = World.world.units.get(part.Step.TargetId);
+        if (named?.data != null && enemies.Matches(named) && InRange(named.current_position))
         {
-            Vector2 point = actor.current_position;
-            Vector2 offset = point - start;
-            if (actor.data == null || offset.sqrMagnitude > TrackDistance * TrackDistance || !cast.Allows(point)) continue;
-            float alignment = Vector2.Dot(part.Frame.Forward, offset.normalized);
-            if (alignment <= 0f) continue;
-            float score = (point - centre).magnitude * .35f + (1f - alignment) * 10f;
-            if (score > best || score == best && winner != null && actor.id >= winner.id) continue;
-            best = score;
-            winner = actor;
+            if (middle)
+            {
+                picture.Lock(named);
+                return;
+            }
+            centre = named.current_position;
         }
-        if (winner != null) picture.Lock(winner);
+        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, SearchRadius, enemies))
+            if (actor.data != null && Prefer(actor.id, actor.current_position)) picture.Lock(actor);
     }
 
     /// <summary>从已确认的位置和朝向预报下一步。时停可以截短这一步，预报不会改动箭的状态。</summary>
@@ -128,9 +152,8 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         Vector2 direction = frame.Forward;
         float height = frame.Position.z;
         if (cast.Visuals.FindArt<ArrowPicture>(frame.Seed) is { } picture &&
-            picture.Followable(cast, frame) is { } target)
+            picture.Followable(cast, frame) is { } body)
         {
-            Vector3 body = SpatialActorPose.Foot(target) + Vector3.forward * (SpatialActorPose.Height(target) * .50f);
             Vector2 toward = body - frame.Position;
             float steeringTime = Mathf.Max(0f, Mathf.Min(age, part.Duration) - Mathf.Max(frame.Age, SpreadTime));
             float turn = TurnRate * steeringTime;
@@ -261,6 +284,7 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         private readonly Queue<(Vector3 Position, float Age)> trail = new(10);
 
         /// <summary>锁定的人物和本次人物资料，防止原版复用人物对象后追错人。</summary>
+        internal Fighter LocalTarget;
         private Actor locked;
         private ActorData identity;
 
@@ -268,6 +292,7 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         /// <param name="actor">锁定的敌人。</param>
         internal void Lock(Actor actor)
         {
+            LocalTarget = null;
             locked = actor;
             identity = actor?.data;
         }
@@ -275,13 +300,23 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         /// <summary>人物仍是敌人且没有甩到箭的后方时，返回锁定目标。</summary>
         /// <param name="cast">施放及其地块许可。</param>
         /// <param name="frame">本箭最后的真实位置与朝向。</param>
-        internal Actor Followable(WorldSpellCast cast, in SpellFrame frame)
+        internal Vector3? Followable(WorldSpellCast cast, in SpellFrame frame)
         {
-            if (locked == null || locked.data != identity || !enemies.Matches(locked) ||
-                !cast.Allows(locked.current_position)) return null;
-            Vector2 offset = locked.current_position - (Vector2)frame.Position;
+            Vector3 body;
+            if (cast.Local != null)
+            {
+                if (LocalTarget is not { Alive: true }) return null;
+                body = LocalTarget.Foot + Vector3.forward * .5f;
+            }
+            else
+            {
+                if (locked == null || locked.data != identity || !enemies.Matches(locked)) return null;
+                body = SpatialActorPose.Foot(locked) + Vector3.forward * (SpatialActorPose.Height(locked) * .50f);
+            }
+            if (!cast.Allows(body)) return null;
+            Vector2 offset = body - frame.Position;
             float distance = offset.magnitude;
-            return distance <= TrackDistance && Vector2.Dot(frame.Forward, offset) >= -distance * .45f ? locked : null;
+            return distance <= TrackDistance && Vector2.Dot(frame.Forward, offset) >= -distance * .45f ? body : null;
         }
 
         /// <summary>只添加真正走过的轨迹，时钟暂停时保留原来的痕迹。</summary>

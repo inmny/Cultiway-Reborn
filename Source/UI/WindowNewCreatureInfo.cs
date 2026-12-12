@@ -5,6 +5,7 @@ using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Core;
 using Cultiway.UI.CreatureInfoPages;
+using Cultiway.UI.Components;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
@@ -38,6 +39,8 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     private Actor actor;
     private ActorOverview overview;
     private ActorPortraitStage portrait;
+    internal static JournalInspection Inspection => _instance.inspection;
+    private JournalInspection inspection;
     private PolygonGraph _armor_graph, _master_graph;
     private CreatureInfoSection section;
     private int selectedIndex;
@@ -59,25 +62,23 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     {
         _instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
-        context.ApplyJournalTitle();
         PageScrollbarTemplate = context.ScrollbarTemplate;
         UiWideWindowFit.Attach(BackgroundTransform);
-        var layout = new UiJournal(BackgroundTransform);
+        var layout = new UiJournal(context, UiResources.MoonValley);
         portrait = layout.Stage.gameObject.AddComponent<ActorPortraitStage>();
         portrait.Setup();
         overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells));
         var nav = layout.Navigation;
         float step = UiJournalStyle.NavigationStep;
         float y = (nav.rect.height - groups.Length * step) / 2;
-        UiJournal.Rule(nav, 12, y - 9, nav.rect.width - 24);
         foreach (var group in groups)
         {
             sections.Add(new UiJournal.Tab(nav, group.Id, 5, y + 2, nav.rect.width - 10, step - 4,
                 "cultiway/icons/" + group.Icon, () => SelectSection(group.Key)));
             y += step;
         }
-        UiJournal.Rule(nav, 12, y + 8, nav.rect.width - 24);
         chapters = new UiJournalChapters(layout.Details, SelectPage);
+        inspection = JournalInspection.Build(layout);
         RegisterPage(CreatureInfoSection.Practice, nameof(ElementRootPage), a => a.GetExtend().HasElementRoot(), ElementRootPage.Setup,
             ElementRootPage.Show, ElementRootPage.GetTitle);
         RegisterPage(CreatureInfoSection.Combat, nameof(StatusEffectPage), a => a.GetExtend().GetStatuses().Count > 0, StatusEffectPage.Setup,
@@ -144,6 +145,7 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     /// <summary>释放页面、物品、法术和原版肖像持有的对象。</summary>
     private void ClearWorldBinding()
     {
+        inspection?.Close();
         actor = null;
         available.Clear();
         choices.Clear();
@@ -171,9 +173,10 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     }
 
     /// <summary>切换分组时直接打开第一个有效详情。</summary>
-    private void SelectSection(CreatureInfoSection key)
+    private void SelectSection(CreatureInfoSection key, string pageId = null)
     {
         if (actor == null || actor.isRekt()) return;
+        inspection.Close();
         section = key;
         choices.Clear();
         foreach (var entry in available)
@@ -185,8 +188,24 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         }
         bool home = key == CreatureInfoSection.Overview;
         overview.Root.gameObject.SetActive(home);
-        selectedIndex = 0;
+        selectedIndex = pageId == null ? 0 : Mathf.Max(0, choices.FindIndex(entry => entry.id == pageId));
         UpdatePage();
+    }
+
+    /// <summary>换装或服药后重新判定有效页，最后一件卸下时切回背包。</summary>
+    internal static void ShowInventoryAfterChange()
+    {
+        var window = _instance;
+        Actor unit = window.actor;
+        if (unit == null || unit.isRekt()) return;
+        string current = window.choices[window.selectedIndex].id;
+        window.available.Clear();
+        foreach (var entry in _page_registrations)
+            if (entry.condition(unit)) window.available.Add(entry);
+        if (!window.available.Any(entry => entry.id == current)) current = nameof(InventoryPage);
+        window.portrait.SetArtifacts(unit, ReadProfile(unit).Artifacts);
+        window.SelectSection(window.available.Any(e => e.section == CreatureInfoSection.Items)
+            ? CreatureInfoSection.Items : CreatureInfoSection.Overview, current);
     }
 
     /// <summary>重新读取本页，保留当前分组与页码。</summary>
@@ -201,7 +220,7 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         chapters.Hide();
         foreach (var page in pages.Values) page.gameObject.SetActive(false);
         var profile = ReadProfile?.Invoke(actor) ?? new ActorProfile();
-        portrait.SetArtifacts(profile.Artifacts);
+        portrait.SetArtifacts(actor, profile.Artifacts);
         overview.Bind(actor, profile);
     }
 

@@ -187,34 +187,42 @@ internal sealed partial class SpellSourceRuntime
     /// <summary>放大本人的原版整身帧，光轮、前臂和掌心在同一个投影坐标系中展开。</summary>
     private void Figure(PixelWorldCanvas c, Func<Vector3, Vector2> project, Group g, float unit, float t, float a, float pulse)
     {
-        var frames = world.Caster.animation_container?.idle?.frames;
-        if (frames == null || frames.Length == 0) return;
-        if (g.Figure == null)
-        {
-            var node = new GameObject("法相");
-            node.transform.SetParent(world.VisualRoot, false);
-            g.Figure = node.AddComponent<SpriteRenderer>();
-            g.Figure.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-            g.Figure.sortingOrder = 8;
-            var actor = world.Caster;
-            Sprite sprite = frames[0];
-            // 角色可能尚未进入原版可见列表。按本人的头型和肤色取整帧，避免读到未填充的头部缓存。
-            if (actor.hasColoredSprite() && actor.kingdom != null)
-                sprite = DynamicActorSpriteCreatorUI.getUnitSpriteForUI(actor, sprite) ?? sprite;
-            g.Figure.sprite = sprite;
-            g.Figure.flipX = g.FigureFacesRight;
-        }
-        var renderer = g.Figure;
-        float scale = (g.Source.Expanded ? 1.35f : 1f) * (4.2f + a * 1.8f) / Max(.01f, renderer.sprite.bounds.size.y);
-        renderer.transform.localScale = Vector3.one * scale;
         Vector3 centre = g.Centre;
-        // SpriteRenderer 围绕原图支点翻转，非居中帧的偏移也要同步镜像。
-        Vector3 offset = renderer.sprite.bounds.center;
-        if (renderer.flipX) offset.x = -offset.x;
-        renderer.transform.localPosition = new Vector3(centre.x, centre.y + centre.z * WorldSpellBrush.HeightProjection, 0f) - offset * scale;
-        ColorUtility.TryParseHtmlString(g.Colors.Wisp, out Color color);
-        color.a = a * .93f;
-        renderer.color = color;
+        float figureHeight = (g.Source.Expanded ? 1.35f : 1f) * (4.2f + a * 1.8f);
+        if (world.Local != null)
+        {
+            world.Models.Figure(centre, figureHeight, g.FigureFacesRight, g.Colors.Wisp, a);
+        }
+        else
+        {
+            var frames = world.Caster.animation_container?.idle?.frames;
+            if (frames == null || frames.Length == 0) return;
+            if (g.Figure == null)
+            {
+                var node = new GameObject("法相");
+                node.transform.SetParent(world.VisualRoot, false);
+                g.Figure = node.AddComponent<SpriteRenderer>();
+                g.Figure.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
+                g.Figure.sortingOrder = 8;
+                var actor = world.Caster;
+                Sprite sprite = frames[0];
+                // 角色可能尚未进入原版可见列表。按本人的头型和肤色取整帧，避免读到未填充的头部缓存。
+                if (actor.hasColoredSprite() && actor.kingdom != null)
+                    sprite = DynamicActorSpriteCreatorUI.getUnitSpriteForUI(actor, sprite) ?? sprite;
+                g.Figure.sprite = sprite;
+                g.Figure.flipX = g.FigureFacesRight;
+            }
+            var renderer = g.Figure;
+            float scale = figureHeight / Max(.01f, renderer.sprite.bounds.size.y);
+            renderer.transform.localScale = Vector3.one * scale;
+            // SpriteRenderer 围绕原图支点翻转，非居中帧的偏移也要同步镜像。
+            Vector3 offset = renderer.sprite.bounds.center;
+            if (renderer.flipX) offset.x = -offset.x;
+            renderer.transform.localPosition = new Vector3(centre.x, centre.y + centre.z * WorldSpellBrush.HeightProjection, 0f) - offset * scale;
+            ColorUtility.TryParseHtmlString(g.Colors.Wisp, out Color color);
+            color.a = a * .93f;
+            renderer.color = color;
+        }
         Vector2 p = project(centre);
         Vector2 head = p - Vector2.up * unit * 1.28f;
         float halo = (g.Source.Expanded ? 3.4f : 2.68f) * unit;
@@ -227,7 +235,7 @@ internal sealed partial class SpellSourceRuntime
                 Vector2.Perpendicular(ray) * 2f, i % 4 == 0 ? g.Colors.Wisp : g.Colors.Face, a * .88f);
         }
         // 冠冕和浮肩沿人物的显化比例展开，头部中央保留原版脸部。
-        float span = scale * renderer.sprite.bounds.size.y * unit / 6f;
+        float span = figureHeight * unit / 6f;
         Ink ink = g.Colors;
         Vector2 brow = p - Vector2.up * span * 1.51f;
         c.Bar(brow - Vector2.right * span * .94f, brow + Vector2.right * span * .94f, .12f * span, ink.Deep, a);

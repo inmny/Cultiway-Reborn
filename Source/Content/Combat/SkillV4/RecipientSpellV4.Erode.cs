@@ -13,8 +13,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe SpiritErode { get; } = WithEffect(new ErodeShape(), Windup, .24f, FlyErode,
-        new EffectRule(SpellEventKind.Actor, ConsumeSpirit, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.ResourceDrained), AtHand, ErodeTime, SpellEventKind.Obstacle);
+        RecipientChange.Drain("spirit", DrainLimit).Rule(ConsumeSpirit), AtHand, ErodeTime, SpellEventKind.Obstacle);
 
     internal static bool CanSendPlainErode(Actor caster, ActiveAbilityTarget request) =>
         caster?.data != null && request.Object is Actor { data: not null } actor &&

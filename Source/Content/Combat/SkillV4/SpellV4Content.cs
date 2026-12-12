@@ -69,7 +69,7 @@ internal static class SpellV4Content
     /// <summary>每次主招实际出手只记一次。</summary>
     private static void RecordFireballUse(SpellEffectContext effect)
     {
-        if (effect.World is WorldSpellCast world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
+        if (effect.World is WorldSpellCast { Local: null } world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
             FireballSkills.RecordRelease(world.Caster.GetExtend());
     }
     internal static BasicSpellDefinition PlainWater => Register(WaterVeilId, "WaterVeil", "water", WaterVeil, 6f);
@@ -94,6 +94,16 @@ internal static class SpellV4Content
         }
         var world = (WorldSpellCast)effect.World;
         Vector3 point = effect.Result.Point;
+        if (world.Local != null)
+        {
+            foreach (var actor in world.LocalTargets(point, BlastRadius))
+            {
+                if (effect.Part.HasTouched(actor.Id) && actor.Id != effect.Result.Target) continue;
+                var touch = new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id);
+                WorldSpellEffects.ApplyDamage(effect.WithResult(touch), 24f, ElementComposition.Static.Fire);
+            }
+            return;
+        }
         var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
         var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale * effect.Part.RemainingForce,
             ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));

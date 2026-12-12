@@ -34,7 +34,8 @@ void Select(Component window, string menuField, Func<string, bool> match)
     int index = Enumerable.Range(0, options.Count).Single(i => match((string)Field(options[i], "Label")));
     ((Button)((IList)Field(menu, "_optionButtons"))[index]).onClick.Invoke();
 }
-PavilionNew(); Select(pavilion, "_optionMenu", label => label.Contains(original.Name));
+pavilion.transform.Find("Background/Journal/Navigation/Designs").GetComponent<Button>().onClick.Invoke();
+Select(pavilion, "_optionMenu", label => label.Contains(original.Name));
 // COMMON_CONTROLS
 void EditOption(string key) => Select(editor, "menu", label => label == T(key));
 void PavilionOption(string key) => Select(pavilion, "_optionMenu", label => label == T(key));
@@ -49,7 +50,8 @@ float Cooldown(string id) => ActiveAbilityService.ResolveControlState(owner, new
 async Task Library()
 {
     ScrollWindow.showWindow(WindowWanfaPavilion.Id); await Frames();
-    PavilionOption("ConstructionLibrary"); await Frames();
+    pavilion.transform.Find("Background/Journal/Navigation/Favorites").GetComponent<Button>().onClick.Invoke();
+    await Frames();
 }
 string previousClipboard = GUIUtility.systemCopyBuffer;
 try

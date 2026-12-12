@@ -18,7 +18,7 @@ internal static class RevealGleamV4
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
         Effects =
         [
-            new(SpellEventKind.Actor, ClearConcealed, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
+            new(SpellEventKind.Actor, SpellOperations.Bind(ClearConcealed, SpellOperations.Clear("concealed")), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
         ],
     };
 
@@ -98,7 +98,7 @@ internal static class RevealGleamV4
             float scale = WorldSpellEffects.GroundScale(frame.Size);
             if (frame.LandedAge >= SweepTime(scale) + RecoverTime(scale) ||
                 frame.LandedAge >= 0f && (frame.Position.z > .01f ||
-                    !CanShineAt(world.Cast.Caster, frame.Position, world.Cast.Order))) return;
+                    world.Cast.Local == null && !CanShineAt(world.Cast.Caster, frame.Position, world.Cast.Order))) return;
             Art(world, frame.Seed).Draw(world.Cast, frame, scale, gather);
         }
 

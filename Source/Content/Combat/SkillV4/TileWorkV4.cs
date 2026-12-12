@@ -52,13 +52,23 @@ internal static class TileWorkV4
     {
         SpellRecipe recipe = Build(windup, operation.Result, operation.Accepts, operation.Change, drawing,
             origin, trajectory, duration);
+        recipe.TerrainOperation = operation.Name;
+        recipe.ContactEvents = TrackContact(operation.Accepts, operation);
         recipe.Effects =
         [
             new(SpellEventKind.TileContact, context =>
             {
                 var world = (WorldSpellCast)context.World;
-                WorldTile tile = GroundCoverageV4.At(context.Result.Point);
-                if (tile?.tile_id != context.Result.Target || !operation.TryApply(world, tile, out SpellTileChange change)) return;
+                SpellTileChange change;
+                if (world.Local is { } local)
+                {
+                    if (!operation.TryApply(local, context.Result, out change)) return;
+                }
+                else
+                {
+                    WorldTile tile = GroundCoverageV4.At(context.Result.Point);
+                    if (tile?.tile_id != context.Result.Target || !operation.TryApply(world, tile, out change)) return;
+                }
                 context.Emit(new SpellEvent(operation.Result, change.Point, change.TileId, 1f,
                     context.Result.Direction, SpellSubject.Tile, tiles: new[] { change }));
             }, SpellRepeat.OncePerPart, emits: operation.Result),
@@ -86,6 +96,25 @@ internal static class TileWorkV4
             [
                 new(SpellEventKind.TileContact, context =>
                 {
+                    if (((WorldSpellCast)context.World).Local is { } scene)
+                    {
+                        int index = scene.Site(context.Result.Point);
+                        if (changed == SpellEventKind.Repaired)
+                        {
+                            if (scene.Structure == null) return;
+                            int repaired = scene.Structure.Heal(CopperRivetCast.MaxRepair, scene.Time);
+                            if (repaired == 0) return;
+                            scene.ObjectChanges++;
+                            context.Emit(new SpellEvent(changed, context.Result.Point, index, repaired, subject: SpellSubject.Tile));
+                        }
+                        else if (scene.Grid.GetTopType(index) != TopTileLibrary.grass_low)
+                        {
+                            scene.Grid.SetTile(index, new Core.SubWorlds.Model.SubWorldTile(TileLibrary.soil_low.id, TopTileLibrary.grass_low.id));
+                            scene.Changes++;
+                            context.Emit(new SpellEvent(changed, context.Result.Point, index, 1, subject: SpellSubject.Tile));
+                        }
+                        return;
+                    }
                     if (FindTile(context, usable) is not { } tile || tile.tile_id != context.Result.Target) return;
                     float amount = apply((WorldSpellCast)context.World, tile);
                     if (amount <= 0f) return;
@@ -95,12 +124,22 @@ internal static class TileWorkV4
             ],
         };
 
-    internal static IReadOnlyList<EffectRule> TrackContact(Func<WorldSpellCast, WorldTile, bool> usable) =>
+    internal static IReadOnlyList<EffectRule> TrackContact(Func<WorldSpellCast, WorldTile, bool> usable, TileOperationV4 operation = null) =>
     [
         new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
             emits: SpellEventKind.Ground),
         new(SpellEventKind.Ground, context =>
         {
+            if (((WorldSpellCast)context.World).Local is { } scene)
+            {
+                Vector2 point = context.Result.Point;
+                if (!scene.Contains(point)) return;
+                int index = scene.Site(point);
+                if (operation == null || operation.AcceptsLocal(scene, index))
+                    context.Emit(new SpellEvent(SpellEventKind.TileContact, CellCentre(scene.Grid.GetX(index), scene.Grid.GetY(index)), index,
+                        direction: context.Part.Frame.Forward, subject: SpellSubject.Tile));
+                return;
+            }
             if (FindTile(context, usable) is not { } tile) return;
             context.Emit(new SpellEvent(SpellEventKind.TileContact, CellCentre(tile.x, tile.y), tile.tile_id,
                 direction: context.Part.Frame.Forward));

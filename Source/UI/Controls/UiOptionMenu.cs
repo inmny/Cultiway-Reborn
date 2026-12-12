@@ -28,6 +28,8 @@ internal sealed class UiOptionMenuConfig
     public string CloseTooltipTitle;
     public string CloseTooltipDescription;
     public string DefaultIconPath = UiIcons.Options;
+    /// <summary>卷册内的选择菜单临时占用右栏，关闭时还原先前的检索结果。</summary>
+    public RectTransform JournalDetails;
     /// <summary>前三个文本值为本地化键时，用原版文本组件跟随语言切换。</summary>
     public bool LocalizeLabels;
     /// <summary>可选的独立窗口关闭入口。</summary>
@@ -74,7 +76,12 @@ internal sealed class UiOptionMenu
     {
         _config = config;
         _frame = UiWindowFrame.CreateOuterSize(parent, "OptionMenu", config.PanelWidth, 120f, PanelPadding);
-        _frame.Root.localPosition = new Vector3(0f, -4f);
+        if (config.JournalDetails == null) _frame.Root.localPosition = new Vector3(0f, -4f);
+        else
+        {
+            _frame.Root.position = config.JournalDetails.TransformPoint(config.JournalDetails.rect.center);
+            _frame.Background.enabled = false;
+        }
         _innerWidth = config.PanelWidth - _frame.Insets.Horizontal;
         _scrollWidth = _innerWidth - ViewportInset * 2f;
         float scrollbarSlotWidth = UiTheme.Current.Metrics.ScrollbarSlotWidth;
@@ -105,7 +112,7 @@ internal sealed class UiOptionMenu
         optionLayout.padding = new RectOffset((int)ContentPadding, (int)ContentPadding,
             (int)ContentPadding, (int)ContentPadding);
         _optionsPane.AttachOriginalScrollbar(scrollbarTemplate);
-        _optionsPane.SetSurface(UiSurface.WindowInner, ViewportInset);
+        if (config.JournalDetails == null) _optionsPane.SetSurface(UiSurface.WindowInner, ViewportInset);
         _empty = new UiEmptyState(_optionsPane.Root, config.EmptyText, _scrollWidth - 8f, 24f);
         Button template = UiElements.CreateIconTextButton(_optionsPane.Content, "OptionTemplate", config.DefaultIconPath,
             string.Empty, _cellWidth, config.CellHeight, null);
@@ -122,6 +129,15 @@ internal sealed class UiOptionMenu
         _close = UiElements.CreateIconTextButton(footer.transform, "Close", UiIcons.Cancel,
             config.CloseText, _innerWidth - 12f, CloseHeight, config.CloseWindow ?? Hide);
         UiTooltip.Set(_close.gameObject, config.CloseTooltipTitle, config.CloseTooltipDescription);
+        if (config.JournalDetails != null)
+        {
+            _title.color = UiJournal.Style.Gold;
+            UiJournal.StyleSearch(_search);
+            UiJournal.SetTabSurface(_close.GetComponent<Image>(), true);
+            _close.transform.Find("Icon").gameObject.SetActive(false);
+            UiLayout.Stretch(_close.GetComponentInChildren<Text>(true).rectTransform, 14, 14, 0, 0);
+            _close.GetComponent<TipButton>().showOnClick = false;
+        }
         if (config.LocalizeLabels)
         {
             ((Text)_search.placeholder).gameObject.AddComponent<LocalizedText>().setKeyAndUpdate(config.SearchPlaceholder);
@@ -172,7 +188,8 @@ internal sealed class UiOptionMenu
             });
             UiElements.SetButtonIcon(button,
                 option.Selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
-            UiStateStyle.SetSelected(button, option.Selected);
+            if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, option.Selected);
+            else UiJournal.SetTabSurface(button.GetComponent<Image>(), option.Selected);
             _optionButtons.Add(button);
             _options.Add(option);
         }
@@ -181,6 +198,7 @@ internal sealed class UiOptionMenu
         _search.gameObject.SetActive(_searchVisible);
         _search.SetTextWithoutNotify(string.Empty);
         FilterOptions(string.Empty);
+        if (_config.JournalDetails != null) _config.JournalDetails.gameObject.SetActive(false);
         _modal.Show();
     }
 
@@ -238,6 +256,7 @@ internal sealed class UiOptionMenu
     /// <summary>保留窗口，关闭弹层并释放本次候选的回调。</summary>
     public void Hide()
     {
+        if (_config.JournalDetails != null && _modal.Panel.activeSelf) _config.JournalDetails.gameObject.SetActive(true);
         _modal.Hide();
         UiTooltip.Clear(_title.gameObject);
         ClearOptions();

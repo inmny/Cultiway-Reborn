@@ -18,7 +18,8 @@ internal static class HealingRainV4
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
             new(SpellEventKind.Ground, CollectRecipients, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, Heal, SpellRepeat.OncePerTarget, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, context => WorldSpellEffects.Restore(context, HealingRainCast.HealRatio),
+            SpellRepeat.OncePerTarget, emits: SpellEventKind.Healed)],
     };
 
     private static void CollectRecipients(SpellEffectContext context)
@@ -26,6 +27,12 @@ internal static class HealingRainV4
         var world = (WorldSpellCast)context.World;
         Vector3 centre = context.Result.Point;
         float reach = context.Part.Volume.Half.x;
+        if (world.Local != null)
+        {
+            foreach (var unit in world.LocalTargets(centre, reach, friendly: true))
+                context.Emit(new SpellEvent(SpellEventKind.Actor, unit.Foot, unit.Id, direction: context.Part.Frame.Forward));
+            return;
+        }
         Actor caster = world.Caster;
         bool casterIncluded = false;
         CombatTargeting.ForEachActor(caster, centre, reach, CombatTargeting.TargetDisposition.Any, Mark);
@@ -40,21 +47,6 @@ internal static class HealingRainV4
             context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(actor), actor.id,
                 direction: context.Part.Frame.Forward));
         }
-    }
-
-    private static void Heal(SpellEffectContext context)
-    {
-        var world = (WorldSpellCast)context.World;
-        SpellEvent contact = context.Result;
-        Actor actor = World.world.units.get(contact.Target);
-        if (actor?.data == null || !actor.isAlive() || !world.Allows(contact.Point)) return;
-        var before = SpringHealCast.ReadLife(actor);
-        float asked = Mathf.Min(before.Maximum * HealingRainCast.HealRatio * world.EffectScale, before.Maximum - before.Current);
-        if (asked <= 0f) return;
-        CombatResourceEffects.RestoreHealth(actor, asked);
-        float added = SpringHealCast.ReadLife(actor).Current - before.Current;
-        if (added > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, added, contact.Direction));
     }
 
     private sealed class RainShape : SpellShape

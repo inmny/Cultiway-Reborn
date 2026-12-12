@@ -22,11 +22,11 @@ internal static class BoughCageV4
         Duration = CloseAt - SlideAt,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, TouchFoot, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFoot, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, BindFoot, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Actor, SpellOperations.Bind(BindFoot, SpellOperations.Status("bound", HoldFor)), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.StatusApplied | SpellEventKind.Ground),
         ],
     };

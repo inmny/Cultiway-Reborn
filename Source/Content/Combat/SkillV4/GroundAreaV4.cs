@@ -57,10 +57,10 @@ internal static class GroundAreaV4
         SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied, grow: .9f);
     internal static readonly SpellRecipe SpringWell = Build(3.1f, 3.1f, 3.5f, .75f,
         GroundSurfaceStyle.Spring, [SpellV4Decorations.Wood, SpellV4Decorations.Water],
-        SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true);
+        SpellEventKind.Actor, context => WorldSpellEffects.Restore(context, .035f), SpellEventKind.Healed, friendly: true);
     internal static readonly SpellRecipe SpringRing = Build(3.1f, 3.1f, 3.5f, .75f,
         GroundSurfaceStyle.Spring, [SpellV4Decorations.Wood, SpellV4Decorations.Water],
-        SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true, ring: true);
+        SpellEventKind.Actor, context => WorldSpellEffects.Restore(context, .035f), SpellEventKind.Healed, friendly: true, ring: true);
     internal static readonly SpellRecipe EmberTrail = Build(1.25f, 1.25f, 1.45f, .45f,
         GroundSurfaceStyle.Ember, [SpellV4Decorations.Fire],
         SpellEventKind.Actor, effect => WorldSpellEffects.ApplyDamage(effect, 5f,
@@ -109,6 +109,11 @@ internal static class GroundAreaV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent contact = context.Result;
+        if (world.Local != null)
+        {
+            SpellOperations.ApplyStatus(context, "slow", 1.3f);
+            return;
+        }
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(contact.Point)) return;
         var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.Caster,
@@ -117,29 +122,20 @@ internal static class GroundAreaV4
         context.EmitStatus(applied);
     }
 
-    private static void Restore(SpellEffectContext context)
-    {
-        var world = (WorldSpellCast)context.World;
-        SpellEvent contact = context.Result;
-        Actor target = World.world.units.get(contact.Target);
-        if (target?.data == null || !target.isAlive() || !world.Allows(contact.Point)) return;
-        var before = SpringHealCast.ReadLife(target);
-        float asked = Mathf.Min(before.Maximum * .035f * world.EffectScale, before.Maximum - before.Current);
-        if (!(asked > 0f)) return;
-        CombatResourceEffects.RestoreHealth(target, asked);
-        float restored = SpringHealCast.ReadLife(target).Current - before.Current;
-        if (restored > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, restored, contact.Direction, ground: contact.Ground));
-    }
-
     private static void Poison(SpellEffectContext effect)
     {
         var world = (WorldSpellCast)effect.World;
         SpellEvent touch = effect.Result;
+        const float poisonSeconds = 3f, damagePerSecond = 3f;
+        if (world.Local is { } local)
+        {
+            if (local.Find(touch.Target)?.Has("poison", local.Time) == true) return;
+            SpellOperations.ApplyStatus(effect, "poison", poisonSeconds, damagePerSecond * world.EffectScale);
+            return;
+        }
         Actor target = World.world.units.get(touch.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(touch.Point) || target.hasTrait(S_Trait.poison_immune) ||
             CombatStatusEffects.HasStatus(target, StatusEffects.Poison)) return;
-        const float poisonSeconds = 3f, damagePerSecond = 3f;
         effect.EmitStatus(CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Poison, poisonSeconds, world.Caster,
             world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
             tickValue: damagePerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison));
@@ -156,6 +152,9 @@ internal static class GroundAreaV4
         }
 
         private readonly ConditionalWeakTable<SpellInstance, Occupants> occupants = new();
+        internal bool Provides(string material) => Array.IndexOf(materials, material) >= 0;
+        internal bool Friendly => friendly;
+        internal bool Ring => ring;
         private bool Lightning => style == GroundSurfaceStyle.Lightning;
 
         internal AreaShape WithFootprint(in SpellGroundFootprint footprint) =>
@@ -174,15 +173,24 @@ internal static class GroundAreaV4
             GroundCoverageV4.OpenGround(GroundCoverageV4.At(step.Origin));
 
         internal void Prepare(WorldSpellCast world, SpellInstance part)
+            => world.PrepareGround(part, Footprint(part));
+
+        internal SpellGroundFootprint Footprint(SpellInstance part)
         {
             SpellVolume volume = Measure(part.Frame, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth));
             float inner = inherited?.Inner ?? 0f;
             if (ring) inner = Mathf.Max(inner, Mathf.Min(volume.Half.x, volume.Half.y) * .52f);
-            var footprint = inherited is { Pieces: not null } multi
+            return inherited is { Pieces: not null } multi
                 ? ScalePieces(multi, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth))
                 : inherited is { } source ? source.WithVolume(volume, inner) :
                 new SpellGroundFootprint(volume, volume.Centre, inner);
-            world.PrepareGround(part, footprint);
+        }
+
+        internal void RefreshCoverage(SpellInstance part, GroundCoverageV4.Field field, float at)
+        {
+            float scale = part.Recipe.GrowthSeconds > 0f
+                ? Mathf.Lerp(FrostStartingScale, 1f, at / part.Recipe.GrowthSeconds) : 1f;
+            field.Refresh(scale, collectWalls: Lightning);
         }
 
         private SpellGroundFootprint ScalePieces(in SpellGroundFootprint source, Vector3 size)
@@ -205,26 +213,36 @@ internal static class GroundAreaV4
             var state = occupants.GetOrCreateValue(effect.Part);
             bool expired = effect.Result.Kind == SpellEventKind.Expired;
             float at = effect.Result.Kind == SpellEventKind.Released ? 0f : effect.Part.NextPulse;
-            float scale = effect.Part.Recipe.GrowthSeconds > 0f
-                ? Mathf.Lerp(FrostStartingScale, 1f, at / effect.Part.Recipe.GrowthSeconds) : 1f;
-            if (expired) SpellFieldIndex.Expire(world, effect.Part);
+            if (expired)
+            {
+                world.Fields.Expire(world, effect.Part);
+            }
             else
             {
-                field.Refresh(scale, collectWalls: Lightning);
+                RefreshCoverage(effect.Part, field, at);
                 // 预警也会刷新覆盖，只有实际落地后才开放。后续脉冲直接更新同一份地格。
                 if (effect.Result.Kind == SpellEventKind.Released)
-                    SpellFieldIndex.Register(world, effect.Part, field, materials);
+                    world.Fields.Register(world, effect.Part, field, materials);
                 if (field.Active.Count != 0) effect.RecordGround(field.Footprint);
             }
             int beat = Lightning ? GroundCadenceV4.Beat(at) : 0;
             bool checkOccupancy = !Lightning || expired || GroundCadenceV4.Section(beat) == 0;
-            var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
+            var enemies = world.Local == null ? new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom) : default;
             if (checkOccupancy) state.Current.Clear();
             if (!expired)
             {
-                if (field.Pieces == null) Scan(field);
-                else foreach (var piece in field.Pieces) Scan(piece);
-                if (friendly) Collect(world.Caster);
+                if (world.Local is { } local)
+                {
+                    foreach (var unit in local.Fighters)
+                        if (unit.Alive && (unit.Friendly == world.LocalCaster.Friendly) == friendly && field.HasCellAt(unit.Foot))
+                            Visit(unit.Id, unit.Foot);
+                }
+                else
+                {
+                    if (field.Pieces == null) Scan(field);
+                    else foreach (var piece in field.Pieces) Scan(piece);
+                    if (friendly) Collect(world.Caster);
+                }
             }
             if (!checkOccupancy) return;
             foreach (var previous in state.Previous)
@@ -241,32 +259,37 @@ internal static class GroundAreaV4
             void Collect(Actor actor)
             {
                 if (!TryReadFoot(actor, world, enemies, out Vector3 foot) || !field.HasCellAt(foot)) return;
+                Visit(actor.id, foot);
+            }
+
+            void Visit(long id, Vector3 foot)
+            {
                 var piece = field.AtPiece(foot);
                 Vector2 forward = piece.Volume.Forward;
                 if (checkOccupancy)
                 {
-                    if (state.Current.ContainsKey(actor.id)) return;
-                    state.Current.Add(actor.id, foot);
-                    if (!state.Previous.ContainsKey(actor.id))
-                        effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, actor.id, direction: forward,
+                    if (state.Current.ContainsKey(id)) return;
+                    state.Current.Add(id, foot);
+                    if (!state.Previous.ContainsKey(id))
+                        effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, id, direction: forward,
                             ground: field.Footprint, recipientFoot: foot));
                 }
                 if (!Lightning)
                 {
-                    effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: forward, ground: field.Footprint));
+                    effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, id, direction: forward, ground: field.Footprint));
                     return;
                 }
-                if (!GroundCadenceV4.InBudget(beat) || GroundCoverageV4.At(foot) is not { } tile ||
+                if (!GroundCadenceV4.InBudget(beat) ||
                     field.SectionAt(foot) != GroundCadenceV4.Section(beat)) return;
                 var struck = state.Struck ??= new();
-                struck.TryGetValue(actor.id, out var last);
+                struck.TryGetValue(id, out var last);
                 if (!GroundCadenceV4.CanStrike(beat, last.Beat, last.Count)) return;
-                struck[actor.id] = (beat, last.Count + 1);
+                struck[id] = (beat, last.Count + 1);
                 float power = last.Count == 0 ? 3f : 2f;
-                if (WetSurface.Contains(World.world, tile)) power += 1f;
+                if (world.Local?.Wet(Vector2Int.FloorToInt(foot)) ?? WetSurface.Contains(World.world, GroundCoverageV4.At(foot))) power += 1f;
                 Vector2 outward = (Vector2)foot - (Vector2)piece.Volume.Centre;
                 if (piece.Volume.Round && outward.sqrMagnitude > .0001f) forward = outward.normalized;
-                effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, power, forward, ground: field.Footprint));
+                effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, id, power, forward, ground: field.Footprint));
             }
         }
 
@@ -295,7 +318,7 @@ internal static class GroundAreaV4
                 (GroundSurfaceStyle.Ember or GroundSurfaceStyle.Lightning, SpellEventKind.Damage or SpellEventKind.Blocked))
                 world.GroundSurface(style).NoteHit(result, world.Clock);
             if (style == GroundSurfaceStyle.Poison && result.Kind == SpellEventKind.StatusApplied &&
-                world.Cast.Ground(frame.Seed) is { } field)
+                world.Ground(frame.Seed) is { } field)
             {
                 var piece = field.AtPiece(result.Point);
                 if (piece != null) PoisonArt(world, frame.Seed, piece).Touch(result.Point,
@@ -305,7 +328,7 @@ internal static class GroundAreaV4
 
         private void Paint(in SpellFrame frame, ISpellBrush brush, bool preparing)
         {
-            if (brush is not WorldSpellBrush world || world.Cast.Ground(frame.Seed) is not { } field || field.Active.Count == 0)
+            if (brush is not WorldSpellBrush world || world.Ground(frame.Seed) is not { } field || field.Active.Count == 0)
                 return;
             if (style == GroundSurfaceStyle.Poison)
             {
@@ -313,7 +336,7 @@ internal static class GroundAreaV4
                 else foreach (var piece in field.Pieces) PaintPoison(world, frame, piece);
                 return;
             }
-            SpellInstance part = world.Cast.GroundPart(frame.Seed);
+            SpellInstance part = world.GroundPart(frame.Seed);
             float fade = preparing ? 1f : Mathf.Clamp01((1f - frame.Progress) * part.Duration / .24f);
             float opacity = preparing
                 ? Mathf.Lerp(.12f, .26f, frame.Progress)
@@ -333,7 +356,7 @@ internal static class GroundAreaV4
         }
 
         private static VenomMistDrawing PoisonArt(WorldSpellBrush world, int index, GroundCoverageV4.Field piece) =>
-            world.UseArt(index, root => new PoisonPictures(root, unchecked((int)world.Cast.Id - index))).Get(piece);
+            world.UseArt(index, root => new PoisonPictures(root, unchecked(world.Seed - index))).Get(piece);
 
         private sealed class PoisonPictures(Transform root, int seed) : IDisposable
         {

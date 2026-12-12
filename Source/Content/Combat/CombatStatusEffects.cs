@@ -173,13 +173,14 @@ public static partial class CombatStatusEffects
     }
 
     /// <summary>实际扣血留下附身余焰。弱火延长时间，强火接管余焰，原来的下一跳照常发生。</summary>
+    internal const float BurnDuration = 3.6f, BurnRatio = .28f;
+
     internal static StatusReceipt RefreshContactBurn(Actor target, Actor source, Cultiway.Core.EventSystem.Events.GetHitEvent hit)
     {
-        const float duration = 3.6f, ratioPerSecond = .28f;
-        float strength = hit.Damage * ratioPerSecond;
+        float strength = hit.Damage * BurnRatio;
         Entity existing = StatusService.Find(target, StatusEffects.Burn);
         bool weaker = !existing.IsNull && existing.GetComponent<StatusTickState>().Value > strength;
-        return StatusService.Apply(target, StatusEffects.Burn, duration, source, entity =>
+        return StatusService.Apply(target, StatusEffects.Burn, BurnDuration, source, entity =>
         {
             if (weaker) return;
             ref StatusTickState tick = ref entity.GetComponent<StatusTickState>();

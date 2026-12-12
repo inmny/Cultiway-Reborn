@@ -129,7 +129,10 @@ public static class CombatDamageEffects
     /// <summary>按实际元素占比加权。单系精通到 100 时提供一半的最高加成。</summary>
     /// <param name="stats">施术者面板上已汇总的属性。</param>
     /// <param name="composition">这次伤害的元素组成。</param>
-    private static float ResolveMasteryMultiplier(BaseStats stats, ElementComposition composition)
+    private static float ResolveMasteryMultiplier(BaseStats stats, ElementComposition composition) =>
+        ResolveMasteryMultiplier(stats, null, composition);
+
+    internal static float ResolveMasteryMultiplier(BaseStats stats, float[] saved, ElementComposition composition)
     {
         const float maxBonus = .6f, halfBonusAt = 100f;
         float bonus = 0f, totalWeight = 0f;
@@ -137,7 +140,7 @@ public static class CombatDamageEffects
         {
             float weight = composition[element];
             if (weight <= 0f) continue;
-            float mastery = Mathf.Max(0f, stats[WorldboxGame.BaseStats.MasterStats[element]]);
+            float mastery = Mathf.Max(0f, saved != null ? saved[element] : stats[WorldboxGame.BaseStats.MasterStats[element]]);
             bonus += weight * (mastery / (mastery + halfBonusAt));
             totalWeight += weight;
         }

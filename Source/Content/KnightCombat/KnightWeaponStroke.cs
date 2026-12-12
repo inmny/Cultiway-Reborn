@@ -1,3 +1,4 @@
+using Cultiway.Core.Skills;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Libraries;
@@ -85,7 +86,10 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         if (active.TryGetValue(id, out var stroke)) stroke.readEnd = true;
     }
 
-    protected override void OnCancel() => active.Remove(castId);
+    protected override void OnCancel()
+    {
+        if (!local) active.Remove(castId);
+    }
 
     /// <summary>锋面和盾面只在实际扣血或承力的位置闪亮。</summary>
     internal static void Contact(Actor source, long cast, Vector3 point, Vector2 forward, double at, bool guard,
@@ -160,9 +164,43 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     /// <summary>开一层锋尖和一层地面。像素资料固定在本招实际地图起点附近。</summary>
     protected override void Begin(PixelWorldCastInput input)
     {
-        origin = foot = input.Target;
-        air = Own(new PixelWorldCanvas(Root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, CanvasSize, CanvasSize, CanvasDensity));
-        ground = Own(new PixelWorldCanvas(Root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, CanvasSize, CanvasSize, CanvasDensity));
+        OpenCanvas(Root, input.Target);
+    }
+
+    internal string Anchor => anchor;
+    private bool local;
+    private Vector3 localFoot;
+    private float Height => local ? localFoot.z : Source.position_height;
+
+    internal void OpenLocal(Transform root, Vector3 start)
+    {
+        local = true;
+        localFoot = start;
+        OpenCanvas(root, start);
+    }
+
+    internal void HitLocal(Vector3 point, float age, int stage, bool guard) =>
+        sparks.Add((point, Vector2.right, age, guard, false, stage, false, 0, default));
+
+    internal void DrawLocal(AbilityCast action, BodyActionBinding binding, Vector3 position, float time)
+    {
+        if (Ended) return;
+        localFoot = position;
+        if (action.Plan.Body.WeaponForm != null && action.BodyPose is { } pose && action.Phase == AbilityCastPhase.Active)
+        {
+            var matrix = action.Plan.Body.HeldWeaponMatrix(pose);
+            if (binding.WeaponAnchorAt(matrix, anchor) is { } tip)
+                SampleWeapon(pose.Hand, tip, binding.Direction, time, action.BodyStage, matrix, true);
+        }
+        readEnd = action.Finished;
+        Advance(time);
+    }
+
+    private void OpenCanvas(Transform root, Vector2 start)
+    {
+        origin = foot = start;
+        air = Own(new PixelWorldCanvas(root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, CanvasSize, CanvasSize, CanvasDensity));
+        ground = Own(new PixelWorldCanvas(root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, CanvasSize, CanvasSize, CanvasDensity));
         air.Place(origin, false);
         ground.Place(origin, false);
     }
@@ -177,7 +215,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             KnightManeuver.CloseSweep or KnightManeuver.Flurry => .12f,
             _ => .175f
         };
-        double now = Map.getCurWorldTime();
+        double now = local ? elapsed : Map.getCurWorldTime();
         float contactLife = weapon is "shield" or "hammer" ? .37f : weapon == "axe" ? .34f : .26f;
         sparks.RemoveAll(spark => now - spark.At > contactLife);
         while (path.Count > 0 && elapsed - path[0].At > linger) path.RemoveAt(0);
@@ -185,16 +223,16 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         TrimGroundTraces(elapsed);
         if (!readEnd)
         {
-            Vector2 next = Source.current_position;
+            Vector2 next = local ? localFoot : Source.current_position;
             if ((next - foot).sqrMagnitude > .016f)
             {
-                if ((next - foot).sqrMagnitude < 1.45f && Source.position_height < .12f)
+                if ((next - foot).sqrMagnitude < 1.45f && Height < .12f)
                     steps.Add((foot, next, elapsed));
                 foot = next;
             }
-            if (weapon != "bow") ReadWeapon();
+            if (!local && weapon != "bow") ReadWeapon();
         }
-        Vector2 center = foot + Vector2.up * Source.position_height * .5f;
+        Vector2 center = foot + Vector2.up * Height * .5f;
         if ((center - origin).sqrMagnitude > 12.25f)
         {
             origin = center;
@@ -234,39 +272,45 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                          weapon == "axe" && maneuver == KnightManeuver.Pull ||
                          maneuver == KnightManeuver.Lift && stage > 0))
             {
-                if (weapon is "spear" or "shield" or "hammer" && maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall)
-                {
-                    // 枪势压到地表就收住，落地后的力量由真实落点另画。
-                    if (impactSurface != null) return;
-                    tip.z = Mathf.Max(0f, tip.z);
-                }
-                Vector2 rimSide = default, rimUp = default;
-                if (weapon == "shield")
-                {
-                    // 与铁盾模型的椭圆外缘取同一平面，再投到原版俯视画面。
-                    tip += weaponPose.MultiplyVector(new Vector3(0f, 0f, -.09f));
-                    rimSide = ShieldCanvasVector(weaponPose.MultiplyVector(Vector3.right * .88f));
-                    rimUp = ShieldCanvasVector(weaponPose.MultiplyVector(Vector3.up * 1.16f));
-                }
-                else if (weapon == "hammer")
-                {
-                    rimSide = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.up * .27f));
-                    rimUp = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.forward * .35f));
-                }
-                var sample = new StrokeSample(hand, tip, direction, elapsed, stage, rimSide, rimUp);
-                if (active) TraceGround(sample);
-                else previousGroundSample = null;
-                if (path.Count == 0) path.Add(sample);
-                else
-                {
-                    var last = path[path.Count - 1];
-                    if (stage != last.Stage || (weapon is "spear" or "sword" or "shield" or "axe" or "hammer"
-                            ? elapsed - last.At >= .018f
-                            : elapsed > last.At && (tip - last.Tip).sqrMagnitude > .0003f))
-                        path.Add(sample);
-                }
+                SampleWeapon(hand, tip, direction, elapsed, stage, weaponPose, active);
             }
             else previousGroundSample = null;
+        }
+    }
+
+    /// <summary>所有场地使用相同的锋面投影与采样间隔。</summary>
+    private void SampleWeapon(Vector3 hand, Vector3 tip, Vector2 direction, float elapsed, int stage, Matrix4x4 weaponPose, bool active)
+    {
+        if (weapon is "spear" or "shield" or "hammer" && maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall)
+        {
+            // 枪势压到地表就收住，落地后的力量由真实落点另画。
+            if (impactSurface != null) return;
+            tip.z = Mathf.Max(0f, tip.z);
+        }
+        Vector2 rimSide = default, rimUp = default;
+        if (weapon == "shield")
+        {
+            // 与铁盾模型的椭圆外缘取同一平面，再投到原版俯视画面。
+            tip += weaponPose.MultiplyVector(new Vector3(0f, 0f, -.09f));
+            rimSide = ShieldCanvasVector(weaponPose.MultiplyVector(Vector3.right * .88f));
+            rimUp = ShieldCanvasVector(weaponPose.MultiplyVector(Vector3.up * 1.16f));
+        }
+        else if (weapon == "hammer")
+        {
+            rimSide = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.up * .27f));
+            rimUp = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.forward * .35f));
+        }
+        var sample = new StrokeSample(hand, tip, direction, elapsed, stage, rimSide, rimUp);
+        if (active && !local) TraceGround(sample);
+        else previousGroundSample = null;
+        if (path.Count == 0) path.Add(sample);
+        else
+        {
+            var last = path[path.Count - 1];
+            if (stage != last.Stage || (weapon is "spear" or "sword" or "shield" or "axe" or "hammer"
+                    ? elapsed - last.At >= .018f
+                    : elapsed > last.At && (tip - last.Tip).sqrMagnitude > .0003f))
+                path.Add(sample);
         }
     }
 

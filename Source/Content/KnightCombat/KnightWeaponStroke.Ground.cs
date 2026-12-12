@@ -59,15 +59,19 @@ internal sealed partial class KnightWeaponStroke
     private readonly Vector2[] chipFace = new Vector2[3];
 
     /// <summary>按落点、攻势和可达地块冻结冲击范围。盾只向前，斜坠的锤集中在印坑边上。</summary>
-    private void CaptureGroundImpact(Vector2 point, Vector2 forward, double time)
-    {
-        bool shield = weapon == "shield", dive = maneuver == KnightManeuver.Skyfall;
-        float radius = weapon switch
+    private static float RadiusFor(string weapon, bool dive) => weapon switch
         {
             "shield" => KnightShieldImpact.Radius,
             "hammer" => dive ? KnightHammerImpact.DiveRadius : KnightHammerImpact.Radius,
             _ => dive ? KnightLancerTechniques.SkyfallRadius : KnightSpearChain.GroundRadius,
         };
+
+    internal float GroundRadius => RadiusFor(weapon, maneuver == KnightManeuver.Skyfall);
+
+    internal void CaptureGroundImpact(Vector2 point, Vector2 forward, double time, Core.SubWorlds.Runtime.SubWorldCombat scene = null)
+    {
+        bool shield = weapon == "shield", dive = maneuver == KnightManeuver.Skyfall;
+        float radius = GroundRadius;
         forward = forward.sqrMagnitude > .01f ? forward.normalized : Vector2.right;
         int count = shield ? 10 : 14;
         float halfAngle = shield ? KnightShieldImpact.HalfAngle * Mathf.Deg2Rad : Mathf.PI;
@@ -79,6 +83,16 @@ internal sealed partial class KnightWeaponStroke
             Vector2 outward = new(Mathf.Cos(angle), Mathf.Sin(angle));
             float wanted = radius * Mathf.Lerp(.65f, 1f, Grain(index + 23));
             float reach = 0f;
+            if (scene != null)
+            {
+                for (float step = .2f; step <= wanted; step += .2f)
+                {
+                    if (scene.Wall(Vector2Int.FloorToInt(point + outward * step))) break;
+                    reach = step;
+                }
+                rays[index] = new GroundRay(outward, reach, Turf);
+                continue;
+            }
             WorldTile tile = GroundCoverageV4.At(point);
             int samples = Mathf.CeilToInt(wanted / .20f);
             for (int step = 1; step <= samples; step++)
@@ -91,7 +105,7 @@ internal sealed partial class KnightWeaponStroke
             }
             rays[index] = new GroundRay(outward, reach, GroundColorAt(tile));
         }
-        impactSurface = new GroundImpact(point, forward, time, GroundColorAt(GroundCoverageV4.At(point)), rays);
+        impactSurface = new GroundImpact(point, forward, time, scene != null ? Turf : GroundColorAt(GroundCoverageV4.At(point)), rays);
     }
 
     /// <summary>先压出暗痕，再让地表短片与碎屑依次起落。长一点的裂痕仍贴在原落点。</summary>

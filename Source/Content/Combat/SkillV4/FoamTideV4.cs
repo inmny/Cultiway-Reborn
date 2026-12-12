@@ -39,7 +39,7 @@ internal static class FoamTideV4
             float reach = shore ? Mathf.Min(Path.Reach, BankDistance + FoamTidePath.ShoreReach) : Path.Reach;
             float end = Mathf.Min(reach, Distance + (to - from) * speed);
             float exit = from + (end - Distance) / speed;
-            var block = Path.FirstBlock(Distance, end, shore, cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
+            var block = Path.FirstBlock(Distance, end, shore, cast.AttackKingdom ?? cast.Caster?.kingdom, cast.Caster?.id ?? 0);
             float change = Path.FirstChange(Distance, end, shore);
             float limit = Mathf.Min(1f, block.At, change);
             float begin = Mathf.InverseLerp(before, to, from), finish = Mathf.InverseLerp(before, to, exit);
@@ -87,8 +87,18 @@ internal static class FoamTideV4
         }
     }
 
-    private sealed class TideShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class TideShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IWaterRoute, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var wave = waves.GetValue(part, static _ => new());
+            wave.Path = new FoamTidePath(null, null, part.Step.Origin, part.Step.Aim, cast.Local);
+            Art(cast.Visuals, part.Step.Index).Wave = wave;
+        }
+
+        public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
+            scene.Channel(start, aim, true);
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             FoamTidePath route = null;
@@ -116,9 +126,21 @@ internal static class FoamTideV4
                 return SpellEventKind.None;
             }
 
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            if (newRoute || wave.Time == 0f) CaptureFeet(wave.Path, enemies, wave.Before);
-            CaptureFeet(wave.Path, enemies, wave.After);
+            if (cast.Local != null)
+            {
+                wave.After.Clear();
+                foreach (var actor in cast.LocalTargets(wave.Path.Origin, wave.Path.Reach + 1f))
+                {
+                    if (wave.Time == 0f) wave.Before[actor.Id] = actor.Foot;
+                    wave.After[actor.Id] = actor.Foot;
+                }
+            }
+            else
+            {
+                var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
+                if (newRoute || wave.Time == 0f) CaptureFeet(wave.Path, enemies, wave.Before);
+                CaptureFeet(wave.Path, enemies, wave.After);
+            }
             float from = Mathf.Max(wave.Time, Gather);
             if (wave.BankAt < 0f) wave.Move(cast, from, next.LandedAge, wave.Time, false, contacts);
             if (wave.StoppedAt < 0f && wave.BankAt >= 0f)

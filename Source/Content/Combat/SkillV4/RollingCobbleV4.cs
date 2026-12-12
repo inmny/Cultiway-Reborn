@@ -21,8 +21,8 @@ internal static class RollingCobbleV4
         Windup = ReleaseAt,
         Duration = (RollingCobbleCast.Range - Radius) / Speed,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Obstacle, TouchDryGround, emits: SpellEventKind.Ground)],
-        Effects = [new(SpellEventKind.Actor, PushAtContact, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        ContactEvents = [new(SpellEventKind.Obstacle, SpellOperations.Bind(TouchDryGround, SpellOperations.AtGround), emits: SpellEventKind.Ground)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(PushAtContact, SpellOperations.Move(1.5f)), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
     private static Vector3 FromGround(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
@@ -139,7 +139,7 @@ internal static class RollingCobbleV4
         private RollingCobbleDrawing drawing;
         private float visual;
 
-        internal bool CanRoll(Vector2 point) => IsDry(TileAt(World.world, point), Scope);
+        internal bool CanRoll(Vector2 point) => owner.Local != null ? !owner.Local.Wall(Vector2Int.FloorToInt(point)) : IsDry(TileAt(World.world, point), Scope);
 
         internal void Sweep(in AbilityCapsule first, in AbilityCapsule last, Vector2 forward, float start, float end,
             List<SpellContact> contacts)
@@ -166,6 +166,7 @@ internal static class RollingCobbleV4
                 drawing = new RollingCobbleDrawing(root, seed, new SpellAppearance(scale, 0f), CanRoll);
             }
             float radius = Radius * frame.ContactSize.x;
+            if (owner.Local != null) Distance = Vector2.Distance(owner.Foot, frame.Position);
             drawing.Draw(frame.Position, frame.Forward, Mathf.Min(radius, Distance), Distance, radius,
                 ReleaseAt + frame.Age, age, contact);
         }

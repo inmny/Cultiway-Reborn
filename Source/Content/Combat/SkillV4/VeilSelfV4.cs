@@ -15,12 +15,12 @@ internal static class VeilSelfV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, WorldSpellEffects.TouchCasterAndGround, SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, SpellOperations.Bind(WorldSpellEffects.TouchCasterAndGround, SpellOperations.AtCaster), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, HideCaster, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, SpellOperations.Bind(HideCaster, SpellOperations.Status("concealed", VeilSelfCast.Duration)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -56,6 +56,13 @@ internal static class VeilSelfV4
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world) return;
+            if (result.Kind == SpellEventKind.StatusApplied && world.Cast.Local != null)
+            {
+                var drawing = Art(world, frame);
+                var foot = result.Point;
+                world.KeepArt(frame.Seed, VeilSelfPresentation.AshTime, age => drawing.Sink(foot, foot, Vector2.zero, age));
+                return;
+            }
             if (result.Kind == SpellEventKind.StatusApplied)
             {
                 float size = Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
@@ -74,7 +81,7 @@ internal static class VeilSelfV4
 
         private static VeilSelfDrawing Art(WorldSpellBrush world, in SpellFrame frame)
         {
-            float body = Mathf.Clamp(SpatialActorPose.Height(world.Cast.Caster), .55f, 2.3f);
+            float body = Mathf.Clamp(world.Cast.BodyHeight, .55f, 2.3f);
             float height = body * frame.Size.z;
             long seed = world.Cast.Id - frame.Seed;
             return world.UseArt(frame.Seed, root => new VeilSelfDrawing(root, seed, height));

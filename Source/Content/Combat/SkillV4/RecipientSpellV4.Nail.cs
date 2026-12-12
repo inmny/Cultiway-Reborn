@@ -11,14 +11,14 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe HeavyNail { get; } = WithEffect(new NailShape(), ReleaseAt, ContactAt - ReleaseAt,
-        FollowFoot, new EffectRule(SpellEventKind.Actor, DrainFoot, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.ResourceDrained), SpellOrigins.AtSlot, extraStops: SpellEventKind.Obstacle);
+        FollowFoot, RecipientChange.Drain("stamina", MaxStaminaLoss).Rule(DrainFoot), SpellOrigins.AtSlot, extraStops: SpellEventKind.Obstacle);
 
     internal static bool CanAimBareNail(Actor caster, ActiveAbilityTarget target) => CanReach(caster, target);
 
     private static Vector3 FollowFoot(in CastStep step, float age)
     {
-        Actor actor = World.world.units.get(step.TargetId);
+        Actor actor = NativeTarget(step);
+        if (IsLocal(step)) return Vector3.Lerp(step.Origin, step.Aim, Mathf.Clamp01(age / (ContactAt - ReleaseAt)));
         if (actor?.data == null) return step.Origin;
         Vector3 tip = StrikeFoot(SpatialActorPose.Foot(actor), Mirrors(actor, step.Forward));
         return Vector3.Lerp(step.Origin, tip, Mathf.Clamp01(age / (ContactAt - ReleaseAt)));

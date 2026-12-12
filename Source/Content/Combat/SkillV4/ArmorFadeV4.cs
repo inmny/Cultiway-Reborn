@@ -26,13 +26,13 @@ internal static class ArmorFadeV4
         Trajectory = FollowFoot,
         Duration = Flight,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(BreakArmor, SpellOperations.Status("armor_break", ArmorFadeCast.Duration)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtTarget(in CastAim aim, Vector3 slot) => slot;
 
     private static Vector3 FollowFoot(in CastStep step, float age) =>
-        World.world.units.get(step.TargetId) is { data: not null } actor ? SpatialActorPose.Foot(actor) : step.Origin;
+        WorldSpellEffects.NativeTarget(step) is { data: not null } actor ? SpatialActorPose.Foot(actor) : step.Origin;
 
     private static Person Find(WorldSpellCast world, int seed) =>
         targets.TryGetValue(world, out var slots) && slots.TryGetValue(seed, out Person person) ? person : null;
@@ -75,7 +75,7 @@ internal static class ArmorFadeV4
         {
             var slots = targets.GetValue(world, static _ => new());
             if (slots.TryGetValue(step.Index, out Person found)) return found.CanTarget(world);
-            Actor actor = World.world.units.get(step.TargetId);
+            Actor actor = WorldSpellEffects.NativeTarget(step);
             if (actor?.data == null) return false;
             var person = new Person(actor, world.Caster);
             if (!person.CanTarget(world)) return false;

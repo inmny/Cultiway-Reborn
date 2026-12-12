@@ -27,11 +27,11 @@ internal static class VerdantBalmV4
         Contact = new(SpellEventKind.Interrupted, SpellEventKind.Interrupted | SpellEventKind.Expired),
         ContactEvents =
         [
-            new(SpellEventKind.Expired, ReportTouch, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
+            new(SpellEventKind.Expired, SpellOperations.Bind(ReportTouch, SpellOperations.Arrive), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
         ],
         Effects =
         [
-            new(SpellEventKind.Arrived, Heal, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed),
+            new(SpellEventKind.Arrived, SpellOperations.Bind(Heal, SpellOperations.Restore(RestoreLimit)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed),
         ],
     };
 
@@ -45,6 +45,8 @@ internal static class VerdantBalmV4
     /// <param name="age">释放后经过的世界秒数。</param>
     private static Vector3 FlyToBark(in CastStep step, float age)
     {
+        if (step.World is WorldSpellCast { Local: not null })
+            return Vector3.Lerp(step.Origin, step.Aim, Mathf.SmoothStep(0, 1, age / Recipe.Duration));
         Vector2Int cell = Vector2Int.FloorToInt(step.Aim);
         WorldTile site = World.world.GetTile(cell.x, cell.y);
         if (site?.building is not { } plant || plant.current_tile != site ||
@@ -277,6 +279,12 @@ internal static class VerdantBalmV4
         /// <param name="progress">叶面已经打开的程度。</param>
         private static void Paint(in SpellFrame frame, ISpellBrush brush, float progress)
         {
+            if (brush is WorldSpellBrush { Cast.Local: not null } local)
+            {
+                var leaf = local.UseArt(frame.Seed, root => new VerdantBalmDrawing(root));
+                leaf.DrawLeaf(ScreenPoint(frame.Position), frame.Forward, progress, local.Clock, 1f);
+                return;
+            }
             if (brush is not WorldSpellBrush world || FindFlight(world.Cast, frame.Seed) is not { } flight) return;
             Art(world, frame.Seed, flight).PaintLeaf(ScreenPoint(frame.Position), DrawDirection(frame, flight),
                 progress, world.Clock - flight.StartAt, 1f);

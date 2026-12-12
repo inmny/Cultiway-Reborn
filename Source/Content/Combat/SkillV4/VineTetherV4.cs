@@ -22,7 +22,7 @@ internal static class VineTetherV4
         Duration = FlightTime,
         AfterTravel = SlideTime + RecoilTime + .08f,
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart,
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Pull, SpellOperations.Move(-2f)), SpellRepeat.OncePerPart,
             emits: SpellEventKind.Pulled | SpellEventKind.Blocked)],
     };
 
@@ -67,8 +67,13 @@ internal static class VineTetherV4
         });
     }
 
-    private sealed class VineShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class VineShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part);
+        }
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             VineArt art = Art(cast.Visuals, part);
@@ -174,7 +179,7 @@ internal static class VineTetherV4
         {
             Vector2 axis = part.Step.Forward;
             bool byHand = UsesHand(part);
-            Vector3 hand = byHand ? Hand(cast.Caster, axis) : part.Step.Origin;
+            Vector3 hand = cast.Local == null && byHand ? Hand(cast.Caster, axis) : part.Step.Origin;
             Vector3 tip = preparing && byHand ? WindingTip(hand, axis, charge) :
                 touched >= 0f || recoil >= 0f ? stop : frame.Position;
             float time = preparing ? charge * Windup : Windup + frame.Age;

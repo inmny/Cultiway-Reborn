@@ -27,6 +27,11 @@ internal static class BreakScreenV4
     private static void PressBarrier(SpellEffectContext context)
     {
         var world = (WorldSpellCast)context.World;
+        if (world.Local != null)
+        {
+            if (context.Result.Amount > 0f) context.Emit(new SpellEvent(SpellEventKind.Blocked, context.Result.Point, amount: context.Result.Amount));
+            return;
+        }
         WedgeArt art = world.Visuals.FindArt<WedgeArt>(context.Part.Step.Index);
         if (art == null || !world.Allows(context.Result.Point)) return;
         ConstructedAbilityService.ConductAlong(art.From, art.To, Opponents(world), world.Caster.id, Force,

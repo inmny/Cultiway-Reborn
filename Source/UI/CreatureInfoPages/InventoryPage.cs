@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
@@ -9,10 +10,10 @@ using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
 using Cultiway.UI.Prefab;
+using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Cultiway.UI.CreatureInfoPages;
@@ -25,13 +26,11 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     private const string AllItemsIconPath = "ui/icons/iconFavoriteItems";
     private const float FilterBarHeight = 24f;
     private const float FilterBarSpacing = 4f;
-    // 生物信息页扣除 WindowEmpty 边框和滚动条槽后只能稳定容纳六列 28px 单元格。
     private const int ColumnCount = 6;
 
     private static readonly Vector2 CellSpacing = new(2f, 2f);
 
     private readonly List<CategoryTab> _categoryButtons = new();
-    private readonly UiSegmentedTabs _categoryTabs = new();
 
     private Actor _actor;
     private ActorExtend _actorExtend;
@@ -112,7 +111,6 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             0f,
             FilterBarHeight + FilterBarSpacing);
         _itemsPane.AttachOriginalScrollbar(WindowNewCreatureInfo.PageScrollbarTemplate);
-        _itemsPane.SetWindowFrame(UiTheme.Current.Metrics.SpacingSm);
         GridLayoutGroup itemGrid = _itemsPane.Content.GetComponent<GridLayoutGroup>();
         itemGrid.childAlignment = TextAnchor.UpperLeft;
         itemGrid.padding = new RectOffset(4, 4, 4, 4);
@@ -187,7 +185,9 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             () => SelectCategory(category),
             4f);
         UiTooltip.Set(button.gameObject, title, description);
-        _categoryTabs.Add(button);
+        button.image.sprite = UiResources.GetSprite(UiResources.Socket);
+        button.image.type = Image.Type.Simple;
+        button.image.preserveAspect = true;
         _categoryButtons.Add(new CategoryTab(category, button));
     }
 
@@ -250,14 +250,9 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             if (_selectedCategory != null && entry.Category != _selectedCategory) continue;
 
             Entity item = entry.Item;
-            UnityAction clickAction = entry.IsArtifact
-                ? () => ToggleArtifact(item)
-                : entry.IsElixir && IsCurrentControlledActor()
-                    ? () => ConsumeElixir(item)
-                    : null;
             _itemPool.GetNext().Setup(
                 item.GetComponent<SpecialItem>(),
-                clickAction,
+                () => Inspect(entry),
                 entry.Equipped,
                 entry.Equipped ? entry.State.GetStateColor() : Color.white);
             visibleCount++;
@@ -274,6 +269,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         _emptyState.SetVisible(visibleCount == 0);
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(_itemsPane.Content.GetComponent<RectTransform>());
+        _itemsPane.SetScrollbarVisible(_itemsPane.ScrollRect.content.rect.height > _itemsPane.Viewport.rect.height);
         if (resetScroll)
         {
             _itemsPane.ResetToTop();
@@ -282,6 +278,25 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         {
             _itemsPane.ScrollRect.verticalNormalizedPosition = previousScrollPosition;
         }
+    }
+
+    private void Inspect(InventoryEntry entry)
+    {
+        Entity item = entry.Item;
+        if (item.IsNull) return;
+        var inspection = WindowNewCreatureInfo.Inspection;
+        if (entry.IsArtifact)
+        {
+            inspection.ShowItem(item, _actor, JournalInspection.T(entry.Equipped ? "Unequip" : "Equip"), () =>
+            {
+                if (item.IsNull || !_actorExtend.GetItems().Contains(item)) return;
+                if (_actorExtend.IsArtifactEquipped(item) == entry.Equipped) ToggleArtifact(item);
+                else Refresh(false);
+            });
+        }
+        else if (entry.IsElixir && IsCurrentControlledActor())
+            inspection.ShowItem(item, _actor, JournalInspection.T("Consume"), () => ConsumeElixir(item));
+        else inspection.ShowItem(item, _actor);
     }
 
     /// <summary>
@@ -358,7 +373,6 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
     private void UpdateCategoryButtons(
         Dictionary<SpecialItemCategoryAsset, int> categoryCounts)
     {
-        Button selectedButton = null;
         for (int i = 0; i < _categoryButtons.Count; i++)
         {
             CategoryTab tab = _categoryButtons[i];
@@ -366,13 +380,8 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
                              categoryCounts.TryGetValue(tab.Category, out int count) && count > 0;
             tab.Button.gameObject.SetActive(available);
             tab.Button.interactable = true;
-            if (tab.Category == _selectedCategory)
-            {
-                selectedButton = tab.Button;
-            }
+            tab.Button.image.color = tab.Category == _selectedCategory ? Color.white : UiJournal.Style.Muted;
         }
-
-        _categoryTabs.SetSelected(selectedButton);
         LayoutRebuilder.ForceRebuildLayoutImmediate(_filterBar);
     }
 
@@ -389,7 +398,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         {
             _actorExtend.EquipArtifact(item, locked: true);
         }
-        Refresh(false);
+        WindowNewCreatureInfo.ShowInventoryAfterChange();
     }
 
     /// <summary>只有当前唯一受控角色能从自己的背包手动服用丹药。</summary>
@@ -416,7 +425,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         _actor.setStatsDirty();
         _actor.updateStats();
         ShowTip(string.Format("Cultiway.Inventory.Elixir.Consumed".Localize(), name));
-        Refresh(false);
+        WindowNewCreatureInfo.ShowInventoryAfterChange();
     }
 
     private static void ShowTip(string text)

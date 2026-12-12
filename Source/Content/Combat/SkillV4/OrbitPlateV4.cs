@@ -11,8 +11,14 @@ using static Cultiway.Content.Combat.BasicSpells.OrbitPlateCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, IWorldSpellMotion
+internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, ISceneMotion, ISpellPartArt
 {
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        cast.Visuals.UseArt(part.Step.Index, root => new PlateArt(root, cast, part, part.Step.Origin,
+            part.Step.Origin + Vector3.forward * .55f, 1f));
+    }
+
     private const SpellEventKind Stop = SpellEventKind.Obstacle | SpellEventKind.Interrupted | SpellEventKind.Arrived;
     internal static SpellRecipe Recipe { get; } = new(new OrbitPlateV4())
     {
@@ -81,7 +87,7 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, IWorldSpellMot
         Vector3 foot) : IWorldSpellControl
     {
         public bool CanRelease() => (stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0144f) && cast.Allows(part.Step.Origin);
+            (cast.Foot - foot).sqrMagnitude <= .0144f) && cast.Allows(part.Step.Origin);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

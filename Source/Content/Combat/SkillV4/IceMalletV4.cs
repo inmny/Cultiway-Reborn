@@ -39,8 +39,11 @@ internal static class IceMalletV4
         return ShapeAt(centre, frame.Forward, form, width);
     }
 
-    private sealed class MalletShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class MalletShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Part = part;
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)

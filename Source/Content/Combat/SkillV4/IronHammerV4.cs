@@ -101,7 +101,7 @@ internal static class IronHammerV4
         private float stoppedAt = -1f;
         private Vector3 stopPoint;
         private bool BodyReady => stance == null || stance.IsHeld &&
-            (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .12f * .12f;
+            (cast.Foot - foot).sqrMagnitude <= .12f * .12f;
 
         public bool CanRelease() => BodyReady && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
 
@@ -195,7 +195,7 @@ internal static class IronHammerV4
         {
             if (Drawing == null)
             {
-                Drawing = new IronHammerDrawing(root, SpatialActorPose.Height(cast.Caster), seed, new SpellAppearance(visual, 0f));
+                Drawing = new IronHammerDrawing(root, cast.BodyHeight, seed, new SpellAppearance(visual, 0f));
                 Pose = Drawing.ReleaseTime;
             }
             Drawing.Place(point - (Vector3)(Forward * Reach), point, Forward,

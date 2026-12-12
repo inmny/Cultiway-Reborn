@@ -32,7 +32,7 @@ internal static class VenomDartV4
         Effects =
         [
             WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Poison),
-            new(SpellEventKind.Damage, PoisonAfterDamage, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Damage, SpellOperations.Bind(PoisonAfterDamage, SpellOperations.Status("poison", VenomDartCast.PoisonDuration, VenomDartCast.PoisonPerSecond)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -60,8 +60,11 @@ internal static class VenomDartV4
         internal readonly Dictionary<long, AbilityCapsule> Before = new();
     }
 
-    private sealed class DartShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class DartShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Part = part;
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Part = part;

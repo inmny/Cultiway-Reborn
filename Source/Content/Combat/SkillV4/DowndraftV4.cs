@@ -16,10 +16,11 @@ internal static class DowndraftV4
     internal static SpellRecipe Recipe { get; } = new(new CloudShape())
     {
         Windup = Windup,
+        NeedsHeight = true,
         Duration = .01f,
         AfterTravel = PressTime + LandingWatch + .02f,
         Contact = new ContactRule(Events, SpellEventKind.Expired),
-        Effects = [new(SpellEventKind.Actor, Press, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Press, SpellOperations.Move(0, -1f)), SpellRepeat.OncePerPart)],
     };
 
     private static void Press(SpellEffectContext context)
@@ -72,7 +73,7 @@ internal static class DowndraftV4
             Vector3 start = cloud.Travel ?? part.Frame.Position;
             bool native = part.Recipe.Origin == (OriginRule)SpellOrigins.AtSlot &&
                 part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still;
-            if (native) start = SpatialActorPose.Foot(cast.Caster) + Vector3.forward * (SpatialActorPose.Height(cast.Caster) * .55f);
+            if (native) start = cast.Foot + Vector3.forward * (cast.BodyHeight * .55f);
             Vector3 end = native && cloud.Present ? SpatialActorPose.Foot(cloud.Target) : next.Position;
             if (!native && cloud.Present && part.Recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still)
                 end += (SpatialActorPose.Foot(cloud.Target) - part.Step.Aim) * next.Progress;

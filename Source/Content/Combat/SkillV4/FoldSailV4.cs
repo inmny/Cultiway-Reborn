@@ -19,7 +19,7 @@ internal static class FoldSailV4
         Duration = .01f,
         AfterTravel = LandingWindow + .96f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, Brake, SpellRepeat.OncePerPart, emits: SpellEventKind.Braked)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Brake, SpellOperations.Brake), SpellRepeat.OncePerPart, emits: SpellEventKind.Braked)],
     };
 
     private static void Brake(SpellEffectContext context)
@@ -36,15 +36,20 @@ internal static class FoldSailV4
         context.Emit(new SpellEvent(SpellEventKind.Braked, contact.Point, actor.id, reduction, contact.Direction));
     }
 
-    private sealed class SailShape : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts, IWorldSpellSelfFollow
+    private sealed class SailShape : SpellShape, IWorldSpellLaunch, ISceneMotion, ISceneContacts, IWorldSpellSelfFollow, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            Art(cast.Visuals, part);
+        }
+
         private static bool AtFeet(SpellInstance part) =>
             part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part);
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             Vector2 motion = Horizontal(cast.Caster);
             Vector2 axis = motion.sqrMagnitude > .0001f ? motion.normalized : part.Step.Forward;
             part.MoveOrigin(AtFeet(part) ? foot : part.Step.Origin, axis, foot);
@@ -52,7 +57,7 @@ internal static class FoldSailV4
 
         public Vector3 PositionAt(WorldSpellCast cast, SpellInstance part, float age, Vector3 planned)
         {
-            Vector3 foot = SpatialActorPose.Foot(cast.Caster);
+            Vector3 foot = cast.Foot;
             if (AtFeet(part) && part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still) return foot;
             var step = new CastStep(part.Step.Origin, foot, part.Step.Forward, part.Step.Start, part.Step.Index,
                 part.Step.TargetId, part.Step.Shape, part.IsFollowUp);
@@ -68,7 +73,25 @@ internal static class FoldSailV4
             if (next.LandedAge < 0f) return SpellEventKind.None;
             SailArt art = Art(cast.Visuals, part);
             Actor actor = cast.Caster;
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = cast.Foot;
+            if (cast.LocalCaster is { } person)
+            {
+                if (!art.Released && Measure(next).SweepPoint(foot, foot, 0f, out _))
+                {
+                    art.Released = true;
+                    art.Reduced = person.Velocity.magnitude;
+                    if (art.Reduced > 0f)
+                        contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, foot, person.Id,
+                            direction: person.Velocity.normalized)));
+                }
+                else if (!art.CheckedLanding && art.Reduced > 0f && person.Velocity == Vector3.zero && foot.z <= 0f)
+                {
+                    art.CheckedLanding = true;
+                    contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, foot, person.Id,
+                        art.Reduced, part.Step.Forward)));
+                }
+                return SpellEventKind.None;
+            }
             if (!art.Released)
             {
                 art.Released = true;
@@ -120,15 +143,15 @@ internal static class FoldSailV4
             appearance = new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
             if (appearance.Target > 1f) grand = new FoldSailGrandDrawing(root);
             else drawing = new FoldSailDrawing(root);
-            size = Mathf.Clamp(SpatialActorPose.Height(cast.Caster), .66f, 1.4f);
+            size = Mathf.Clamp(cast.BodyHeight, .66f, 1.4f);
         }
 
         internal void Draw(in SpellFrame frame, float load)
         {
             Actor source = cast.Caster;
-            Vector2 floor = (Vector2)frame.Position + source.shake_offset;
-            Vector2 body = floor + source.move_jump_offset + Vector2.up * frame.Position.z;
-            Vector2 direction = Horizontal(source).sqrMagnitude > .0001f ? Horizontal(source).normalized : frame.Forward;
+            Vector2 floor = (Vector2)frame.Position + (source?.shake_offset ?? Vector2.zero);
+            Vector2 body = floor + (source?.move_jump_offset ?? Vector2.zero) + Vector2.up * frame.Position.z;
+            Vector2 direction = source != null && Horizontal(source).sqrMagnitude > .0001f ? Horizontal(source).normalized : frame.Forward;
             float fade = Mathf.Clamp01(frame.LandedAge / (grand == null ? SettleTime : .96f));
             float growth = Mathf.InverseLerp(1f, appearance.Target,
                 appearance.At(frame.Age + FoldTime, appearance.Seconds));

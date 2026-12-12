@@ -116,14 +116,18 @@ internal static class ArtifactBodyDrawing
         return body;
     }
 
+    /// <summary>同一浮器在原版地图和独立场地共用升降与倾角。</summary>
+    internal static ArtifactBodyProfile BorrowedProfile(bool expanded) =>
+        new ArtifactBodyProfile(expanded ? 5.9f : 4.5f, expanded ? 5.1f : 3.85f, new Vector3(0f, 0f, -25f),
+            pivot: ArtifactBodyAnchorRef.Center, motion: new ArtifactBodyMotion(
+                new(new(0f, 0f, -18f), 2.2f), new(new(0f, 0f, -48f), 1.87f),
+                new(new(0f, 0f, -32f), 2.1f), pulseDrop: .18f));
+
     /// <summary>自创术借用空闲器身和模型的实际前端，施法期间保留原本的装备关系。</summary>
     internal static Body Borrow(Entity item, Actor actor, Color light, Vector3 aim, bool expanded)
     {
         if (!item.IsAvailable() || bodies.ContainsKey(item)) return null;
-        var profile = new ArtifactBodyProfile(expanded ? 5.9f : 4.5f, expanded ? 5.1f : 3.85f, new Vector3(0f, 0f, -25f),
-            pivot: ArtifactBodyAnchorRef.Center, motion: new ArtifactBodyMotion(
-                new(new(0f, 0f, -18f), 2.2f), new(new(0f, 0f, -48f), 1.87f),
-                new(new(0f, 0f, -32f), 2.1f), pulseDrop: .18f));
+        var profile = BorrowedProfile(expanded);
         var body = new Body(item, "spell-source", profile, ArtifactBodyAnchorRef.ForwardTip, light,
             Max(1f, Cultiway.Content.Combat.SpatialActorPose.Height(actor)), World.world.getCurWorldTime(), null, aim, 0f);
         bodies.Add(item, body);

@@ -19,9 +19,14 @@ internal static class PatchConstructedProjectileBarrier
     /// <summary>需要可控落点的骑士箭仍由原版画箭和积分，只指定初速度。</summary>
     internal static void AimArrow(Projectile projectile, Vector3 start, Vector2 target, float travel, float endHeight)
     {
+        Velocity(projectile) = ArrowVelocity(start, target, travel, endHeight);
+    }
+
+    internal static Vector3 ArrowVelocity(Vector3 start, Vector2 target, float travel, float endHeight)
+    {
         Vector2 direction = (target - (Vector2)start) / travel;
         float rise = (endHeight - Mathf.Max(.25f, start.z)) / travel;
-        Velocity(projectile) = new Vector3(direction.x, direction.y, rise + .5f * SimGlobals.m.gravity * travel);
+        return new Vector3(direction.x, direction.y, rise + .5f * SimGlobals.m.gravity * travel);
     }
 
     /// <summary>原版每次出生、反弹和反射都重新确定来源。</summary>

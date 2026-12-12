@@ -24,7 +24,7 @@ internal static class WoodStitchV4
         Windup = Windup,
         Duration = Travel,
         Contact = new ContactRule(Stop, Stop),
-        Effects = [new(SpellEventKind.Actor, HealRecipient, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(HealRecipient, SpellOperations.Restore(Heal)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>默认走掌边；实际准备时随施术者更新。</summary>
@@ -33,9 +33,10 @@ internal static class WoodStitchV4
     /// <summary>原叶丝交错折向持续移动的脚点。</summary>
     private static Vector3 FollowFoot(in CastStep step, float age)
     {
-        Actor target = World.world.units.get(step.TargetId);
-        if (target?.data == null || !target.isAlive()) return step.Origin;
-        Vector3 foot = SpatialActorPose.Foot(target);
+        Actor target = WorldSpellEffects.NativeTarget(step);
+        var recipient = (step.World as WorldSpellCast)?.Local?.Find(step.TargetId);
+        if (recipient == null && (target?.data == null || !target.isAlive())) return step.Origin;
+        Vector3 foot = recipient?.Foot ?? SpatialActorPose.Foot(target);
         Vector2 delta = foot - step.Origin;
         Vector2 forward = delta.sqrMagnitude > 1e-6f ? delta.normalized : step.Forward;
         Vector3 side = new(-forward.y, forward.x, 0f);
@@ -64,9 +65,9 @@ internal static class WoodStitchV4
     private sealed class ThreadState(Actor recipient)
     {
         internal Actor Recipient { get; } = recipient;
-        private ActorData Identity { get; } = recipient.data;
-        private long Id { get; } = recipient.id;
-        internal Vector3 Foot { get; set; } = SpatialActorPose.Foot(recipient);
+        private ActorData Identity { get; } = recipient?.data;
+        private long Id { get; } = recipient?.id ?? 0;
+        internal Vector3 Foot { get; set; } = recipient == null ? default : SpatialActorPose.Foot(recipient);
         internal CastStep Step;
         internal TrajectoryRule Trajectory;
         internal float Duration;
@@ -82,13 +83,17 @@ internal static class WoodStitchV4
     private static ThreadState State(WorldSpellCast world, int part) => states.GetValue(world, static _ => new())[part];
 
     /// <summary>接触只找足边，叶丝与脚瓣直接使用原像素画稿。</summary>
-    private sealed class StitchShape : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts
+    private sealed class StitchShape : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement, IWorldSpellContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            states.GetValue(cast, static _ => new())[part.Step.Index] = new ThreadState(null)
+                { Step = part.Step, Duration = part.Duration, Foot = part.Step.Aim, Trajectory = part.Recipe.Trajectory };
+
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume)
         {
             var parts = states.GetValue(world, static _ => new());
             if (parts.TryGetValue(step.Index, out ThreadState stored)) return stored.CanReach(world);
-            Actor actor = World.world.units.get(step.TargetId);
+            Actor actor = WorldSpellEffects.NativeTarget(step);
             if (actor?.data == null) return false;
             var state = new ThreadState(actor);
             if (!state.CanReach(world)) return false;

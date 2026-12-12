@@ -61,6 +61,13 @@ internal static class LightningV4
 
         Vector2 centre = effect.Result.Point;
         if (!Allows(world, centre)) return;
+        if (world.Local != null)
+        {
+            foreach (var actor in world.LocalTargets(centre, Radius(effect.Part.Frame.Size)))
+                if (actor.Foot.z <= LightningCast.GroundHeight)
+                    strike.Footpoints.Add(new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id));
+            return;
+        }
         Actor caster = world.Caster;
         var enemies = new CombatTargeting.CastEnemies(caster.id, world.Order.AttackKingdom ?? caster.kingdom,
             effect.Part.Step.TargetId);
@@ -82,6 +89,14 @@ internal static class LightningV4
 
         SpellFrame frame = effect.Part.Frame;
         Strike strike = StrikeFor(world, frame.Seed);
+        if (world.Local != null)
+        {
+            strike.Flashed = 0f;
+            strike.Radius = Radius(frame.Size);
+            strike.GroundFraction = 1f;
+            effect.Emit(new SpellEvent(SpellEventKind.Ground, centre, amount: strike.GroundFraction));
+            return;
+        }
         Actor caster = world.Caster;
         Kingdom kingdom = world.Order.AttackKingdom ?? caster.kingdom;
         strike.Damage = CombatDamageEffects.PrepareDamage(caster, LightningSkills.Basic.Damage * world.EffectScale,
@@ -111,6 +126,7 @@ internal static class LightningV4
         var world = (WorldSpellCast)effect.World;
         SpellFrame frame = effect.Part.Frame;
         Strike strike = StrikeFor(world, frame.Seed);
+        if (world.Local != null) return;
         Actor caster = world.Caster;
         Kingdom kingdom = world.Order.AttackKingdom ?? caster.kingdom;
         MapBox map = World.world;
@@ -132,6 +148,11 @@ internal static class LightningV4
         SpellEvent contact = effect.Result;
         if (!Allows(world, contact.Point)) return;
         Strike strike = StrikeFor(world, effect.Part.Frame.Seed);
+        if (world.Local != null)
+        {
+            WorldSpellEffects.ApplyDamage(effect, LightningSkills.Basic.Damage * strike.GroundFraction, ElementComposition.Static.Lightning);
+            return;
+        }
         effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(strike.Damage, contact.Target, contact.Point,
             strike.GroundFraction, result => confirmed(result.HealthLost > 0
                 ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
@@ -202,7 +223,7 @@ internal static class LightningV4
         {
             if (brush is WorldSpellBrush world)
                 UseArt(world, frame).DrawWarning(world.Clock, Radius(frame.Size), frame.Progress,
-                    ArtSeed(world.Cast, frame.Seed));
+                    unchecked(world.Seed * 53 + frame.Seed * 719));
         }
 
         /// <summary>从接通时点继续绘制原画法，屏障和地表只读取实际结算。</summary>
@@ -214,15 +235,14 @@ internal static class LightningV4
             if (result.Kind != SpellEventKind.Released || brush is not WorldSpellBrush world) return;
             LightningDrawing art = world.FindArt<LightningDrawing>(frame.Seed) ?? UseArt(world, frame);
             Strike strike = StrikeFor(world.Cast, frame.Seed);
-            var scope = world.Cast.Order.WorldScope;
             float radius = Radius(frame.Size);
-            int seed = ArtSeed(world.Cast, frame.Seed);
+            int seed = unchecked(world.Seed * 53 + frame.Seed * 719);
             bool sampled = false;
             world.KeepArt(frame.Seed, LightningCast.FinishAfter, age =>
             {
-                if (!sampled && strike.GroundFraction > 0f)
+                if (!sampled && world.Cast.Local == null && strike.GroundFraction > 0f)
                 {
-                    art.CaptureSurface(World.world, strike.Radius, scope);
+                    art.CaptureSurface(World.world, strike.Radius, world.Cast.Order.WorldScope);
                     sampled = true;
                 }
                 art.DrawImpact(strike, age, radius, seed);

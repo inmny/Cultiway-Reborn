@@ -11,8 +11,13 @@ using static Cultiway.Content.Combat.BasicSpells.ReturningDiscCast;
 namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch,
-    IWorldSpellReturningProjectile
+    IWorldSpellReturningProjectile, ISpellPartArt
 {
+    public void Bind(WorldSpellCast cast, SpellInstance part)
+    {
+        Art(cast.Visuals, part.Step.Index).Open(part);
+    }
+
     private const SpellEventKind Stop = SpellEventKind.Obstacle | SpellEventKind.Arrived;
 
     internal static SpellRecipe Recipe { get; } = new(new ReturningDiscV4())
