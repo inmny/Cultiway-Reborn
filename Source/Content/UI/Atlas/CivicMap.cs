@@ -33,6 +33,11 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
         map.ground = rect.gameObject.AddComponent<RawImage>();
         map.ground.raycastTarget = click != null;
         rect.gameObject.AddComponent<RectMask2D>();
+        // 细铜边在地图内侧，不缩放地图内容和点击坐标。
+        Block(rect, "North", 0, 0, width, 1, Style.Divider);
+        Block(rect, "South", 0, height - 1, width, 1, Style.Divider);
+        Block(rect, "West", 0, 0, 1, height, Style.Divider);
+        Block(rect, "East", width - 1, 0, 1, height, Style.Divider);
         var overlay = CivicArt.Panel(rect, "Routes", width, height);
         map.ink = overlay.gameObject.AddComponent<AtlasOverlay>();
         map.ink.raycastTarget = false;
@@ -71,7 +76,9 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
         {
             var tile = World.world.GetTile(x, y);
             var building = tile?.building;
-            if (building == null || building.current_tile != tile || building.asset.wheat) continue;
+            if (building == null || building.current_tile != tile) continue;
+            // 密集农田保留地表上的作物阶段，近处再叠加实际麦苗帧。
+            if (building.asset.wheat && (columns > 36 || used >= 128)) continue;
             if (building.asset.flora && (used > 88 || columns > 56)) continue;
             var sprite = building.getLastColoredSprite() ?? building.last_main_sprite;
             if (sprite == null && building.animData != null)
@@ -81,7 +88,7 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
                     sprite = building.calculateColoredSprite(sprite);
             }
             if (sprite == null) continue;
-            float w = scale * Mathf.Clamp(sprite.rect.width / 8f, 1, 10);
+            float w = building.asset.wheat ? scale : scale * Mathf.Clamp(sprite.rect.width / 8f, 1, 10);
             float h = w * sprite.rect.height / sprite.rect.width;
             Stamp(sprite, x + .5f, y + .5f, w, h, sprite.pivot.y / sprite.rect.height);
         }

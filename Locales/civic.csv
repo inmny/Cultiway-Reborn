@@ -58,6 +58,8 @@ Cultiway.Civic.Automatic,自动,Auto
 Cultiway.Civic.Off,停用,Off
 Cultiway.Civic.Level,全村可用 {0} 人 · 已分配 {1} 人 · 其中适龄儿童 {2} 人,Available {0} · Assigned {1} · Eligible minors {2}
 Cultiway.Civic.Formation,每队 {0} 人 · 每营 {1} 队 · 每军 {2} 营,{0} per squad · {1} squads per battalion · {2} battalions
+Cultiway.Civic.LocateTrain,定位列车 · 属地 {0},Locate train · Based in {0}
+Cultiway.Civic.BoardingPoint,定位上下客点,Locate platform
 Cultiway.Civic.Queue,候车 {0},Waiting {0}
 Cultiway.Civic.Fleet,列车 {0},Trains {0}
 Cultiway.Civic.OpenLines,通车 {0} 线,{0} open routes

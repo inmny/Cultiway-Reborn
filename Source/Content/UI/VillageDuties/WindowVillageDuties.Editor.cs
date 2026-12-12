@@ -20,48 +20,53 @@ public sealed partial class WindowVillageDuties
     private void BuildOverview()
     {
         var host = pages[0].transform;
-        villageMap = CivicMap.Create(host, 2, 2, 297, 164, tile =>
+        villageMap = CivicMap.Create(host, 2, 2, 297, 184, tile =>
         {
             if (tile.building?.asset == Buildings.TrainStation)
                 Railways.WindowRailwayInfo.OpenStation(tile.building);
             else if (tile.zone?.city == City) SelectPage(5);
         });
-        villageFlow = CivicFlow.Create(host, 2, 171, 297, 4);
-        leader = UiJournal.Block(host, "Leader", 309, 0, 33, 33, Color.white);
+        UiJournal.Rule(host, 2, 193, 297);
+        villageFlow = CivicFlow.Create(host, 2, 200, 297, 4);
+        leader = UiJournal.Block(host, "Leader", 310, 1, 37, 37, Color.white);
         leader.preserveAspect = true;
-        summary = UiJournal.Label(host, "Head", 347, 0, 171, 33, 11, UiJournal.Style.Gold);
-        string[] symbols = { "calendar", "banner", "people", "build", "wheat" };
+        summary = UiJournal.Label(host, "Head", 351, 1, 167, 37, 12, UiJournal.Style.Gold);
+        UiJournal.Rule(host, 309, 42, 209);
+        string[] symbols = { CivicArt.Folder + "calendar", CivicArt.Army, CivicArt.People, CivicArt.Folder + "build", CivicArt.Grain };
         for (int i = 0; i < shortcuts.Length; i++)
         {
             int target = i + 1;
-            shortcuts[i] = new UiJournal.Tab(host, "Visit" + target, 309, 36 + i * 28, 209, 26,
-                CivicArt.Folder + symbols[i], () => SelectPage(target));
+            shortcuts[i] = new UiJournal.Tab(host, "Visit" + target, 309, 47 + i * 30, 209, 29,
+                symbols[i], () => SelectPage(target));
         }
-        villageState = UiJournal.Label(host, "Activity", 311, 178, 207, 34, 9, UiJournal.Style.Ivory);
+        villageState = UiJournal.Label(host, "Activity", 311, 202, 207, 37, 10, UiJournal.Style.Ivory);
     }
 
     private readonly Text[] monthNames = new Text[12];
     private readonly Text[] seasons = new Text[12];
     private Text monthHeading;
+    private CivicMap calendarMap;
+    private readonly Image[] monthIcons = new Image[12];
 
     /// <summary>月份直接改草稿。播种和收获读取农业的月份规则。</summary>
     private void BuildCalendar()
     {
         var host = pages[1].transform;
-        CivicArt.Picture(host, 0, 0, 520, 57, 2);
-        UiJournal.Block(host, "Shade", 0, 33, 520, 24, UiJournal.Style.Dusk);
-        monthHeading = UiJournal.Label(host, "Now", 10, 33, 500, 24, 11, UiJournal.Style.Gold);
+        calendarMap = CivicMap.Create(host, 0, 0, 520, 78);
+        UiJournal.Block(host, "Shade", 0, 54, 520, 24, UiJournal.Style.Dusk);
+        monthHeading = UiJournal.Label(host, "Now", 10, 54, 500, 24, 11, UiJournal.Style.Gold);
         for (int i = 0; i < 12; i++)
         {
             int index = i;
-            var image = UiJournal.Art(host, "Month" + i, 1 + i * 43.3f, 62, 41, 72, UiResources.Key);
+            var image = UiJournal.Art(host, "Month" + i, 1 + i * 43.3f, 85, 41, 72, UiResources.Key);
             image.raycastTarget = true;
             var toggle = months[i] = image.gameObject.AddComponent<Toggle>();
             toggle.targetGraphic = image;
             image.gameObject.AddComponent<MonthStrip>().Months = months;
             monthNames[i] = UiJournal.Label(image.transform, "Month", 2, 5, 37, 38, 10, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
-            UiJournal.Art(image.transform, "Mode", 12, 45, 17, 17, CivicArt.Folder + "clock");
-            seasons[i] = UiJournal.Label(host, "Season" + i, i * 43.3f, 135, 43, 35, 9, UiJournal.Style.Jade, TextAnchor.MiddleCenter);
+            monthIcons[i] = UiJournal.Block(image.transform, "Mode", 11, 43, 19, 19, Color.white);
+            monthIcons[i].preserveAspect = true;
+            seasons[i] = UiJournal.Label(host, "Season" + i, i * 43.3f, 160, 43, 35, 9, UiJournal.Style.Jade, TextAnchor.MiddleCenter);
             toggle.onValueChanged.AddListener(value =>
             {
                 if (binding || draft == null) return;
@@ -72,7 +77,7 @@ public sealed partial class WindowVillageDuties
             });
         }
         var actions = UiLayout.Create(host, "CalendarActions", true, 520, 26, 5);
-        UiJournal.Place((RectTransform)actions.transform, 0, 179, 520, 26);
+        UiJournal.Place((RectTransform)actions.transform, 0, 210, 520, 26);
         Button(actions.transform, "AllWork", 170, () => SetMonths(4095));
         Button(actions.transform, "AllRest", 170, () => SetMonths(0));
         Button(actions.transform, "DefaultMonths", 170, () => SetMonths(VillageDutyPolicy.DefaultWorkMonths));
@@ -80,6 +85,7 @@ public sealed partial class WindowVillageDuties
 
     private void RefreshMonths()
     {
+        calendarMap.Bind(City, City.getTile(), 48);
         bool seasonal = KingdomPolicyService.Has(City, KingdomPolicyCard.SeasonalFarming);
         monthHeading.text = CivicArt.F("Month", Date.getCurrentMonth(), Enumerable.Range(1, 12).Count(draft.IsWorkMonth));
         for (int i = 0; i < 12; i++)
@@ -92,7 +98,7 @@ public sealed partial class WindowVillageDuties
             monthNames[i].color = month == Date.getCurrentMonth() ? UiJournal.Style.Gold : UiJournal.Style.Ivory;
             monthNames[i].text = LocalizedTextManager.getText(AssetManager.months.getMonth(month).getLocaleID()) +
                 "\n" + T(work ? "Work" : "Rest");
-            toggle.transform.Find("Mode").GetComponent<Image>().sprite = CivicArt.Icon(work ? "build" : "home");
+            monthIcons[i].sprite = work ? CivicArt.Icon("build") : UiResources.GetSprite(CivicArt.Home);
             int sow = FarmSeasonRules.SowingSeason(month);
             string planting = sow == 0 ? "" : CivicArt.T(sow == FarmSeasonRules.Spring ? "SowSpring" : "SowWinter");
             string harvest = FarmSeasonRules.HarvestMonth(month) ? CivicArt.T(FarmSeasonRules.CanHarvest(
@@ -109,7 +115,7 @@ public sealed partial class WindowVillageDuties
     /// <summary>建立三层名称、称谓和数量要求，顶层数量始终是唯一军队的营数。</summary>
     private void BuildOrganization()
     {
-        organizationScope = UiElements.CreateText(pages[2].transform, "KingdomScope", "", 500, 24, 8, TextAnchor.MiddleLeft);
+        organizationScope = UiElements.CreateText(pages[2].transform, "KingdomScope", "", 500, 24, 10, TextAnchor.MiddleLeft);
         formation = VillageFormationPreview.Create(pages[2].transform);
         var sizes = UiLayout.Create(pages[2].transform, "Counts", true, 512, 46, 6);
         for (int i = 0; i < 4; i++)
@@ -125,13 +131,13 @@ public sealed partial class WindowVillageDuties
         for (int i = 0; i < 3; i++)
         {
             var line = UiLayout.Create(pages[2].transform, "Layer" + i, true, 500, 28, UiTheme.Current.Metrics.SpacingSm);
-            var label = UiElements.CreateText(line.transform, "LayerLabel", T("Layer." + i), 48, 28, 7);
+            var label = UiElements.CreateText(line.transform, "LayerLabel", T("Layer." + i), 48, 28, 9);
             translated.Add((label, "Layer." + i));
             fields[i] = Input(line.transform, "Name" + i, 210, "LayerName");
             fields[i + 3] = Input(line.transform, "Leader" + i, 210, "LeaderTitle");
         }
         var nameRow = UiLayout.Create(pages[2].transform, "ArmyName", true, 500, 28, UiTheme.Current.Metrics.SpacingSm);
-        var nameLabel = UiElements.CreateText(nameRow.transform, "Label", T("ArmyInstanceName"), 140, 28, 7);
+        var nameLabel = UiElements.CreateText(nameRow.transform, "Label", T("ArmyInstanceName"), 140, 28, 9);
         translated.Add((nameLabel, "ArmyInstanceName"));
         armyName = Input(nameRow.transform, "Name", 350, "ArmyInstanceName");
         armyName.onValueChanged.AddListener(_ => { if (!binding) armyNameChanged = true; });

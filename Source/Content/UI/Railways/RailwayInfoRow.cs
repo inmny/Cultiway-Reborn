@@ -31,6 +31,9 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
         open = transform.Find("Open").GetComponent<Button>();
         chrome = UiListRowChrome.From(gameObject);
         title.color = UiJournal.Style.Gold;
+        detail.color = UiJournal.Style.Ivory;
+        UiJournal.Fit(title, 9);
+        UiJournal.Fit(detail, 8);
         UiJournal.SetKeySurface(locate.GetComponent<Image>(), false);
         UiJournal.SetKeySurface(open.GetComponent<Image>(), false);
     }
@@ -55,6 +58,7 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     internal void Unbind()
     {
         if (locate == null) return;
+        symbol.sprite = null;
         locate.onClick.RemoveAllListeners(); open.onClick.RemoveAllListeners();
     }
 
@@ -62,15 +66,15 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     private static void _init()
     {
         var m = UiTheme.Current.Metrics;
-        var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(RailwayInfoRow), true, 460, 44, m.SpacingSm);
+        var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(RailwayInfoRow), true, 514, 50, m.SpacingSm);
         UiListRowChrome.Attach(obj, false);
         obj.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset((int)m.SpacingMd, (int)m.SpacingMd, (int)m.SpacingSm, (int)m.SpacingSm);
-        var image = UiJournal.Block(obj.transform, "Symbol", 0, 0, 25, 25, Color.white);
+        var image = UiJournal.Block(obj.transform, "Symbol", 0, 0, 33, 33, Color.white);
         image.preserveAspect = true;
-        UiLayout.SetSize(image.transform, 25, 25);
-        var labels = UiLayout.Create(obj.transform, "Labels", false, 359, 36, 0);
-        UiElements.CreateText(labels.transform, "Title", "", 359, 16, 10, TextAnchor.UpperLeft, FontStyle.Bold);
-        UiElements.CreateText(labels.transform, "Detail", "", 359, 22, 8, TextAnchor.UpperLeft);
+        UiLayout.SetSize(image.transform, 33, 33);
+        var labels = UiLayout.Create(obj.transform, "Labels", false, 395, 42, 0);
+        UiElements.CreateText(labels.transform, "Title", "", 395, 17, 11, TextAnchor.UpperLeft, FontStyle.Bold);
+        UiElements.CreateText(labels.transform, "Detail", "", 395, 25, 10, TextAnchor.UpperLeft);
         UiElements.CreateIconButton(obj.transform, "Locate", UiIcons.Select, m.ControlSmall, m.ControlSmall, () => { });
         UiElements.CreateIconButton(obj.transform, "Open", UiIcons.Info, m.ControlSmall, m.ControlSmall, () => { });
         Prefab = obj.AddComponent<RailwayInfoRow>();

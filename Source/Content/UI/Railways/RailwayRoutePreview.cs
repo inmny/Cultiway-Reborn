@@ -13,9 +13,9 @@ namespace Cultiway.Content.UI.Railways;
 internal sealed class RailwayRoutePreview : MonoBehaviour
 {
     /// <summary>图像像素宽度。</summary>
-    private const int Width = 448;
+    private const int Width = 518;
     /// <summary>图像像素高度。</summary>
-    private const int Height = 88;
+    private const int Height = 106;
     /// <summary>边缘给站房留出的距离。</summary>
     private const int Inset = 15;
     private RectTransform surface;
@@ -34,9 +34,9 @@ internal sealed class RailwayRoutePreview : MonoBehaviour
     /// <param name="parent">原有滚动内容。</param>
     internal static RailwayRoutePreview Create(Transform parent)
     {
-        var obj = UiLayout.Create(parent, "RoutePreview", false, 460, 132, UiTheme.Current.Metrics.SpacingXs);
+        var obj = UiLayout.Create(parent, "RoutePreview", false, 520, 151, UiTheme.Current.Metrics.SpacingXs);
         var preview = obj.AddComponent<RailwayRoutePreview>();
-        preview.heading = UiElements.CreateText(obj.transform, "Heading", "", Width, 14, 8,
+        preview.heading = UiElements.CreateText(obj.transform, "Heading", "", Width, 16, 11,
             TextAnchor.UpperLeft, FontStyle.Bold);
         var imageObject = new GameObject("Diagram", typeof(RectTransform), typeof(RawImage));
         imageObject.transform.SetParent(obj.transform, false);
@@ -47,7 +47,7 @@ internal sealed class RailwayRoutePreview : MonoBehaviour
         preview.texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
         { name = "Cultiway_RailwayRoute", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         image.texture = preview.texture;
-        preview.legend = UiElements.CreateText(obj.transform, "Legend", "", Width, 20, 7, TextAnchor.UpperLeft);
+        preview.legend = UiElements.CreateText(obj.transform, "Legend", "", Width, 20, 9, TextAnchor.UpperLeft);
         preview.Hide();
         return preview;
     }
@@ -93,13 +93,13 @@ internal sealed class RailwayRoutePreview : MonoBehaviour
                 var station = World.world.buildings.get(id);
                 if (station?.asset != Buildings.TrainStation) continue;
                 Pin(Project(RailwayStationService.TrackAnchor(station).posV3), station.getLastColoredSprite() ??
-                    UiResources.GetSprite("cultiway/icons/plots/iconTrainStation"));
+                    UiResources.GetSprite(CivicArt.Station));
             }
             if (line.State != RailwayLinkState.Damaged) continue;
             var broken = line.Tiles.Select(i => World.world.tiles_list[i]).FirstOrDefault(t => !ActorComponents.Train.IsTrackTile(t));
             if (broken != null) Pin(Project(broken.posV3), CivicArt.Icon("build"));
         }
-        if (trainPosition.HasValue) Pin(Project(trainPosition.Value), UiResources.GetSprite("actors/train/head/right/1"));
+        if (trainPosition.HasValue) Pin(Project(trainPosition.Value), UiResources.GetSprite(CivicArt.Engine));
         for (int i = used; i < pins.Count; i++) pins[i].gameObject.SetActive(false);
         texture.SetPixels32(pixels); texture.Apply(false);
     }

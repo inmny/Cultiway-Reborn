@@ -29,6 +29,9 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
         first = transform.Find("First").GetComponent<Button>();
         second = transform.Find("Second").GetComponent<Button>();
         title.color = UiJournal.Style.Gold;
+        detail.color = UiJournal.Style.Ivory;
+        UiJournal.Fit(title, 9);
+        UiJournal.Fit(detail, 8);
         UiJournal.SetKeySurface(first.GetComponent<Image>(), false);
         UiJournal.SetKeySurface(second.GetComponent<Image>(), false);
     }
@@ -44,7 +47,7 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
         string secondLabel = null, Action onSecond = null, Sprite sprite = null)
     {
         Init(); title.text = heading; detail.text = body;
-        portrait.sprite = sprite ?? Atlas.CivicArt.Icon("banner");
+        portrait.sprite = sprite ?? UiResources.GetSprite(Atlas.CivicArt.Army);
         BindButton(first, firstLabel, onFirst); BindButton(second, secondLabel, onSecond);
     }
 
@@ -60,7 +63,13 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
     }
 
     /// <summary>释放关闭窗口后的领域引用。</summary>
-    internal void Unbind() { if (first == null) return; first.onClick.RemoveAllListeners(); second.onClick.RemoveAllListeners(); }
+    internal void Unbind()
+    {
+        if (first == null) return;
+        portrait.sprite = null;
+        first.onClick.RemoveAllListeners();
+        second.onClick.RemoveAllListeners();
+    }
 
     /// <summary>按公共布局创建一次池化条目。</summary>
     private static void _init()
@@ -72,7 +81,7 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
         image.preserveAspect = true;
         UiLayout.SetSize(image.transform, 34, 36);
         var labels = UiLayout.Create(obj.transform, "Labels", false, 344, 48, m.SpacingXs);
-        UiElements.CreateText(labels.transform, "Title", "", 344, 16, 10, TextAnchor.UpperLeft, FontStyle.Bold);
+        UiElements.CreateText(labels.transform, "Title", "", 344, 16, 11, TextAnchor.UpperLeft, FontStyle.Bold);
         UiElements.CreateText(labels.transform, "Detail", "", 344, 30, 9, TextAnchor.UpperLeft);
         UiElements.CreateButton(obj.transform, "First", "", 48, m.ControlSmall, () => { });
         UiElements.CreateButton(obj.transform, "Second", "", 48, m.ControlSmall, () => { });

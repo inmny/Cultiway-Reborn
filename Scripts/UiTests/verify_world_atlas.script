@@ -297,6 +297,16 @@ Check(!ScrollWindow.getCurrentWindow().GetComponentsInChildren<Image>().Any(i =>
 width.text = "4";
 WindowButton("Apply").onClick.Invoke();
 Check(FamilyFarmService.Get(city).Width == 4, "田制设置未保存");
+// 用真实风车校验生产流程取图。站房占地比轨道宽，单独留出站房的范围。
+var millTile = site.neighbours_all.Append(site).SelectMany(z => z.tiles)
+    .Where(t => t.zone.city == city && Ground(t) && t.building == null &&
+        Math.Abs(t.x - sx) <= 12 && Math.Abs(t.y - sy) <= 10 &&
+        !new[] { station, end, gate }.Any(b => Math.Abs(t.x - b.current_tile.x) <= 6 && Math.Abs(t.y - b.current_tile.y) <= 5) &&
+        !route.Any(r => Math.Abs(t.x - r.x) <= 3 && Math.Abs(t.y - r.y) <= 3) &&
+        !farm.Plots.Any(plot => t.x >= plot.X - 2 && t.x <= plot.X + plot.Width + 1 &&
+                              t.y >= plot.Y - 2 && t.y <= plot.Y + plot.Height + 1))
+    .OrderBy(t => Math.Abs(t.x - sx) + Math.Abs(t.y - sy)).FirstOrDefault();
+if (millTile != null) world.buildings.addBuilding("windmill_human_0", millTile);
 for (int chapter = 0; chapter < 5; chapter++)
 {
     WindowButton("Tab" + chapter).onClick.Invoke();
@@ -344,10 +354,21 @@ await Frames();
 Check(Current() == station.id, "回到原站失败");
 Click("Inspect");
 await Shot("station", 42);
+Check(WindowButton("Boarding").isActiveAndEnabled && WindowButton("Track").isActiveAndEnabled, "站场定位按钮缺失");
+WindowButton("Page1").onClick.Invoke();
+await Shot("fleet");
+WindowButton("Car1").onClick.Invoke();
+await Frames();
+Check(ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t => t.name == "Selected" && t.text.Contains("载客")),
+    "从本站车队进入客厢后丢失选择");
+Cultiway.Content.UI.Railways.WindowRailwayInfo.OpenStation(station);
+await Frames();
+WindowButton("Page2").onClick.Invoke();
+await Shot("freight");
 WindowButton("Page3").onClick.Invoke();
 await Shot("track");
 Cultiway.Content.UI.Railways.WindowRailwayInfo.Open(engine);
-await Frames(40);
+await Shot("locomotive", 40);
 WindowButton("Car1").onClick.Invoke();
 await Shot("passenger");
 WindowButton("Car3").onClick.Invoke();
@@ -358,6 +379,10 @@ WindowButton("Car3").onClick.Invoke();
 await Shot("cargo");
 Check(ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t => t.name == "Contents" && t.text.Contains("23")),
     "载货量未随实物更新");
+LocalizedTextManager.instance.setLanguage("en");
+WindowButton("Page3").onClick.Invoke();
+await Shot("enRail");
+LocalizedTextManager.instance.setLanguage("cz");
 await Hide();
 var broken = route[route.Count / 2];
 broken.setTileTypes("soil_low", null);

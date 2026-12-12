@@ -44,16 +44,18 @@ public sealed partial class WindowVillageDuties
             Refresh();
         });
         UiTooltip.Set(reset.gameObject, T("Occupations"), T("OccupationHint"));
-        childLaborSummary = UiElements.CreateText(parent, "ChildLabor", "", 510, 16, 8, TextAnchor.MiddleLeft);
+        childLaborSummary = UiElements.CreateText(parent, "ChildLabor", "", 510, 16, 9, TextAnchor.MiddleLeft);
         foreach (var job in VillageOccupationService.Jobs)
         {
             var line = UiLayout.Create(parent, "Occupation_" + job.id, true, 520, 35, 4);
+            UiListRowChrome.Attach(line, false);
+            line.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(9, 6, 0, 0);
             var portrait = UiJournal.Block(line.transform, "Profession", 0, 0, 25, 25, Color.white);
-            portrait.sprite = (string.IsNullOrEmpty(job.path_icon) ? null : UiResources.GetSprite(job.path_icon)) ?? CivicArt.Icon("people");
+            portrait.sprite = (string.IsNullOrEmpty(job.path_icon) ? null : UiResources.GetSprite(job.path_icon)) ?? UiResources.GetSprite(CivicArt.People);
             portrait.preserveAspect = true;
             UiLayout.SetSize(portrait.transform, 25, 25);
             portrait.raycastTarget = true;
-            var name = UiElements.CreateText(line.transform, "Name", OccupationName(job.id), 83, 28, 9, TextAnchor.MiddleLeft);
+            var name = UiElements.CreateText(line.transform, "Name", OccupationName(job.id), 83, 28, 10, TextAnchor.MiddleLeft);
             UiJournal.Fit(name, 7);
             var measure = CivicArt.Panel(line.transform, "Measure", 132, 30);
             var count = UiJournal.Label(measure, "Count", 0, 0, 132, 17, 9, UiJournal.Style.Ivory);

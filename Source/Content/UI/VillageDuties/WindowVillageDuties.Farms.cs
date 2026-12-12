@@ -18,7 +18,7 @@ public sealed partial class WindowVillageDuties
     private CivicFlow grain;
     private RectTransform manageFarm, previewFarm, farmRoster;
     private readonly (Image row, Image icon, Text title, Text task)[] households = new (Image, Image, Text, Text)[4];
-    private readonly Image[] cells = new Image[144];
+    private readonly System.Collections.Generic.List<Image> cells = new();
     private long[] owners = Array.Empty<long>();
     private int farmPage;
     private long farmFamily = long.MinValue, selectedFarm = long.MinValue;
@@ -40,9 +40,10 @@ public sealed partial class WindowVillageDuties
     private void BuildFarms()
     {
         var host = pages[5].transform;
-        farmMap = CivicMap.Create(host, 0, 0, 293, 166, ChoosePlot);
-        grain = CivicFlow.Create(host, 0, 170, 293, 4);
-        settings = new UiJournal.Tab(host, "FarmSettings", 417, 0, 104, 24, CivicArt.Folder + "field", () =>
+        farmMap = CivicMap.Create(host, 0, 2, 293, 184, ChoosePlot);
+        UiJournal.Rule(host, 0, 193, 293);
+        grain = CivicFlow.Create(host, 0, 200, 293, 4);
+        settings = new UiJournal.Tab(host, "FarmSettings", 417, 0, 104, 24, CivicArt.Grain, () =>
         {
             editFarm = !editFarm;
             Refresh();
@@ -55,29 +56,29 @@ public sealed partial class WindowVillageDuties
             editFarm = false;
             Refresh();
         });
-        farmRoster = CivicArt.Panel(host, "FarmRoster", 220, 188);
-        UiJournal.Place(farmRoster, 301, 27, 220, 188);
+        farmRoster = CivicArt.Panel(host, "FarmRoster", 220, 211);
+        UiJournal.Place(farmRoster, 301, 27, 220, 211);
         for (int i = 0; i < households.Length; i++)
         {
             int slot = i;
-            var row = UiJournal.Art(farmRoster, "Farm" + slot, 0, i * 25, 220, 25, UiResources.LitLeaf);
+            var row = UiJournal.Art(farmRoster, "Farm" + slot, 0, i * 30, 220, 30, UiResources.LitLeaf);
             UiJournal.Action(row, () =>
             {
                 int at = farmPage * households.Length + slot;
                 if (at < owners.Length) ChooseFarm(owners[at]);
             });
-            var portrait = UiJournal.Block(row.transform, "Portrait", 7, 2, 21, 21, Color.white);
+            var portrait = UiJournal.Block(row.transform, "Portrait", 6, 2, 25, 25, Color.white);
             portrait.preserveAspect = true;
             households[i] = (row, portrait,
-                UiJournal.Label(row.transform, "Owner", 31, 0, 107, 25, 10, UiJournal.Style.Ivory),
-                UiJournal.Label(row.transform, "Task", 139, 0, 74, 25, 9, UiJournal.Style.Gold, TextAnchor.MiddleRight));
+                UiJournal.Label(row.transform, "Owner", 32, 0, 106, 30, 10, UiJournal.Style.Ivory),
+                UiJournal.Label(row.transform, "Task", 139, 0, 74, 30, 10, UiJournal.Style.Gold, TextAnchor.MiddleRight));
         }
-        prevFarm = new UiJournal.Tab(farmRoster, "Previous", 1, 102, 42, 21, UiIcons.Previous, () => TurnFarm(-1));
-        nextFarm = new UiJournal.Tab(farmRoster, "Next", 177, 102, 42, 21, UiIcons.Next, () => TurnFarm(1));
-        farmPageText = UiJournal.Label(farmRoster, "Pages", 46, 102, 128, 21, 9, UiJournal.Style.Muted, TextAnchor.MiddleCenter);
-        farmDetail = UiJournal.Label(farmRoster, "Detail", 4, 124, 214, 39, 9, UiJournal.Style.Ivory);
-        locateFarm = new UiJournal.Tab(farmRoster, "Locate", 0, 163, 107, 23, UiIcons.Select, LocateSelected);
-        viewFamily = new UiJournal.Tab(farmRoster, "Family", 112, 163, 108, 23, CivicArt.Folder + "home", () =>
+        prevFarm = new UiJournal.Tab(farmRoster, "Previous", 1, 123, 42, 21, UiIcons.Previous, () => TurnFarm(-1));
+        nextFarm = new UiJournal.Tab(farmRoster, "Next", 177, 123, 42, 21, UiIcons.Next, () => TurnFarm(1));
+        farmPageText = UiJournal.Label(farmRoster, "Pages", 46, 123, 128, 21, 10, UiJournal.Style.Muted, TextAnchor.MiddleCenter);
+        farmDetail = UiJournal.Label(farmRoster, "Detail", 4, 146, 214, 39, 10, UiJournal.Style.Ivory);
+        locateFarm = new UiJournal.Tab(farmRoster, "Locate", 0, 186, 107, 23, UiIcons.Select, LocateSelected);
+        viewFamily = new UiJournal.Tab(farmRoster, "Family", 112, 186, 108, 23, "ui/icons/iconFamily", () =>
         {
             if (World.world.families.get(selectedFarm) is { } family) InspectFamily(family);
         });
@@ -94,22 +95,34 @@ public sealed partial class WindowVillageDuties
         }
         farmRules = UiJournal.Label(manageFarm, "Rules", 3, 105, 214, 77, 9, UiJournal.Style.Muted);
         previewFarm = CivicArt.Panel(host, "FieldSize", 290, 168);
-        UiJournal.Place(previewFarm, 0, 0, 290, 168);
+        UiJournal.Place(previewFarm, 0, 10, 290, 168);
         sizeTitle = UiJournal.Label(previewFarm, "Size", 0, 0, 290, 20, 11, UiJournal.Style.Gold, TextAnchor.MiddleCenter);
-        for (int i = 0; i < cells.Length; i++)
-            cells[i] = UiJournal.Art(previewFarm, "Cell", 0, 0, 12, 12, CivicArt.Folder + "field");
     }
 
+    /// <summary>按当前草稿扩充田地和麦苗格子，缩小时复用已创建的图像。</summary>
     private void DrawFarmSize(int width, int height)
     {
+        while (cells.Count < width * height)
+        {
+            var cell = UiJournal.Art(previewFarm, "Cell", 0, 0, 12, 12, "tiles/field/tile_0");
+            var sprout = UiJournal.Art(cell.transform, "Wheat", 0, 0, 8, 8, "buildings/nature/wheat/main_2");
+            sprout.rectTransform.anchorMin = new Vector2(.18f, .22f);
+            sprout.rectTransform.anchorMax = new Vector2(.82f, .86f);
+            sprout.rectTransform.offsetMin = sprout.rectTransform.offsetMax = Vector2.zero;
+            sprout.preserveAspect = true;
+            cells.Add(cell);
+        }
         float step = Mathf.Min(30, 239f / width, 143f / height);
         sizeTitle.text = CivicArt.F("NewField", width, height, width * height);
-        for (int i = 0; i < cells.Length; i++)
+        for (int i = 0; i < cells.Count; i++)
         {
             cells[i].gameObject.SetActive(i < width * height);
             if (i >= width * height) continue;
-            UiJournal.Place(cells[i].rectTransform, 145 + (i % width - width * .5f) * step,
-                94 + (i / width - height * .5f) * step, step, step);
+            // 田地图块四周是透明像素。还原平铺间距，用田垄区分格子。
+            float extent = step * 1.4f;
+            float x = 145 + (i % width + .5f - width * .5f) * step;
+            float y = 94 + (i / width + .5f - height * .5f) * step;
+            UiJournal.Place(cells[i].rectTransform, x - extent / 2, y - extent / 2, extent, extent);
         }
     }
 
@@ -146,10 +159,11 @@ public sealed partial class WindowVillageDuties
     private static void BindGrain(CivicFlow flow, City city)
     {
         int carried = city.units.Sum(a => a.inventory.getResource(FamilyFarmService.RawGrainId));
-        flow.Set(0, "wheat", CivicArt.F("Raw", city.getResourcesAmount(FamilyFarmService.RawGrainId)));
+        flow.Set(0, FamilyFarmContent.RawGrain.getSpriteIcon(), CivicArt.F("Raw", city.getResourcesAmount(FamilyFarmService.RawGrainId)));
         flow.Set(1, "cart", CivicArt.F("Carried", carried));
-        flow.Set(2, "mill", CivicArt.F("Milling", FamilyFarmService.MillingWorkers(city)));
-        flow.Set(3, "rice", CivicArt.F("Food", city.getTotalFood()));
+        var mill = city.getBuildingOfType("type_windmill");
+        flow.Set(2, mill?.getLastColoredSprite() ?? CivicArt.Icon("mill"), CivicArt.F("Milling", FamilyFarmService.MillingWorkers(city)));
+        flow.Set(3, UiResources.GetSprite(CivicArt.Stores), CivicArt.F("Food", city.getTotalFood()));
     }
 
     /// <summary>输入校验只发生在玩家编辑边界，失败时不修改已有田块。</summary>

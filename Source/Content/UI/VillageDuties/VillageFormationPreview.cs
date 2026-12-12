@@ -34,8 +34,7 @@ internal sealed class VillageFormationPreview : MonoBehaviour
         preview.legend = UiJournal.Label(obj, "Legend", 6, 30, 184, 68, 9, UiJournal.Style.Ivory);
         preview.table = CivicArt.Panel(obj, "SandTable", Width, Height);
         UiJournal.Place(preview.table, 199, 0, 314, Height);
-        CivicArt.Picture(preview.table, 0, 0, 314, Height, 11);
-        UiJournal.Block(preview.table, "Shade", 0, 0, 314, Height, new Color32(3, 24, 30, 196));
+        UiJournal.Art(preview.table, "Board", 0, 0, Width, Height, UiResources.Leaf);
         return preview;
     }
 
@@ -97,7 +96,7 @@ internal sealed class VillageFormationPreview : MonoBehaviour
             float minX = points.Min(p => p.position.x), maxX = points.Max(p => p.position.x);
             float minY = points.Min(p => p.position.y), maxY = points.Max(p => p.position.y);
             float scale = Math.Min((Width - 32f) / Math.Max(4, maxX - minX), (Height - 24f) / Math.Max(4, maxY - minY));
-            float extent = Mathf.Clamp(scale * 1.55f, 3, 24);
+            float extent = Mathf.Clamp(scale * 1.7f, 3, 26);
             for (int i = 0; i < limit; i++)
             {
                 var point = points[i];
@@ -112,10 +111,11 @@ internal sealed class VillageFormationPreview : MonoBehaviour
                 var image = pieces[i];
                 image.gameObject.SetActive(true);
                 var actor = point.actorId == 0 ? null : World.world.units.get(point.actorId);
-                image.sprite = (actor != null ? ActorPortraitStage.Frame(actor) : null) ?? CivicArt.Icon(point.kind == 2 ? "banner" : "guard");
+                image.sprite = (actor != null ? ActorPortraitStage.Frame(actor) : null) ?? UiResources.GetSprite(point.kind == 2 ? CivicArt.Army : "ui/icons/iconSoldier");
                 image.color = point.kind switch { 0 => new Color(1, 1, 1, .25f), 2 => UiJournal.Style.Gold,
                     3 => UiJournal.Style.Jade, _ => Color.white };
-                UiJournal.Place(image.rectTransform, x - extent / 2, Height - y - extent / 2, extent, extent);
+                float side = point.actorId == 0 && point.kind != 2 ? extent * 1.32f : extent;
+                UiJournal.Place(image.rectTransform, x - side / 2, Height - y - side / 2, side, side);
             }
         }
         for (int i = limit; i < pieces.Count; i++)

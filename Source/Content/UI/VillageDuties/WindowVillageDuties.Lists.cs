@@ -30,7 +30,7 @@ public sealed partial class WindowVillageDuties
         sorting = Button(actions.transform, "Sort", 124, ShowSorting);
         var paging = UiLayout.Create(pages[3].transform, "Paging", true, 500, 24, 4);
         previous = Button(paging.transform, "Previous", 100, () => { peoplePage--; Refresh(); scroll.verticalNormalizedPosition = 1; });
-        pageText = UiElements.CreateText(paging.transform, "Page", "", 292, 24, 7);
+        pageText = UiElements.CreateText(paging.transform, "Page", "", 292, 24, 10);
         next = Button(paging.transform, "Next", 100, () => { peoplePage++; Refresh(); scroll.verticalNormalizedPosition = 1; });
         peopleList = UiLayout.Create(pages[3].transform, "Residents", false, 500, 0, 4).transform;
         peopleRows = new MonoObjPool<VillageInfoRow>(VillageInfoRow.Prefab, peopleList, deactive_action: r => r.Unbind());
@@ -52,7 +52,7 @@ public sealed partial class WindowVillageDuties
         bool organized = KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization);
         villageMap.Bind(city, city.getTile(), 39);
         BindGrain(villageFlow, city);
-        leader.sprite = (city.leader == null ? null : ActorPortraitStage.Frame(city.leader)) ?? CivicArt.Icon("town");
+        leader.sprite = (city.leader == null ? null : ActorPortraitStage.Frame(city.leader)) ?? UiResources.GetSprite(CivicArt.People);
         summary.text = CivicArt.F("Mayor", city.leader?.getName() ?? T("Vacant"), city.getPopulationPeople());
         shortcuts[0].Text.text = F("CurrentMonth", Date.getCurrentMonth(), T(VillageDutyService.IsWorkMonth(city) ? "Work" : "Rest"));
         shortcuts[1].Text.text = CivicArt.F("Garrison", active, data.Policy.Capacity, data.Reserves.Count);

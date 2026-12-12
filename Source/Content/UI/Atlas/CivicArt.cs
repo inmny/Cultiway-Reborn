@@ -44,21 +44,14 @@ internal static class CivicArt
         return art;
     }
 
-    /// <summary>图标和文字共用一个命中区，沿用卷册选中态。</summary>
-    internal static Button TabButton(Transform parent, string id, string icon, string label, float width,
-        UnityEngine.Events.UnityAction click)
-    {
-        var button = UiElements.CreateIconTextButton(parent, id, icon, label, width, 26, click);
-        var text = button.GetComponentInChildren<Text>();
-        text.fontSize = 10;
-        Fit(text, 8);
-        text.rectTransform.offsetMin = new Vector2(24, 0);
-        text.rectTransform.offsetMax = new Vector2(-6, 0);
-        var art = (RectTransform)button.transform.Find("Icon");
-        art.sizeDelta = new Vector2(19, 19);
-        art.anchoredPosition = new Vector2(15, 0);
-        return button;
-    }
+    /// <summary>村庄用建成的市政厅或篝火，初建时显示原版城市图标。</summary>
+    internal static Sprite Village(City city) => city.getBuildingOfType("type_hall")?.getLastColoredSprite()
+        ?? city.getBuildingOfType("type_bonfire")?.getLastColoredSprite() ?? UiResources.GetSprite(CityIcon);
+
+    internal const string CityIcon = "ui/icons/iconVillages", Army = "ui/icons/iconArmyDefenders", People = "ui/icons/iconPopulation",
+        Home = "ui/icons/iconHouseTier0", Grain = "ui/icons/iconResWheat", Stores = "ui/icons/iconCityInventory",
+        Station = "cultiway/icons/plots/iconTrainStation", Engine = "actors/train/head/right/1",
+        Cargo = "actors/train/cargo/right/1", Network = "cultiway/icons/plots/iconTrainNet";
 }
 
 /// <summary>按从左到右的顺序呈现生产步骤与数量。亮起的箭头只表示流程方向。</summary>
@@ -98,9 +91,12 @@ internal sealed class CivicFlow : MonoBehaviour
         return flow;
     }
 
-    internal void Set(int index, string icon, string text)
+    internal void Set(int index, string icon, string text) => Set(index, CivicArt.Icon(icon), text);
+
+    /// <summary>从实际资源、建筑或车辆帧绑定流程图。</summary>
+    internal void Set(int index, Sprite sprite, string text)
     {
-        icons[index].sprite = CivicArt.Icon(icon);
+        icons[index].sprite = sprite;
         captions[index].text = text;
     }
 
