@@ -8,6 +8,9 @@ namespace Cultiway.UI;
 /// <summary>让池化列表在首次创建时辨认所属窗口的样式。</summary>
 internal sealed class UiJournalScope : MonoBehaviour { }
 
+/// <summary>参数区的实时输入框和弹出的编辑选项沿用卷册外观。</summary>
+internal sealed class UiJournalEditScope : MonoBehaviour { }
+
 /// <summary>卷册布局和可独立使用的图文控件。</summary>
 internal sealed class UiJournal
 {
@@ -19,32 +22,42 @@ internal sealed class UiJournal
     /// <summary>按实际窗口尺寸分配中间的展示宽度。</summary>
     /// <param name="context">属于当前窗口的原版节点。</param>
     /// <param name="landscape">整幅底画，按内容选择。</param>
-    public UiJournal(UiWindowContext context, string landscape)
+    /// <param name="editorWidth">编辑器把导航移到参数上方，给固定预览和宽参数行让出空间。</param>
+    public UiJournal(UiWindowContext context, string landscape, float editorWidth = 0)
     {
         var background = (RectTransform)context.Background;
         float w = background.rect.width, h = background.rect.height;
         var shell = Art(background, "Journal", 0, 0, w, h, landscape).rectTransform;
         shell.gameObject.AddComponent<UiJournalScope>();
-        Art(shell, "Shade", 0, 0, RailWidth + 42, h, UiResources.Shade);
         float inner = h - 2 * Margin;
-        Navigation = Block(shell, "Navigation", Margin, Margin, RailWidth, inner, Color.clear).rectTransform;
-        float stageWidth = w - 2 * (Margin + Gap) - RailWidth - DetailWidth;
-        Stage = Block(shell, "Stage", Margin + RailWidth + Gap, Margin, stageWidth, inner, Color.clear).rectTransform;
-        Details = Block(shell, "Details", w - Margin - DetailWidth, Margin, DetailWidth, inner, Color.clear).rectTransform;
+        float right = editorWidth > 0 ? editorWidth : DetailWidth;
+        float left = Margin;
+        if (editorWidth == 0)
+        {
+            Art(shell, "Shade", 0, 0, RailWidth + 42, h, UiResources.Shade);
+            Navigation = Block(shell, "Navigation", Margin, Margin, RailWidth, inner, Color.clear).rectTransform;
+            left += RailWidth + Gap;
+        }
+        else Block(shell, "Ink", w - Margin - right - Gap, Margin, right + Gap, inner, Style.Dusk);
+        Stage = Block(shell, "Stage", left, Margin, w - left - Gap - right - Margin, inner, Color.clear).rectTransform;
+        Details = Block(shell, "Details", w - Margin - right, Margin, right, inner, Color.clear).rectTransform;
         Art(shell, "Binding", 0, 0, w, h, UiResources.Binding);
         context.ApplyJournalFrame();
     }
+
+    internal CanvasGroup Canvas => Stage.parent.TryGetComponent<CanvasGroup>(out var group)
+        ? group : Stage.parent.gameObject.AddComponent<CanvasGroup>();
 
     /// <summary>六枚主签避开原版返回按钮。</summary>
     internal Tab Link(int index, string id, string icon, UnityAction select) =>
         new(Navigation, id, 4, 39 + index * NavigationStep, 86, 30, icon, select);
 
     /// <summary>用同一套题签和右栏位置展示分类、排序与物品命令。</summary>
-    internal UiOptionMenu Menu(UiWindowContext context, UnityAction close = null) =>
-        new(context.Background, Stage.parent.gameObject.AddComponent<CanvasGroup>(), context.ScrollbarTemplate,
+    internal UiOptionMenu Menu(UiWindowContext context, UnityAction close = null, int searchThreshold = 10) =>
+        new(context.Background, Canvas, context.ScrollbarTemplate,
             new UiOptionMenuConfig
             {
-                JournalDetails = Details, PanelWidth = Details.rect.width, MaxVisibleRows = 4,
+                SearchThreshold = searchThreshold, JournalDetails = Details, PanelWidth = Details.rect.width, MaxVisibleRows = 4,
                 SearchPlaceholder = "Cultiway.Construction.Search", EmptyText = "Cultiway.Construction.Empty",
                 CloseText = "Cultiway.Construction.Close", LocalizeLabels = true, CloseWindow = close,
                 CloseTooltipTitle = "Cultiway.UI.OptionMenu.Action.Close",

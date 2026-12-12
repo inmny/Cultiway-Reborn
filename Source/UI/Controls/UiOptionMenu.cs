@@ -81,6 +81,7 @@ internal sealed class UiOptionMenu
         {
             _frame.Root.position = config.JournalDetails.TransformPoint(config.JournalDetails.rect.center);
             _frame.Background.enabled = false;
+            _frame.Root.gameObject.AddComponent<UiJournalScope>();
         }
         _innerWidth = config.PanelWidth - _frame.Insets.Horizontal;
         _scrollWidth = _innerWidth - ViewportInset * 2f;

@@ -26,6 +26,13 @@ public sealed class WanfaEditorRow : APrefabPreview<WanfaEditorRow>
         _detail = transform.Find("Header/Detail").GetComponent<Text>();
         InlineControls = transform.Find("Header/InlineControls");
         _action = transform.Find("Header/Action").GetComponent<Button>();
+        UiJournal.SetTabSurface(_action.GetComponent<Image>(), false);
+        _title.color = UiJournal.Style.Gold;
+        _detail.color = UiJournal.Style.Muted;
+        _title.fontSize = UiJournalStyle.Body;
+        _detail.fontSize = UiJournalStyle.Caption;
+        UiJournal.Fit(_title, 7);
+        UiJournal.Fit(_detail, 6);
         Controls = transform.Find("Controls");
     }
 

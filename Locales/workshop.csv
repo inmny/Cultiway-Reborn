@@ -1,0 +1,47 @@
+key,cz,en
+Cultiway.UI.WindowSpellWorkshop Title,推演术式,Spellcraft
+Cultiway.Workshop.Edit,改造,Edit
+Cultiway.Workshop.Original,原样 · 切回草稿,Original · See draft
+Cultiway.Workshop.Draft,草稿 · 查看原样,Draft · See original
+Cultiway.Workshop.Turn,转动,Turn
+Cultiway.Workshop.Model,器身,Model
+Cultiway.Workshop.Icon,图标,Icon
+Cultiway.Workshop.World,地图外观,On map
+Cultiway.Workshop.Opening,施法源,Origin
+Cultiway.Workshop.Traits,附加词条,Traits
+Cultiway.Workshop.Pattern,阵形,Pattern
+Cultiway.Workshop.Cadence,节拍,Timing
+Cultiway.Workshop.Follow,接续,Follow-up
+Cultiway.Workshop.Trigger,触发时机,Trigger
+Cultiway.Workshop.Before,看原术,Original
+Cultiway.Workshop.After,看草稿,Draft
+Cultiway.Workshop.Undo,撤销,Undo
+Cultiway.Workshop.Redo,重做,Redo
+Cultiway.Workshop.Record,入阁,Record
+Cultiway.Workshop.Unsaved,尚有未入阁的术式，是否放弃草稿？,Discard this unrecorded spell?
+Cultiway.Workshop.Discard,放弃草稿,Discard
+Cultiway.Workshop.Continue,继续推演,Keep editing
+Cultiway.Workshop.Limit,本界收录的术式已满,Spell catalog full
+Cultiway.Workshop.Added,已收入万法阁的自创术,Saved under devised spells
+Cultiway.Workshop.Exists,万法阁已有相同的术式,Already recorded in the pavilion
+Cultiway.Workshop.Summary,消耗 {0:0.##}    ·    阵位 {1},Cost {0:0.##}    ·    Slots {1}
+Cultiway.Workshop.Default,—,—
+Cultiway.Workshop.Start,选取右侧项目推演新术,Select a field to devise a spell
+Cultiway.Workshop.Pending,草稿 · 入阁后另存为自创术,Draft · Record as a separate spell
+Cultiway.Workshop.Comparing,正在演示原术,Showing original spell
+Cultiway.Workshop.Remove,清除,Clear
+Cultiway.Workshop.PickPattern,先选阵形再调整节拍,Choose a pattern before editing its timing
+Cultiway.Workshop.PickFollow,选择实伤或寄印接续后可调整时机,Select a damage or imprint follow-up first
+Cultiway.Workshop.Unavailable,此招没有可用的变化,No variations available
+Cultiway.Workshop.Interval,间隔 毫秒,Interval ms
+Cultiway.Workshop.Duration,持续 毫秒,Duration ms
+Cultiway.Workshop.Extent,幅度,Extent
+Cultiway.Workshop.Sequence,逐个释放,In sequence
+Cultiway.Workshop.Together,同时释放,Together
+Cultiway.Workshop.First,首笔实伤,First hit
+Cultiway.Workshop.FirstPerTarget,逐目标首伤,First hit per target
+Cultiway.Workshop.Every,每笔实伤,Every hit
+Cultiway.Workshop.Compare,对照,Compare
+Cultiway.Workshop.Reset,还原,Reset
+Cultiway.Workshop.Current,当前草稿,Current draft
+Cultiway.Catalog.Back,返回,Back

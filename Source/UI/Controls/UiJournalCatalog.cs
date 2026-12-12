@@ -35,6 +35,7 @@ internal sealed class UiJournalCatalog<T>
     private readonly float inset, top, space;
     private string selection;
     private int offset;
+    private readonly bool canCompare;
     private bool comparing;
     private int Capacity => comparing ? 4 : cells.Length;
     internal string Query => search.text.Trim();
@@ -43,7 +44,7 @@ internal sealed class UiJournalCatalog<T>
 
     /// <summary>紧凑模式嵌入人物志的章节，顶部给物品分类留出一行。</summary>
     internal UiJournalCatalog(RectTransform host, string cellName, Func<T, string> key, Func<T, Face> describe,
-        Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false)
+        Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false, Action cancel = null)
     {
         this.key = key;
         this.describe = describe;
@@ -61,7 +62,9 @@ internal sealed class UiJournalCatalog<T>
         StyleSearch(search);
         Place((RectTransform)search.transform, x, y, Width - 64, 24);
         search.onValueChanged.AddListener(_ => Restart());
-        mode = new Tab(host, "Compare", x + Width - 62, y, 62, 24, null, Toggle);
+        mode = new Tab(host, cancel == null ? "Compare" : "Cancel", x + Width - 62, y, 62, 24, null,
+            () => { if (cancel == null) Toggle(); else cancel(); });
+        canCompare = cancel == null;
         Rule(host, x, y + 28, Width);
         empty = Label(host, "Empty", x, top, Width, space, UiJournalStyle.Body, Style.Muted, TextAnchor.MiddleCenter);
         for (int i = 0; i < cells.Length; i++)
@@ -138,7 +141,7 @@ internal sealed class UiJournalCatalog<T>
 
     private void Paint()
     {
-        mode.Text.text = (comparing ? "Cultiway.Catalog.Grid" : "Cultiway.Catalog.Compare").Localize();
+        mode.Text.text = (!canCompare ? "Cultiway.Catalog.Back" : comparing ? "Cultiway.Catalog.Grid" : "Cultiway.Catalog.Compare").Localize();
         mode.Select(comparing);
         previous.Select(false, offset > 0);
         next.Select(false, offset + Capacity < items.Count);

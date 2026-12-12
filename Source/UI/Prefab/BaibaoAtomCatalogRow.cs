@@ -23,6 +23,11 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
         _focus = _icon.GetComponent<Button>();
         _title = transform.Find("Labels/Title").GetComponent<Text>();
         _detail = transform.Find("Labels/Detail").GetComponent<Text>();
+        _title.fontSize = UiJournalStyle.Body;
+        _title.color = UiJournal.Style.Gold;
+        _detail.fontSize = UiJournalStyle.Caption;
+        _detail.color = UiJournal.Style.Ivory;
+        UiJournal.Fit(_detail, 7);
         _action = transform.Find("Action").GetComponent<Button>();
     }
 

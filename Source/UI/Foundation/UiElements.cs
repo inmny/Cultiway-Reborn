@@ -63,6 +63,8 @@ internal static class UiElements
         UiLayout.SetSize(obj.transform, width, height);
         UiResources.ApplySurface(obj.GetComponent<Image>(), UiSurface.Button);
         Button button = obj.GetComponent<Button>();
+        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null)
+            UiJournal.SetTabSurface(obj.GetComponent<Image>(), false);
         if (action != null) button.onClick.AddListener(action);
         return button;
     }
@@ -206,6 +208,7 @@ internal static class UiElements
         input.textComponent = text;
         input.placeholder = placeholderText;
         input.text = value;
+        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null) UiJournal.StyleSearch(input);
         return input;
     }
 

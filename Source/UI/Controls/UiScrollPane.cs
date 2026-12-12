@@ -149,6 +149,17 @@ internal sealed class UiScrollPane
             backgroundRect.sizeDelta = new Vector2(backgroundWidth, 0f);
         }
 
+        if (Root.GetComponentInParent<UiJournalScope>(true) != null)
+        {
+            if (backgroundRect != null && backgroundRect.TryGetComponent<Image>(out var rail)) rail.color = UiJournal.Style.Dusk;
+            if (scrollbar.targetGraphic is Image handle)
+            {
+                handle.sprite = null;
+                handle.color = UiJournal.Style.Jade;
+                handle.rectTransform.offsetMin += new Vector2(3, 0);
+                handle.rectTransform.offsetMax -= new Vector2(3, 0);
+            }
+        }
         scrollbar.direction = Scrollbar.Direction.BottomToTop;
         scrollbar.value = 1f;
         scrollbar.gameObject.SetActive(true);

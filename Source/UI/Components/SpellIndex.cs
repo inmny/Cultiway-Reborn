@@ -103,6 +103,8 @@ internal sealed class SpellIndex
             var summary = new SpellV4Summary(spell.Id);
             if (summary.Affixes != null) terms += " " + string.Join(" ", summary.Affixes.Values);
             terms += " " + summary.Follow;
+            string variant = summary.Affixes?.Values.FirstOrDefault() ?? summary.Follow;
+            if (!string.IsNullOrWhiteSpace(variant)) name += " · " + variant;
         }
         entries.Add(new SpellEntry { Id = spell.Id, Spell = spell, Name = name, Search = terms,
             Summary = $"{element} · {T("Resource")} {spell.Cost:0.##}" });
@@ -113,7 +115,11 @@ internal sealed class SpellIndex
         string name = technique.ResolveName();
         string terms = name + " " + T("Technique");
         if (variant?.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
-            terms += " " + LMTools.GetOrKey(follow.Label);
+        {
+            string result = LMTools.GetOrKey(follow.Label);
+            terms += " " + result;
+            name += " · " + result;
+        }
         entries.Add(new SpellEntry { Id = variant?.Id ?? technique.id, Technique = technique, Variant = variant, Name = name, Search = terms,
             Summary = $"{T("Vigor")} {variant?.Knight.Cost ?? technique.VigorCost:0.##} · {technique.Cooldown:0.#}s" });
     }
@@ -131,6 +137,9 @@ internal sealed class SpellIndex
         {
             if (entry.Technique != null) inspection.ShowTechnique(entry.Technique, entry.Variant);
             else inspection.ShowSpell(entry.Spell);
+            string group = entry.Variant?.Design.WeaponGroup ?? entry.Technique?.WeaponGroup ?? entry.Technique?.Style.WeaponGroups.FirstOrDefault();
+            if (entry.Spell != null || entry.Technique?.ActiveUse?.ConstructionFor(group)?.Body != null)
+                inspection.OfferEdit(() => WindowSpellWorkshop.Open(entry.Id, group));
             var basis = SpellV4Creations.DesignOf(entry.Id)?.Basis;
             if (basis != null && SpellV4Catalog.TryGet(basis, out var root))
                 inspection.Prepend(new[] { (T("Basis"), LMTools.GetOrKey(root.Label)) });

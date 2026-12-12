@@ -29,7 +29,6 @@ async Task Shot(string name)
 }
 try
 {
-    Action("PreviewPerformance");
     Check(Field(editor, "performance") == null && PreviewStatus() == T("PreviewNeedsTargetActor"),
         "人物必选时明确提示缺目标", PreviewStatus());
     await Shot("missing-target-cz");
@@ -44,7 +43,6 @@ try
     Option(target.getName()).onClick.Invoke();
     Check(Field(editor, "performance") != null && (long)Field(editor, "performanceTargetId") == target.id,
         "通过公共搜索选中真实人物后恢复播放", PreviewStatus());
-    Click("PreviewClose");
 
     Click("Page5");
     const string missing = "test.missing.form.810";

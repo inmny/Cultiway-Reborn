@@ -23,13 +23,14 @@ internal sealed class BaibaoAtomPicker
     }
 
     private const float InnerWidth = 498f;
-    private const float BodyHeight = 244f;
+    private const float BodyHeight = 335f;
 
     private readonly Func<ArtifactBlueprint> _getBlueprint;
     private readonly Func<bool> _getAutoName;
     private readonly Func<bool> _getAutoAppearance;
     private readonly Action<ArtifactAtomAsset> _toggle;
     private readonly UiModal _modal;
+    private readonly RectTransform details;
     private readonly UiSegmentedTabs _categoryTabs = new();
     private readonly Button[] _categoryButtons = new Button[3];
     private readonly Text _title;
@@ -50,7 +51,7 @@ internal sealed class BaibaoAtomPicker
 
     public BaibaoAtomPicker(
         Transform parent,
-        CanvasGroup owner,
+        UiJournal journal,
         Transform scrollbarTemplate,
         Func<ArtifactBlueprint> getBlueprint,
         Func<bool> getAutoName,
@@ -63,9 +64,14 @@ internal sealed class BaibaoAtomPicker
         _toggle = toggle;
 
         UiWindowFrame panel = UiWindowFrame.CreateContentSize(parent, "BaibaoAtomPicker",
-            InnerWidth, 324f, UiTheme.Current.Metrics.SpacingMd);
-        panel.Root.localPosition = new Vector3(0f, -4f);
-        GameObject panelContent = UiLayout.Create(panel.Content, "Layout", false, InnerWidth, 324f, 4f,
+            InnerWidth, BodyHeight + 80f, UiTheme.Current.Metrics.SpacingMd);
+        details = journal.Details;
+        panel.Background.enabled = false;
+        panel.Root.gameObject.AddComponent<UiJournalScope>();
+        panel.Root.gameObject.AddComponent<UiJournalEditScope>();
+        panel.Root.position = details.TransformPoint(details.rect.center);
+        panel.Root.localScale = Vector3.one * (details.rect.width / panel.Root.rect.width);
+        GameObject panelContent = UiLayout.Create(panel.Content, "Layout", false, InnerWidth, BodyHeight + 80f, 4f,
             TextAnchor.UpperCenter);
 
         GameObject header = UiLayout.Create(panelContent.transform, "Header", true, InnerWidth, 24f, 4f);
@@ -92,20 +98,20 @@ internal sealed class BaibaoAtomPicker
             TextAnchor.UpperLeft);
         UiScrollPane facets = UiScrollPane.CreateVertical(body.transform, "SemanticFilters", 96f, BodyHeight);
         facets.AttachOriginalScrollbar(scrollbarTemplate);
-        facets.SetSurface(UiSurface.WindowInner, UiTheme.Current.Metrics.SpacingXs);
+
         _facetContent = facets.Content;
 
         _catalogPane = UiScrollPane.CreateVertical(body.transform, "Catalog", 248f, BodyHeight);
         _catalogPane.AttachOriginalScrollbar(scrollbarTemplate);
-        _catalogPane.SetSurface(UiSurface.WindowInner, UiTheme.Current.Metrics.SpacingXs);
+
         _rowPool = new MonoObjPool<BaibaoAtomCatalogRow>(BaibaoAtomCatalogRow.Prefab, _catalogPane.Content);
         _empty = new UiEmptyState(_catalogPane.Root,
             "Cultiway.Baibao.UI.AtomPicker.Empty".Localize(), 210f, 32f);
 
         _detailPane = UiScrollPane.CreateVertical(body.transform, "Details", 146f, BodyHeight);
         _detailPane.AttachOriginalScrollbar(scrollbarTemplate);
-        _detailPane.SetSurface(UiSurface.WindowInner, UiTheme.Current.Metrics.SpacingXs);
-        _modal = new UiModal(panel.Root.gameObject, owner);
+
+        _modal = new UiModal(panel.Root.gameObject, journal.Canvas);
         UpdateSortLabel();
     }
 
@@ -116,12 +122,14 @@ internal sealed class BaibaoAtomPicker
         _semanticId = null;
         _focused = null;
         _search.SetTextWithoutNotify(string.Empty);
+        details.gameObject.SetActive(false);
         _modal.Show();
         RefreshCategory();
     }
 
     public void Hide()
     {
+        details.gameObject.SetActive(true);
         _modal.Hide();
     }
 
@@ -399,8 +407,10 @@ internal sealed class BaibaoAtomPicker
         TextAnchor alignment = TextAnchor.UpperLeft,
         FontStyle style = FontStyle.Normal)
     {
-        Text text = UiElements.CreateText(_detailPane.Content, "Detail", value, 114f, height, 6,
+        Text text = UiElements.CreateText(_detailPane.Content, "Detail", value, 114f, height, 9,
             alignment, style);
+        text.color = style == FontStyle.Bold ? UiJournal.Style.Gold : UiJournal.Style.Ivory;
+        UiJournal.Fit(text, 7);
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Truncate;
     }
@@ -409,7 +419,7 @@ internal sealed class BaibaoAtomPicker
     {
         if (string.IsNullOrEmpty(value)) return 14f;
         int lines = value.Split('\n').Sum(line => Mathf.Max(1, Mathf.CeilToInt(line.Length / 15f)));
-        return Mathf.Max(14f, lines * 9f + 4f);
+        return Mathf.Max(14f, lines * 13f + 4f);
     }
 
     private static bool IsSelected(ArtifactBlueprint blueprint, ArtifactAtomAsset atom)

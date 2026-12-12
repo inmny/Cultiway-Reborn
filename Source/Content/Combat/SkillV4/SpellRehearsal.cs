@@ -92,7 +92,9 @@ internal sealed class SpellRehearsal : IDisposable
         paper = activation;
         if (paper != null) Restart(false);
     }
-    internal Rect View { get; private set; }
+    private Rect sceneView;
+    internal Rect? ComparisonView { get; set; }
+    internal Rect View => ComparisonView ?? sceneView;
     internal SubWorldCombat Scene { get; private set; }
     internal bool Painted => viewport.Painted;
     internal RenderTexture Ground => viewport.Ground;
@@ -138,7 +140,7 @@ internal sealed class SpellRehearsal : IDisposable
         Scene = new SubWorldCombat(64, 10000f);
         if (Weapon != null)
         {
-            View = Weapon.Start(Scene, shield);
+            sceneView = Weapon.Start(Scene, shield);
             FaceEachOther(Scene.Fighters[1]);
             if (Scene.Fighters[0].Resource < techniqueCost) return false;
             Scene.Fighters[0].Resource -= techniqueCost;
@@ -269,7 +271,7 @@ internal sealed class SpellRehearsal : IDisposable
         float width = Mathf.Max(14f, (reach + 5f) * 2f, height * 1.5f + 5f);
         if (recipe.Count > 1) width = Mathf.Max(width, 18f);
         Vector2 span = new(width, width / 1.2f);
-        View = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .273f) - span * .5f, span);
+        sceneView = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .273f) - span * .5f, span);
         return true;
     }
 

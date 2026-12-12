@@ -46,7 +46,6 @@ try
     Place(source, 64); source.data.stamina = 20; Config.paused = true;
     int before = CastCount(); int published = Cultiway.Core.Visuals.Forms.FormVisualScene.Instances.Count;
     var beforeTile = World.world.GetTileSimple(69, 72).Type.id;
-    Action("PreviewPerformance");
     PreviewCoordinate("PreviewX", "69.30"); PreviewCoordinate("PreviewY", "72"); Click("PreviewReplay");
     Check(Cast() == null && Find<Text>("PreviewStatus").text.Contains("5.25"), "预览拒绝和正式入口相同的超界坐标", Find<Text>("PreviewStatus").text);
     PreviewCoordinate("PreviewX", "69.25"); Click("PreviewReplay");
@@ -71,15 +70,14 @@ try
     Check(CastCount() == before && Cultiway.Core.Visuals.Forms.FormVisualScene.Instances.Count == published &&
         source.data.stamina == 20 && World.world.GetTileSimple(69, 72).Type.id == beforeTile && contacts.Count == 0 && endings.Count == 0,
         "预览没有扣费、创建正式运行、发布世界形体、修改地块或确认命中");
-    Click("PreviewClose");
-    Check(Field(editor, "performanceViewport") == null && Cast() == null && B("Close").IsActive(), "关闭归还窗口操作并释放预览");
     Click("Close"); await Frames();
+    Check(Field(editor, "performanceViewport") == null && Cast() == null, "关闭归还窗口操作并释放预览");
     LocalizedTextManager.instance.setLanguage("en"); WindowWanfaConstructionEditor.Open(edited.Id, source); await Frames();
-    Action("PreviewPerformance"); PreviewCoordinate("PreviewX", "69.25"); PreviewCoordinate("PreviewY", "72"); Click("PreviewReplay");
+    PreviewCoordinate("PreviewX", "69.25"); PreviewCoordinate("PreviewY", "72"); Click("PreviewReplay");
     Click("PreviewPause"); Cast().Advance(.62f, new Vector3(69.25f, 72, 0)); UpdatePreview();
     await Shot("performance-en"); Click("PreviewReplay"); Click("PreviewPause");
     Check(Cast().Age == 0 && Cast().Matter(0).State == "liquid", "重播完整回到同一水形体和起势时间");
-    Click("PreviewClose"); Click("Close"); await Frames();
+    Click("Close"); await Frames();
     Place(source, 64); source.data.stamina = 20;
     var target = new ActiveAbilityTarget(null, new Vector3(69.25f, 72f, 0));
     var handle = new ActiveAbilityHandle("content.constructed", owner.E, edited.Id);

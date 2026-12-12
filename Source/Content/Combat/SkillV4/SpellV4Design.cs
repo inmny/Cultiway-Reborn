@@ -46,6 +46,14 @@ internal sealed class SpellV4Design
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public ImprintTiming Imprint;
 
+    /// <summary>编辑时按值修改节拍，整份替换阵形，词条数组与原成品隔离。</summary>
+    internal SpellV4Design CopyForEdit()
+    {
+        var copy = (SpellV4Design)MemberwiseClone();
+        copy.Affixes = Affixes.ToArray();
+        return copy;
+    }
+
     /// <summary>在已学的施加状态接寄印上，只推演放行条件。</summary>
     internal SpellV4Design ChangeImprint(ImprintTiming timing)
     {

@@ -219,6 +219,8 @@ public class Manager : ICanInit
             Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
+        WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowWanfaPavilion.WindowSize);
+        PatchMapBox.RegisterActionOnClearWorld(WindowSpellWorkshop.ClearWorldState);
         WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowMagicWebBrowser.ClearWorldState);
@@ -238,6 +240,7 @@ public class Manager : ICanInit
         WindowBaibaoForge.CreateAndInit(WindowBaibaoForge.Id, WindowBaibaoForge.WindowSize);
         WindowBaibaoArchive.CreateAndInit(WindowBaibaoArchive.Id, WindowBaibaoArchive.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowBaibaoArchive.ClearWorldState);
+        PatchMapBox.RegisterActionOnClearWorld(WindowBaibaoForge.ClearWorldState);
 
         PowerButton pavilionButton = PowerButtonCreator.CreateWindowButton(
             $"{WindowBaibaoPavilion.Id} Title", WindowBaibaoPavilion.Id,

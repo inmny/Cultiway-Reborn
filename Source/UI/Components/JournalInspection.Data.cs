@@ -63,6 +63,37 @@ internal sealed partial class JournalInspection
         Present(descriptor.Name, "Cultiway.Profile.Innate".Localize(), descriptor.Icon ?? UiResources.GetSprite(UiIcons.Spell));
     }
 
+    internal void OfferEdit(Action edit)
+    {
+        use = edit;
+        Caption(execute, UiJournalEditor.TextOf("Edit"));
+    }
+
+    /// <summary>草稿在登记前使用本次编译的完整配方，不通过世界编号回查。</summary>
+    internal void ShowDraft(SpellV4Design design, CompiledSpellV4 compiled, bool comparing)
+    {
+        Rect? framing = comparing ? spell?.View : null;
+        bool barrier = spell?.Blocked == true;
+        bool shield = spell?.PersonalShield == true;
+        if (design.IsKnight)
+        {
+            if (!KnightTechniqueCatalog.TryGet(design.Basis, out var technique)) return;
+            ShowTechnique(technique, compiled);
+        }
+        else
+        {
+            if (!SpellV4Catalog.TryGet(design.Basis, out var basis)) return;
+            ShowSpell(compiled?.Definition ?? basis, draft: compiled);
+        }
+        if (spell != null)
+        {
+            spell.ComparisonView = framing;
+            if (barrier || shield) spell.Restart(barrier, shield);
+            Controls();
+        }
+        Browse();
+    }
+
     internal void ShowSkill(Entity entity, string origin = null)
     {
         if (entity.IsNull || !entity.TryGetComponent(out SkillContainer skill)) return;
@@ -113,10 +144,10 @@ internal sealed partial class JournalInspection
     }
 
     internal void ShowSpell(BasicSpellDefinition definition, string name = null, string resource = null,
-        string origin = null, string creator = null, Actor performer = null)
+        string origin = null, string creator = null, Actor performer = null, CompiledSpellV4 draft = null)
     {
         Close();
-        var recipe = SpellV4Catalog.RecipeFor(definition.Id);
+        var recipe = draft?.Recipe ?? SpellV4Catalog.RecipeFor(definition.Id);
         string basis = LMTools.GetOrKey(definition.Label);
         string element = SpellV4Catalog.ResolveElement(recipe).GetName();
         string cost = definition.Cost.ToString("0.##");
@@ -128,10 +159,10 @@ internal sealed partial class JournalInspection
         {
             if (recipe.Preparation > 0) Add(T("Windup"), string.Format(T("Seconds"), recipe.Preparation));
             if (recipe.Count > 1) Add(T("Count"), recipe.Count.ToString());
-            var design = SpellV4Creations.DesignOf(definition.Id);
+            var design = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
             if (design?.Cadence is { Together: false } cadence && cadence.Interval > 0)
                 Add(T("Interval"), string.Format(T("Seconds"), cadence.Interval * .001f));
-            var summary = new SpellV4Summary(definition.Id);
+            var summary = new SpellV4Summary(definition.Id, draft?.Design);
             if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
             Add(T("MayFollow"), summary.Follow);
             spell = SpellRehearsal.TryCreate(recipe);
