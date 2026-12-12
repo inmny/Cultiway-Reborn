@@ -1,0 +1,155 @@
+// 在独立游戏内通过真实登记入口与天榜窗口验证分类、筛选、封存版本和定位。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using GodTools.Features.Rankings;
+using GodTools.UI;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+void Check(bool ok,string why) { if (!ok) throw new Exception(why); }
+Check(Application.persistentDataPath.Contains("cultiway-dev"),"请使用独立游戏");
+Game.Resume();
+Config.paused = true;
+LocalizedTextManager.instance.setLanguage("cz");
+const BindingFlags all=BindingFlags.Static|BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+object Get(object obj,string field) => obj.GetType().GetField(field,all).GetValue(obj);
+object Source(string id) => typeof(RankingRegistry).GetMethod("GetSource",all).Invoke(null,new object[]{id});
+object Field(string source,string name) => ((IDictionary)Get(Source(source),"Fields"))[name];
+RankingValue Read(object row,string source,string name) => ((Func<object,RankingValue>)Get(Field(source,name),"Read"))(row);
+IEnumerable<object> Rows(string id) => ((Func<IEnumerable<object>>)Get(Source(id),"Read"))();
+object Find(string id,Entity item) => Rows(id).SingleOrDefault(row=> ((Func<object,string>)Get(Source(id),"Key"))(row)==item.Pid.ToString());
+var actor=World.world.units.createNewUnit("human", World.world.tiles_list.First(t=>t.main_type.ground && !t.Type.block),pAdultAge:true);
+World.world.units.checkContainer();
+var asm=typeof(Cultiway.ModClass).Assembly;
+Type V4(string t)=>asm.GetType("Cultiway.Content.Combat.SkillV4."+t,true);
+var design=JObject.FromObject(new { Rules=3,Basis="v4.fireball", Affixes=new[]{"remote_release"}, Follow="v4.fire_pillar",
+    On=SpellEventKind.Damage, DamageFrequency=1, AutoFollow=true }).ToObject(V4("SpellV4Design"));
+V4("SpellV4Creations").GetMethod("Restore",all).Invoke(null,new[]{design});
+string id=(string)design.GetType().GetMethod("Identity",all).Invoke(design,null);
+var snapshot=asm.GetType("Cultiway.Content.Artifacts.ActiveAbilities.ConsumableSpellSnapshot",true);
+var recipe=V4("SpellV4Creations").GetMethod("Find",all).Invoke(null,new object[]{id});
+float cost=(float)Get(recipe.GetType().GetProperty("Definition",all).GetValue(recipe),"Cost");
+string suffix=Guid.NewGuid().ToString("N").Substring(0,4);
+Entity Paper(bool mana)
+{
+    var learned=(Entity)V4("LearnedSpellV4Abilities").GetMethod("CreateLearnable",all).Invoke(null,new object[]{id,actor,mana});
+    var seal=(Entity)snapshot.GetMethod("Capture",all).Invoke(null,new object[]{learned});
+    var paper=SpecialItemUtils.StartBuild(mana?ItemShapes.MagicScroll:ItemShapes.Talisman,World.world.getCurWorldTime(),actor.getName())
+        .AddComponent(new EntityName((mana?"天炎卷":"天炎符")+suffix));
+    if (mana) paper.AddComponent(new MagicScroll {SkillContainer=seal,Strength=100f,PowerLevel=7});
+    else paper.AddComponent(new Talisman {SkillContainer=seal,Strength=100f,PowerLevel=6});
+    var item=paper.Build();
+    actor.GetExtend().AddSpecialItem(item);
+    return item;
+}
+var talisman=Paper(false);
+var scroll=Paper(true);
+var material=SpecialItemUtils.StartBuild(ItemShapes.Herb, World.world.getCurWorldTime(),actor.getName())
+    .AddComponent(ItemLevel.FromValue(10)).AddTag<TagIngredient>().AddComponent(new EntityName("验收灵草"+suffix)).Build();
+actor.GetExtend().AddSpecialItem(material);
+foreach (int grade in new[]{0,18,25,35})
+{
+    var herb=SpecialItemUtils.StartBuild(ItemShapes.Herb, World.world.getCurWorldTime(),actor.getName())
+        .AddComponent(ItemLevel.FromValue(grade)).AddTag<TagIngredient>()
+        .AddComponent(new EntityName("灵草·"+ItemLevel.FromValue(grade).GetName())).Build();
+    actor.GetExtend().AddSpecialItem(herb);
+}
+const string materials="cultiway:materials", talismans="cultiway:talismans", scrolls="cultiway:scrolls";
+foreach (string key in new[]{"realm","magic","knight","book_grade"})
+    Check(new[]{RankingOperator.AtLeast,RankingOperator.AtMost}.All(op =>
+        ((IEnumerable<RankingOperator>)Get(Field("godtools:actors","cultiway:"+key),"Operators")).Contains(op)),"无法按境界或主修品阶筛选 "+key);
+foreach (var board in new[]{materials,talismans,scrolls,"cultiway:artifacts","cultiway:cultibooks"})
+{
+    var level=Field(board,"level");
+    var options=((IDictionary)Get(level,"Options")).Values.Cast<RankingOption>().ToArray();
+    Check(options.Length==36 && options.Select(o=>o.Band.ID).Distinct().Count()==4 &&
+        options.All(o=>o.Order==int.Parse(o.ID)) && (bool)Get(level,"Ordered"),"品阶分组异常 "+board);
+}
+Check(Get(Field("cultiway:spells","ring"),"Kind").ToString()=="Integer","环阶不是整数");
+Check(Find(materials,material)!=null && Find(materials,talisman)==null && Find(talismans,scroll)==null,"库存分类有误");
+// 让 GodTools 真实编译区间条件，验证地阶九品的两侧和边界。
+var bounds=new[]{new RankingToken {Symbol=RankingSymbol.Value, Condition=new RankingCondition {
+    Field="level",Operator=RankingOperator.AtLeast,ChoiceKey=true,Value="18"}}};
+var filterInputs=new object[]{bounds,Source(materials),null,null,null};
+var filters=typeof(RankingRegistry).Assembly.GetType("GodTools.Features.Rankings.RankingConditions");
+Check((bool)filters.GetMethod("TryCompile",all).Invoke(null,filterInputs),"范围条件编译失败");
+var matches=(Func<IReadOnlyDictionary<string,RankingValue>,bool>)filterInputs[2];
+foreach (var row in Rows(materials))
+{
+    var value=Read(row,materials,"level");
+    Check(matches(new Dictionary<string,RankingValue>{{"level",value}})==(value?.Number>=18),"品阶筛选有误");
+}
+var details=new List<string>();
+foreach(var pair in new[]{(talismans,talisman),(scrolls,scroll)})
+{
+    var row=Find(pair.Item1,pair.Item2);
+    RankingValue Value(string name)=>Read(row,pair.Item1,name);
+    string text=Value("spell").Label+" / "+Value("element").Label+" / "+Value("affixes").Label+" / "+Value("follow").Label;
+    details.Add(text);
+    Check(Value("affixes").Tags.ContainsKey("remote_release") && text.Contains("云发") && text.Contains("首伤") &&
+        text.Contains("炎柱") && !text.Contains("v4.created."),"封存资料不全 "+text);
+    Check(Value("strength").Number==cost && cost!=100 && Value("power").Number==(pair.Item1==talismans?6:7),"费用或层次不符");
+    var locate=(Func<string,WorldTile>)Get(Source(pair.Item1),"Locate");
+    Check(locate(pair.Item2.Pid.ToString())==actor.current_tile && Value("holder").Label==actor.getName(),"持有者或位置不符");
+}
+while (ScrollWindow.isAnimationActive()) await Game.NextFrame();
+ScrollWindow.showWindow("WindowRankings",pSkipAnimation:true);
+for(int i=0;i<12;i++)await Game.NextFrame();
+var window=WindowRankings.Instance;
+var names=new[]{"功法榜","魔网法术榜","地区榜","法宝榜","材料榜","符箓榜","卷轴榜"};
+var side=window.GetComponentsInChildren<ScrollRect>().Single(t=>t.name=="RankingNavigation");
+Check(side.GetComponentsInChildren<Button>().Select(t=>t.name).Where(names.Contains).SequenceEqual(names),"七张榜单未全部列出");
+// 点击魔网条目时四代法术不应要求旧编辑器的动画或命中配置。
+side.GetComponentsInChildren<Button>().Single(b=>b.name==names[1]).onClick.Invoke();
+await Game.NextFrame();
+window.GetComponentsInChildren<Text>().First(t=>t.name=="RankingEntryRank" && t.text=="#1")
+    .GetComponentInParent<Button>().onClick.Invoke();
+await Game.NextFrame();
+Check(Tooltip.findActive(t=>t.GetComponent<Cultiway.UI.Prefab.SkillTooltip>()!=null)!=null,"魔网法术详情异常");
+Tooltip.hideTooltipNow();
+foreach (var pair in new[]{(names[4],material),(names[5],talisman),(names[6],scroll)})
+{
+    side.GetComponentsInChildren<Button>().Single(b=>b.name==pair.Item1).onClick.Invoke();
+    for(int n=0;n<5;n++)await Game.NextFrame();
+    var button=window.GetComponentsInChildren<Button>().First(b=>b.name==pair.Item2.Name.value);
+    if (pair.Item1==names[4])
+    {
+        var distribution=window.GetComponentsInChildren<RectTransform>().Single(t=>t.name=="RankingDistribution");
+        var stages=new[]{"天","地","玄","黄"};
+        Check(distribution.GetComponentsInChildren<Text>().Select(t=>t.text).Where(stages.Contains).SequenceEqual(stages),"品阶分布有误");
+    }
+    else
+    {
+        var labels=button.transform.parent.GetComponentsInChildren<Text>().Select(t=>t.text).ToArray();
+        Check(labels.Contains("首伤·炎柱"),"默认列缺少实际后招 "+string.Join("/",labels));
+    }
+    Screen.Capture(pair.Item1+".png");
+    await Game.NextFrame(); await Game.NextFrame();
+    button.onClick.Invoke();
+    await Game.NextFrame();
+    Check(Tooltip.findActive(t=>t.name!=null && t.name.text.Contains(pair.Item2.Name.value))!=null,"物品详情异常 "+pair.Item1);
+    if (pair.Item1!=names[4])
+    {
+        for (int i=0;i<4;i++) await Game.NextFrame();
+        Screen.Capture(pair.Item1+"详情.png");
+        await Game.NextFrame(); await Game.NextFrame();
+    }
+    Tooltip.hideTooltipNow();
+}
+talisman.AddTag<TagConsumed>();
+Check(Find(talismans,talisman)==null && ((Func<string,WorldTile>)Get(Source(talismans),"Locate"))(talisman.Pid.ToString())==null,
+    "已用符箓仍然上榜");
+return new {passed=true, names, cost, details=details.ToArray()};

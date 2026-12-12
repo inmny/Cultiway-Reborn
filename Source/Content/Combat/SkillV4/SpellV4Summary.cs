@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>已学法术、魔网与封存物品共用的四代术式说明。</summary>
+internal sealed class SpellV4Summary
+{
+    /// <summary>显示字段和接续时点的本地化前缀。</summary>
+    internal const string Prefix = "Cultiway.SpellDetails.";
+    /// <summary>带实际生效条件的后招顺序。</summary>
+    internal readonly string Follow;
+    /// <summary>可用于筛选的稳定编号与词条名称。</summary>
+    internal Dictionary<string, string> Affixes { get; private set; }
+
+    /// <summary>沿登记时已经校验的接续关系读取成品。</summary>
+    /// <param name="id">已学或已封存的法术编号。</param>
+    internal SpellV4Summary(string id)
+    {
+        if (SpellV4Creations.DesignOf(id) is not { } design) return;
+        foreach (string key in design.Affixes)
+            Add(key, "Cultiway.SkillV4.Interaction." + key);
+        if (design.Cadence is { } cadence)
+        {
+            Add("layout." + cadence.Layout, Prefix + "layout." + cadence.Layout);
+            if (cadence.Together) Add("together", Prefix + "together");
+        }
+        else if (design.Arrangement is { } arrangement)
+            Add("layout." + arrangement.Mode, Prefix + "layout." + arrangement.Mode);
+
+        // 后招可以也是自创术。按接续顺序显示每段要求，使用基础术名避免泄漏内部编号。
+        while (design?.Follow is { } next && SpellV4Catalog.TryGet(next, out var child))
+        {
+            string trigger = design.DamageFrequency == SpellDamageFrequency.Legacy
+                ? LMTools.GetOrKey(Prefix + "on." + design.On)
+                : LMTools.GetOrKey("Cultiway.SkillV4.DamageFollow." + design.DamageFrequency);
+            if (design.Imprint != ImprintTiming.Default) trigger += "·" + LMTools.GetOrKey(Prefix + "imprint." + design.Imprint);
+            Follow += (Follow == null ? "" : " → ") + trigger + "·" + LMTools.GetOrKey(child.Label);
+            design = SpellV4Creations.DesignOf(next);
+        }
+
+        void Add(string id, string key) => (Affixes ??= new())[id] = LMTools.GetOrKey(key);
+    }
+}

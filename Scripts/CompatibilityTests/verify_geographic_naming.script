@@ -1,0 +1,79 @@
+// 在独立游戏中创建真实城市，保存再读取，检查中文名取到的建城资料。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Chinese_Name.Naming;
+using Chinese_Name.Naming.Game;
+using Cultiway;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("请使用独立游戏");
+Game.Resume();
+Config.paused = false;
+var manager = WorldboxGame.I.GeoRegions;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && manager.CanResolveRegionTiles(), 1800);
+Config.paused = true;
+var flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+var resolve = typeof(GeographicNaming).GetMethod("At", flags);
+NamingRegion Query(WorldTile tile) => (NamingRegion)resolve.Invoke(null, new object[]{tile});
+var kinds = new Dictionary<string,int>();
+var cities = new List<string>();
+var saved = new Dictionary<long,string>();
+var world = World.world;
+if (Query(null) != null || !NamingApi.Current.Types.Any(t => t.Id == "cultiway:spell") ||
+    NamingApi.Current.GetPackage("cultiway:eastern-human") == null) throw new Exception("地貌空值或命名类别登记异常");
+foreach (var zone in world.zone_calculator.zones)
+{
+    var tile = zone.centerTile;
+    if (!tile.Type.ground) continue;
+    var geo = Query(tile);
+    if (geo == null) continue;
+    var actual = manager.GetPrimaryGeoRegionForTile(tile);
+    if (geo.Id != actual.id || geo.Name != actual.name) throw new Exception("所属地区不符");
+    if (geo.Landform == null) continue;
+    kinds.TryGetValue(geo.Landform, out int count);
+    kinds[geo.Landform] = count + 1;
+}
+var used = new HashSet<string>();
+foreach (var site in world.zone_calculator.zones.ToArray())
+{
+    if (!site.centerTile.Type.ground || !site.isGoodForNewCity() || !site.canStartCityHere()) continue;
+    var region = Query(site.centerTile);
+    if (region?.Landform == null || !used.Add(region.Landform)) continue;
+    var founder = world.units.createNewUnit("human", site.centerTile, pAdultAge:true);
+    var kingdom = world.kingdoms.makeNewCivKingdom(founder);
+    founder.setCulture(world.cultures.newCulture(founder,true));
+    founder.joinLanguage(world.languages.newLanguage(founder,true));
+    kingdom.setUnitMetas(founder);
+    world.units.checkContainer(); world.cultures.checkLists(); world.languages.checkLists();
+    var city = world.cities.buildNewCity(founder, site);
+    founder.joinCity(city);
+    kingdom.setCapital(city);
+    world.cities.checkLists();
+    city.data.get("chinesename.city-region.v1",out string json);
+    if (string.IsNullOrEmpty(json)) throw new Exception("建城时缺少地区");
+    var frozen=NamingJson.Read<NamingRegion>(json);
+    var expected=Query(city.getTile());
+    if (frozen.Id!=expected.Id || frozen.Name!=expected.Name || frozen.Landform!=expected.Landform)
+        throw new Exception("建城地貌不符");
+    cities.Add(city.name+" / "+frozen.Name+" / "+frozen.Landform);
+    saved.Add(city.id,json);
+    if (cities.Count>=4) break;
+}
+if (saved.Count==0) throw new Exception("没有可建城地块");
+world.units.checkContainer(); world.kingdoms.checkLists(); world.cultures.checkLists(); world.languages.checkLists();
+string dir=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"geo-foundation");
+SaveManager.saveWorldToDirectory(dir);
+World.world.save_manager.loadWorld(dir);
+await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+Config.paused=true;
+foreach(var pair in saved)
+{
+    World.world.cities.get(pair.Key).data.get("chinesename.city-region.v1",out string json);
+    if (pair.Value!=json) throw new Exception("重读后建城快照改变");
+}
+return new {passed=true, kinds=string.Join(" ",kinds.Select(p=>p.Key+"="+p.Value)), cities=cities.ToArray(), reloaded=saved.Count};

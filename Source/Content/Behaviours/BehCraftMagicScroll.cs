@@ -32,7 +32,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         if (!candidates.Any()) return BehResult.Stop;
 
         var skillContainer = candidates.GetRandom();
-        var manaCost = ResolveManaCost(skillContainer);
+        var manaCost = ConsumableSpellSnapshot.ResolveManaCost(skillContainer);
         if (manaCost <= 0 || pObject.getMana() < manaCost) return BehResult.Stop;
 
         skillContainer = ConsumableSpellSnapshot.Capture(skillContainer);
@@ -92,13 +92,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         if (!ConsumableSpellSnapshot.Supports(skill, mana: true)) return false;
         if (!SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)) return false;
         if (!skill.HasComponent<SkillCastParameters>()) return false;
-        var manaCost = ResolveManaCost(skill);
+        var manaCost = ConsumableSpellSnapshot.ResolveManaCost(skill);
         return manaCost > 0 && actor.Base.getMana() >= manaCost;
-    }
-
-    private static int ResolveManaCost(Entity skill)
-    {
-        float demand = ConsumableSpellSnapshot.Recipe(skill, mana: true)?.Cost ?? SkillCastCost.CalculateStepDemand(skill);
-        return Mathf.Max(1, Mathf.CeilToInt(demand));
     }
 }

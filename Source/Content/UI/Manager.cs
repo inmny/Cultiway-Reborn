@@ -1,6 +1,7 @@
 using System.Globalization;
 using Cultiway.Abstract;
 using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.ActiveAbilities;
 using Cultiway.Content.Artifacts.Baibao;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
@@ -172,12 +173,20 @@ public class Manager : ICanInit
                 }
                 tooltip.Tooltip.addDescription($"\n{desc}");
             }
-            if (entity.TryGetComponent(out Talisman talisman))
+            if (SealedSpellDescription.Read(entity) is { Spell: not null } seal)
             {
-                var skill_container = talisman.SkillContainer;
-                //tooltip.Tooltip.name.text = skill_asset.GetName();
-                tooltip.Tooltip.addDescription("\n");
-                tooltip.Tooltip.addDescription(skill_container.ToString());
+                void Line(string key, string value)
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                        tooltip.Tooltip.addLineText((SealedSpellDescription.Prefix + key).Localize(), value, pLocalize: false);
+                }
+                Line("sealed_spell", seal.Spell);
+                Line("element", seal.ElementName);
+                Line("talisman_power", seal.Power.ToString("0.##", CultureInfo.InvariantCulture));
+                Line(entity.HasComponent<MagicScroll>() ? "mana_cost" : "talisman_strength",
+                    seal.Cost?.ToString("0.##", CultureInfo.InvariantCulture));
+                if (seal.Affixes != null) Line("affixes", string.Join("、", seal.Affixes.Values));
+                Line("follow", seal.Follow);
             }
             if (entity.TryGetComponent(out Artifact _))
             {

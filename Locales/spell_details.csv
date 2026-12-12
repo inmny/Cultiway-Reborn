@@ -1,0 +1,66 @@
+key,cz,en
+Cultiway.SpellDetails.element,主元素,Element
+Cultiway.SpellDetails.sealed_spell,封存法术,Sealed spell
+Cultiway.SpellDetails.talisman_strength,制符灵力,Spiritual energy cost
+Cultiway.SpellDetails.talisman_power,施法层次,Casting level
+Cultiway.SpellDetails.mana_cost,制卷法力,Mana cost
+Cultiway.SpellDetails.affixes,词条,Traits
+Cultiway.SpellDetails.follow,接续,Follow-up
+Cultiway.SpellDetails.together,齐发,Simultaneous
+Cultiway.SpellDetails.layout.Tempo,连发,Sequence
+Cultiway.SpellDetails.layout.Spread,展开,Spread
+Cultiway.SpellDetails.layout.Fan,扇面,Fan
+Cultiway.SpellDetails.layout.Line,横列,Row
+Cultiway.SpellDetails.layout.Column,纵列,Column
+Cultiway.SpellDetails.layout.BentLine,折线,Bent line
+Cultiway.SpellDetails.layout.Pulse,分波,Pulses
+Cultiway.SpellDetails.layout.Route,沿途,Route
+Cultiway.SpellDetails.layout.GroundEven,落区均布,Even coverage
+Cultiway.SpellDetails.layout.GroundScatter,落区散布,Scattered coverage
+Cultiway.SpellDetails.layout.GroundHits,逐脚起势,At each hit
+Cultiway.SpellDetails.layout.Ring,环阵,Ring
+Cultiway.SpellDetails.on.Damage,实伤,Damage dealt
+Cultiway.SpellDetails.on.Intercepted,挡实,Intercept
+Cultiway.SpellDetails.on.Arrived,抵达,Arrival
+Cultiway.SpellDetails.on.Ground,触地,Ground contact
+Cultiway.SpellDetails.on.Healed,回血,Healing
+Cultiway.SpellDetails.on.Blocked,受阻,Blocked
+Cultiway.SpellDetails.on.Obstacle,撞障,Obstacle
+Cultiway.SpellDetails.on.Pulled,牵引,Pull
+Cultiway.SpellDetails.on.Braked,制动,Brake
+Cultiway.SpellDetails.on.Reflected,反射,Reflection
+Cultiway.SpellDetails.on.Split,分裂,Split
+Cultiway.SpellDetails.on.StatusApplied,施加状态,Status applied
+Cultiway.SpellDetails.on.StatusCleared,解除状态,Status removed
+Cultiway.SpellDetails.on.WaterReached,触水,Water contact
+Cultiway.SpellDetails.on.Repaired,修复,Repair
+Cultiway.SpellDetails.on.TileChanged,地块改变,Tile changed
+Cultiway.SpellDetails.on.TileBatch,成片改地,Area changed
+Cultiway.SpellDetails.on.Extinguished,灭火,Extinguished
+Cultiway.SpellDetails.on.Ignited,点燃,Ignition
+Cultiway.SpellDetails.on.ResourceRestored,资源恢复,Resource restored
+Cultiway.SpellDetails.on.ResourceDrained,资源抽取,Resource drained
+Cultiway.SpellDetails.on.Grown,催生,Growth
+Cultiway.SpellDetails.imprint.Cadence,按拍,On beat
+Cultiway.SpellDetails.imprint.Hurt,受伤时,On hurt
+Cultiway.SpellDetails.imprint.Absorbed,吸收时,On absorption
+Cultiway.SpellDetails.imprint.Expired,到期时,On expiry
+Cultiway.SpellDetails.imprint.Purged,净化时,On purge
+Cultiway.SkillV4.Interaction.two_beats,两拍,Two beats
+Cultiway.SkillV4.Interaction.three_beats,三拍,Three beats
+Cultiway.SkillV4.Interaction.row_three,三位横列,Three across
+Cultiway.SkillV4.Interaction.column_three,三位纵列,Three in line
+Cultiway.SkillV4.Interaction.arc,弧射,Arc
+Cultiway.SkillV4.Interaction.low_arc,低弧,Low arc
+Cultiway.SkillV4.Interaction.sky_fall,天降,Skyfall
+Cultiway.SkillV4.Interaction.orbit_release,环身,Orbit
+Cultiway.SkillV4.Interaction.orbit_release_deep,环身进阶,Extended orbit
+Cultiway.SkillV4.Interaction.flank_flight,侧袭,Flank
+Cultiway.SkillV4.Interaction.dive_flight,俯冲,Dive
+Cultiway.SkillV4.Interaction.return_sweep,回掠,Return sweep
+Cultiway.SkillV4.Interaction.gather_force,聚势,Concentrate
+Cultiway.SkillV4.Interaction.gather_force_deep,聚势进阶,Deep concentration
+Cultiway.SkillV4.Interaction.wave_line,直行波,Linear wave
+Cultiway.SpellDetails.range,射程,Range
+Cultiway.SpellDetails.cost,施法消耗,Cost
+Cultiway.SpellDetails.effect_cost,生效时消耗,Cost on effect

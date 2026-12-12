@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Blueprints;
@@ -26,6 +28,8 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         public string Summary;
         public string Description;
         public string BottomDescription;
+        /// <summary>自行绘制的术式只需要资产图标。</summary>
+        public Sprite Icon;
         public SkillEntityAnimation Animation;
         public float BaseFrameInterval = 0.1f;
         public readonly List<(string Label, string Value, string Color)> Lines = new();
@@ -57,6 +61,33 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
 
     public static void Show(GameObject source, Entity container)
     {
+        // 四代法术的范围、消耗和词条来自已登记配方，不经过旧编辑器的形体和轨迹校验。
+        if (container.TryGetComponent(out SkillContainer skill) && skill.Asset?.SpecializedExecution != null &&
+            SpellV4Catalog.TryGet(skill.SkillEntityAssetID, out var spell))
+        {
+            var details = new SpellV4Summary(spell.Id);
+            var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+            string basis = LMTools.GetOrKey(spell.Label);
+            string element = SpellV4Catalog.ResolveElement(recipe).GetName();
+            var model = new ViewModel
+            {
+                Name = container.HasName ? container.Name.value : basis,
+                Summary = basis + "\n" + element,
+                Icon = skill.Asset.ResolveIcon(skill.AnimationIndex),
+                Description = details.Affixes == null ? string.Empty : string.Join("、", details.Affixes.Values),
+                BottomDescription = details.Follow ?? string.Empty
+            };
+            AddLine(model, "Cultiway.Wanfa.UI.Overview.CastResource".Localize(),
+                SkillCastResourceFormatter.Format(skill.CastResourceRequirement));
+            AddLine(model, (SpellV4Summary.Prefix + (spell.PayOnEffect ? "effect_cost" : "cost")).Localize(),
+                spell.Cost.ToString("0.##", CultureInfo.InvariantCulture));
+            if (spell.Range > 0f) AddLine(model, (SpellV4Summary.Prefix + "range").Localize(),
+                spell.Range.ToString("0.##", CultureInfo.InvariantCulture));
+            if (spell.Radius > 0f) AddLine(model, "Cultiway.Wanfa.UI.Overview.EffectRadius".Localize(),
+                spell.Radius.ToString("0.##", CultureInfo.InvariantCulture));
+            Show(source, model);
+            return;
+        }
         var exported = Exporter.Export(container, new SkillBlueprintExportOptions
         {
             PreserveContainerNameAsCustom = true
@@ -96,8 +127,8 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         _tooltip.setBottomDescription(model.BottomDescription);
 
         _animationPreview.Configure(model.Animation, model.BaseFrameInterval);
-        _avatar.sprite = _animationPreview.CurrentSprite;
-        _avatar.transform.parent.gameObject.SetActive(_animationPreview.CurrentSprite != null);
+        _avatar.sprite = model.Icon ?? _animationPreview.CurrentSprite;
+        _avatar.transform.parent.gameObject.SetActive(_avatar.sprite != null);
 
         _modifierPool.clear();
         foreach (var modifier in model.Modifiers)

@@ -20,7 +20,7 @@ using ContentLibraries = Cultiway.Content.Libraries.Manager;
 namespace Cultiway.Content.Compatibility.GodTools;
 
 /// <summary>用 Cultiway 当前世界的数据扩展天榜，并复用各对象的原有详情入口。</summary>
-internal static class CultiwayRankings
+internal static partial class CultiwayRankings
 {
     private const string Group = "cultiway:rankings";
     private const string Actors = "godtools:actors";
@@ -49,17 +49,16 @@ internal static class CultiwayRankings
         internal readonly int Population = population;
     }
 
-    private readonly struct ArtifactRow(string key, string name, Sprite icon, ItemLevel? grade, int abilities,
-        string shape, string holder)
+    /// <summary>品阶按准确品级比较，分布图按黄、玄、地、天四阶归并。</summary>
+    private static readonly GodToolsRankingApi.Option[] GradeOptions = Enumerable.Range(0, 36).Select(value =>
     {
-        internal readonly string Key = key;
-        internal readonly string Name = name;
-        internal readonly Sprite Icon = icon;
-        internal readonly ItemLevel? Grade = grade;
-        internal readonly int Abilities = abilities;
-        internal readonly string Shape = shape;
-        internal readonly string Holder = holder;
-    }
+        var grade = ItemLevel.FromValue(value);
+        return new GodToolsRankingApi.Option(Key(value), grade.GetName, value, Key(grade.Stage),
+            $"Cultiway.Stage.{grade.Stage}", -grade.Stage);
+    }).ToArray();
+
+    private static object Grade(GodToolsRankingApi api, ItemLevel grade) =>
+        api.Choice(Key((int)grade), grade.GetName(), (int)grade);
 
     private static Dictionary<string, BookRow> bookRows = new();
     private static GameObject Anchor => ScrollWindow.get("WindowRankings").gameObject;
@@ -72,7 +71,7 @@ internal static class CultiwayRankings
         RegisterBooks(api);
         RegisterSpells(api);
         RegisterRegions(api);
-        RegisterArtifacts(api);
+        RegisterItems(api);
     });
 
     private static void RegisterActorFields(GodToolsRankingApi api)
@@ -87,19 +86,18 @@ internal static class CultiwayRankings
         });
         api.Field<Actor>(Actors, "cultiway:skill_count", Locale + "skill_count", "Number",
             actor => api.Number(actor.GetExtend().all_skills.Count));
-        api.Field<Actor>(Actors, "cultiway:book_grade", Locale + "book_grade", "Choice", actor =>
+        api.Field<Actor>(Actors, "cultiway:book_grade", Locale + "book_grade", "Ordinal", actor =>
         {
             var book = actor.GetExtend().GetMainCultibook();
-            return book == null ? api.Choice("none", LM.Get(Locale + "no_book"), 0)
-                : api.Choice(book.Level.ToString(), book.Level.GetName(), (int)book.Level);
-        });
+            return book == null ? null : Grade(api, book.Level);
+        }, GradeOptions, BookIcon);
         api.Field<Actor>(Actors, "cultiway:apprentices", Locale + "apprentices", "Number", actor =>
             api.Number(actor.GetExtend().TryGetComponent(out MasterApprenticeState state) ? state.ApprenticeCount : 0));
     }
 
     private static void RegisterRealm<T>(GodToolsRankingApi api, string id, string noRealm) where T : struct, ICultisysComponent
     {
-        api.Field<Actor>(Actors, "cultiway:" + id, Locale + id, "Choice", actor =>
+        api.Field<Actor>(Actors, "cultiway:" + id, Locale + id, "Ordinal", actor =>
         {
             var extend = actor.GetExtend();
             if (!extend.HasCultisys<T>()) return api.Choice(noRealm, LM.Get(Locale + noRealm), -1);
@@ -113,8 +111,8 @@ internal static class CultiwayRankings
         api.Source(Books, ReadBooks, row => row.Book.id, row => row.Book.Name,
             _ => SpriteTextureLoader.getSprite(BookIcon), key => InspectBook(api, key));
         api.Field<BookRow>(Books, "name", Locale + "name", "Text", row => api.Text(row.Book.Name));
-        api.Field<BookRow>(Books, "level", Locale + "grade", "Choice",
-            row => api.Choice(row.Book.Level.ToString(), row.Book.Level.GetName(), (int)row.Book.Level));
+        api.Field<BookRow>(Books, "level", Locale + "grade", "Ordinal",
+            row => Grade(api, row.Book.Level), GradeOptions, BookIcon);
         api.Field<BookRow>(Books, "learners", Locale + "learners", "Number", row => api.Number(row.Learners));
         api.Field<BookRow>(Books, "spells", Locale + "spells", "Number",
             row => api.Number(row.Book.SkillPool.Count + row.Book.ConstructionPool.Count));
@@ -171,7 +169,8 @@ internal static class CultiwayRankings
                 SkillTooltip.Show(Anchor, spell);
         });
         api.Field<MagicWebEntryView>(Spells, "name", Locale + "name", "Text", row => api.Text(SpellName(row)));
-        api.Field<MagicWebEntryView>(Spells, "ring", Locale + "ring", "Number", row => api.Number(row.Profile.Ring));
+        api.Field<MagicWebEntryView>(Spells, "ring", Locale + "ring", "Integer",
+            row => api.Number(row.Profile.Ring), icon: SpellIcon, description: Locale + "ring_description");
         api.Field<MagicWebEntryView>(Spells, "element", Locale + "element", "Choice",
             row => row.Profile.PrimaryElement is { } element ? api.Choice(element.id, element.GetName()) : null);
         api.Field<MagicWebEntryView>(Spells, "publisher", Locale + "publisher", "Text", row => api.Text(row.PublisherName));
@@ -226,57 +225,9 @@ internal static class CultiwayRankings
     private static GeoRegion GetRegion(string key) => ParseKey(key, out long id) &&
         WorldboxGame.I?.GeoRegions?.get(id) is { } region && region.isAlive() ? region : null;
 
-    private static void RegisterArtifacts(GodToolsRankingApi api)
+    private static (string Name, WorldTile Tile) GetHolder(Entity item)
     {
-        api.Source(Artifacts, ReadArtifacts, row => row.Key, row => row.Name, row => row.Icon, key =>
-        {
-            if (TryGetArtifact(key, out var artifact))
-                Tooltip.show(Anchor, WorldboxGame.Tooltips.SpecialItem.id, new TooltipData { tip_name = Key(artifact.Id) });
-        }, key =>
-        {
-            lock (EntityStoreLock.GlobalLock)
-                return TryGetArtifact(key, out var artifact) ? GetHolder(artifact).Tile : null;
-        });
-        api.Field<ArtifactRow>(Artifacts, "name", Locale + "name", "Text", row => api.Text(row.Name));
-        api.Field<ArtifactRow>(Artifacts, "level", Locale + "grade", "Choice", row => row.Grade is ItemLevel grade
-            ? api.Choice(Key(grade), grade.GetName(), (int)grade) : null);
-        api.Field<ArtifactRow>(Artifacts, "abilities", Locale + "abilities", "Number", row => api.Number(row.Abilities));
-        api.Field<ArtifactRow>(Artifacts, "holder", Locale + "holder", "Text", row => api.Text(row.Holder));
-        api.Field<ArtifactRow>(Artifacts, "shape", Locale + "shape", "Choice", row => api.Choice(row.Shape, row.Shape.Localize()));
-        api.Board(Artifacts, Locale + "artifact_board", Group, 400, ArtifactIcon, "level", "abilities", "holder");
-    }
-
-    private static IEnumerable<ArtifactRow> ReadArtifacts()
-    {
-        var rows = new List<ArtifactRow>();
-        lock (EntityStoreLock.GlobalLock)
-        {
-            foreach (var artifact in ModClass.I.W.Query<Artifact, SpecialItem>().Entities)
-            {
-                if (!IsRankableArtifact(artifact) || !artifact.TryGetComponent(out ItemShape shape)) continue;
-                rows.Add(new ArtifactRow(Key(artifact.Pid), EntityName(artifact, shape.shape_id),
-                    shape.Type == null ? SpriteTextureLoader.getSprite(ArtifactIcon) : artifact.GetComponent<SpecialItem>().GetSprite(),
-                    artifact.TryGetComponent(out ItemLevel grade) ? grade : null,
-                    artifact.TryGetComponent(out ArtifactAbilitySet abilities) ? abilities.abilities?.Length ?? 0 : 0,
-                    shape.shape_id, GetHolder(artifact).Name));
-            }
-        }
-        return rows;
-    }
-
-    private static bool TryGetArtifact(string key, out Entity artifact)
-    {
-        artifact = default;
-        return ParseKey(key, out long id) && ModClass.I.W.TryGetEntityByPid(id, out artifact) &&
-            IsRankableArtifact(artifact) && artifact.HasComponent<Artifact>() && artifact.HasComponent<SpecialItem>();
-    }
-
-    private static bool IsRankableArtifact(Entity item) => !item.IsNull &&
-        !item.Tags.HasAny(Tags.Get<TagUncompleted, TagConsumed, TagRecycle>());
-
-    private static (string Name, WorldTile Tile) GetHolder(Entity artifact)
-    {
-        foreach (var owner in artifact.GetIncomingLinks<InventoryRelation>().Entities)
+        foreach (var owner in item.GetIncomingLinks<InventoryRelation>().Entities)
         {
             if (owner.TryGetComponent(out ActorBinder actor) && actor.Actor is { } unit && unit.isAlive())
                 return (unit.getName(), unit.current_tile);
