@@ -18,6 +18,7 @@ internal sealed partial class WorldAtlas : MonoBehaviour
     private const int Capacity = 4;
     private InputField search;
     private Text mapTitle;
+    private readonly (Image icon, Text amount)[] facts = new (Image, Text)[3];
     private long[] priorUnits;
     private long primary;
     private static WorldAtlas instance;
@@ -176,6 +177,13 @@ internal sealed partial class WorldAtlas : MonoBehaviour
         emblem.preserveAspect = true;
         title = Label(sheet, "Name", 56, 79, 175, 18, 12, Style.Gold);
         description = Label(sheet, "Summary", 56, 97, 175, 28, 9, Style.Ivory, TextAnchor.UpperLeft);
+        for (int i = 0; i < facts.Length; i++)
+        {
+            var symbol = Block(sheet, "Metric" + i, 55 + i * 59, 101, 17, 17, Color.white);
+            symbol.preserveAspect = true;
+            symbol.raycastTarget = true;
+            facts[i] = (symbol, Label(sheet, "Value" + i, 74 + i * 59, 100, 40, 20, 10, Style.Ivory));
+        }
         for (int i = 0; i < chapters.Length; i++)
         {
             int index = i;
@@ -398,6 +406,12 @@ internal sealed partial class WorldAtlas : MonoBehaviour
         mapRealm = null;
         openDetail = null;
         inspect.Text.text = T("Details");
+        description.enabled = true;
+        foreach (var fact in facts)
+        {
+            fact.icon.enabled = false;
+            fact.amount.enabled = false;
+        }
         if (id != DirectoryId && !ReadSelection())
         {
             id = DirectoryId;

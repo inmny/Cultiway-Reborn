@@ -144,6 +144,15 @@ internal sealed class AtlasOverlay : MaskableGraphic
         SetVerticesDirty();
     }
 
+    /// <summary>局部地图在窗口坐标中复用同一批地块与线路。</summary>
+    internal void ProjectLocal(Vector2 lowerLeft, float scale)
+    {
+        origin = rectTransform.rect.min - lowerLeft * scale;
+        horizontal = Vector2.right * scale;
+        vertical = Vector2.up * scale;
+        SetVerticesDirty();
+    }
+
     internal Vector2 Position(Vector2 point) => origin + point.x * horizontal + point.y * vertical;
 
     protected override void OnPopulateMesh(VertexHelper mesh)

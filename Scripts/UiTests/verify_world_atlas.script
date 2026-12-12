@@ -8,6 +8,7 @@ using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using Cultiway;
 using Cultiway.Content;
+using Cultiway.Content.Railways;
 using Cultiway.Content.SubWorlds;
 using Cultiway.Content.FamilyFarming;
 using Cultiway.Utils.Extension;
@@ -151,9 +152,50 @@ foreach (var t in route)
 }
 typeof(TrainTrackRepairSystem).GetMethod("RegisterLink", flags).Invoke(null, new object[] { station, end, route });
 trace.Add($"对象 {sect.getID()} {kingdom.id} {city.id} {station.id} {end.id}");
+// 独立测试场景中另放三户田地，留出轨道和站房。
+foreach (var (left, bottom, widthInTiles, heightInTiles) in new[] { (-12, 3, 5, 5), (1, 4, 4, 4), (-10, -1, 5, 3) })
+{
+    var farmer = world.units.createNewUnit("human", Tile(left, bottom), pAdultAge: true);
+    farmer.joinCity(city);
+    farm.Plots.Add(new FamilyFarmPlot
+    {
+        Id = farm.NextId++, Owner = -farmer.id, X = sx + left, Y = sy + bottom,
+        Width = widthInTiles, Height = heightInTiles
+    });
+    for (int x = 0; x < widthInTiles; x++)
+    for (int y = 0; y < heightInTiles; y++)
+    {
+        var patch = Tile(left + x, bottom + y);
+        if (patch.building != null || route.Contains(patch)) continue;
+        MapAction.terraformTop(patch, TopTileLibrary.field);
+        if (x > 0) world.buildings.addBuilding("wheat", patch);
+    }
+}
+world.units.checkContainer();
+var service = assembly.GetType("Cultiway.Content.Railways.RailwayFleetService");
+var prior = DebugConfig.isOn(DebugOption.CityInfiniteResources);
+Actor engine;
+try
+{
+    DebugConfig.setOption(DebugOption.CityInfiniteResources, true);
+    var cars = new[] { TrainCarKind.Passenger, TrainCarKind.Passenger, TrainCarKind.Cargo };
+    var built = service.GetMethod("TryBuild", flags).Invoke(null, new object[] { station, cars });
+    Check(built != null, "未造出客货混编列车");
+    engine = (Actor)built.GetType().GetField("Actor", flags).GetValue(built);
+    trace.Add("列车 " + engine.id);
+}
+finally
+{
+    DebugConfig.setOption(DebugOption.CityInfiniteResources, prior);
+}
 var purpose = Enum.Parse(assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"), "Station");
 var realm = (long)manager.GetType().GetMethod("CreateFromWorld", flags).Invoke(manager, new object[] { SubWorldTemplates.BoringPlains.id, 48, 48, null, purpose, sect.getID() });
-var gate = world.buildings.addBuilding("statue", Tile(-4, 4));
+// 随机地形会令线路向西绕行，入口石像须避开实轨和田块。
+var gateTile = site.neighbours_all.Append(site).SelectMany(z => z.tiles)
+    .Where(t => Ground(t) && t.building == null && !t.Type.farm_field &&
+        !route.Any(r => Math.Abs(t.x - r.x) <= 2 && Math.Abs(t.y - r.y) <= 2))
+    .OrderBy(t => Math.Abs(t.x - sx) + Math.Abs(t.y - sy + 9)).First();
+var gate = world.buildings.addBuilding("statue", gateTile);
 manager.GetType().GetMethod("TrySetEntrance", flags).Invoke(manager, new object[] { realm, gate });
 manager.GetType().GetMethod("FocusMainWorld", flags).Invoke(manager, null);
 MoveCamera.instance.focusOn(Tile(6, 0).posV3);
@@ -197,21 +239,98 @@ Click("Topic1");
 await Shot("kingdom");
 Click("Inspect");
 await Shot("laws", 42);
-var seconds = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>().First(b => b.name == "Seconds");
-seconds.text = "17";
+LocalizedTextManager.instance.setLanguage("en");
+WindowButton("GrainMilling").onClick.Invoke();
+await Shot("enPolicy");
+LocalizedTextManager.instance.setLanguage("cz");
+WindowButton("PrivateFarms").onClick.Invoke();
+WindowButton("Off").onClick.Invoke();
+await Shot("public");
+WindowButton("Cancel").onClick.Invoke();
+WindowButton("GrainMilling").onClick.Invoke();
+WindowButton("City").onClick.Invoke();
+await Shot("citymenu");
+var menu = ScrollWindow.getCurrentWindow().transform.Find("Background/OptionMenu");
+menu.GetComponentsInChildren<Button>().First(b => b.name == "Close").onClick.Invoke();
+WindowButton("Education").onClick.Invoke();
+WindowButton("On").onClick.Invoke();
+var age = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>().First(b => b.name == "Age");
+age.text = "17";
+await Shot("education");
+WindowButton("Changes").onClick.Invoke();
+await Shot("pending");
+menu.GetComponentsInChildren<Button>().First(b => b.name == "Close").onClick.Invoke();
 WindowButton("Map").onClick.Invoke();
 await Frames(34);
 Check(!ScrollWindow.isWindowActive() && Sheet().gameObject.activeInHierarchy, "国策回卷失败");
 Click("Inspect");
 await Frames(48);
-Check(seconds.text == "17", "政策草稿丢失");
+Check(age.text == "17", "政策草稿丢失");
+WindowButton("Apply").onClick.Invoke();
+Check(Cultiway.Content.KingdomPolicies.KingdomPolicyService.Get(kingdom).SchoolAdmissionAge == 17, "入学年龄未写入");
 await Hide();
+ScrollWindow.showWindow("Cultiway.UI.DayLength");
+await Shot("clock", 46);
+var seconds = ScrollWindow.getCurrentWindow().GetComponentInChildren<InputField>();
+seconds.text = "0";
+WindowButton("Apply").onClick.Invoke();
+Check(ScrollWindow.isWindowActive() && Cultiway.Core.WorldCalendar.DaySeconds > 0, "无效日长意外应用");
+seconds.text = "17";
+WindowButton("Apply").onClick.Invoke();
+await Frames(38);
+Check(Cultiway.Core.WorldCalendar.DaySeconds == 17, "世界日长未保存");
 Open("Village", city.id);
 await Shot("village");
 Click("Topic1");
 await Shot("farms");
 Click("Inspect");
 await Shot("duties", 42);
+WindowButton("Farm1").onClick.Invoke();
+await Shot("farmer", 15);
+WindowButton("FarmSettings").onClick.Invoke();
+await Shot("fieldsize");
+var draftFields = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>();
+var width = draftFields.First(f => f.name == "Count0");
+width.text = "12";
+Check(!WindowButton("Apply").interactable, "超过面积仍可应用");
+Check(!ScrollWindow.getCurrentWindow().GetComponentsInChildren<Image>().Any(i => i.name == "Cell"), "无效田块仍有旧预览");
+width.text = "4";
+WindowButton("Apply").onClick.Invoke();
+Check(FamilyFarmService.Get(city).Width == 4, "田制设置未保存");
+for (int chapter = 0; chapter < 5; chapter++)
+{
+    WindowButton("Tab" + chapter).onClick.Invoke();
+    await Shot("village" + chapter, 12);
+    if (chapter == 1)
+    {
+        var january = ScrollWindow.getCurrentWindow().GetComponentsInChildren<Toggle>().First(t => t.name == "Month0");
+        bool before = january.isOn;
+        january.isOn = !before;
+        WindowButton("Cancel").onClick.Invoke();
+        Check(january.isOn == before, "工作月历未撤回");
+    }
+    if (chapter == 2)
+    {
+        var columns = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>().First(t => t.name == "Columns");
+        columns.text = "4";
+        await Shot("march");
+        WindowButton("Cancel").onClick.Invoke();
+    }
+    if (chapter == 4)
+    {
+        var fixedButton = WindowButton("Fixed");
+        var jobKey = fixedButton.transform.parent.name.Substring("Occupation_".Length);
+        fixedButton.onClick.Invoke();
+        WindowButton("Apply").onClick.Invoke();
+        var policy = Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city).Policy;
+        Check(policy.OccupationTargets.TryGetValue(jobKey, out int count) && count > 0, "定员未写回本村");
+    }
+}
+LocalizedTextManager.instance.setLanguage("en");
+WindowButton("Tab5").onClick.Invoke();
+WindowButton("FarmSettings").onClick.Invoke();
+await Shot("enVillage");
+LocalizedTextManager.instance.setLanguage("cz");
 await Hide();
 Open("Railway", station.id);
 await Shot("rail");
@@ -225,12 +344,31 @@ await Frames();
 Check(Current() == station.id, "回到原站失败");
 Click("Inspect");
 await Shot("station", 42);
+WindowButton("Page3").onClick.Invoke();
+await Shot("track");
+Cultiway.Content.UI.Railways.WindowRailwayInfo.Open(engine);
+await Frames(40);
+WindowButton("Car1").onClick.Invoke();
+await Shot("passenger");
+WindowButton("Car3").onClick.Invoke();
+await Shot("emptycargo");
+engine.addToInventory("wood", 15);
+engine.addToInventory("stone", 8);
+WindowButton("Car3").onClick.Invoke();
+await Shot("cargo");
+Check(ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t => t.name == "Contents" && t.text.Contains("23")),
+    "载货量未随实物更新");
 await Hide();
 var broken = route[route.Count / 2];
 broken.setTileTypes("soil_low", null);
 typeof(TrainTrackRepairSystem).GetMethod("MarkTileDamaged", flags).Invoke(null, new object[] { broken });
 Click("Topic0");
 await Shot("broken");
+Click("Inspect");
+await Frames(48);
+WindowButton("Page3").onClick.Invoke();
+await Shot("repair");
+await Hide();
 Check(Note(1) == "断轨处", "缺失断轨位置");
 Check(Sheet().Find("Item1/Note").GetComponent<Text>().text == $"位置 {broken.x} · {broken.y}", "断点偏移");
 Click("Item1");

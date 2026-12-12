@@ -77,6 +77,11 @@ public class Manager : ICanInit
             RailwayPage.Setup, RailwayPage.Show, _ => LocalizedTextManager.getText("Cultiway.Railways.Title"));
         WindowVillageDuties.CreateAndInit(WindowVillageDuties.Id, WindowVillageDuties.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowVillageDuties.ClearWorldState);
+        WindowDayLength.CreateAndInit(WindowDayLength.Id, new Vector2(320, 240));
+        var clock = PowerButtonCreator.CreateSimpleButton("Cultiway.Civic.Clock", () => ScrollWindow.showWindow(WindowDayLength.Id),
+            CivicArt.Icon("clock"));
+        UiTooltip.Set(clock.gameObject, CivicArt.T("Clock"), WindowKingdomPolicies.T("DayHint"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldTools, 160, "world.tools.clock", clock);
         WindowKingdomPolicies.CreateAndInit(WindowKingdomPolicies.Id, WindowKingdomPolicies.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowKingdomPolicies.ClearWorldState);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(VillageMilitaryPage), VillageDutyService.IsResident,

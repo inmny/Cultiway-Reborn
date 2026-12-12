@@ -4,22 +4,23 @@ using System.Linq;
 using Cultiway.Content.VillageDuties;
 using Cultiway.Content.VillageMilitary;
 using Cultiway.UI;
+using Cultiway.Content.UI.Atlas;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Cultiway.Content.UI.VillageDuties;
 
-/// <summary>以固定方格点显示指挥者和成员，不创建假人物或改动实际站位。</summary>
+/// <summary>使用兵俑预览槽位，实际编组以本人肖像标出到位成员。</summary>
 internal sealed class VillageFormationPreview : MonoBehaviour
 {
     /// <summary>复用图像宽度。</summary>
-    private const int Width = 480;
+    private const int Width = 314;
     /// <summary>复用图像高度。</summary>
-    private const int Height = 128;
-    /// <summary>复用像素。</summary>
-    private readonly Color32[] pixels = new Color32[Width * Height];
-    /// <summary>唯一运行期纹理。</summary>
-    private Texture2D texture;
+    private const int Height = 108;
+    private const int MaxPieces = 256;
+    private readonly List<Image> pieces = new();
+    private RectTransform table;
+    private Text legend;
     /// <summary>标题和图例。</summary>
     private Text heading;
 
@@ -27,15 +28,14 @@ internal sealed class VillageFormationPreview : MonoBehaviour
     /// <param name="parent">编制页面容器。</param>
     internal static VillageFormationPreview Create(Transform parent)
     {
-        var obj = UiLayout.Create(parent, "FormationPreview", false, 500, 158, UiTheme.Current.Metrics.SpacingSm);
-        var preview = obj.AddComponent<VillageFormationPreview>();
-        preview.heading = UiElements.CreateText(obj.transform, "Legend", "", Width, 24, 7, TextAnchor.MiddleLeft);
-        var diagram = new GameObject("Points", typeof(RectTransform), typeof(RawImage));
-        diagram.transform.SetParent(obj.transform, false); UiLayout.SetSize(diagram.transform, Width, Height);
-        var image = diagram.GetComponent<RawImage>(); image.raycastTarget = false;
-        preview.texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
-        { filterMode = FilterMode.Point, name = "Cultiway_VillageFormation" };
-        image.texture = preview.texture;
+        var obj = CivicArt.Panel(parent, "FormationPreview", 500, 125);
+        var preview = obj.gameObject.AddComponent<VillageFormationPreview>();
+        preview.heading = UiJournal.Label(obj, "Size", 6, 2, 205, 24, 10, UiJournal.Style.Gold);
+        preview.legend = UiJournal.Label(obj, "Legend", 6, 30, 184, 68, 9, UiJournal.Style.Ivory);
+        preview.table = CivicArt.Panel(obj, "SandTable", Width, Height);
+        UiJournal.Place(preview.table, 199, 0, 314, Height);
+        CivicArt.Picture(preview.table, 0, 0, 314, Height, 11);
+        UiJournal.Block(preview.table, "Shade", 0, 0, 314, Height, new Color32(3, 24, 30, 196));
         return preview;
     }
 
@@ -47,10 +47,10 @@ internal sealed class VillageFormationPreview : MonoBehaviour
     /// <param name="level">小队、营、整军的预览层级。</param>
     internal void Bind(City city, VillageMilitaryData data, VillageDutyPolicy draft, int unitId, int level)
     {
-        var points = new List<(Vector2 position, int kind)>();
+        var points = new List<(Vector2 position, int kind, long actorId)>();
         if (level == 0)
         {
-            int count = Math.Min(draft.SquadSize, 1024);
+            int count = Math.Min(draft.SquadSize, MaxPieces);
             var squad = data.Squads.FirstOrDefault(s => s.Id == unitId);
             int leaderSlot = squad != null && squad.Members.TryGetValue(squad.Commander, out int position) ? position : 0;
             var occupied = squad?.Members.ToDictionary(p => p.Value, p => p.Key);
@@ -59,7 +59,7 @@ internal sealed class VillageFormationPreview : MonoBehaviour
                 long actorId = occupied != null && occupied.TryGetValue(slot, out long id) ? id : 0;
                 int kind = squad == null ? (slot == 0 ? 2 : 1) : actorId == 0 ? 0 :
                     actorId == squad.Commander ? 2 : actorId == squad.DutyLeader ? 3 : 1;
-                points.Add((slot == leaderSlot ? Vector2Int.zero : VillageRectangularFormationPlanner.MemberOffset(draft, slot, leaderSlot), kind));
+                points.Add((slot == leaderSlot ? Vector2Int.zero : VillageRectangularFormationPlanner.MemberOffset(draft, slot, leaderSlot), kind, actorId));
             }
         }
         else
@@ -73,40 +73,60 @@ internal sealed class VillageFormationPreview : MonoBehaviour
                 var actor = World.world.units.get(id);
                 if (actor == null || !actor.isAlive()) continue;
                 var point = VillageRectangularFormationPlanner.ArmyOffset(data, squad, actor, root);
-                points.Add((point, id == squad.Commander || id == root ? 2 : id == squad.DutyLeader ? 3 : 1));
+                points.Add((point, id == squad.Commander || id == root ? 2 : id == squad.DutyLeader ? 3 : 1, id));
             }
             if (points.Count > 0 && level == 1) origin = points.OrderByDescending(p => p.position.y).First().position;
-            if (level == 1) for (int i = 0; i < points.Count; i++) points[i] = (points[i].position - origin, points[i].kind);
+            if (level == 1) for (int i = 0; i < points.Count; i++) points[i] = (points[i].position - origin, points[i].kind, points[i].actorId);
         }
         float width = points.Count == 0 ? 0 : points.Max(p => p.position.x) - points.Min(p => p.position.x) + 1;
         float depth = points.Count == 0 ? 0 : points.Max(p => p.position.y) - points.Min(p => p.position.y) + 1;
-        heading.text = WindowVillageDuties.T("FormationLegend") + "\n" + WindowVillageDuties.F("FormationSize", width, depth);
+        heading.text = CivicArt.F("Formation", draft.SquadSize, draft.SquadsPerBattalion, draft.BattalionsPerArmy);
+        legend.text = WindowVillageDuties.F("FormationSize", width, depth) + "\n" + WindowVillageDuties.T("FormationLegend");
+        if (points.Count > MaxPieces || (level == 0 && draft.SquadSize > MaxPieces))
+            legend.text += "\n" + CivicArt.F("Sample", MaxPieces);
         Draw(points);
     }
 
     /// <summary>按实际范围等比例缩放，保留规则方格和位于前方的指挥点。</summary>
     /// <param name="points">要显示的点位及其身份颜色。</param>
-    private void Draw(List<(Vector2 position, int kind)> points)
+    private void Draw(List<(Vector2 position, int kind, long actorId)> points)
     {
-        Array.Clear(pixels, 0, pixels.Length);
-        if (points.Count > 0)
+        int limit = Math.Min(points.Count, MaxPieces);
+        if (limit > 0)
         {
             float minX = points.Min(p => p.position.x), maxX = points.Max(p => p.position.x);
             float minY = points.Min(p => p.position.y), maxY = points.Max(p => p.position.y);
-            float scale = Math.Min((Width - 20f) / Math.Max(4, maxX - minX), (Height - 20f) / Math.Max(4, maxY - minY));
-            foreach (var point in points)
+            float scale = Math.Min((Width - 32f) / Math.Max(4, maxX - minX), (Height - 24f) / Math.Max(4, maxY - minY));
+            float extent = Mathf.Clamp(scale * 1.55f, 3, 24);
+            for (int i = 0; i < limit; i++)
             {
-                int x = (int)((Width - (maxX - minX) * scale) * .5f + (point.position.x - minX) * scale);
-                int y = (int)((Height - (maxY - minY) * scale) * .5f + (point.position.y - minY) * scale);
-                Color32 color = point.kind switch { 0 => UiTheme.Current.Palette.MutedText,
-                    2 => UiTheme.Current.Palette.Warning, 3 => UiTheme.Current.Palette.Success, _ => UiTheme.Current.Palette.PrimaryText };
-                for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++)
-                    if ((uint)(x + dx) < Width && (uint)(y + dy) < Height) pixels[(y + dy) * Width + x + dx] = color;
+                var point = points[i];
+                float x = (Width - (maxX - minX) * scale) * .5f + (point.position.x - minX) * scale;
+                float y = (Height - (maxY - minY) * scale) * .5f + (point.position.y - minY) * scale;
+                if (pieces.Count <= i)
+                {
+                    var piece = UiJournal.Block(table, "Member", 0, 0, 22, 22, Color.white);
+                    piece.preserveAspect = true;
+                    pieces.Add(piece);
+                }
+                var image = pieces[i];
+                image.gameObject.SetActive(true);
+                var actor = point.actorId == 0 ? null : World.world.units.get(point.actorId);
+                image.sprite = (actor != null ? ActorPortraitStage.Frame(actor) : null) ?? CivicArt.Icon(point.kind == 2 ? "banner" : "guard");
+                image.color = point.kind switch { 0 => new Color(1, 1, 1, .25f), 2 => UiJournal.Style.Gold,
+                    3 => UiJournal.Style.Jade, _ => Color.white };
+                UiJournal.Place(image.rectTransform, x - extent / 2, Height - y - extent / 2, extent, extent);
             }
         }
-        texture.SetPixels32(pixels); texture.Apply(false, false);
+        for (int i = limit; i < pieces.Count; i++)
+        {
+            pieces[i].sprite = null;
+            pieces[i].gameObject.SetActive(false);
+        }
     }
 
-    /// <summary>窗口销毁时释放运行期图像。</summary>
-    private void OnDestroy() { if (texture != null) Destroy(texture); }
+    private void OnDisable()
+    {
+        foreach (var piece in pieces) piece.sprite = null;
+    }
 }

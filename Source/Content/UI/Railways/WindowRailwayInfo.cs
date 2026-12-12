@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace Cultiway.Content.UI.Railways;
 
 /// <summary>从列车与城市原有入口查看铁路，提供定位和原版绘轨工具入口。</summary>
-public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
+public sealed partial class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
 {
     /// <summary>原版窗口编号。</summary>
     public const string Id = "Cultiway.UI.WindowRailwayInfo";
@@ -32,7 +32,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     /// <summary>窗口摘要。</summary>
     private Text heading;
     /// <summary>地图入口。</summary>
-    private Button map;
+    private Button map, atlasButton;
     /// <summary>绘轨快捷入口。</summary>
     private Button paint;
     /// <summary>擦轨快捷入口。</summary>
@@ -93,7 +93,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         heading = UiElements.CreateText(toolbar.transform, "Heading", "", 166, m.ControlMedium, 8,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         heading.color = UiJournal.Style.Gold;
-        UiElements.CreateButton(toolbar.transform, "Atlas", LocalizedTextManager.getText("Cultiway.Atlas.Title"),
+        atlasButton = UiElements.CreateButton(toolbar.transform, "Atlas", LocalizedTextManager.getText("Cultiway.Atlas.Title"),
             80, m.ControlSmall, () => WorldAtlas.Open(WorldAtlas.Layer.Railway,
                 stationId > 0 ? stationId : RailwayFleetService.Get(World.world.units.get(actorId))?.Home ?? 0));
         paint = UiElements.CreateButton(toolbar.transform, "Paint", T("Draw"), 56, m.ControlSmall, () => SelectTool(false));
@@ -102,19 +102,21 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         UiTooltip.Set(erase.gameObject, "cultiway_erase_rails", "cultiway_erase_rails_description");
         map = UiElements.CreateIconTextButton(toolbar.transform, "Map", UiIcons.World, T("Map"), 140, m.ControlSmall, ShowMap);
         UiTooltip.Set(map.gameObject, "Cultiway.Railways.Map", "Cultiway.Railways.MapTip");
-        var tabBar = UiLayout.Create(root.transform, "Pages", true, 520, m.ControlSmall, m.SpacingSm);
+        var tabBar = UiLayout.Create(root.transform, "Pages", true, 520, 26, m.SpacingSm);
         tabs = new UiSegmentedTabs();
         string[] keys = { "Overview", "Vehicles", "Freight", "Lines" };
+        string[] icons = { "cultiway/icons/plots/iconTrainStation", "actors/train/head/right/1", CivicArt.Folder + "cart", "cultiway/icons/plots/iconTrainNet" };
         for (int i = 0; i < tabButtons.Length; i++)
         {
             int index = i;
-            tabButtons[i] = UiElements.CreateButton(tabBar.transform, "Page" + i, T(keys[i]), 126, m.ControlSmall, () => SelectPage(index));
+            tabButtons[i] = CivicArt.TabButton(tabBar.transform, "Page" + i, icons[i], T(keys[i]), 126, () => SelectPage(index));
             tabs.Add(tabButtons[i]);
         }
         tabs.SetSelected(page);
         var pane = UiScrollPane.CreateVertical(root.transform, "RailwayList", 520, 258);
         pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetSurface(UiSurface.WindowInner, m.SpacingMd);
         scroll = pane.Content.GetComponentInParent<ScrollRect>();
+        BuildPreview(pane.Content);
         routePreview = RailwayRoutePreview.Create(pane.Content);
         rows = new MonoObjPool<RailwayInfoRow>(RailwayInfoRow.Prefab, pane.Content, deactive_action: r => r.Unbind());
         empty = new UiEmptyState(pane.Viewport, "", 400, 80);
@@ -141,7 +143,9 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         nextRefresh = Time.unscaledTime + 1;
         rows.ResetToStart();
         routePreview.Hide();
+
         empty.SetVisible(false);
+        UiElements.SetButtonLabel(atlasButton, LocalizedTextManager.getText("Cultiway.Atlas.Title"));
         UiElements.SetButtonLabel(map, T("Map"));
         UiElements.SetButtonLabel(paint, T("Draw")); UiElements.SetButtonLabel(erase, T("Erase"));
         string[] pages = { "Overview", "Vehicles", "Freight", "Lines" };
@@ -152,7 +156,10 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         var city = World.world.cities.get(cityId);
         heading.text = T("Title");
         map.interactable = station?.asset == Buildings.TrainStation || RailwayFleetService.Get(actor)?.Home > 0;
-        if (actor?.asset == Actors.Train && actor.isAlive() && RailwayFleetService.Get(actor) is { } vehicle) ShowTrain(vehicle);
+        bool trainSelected = actor?.asset == Actors.Train && actor.isAlive() && RailwayFleetService.Get(actor) != null;
+        if (!trainSelected || page > 1) consist.gameObject.SetActive(false);
+        if (station?.asset != Buildings.TrainStation || page != 0) stationView.gameObject.SetActive(false);
+        if (trainSelected) ShowTrain(RailwayFleetService.Get(actor));
         else if (station?.asset == Buildings.TrainStation) ShowStation(station);
         else if (city != null && city.isAlive())
         {
@@ -178,6 +185,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         var home = World.world.buildings.get(vehicle.Home);
         var data = TrainTransportSystem.Instance.Capture(actor);
         heading.text = actor.getName();
+        if (page is 0 or 1) BindCars(vehicle);
         if (page == 0)
         {
         Add(T("Ownership"), F("OwnershipValue", World.world.kingdoms.get(vehicle.Country)?.name ?? T("None"),
@@ -188,23 +196,10 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         if (data.Vehicle.StrandedElapsed > 0)
             Add(T("Stranded"), F("StrandedValue", Seconds(Math.Max(0, TrainConfig.StrandedTimeout - data.Vehicle.StrandedElapsed))), state: UiControlState.Warning);
         }
-        int passengerIndex = 0, cargoIndex = 0, load = RailwayTradeService.CargoLoad(actor);
-        if (page == 1) foreach (var car in body.Cars.Select((kind, index) => new { kind, index }))
-        {
-            int used;
-            if (car.kind == TrainCarKind.Passenger)
-            {
-                int first = passengerIndex++ * 20;
-                used = body.Carrier.getPassengers().Count(p => { p.data.get(TrainPassengerService.SeatKey, out int seat, -1); return seat >= first && seat < first + 20; });
-            }
-            else { used = Math.Min(40, Math.Max(0, load - cargoIndex++ * 40)); }
-            Add(F("CarNumber", car.index + 1, T(car.kind == TrainCarKind.Passenger ? "Passenger" : "Cargo")),
-                F("CapacityValue", used, car.kind == TrainCarKind.Passenger ? 20 : 40) +
-                (car.kind == TrainCarKind.Cargo ? "\n" + CargoInCar(actor, cargoIndex - 1) : ""));
-        }
-        if (page == 0 || page == 1) Add(T("PassengerTotal"), F("PassengersValue", body.Carrier.countPassengers(), body.PassengerCapacity,
+        int load = RailwayTradeService.CargoLoad(actor);
+        if (page == 0 || page == 1 && selectedCar == 0) Add(T("PassengerTotal"), F("PassengersValue", body.Carrier.countPassengers(), body.PassengerCapacity,
             data.Stops.Sum(s => s.ToLoad.Length)));
-        if (page == 0 || page == 2) Add(T("CargoTotal"), F("CapacityValue", load, body.CargoCapacity));
+        if (page == 0 || page == 2 || page == 1 && selectedCar == 0) Add(T("CargoTotal"), F("CapacityValue", load, body.CargoCapacity));
         var next = data.Stops.FirstOrDefault(s => s.Station != vehicle.Station);
         if (page == 0 || page == 3)
         {
@@ -238,8 +233,8 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
                 RailwayTradeService.Gold(actor), Seconds(RemainingTime(vehicle, data, true))));
             }
         }
-        if (page == 1) foreach (var person in body.Carrier.getPassengers())
-            Add(person.getName(), T("Onboard"), () => Locate(person.current_tile));
+        if (page == 1 && selectedCar == 0) foreach (var person in body.Carrier.getPassengers())
+            Add(person.getName(), T("Onboard"), () => Locate(person.current_tile), icon: ActorPortraitStage.Frame(person));
     }
 
     /// <summary>展示实际车站、归属车辆、许可可达站与所有相连工程。</summary>
@@ -260,6 +255,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             fleet.All(v => v.Mode == RailwayVehicleMode.Repairing) ? "Repairing" : "Ready";
         if (page == 0)
         {
+            BindStation(station, links, waiting, fleet.Length, reason);
             Add(T("Demand"), F("DemandValue", waiting, T(reason)));
             Add(T("Vehicles"), F("FleetSummary", fleet.Length, fleet.Sum(v => v.Body.PassengerCapacity), fleet.Sum(v => v.Body.CargoCapacity)));
             Add(T("Entrance"), T("EntranceDescription"), () => Locate(RailwayStationService.TrackAnchor(station)));
@@ -270,7 +266,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             foreach (string resource in RailwayFreightService.Resources)
                 Add(ResourceName(resource), F("FreightCityStock", station.city.getResourcesAmount(resource),
                     RailwayFreightService.TargetAmount(level, resource), RailwayFreightService.Reserved(station.city.id, resource),
-                    RailwayFreightService.Incoming(station.city.id, resource)));
+                    RailwayFreightService.Incoming(station.city.id, resource)), icon: AssetManager.resources.get(resource).getSpriteIcon());
         }
         if (page == 1) foreach (var vehicle in fleet)
             Add(vehicle.Actor.getName(), F("VehicleValue", T("Mode." + vehicle.Mode),
@@ -297,6 +293,9 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             var inside = new HashSet<int>(link.Tiles.Skip(1).Take(Math.Max(0, link.Tiles.Length - 2)));
             int occupied = RailwayFleetService.Vehicles.Count(v => v.Station == 0 && v.Body.Track.Any(t => inside.Contains(t.tile_id)));
             var bad = link.Tiles.Select(id => World.world.tiles_list[id]).FirstOrDefault(t => !ActorComponents.Train.IsTrackTile(t));
+            if (link.State is RailwayLinkState.Repairing or RailwayLinkState.Damaged or RailwayLinkState.Construction)
+                Add(CivicArt.T("Works"), CivicArt.F("WorkDone", link.Cursor, link.Tiles.Length, link.Laid, link.Paid),
+                    bad == null ? null : () => Locate(bad), state: UiControlState.Warning, icon: CivicArt.Icon("build"));
             Add(StationName(a) + " ↔ " + StationName(b), T(link.PlayerDrawn ? "DrawnLine" : "CityLine") + " · " + F("LineValue", T("Line." + link.State), Reason(link.Reason),
                     Math.Max(0, link.Tiles.Length - 1), Seconds((link.Tiles.Length - 1) / TrainConfig.TrackSpeed),
                     occupied, link.Cursor, link.Tiles.Length), () => Locate(bad ?? a?.current_tile ?? b?.current_tile),
@@ -326,7 +325,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     /// <summary>按材料编号稳定排列背包，依次填满实际货厢；读档后同一背包得到同一分配。</summary>
     /// <param name="actor">实际车头。</param>
     /// <param name="index">货厢序号，不包含客厢。</param>
-    private static string CargoInCar(Actor actor, int index)
+    private string CargoInCar(Actor actor, int index)
     {
         if (!actor.inventory.hasResources()) return T("CargoEmpty");
         int skip = index * ActorComponents.Train.CargoPerCar, free = ActorComponents.Train.CargoPerCar;
@@ -336,7 +335,11 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
             int ignored = Math.Min(skip, resource.Value.amount); skip -= ignored;
             int amount = Math.Min(free, resource.Value.amount - ignored);
             if (amount <= 0) continue;
-            parts.Add(ResourceName(resource.Key) + " " + amount); free -= amount;
+            string label = ResourceName(resource.Key);
+            parts.Add(label + " " + amount);
+            if (page == 1) Add(label, F("CapacityValue", amount, ActorComponents.Train.CargoPerCar),
+                icon: AssetManager.resources.get(resource.Key).getSpriteIcon());
+            free -= amount;
             if (free == 0) break;
         }
         return parts.Count == 0 ? T("CargoEmpty") : string.Join(" · ", parts);
@@ -386,8 +389,8 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     /// <param name="locate">定位动作。</param>
     /// <param name="open">查看动作。</param>
     /// <param name="state">状态。</param>
-    private void Add(string title, string detail, Action locate = null, Action open = null, UiControlState state = UiControlState.Normal)
-        => rows.GetNext().Bind(title, detail, locate, open, state);
+    private void Add(string title, string detail, Action locate = null, Action open = null, UiControlState state = UiControlState.Normal, Sprite icon = null)
+        => rows.GetNext().Bind(title, detail, locate, open, state, icon);
 
     /// <summary>显示无可查看对象的说明，保持与正常列表相同的留白。</summary>
     /// <param name="message">当前空状态。</param>

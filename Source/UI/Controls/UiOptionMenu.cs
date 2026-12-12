@@ -70,6 +70,7 @@ internal sealed class UiOptionMenu
     private readonly List<Button> _optionButtons = new();
     private readonly List<UiOptionMenuOption> _options = new();
     private bool _searchVisible;
+    internal bool IsVisible => _modal.Panel.activeSelf;
 
     public UiOptionMenu(Transform parent, CanvasGroup owner, Transform scrollbarTemplate,
         UiOptionMenuConfig config)

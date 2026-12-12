@@ -11,6 +11,7 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
 {
     /// <summary>标题。</summary>
     private Text title;
+    private Image symbol;
     /// <summary>两行详情。</summary>
     private Text detail;
     /// <summary>定位按钮。</summary>
@@ -23,6 +24,7 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     /// <summary>解析自己创建的固定节点。</summary>
     protected override void OnInit()
     {
+        symbol = transform.Find("Symbol").GetComponent<Image>();
         title = transform.Find("Labels/Title").GetComponent<Text>();
         detail = transform.Find("Labels/Detail").GetComponent<Text>();
         locate = transform.Find("Locate").GetComponent<Button>();
@@ -39,9 +41,11 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
     /// <param name="onLocate">定位动作。</param>
     /// <param name="onOpen">查看动作。</param>
     /// <param name="state">当前语义状态。</param>
-    internal void Bind(string heading, string body, Action onLocate, Action onOpen, UiControlState state)
+    internal void Bind(string heading, string body, Action onLocate, Action onOpen, UiControlState state, Sprite icon)
     {
         Init(); title.text = heading; detail.text = body; chrome.SetState(state);
+        symbol.sprite = icon;
+        symbol.gameObject.SetActive(icon != null);
         locate.gameObject.SetActive(onLocate != null); open.gameObject.SetActive(onOpen != null);
         UiElements.SetButtonBinding(locate, onLocate, "Cultiway.Railways.Locate", "Cultiway.Railways.LocateTip");
         UiElements.SetButtonBinding(open, onOpen, "Cultiway.Railways.Open", "Cultiway.Railways.OpenTip");
@@ -61,9 +65,12 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
         var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(RailwayInfoRow), true, 460, 44, m.SpacingSm);
         UiListRowChrome.Attach(obj, false);
         obj.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset((int)m.SpacingMd, (int)m.SpacingMd, (int)m.SpacingSm, (int)m.SpacingSm);
-        var labels = UiLayout.Create(obj.transform, "Labels", false, 392, 36, 0);
-        UiElements.CreateText(labels.transform, "Title", "", 392, 16, 8, TextAnchor.UpperLeft, FontStyle.Bold);
-        UiElements.CreateText(labels.transform, "Detail", "", 392, 20, 7, TextAnchor.UpperLeft);
+        var image = UiJournal.Block(obj.transform, "Symbol", 0, 0, 25, 25, Color.white);
+        image.preserveAspect = true;
+        UiLayout.SetSize(image.transform, 25, 25);
+        var labels = UiLayout.Create(obj.transform, "Labels", false, 359, 36, 0);
+        UiElements.CreateText(labels.transform, "Title", "", 359, 16, 10, TextAnchor.UpperLeft, FontStyle.Bold);
+        UiElements.CreateText(labels.transform, "Detail", "", 359, 22, 8, TextAnchor.UpperLeft);
         UiElements.CreateIconButton(obj.transform, "Locate", UiIcons.Select, m.ControlSmall, m.ControlSmall, () => { });
         UiElements.CreateIconButton(obj.transform, "Open", UiIcons.Info, m.ControlSmall, m.ControlSmall, () => { });
         Prefab = obj.AddComponent<RailwayInfoRow>();

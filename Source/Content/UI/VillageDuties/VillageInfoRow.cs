@@ -11,6 +11,7 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
 {
     /// <summary>标题。</summary>
     private Text title;
+    private Image portrait;
     /// <summary>状态与军功说明。</summary>
     private Text detail;
     /// <summary>查看人物或阵列。</summary>
@@ -22,6 +23,7 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
     protected override void OnInit()
     {
         UiListRowChrome.From(gameObject);
+        portrait = transform.Find("Portrait").GetComponent<Image>();
         title = transform.Find("Labels/Title").GetComponent<Text>();
         detail = transform.Find("Labels/Detail").GetComponent<Text>();
         first = transform.Find("First").GetComponent<Button>();
@@ -39,9 +41,10 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
     /// <param name="secondLabel">次要操作文字。</param>
     /// <param name="onSecond">可选的次要操作。</param>
     internal void Bind(string heading, string body, string firstLabel = null, Action onFirst = null,
-        string secondLabel = null, Action onSecond = null)
+        string secondLabel = null, Action onSecond = null, Sprite sprite = null)
     {
         Init(); title.text = heading; detail.text = body;
+        portrait.sprite = sprite ?? Atlas.CivicArt.Icon("banner");
         BindButton(first, firstLabel, onFirst); BindButton(second, secondLabel, onSecond);
     }
 
@@ -65,9 +68,12 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
         var m = UiTheme.Current.Metrics;
         var obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(VillageInfoRow), true, 500, 52, m.SpacingSm);
         UiListRowChrome.Attach(obj, false);
-        var labels = UiLayout.Create(obj.transform, "Labels", false, 392, 48, m.SpacingXs);
-        UiElements.CreateText(labels.transform, "Title", "", 392, 16, 8, TextAnchor.UpperLeft, FontStyle.Bold);
-        UiElements.CreateText(labels.transform, "Detail", "", 392, 30, 7, TextAnchor.UpperLeft);
+        var image = UiJournal.Block(obj.transform, "Portrait", 0, 0, 34, 36, Color.white);
+        image.preserveAspect = true;
+        UiLayout.SetSize(image.transform, 34, 36);
+        var labels = UiLayout.Create(obj.transform, "Labels", false, 344, 48, m.SpacingXs);
+        UiElements.CreateText(labels.transform, "Title", "", 344, 16, 10, TextAnchor.UpperLeft, FontStyle.Bold);
+        UiElements.CreateText(labels.transform, "Detail", "", 344, 30, 9, TextAnchor.UpperLeft);
         UiElements.CreateButton(obj.transform, "First", "", 48, m.ControlSmall, () => { });
         UiElements.CreateButton(obj.transform, "Second", "", 48, m.ControlSmall, () => { });
         Prefab = obj.AddComponent<VillageInfoRow>();

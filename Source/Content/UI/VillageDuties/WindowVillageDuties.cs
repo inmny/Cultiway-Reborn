@@ -46,11 +46,16 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>当前村庄标题。</summary>
     private Text heading;
     /// <summary>当前国家统一政策入口。</summary>
-    private Button policies;
+    private Button policies, atlasButton;
     /// <summary>编制设置会影响的国家与村庄数量。</summary>
     private Text organizationScope;
-    /// <summary>总览正文。</summary>
-    private Text overview;
+    /// <summary>村情与农田共用画幅，按当前页绑定。</summary>
+    private CivicMap villageMap;
+    private CivicFlow villageFlow;
+    private readonly UiJournal.Tab[] shortcuts = new UiJournal.Tab[5];
+    private Text summary, villageState;
+    private Image leader;
+    private readonly string[] chapterNames = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms" };
     /// <summary>待应用配置与人数预览。</summary>
     private Text feedback;
     /// <summary>统一提交按钮。</summary>
@@ -124,7 +129,17 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
             return;
         }
         cityId = city?.id ?? 0; bindRequested = true;
-        if (instance != null) { instance.page = selectedPage; instance.farmFamily = long.MinValue; }
+        if (instance != null)
+        {
+            instance.page = selectedPage;
+            instance.farmFamily = long.MinValue;
+            instance.selectedFarm = long.MinValue;
+            instance.editFarm = false;
+            instance.peoplePage = instance.farmPage = 0;
+            instance.scroll.verticalNormalizedPosition = 1;
+            instance.expanded.Clear();
+            instance.previewUnit = instance.previewLevel = 0;
+        }
         ScrollWindow.showWindow(Id); instance?.Refresh();
     }
 
@@ -157,29 +172,37 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         var top = UiLayout.Create(root.transform, "Heading", true, 560, m.ControlSmall, m.SpacingSm);
         heading = UiElements.CreateText(top.transform, "Title", "", 356, m.ControlSmall, 10, TextAnchor.MiddleLeft, FontStyle.Bold);
         heading.color = UiJournal.Style.Gold;
-        UiElements.CreateButton(top.transform, "Map", LocalizedTextManager.getText("Cultiway.Atlas.Title"), 80,
+        atlasButton = UiElements.CreateButton(top.transform, "Map", LocalizedTextManager.getText("Cultiway.Atlas.Title"), 80,
             m.ControlSmall, () => WorldAtlas.FromEditor(WorldAtlas.Layer.Village, cityId));
         policies = UiElements.CreateButton(top.transform, "Policies", "", 116, m.ControlSmall,
             () => { var city = City; if (city != null) WindowKingdomPolicies.Open(city.kingdom, city); });
-        var bar = UiLayout.Create(root.transform, "Tabs", true, 560, m.ControlSmall, m.SpacingSm);
+        var bar = UiLayout.Create(root.transform, "Tabs", true, 560, 26, m.SpacingSm);
         tabs = new UiSegmentedTabs();
-        string[] keys = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms" };
+        var keys = chapterNames;
+        string[] icons = { "town", "calendar", "banner", "book", "people", "wheat" };
         for (int i = 0; i < keys.Length; i++)
         {
             int index = i;
-            var button = tabButtons[i] = UiElements.CreateButton(bar.transform, "Tab" + i, T(keys[i]),
-                (560 - (keys.Length - 1) * m.SpacingSm) / keys.Length, m.ControlSmall, () => SelectPage(index));
+            var button = tabButtons[i] = CivicArt.TabButton(bar.transform, "Tab" + i,
+                CivicArt.Folder + icons[i], T(keys[i]), (560 - (keys.Length - 1) * m.SpacingSm) / keys.Length,
+                () => SelectPage(index));
             translated.Add((button.GetComponentInChildren<Text>(), keys[i])); tabs.Add(button);
         }
-        var pane = UiScrollPane.CreateVertical(root.transform, "Content", 560, 214);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetSurface(UiSurface.WindowInner, m.SpacingMd);
+        var pane = UiScrollPane.CreateVertical(root.transform, "Content", 560, 232);
+        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetSurface(UiSurface.WindowInner, 3);
         scroll = pane.ScrollRect;
-        for (int i = 0; i < pages.Length; i++) pages[i] = UiLayout.Create(pane.Content, "Page" + i, false, 500, 200, m.SpacingSm);
+        for (int i = 0; i < pages.Length; i++)
+        {
+            pages[i] = i is 0 or 1 or 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 214).gameObject :
+                UiLayout.Create(pane.Content, "Page" + i, false, 520, 200, m.SpacingSm, TextAnchor.UpperCenter);
+        }
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();
         var footer = UiLayout.Create(root.transform, "Actions", true, 560, m.ControlMedium, m.SpacingSm);
-        apply = Button(footer.transform, "Apply", 92, ApplyDraft);
-        Button(footer.transform, "Cancel", 92, ReloadDraft);
-        feedback = UiElements.CreateText(footer.transform, "Feedback", "", 368, m.ControlMedium, 7, TextAnchor.MiddleLeft);
+        feedback = UiElements.CreateText(footer.transform, "Feedback", "", 348, m.ControlMedium, 9, TextAnchor.MiddleLeft);
+        UiJournal.Fit(feedback, 7);
+        Button(footer.transform, "Cancel", 94, ReloadDraft);
+        apply = Button(footer.transform, "Apply", 108, ApplyDraft);
+        UiJournal.SetTabSurface(apply.GetComponent<Image>(), true);
         options = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig {
             PanelWidth = 300, ColumnCount = 2, CloseText = T("Close"), CloseTooltipTitle = "Cultiway.Village.Close",
             CloseTooltipDescription = "Cultiway.Village.Close", SearchPlaceholder = T("Search"), EmptyText = T("None") });
@@ -194,17 +217,10 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private Button Button(Transform parent, string key, float width, Action action)
     {
         var button = UiElements.CreateButton(parent, key, T(key), width, UiTheme.Current.Metrics.ControlMedium, action.Invoke);
-        translated.Add((button.GetComponentInChildren<Text>(), key)); return button;
-    }
-
-    /// <summary>创建统一的本地化说明。</summary>
-    /// <param name="parent">说明所属区域。</param>
-    /// <param name="key">说明文字编号。</param>
-    /// <param name="height">预留的正文高度。</param>
-    private Text Text(Transform parent, string key, float height = 24)
-    {
-        var text = UiElements.CreateText(parent, key, T(key), 500, height, 7, TextAnchor.UpperLeft);
-        translated.Add((text, key)); return text;
+        var label = button.GetComponentInChildren<Text>();
+        label.fontSize = 9;
+        UiJournal.Fit(label, 7);
+        translated.Add((label, key)); return button;
     }
 
     /// <summary>原版返回窗口时保留未提交草稿。</summary>
@@ -253,6 +269,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (city.kingdom.id != draftKingdomId) { ReloadDraft(); return; }
         foreach (var item in translated) item.text.text = T(item.key);
         heading.text = city.name + " · " + T("Title"); tabs.SetSelected(page);
+        UiElements.SetButtonLabel(atlasButton, LocalizedTextManager.getText("Cultiway.Atlas.Title"));
         policies.GetComponentInChildren<Text>().text = WindowKingdomPolicies.T("Title");
         for (int i = 0; i < pages.Length; i++) pages[i].SetActive(i == page);
         var data = VillageMilitaryService.Get(city);
@@ -273,7 +290,8 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (instance == null) return;
         instance.draft = null; instance.expanded.Clear(); instance.modal?.Hide();
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
-        instance.farmRows?.Clear(); instance.farmFamily = long.MinValue;
+        instance.farmFamily = long.MinValue;
+        instance.selectedFarm = long.MinValue;
         if (instance.gameObject.activeInHierarchy) instance.GetComponent<ScrollWindow>().clickHide();
     }
 

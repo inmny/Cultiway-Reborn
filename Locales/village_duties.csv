@@ -1,13 +1,13 @@
 key,cz,en
-Cultiway.UI.WindowVillageDuties Title,村庄作息与军队,Village duties and army
-Cultiway.Village.Title,村庄作息与军队,Village duties and army
+Cultiway.UI.WindowVillageDuties Title,村务管理,Village affairs
+Cultiway.Village.Title,村务管理,Village affairs
 Cultiway.Village.Personnel,身份与军功,Role and military merit
 Cultiway.Village.Open,查看与设置,View and configure
 Cultiway.Village.Overview,总览,Overview
 Cultiway.Village.Calendar,工作月历,Work calendar
-Cultiway.Village.Organization,国家军制,National army settings
+Cultiway.Village.Organization,国家军制,Army
 Cultiway.Village.People,人员名册,Residents
-Cultiway.Village.Occupations,职业人数,Occupation staffing
+Cultiway.Village.Occupations,职业定员,Jobs
 Cultiway.Village.Automatic,自动,Auto
 Cultiway.Village.AutomaticOccupations,全部恢复自动分配,Reset all to automatic
 Cultiway.Village.OccupationHint,留空为自动；0为停用，正整数为定员。总人数包含有生产资格的童工，下行单列童工人数。特殊者与管理者自主参与另计；休息月保留职业。睡眠、进食、战斗和运输优先完成。,Blank uses automatic staffing; 0 disables a job. Totals include eligible child workers; the second line shows their counts. Special residents and managers participate autonomously. Jobs remain during rest months; basic needs and transport finish first.
@@ -77,7 +77,7 @@ Cultiway.Village.FormationLegend,黄：正式指挥 · 绿：日常代理 · 白
 Cultiway.Village.FormationSize,占位宽 {0} × 深 {1} 格 · 默认十人队为队长与后方 3×3,Width {0} × depth {1} tiles · Default squad: captain ahead of a 3×3 rectangle
 Cultiway.Village.CapacityPreview,每村容量 {0} → {1} · 全国预计释放后备 {2} 人,Per-village capacity {0} → {1} · Kingdom reserve release {2}
 Cultiway.Village.InvalidPolicy,军制数量须为正整数且总容量不超过 2147483647；列数为 0 至每队人数。职业人数留空为自动，也可填写 0 或正整数，合计不得超过 2147483647。,Army quantities must be positive with capacity up to 2147483647. Columns range from 0 to squad size. Occupations accept blank for auto or nonnegative integers with a total up to 2147483647.
-Cultiway.Village.Applied,国家军制与本村作息、职业设置已保存。,National army settings and this village calendar and occupations saved.
+Cultiway.Village.Applied,已保存军制、作息、定员与田制,Village and army settings saved.
 Cultiway.Village.UnitName,单位名称,Unit name
 Cultiway.Village.RenameHint,修改本营或本队的名称，留空则恢复层级默认名称。,Rename this battalion or squad. Leave empty to use the default tier name.
 Cultiway.Village.Rename,改名,Rename

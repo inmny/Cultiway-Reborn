@@ -48,6 +48,17 @@ internal sealed partial class WorldAtlas
         topics = tabs;
     }
 
+    /// <summary>图标摘要仅使用已读取的地点资料，完整数值和说明可悬停查看。</summary>
+    private void Fact(int slot, string icon, int amount, string label)
+    {
+        description.enabled = false;
+        var view = facts[slot];
+        view.icon.enabled = view.amount.enabled = true;
+        view.icon.sprite = CivicArt.Icon(icon);
+        view.amount.text = amount.ToString();
+        UiTooltip.Set(view.icon.gameObject, label + " · " + amount, description.text);
+    }
+
     private void Add(string name, string note, WorldTile tile = null, Action choose = null, Sprite icon = null)
     {
         entries.Add(new Entry { Name = name, Note = note, Point = tile == null ? null : Centre(tile),
@@ -220,6 +231,9 @@ internal sealed partial class WorldAtlas
                 ScrollWindow.showWindow(WorldboxGame.MetaTypes.Sect.window_name);
             },
             "Residence", "Members", "Heritage");
+        Fact(0, "people", sect.countUnits(), T("Members"));
+        Fact(1, "town", sect.CountBuildings(), T("BuildingSite"));
+        Fact(2, "book", data.CultibookCount + data.SkillbookCount + data.ElixirRecipeCount, T("Heritage"));
         overlay.Zones(zones);
         if (chapter == 0)
         {
@@ -245,8 +259,8 @@ internal sealed partial class WorldAtlas
             Add(sect.getFoundedDate(), F("Founder", data.FounderActorName), icon: Icon("ui/icons/iconAge"));
             Person(leader, T("Leader"));
             Add(data.DoctrineCultibookName ?? T("Doctrine"), F("Books", data.CultibookCount, data.ElixirRecipeCount, data.SkillbookCount),
-                choose: openDetail, icon: Icon("ui/icons/iconBooks"));
-            Add(F("Level", data.Level, data.Reputation), F("Treasures", sect.GetItems().Count()), choose: openDetail);
+                choose: openDetail, icon: CivicArt.Icon("book"));
+            Add(F("Level", data.Level, data.Reputation), F("Treasures", sect.GetItems().Count()), choose: openDetail, icon: CivicArt.Icon("store"));
             foreach (long bookId in sect.Scriptures.BookIds)
             {
                 var book = World.world.books.get(bookId);
@@ -322,10 +336,11 @@ internal sealed partial class WorldAtlas
         {
             foreach (KingdomPolicyCard card in Enum.GetValues(typeof(KingdomPolicyCard)))
                 if (law.Has(card)) Add(WindowKingdomPolicies.T(card + ".Name"),
-                    F("Impact", cities.Count, KingdomPolicyData.LoyaltyImpact(card)), choose: openDetail);
+                    F("Impact", cities.Count, KingdomPolicyData.LoyaltyImpact(card)),
+                    choose: () => WindowKingdomPolicies.InspectPolicy(country, card), icon: WindowKingdomPolicies.Symbol(card));
         }
         else foreach (var city in cities.OrderBy(c => c.getTotalFood()))
-            Link(Layer.Village, city.id, city.name, F("Stocks", city.getTotalFood(), city.amount_wood, city.amount_stone), city.getTile());
+            Link(Layer.Village, city.id, city.name, F("Stocks", city.getTotalFood(), city.amount_wood, city.amount_stone), city.getTile(), icon: CivicArt.Icon("store"));
     }
 
     private void ShowVillage(City city)
@@ -339,8 +354,8 @@ internal sealed partial class WorldAtlas
         {
             if (city.kingdom != null) KingdomLink(city.kingdom);
             Add(T("Grain"), F("Mill", city.getResourcesAmount(FamilyFarmService.RawGrainId), city.countBuildingsType("type_windmill")),
-                choose: () => WindowVillageDuties.Open(city, 5));
-            Add(T("Stores"), F("Stocks", city.getTotalFood(), city.amount_wood, city.amount_stone), city.getTile());
+                choose: () => WindowVillageDuties.Open(city, 5), icon: CivicArt.Icon("mill"));
+            Add(T("Stores"), F("Stocks", city.getTotalFood(), city.amount_wood, city.amount_stone), city.getTile(), icon: CivicArt.Icon("store"));
             foreach (Building building in city.buildings)
             {
                 if (building.asset == Buildings.TrainStation) StationLink(building);
@@ -360,7 +375,7 @@ internal sealed partial class WorldAtlas
                 overlay.Field(new Rect(plot.X, plot.Y, plot.Width, plot.Height));
                 farms.Farmers.TryGetValue(plot.Owner, out var workers);
                 Add(family?.name ?? farmer?.getName() ?? WindowVillageDuties.T("Farm.Unowned"),
-                    F("Plot", plot.Width, plot.Height, workers?.Count ?? 0), tile, icon: Icon("ui/icons/iconFood"));
+                    F("Plot", plot.Width, plot.Height, workers?.Count ?? 0), tile, icon: CivicArt.Icon("field"));
             }
         }
         else foreach (var actor in city.units.Where(a => a.isAlive()).OrderBy(a => a.id))
@@ -428,8 +443,13 @@ internal sealed partial class WorldAtlas
         if (manager.CanResolveRegionTiles()) overlay.Region(region);
         if (chapter == 0)
         {
-            foreach (var city in manager.GetCitiesInRegion(region, int.MaxValue)) CityLink(city);
-            foreach (var country in manager.GetKingdomsInRegion(region, int.MaxValue)) KingdomLink(country);
+            var settlements = manager.GetCitiesInRegion(region, int.MaxValue);
+            var countries = manager.GetKingdomsInRegion(region, int.MaxValue);
+            Fact(0, "field", region.data.TileCount, region.GetCategory().GetDisplayName());
+            Fact(1, "town", settlements.Count, T("Village"));
+            Fact(2, "banner", countries.Count, T("Kingdom"));
+            foreach (var city in settlements) CityLink(city);
+            foreach (var country in countries) KingdomLink(country);
         }
         else foreach (var nextRegion in chapter == 1 ? manager.GetAdjacentRegions(region, region.data.Layer, int.MaxValue) :
                           manager.GetOverlappingRegions(region, int.MaxValue)) RegionLink(nextRegion);
@@ -447,7 +467,7 @@ internal sealed partial class WorldAtlas
         {
             var owner = TerritoryService.GetOwner(area);
             if (owner != null) CityLink(owner);
-            foreach (var zone in zones) Add(T("Zone"), F("Position", zone.centerTile.x, zone.centerTile.y), zone.centerTile);
+            foreach (var zone in zones) Add(T("Zone"), F("Position", zone.centerTile.x, zone.centerTile.y), zone.centerTile, icon: CivicArt.Icon("field"));
         }
     }
 
@@ -529,6 +549,12 @@ internal sealed partial class WorldAtlas
                 FocusArea();
             }, "Entrance", "Settlement", "Clock");
         inspect.Text.text = T(inside ? "Leave" : "Observe");
+        if (chapter == 1)
+        {
+            Fact(0, "people", world.DutyRoster.Count, CivicArt.T("Duty"));
+            Fact(1, "town", world.Buildings.Count, CivicArt.T("Sites"));
+            Fact(2, "store", world.Resources.Count, CivicArt.T("Gather"));
+        }
         if (inside)
         {
             mapRealm = key;
@@ -546,12 +572,12 @@ internal sealed partial class WorldAtlas
         {
             if (world.Settlement is { } home)
             {
-                Add(T("Settlement"), F("Homes", home.Homes.Count, home.MovedIn.Count));
-                Add(T("Spring"), F("SpringStock", home.SpringWakan));
-                Add(T("Work"), home.Worksite == 0 ? T("Idle") : F("Progress", home.WorkDone));
+                Add(T("Settlement"), F("Homes", home.Homes.Count, home.MovedIn.Count), icon: CivicArt.Icon("home"));
+                Add(T("Spring"), F("SpringStock", home.SpringWakan), icon: Icon("cultiway/icons/iconWakan"));
+                Add(T("Work"), home.Worksite == 0 ? T("Idle") : F("Progress", home.WorkDone), icon: CivicArt.Icon("build"));
             }
             if (inside) ShowLocalBuildings(world, worlds.WorldBounds(key));
-            Add(T("Residents"), F("Local", world.DutyRoster.Count, world.Animals.Count, world.Resources.Count));
+            Add(T("Residents"), F("Local", world.DutyRoster.Count, world.Animals.Count, world.Resources.Count), icon: CivicArt.Icon("people"));
             foreach (var visitor in worlds.GetVisitors(world)) Person(visitor.Actor, T("Guest"));
         }
         else
@@ -561,9 +587,9 @@ internal sealed partial class WorldAtlas
             {
                 worlds.IssueCommand(key, new PauseCommand(key, !clock.IsPaused));
                 refreshAt = 0;
-            });
+            }, icon: CivicArt.Icon("clock"));
             foreach (int speed in new[] { 1, 2, 4 })
-                Add(F("Speed", speed), T("LocalTime"), choose: () => worlds.IssueCommand(key, new SetLocalSpeedCommand(key, speed)));
+                Add(F("Speed", speed), T("LocalTime"), choose: () => worlds.IssueCommand(key, new SetLocalSpeedCommand(key, speed)), icon: CivicArt.Icon("clock"));
         }
     }
 }

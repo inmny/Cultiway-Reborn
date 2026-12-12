@@ -9,6 +9,7 @@ using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.UI;
 using UnityEngine;
 using Cultiway.Content.UI.Atlas;
+using Cultiway.Content.FamilyFarming;
 using UnityEngine.UI;
 
 namespace Cultiway.Content.UI.VillageDuties;
@@ -49,12 +50,21 @@ public sealed partial class WindowVillageDuties
             { active++; if (kind == VillageResidentKind.Special) specialMilitary++; }
         }
         bool organized = KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization);
-        overview.text = F("CurrentMonth", Date.getCurrentMonth(), T(VillageDutyService.IsWorkMonth(city) ? "Work" : "Rest")) + "\n\n" +
-            F("ClassificationSummary", counts[0], counts[1], counts[2], counts[3]) + "\n\n" +
-            F("MilitarySummary", active, specialMilitary, data.Policy.Capacity, data.Reserves.Count) + "\n" +
-            (organized ? F("StructureSummary", data.Battalions.Count, Label(data.OrganizationNames.BattalionName, "Battalion"), data.Squads.Count, Label(data.OrganizationNames.SquadName, "Squad")) : WindowKingdomPolicies.T("NativeArmy")) + "\n" +
-            T(VillageMilitaryActivities.IsOrdered(city) ? "OrdersActive" : "NoOrders") + "\n" +
-            (!organized ? "" : data.PendingPolicy != null ? T("PendingReorganization") : data.Memberships.Count != active ? F("OrganizationProgress", data.Memberships.Count, active) : "");
+        villageMap.Bind(city, city.getTile(), 39);
+        BindGrain(villageFlow, city);
+        leader.sprite = (city.leader == null ? null : ActorPortraitStage.Frame(city.leader)) ?? CivicArt.Icon("town");
+        summary.text = CivicArt.F("Mayor", city.leader?.getName() ?? T("Vacant"), city.getPopulationPeople());
+        shortcuts[0].Text.text = F("CurrentMonth", Date.getCurrentMonth(), T(VillageDutyService.IsWorkMonth(city) ? "Work" : "Rest"));
+        shortcuts[1].Text.text = CivicArt.F("Garrison", active, data.Policy.Capacity, data.Reserves.Count);
+        shortcuts[2].Text.text = CivicArt.F("Citizens", counts[2], counts[3]);
+        shortcuts[3].Text.text = CivicArt.F("Workforce", counts[1], city.units.Count(a => a.citizen_job != null));
+        shortcuts[4].Text.text = CivicArt.F("Land", FamilyFarmService.Get(city).Plots.Count, city.countBuildingsType("type_windmill"));
+        villageState.text = !organized ? WindowKingdomPolicies.T("NativeArmy") : data.PendingPolicy != null ? T("PendingReorganization") :
+            F("StructureSummary", data.Battalions.Count, Label(data.OrganizationNames.BattalionName, "Battalion"),
+                data.Squads.Count, Label(data.OrganizationNames.SquadName, "Squad")) + "\n" +
+            T(VillageMilitaryActivities.IsOrdered(city) ? "OrdersActive" : "NoOrders");
+        UiTooltip.Set(shortcuts[1].Button.gameObject, T("Organization"), F("MilitarySummary", active, specialMilitary, data.Policy.Capacity, data.Reserves.Count));
+        UiTooltip.Set(shortcuts[2].Button.gameObject, T("People"), F("ClassificationSummary", counts[0], counts[1], counts[2], counts[3]));
     }
 
     /// <summary>实例名为空时用当前层级名和顺序号显示，内部编号不进入界面。</summary>
@@ -107,7 +117,7 @@ public sealed partial class WindowVillageDuties
             int members = squads.Sum(s => s.Members.Count);
             AddArmyRow(BattalionName(data, battalion) + " · " + F("Members", members, (long)data.Policy.SquadSize * data.Policy.SquadsPerBattalion),
                 CommanderText(Label(names.BattalionLeaderTitle, "BattalionLeader"), battalion.Commander), T(expanded.Contains(battalion.Id) ? "Collapse" : "Expand"),
-                () => { if (!expanded.Add(battalion.Id)) expanded.Remove(battalion.Id); previewLevel = 1; previewUnit = battalion.Id; Refresh(); },
+                () => { if (!expanded.Add(battalion.Id)) expanded.Remove(battalion.Id); previewLevel = 1; previewUnit = battalion.Id; Refresh(); scroll.verticalNormalizedPosition = 1; },
                 () => RenameUnit(battalion.Id, battalion.Name)); count++;
             if (!expanded.Contains(battalion.Id)) continue;
             foreach (var squad in squads)
@@ -116,12 +126,12 @@ public sealed partial class WindowVillageDuties
                 if (squad.DutyLeader > 0 && squad.DutyLeader != squad.Commander) state += " · " + F("Acting", ActorName(squad.DutyLeader));
                 AddArmyRow("    " + SquadName(data, squad) + " · " + F("Members", squad.Members.Count, data.Policy.SquadSize),
                     CommanderText(Label(names.SquadLeaderTitle, "SquadLeader"), squad.Commander) + "\n" + state,
-                    T("Formation"), () => { previewLevel = 0; previewUnit = squad.Id; Refresh(); }, () => RenameUnit(squad.Id, squad.Name)); count++;
+                    T("Formation"), () => { previewLevel = 0; previewUnit = squad.Id; Refresh(); scroll.verticalNormalizedPosition = 1; }, () => RenameUnit(squad.Id, squad.Name)); count++;
             }
         }
         armyRows.ClearUnsed();
         UiLayout.SetSize(armyList, 500, count * 56);
-        UiLayout.SetSize(pages[2].transform, 500, 450 + count * 56);
+        UiLayout.SetSize(pages[2].transform, 500, 366 + count * 56);
         armyName.interactable = army != null;
     }
 
@@ -192,7 +202,7 @@ public sealed partial class WindowVillageDuties
             string detail = T("Kind." + person.kind) + " · " + F("MeritValue", MilitaryMeritService.Get(actor)) + " · " + military;
             if (data.Occupations.TryGetValue(actor.id, out string occupation)) detail += " · " + OccupationName(occupation);
             peopleRows.GetNext().Bind(actor.getName(), detail + "\n" + TaskText(actor), T("Inspect"), () => Inspect(actor),
-                T("Locate"), () => Locate(actor)); count++;
+                T("Locate"), () => Locate(actor), ActorPortraitStage.Frame(actor)); count++;
         }
         if (count == 0) { peopleRows.GetNext().Bind(T("NoPeople"), T("NoPeopleHint")); count = 1; }
         peopleRows.ClearUnsed();
