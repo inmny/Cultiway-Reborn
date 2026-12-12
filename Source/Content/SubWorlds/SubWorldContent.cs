@@ -82,8 +82,14 @@ internal static class SubWorldContent
         var shape = ModClass.L.ItemShapeLibrary.get(material);
         if (shape == null || !actor.isAlive()) return false;
         string source = $"{MapBox.current_world_seed_id}/subworld";
-        if (ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out long instance, out long local) == true)
+        long instance = 0;
+        if (ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out instance, out long local) == true)
             source += $"/{instance}/{local}";
+        if (shape == ItemShapes.Crystal && instance > 0)
+        {
+            Crafting.MineralDeposits.Give(actor, Crafting.MineralDeposits.Types[10], source);
+            return true;
+        }
         var item = SpecialItemUtils.StartBuild(shape, SimulationTime.Now, year_limit: 1e6f)
             .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(0))
             .AddComponent(MaterialFacts.Harvest(shape, source)).Build();

@@ -1,0 +1,290 @@
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var starting = World.world.GetTileSimple(92, 142);
+for (int y = 134; y <= 150; y++)
+    for (int x = 82; x <= 112; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var camera = World.world.camera;
+camera.transform.position = new Vector3(starting.x + 1, starting.y, camera.transform.position.z);
+MoveCamera.instance.forceZoom(7f);
+camera.orthographicSize = 7;
+World.world.setZoomOrthographic(7);
+Config.paused = false;
+await Frames(12);
+Config.paused = true;
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+void Move(int dx)
+{
+    var loc = World.world.GetTile(starting.x + dx, starting.y);
+    actor.current_position = new Vector2(loc.x + .5f, loc.y + .5f);
+    actor.setCurrentTile(loc);
+    actor.updatePos();
+}
+
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    var existing = owner.GetItems().Where(x => x.HasComponent<Talisman>()).ToArray();
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().Single(x => x.HasComponent<Talisman>() && !existing.Contains(x));
+}
+
+Move(0);
+var array = Seal();
+var worker = Seal();
+var hauler = Seal();
+Check((bool)Run("Place", owner, array, Stock(), false), "布阵失败");
+Move(5);
+Check((bool)Run("Place", owner, array, Stock(), false), "旗座失败");
+Move(0);
+int cell = WorldWakanService.GetTileId(starting.x, starting.y);
+int branch = WorldWakanService.GetTileId(starting.x + 5, starting.y);
+WorldWakanService.SetClean(cell, 50);
+WorldWakanService.SetClean(branch, 80);
+var work = asm.GetType("Cultiway.Content.Crafting.DeviceWork");
+void Job(Entity item, string name) => Check((bool)Run("SelectWork", owner, item, Enum.Parse(work, name)), "切换失败 " + name);
+void Tick(Entity item) => Run("Tick", item, (double)Field(item, "NextAt") + .01);
+int Count(Entity item) => (int)Field(item, "Released");
+Job(array, "Gather");
+Tick(array);
+Check(Count(array) == 1 && WorldWakanService.GetClean(cell) > 50 && WorldWakanService.GetClean(branch) < 80, "聚灵没有搬运灵气");
+Job(array, "Grow");
+Tick(array);
+Check(Count(array) == 1, "无目标错误扣费");
+var plant = World.world.units.createNewUnit(Actors.Plant.id, starting, pAdultAge: true);
+plant.addTrait("super_health");
+plant.updateStats();
+plant.data.health = plant.getMaxHealth();
+plant.data.set("cultiway.plant.variety", "bamboo.stem");
+World.world.units.checkContainer();
+plant.current_position = actor.current_position;
+plant.setCurrentTile(starting);
+plant.updatePos();
+Config.paused = false;
+await Game.WaitUntil(() => plant.isRekt() || !plant.isAlive() || Finder.getUnitsFromChunk(starting, 1, 4).Contains(plant), 250);
+Check(!plant.isRekt() && plant.isAlive(), "植株提前死亡");
+Config.paused = true;
+plant.data.set("cultiway.lotus.bloom", 0f);
+Check(Finder.getUnitsFromChunk(starting, 1, 4).Contains(plant), "植株未进图块");
+var plantType = asm.GetType("Cultiway.Content.Crafting.PlantHarvest");
+var ores = asm.GetType("Cultiway.Content.Crafting.MineralDeposits");
+ores.GetMethod("Charge", bf).Invoke(null, new object[] { starting.pos, 1 });
+for (int i = 0; i < 7; i++) Tick(array);
+Check(Count(array) == 7 && (bool)plantType.GetMethod("Ready", bf).Invoke(null, new object[] { plant }), "催生没有按所需份量停止 " + Count(array) + " " + Field(array, "Work") + " / " + Field(array, "Charge") + " / " + Field(array, "Connected"));
+
+Check((bool)Run("Place", owner, worker, Stock(), true), "展开失败");
+World.world.units.checkContainer();
+var body = World.world.units.get((long)Field(worker, "Carrier"));
+body.current_position = actor.current_position;
+body.setCurrentTile(starting);
+body.updatePos();
+Job(worker, "Tend");
+Tick(worker);
+Check(Field(worker, "Cargo") != null && !owner.GetItems().Any(e => e.TryGetComponent(out MaterialLot l) && l.Part == "bamboo.stem"), "未实际携货 " + Field(worker, "Charge") + " " + Count(worker));
+
+Check((bool)Run("Place", owner, hauler, Stock(), true), "搬运傀儡未展开");
+World.world.units.checkContainer();
+var courier = World.world.units.get((long)Field(hauler, "Carrier"));
+courier.current_position = actor.current_position;
+courier.setCurrentTile(starting);
+courier.updatePos();
+Job(hauler, "Haul");
+Config.paused = false;
+await Game.WaitUntil(() => ((System.Collections.Generic.List<Entity>)devices.GetField("Active", bf).GetValue(null)).Contains(worker), 250);
+Config.paused = true;
+
+Move(0);
+foreach (var helper in new[] { body, courier })
+{
+    helper.current_position = actor.current_position;
+    helper.setCurrentTile(starting);
+    helper.updatePos();
+}
+WorldWakanService.SetClean(cell, 80);
+if (Field(hauler, "Cargo") == null) Tick(hauler);
+Check(Field(hauler, "Cargo") != null && Field(worker, "Cargo") == null, "运料未移交 " + Field(worker, "Cargo") + " " + Field(hauler, "Cargo") + " " + Field(hauler, "Charge"));
+Run("Recall", hauler);
+var bamboo = owner.GetItems().Single(e => e.TryGetComponent(out MaterialLot l) && l.Part == "bamboo.stem");
+Check(bamboo.GetComponent<MaterialLot>().Supports(MaterialStructure.Charged), "雷击未留下带电节环");
+var thread = Process(bamboo, "Thread");
+var cloth = Process(thread, "Cloth");
+Check(cloth.GetComponent<MaterialLot>().Supports(MaterialStructure.Writable), "织物不可写");
+Job(worker, "Mine");
+var site = World.world.GetTile(starting.x + 1, starting.y);
+World.world.buildings.addBuilding("mineral_adamantine", site, pCheckForBuild: false);
+Check(site.building != null, "矿体建立失败");
+ores.GetMethod("Charge", bf).Invoke(null, new object[] { site.pos, 1 });
+Tick(worker);
+Check(Field(worker, "Cargo") != null, "采矿没有实物 " + Count(worker));
+Job(worker, "Brew");
+var magnet = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "ore.magnet");
+var hand = Process(Give(ItemShapes.Crystal, "玉"), "Carved");
+var carved = hand.GetComponent<MaterialLot>().Units;
+Give(ItemShapes.Crystal, "灵矿");
+object Pair(Entity input, string wanted)
+{
+    var all = (System.Collections.IEnumerable)workshop.GetMethod("Blends", bf).Invoke(null, new object[] { actor, input });
+    foreach (object piece in all)
+    {
+        var cut = piece.GetType().GetField("Cut", bf).GetValue(piece);
+        if ((string)cut.GetType().GetField("Form", bf).GetValue(cut) == wanted) return piece;
+    }
+    throw new Exception("未找到工序 " + wanted);
+}
+bool Combine(Entity input, object option) => (bool)workshop.GetMethod("Combine", bf).Invoke(null, new object[] { actor, input, option });
+var alloy = Pair(magnet, "Alloy");
+Check(Combine(magnet, alloy), "合金加工失败");
+var product = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot l) && l.Form == "Alloy");
+var actual = product.GetComponent<MaterialLot>();
+Check(actual.Units == 88 && actual.Loss == 12 && product.GetComponent<CraftIngredients>().Inputs.Sum(l => l.Units) == 100, "合料账目不符");
+var a = Process(Give(ItemShapes.Lotus, "莲"), "Extract");
+var b = Process(Give(ItemShapes.Lotus, "莲"), "Extract");
+var pair = Pair(a, "Blend");
+Check(Combine(a, pair) && !Combine(a, pair), "过时试算未拒绝");
+Give(ItemShapes.Crystal, "晶种");
+var pure = Process(b, "Refined");
+var grow = Pair(pure, "Grown");
+WorldWakanService.SetClean(cell, 0);
+Check(!Combine(pure, grow) && pure.IsAvailable(), "结晶缺灵错误耗料");
+WorldWakanService.SetClean(cell, 90);
+Check(Combine(pure, grow), "结晶失败");
+var powder = Process(Give(ItemShapes.Crystal, "灵粉"), "Powder");
+Process(Give(ItemShapes.Lotus, "药液"), "Extract");
+Check(Combine(powder, Pair(powder, "Pigment")), "调墨失败");
+var filter = Give(ItemShapes.Herb, "藻");
+var ml = filter.GetComponent<MaterialLot>();
+ml.Structure |= MaterialStructure.Absorbent;
+filter.GetComponent<MaterialLot>() = ml;
+WorldWakanService.SetDirty(cell, 3);
+Job(array, "Purify");
+Tick(array);
+float remainingDirty = WorldWakanService.GetDirty(cell);
+Check(remainingDirty < 3 && (float)Field(array, "Filter") > 0, "净化未实扣");
+Job(array, "Aid");
+actor.data.health = actor.getMaxHealth() / 2;
+int hurt = actor.data.health;
+Tick(array);
+Check(actor.data.health > hurt, "养灵未治疗");
+Job(array, "Ward");
+Tick(array);
+Config.paused = false;
+await Game.WaitUntil(() => ((System.Collections.Generic.List<Entity>)devices.GetField("Wards", bf).GetValue(null)).Contains(array), 250);
+Config.paused = true;
+Move(0);
+actor.finishStatusEffect("invincible");
+actor.updateStats();
+float charge = (float)Field(array, "Charge");
+int protectedHealth = actor.getHealth();
+var impact = ElementComposition.Static.Fire;
+owner.GetHit(3, ref impact, null, ignore_damage_reduction: true, attacker_power_level_override: 20f);
+Check(actor.getHealth() == protectedHealth && (float)Field(array, "Charge") < charge, "护山未抵挡实际伤害 " + charge + " " + Field(array, "Charge") + " " + (protectedHealth - actor.getHealth()));
+Job(array, "Cycle");
+Check(!(bool)Run("SelectWork", owner, array, Enum.Parse(work, "Lightning")), "火术阵不能直接引雷");
+Run("Recall", worker);
+Run("Recall", array);
+return new { count = Count(array), tasks = Count(worker), alloy = actual.Units, hand = carved, cloth = cloth.GetComponent<MaterialLot>().Units, removed = 3 - remainingDirty };

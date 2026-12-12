@@ -56,7 +56,14 @@ internal sealed partial class SpellSourceRuntime
                         (device.Wear?[i] ?? 0) / (float)InscribedDevices.Endurance, linked, broken);
             }
             if (broken) Fracture(ground, p, ink, i == 0 && !device.Mobile ? 23 : 10);
-            if (flash > 0) Discharge(ground, p, ink, flash);
+            if (flash <= 0) continue;
+            Discharge(ground, p, ink, flash);
+            if (device.Contact is { } hit)
+            {
+                var point = ArtifactCombatDrawing.Pixel(hit);
+                Flow(ground, p, point, ink, 1 - flash);
+                Discharge(ground, point, ink, flash);
+            }
         }
         return drew;
     }

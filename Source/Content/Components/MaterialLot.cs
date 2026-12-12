@@ -8,7 +8,8 @@ namespace Cultiway.Content.Components;
 public enum MaterialStructure
 {
     None = 0, Grain = 1, ThunderVein = 2, Fibre = 4, Living = 8, Writable = 16, Mineral = 32, Thread = 64, Plume = 128,
-    CrystalLattice = 256, MoonSilk = 512
+    CrystalLattice = 256, MoonSilk = 512, Metal = 1024, Cold = 2048, Heat = 4096,
+    Charged = 8192, Absorbent = 16384, Cloth = 32768, Carved = 65536
 }
 
 /// <summary>同一来源的份量按百分份结算。每份加工产物拥有独立身份。</summary>
@@ -32,7 +33,7 @@ public struct MaterialLot : IComponent
         Units >= units && (Structure & required) == required;
 
     public readonly bool Conductive => Conduction >= .5f && Units >= 20;
-    public readonly bool IsInk => Units > 0 && (Form == "Powder" && Conduction >= .5f ||
+    public readonly bool IsInk => Units > 0 && (Form is "Powder" or "Pigment" && Conduction >= .5f ||
         Form is "Extract" or "Refined" && Activity >= .5f);
     /// <summary>可保留的物理结构。</summary>
     public MaterialStructure Structure;

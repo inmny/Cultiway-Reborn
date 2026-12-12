@@ -62,7 +62,8 @@ internal static partial class InscribedDevices
     {
         if (!Usable(owner, item) || !item.TryGetComponent(out InscribedDevice device) || !device.Mobile ||
             device.Owner != owner.Base.id || Carrier(item, device.Carrier) is not { } body) return false;
-        if (!maintain) ReturnCargo(ref device, owner.Base, body);
+        if (!maintain || device.Work != DeviceWork.Repair) ReturnCargo(ref device, owner.Base, body);
+        device.Work = maintain ? DeviceWork.Repair : DeviceWork.Cast;
         device.Maintain = maintain;
         device.UseTreasury = maintain && treasury;
         item.Set(device);
@@ -111,8 +112,9 @@ internal static partial class InscribedDevices
     private static Entity PrepareSupply(ActorExtend owner, bool treasury)
     {
         var stock = Stock(owner);
-        if (stock.IsNull) stock = owner.GetItems().Where(Suitable).OrderByDescending(item =>
-            item.GetComponent<MaterialLot>().Form == "Ingot").FirstOrDefault();
+        if (stock.IsNull) stock = owner.GetItems().Where(Suitable).OrderBy(item =>
+            item.GetComponent<MaterialLot>().Supports(MaterialStructure.CrystalLattice)).ThenByDescending(item =>
+            item.GetComponent<MaterialLot>().Form == "Ingot").ThenBy(item => (int)item.GetComponent<ItemLevel>()).FirstOrDefault();
         if (stock.IsNull && treasury && owner.sect is { } sect && !sect.isRekt())
         {
             stock = sect.Treasures.GetStoredItems().Where(item => Suitable(item) &&

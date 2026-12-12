@@ -204,8 +204,9 @@ internal sealed partial class JournalInspection
         string shape = LMTools.GetOrFallback(special.Shape.shape_id, T("Item"));
         string kind = item.TryGetComponent(out ItemLevel level) ? shape + "  ·  " + level.GetName() : shape;
         string name = item.TryGetComponent(out EntityName named) ? named.value : shape;
+        if (item.TryGetComponent(out InscribedDevice device)) kind = T(device.Mobile ? "Sentinel" : "Array") + " · " + T("Work." + device.Work);
         Add(T("Owner"), owner.getName());
-        if (item.TryGetComponent(out ItemCreation made)) Add(T("MadeBy"), made.creator);
+        if (item.TryGetComponent(out ItemCreation made) && !item.Tags.Has<TagIngredient>()) Add(T("MadeBy"), made.creator);
         if (item.HasComponent<Artifact>())
         {
             artifact = ArtifactInspection.TryCreate(item);
@@ -258,6 +259,7 @@ internal sealed partial class JournalInspection
             arenaActor = owner;
             Add(T("Sealed"), seal.Spell);
             Add(T("Power"), seal.Power.ToString("0.##"));
+            Add(T("StrokeCost"), MaterialWorkshop.StrokeDemand(item).ToString());
             float scale = MaterialWorkshop.InscriptionScale(item);
             if (scale > 1f) Add(T("Material.Ink"), $"+{scale - 1f:0.#%}");
             if (seal.Affixes != null) Add(T("Traits"), string.Join(" · ", seal.Affixes.Values));
@@ -278,6 +280,7 @@ internal sealed partial class JournalInspection
             if (elixir.Type.effect_type == Cultiway.Content.Const.ElixirEffectType.Restore && dose.Sustained)
             {
                 Add(T("Dose"), T("ThreeDoses"));
+                Add(T("Effect"), T("Medicine." + dose.Kind));
                 if (dose.Purifying) Add(T("Effect"), T("PurgeDose"));
                 if (dose.Impurity > 0) Add(T("Material.Impurity"), dose.Impurity.ToString("P0") +
                     (dose.Impurity >= .25f ? T("ToxicDose") : ""));
@@ -288,10 +291,10 @@ internal sealed partial class JournalInspection
         {
             var lot = new MaterialFacts(item).Lot;
             Add(T("Material.Form"), T("Material." + lot.Form) + " · " + lot.Units);
-            if (lot.Form == "Whole" && lot.Part == "lotus.bloom" && ControllableUnit.getControllableUnit() == owner)
+            if (PlantHarvest.CanSow(lot) && ControllableUnit.getControllableUnit() == owner)
                 Add(T("Material.Sow"), T("Here"), () =>
                 {
-                    if (ControllableUnit.getControllableUnit() == owner && LotusHarvest.Sow(owner, item)) Close();
+                    if (ControllableUnit.getControllableUnit() == owner && PlantHarvest.Sow(owner, item)) Close();
                     else WorldTip.showNow(T("BuildFailed"), false, "top", 2.5f);
                 });
             if (lot.Rank > 0) Add(T("Organ"), ("Cultiway.CreatureOrgan." + lot.Part).Localize() + " · " + lot.Rank);
@@ -357,10 +360,26 @@ internal sealed partial class JournalInspection
         if (built && device.Owner > 0)
         {
             Option("Withdraw", "CloseDevice", () => { InscribedDevices.Recall(item); return true; });
+            if (InscribedDevices.Spell(item) is { } spell)
+            {
+                void SelectJob()
+                {
+                    if (!Controlled()) return;
+                    lines.Clear();
+                    Add(T("CurrentWork"), T("Work." + device.Work), () => ShowItem(item, owner, action, apply));
+                    foreach (var job in InscribedDevices.Jobs(device, spell))
+                    {
+                        if (job == device.Work) continue;
+                        Add(T("Work." + job), T("Job." + job),
+                            () => Run(() => InscribedDevices.SelectWork(owner.GetExtend(), item, job)));
+                    }
+                    ShowPage(0);
+                }
+                lines.Insert(0, (T("ChangeWork"), T("Work." + device.Work), SelectJob));
+                if (device.Work == DeviceWork.Purify) Add(T("Filter"), device.Filter.ToString("0.#"));
+            }
             if (device.Mobile)
             {
-                Option("Maintain", device.Maintain ? "StopWork" : "LocalStock", () =>
-                    InscribedDevices.Assign(owner.GetExtend(), item, !device.Maintain, false));
                 if (device.Maintain) Option("Supply", device.UseTreasury ? "StopClaim" : "AutoClaim", () =>
                     InscribedDevices.Assign(owner.GetExtend(), item, true, !device.UseTreasury));
                 return;
@@ -390,19 +409,28 @@ internal sealed partial class JournalInspection
     }
 
     /// <summary>点选工序后显示实际产率，确认时重新检查实物。</summary>
-    internal void ShowWorkshop(Entity input, Actor actor, Action refresh, string selected = null)
+    internal void ShowWorkshop(Entity input, Actor actor, Action refresh, string selected = null, MaterialBlend? blend = null)
     {
         var choices = MaterialWorkshop.Options(input).ToArray();
-        var chosen = choices.FirstOrDefault(option => option.Form == selected);
+        var chosen = blend?.Cut ?? choices.FirstOrDefault(option => option.Form == selected);
         ShowItem(input, actor, chosen.Shape == null ? null : T("Make") + T("Material." + selected), () =>
         {
             if (ControllableUnit.count() == 1 && ControllableUnit.getControllableUnit() == actor &&
-                MaterialWorkshop.TryProcess(actor, input, selected, out _))
+                (blend.HasValue ? MaterialWorkshop.Combine(actor, input, blend.Value) :
+                    MaterialWorkshop.TryProcess(actor, input, selected, out _)))
             {
                 Close();
                 refresh();
             }
         });
+        foreach (var pair in MaterialWorkshop.Blends(actor, input))
+        {
+            string other = pair.Secondary.TryGetComponent(out EntityName title) ? title.value : T("Material.Input");
+            bool active = selected == pair.Cut.Form && blend?.SecondBatch == pair.SecondBatch;
+            string info = active ? "◆ " + string.Format(T("Material.Yield"), pair.Cut.Main, 0, pair.Cut.Loss) : other;
+            lines.Insert(0, (T("Material." + pair.Cut.Form), info,
+                () => ShowWorkshop(input, actor, refresh, pair.Cut.Form, pair)));
+        }
         foreach (var option in choices.Reverse())
         {
             string label = string.Format(T("Material.Yield"), option.Main, option.Scrap, option.Loss);

@@ -29,6 +29,8 @@ public static class YaoDigestionService
 
     private static readonly Dictionary<long, YaoEssenceDeposit> deposits = new();
     private static readonly Dictionary<long, int> deathSequences = new();
+    /// <summary>同一人回生后不能再从同一轮凝丹取一份妖丹。</summary>
+    private static readonly Dictionary<long, int> harvestedCores = new();
     /// <summary>原版在真正死亡前先通知击杀，两次通知共用同一份精华。</summary>
     private static readonly HashSet<long> deathsOpenedByKill = new();
     private static int nextDeathSequence;
@@ -38,6 +40,7 @@ public static class YaoDigestionService
     internal static WorldSaveState CaptureWorldSave() => new()
     {
         Deposits = new Dictionary<long, YaoEssenceDeposit>(deposits),
+        HarvestedCores = new Dictionary<long, int>(harvestedCores),
         DeathSequences = new Dictionary<long, int>(deathSequences), NextSequence = nextDeathSequence
     };
 
@@ -48,6 +51,7 @@ public static class YaoDigestionService
         ClearWorldState();
         foreach (var entry in data.Deposits) deposits.Add(entry.Key, entry.Value);
         foreach (var entry in data.DeathSequences) deathSequences.Add(entry.Key, entry.Value);
+        foreach (var entry in data.HarvestedCores) harvestedCores.Add(entry.Key, entry.Value);
         nextDeathSequence = data.NextSequence;
     }
 
@@ -58,6 +62,7 @@ public static class YaoDigestionService
         public Dictionary<long, YaoEssenceDeposit> Deposits = new();
         /// <summary>每个人物最近一次死亡序号。</summary>
         public Dictionary<long, int> DeathSequences = new();
+        public Dictionary<long, int> HarvestedCores = new();
         /// <summary>已分配最大死亡序号。</summary>
         public int NextSequence;
     }
@@ -100,6 +105,11 @@ public static class YaoDigestionService
             Patch.PatchActor.HarvestDeath(self);
         });
     }
+
+    internal static bool CoreAvailable(long actor, int cycle) =>
+        !harvestedCores.TryGetValue(actor, out int previous) || cycle > previous;
+
+    internal static void CoreDelivered(long actor, int cycle) => harvestedCores[actor] = cycle;
 
     /// <summary>击杀者已吞下的器官不可再出材。其余器官在实物交付后才从精华中移除。</summary>
     internal static string Swallowed(long source) => deposits.TryGetValue(source, out var deposit) && deposit.Claimed &&
@@ -286,6 +296,7 @@ public static class YaoDigestionService
     {
         deposits.Clear();
         deathSequences.Clear();
+        harvestedCores.Clear();
         deathsOpenedByKill.Clear();
         nextDeathSequence = 0;
     }

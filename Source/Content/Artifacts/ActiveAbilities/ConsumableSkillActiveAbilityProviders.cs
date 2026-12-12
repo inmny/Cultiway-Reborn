@@ -212,7 +212,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
             !item.Tags.HasAny(Tags.Get<TagConsumed, TagRecycle>()) && ContainsItem(caster, item) &&
             !ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(caster));
         cast.ReleasePrepaidSource = () => { if (!item.IsNull) item.RemoveTag<TagPendingConsumable>(); };
-        cast.OnReleased = () =>
+        void Consume()
         {
             item.AddTag<TagConsumed>();
             try
@@ -221,7 +221,13 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
                 caster.OnSkillCastCompleted(payload.Skill, 1, SkillCastFundingSource.Prepaid, runtime);
             }
             finally { if (!item.IsNull) item.DeleteEntity(); }
-        };
+        }
+        if (spell.PayOnEffect)
+        {
+            cast.EffectSource = cast.HasPrepaidSource;
+            cast.OnEffectPaid = Consume;
+        }
+        else cast.OnReleased = Consume;
         return true;
     }
 

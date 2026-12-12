@@ -63,6 +63,22 @@ internal static class ActorProfileReader
     {
         var profile = new ActorProfile();
         var ae = actor.GetExtend();
+        if (Crafting.PlantHarvest.Kind(actor) is { } plant)
+        {
+            profile.Realm = plant.Name;
+            profile.Path = "Cultiway.Profile.Plant".Localize();
+            profile.Progress = $"{Crafting.PlantHarvest.GrowthFrame(actor)} / 7";
+            Actor Collector() => ControllableUnit.count() == 1 ? ControllableUnit.getControllableUnit() : null;
+            void Offer(bool side, string label, string shape, bool ready)
+            {
+                bool active = ready && Collector() is { } actorToUse && actorToUse != actor;
+                string state = ready ? shape.Localize() : "Cultiway.Profile.NotReady".Localize();
+                profile.Harvest.Add((label, state, active ? () => Crafting.PlantHarvest.Collect(Collector(), actor, side) : null));
+            }
+            Offer(false, "Harvest", plant.Shape.id, Crafting.PlantHarvest.Ready(actor));
+            Offer(true, "HarvestSide", plant.Side.id, Crafting.PlantHarvest.SideAvailable(actor));
+            return profile;
+        }
         foreach (var item in ae.GetEquippedArtifacts())
         {
             if (!item.TryGetComponent(out SpecialItem artifact)) continue;

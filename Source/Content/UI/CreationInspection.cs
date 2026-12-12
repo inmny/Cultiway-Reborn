@@ -16,13 +16,13 @@ namespace Cultiway.Content.UI;
 internal sealed class CreationInspection : IDisposable
 {
     /// <summary>行号与灵物模型导出表对应。</summary>
-    internal enum Shape { Lotus, Horn, Slices, Pill, Seal, Dragon, Sentinel, Drake, Crystal, Billet, Thread, Paper, Essence, Powder }
+    internal enum Shape { Lotus, Horn, Slices, Pill, Seal, Dragon, Sentinel, Drake, Crystal, Billet, Thread, Paper, Essence, Powder, Herb, Outcrop, Worker }
 
     /// <summary>静态小图按形态和材质共享，不保留物品、宿主或世界引用。</summary>
     private static readonly Dictionary<(Shape Shape, int Style), Sprite> icons = new();
     private static Texture2D atlas;
-    private static Texture2D world;
-    private static readonly Dictionary<(bool Mobile, int Frame, float Height), Sprite> mapFrames = new();
+    private static Texture2D world, plants, workers, resources;
+    private static readonly Dictionary<(int Row, int Frame, float Height), Sprite> mapFrames = new();
     private readonly Texture2D sheet;
     private int angle;
     private bool opened;
@@ -32,11 +32,26 @@ internal sealed class CreationInspection : IDisposable
     /// <summary>当前是否展示部件分离的结构。</summary>
     internal bool Opened => opened;
 
+    /// <summary>与离线工具图集的五行一致。守山使用原机架。</summary>
+    private static int Tool(DeviceWork work) => work switch
+    {
+        DeviceWork.Mine => 0,
+        DeviceWork.Tend => 1,
+        DeviceWork.Brew => 2,
+        DeviceWork.Haul => 3,
+        DeviceWork.Repair => 4,
+        _ => -1
+    };
+
     /// <summary>从实际形态及材料选图，普通金丹材料与可服用丹药各自处理。</summary>
     private static (Shape Shape, int Style)? Resolve(Entity item)
     {
         if (!item.TryGetComponent(out ItemShape shape)) return null;
-        if (item.TryGetComponent(out InscribedDevice device) && device.Mobile) return (Shape.Sentinel, 0);
+        if (item.TryGetComponent(out InscribedDevice device) && device.Mobile)
+        {
+            int tool = Tool(device.Work);
+            return tool < 0 ? (Shape.Sentinel, 0) : (Shape.Worker, tool);
+        }
         item.TryGetComponent(out MaterialLot lot);
         if (item.HasComponent<Elixir>())
         {
@@ -60,13 +75,28 @@ internal sealed class CreationInspection : IDisposable
         if (!item.Tags.Has<TagIngredient>()) return null;
         switch (lot.Form)
         {
+            case "Alloy":
             case "Ingot": return (Shape.Billet, 0);
+            case "Carved":
             case "Tempered": return (Shape.Billet, 1);
             case "Thread": return (Shape.Thread, lot.Supports(MaterialStructure.MoonSilk) ? 1 : 0);
+            case "Cloth":
             case "Paper": return (Shape.Paper, lot.Activity > .3f ? 1 : 0);
+            case "Blend":
+            case "Pigment":
             case "Extract": return (Shape.Essence, 0);
             case "Refined": return (Shape.Essence, 1);
             case "Powder": return (Shape.Powder, lot.Conductive ? 1 : 0);
+        }
+        if (lot.Form == "Whole" && lot.Part != null)
+        {
+            if (shape.Type == ItemShapes.Ball && lot.Part.StartsWith("yao.core.", StringComparison.Ordinal))
+                return (Shape.Pill, lot.Impurity > .5f ? 0 : lot.Conduction >= .6f ? 2 : 1);
+            if (PlantHarvest.Find(lot.Part) is { } herb && herb.Shape != ItemShapes.Lotus)
+                return (Shape.Herb, Array.IndexOf(PlantHarvest.Types, herb));
+            if (lot.Part.StartsWith("ore.", StringComparison.Ordinal))
+                for (int i = 0; i < MineralDeposits.Types.Length; i++)
+                    if (lot.Part == "ore." + MineralDeposits.Types[i].Id) return (Shape.Outcrop, i);
         }
         if (shape.Type == ItemShapes.Crystal) return (Shape.Crystal, lot.Activity > .3f ? 1 : 0);
         if (shape.Type == ItemShapes.Horn)
@@ -83,37 +113,55 @@ internal sealed class CreationInspection : IDisposable
     internal static Sprite GetIcon(Shape shape, int style = 0)
     {
         if (icons.TryGetValue((shape, style), out var sprite)) return sprite;
-        atlas ??= Load("icons");
-        if (!atlas) return null;
-        var rect = new Rect(style * 32, atlas.height - ((int)shape + 1) * 32, 32, 32);
-        sprite = Sprite.Create(atlas, rect, Vector2.one * .5f, 32, 0, SpriteMeshType.FullRect);
+        bool natural = shape is Shape.Herb or Shape.Outcrop or Shape.Worker;
+        var sheet = natural ? (resources ??= Load("resources")) : (atlas ??= Load("icons"));
+        if (!sheet) return null;
+        int row = natural ? shape - Shape.Herb : (int)shape;
+        var rect = new Rect(style * 32, sheet.height - (row + 1) * 32, 32, 32);
+        sprite = Sprite.Create(sheet, rect, Vector2.one * .5f, 32, 0, SpriteMeshType.FullRect);
         icons.Add((shape, style), sprite);
         return sprite;
     }
 
-    /// <summary>原版批量绘制完成后，按莲株成熟度或当前傀儡的飞行动画取世界小图。</summary>
+    /// <summary>原版批量绘制完成后，按灵植品种和成熟度或当前傀儡的飞行动画取世界小图。</summary>
     internal static Sprite WorldFrame(Actor actor, Sprite basis)
     {
         if (!basis) return null;
         bool mobile = actor.asset == Actors.GhostFire;
         int frame;
+        int row = -1;
         if (mobile)
         {
-            if (!actor.TryGetExtend(out var owner) || !owner.HasComponent<DeviceCarrier>()) return null;
+            if (!actor.TryGetExtend(out var owner) || !owner.TryGetComponent(out DeviceCarrier carrier) ||
+                carrier.Source.IsNull || !carrier.Source.TryGetComponent(out InscribedDevice device)) return null;
+            row = -2 - Tool(device.Work);
             frame = (int)(World.world.getCurWorldTime() * 8) & 7;
         }
         else
         {
-            if (!LotusHarvest.IsLotus(actor)) return null;
-            frame = LotusHarvest.GrowthFrame(actor);
+            var species = PlantHarvest.Kind(actor);
+            if (species == null) return null;
+            row = Array.IndexOf(PlantHarvest.Types, species);
+            frame = PlantHarvest.GrowthFrame(actor);
         }
         float height = basis.rect.height / basis.pixelsPerUnit;
-        var key = (mobile, frame, height);
+        var key = (row, frame, height);
         if (mapFrames.TryGetValue(key, out var sprite)) return sprite;
-        world ??= Load("world");
-        if (!world || height <= 0) return null;
-        var rect = new Rect(frame * 32, mobile ? 0 : 32, 32, 32);
-        sprite = Sprite.Create(world, rect, new Vector2(.5f, mobile ? .1f : .22f),
+        var sheet = row switch
+        {
+            > 0 => plants ??= Load("plants"),
+            < -1 => workers ??= Load("workers"),
+            _ => world ??= Load("world")
+        };
+        if (!sheet || height <= 0) return null;
+        int y = row switch
+        {
+            > 0 => sheet.height - row * 32,
+            < -1 => sheet.height + (row + 1) * 32,
+            _ => mobile ? 0 : 32
+        };
+        var rect = new Rect(frame * 32, y, 32, 32);
+        sprite = Sprite.Create(sheet, rect, new Vector2(.5f, mobile ? .1f : .22f),
             (mobile ? 18 : 22) / height, 0, SpriteMeshType.FullRect);
         mapFrames.Add(key, sprite);
         return sprite;
@@ -126,6 +174,11 @@ internal sealed class CreationInspection : IDisposable
         icons.Clear();
         foreach (var sprite in mapFrames.Values) Object.Destroy(sprite);
         mapFrames.Clear();
+        Object.Destroy(workers);
+        workers = null;
+        Object.Destroy(plants);
+        Object.Destroy(resources);
+        plants = resources = null;
         Object.Destroy(world);
         world = null;
         Object.Destroy(atlas);

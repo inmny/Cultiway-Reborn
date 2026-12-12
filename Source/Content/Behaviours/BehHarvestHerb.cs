@@ -14,18 +14,11 @@ public class BehHarvestHerb : BehaviourActionActor
     [Hotfixable]
     public override BehResult execute(Actor pActor)
     {
-        if (pActor.beh_actor_target?.a is { } plant && Crafting.LotusHarvest.IsLotus(plant))
-        {
-            if (!pActor.isInAttackRange(plant)) return BehResult.RestartTask;
-            bool picked = Crafting.LotusHarvest.Pick(pActor, plant);
-            pActor.beh_actor_target = null;
-            return picked ? BehResult.Continue : BehResult.Stop;
-        }
-        if (pActor.isInAttackRange(pActor.beh_actor_target)) pActor.tryToAttack(pActor.beh_actor_target);
-
-        if (pActor.beh_actor_target.isAlive()) return BehResult.RestartTask;
-
-        ModClass.LogInfo($"[{pActor.city?.name}] Harvested herb");
-        return BehResult.Continue;
+        var plant = pActor.beh_actor_target?.a;
+        if (plant == null || plant.asset != Actors.Plant) return BehResult.Stop;
+        if ((pActor.current_position - plant.current_position).sqrMagnitude > 6.25f) return BehResult.RestartTask;
+        bool picked = Crafting.PlantHarvest.Pick(pActor, plant);
+        pActor.beh_actor_target = null;
+        return picked ? BehResult.Continue : BehResult.Stop;
     }
 }

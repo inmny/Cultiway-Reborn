@@ -4,6 +4,8 @@ using System.Linq;
 using Cultiway.Content.Components;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
@@ -27,7 +29,7 @@ internal readonly struct MaterialCut(string form, ItemShapeAsset shape, Material
 }
 
 /// <summary>工序读取可用结构。确认时重读原件并锁住，所有产物交付完成后才销毁原件。</summary>
-internal static class MaterialWorkshop
+internal static partial class MaterialWorkshop
 {
     /// <summary>炼器、选药、制符和手工处理共用占用检查。筹备中的法术也保有原物。</summary>
     internal static bool Available(Entity item) => ConstructedInventoryInputs.IsMaterial(item) &&
@@ -58,16 +60,21 @@ internal static class MaterialWorkshop
             yield return Step("Paper", ItemShapes.Silk, Writable, 18, .6f);
         }
         if ((lot.Structure & Thread) != 0)
+        {
             yield return Step("Paper", ItemShapes.Silk, Writable, 6, .75f);
+            yield return Step("Cloth", ItemShapes.Silk, MaterialStructure.Cloth | Writable | (lot.Structure & MoonSilk), 8, .9f);
+        }
+        if (lot.Form is "Whole" or "Cut" or "Tempered" or "Grown" && (lot.Structure & (Mineral | Grain)) != 0)
+            yield return Step("Carved", shape, lot.Structure | Carved | Writable, 14, .95f);
         if ((lot.Structure & Living) != 0 && lot.Form == "Whole" && (shape == ItemShapes.Lotus || shape == ItemShapes.Flower))
             yield return Step("Petals", ItemShapes.Flower, Living, 12, .95f);
         if ((lot.Structure & Living) != 0 || lot.Form == "Powder")
             yield return Step("Extract", ItemShapes.Liquid, None, 20, .92f);
-        if (lot.Form == "Extract")
+        if (lot.Form is "Extract" or "Blend")
             yield return Step("Refined", ItemShapes.Liquid, None, 15);
         if (lot.Form is "Whole" or "Cut" && (lot.Structure & Mineral) != 0)
-            yield return Step("Ingot", shape, Mineral, 12);
-        if (lot.Form == "Ingot") yield return Step("Tempered", shape, Mineral | Writable, 5);
+            yield return Step("Ingot", shape, Mineral | (lot.Structure & Metal), 12);
+        if (lot.Form is "Ingot" or "Alloy") yield return Step("Tempered", shape, Mineral | Writable, 5);
     }
 
     /// <summary>纸张承载活性，符墨传递灵力。按剩余份量折算，演武和真实投送读取同一批数据。</summary>
@@ -79,8 +86,8 @@ internal static class MaterialWorkshop
         {
             float quality = input.Form switch
             {
-                "Paper" => (input.Activity + input.Conduction) * .5f,
-                "Powder" => input.Conduction,
+                "Paper" or "Cloth" => (input.Activity + input.Conduction) * .5f,
+                "Powder" or "Pigment" => input.Conduction,
                 "Extract" or "Refined" => input.Activity,
                 _ => 0
             };
@@ -89,16 +96,29 @@ internal static class MaterialWorkshop
         return 1 + Mathf.Min(.5f, bonus);
     }
 
+    /// <summary>按封存的实际笔画求纸墨容量。基础载体可单独使用，供料不足时保留该份材料。</summary>
+    internal static int StrokeDemand(Entity item)
+    {
+        var spell = item.TryGetComponent(out Talisman talisman) ? talisman.SkillContainer : item.GetComponent<MagicScroll>().SkillContainer;
+        if (spell.IsNull || !spell.TryGetComponent(out SkillContainer container)) return 1;
+        int signature = TalismanVfxManager.Signature(container.SkillEntityAssetID);
+        int cost = 0;
+        foreach (bool pixel in TalismanVfxManager.Strokes(signature)) if (pixel) cost++;
+        return Mathf.Max(1, (cost + 2) / 3);
+    }
+
     /// <summary>优先使用已经制成的纸和墨。原材料不会被自动研磨，缺项沿用基础载体。</summary>
     internal static void Inscribe(ActorExtend owner, Entity product)
     {
         if (product.HasComponent<CraftIngredients>()) return;
+        int cost = StrokeDemand(product);
         Entity paper = default, ink = default;
         foreach (var item in owner.GetItems())
         {
             if (!item.TryGetComponent(out MaterialLot lot) || !Available(item)) continue;
-            if (paper.IsNull && lot.Form == "Paper" && lot.Supports(Writable)) paper = item;
-            if (ink.IsNull && lot.IsInk) ink = item;
+            if (paper.IsNull && lot.Form is "Paper" or "Cloth" && lot.Supports(Writable) &&
+                lot.Units * (lot.Form == "Cloth" ? 2 : 1) >= cost) paper = item;
+            if (ink.IsNull && lot.IsInk && lot.Units * Mathf.Max(lot.Conduction, lot.Activity) >= cost) ink = item;
             if (!paper.IsNull && !ink.IsNull) break;
         }
         if (paper.IsNull && ink.IsNull) return;
@@ -157,7 +177,8 @@ internal static class MaterialWorkshop
             lot.Units = units;
             lot.Loss = loss;
             lot.Form = kind;
-            lot.Structure = structure;
+            // 粉碎会截断雷纹，材料已吸收的元素仍能进入墨液和药液。
+            lot.Structure = structure | (parent.Structure & (Charged | Cold | MaterialStructure.Heat | Absorbent));
             lot.Activity *= activity;
             lot.Impurity = kind switch
             {

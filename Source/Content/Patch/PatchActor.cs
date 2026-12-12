@@ -228,8 +228,9 @@ internal static class PatchActor
     {
         var __instance = dead_ae.Base;
         var swallowed = YaoBeasts.YaoDigestionService.Swallowed(__instance.id);
-        var organ = OrganMaterial.Select(dead_ae, out int rank, swallowed);
-        if (rank == 0 && (!dead_ae.HasCultisys<Xian>() || !dead_ae.HasComponent<XianBase>())) return;
+        var plant = Crafting.PlantHarvest.Kind(__instance);
+        if (plant == null && !dead_ae.HasComponent<YaoCore>() && !dead_ae.HasComponent<CreatureCompositions.Components.CreaturePhenotype>() &&
+            (!dead_ae.HasCultisys<Xian>() || !dead_ae.HasComponent<XianBase>())) return;
 
         IHasInventory receiver = null;
         if (__instance.attackedBy != null)
@@ -249,6 +250,43 @@ internal static class PatchActor
         }
         if (receiver == null) return;
 
+        if (dead_ae.TryGetComponent(out YaoCore core) && !string.IsNullOrEmpty(core.CorePatternId) &&
+            YaoBeasts.YaoDigestionService.CoreAvailable(__instance.id, core.CondensationCount))
+        {
+            DeliverCore(__instance, receiver, core);
+            YaoBeasts.YaoDigestionService.CoreDelivered(__instance.id, core.CondensationCount);
+        }
+        bool primary = true;
+        foreach (var part in OrganMaterial.Parts(dead_ae, swallowed).OrderByDescending(part => part.Organ.Priority))
+        {
+            Deliver(dead_ae, receiver, part.Organ, part.Rank, primary);
+            primary = false;
+        }
+        if (primary && (plant != null || dead_ae.HasCultisys<Xian>() && dead_ae.HasComponent<XianBase>()))
+            Deliver(dead_ae, receiver, default, 0, true);
+    }
+
+    /// <summary>妖丹独立于器官。裂痕减少实收份量，稳定度和品质随实物进入炼制。</summary>
+    private static void DeliverCore(Actor beast, IHasInventory receiver, YaoCore core)
+    {
+        var lot = MaterialFacts.Harvest(ItemShapes.Ball, $"{MapBox.current_world_seed_id}/{beast.id}", core.CorePatternId);
+        lot.Units = Mathf.Clamp(100 - core.Cracks * 15, 10, 100);
+        lot.Impurity = Mathf.Clamp01(1 - core.Stability / 100);
+        lot.Activity = Mathf.Clamp01(core.Quality / 100);
+        lot.Conduction = Mathf.Clamp01(core.Strength / 4);
+        lot.Structure = MaterialStructure.Living | MaterialStructure.Grain;
+        string name = YaoBeasts.YaoCoreService.GetPatternName(core.CorePatternId);
+        var item = SpecialItemUtils.StartBuild(ItemShapes.Ball, beast.data.created_time, beast.getName(), 1e6f, beast.asset.id)
+            .AddTag<TagIngredient>().AddComponent(lot).AddComponent(new EntityName(name))
+            .AddComponent(ItemLevel.FromValue(Mathf.Max(1, Mathf.RoundToInt(core.Quality * .3f)))).Build();
+        IngredientColorService.Apply(item);
+        receiver.AddSpecialItem(item);
+    }
+
+    /// <summary>完整金丹与仙基只随优先级最高的一件交付。</summary>
+    private static void Deliver(ActorExtend dead_ae, IHasInventory receiver, OrganMaterial organ, int rank, bool primary)
+    {
+        var __instance = dead_ae.Base;
         List<string> param = new();
         var type = "修士";
         if (LM.Has(dead_ae.Base.asset.name_locale))
@@ -263,21 +301,21 @@ internal static class PatchActor
             param.Add(er.Type.GetName());
         }
         XianBase? xian_base_component = null;
-        if (dead_ae.TryGetComponent(out XianBase xian_base))
+        if (primary && dead_ae.TryGetComponent(out XianBase xian_base))
         {
             xian_base_component = xian_base;
         }
         Jindan? jindan_component = null;
-        if (dead_ae.TryGetComponent(out Jindan jindan))
+        if (primary && dead_ae.TryGetComponent(out Jindan jindan))
         {
             jindan.formation = jindan.formation.DeepClone();
             jindan_component = jindan;
             param.Add(jindan.GetName());
         }
         var shape_asset = rank > 0 ? organ.Shape : IngredientShapeGenerator.ResolveShapeAsset(__instance, dead_ae, param.ToArray()) ?? ItemShapes.ElementRoot;
-        // 留根采收后的莲株只能留下根部，死亡不会再生成已经摘走的花。
-        if (Crafting.LotusHarvest.IsLotus(__instance))
-            shape_asset = Crafting.LotusHarvest.Ready(__instance) ? ItemShapes.Lotus : ItemShapes.Root;
+        var plant = rank == 0 ? Crafting.PlantHarvest.Kind(__instance) : null;
+        bool mature = plant != null && Crafting.PlantHarvest.Ready(__instance);
+        if (plant != null) shape_asset = mature ? plant.Shape : ItemShapes.Root;
         var shape_name = LM.Has(shape_asset.id) ? LM.Get(shape_asset.id) : shape_asset.id;
         param.Add(shape_name);
         var power_level = dead_ae.GetPowerLevel();
@@ -294,7 +332,9 @@ internal static class PatchActor
 
         item_builder.AddTag<TagIngredient>();
         string origin = $"{MapBox.current_world_seed_id}/{__instance.id}";
-        item_builder.AddComponent(rank > 0 ? organ.Harvest(origin, rank) : MaterialFacts.Harvest(shape_asset, origin));
+        var lot = mature ? Crafting.PlantHarvest.Harvest(__instance, plant) :
+            rank > 0 ? organ.Remaining(dead_ae, origin, rank) : MaterialFacts.Harvest(shape_asset, origin);
+        item_builder.AddComponent(lot);
         item_builder.AddComponent(item_level);
         if (element_root_component.HasValue)
         {

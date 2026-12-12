@@ -44,6 +44,12 @@ public static class IngredientSemanticService
                 fraction * facts.Lot.Activity, SemanticScope.Intrinsic, source);
             if (facts.Lot.Conduction > 0) builder.Add(CultivationSemantics.Resource.Spirituality,
                 fraction * facts.Lot.Conduction, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Supports(MaterialStructure.Charged))
+                SemanticContributorTools.AddElements(builder, ElementComposition.Static.Lightning, fraction, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Supports(MaterialStructure.Cold))
+                SemanticContributorTools.AddElements(builder, ElementComposition.Static.Ice, fraction, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Supports(MaterialStructure.Heat))
+                SemanticContributorTools.AddElements(builder, ElementComposition.Static.Fire, fraction, SemanticScope.Intrinsic, source);
         }
         AddSourceSpecies(builder, ingredient, facts);
         AddElementRoot(builder, ingredient, facts);

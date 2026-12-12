@@ -91,6 +91,9 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTransportSystem());
         ModClass.I.GeneralLogicSystems.Add(new TeleportArraySystem());
+        ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, Crafting.InscribedDevices.Absorb);
+        Cultiway.Patch.PatchLightning.RegisterActionBeforeSkyLightningDamage(Crafting.MineralDeposits.Charge);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.MineralDeposits.Mined.Clear);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.InscribedDevices.Clear);
         InventoryLifecycle.RegisterBeforeItemExtracted((_, item) => Crafting.InscribedDevices.Recall(item));
         InventoryLifecycle.RegisterBeforeItemAdded((inventory, item) =>

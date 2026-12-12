@@ -34,6 +34,8 @@ internal static class WorldEnvironmentSaveService
                 ModClass.I.WorldRecord.RestoreKeys(data.Keys);
                 if (data.Tide.HasValue) ModClass.I.WorldRecord.E.AddComponent(data.Tide.Value);
             }) { BeforeActors = true });
+        world.Register(new SaveSection<MapBox, Dictionary<int, int>>("ore-belts", "已开采矿带", 1,
+            _ => new Dictionary<int, int>(Crafting.MineralDeposits.Mined), (_, data) => Crafting.MineralDeposits.Restore(data)));
         world.Register(new SaveSection<MapBox, KnightFamilySaveData>("knight-family", "骑士血统谱系", 1,
             _ => new KnightFamilySaveData { Parents = KnightBloodline.CaptureWorldSave() },
             (_, data) => KnightBloodline.RestoreWorldSave(data.Parents)) { BeforeActors = true });

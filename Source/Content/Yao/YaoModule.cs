@@ -22,6 +22,7 @@ public sealed class YaoModule : ICanInit
         // 玩法服务钩子：启灵积累、精华掉落、天劫与涅槃。
         YaoAwakeningService.Initialize();
         YaoDigestionService.Initialize();
+        ActorExtend.HealthLossConfirmed += Semantics.OrganMaterial.OnInjury;
         YaoTribulationService.Initialize();
         YaoNirvanaService.Initialize();
         PatchMapBox.RegisterActionOnClearWorld(YaoDigestionService.ClearWorldState);

@@ -1,0 +1,77 @@
+key,cz,en
+Cultiway.Resource.ore.iron,玄铁,Black Iron
+Cultiway.Resource.ore.copper,赤铜,Red Copper
+Cultiway.Resource.ore.jade,青髓石,Jade Ore
+Cultiway.Resource.ore.agate,白玉髓,White Chalcedony
+Cultiway.Resource.ore.frost,寒魄晶,Frost Crystal
+Cultiway.Resource.ore.ember,炎髓矿,Ember Ore
+Cultiway.Resource.ore.magnet,雷磁石,Storm Magnetite
+Cultiway.Resource.ore.silt,沉阴砂,Yin Sand
+Cultiway.Resource.ore.solar,日耀金,Sun Gold
+Cultiway.Resource.ore.star,星纹陨铁,Star Iron
+Cultiway.Resource.ore.void,空明晶,Void Crystal
+Cultiway.Resource.ore.chaos,混元石,Primordial Stone
+Cultiway.Resource.lotus.bloom,寒玉莲,Ice Lotus
+Cultiway.Resource.grass.leaf,聚灵草,Spirit Grass
+Cultiway.Resource.vine.sap,凝血藤,Bloodvine
+Cultiway.Resource.soul.resin,养魂木,Soulwood
+Cultiway.Resource.bamboo.stem,紫雷竹,Storm Bamboo
+Cultiway.Resource.fungus.cap,洗髓芝,Purifying Fungus
+Cultiway.Resource.red.fruit,朱果,Vermilion Fruit
+Cultiway.Resource.sun.petal,日轮花,Sunwheel
+Cultiway.Resource.moon.pollen,月影兰,Moon Orchid
+Cultiway.Resource.algae.frond,吞浊藻,Scouring Kelp
+Cultiway.Resource.thorn.sac,血棘花,Bloodthorn
+Cultiway.Resource.tea.bud,悟道茶,Insight Tea
+Cultiway.Inspect.Material.Grown,结晶,Grown crystal
+Cultiway.Inspect.Material.Blend,混料,Blend
+Cultiway.Inspect.Material.Pigment,调墨,Ink
+Cultiway.Inspect.Material.Cloth,编织,Weave
+Cultiway.Inspect.Material.Carved,雕刻,Engrave
+Cultiway.Inspect.Material.Alloy,合金,Alloy
+Cultiway.Inspect.Medicine.Restore,回灵 · 分次补灵,Restore essence
+Cultiway.Inspect.Medicine.Blood,凝血 · 分次疗伤,Mend wounds
+Cultiway.Inspect.Medicine.Mind,养神 · 解除迷乱或魂伤,Clear daze and soul trauma
+Cultiway.Inspect.Medicine.Marrow,洗髓 · 排除药渣和毒素,Purge residue and poison
+Cultiway.Inspect.Medicine.Storm,引雷 · 短时提升雷系精通,Boost lightning mastery
+Cultiway.Inspect.Work.Cast,原术守山,Cast inscription
+Cultiway.Inspect.Work.Gather,聚灵,Pool essence
+Cultiway.Inspect.Work.Purify,净灵 · 需吸附料,Purify with filter
+Cultiway.Inspect.Work.Grow,催生,Nurture herbs
+Cultiway.Inspect.Work.Aid,养灵,Aid allies
+Cultiway.Inspect.Work.Ward,护山,Guard allies
+Cultiway.Inspect.Work.Mist,迷踪,Disorient
+Cultiway.Inspect.Work.Seal,封禁,Silence casters
+Cultiway.Inspect.Work.Heat,炼化,Heat furnace
+Cultiway.Inspect.Work.Lightning,引雷,Call lightning
+Cultiway.Inspect.Work.Cycle,周天星斗,Rotate outlets
+Cultiway.Inspect.Work.Mine,采矿,Harvest minerals
+Cultiway.Inspect.Work.Tend,种采 · 会用种,Plant and harvest
+Cultiway.Inspect.Work.Brew,炼丹,Assist brewer
+Cultiway.Inspect.Work.Haul,运输,Collect shipments
+Cultiway.Inspect.Work.Repair,维修,Repair
+Cultiway.Inspect.CurrentWork,当前分工,Current duty
+Cultiway.Inspect.ChangeWork,改派,Assign
+Cultiway.Inspect.Filter,剩余吸附量,Filter remaining
+Cultiway.Inspect.StrokeCost,笔路所需容量,Inscription capacity needed
+Cultiway.Profile.Plant,灵植,Spirit plant
+Cultiway.Profile.Harvest,采主材,Harvest
+Cultiway.Profile.HarvestSide,取副材,Trim
+Cultiway.Profile.NotReady,待生长,Growing
+Cultiway.Profile.HarvestFailed,请附体并靠近成熟植株,Move close to a mature plant
+Cultiway.Inspect.Job.Cast,按原术自动出手,Use the sealed spell
+Cultiway.Inspect.Job.Gather,把支路余灵引回阵眼,Collect surplus essence
+Cultiway.Inspect.Job.Purify,消耗吸附料净化浊气,Filter tainted energy
+Cultiway.Inspect.Job.Grow,给缺灵植株补灵,Feed nearby plants
+Cultiway.Inspect.Job.Aid,净化或治疗友方,Cleanse or heal allies
+Cultiway.Inspect.Job.Ward,消耗储灵抵挡伤害,Absorb incoming damage
+Cultiway.Inspect.Job.Mist,干扰阵内敌人,Confuse enemies
+Cultiway.Inspect.Job.Seal,截断敌方起手,Interrupt casting
+Cultiway.Inspect.Job.Heat,协助当前炉次,Heat the current batch
+Cultiway.Inspect.Job.Lightning,沿畅通地面引雷,Strike through open terrain
+Cultiway.Inspect.Job.Cycle,连通阵位轮流出手,Alternate connected outlets
+Cultiway.Inspect.Job.Mine,采附近矿物送回,Carry back ore
+Cultiway.Inspect.Job.Tend,留根采摘或用种,Harvest or sow
+Cultiway.Inspect.Job.Brew,协助主人炼丹,Assist alchemy
+Cultiway.Inspect.Job.Haul,接货并送还主人,Deliver goods to owner
+Cultiway.Inspect.Job.Repair,运料修补损坏阵位,Repair damaged nodes

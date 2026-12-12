@@ -80,6 +80,36 @@ function bake() {
       32,
     );
   }
+  // 品种编号按内容目录的稳定次序取帧，点开一件实物只加载它自己的观察图。
+  const resources = canvas(32 * 12, 96).getContext("2d");
+  const plants = canvas(32 * 8, 32 * 11).getContext("2d");
+  const workers = canvas(32 * 8, 32 * 5).getContext("2d");
+  const families = [
+    ["herb", herb, 1, [-.32,.27,0,1.06], .19],
+    ["outcrop", outcrop, 1, [.29,.31,-.05,1.04], .26],
+    ["worker", worker, 0, [-.16,.12,.02,.94], .19],
+  ];
+  for (const [row, spec] of families.entries()) {
+    const styles = row === 2 ? 5 : 12;
+    for (let style = row === 0 ? 1 : 0; style < styles; style++) {
+      const sheet = canvas(144*8,144*4).getContext("2d");
+      for (let i=0;i<32;i++) {
+        sheet.drawImage(renderFrame(spec,style,i,buf),i%8*144,Math.floor(i/8)*144);
+      }
+      result[spec[0]+style] = sheet.canvas.toDataURL().split(",")[1];
+      resources.drawImage(renderFrame(spec,style,0,small),style*32,row*32);
+      if (row === 2) for (let i=0;i<8;i++)
+        workers.drawImage(renderFrame(spec,style,16+i,small),i*32,style*32);
+      if (row === 0) for (let i=0;i<8;i++) {
+        const seedling = [...spec];
+        seedling[2] = i/7;
+        plants.drawImage(renderFrame(seedling,style,0,small),i*32,(style-1)*32);
+      }
+    }
+  }
+  result.resources = resources.canvas.toDataURL().split(",")[1];
+  result.workers = workers.canvas.toDataURL().split(",")[1];
+  result.plants = plants.canvas.toDataURL().split(",")[1];
   result.world = map.canvas.toDataURL().split(",")[1];
   result.icons = icons.canvas.toDataURL().split(",")[1];
   document.body.textContent = JSON.stringify(result);

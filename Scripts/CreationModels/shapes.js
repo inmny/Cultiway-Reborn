@@ -763,8 +763,8 @@ function workshopVessel(g, t, powder, style, split) {
   }
 }
 
-function ore(g, t, cut, style, split) {
-  const stone = style ? jade : moon;
+function ore(g, t, cut, style, split, tint) {
+  const stone = tint || (style ? jade : moon);
   if (cut) {
     // 方坯由倒角的八边截面叠合，淬火后显出两道束箍和中部导纹。
     for (let j = 0; j < 3; j++) {
@@ -810,5 +810,143 @@ function silk(g, t, sheet, style, split) {
       g.tube(strand,.072,j%5 ? textile : white,36,6);
     }
     for (let i=0;i<6;i++) g.tube(u=>[(i-2.5)*.105,1.18*sin(u*tau),.61*cos(u*tau)],.062,i%5 ? red : gold,28,6,undefined,[1,0,0]);
+  }
+}
+
+// 按植株型、叶形和可采部位生成同一批地图、行囊与观察帧。第一行沿用寒玉莲原模型。
+const herbs = [
+  null,
+  ["grass", leaf, light, 14], ["vine", leaf, red, 10], ["tree", plum, lilac, 11],
+  ["bamboo", plum, moon, 9], ["fungus", ivory, coral, 4], ["tree", leaf, red, 13],
+  ["flower", leaf, gold, 14], ["flower", jade, moon, 6], ["grass", jade, plum, 8],
+  ["vine", red, blush, 8], ["tree", jade, ivory, 15],
+];
+function herb(g, t, age, style, split) {
+  const [family, green, fruit, count] = herbs[style];
+  const full = .32 + age * .68, bloom = sat((age - .56) * 2.28);
+  const root = [0, -1.28, 0];
+  const tip = [sin(t) * .055, -1.28 + full * 2.34, 0];
+  const woody = family === "tree" || family === "vine";
+  if (family === "fungus") {
+    for (let i = 0; i < count; i++) {
+      const foot = polar(i * 2.4, i ? .93 : 0, root[1]);
+      const cap = add(foot, [0, (i ? 1.22 + .42 * sin(i*3.6) : 2.02) * full, 0]);
+      g.line([foot, cap], .2 * full, ivory);
+      const size = (i ? .73 : 1.13) * full;
+      cap[1] += split * .43;
+      g.ball(cap, [size, .42 * size, size], fruit, 16);
+      for (let j=1; j<=3; j++) g.tube(u => add(cap, polar(tau*u, size*j*.25,
+        size*.42*sqrt(1-j*j/16))), .03, j === 3 ? ivory : gold, 22, 5);
+      if (bloom > 0) g.ball(add(cap,[0,.42*size,0]), .13*bloom, spark, 8);
+    }
+    return;
+  }
+  if (family === "bamboo") {
+    for (let i = -1; i <= 1; i++) {
+      const foot = [i*.53, root[1], .19*abs(i)];
+      const head = add(foot, [i*.42, full*(2.91 - .77*abs(i)), 0]);
+      g.line([foot, head], .16, green);
+      for (let k = 1; k <= 4; k++) g.ball(along(foot, head, k*.245), [.2,.065,.2], k === 4 ? moon : gold, 9);
+    }
+  } else if (family !== "grass") {
+    g.tube(u => add(along(root, tip, u), [.13*sin(tau*u),0,0]),
+      u => (woody ? .24 : .1) * (1-.66*u), woody ? bronze : green, 17, 8);
+  }
+  for (let i = 0; i < count; i++) {
+    const a = i*2.4 + .12*sin(t+i), v = (i+.5)/count;
+    const ground = family === "grass" || family === "flower";
+    const fork = ground ? root : along(root,tip,.15+.78*v);
+    const spread = full * (ground ? .08 : .94 - .45*v) + split * .24;
+    const start = add(fork, polar(a, spread, ground ? .05 : .18));
+    if (!ground) g.line([fork,start],.065, woody ? bronze : green);
+    const width = family === "grass" ? .15 : family === "bamboo" ? .18 : .36;
+    const length = full*(ground ? 1.65-.38*v : 1.02-.22*v);
+    g.surface(8,12,(u,w) => {
+      const s = (2*u-1)*width*pow(max(.0001,sin(pi*w)),.72);
+      const p = add(start,polar(a,w*length,full*((ground?1.12:.47)*sin(pi*w*.82)+v*w*(ground?1.1:.38))));
+      return add(p,polar(a+pi/2,s,abs(s)*.3));
+    },green,(u,w) => abs(u-.5)<.065 ? .24 : .08*cos(19*w+abs(u-.5)*5));
+    if (bloom > 0 && family !== "flower" && i%2 === 0) {
+      const bud = add(start,polar(a,.39 + split*.3,ground ? .98 + v*.3 : .06));
+      const r = bloom*(family === "grass" ? .09 : .2);
+      g.ball(bud,[r,r*1.17,r],fruit,10);
+      g.ball(add(bud,[-.04,.11,.08]),.042*bloom,light,6);
+    }
+  }
+  if (family === "flower") {
+    const center = add(tip, [0,.28*split,0]);
+    for(let i=0; i<count; i++) {
+      const a = tau*i/count;
+      g.surface(8, 12, (u,v) => {
+        const p = add(center,polar(a, (.25+.8*bloom)*v, .68*v-.64*bloom*sin(v*pi*.7)));
+        return add(p,polar(a+pi/2,(u-.5)*sin(pi*v)*.63,abs(u-.5)*.1));
+      },fruit,(u,v) => v*.24-.13);
+    }
+    g.ball(center,[.38,.25,.38],gold,14);
+    g.ball(add(center,[0,.17,0]),.14,spark,8);
+  }
+}
+
+// 完整矿料保留晶簇、层状断面或砂砾，内部亮脉由同一曲面采样。
+const ores = [ink,bronze,jade,ivory,frost,red,moon,plum,gold,silver,light,lilac];
+function outcrop(g,t,age,style,split) {
+  const hue = ores[style];
+  if ([3,4,10,11].includes(style)) {
+    ore(g,t,0,0,split,hue);
+    return;
+  }
+  if (style === 7) {
+    for (let i=0; i<115; i++) {
+      const u = sqrt(i/115), r = 1.54*u + split*.22, a = i*2.4;
+      g.ball(polar(a,r,.67-1.55*u+.1*cos(i*16)),[.25,.19,.24],i%7===0?silver:i%3?ink:hue,6);
+    }
+    return;
+  }
+  for (let i=0;i<5;i++) {
+    const y = (i-2)*(.43+.25*split), tilt=.15*sin(i*2.9);
+    const surface = (u,v) => {
+      const a = u*tau+i*.49;
+      const r = (1.67-.17*abs(i-2))*(1-.22*abs(v-.5)+.105*sin(3*a+1.3*i));
+      return [sin(a)*r,y+(v-.5)*.5+tilt*sin(a),cos(a)*r*.84];
+    };
+    g.surface(9,7,surface,hue,(u,v)=>v*.27-.22);
+    for (const v of [0,1]) g.surface(9,5,(u,w)=>along([0,y+(v-.5)*.5,0],surface(u,v),w),v?hue:ink);
+    g.tube(u=>surface(u,.69+.12*sin(9*u+i)),.038,style===5?spark:style===6?light:i%2===0?silver:gold,27,5);
+  }
+}
+
+// 机架保留原来的动力核心。不同工位只改变肩部挂载的工具，收纳和飞行复用同一组转轴。
+function worker(g, time, phase, style, split) {
+  sentinel(g, time, phase, 0, split);
+  const tint = [silver,leaf,red,bronze,jade][style];
+  for (const side of [-1,1]) {
+    const shoulder = [side*(.74+.29*split), .07+.068*sin(time), .39];
+    const wrist = [side*(1.12+.34*split), -.45+.1*sin(time), .85];
+    g.line([shoulder, wrist], .102, bronze);
+    g.ball(wrist, .174, gold, 10);
+    if (style === 3) {
+      const box = [wrist[0],wrist[1]-.22,wrist[2]];
+      g.ball(box,[.52,.45,.46],bronze,8);
+      for (const band of [-1,1]) g.tube(u=>add(box,[.49*sin(tau*u),band*.18,.44*cos(tau*u)]),.045,gold,20,6);
+      g.ball(add(box,[0,.11,.4]),.122,jade,9);
+      continue;
+    }
+    const base=add(wrist,[side*.12,-.19,.06]);
+    if (style === 0) {
+      g.line([base,add(base,[side*.32,-.73,.08])],.13,ink);
+      g.tube(u=>add(base,[side*.45*(1-u),-.78*u,.13]),u=>.28*(1-u)+.017,silver,14,6);
+      for(let j=0;j<3;j++) g.ball(add(base,[side*.38,-.16*j,.18]),[.19-.04*j,.065,.16],gold,9);
+    } else {
+      for (const finger of [-1,1]) {
+        const grip = .17+.06*sin(time+side);
+        g.tube(u=>add(base,[finger*(grip+.16*sin(pi*u)),u*-.62,.14*u]),
+          u=>.11-.07*u,style === 2?bronze:tint,15,7);
+      }
+      if (style !== 4) {
+        const p=add(base,[0,-.3,.08]);
+        g.ball(p,[.18,.31,.19],tint,12);
+        g.ball(add(p,[0,.12,.12]),.105,style===2?spark:light,9);
+      }
+    }
   }
 }

@@ -59,6 +59,12 @@ internal struct InscribedDevice : IComponent
     public int[] Wear;
     public int Repairs;
     public bool Maintain, UseTreasury;
+    /// <summary>本次派工与尚未饱和的净化容量。</summary>
+    public DeviceWork Work;
+    public float Filter;
+    [Newtonsoft.Json.JsonIgnore] public int SiteCursor;
+    public double NextBlock;
+    [Newtonsoft.Json.JsonIgnore] public Vector3? Contact;
     /// <summary>只凭目标部件和货物批号恢复在途订单。实物由载体库存持有。</summary>
     public string Destination, Cargo;
     /// <summary>只保留收付时真正通过的边。重选父节点后，旧的光流不会跳到新路上。</summary>
@@ -100,12 +106,14 @@ internal static partial class InscribedDevices
         if (item.TryGetComponent(out Talisman seal)) spell = ConsumableSpellSnapshot.Recipe(seal.SkillContainer, false);
         else if (item.TryGetComponent(out MagicScroll scroll)) spell = ConsumableSpellSnapshot.Recipe(scroll.SkillContainer, true);
         else return null;
-        if (spell == null || spell.Cost <= 0 || spell.Range <= 0 || spell.PayOnEffect ||
-            spell.TargetMode == ActiveAbilityTargetMode.Self || spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control or BasicSpellRole.Support)) return null;
+        if (spell == null || spell.Cost <= 0 || spell.Range <= 0 ||
+            spell.TargetMode == ActiveAbilityTargetMode.Self || spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control or BasicSpellRole.Support or BasicSpellRole.Guard)) return null;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         if (recipe == null) return null;
+        if (spell.PayOnEffect && spell.AimRule != null && spell.Role == BasicSpellRole.Support) return spell;
         if (spell.Role == BasicSpellRole.Support && (RecipeComposer.AvailableEvents(recipe) &
-            (SpellEventKind.Healed | SpellEventKind.StatusCleared)) == 0) return null;
+            (SpellEventKind.Healed | SpellEventKind.StatusCleared | SpellEventKind.Grown | SpellEventKind.Repaired |
+             SpellEventKind.Extinguished | SpellEventKind.TileChanged)) == 0) return null;
         return (recipe.Source != null || SpellV4Catalog.DeliveryFor(spell, recipe) != SpellDelivery.None)
             ? spell : null;
     }
@@ -160,6 +168,7 @@ internal static partial class InscribedDevices
         {
             device.Deployment++;
             device.ReleasePath = device.SupplyPath = 0;
+            device.Contact = null;
         }
         device.Owner = actor.id;
         device.NextAt = Math.Max(device.NextAt, SimulationTime.Now + .5);
@@ -188,6 +197,7 @@ internal static partial class InscribedDevices
         if (device.Mobile) device.Health = body != null && body.isAlive() ? body.getHealthRatio() : 0;
         if (device.Mobile) ReturnCargo(ref device, World.world.units.get(device.Owner), body);
         device.Maintain = device.UseTreasury = false;
+        device.Work = DeviceWork.Cast;
         device.Carrier = device.Owner = 0;
         pending.Remove(item);
         item.Set(device);
@@ -259,7 +269,7 @@ internal static partial class InscribedDevices
     private static bool NeedsAid(Actor owner, Actor candidate, SpellEventKind events) =>
         (candidate == owner || SkillTargetRelationResolver.IsFriendly(owner, candidate)) &&
         ((events & SpellEventKind.Healed) != 0 && candidate.getHealthRatio() < 1 ||
-         (events & SpellEventKind.StatusCleared) != 0 && CombatStatusEffects.HasStatus(candidate, StatusEffects.Poison));
+         (events & SpellEventKind.StatusCleared) != 0 && CombatStatusEffects.ResolveHighestNegativePriority(candidate) > 0);
 
     /// <summary>在查询迭代之外处理实体变化，按世界时间低频检查当前部署。</summary>
     internal static void Tick(Entity item, double now)
@@ -284,16 +294,30 @@ internal static partial class InscribedDevices
         {
             if (body.kingdom != actor.kingdom) body.joinKingdom(actor.kingdom);
             bool working = device.Maintain && Service(ref device, actor, body);
-            if (!working && (body.current_position - actor.current_position).sqrMagnitude > 64) body.goTo(actor.current_tile);
+            if (!working && (device.Work is DeviceWork.Cast or DeviceWork.Repair) && (body.current_position - actor.current_position).sqrMagnitude > 64) body.goTo(actor.current_tile);
             device.Nodes[0] = new InscribedNode(body.current_tile.x, body.current_tile.y);
         }
         device.Parents ??= new int[device.Nodes.Length];
         if (!device.Mobile && device.Inscription == null)
             device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
         int mask = device.Connected = Network(device);
+        if (device.Work is DeviceWork.Mist or DeviceWork.Seal or DeviceWork.Ward && !Cultiway.Const.GeneralSettings.EnableSkillSystems)
+        {
+            item.Set(device);
+            return;
+        }
+        if (device.Work == DeviceWork.Gather)
+        {
+            Gather(ref device, now);
+            item.Set(device);
+            return;
+        }
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-        bool support = spell.Role == BasicSpellRole.Support;
-        var events = support ? RecipeComposer.AvailableEvents(recipe) : default;
+        bool support = spell.Role is BasicSpellRole.Support or BasicSpellRole.Guard;
+        var events = RecipeComposer.AvailableEvents(recipe);
+        bool terrain = spell.TargetMode == ActiveAbilityTargetMode.Point && spell.AimRule != null &&
+            (support && spell.PayOnEffect || (events & (SpellEventKind.Grown | SpellEventKind.Repaired | SpellEventKind.Extinguished)) != 0);
+        Vector2 aim = default;
         Vector2 source = default;
         int outletIndex = -1;
         Actor target = null;
@@ -304,19 +328,38 @@ internal static partial class InscribedDevices
             if ((mask & (1 << i)) == 0) continue;
             if (device.Charge < spell.Cost) Supply(ref device, i, now);
         }
+        if (device.Work is not (DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning or DeviceWork.Repair))
+        {
+            if (device.Mobile) RunWorker(ref device, actor, body, now);
+            else if (device.Work != DeviceWork.Ward) Operate(ref device, actor, now);
+            item.Set(device);
+            return;
+        }
         item.Set(device);
         if (device.Charge < spell.Cost || !Cultiway.Const.GeneralSettings.EnableSkillSystems ||
             device.Cargo != null || spell.Ready?.Invoke(actor) == false) return;
-        for (int i = 0; i < device.Nodes.Length; i++)
+        for (int step = 0; step < device.Nodes.Length; step++)
         {
+            int i = device.Work == DeviceWork.Cycle ? (device.Outlet + 1 + step) % device.Nodes.Length : step;
             if ((mask & (1 << i)) == 0) continue;
             Vector2 point = device.Mobile ? body.current_position : Center(device.Nodes[i]);
+            if (terrain)
+            {
+                if (!FindWorkSite(actor, spell, point, ref device.SiteCursor, out aim)) continue;
+                outletIndex = i;
+                source = point;
+                break;
+            }
             foreach (var candidate in Finder.getUnitsFromChunk(GroundCoverageV4.At(point), 1, Mathf.Sqrt(best)))
             {
                 if (!support && (candidate == actor || candidate == body) || !candidate.isAlive() ||
                     ModClass.I.SubWorldManager?.TryGetVisitor(candidate.id, out _, out _) == true) continue;
                 float distance = (candidate.current_position - point).sqrMagnitude;
-                if (distance >= best || (support ? !NeedsAid(actor, candidate, events) : !SkillTargetRelationResolver.IsHostile(actor, candidate)) ||
+                if (device.Work == DeviceWork.Lightning && !GroundCoverageV4.Clear(null, point, candidate.current_position)) continue;
+                bool accepts = support ? (spell.PayOnEffect || spell.Role == BasicSpellRole.Guard
+                    ? candidate == actor || SkillTargetRelationResolver.IsFriendly(actor, candidate)
+                    : NeedsAid(actor, candidate, events)) : SkillTargetRelationResolver.IsHostile(actor, candidate);
+                if (distance >= best || !accepts ||
                     spell.TargetMode != ActiveAbilityTargetMode.Point && !spell.CanPrepareTarget(actor, candidate)) continue;
                 if (spell.AimRule?.Invoke(actor, Order(candidate)) == false) continue;
                 outletIndex = i;
@@ -324,11 +367,20 @@ internal static partial class InscribedDevices
                 source = point;
                 target = candidate;
             }
+            if (device.Work == DeviceWork.Cycle && target != null) break;
         }
-        if (target == null) return;
+        if (terrain) item.Set(device);
+        if (outletIndex < 0) return;
         ActiveAbilityTarget Order(Actor victim) => new(spell.TargetMode == ActiveAbilityTargetMode.Point ? null : victim,
-            victim.current_position, runtimeData: new SkillCastRuntimeData { EffectScale = MaterialWorkshop.InscriptionScale(item) });
+            victim != null ? victim.current_position : aim, runtimeData: new SkillCastRuntimeData { EffectScale = MaterialWorkshop.InscriptionScale(item) });
         var order = Order(target);
+        if (device.Work == DeviceWork.Lightning && SpellMaterialEffects.ConductionFor(recipe) is { } conduction &&
+            !recipe.Effects.Contains(conduction))
+        {
+            // 只在这次投送追加已有的水路反应，封存原术及其他阵网共用的配方保持独立。
+            recipe = recipe.Copy();
+            recipe.Effects = new List<EffectRule>(recipe.Effects) { conduction };
+        }
         bool CanRelease() => !item.IsNull && item.TryGetComponent(out InscribedDevice current) && current.Owner == actor.id &&
             current.Deployment == device.Deployment && current.Carrier == device.Carrier && current.Charge >= spell.Cost &&
             Usable(actor.GetExtend(), item) && !body.isRekt() && body.isAlive() &&
@@ -337,20 +389,19 @@ internal static partial class InscribedDevices
             () => device.Mobile ? body.current_position : source, range: spell.Range, allowDistant: true);
         if (shot == null) return;
         pending[item] = shot;
-        shot.OnReleased = () =>
+        void Pay()
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice current) || current.Deployment != device.Deployment ||
                 current.Owner != actor.id || current.Carrier != device.Carrier) return;
-            current.LastRelease = SimulationTime.Now;
-            current.Outlet = outletIndex;
-            current.ReleasePath = current.Route(outletIndex);
-            current.Wear[outletIndex]++;
-            if (current.Broken(outletIndex)) current.Connected = Network(current);
-            current.Charge = Mathf.Max(0, current.Charge - spell.Cost);
-            current.Released++;
-            current.NextAt = SimulationTime.Now + 1.5;
+            Commit(ref current, outletIndex, spell.Cost, SimulationTime.Now);
             item.Set(current);
-        };
+        }
+        if (spell.PayOnEffect)
+        {
+            shot.EffectSource = CanRelease;
+            shot.OnEffectPaid = Pay;
+        }
+        else shot.OnReleased = Pay;
         shot.OnEnded += () =>
         {
             if (pending.TryGetValue(item, out var active) && active == shot) pending.Remove(item);
@@ -362,5 +413,6 @@ internal static partial class InscribedDevices
     {
         pending.Clear();
         Active.Clear();
+        Wards.Clear();
     }
 }

@@ -17,11 +17,13 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
     {
         double now = SimulationTime.Now;
         InscribedDevices.Active.Clear();
+        InscribedDevices.Wards.Clear();
         due.Clear();
         Query.ForEachEntity((ref InscribedDevice device, Entity item) =>
         {
             if (device.Owner <= 0) return;
             InscribedDevices.Active.Add(item);
+            if (device.Work == DeviceWork.Ward) InscribedDevices.Wards.Add(item);
             if (device.NextAt <= now) due.Add(item);
         });
         foreach (var item in due) InscribedDevices.Tick(item, now);

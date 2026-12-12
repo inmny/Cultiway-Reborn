@@ -120,10 +120,8 @@ public static class ElixirEffectGenerator
 
     private static void ApplyRestore(ElixirAsset elixir)
     {
-        elixir.consumable_check_action = (ActorExtend actor, Entity _, ref Elixir dose) =>
-            dose.value > 0 && !float.IsInfinity(dose.value) && actor.HasCultisys<Xian>() &&
-            !actor.E.HasComponent<Crafting.ElixirCourse>() &&
-            actor.GetCultisys<Xian>().wakan < actor.GetWakanRestoreLimit();
+        elixir.consumable_check_action = (ActorExtend actor, Entity item, ref Elixir dose) =>
+            Crafting.ElixirCourse.CanTake(actor, item, dose.value);
         elixir.SetupRestore((ActorExtend actor, Entity item, ref Elixir component) =>
             Crafting.ElixirCourse.Take(actor, item, ref component));
     }
