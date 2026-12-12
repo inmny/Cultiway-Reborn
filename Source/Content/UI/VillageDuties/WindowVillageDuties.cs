@@ -41,8 +41,12 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private ScrollRect scroll;
     /// <summary>普通背景内容的交互组，供模态框临时禁用。</summary>
     private CanvasGroup owner;
-    /// <summary>编制设置会影响的国家与村庄数量。</summary>
-    private Text organizationScope;
+    /// <summary>布阵、名册、称谓共用的页眉。</summary>
+    private readonly UiJournal.Tab[] armyTabs = new UiJournal.Tab[3];
+    private readonly RectTransform[] armyPanels = new RectTransform[3];
+    private readonly UiJournal.Tab[] scaleLabels = new UiJournal.Tab[4];
+    private Text formationCaption;
+    private int armyPage;
     /// <summary>村情与农田共用画幅，按当前页绑定。</summary>
     private CivicMap villageMap;
     private CivicFlow villageFlow;
@@ -132,7 +136,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
             instance.peoplePage = instance.farmPage = 0;
             instance.scroll.verticalNormalizedPosition = 1;
             instance.expanded.Clear();
-            instance.previewUnit = instance.previewLevel = 0;
+            instance.previewUnit = instance.previewLevel = instance.armyPage = 0;
         }
         ScrollWindow.showWindow(Id); instance?.Refresh();
     }
@@ -170,7 +174,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         scroll = pane.ScrollRect;
         for (int i = 0; i < pages.Length; i++)
         {
-            pages[i] = i is 0 or 1 or 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 240).gameObject :
+            pages[i] = i is 0 or 1 or 2 or 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 240).gameObject :
                 UiLayout.Create(pane.Content, "Page" + i, false, 520, 200, m.SpacingSm, TextAnchor.UpperCenter);
         }
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();

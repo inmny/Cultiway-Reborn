@@ -76,7 +76,7 @@ public sealed partial class WindowVillageDuties
     /// <summary>营的默认显示名称。</summary>
     /// <param name="data">提供层级称呼与顺序的编制。</param>
     /// <param name="battalion">需要显示的营。</param>
-    private static string BattalionName(VillageMilitaryData data, VillageBattalion battalion) => string.IsNullOrEmpty(battalion.Name)
+    internal static string BattalionName(VillageMilitaryData data, VillageBattalion battalion) => string.IsNullOrEmpty(battalion.Name)
         ? Label(data.OrganizationNames.BattalionName, "Battalion") + " " + (data.Battalions.IndexOf(battalion) + 1) : battalion.Name;
 
     /// <summary>失效人物用明确空缺文字显示。</summary>
@@ -105,20 +105,42 @@ public sealed partial class WindowVillageDuties
     /// <param name="data">当前实际营队名册。</param>
     private void RefreshOrganization(City city, VillageMilitaryData data)
     {
-        armyRows.ResetToStart(); int count = 0;
-        organizationScope.text = F("KingdomOrganization", city.kingdom.name, city.kingdom.cities.Count);
+        for (int i = 0; i < armyTabs.Length; i++)
+        {
+            armyTabs[i].Select(i == armyPage);
+            armyPanels[i].gameObject.SetActive(i == armyPage);
+        }
+        UiTooltip.Set(armyTabs[0].Button.gameObject, T("Formation"), T("FormationLegend"));
+        UiTooltip.Set(armyTabs[2].Button.gameObject, T("Organization"), T("OrganizationHint"));
+        armyName.interactable = city.army != null;
+        if (armyPage != 1)
+        {
+            armyRows.Clear();
+            UiLayout.SetSize(pages[2].transform, 520, 243);
+            formationCaption.text = F("KingdomOrganization", city.kingdom.name, city.kingdom.cities.Count);
+            return;
+        }
+        formationCaption.text = F("UnitCounts", data.Battalions.Count, data.Squads.Count);
+        armyRows.ResetToStart();
+        int count = 0;
         var names = data.OrganizationNames;
         var army = city.army;
         AddArmyRow(Label(names.ArmyName, "Army") + " · " + (army?.name ?? T("NoArmy")), CommanderText(Label(names.ArmyLeaderTitle, "ArmyLeader"), army?.getCaptain()?.id ?? 0),
-            T("Formation"), () => { previewLevel = 2; previewUnit = 0; Refresh(); }); count++;
+            T("Formation"), () => ShowUnit(2, 0)); count++;
         foreach (var battalion in data.Battalions)
         {
             var squads = data.Squads.Where(s => s.BattalionId == battalion.Id).ToArray();
             int members = squads.Sum(s => s.Members.Count);
-            AddArmyRow(BattalionName(data, battalion) + " · " + F("Members", members, (long)data.Policy.SquadSize * data.Policy.SquadsPerBattalion),
-                CommanderText(Label(names.BattalionLeaderTitle, "BattalionLeader"), battalion.Commander), T(expanded.Contains(battalion.Id) ? "Collapse" : "Expand"),
-                () => { if (!expanded.Add(battalion.Id)) expanded.Remove(battalion.Id); previewLevel = 1; previewUnit = battalion.Id; Refresh(); scroll.verticalNormalizedPosition = 1; },
-                () => RenameUnit(battalion.Id, battalion.Name)); count++;
+            var row = AddArmyRow(BattalionName(data, battalion) + " · " + F("Members", members, (long)data.Policy.SquadSize * data.Policy.SquadsPerBattalion),
+                CommanderText(Label(names.BattalionLeaderTitle, "BattalionLeader"), battalion.Commander),
+                T("Formation"), () => ShowUnit(1, battalion.Id), () => RenameUnit(battalion.Id, battalion.Name));
+            count++;
+            if (squads.Length == 0) continue;
+            row.Expand(expanded.Contains(battalion.Id), () =>
+            {
+                if (!expanded.Add(battalion.Id)) expanded.Remove(battalion.Id);
+                Refresh();
+            });
             if (!expanded.Contains(battalion.Id)) continue;
             foreach (var squad in squads)
             {
@@ -126,13 +148,12 @@ public sealed partial class WindowVillageDuties
                 if (squad.DutyLeader > 0 && squad.DutyLeader != squad.Commander) state += " · " + F("Acting", ActorName(squad.DutyLeader));
                 AddArmyRow("    " + SquadName(data, squad) + " · " + F("Members", squad.Members.Count, data.Policy.SquadSize),
                     CommanderText(Label(names.SquadLeaderTitle, "SquadLeader"), squad.Commander) + "\n" + state,
-                    T("Formation"), () => { previewLevel = 0; previewUnit = squad.Id; Refresh(); scroll.verticalNormalizedPosition = 1; }, () => RenameUnit(squad.Id, squad.Name)); count++;
+                    T("Formation"), () => ShowUnit(0, squad.Id), () => RenameUnit(squad.Id, squad.Name)); count++;
             }
         }
         armyRows.ClearUnsed();
-        UiLayout.SetSize(armyList, 500, count * 56);
-        UiLayout.SetSize(pages[2].transform, 500, 366 + count * 56);
-        armyName.interactable = army != null;
+        UiJournal.Place((RectTransform)armyList, 0, 32, 518, count * 56);
+        UiLayout.SetSize(pages[2].transform, 520, 65 + count * 56);
     }
 
     /// <summary>一次绑定编制行的动作。</summary>
@@ -141,8 +162,12 @@ public sealed partial class WindowVillageDuties
     /// <param name="firstLabel">主要按钮文字。</param>
     /// <param name="onFirst">展开单位或预览阵列的操作。</param>
     /// <param name="rename">可选的改名操作。</param>
-    private void AddArmyRow(string title, string body, string firstLabel, Action onFirst, Action rename = null)
-        => armyRows.GetNext().Bind(title, body, firstLabel, onFirst, T("Rename"), rename);
+    private VillageInfoRow AddArmyRow(string title, string body, string firstLabel, Action onFirst, Action rename = null)
+    {
+        var row = armyRows.GetNext();
+        row.Bind(title, body, firstLabel, onFirst, T("Rename"), rename);
+        return row;
+    }
 
     /// <summary>打开直接选择菜单而非循环切换筛选值。</summary>
     private void ShowFilter()

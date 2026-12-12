@@ -138,8 +138,6 @@ for (int a = 0; a < 9; a++)
 
 world.units.checkContainer();
 WorldboxGame.I.Sects.checkLists();
-var farm = FamilyFarmService.Get(city);
-farm.Plots.Add(new FamilyFarmPlot { Id = farm.NextId++, Owner = -founder.id, X = sx - 7, Y = sy + 4, Width = 6, Height = 5 });
 var station = world.buildings.addBuilding(Cultiway.Content.Buildings.TrainStation.id, Tile(-7, -5));
 var end = world.buildings.addBuilding(Cultiway.Content.Buildings.TrainStation.id, Tile(8, 6));
 var planner = assembly.GetType("Cultiway.Content.Railways.RailTrackRoutePlanner");
@@ -152,26 +150,6 @@ foreach (var t in route)
 }
 typeof(TrainTrackRepairSystem).GetMethod("RegisterLink", flags).Invoke(null, new object[] { station, end, route });
 trace.Add($"对象 {sect.getID()} {kingdom.id} {city.id} {station.id} {end.id}");
-// 独立测试场景中另放三户田地，留出轨道和站房。
-foreach (var (left, bottom, widthInTiles, heightInTiles) in new[] { (-12, 3, 5, 5), (1, 4, 4, 4), (-10, -1, 5, 3) })
-{
-    var farmer = world.units.createNewUnit("human", Tile(left, bottom), pAdultAge: true);
-    farmer.joinCity(city);
-    farm.Plots.Add(new FamilyFarmPlot
-    {
-        Id = farm.NextId++, Owner = -farmer.id, X = sx + left, Y = sy + bottom,
-        Width = widthInTiles, Height = heightInTiles
-    });
-    for (int x = 0; x < widthInTiles; x++)
-    for (int y = 0; y < heightInTiles; y++)
-    {
-        var patch = Tile(left + x, bottom + y);
-        if (patch.building != null || route.Contains(patch)) continue;
-        MapAction.terraformTop(patch, TopTileLibrary.field);
-        if (x > 0) world.buildings.addBuilding("wheat", patch);
-    }
-}
-world.units.checkContainer();
 var service = assembly.GetType("Cultiway.Content.Railways.RailwayFleetService");
 var prior = DebugConfig.isOn(DebugOption.CityInfiniteResources);
 Actor engine;
@@ -279,6 +257,29 @@ seconds.text = "17";
 WindowButton("Apply").onClick.Invoke();
 await Frames(38);
 Check(Cultiway.Core.WorldCalendar.DaySeconds == 17, "世界日长未保存");
+// 国策切换会清除测试田地原属户，在国策验证结束后建立农户样本。
+var farm = FamilyFarmService.Get(city);
+farm.Plots.Add(new FamilyFarmPlot { Id = farm.NextId++, Owner = -founder.id, X = sx - 7, Y = sy + 4, Width = 6, Height = 5 });
+// 独立测试场景中另放三户田地，留出轨道和站房。
+foreach (var (left, bottom, widthInTiles, heightInTiles) in new[] { (-12, 3, 5, 5), (1, 4, 4, 4), (-10, -1, 5, 3) })
+{
+    var farmer = world.units.createNewUnit("human", Tile(left, bottom), pAdultAge: true);
+    farmer.joinCity(city);
+    farm.Plots.Add(new FamilyFarmPlot
+    {
+        Id = farm.NextId++, Owner = -farmer.id, X = sx + left, Y = sy + bottom,
+        Width = widthInTiles, Height = heightInTiles
+    });
+    for (int x = 0; x < widthInTiles; x++)
+    for (int y = 0; y < heightInTiles; y++)
+    {
+        var patch = Tile(left + x, bottom + y);
+        if (patch.building != null || route.Contains(patch)) continue;
+        MapAction.terraformTop(patch, TopTileLibrary.field);
+        if (x > 0) world.buildings.addBuilding("wheat", patch);
+    }
+}
+world.units.checkContainer();
 Open("Village", city.id);
 await Shot("village");
 Click("Topic1");
@@ -323,8 +324,23 @@ for (int chapter = 0; chapter < 5; chapter++)
     {
         var columns = ScrollWindow.getCurrentWindow().GetComponentsInChildren<InputField>().First(t => t.name == "Columns");
         columns.text = "4";
-        await Shot("march");
+        await Shot("march", 36);
+        WindowButton("PreviewScale1").onClick.Invoke();
+        await Shot("battalion", 24);
+        WindowButton("PreviewScale2").onClick.Invoke();
+        await Shot("regiment", 24);
+        WindowButton("ArmyPage1").onClick.Invoke();
+        await Shot("armyRoster");
+        WindowButton("ArmyFormation").onClick.Invoke();
+        await Shot("actualArmy");
+        WindowButton("ArmyPage2").onClick.Invoke();
+        await Shot("armyTitles");
+        WindowButton("ArmyPage0").onClick.Invoke();
+        Check(columns.text == "4", "军制切页丢失草稿");
+        columns.text = "-1";
+        Check(!WindowButton("Apply").interactable, "无效列数未拦截");
         WindowButton("Cancel").onClick.Invoke();
+        Check(columns.text == "0", "阵列列数未恢复自动");
     }
     if (chapter == 4)
     {

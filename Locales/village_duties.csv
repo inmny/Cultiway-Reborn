@@ -73,8 +73,24 @@ Cultiway.Village.Columns,队列列数（0 为自动）,Formation columns (0 = au
 Cultiway.Village.ArmyInstanceName,本村军队名称,Army name
 Cultiway.Village.Reappoint,按军功重新评定,Re-evaluate commanders
 Cultiway.Village.ArmyFormation,预览整军阵列,Preview Army formation
-Cultiway.Village.FormationLegend,黄：正式指挥 · 绿：日常代理 · 白：成员 · 灰：空位,Yellow: commanders · Green: acting captain · White: members · Gray: vacancies
-Cultiway.Village.FormationSize,占位宽 {0} × 深 {1} 格 · 默认十人队为队长与后方 3×3,Width {0} × depth {1} tiles · Default squad: captain ahead of a 3×3 rectangle
+Cultiway.Village.FormationLegend,金色为指挥，青色为代理，虚影为空位。点调节器上方的名称预演对应层级。,Gold marks commanders and jade marks deputies. Faded figures are vacant slots. Select a setting label to preview its tier.
+Cultiway.Village.FormationSize,{0} · {1} × {2} 格,{0} · {1} × {2} tiles
+Cultiway.Village.ArmyPage.0,布阵,Drill
+Cultiway.Village.ArmyPage.1,编队,Units
+Cultiway.Village.ArmyPage.2,称谓,Titles
+Cultiway.Village.LocalCapacity,全境 {0} 村 · 每村 {1} 人,{0} villages · {1} per village
+Cultiway.Village.UnitCounts,{0} 营 · {1} 队,{0} battalions · {1} squads
+Cultiway.Village.Scale.0,每队人数,Squad size
+Cultiway.Village.Scale.1,每营队数,Squads per battalion
+Cultiway.Village.Scale.2,每军营数,Battalions per army
+Cultiway.Village.Scale.3,队列宽度,Columns
+Cultiway.Village.AutoColumns,自动 · {0} 列,Auto · {0} columns
+Cultiway.Village.InvalidFormation,请检查编制数值,Check formation settings
+Cultiway.Village.Drill,小队预演,Squad drill
+Cultiway.Village.DrillGroups,{0} · {1} 人,{0} · {1} troops
+Cultiway.Village.FlagSample,每旗一{0} · 展示 {1}/{2},One {0} per flag · {1}/{2} shown
+Cultiway.Village.FlagGroups,一旗一{0} · 共 {1} 旗,One {0} per flag · {1} flags
+Cultiway.Village.EmptyFormation,尚无在编成员,No members assigned
 Cultiway.Village.CapacityPreview,每村容量 {0} → {1} · 全国预计释放后备 {2} 人,Per-village capacity {0} → {1} · Kingdom reserve release {2}
 Cultiway.Village.InvalidPolicy,军制数量须为正整数且总容量不超过 2147483647；列数为 0 至每队人数。职业人数留空为自动，也可填写 0 或正整数，合计不得超过 2147483647。,Army quantities must be positive with capacity up to 2147483647. Columns range from 0 to squad size. Occupations accept blank for auto or nonnegative integers with a total up to 2147483647.
 Cultiway.Village.Applied,已保存军制、作息、定员与田制,Village and army settings saved.
