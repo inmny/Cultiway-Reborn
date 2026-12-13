@@ -51,7 +51,7 @@ dotnet build Cultiway.csproj -c Debug
 py -3 -X utf8 .agents/skills/develop/scripts/dev.py clean
 ```
 
-`doctor` 的 `runtimeIssue` 表明实机入口是否可用。Windows 的 `start`、`run` 和 `exec` 会在启动游戏或验证前检查这一状态。继续实现见[Windows 接入说明](../../../Doc/并行开发与隔离调试/第1阶段-技能与隔离环境.md#windows-接入框架)。
+`doctor` 的 `runtimeIssue` 表明实机入口是否可用。Windows 的 `start`、`run` 和 `exec` 会在启动游戏或验证前检查这一状态。继续实现见[Windows 接入说明](../../../Doc/开发指南/实机验证.md#windows-接入框架)。
 
 ## 开发与验证
 
@@ -101,4 +101,4 @@ python3 <工具> reap
 - 应用管理的 worktree 在检查通过后用应用的 `archive_worktree`。普通 Git worktree 在同一条 `reap` 命令上加 `--remove-worktree`。两种流程都保留分支和简要证据。
 - 玩家安装、其他工作树及其进程、共享调试工具留在原处。强制关闭程序可能跳过收尾，下次启动会按保留数量清理旧运行。
 
-完整设计及当前交付范围见仓库 `Doc/并行开发与隔离调试-摘要.md`。
+验证范围与证据示例见[实机验证](../../../Doc/开发指南/实机验证.md)。

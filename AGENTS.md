@@ -6,7 +6,7 @@
 
 模组入口与生命周期在 `Source/ModClass.cs`。`Source/Core/` 是通用框架（ECS 组件与系统、事件总线、资产库、持久化、技能框架），`Source/Content/` 是修仙玩法域（新玩法代码的默认落点），`Source/Patch/` 与 `Source/Content/Patch/` 是 Harmony 补丁（类名以 Patch 开头即自动安装），`Source/UI/` 是公共 UI。原版资产库扩展集中在 `Source/Worldbox*.cs` 与 `Source/Content/` 根部的注册类。资源分三轨：`GameResources/`（NML 自动扫描的贴图动画）、`Content/`（代码显式加载的数据与模型）、`Locales/`（本地化 csv）。游戏由 NML 运行时直接编译 `Source/`，`dotnet build` 产物仅用于开发检查。
 
-完整目录职责、初始化顺序与新代码落点速查表见 [`Prompts/ARCHITECTURE.md`](Prompts/ARCHITECTURE.md)。
+[项目文档索引](Doc/README.md)按架构、系统、开发指南和规划导航。新代码落点速查表见 [`Prompts/ARCHITECTURE.md`](Prompts/ARCHITECTURE.md)。
 
 原版游戏源码位于 `.GameSource/`。需要核对原版资源时，优先参考 `.GameSource\Assets`，包括图标、贴图、图集、预制体、音效和资源路径命名；新增或替换 Mod 资源前，先确认原版资源结构，避免凭猜测复刻路径或命名。
 
@@ -15,7 +15,7 @@
 - 多任务开发使用 [develop 技能](.agents/skills/develop/SKILL.md)。一个任务使用自己的 worktree 和游戏环境。Linux 支持独立实机验证和收尾，Windows 支持副本准备、编译引用和回收。
 
 - `dotnet build Cultiway.csproj -c Debug`：还原对本地 WorldBox 安装目录的引用，并将调试 DLL 输出到 `bin/Debug/net48/`（仅供 IDE 与静态检查，游戏由 NML 自行编译 `Source/`）。
-- 测试通过运行本地 WorldBox (../worldbox.exe) 进行，模组加载器会自动编译并加载mod。
+- 实机调试遵循[调试约定](Prompts/DEBUG.md)。相关入口、证据与资源回收见[实机验证](Doc/开发指南/实机验证.md)。
 
 ## 编码约束
 
@@ -27,7 +27,7 @@
 
 ## 功能规划设计
 
-涉及一个复杂的系统、功能等的设计时，开始设计前必须阅读 [`Prompts/PLAN.md`](Prompts/PLAN.md)
+复杂设计与文档调整前阅读[规划与文档维护](Prompts/PLAN.md)。优先更新已有主题，完成后将现行规则写回系统页，待办只列未完事项。
 
 ## 注意事项
 
@@ -42,6 +42,6 @@
 
 遵循 `git log -5` 中现有的 Conventional Commit 风格，例如 `feat:`、`bugfix:`、`feat(scope): 描述`。摘要保持简短、现在时，并限定在单一变更范围内。提交信息应使用中文。
 
-开发中可将阶段成果提交到工作分支。等路线图中一项完整的编号 TODO 达成结束条件，完成必要验证并备齐交付物，再合并到 `codex/dev` 并推送。
+开发中可将阶段成果提交到工作分支。按约定的交付范围完成必要验证并备齐交付物后，依用户授权合并到 `codex/dev` 和推送。
 
 Pull Request 需要说明玩法影响，包含复现或验证步骤；涉及 UI 的变更应附截图或 GIF。关联相关路线图条目或 issue，标明 `GameResources/` 下新增的资源文件，并说明是否需要 Mod 用户执行手动迁移步骤。

@@ -67,7 +67,7 @@ def main():
     # 文档中的链接使用各资产目录，不复用相对网页的链接。
     for row in records:
         page=ROOT/'Art/Worldfall'/row['asset']/row['version']/'index.html'
-        title='['+row['label']+']('+common.link(page,ROOT/'Doc/修仙贴图三维化/群系透明叶片')+')' if page.is_file() else row['label']
+        title='['+row['label']+']('+common.link(page,OUT)+')' if page.is_file() else row['label']
         doc+='| '+title+' | '+str(row['models'])+' | '+row['status']+' | '+row['note']+' |\n'
     flora=common.read(ROOT/'Art/Worldfall/biome-flora-leaf-cards-v1/progress.json')
     doc+='\n## 花草\n\n15类按真实材料检查，其中11类、102模型含透明叶片或薄花瓣；竹笋、火团、骨片和器官4类保留实体。游戏效果待用户查看。\n\n| 群系 | 模型数 | 状态 | 部位 |\n| --- | ---: | --- | --- |\n'
@@ -75,9 +75,9 @@ def main():
         title=row['label']
         if row.get('inspection_page'):
             page=(ROOT/'Art/Worldfall/biome-flora-leaf-cards-v1'/row['inspection_page']).resolve()
-            title='['+title+']('+common.link(page,ROOT/'Doc/修仙贴图三维化/群系透明叶片')+')'
+            title='['+title+']('+common.link(page,OUT)+')'
         doc+='| '+title+' | '+str(row['models'])+' | '+row['status']+' | '+row['note']+' |\n'
-    (ROOT/'Doc/修仙贴图三维化/群系透明叶片/资产结果.md').write_text(doc,encoding='utf-8')
+    (OUT/'资产结果.md').write_text(doc,encoding='utf-8')
     print(json.dumps({k:result[k] for k in ('published_assets','target_assets','covered_models')},ensure_ascii=False))
 
 

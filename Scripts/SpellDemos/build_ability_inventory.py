@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""用实际运行登记、本地中文和源码位置生成任务 0.01 的完整清单。"""
+"""用实际运行登记、本地中文和源码位置生成当次运行清单。"""
 
 import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
+from urllib.parse import quote
 
 
 PROJECT = Path(__file__).resolve().parents[2]
-DESTINATION = PROJECT / "Doc/技能系统全面重构/全部能力登记表.md"
 
 # 这些是取得方式的说明，不是新增的游戏登记，也不表示已迁入新系统。
 CATEGORIES = {
@@ -124,7 +125,7 @@ def entry_files(entry, declarations, types, texts):
 
 
 def enrich(entry, names, declarations, types, texts):
-    """补齐 0.01 的七项信息；不把登记当成自然可用或迁移完成。"""
+    """补齐清单中的七项信息；不把登记当成自然可用或迁移完成。"""
     entry = dict(entry)
     source, acquisition, mode, _ = CATEGORIES[entry["kind"]]
     key = entry.get("nameKey", entry["id"])
@@ -138,8 +139,10 @@ def enrich(entry, names, declarations, types, texts):
     elif entry["kind"] == "城市功能工程":
         display = UTILITY_NAMES[entry["name"]]
     elif entry["kind"] == "技能资产":
-        if entry["learnable"] and not entry["id"].startswith("Cultiway.KnightTechnique."):
-            source, acquisition, mode = "普通已学法术", "法网或卷轴学习、万法阁明确授予；须通过学习服务的实际条件", "主动法术"
+        if entry["execution"].endswith(".LearnedSpellV4Abilities"):
+            source, acquisition, mode = "四代法术", "由学习服务校验角色和配方", "主动法术"
+        elif entry["learnable"] and not entry["id"].startswith("Cultiway.KnightTechnique."):
+            source, acquisition, mode = "普通已学法术", "按实际来源通过学习服务取得", "主动法术"
         elif entry["id"].startswith("Cultiway.CoreFormation.Skill."):
             source, acquisition = "修炼成果派生", "由形成效果授予执行容器，不能作为普通法术学习"
         elif entry["id"].startswith("Cultiway.KnightTechnique."):
@@ -179,7 +182,7 @@ def inventory_references(data):
     return references
 
 
-def render(data, declarations, types, texts, names):
+def render(data, declarations, types, texts, names, destination):
     """生成人工可查的表，并核对引用和文件位置。"""
     entries = [enrich(entry, names, declarations, types, texts) for entry in data["entries"]]
     references = inventory_references(data)
@@ -197,7 +200,7 @@ def render(data, declarations, types, texts, names):
         outgoing[reference["owner"]].append(reference["role"] + " → `" + reference["target"] + "`")
         incoming[reference["target"]].append("来自 `" + reference["owner"] + "`")
     counts = Counter(entry["kind"] for entry in entries)
-    lines = ["# 全部能力登记表", "", "对应 TODO **0.01**。本表由实际运行登记与仓库源码生成，不表示迁移、表现或最终验收通过。", "",
+    lines = ["# 全部能力登记表", "", "本表按本次运行登记和对应源码生成。各项的实机效果需单独验证。", "",
              f"实际导出时间：{data['generatedAt']}；模组程序集：`{data['assembly']}`。", "",
              f"共 **{len(entries)} 项登记、{len(references)} 项明确引用、{len(data['sourceEntrances'])} 个主动来源入口**。来源、执行体、状态及资料分别计数，不能相加成独立法术数量。", "",
              "`key` 是清单中的稳定定位符；冒号后沿用实际资产编号。形成效果由原子、效果族和等级共同定位，元神命令由来源编号及条目编号定位。", "",
@@ -210,7 +213,7 @@ def render(data, declarations, types, texts, names):
         files = sorted(type_files(provider["type"], types))
         if not files:
             raise ValueError("来源缺少源码：" + provider["type"])
-        lines.append(f"| `{provider['id']}` | `{provider['type']}`；{file_links(files)} |")
+        lines.append(f"| `{provider['id']}` | `{provider['type']}`；{file_links(files, destination)} |")
     for kind in counts:
         lines += ["", "## " + kind, "", "| 稳定定位符 | 显示名 | 来源及取得方式 | 主动/被动 | 内部派生与引用 | 相关文件 |", "|---|---|---|---|---|---|"]
         for entry in sorted((entry for entry in entries if entry["kind"] == kind), key=lambda entry: entry["key"]):
@@ -218,7 +221,7 @@ def render(data, declarations, types, texts, names):
             if entry.get("variants"):
                 related.append(f"旧变体索引 0 至 {entry['variants'] - 1}")
             cells = ["`" + entry["key"] + "`", entry["displayName"], entry["origin"] + "；" + entry["acquisition"], entry["mode"],
-                     "；".join(related) or "无单独派生登记；详见相关文件", file_links(entry["files"])]
+                     "；".join(related) or "无单独派生登记；详见相关文件", file_links(entry["files"], destination)]
             lines.append("| " + " | ".join(cell.replace("|", "\\|").replace("\n", " ") for cell in cells) + " |")
     lines += ["", "## 没有独立技能资产的过程与设施", "",
               "以下是必须纳入后续入口追踪的现有玩法。`process:` 后为实际负责类名，只是清单定位符。它们没有被伪装成可学习法术。宗门建筑提供场所和权限，物品能力继续归实际物品所有；当前灵脉代码也不等于已经实现阵法法术。", "",
@@ -226,13 +229,13 @@ def render(data, declarations, types, texts, names):
     for owner, name, acquisition, mode, file in PROCESSES:
         if not (PROJECT / file).exists():
             raise ValueError("过程文件不存在：" + file)
-        lines.append(f"| `process:{owner}` | {name} | {acquisition} | {mode} | {file_links([file])} |")
+        lines.append(f"| `process:{owner}` | {name} | {acquisition} | {mode} | {file_links([file], destination)} |")
     lines += ["", "## 动态结果与范围边界", "",
               f"- 本次实际游戏目录有表内 {counts['构造资料']} 项构造。修士新创法沿用 `Cultiway.Created.*` 正式编号，定义数量随世界增长；重新导出会逐项列出当前世界已登记结果，不能穷举未来生成结果。",
-              "- 词条及轨迹是改造输入，不是独立能力。当前可选择的登记见同次导出的 `catalog.json`；内部运动入口由技能实际轨迹编号和相关文件追踪。0.04 再逐项固定资料与操作边界。",
+              "- 词条及轨迹是改造输入，不是独立能力。当前可选择的登记见同次导出的 `catalog.json`；内部运动入口由技能实际轨迹编号和相关文件追踪。",
               "- 法宝形制、材料、修炼原子和器官中只有提供能力或实际作用的登记进入对应表。普通建筑、美术变体、图标与数值属性不额外算招式。",
-              "- `body:Cultiway.PalmStrike` 与 `construction:Cultiway.PalmStrike` 是同一掌击的来源入口和构造定义，不是两招。九项战技与九个 `.Execution` 也分别是入口与内部执行。",
-              "- 本表核对登记、取得类型、派生和文件。逐项学习、支付、动作、作用、显示、人工与自主使用、保存及旧路径删除仍属于 **0.03**，不会因本表生成而提前勾选。", "",
+              "- `body:Cultiway.PalmStrike` 与 `construction:Cultiway.PalmStrike` 是同一掌击的来源入口和构造定义，不是两招。",
+              "- 本表只核对登记、取得类型、派生和文件。", "",
               "## 重新生成", "", "```bash", "python3 Scripts/SpellDemos/demo_all.py --launch --inventory --output artifacts/skill_rebuild/ability-inventory",
               "python3 Scripts/SpellDemos/build_ability_inventory.py artifacts/skill_rebuild/ability-inventory/inventory.json", "```", "",
               "实际原始登记保留在上述产物目录；脚本不加载测试世界、不出手、不授予或保存人物能力。", "",
@@ -240,29 +243,45 @@ def render(data, declarations, types, texts, names):
     return "\n".join(lines)
 
 
-def file_links(files):
+def source_link(file, destination):
+    """按报告实际位置计算源码链接，跨盘符时使用文件地址。"""
+    source = PROJECT / file
+    try:
+        relative = Path(os.path.relpath(source, destination.resolve().parent))
+    except ValueError:
+        return source.as_uri()
+    return quote(relative.as_posix())
+
+
+def file_links(files, destination):
     """从文档位置链接回真实文件。"""
-    return "；".join(f"[{file}](../../{file})" for file in files)
+    return "；".join(f"[{file}]({source_link(file, destination)})" for file in files)
 
 
 def main():
-    """生成一次可提交清单，读取错误或悬空引用会直接报告。"""
+    """生成本次运行的清单，读取错误或悬空引用会直接报告。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path, help="demo_all.py --inventory 导出的实际 inventory.json")
-    parser.add_argument("--output", type=Path, default=DESTINATION)
-    parser.add_argument("--entrypoints", action="store_true", help="生成任务0.03的调用及保存入口表和JSON")
+    parser.add_argument("--output", type=Path, help="默认写到输入登记表所在目录")
+    parser.add_argument("--entrypoints", action="store_true", help="生成调用及保存入口表和JSON")
     arguments = parser.parse_args()
     data = json.loads(arguments.inventory.read_text(encoding="utf-8"))
     if data["schema"] != 2:
         raise ValueError("请先用当前工具重新导出运行登记，需要格式第二版")
+    filename = "各能力调用与保存入口.md" if arguments.entrypoints else "全部能力登记表.md"
+    output = arguments.output or arguments.inventory.with_name(filename)
+    if output.resolve() == arguments.inventory.resolve() or (
+        arguments.entrypoints and output.with_suffix(".json").resolve() == arguments.inventory.resolve()
+    ):
+        parser.error("输出会覆盖输入登记表，请另选文件名")
+    output.parent.mkdir(parents=True, exist_ok=True)
     if arguments.entrypoints:
         from ability_entrypoints import export_entrypoints
-        output = arguments.output if arguments.output != DESTINATION else DESTINATION.with_name("各能力调用与保存入口.md")
         export_entrypoints(data, output)
         return
     declarations, types, texts = source_index()
-    arguments.output.write_text(render(data, declarations, types, texts, locale_index()), encoding="utf-8")
-    print(f"已生成 {arguments.output}（{len(data['entries'])} 项实际登记）")
+    output.write_text(render(data, declarations, types, texts, locale_index(), output), encoding="utf-8")
+    print(f"已生成 {output}（{len(data['entries'])} 项实际登记）")
 
 
 if __name__ == "__main__":

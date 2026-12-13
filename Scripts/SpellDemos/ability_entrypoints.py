@@ -1,11 +1,11 @@
-"""任务 0.03 的现有调用路径；只供开发清点，不参与游戏注册或施放。"""
+"""导出能力实际调用路径与保存入口。"""
 
 import json
 import re
 from collections import Counter
 from pathlib import Path
 
-from build_ability_inventory import CATEGORIES, PROCESSES, PROJECT, enrich, inventory_references, locale_index, source_index
+from build_ability_inventory import CATEGORIES, PROCESSES, PROJECT, enrich, inventory_references, locale_index, source_index, source_link
 
 
 FIELDS = dict(learning="学习", casting="施法", payment="支付", action="动作", effect="作用",
@@ -29,9 +29,9 @@ def at(text, *sources):
 
 
 LEARNED = {
-    "learning": at("法网、卷轴学习或万法阁授予，经统一学习服务建立已学关系。",
+    "learning": at("魔网、卷轴学习等来源，经统一学习服务建立已学关系。",
                    SKILL + "SkillOwnershipService.cs::Learn(", CONTENT + "Magic/MagicWebStudyService.cs",
-                   CONTENT + "Magic/MagicScrollStudyService.cs", SKILL + "Wanfa/WanfaGrantSession.cs"),
+                   CONTENT + "Magic/MagicScrollStudyService.cs"),
     "casting": at("已学提供者形成计划，交由正式发射入口。", SKILL + "ActiveAbilities/LearnedSkillActiveAbilityProvider.cs::public bool TryUse",
                   SKILL + "SkillRuntime.cs::public bool StartSkillSequence"),
     "payment": at("按实际容器、词条、计划和资源绑定报价；序列按来源选择预付或逐发支付。资产默认资源不等于本次实际扣费。",
@@ -64,9 +64,9 @@ CONSTRUCTION = {
                  NEW + "BodyActionBinding.cs", CORE + "Skills/BodyMotion.cs"),
     "effect": at("共同接触、屏障、世界原理及结果，由实际玩法拥有永久事实。",
                  NEW + "ConstructedAbilityContacts.cs", NEW + "ConstructedAbilityWorldContacts.cs"),
-    "display": at("共同状态发布形体及身体姿态，原版和 Worldfall 分别绘制。",
+    "display": at("按实际形体和身体姿态提交画面。",
                   NEW + "ConstructedAbilityPresentation.cs", CORE + "Visuals/Forms/FormNativeRenderSystem.cs",
-                  CONTENT + "Compatibility/Worldfall/FormWorldfallRenderer.cs", CONTENT + "Compatibility/Worldfall/BodyWorldfallRenderer.cs"),
+                  CONTENT + "Visuals/PixelFx/PixelFxPresentation.cs"),
     "manual": at("共同能力栏入口受当前能力通道、身体及目标限制。", MANUAL, NEW + "ConstructedAbilityService.cs::GetChannels"),
     "autonomous": at("战斗提供者选择已学构造；日常需求及城市工程分别提交正式施放。",
                      AI, NEW + "ConstructedAbilityWorldNeeds.cs", CONTENT + "CollectiveProjects/MagicUtilityProjectExecutor.cs"),
@@ -142,7 +142,7 @@ FORMATION = dict(LEARNED,
     manual=at("形成主动声明 Combat，可经附体轮换手动释放；被动没有独立按钮，不能按仅有 World 通道来判断手动可用性。",
               ABILITIES + "CoreFormationActiveAbilityProvider.cs::ActiveAbilityChannel.Combat", MANUAL),
     persistence=at("cultivation 保存形成成果与原子；objects 按稳定编号重建来源容器，并保存形成状态及冷却。",
-                   SAVE + "CharacterSaveService.cs::CaptureCultivation", PARTS + '::Component<CoreFormationEffectState>', OLD_SAVE))
+                   SAVE + "CharacterSaveService.cs::CaptureCultivation", PARTS + '::Component<FormationDamageAdaptation>', SAVE + 'WorldObjectsV5ToV6.cs', OLD_SAVE))
 
 STATUS = {
     "learning": at("不单独学习，由实际法术、物品或玩法施加。", CORE + "Libraries/StatusEffectAsset.cs::public Entity NewEntity"),
@@ -221,15 +221,15 @@ COMMANDS = {
         "engage": ["YuanshenAdvancedNodeService.TryAssignFocusedEngage"]},
 }
 
-ROUTES["utility"] = dict(LEARNED,
-    casting=at("原学习资料在正式发射前转换，受理后确认本发支付。",
-               SKILL + "Systems/LogicSkillCastSequenceSystem.cs", NEW + "UtilityConstructionMigration.cs::internal static SkillEmissionResult Emit"),
-    action=at("按原功能资料建立共同区域；不相容的资料在受理时拒绝。", NEW + "UtilityConstructionMigration.cs"),
-    effect=CONSTRUCTION["effect"],
-    display=at("实际地形、植被、麦田和云由原版显示，局部反馈来自确实变化的位置。",
-               NEW + "UtilityConstructionMigration.cs", "Content/AbilityShapes/world_domain.json"),
-    persistence=at("原已学容器仍按 objects 蓝图恢复；转换定义不写入已学目录。原版地块及 constructed_weather 保存独立天气。",
-                   OLD_SAVE, NEW + "ConstructedRainClouds.cs::constructed_weather"))
+V4 = CONTENT + "Combat/SkillV4/"
+ROUTES["spell_v4"] = dict(LEARNED,
+    learning=at("人物领悟或学习四代基础术与自创成品。", V4 + "LearnedSpellV4Abilities.cs::internal static bool TryLearn"),
+    casting=at("检查已学关系和目标，受理本次施放。", V4 + "LearnedSpellV4Abilities.cs::public bool TryUse"),
+    payment=at("按成品和实际支付时机结算。", V4 + "WorldSpellCast.cs"),
+    action=at("按编排、轨迹和施法源推进。", SKILL + "Spells/SpellRunner.cs", V4 + "SpellSourceRuntime.cs"),
+    effect=at("世界作用确认后按结果接续。", V4 + "WorldSpellCast.cs", V4 + "SpellV4Follow.cs"),
+    display=at("按当前法体及实际结果绘制。", V4 + "WorldSpellCast.cs"),
+    persistence=at("恢复成品及已学关系。", V4 + "SpellV4Creations.cs", V4 + "LearnedSpellV4Abilities.cs"))
 
 ROUTES["weapon"] = dict(LEARNED,
     learning=at("筑基御器来源提供实际武器容器，不作为普通学习法术。", CONTENT + "WeaponControl/WeaponControlSkills.cs::SourceGranted"),
@@ -280,6 +280,7 @@ ROUTES["tribulation"] = dict(LEARNED,
                    SAVE + "WorldEnvironmentSaveService.cs::baleful-tribulation", CONTENT + "BalefulWindTribulationSkillService.cs::CaptureWorldSave"))
 
 PROVIDER_ROUTES = {
+    "content.learned_spell_v4": "spell_v4",
     "core.learned_skill": "learned", "content.creature_phenotype": "organ", "content.weapon_control": "weapon",
     "content.yao_core": "organ", "content.artifact": "artifact", "content.talisman": "consumable",
     "content.magic_scroll": "consumable", "content.knight_techniques": "knight", "content.core_formation": "formation",
@@ -406,14 +407,14 @@ def entry_overrides(entry, profile):
     return {}
 
 
-def render_entrypoints(payload):
+def render_entrypoints(payload, destination):
     """先解释共用九字段，再逐项列出应用路径、差异与实际回调。"""
     profiles = payload["profiles"]
-    lines = ["# 各能力调用与保存入口", "", "对应 TODO **0.03**，以[全部能力登记表](全部能力登记表.md)的稳定定位符逐项关联。", "",
+    lines = ["# 各能力调用与保存入口", "", "使用同次运行登记表中的稳定定位符关联来源。", "",
              f"快照：{payload['generatedAt']}；代码及工具内容指纹：`{payload['version']['sha256']}`。", "",
              f"本次覆盖 {len(payload['entries'])} 项登记、{len(payload['sourceEntrances'])} 个主动来源和 {len(payload['processes'])} 个无独立技能资产的过程。", "",
              "每项先应用所列路径的九个字段，再应用本项的差异覆盖；JSON 保留同样的关联、源文件行和具体回调。被动、来源资料和纯显示辅助写明不适用，不能把存在同组主动入口等同于该项可手动释放。", "",
-             "本表证明当前代码的调用与保存位置，不证明每个入口已经通过实机、存档升级、动画质量或 Worldfall 验收。后续实际迁移、性能及画面任务继续保持未完成。", "",
+             "本表证明当前代码的调用与保存位置，不证明每个入口已经通过实机、存档升级、动画质量或 Worldfall 验收。", "",
              "## 当前执行入口", "",
              "- 已学法术、器官和修炼来源通过正式发射，各项在受理时确定支付及真实作用。",
              "- 飞剑、原版箭矢和离手兵器由真实器物推进，近战战技使用身体和武器接触。",
@@ -424,11 +425,11 @@ def render_entrypoints(payload):
         lines += ["", "<a id=\"route-" + key + "\"></a>", "", "## 路径 " + key, "", "| 环节 | 当前行为及入口 |", "|---|---|"]
         for field, label in FIELDS.items():
             cell = fields[field]
-            lines.append("| " + label + " | " + cell["text"] + " " + links(cell["sources"]) + " |")
+            lines.append("| " + label + " | " + cell["text"] + " " + links(cell["sources"], destination) + " |")
     for kind in Counter(row["kind"] for row in payload["entries"]):
         lines += ["", "## " + kind, "", "| 稳定定位符与名称 | 应用路径 | 本项调用差异 | 当前作用/显示与回调 | 执行说明 |", "|---|---|---|---|---|"]
         for entry in (entry for entry in payload["entries"] if entry["kind"] == kind):
-            changes = [FIELDS[field] + "：" + cell["text"] + links(cell["sources"]) for field, cell in entry["overrides"].items()]
+            changes = [FIELDS[field] + "：" + cell["text"] + links(cell["sources"], destination) for field, cell in entry["overrides"].items()]
             details = entry["details"]
             if "castResources" in details:
                 resource = "、".join(details["castResources"] or []) or "未声明默认资源，按来源容器解析"
@@ -448,9 +449,9 @@ def render_entrypoints(payload):
             for name in ("channels", "impact", "spatialForm", "spatial", "activation", "target"):
                 if details.get(name) is not None: facts.append(name + "：" + str(details[name]))
             if entry["callbacks"]:
-                facts += ["`" + ref["symbol"] + "` " + links([ref]) for ref in entry["callbacks"]]
+                facts += ["`" + ref["symbol"] + "` " + links([ref], destination) for ref in entry["callbacks"]]
             else:
-                facts.append("无本项独立委托；使用路径及声明资料 " + links(entry["declaration"]))
+                facts.append("无本项独立委托；使用路径及声明资料 " + links(entry["declaration"], destination))
             cells = ["`" + entry["key"] + "` " + entry["name"], "[" + entry["profile"] + "](#route-" + entry["profile"] + ")",
                      "<br>".join(changes) or "按上述完整九字段；具体作用由右列登记决定", "<br>".join(facts), entry["migration"]]
             lines.append("| " + " | ".join(cell.replace("|", "\\|").replace("\n", " ") for cell in cells) + " |")
@@ -500,16 +501,18 @@ def route_id(entry):
         if identifier.startswith("Cultiway.KnightTechnique."): return "knight"
         if identifier == "Cultiway.WeaponControl": return "weapon"
         if "Tribulation" in identifier: return "tribulation"
-        return "utility" if "ConstructedAbilityService" in entry["execution"] else "learned"
+        if identifier.startswith("v4.") or "LearnedSpellV4Abilities" in entry["execution"]:
+            return "spell_v4"
+        return "construction" if "ConstructedAbilityService" in entry["execution"] else "learned"
     return {"法宝能力": "artifact", "战技定义": "knight", "器官等级": "organ", "器官被动效果": "organ",
             "状态定义": "status", "修炼形成原子": "formation", "修炼形成效果": "formation",
             "妖丹神通来源": "organ", "丹药效果原子": "elixir", "城市功能工程": "city", "身体动作": "palm",
             "构造资料": "construction", "元神功能命令": entry.get("provider")}[kind]
 
 
-def links(refs):
+def links(refs, destination):
     """文档引用带源码行号；机器资料另保留定位文字。"""
-    return "；".join(f"[{ref['file']}:{ref['line']}](../../{ref['file']}#L{ref['line']})" for ref in refs)
+    return "；".join(f"[{ref['file']}:{ref['line']}]({source_link(ref['file'], destination)}#L{ref['line']})" for ref in refs)
 
 
 def export_entrypoints(data, destination):
@@ -528,7 +531,7 @@ def export_entrypoints(data, destination):
     execution_notes = {
         "palm": "原掌击入口提交共同身体动作",
         "construction": "独立构造经共同编译和执行",
-        "utility": "正式发射接入实际世界作用，旧编号和学习资料保留",
+        "spell_v4": "按四代配方执行",
         "learned": "已学容器经正式发射，学习关系沿用原编号",
         "weapon": "原武器按实际发射和回手规则执行",
         "internal_artifact": "所属法宝维护的专属部位或执行记录",
@@ -576,7 +579,7 @@ def export_entrypoints(data, destination):
             raise ValueError("调用资料未包含完整九字段：" + str(row))
     payload = dict(schema=1, generatedAt=data["generatedAt"], version=data["version"], profiles=profiles,
                    entries=entries, sourceEntrances=source_rows, processes=processes)
-    destination.write_text(render_entrypoints(payload), encoding="utf-8")
+    destination.write_text(render_entrypoints(payload, destination), encoding="utf-8")
     destination.with_suffix(".json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"调用与保存入口：{len(entries)} 项登记、{len(source_rows)} 个来源、{len(processes)} 个过程；{destination}")
     return payload
