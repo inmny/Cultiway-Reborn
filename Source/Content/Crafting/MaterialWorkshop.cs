@@ -50,6 +50,10 @@ internal static partial class MaterialWorkshop
             int scrap = lot.Units * remainder / 100;
             return new MaterialCut(form, output, keep, lot.Units - loss - scrap, scrap, loss, activity);
         }
+        // 矿工和傀儡交回一整件露头。玩家可选择在工坊沿天然界面分离，避免重复获得整份晶格。
+        if (lot.Form == "Whole" && (lot.Part is "ore.crystal" or "ore.layer") &&
+            new NaturalForm(lot.NaturalCode) is { Valid: true, Ore: true })
+            yield return Step("Separate", shape, lot.Structure & ~(Metal | Absorbent), 0, remainder: 25);
         if (lot.Form == "Whole" && (lot.Structure & (Grain | Mineral)) != 0)
             yield return Step("Cut", shape, lot.Structure & ~(ThunderVein | CrystalLattice), 5, remainder: 27);
         if (lot.Form is "Whole" or "Cut" or "Scrap" && (lot.Structure & (Grain | Mineral)) != 0)
@@ -147,7 +151,9 @@ internal static partial class MaterialWorkshop
         try
         {
             MakeChild(step.Shape, step.Form, step.Main, step.Loss, step.Keep, step.Activity, true);
-            if (step.Scrap > 0)
+            if (form == "Separate")
+                MakeChild(ItemShapes.Stone, "Separate", step.Scrap, 0, Mineral | (parent.Structure & (Metal | Absorbent)), .5f, false);
+            else if (step.Scrap > 0)
                 MakeChild(facts.Shape.Type, "Scrap", step.Scrap, 0, parent.Structure & (Grain | Mineral), .5f, false);
             foreach (var product in products) owner.AddSpecialItem(product);
             owner.ExtractSpecialItem(input);
@@ -188,11 +194,21 @@ internal static partial class MaterialWorkshop
                 "Tempered" => parent.Impurity * .25f,
                 _ => parent.Impurity
             };
-            string title = ("Cultiway.Inspect.Material." + kind).Localize();
+            string title = ("Cultiway.Inspect.Material." + kind).Localize() + " · " + facts.Shape.shape_id.Localize();
+            if (kind == "Separate")
+            {
+                var original = new NaturalForm(parent.NaturalCode);
+                lot.Form = "Whole";
+                lot.NaturalSide = !primary;
+                lot.Part = primary ? "ore.core" : "ore.matrix";
+                lot.Structure = structure | (parent.Structure & (Charged | Cold | MaterialStructure.Heat));
+                lot.Conduction = primary ? parent.Conduction : Mathf.Clamp01(.36f + (lot.Supports(Metal) ? .42f : 0));
+                title = original.Name + " · " + original.PartName(!primary);
+            }
             var child = SpecialItemUtils.StartBuild(shape, facts.Creation.created_time, facts.Creation.creator,
                 1e6f, facts.Creation.creator_asset_id).AddTag<TagIngredient>().AddComponent(lot)
                 .AddComponent(ItemLevel.FromValue((int)facts.Level * units / parent.Units))
-                .AddComponent(new EntityName(title + " · " + facts.Shape.shape_id.Localize())).Build();
+                .AddComponent(new EntityName(title)).Build();
             products.Add(child);
             if (input.TryGetComponent(out AliveTimer age)) child.AddComponent(age);
             if (input.TryGetComponent(out AliveTimeLimit limit)) child.AddComponent(limit);

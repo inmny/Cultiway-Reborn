@@ -87,7 +87,7 @@ internal static class SubWorldContent
             source += $"/{instance}/{local}";
         if (shape == ItemShapes.Crystal && instance > 0)
         {
-            Crafting.MineralDeposits.Give(actor, Crafting.MineralDeposits.Types[10], source);
+            Crafting.MineralDeposits.Relic(actor, source);
             return true;
         }
         var item = SpecialItemUtils.StartBuild(shape, SimulationTime.Now, year_limit: 1e6f)

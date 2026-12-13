@@ -37,8 +37,11 @@ internal readonly struct ElixirProfile
             units += input.Units;
             properties |= input.Structure;
             activity += input.Units * input.Activity;
-            var kind = input.Supports(MaterialStructure.Charged) || input.Part is "ore.magnet" ? MedicineKind.Storm : input.Part switch
+            var form = new NaturalForm(input.NaturalCode);
+            var kind = input.Supports(MaterialStructure.Charged) ? MedicineKind.Storm :
+                form.Valid ? form.Medicine(input.NaturalSide) : input.Part switch
             {
+                "ore.magnet" => MedicineKind.Storm,
                 "vine.sap" or "red.fruit" or "yao.heart.warbeast" => MedicineKind.Blood,
                 "soul.resin" or "moon.pollen" or "tea.bud" => MedicineKind.Mind,
                 "fungus.cap" => MedicineKind.Marrow,

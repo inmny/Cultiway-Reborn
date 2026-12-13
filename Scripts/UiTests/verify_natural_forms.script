@@ -1,0 +1,143 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立测试环境");
+Config.paused = true;
+Game.Resume();
+ScrollWindow.hideAllEvent(false);
+await Game.NextFrame();
+var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+var assembly = typeof(ActorExtend).Assembly;
+var harvest = assembly.GetType("Cultiway.Content.Crafting.PlantHarvest");
+var deposits = assembly.GetType("Cultiway.Content.Crafting.MineralDeposits");
+var workshop = assembly.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+const string key = "cultiway.nature.1";
+void Check(bool ok, string reason)
+{
+    if (!ok) throw new Exception(reason);
+}
+int Code(Actor unit)
+{
+    unit.data.get(key, out int code, 0);
+    return code;
+}
+WorldTile Bed(int dx)
+{
+    var tile = World.world.GetTileSimple(94 + dx, 137);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    return tile;
+}
+for (int y = 132; y <= 142; y++)
+for (int x = 89; x <= 108; x++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+Config.paused = false;
+for (int i = 0; i < 12; i++) await Game.NextFrame();
+Config.paused = true;
+var ground = Bed(0);
+var site = Bed(1);
+var reserve = Bed(5);
+var bed = Bed(9);
+var actor = World.world.units.createNewUnit("human", ground, pAdultAge: true);
+var plant = World.world.units.createNewUnit(Actors.Plant.id, ground, pAdultAge: true);
+int birth = Code(plant);
+Check(birth != 0, "出生时缺少构造");
+World.world.units.checkContainer();
+Config.paused = false;
+for (int i = 0; i < 12; i++) await Game.NextFrame();
+Config.paused = true;
+void Move(WorldTile tile)
+{
+    actor.current_position = tile.pos;
+    actor.setCurrentTile(tile);
+    actor.updatePos();
+}
+Move(ground);
+var unit = plant.GetExtend();
+int cell = WorldWakanService.GetTileId(ground.x, ground.y);
+WorldWakanService.SetClean(cell, 50);
+WorldWakanService.SetDirty(cell, 50);
+for (int n = 0; n < 8; n++) harvest.GetMethod("Grow", flags).Invoke(null, new object[] { plant });
+Check(Code(plant) == birth, "催熟改变了长期构造");
+// 压缩测试日历，仍要求实际扣除地块资源并获得灵力。
+var context = new CultivationTriggerContext(unit, CultivationTriggerKind.ActiveTick,
+    CultivationActivityKind.PlantPurification, Cultiway.Const.TimeScales.SecPerYear * 12);
+WorldWakanService.SetDirty(cell, 0);
+CultivateMethods.TryDispatch(in context);
+Check(Code(plant) == birth, "空地块产生了进化");
+var rock = World.world.buildings.addBuilding("mineral_adamantine", site, pCheckForBuild: false);
+var next = World.world.buildings.addBuilding("mineral_adamantine", reserve, pCheckForBuild: false);
+rock.data.get(key, out int originalRock, 0);
+next.data.get(key, out int reserveCode, 0);
+Check(originalRock != 0 && reserveCode != 0 && site.building == rock && rock.isUsable(), "测试地块缺少可用原矿");
+deposits.GetMethod("Charge", flags).Invoke(null, new object[] { ground.pos, 1 });
+WorldWakanService.SetDirty(cell, 800);
+unit.GetCultisys<Xian>().wakan = 0;
+for (int i = 0; i < 10 && Code(plant) == birth; i++) CultivateMethods.TryDispatch(in context);
+int evolved = Code(plant);
+float gained = unit.GetCultisys<Xian>().wakan;
+Check(gained > 0 && WorldWakanService.GetDirty(cell) < 800 && (evolved >> 19 & 3) == 2 &&
+    (evolved & 0x7ffff) == (birth & 0x7ffff), "实际修炼未保留母体并长出雷脉");
+bool Pick(bool side) => (bool)harvest.GetMethod("Collect", flags).Invoke(null, new object[] { actor, plant, side });
+Check(Pick(true) && !Pick(true) && Pick(false) && !Pick(false), "主副材料重复交付");
+rock.data.get(key, out int chargedRock, 0);
+Check(chargedRock != originalRock && (chargedRock & 0x7ffff) == (originalRock & 0x7ffff), $"受雷前后 {originalRock} / {chargedRock}，位置 {site.pos} / {ground.pos}");
+rock.extractResources(actor);
+var owner = actor.GetExtend();
+var ore = owner.GetItems().Single(t => t.TryGetComponent(out MaterialLot m) && m.NaturalCode == chargedRock);
+string batch = ore.GetComponent<MaterialLot>().Batch;
+var args = new object[] { actor, ore, "Separate", null };
+Check((bool)workshop.GetMethod("TryProcess", flags).Invoke(null, args) && ore.IsNull, "分离未消耗矿体");
+var lots = owner.GetItems().Where(t => t.HasComponent<MaterialLot>()).Select(t => t.GetComponent<MaterialLot>()).ToArray();
+foreach (int source in new[] { evolved, chargedRock })
+{
+    var materials = lots.Where(m => m.NaturalCode == source).ToArray();
+    Check(materials.Length == 2 && materials.Sum(m => m.Units) == 100 && materials.All(m => m.Supports(MaterialStructure.Charged)), "份额或带电丢失");
+    Check(materials.Single(m => m.NaturalSide).Units == 25, "副材料份额错误");
+}
+Check(lots.Count(m => m.Parent == batch) == 2, "分离来源批号不一致");
+string Inventory(Actor carrier) => string.Join("|", carrier.GetExtend().GetItems().Where(t => t.HasComponent<MaterialLot>()).Select(t =>
+{
+    var m = t.GetComponent<MaterialLot>();
+    var sprite = t.GetComponent<SpecialItem>().GetSprite();
+    Check(sprite != null && sprite.texture.name == "NaturalForm", "未使用实际部位图标");
+    return $"{m.Batch} {m.Units} {m.NaturalCode} {m.NaturalSide} {m.Part} {m.Parent}";
+}).OrderBy(text => text));
+string inventory = Inventory(actor);
+World.world.buildings.checkContainer();
+long actorId = actor.id, plantId = plant.id;
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "natural-forms");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+actor = World.world.units.get(actorId);
+plant = World.world.units.get(plantId);
+World.world.GetTileSimple(99, 137).building.data.get(key, out int loaded, 0);
+Check(loaded == reserveCode && Code(plant) == evolved && Inventory(actor) == inventory, "读回后矿体、植株或实物变了");
+bed = World.world.GetTileSimple(103, 137);
+Move(bed);
+var seed = actor.GetExtend().GetItems().Single(t => t.TryGetComponent(out MaterialLot m) && m.NaturalCode == evolved && !m.NaturalSide);
+Check((bool)harvest.GetMethod("Sow", flags).Invoke(null, new object[] { actor, seed }) && seed.IsNull, "播种失败");
+World.world.units.checkContainer();
+var child = World.world.units.getSimpleList().First(t => t.current_tile == bed && t.asset == Actors.Plant);
+int inherited = Code(child);
+Check((inherited & 63) == (evolved & 63) && (inherited >> 19 & 63) == 0, "幼株未继承基本形态或复制了母株修为");
+return new { birth, evolved, gained, inherited, originalRock, chargedRock, loaded, pieces = lots.Length,
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray() };

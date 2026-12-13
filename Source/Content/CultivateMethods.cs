@@ -787,6 +787,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float completion = Mathf.Clamp01(settlement.WakanGained / requestedWakan);
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *
                                 efficiency.FinalMultiplier * completion;
+        if (context.Activity == CultivationActivityKind.PlantPurification)
+            Crafting.PlantEvolution.Record(context.Practitioner.Base, effectiveMonths);
         RecordPractice(context.Practitioner, method, effectiveMonths);
     }
 

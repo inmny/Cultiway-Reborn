@@ -94,6 +94,7 @@ internal class Manager
         ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, Crafting.InscribedDevices.Absorb);
         Cultiway.Patch.PatchLightning.RegisterActionBeforeSkyLightningDamage(Crafting.MineralDeposits.Charge);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.MineralDeposits.Mined.Clear);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Visuals.Nature.NaturalPictures.Clear);
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.InscribedDevices.Clear);
         InventoryLifecycle.RegisterBeforeItemExtracted((_, item) => Crafting.InscribedDevices.Recall(item));
         InventoryLifecycle.RegisterBeforeItemAdded((inventory, item) =>

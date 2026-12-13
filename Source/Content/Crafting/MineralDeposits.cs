@@ -15,28 +15,10 @@ namespace Cultiway.Content.Crafting;
 /// <summary>按矿带记剩余开采次数。矿体由原版生成和移除，每次实际开采最多交付一件伴生料。</summary>
 internal static class MineralDeposits
 {
-    /// <summary>矿物的初始物性，容许不同来源使用同一道工序。</summary>
-    internal readonly struct Ore(string id, float conduct, float activity, MaterialStructure traits)
-    {
-        internal readonly string Id = id;
-        internal readonly float Conduct = conduct, Activity = activity;
-        internal readonly MaterialStructure Traits = traits;
-    }
-
-    internal static readonly Ore[] Types =
-    [
-        new("iron", .35f, .08f, Metal), new("copper", .72f, .1f, Metal),
-        new("jade", .62f, .2f, Grain), new("agate", .68f, .26f, CrystalLattice),
-        new("frost", .73f, .65f, CrystalLattice | Cold), new("ember", .77f, .7f, MaterialStructure.Heat),
-        new("magnet", .95f, .6f, Metal | Charged), new("silt", .56f, .52f, Absorbent),
-        new("solar", .86f, .56f, Metal | MaterialStructure.Heat), new("star", .8f, .48f, Metal | Grain),
-        new("void", .94f, .72f, CrystalLattice), new("chaos", 1, .85f, CrystalLattice)
-    ];
-
     /// <summary>每块矿带单独计数，地图切换时释放。</summary>
-    internal static readonly Dictionary<int,int> Mined = new();
+    internal static readonly Dictionary<int, int> Mined = new();
 
-    internal static void Restore(Dictionary<int,int> saved)
+    internal static void Restore(Dictionary<int, int> saved)
     {
         Mined.Clear();
         foreach (var row in saved) Mined.Add(row.Key, row.Value);
@@ -45,45 +27,83 @@ internal static class MineralDeposits
     internal static bool CanMine(Building rock) => rock?.asset?.building_type == BuildingType.Building_Mineral &&
         rock.isUsable() && !rock.isOnRemove() && rock.current_tile?.building == rock;
 
-    /// <summary>采前冻结原地块，采后由移除状态确认。邻近四格共同提供地质信息。</summary>
-    internal static void Extract(Actor miner, WorldTile tile, long id, bool meteor, bool charged)
+    /// <summary>区块只负责储量。相邻区块的露头沿同一条斜向矿脉共享母岩、伴生与主色。</summary>
+    private static int Belt(WorldTile tile) => tile.x / 16 + tile.y / 16 * ((MapBox.width + 15) / 16);
+
+    internal static bool Available(WorldTile tile)
     {
-        if (miner == null || miner.isRekt() || !miner.isAlive() || tile.getBiome()?.grow_minerals_auto == false) return;
-        int belt = tile.x / 16 + tile.y / 16 * ((MapBox.width + 15) / 16);
-        Mined.TryGetValue(belt, out int used);
+        if (tile.getBiome()?.grow_minerals_auto == false) return false;
+        int belt = Belt(tile);
         int seed = unchecked((MapBox.current_world_seed_id.GetHashCode() ^ belt * 7919) * 48611) & int.MaxValue;
-        if (used >= 24 + seed % 24 && !meteor) return;
-        int roll = (int)((seed + id * 31 + used * 17) & 255);
-        int index = seed % 4;
-        if (roll < 60) index = roll % 4;
+        return !Mined.TryGetValue(belt, out int used) || used < 24 + seed % 24;
+    }
+
+    /// <summary>露头生成时决定主成分、晶形与局部矿相。读档时只补缺失的旧矿体。</summary>
+    internal static void FormDeposit(Building rock)
+    {
+        if (rock?.asset?.building_type != BuildingType.Building_Mineral || rock.current_tile == null || Read(rock).Valid) return;
+        var tile = rock.current_tile;
+        var belt = new System.Random(NaturalForm.Seed((tile.x + tile.y / 2) / 18, 179));
+        var local = new System.Random(NaturalForm.Seed(rock.id, tile.tile_id));
+        int body = local.Next(5), facet = local.Next(5), gem = belt.Next(6);
+        int matrix = belt.Next(5), vein = belt.Next(5);
+        if (local.Next(5) == 0) gem = local.Next(6);
+        bool lava = false;
         foreach (var adjacent in tile.neighbours)
         {
-            if (adjacent.Type.lava) { index = 5; break; }
-            if (adjacent.Type.ocean) index = 2;
-            if (adjacent.Type.summit && roll < 64) index = 8;
+            if (adjacent.Type.ocean) facet = 2;
+            if (adjacent.Type.lava) lava = true;
         }
-        if (tile.isFrozen()) index = 4;
-        float dirty = WorldWakanService.GetDirty(tile);
-        if (dirty > 1 && dirty > WorldWakanService.GetClean(tile)) index = 7;
-        if (roll < 3 && dirty > 1 && WorldWakanService.GetClean(tile) > 1) index = 11;
-        if (charged) index = 6;
-        if (meteor) index = 9;
-        Give(miner, Types[index], $"{MapBox.current_world_seed_id}/{belt}/{id}/{used}");
+        if (WorldWakanService.IsInitialized && WorldWakanService.GetDirty(tile) > 1) matrix = 3;
+        var form = NaturalForm.Create(true, body, facet, gem, matrix, vein, local.Next(16));
+        if (tile.isFrozen()) form = form.Evolve(1);
+        if (lava) form = form.Evolve(3);
+        rock.data.get("cultiway.charged", out bool charged, false);
+        if (charged) form = form.Evolve(2);
+        rock.data.set(NaturalForm.Key, form.Code);
+    }
+
+    internal static NaturalForm Read(Building rock)
+    {
+        rock.data.get(NaturalForm.Key, out int code, 0);
+        return new NaturalForm(code);
+    }
+
+    /// <summary>原版确认移除后只交付采前已存在的露头。储量不参与构造抽取。</summary>
+    internal static void Extract(Actor miner, WorldTile tile, long id, bool meteor, NaturalForm form)
+    {
+        if (!form.Valid || miner == null || miner.isRekt() || !miner.isAlive() || !meteor && !Available(tile)) return;
+        int belt = Belt(tile);
+        Mined.TryGetValue(belt, out int used);
+        Give(miner, form, $"{MapBox.current_world_seed_id}/{belt}/{id}/{used}");
         if (!meteor) Mined[belt] = used + 1;
     }
 
-    /// <summary>遗迹与主世界共用批号、导灵和结构结算。</summary>
-    internal static void Give(Actor actor, Ore ore, string source)
+    /// <summary>遗迹保留空间晶格，外部晶面和包裹物由实际来源决定。</summary>
+    internal static void Relic(Actor actor, string source)
     {
-        var shape = (ore.Traits & CrystalLattice) != 0 ? ItemShapes.Crystal : ItemShapes.Stone;
-        var lot = MaterialFacts.Harvest(shape, source, "ore." + ore.Id);
-        lot.Structure = Mineral | ore.Traits;
-        lot.Activity = ore.Activity;
-        lot.Conduction = ore.Conduct;
-        lot.Impurity = .14f;
+        int seed = 17;
+        foreach (char c in source) seed = unchecked(seed * 31 + c);
+        var random = new System.Random(seed);
+        Give(actor, NaturalForm.Create(true, random.Next(5), 0, 5, random.Next(5), random.Next(5), random.Next(16)), source);
+    }
+
+    /// <summary>原矿的晶格、伴生金属、孔隙和夹杂决定工序资格与入炉性质。</summary>
+    private static void Give(Actor actor, NaturalForm form, string source)
+    {
+        bool intact = form.Body != 3 || form.Crown != 2;
+        var shape = intact ? ItemShapes.Crystal : ItemShapes.Stone;
+        var lot = MaterialFacts.Harvest(shape, source, intact ? "ore.crystal" : "ore.layer");
+        lot.Structure = Mineral | (intact ? CrystalLattice : Grain);
+        if (form.Base <= 1 || form.Color == 2) lot.Structure |= Metal;
+        if (form.Color == 3) lot.Structure |= Absorbent;
+        lot.Activity = .24f + form.Blade * .072f + (form.Body == 2 ? .12f : 0);
+        lot.Conduction = .32f + .055f * form.Crown + (form.Base <= 1 ? .28f : .1f);
+        lot.Impurity = .06f + form.Color * .025f + (form.Color == 3 ? .12f : 0);
+        form.Apply(ref lot);
         var piece = SpecialItemUtils.StartBuild(shape, SimulationTime.Now, actor.getName(), 1e6f)
-            .AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(1 + Mathf.FloorToInt(ore.Activity * 15)))
-            .AddComponent(new EntityName(("Cultiway.Resource." + lot.Part).Localize())).Build();
+            .AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(1 + Mathf.FloorToInt(lot.Activity * 15)))
+            .AddComponent(new EntityName(form.Name + " · " + form.PartName(true))).Build();
         IngredientColorService.Apply(piece);
         actor.GetExtend().AddSpecialItem(piece);
     }
@@ -96,7 +116,9 @@ internal static class MineralDeposits
         {
             if (x * x + y * y > radius * radius) continue;
             var tile = World.world.GetTile(center.x + x, center.y + y);
-            if (tile != null && CanMine(tile.building)) tile.building.data.set("cultiway.charged", true);
+            if (tile == null || !CanMine(tile.building)) continue;
+            var form = Read(tile.building);
+            if (form.Valid && form.Latest != 2) tile.building.data.set(NaturalForm.Key, form.Evolve(2).Code);
         }
         var origin = World.world.GetTile(center.x, center.y);
         if (origin == null) return;

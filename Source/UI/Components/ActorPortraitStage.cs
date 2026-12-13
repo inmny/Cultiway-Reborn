@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.Visuals.Nature;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,6 +13,9 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     /// <summary>月下山谷站台在展示区内的位置。</summary>
     private const float FootLevel = .802f;
     private UnitAvatarLoader avatar;
+    private RawImage specimen;
+    private Actor plant;
+    private int plantState;
     private Text nameplate;
     private RectTransform holder;
     private readonly Image[] stars = new Image[18];
@@ -46,6 +51,8 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     /// <summary>用原版肖像的着色与动画容器读取本人整身帧，暂停世界时同样有效。</summary>
     internal static Sprite Frame(Actor actor)
     {
+        if (actor.asset == Content.Actors.Plant && PlantHarvest.Form(actor) is { Valid: true } form)
+            return NaturalPictures.Icon(form, NaturalView.Whole);
         if (actor.kingdom == null || actor.asset.has_override_sprite || actor.asset.is_boat) return null;
         var data = new ActorAvatarData();
         data.setData(actor);
@@ -58,6 +65,26 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     internal void Bind(Actor actor)
     {
         nameplate.text = actor.getName();
+        if (actor.asset == Content.Actors.Plant && PlantHarvest.Form(actor).Valid)
+        {
+            plant = actor;
+            if (actor.getName() == actor.asset.getLocalizedName()) nameplate.text = PlantHarvest.Form(actor).Name;
+            var node = new GameObject("Specimen", typeof(RectTransform), typeof(RawImage));
+            node.transform.SetParent(holder, false);
+            specimen = node.GetComponent<RawImage>();
+            var examine = node.AddComponent<Button>();
+            examine.targetGraphic = specimen;
+            examine.onClick.AddListener(() =>
+            {
+                if (plant != null && !plant.isRekt()) WindowNewCreatureInfo.Inspection.ShowBody(plant);
+            });
+            specimen.rectTransform.sizeDelta = Vector2.one * Mathf.Min(width, height - 39);
+            specimen.rectTransform.anchoredPosition = Vector2.up * 17;
+            specimen.texture = NaturalPictures.Texture(144);
+            plantState = 0;
+            DrawPlant();
+            return;
+        }
         avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
         avatar.avatarSize = 3.55f;
         if (actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
@@ -93,6 +120,13 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     /// <summary>原版加载器持有单位强引用，关闭时连同其临时动画池一起释放。</summary>
     internal void Clear()
     {
+        if (specimen != null)
+        {
+            Destroy(specimen.texture);
+            Destroy(specimen.gameObject);
+            specimen = null;
+            plant = null;
+        }
         if (avatar != null)
         {
             avatar.gameObject.SetActive(false);
@@ -109,9 +143,23 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         nameplate.text = "";
     }
 
+    /// <summary>成长、分化和剪叶后刷新本人。叶形与地图取同一构造。</summary>
+    private void DrawPlant()
+    {
+        if (plant == null || plant.isRekt() || specimen == null) return;
+        var form = PlantHarvest.Form(plant);
+        int stage = PlantHarvest.GrowthFrame(plant);
+        bool cut = stage == 7 && !PlantHarvest.SideAvailable(plant);
+        int state = form.Code | stage << 27 | (cut ? 1 << 30 : 0);
+        if (plantState == state) return;
+        plantState = state;
+        new NaturalModel(form, NaturalView.Whole, false, stage, cut).Paint((Texture2D)specimen.texture, 0, false);
+    }
+
     /// <summary>窗口使用真实时间，暂停世界也能观察；不在每帧重新取装备。</summary>
     private void Update()
     {
+        if (plant != null) DrawPlant();
         float time = Time.unscaledTime;
         for (int i = 0; i < stars.Length; i++)
         {

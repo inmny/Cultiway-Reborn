@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.Nature;
 using Cultiway.Content.Crafting;
 using Cultiway.Utils.Extension;
 using Cultiway.Core.Components;
@@ -20,10 +21,17 @@ internal sealed class CreationInspection : IDisposable
 
     /// <summary>静态小图按形态和材质共享，不保留物品、宿主或世界引用。</summary>
     private static readonly Dictionary<(Shape Shape, int Style), Sprite> icons = new();
+    // 仅供已经入库的旧物恢复旧图集行号，新矿体始终从自身构造投影。
+    private static readonly string[] legacyOre =
+    [
+        "ore.iron", "ore.copper", "ore.jade", "ore.agate", "ore.frost", "ore.ember",
+        "ore.magnet", "ore.silt", "ore.solar", "ore.star", "ore.void", "ore.chaos"
+    ];
     private static Texture2D atlas;
     private static Texture2D world, plants, workers, resources;
     private static readonly Dictionary<(int Row, int Frame, float Height), Sprite> mapFrames = new();
     private readonly Texture2D sheet;
+    private readonly NaturalModel natural;
     private int angle;
     private bool opened;
     private float elapsed;
@@ -94,9 +102,8 @@ internal sealed class CreationInspection : IDisposable
                 return (Shape.Pill, lot.Impurity > .5f ? 0 : lot.Conduction >= .6f ? 2 : 1);
             if (PlantHarvest.Find(lot.Part) is { } herb && herb.Shape != ItemShapes.Lotus)
                 return (Shape.Herb, Array.IndexOf(PlantHarvest.Types, herb));
-            if (lot.Part.StartsWith("ore.", StringComparison.Ordinal))
-                for (int i = 0; i < MineralDeposits.Types.Length; i++)
-                    if (lot.Part == "ore." + MineralDeposits.Types[i].Id) return (Shape.Outcrop, i);
+            int row = Array.IndexOf(legacyOre, lot.Part);
+            if (row >= 0) return (Shape.Outcrop, row);
         }
         if (shape.Type == ItemShapes.Crystal) return (Shape.Crystal, lot.Activity > .3f ? 1 : 0);
         if (shape.Type == ItemShapes.Horn)
@@ -107,7 +114,11 @@ internal sealed class CreationInspection : IDisposable
     }
 
     /// <summary>原图标入口在没有专用形态时仍能使用旧资源。</summary>
-    internal static Sprite Icon(Entity item) => Resolve(item) is { } key ? GetIcon(key.Shape, key.Style) : null;
+    internal static Sprite Icon(Entity item)
+    {
+        if (NaturalPictures.Material(item, out var form, out var part)) return NaturalPictures.Icon(form, part);
+        return Resolve(item) is { } key ? GetIcon(key.Shape, key.Style) : null;
+    }
 
     /// <summary>背包、提示与人物志取同一版小图。</summary>
     internal static Sprite GetIcon(Shape shape, int style = 0)
@@ -139,6 +150,8 @@ internal sealed class CreationInspection : IDisposable
         }
         else
         {
+            var form = PlantHarvest.Form(actor);
+            if (form.Valid) return NaturalPictures.Plant(actor, form, basis);
             var species = PlantHarvest.Kind(actor);
             if (species == null) return null;
             row = Array.IndexOf(PlantHarvest.Types, species);
@@ -170,6 +183,7 @@ internal sealed class CreationInspection : IDisposable
     /// <summary>资源重载时释放旧的小图，已展开的大图由对应窗口归还。</summary>
     internal static void ClearIcons()
     {
+        NaturalPictures.Clear();
         foreach (var icon in icons.Values) Object.Destroy(icon);
         icons.Clear();
         foreach (var sprite in mapFrames.Values) Object.Destroy(sprite);
@@ -202,7 +216,23 @@ internal sealed class CreationInspection : IDisposable
     private CreationInspection(Texture2D sheet) => this.sheet = sheet;
 
     /// <summary>仅在玩家选择查看时申请动态画面。</summary>
-    internal static CreationInspection Open(Entity item) => Resolve(item) is { } key ? Open(key.Shape, key.Style) : null;
+    internal static CreationInspection Open(Entity item)
+    {
+        if (NaturalPictures.Material(item, out var form, out var part))
+            return new CreationInspection(new NaturalModel(form, part, false));
+        return Resolve(item) is { } key ? Open(key.Shape, key.Style) : null;
+    }
+
+    /// <summary>查看此刻的植株。观察方向和部件展开不影响地图。</summary>
+    internal static CreationInspection OpenPlant(Actor actor, NaturalForm form) =>
+        new(new NaturalModel(form, NaturalView.Whole, false, PlantHarvest.GrowthFrame(actor),
+            PlantHarvest.Ready(actor) && !PlantHarvest.SideAvailable(actor)));
+
+    private CreationInspection(NaturalModel model)
+    {
+        natural = model;
+        sheet = NaturalPictures.Texture(144);
+    }
 
     /// <summary>打开一个已登记的模型。</summary>
     internal static CreationInspection Open(Shape shape, int style = 0)
@@ -221,6 +251,15 @@ internal sealed class CreationInspection : IDisposable
     /// <summary>固定视角展示结构，正面展示待机。画面无变化时无需写入界面。</summary>
     internal void Draw(RawImage image, float delta)
     {
+        if (natural != null)
+        {
+            int pose = angle + (opened ? 16 : 0);
+            if (pose != frame) natural.Paint(sheet, angle, opened);
+            frame = pose;
+            image.uvRect = new Rect(0, 0, 1, 1);
+            image.texture = sheet;
+            return;
+        }
         elapsed = (elapsed + delta) % 1f;
         int next = opened ? 24 + angle / 2 : angle == 0 ? 16 + (int)(elapsed * 8) : angle;
         if (next == frame && image.texture == sheet) return;

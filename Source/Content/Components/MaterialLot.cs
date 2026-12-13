@@ -21,6 +21,9 @@ public struct MaterialLot : IComponent
     public string Batch, Parent;
     /// <summary>实际器官或采收部位。</summary>
     public string Part;
+    /// <summary>离开母体时的构造与取材部位。加工改变当前形态，保留原料特征。</summary>
+    public int NaturalCode;
+    public bool NaturalSide;
     /// <summary>当前工序形态。</summary>
     public string Form;
     /// <summary>剩余份量和本次工序损耗。</summary>

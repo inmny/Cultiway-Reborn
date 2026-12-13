@@ -66,13 +66,24 @@ internal static class ActorProfileReader
         if (Crafting.PlantHarvest.Kind(actor) is { } plant)
         {
             profile.Realm = plant.Name;
+            if (plant.Form.Valid)
+            {
+                profile.EmblemImage = Visuals.Nature.NaturalPictures.Icon(plant.Form, Visuals.Nature.NaturalView.Produce);
+                var cultivation = DisplayPath(ae);
+                if (cultivation != null)
+                {
+                    int current = cultivation.GetCurrentLevel(ae);
+                    if (current >= 0 && current < cultivation.LevelNumber)
+                        profile.AdditionalRealms.Add(cultivation.GetLevelName(current));
+                }
+            }
             profile.Path = "Cultiway.Profile.Plant".Localize();
             profile.Progress = $"{Crafting.PlantHarvest.GrowthFrame(actor)} / 7";
             Actor Collector() => ControllableUnit.count() == 1 ? ControllableUnit.getControllableUnit() : null;
             void Offer(bool side, string label, string shape, bool ready)
             {
                 bool active = ready && Collector() is { } actorToUse && actorToUse != actor;
-                string state = ready ? shape.Localize() : "Cultiway.Profile.NotReady".Localize();
+                string state = ready ? (plant.Form.Valid ? plant.Form.PartName(side) : shape.Localize()) : "Cultiway.Profile.NotReady".Localize();
                 profile.Harvest.Add((label, state, active ? () => Crafting.PlantHarvest.Collect(Collector(), actor, side) : null));
             }
             Offer(false, "Harvest", plant.Shape.id, Crafting.PlantHarvest.Ready(actor));

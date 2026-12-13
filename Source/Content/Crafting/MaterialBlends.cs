@@ -79,6 +79,8 @@ internal static partial class MaterialWorkshop
         if (cost > 0 && WorldWakanService.GetClean(tile) < cost) return false;
         var lot = MaterialFacts.Harvest(cut.Shape, a.Origin, a.Part);
         lot.Parent = a.Batch;
+        lot.NaturalCode = a.NaturalCode;
+        lot.NaturalSide = a.NaturalSide;
         lot.Units = cut.Main;
         lot.Loss = cut.Loss;
         lot.Form = cut.Form;

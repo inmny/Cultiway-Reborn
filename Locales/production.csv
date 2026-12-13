@@ -75,3 +75,49 @@ Cultiway.Inspect.Job.Tend,留根采摘或用种,Harvest or sow
 Cultiway.Inspect.Job.Brew,协助主人炼丹,Assist alchemy
 Cultiway.Inspect.Job.Haul,接货并送还主人,Deliver goods to owner
 Cultiway.Inspect.Job.Repair,运料修补损坏阵位,Repair damaged nodes
+Cultiway.Nature.Mark.1,霜晶,Frost
+Cultiway.Nature.Mark.2,雷脉,Storm
+Cultiway.Nature.Mark.3,阳髓,Solar
+Cultiway.Nature.Color.0,绛霞,Rose
+Cultiway.Nature.Color.1,冰魄,Frost
+Cultiway.Nature.Color.2,金焰,Sun
+Cultiway.Nature.Color.3,紫霄,Violet
+Cultiway.Nature.Color.4,月华,Moon
+Cultiway.Nature.Color.5,赤心,Crimson
+Cultiway.Nature.Color.6,碧玉,Jade
+Cultiway.Nature.Gem.0,寒魄,Ice
+Cultiway.Nature.Gem.1,紫灵,Violet
+Cultiway.Nature.Gem.2,琥珀,Amber
+Cultiway.Nature.Gem.3,碧髓,Jade
+Cultiway.Nature.Gem.4,丹霞,Ruby
+Cultiway.Nature.Gem.5,月华,Pearl
+Cultiway.Nature.Bud.0,玉莲,Lotus
+Cultiway.Nature.Bud.1,星蕊,Starflower
+Cultiway.Nature.Bud.2,丝菊,Chrysanthemum
+Cultiway.Nature.Bud.3,灯果,Lantern
+Cultiway.Nature.Bud.4,珠果,Berry
+Cultiway.Nature.Habit.1,藤,Vine
+Cultiway.Nature.Habit.2,竹,Bamboo
+Cultiway.Nature.Habit.3,木,Tree
+Cultiway.Nature.Habit.4,草,Herb
+Cultiway.Nature.Rock.0,晶簇,Cluster
+Cultiway.Nature.Rock.1,扇晶,Fan
+Cultiway.Nature.Rock.2,晶洞,Geode
+Cultiway.Nature.Rock.3,层岩,Strata
+Cultiway.Nature.Rock.4,针晶,Needles
+Cultiway.Nature.Leaf.0,披针叶,Lanceleaf
+Cultiway.Nature.Leaf.1,圆盾叶,Shieldleaf
+Cultiway.Nature.Leaf.2,卷叶,Curlleaf
+Cultiway.Nature.Leaf.3,裂掌叶,Palmleaf
+Cultiway.Nature.Leaf.4,细针叶,Needleleaf
+Cultiway.Nature.Facet.0,六棱柱,Hexagonal
+Cultiway.Nature.Facet.1,尖锥,Pointed
+Cultiway.Nature.Facet.2,薄片,Plate
+Cultiway.Nature.Facet.3,双锥,Bipyramid
+Cultiway.Nature.Facet.4,厚棱,Prism
+Cultiway.Nature.Vein.0,金丝,Gold
+Cultiway.Nature.Vein.1,银线,Silver
+Cultiway.Nature.Vein.2,丹砂,Cinnabar
+Cultiway.Nature.Vein.3,翠络,Jade
+Cultiway.Nature.Vein.4,紫脉,Amethyst
+Cultiway.Inspect.Material.Separate,分离伴生矿,Separate matrix

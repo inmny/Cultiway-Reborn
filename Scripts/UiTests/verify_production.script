@@ -160,7 +160,14 @@ var plant = World.world.units.createNewUnit(Actors.Plant.id, starting, pAdultAge
 plant.addTrait("super_health");
 plant.updateStats();
 plant.data.health = plant.getMaxHealth();
-plant.data.set("cultiway.plant.variety", "bamboo.stem");
+// 用真实节竹构造测六次供灵、采收与抽丝。
+var formType = asm.GetType("Cultiway.Content.Crafting.NaturalForm");
+int Form(bool ore, int body, int crown, int blade, int tint, int matrix)
+{
+    var result = formType.GetMethod("Create", bf).Invoke(null, new object[] { ore, body, crown, blade, tint, matrix, 3 });
+    return (int)formType.GetField("Code", bf).GetValue(result);
+}
+plant.data.set("cultiway.nature.1", Form(false, 2, 2, 0, 3, 0));
 World.world.units.checkContainer();
 plant.current_position = actor.current_position;
 plant.setCurrentTile(starting);
@@ -185,7 +192,7 @@ body.setCurrentTile(starting);
 body.updatePos();
 Job(worker, "Tend");
 Tick(worker);
-Check(Field(worker, "Cargo") != null && !owner.GetItems().Any(e => e.TryGetComponent(out MaterialLot l) && l.Part == "bamboo.stem"), "未实际携货 " + Field(worker, "Charge") + " " + Count(worker));
+Check(Field(worker, "Cargo") != null && !owner.GetItems().Any(e => e.TryGetComponent(out MaterialLot l) && l.Part == "plant.flower"), "未实际携货 " + Field(worker, "Charge") + " " + Count(worker));
 
 Check((bool)Run("Place", owner, hauler, Stock(), true), "搬运傀儡未展开");
 World.world.units.checkContainer();
@@ -209,7 +216,7 @@ WorldWakanService.SetClean(cell, 80);
 if (Field(hauler, "Cargo") == null) Tick(hauler);
 Check(Field(hauler, "Cargo") != null && Field(worker, "Cargo") == null, "运料未移交 " + Field(worker, "Cargo") + " " + Field(hauler, "Cargo") + " " + Field(hauler, "Charge"));
 Run("Recall", hauler);
-var bamboo = owner.GetItems().Single(e => e.TryGetComponent(out MaterialLot l) && l.Part == "bamboo.stem");
+var bamboo = owner.GetItems().Single(e => e.TryGetComponent(out MaterialLot l) && l.Part == "plant.flower");
 Check(bamboo.GetComponent<MaterialLot>().Supports(MaterialStructure.Charged), "雷击未留下带电节环");
 var thread = Process(bamboo, "Thread");
 var cloth = Process(thread, "Cloth");
@@ -218,11 +225,12 @@ Job(worker, "Mine");
 var site = World.world.GetTile(starting.x + 1, starting.y);
 World.world.buildings.addBuilding("mineral_adamantine", site, pCheckForBuild: false);
 Check(site.building != null, "矿体建立失败");
+site.building.data.set("cultiway.nature.1", Form(true, 1, 1, 3, 2, 1));
 ores.GetMethod("Charge", bf).Invoke(null, new object[] { site.pos, 1 });
 Tick(worker);
 Check(Field(worker, "Cargo") != null, "采矿没有实物 " + Count(worker));
 Job(worker, "Brew");
-var magnet = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "ore.magnet");
+var magnet = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "ore.crystal" && lot.Supports(MaterialStructure.Charged | MaterialStructure.Metal));
 var hand = Process(Give(ItemShapes.Crystal, "玉"), "Carved");
 var carved = hand.GetComponent<MaterialLot>().Units;
 Give(ItemShapes.Crystal, "灵矿");

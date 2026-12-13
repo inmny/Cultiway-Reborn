@@ -51,7 +51,9 @@ Actor plant = null;
 for (int i = 0; i < 18; i++)
 {
     var candidate = World.world.units.createNewUnit(Actors.Plant.id, actor.current_tile, pAdultAge: true);
-    if ((bool)plants.GetMethod("IsLotus", bf).Invoke(null, new object[] { candidate }))
+    candidate.data.get("cultiway.nature.1", out int form, 0);
+    if ((bool)plants.GetMethod("IsLotus", bf).Invoke(null, new object[] { candidate }) &&
+        !((form >> 12 & 7) == 2 && (form >> 6 & 7) == 2))
     {
         plant = candidate;
         break;
@@ -84,6 +86,7 @@ World.world.units.checkContainer();
 var seedling = World.world.units.getSimpleList().First(a => a.asset == Actors.Plant && a.current_tile == bed);
 Check(!Pick() && !(bool)plants.GetMethod("Ready", bf).Invoke(null, new object[] { seedling }), "母株或新株重复产花");
 WorldWakanService.SetClean(WorldWakanService.GetTileId(bed.x, bed.y), 5);
+WorldWakanService.SetDirty(WorldWakanService.GetTileId(bed.x, bed.y), 5);
 for (int i = 0; i < 4; i++) plants.GetMethod("Grow", bf).Invoke(null, new object[] { seedling });
 var cut = plants.GetMethod("Collect", bf);
 bool Trim() => (bool)cut.Invoke(null, new object[] { actor, seedling, true });

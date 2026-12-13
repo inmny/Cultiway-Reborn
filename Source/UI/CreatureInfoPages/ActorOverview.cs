@@ -19,6 +19,7 @@ internal sealed class ActorProfile
     internal readonly List<(Entity Item, Sprite Icon)> Artifacts = new(MaxArtifacts);
     internal BaseCultisysAsset PrimaryPath;
     internal string Realm, Path, Emblem, Progress, Requirement;
+    internal Sprite EmblemImage;
     internal readonly List<(string Label, string Value, Func<bool> Run)> Harvest = new();
     internal readonly List<string> AdditionalRealms = new();
     internal CultisysDisplayLine? Resource;
@@ -99,7 +100,7 @@ internal sealed class ActorOverview
         Clear();
         realm.text = profile.Realm ?? actor.asset.getLocalizedName();
         age.text = string.Format(T("Years"), actor.getAge());
-        emblem.sprite = UiResources.GetSprite(profile.Emblem ?? "cultiway/icons/iconTab") ??
+        emblem.sprite = profile.EmblemImage ?? UiResources.GetSprite(profile.Emblem ?? "cultiway/icons/iconTab") ??
                         UiResources.GetSprite("cultiway/icons/iconCultivation");
         string place = ae.sect?.name ?? actor.city?.name ?? ForcePage.Civilization(actor);
         identity.text = string.Join("  ·  ", profile.Path ?? T("Origin"), string.IsNullOrWhiteSpace(place) ? T("Wild") : place);

@@ -41,6 +41,16 @@ internal sealed partial class JournalInspection
     /// <summary>由正在表达的蛟龙身体决定角冠，遗传候选不参与当前形态。</summary>
     internal void ShowBody(Actor actor)
     {
+        if (actor.asset == Content.Actors.Plant && PlantHarvest.Form(actor) is { Valid: true } form)
+        {
+            Close();
+            creation = CreationInspection.OpenPlant(actor, form);
+            Add(T("Organ"), form.PartName(false));
+            Add(T("Organ"), form.PartName(true));
+            Add(T("Source"), actor.getName());
+            Present(form.Name, "Cultiway.Profile.Plant".Localize(), ActorPortraitStage.Frame(actor));
+            return;
+        }
         var owner = actor.GetExtend();
         if (!owner.E.TryGetComponent(out Content.CreatureCompositions.Components.CreaturePhenotype body) ||
             body.BodyPlanId != "yao.dragon") return;
@@ -291,6 +301,8 @@ internal sealed partial class JournalInspection
         {
             var lot = new MaterialFacts(item).Lot;
             Add(T("Material.Form"), T("Material." + lot.Form) + " · " + lot.Units);
+            var nature = new NaturalForm(lot.NaturalCode);
+            if (nature.Valid) Add(T("Source"), nature.Name + " · " + nature.PartName(lot.NaturalSide));
             if (PlantHarvest.CanSow(lot) && ControllableUnit.getControllableUnit() == owner)
                 Add(T("Material.Sow"), T("Here"), () =>
                 {
