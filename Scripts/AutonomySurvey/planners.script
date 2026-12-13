@@ -1,0 +1,95 @@
+// 只测量真实规划入口，区分例行与应急，记录候选产出和最终受理。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Core;
+using Cultiway.Core.CollectiveProjects;
+using Friflo.Engine.ECS.Systems;
+using HarmonyLib;
+using Newtonsoft.Json;
+using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
+
+string folder = @"__OUTPUT__";
+var names = new List<string>();
+void Collect(SystemGroup group)
+{
+    foreach (BaseSystem system in group.ChildSystems)
+    {
+        names.Add(system.GetType().FullName);
+        if (system is SystemGroup child) Collect(child);
+    }
+}
+Collect(Cultiway.ModClass.I.GeneralLogicSystems);
+File.WriteAllText(Path.Combine(folder,"order.json"), JsonConvert.SerializeObject(names));
+var hook = new Harmony("cultiway.survey.planners");
+var assembly = typeof(CollectiveProjectService).Assembly;
+foreach (var type in assembly.GetTypes().Where(t=>!t.IsAbstract && typeof(ICollectiveProjectPlanner).IsAssignableFrom(t)))
+{
+    hook.Patch(type.GetMethod("CollectProposals"),
+        prefix:new HarmonyMethod(typeof(ProposalTimer), nameof(ProposalTimer.Before)),
+        postfix:new HarmonyMethod(typeof(ProposalTimer), nameof(ProposalTimer.After)));
+}
+var enough = assembly.GetType("Cultiway.Content.CollectiveProjects.MagicUtilitySpellResolver")
+    .GetMethod("HasCityCaster",BindingFlags.NonPublic | BindingFlags.Static);
+hook.Patch(enough,prefix:new HarmonyMethod(typeof(ProposalTimer),nameof(ProposalTimer.Before)),
+    postfix:new HarmonyMethod(typeof(ProposalTimer),nameof(ProposalTimer.Caster)));
+foreach (var name in new[]{"TryBeginExecution","TryBeginVerification","TryFailExecution"})
+    hook.Patch(typeof(CollectiveProjectService).GetMethod(name),postfix:new HarmonyMethod(typeof(ProposalTimer),nameof(ProposalTimer.Accepted)));
+var identity=World.world.map_stats;
+IEnumerator Sample()
+{
+    while (ReferenceEquals(identity,World.world.map_stats))
+    {
+        double year=WorldCalendar.MonthsSince(0)/12;
+        File.AppendAllText(Path.Combine(folder,"planners.jsonl"),JsonConvert.SerializeObject(new {
+            year,ProposalTimer.Counters,ProposalTimer.Milliseconds,ProposalTimer.Proposals,ProposalTimer.Eligible,
+            Application.targetFrameRate,Config.time_scale_asset.render_skip,Config.time_scale_asset.ticks,
+            Config.time_scale_asset.multiplier,WorldCalendar.DaySeconds,
+            infinite=DebugConfig.isOn(DebugOption.CityInfiniteResources)})+"\n");
+        if (year>=1000 || File.Exists(Path.Combine(folder,"error.json"))) break;
+        yield return new WaitForSecondsRealtime(30);
+    }
+    hook.UnpatchSelf();
+}
+World.world.StartCoroutine(Sample());
+return WorldCalendar.MonthsSince(0)/12;
+
+public static class ProposalTimer
+{
+    public static Dictionary<string,long> Counters = new Dictionary<string,long>();
+    public static Dictionary<string,double> Milliseconds = new Dictionary<string,double>();
+    public static Dictionary<string,long> Proposals = new Dictionary<string,long>();
+    public static long Eligible;
+    public static void Before(out long __state) => __state=Stopwatch.GetTimestamp();
+    static void Measure(string id,long started)
+    {
+        double ms=(Stopwatch.GetTimestamp()-started)*1000d/Stopwatch.Frequency;
+        Milliseconds.TryGetValue(id,out double old);
+        Milliseconds[id]=old+ms;
+        Counters.TryGetValue(id,out long count);
+        Counters[id]=count+1;
+    }
+    public static void Caster(bool __result,long __state)
+    {
+        Measure("HasCityCaster",__state);
+        if (__result) Eligible++;
+    }
+    public static void After(ICollectiveProjectPlanner __instance,ICollection<CollectiveProjectProposal> __1,long __state)
+    {
+        string id=__instance.Id;
+        Measure(id,__state);
+        Proposals.TryGetValue(id,out long previous);
+        Proposals[id]=previous+__1.Count;
+    }
+    public static void Accepted(MethodBase __originalMethod,bool __result)
+    {
+        if (!__result) return;
+        string id=__originalMethod.Name;
+        Counters.TryGetValue(id,out long count);
+        Counters[id]=count+1;
+    }
+}
