@@ -6,7 +6,7 @@
 
 实际生成模型是 **TRELLIS.2-4B**，使用第三方 [pwilkin/trellis.cpp](https://github.com/pwilkin/trellis.cpp) 的 Windows CUDA 原生运行包 v0.8.1，权重来自 [ilintar/trellis2-gguf](https://huggingface.co/ilintar/trellis2-gguf)。机器为 RTX 3060 Laptop、6GB 显存、32GB 内存。当前选择 Q4 权重、512 生成档、12 步、2048 贴图；输出 PNG 贴图的 GLB，便于 Blender 4.4 直接导入。
 
-2026-10-12 核对：当前已经在使用 Trellis 2 的量化实现。官方原版 TRELLIS 1 最低要求16GB显存，TRELLIS 2最低要求24GB；本机量化512路径已有成功记录。早期日志没有峰值采样，本轮三栋样板已经连续采样，整卡专用显存峰值3437–3586 MiB；这是整卡值，不是进程独占值，也不证明官方实现或1024档可运行。具体条件见[三个样板执行记录](../../Doc/修仙贴图三维化/参考图一致性与保形减面/2026-10-12-三个样板执行记录.md)。新参考图与保形减面按 [设计方案](<D:/Program Files (x86)/Steam/steamapps/common/worldbox/Mods/Cultiway-Reborn/Doc/修仙贴图三维化/参考图一致性与保形减面-摘要.md>) 执行。
+显存以指定模型、档位和采样设置在当前机器的实测为准。记录整卡与单进程占用时分别注明口径。制作链见[建模指南](../../Doc/开发指南/Worldfall建模.md)。
 
 配置保存在 `trellis-config.json`，运行包与权重的大小、校验值已固定。`Tools/Trellis/` 保存本机运行包、权重和独立 Python 下载环境，受现有 Git 忽略规则排除。工具目录不进入模组发布包。原生推理不依赖全局 Python、CUDA 工具链或 Linux 环境。
 

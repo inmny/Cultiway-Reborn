@@ -12,5 +12,8 @@
 | 法宝组合模型生成 | [artifact_compose/README.md](artifact_compose/README.md) |
 | 妖兽器官资源生成 | [organ_gen/README.md](organ_gen/README.md) |
 | 像素图逐像素编辑 | `pixel_text.py` |
+| 角色演武与造物窗口 | [UiTests](UiTests/) |
+| 六世界自主调查与性能统计 | [启动](AutonomySurvey/launch.py)、[汇总](AutonomySurvey/report.py)、[观察原则](../Doc/规划/化神阶段/第1阶段-世界长跑.md) |
+| Worldfall 建模 | [约定](Worldfall/建模约定.md) |
 
-旧的五套战斗探索与录像脚本已由 `SpellDemos` 替代，不再维护。历史录像和结果仍保留在 `artifacts/`；旧脚本归档与删除清单位于 `artifacts/spell_demo/`。
+在独立环境中执行游戏验证。[实机验证](../Doc/开发指南/实机验证.md)说明准备、输出归属与回收。

@@ -186,6 +186,11 @@ private KnightTechniqueAsset technique;
 private const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static |
                                    BindingFlags.Instance;
 
+/// <summary>从正式动作控制入口查询人物是否仍由施放接管。</summary>
+private static readonly Func<long, bool> ActionBusy = (Func<long, bool>)typeof(Cultiway.ModClass).Assembly
+    .GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", Flags)
+    .CreateDelegate(typeof(Func<long, bool>));
+
 /// <summary>导出游戏中当前实际注册的技能与兼容项目。</summary>
 public void Install(string testProfile)
 {
@@ -590,22 +595,23 @@ private void WriteMigrationInventory(List<object> demoRows)
         .Where(row => (string)row["unavailable"] == null).Select(row => (string)row["id"]));
     var entries = new List<object>();
     var references = new List<object>();
-    var convertedUtility = (ISet<string>)typeof(ConstructedAbilityService).Assembly
-        .GetType("Cultiway.Content.Skills.UtilityConstructionMigration", true).GetField("templates", Flags)
-        .GetValue(null);
+    var isRecipe = (Func<string, bool>)typeof(ConstructedAbilityService).Assembly
+        .GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("IsRecipe", Flags)
+        .CreateDelegate(typeof(Func<string, bool>));
     foreach (var asset in mod.SkillServices.SkillLib.list.OrderBy(item => item.id, StringComparer.Ordinal))
     {
+        bool fourthGeneration = isRecipe(asset.id);
         entries.Add(new
         {
             key = "skill:" + asset.id, id = asset.id, name = Name(asset.id), kind = "技能资产",
             variants = asset.Animations.Count, learnable = asset.CanBeLearned,
             editable = asset.EditorSelectable, demo = demoIds.Contains(asset.id),
-            source = granted.ContainsKey(asset.id) ? "修炼专属" :
+            source = fourthGeneration ? "四代法术" : granted.ContainsKey(asset.id) ? "修炼专属" :
                 asset.id.StartsWith("Cultiway.KnightTechnique.") ? "骑士战技" :
                 asset.id.Contains("Tribulation") ? "天劫" :
                 asset.CanBeLearned ? "可学习法术" : "内部或专属",
-            execution = convertedUtility.Contains(asset.id)
-                ? "原来源收费及发射 → ConstructedAbilityService"
+            execution = fourthGeneration
+                ? "Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities"
                 : "Cultiway.Core.Skills.SkillRuntime",
             persistence = "WorldObjectSaveService",
             trajectory = SkillBlueprintTrajectory.ResolveDefaultId(asset),
@@ -624,9 +630,7 @@ private void WriteMigrationInventory(List<object> demoRows)
                     relation = effect.TargetRelation.ToString(), callbacks = InventoryCallbacks(effect)
                 }).ToArray()
             },
-            callbacks = InventoryCallbacks(asset), migration = convertedUtility.Contains(asset.id)
-                ? "默认功能及支持的改造已接入共同执行；其他词条、轨迹和原容器资料转换待完成"
-                : "待实施"
+            callbacks = InventoryCallbacks(asset), migration = fourthGeneration ? "四代配方" : "技能资产"
         });
     }
 
@@ -848,7 +852,7 @@ private void WriteMigrationInventory(List<object> demoRows)
         entries, references,
         sourceEntrances = providers
             .Select(provider => new { id = provider.Id, type = provider.GetType().FullName }).ToArray(),
-        pending = new[] { "逐项学习、支付、动作、作用、显示、人工与自主使用、保存及旧路径删除入口，属于 TODO 0.03" }
+        pending = new[] { "具体资格、付款和作用需要通过对应入口的实机用例确认" }
     });
 }
 
@@ -1639,7 +1643,7 @@ private IEnumerator RecordConstruction(JObject item)
             plan.ContactDamageScale > 0f ? lost > 0 :
             Health(target) == health && movementVerified && controlVerified);
     int relevantPoseFrames = organScene ? organPoseFrames : jointScene ? jointPoseFrames : bodyPoseFrames;
-    bool bodyReleased = !BodyControlState.IsBusy(sourceId);
+    bool bodyReleased = !ActionBusy(sourceId);
     bool presented = peak > 0;
     if (definition.Body != null)
         presented = relevantPoseFrames > 0 && naturalEnd && bodyReleased;
@@ -1687,9 +1691,9 @@ private IEnumerator RecordConstruction(JObject item)
         decorationCapture = new { hidden = hideDecorations, peakHiddenDecorations },
         body = definition.Body == null ? null : new { poseFrames = bodyPoseFrames, footTravel, released = bodyReleased },
         organ = organScene ? new { species = caster.asset.id, part = effector, rank = organ.Rank,
-            poseFrames = organPoseFrames, released = !BodyControlState.IsBusy(sourceId) } : null,
+            poseFrames = organPoseFrames, released = !ActionBusy(sourceId) } : null,
         joint = jointScene ? new { species = caster.asset.id, part = effector, poseFrames = jointPoseFrames,
-            travel = jointTravel, released = !BodyControlState.IsBusy(sourceId) } : null,
+            travel = jointTravel, released = !ActionBusy(sourceId) } : null,
         worldSurvivedCast, worldMaterialsLog, executionLog, committedPayments, contactsLog,
         queuedDamageLog, materialFrames, errors
     });
@@ -2601,7 +2605,7 @@ private IEnumerator Record(JObject item, string folder)
         (long?)hit["target"] == enemies[0].id && (int?)hit["node"] == -1).ToArray() : Array.Empty<JObject>();
     var palmDamage = palm ? queuedDamageLog.Select(JObject.FromObject).Where(hit => (long?)hit["cast"] == palmCast &&
         (long?)hit["target"] == enemies[0].id).ToArray() : Array.Empty<JObject>();
-    bool palmReleased = palm && palmEnd.HasValue && !palmEnd.Value.Cancelled && !BodyControlState.IsBusy(caster.id) &&
+    bool palmReleased = palm && palmEnd.HasValue && !palmEnd.Value.Cancelled && !ActionBusy(caster.id) &&
         !ConstructedAbilityService.TryGetBodyPose(caster.id, out _);
     bool palmConfirmed = palm && palmCast > 0 && palmHits.Length == 1 && palmDamage.Length == 1 &&
         (int?)palmDamage[0]["count"] == 1 && (int?)palmDamage[0]["lost"] > 0 && palmReleased;
@@ -2687,7 +2691,7 @@ private object ReadMotionFrame(string id, double time)
     bool groundBarrier = barriers != null && (bool)typeof(Cultiway.Core.Skills.SkillRuntime).Assembly
         .GetType("Cultiway.Core.Skills.ISkillBarrierBridge", true)
         .GetProperty("HasGroundBarriers", Flags).GetValue(barriers);
-    return new { time, groundBarrier, bodyBusy = BodyControlState.IsBusy(caster.id),
+    return new { time, groundBarrier, bodyBusy = ActionBusy(caster.id),
         source = Point(caster.GetSimPos()), primary = Point(enemies[0].GetSimPos()), samples };
 }
 

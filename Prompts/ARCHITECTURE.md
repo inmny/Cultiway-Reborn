@@ -1,31 +1,18 @@
 # 架构总览
 
-本文是整个模组的真实结构图与落点规则。写任何代码之前先读它，用来回答「这段代码该放哪、要接进哪些注册点」；写代码本身的风格约束读 [CODING.md](CODING.md)，做 UI 读 [UI.md](UI.md)，设计新系统读 [PLAN.md](PLAN.md)。
+[项目索引](../Doc/README.md)提供各系统的当前入口。本文维护代码落点与依赖规则。写任何代码之前先读它，用来回答「这段代码该放哪、要接进哪些注册点」；写代码本身的风格约束读 [CODING.md](CODING.md)，做 UI 读 [UI.md](UI.md)，设计新系统读 [PLAN.md](PLAN.md)。
 
 ## 项目是什么
 
 WorldBox 的修仙玩法模组「修仙[重制]」（mod id `CULTIWAY`）。技术底座：
 
 - **NML（NeoModLoader）** 加载模组。NML 按约定反射找到 `Source/ModClass.cs` 的 `ModClass : BasicMod<ModClass>` 作为唯一入口。
-- **双轨编译**：进游戏时 NML 自己把 `Source/` 编译成模组（产物在游戏目录 `StreamingAssets/mods/NML/CompiledMods/CULTIWAY.dll`）；`dotnet build Cultiway.csproj` 的产物只给 IDE 和静态检查用，游戏不加载它。所以改完代码直接运行 `../worldbox.exe` 测试，不需要先 dotnet build。
+- **双轨编译**：进游戏时 NML 自己把 `Source/` 编译成模组（产物在游戏目录 `StreamingAssets/mods/NML/CompiledMods/CULTIWAY.dll`）；`dotnet build Cultiway.csproj` 的产物只给 IDE 和静态检查用，游戏不加载它。改动源码后在[独立游戏环境](../Doc/开发指南/实机验证.md)重启验证。
 - **Harmony** 补丁修改原版行为；**Friflo ECS** 承载模组自己的运行时实体；原版游戏源码与资源在 `.GameSource/`（本地参考，查 API 和资源命名用）。
 
 ## 模组生命周期（顺序即依赖）
 
-入口 `Source/ModClass.cs` 的 `OnModLoad()`，初始化顺序如下，新代码接进哪一层取决于它依赖什么：
-
-1. 全局异常兜底补丁（`Debug/FinalizerPatch`）
-2. 本地化键树（`LK.Root`）、日志（`CultiLog`）、临时 prefab 容器
-3. `UI.Manager.Init()`——底栏「修仙」Tab 基础设施
-4. `new WorldboxGame()`——构造时**反射发现** `Source/Worldbox*.cs` 全部嵌套库并按 `[Dependency]` 拓扑排序，随后 `Init()` 逐个初始化
-5. `Core.Libraries.Manager`——模组自有资产库批量注册进游戏 `AssetManager`
-6. `ModSaveManager`（独立 JSON 存档库）、Friflo `EntityStore`（唯一世界 `ModClass.I.W`）
-7. `LoadLocales()`（扫描 `Locales/` 全部 csv/json）
-8. 四个 `SystemRoot`：`GeneralLogicSystems / GeneralRenderSystems / TileLogicSystems / TileRenderSystems`，加事件处理组等
-9. `SkillServices.Init()` → `Patch/Manager.Init()`（Harmony 补丁安装）→ `Content/Manager.Init()`（内容库注册 → 内容 ECS 系统 → 内容补丁）——**内容层最后初始化**
-10. 小世界、万法阁/百宝阁服务、寻路等收尾
-
-运行期：渲染系统每帧走 Unity `Update`；逻辑系统按游戏内时间驱动，外面套着帧调度器（`Core/Performance/`）。`Start()` 阶段做资产链接后的 `PostInit`（窗口实例化在这里）。`Reload()` 支持热重载（重扫 `GameResources`、重载本地化、逐库 `ICanReload.OnReload()`）。
+按[生命周期](../Doc/架构/生命周期.md)核对加载顺序、世界切换与释放。内容系统在 `Source/Content/Manager.cs` 登记，核心系统在 `ModClass.OnModLoad` 登记。初始化顺序以实际调用为准。需要跨帧工作时读[性能与调度](../Doc/架构/性能与调度.md)。
 
 ## 目录地图
 
@@ -33,7 +20,7 @@ WorldBox 的修仙玩法模组「修仙[重制]」（mod id `CULTIWAY`）。技�
 Source/
   ModClass.cs            唯一入口：生命周期、SystemRoot、每帧驱动、热重载
   WorldboxGame.cs        原版资产总库（反射发现下面的 Worldbox*.cs）
-  Worldbox*.cs (21个)    每个文件扩展一种原版资产库（BaseStats/StatusEffects/PowerTabs...）
+  Worldbox*.cs           每个文件扩展一种原版资产库（BaseStats/StatusEffects/PowerTabs...）
   Abstract/              自研框架基元：ExtendLibrary、ICanInit/ICanReload、
                          AssetId/GetOnly/CloneSource/Dependency 特性、ActorExtend 基类
   AbstractGame/          对游戏本体的薄壳（AGame）
@@ -82,7 +69,7 @@ GameResources/           【资源】NML 约定自动扫描的贴图/动画/皮�
 Locales/                 【文本】本地化 csv（key,cz 两列），自动加载
 Assemblies/              随包分发的第三方 DLL（Friflo/MathNet/LibTessDotNet）
 Scripts/                 Python/PowerShell 辅助脚本（生成器/数据转换/统计）
-Doc/                     功能规划文档（见 PLAN.md 约定）
+Doc/                     架构、系统、开发指南和规划（见 PLAN.md）
 Prompts/                 AI 工作规约（本文件 + CODING/UI/PLAN）
 .GameSource/             原版游戏源码与资源快照（gitignore，仅本地参考）
 ```
@@ -91,7 +78,7 @@ Prompts/                 AI 工作规约（本文件 + CODING/UI/PLAN）
 
 ### 1. ExtendLibrary——扩展原版资产库
 
-给原版资产库（BaseStats、StatusEffects、PowerTabs、ActorTraits…）加内容，写一个 `Source/Worldbox<库名>.cs`（或内容侧 `Source/Content/Xxx.cs`）：
+给原版资产库（BaseStats、StatusEffects、PowerTabs、ActorTraits…）加内容，写一个 `Source/Worldbox<库名>.cs`（或内容侧 `Source/Content/<库名>.cs`）：
 
 ```csharp
 public partial class WorldboxGame
@@ -110,9 +97,9 @@ public partial class WorldboxGame
 
 ### 2. ECS——组件与系统
 
-- 组件是 `struct : IComponent`，通用放 `Core/Components/`，玩法专属放 `Content/Components/`；
+- 组件是 `struct : IComponent`，通用放 `Core/Components/`，玩法专属放 `Source/Content/Components/`；
 - 系统继承 `QuerySystem<T1,T2...>`（逐实体）或 `BaseSystem`（全局），低频任务继承 `Core/ThrottledSystem.cs`；
-- **没有自动扫描**：Core 级系统在 `ModClass.OnModLoad` 手工 `Add`；**玩法级系统一律在 `Content/Manager.cs` 的 `Init()` 里 `ModClass.I.GeneralLogicSystems.Add(new XxxSystem())`**；
+- **没有自动扫描**：Core 级系统在 `ModClass.OnModLoad` 手工 `Add`；**玩法级系统一律在 `Source/Content/Manager.cs` 的 `Init()` 里 `ModClass.I.GeneralLogicSystems.Add(new XxxSystem())`**；
 - 原版 Actor 与实体的绑定：组件里挂 `ActorBinder(actorId)`，访问经 `ActorExtendManager.Get(actor)`，全程锁 `EntityStoreLock.GlobalLock`；
 - 事件走 `EventSystemHub.Publish`，处理系统继承 `GenericEventSystem<T>` 并加进 `LogicEventProcessSystemGroup`。
 
@@ -135,7 +122,7 @@ public partial class WorldboxGame
 - **随原版存档走**：`ModClass.I.WorldSaves` 协调原版人物与世界的自定义资料，各玩法在 `Content/Persistence/WorldSaveContent` 登记自己的稳定编号、数据版本、转换和恢复。`ModClass.I.W` 只是内存；把管理器加入游戏更新列表，也不代表其数据已被原版保存。世界关系和物件仍须明确登记并验证；
 - **独立 JSON 存档**（跨存档的全局数据）：`Core/Persistence/ModSaveManager` + `SaveDocumentDefinition<T>` + 版本迁移链，原子写双备份，参考 `Content/Artifacts/Baibao/Persistence/`。
 
-两轨共用 `SaveDataVersioning` 的相邻版本转换。世界资料读取不回写原文件；转换或局部丢弃时保留原档和恢复报告。当前覆盖及未接入项目见 `Doc/可升级世界存档-摘要.md`。不要把运行时实体编号、资源对象和图片直接写入长期资料。
+两轨共用 `SaveDataVersioning` 的相邻版本转换。世界资料读取不回写原文件；转换或局部丢弃时保留原档和恢复报告。当前覆盖及未接入项目见 [存档与恢复](../Doc/架构/存档与恢复.md)。不要把运行时实体编号、资源对象和图片直接写入长期资料。
 
 ### 6. UI 分层
 
@@ -144,21 +131,21 @@ public partial class WorldboxGame
 ## 依赖方向
 
 - `Content → Core` 是正规方向；`Source/UI` 的 Foundation 层**禁止**引用 Content（UI.md 红线）；
-- `Core → Content` 存在约 13 处历史遗留（宗门等），**新代码禁止再加**；感到需要反向引用时，把共享概念下沉到 Core 或把功能挪进 Content；
+- `Core → Content` 存在历史遗留（宗门等），**新代码禁止再加**；感到需要反向引用时，把共享概念下沉到 Core 或把功能挪进 Content；
 - 公共 UI 控件进 `UI/Controls/` 的门槛：至少有两个调用方。
 
 ## 新代码落点速查
 
 | 要做什么 | 代码放哪 | 注册点 |
 |---|---|---|
-| 给原版资产库加内容（新状态/新属性/新神力Tab...） | `Source/WorldboxXxx.cs` 或 `Source/Content/Xxx.cs` 的 ExtendLibrary | 无（自动发现） |
-| 新玩法系统（灵脉/元神级别） | `Source/Content/<系统名>/` 目录：服务 + 数据；组件进 `Content/Components/`；系统进 `Content/Systems/Logic|Render/` | `Content/Manager.cs` Init：`GeneralLogicSystems.Add(...)` |
-| 新状态效果 | `Content/StatusEffects.cs` 加属性并配置 | 无（自动注册）；逻辑挂 `Content/Combat/` 或独立系统 |
-| 新种族/怪物 | `Content/Actors.<种族>.cs` + AI 节点 `Content/Behaviours/` + 任务 `Content/ActorTasks.cs` | 无；皮肤贴图按目录约定自动发现 |
-| 新建筑 | `Content/Buildings.cs`（或其 partial） | 无；贴图按 `buildings/<id>/` 约定 |
-| 新 ECS 组件/系统/事件（框架级） | `Core/Components|Systems|EventSystem/` | `ModClass.OnModLoad` 手工 Add |
-| 新 Harmony 补丁 | `Source/Patch/PatchXxx.cs` 或 `Source/Content/Patch/PatchXxx.cs` | 无（类名即安装） |
-| 新模组自有资产类型 | `Core/Libraries/XxxAsset.cs` + `XxxLibrary.cs`；数据进 `Content/Xxxs.cs` | `Core/Libraries/Manager.cs` 四处（字段/Init/LinkAssets/PostInit） |
+| 给原版资产库加内容（新状态/新属性/新神力Tab...） | `Source/Worldbox<库名>.cs` 或 `Source/Content/<库名>.cs` 的 ExtendLibrary | 无（自动发现） |
+| 新玩法系统（灵脉/元神级别） | `Source/Content/<系统名>/` 目录：服务 + 数据；组件进 `Source/Content/Components/`；系统进 `Source/Content/Systems/` | `Source/Content/Manager.cs` Init：`GeneralLogicSystems.Add(...)` |
+| 新状态效果 | `Source/Content/StatusEffects.cs` 加属性并配置 | 无（自动注册）；逻辑挂 `Content/Combat/` 或独立系统 |
+| 新种族/怪物 | `Source/Content/Actors.<种族>.cs` + AI 节点 `Source/Content/Behaviours/` + 任务 `Source/Content/ActorTasks.cs` | 无；皮肤贴图按目录约定自动发现 |
+| 新建筑 | `Source/Content/Buildings.cs`（或其 partial） | 无；贴图按 `buildings/<id>/` 约定 |
+| 新 ECS 组件/系统/事件（框架级） | `Source/Core/` 下对应目录 | `ModClass.OnModLoad` 手工 Add |
+| 新 Harmony 补丁 | `Source/Patch/Patch<功能>.cs` 或 `Source/Content/Patch/Patch<功能>.cs` | 无（类名即安装） |
+| 新模组自有资产类型 | `Core/Libraries/XxxAsset.cs` + `XxxLibrary.cs`；数据进 `Source/Content/<资产集合>.cs` | `Core/Libraries/Manager.cs` 四处（字段/Init/LinkAssets/PostInit） |
 | 新窗口/神力按钮 | 公共→`Source/UI/`；玩法→`Source/Content/UI/` | `UI.Manager.AddSection/AddButton`；先读 UI.md |
 | 新本地化键 | `Locales/<域>.csv` 加一行 `Cultiway.<域>.<名>,中文` | 无 |
 | 新独立存档文档 | `XxxSaveDefinition`（定义+迁移）放进使用它的服务目录 | 服务 Init 里 `ModClass.I.Persistence.Register(...)` |
@@ -170,12 +157,10 @@ public partial class WorldboxGame
 
 ## 技能接入
 
-主动能力经 `ActiveAbilityService` 选择和受理。已学技能保留容器与学习关系，经序列确定实际支付及发射时点。共同构造由 `AbilityCompiler` 生成单次运行资料，由 `ConstructedAbilityService` 管理实际施放。器物、专属动作和持久世界过程从同一个受理入口进入各自的真实执行。
-
-需要新增共用操作、制作形体、修改存档资料或录制实机效果时，沿用[技能接入手册](../Doc/技能系统全面重构/技能接入手册.md)的示例和验证入口。
+先确认玩家、自主行为或物件从哪里获得使用权，谁支付、谁确认结果和谁收尾。四代基础术读[新增法术](../Doc/开发指南/新增法术.md)，武器招式读[新增战技](../Doc/开发指南/新增战技.md)，构造操作和可变形体读[构造操作](../Doc/开发指南/构造操作.md)，持续影响读[新增状态](../Doc/开发指南/新增状态.md)。视觉表现读取同一份接触与结算结果。
 
 ## 构建与发布
 
-- 开发迭代：改 `Source/` → 运行 `../worldbox.exe`，NML 自动编译加载（支持热重载）；
+- 开发迭代按 [DEBUG.md](DEBUG.md) 选择独立环境，运行时资源重载与重新编译源码分开验证。
 - IDE/静态检查：`dotnet build Cultiway.csproj -c Debug`（产物不被游戏加载）；
 - 发布：`pack.ps1` 打包 `Source + Assemblies + Content + GameResources + Locales + mod.json + icon.png + default_config.json` 到 `artifacts/Cultiway-<版本>.zip`（Doc/Scripts/README 不进包）。

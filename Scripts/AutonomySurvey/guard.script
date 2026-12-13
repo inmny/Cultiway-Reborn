@@ -1,0 +1,54 @@
+// 只在当前调查世界恢复因模组异常暂停的计时，记录诊断并限制重试。
+using System;
+using System.IO;
+using System.Collections;
+using System.Linq;
+using Cultiway.Core;
+using Newtonsoft.Json;
+using UnityEngine;
+
+string folder = @"__OUTPUT__";
+var identity=World.world.map_stats;
+string logFile=Application.consoleLogPath;
+var audit=Path.Combine(folder,"interruptions.jsonl");
+string fault=null;
+void OnLog(string message,string stack,LogType kind)
+{
+    if (message.Contains("Exception") && message.Contains("Cultiway."))
+        fault=message.Substring(0,Math.Min(message.Length,1700));
+}
+IEnumerator Guard()
+{
+    double last=-1;
+    int retries=0;
+    while (ReferenceEquals(identity,World.world.map_stats) && WorldCalendar.YearsSince(0)<1000)
+    {
+        if (File.Exists(Path.Combine(folder,"error.json"))) break;
+        if (Config.paused && fault!=null && !SmoothLoader.isLoading() && !ScrollWindow.isWindowActive())
+        {
+            double now=World.world.getCurWorldTime();
+            if (last<0 || now-last>=60) { retries=0; last=now; }
+            retries++;
+            string details=fault;
+            fault=null;
+            File.AppendAllText(audit,JsonConvert.SerializeObject(new {year=WorldCalendar.MonthsSince(0)/12,
+                now,retries,details,utc=DateTime.UtcNow})+"\n");
+            if(retries>3) break;
+            Config.paused=false;
+        }
+        yield return new WaitForSecondsRealtime(2f);
+    }
+    Application.logMessageReceived-=OnLog;
+}
+Application.logMessageReceived+=OnLog;
+if (Config.paused && File.Exists(logFile))
+{
+    foreach(string line in File.ReadLines(logFile).Reverse().Take(120))
+    {
+        if (!line.Contains("[0] System.") || !line.Contains("Exception")) continue;
+        fault=line;
+        break;
+    }
+}
+World.world.StartCoroutine(Guard());
+return new {year=WorldCalendar.MonthsSince(0)/12,Config.paused,logFile};

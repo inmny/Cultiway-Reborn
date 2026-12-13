@@ -241,7 +241,7 @@ def refresh():
                                 'published_models':total,'expected_models':sum(r['expected_models'] for r in progress),'game_test':'pending_user_manual'})
     title = f'全部群系自建植被：已发布 {len(cards)} / 28 类'
     (BATCH/'index.html').write_text(f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{title}</title><style>{CSS}</style><body><h1>{title}</h1><p>本页28类按实际像素原图由 Blender 自行构形，没有调用三维生成平台。原图、四面与同相机近中远在每个物体的检查页中。有真叶的树类已改透明叶簇；黑暗森林保留原树干与无叶残骸，其叶部改造单独记录。最新人物比例与原生树皮纹理在接入时应用；游戏效果待用户自行查看。</p><p><a href="../biome-leaf-cards-v1/index.html">全部透明叶片与叶簇</a> · <a href="../biome-sizing-v1/index.html">人物比例与原生纹理检查</a> · <a href="../Dark_tree/tripo-api-v2/index.html">黑森林历史原网格检查页</a> · <a href="../Dark_tree/tripo-api-v2/worldfall-v1/material-kind-fix.json">黑森林材质字段核验</a></p><p>已发布{total}个模型，点击下方查看全部随机外观和残骸。<a href="overview.png">全部群系原图与代表模型总对照</a> · <a href="progress.json">逐项进度</a></p><div class="cards">'+''.join(cards)+'</div></body></html>', encoding='utf-8')
-    (ROOT/'Doc/修仙贴图三维化/群系树木与花草自建/资产结果.md').write_text('# 资产结果\n\n当前文件数据自动汇总；发布代表离线检查后已写入游戏资源，游戏效果仍待用户查看。面数为实际三角面，包含主外观和残骸的范围。\n\n| 资产 | 预期模型数 | 状态 | 近/中/远三角面 | 游戏验收 |\n| --- | ---: | --- | --- | --- |\n'+'\n'.join(table)+'\n', encoding='utf-8')
+    (BATCH/'资产结果.md').write_text('# 资产结果\n\n当前文件数据自动汇总；发布代表离线检查后已写入游戏资源，游戏效果仍待用户查看。面数为实际三角面，包含主外观和残骸的范围。\n\n| 资产 | 预期模型数 | 状态 | 近/中/远三角面 | 游戏验收 |\n| --- | ---: | --- | --- | --- |\n'+'\n'.join(table)+'\n', encoding='utf-8')
     print('BATCH',len(cards),'assets',total,'models')
 
 

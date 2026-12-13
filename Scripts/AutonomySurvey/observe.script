@@ -1,0 +1,357 @@
+// 独立进程一次只安装一名观察者。开局后不发指令、不生成资源、不改动历法。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway.Core;
+using Cultiway.Core.Progression;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Components;
+using Cultiway.Content.Events;
+using Cultiway.Utils.Extension;
+using HarmonyLib;
+using Newtonsoft.Json;
+using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
+
+string template = "__TEMPLATE__";
+string scenario = "__SCENARIO__";
+int seed = int.Parse("__SEED__");
+string folder = @"__OUTPUT__";
+if (File.Exists(Path.Combine(folder, "start.json"))) throw new InvalidOperationException("请保留上一次运行，指定新的调查目录");
+// 开发者账户会在模组载入时打开这些选项，必须在建图前关闭。
+var boosts = new[] { DebugOption.FastCultures, DebugOption.CityInfiniteResources,
+    DebugOption.CityFastConstruction, DebugOption.CityFastUpgrades };
+foreach (var boost in boosts) DebugConfig.setOption(boost, false);
+Config.isEditor = false;
+var mod = Cultiway.ModClass.I;
+typeof(Cultiway.ModClass).GetField("autoCreateDeveloperSubWorld", BindingFlags.Instance | BindingFlags.NonPublic)
+    .SetValue(mod, false);
+mod.GeneralLogicSystems.SetMonitorPerf(true);
+mod.GeneralRenderSystems.SetMonitorPerf(true);
+mod.Geo.SetMonitorPerf(true);
+Game.Resume();
+Config.setWorldSpeed("x1", false);
+Application.runInBackground = true;
+UnityEngine.Screen.SetResolution(800, 450, false);
+Randy.resetSeed(seed);
+Config.customMapSize = "standard";
+Config.current_map_template = template;
+World.world.generateNewMap();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Game.Resume();
+await Game.WaitUntil(() => Cultiway.WorldboxGame.I.SpiritVeins.IsReady, 3600);
+Config.paused = true;
+var map = World.world;
+string[] enabledBoosts = boosts.Where(b=>DebugConfig.isOn(b)).Select(b=>b.ToString()).ToArray();
+if (enabledBoosts.Length != 0) throw new InvalidOperationException("创世后开发加成仍开启");
+if (scenario == "shortday" && !WorldCalendar.SetDaySeconds(.5f))
+    throw new InvalidOperationException("无法设置短日对照");
+var sites = map.zone_calculator.zones.Where(z => z.canStartCityHere() && z.isGoodForNewCity())
+    .Select(z => z.centerTile).Where(t => t.main_type.ground && !t.Type.block && !t.Type.damage_units).ToList();
+var chosen = new List<WorldTile>();
+int Distance(WorldTile a, WorldTile b) => (a.x-b.x)*(a.x-b.x) + (a.y-b.y)*(a.y-b.y);
+if (sites.Count < 4) throw new InvalidOperationException("可用聚落位置不足 " + sites.Count);
+var center = map.GetTile(MapBox.width / 2, MapBox.height / 2);
+chosen.Add(sites.OrderBy(t => Distance(center,t)).First());
+while (chosen.Count < 4) chosen.Add(sites.OrderByDescending(t => chosen.Min(s => Distance(s,t))).First());
+int initial = map.units.units_only_civ.Count;
+int founders = 0;
+var settlements = new List<string>();
+foreach (var site in chosen)
+{
+    bool eastern = scenario == "eastern" || scenario == "shortday" || (scenario == "mixed" && chosen.IndexOf(site)%2==0);
+    string species = eastern ? Cultiway.Content.Actors.EasternHuman.id : "human";
+    settlements.Add(species);
+    var tiles = site.zone.tiles.Where(t => t.main_type.ground && !t.Type.block && !t.Type.damage_units && !t.Type.liquid)
+        .OrderBy(t => Distance(site, t)).Take(16).ToArray();
+    for (int i=0; i<16; i++)
+        if (map.units.createNewUnit(species, tiles[i % tiles.Length], pAdultAge:true) != null) founders++;
+}
+if (founders != 64) throw new InvalidOperationException("创世未完成");
+var watch = new NaturalSurvey(folder, map.getCurWorldTime());
+watch.Listen();
+var header = new { scenario, settlements, enabledBoosts, Config.isEditor, template, seed, initial, founders, sites=chosen.Select(t=>new {t.x,t.y}).ToArray(),
+    start=map.getCurWorldTime(), size=MapBox.width, map.map_stats.life_dna,
+    ground=map.tiles_list.Count(t=>t.main_type.ground), gpu=SystemInfo.graphicsDeviceName,
+    Application.runInBackground, Application.persistentDataPath, WorldCalendar.DaySeconds, pid=System.Diagnostics.Process.GetCurrentProcess().Id };
+watch.Write("start.json", header);
+Game.Resume();
+Config.paused = false;
+Config.setWorldSpeed("x40", false);
+QualitySettings.vSyncCount = 0;
+Application.targetFrameRate = 240;
+Config.time_scale_asset.render_skip = true;
+map.StartCoroutine(watch.Observe());
+await Game.NextFrame();
+return header;
+
+public class NaturalSurvey
+{
+    readonly string folder;
+    readonly MapStats identity = World.world.map_stats;
+    readonly double start;
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Dictionary<string, long> events = new Dictionary<string, long>();
+    readonly Dictionary<string, HashSet<long>> users = new Dictionary<string, HashSet<long>>();
+    readonly List<double> frames = new List<double>();
+    readonly System.Diagnostics.Process process = System.Diagnostics.Process.GetCurrentProcess();
+    readonly Harmony hook = new Harmony("cultiway.survey.natural");
+    static NaturalSurvey active;
+    const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+    readonly object runner = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner").GetProperty("Instance").GetValue(null);
+    static object Property(object value, string name) => value.GetType().GetProperty(name, All)?.GetValue(value);
+    public NaturalSurvey(string folder, double start) { this.folder = folder; this.start = start; }
+    public void Write(string name, object value) => File.AppendAllText(Path.Combine(folder, name), JsonConvert.SerializeObject(value) + "\n");
+    static void Add(Dictionary<string,long> counts, string key, long n=1)
+    {
+        counts.TryGetValue(key, out long previous);
+        counts[key] = previous + n;
+    }
+    void Count(string key, long actor=0, long amount=1)
+    {
+        if (active != this) return;
+        Add(events,key,amount);
+        if (actor<=0) return;
+        if (!users.TryGetValue(key,out var ids)) users[key]=ids=new HashSet<long>();
+        ids.Add(actor);
+    }
+    public static void Ability(ActorExtend caster, ActiveAbilityHandle handle, ActiveAbilityUseOrigin origin, bool __result)
+    {
+        if (active == null) return;
+        string provider=handle.ProviderId;
+        active.Count("attempt."+provider);
+        if (!__result) return;
+        long id=caster?.Base?.id ?? 0;
+        active.Count("accepted."+provider,id);
+        active.Count("origin."+origin,id);
+        if (!string.IsNullOrEmpty(handle.EntryId))
+        {
+            string key="entry."+handle.EntryId;
+            active.Count(active.events.Count<1000 || active.events.ContainsKey(key) ? key : "otherEntries");
+        }
+    }
+    public static void Decision(MethodBase __originalMethod, bool __result)
+    {
+        if (active == null) return;
+        string name=__originalMethod.DeclaringType.Name + "." + __originalMethod.Name;
+        active.Count("check."+name);
+        if (__result) active.Count("yes."+name);
+    }
+    public static void Visit(MethodBase __originalMethod) => active?.Count("call."+__originalMethod.DeclaringType.Name+"."+__originalMethod.Name);
+    void Tap(string type, string method, string callback="Decision")
+    {
+        var target=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway."+type,true).GetMethods(All).Single(m=>m.Name==method);
+        if (callback=="Decision" && target.ReturnType!=typeof(bool)) throw new Exception(method);
+        hook.Patch(target,postfix:new HarmonyMethod(typeof(NaturalSurvey).GetMethod(callback)));
+    }
+    public void Listen()
+    {
+        Tap("Core.Skills.ActiveAbilities.ActiveAbilityService","TryUse","Ability");
+        Tap("Content.YaoBeasts.YaoAwakeningService","TryAwaken");
+        Tap("Content.Sects.SectScriptureStudyService","TryStudy");
+        Tap("Content.Skills.ConstructedAbilityService","TryPracticeConstruction");
+        Tap("Content.MagicScrollStudyService","CompleteStudy");
+        Tap("Content.MagicWebManager","TryPublish","Visit");
+        Tap("Content.MagicWebManager","Learn","Visit");
+        Tap("Content.Crafting.InscribedDevices","SelectWork");
+        Tap("Content.Crafting.MineralDeposits","Give","Visit");
+        Tap("Content.Crafting.PlantHarvest","Collect");
+        Tap("Content.Crafting.PlantHarvest","Seed");
+        Tap("Content.Crafting.MaterialWorkshop","TryProcess");
+        Tap("Content.Crafting.InscribedDevices","Place");
+        Tap("Content.Extensions.ActorExtendTools","TryConsumeElixir");
+        Tap("Content.Crafting.ElixirDiscoveryService","TryDiscover");
+        Tap("Content.Sects.SectTreasurePlanner","TryPickClaim");
+        Tap("Content.Sects.SectTreasurePlanner","TryPickContribution");
+        Tap("Content.Combat.SkillV4.SpellV4Follow","TryCast");
+        Tap("Content.Combat.SkillV4.LearnedSpellV4Abilities","TryLearn");
+        Tap("Content.Combat.SkillV4.SpellV4Creations","TryRegister");
+        Tap("Content.Skills.ConstructedAbilityService","TryQueueCreation");
+        ProductionLifecycle.RegisterCompleted(e=>Count("made."+e.Process,e.Producer?.Base?.id ?? 0,e.OutputCount));
+        ProgressionLifecycle.RegisterCommitted(e=>Count("advance."+e.Cultisys?.id+"."+e.ToLevel+"."+e.Kind,e.Actor?.Base?.id ?? 0));
+        SkillCastPayment.Committed += (id, rows)=>Count("payment",id);
+        active=this;
+    }
+    void Census(double year)
+    {
+        double before=clock.Elapsed.TotalMilliseconds;
+        var map=World.world;
+        var stats=map.map_stats;
+        var counts=new Dictionary<string,long>();
+        var components=new Dictionary<string,long>();
+        var inventory=new Dictionary<string,long>();
+        foreach (var arch in Cultiway.ModClass.I.W.Archetypes)
+        {
+            if (arch.Count==0 || arch.Name.Contains("#TagPrefab") || arch.Name.Contains("#TagRecycle")) continue;
+            foreach (string name in arch.Name.Trim('[',']').Split(',')) Add(components,name.Trim(),arch.Count);
+        }
+        foreach (var actor in map.units.getSimpleList())
+        {
+            if (actor==null || !actor.isAlive()) continue;
+            Add(counts,"alive");
+            bool civ=actor.asset.civ;
+            if (civ) Add(counts,"civilized");
+            if (civ && (actor.is_profession_warrior || actor.is_profession_king || actor.is_profession_leader)) Add(counts,"military");
+            if (actor.asset==Cultiway.Content.Actors.Plant) Add(counts,"plant");
+            if (!actor.TryGetExtend(out var ae)) continue;
+            if (ae.TryGetComponent(out QiRefinementState stage)) Add(counts,"layer."+stage.CompletedLayers);
+            if (ae.sect!=null) Add(counts,"member");
+            if (ae.HasComponent<Cultiway.Core.Components.ElementRoot>()) Add(counts,civ?"root.civ":"root.other");
+            if (ae.TryGetComponent(out Xian x)) Add(counts,"xian."+x.level);
+            if (ae.TryGetComponent(out Knight k)) Add(counts,"knight."+k.level);
+            if (ae.TryGetComponent(out Magic m)) Add(counts,"magic."+m.level);
+            if (ae.TryGetComponent(out Yao y)) Add(counts,"yao."+y.level);
+            if (ae.all_skills.Count>0) Add(counts,"skillCache");
+            if (ae.all_attack_skills.Count>0) Add(counts,"attackCache");
+            int flags=0;
+            foreach (var item in ae.GetItems())
+            {
+                if (item.IsNull) continue;
+                if (item.HasComponent<Artifact>()) {Add(inventory,"artifact"); flags|=1;}
+                if (item.HasComponent<Elixir>()) {Add(inventory,"elixir"); flags|=2;}
+                if (item.HasComponent<Talisman>()) {Add(inventory,"talisman"); flags|=4;}
+                if (item.HasComponent<MagicScroll>()) {Add(inventory,"scroll"); flags|=8;}
+                if (item.HasComponent<MaterialLot>())
+                {
+                    var lot=item.GetComponent<MaterialLot>();
+                    Add(inventory,"units."+lot.Form,lot.Units);
+                    Add(inventory,"lot"); flags|=16;
+                }
+            }
+            if ((flags&1)!=0) Add(counts,"artifactOwner");
+            if ((flags&2)!=0) Add(counts,"elixirOwner");
+            if ((flags&4)!=0) Add(counts,"talismanOwner");
+            if ((flags&8)!=0) Add(counts,"scrollOwner");
+            if ((flags&16)!=0) Add(counts,"materialOwner");
+        }
+        var manager=Property(Cultiway.ModClass.I,"SubWorldManager");
+        foreach(var world in (IEnumerable)Property(manager,"Worlds")) Add(counts,"subworld."+Property(world,"Purpose"));
+        Write("census.jsonl", new {year,counts,components,inventory,stats.population,stats.creaturesBorn,stats.booksWritten,stats.booksRead,
+            stats.warsStarted,stats.housesBuilt,stats.clansCreated,stats.kingdomsDestroyed,stats.citiesDestroyed,
+            cities=map.cities.list.Count, kingdoms=map.kingdoms.list.Count, clans=map.clans.list.Count, families=map.families.list.Count,
+            wars=map.wars.list.Count, sects=Cultiway.WorldboxGame.I.Sects.list.Count, veins=Cultiway.WorldboxGame.I.SpiritVeins.Eyes.Count(),
+            events, unique=users.ToDictionary(p=>p.Key,p=>p.Value.Count),sampleMs=clock.Elapsed.TotalMilliseconds-before});
+    }
+    void Roles(double year)
+    {
+        var sw=System.Diagnostics.Stopwatch.StartNew();
+        var counts=new Dictionary<string,int>();
+        var tasks=new Dictionary<string,int>();
+        var buildings=new Dictionary<string,int>();
+        var species=new Dictionary<string,int>();
+        var byClan=new Dictionary<long,int>();
+        var byCity=new Dictionary<long,int>();
+        void Inc(Dictionary<string,int> group,string key)
+        {
+            group.TryGetValue(key,out int before);
+            group[key]=before+1;
+        }
+        foreach(var a in World.world.units.getSimpleList())
+        {
+            if(a==null || !a.isAlive()) continue;
+            string role=a.asset.civ?"civ":a.asset==Cultiway.Content.Actors.Plant?"plant":"wild";
+            Inc(species,a.asset.id);
+            Inc(counts,role);
+            if(a.has_attack_target || a.ai.task?.in_combat==true) Inc(counts,role+".combat");
+            if(a.TryGetExtend(out var ae))
+            {
+                if(ae.TryGetComponent(out Xian x)) Inc(counts,role+".xian."+x.level);
+                if(ae.TryGetComponent(out Yao y)) Inc(counts,role+".yao."+y.level);
+                if(ae.TryGetComponent(out Magic m)) Inc(counts,role+".magic."+m.level);
+                if(ae.TryGetComponent(out Knight k)) Inc(counts,role+".knight."+k.level);
+                if(ae.sect!=null) Inc(counts,role+".sect");
+            }
+            if(!a.asset.civ) continue;
+            Inc(tasks,a.ai.task?.id ?? "idle");
+            if(a.family!=null) Inc(counts,"family");
+            if(a.clan!=null)
+            {
+                Inc(counts,"clan");
+                byClan.TryGetValue(a.clan.id,out int n);
+                byClan[a.clan.id]=n+1;
+            }
+            if(a.city!=null)
+            {
+                byCity.TryGetValue(a.city.id,out int n);
+                byCity[a.city.id]=n+1;
+            }
+            if(a.isBaby()) Inc(counts,"child");
+            if(a.isKing() || a.isCityLeader() || a.isFavorite() || a.has_attack_target || a.ai.task?.in_combat==true)
+                Inc(counts,"visibleDuty");
+        }
+        foreach(var b in World.world.buildings.getSimpleList())
+            if(b!=null && b.asset!=null) Inc(buildings,b.asset.id);
+        File.AppendAllText(Path.Combine(folder,"roles.jsonl"),JsonConvert.SerializeObject(new {
+            year,counts,tasks,buildings,species,byCity,byClan,sampleMs=sw.Elapsed.TotalMilliseconds})+"\n");
+    }
+    void Profile(int year)
+    {
+        var mod = Cultiway.ModClass.I;
+        var report = new System.Text.StringBuilder();
+        mod.GeneralLogicSystems.AppendPerfLog(report);
+        mod.GeneralRenderSystems.AppendPerfLog(report);
+        mod.Geo.AppendPerfLog(report);
+        File.WriteAllText(Path.Combine(folder, "systems-"+year+".txt"), report.ToString());
+    }
+    void Performance(double year)
+    {
+        frames.Sort();
+        double Ms(double f) => frames[(int)((frames.Count-1)*f)];
+        process.Refresh();
+        Write("perf.jsonl",new {year,worldSeconds=World.world.getCurWorldTime(),calendar=WorldCalendar.Year(World.world.getCurWorldTime()),seconds=clock.Elapsed.TotalSeconds,frames=frames.Count,median=Ms(.5),p95=Ms(.95),p99=Ms(.99),max=Ms(1),
+            cpu=process.TotalProcessorTime.TotalSeconds,rss=process.WorkingSet64,gc=GC.CollectionCount(0),managed=GC.GetTotalMemory(false),
+            logicStep=Cultiway.WorldboxGame.I.GetLogicDeltaTime(),ticks=Property(runner,"LogicalTicksCompleted"),mode=Property(runner,"AdmissionMode"),speed=Property(runner,"ActualSpeed"),
+            focus=Application.isFocused,paused=Config.paused,utc=DateTime.UtcNow});
+        frames.Clear();
+    }
+    public IEnumerator Observe()
+    {
+        double last=0, nextYear=0, nextPerf=5;
+        while(true)
+        {
+            yield return null;
+            double now=clock.Elapsed.TotalSeconds;
+            if(last>0) frames.Add((now-last)*1000);
+            last=now;
+            double year=WorldCalendar.MonthsSince(start)/12d;
+            bool end=WorldCalendar.YearsSince(start)>=1000;
+            try
+            {
+                if (!ReferenceEquals(identity,World.world.map_stats)) throw new Exception("观察期间世界发生切换");
+                if (frames.Count>0 && (now>=nextPerf || end)) { Performance(year); nextPerf=now+5; }
+                if (year>=nextYear || end)
+                {
+                    Census(year);
+                    Roles(year);
+                    int completed=(int)year;
+                    if (completed==1 || completed%25==0 && completed>0) Profile(completed);
+                    if (completed==100 || completed==300 || completed==600)
+                        SaveManager.saveWorldToDirectory(Path.Combine(folder,"world-"+completed));
+                    nextYear=Math.Floor(year)+1;
+                }
+                if (end)
+                {
+                    Config.paused=true;
+                    SaveManager.saveWorldToDirectory(Path.Combine(folder,"final-world"));
+                    Write("done.json", new {year,calendar=WorldCalendar.Year(World.world.getCurWorldTime()),seconds=now});
+                }
+            }
+            catch(Exception error)
+            {
+                Write("error.json",new {year,details=error.ToString()});
+                end=true;
+            }
+            if (end)
+            {
+                Config.paused=true;
+                active=null;
+                hook.UnpatchSelf();
+                yield break;
+            }
+        }
+    }
+}
