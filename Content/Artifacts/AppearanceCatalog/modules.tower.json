@@ -122,6 +122,7 @@
         {
           "key": "heaven_sword_spire",
           "material_structure": "ThunderVein",
+          "inlay": [0, 0, 0.25, 0.46],
           "conducts": "lightning",
           "broken_variant": "lotus_spire",
           "anchors": [{ "key": "base", "position": [0, -0.18, 0] }, { "key": "focus", "position": [0, 0.42, 0.10] }],

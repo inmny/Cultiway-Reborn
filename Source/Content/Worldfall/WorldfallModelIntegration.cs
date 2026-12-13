@@ -128,6 +128,10 @@ public sealed partial class WorldfallModelIntegration : ICanInit
             ModelHarmony.Patch(addCreature, prefix: Postfix(nameof(PrepareCreatureFrame)),
                 postfix: Postfix(nameof(FinishCreatureFrame)));
             InstallTrainConsist(addCreature);
+            var addDragon = AccessTools.Method(collector, "AddDragon");
+            if (addDragon != null) ModelHarmony.Patch(addDragon, postfix: Postfix(nameof(ShowTrueForm)));
+            ModelHarmony.Patch(addCreature, prefix: new HarmonyMethod(typeof(WorldfallModelIntegration), nameof(DrawAssembly))
+                { priority = Priority.First });
             WorldfallRailTracks.Install(collector, ModelHarmony, CustomModels);
             ModelHarmony.Patch(AccessTools.Method(addCreature.DeclaringType, "AddFigure"),
                 prefix: Postfix(nameof(EnterCreatureFigure)), finalizer: Postfix(nameof(LeaveCreatureFigure)));
@@ -442,6 +446,11 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     /// <param name="__result">模型族。</param>
     private static void SelectCreatureFamily(Actor a, ref string __result)
     {
+        if (WorldfallNaturalForms.Creature(a) is { } constructed)
+        {
+            __result = constructed;
+            return;
+        }
         if (a?.asset == Actors.Plant && Crafting.PlantHarvest.Form(a) is { Valid: true } form)
         {
             int stage = Crafting.PlantHarvest.GrowthFrame(a);

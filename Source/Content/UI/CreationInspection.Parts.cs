@@ -29,14 +29,9 @@ internal sealed partial class CreationInspection
     private readonly Finish finish;
     private readonly Color32[] original;
 
-    /// <summary>机架取实际承载部件。工作类型只决定肩部工具。</summary>
-    private static Finish FrameMaterial(in InscribedDevice device) => device.Parts is { Length: > 0 }
-        ? new Finish(NaturalModel.MaterialRamp(device.Parts[0]), 0) : default;
-
     /// <summary>实际加工物取原料色阶，混合成品取投入份额最大的有色原料。</summary>
     private static Finish Surface(Entity item, Shape shape)
     {
-        if (item.TryGetComponent(out InscribedDevice device) && device.Mobile) return FrameMaterial(device);
         item.TryGetComponent(out MaterialLot material);
         if (item.TryGetComponent(out CraftIngredients input) && input.Inputs != null)
             foreach (var lot in input.Inputs)
@@ -54,12 +49,11 @@ internal sealed partial class CreationInspection
     /// <summary>已表达的雷角与其完整掉落物取同一阶的角质色。</summary>
     private static Finish Horn(int rank) => new(NaturalModel.HornRamp(rank), 0);
 
-    internal static CreationInspection OpenDragon(int rank, out Sprite icon)
+    internal static CreationInspection OpenDragon(int code, out Sprite icon)
     {
-        var shape = rank > 0 ? Shape.Dragon : Shape.Drake;
-        var tint = rank > 0 ? Horn(rank) : default;
-        icon = Decorate(GetIcon(shape), shape, 0, tint);
-        return OpenParts(shape, 0, tint);
+        NaturalModel Model(bool small) => new(code & 65535, (code >> 23) & 7, (code >> 16) & 63, false, small);
+        icon = NaturalPictures.Composed((Shape.Dragon, code), () => Model(true));
+        return new CreationInspection(Model(false));
     }
 
     /// <summary>纹样归属跟随基础形状。旗面和不同工具各自有独立的遮挡。</summary>

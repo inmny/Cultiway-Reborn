@@ -57,7 +57,7 @@ internal static class WorldfallGroundPits
         MarkChanged = AccessTools.Method(typeof(TerrainCache), "MarkChanged");
         harmony.Patch(AccessTools.Method(collector, "Collect"),
             postfix: new HarmonyMethod(AccessTools.Method(typeof(WorldfallGroundPits), nameof(CollectPits))));
-        harmony.Patch(AccessTools.Method(gpuTerrain, "Pack"),
+        harmony.Patch(AccessTools.Method(gpuTerrain, "Pack", [typeof(TerrainCache), typeof(int), typeof(int), typeof(int), typeof(int)]),
             postfix: new HarmonyMethod(AccessTools.Method(typeof(WorldfallGroundPits), nameof(ExposePits))));
     }
 

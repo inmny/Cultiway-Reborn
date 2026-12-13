@@ -114,6 +114,7 @@
         {
           "key": "spirit_bells",
           "material_structure": "ThunderVein",
+          "inlay": [0, 0, 0.16, 0.53],
           "conducts": "lightning",
           "broken_variant": "twin_silk",
           "anchors": [{ "key": "knot", "position": [0, 0.18, 0] }, { "key": "focus", "position": [0, -0.30, 0] }],

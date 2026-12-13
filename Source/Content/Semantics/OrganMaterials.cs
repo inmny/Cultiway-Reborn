@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Content.Components;
 using Cultiway.Content.CreatureCompositions.Components;
 using Cultiway.Core;
@@ -44,33 +46,84 @@ internal readonly struct OrganMaterial(string id, ItemShapeAsset shape, Material
     };
 
     /// <summary>同一死亡只发放已经长出的器官，直接吞掉的部位没有第二份。</summary>
-    internal static IEnumerable<(OrganMaterial Organ, int Rank)> Parts(ActorExtend actor, string consumed)
+    internal static IEnumerable<(OrganMaterial Organ, int Rank, string Slot)> Parts(ActorExtend actor, string consumed)
     {
         if (!actor.E.TryGetComponent(out CreaturePhenotype body) || !body.IsValid) yield break;
         foreach (var part in body.Organs)
         {
             if (part.Rank <= 0 || part.OrganId == consumed) continue;
             var organ = For(part.OrganId);
-            if (organ.Priority > 0) yield return (organ, part.Rank);
+            if (organ.Priority > 0) yield return (organ, part.Rank, part.SlotId);
         }
     }
 
-    /// <summary>同一器官在形态切换后沿用破损记录。再次需要实物前检查是否已经再生。</summary>
-    private static bool Missing(ActorExtend owner, string organId)
+    /// <summary>由世界和个体确定角形。构造码第二版高位保留器官种类，低位保留左右受损与实物角形。</summary>
+    internal static int Seed(Actor actor) => NaturalForm.Seed(actor.id, 851) & 65535;
+
+    internal static int Code(Actor actor, int rank, int damage) =>
+        (2 << 26) | (Mathf.Clamp(rank, 0, 7) << 23) | ((damage & 127) << 16) | Seed(actor);
+
+    /// <summary>真形页和空间视角使用同一组可见器官。</summary>
+    internal static int BodyCode(ActorExtend owner, CreaturePhenotype body)
     {
-        string key = "cultiway.injury." + organId;
-        owner.Base.data.get(key, out float until, 0f);
-        if (until <= 0) return false;
-        if (SimulationTime.Now < until || !owner.Base.hasHealth() || !YaoResourceService.TrySpend(owner, 5)) return true;
-        owner.Base.data.set(key, 0f);
-        return false;
+        int mask = 0, rank = 0;
+        foreach (var organ in body.Organs)
+        {
+            mask |= Damage(owner.Base, organ.SlotId, organ.OrganId);
+            var shape = For(organ.OrganId).Shape;
+            if (shape == ItemShapes.Wing) mask |= 32;
+            if (shape == ItemShapes.Horn) rank = organ.Rank;
+        }
+        return Code(owner.Base, rank, mask);
     }
 
-    /// <summary>只缩减可取得的实物和连续纹理，器官原有等级由身体方案管理。</summary>
-    internal MaterialLot Remaining(ActorExtend owner, string origin, int rank)
+    private static readonly Dictionary<(string Slot, string Organ), string> keys = new();
+    private static readonly Dictionary<string, string> legacyKeys = new();
+
+    private static string Wound(string slot, string organ)
+    {
+        if (keys.TryGetValue((slot, organ), out var key)) return key;
+        legacyKeys[organ] = "cultiway.injury." + organ;
+        return keys[(slot, organ)] = "cultiway.injury." + slot + "/" + organ;
+    }
+
+    /// <summary>原来按种类保存的伤在第一次自然恢复前仍按一次折损处理。</summary>
+    internal static int Damage(Actor actor, string slot, string organ)
+    {
+        actor.data.get(Wound(slot, organ), out int mask, 0);
+        if (mask != 0) return mask;
+        actor.data.get(legacyKeys[organ], out float until, 0f);
+        if (until <= 0) return 0;
+        var shape = For(organ).Shape;
+        return shape == ItemShapes.Horn ? 1 : shape == ItemShapes.Wing ? 8 : 4;
+    }
+
+    /// <summary>世界逻辑负责扣除再生消耗。观察、战斗采样和死亡取材只读伤口。</summary>
+    internal static void Regrow(ActorExtend owner)
+    {
+        var actor = owner.Base;
+        if (!actor.isAlive() || !owner.E.TryGetComponent(out CreaturePhenotype body) || !body.IsValid) return;
+        foreach (var organ in body.Organs)
+        {
+            string key = Wound(organ.SlotId, organ.OrganId);
+            actor.data.get(key, out float until, 0f);
+            string legacy = legacyKeys[organ.OrganId];
+            if (until <= 0) actor.data.get(legacy, out until, 0f);
+            if (until <= 0 || SimulationTime.Now < until || !YaoResourceService.TrySpend(owner, 5)) continue;
+            actor.data.set(legacy, 0f);
+            actor.data.set(key, 0f);
+            actor.data.set(key, 0);
+            owner.MarkCultiwayStatsDirty();
+            actor.setStatsDirty();
+        }
+    }
+
+    internal MaterialLot Remaining(ActorExtend owner, string origin, int rank, string slot)
     {
         var lot = Harvest(origin, rank);
-        if (!Missing(owner, Id)) return lot;
+        int damage = Damage(owner.Base, slot, Id);
+        if (Shape == ItemShapes.Horn) lot.NaturalCode = Code(owner.Base, rank, damage);
+        if (damage == 0) return lot;
         lot.Units = 55;
         lot.Structure &= ~(MaterialStructure.ThunderVein | MaterialStructure.Plume);
         return lot;
@@ -83,15 +136,19 @@ internal readonly struct OrganMaterial(string id, ItemShapeAsset shape, Material
             lost < animal.getMaxHealth() * .3f || attacker == null || attacker.isRekt() || !attacker.isActor() ||
             !attacker.isAlive() || !animal.TryGetExtend(out var source) || !source.E.TryGetComponent(out YaoBody body) ||
             !body.TryGetActiveForm(out var form) || YaoNirvanaService.CapturePhase(source).HasValue) return;
+        if (!contact.HasValue || !CreatureAppearanceService.TryContact(animal, contact.Value, out var touched, out int side)) return;
         foreach (var organ in form.Organs)
         {
+            if (touched.OrganId != organ.OrganId || touched.SlotId != organ.SlotId) continue;
             var material = For(organ.OrganId);
             if (organ.Rank < 2 || material.Priority == 0 || material.Shape != ItemShapes.Horn &&
-                material.Shape != ItemShapes.Shell && material.Shape != ItemShapes.Feather) continue;
-            if (Missing(source, organ.OrganId)) continue;
-            string injury = "cultiway.injury." + organ.OrganId;
-            animal.data.set(injury, (float)SimulationTime.Now + 3 * Cultiway.Const.TimeScales.SecPerYear);
+                material.Shape != ItemShapes.Shell && material.Shape != ItemShapes.Feather && material.Shape != ItemShapes.Wing) continue;
+            if (Damage(animal, organ.SlotId, organ.OrganId) != 0) continue;
+            int damage = material.Shape == ItemShapes.Horn ? side : material.Shape == ItemShapes.Wing ? side << 3 : 4;
+            string injury = Wound(organ.SlotId, organ.OrganId);
+
             var lot = material.Harvest($"{MapBox.current_world_seed_id}/{animal.id}/{organ.SlotId}", organ.Rank);
+            if (material.Shape == ItemShapes.Horn) lot.NaturalCode = Code(animal, organ.Rank, damage | 64);
             lot.Units = 45;
             lot.Structure &= MaterialStructure.Grain | MaterialStructure.Fibre;
             lot.Form = "Scrap";
@@ -100,13 +157,18 @@ internal readonly struct OrganMaterial(string id, ItemShapeAsset shape, Material
                 .AddComponent(new EntityName(("Cultiway.CreatureOrgan." + organ.OrganId).Localize() + " · " +
                     "Cultiway.Inspect.Material.Scrap".Localize())).AddTag<TagIngredient>().Build();
             IngredientColorService.Apply(broken);
+            animal.data.set(injury, (float)SimulationTime.Now + 3 * Cultiway.Const.TimeScales.SecPerYear);
+            animal.data.set(injury, damage);
             try { attacker.a.GetExtend().AddSpecialItem(broken); }
             catch
             {
                 animal.data.set(injury, 0f);
+                animal.data.set(injury, 0);
                 if (!broken.IsNull) broken.DeleteEntity();
                 throw;
             }
+            source.MarkCultiwayStatsDirty();
+            animal.setStatsDirty();
             return;
         }
     }

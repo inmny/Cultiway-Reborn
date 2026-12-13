@@ -22,7 +22,7 @@ internal sealed partial class NaturalModel : FormGeometry<NaturalModel.Pattern>
     private float radius;
 
     /// <summary>纹路用局部坐标采样，旋转时保持在同一表面。</summary>
-    internal enum Pattern { Plain, Leaf, Petal, Prism, Tip, Fruit, Stone }
+    internal enum Pattern { Plain, Leaf, Petal, Prism, Tip, Fruit, Stone, Lacquer, Marrow }
     private static readonly Color32[] Gold = Ramp(0x391c21, 0x984729, 0xe79b35, 0xffdb75, 0xfffbe8);
     private static readonly Color32[] Wood = Ramp(0x151324, 0x532836, 0xad5e3d, 0xe59b5e, 0xffde93);
     private static readonly Color32[] Snow = Ramp(0x122852, 0x1d58a7, 0x36afe9, 0x77eeff, 0xd9ffff, 0xffffff);
@@ -52,9 +52,27 @@ internal sealed partial class NaturalModel : FormGeometry<NaturalModel.Pattern>
     /// <summary>从银白角质逐步过渡到带电的青白和紫色。</summary>
     internal static Color32[] HornRamp(int rank) => rank >= 3 ? Violet : rank == 2 ? Snow : Silver;
 
+    /// <summary>按保存的分离形态复原角冠。位 26 起的版本与矿植互斥。</summary>
+    internal static NaturalModel Crown(int code, bool small) =>
+        new(code & 65535, (code >> 23) & 7, (code >> 16) & 127, true, small);
+
+    /// <summary>机芯和阵心共同从实际材料重建，完整主晶与分枝角按真实包围球落座。</summary>
+    private bool Insert(int code, Vector3 pivot, float span)
+    {
+        var form = new NaturalForm(code);
+        NaturalModel piece;
+        if (form.Valid && form.Ore) piece = new NaturalModel(form, NaturalView.Produce, small, 7, false, distant);
+        else if (code >> 26 == 2) piece = Crown(code, small);
+        else return false;
+        float scale = span / Max(.001f, 2 * piece.radius);
+        Attach(piece, new FormPlacement(piece.center, pivot, Vector3.one * scale, Vector3.zero));
+        return true;
+    }
+
     /// <summary>采材与后续工序沿用真实部位的色阶。</summary>
     internal static Color32[] MaterialRamp(Components.MaterialLot lot)
     {
+        if (lot.NaturalCode >> 26 == 2) return HornRamp(lot.Rank);
         var source = new NaturalForm(lot.NaturalCode);
         if (!source.Valid) return null;
         if (source.Ore) return lot.NaturalSide ? Veins[source.Base] : Jewels[source.Blade];
@@ -83,6 +101,17 @@ internal sealed partial class NaturalModel : FormGeometry<NaturalModel.Pattern>
         this.small = small;
         if (form.Ore) Deposit();
         else Plant(growth, trimmed);
+        Fit(view == NaturalView.Side && !form.Ore ? 64 : form.Ore ? 14 : view == NaturalView.Produce ? 38 : 24,
+            view == NaturalView.Side && !form.Ore ? 60 - (form.Pose + 1) * 2.4f * Rad2Deg : form.Ore ? -12 : 18);
+    }
+
+    private float tilt, bearing;
+
+    /// <summary>各类构造使用同一包围球和观察器，初始角度由主要可见面决定。</summary>
+    private void Fit(float pitch, float yaw)
+    {
+        tilt = pitch;
+        bearing = yaw;
         Vector3 low = vertices[0].Position, high = low;
         foreach (var v in vertices)
         {

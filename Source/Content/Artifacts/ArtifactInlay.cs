@@ -59,7 +59,8 @@ internal struct ArtifactInlay : IComponent
     /// <summary>整矿与分离出的主晶共用原矿的主晶形态。研磨和伴生矿只贡献加工物性。</summary>
     internal static int MountCode(ArtifactAppearanceVariantDef variant, MaterialLot lot) =>
         variant.Inlay != null && lot.Form == "Whole" && !lot.NaturalSide &&
-        new NaturalForm(lot.NaturalCode) is { Valid: true, Ore: true } ? lot.NaturalCode : 0;
+        (new NaturalForm(lot.NaturalCode) is { Valid: true, Ore: true } ||
+         lot.NaturalCode >> 26 == 2 && lot.Supports(MaterialStructure.ThunderVein)) ? lot.NaturalCode : 0;
 
     /// <summary>装配和定型按同一顺序分配已投入的实物，一份材料只交给一个槽位。</summary>
     internal static void Install(Entity item, ArtifactMaterialData data)

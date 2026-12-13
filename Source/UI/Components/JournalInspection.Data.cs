@@ -55,7 +55,8 @@ internal sealed partial class JournalInspection
         if (!owner.E.TryGetComponent(out Content.CreatureCompositions.Components.CreaturePhenotype body) ||
             body.BodyPlanId != "yao.dragon") return;
         Close();
-        creation = CreationInspection.OpenDragon(MaterialFacts.Rank(owner, "yao.horn.thunder"), out var icon);
+        int code = OrganMaterial.BodyCode(owner, body);
+        creation = CreationInspection.OpenDragon(code, out var icon);
         foreach (var organ in body.Organs) Add(T("Organ"), ("Cultiway.CreatureOrgan." + organ.OrganId).Localize() + " · " + organ.Rank);
         Present(actor.getName(), T("TrueForm"), icon);
     }
@@ -284,7 +285,10 @@ internal sealed partial class JournalInspection
         {
             Add(T("Formula"), elixir.Type.GetName());
             Add(T("Potency"), elixir.value.ToString("0.##"));
-            var dose = new ElixirProfile(item);
+            var inside = ElixirInterior.Read(item);
+            if (inside != null)
+                foreach (var core in inside.Cores) Add(T("Core." + core.Kind), core.Fraction.ToString("P0"));
+            var dose = inside?.Dose ?? new ElixirProfile(item);
             if (elixir.Type.effect_type == Cultiway.Content.Const.ElixirEffectType.Restore && dose.Sustained)
             {
                 Add(T("Dose"), T("ThreeDoses"));
@@ -340,7 +344,7 @@ internal sealed partial class JournalInspection
         bool built = item.TryGetComponent(out InscribedDevice device);
         if (built)
         {
-            Add(T("Storage"), $"{device.Charge:0.#} / {device.Cost:0.#}");
+            Add(T("Storage"), $"{device.Charge:0.#} / {device.Capacity:0.#}");
             Add(T("Conductions"), device.Released.ToString());
             if (device.Mobile) Add(T("Assembly"), T("Sentinel"));
             else Add(T("Assembly"), $"{T("Array")} · {device.Nodes.Length}");
@@ -367,6 +371,53 @@ internal sealed partial class JournalInspection
         }
         void Option(string label, string requirement, Func<bool> change) => lines.Insert(0,
             (T(label), T(requirement), change == null ? null : () => Run(change)));
+        if (built)
+        {
+            void SelectSocket(DeviceSlot slot)
+            {
+                if (!Controlled()) return;
+                lines.Clear();
+                int flag = InscribedDevices.NodeOf(slot);
+                bool silk = InscribedDevices.IsSilk(slot);
+                string position = flag == 0 ? T("Slot." + slot) : T(silk ? "Slot.Silk" : "Slot.Pole") + " · " + flag;
+                Add(T("Assembly"), position, () => ShowItem(item, owner, action, apply));
+                if (flag > 0 && !device.Broken(flag))
+                    Add(T("TogglePart"), T(((silk ? device.Folded : device.Lowered) & (1 << flag)) == 0 ? "Fold" : "Unfold"),
+                        () => Run(() => InscribedDevices.Fold(owner.GetExtend(), item, device.Revision, slot)));
+                if (device.Fittings != null && !device.Fittings[(int)slot].IsNull)
+                    Add(T("Unmount"), T("Tool." + InscribedDevices.Tool(device, slot)), () =>
+                        Run(() => InscribedDevices.Fit(owner.GetExtend(), item, device.Revision, slot, default, DeviceTool.Empty)));
+                foreach (var candidate in owner.GetExtend().GetItems())
+                foreach (var tool in InscribedDevices.Options(owner.GetExtend(), candidate, device.Mobile, slot))
+                {
+                    if (tool == DeviceTool.Relic && device.Owner == 0) continue;
+                    string material = candidate.HasName ? candidate.Name.value : candidate.GetComponent<ItemShape>().Type.id.Localize();
+                    Add(T("Tool." + tool), material, () => Run(() => InscribedDevices.Fit(owner.GetExtend(), item,
+                        device.Revision, slot, candidate, tool)));
+                }
+                if (lines.Count == 1) Add(T("Assembly"), T("NoFitting"));
+                ShowPage(0);
+            }
+            void Slots()
+            {
+                lines.Clear();
+                Add(T("Assembly"), T(device.Mobile ? "Sentinel" : "Array"), () => ShowItem(item, owner, action, apply));
+                foreach (DeviceSlot socket in Enum.GetValues(typeof(DeviceSlot)))
+                {
+                    if (socket >= DeviceSlot.Pole || !device.Mobile && socket is not (DeviceSlot.Core or DeviceSlot.Rack)) continue;
+                    Add(T("Slot." + socket), T("Tool." + InscribedDevices.Tool(device, socket)), () => SelectSocket(socket));
+                }
+                for (int i = 1; i < device.Nodes.Length; i++)
+                {
+                    var pole = InscribedDevices.FlagSlot(i, false);
+                    var silk = InscribedDevices.FlagSlot(i, true);
+                    Add(T("Slot.Pole") + " · " + i, T(device.Broken(i) ? "Broken" : device.Standing(i) ? "Unfold" : "Fold"), () => SelectSocket(pole));
+                    Add(T("Slot.Silk") + " · " + i, T(device.Torn(i) ? "Broken" : device.Emits(i) ? "Unfold" : "Fold"), () => SelectSocket(silk));
+                }
+                ShowPage(0);
+            }
+            lines.Insert(0, (T("Assembly"), T("ChoosePart"), Slots));
+        }
         if (built && device.Owner > 0)
         {
             Option("Withdraw", "CloseDevice", () => { InscribedDevices.Recall(item); return true; });

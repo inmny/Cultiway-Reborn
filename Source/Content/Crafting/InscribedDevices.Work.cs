@@ -32,11 +32,8 @@ internal static partial class InscribedDevices
         yield return DeviceWork.Cast;
         if (device.Mobile)
         {
-            yield return DeviceWork.Mine;
-            yield return DeviceWork.Tend;
-            yield return DeviceWork.Brew;
-            yield return DeviceWork.Haul;
-            yield return DeviceWork.Repair;
+            for (var job = DeviceWork.Mine; job <= DeviceWork.Repair; job++)
+                if (Supports(device, job)) yield return job;
             yield break;
         }
         yield return DeviceWork.Gather;
@@ -81,6 +78,18 @@ internal static partial class InscribedDevices
         device.Outlet = outlet;
         device.ReleasePath = device.Route(outlet);
         device.Wear[outlet]++;
+        if (outlet > 0 && cost > 0)
+        {
+            device.FabricWear ??= new int[device.Nodes.Length];
+            device.FabricWear[outlet]++;
+        }
+        if (outlet > 0 && device.Fittings != null)
+        {
+            var rod = device.Fittings[(int)FlagSlot(outlet, false)];
+            var silk = device.Fittings[(int)FlagSlot(outlet, true)];
+            if (!rod.IsNull) rod.GetComponent<MaterialLot>().FittingWear = device.Wear[outlet];
+            if (!silk.IsNull) silk.GetComponent<MaterialLot>().FittingWear = device.FabricWear?[outlet] ?? 0;
+        }
         if (device.Broken(outlet)) device.Connected = Network(device);
         device.Charge = Mathf.Max(0, device.Charge - cost);
         device.Released++;
@@ -138,7 +147,7 @@ internal static partial class InscribedDevices
         for (int step = 1; step <= device.Nodes.Length; step++)
         {
             int i = (device.Outlet + step) % device.Nodes.Length;
-            if ((device.Connected & (1 << i)) == 0) continue;
+            if ((device.Connected & (1 << i)) == 0 || !device.Emits(i)) continue;
             var node = device.Nodes[i];
             var p = Center(node);
             var tile = GroundCoverageV4.At(p);
@@ -232,7 +241,7 @@ internal static partial class InscribedDevices
             float best = 16.01f;
             for (int i = 0; i < device.Nodes.Length; i++)
             {
-                if ((device.Connected & (1 << i)) == 0) continue;
+                if ((device.Connected & (1 << i)) == 0 || !device.Emits(i)) continue;
                 Vector2 node = Center(device.Nodes[i]);
                 float distance = (node - self.current_position).sqrMagnitude;
                 if (distance >= best || !GroundCoverageV4.Clear(null, node, self.current_position)) continue;
@@ -244,7 +253,7 @@ internal static partial class InscribedDevices
             if (owner == null || owner.isRekt() || !Usable(owner.GetExtend(), item) ||
                 self != owner && !SkillTargetRelationResolver.IsFriendly(owner, self)) continue;
             device.Connected = Network(device);
-            if ((device.Connected & (1 << outlet)) == 0) continue;
+            if ((device.Connected & (1 << outlet)) == 0 || !device.Emits(outlet)) continue;
             float shield = device.Charge * 5;
             float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref shield, target);
             if (absorbed <= 0) return;

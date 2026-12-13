@@ -14,7 +14,7 @@ internal sealed partial class SpellSourceRuntime
     internal static bool DrawDevice(PixelWorldCanvas ground, in InscribedDevice device, double now)
     {
         var ink = Palette(device.Material);
-        float energy = Clamp01(device.Charge / Max(.01f, device.Cost));
+        float energy = Clamp01(device.Charge / Max(.01f, device.Capacity));
         float supply = (float)(now - device.LastSupply);
         float release = (float)(now - device.LastRelease);
         ulong inbound = supply is >= 0 and < .72f ? device.SupplyPath : 0;
@@ -52,7 +52,7 @@ internal sealed partial class SpellSourceRuntime
             Vector2 p = ArtifactCombatDrawing.Pixel(at);
             bool linked = (device.Connected & (1 << i)) != 0;
             float flash = outbound != 0 && device.Outlet == i ? 1 - release / .38f : 0;
-            bool broken = device.Broken(i);
+            bool broken = !device.Standing(i);
             if (i == 0 && !device.Mobile)
             {
                 ground.Disc(p + Vector2.up * 3, 32, 24, "#191b29", .52f);
@@ -63,14 +63,17 @@ internal sealed partial class SpellSourceRuntime
                 Socket(ground, p, ink, linked);
                 if (!device.Mobile)
                     Banner(ground, p, tip, ink, time + at.x * .54f + at.y, device.Inscription,
-                        (device.Wear?[i] ?? 0) / (float)InscribedDevices.Endurance, linked, broken);
+                        (device.FabricWear?[i] ?? 0) / (float)InscribedDevices.FabricLife,
+                        linked && device.Emits(i), broken);
             }
             // 阵器的镶材使用实际部件色，术式笔路和放电仍由所封法术决定。
             if (!device.Mobile && linked && !broken && device.Parts != null && i < device.Parts.Length &&
-                NaturalModel.SurfaceInk(device.Parts[i]) is { } pigment)
+                NaturalModel.SurfaceInk(device.Conductor(i)) is { } pigment)
                 Shard(ground, tip, Vector2.down * (i == 0 ? 4 : 2), Vector2.right * (i == 0 ? 3 : 1.6f),
                     pigment, .92f - .58f * flash);
-            if (broken) Fracture(ground, p, ink, i == 0 && !device.Mobile ? 23 : 10);
+            if (device.Torn(i) && !broken)
+                Fracture(ground, tip + new Vector2(7, 16), ink, 7);
+            if (device.Broken(i)) Fracture(ground, p, ink, i == 0 && !device.Mobile ? 23 : 10);
             if (flash <= 0) continue;
             if (tip != p)
             {

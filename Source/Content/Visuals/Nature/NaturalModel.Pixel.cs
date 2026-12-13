@@ -17,6 +17,7 @@ internal sealed partial class NaturalModel
     private Color32[] colors;
     private float[] depths;
     private int size;
+    private float expandedSpan;
 
     /// <summary>根据部位选择观察角度，叶面正对镜头，根座保持竖直。</summary>
     internal void Paint(Texture2D target, int angle, bool opened) =>
@@ -28,16 +29,29 @@ internal sealed partial class NaturalModel
 
     private void Project(Texture2D target, float yaw, float pitch, bool opened, FormObservation camera)
     {
-        size = target.width;
+        Rasterize(target.width, yaw, pitch, opened, camera);
+        target.SetPixels32(colors);
+        target.Apply(false, small);
+    }
+
+    /// <summary>叠加到原版帧时直接使用像素和可见部件，避免上传后回读。</summary>
+    internal Color32[] SamplePixels(FormObservation camera)
+    {
+        Rasterize(RoundToInt(Sqrt(camera.Owners.Length)), camera.Yaw, camera.Pitch, camera.Opened, camera);
+        return colors;
+    }
+
+    private void Rasterize(int width, float yaw, float pitch, bool opened, FormObservation camera)
+    {
+        size = width;
         screen ??= new Sample[vertices.Count];
         colors ??= new Color32[size * size];
         depths ??= new float[size * size];
         System.Array.Clear(colors, 0, colors.Length);
         for (int i = 0; i < depths.Length; i++) depths[i] = -100f;
-        float tilt = view == NaturalView.Side && !form.Ore ? 64 : form.Ore ? 14 : view == NaturalView.Produce ? 38 : 24;
-        float bearing = view == NaturalView.Side && !form.Ore ? 60 - (form.Pose + 1) * 2.4f * Rad2Deg : form.Ore ? -12 : 18;
         var rotation = Quaternion.AngleAxis(tilt + pitch, Vector3.right) * Quaternion.AngleAxis(bearing + yaw, Vector3.up);
-        float scale = (size - 3) / (2 * radius + (opened ? 1.34f : 0));
+        float span = opened && expandedSpan > 0 ? expandedSpan : 2 * radius + (opened ? 1.34f : 0);
+        float scale = (size - 3) / span;
         var origin = new Vector3(.5f, .5f, 0) * (size - 1);
         for (int i = 0; i < vertices.Count; i++)
         {
@@ -65,8 +79,6 @@ internal sealed partial class NaturalModel
             }
         }
         camera?.Outline(colors);
-        target.SetPixels32(colors);
-        target.Apply(false, small);
     }
 
     /// <summary>在同一深度缓冲内处理交错的叶片和晶簇，按表面坐标画纹路。</summary>
@@ -94,6 +106,17 @@ internal sealed partial class NaturalModel
         float edge = Abs(uv.x * 2 - 1);
         switch (face.Texture)
         {
+            case Pattern.Lacquer:
+                float swirl = 12 * uv.x + 2.7f * Sin(16 * uv.y + 9 * uv.x);
+                float curl = Sin(32 * uv.y + swirl + .47f * Cos(31 * uv.x));
+                float fleck = Sin(137 * uv.y + 57 * uv.x) * Cos(223 * uv.x - 93 * uv.y);
+                shade += .043f * fleck + .08f * curl + .04f * Sin(212 * uv.y + swirl);
+                if (fleck > 1 - .64f * grit) { paint = Wood; shade *= .68f; }
+                else if (curl > .982f && Cos(7 * uv.x - 5 * uv.y) > -.4f) paint = Gold;
+                break;
+            case Pattern.Marrow:
+                shade += .055f * Sin(18 * uv.x + 2 * Cos(13 * uv.y)) + .06f * Cos(32 * uv.y) + .07f * (1 - uv.y);
+                break;
             case Pattern.Leaf:
                 if (edge < .06f && form.Latest > 0) paint = Jewels[form.Latest - 1];
                 shade += edge > .94f || edge < .06f ? .21f : .15f * uv.y - .09f + (Abs(Sin(17 * uv.y - 4 * edge)) < .16f ? .1f : 0);

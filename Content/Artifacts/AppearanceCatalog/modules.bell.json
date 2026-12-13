@@ -92,6 +92,7 @@
         {
           "key": "thunder_seed",
           "material_structure": "ThunderVein",
+          "inlay": [0, 0, 0.37, 0.48],
           "conducts": "lightning",
           "broken_variant": "iron_heart",
           "anchors": [{ "key": "top", "position": [0, 0.34, 0] }, { "key": "focus", "position": [0, -0.30, 0] }],

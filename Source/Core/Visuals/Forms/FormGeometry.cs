@@ -80,6 +80,16 @@ internal abstract class FormGeometry<TPattern> where TPattern : struct, Enum
     }
 
 
+    /// <summary>复合曲面沿用原有纹理、法线和色阶。查看时归属宿主的当前插口。</summary>
+    protected void Attach(FormGeometry<TPattern> piece, FormPlacement placement)
+    {
+        int start = vertices.Count;
+        foreach (var vertex in piece.vertices)
+            vertices.Add(new Vertex(placement.Point(vertex.Position), placement.Normal(vertex.Normal), vertex.Uv, separation));
+        foreach (var face in piece.faces)
+            faces.Add(new Face(start + face.A, start + face.B, start + face.C, face.Paint, face.Texture, part));
+    }
+
     /// <summary>以最长外径等比安放，输出后仍由宿主负责自身的局部变换。</summary>
     internal IEnumerable<FormLocalFace> Mount(Vector3 pivot, float span, string surface, string name)
     {

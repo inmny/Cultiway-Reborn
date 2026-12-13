@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 namespace Cultiway.Content.CreatureCompositions.Visuals;
 
 /// <summary>从完整身体挑选合理的外观，并把部件合进原版当前帧；不改变器官、亚种或能力。</summary>
-public static class CreatureAppearanceService
+public static partial class CreatureAppearanceService
 {
     /// <summary>只保留最近使用的有限张合成帧，避免不同身体组合无限占用图片内存。</summary>
     public const int MaximumCachedFrames = 2048;
@@ -92,7 +92,7 @@ public static class CreatureAppearanceService
         if (actor.TryGetExtend(out var owner) && owner.E.TryGetComponent(out CreaturePhenotype phenotype) &&
             phenotype.IsValid && CreaturePhenotypeCompiler.TryGetCompiled(phenotype.CompiledIndex,
                 phenotype.Signature, out var compiled))
-            return ComposeFrame(compiled, equipped?.Sprite ?? body, nativeFrame, excludedLayers, equipped) ?? equipped;
+            return ComposeFrame(compiled, equipped?.Sprite ?? body, nativeFrame, excludedLayers, equipped, AppearanceCode(actor, compiled)) ?? equipped;
         return equipped;
     }
 
@@ -101,17 +101,17 @@ public static class CreatureAppearanceService
     /// <param name="nativeFrame">原动作帧。</param><param name="excludedLayers">独立出招而从主体移除的层。</param>
     /// <param name="basis">实际身体已合入的装备归属。</param>
     internal static CreatureAppearanceFrame ComposeFrame(CompiledCreaturePhenotype compiled, Sprite body,
-        Sprite nativeFrame, IReadOnlyCollection<string> excludedLayers = null, CreatureAppearanceFrame basis = null)
+        Sprite nativeFrame, IReadOnlyCollection<string> excludedLayers = null, CreatureAppearanceFrame basis = null, int code = 0)
     {
         AppearancePlan plan = GetPlan(compiled);
-        if (plan.Layers.Length == 0 || body == null || nativeFrame == null) return null;
-        var key = (body.GetInstanceID(), plan.Key + "|" + string.Join("|", excludedLayers ?? Array.Empty<string>()));
+        if (plan.Layers.Length == 0 && code == 0 || body == null || nativeFrame == null) return null;
+        var key = (body.GetInstanceID(), plan.Key + "|" + code + "|" + string.Join("|", excludedLayers ?? Array.Empty<string>()));
         if (frames.TryGetValue(key, out CreatureAppearanceFrame cached)) return cached;
 
         // 原版新着色帧先写进图集的像素数组，稍后才上传；首次合成前须完成这次上传。
         AssetManager.dynamic_sprites_library.checkDirty();
         CreatureAppearanceFrame composed =
-            BuildFrame(compiled.Morph.VisualRigId, plan, body, nativeFrame, excludedLayers, basis);
+            BuildFrame(compiled.Morph.VisualRigId, plan, body, nativeFrame, excludedLayers, basis, code);
         if (composed == null) return null;
         if (frames.Count >= MaximumCachedFrames)
         {
@@ -171,7 +171,7 @@ public static class CreatureAppearanceService
     /// <param name="basis">身体原有的装备像素归属。</param>
     private static CreatureAppearanceFrame BuildFrame(string rigId, AppearancePlan plan, Sprite bodySprite,
         Sprite nativeFrame,
-        IReadOnlyCollection<string> excludedLayers, CreatureAppearanceFrame basis)
+        IReadOnlyCollection<string> excludedLayers, CreatureAppearanceFrame basis, int code)
     {
         int width = Mathf.RoundToInt(bodySprite.rect.width);
         int height = Mathf.RoundToInt(bodySprite.rect.height);
@@ -208,7 +208,9 @@ public static class CreatureAppearanceService
             maxY = Math.Max(maxY, frame.Y + Mathf.RoundToInt(sprite.rect.height));
         }
 
-        if (layers.Count == 0) return null;
+        bool crown = rigId == "yao.rig.dragon" && (code >> 23 & 7) != 0 &&
+            excludedLayers?.Contains("yao.layer.horn_thunder") != true;
+        if (layers.Count == 0 && !crown) return null;
 
         Color32[] body = ReadPixels(bodySprite);
         int outWidth = maxX - minX, outHeight = maxY - minY;
@@ -255,6 +257,7 @@ public static class CreatureAppearanceService
             owners[pixel] = group;
         }
 
+        if (crown) OverlayCrown(code, body, width, height, output, alpha, owners, groups, outWidth, minX, minY);
         var texture = new Texture2D(outWidth, outHeight, TextureFormat.RGBA32, false)
         {
             name = "cultiway_body_" + bodySprite.name,
@@ -282,6 +285,22 @@ public static class CreatureAppearanceService
             for (int x = 0; x < partWidth; x++)
             {
                 Color32 color = pixels[y * partWidth + x];
+                if (color.a == 0) continue;
+                int damage = (code >> 16) & 31;
+                if (damage != 0)
+                {
+                    var source = layers[layer - 1];
+                    int field = source.layer.Channel switch
+                    {
+                        "horn" => x * 2 < partWidth ? 1 : 2,
+                        "surface" => 4,
+                        "back" when source.key.EndsWith("wing.left") => 8,
+                        "back" when source.key.EndsWith("wing.right") => 16,
+                        _ => 0
+                    };
+                    if ((field & damage) != 0 && (field == 4 ? Mathf.Abs(x - partWidth / 2) < partWidth / 8 :
+                        y >= partHeight / 2 + (x & 1))) continue;
+                }
                 int bx = frame.X + x, by = frame.Y + y;
                 if (clip && (bx < 0 || bx >= width || by < 0 || by >= height || body[by * width + bx].a == 0))
                     continue;

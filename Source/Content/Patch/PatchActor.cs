@@ -259,7 +259,7 @@ internal static class PatchActor
         bool primary = true;
         foreach (var part in OrganMaterial.Parts(dead_ae, swallowed).OrderByDescending(part => part.Organ.Priority))
         {
-            Deliver(dead_ae, receiver, part.Organ, part.Rank, primary);
+            Deliver(dead_ae, receiver, part.Organ, part.Rank, primary, part.Slot);
             primary = false;
         }
         if (primary && (plant != null || dead_ae.HasCultisys<Xian>() && dead_ae.HasComponent<XianBase>()))
@@ -284,7 +284,7 @@ internal static class PatchActor
     }
 
     /// <summary>完整金丹与仙基只随优先级最高的一件交付。</summary>
-    private static void Deliver(ActorExtend dead_ae, IHasInventory receiver, OrganMaterial organ, int rank, bool primary)
+    private static void Deliver(ActorExtend dead_ae, IHasInventory receiver, OrganMaterial organ, int rank, bool primary, string slot = null)
     {
         var __instance = dead_ae.Base;
         List<string> param = new();
@@ -333,7 +333,7 @@ internal static class PatchActor
         item_builder.AddTag<TagIngredient>();
         string origin = $"{MapBox.current_world_seed_id}/{__instance.id}";
         var lot = mature ? Crafting.PlantHarvest.Harvest(__instance, plant) :
-            rank > 0 ? organ.Remaining(dead_ae, origin, rank) : MaterialFacts.Harvest(shape_asset, origin);
+            rank > 0 ? organ.Remaining(dead_ae, origin, rank, slot) : MaterialFacts.Harvest(shape_asset, origin);
         item_builder.AddComponent(lot);
         item_builder.AddComponent(item_level);
         if (element_root_component.HasValue)

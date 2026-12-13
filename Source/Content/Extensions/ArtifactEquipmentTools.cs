@@ -64,7 +64,7 @@ public static class ArtifactEquipmentTools
     /// <returns>法器原本已装备时返回 true，否则返回 false。</returns>
     public static bool UnequipArtifact(this ActorExtend actor, Entity artifact, bool suppressAutoEquip = false)
     {
-        if (!actor.IsArtifactEquipped(artifact)) return false;
+        if (!actor.IsArtifactEquipped(artifact) || artifact.HasComponent<Crafting.DeviceAttachment>()) return false;
 
         // UI 主动卸下时记录抑制标记；库存转移等被动卸下不应永久禁止自动装备。
         if (suppressAutoEquip)

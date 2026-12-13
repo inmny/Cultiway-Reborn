@@ -34,6 +34,25 @@ internal static class NaturalPictures
 
     internal static Sprite Icon(NaturalForm form, NaturalView part) => Picture(form, part, 7, false, 0);
 
+    /// <summary>图标按外观参数复用。只在首次可见时生成低密度几何。</summary>
+    private static readonly Dictionary<object, Sprite> composed = new();
+    internal static Sprite Composed(object key, System.Func<NaturalModel> create, float scale = 0)
+    {
+        if (composed.TryGetValue(key, out var cached))
+        {
+            if (scale > 0) lastSeen[cached.GetInstanceID()] = Time.frameCount;
+            return cached;
+        }
+        if (scale > 0 && !CanPrepare(Time.frameCount)) return null;
+        var image = Texture(32);
+        create().Paint(image, 0, false);
+        var pivot = new Vector2(.5f, scale > 0 ? .1f : .5f);
+        var sprite = Sprite.Create(image, new Rect(0, 0, 32, 32), pivot, scale > 0 ? scale : 32, 0, SpriteMeshType.FullRect);
+        composed.Add(key, sprite);
+        if (scale > 0) lastSeen[sprite.GetInstanceID()] = Time.frameCount;
+        return sprite;
+    }
+
     internal static Sprite Plant(Actor actor, NaturalForm form, Sprite basis)
     {
         int stage = PlantHarvest.GrowthFrame(actor);
@@ -56,16 +75,7 @@ internal static class NaturalPictures
             if (world) lastSeen[cached.GetInstanceID()] = now;
             return cached;
         }
-        if (world)
-        {
-            if (now != frame)
-            {
-                prepared = 0;
-                frame = now;
-                if (lastSeen.Count > 384 && now - lastTrim > 120) Trim(now);
-            }
-            if (prepared++ >= 5) return null;
-        }
+        if (world && !CanPrepare(now)) return null;
         var texture = Texture(32);
         new NaturalModel(form, part, true, stage, cut).Paint(texture, 0, false);
         var pivot = new Vector2(.5f, world ? .16f : .5f);
@@ -75,9 +85,30 @@ internal static class NaturalPictures
         return sprite;
     }
 
+    private static bool CanPrepare(int now)
+    {
+        if (now != frame)
+        {
+            prepared = 0;
+            frame = now;
+            if (lastSeen.Count > 384 && now - lastTrim > 120) Trim(now);
+        }
+        return prepared++ < 5;
+    }
+
     private static void Trim(int now)
     {
         lastTrim = now;
+        var oldFrames = new List<object>();
+        foreach (var entry in composed)
+            if (lastSeen.TryGetValue(entry.Value.GetInstanceID(), out int seen) && now - seen > 120) oldFrames.Add(entry.Key);
+        foreach (var key in oldFrames)
+        {
+            var sprite = composed[key];
+            lastSeen.Remove(sprite.GetInstanceID());
+            Release(sprite);
+            composed.Remove(key);
+        }
         var expired = new List<(int, NaturalView, int, bool, float)>();
         foreach (var entry in pictures)
             if (entry.Key.Scale > 0 && now - lastSeen[entry.Value.GetInstanceID()] > 120) expired.Add(entry.Key);
@@ -100,6 +131,8 @@ internal static class NaturalPictures
     {
         foreach (var sprite in pictures.Values) Release(sprite);
         pictures.Clear();
+        foreach (var sprite in composed.Values) Release(sprite);
+        composed.Clear();
         lastSeen.Clear();
         frame = prepared = lastTrim = 0;
     }

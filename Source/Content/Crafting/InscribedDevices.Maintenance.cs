@@ -43,6 +43,7 @@ internal static partial class InscribedDevices
                 scrap.Add(piece);
                 owner.AddSpecialItem(piece);
             }
+            Unlink(item);
             item.RemoveComponent<InscribedDevice>();
             return true;
         }
@@ -61,7 +62,7 @@ internal static partial class InscribedDevices
     internal static bool Assign(ActorExtend owner, Entity item, bool maintain, bool treasury)
     {
         if (!Usable(owner, item) || !item.TryGetComponent(out InscribedDevice device) || !device.Mobile ||
-            device.Owner != owner.Base.id || Carrier(item, device.Carrier) is not { } body) return false;
+            device.Owner != owner.Base.id || maintain && !Supports(device, DeviceWork.Repair) || Carrier(item, device.Carrier) is not { } body) return false;
         if (!maintain || device.Work != DeviceWork.Repair) ReturnCargo(ref device, owner.Base, body);
         device.Work = maintain ? DeviceWork.Repair : DeviceWork.Cast;
         device.Maintain = maintain;
@@ -82,6 +83,13 @@ internal static partial class InscribedDevices
 
     private static void Replace(Entity item, ref InscribedDevice device, int index, Entity stock)
     {
+        if (index > 0 && device.Fittings != null)
+        {
+            int socket = (int)FlagSlot(index, false);
+            Release(item, device.Fittings[socket]);
+            device.Fittings[socket] = default;
+        }
+        device.Revision++;
         device.Parts[index] = stock.GetComponent<MaterialLot>();
         device.Wear ??= new int[device.Nodes.Length];
         device.Wear[index] = 0;

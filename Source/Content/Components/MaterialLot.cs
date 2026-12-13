@@ -28,6 +28,8 @@ public struct MaterialLot : IComponent
     public string Form;
     /// <summary>剩余份量和本次工序损耗。</summary>
     public int Units, Loss;
+    /// <summary>可拆式旗杆与旗面使用后保留的磨损。</summary>
+    public int FittingWear;
     /// <summary>实际表达的生长等级。精炼和粉碎分别减少或增加杂质。</summary>
     public int Rank;
     public float Impurity;

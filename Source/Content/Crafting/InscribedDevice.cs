@@ -42,6 +42,23 @@ internal struct InscribedDevice : IComponent
     /// <summary>当前位置与每段投入的部件。第一个位置是阵眼，其他位置是出口。</summary>
     public InscribedNode[] Nodes;
     public int Deployment;
+    /// <summary>可取回的真实部件。安装修改使打开的旧操作失效。</summary>
+    public Entity[] Fittings;
+    public int Revision;
+    /// <summary>独立的旗面磨损与收起位置，收旗仍可中继，倒杆时线路断开。</summary>
+    public int[] FabricWear;
+    public int Folded, Lowered;
+    internal readonly MaterialLot Conductor(int index)
+    {
+        var socket = index == 0 ? DeviceSlot.Core : InscribedDevices.FlagSlot(index, false);
+        return Fittings != null && !Fittings[(int)socket].IsNull && Fittings[(int)socket].TryGetComponent(out MaterialLot lot)
+            ? lot : Parts[index];
+    }
+    public readonly bool Standing(int i) => (Lowered & (1 << i)) == 0 && !Broken(i);
+    public readonly bool Torn(int i) => FabricWear != null && i > 0 && FabricWear[i] >= InscribedDevices.FabricLife;
+    public readonly bool Emits(int i) => Standing(i) && !Torn(i) && (Folded & (1 << i)) == 0;
+    public readonly float Capacity => InscribedDevices.Tool(this, DeviceSlot.Core) == DeviceTool.Cell
+        ? Cost * (1 + Fittings[(int)DeviceSlot.Core].GetComponent<MaterialLot>().Conduction) : Cost;
     public MaterialLot[] Parts;
     /// <summary>部署时的授权人和移动载体的原版人物编号。</summary>
     public long Owner, Carrier;
@@ -77,7 +94,7 @@ internal struct InscribedDevice : IComponent
     internal readonly FormOutlet Mount(int index, Vector2? carrier = null)
     {
         Vector3 position = carrier ?? InscribedDevices.Center(Nodes[index]);
-        float height = Mobile ? .72f : index == 0 ? 0f : Broken(index) ? .8125f : 3f;
+        float height = Mobile ? .72f : index == 0 ? 0f : !Standing(index) ? .8125f : 3f;
         return new FormOutlet(position, position + Vector3.forward * height, Vector3.forward);
     }
 
@@ -103,6 +120,7 @@ internal static partial class InscribedDevices
 {
     internal const int MaxNodes = 8;
     internal const int Endurance = 12;
+    internal const int FabricLife = 9;
     private const int Reach = 9;
     private static readonly Dictionary<Entity, WorldSpellCast> pending = new();
     internal static readonly List<Entity> Active = new();
@@ -168,6 +186,7 @@ internal static partial class InscribedDevices
         }
         else device.Nodes = [pos];
         Array.Resize(ref device.Wear, device.Nodes.Length);
+        if (!mobile) Array.Resize(ref device.FabricWear, device.Nodes.Length);
         device.Cost = spell.Cost;
         device.Material = SpellV4Catalog.RecipeFor(spell.Id).Material;
         if (!mobile) device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
@@ -202,6 +221,11 @@ internal static partial class InscribedDevices
     internal static void Recall(Entity item)
     {
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner == 0) return;
+        if (Tool(device, DeviceSlot.Rack) == DeviceTool.Relic)
+        {
+            Unlink(device.Fittings[(int)DeviceSlot.Rack]);
+            device = item.GetComponent<InscribedDevice>();
+        }
         var body = Carrier(item, device.Carrier);
         if (device.Mobile) device.Health = body != null && body.isAlive() ? body.getHealthRatio() : 0;
         if (device.Mobile) ReturnCargo(ref device, World.world.units.get(device.Owner), body);
@@ -247,7 +271,7 @@ internal static partial class InscribedDevices
                 if ((frontier & (1 << i)) == 0) continue;
                 for (int j = 1; j < nodes.Length; j++)
                 {
-                    if ((active & (1 << j)) != 0 || device.Broken(j) || !Linked(nodes[i], nodes[j])) continue;
+                    if ((active & (1 << j)) != 0 || !device.Standing(j) || !Linked(nodes[i], nodes[j])) continue;
                     next |= 1 << j;
                     active |= 1 << j;
                     if (device.Parents != null) device.Parents[j] = i;
@@ -264,11 +288,11 @@ internal static partial class InscribedDevices
         float efficiency = 1f;
         for (int j = index; j > 0; j = device.Parents[j]) efficiency *= .9f;
         var node = device.Nodes[index];
-        var part = device.Parts[index];
-        float demand = Mathf.Min((device.Cost - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
+        var part = device.Conductor(index);
+        float demand = Mathf.Min((device.Capacity - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
         float taken = WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(node.x, node.y), demand);
         if (taken <= 0) return;
-        device.Charge = Mathf.Min(device.Cost, device.Charge + taken * efficiency);
+        device.Charge = Mathf.Min(device.Capacity, device.Charge + taken * efficiency);
         device.Dissipated += taken * (1f - efficiency);
         if (device.LastSupply != now) device.SupplyPath = 0;
         device.LastSupply = now;
@@ -335,7 +359,7 @@ internal static partial class InscribedDevices
         for (int i = 0; i < device.Nodes.Length; i++)
         {
             if ((mask & (1 << i)) == 0) continue;
-            if (device.Charge < spell.Cost) Supply(ref device, i, now);
+            if (device.Charge < device.Capacity) Supply(ref device, i, now);
         }
         if (device.Work is not (DeviceWork.Cast or DeviceWork.Cycle or DeviceWork.Lightning or DeviceWork.Repair))
         {
@@ -345,12 +369,22 @@ internal static partial class InscribedDevices
             return;
         }
         item.Set(device);
+        if (device.Work == DeviceWork.Cast && Tool(device, DeviceSlot.Rack) == DeviceTool.Relic &&
+            mask != 0 && Cultiway.Const.GeneralSettings.EnableSkillSystems)
+        {
+            Vector2 seat = device.Mount(0, device.Mobile ? body.current_position : null).World;
+            var enemy = Finder.getUnitsFromChunk(GroundCoverageV4.At(seat), 1, 16f)
+                .Where(unit => unit.isAlive() && unit != actor && unit != body && SkillTargetRelationResolver.IsHostile(actor, unit))
+                .OrderBy(unit => (unit.current_position - seat).sqrMagnitude).FirstOrDefault();
+            if (enemy != null && CommandRelic(actor.GetExtend(), item, enemy)) return;
+            if (Busy(device.Fittings[(int)DeviceSlot.Rack])) return;
+        }
         if (device.Charge < spell.Cost || !Cultiway.Const.GeneralSettings.EnableSkillSystems ||
             device.Cargo != null || spell.Ready?.Invoke(actor) == false) return;
         for (int step = 0; step < device.Nodes.Length; step++)
         {
             int i = device.Work == DeviceWork.Cycle ? (device.Outlet + 1 + step) % device.Nodes.Length : step;
-            if ((mask & (1 << i)) == 0) continue;
+            if ((mask & (1 << i)) == 0 || !device.Emits(i)) continue;
             Vector2 point = device.Mount(i, device.Mobile ? body.current_position : null).World;
             if (terrain)
             {
@@ -391,7 +425,7 @@ internal static partial class InscribedDevices
             recipe.Effects = new List<EffectRule>(recipe.Effects) { conduction };
         }
         bool CanRelease() => !item.IsNull && item.TryGetComponent(out InscribedDevice current) && current.Owner == actor.id &&
-            current.Deployment == device.Deployment && current.Carrier == device.Carrier && current.Charge >= spell.Cost &&
+            current.Deployment == device.Deployment && current.Revision == device.Revision && current.Emits(outletIndex) && current.Carrier == device.Carrier && current.Charge >= spell.Cost &&
             Usable(actor.GetExtend(), item) && !body.isRekt() && body.isAlive() &&
             (Network(current) & (1 << outletIndex)) != 0;
         var shot = WorldSpellCast.Project(spell.Id, recipe, actor, source, order, spell.Id, CanRelease,

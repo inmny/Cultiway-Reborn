@@ -45,9 +45,12 @@ internal static partial class WorldObjectSaveService
             Cultiway.Content.Skills.ConstructedAbilityService.Contains(value.AbilityId), "书中构造已移除"));
         Component<Talisman>("talisman");
         Component<MagicScroll>("scroll");
+        Component<Crafting.DeviceAttachment>("item.attachment", part => Require(part.Slot is >= 0 and < Crafting.InscribedDevices.SlotCount &&
+            part.Tool is > Crafting.DeviceTool.Empty and <= Crafting.DeviceTool.Cloth, "装配位置无效"));
         Component<Crafting.DeviceCarrier>("actor.deviceCarrier");
         Component<Crafting.InscribedDevice>("item.device", device => Require(device.Nodes is { Length: > 0 and <= Crafting.InscribedDevices.MaxNodes } &&
-            device.Parts?.Length == device.Nodes.Length &&
+            device.Parts?.Length == device.Nodes.Length && (device.Fittings == null || device.Fittings.Length == Crafting.InscribedDevices.SlotCount) &&
+            (device.FabricWear == null || device.FabricWear.Length == device.Nodes.Length && device.FabricWear.All(n => n is >= 0 and <= Crafting.InscribedDevices.FabricLife)) &&
             (device.Wear == null || device.Wear.Length == device.Nodes.Length && device.Wear.All(n => n is >= 0 and <= Crafting.InscribedDevices.Endurance)) &&
             (device.Cargo == null) == (device.Destination == null) && device.Charge >= 0 && !float.IsInfinity(device.Charge), "阵基或傀儡资料无效"));
         Component<Artifact>("artifact");
@@ -329,6 +332,7 @@ internal static partial class WorldObjectSaveService
     /// <summary>半成品保留原材料和进度，读档后作为普通炼制继续，不复用已结束的界面命令编号。</summary>
     private static void RestoreCraftTasks()
     {
+        Crafting.InscribedDevices.RestoreAttachments();
         foreach (Entity item in ModClass.I.W.Query<SpecialItem>().Entities.ToEntityList())
         {
             if (!item.Tags.Has<TagConsumed>()) continue;

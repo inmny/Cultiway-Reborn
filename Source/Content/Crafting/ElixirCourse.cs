@@ -26,6 +26,23 @@ internal readonly struct ElixirProfile
     internal readonly float Strength;
     internal readonly bool Purifying, Sustained;
 
+    /// <summary>成丹剖面和实际服用共用相同的药性来源与权重。</summary>
+    internal static MedicineKind Property(MaterialLot input, out float weight)
+    {
+        var form = new NaturalForm(input.NaturalCode);
+        var kind = input.Supports(MaterialStructure.Charged) ? MedicineKind.Storm :
+            form.Valid ? form.Medicine(input.NaturalSide) : input.Part switch
+        {
+            "ore.magnet" => MedicineKind.Storm,
+            "vine.sap" or "red.fruit" or "yao.heart.warbeast" => MedicineKind.Blood,
+            "soul.resin" or "moon.pollen" or "tea.bud" => MedicineKind.Mind,
+            "fungus.cap" => MedicineKind.Marrow,
+            _ => MedicineKind.Restore
+        };
+        weight = input.Units * (kind == MedicineKind.Storm ? input.Conduction : input.Activity);
+        return kind;
+    }
+
     internal ElixirProfile(Entity item)
     {
         if (!item.TryGetComponent(out CraftIngredients batch) || batch.Inputs == null) return;
@@ -37,17 +54,7 @@ internal readonly struct ElixirProfile
             units += input.Units;
             properties |= input.Structure;
             activity += input.Units * input.Activity;
-            var form = new NaturalForm(input.NaturalCode);
-            var kind = input.Supports(MaterialStructure.Charged) ? MedicineKind.Storm :
-                form.Valid ? form.Medicine(input.NaturalSide) : input.Part switch
-            {
-                "ore.magnet" => MedicineKind.Storm,
-                "vine.sap" or "red.fruit" or "yao.heart.warbeast" => MedicineKind.Blood,
-                "soul.resin" or "moon.pollen" or "tea.bud" => MedicineKind.Mind,
-                "fungus.cap" => MedicineKind.Marrow,
-                _ => MedicineKind.Restore
-            };
-            float weight = input.Units * (kind == MedicineKind.Storm ? input.Conduction : input.Activity);
+            var kind = Property(input, out float weight);
             if (kind != MedicineKind.Restore && weight > strongest)
             {
                 Kind = kind;

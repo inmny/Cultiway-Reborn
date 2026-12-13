@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.SkillV4;
@@ -107,6 +108,22 @@ internal sealed partial class JournalInspection : MonoBehaviour
             if (spell != null) return;
             artifact?.Pick(uv);
             creation?.Pick(uv);
+            if (creation?.Medicine is { } pill)
+            {
+                int index = creation.Selected - 2;
+                if (index >= 0 && index < pill.Cores.Length)
+                {
+                    var core = pill.Cores[index];
+                    subtitle.text = T("Core." + core.Kind) + " · " + core.Fraction.ToString("P0");
+                    var sources = pill.Inputs.Where(input => Content.Crafting.ElixirProfile.Property(input, out _) == core.Kind);
+                    note.text = string.Join(" · ", sources.Select(Describe));
+                }
+                else
+                {
+                    subtitle.text = T(creation.Selected == 1 ? "Coat" : "Formula");
+                    note.text = T("Material.Impurity") + " " + pill.Dose.Impurity.ToString("P0");
+                }
+            }
         };
         catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
         catalogTitle.Button.image.sprite = UiResources.GetSprite(UiResources.Inscription);
@@ -242,7 +259,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
             Caption(left, T("Left"));
             Caption(middle, T("Right"));
             Caption(right, T(creation.Opened ? "Assemble" : "Separate"));
-            Caption(fourth, sealedDemo == null ? null : T("Demo"));
+            Caption(fourth, creation.Medicine != null ? T(creation.Section ? "WholePill" : "CutPill") :
+                sealedDemo == null ? null : T("Demo"));
         }
         else
         {

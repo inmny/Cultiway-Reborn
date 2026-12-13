@@ -121,3 +121,37 @@ Cultiway.Nature.Vein.2,丹砂,Cinnabar
 Cultiway.Nature.Vein.3,翠络,Jade
 Cultiway.Nature.Vein.4,紫脉,Amethyst
 Cultiway.Inspect.Material.Separate,分离伴生矿,Separate matrix
+Cultiway.Inspect.Slot.Left,左臂,Left arm
+Cultiway.Inspect.Slot.Right,右臂,Right arm
+Cultiway.Inspect.Slot.Rack,挂架,Rack
+Cultiway.Inspect.Slot.Core,晶座,Crystal seat
+Cultiway.Inspect.Slot.Base,底盘,Chassis
+Cultiway.Inspect.Tool.Empty,空置,Empty
+Cultiway.Inspect.Tool.Pick,采掘头,Mining head
+Cultiway.Inspect.Tool.Grip,夹爪,Gripper
+Cultiway.Inspect.Tool.Stove,炉匣,Furnace
+Cultiway.Inspect.Tool.Basket,货篮,Basket
+Cultiway.Inspect.Tool.Clamp,接合钳,Repair clamp
+Cultiway.Inspect.Tool.Relic,法宝座,Artifact mount
+Cultiway.Inspect.Tool.Cell,导灵芯,Spirit core
+Cultiway.Inspect.Tool.Feet,双足,Two legs
+Cultiway.Inspect.Tool.Legs,多足,Many legs
+Cultiway.Inspect.Tool.Float,浮托,Hover platform
+Cultiway.Inspect.ChoosePart,更换部件,Change parts
+Cultiway.Inspect.Unmount,拆下,Detach
+Cultiway.Inspect.NoFitting,暂无可用部件,No compatible parts
+Cultiway.Inspect.CutPill,剖面,Cutaway
+Cultiway.Inspect.WholePill,整丸,Whole
+Cultiway.Inspect.Core.Restore,回灵药芯,Essence core
+Cultiway.Inspect.Core.Blood,凝血药芯,Blood core
+Cultiway.Inspect.Core.Mind,养神药芯,Mind core
+Cultiway.Inspect.Core.Marrow,洗髓药芯,Marrow core
+Cultiway.Inspect.Core.Storm,雷性药芯,Storm core
+Cultiway.Inspect.Coat,丹衣,Coating
+Cultiway.Inspect.Slot.Pole,旗杆,Flagpole
+Cultiway.Inspect.Slot.Silk,旗面,Banner
+Cultiway.Inspect.Tool.Rod,导灵杆,Conduit rod
+Cultiway.Inspect.Tool.Cloth,符布,Inscribed cloth
+Cultiway.Inspect.TogglePart,姿态,Position
+Cultiway.Inspect.Fold,收起,Fold
+Cultiway.Inspect.Unfold,展开,Unfold

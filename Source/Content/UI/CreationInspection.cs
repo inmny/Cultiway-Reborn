@@ -29,10 +29,13 @@ internal sealed partial class CreationInspection : IDisposable
         "ore.magnet", "ore.silt", "ore.solar", "ore.star", "ore.void", "ore.chaos"
     ];
     private static Texture2D atlas;
-    private static Texture2D world, plants, workers, resources;
+    private static Texture2D world, plants, resources;
     private static readonly Dictionary<(int Row, int Frame, float Height), Sprite> mapFrames = new();
     private readonly Texture2D sheet;
-    private readonly NaturalModel natural;
+    private NaturalModel natural;
+    internal readonly ElixirInterior Medicine;
+    internal bool Section { get; private set; }
+    internal int Selected => camera?.Selected ?? 0;
     private readonly FormObservation camera;
     private int angle;
     private bool opened;
@@ -62,26 +65,10 @@ internal sealed partial class CreationInspection : IDisposable
     /// <summary>当前是否展示部件分离的结构。</summary>
     internal bool Opened => camera?.Opened ?? opened;
 
-    /// <summary>与离线工具图集的五行一致。守山使用原机架。</summary>
-    private static int Tool(DeviceWork work) => work switch
-    {
-        DeviceWork.Mine => 0,
-        DeviceWork.Tend => 1,
-        DeviceWork.Brew => 2,
-        DeviceWork.Haul => 3,
-        DeviceWork.Repair => 4,
-        _ => -1
-    };
-
     /// <summary>从实际形态及材料选图，普通金丹材料与可服用丹药各自处理。</summary>
     private static (Shape Shape, int Style)? Resolve(Entity item)
     {
         if (!item.TryGetComponent(out ItemShape shape)) return null;
-        if (item.TryGetComponent(out InscribedDevice device) && device.Mobile)
-        {
-            int tool = Tool(device.Work);
-            return tool < 0 ? (Shape.Sentinel, 0) : (Shape.Worker, tool);
-        }
         item.TryGetComponent(out MaterialLot lot);
         if (item.HasComponent<Elixir>())
         {
@@ -138,6 +125,14 @@ internal sealed partial class CreationInspection : IDisposable
     /// <summary>原图标入口在没有专用形态时仍能使用旧资源。</summary>
     internal static Sprite Icon(Entity item)
     {
+        if (ElixirInterior.Read(item) is { Cores.Length: > 0 } pill)
+        {
+            var core = pill.Cores[0];
+            return NaturalPictures.Composed((core.Kind, core.Color, pill.Dose.Impurity, pill.Conduction, pill.Dose.Sustained), () => new NaturalModel(pill, false, true));
+        }
+        if (item.TryGetComponent(out InscribedDevice worker) && worker.Mobile) return new WorkerView(worker).Icon();
+        if (item.TryGetComponent(out MaterialLot horn) && horn.NaturalCode >> 26 == 2 && horn.Form is "Whole" or "Scrap")
+            return NaturalPictures.Composed((Shape.Horn, horn.NaturalCode), () => NaturalModel.Crown(horn.NaturalCode, true));
         if (NaturalPictures.Material(item, out var form, out var part)) return NaturalPictures.Icon(form, part);
         if (Resolve(item) is not { } key) return null;
         return Decorate(GetIcon(key.Shape, key.Style), key.Shape, key.Style, Surface(item, key.Shape));
@@ -161,52 +156,31 @@ internal sealed partial class CreationInspection : IDisposable
     internal static Sprite WorldFrame(Actor actor, Sprite basis)
     {
         if (!basis) return null;
-        bool mobile = actor.asset == Actors.GhostFire;
-        int frame;
-        int row = -1;
-        Finish tint = default;
-        if (mobile)
+        float height = basis.rect.height / basis.pixelsPerUnit;
+        if (height <= 0) return null;
+        if (actor.asset == Actors.GhostFire)
         {
             if (!actor.TryGetExtend(out var owner) || !owner.TryGetComponent(out DeviceCarrier carrier) ||
                 carrier.Source.IsNull || !carrier.Source.TryGetComponent(out InscribedDevice device)) return null;
             if (device.Carrier != actor.id || !device.Mobile) return null;
-            tint = FrameMaterial(device);
-            row = -2 - Tool(device.Work);
-            frame = (int)(World.world.getCurWorldTime() * 8) & 7;
+            int phase = (int)(World.world.getCurWorldTime() * 8) & 7;
+            return new WorkerView(device).Icon(phase, 16 / height);
         }
-        else
-        {
-            var form = PlantHarvest.Form(actor);
-            if (form.Valid) return NaturalPictures.Plant(actor, form, basis);
-            var species = PlantHarvest.Kind(actor);
-            if (species == null) return null;
-            row = Array.IndexOf(PlantHarvest.Types, species);
-            frame = PlantHarvest.GrowthFrame(actor);
-        }
-        float height = basis.rect.height / basis.pixelsPerUnit;
+        var form = PlantHarvest.Form(actor);
+        if (form.Valid) return NaturalPictures.Plant(actor, form, basis);
+        var species = PlantHarvest.Kind(actor);
+        if (species == null) return null;
+        int row = Array.IndexOf(PlantHarvest.Types, species);
+        int frame = PlantHarvest.GrowthFrame(actor);
         var key = (row, frame, height);
-        Sprite Mounted(Sprite current) => row == -1
-            ? Decorate(current, Shape.Sentinel, 0, tint, frame + 1)
-            : Decorate(current, Shape.Worker, -row - 2, tint, frame + 1);
-        if (mapFrames.TryGetValue(key, out var sprite)) return mobile ? Mounted(sprite) : sprite;
-        var sheet = row switch
-        {
-            > 0 => plants ??= Load("plants"),
-            < -1 => workers ??= Load("workers"),
-            _ => world ??= Load("world")
-        };
-        if (!sheet || height <= 0) return null;
-        int y = row switch
-        {
-            > 0 => sheet.height - row * 32,
-            < -1 => sheet.height + (row + 1) * 32,
-            _ => mobile ? 0 : 32
-        };
+        if (mapFrames.TryGetValue(key, out var sprite)) return sprite;
+        var sheet = row > 0 ? plants ??= Load("plants") : world ??= Load("world");
+        if (!sheet) return null;
+        int y = row > 0 ? sheet.height - row * 32 : 32;
         var rect = new Rect(frame * 32, y, 32, 32);
-        sprite = Sprite.Create(sheet, rect, new Vector2(.5f, mobile ? .1f : .22f),
-            (mobile ? 18 : 22) / height, 0, SpriteMeshType.FullRect);
+        sprite = Sprite.Create(sheet, rect, new Vector2(.5f, .22f), 22 / height, 0, SpriteMeshType.FullRect);
         mapFrames.Add(key, sprite);
-        return mobile ? Mounted(sprite) : sprite;
+        return sprite;
     }
 
     /// <summary>资源重载时释放旧的小图，已展开的大图由对应窗口归还。</summary>
@@ -225,8 +199,6 @@ internal sealed partial class CreationInspection : IDisposable
         icons.Clear();
         foreach (var sprite in mapFrames.Values) Object.Destroy(sprite);
         mapFrames.Clear();
-        Object.Destroy(workers);
-        workers = null;
         Object.Destroy(plants);
         Object.Destroy(resources);
         plants = resources = null;
@@ -265,6 +237,12 @@ internal sealed partial class CreationInspection : IDisposable
     /// <summary>仅在玩家选择查看时申请动态画面。</summary>
     internal static CreationInspection Open(Entity item)
     {
+        if (ElixirInterior.Read(item) is { Cores.Length: > 0 } pill)
+            return new CreationInspection(new NaturalModel(pill, false, false), pill);
+        if (item.TryGetComponent(out InscribedDevice worker))
+            return new CreationInspection(worker.Mobile ? new WorkerView(worker).Model() : new NaturalModel(worker, false));
+        if (item.TryGetComponent(out MaterialLot horn) && horn.NaturalCode >> 26 == 2 && horn.Form is "Whole" or "Scrap")
+            return new CreationInspection(NaturalModel.Crown(horn.NaturalCode, false));
         if (NaturalPictures.Material(item, out var form, out var part))
             return new CreationInspection(new NaturalModel(form, part, false));
         return Resolve(item) is { } key ? OpenParts(key.Shape, key.Style, Surface(item, key.Shape)) : null;
@@ -275,8 +253,9 @@ internal sealed partial class CreationInspection : IDisposable
         new(new NaturalModel(form, NaturalView.Whole, false, PlantHarvest.GrowthFrame(actor),
             PlantHarvest.Ready(actor) && !PlantHarvest.SideAvailable(actor)));
 
-    private CreationInspection(NaturalModel model)
+    private CreationInspection(NaturalModel model, ElixirInterior medicine = null)
     {
+        Medicine = medicine;
         natural = model;
         sheet = NaturalPictures.Texture(144);
         camera = new FormObservation(sheet.width);
@@ -297,7 +276,21 @@ internal sealed partial class CreationInspection : IDisposable
     {
         if (camera != null)
         {
-            if (command == 2) camera.Opened = !camera.Opened;
+            if (command == 3 && Medicine != null)
+            {
+                Section = !Section;
+                camera.Opened = false;
+                natural = new NaturalModel(Medicine, Section, false);
+            }
+            else if (command == 2)
+            {
+                if (Section)
+                {
+                    Section = false;
+                    natural = new NaturalModel(Medicine, false, false);
+                }
+                camera.Opened = !camera.Opened;
+            }
             else camera.Turn((command == 0 ? -1 : 1) * (camera.Opened ? 45 : 22.5f), 0);
             frame = -1;
             return;

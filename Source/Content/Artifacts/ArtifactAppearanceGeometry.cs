@@ -134,10 +134,12 @@ internal static class ArtifactAppearanceGeometry
     {
         foreach (var face in ReadVariantFaces(variant)) yield return face;
         var source = new NaturalForm(code);
-        if (variant.Inlay is not { } mount || !source.Valid || !source.Ore) yield break;
-        var crystal = new NaturalModel(source, NaturalView.Produce, false);
+        if (variant.Inlay is not { } mount) yield break;
+        bool horn = code >> 26 == 2;
+        if (!horn && (!source.Valid || !source.Ore)) yield break;
+        var insert = horn ? NaturalModel.Crown(code, true) : new NaturalModel(source, NaturalView.Produce, false);
         var pivot = new Vector3(mount[0], mount[1], mount[2]);
-        foreach (var face in crystal.Mount(pivot, mount[3], "crystal", "inlay")) yield return face;
+        foreach (var face in insert.Mount(pivot, mount[3], horn ? "horn" : "crystal", "inlay")) yield return face;
     }
 
     private static IEnumerable<FormLocalFace> ReadVariantFaces(

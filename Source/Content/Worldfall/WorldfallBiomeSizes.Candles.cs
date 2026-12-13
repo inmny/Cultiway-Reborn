@@ -1,6 +1,6 @@
 #if S3COND2_WORLDFALL
 using System.Collections.Generic;
-using System.Reflection.Emit;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -20,13 +20,13 @@ internal static partial class WorldfallBiomeSizes
     /// <summary>远景也从同一张蜡烛图计算尺寸，保留原生缓存与显示流程。</summary>
     /// <param name="instructions">原生远景取图方法的指令。</param>
     /// <returns>只在缓存读图前固定完整蜡烛动画帧的指令。</returns>
-    private static IEnumerable<CodeInstruction> StableFarCandleSprite(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> StableFarCandleSprite(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {
         foreach (CodeInstruction instruction in instructions)
         {
             if (instruction.Calls(NativeSpriteGet))
             {
-                yield return new CodeInstruction(OpCodes.Ldarg_1);
+                yield return Argument(__originalMethod, typeof(Building));
                 yield return CodeInstruction.Call(typeof(WorldfallBiomeSizes), nameof(StableCandleSprite));
             }
             yield return instruction;

@@ -44,6 +44,7 @@
         {
           "key": "thunder_horn",
           "material_structure": "ThunderVein",
+          "inlay": [0, 0.14, 0.16, 1.2],
           "conducts": "lightning",
           "broken_variant": "crescent",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }]
