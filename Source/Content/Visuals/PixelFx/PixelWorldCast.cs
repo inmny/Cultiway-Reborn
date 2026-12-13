@@ -103,11 +103,11 @@ public abstract class PixelWorldCast
 
     /// <summary>已有能力支付时，按它提供的实际载体受理同一招式。</summary>
     internal static PixelWorldCast Start(string id, PixelWorldCastInput input, Func<PixelWorldCastInput, PixelWorldCast> create,
-        bool ownsCaster = true)
+        bool ownsCaster = true, bool allowDistant = false)
     {
         Actor source = input.Source;
         MapBox map = World.world;
-        if (map == null || source?.data == null || !source.isAlive() || !MapBox.isRenderGameplay()) return null;
+        if (map == null || source?.data == null || !source.isAlive() || (!allowDistant && !MapBox.isRenderGameplay())) return null;
         if (ownsCaster && IsBusy(source)) return null;
 
         var cast = create(input);

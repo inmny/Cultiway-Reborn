@@ -18,6 +18,7 @@ public static class ArtifactAppearanceCatalogLoader
         var root = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "Artifacts", "AppearanceCatalog");
         Current = LoadFrom(root);
         ArtifactAppearanceRenderer.ClearCache();
+        UI.CreationInspection.ClearIcons();
         ArtifactAbilityVisuals.ClearThemeCache();
     }
 
@@ -170,11 +171,29 @@ public static class ArtifactAppearanceCatalogLoader
             ModClass.LogWarning($"法器外观模块没有 variant: {module.Key}");
             return false;
         }
+        if (!module.Variants.Any(v => v != null && v.MaterialStructure == Components.MaterialStructure.None))
+        {
+            ModClass.LogWarning($"法器模块 {module.Key} 缺少无用料要求的基础款");
+            return false;
+        }
         HashSet<string> anchorKeys = null;
         HashSet<string> variantKeys = new(StringComparer.Ordinal);
         foreach (var variant in module.Variants)
         {
             if (variant == null || string.IsNullOrEmpty(variant.Key) || !variantKeys.Add(variant.Key)) return false;
+            if (!string.IsNullOrEmpty(variant.Conducts) && (variant.MaterialStructure == Components.MaterialStructure.None ||
+                !module.Variants.Any(other => other != null && other.Key == variant.BrokenVariant &&
+                    other.MaterialStructure == Components.MaterialStructure.None)))
+            {
+                ModClass.LogWarning($"法器通路 {module.Key}.{variant.Key} 缺少用料或断路外观");
+                return false;
+            }
+            if (variant.Inlay is { } mount && (mount.Length != 4 || mount[3] <= 0 ||
+                mount.Any(value => float.IsNaN(value) || float.IsInfinity(value))))
+            {
+                ModClass.LogWarning($"{module.Key}.{variant.Key} 镶座需要局部位置和正的最大跨度");
+                return false;
+            }
             variant.Anchors ??= [];
             variant.Parts ??= [];
             variant.MaterialSurfaces ??= new Dictionary<string, string>();
@@ -251,31 +270,31 @@ public static class ArtifactAppearanceCatalogLoader
             view.Light ??= new JObject();
             if (view.Size < 0 || view.Size > 256 || view.Margin < 0) return false;
         }
-        HashSet<string> placementSlots = new(StringComparer.Ordinal);
+        Dictionary<string, ArtifactAppearancePlacementDef> placementSlots = new(StringComparer.Ordinal);
         foreach (var placement in template.Placements)
         {
             if (placement == null || string.IsNullOrEmpty(placement.Slot) ||
-                !placementSlots.Add(placement.Slot) || string.IsNullOrEmpty(placement.Module)) return false;
+                placementSlots.ContainsKey(placement.Slot) || string.IsNullOrEmpty(placement.Module)) return false;
             if (!catalog.Modules.TryGetValue(placement.Module, out var module))
             {
                 ModClass.LogWarning($"法器外观模板 {template.Key} 引用了不存在的模块 {placement.Module}");
                 return false;
             }
             placement.Anchor ??= "origin";
-            var ok = false;
-            foreach (var variant in module.Variants)
-            {
-                if (variant.GetAnchor(placement.Anchor) != null)
-                {
-                    ok = true;
-                    break;
-                }
-            }
-            if (!ok)
+            if (module.Variants.Any(v => v.GetAnchor(placement.Anchor) == null))
             {
                 ModClass.LogWarning($"法器外观模板 {template.Key} 的放置 {placement.Slot} 找不到锚点 {placement.Anchor}");
                 return false;
             }
+            if (placement.AttachTo is { } link &&
+                (string.IsNullOrEmpty(link.Slot) || string.IsNullOrEmpty(link.Anchor) ||
+                 !placementSlots.TryGetValue(link.Slot, out placement.Parent) ||
+                 catalog.Modules[placement.Parent.Module].Variants.Any(v => v.GetAnchor(link.Anchor) == null)))
+            {
+                ModClass.LogWarning($"法器外观模板 {template.Key} 的 {placement.Slot} 找不到前序接点 {link.Slot}.{link.Anchor}");
+                return false;
+            }
+            placementSlots.Add(placement.Slot, placement);
         }
         return true;
     }

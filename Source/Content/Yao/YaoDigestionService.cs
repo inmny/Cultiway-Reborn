@@ -29,6 +29,8 @@ public static class YaoDigestionService
 
     private static readonly Dictionary<long, YaoEssenceDeposit> deposits = new();
     private static readonly Dictionary<long, int> deathSequences = new();
+    /// <summary>同一人回生后不能再从同一轮凝丹取一份妖丹。</summary>
+    private static readonly Dictionary<long, int> harvestedCores = new();
     /// <summary>原版在真正死亡前先通知击杀，两次通知共用同一份精华。</summary>
     private static readonly HashSet<long> deathsOpenedByKill = new();
     private static int nextDeathSequence;
@@ -38,6 +40,7 @@ public static class YaoDigestionService
     internal static WorldSaveState CaptureWorldSave() => new()
     {
         Deposits = new Dictionary<long, YaoEssenceDeposit>(deposits),
+        HarvestedCores = new Dictionary<long, int>(harvestedCores),
         DeathSequences = new Dictionary<long, int>(deathSequences), NextSequence = nextDeathSequence
     };
 
@@ -48,6 +51,7 @@ public static class YaoDigestionService
         ClearWorldState();
         foreach (var entry in data.Deposits) deposits.Add(entry.Key, entry.Value);
         foreach (var entry in data.DeathSequences) deathSequences.Add(entry.Key, entry.Value);
+        foreach (var entry in data.HarvestedCores) harvestedCores.Add(entry.Key, entry.Value);
         nextDeathSequence = data.NextSequence;
     }
 
@@ -58,6 +62,7 @@ public static class YaoDigestionService
         public Dictionary<long, YaoEssenceDeposit> Deposits = new();
         /// <summary>每个人物最近一次死亡序号。</summary>
         public Dictionary<long, int> DeathSequences = new();
+        public Dictionary<long, int> HarvestedCores = new();
         /// <summary>已分配最大死亡序号。</summary>
         public int NextSequence;
     }
@@ -92,13 +97,34 @@ public static class YaoDigestionService
     {
         if (initialized) return;
         initialized = true;
-        ActorExtend.RegisterActionOnDeath(self => CreateDeposit(self));
+        ActorExtend.RegisterActionOnDeath(self =>
+        {
+            if (self.Base == null || self.Base.isRekt() || !self.Base.isAlive()) return;
+            if (YaoNirvanaService.CapturePhase(self).HasValue) return;
+            CreateDeposit(self);
+            Patch.PatchActor.HarvestDeath(self);
+        });
+    }
+
+    internal static bool CoreAvailable(long actor, int cycle) =>
+        !harvestedCores.TryGetValue(actor, out int previous) || cycle > previous;
+
+    internal static void CoreDelivered(long actor, int cycle) => harvestedCores[actor] = cycle;
+
+    /// <summary>击杀者已吞下的器官不可再出材。其余器官在实物交付后才从精华中移除。</summary>
+    internal static string Swallowed(long source) => deposits.TryGetValue(source, out var deposit) && deposit.Claimed &&
+        TryGetFragmentOrgan(deposit.FragmentId, out var id, out _) ? id : null;
+
+    internal static void Harvested(long source, string organ)
+    {
+        if (deposits.TryGetValue(source, out var deposit) && !deposit.Claimed &&
+            TryGetFragmentOrgan(deposit.FragmentId, out var id, out _) && id == organ) deposits.Remove(source);
     }
 
     /// <summary>吞天胃直接吞噬：击杀当场领取，不依赖尸体位置。</summary>
     public static void TryClaimKillDirectly(ActorExtend predator, Actor victim)
     {
-        if (victim == null || victim.isRekt() || victim.hasHealth()) return;
+        if (victim == null || victim.isRekt() || victim.hasHealth() || YaoNirvanaService.CapturePhase(victim.GetExtend()).HasValue) return;
         long actorId = victim.id;
         if (victim.isAlive() && deathsOpenedByKill.Add(actorId)) RecordDeath(victim.GetExtend());
         if (deathSequences.TryGetValue(actorId, out int sequence)) TryClaim(predator, actorId, sequence);
@@ -240,6 +266,14 @@ public static class YaoDigestionService
     {
         organId = null;
         rank = 0;
+        // 亲和精华只传递器官的生长倾向，实物仍由死亡产材系统逐件处理。
+        if (fragmentId != null && fragmentId.StartsWith("organ/", StringComparison.Ordinal))
+        {
+            string[] pieces = fragmentId.Split('/');
+            if (pieces.Length != 3 || !int.TryParse(pieces[2], out rank) || rank <= 0) return false;
+            organId = pieces[1];
+            return Libraries.Manager.CreatureOrganLibrary.get(organId) != null;
+        }
         foreach (var fragment in fragments)
         {
             if (fragment.fragmentId != fragmentId) continue;
@@ -262,6 +296,7 @@ public static class YaoDigestionService
     {
         deposits.Clear();
         deathSequences.Clear();
+        harvestedCores.Clear();
         deathsOpenedByKill.Clear();
         nextDeathSequence = 0;
     }
@@ -281,6 +316,14 @@ public static class YaoDigestionService
     /// <summary>按猎物的真实语义特征匹配白名单碎片；没有匹配返回 null。</summary>
     private static string MatchFragment(ActorExtend victim)
     {
+        if (victim.HasCultisys<Yao>() && victim.TryGetComponent(out CreatureCompositions.Components.CreaturePhenotype body)
+            && body.IsValid && body.Organs.Count > 0)
+        {
+            var organ = body.Organs[0];
+            foreach (var candidate in body.Organs)
+                if (candidate.Rank > organ.Rank) organ = candidate;
+            return $"organ/{organ.OrganId}/{organ.Rank}";
+        }
         SemanticProfile profile = victim.GetSemanticProfile();
         foreach (var fragment in fragments)
         {

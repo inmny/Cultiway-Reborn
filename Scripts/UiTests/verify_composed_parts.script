@@ -1,0 +1,488 @@
+// 单独世界复验组合部件与原物归还。每段截图均来自人物志或地图。
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Combat;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var starting = World.world.GetTileSimple(68, 159);
+for (int y = 151; y <= 172; y++)
+    for (int x = 58; x <= 88; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+void Move(int dx)
+{
+    var loc = World.world.GetTile(starting.x + dx, starting.y);
+    actor.current_position = new Vector2(loc.x + .5f, loc.y + .5f);
+    actor.setCurrentTile(loc);
+    actor.updatePos();
+}
+
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+
+var camera = World.world.camera;
+camera.transform.position = new Vector3(starting.x + 4, starting.y + 1, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6f);
+camera.orthographicSize = 6f;
+World.world.setZoomOrthographic(6f);
+Config.ui_main_hidden = false;
+await Frames(22);
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(45);
+float settle = Time.realtimeSinceStartup + 4;
+while (Time.realtimeSinceStartup < settle)
+    await Game.NextFrame();
+var page = typeof(WindowNewCreatureInfo).GetProperty("Inspection", bf)?.GetValue(null) ?? typeof(WindowNewCreatureInfo).GetField("Inspection", bf).GetValue(null);
+object Read(string name) => page.GetType().GetField(name, bf)?.GetValue(page);
+void Do(string name, params object[] args) => page.GetType().GetMethod(name, bf).Invoke(page, args);
+
+async Task Snap(string id)
+{
+    await Frames(5);
+    Screen.Capture("creation-" + id + ".png");
+    await Frames(3);
+}
+
+// 命中本帧的左角像素，核对折损、剩余份额与另一副完整角冠的炼器结果。
+var creature = World.world.units.createNewUnit("snake", actor.current_tile, pAdultAge: true);
+creature.setName("沧渊蛟");
+World.world.units.checkContainer();
+var beast = creature.GetExtend();
+if (!beast.HasCultisys<Yao>())
+    beast.NewCultisys(Cultisyses.Yao);
+var formed = YaoFormPlanService.TryCreateTrueForm(beast, "yao.dragon", "yao.dragon.base", new YaoOrganRecord { SlotId = YaoContent.Slots.Surface, OrganId = "yao.scale.jiaolong", Rank = 2, Origin = YaoOrganOrigin.GodEdited }, new YaoOrganRecord { SlotId = YaoContent.Slots.Head, OrganId = "yao.horn.thunder", Rank = 2, Origin = YaoOrganOrigin.GodEdited });
+Check(formed, "蛟龙形态编译失败");
+Do("ShowBody", creature);
+await Snap("beast-intact");
+var paint = asm.GetType("Cultiway.Content.CreatureCompositions.Visuals.CreatureAppearanceService");
+var native = creature.calculateMainSprite();
+var sprite = creature.asset.need_colored_sprite ? creature.calculateColoredSprite(native) : native;
+var image = paint.GetMethod("ComposeActorFrame", bf).Invoke(null, new object[] { creature, sprite, native, null });
+var layer = (string[][])image.GetType().GetField("Layers", bf).GetValue(image);
+var ids = (int[])image.GetType().GetField("Owners", bf).GetValue(image);
+var frame = (Sprite)image.GetType().GetField("Sprite", bf).GetValue(image);
+var iHit = Array.FindIndex(ids, i => layer[i].Any(l => l != null && l.EndsWith("horn.left")));
+Check(iHit >= 0, "缺角层 " + native.name);
+var pt = new Vector3((iHit % (int)frame.rect.width + .5f - frame.pivot.x) * creature.current_scale.x * (creature.flip ? -1 : 1), (iHit / (int)frame.rect.width + .5f - frame.pivot.y) * creature.current_scale.y, 0) / frame.pixelsPerUnit;
+pt = Quaternion.Euler(0, 0, creature.current_rotation.z) * pt;
+var worldPoint = new Vector3(creature.current_position.x + pt.x, creature.current_position.y, creature.position_height + pt.y);
+creature.updateStats();
+creature.data.health = creature.getMaxHealth();
+var real = typeof(ActorExtend).GetMethod("ResolveHit", bf);
+var before = creature.getHealth();
+real.Invoke(beast, new object[] { before * .45f, ElementComposition.Static.Lightning, actor, AttackType.Other, true, beast.GetPowerLevel(), null, worldPoint, false, false });
+var after = creature.getHealth();
+var chip = owner.GetItems().FirstOrDefault(i => i.TryGetComponent(out MaterialLot lot) && lot.Form == "Scrap" && lot.Part == "yao.horn.thunder");
+Check(!chip.IsNull, "折损未交付 " + before + " -> " + after);
+var broken = chip.GetComponent<MaterialLot>();
+Check(broken.Units == 45 && (broken.NaturalCode >> 16 & 3) == 1, "断角错误");
+Do("ShowBody", creature);
+await Snap("beast-injured");
+Do("ShowItem", chip, actor, null, null);
+await Snap("beast-piece");
+creature.attackedBy = actor;
+creature.die();
+var rest = owner.GetItems().Single(i => i.TryGetComponent(out MaterialLot lot) && lot.Form == "Whole" && lot.Part == "yao.horn.thunder");
+var left = rest.GetComponent<MaterialLot>();
+Check(left.Units == 55 && left.NaturalCode == (broken.NaturalCode & ~(64 << 16)), "断面或份量不符");
+creature = World.world.units.createNewUnit("snake", actor.current_tile, pAdultAge: true);
+creature.setName("沧渊蛟");
+World.world.units.checkContainer();
+beast = creature.GetExtend();
+if (!beast.HasCultisys<Yao>())
+    beast.NewCultisys(Cultisyses.Yao);
+formed = YaoFormPlanService.TryCreateTrueForm(beast, "yao.dragon", "yao.dragon.base", new YaoOrganRecord { SlotId = YaoContent.Slots.Surface, OrganId = "yao.scale.jiaolong", Rank = 2, Origin = YaoOrganOrigin.GodEdited }, new YaoOrganRecord { SlotId = YaoContent.Slots.Head, OrganId = "yao.horn.thunder", Rank = 2, Origin = YaoOrganOrigin.GodEdited });
+Check(formed, "蛟龙形态编译失败");
+Do("ShowBody", creature);
+await Snap("beast-next");
+creature.attackedBy = actor;
+creature.die();
+var intact = owner.GetItems().Single(i => i.TryGetComponent(out MaterialLot lot) && lot.Part == "yao.horn.thunder" && lot.Units == 100);
+int code = intact.GetComponent<MaterialLot>().NaturalCode;
+Do("ShowItem", intact, actor, null, null);
+await Snap("beast-crown");
+var sessions = asm.GetType("Cultiway.Content.Crafting.CraftSessionService");
+Entity Start(params Entity[] input)
+{
+    object[] parameters =
+    {
+        actor,
+        input,
+        0L,
+        null,
+        null
+    };
+    Check((bool)sessions.GetMethod("TryBeginArtifact", bf).Invoke(null, parameters), "未能开工" + parameters[4]);
+    return (Entity)parameters[3];
+}
+
+var ores = new[]
+{
+    intact,
+    Give(ItemShapes.Claw, "灵爪"),
+    Give(ItemShapes.Tooth, "灵牙"),
+    Process(Give(ItemShapes.Lotus, "寒玉莲"), "Thread")
+};
+var cancelled = Start(ores);
+Process(ores[0], "Cut", false);
+CraftFailureService.Fail(cancelled, CraftFailureReason.Interrupted);
+Check(cancelled.IsNull && ores.All(x => x.IsAvailable()), "尚未投入的材料未归还");
+var weapon = Start(ores);
+var refining = new BehCraftArtifact();
+for (int i = 0; i < 5 && weapon.HasComponent<CraftingArtifact>(); i++)
+    refining.execute(actor);
+Check(weapon.HasComponent<Artifact>() && ores.All(x => x.IsNull), "正式定型失败");
+string Guard() => string.Join(",", weapon.GetComponent<ArtifactAppearance>().parts.Select(p => p.variant));
+var guard = Guard();
+Check(weapon.GetComponent<ArtifactAppearance>().parts.Any(p => p.natural_code == code), "角材装配失配 " + guard);
+Do("ShowItem", weapon, actor, null, null);
+await Snap("beast-sword");
+// 三味入炉，观察剖面与打开的两瓣丹衣。
+var raw = Give(ItemShapes.Lotus, "寒玉莲");
+var blood = Give(ItemShapes.Blood, "妖血", "yao.heart.warbeast");
+var bud = Give(ItemShapes.Herb, "茶芽", "tea.bud");
+var batch = new[]
+{
+    raw,
+    blood,
+    bud
+};
+var recipe = Cultiway.Content.Libraries.Manager.ElixirLibrary.NewElixir(batch);
+var pill = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime(), actor.getName()).AddComponent(new CraftingElixir { elixir_id = recipe.id }).AddTag<TagUncompleted>().Build();
+recipe.Craft(owner, pill, owner, batch);
+Check(pill.HasComponent<Elixir>() && batch.All(i => i.IsNull), "炼制失败");
+Do("ShowItem", pill, actor, null, null);
+var inspect = Read("creation");
+var inside = inspect.GetType().GetField("Medicine", bf).GetValue(inspect);
+var cores = (Array)inside.GetType().GetField("Cores", bf).GetValue(inside);
+Check(cores.Length == 3, "药芯分配 " + cores.Length);
+await Snap("pill-full");
+Do("Control", 3);
+await Snap("pill-cut");
+Do("Control", 2);
+await Snap("pill-parts");
+Do("Control", 2);
+await Snap("pill-return");
+// 放置两条可达末端的路径。
+Move(0);
+var array = Seal();
+Check(Run("Spell", array) != null, "封存术无法投送");
+Check((bool)Run("Place", owner, array, Stock(), false), "阵眼建立失败");
+Check((float)Field(array, "Charge") == 0, "空阵未经供给就有灵力");
+var spare = Stock();
+Check(!(bool)Run("Place", owner, array, spare, false) && spare.IsAvailable(), "重复阵位被扣料");
+var slotType = asm.GetType("Cultiway.Content.Crafting.DeviceSlot");
+var toolType = asm.GetType("Cultiway.Content.Crafting.DeviceTool");
+var workType = asm.GetType("Cultiway.Content.Crafting.DeviceWork");
+bool Change(Entity device, string slot, Entity part, string tool, int revision = -1) => (bool)Run("Fit", owner, device, revision < 0 ? (int)Field(device, "Revision") : revision, Enum.Parse(slotType, slot), part, Enum.Parse(toolType, tool));
+void SetSite(int x, int y)
+{
+    var site = World.world.GetTileSimple(starting.x + x, starting.y + y);
+    actor.current_position = new Vector2(site.x + .5f, site.y + .5f);
+    actor.setCurrentTile(site);
+    actor.updatePos();
+}
+
+void PlaceFlag(int x, int y)
+{
+    SetSite(x, y);
+    Check((bool)Run("Place", owner, array, x == 7 ? spare : Stock(), false), "加旗" + x);
+}
+
+PlaceFlag(7, 0);
+PlaceFlag(12, 6);
+PlaceFlag(0, 8);
+PlaceFlag(6, 11);
+SetSite(-8, 3);
+int Mask() => (int)Field(array, "Connected");
+int Via() => ((int[])Field(array, "Parents"))[2];
+void Toggle(int i, bool cloth)
+{
+    var socket = Run("FlagSlot", i, cloth);
+    Check((bool)Run("Fold", owner, array, (int)Field(array, "Revision"), socket), "操作旗面");
+}
+
+Check(Mask() == 31 && Via() == 1, "初始路由 " + Mask() + " / " + Via());
+// 固定一种真实晶簇形态，两种设备先后插入同一件主晶。
+var core = Give(ItemShapes.Crystal, "玉晶");
+var naturalType = asm.GetType("Cultiway.Content.Crafting.NaturalForm");
+var ore = naturalType.GetMethod("Create", bf).Invoke(null, new object[] { true, 1, 1, 3, 2, 2, 3 });
+core.GetComponent<MaterialLot>().NaturalCode = (int)naturalType.GetField("Code", bf).GetValue(ore);
+Check(Change(array, "Core", core, "Cell"), "镶晶失败");
+var cloth = Give(ItemShapes.Silk, "缎面");
+Check(Change(array, "Silk", cloth, "Cloth"), "旗面安装");
+var pole = Stock();
+Check(Change(array, "Pole", pole, "Rod"), "旗杆安装");
+var rodBatch = pole.GetComponent<MaterialLot>().Batch;
+Move(2);
+var puppet = Seal();
+Check((bool)Run("Place", owner, puppet, Stock(), true), "傀儡未展开");
+bool Job(string name) => (bool)Run("SelectWork", owner, puppet, Enum.Parse(workType, name));
+async Task Look(string key)
+{
+    Do("ShowItem", puppet, actor, null, null);
+    await Snap("worker-" + key);
+}
+
+var mine = Stock();
+var hand = Stock();
+var cargo = Stock();
+Check(Change(puppet, "Left", mine, "Pick") && !Job("Mine"), "单臂不应能运矿");
+Check(!Change(puppet, "Right", mine, "Grip") && !Change(puppet, "Right", hand, "Grip", 0), "重复或过期装配");
+Check(Change(puppet, "Right", hand, "Grip") && Change(puppet, "Rack", cargo, "Basket"), "双臂和货篮");
+Check(Job("Mine") && Job("Haul") && Job("Tend") && !Job("Repair"), "工单能力");
+await Look("miner");
+Check(!Change(puppet, "Core", core, "Cell"), "同晶复用");
+Check(Change(array, "Core", default(Entity), "Empty") && Change(puppet, "Core", core, "Cell"), "同晶换座");
+Check(Change(puppet, "Left", Stock(), "Clamp") && mine.IsAvailable() && Job("Repair"), "换臂失败");
+Check(Change(puppet, "Base", Stock(), "Legs"), "换足");
+await Look("repair");
+Check(Change(puppet, "Rack", Stock(), "Stove") && Change(puppet, "Base", Stock(), "Float") && Job("Brew"), "换炉");
+await Look("brew");
+Check(Change(puppet, "Core", default(Entity), "Empty") && Change(array, "Core", core, "Cell"), "原晶回阵");
+Check(Change(puppet, "Rack", default(Entity), "Empty") && !Job("Brew"), "卸炉");
+Check(Job("Cast"), "守山");
+Check(cargo.IsAvailable() && !hand.IsAvailable(), "换件未归还");
+// 同一件真法宝先由机架发出，再移交阵眼。
+Do("Close");
+ScrollWindow.hideAllEvent(false);
+await Frames(25);
+actor.updateStats();
+owner.UnequipArtifact(weapon, true);
+Check(owner.EquipArtifact(weapon, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "装备");
+ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", bf).Invoke(null, new object[] { weapon });
+Check(Change(puppet, "Rack", weapon, "Relic"), "法宝进机架");
+Check(!Change(array, "Rack", weapon, "Relic"), "独占");
+var foe = World.world.units.createNewUnit("wolf", World.world.GetTileSimple(74, 159), pAdultAge: true);
+World.world.units.checkContainer();
+foe.addTrait("super_health");
+foe.updateStats();
+foe.data.health = foe.getMaxHealth();
+Check((bool)Run("CommandRelic", owner, puppet, foe), "出手 " + guard);
+Check(!Change(puppet, "Rack", default(Entity), "Empty"), "出手中卸下");
+foreach (var ab in weapon.GetComponent<ArtifactAbilitySet>().abilities)
+    ArtifactAbilityLifecycle.Recall(weapon, ab.instance_id);
+Run("Recall", puppet);
+if (foe.isAlive()) foe.dieAndDestroy(AttackType.None);
+Game.Resume();
+Config.paused = false;
+var finishBy = World.world.getCurWorldTime() + 9;
+await Game.WaitUntil(() => !(bool)Run("Busy", weapon) || World.world.getCurWorldTime() >= finishBy, 1800);
+Config.paused = true;
+Check(!(bool)Run("Busy", weapon), "法宝没有归位");
+await Frames(4);
+Check(Change(array, "Rack", weapon, "Relic"), $"移交阵器，装备 {owner.IsArtifactEquipped(weapon)}，可用 {weapon.IsAvailable()}，宿主 {Field(array, "Owner")}，部署 {weapon.HasComponent<ArtifactDeployment>()}");
+Check(Change(array, "Rack", default(Entity), "Empty"), "原物归还");
+Check((bool)Run("Dismantle", owner, puppet) && hand.IsAvailable(), "拆机未归还");
+if (foe.isAlive())
+    foe.dieAndDestroy(AttackType.None);
+Do("Close");
+ScrollWindow.hideAllEvent(false);
+SetSite(-8, 3);
+await Frames(25);
+camera.transform.position = new Vector3(starting.x + 6, starting.y + 6, camera.transform.position.z);
+MoveCamera.instance.forceZoom(10f);
+camera.orthographicSize = 10f;
+World.world.setZoomOrthographic(10f);
+Config.ui_main_hidden = true;
+Config.paused = false;
+await Frames(10);
+Config.paused = true;
+async Task Shot(string name)
+{
+    await Frames(7);
+    Screen.Capture("creation-network-" + name + ".png");
+    await Frames(3);
+}
+
+double SampleSupply()
+{
+    object[] values =
+    {
+        null
+    };
+    read.Invoke(array, values);
+    int target = WorldWakanService.GetTileId(starting.x + 12, starting.y + 6);
+    WorldWakanService.SetClean(target, 20);
+    var snapshot = values[0];
+    dataType.GetField("Charge", bf).SetValue(snapshot, 0f);
+    object[] args =
+    {
+        snapshot,
+        2,
+        World.world.getCurWorldTime()
+    };
+    devices.GetMethod("Supply", bf).Invoke(null, args);
+    return (float)dataType.GetField("Charge", bf).GetValue(args[0]) / (20 - WorldWakanService.GetClean(target));
+}
+
+var direct = SampleSupply();
+Check(Math.Abs(direct - .81) < .0001, "取灵损耗 " + direct);
+await Shot("a");
+Toggle(1, true);
+Check(Mask() == 31 && Via() == 1, "收面误断路");
+await Shot("b");
+Toggle(1, false);
+Check(Mask() == 29 && Via() == 4, "绕行 " + Mask() + " / " + Via());
+var alternate = SampleSupply();
+Check(Math.Abs(alternate - .729) < .0001, "绕行损耗 " + alternate);
+await Shot("c");
+Toggle(4, false);
+Check(Mask() == 9, "旁路仍通 " + Mask());
+await Shot("d");
+Toggle(4, false);
+Toggle(1, false);
+Toggle(1, true);
+Check(Mask() == 31 && Via() == 1, "复通");
+Config.ui_main_hidden = false;
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(34);
+Do("ShowItem", array, actor, null, null);
+await Snap("net-intact");
+Do("Control", 2);
+await Snap("net-parts");
+Do("Close");
+Run("Recall", array);
+var ownerId = actor.id;
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "fitted-save");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+actor = World.world.units.get(ownerId);
+owner = actor.GetExtend();
+array = owner.GetItems().Single(e => (bool)read.Invoke(e, new object[] { null }));
+var parts = (Entity[])Field(array, "Fittings");
+Check(parts != null && parts[5].GetComponent<MaterialLot>().Batch == rodBatch && !parts[5].IsAvailable(), "装配丢失");
+Check((bool)Run("Dismantle", owner, array) && parts[5].IsAvailable() && parts[6].IsAvailable(), "拆解未归还");
+return new
+{
+    before,
+    after,
+    broken.Units,
+    remaining = left.Units,
+    code,
+    guard,
+    cores = cores.Length,
+    direct,
+    alternate,
+    rodBatch,
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()
+};

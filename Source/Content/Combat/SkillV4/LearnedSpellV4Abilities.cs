@@ -126,13 +126,14 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     private static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
 
-    /// <summary>预付只接收受理时能一次付清的四代术，符箓和卷轴分别沿用真元和魔力。</summary>
+    /// <summary>只有单次主效能由一份载体承担，后招另付。不接受多笔独立效果共用一张纸。</summary>
     internal static BasicSpellDefinition PrepaidRecipe(Entity skill, bool mana) =>
         !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
         SkillCastResourceResolver.UsesResource(skill, mana ? SkillCastResources.Mana : SkillCastResources.Wakan) &&
         SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) &&
-        (mana ? CanUseMana(spell) : !spell.PayOnEffect) &&
-        SpellV4Catalog.RecipeFor(spell.Id)?.HasEffectPayment != true ? spell : null;
+        (!mana || CanUseMana(spell)) && SpellV4Catalog.RecipeFor(spell.Id) is { } recipe &&
+        (!recipe.HasEffectPayment || spell.PayOnEffect && recipe.SingleActivation && recipe.EffectCost > 0 &&
+            spell.TargetMode != ActiveAbilityTargetMode.Self && recipe.Shape is not IWorldSpellBody) ? spell : null;
 
     /// <summary>本人和预付载体共用同一配方的准入后执行，保留所有阵位规则。</summary>
     internal static WorldSpellCast StartCast(Actor caster, BasicSpellDefinition spell,

@@ -1,0 +1,186 @@
+using Cultiway.Utils.Extension;
+using System.IO;
+using Cultiway;
+using Cultiway.Utils;
+using Cultiway.Content;
+using Entity = Friflo.Engine.ECS.Entity;
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Components;
+using Cultiway.Content.Libraries;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能在独立调试环境检查器身");
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+await Game.NextFrame();
+var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+var assembly = typeof(ArtifactComposer).Assembly;
+var catalog = ArtifactAppearanceCatalogLoader.Current;
+var compose = typeof(ArtifactComposer).GetMethods(flags).Single(m => m.Name == "ComposeAppearance" &&
+    m.GetParameters()[0].ParameterType == typeof(ArtifactAppearanceTemplateDef));
+var inspection = assembly.GetType("Cultiway.Content.UI.ArtifactInspection");
+var create = inspection.GetMethod("TryCreate", flags, null, new[] { typeof(ArtifactAppearance) }, null);
+var resolve = assembly.GetType("Cultiway.Content.Artifacts.ArtifactAppearanceGeometry").GetMethod("TryGetAnchor", flags);
+var label = assembly.GetType("Cultiway.UI.BaibaoPresentation").GetMethod("GetVariantName", flags);
+var variants = new HashSet<string>();
+int links = 0, combinations = 0, dual = 0;
+var inlay = assembly.GetType("Cultiway.Content.Artifacts.ArtifactInlay");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(inlay);
+var structures = new[] { MaterialStructure.ThunderVein, MaterialStructure.CrystalLattice,
+    MaterialStructure.Plume, MaterialStructure.MoonSilk | MaterialStructure.Thread };
+var stock = structures.Select(part => new ArtifactMaterialRecord { lot = new MaterialLot {
+    Batch = Guid.NewGuid().ToString("N"), Structure = part, Units = 60 } }).ToArray();
+var loaded = new HashSet<string>();
+foreach (var template in catalog.Templates.Values)
+{
+    if (template.GetView("inspection") == null) throw new Exception("缺少观察视角 " + template.Key);
+    // 用同一组批次校验真实选件，验证不同器形共用的独立通路。
+    var assembled = (ArtifactAppearance)compose.Invoke(null, new object[]
+        { template, Array.Empty<ArtifactAtomSelection>(), "installed", stock });
+    var item = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime()).AddComponent(assembled).Build();
+    try
+    {
+        inlay.GetMethod("Install", flags).Invoke(null, new object[] { item, new ArtifactMaterialData { materials = stock } });
+        var rows = assembled.parts.Where(p => !string.IsNullOrEmpty(catalog.Modules[p.module].GetVariant(p.variant).Conducts)).ToArray();
+        object[] args = { null };
+        if (rows.Length > 0)
+        {
+            if (!(bool)read.Invoke(item,args)) throw new Exception("未安装 " + template.Key);
+            loaded.Add(template.Key);
+            string source = (string)inlay.GetField("Source").GetValue(args[0]);
+            string element = (string)inlay.GetField("Element").GetValue(args[0]);
+            var other = inlay.GetField("Other").GetValue(args[0]) as Array;
+            if ((other?.Length ?? 0) + 1 != rows.Length) throw new Exception("漏装通路 " + template.Key);
+            for (int i = 0; i < 24; i++) inlay.GetMethod("Released", flags).Invoke(null, new object[] { item, source, element });
+            read.Invoke(item,args);
+            if ((int)inlay.GetField("Remaining").GetValue(args[0]) != 0) throw new Exception("断路失败");
+            if (rows.Length > 1)
+            {
+                dual++;
+                other = (Array)inlay.GetField("Other").GetValue(args[0]);
+                foreach (var branch in other)
+                    if ((int)inlay.GetField("Remaining").GetValue(branch) != 24 || (string)inlay.GetField("Source").GetValue(branch) == source)
+                        throw new Exception("重复用料或误伤旁路");
+            }
+        }
+    }
+    finally { item.DeleteEntity(); }
+    // 让每个槽位轮流使用它的全部款式。此处直接换模型，以便覆盖有材料要求的外形。
+    int samples = template.Placements.Max(p => catalog.Modules[p.Module].Variants.Length);
+    for (int sample = 0; sample < samples; sample++)
+    {
+        var look = (ArtifactAppearance)compose.Invoke(null, new object[]
+            { template, Array.Empty<ArtifactAtomSelection>(), "inspection" + sample, null });
+        for (int i = 0; i < look.parts.Length; i++)
+        {
+            var module = catalog.Modules[look.parts[i].module];
+            string key = module.Variants[sample % module.Variants.Length].Key;
+            look.parts[i].variant = key;
+            if (variants.Add(module.Key + "." + key))
+            {
+                string name = (string)label.Invoke(null, new object[] { module.Key, key });
+                if (!name.Any(c => c >= '\u4e00' && c <= '\u9fff')) throw new Exception("缺少部件名 " + name);
+            }
+        }
+        Vector3 Point(ArtifactAppearancePlacementDef slot, string anchor)
+        {
+            var args = new object[] { look, catalog, slot, anchor, null };
+            if (!(bool)resolve.Invoke(null, args)) throw new Exception(template.Key + " / " + slot.Slot + "." + anchor);
+            return (Vector3)args[4];
+        }
+        foreach (var part in template.Placements)
+        {
+            if (part.AttachTo == null) continue;
+            var parent = template.Placements.Single(p => p.Slot == part.AttachTo.Slot);
+            var offset = new Vector3(part.Position[0], part.Position[1], part.Position[2]);
+            var delta = Point(part, part.Anchor) - Point(parent, part.AttachTo.Anchor) - offset;
+            if (delta.magnitude > .0001f) throw new Exception(template.Key + " 接点偏移 " + part.Slot);
+            links++;
+        }
+        using (var preview = (IDisposable)create.Invoke(null, new object[] { look }))
+        {
+            var image = (Texture2D)inspection.GetField("Image", flags).GetValue(preview);
+            Color32[] ReadImage()
+            {
+                var pixels = image.GetPixels32();
+                if (pixels.Count(p => p.a > 0) < 90) throw new Exception("器身缺失 " + template.Key);
+                if (pixels.Where((p, i) => p.a > 0 && (i % image.width == 0 || i % image.width == image.width - 1 ||
+                    i < image.width || i >= pixels.Length - image.width)).Any())
+                    throw new Exception("器身裁边 " + template.Key);
+                return pixels;
+            }
+            var first = ReadImage();
+            if (sample == 0)
+            {
+                var toggle = inspection.GetMethod("ToggleAnchors", flags);
+                toggle.Invoke(preview, null);
+                ReadImage();
+                toggle.Invoke(preview, null);
+                ReadImage();
+                toggle.Invoke(preview, null);
+                if (!ReadImage().SequenceEqual(first)) throw new Exception("分层收回后画面改变 " + template.Key);
+            }
+            var turn = inspection.GetMethod("Turn", flags);
+            turn.Invoke(preview, new object[] { 180f, 0f });
+            ReadImage();
+            turn.Invoke(preview, new object[] { -180f, -85f });
+            ReadImage();
+            turn.Invoke(preview, new object[] { 0f, 85f });
+            if (!ReadImage().SequenceEqual(first)) throw new Exception("回正残影 " + template.Key);
+        }
+        combinations++;
+        await Game.NextFrame();
+    }
+}
+if (catalog.Templates.Count < 32 || variants.Count < 167 ||
+    variants.Count != catalog.Modules.Values.Sum(m => m.Variants.Length)) throw new Exception("法宝目录覆盖不完整");
+if (loaded.Count != catalog.Templates.Count) throw new Exception("有模板无法装通路");
+if (dual == 0) throw new Exception("未覆盖多条通路");
+// 构造指定模板的存档样件。记录一次冰路磨损和已断雷路，读回后继续走冰路。
+Config.paused = true;
+var actor = World.world.units.createNewUnit("human", World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block), pAdultAge: true);
+World.world.units.checkContainer();
+var ownerId = actor.id;
+var sourceType = assembly.GetType("Cultiway.Content.Crafting.NaturalForm");
+var gem = sourceType.GetMethod("Create", flags).Invoke(null, new object[] { true, 1, 1, 3, 2, 2, 3 });
+int mineral = (int)sourceType.GetField("Code", flags).GetValue(gem);
+stock[1].lot.NaturalCode = mineral;
+stock[1].lot.Form = "Whole";
+stock[1].lot.Part = "ore.core";
+var sword = (ArtifactAppearance)compose.Invoke(null, new object[] {
+    catalog.Templates["sword_celestial_vertical"], Array.Empty<ArtifactAtomSelection>(), "two-paths", stock });
+if (sword.parts.Count(p => p.natural_code == mineral) != 1) throw new Exception("镶座未能独占晶体");
+var sampleItem = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime())
+    .AddComponent(sword).AddComponent(new ArtifactMaterialData { materials = stock }).Build();
+actor.GetExtend().AddSpecialItem(sampleItem);
+inlay.GetMethod("Install", flags).Invoke(null, new object[] { sampleItem, sampleItem.GetComponent<ArtifactMaterialData>() });
+void Fire(Entity item, int index, string element) => inlay.GetMethod("Released", flags).Invoke(null,
+    new object[] { item, stock[index].lot.Batch, element });
+for (int i = 0; i < 24; i++) Fire(sampleItem, 0, "lightning");
+Fire(sampleItem, 1, "ice");
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "inlay-save");
+Directory.CreateDirectory(directory);
+var sampleItemKey = sampleItem.GetComponent<ArtifactAppearance>().GetCacheKey();
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+var restored = World.world.units.get(ownerId).GetExtend().GetItems().Single(item => item.HasComponent<ArtifactMaterialData>());
+if (restored.GetComponent<ArtifactAppearance>().GetCacheKey() != sampleItemKey) throw new Exception("读档后镶件外观变化");
+int Left(string element)
+{
+    object[] values = { null };
+    if (!(bool)read.Invoke(restored, values)) throw new Exception("读档丢失通路");
+    var path = inlay.GetMethod("Match", flags).Invoke(values[0], new object[] {element});
+    return (int)inlay.GetField("Remaining").GetValue(path);
+}
+if (Left("ice") != 23 || Left("lightning") != 0) throw new Exception("读档通路余量错误");
+Fire(restored, 1, "ice");
+if (Left("ice") != 22 || Left("lightning") != 0) throw new Exception("读档后接招错误");
+return new { templates = catalog.Templates.Count, variants = variants.Count, combinations, links, dual,
+    loaded = loaded.Count, ice = Left("ice"), skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray() };

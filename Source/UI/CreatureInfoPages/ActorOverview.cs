@@ -19,6 +19,8 @@ internal sealed class ActorProfile
     internal readonly List<(Entity Item, Sprite Icon)> Artifacts = new(MaxArtifacts);
     internal BaseCultisysAsset PrimaryPath;
     internal string Realm, Path, Emblem, Progress, Requirement;
+    internal Sprite EmblemImage;
+    internal readonly List<(string Label, string Value, Func<bool> Run)> Harvest = new();
     internal readonly List<string> AdditionalRealms = new();
     internal CultisysDisplayLine? Resource;
     internal readonly List<(CultisysDisplayLine Fact, string Chapter)> Facts = new(2);
@@ -98,7 +100,7 @@ internal sealed class ActorOverview
         Clear();
         realm.text = profile.Realm ?? actor.asset.getLocalizedName();
         age.text = string.Format(T("Years"), actor.getAge());
-        emblem.sprite = UiResources.GetSprite(profile.Emblem ?? "cultiway/icons/iconTab") ??
+        emblem.sprite = profile.EmblemImage ?? UiResources.GetSprite(profile.Emblem ?? "cultiway/icons/iconTab") ??
                         UiResources.GetSprite("cultiway/icons/iconCultivation");
         string place = ae.sect?.name ?? actor.city?.name ?? ForcePage.Civilization(actor);
         identity.text = string.Join("  ·  ", profile.Path ?? T("Origin"), string.IsNullOrWhiteSpace(place) ? T("Wild") : place);
@@ -118,7 +120,25 @@ internal sealed class ActorOverview
         else reserve.Set(T("Stamina"), actor.getStamina(), actor.getMaxStamina(), Style.Energy);
 
         Line(0, "Activity", actor.hasTask() ? actor.ai.task.getLocalizedText() : T("Idle"));
-        if (profile.Path != null)
+        if (profile.Harvest.Count > 0)
+        {
+            Line(1, "Progress", profile.Progress);
+            for (int i = 0; i < profile.Harvest.Count; i++)
+            {
+                var action = profile.Harvest[i];
+                Line(i + 2, action.Label, action.Value);
+                if (action.Run == null) continue;
+                values[i + 2].color = Style.Jade;
+                values[i + 2].raycastTarget = true;
+                chapters[i].onClick.AddListener(() =>
+                {
+                    if (actor.isRekt()) return;
+                    if (!action.Run()) WorldTip.showNow(T("HarvestFailed"), false, "top", 2f);
+                    Bind(actor, Content.UI.ActorProfileReader.Read(actor));
+                });
+            }
+        }
+        else if (profile.Path != null)
         {
             var primaryPath = profile.PrimaryPath;
             void ShowRoute()

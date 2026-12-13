@@ -1,0 +1,157 @@
+key,cz,en
+Cultiway.Resource.ore.iron,玄铁,Black Iron
+Cultiway.Resource.ore.copper,赤铜,Red Copper
+Cultiway.Resource.ore.jade,青髓石,Jade Ore
+Cultiway.Resource.ore.agate,白玉髓,White Chalcedony
+Cultiway.Resource.ore.frost,寒魄晶,Frost Crystal
+Cultiway.Resource.ore.ember,炎髓矿,Ember Ore
+Cultiway.Resource.ore.magnet,雷磁石,Storm Magnetite
+Cultiway.Resource.ore.silt,沉阴砂,Yin Sand
+Cultiway.Resource.ore.solar,日耀金,Sun Gold
+Cultiway.Resource.ore.star,星纹陨铁,Star Iron
+Cultiway.Resource.ore.void,空明晶,Void Crystal
+Cultiway.Resource.ore.chaos,混元石,Primordial Stone
+Cultiway.Resource.lotus.bloom,寒玉莲,Ice Lotus
+Cultiway.Resource.grass.leaf,聚灵草,Spirit Grass
+Cultiway.Resource.vine.sap,凝血藤,Bloodvine
+Cultiway.Resource.soul.resin,养魂木,Soulwood
+Cultiway.Resource.bamboo.stem,紫雷竹,Storm Bamboo
+Cultiway.Resource.fungus.cap,洗髓芝,Purifying Fungus
+Cultiway.Resource.red.fruit,朱果,Vermilion Fruit
+Cultiway.Resource.sun.petal,日轮花,Sunwheel
+Cultiway.Resource.moon.pollen,月影兰,Moon Orchid
+Cultiway.Resource.algae.frond,吞浊藻,Scouring Kelp
+Cultiway.Resource.thorn.sac,血棘花,Bloodthorn
+Cultiway.Resource.tea.bud,悟道茶,Insight Tea
+Cultiway.Inspect.Material.Grown,结晶,Grown crystal
+Cultiway.Inspect.Material.Blend,混料,Blend
+Cultiway.Inspect.Material.Pigment,调墨,Ink
+Cultiway.Inspect.Material.Cloth,编织,Weave
+Cultiway.Inspect.Material.Carved,雕刻,Engrave
+Cultiway.Inspect.Material.Alloy,合金,Alloy
+Cultiway.Inspect.Medicine.Restore,回灵 · 分次补灵,Restore essence
+Cultiway.Inspect.Medicine.Blood,凝血 · 分次疗伤,Mend wounds
+Cultiway.Inspect.Medicine.Mind,养神 · 解除迷乱或魂伤,Clear daze and soul trauma
+Cultiway.Inspect.Medicine.Marrow,洗髓 · 排除药渣和毒素,Purge residue and poison
+Cultiway.Inspect.Medicine.Storm,引雷 · 短时提升雷系精通,Boost lightning mastery
+Cultiway.Inspect.Work.Cast,原术守山,Cast inscription
+Cultiway.Inspect.Work.Gather,聚灵,Pool essence
+Cultiway.Inspect.Work.Purify,净灵 · 需吸附料,Purify with filter
+Cultiway.Inspect.Work.Grow,催生,Nurture herbs
+Cultiway.Inspect.Work.Aid,养灵,Aid allies
+Cultiway.Inspect.Work.Ward,护山,Guard allies
+Cultiway.Inspect.Work.Mist,迷踪,Disorient
+Cultiway.Inspect.Work.Seal,封禁,Silence casters
+Cultiway.Inspect.Work.Heat,炼化,Heat furnace
+Cultiway.Inspect.Work.Lightning,引雷,Call lightning
+Cultiway.Inspect.Work.Cycle,周天星斗,Rotate outlets
+Cultiway.Inspect.Work.Mine,采矿,Harvest minerals
+Cultiway.Inspect.Work.Tend,种采 · 会用种,Plant and harvest
+Cultiway.Inspect.Work.Brew,炼丹,Assist brewer
+Cultiway.Inspect.Work.Haul,运输,Collect shipments
+Cultiway.Inspect.Work.Repair,维修,Repair
+Cultiway.Inspect.CurrentWork,当前分工,Current duty
+Cultiway.Inspect.ChangeWork,改派,Assign
+Cultiway.Inspect.Filter,剩余吸附量,Filter remaining
+Cultiway.Inspect.StrokeCost,笔路所需容量,Inscription capacity needed
+Cultiway.Profile.Plant,灵植,Spirit plant
+Cultiway.Profile.Harvest,采主材,Harvest
+Cultiway.Profile.HarvestSide,取副材,Trim
+Cultiway.Profile.NotReady,待生长,Growing
+Cultiway.Profile.HarvestFailed,请附体并靠近成熟植株,Move close to a mature plant
+Cultiway.Inspect.Job.Cast,按原术自动出手,Use the sealed spell
+Cultiway.Inspect.Job.Gather,把支路余灵引回阵眼,Collect surplus essence
+Cultiway.Inspect.Job.Purify,消耗吸附料净化浊气,Filter tainted energy
+Cultiway.Inspect.Job.Grow,给缺灵植株补灵,Feed nearby plants
+Cultiway.Inspect.Job.Aid,净化或治疗友方,Cleanse or heal allies
+Cultiway.Inspect.Job.Ward,消耗储灵抵挡伤害,Absorb incoming damage
+Cultiway.Inspect.Job.Mist,干扰阵内敌人,Confuse enemies
+Cultiway.Inspect.Job.Seal,截断敌方起手,Interrupt casting
+Cultiway.Inspect.Job.Heat,协助当前炉次,Heat the current batch
+Cultiway.Inspect.Job.Lightning,沿畅通地面引雷,Strike through open terrain
+Cultiway.Inspect.Job.Cycle,连通阵位轮流出手,Alternate connected outlets
+Cultiway.Inspect.Job.Mine,采附近矿物送回,Carry back ore
+Cultiway.Inspect.Job.Tend,留根采摘或用种,Harvest or sow
+Cultiway.Inspect.Job.Brew,协助主人炼丹,Assist alchemy
+Cultiway.Inspect.Job.Haul,接货并送还主人,Deliver goods to owner
+Cultiway.Inspect.Job.Repair,运料修补损坏阵位,Repair damaged nodes
+Cultiway.Nature.Mark.1,霜晶,Frost
+Cultiway.Nature.Mark.2,雷脉,Storm
+Cultiway.Nature.Mark.3,阳髓,Solar
+Cultiway.Nature.Color.0,绛霞,Rose
+Cultiway.Nature.Color.1,冰魄,Frost
+Cultiway.Nature.Color.2,金焰,Sun
+Cultiway.Nature.Color.3,紫霄,Violet
+Cultiway.Nature.Color.4,月华,Moon
+Cultiway.Nature.Color.5,赤心,Crimson
+Cultiway.Nature.Color.6,碧玉,Jade
+Cultiway.Nature.Gem.0,寒魄,Ice
+Cultiway.Nature.Gem.1,紫灵,Violet
+Cultiway.Nature.Gem.2,琥珀,Amber
+Cultiway.Nature.Gem.3,碧髓,Jade
+Cultiway.Nature.Gem.4,丹霞,Ruby
+Cultiway.Nature.Gem.5,月华,Pearl
+Cultiway.Nature.Bud.0,玉莲,Lotus
+Cultiway.Nature.Bud.1,星蕊,Starflower
+Cultiway.Nature.Bud.2,丝菊,Chrysanthemum
+Cultiway.Nature.Bud.3,灯果,Lantern
+Cultiway.Nature.Bud.4,珠果,Berry
+Cultiway.Nature.Habit.1,藤,Vine
+Cultiway.Nature.Habit.2,竹,Bamboo
+Cultiway.Nature.Habit.3,木,Tree
+Cultiway.Nature.Habit.4,草,Herb
+Cultiway.Nature.Rock.0,晶簇,Cluster
+Cultiway.Nature.Rock.1,扇晶,Fan
+Cultiway.Nature.Rock.2,晶洞,Geode
+Cultiway.Nature.Rock.3,层岩,Strata
+Cultiway.Nature.Rock.4,针晶,Needles
+Cultiway.Nature.Leaf.0,披针叶,Lanceleaf
+Cultiway.Nature.Leaf.1,圆盾叶,Shieldleaf
+Cultiway.Nature.Leaf.2,卷叶,Curlleaf
+Cultiway.Nature.Leaf.3,裂掌叶,Palmleaf
+Cultiway.Nature.Leaf.4,细针叶,Needleleaf
+Cultiway.Nature.Facet.0,六棱柱,Hexagonal
+Cultiway.Nature.Facet.1,尖锥,Pointed
+Cultiway.Nature.Facet.2,薄片,Plate
+Cultiway.Nature.Facet.3,双锥,Bipyramid
+Cultiway.Nature.Facet.4,厚棱,Prism
+Cultiway.Nature.Vein.0,金丝,Gold
+Cultiway.Nature.Vein.1,银线,Silver
+Cultiway.Nature.Vein.2,丹砂,Cinnabar
+Cultiway.Nature.Vein.3,翠络,Jade
+Cultiway.Nature.Vein.4,紫脉,Amethyst
+Cultiway.Inspect.Material.Separate,分离伴生矿,Separate matrix
+Cultiway.Inspect.Slot.Left,左臂,Left arm
+Cultiway.Inspect.Slot.Right,右臂,Right arm
+Cultiway.Inspect.Slot.Rack,挂架,Rack
+Cultiway.Inspect.Slot.Core,晶座,Crystal seat
+Cultiway.Inspect.Slot.Base,底盘,Chassis
+Cultiway.Inspect.Tool.Empty,空置,Empty
+Cultiway.Inspect.Tool.Pick,采掘头,Mining head
+Cultiway.Inspect.Tool.Grip,夹爪,Gripper
+Cultiway.Inspect.Tool.Stove,炉匣,Furnace
+Cultiway.Inspect.Tool.Basket,货篮,Basket
+Cultiway.Inspect.Tool.Clamp,接合钳,Repair clamp
+Cultiway.Inspect.Tool.Relic,法宝座,Artifact mount
+Cultiway.Inspect.Tool.Cell,导灵芯,Spirit core
+Cultiway.Inspect.Tool.Feet,双足,Two legs
+Cultiway.Inspect.Tool.Legs,多足,Many legs
+Cultiway.Inspect.Tool.Float,浮托,Hover platform
+Cultiway.Inspect.ChoosePart,更换部件,Change parts
+Cultiway.Inspect.Unmount,拆下,Detach
+Cultiway.Inspect.NoFitting,暂无可用部件,No compatible parts
+Cultiway.Inspect.CutPill,剖面,Cutaway
+Cultiway.Inspect.WholePill,整丸,Whole
+Cultiway.Inspect.Core.Restore,回灵药芯,Essence core
+Cultiway.Inspect.Core.Blood,凝血药芯,Blood core
+Cultiway.Inspect.Core.Mind,养神药芯,Mind core
+Cultiway.Inspect.Core.Marrow,洗髓药芯,Marrow core
+Cultiway.Inspect.Core.Storm,雷性药芯,Storm core
+Cultiway.Inspect.Coat,丹衣,Coating
+Cultiway.Inspect.Slot.Pole,旗杆,Flagpole
+Cultiway.Inspect.Slot.Silk,旗面,Banner
+Cultiway.Inspect.Tool.Rod,导灵杆,Conduit rod
+Cultiway.Inspect.Tool.Cloth,符布,Inscribed cloth
+Cultiway.Inspect.TogglePart,姿态,Position
+Cultiway.Inspect.Fold,收起,Fold
+Cultiway.Inspect.Unfold,展开,Unfold

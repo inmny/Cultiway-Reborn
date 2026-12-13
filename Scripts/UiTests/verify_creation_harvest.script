@@ -1,0 +1,128 @@
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var actor = World.world.units.createNewUnit("human", World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.neighbours.All(n => n.main_type.ground)), pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+actor.data.health = actor.getMaxHealth();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+var plants = asm.GetType("Cultiway.Content.Crafting.PlantHarvest");
+// 固定先天莲冠，采收和遗传仍走真实流程。随机出生另由 verify_natural_forms 验证。
+var plant = World.world.units.createNewUnit(Actors.Plant.id, actor.current_tile, pAdultAge: true);
+var formType = asm.GetType("Cultiway.Content.Crafting.NaturalForm");
+var lotus = formType.GetMethod("Create", bf).Invoke(null, new object[] { false, 0, 0, 1, 1, 0, 3 });
+plant.data.set("cultiway.nature.1", (int)formType.GetField("Code", bf).GetValue(lotus));
+Check((bool)plants.GetMethod("IsLotus", bf).Invoke(null, new object[] { plant }), "莲冠没有生成莲花");
+World.world.units.checkContainer();
+int tile = WorldWakanService.GetTileId(plant.current_tile.x, plant.current_tile.y);
+WorldWakanService.SetClean(tile, 20);
+float before = WorldWakanService.GetClean(tile);
+Check(!(bool)plants.GetMethod("Ready", bf).Invoke(null, new object[] { plant }), "莲花提前成熟");
+for (int i = 0; i < 5; i++)
+    plants.GetMethod("Grow", bf).Invoke(null, new object[] { plant });
+float after = WorldWakanService.GetClean(tile);
+Check(Math.Abs(before - after - 1) < .001f, "成熟耗灵");
+bool Pick() => (bool)plants.GetMethod("Pick", bf).Invoke(null, new object[] { actor, plant });
+Check(Pick() && !Pick() && plant.isAlive(), "采收互斥");
+var harvested = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "lotus.bloom");
+var mother = harvested.GetComponent<MaterialLot>();
+var bed = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.building == null &&
+    !Finder.getUnitsFromChunk(t, 1, 2).Any(a => a.isAlive() && a.asset == Actors.Plant) &&
+    (t.pos - actor.current_tile.pos).sqrMagnitude > 100 && t.neighbours.All(n => n.main_type.ground));
+actor.current_position = new Vector2(bed.x + .5f, bed.y + .5f);
+actor.setCurrentTile(bed);
+actor.updatePos();
+var sow = plants.GetMethod("Sow", bf);
+Check((bool)sow.Invoke(null, new object[] { actor, harvested }) && harvested.IsNull, "留种扣料失败");
+World.world.units.checkContainer();
+var seedling = World.world.units.getSimpleList().First(a => a.asset == Actors.Plant && a.current_tile == bed);
+Check(!Pick() && !(bool)plants.GetMethod("Ready", bf).Invoke(null, new object[] { seedling }), "母株或新株重复产花");
+WorldWakanService.SetClean(WorldWakanService.GetTileId(bed.x, bed.y), 5);
+WorldWakanService.SetDirty(WorldWakanService.GetTileId(bed.x, bed.y), 5);
+for (int i = 0; i < 4; i++) plants.GetMethod("Grow", bf).Invoke(null, new object[] { seedling });
+var cut = plants.GetMethod("Collect", bf);
+bool Trim() => (bool)cut.Invoke(null, new object[] { actor, seedling, true });
+Check(Trim() && !Trim(), "同一季重复取得副材");
+Check((bool)plants.GetMethod("Pick", bf).Invoke(null, new object[] { actor, seedling }), "子株未成熟");
+var offspring = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "lotus.bloom").GetComponent<MaterialLot>();
+var fibres = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "lotus.bloom.cut");
+Check(offspring.Units + fibres.GetComponent<MaterialLot>().Units == 100, "主副材份额不守恒");
+Check(offspring.Parent == mother.Batch && offspring.Batch != mother.Batch, "留种批号错误");
+var creature = World.world.units.createNewUnit("snake", actor.current_tile, pAdultAge: true);
+World.world.units.checkContainer();
+var beast = creature.GetExtend();
+if (!beast.HasCultisys<Yao>())
+    beast.NewCultisys(Cultisyses.Yao);
+var formed = YaoFormPlanService.TryCreateTrueForm(beast, "yao.dragon", "yao.dragon.base", new YaoOrganRecord { SlotId = YaoContent.Slots.Surface, OrganId = "yao.scale.jiaolong", Rank = 2, Origin = YaoOrganOrigin.GodEdited }, new YaoOrganRecord { SlotId = YaoContent.Slots.Head, OrganId = "yao.horn.thunder", Rank = 2, Origin = YaoOrganOrigin.GodEdited });
+Check(formed, "蛟龙形态编译失败");
+Check(creature.getActorComponent<Dragon>() != null && creature.avatar != null, "化龙未建立龙的动画和行为");
+var originalId = creature.id;
+ActorTransformationService.TransformInPlace(creature, AssetManager.actor_library.get("snake"));
+Check(creature.id == originalId && creature.getActorComponent<Dragon>() == null && creature.avatar == null, "化蛇残留龙形");
+ActorTransformationService.TransformInPlace(creature, AssetManager.actor_library.get("dragon"));
+Check(creature.id == originalId && creature.getActorComponent<Dragon>() != null, "再化龙失败");
+beast.E.AddComponent(new YaoCore { CorePatternId = "yao.core.water", Quality = 70, Stability = 85, Strength = 2, Cracks = 1, CondensationCount = 1 });
+creature.attackedBy = actor;
+creature.die();
+var drops = owner.GetItems().Where(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "yao.horn.thunder").ToArray();
+Check(drops.Length == 1 && drops[0].GetComponent<MaterialLot>().Rank == 2, "未掉落实物雷角");
+Check(owner.GetItems().Count(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "yao.scale.jiaolong") == 1,
+    "同一蛟龙的鳞甲没有独立交付");
+var yaoCore = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "yao.core.water");
+Check(yaoCore.GetComponent<MaterialLot>().Units == 85 && !yaoCore.HasComponent<Elixir>(), "妖丹裂纹或材料分类错误");
+var started = World.world.getCurWorldTime();
+Config.paused = false;
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= started + 3.5, 1500);
+Config.paused = true;
+Check(owner.GetItems().Count(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "yao.horn.thunder") == 1,
+    "死亡动画期间重复发放雷角");
+return new
+{
+    before,
+    after,
+    formed,
+    count = drops.Length,
+    plant = mother.Origin,
+    nextPlant = offspring.Origin,
+    horn = drops[0].GetComponent<MaterialLot>().Origin
+};

@@ -32,6 +32,12 @@ public sealed class ArtifactAppearanceVariantDef
     /// 两者都未提供时才使用旧的 parts 几何。
     /// </summary>
     [JsonProperty("model")] public string Model;
+    /// <summary>可选的局部镶座，依次为中心三个坐标与最长跨度。</summary>
+    [JsonProperty("inlay")] public float[] Inlay;
+    /// <summary>导通的元素。</summary>
+    [JsonProperty("conducts")] public string Conducts;
+    [JsonProperty("broken_variant")] public string BrokenVariant;
+    [JsonProperty("material_structure")] public Components.MaterialStructure MaterialStructure;
     [JsonProperty("anchors")] public ArtifactAppearanceAnchorDef[] Anchors = [];
     /// <summary>OBJ 材质名到表面着色类型的映射，不在模型文件中固化最终颜色。</summary>
     [JsonProperty("material_surfaces")] public Dictionary<string, string> MaterialSurfaces = new();
@@ -114,6 +120,9 @@ public sealed class ArtifactAppearancePlacementDef
     [JsonProperty("slot")] public string Slot;
     [JsonProperty("module")] public string Module;
     [JsonProperty("anchor")] public string Anchor = "origin";
+    // 仅引用前序槽位。位置是器身坐标系内相对该接点的偏移，子件有独立的旋转与比例。
+    [JsonProperty("attach_to")] public ArtifactAppearanceAnchorBindingDef AttachTo;
+    [JsonIgnore] internal ArtifactAppearancePlacementDef Parent;
     [JsonProperty("position")] public float[] Position = [0f, 0f, 0f];
     [JsonProperty("rotation")] public float[] Rotation = [0f, 0f, 0f];
     [JsonProperty("scale")] public float[] Scale = [1f, 1f, 1f];

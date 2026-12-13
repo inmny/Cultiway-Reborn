@@ -9,7 +9,7 @@
           "key": "full_moon",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
-            { "key": "focus", "position": [0, 0, 0.12] }
+            { "key": "focus", "position": [0, 0, 0.085] }
           ],
           "parts": [
             { "primitive": "cylinder", "material": "glass", "surface": "crystal", "height": 0.12, "radius": [0.55, 0.55], "segments": 18, "rotation": [90, 0, 0] },
@@ -20,7 +20,7 @@
           "key": "sixfold_jade",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
-            { "key": "focus", "position": [0, 0, 0.13] }
+            { "key": "focus", "position": [0, 0, 0.04] }
           ],
           "parts": [
             { "primitive": "cylinder", "material": "glass", "surface": "jade", "height": 0.13, "radius": [0.58, 0.52], "segments": 6, "rotation": [90, 0, 0] },
@@ -31,7 +31,7 @@
           "key": "water_drop",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
-            { "key": "focus", "position": [0, 0, 0.13] }
+            { "key": "focus", "position": [0, 0, 0.04] }
           ],
           "parts": [
             { "primitive": "poly_prism", "material": "glass", "surface": "crystal", "depth": 0.13, "points": [[0, 0.68], [0.44, 0.22], [0.52, -0.18], [0.30, -0.52], [0, -0.62], [-0.30, -0.52], [-0.52, -0.18], [-0.44, 0.22]] },
@@ -45,6 +45,9 @@
       "variants": [
         {
           "key": "sun_ring",
+          "material_structure": "Plume",
+          "conducts": "fire",
+          "broken_variant": "cloud_frame",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }],
           "parts": [
             { "primitive": "torus", "material": "metal", "surface": "polished_metal", "major_radius": 0.62, "minor_radius": 0.075, "segments": 18, "tube_segments": 6, "rotation": [90, 0, 0] },
@@ -67,7 +70,8 @@
             { "primitive": "tube", "material": "edge", "surface": "polished_metal", "radius": 0.035, "segments": 6, "points": [[-0.62, -0.28, 0.04], [-0.78, -0.42, 0.04], [-0.62, -0.52, 0.04], [-0.48, -0.44, 0.04]] },
             { "primitive": "tube", "material": "edge", "surface": "polished_metal", "radius": 0.035, "segments": 6, "points": [[0.62, -0.28, 0.04], [0.78, -0.42, 0.04], [0.62, -0.52, 0.04], [0.48, -0.44, 0.04]] }
           ]
-        }
+        },
+        {"key": "phoenix_frame", "anchors": [{"key": "center", "position": [0, 0, 0]}]}
       ]
     },
     {

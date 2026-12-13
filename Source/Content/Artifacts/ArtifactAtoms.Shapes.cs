@@ -54,7 +54,7 @@ public partial class ArtifactAtoms
     private static void ConfigureShapeAtoms()
     {
         Set(SwordSwarm, "sword_swarm", ArtifactAtomCategory.Shape, ["流光", "千锋", "游龙"],
-                    ["sword_blade3d.crystal", "sword_guard3d.wing", "sword_grip3d.ringed"],
+                    ["sword_blade3d.crystal", "sword_blade3d.star_blade", "sword_guard3d.wing", "sword_grip3d.ringed"],
                     ["cold_crystal", "gold_jade"],
                     r => Shape(r, ItemShapes.Feather, ItemShapes.Wing, ItemShapes.Eye, ItemShapes.Crystal) +
                          Semantic(r, ArtifactMaterialTraits.Spirituality, 1.2f),
@@ -94,7 +94,7 @@ public partial class ArtifactAtoms
             ItemShapes.Seal);
 
         Set(CommandSeal, "command_seal", ArtifactAtomCategory.Shape, ["敕令", "天命", "玄诏"],
-            ["seal_mountain3d.green"], ["gold_jade", "cold_crystal"],
+            ["seal_mountain3d.green", "seal_crown3d.mountain_range"], ["gold_jade", "cold_crystal"],
             r => Shape(r, ItemShapes.Eye, ItemShapes.Crystal, ItemShapes.Lotus, ItemShapes.Feather) +
                  Semantic(r, ArtifactMaterialTraits.Pos, 1f) +
                  Semantic(r, ArtifactMaterialTraits.Spirituality, 0.9f),
@@ -107,7 +107,7 @@ public partial class ArtifactAtoms
             ItemShapes.Seal);
 
         Set(CloudRobe, "cloud_robe", ArtifactAtomCategory.Shape, ["流云", "无尘", "踏虚"],
-            ["robe_panel3d.wide_blue"], ["cloud_silk", "moon_silver"],
+            ["robe_panel3d.wide_blue", "robe_collar3d.crane_stole"], ["cloud_silk", "moon_silver"],
             r => Shape(r, ItemShapes.Feather, ItemShapes.Wing, ItemShapes.Silk, ItemShapes.Flower) +
                  Semantic(r, ArtifactMaterialTraits.Pos, 0.65f),
             [
@@ -134,7 +134,7 @@ public partial class ArtifactAtoms
             ItemShapes.Robe);
 
         Set(SoulMirror, "soul_mirror", ArtifactAtomCategory.Shape, ["照魂", "问心", "观微"],
-            ["mirror3d.jade_hex"], ["cold_crystal", "gold_jade"],
+            ["mirror3d.jade_hex", "mirror_frame3d.phoenix_frame"], ["cold_crystal", "gold_jade"],
             r => Shape(r, ItemShapes.Eye, ItemShapes.Blood, ItemShapes.Crystal) +
                  Semantic(r, ArtifactMaterialTraits.Spirituality, 1.25f),
             [
@@ -173,7 +173,7 @@ public partial class ArtifactAtoms
             ItemShapes.Ding);
 
         Set(VitalityDing, "vitality_ding", ArtifactAtomCategory.Shape, ["万生", "百草", "青华"],
-            ["ding3d.copper_ember"], ["gold_jade", "copper_ember"],
+            ["ding3d.copper_ember", "ding_lid3d.incense_lid"], ["gold_jade", "copper_ember"],
             r => Shape(r, ItemShapes.Herb, ItemShapes.Mushroom, ItemShapes.Fruit, ItemShapes.Blood) +
                  Semantic(r, ArtifactMaterialTraits.Wood, 0.8f) +
                  Semantic(r, ArtifactMaterialTraits.Vitality, 1.2f),
@@ -187,7 +187,7 @@ public partial class ArtifactAtoms
             ItemShapes.Ding);
 
         Set(CommandBanner, "command_banner", ArtifactAtomCategory.Shape, ["号令", "玄旗", "天军"],
-                    ["banner_cloth3d.cloud_war_banner", "banner_pole3d.black_iron_spine", "banner_finial3d.spearhead"],
+                    ["banner_cloth3d.cloud_war_banner", "banner_cloth3d.river_banner", "banner_pole3d.black_iron_spine", "banner_finial3d.spearhead"],
                     ["imperial_bronze", "black_gold"],
                     r => Shape(r, ItemShapes.Silk, ItemShapes.Feather, ItemShapes.Talisman, ItemShapes.Wood) +
                          Semantic(r, ArtifactMaterialTraits.Pos, 0.8f) +
@@ -217,7 +217,7 @@ public partial class ArtifactAtoms
             ItemShapes.Banner);
 
         Set(ResonanceBell, "resonance_bell", ArtifactAtomCategory.Shape, ["震魂", "雷音", "梵钟"],
-            ["bell_body3d.ancient_bronze", "bell_mouth3d.eight_tone_ring", "bell_clapper3d.thunder_seed"],
+            ["bell_body3d.ancient_bronze", "bell_body3d.chime", "bell_mouth3d.eight_tone_ring", "bell_clapper3d.thunder_seed"],
             ["imperial_bronze", "black_gold"],
             r => Shape(r, ItemShapes.Shell, ItemShapes.Bone, ItemShapes.Horn, ItemShapes.Crystal) +
                  Semantic(r, ArtifactMaterialTraits.Pos, 0.55f) +
@@ -247,7 +247,7 @@ public partial class ArtifactAtoms
             ItemShapes.Bell);
 
         Set(SpiritGourd, "spirit_gourd", ArtifactAtomCategory.Shape, ["蕴灵", "归藏", "纳元"],
-            ["gourd_body3d.jade_spirit_gourd", "gourd_mouth3d.lotus_mouth", "gourd_stopper3d.spirit_bead_seal"],
+            ["gourd_body3d.jade_spirit_gourd", "gourd_body3d.vine_gourd", "gourd_mouth3d.lotus_mouth", "gourd_stopper3d.spirit_bead_seal"],
             ["gold_jade", "azure_ceramic"],
             r => Shape(r, ItemShapes.Fruit, ItemShapes.Liquid, ItemShapes.Lotus, ItemShapes.Root) +
                  Semantic(r, ArtifactMaterialTraits.Spirituality, 1.1f) +
@@ -277,7 +277,7 @@ public partial class ArtifactAtoms
             ItemShapes.Gourd);
 
         Set(TempestFan, "tempest_fan", ArtifactAtomCategory.Shape, ["罡风", "扶摇", "天翎"],
-            ["fan_leaf3d.crane_feather_leaf", "fan_ribs3d.jade_seven_ribs", "fan_pendant3d.moon_ring_pendant"],
+            ["fan_leaf3d.crane_feather_leaf", "fan_leaf3d.peacock_fan", "fan_ribs3d.jade_seven_ribs", "fan_pendant3d.moon_ring_pendant"],
             ["cloud_silk", "moon_silver"],
             r => Shape(r, ItemShapes.Feather, ItemShapes.Wing, ItemShapes.Silk, ItemShapes.Bamboo) +
                  Semantic(r, ArtifactMaterialTraits.Pos, 0.45f) +
@@ -322,7 +322,7 @@ public partial class ArtifactAtoms
             ItemShapes.Tower);
 
         Set(RealmTower, "realm_tower", ArtifactAtomCategory.Shape, ["层界", "九重", "天阙"],
-            ["tower_level3d.golden_scripture_chamber", "tower_eaves3d.octagonal_lotus_eaves", "tower_finial3d.seven_pearl_spire"],
+            ["tower_level3d.golden_scripture_chamber", "tower_eaves3d.octagonal_lotus_eaves", "tower_eaves3d.pagoda_roof", "tower_finial3d.seven_pearl_spire"],
             ["imperial_bronze", "azure_ceramic"],
             r => Shape(r, ItemShapes.Crystal, ItemShapes.Lotus, ItemShapes.Shell, ItemShapes.Stone) +
                  Semantic(r, ArtifactMaterialTraits.Spirituality, 0.8f) + Quality(r, 1),
@@ -337,7 +337,7 @@ public partial class ArtifactAtoms
             ItemShapes.Tower);
 
         Set(OrbitPearl, "orbit_pearl", ArtifactAtomCategory.Shape, ["周天", "连珠", "护辰"],
-            ["pearl_core3d.moonwater_pearl", "pearl_shell3d.dragon_armillary_shell", "pearl_companions3d.seven_star_companions"],
+            ["pearl_core3d.moonwater_pearl", "pearl_halo3d.star_orbit", "pearl_shell3d.dragon_armillary_shell", "pearl_companions3d.seven_star_companions"],
             ["moon_silver", "cold_crystal"],
             r => Shape(r, ItemShapes.Ball, ItemShapes.Crystal, ItemShapes.Eye, ItemShapes.Lotus) +
                  Semantic(r, ArtifactMaterialTraits.Spirituality, 0.85f) +

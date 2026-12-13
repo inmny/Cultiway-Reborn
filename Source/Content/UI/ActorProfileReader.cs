@@ -63,6 +63,33 @@ internal static class ActorProfileReader
     {
         var profile = new ActorProfile();
         var ae = actor.GetExtend();
+        if (Crafting.PlantHarvest.Kind(actor) is { } plant)
+        {
+            profile.Realm = plant.Name;
+            if (plant.Form.Valid)
+            {
+                profile.EmblemImage = Visuals.Nature.NaturalPictures.Icon(plant.Form, Visuals.Nature.NaturalView.Produce);
+                var cultivation = DisplayPath(ae);
+                if (cultivation != null)
+                {
+                    int current = cultivation.GetCurrentLevel(ae);
+                    if (current >= 0 && current < cultivation.LevelNumber)
+                        profile.AdditionalRealms.Add(cultivation.GetLevelName(current));
+                }
+            }
+            profile.Path = "Cultiway.Profile.Plant".Localize();
+            profile.Progress = $"{Crafting.PlantHarvest.GrowthFrame(actor)} / 7";
+            Actor Collector() => ControllableUnit.count() == 1 ? ControllableUnit.getControllableUnit() : null;
+            void Offer(bool side, string label, string shape, bool ready)
+            {
+                bool active = ready && Collector() is { } actorToUse && actorToUse != actor;
+                string state = ready ? (plant.Form.Valid ? plant.Form.PartName(side) : shape.Localize()) : "Cultiway.Profile.NotReady".Localize();
+                profile.Harvest.Add((label, state, active ? () => Crafting.PlantHarvest.Collect(Collector(), actor, side) : null));
+            }
+            Offer(false, "Harvest", plant.Shape.id, Crafting.PlantHarvest.Ready(actor));
+            Offer(true, "HarvestSide", plant.Side.id, Crafting.PlantHarvest.SideAvailable(actor));
+            return profile;
+        }
         foreach (var item in ae.GetEquippedArtifacts())
         {
             if (!item.TryGetComponent(out SpecialItem artifact)) continue;
@@ -96,6 +123,8 @@ internal static class ActorProfileReader
         {
             profile.Resource = CultisysDisplayLine.CreateProgress("Cultiway.CultisysTooltip.Resource.Wakan",
                 owner.GetCultisys<Xian>().wakan, owner.Base.stats[BaseStatses.MaxWakan.id]);
+            if (owner.E.TryGetComponent(out Crafting.ElixirCourse dose))
+                profile.Facts.Add((new CultisysDisplayLine("Cultiway.Inspect.Dose", $"{3 - dose.Portions} / 3 · +{dose.Applied:0.#}"), null));
             // 详情页按实际选中的身体读取。附体时避免跳到另一个人的灵根或功法。
             bool sameActor = owner.Base == actor;
             string root = owner.HasElementRoot() ? owner.GetElementRoot().Type.GetName(path) : null;

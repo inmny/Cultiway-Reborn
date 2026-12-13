@@ -8,6 +8,14 @@ Ns 32.0000
 d 1.0000
 illum 2
 
+newmtl edge__surface__jade
+Ka 0.0430 0.1109 0.0604
+Kd 0.2688 0.6930 0.3772
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
 newmtl handle__surface__aged_metal
 Ka 0.0672 0.0544 0.0384
 Kd 0.4200 0.3400 0.2400
@@ -19,6 +27,22 @@ illum 2
 newmtl ridge__surface__polished_metal
 Ka 0.1014 0.0849 0.0499
 Kd 0.6336 0.5304 0.3120
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl rim__surface__aged_metal
+Ka 0.0712 0.0479 0.0215
+Kd 0.4452 0.2992 0.1344
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl rim__surface__polished_metal
+Ka 0.1221 0.0957 0.0466
+Kd 0.7632 0.5984 0.2912
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000

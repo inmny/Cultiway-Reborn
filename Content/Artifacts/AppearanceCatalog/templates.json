@@ -7,14 +7,15 @@
       "artifact": "ArtifactSword",
       "camera": { "yaw": -38, "pitch": 24, "roll": -45, "scale": 7.6, "target": [-0.12, 0.55, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 17, "pitch": 7, "roll": 41}},
         { "key": "world_idle", "camera": { "yaw": -38, "pitch": 24, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -38, "pitch": 24, "roll": 0 }, "margin": 3 }
       ],
       "light": { "yaw": -45, "pitch": 58 },
       "placements": [
         { "slot": "blade", "module": "sword_blade3d", "anchor": "hilt", "position": [0, 0.05, 0], "z": 10 },
-        { "slot": "guard", "module": "sword_guard3d", "anchor": "center", "position": [0, 0.04, 0], "z": 20 },
-        { "slot": "grip", "module": "sword_grip3d", "anchor": "top", "position": [0, -0.08, 0], "z": 30 }
+        {"slot": "guard", "module": "sword_guard3d", "anchor": "center", "position": [0, -0.02, 0], "z": 20, "attach_to": {"slot": "blade", "anchor": "hilt"}},
+        {"slot": "grip", "module": "sword_grip3d", "anchor": "top", "position": [0, -0.086, 0], "z": 30, "attach_to": {"slot": "guard", "anchor": "center"}}
       ]
     },
     {
@@ -23,14 +24,15 @@
       "artifact": "ArtifactSword",
       "camera": { "yaw": 26, "pitch": 16, "roll": -32, "scale": 6.8, "target": [0, 0.52, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -17, "pitch": 10, "roll": -41}},
         { "key": "world_idle", "camera": { "yaw": 26, "pitch": 16, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 26, "pitch": 16, "roll": 0 }, "margin": 3 }
       ],
       "light": { "yaw": -40, "pitch": 56 },
       "placements": [
         { "slot": "blade", "module": "sword_blade3d", "anchor": "hilt", "position": [0, 0.06, 0], "z": 10 },
-        { "slot": "guard", "module": "sword_guard3d", "anchor": "center", "position": [0, 0.04, 0], "z": 20 },
-        { "slot": "grip", "module": "sword_grip3d", "anchor": "top", "position": [0, -0.08, 0], "z": 30 }
+        {"slot": "guard", "module": "sword_guard3d", "anchor": "center", "position": [0, -0.02, 0], "z": 20, "attach_to": {"slot": "blade", "anchor": "hilt"}},
+        {"slot": "grip", "module": "sword_grip3d", "anchor": "top", "position": [0, -0.086, 0], "z": 30, "attach_to": {"slot": "guard", "anchor": "center"}}
       ]
     },
     {
@@ -39,6 +41,7 @@
       "artifact": "ArtifactSeal",
       "camera": { "yaw": -10, "pitch": -28, "roll": 0, "scale": 13.0, "target": [0, -0.05, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 29, "pitch": 18, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": -10, "pitch": -26, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -10, "pitch": -32, "roll": 0 }, "margin": 3 }
       ],
@@ -53,6 +56,7 @@
       "artifact": "ArtifactSeal",
       "camera": { "yaw": 38, "pitch": -30, "roll": 0, "scale": 13.0, "target": [0, -0.05, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -29, "pitch": 21, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": 38, "pitch": -28, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 38, "pitch": -34, "roll": 0 }, "margin": 3 }
       ],
@@ -67,6 +71,7 @@
       "artifact": "ArtifactRobe",
       "camera": { "yaw": -28, "pitch": 8, "roll": 2, "scale": 9.7, "target": [0, -0.16, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 11, "pitch": 6, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": -28, "pitch": 8, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -28, "pitch": 8, "roll": 0 }, "margin": 3 }
       ],
@@ -81,6 +86,7 @@
       "artifact": "ArtifactRobe",
       "camera": { "yaw": 28, "pitch": 8, "roll": -2, "scale": 9.8, "target": [0, -0.16, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -11, "pitch": 9, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": 28, "pitch": 8, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 28, "pitch": 8, "roll": 0 }, "margin": 3 }
       ],
@@ -96,6 +102,7 @@
       "anchor_bindings": { "surface.center": { "slot": "mirror", "anchor": "focus" } },
       "camera": { "yaw": -42, "pitch": 18, "roll": -28, "scale": 12.2, "target": [0, -0.32, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 15, "pitch": 7, "roll": -6}},
         { "key": "world_idle", "camera": { "yaw": -42, "pitch": 18, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -42, "pitch": 18, "roll": 0 }, "margin": 3 }
       ],
@@ -111,6 +118,7 @@
       "anchor_bindings": { "surface.center": { "slot": "mirror", "anchor": "focus" } },
       "camera": { "yaw": 42, "pitch": 18, "roll": 26, "scale": 12.2, "target": [0, -0.32, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -15, "pitch": 10, "roll": 6}},
         { "key": "world_idle", "camera": { "yaw": 42, "pitch": 18, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 42, "pitch": 18, "roll": 0 }, "margin": 3 }
       ],
@@ -125,6 +133,7 @@
       "artifact": "ArtifactDing",
       "camera": { "yaw": -50, "pitch": 28, "roll": 0, "scale": 12.1, "target": [0, -0.16, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 28, "pitch": 19, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": -50, "pitch": 28, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -50, "pitch": 28, "roll": 0 }, "margin": 3 }
       ],
@@ -139,6 +148,7 @@
       "artifact": "ArtifactDing",
       "camera": { "yaw": 50, "pitch": 28, "roll": 0, "scale": 12.1, "target": [0, -0.16, 0] },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -28, "pitch": 22, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": 50, "pitch": 28, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 50, "pitch": 28, "roll": 0 }, "margin": 3 }
       ],

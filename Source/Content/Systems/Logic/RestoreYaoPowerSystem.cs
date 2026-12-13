@@ -36,6 +36,7 @@ public class RestoreYaoPowerSystem : QuerySystem<Yao, ActorBinder>
             Actor actor = binder.Actor;
             if (actor == null || actor.isRekt()) return;
             ActorExtend extend = actor.GetExtend();
+            Semantics.OrganMaterial.Regrow(extend);
             float maximum = actor.stats[BaseStatses.MaxYaoPower.id] * YaoSetting.YaoPowerRestoreLimit;
             if (yao.yao_power >= maximum) return;
 

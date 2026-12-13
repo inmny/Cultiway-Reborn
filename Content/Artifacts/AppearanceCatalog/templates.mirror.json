@@ -18,6 +18,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 15, "pitch": 7, "roll": -6}},
         { "key": "world_idle", "camera": { "yaw": -8, "pitch": 12, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -8, "pitch": 12, "roll": 0 }, "margin": 3 }
       ],
@@ -41,45 +42,33 @@
           "slot": "surface",
           "module": "mirror_surface3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.1,
-            0
-          ],
-          "z": 20
+          "position": [0, 0, 0],
+          "z": 20,
+          "attach_to": {"slot": "back", "anchor": "center"}
         },
         {
           "slot": "frame",
           "module": "mirror_frame3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.1,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "z": 30,
+          "attach_to": {"slot": "back", "anchor": "center"}
         },
         {
           "slot": "handle",
           "module": "mirror_handle3d",
           "anchor": "top",
-          "position": [
-            0,
-            -0.5,
-            0
-          ],
-          "z": 40
+          "position": [0, -0.605, 0],
+          "z": 40,
+          "attach_to": {"slot": "frame", "anchor": "center"}
         },
         {
           "slot": "crown",
           "module": "mirror_crown3d",
           "anchor": "base",
-          "position": [
-            0,
-            0.76,
-            0
-          ],
-          "z": 50
+          "position": [0, 0.642, 0],
+          "z": 50,
+          "attach_to": {"slot": "frame", "anchor": "center"}
         }
       ]
     },
@@ -100,6 +89,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -15, "pitch": 10, "roll": 6}},
         { "key": "world_idle", "camera": { "yaw": -36, "pitch": 22, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -36, "pitch": 22, "roll": 0 }, "margin": 3 }
       ],
@@ -128,65 +118,37 @@
           "slot": "surface",
           "module": "mirror_surface3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.1,
-            0
-          ],
-          "rotation": [
-            0,
-            6,
-            0
-          ],
-          "z": 20
+          "position": [0, 0, 0],
+          "rotation": [0, 6, 0],
+          "z": 20,
+          "attach_to": {"slot": "back", "anchor": "center"}
         },
         {
           "slot": "frame",
           "module": "mirror_frame3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.1,
-            0
-          ],
-          "rotation": [
-            0,
-            6,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "rotation": [0, 6, 0],
+          "z": 30,
+          "attach_to": {"slot": "back", "anchor": "center"}
         },
         {
           "slot": "handle",
           "module": "mirror_handle3d",
           "anchor": "top",
-          "position": [
-            0,
-            -0.5,
-            0
-          ],
-          "rotation": [
-            0,
-            6,
-            0
-          ],
-          "z": 40
+          "position": [0, -0.605, 0],
+          "rotation": [0, 6, 0],
+          "z": 40,
+          "attach_to": {"slot": "frame", "anchor": "center"}
         },
         {
           "slot": "crown",
           "module": "mirror_crown3d",
           "anchor": "base",
-          "position": [
-            0,
-            0.76,
-            0
-          ],
-          "rotation": [
-            0,
-            6,
-            0
-          ],
-          "z": 50
+          "position": [0, 0.642, 0],
+          "rotation": [0, 6, 0],
+          "z": 50,
+          "attach_to": {"slot": "frame", "anchor": "center"}
         }
       ]
     }

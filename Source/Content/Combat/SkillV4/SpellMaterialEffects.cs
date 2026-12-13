@@ -25,6 +25,16 @@ internal static class SpellMaterialEffects
     internal static readonly EffectRule Conduct = new(SpellEventKind.Ground, ConductGround, SpellRepeat.OncePerPart,
         emits: SpellEventKind.WaterReached | SpellEventKind.Damage | SpellEventKind.Blocked);
 
+    /// <summary>持续地表在第一次真正覆盖地格时导电。飞行法体则等到真实触地。</summary>
+    private static readonly EffectRule ConductField = new(SpellEventKind.Released, ConductGround, SpellRepeat.OncePerPart,
+        emits: SpellEventKind.WaterReached | SpellEventKind.Damage | SpellEventKind.Blocked);
+
+    internal static EffectRule ConductionFor(SpellRecipe recipe)
+    {
+        if (recipe.Shape is GroundAreaV4.AreaShape) return ConductField;
+        return (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) != 0 ? Conduct : null;
+    }
+
     /// <summary>雷借水时沿用真实水路的最低导电深度。</summary>
     internal static float ConductingDepth => settings.MinimumDepth;
 
@@ -40,11 +50,23 @@ internal static class SpellMaterialEffects
     internal static void Assign(SpellRecipe recipe, string material)
     {
         recipe.Material = material;
+        if (material == SpellV4Decorations.Lightning && (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) != 0)
+        {
+            foreach (var rule in recipe.Effects) if (rule == Polarize) return;
+            recipe.Effects = new List<EffectRule>(recipe.Effects) { Polarize };
+        }
         if (material != SpellV4Decorations.Fire || (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) == 0) return;
         foreach (var rule in recipe.Effects)
             if (rule == Heat) return;
         recipe.Effects = new List<EffectRule>(recipe.Effects) { Heat };
     }
+
+    /// <summary>雷术实际落地才给触点的矿体和节环充电。演武中的虚拟地格不能改变主世界。</summary>
+    private static readonly EffectRule Polarize = new(SpellEventKind.Ground, effect =>
+    {
+        if (effect.World is WorldSpellCast { Local: null } cast && GroundCoverageV4.At(effect.Result.Point) is { } tile && cast.Allows(tile))
+            Crafting.MineralDeposits.Charge(tile.pos, 0);
+    }, SpellRepeat.OncePerPart);
 
     private static readonly EffectRule Heat = new(SpellEventKind.Ground, HeatGround, SpellRepeat.OncePerPart,
         emits: SpellEventKind.TileChanged);
@@ -111,14 +133,29 @@ internal static class SpellMaterialEffects
         Vector3 point = effect.Result.Point;
         point.z = 0f;
         if (!world.Allows(point)) return;
-        var seed = new AbilityCapsule(0, point, point, .025f, null);
-        var starts = new List<AbilityCapsule> { seed };
-        if (effect.Result.Ground is { } footprint)
+        var starts = new List<AbilityCapsule>();
+        if (effect.Result.Kind == SpellEventKind.Released)
         {
-            var field = world.Local == null
-                ? new GroundCoverageV4.Field(footprint, tile => world.Allows(tile), GroundCoverageV4.Surface.OpenAir)
-                : new GroundCoverageV4.Field(world, footprint, effect.Part.Step.FollowPermission);
-            field.Refresh();
+            // 只取阵面真正覆盖的水格。空心、断地和墙后的部分均由原覆盖查询剔除。
+            if (world.Ground(effect.Part.Step.Index) is not { } field) return;
+            AddWater(field);
+            if (starts.Count == 0) return;
+        }
+        else
+        {
+            starts.Add(new AbilityCapsule(0, point, point, .025f, null));
+            if (effect.Result.Ground is { } footprint)
+            {
+                var field = world.Local == null
+                    ? new GroundCoverageV4.Field(footprint, tile => world.Allows(tile), GroundCoverageV4.Surface.OpenAir)
+                    : new GroundCoverageV4.Field(world, footprint, effect.Part.Step.FollowPermission);
+                field.Refresh();
+                AddWater(field);
+            }
+        }
+
+        void AddWater(GroundCoverageV4.Field field)
+        {
             foreach (var site in field.Active)
             {
                 Vector2 cell = site.Point;

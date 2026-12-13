@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.SkillV4;
@@ -21,6 +22,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
     private Button prior, next, execute, dismiss, left, middle, right, fourth;
     private Action use, returnToRecord;
     private ArtifactInspection artifact;
+    private CreationInspection creation;
+    private SpellRehearsal sealedDemo;
     private SpellRehearsal spell;
     private int start;
     private float clock;
@@ -44,7 +47,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
     {
         browsing = true;
         catalogTitle.Text.text = title.text + "  ·  " + subtitle.text;
-        if (artifact != null && spell == null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
+        if ((creation != null || artifact != null) && spell == null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
         catalogTitle.Button.gameObject.SetActive(showList);
         journal.Details.gameObject.SetActive(showList);
         details.gameObject.SetActive(!showList);
@@ -93,6 +96,35 @@ internal sealed partial class JournalInspection : MonoBehaviour
         picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         picture.transform.SetParent(stage, false);
         picture.raycastTarget = false;
+        var orbit = picture.gameObject.AddComponent<ArtifactOrbit>();
+        orbit.Move = (yaw, pitch) =>
+        {
+            if (spell != null) return;
+            artifact?.Turn(yaw, pitch);
+            creation?.Turn(yaw, pitch);
+        };
+        orbit.Pick = uv =>
+        {
+            if (spell != null) return;
+            artifact?.Pick(uv);
+            creation?.Pick(uv);
+            if (creation?.Medicine is { } pill)
+            {
+                int index = creation.Selected - 2;
+                if (index >= 0 && index < pill.Cores.Length)
+                {
+                    var core = pill.Cores[index];
+                    subtitle.text = T("Core." + core.Kind) + " · " + core.Fraction.ToString("P0");
+                    var sources = pill.Inputs.Where(input => Content.Crafting.ElixirProfile.Property(input, out _) == core.Kind);
+                    note.text = string.Join(" · ", sources.Select(Describe));
+                }
+                else
+                {
+                    subtitle.text = T(creation.Selected == 1 ? "Coat" : "Formula");
+                    note.text = T("Material.Impurity") + " " + pill.Dose.Impurity.ToString("P0");
+                }
+            }
+        };
         catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
         catalogTitle.Button.image.sprite = UiResources.GetSprite(UiResources.Inscription);
         catalogTitle.Text.color = Style.Gold;
@@ -174,12 +206,16 @@ internal sealed partial class JournalInspection : MonoBehaviour
         title.text = name;
         subtitle.text = kind;
         emblem.sprite = still.sprite = icon;
-        picture.enabled = artifact != null || spell != null;
+        picture.enabled = creation != null || artifact != null || spell != null;
         still.enabled = !picture.enabled;
         use = apply;
         Caption(execute, action);
         Caption(dismiss, T("Return"));
-        if (artifact != null)
+        if (creation != null)
+        {
+            ShowCreation();
+        }
+        else if (artifact != null)
         {
             picture.texture = artifact.Image;
             Place(picture.rectTransform, (journal.Stage.rect.width - 188) / 2, 30, 188, 188);
@@ -199,21 +235,38 @@ internal sealed partial class JournalInspection : MonoBehaviour
         ShowPage(0);
     }
 
+    /// <summary>演武和实物展示共用卷心，切回时按当前方向继续。</summary>
+    private void ShowCreation()
+    {
+        creation.Draw(picture, 0);
+        Place(picture.rectTransform, (stage.rect.width - 184) / 2, 33, 184, 184);
+        note.text = T("ObjectModel");
+    }
+
     private void Controls()
     {
+        picture.raycastTarget = spell == null && (artifact != null || creation?.Interactive == true);
         if (spell != null)
         {
             RefreshArena();
             Caption(left, T(spell.Finished ? "Replay" : paused ? "Play" : "Pause"));
             Caption(middle, slow ? "0.5×" : "1×");
-            Caption(right, artifact != null ? T("BackModel") : T(looping ? "Loop" : "Once"));
+            Caption(right, artifact != null || creation != null ? T("BackModel") : T(looping ? "Loop" : "Once"));
             Caption(fourth, T(spell.PersonalShield ? "Open" : spell.CanBlock && !spell.Blocked ? "Block" : "Shield"));
+        }
+        else if (creation != null)
+        {
+            Caption(left, T("Left"));
+            Caption(middle, T("Right"));
+            Caption(right, T(creation.Opened ? "Assemble" : "Separate"));
+            Caption(fourth, creation.Medicine != null ? T(creation.Section ? "WholePill" : "CutPill") :
+                sealedDemo == null ? null : T("Demo"));
         }
         else
         {
             Caption(left, artifact != null ? T("Left") : null);
             Caption(middle, artifact != null ? T("Right") : null);
-            Caption(right, artifact?.HasAnchors == true ? T("Anchors") : null);
+            Caption(right, artifact?.HasAnchors == true ? T(artifact.NextLabel) : null);
             Caption(fourth, demonstrate == null ? null : T("Demo"));
         }
     }
@@ -226,11 +279,45 @@ internal sealed partial class JournalInspection : MonoBehaviour
             else SelectLevel(index == 1 ? null : selectedLevel + index - 1);
             return;
         }
+        if (creation != null && spell != null && index == 2)
+        {
+            var caster = arenaActor;
+            ClearArena();
+            arenaActor = caster;
+            sealedDemo = spell;
+            spell = null;
+            ShowCreation();
+            Controls();
+            return;
+        }
+        if (creation != null && spell == null)
+        {
+            if (index == 3 && sealedDemo != null)
+            {
+                spell = sealedDemo;
+                sealedDemo = null;
+                picture.uvRect = new Rect(0, 0, 1, 1);
+                picture.texture = spell.Image;
+                Place(picture.rectTransform, 0, 55, stage.rect.width, stage.rect.width / 1.2f);
+                if (spell.Finished) spell.Restart(spell.Blocked, spell.PersonalShield);
+                paused = slow = false;
+                looping = true;
+                spell.Advance(0);
+                BindArena();
+            }
+            else creation.Select(index);
+            Controls();
+            return;
+        }
         if (artifact != null && spell != null && index == 2) { RestoreModel(); return; }
         if (artifact != null && spell == null)
         {
             if (index == 3) demonstrate?.Invoke();
-            else if (index == 2) artifact.ToggleAnchors();
+            else if (index == 2)
+            {
+                artifact.ToggleAnchors();
+                Controls();
+            }
             else artifact.Turn(index == 0 ? -30 : 30);
             return;
         }
@@ -254,6 +341,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Update()
     {
+        if (creation != null && spell == null) creation.Draw(picture, Time.unscaledDeltaTime);
         if (spell == null || paused) return;
         clock += Time.unscaledDeltaTime;
         if (clock < 1f / 30f) return;
@@ -315,6 +403,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
         details.gameObject.SetActive(true);
         ClearArena();
         picture.texture = null;
+        picture.uvRect = new Rect(0, 0, 1, 1);
+        creation?.Dispose();
+        creation = null;
+        sealedDemo?.Dispose();
+        sealedDemo = null;
         ClearRoute();
         still.sprite = emblem.sprite = null;
         artifact?.Dispose();

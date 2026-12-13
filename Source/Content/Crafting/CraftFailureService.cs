@@ -32,11 +32,34 @@ public static class CraftFailureService
     {
         if (craftingItem.IsNull || craftingItem.HasComponent<CraftWaste>()) return false;
         var ingredients = craftingItem.GetRelations<CraftOccupyingRelation>();
-        var ingredientEntities = new Entity[ingredients.Length];
-        for (int i = 0; i < ingredients.Length; i++) ingredientEntities[i] = ingredients[i].item;
-        for (int i = 0; i < ingredientEntities.Length; i++)
-            if (!ingredientEntities[i].IsNull) ingredientEntities[i].DeleteEntity();
+        var inputs = new CraftOccupyingRelation[ingredients.Length];
+        for (int i = 0; i < ingredients.Length; i++) inputs[i] = ingredients[i];
+        // 已完成的步骤才算投入。预留中的余料解除占用后仍归原持有人。
+        int committed = inputs.Length;
+        if (reason == CraftFailureReason.Interrupted && craftingItem.HasComponent<CraftSession>())
+        {
+            if (craftingItem.TryGetComponent(out CraftingElixir pill)) committed = pill.progress;
+            if (craftingItem.TryGetComponent(out CraftingArtifact artifact)) committed = artifact.progress;
+        }
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            var item = inputs[i].item;
+            int step = inputs[i].sequence > 0 ? inputs[i].sequence - 1 : i;
+            if (item.IsNull) continue;
+            if (step < committed) item.DeleteEntity();
+            else
+            {
+                craftingItem.RemoveRelation<CraftOccupyingRelation>(item);
+                item.RemoveTag<TagConsumed>();
+            }
+        }
 
+        // 尚未投入任何东西时只撤销订单。否则可反复开工凭空复制带完整部件的废品。
+        if (reason == CraftFailureReason.Interrupted && committed == 0 && craftingItem.HasComponent<CraftSession>())
+        {
+            craftingItem.DeleteEntity();
+            return true;
+        }
         if (craftingItem.HasComponent<CraftingElixir>()) craftingItem.RemoveComponent<CraftingElixir>();
         if (craftingItem.HasComponent<CraftingArtifact>()) craftingItem.RemoveComponent<CraftingArtifact>();
         if (craftingItem.HasComponent<CraftSession>()) craftingItem.RemoveComponent<CraftSession>();

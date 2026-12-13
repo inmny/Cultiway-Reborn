@@ -128,6 +128,14 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     private bool externalOpen;
 
     internal static bool HasActive => active.Count != 0;
+
+    /// <summary>阵网只对本人尚未出手的施法作出反应，离身投送与后招不计入。</summary>
+    internal static WorldSpellCast Preparing(Actor actor)
+    {
+        foreach (var cast in active)
+            if (cast.caster == actor && !cast.detached && !cast.firstWaveReleased && cast.Local == null) return cast;
+        return null;
+    }
     protected override bool HoldsCaster => reflectionCount == 0 && !detached;
     protected override bool SurvivesSource => brush?.HasLiveSurface == true;
     /// <summary>外部器物接续只借用该件原器的挂点。</summary>
@@ -158,6 +166,9 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
     internal Action OnReleased { get; set; }
     internal Action OnEffectPaid { get; set; }
+    /// <summary>单次主效由器物认领。直到第一次生效之前都要重新确认那份实物。</summary>
+    internal Func<bool> EffectSource { get; set; }
+    private bool effectSourceUsed;
     /// <summary>借用基础术的载体可以接收本次投射的真实结果和退场通知。</summary>
     internal Action<SpellEvent, Vector2> OnPrimaryResult { get; set; }
     internal Action OnEnded { get; set; }
@@ -185,6 +196,15 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal bool ConfirmEffect(SpellInstance part, Func<bool> apply)
     {
         if (part.EffectPaid || part.Recipe.EffectCost <= 0f || Local != null && !part.IsFollowUp && prepaidItem) return apply();
+        if (!part.IsFollowUp && EffectSource != null)
+        {
+            if (effectSourceUsed || !EffectSource() || !apply()) return false;
+            effectSourceUsed = part.EffectPaid = true;
+            var notifySource = OnEffectPaid;
+            OnEffectPaid = null;
+            notifySource?.Invoke();
+            return true;
+        }
         if (Local != null)
         {
             if (Local.Closed || !LocalCaster.Alive || LocalCaster.Resource < part.Recipe.EffectCost || !apply()) return false;
@@ -281,7 +301,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     /// <summary>已付费的器物从给定挂点施放基础术，人物继续执行自己的动作。</summary>
     internal static WorldSpellCast Project(string ability, SpellRecipe recipe, Actor caster, Vector3 source,
-        in ActiveAbilityTarget order, string carrierAbility, Func<bool> canRelease, Func<Vector3?> outlet = null, float openingSide = 1f, float range = 0f)
+        in ActiveAbilityTarget order, string carrierAbility, Func<bool> canRelease, Func<Vector3?> outlet = null, float openingSide = 1f,
+        float range = 0f, bool allowDistant = false)
     {
         var shot = order;
         var input = new PixelWorldCastInput(caster, shot.Position, opponents: shot.AttackKingdom, options: shot);
@@ -296,7 +317,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             cast.projectileRange = range;
             cast.HasPrepaidSource = canRelease;
             return cast;
-        }, ownsCaster: false);
+        }, ownsCaster: false, allowDistant: allowDistant);
     }
 
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
@@ -908,7 +929,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             notifyFollow(result);
         }
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp) firstWaveReleased = true;
-        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && OnReleased != null)
+        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && (OnReleased != null || PrepaidVisual != null))
         {
             Action notify = OnReleased;
             OnReleased = null;
@@ -922,7 +943,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                     PrepaidVisual = null;
                 }
             }
-            finally { notify(); }
+            finally { notify?.Invoke(); }
         }
         if (Local != null)
         {

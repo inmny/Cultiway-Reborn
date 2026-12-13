@@ -1,0 +1,357 @@
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Combat;
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.ui_main_hidden = false;
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var actor = World.world.units.createNewUnit("human", World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.neighbours.All(n => n.main_type.ground)), pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fire_pillar" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var lotus = Give(ItemShapes.Lotus, "寒玉莲");
+var horn = Give(ItemShapes.Horn, "雷蛟角", "yao.horn.thunder");
+horn.AddTag<TagOccupied>();
+Process(horn, "Cut", false);
+horn.RemoveTag<TagOccupied>();
+var chip = Process(Give(ItemShapes.Horn, "雷蛟角", "yao.horn.thunder"), "Cut");
+var offcut = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot sample) && sample.Form == "Scrap");
+var powder = Process(offcut, "Powder");
+var cut = chip.GetComponent<MaterialLot>();
+var dust = powder.GetComponent<MaterialLot>();
+Check(cut.Units == 68 && dust.Units == 24 && cut.Loss + dust.Loss == 8, "加工数量不守恒");
+Check((cut.Structure & MaterialStructure.ThunderVein) == 0, "切断的主纹仍然有效");
+var paper = Process(Give(ItemShapes.Lotus, "寒玉莲"), "Paper");
+new BehCraftTalisman().execute(actor);
+var seal = owner.GetItems().First(x => x.HasComponent<Talisman>());
+Check(seal.GetComponent<CraftIngredients>().Inputs.Length == 2 && paper.IsNull && powder.IsNull, "符墨扣量");
+float ink = (float)workshop.GetMethod("InscriptionScale", bf).Invoke(null, new object[] { seal });
+Check(ink > 1 && Math.Abs(seal.GetComponent<Talisman>().Strength - Cultiway.Core.Skills.Components.SkillContext.DefaultStrength * ink) < .001f, "纸墨增幅未交给封存容器");
+var fresh = Process(Give(ItemShapes.Lotus, "寒玉莲"), "Petals");
+var recipe = Cultiway.Content.Libraries.Manager.ElixirLibrary.NewElixir(new[] { fresh });
+var pill = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime(), actor.getName()).AddComponent(new CraftingElixir { elixir_id = recipe.id }).AddTag<TagUncompleted>().Build();
+recipe.Craft(owner, pill, owner, new[] { fresh });
+Check(pill.HasComponent<Elixir>() && pill.GetComponent<CraftIngredients>().Inputs[0].Units == 88, "成丹未记录本炉投入");
+var sessions = asm.GetType("Cultiway.Content.Crafting.CraftSessionService");
+Entity Start(params Entity[] input)
+{
+    object[] parameters =
+    {
+        actor,
+        input,
+        0L,
+        null,
+        null
+    };
+    Check((bool)sessions.GetMethod("TryBeginArtifact", bf).Invoke(null, parameters), "未能开工" + parameters[4]);
+    return (Entity)parameters[3];
+}
+
+var ores = new[]
+{
+    Give(ItemShapes.Horn, "雷蛟角", "yao.horn.thunder"),
+    Give(ItemShapes.Claw, "灵爪"),
+    Give(ItemShapes.Tooth, "灵牙"),
+    Process(Give(ItemShapes.Lotus, "寒玉莲"), "Thread")
+};
+var cancelled = Start(ores);
+Process(ores[0], "Cut", false);
+CraftFailureService.Fail(cancelled, CraftFailureReason.Interrupted);
+Check(cancelled.IsNull && ores.All(x => x.IsAvailable()), "尚未投入的材料未归还");
+var weapon = Start(ores);
+var refining = new BehCraftArtifact();
+for (int i = 0; i < 5 && weapon.HasComponent<CraftingArtifact>(); i++)
+    refining.execute(actor);
+Check(weapon.HasComponent<Artifact>() && ores.All(x => x.IsNull), "正式定型失败");
+string Guard() => string.Join(",", weapon.GetComponent<ArtifactAppearance>().parts.Select(p => p.variant));
+var guard = Guard();
+var blueprint = ArtifactBlueprintCodec.Capture(weapon, actor);
+Check(blueprint.MaterialData.materials.All(row => row.lot.Batch == null && row.lot.Origin == null), "图纸携带了实物身份");
+var inlay = asm.GetType("Cultiway.Content.Artifacts.ArtifactInlay");
+var source = weapon.GetComponent<ArtifactMaterialData>().materials.First(x => x.lot.Part != null).lot.Batch;
+var released = inlay.GetMethod("Released", bf);
+for (int i = 0; i < 24; i++)
+    released.Invoke(null, new object[] { weapon, source, "lightning" });
+Check(Guard().Contains("crescent"), "断纹后仍在导雷");
+owner.UnequipArtifact(weapon, true);
+var filler = Process(Give(ItemShapes.Crystal, "灵晶"), "Powder");
+Check((bool)inlay.GetMethod("TryRepair", bf).Invoke(null, new object[] { owner, weapon, filler }) && filler.IsNull && Guard() == guard, "修补导纹失败");
+released.Invoke(null, new object[] { weapon, source, "lightning" });
+var sect = Cultiway.WorldboxGame.I.Sects.newObject();
+sect.Setup(actor);
+var supply = Process(Give(ItemShapes.Crystal, "宗库灵晶"), "Powder");
+Check(SectTreasureService.TryContribute(actor, supply) && sect.Treasures.IsStored(supply), "粉料入库失败");
+sect.AddContribution(actor, 1000);
+var price = SectTreasurePolicy.GetClaimCost(actor, supply);
+var balance = actor.GetAvailableSectContribution();
+var repairFromSect = inlay.GetMethod("ClaimAndRepair", bf);
+bool Claim(int quote) => (bool)repairFromSect.Invoke(null, new object[] { owner, weapon, supply, quote });
+Check(!Claim(price + 1) && sect.Treasures.IsStored(supply), "价格变化后仍扣料");
+Check(Claim(price) && supply.IsNull && actor.GetAvailableSectContribution() == balance - price, "宗库替料失败");
+actor.updateStats();
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(45);
+float settle = Time.realtimeSinceStartup + 4;
+while (Time.realtimeSinceStartup < settle)
+    await Game.NextFrame();
+var page = typeof(WindowNewCreatureInfo).GetProperty("Inspection", bf)?.GetValue(null) ?? typeof(WindowNewCreatureInfo).GetField("Inspection", bf).GetValue(null);
+object Read(string name) => page.GetType().GetField(name, bf)?.GetValue(page);
+void Do(string name, params object[] args) => page.GetType().GetMethod(name, bf).Invoke(page, args);
+var picture = (RawImage)Read("picture");
+async Task Snap(string id)
+{
+    await Frames(5);
+    Screen.Capture("creation-" + id + ".png");
+    await Frames(3);
+}
+
+foreach (var pair in new[]
+{
+    (Give(ItemShapes.Crystal, "导灵晶"), "crystal"),
+    (Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered"), "billet"),
+    (Process(Give(ItemShapes.Lotus, "寒玉莲"), "Thread"), "thread"),
+    (Process(Give(ItemShapes.Lotus, "寒玉莲"), "Paper"), "paper"),
+    (Process(Process(Give(ItemShapes.Lotus, "寒玉莲"), "Extract"), "Refined"), "essence"),
+    (Process(Give(ItemShapes.Crystal, "导灵晶"), "Powder"), "powder"),
+    (lotus, "lotus"),
+    (chip, "chip"),
+    (horn, "horn"),
+    (weapon, "sword"),
+    (pill, "pill"),
+    (seal, "seal")
+}
+
+)
+{
+    Do("ShowItem", pair.Item1, actor, null, null);
+    Check(picture.texture != null, pair.Item2 + " 模型缺失");
+    await Snap(pair.Item2);
+    if (pair.Item1 == weapon)
+        continue;
+    Do("Control", 0);
+    await Frames();
+    Check(picture.uvRect.x > .85f, "转向帧错误");
+    Do("Control", 1);
+    Do("Control", 2);
+    await Frames();
+    Check(picture.uvRect.y == 0, "分层方向错误");
+    if (pair.Item1 == pill)
+        await Snap("inside");
+    if (pair.Item1 == seal)
+    {
+        for (int j = 0; j < 2; j++)
+        {
+            Do("Control", 3);
+            await Frames(15);
+            Check(Read("spell") != null && picture.uvRect.width == 1, "未切入演武");
+            if (j == 0)
+                await Snap("rehearse");
+            Do("Control", 2);
+            await Frames(3);
+            Check(Read("spell") == null && picture.uvRect.width < 1, "未返回实物");
+        }
+    }
+}
+
+var creature = World.world.units.createNewUnit("snake", actor.current_tile, pAdultAge: true);
+creature.setName("沧渊蛟");
+World.world.units.checkContainer();
+var beast = creature.GetExtend();
+if (!beast.HasCultisys<Yao>())
+    beast.NewCultisys(Cultisyses.Yao);
+var formed = YaoFormPlanService.TryCreateTrueForm(beast, "yao.dragon", "yao.dragon.base", new YaoOrganRecord { SlotId = YaoContent.Slots.Surface, OrganId = "yao.scale.jiaolong", Rank = 2, Origin = YaoOrganOrigin.GodEdited }, new YaoOrganRecord { SlotId = YaoContent.Slots.Head, OrganId = "yao.horn.thunder", Rank = 2, Origin = YaoOrganOrigin.GodEdited });
+Check(formed, "蛟龙形态编译失败");
+Do("ShowBody", creature);
+await Snap("dragon");
+Do("Close");
+await Frames(2);
+Check(picture.texture == null, "关窗未归还");
+Check(guard.Contains("thunder_horn") && (guard.Contains("silk_knot") || guard.Contains("silk_tassel")), guard);
+var potency = pill.GetComponent<Elixir>().value;
+var ownerId = actor.id;
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "creation-save");
+Directory.CreateDirectory(directory);
+ScrollWindow.hideAllEvent(false);
+await Frames(15);
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+var restored = World.world.units.get(ownerId).GetExtend().GetItems().ToArray();
+Check(restored.Any(x => x.TryGetComponent(out MaterialLot lot) && lot.Batch == cut.Batch && lot.Units == 68), "切片读回失败");
+Check(restored.Any(x => x.HasComponent<Elixir>() && x.TryGetComponent(out CraftIngredients c) && c.Inputs[0].Units == 88), "成丹读回失败");
+Check(restored.Any(x => x.HasComponent<Talisman>() && x.TryGetComponent(out CraftIngredients c) && c.Inputs.Length == 2), "封存载体读回失败");
+Check(restored.Any(x => x.HasComponent<Artifact>() && x.TryGetComponent(out ArtifactAppearance a) && a.parts.Any(p => p.variant == "thunder_horn")), "修补件读回失败");
+// 读回后用这把原剑正式御器，已学炎柱排在雷脉之前，检验导灵件的选择与耗用。
+actor = World.world.units.get(ownerId);
+owner = actor.GetExtend();
+weapon = restored.Single(x => x.HasComponent<Artifact>() && x.TryGetComponent(out ArtifactAppearance model) && model.parts.Any(p => p.variant == "thunder_horn"));
+Check((bool)learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.lightning_lane" }), "未学会雷脉");
+var location = World.world.GetTileSimple(68, 78);
+for (int y = 70; y < 86; y++)
+    for (int x = 55; x < 88; x++)
+        World.world.GetTileSimple(x, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+actor.current_position = new Vector2(68.5f, 78.5f);
+actor.setCurrentTile(location);
+actor.updatePos();
+var battleCamera = World.world.camera;
+battleCamera.transform.position = new Vector3(72, 79, battleCamera.transform.position.z);
+MoveCamera.instance.forceZoom(6);
+battleCamera.orthographicSize = 6;
+World.world.setZoomOrthographic(6);
+var enemy = World.world.units.createNewUnit("wolf", World.world.GetTileSimple(71, 78), pAdultAge: true);
+World.world.units.checkContainer();
+enemy.addTrait("super_health");
+enemy.updateStats();
+actor.addAggro(enemy);
+enemy.addAggro(actor);
+enemy.attack_timer = 999;
+var abilities = weapon.GetComponent<ArtifactAbilitySet>().abilities;
+var ability = abilities.FirstOrDefault(a => a.ability_id == ArtifactAbilities.SplittingSwordArray.id);
+Check(abilities.Any(a => a.ability_id == ArtifactAbilities.SplittingSwordArray.id), string.Join(",", abilities.Select(a => a.ability_id)));
+actor.updateStats();
+owner.UnequipArtifact(weapon, true);
+Check(owner.EquipArtifact(weapon, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "装备失败");
+ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", bf).Invoke(null, new object[] { weapon });
+await Frames(24);
+var handle = new ActiveAbilityHandle("content.artifact", weapon, ability.instance_id);
+actor.attack_timer = 0;
+owner.GetCultisys<Xian>().wakan = 4000;
+var initial = enemy.data.health;
+var readComponent = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(inlay);
+object[] values =
+{
+    null
+};
+Check((bool)readComponent.Invoke(weapon, values), "缺少已修复部件");
+var accumulated = (int)inlay.GetField("Releases", bf).GetValue(values[0]);
+var battleTime = World.world.getCurWorldTime();
+Config.ui_main_hidden = true;
+Config.paused = false;
+Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(actor, actor.current_position), ActiveAbilityUseOrigin.Script), "御剑未受理");
+actor.attack_timer = 999;
+await Game.WaitUntil(() => World.world.getCurWorldTime() > battleTime + 1.3, 1500);
+Screen.Capture("creation-discharge.png");
+await Game.WaitUntil(() => World.world.getCurWorldTime() > battleTime + 2.8, 1500);
+ArtifactAbilityLifecycle.Recall(weapon, ability.instance_id);
+Config.paused = true;
+Config.ui_main_hidden = false;
+object[] afterBattle =
+{
+    null
+};
+Check((bool)readComponent.Invoke(weapon, afterBattle), "导灵部件失踪");
+var releases = (int)inlay.GetField("Releases", bf).GetValue(afterBattle[0]) - accumulated;
+var remaining = (int)inlay.GetField("Remaining", bf).GetValue(afterBattle[0]);
+Check(releases > 0 && remaining + releases == 28 && initial > enemy.data.health, "未触发导灵 " + initial + "/" + enemy.data.health + "/" + releases);
+owner.UnequipArtifact(weapon, true);
+for (int i = 0; i < remaining; i++) released.Invoke(null, new object[] { weapon, source, "lightning" });
+var change = inlay.GetMethod("Replace", bf);
+var wrong = Give(ItemShapes.Horn, "普通角");
+Check(!(bool)change.Invoke(null, new object[] {owner, weapon, source, wrong}) && wrong.IsAvailable(), "换件误用普通角");
+var spare = Give(ItemShapes.Horn, "实物雷角", "yao.horn.thunder");
+string newSource = spare.GetComponent<MaterialLot>().Batch;
+Check((bool)change.Invoke(null, new object[] {owner, weapon, source, spare}) && spare.IsNull, "换件失败");
+released.Invoke(null, new object[] { weapon, source, "lightning" });
+readComponent.Invoke(weapon, afterBattle);
+Check((string)inlay.GetField("Source").GetValue(afterBattle[0]) == newSource &&
+    (int)inlay.GetField("Remaining").GetValue(afterBattle[0]) == 24, "旧回执磨损了新件");
+return new
+{
+    guard,
+    formed,
+    ink,
+    price,
+    releases,
+    remaining,
+    quantity = cut.Units + dust.Units,
+    loss = cut.Loss + dust.Loss,
+    potency,
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()
+};

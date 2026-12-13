@@ -17,6 +17,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 21, "pitch": 11, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": -30, "pitch": 24, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -30, "pitch": 24, "roll": 0 }, "margin": 3 }
       ],
@@ -40,76 +41,45 @@
           "slot": "lower_level",
           "module": "tower_level3d",
           "anchor": "base",
-          "position": [
-            0,
-            -0.7,
-            0
-          ],
-          "scale": [
-            1.08,
-            1,
-            1.08
-          ],
-          "z": 20
+          "position": [0, 0, 0],
+          "scale": [1.08, 1, 1.08],
+          "z": 20,
+          "attach_to": {"slot": "base", "anchor": "top"}
         },
         {
           "slot": "lower_eaves",
           "module": "tower_eaves3d",
-          "anchor": "center",
-          "position": [
-            0,
-            -0.05,
-            0
-          ],
-          "scale": [
-            1.08,
-            1,
-            1.08
-          ],
-          "z": 30
+          "anchor": "seat",
+          "position": [0, 0, 0],
+          "scale": [1.08, 1, 1.08],
+          "z": 30,
+          "attach_to": {"slot": "lower_level", "anchor": "top"}
         },
         {
           "slot": "upper_level",
           "module": "tower_level3d",
           "anchor": "base",
-          "position": [
-            0,
-            0.06,
-            0
-          ],
-          "scale": [
-            0.82,
-            0.88,
-            0.82
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "scale": [0.82, 0.88, 0.82],
+          "z": 40,
+          "attach_to": {"slot": "lower_eaves", "anchor": "deck"}
         },
         {
           "slot": "upper_eaves",
           "module": "tower_eaves3d",
-          "anchor": "center",
-          "position": [
-            0,
-            0.62,
-            0
-          ],
-          "scale": [
-            0.84,
-            0.9,
-            0.84
-          ],
-          "z": 50
+          "anchor": "seat",
+          "position": [0, 0, 0],
+          "scale": [0.84, 0.9, 0.84],
+          "z": 50,
+          "attach_to": {"slot": "upper_level", "anchor": "top"}
         },
         {
           "slot": "finial",
           "module": "tower_finial3d",
           "anchor": "base",
-          "position": [
-            0,
-            0.76,
-            0
-          ],
-          "z": 60
+          "position": [0, 0, 0],
+          "z": 60,
+          "attach_to": {"slot": "upper_eaves", "anchor": "deck"}
         }
       ]
     },
@@ -129,6 +99,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -21, "pitch": 14, "roll": 0}},
         { "key": "world_idle", "camera": { "yaw": 30, "pitch": 28, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 30, "pitch": 28, "roll": 0 }, "margin": 3 }
       ],
@@ -152,113 +123,64 @@
           "slot": "lower_level",
           "module": "tower_level3d",
           "anchor": "base",
-          "position": [
-            0,
-            -0.82,
-            0
-          ],
-          "scale": [
-            1.1,
-            0.86,
-            1.1
-          ],
-          "z": 20
+          "position": [0, 0, 0],
+          "scale": [1.1, 0.86, 1.1],
+          "z": 20,
+          "attach_to": {"slot": "base", "anchor": "top"}
         },
         {
           "slot": "lower_eaves",
           "module": "tower_eaves3d",
-          "anchor": "center",
-          "position": [
-            0,
-            -0.25,
-            0
-          ],
-          "scale": [
-            1.1,
-            1,
-            1.1
-          ],
-          "z": 30
+          "anchor": "seat",
+          "position": [0, 0, 0],
+          "scale": [1.1, 1, 1.1],
+          "z": 30,
+          "attach_to": {"slot": "lower_level", "anchor": "top"}
         },
         {
           "slot": "middle_level",
           "module": "tower_level3d",
           "anchor": "base",
-          "position": [
-            0,
-            -0.15,
-            0
-          ],
-          "scale": [
-            0.9,
-            0.8,
-            0.9
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "scale": [0.9, 0.8, 0.9],
+          "z": 40,
+          "attach_to": {"slot": "lower_eaves", "anchor": "deck"}
         },
         {
           "slot": "middle_eaves",
           "module": "tower_eaves3d",
-          "anchor": "center",
-          "position": [
-            0,
-            0.37,
-            0
-          ],
-          "scale": [
-            0.92,
-            0.88,
-            0.92
-          ],
-          "z": 50
+          "anchor": "seat",
+          "position": [0, 0, 0],
+          "scale": [0.92, 0.88, 0.92],
+          "z": 50,
+          "attach_to": {"slot": "middle_level", "anchor": "top"}
         },
         {
           "slot": "upper_level",
           "module": "tower_level3d",
           "anchor": "base",
-          "position": [
-            0,
-            0.46,
-            0
-          ],
-          "scale": [
-            0.72,
-            0.72,
-            0.72
-          ],
-          "z": 60
+          "position": [0, 0, 0],
+          "scale": [0.72, 0.72, 0.72],
+          "z": 60,
+          "attach_to": {"slot": "middle_eaves", "anchor": "deck"}
         },
         {
           "slot": "upper_eaves",
           "module": "tower_eaves3d",
-          "anchor": "center",
-          "position": [
-            0,
-            0.92,
-            0
-          ],
-          "scale": [
-            0.74,
-            0.78,
-            0.74
-          ],
-          "z": 70
+          "anchor": "seat",
+          "position": [0, 0, 0],
+          "scale": [0.74, 0.78, 0.74],
+          "z": 70,
+          "attach_to": {"slot": "upper_level", "anchor": "top"}
         },
         {
           "slot": "finial",
           "module": "tower_finial3d",
           "anchor": "base",
-          "position": [
-            0,
-            1.04,
-            0
-          ],
-          "scale": [
-            0.86,
-            0.86,
-            0.86
-          ],
-          "z": 80
+          "position": [0, 0, 0],
+          "scale": [0.86, 0.86, 0.86],
+          "z": 80,
+          "attach_to": {"slot": "upper_eaves", "anchor": "deck"}
         }
       ]
     }

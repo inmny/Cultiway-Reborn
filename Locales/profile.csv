@@ -61,6 +61,11 @@ Cultiway.Inspect.Left,左转,Left
 Cultiway.Inspect.Right,右转,Right
 Cultiway.Inspect.Anchors,挂点,Points
 Cultiway.Inspect.Model,器身,Model
+Cultiway.Inspect.ObjectModel,形态,Form
+Cultiway.Inspect.TrueForm,观察真身,True form
+Cultiway.Inspect.Organ,器官,Organ
+Cultiway.Inspect.Assemble,合拢,Assemble
+Cultiway.Inspect.Separate,分层,Separate
 Cultiway.Inspect.Resource,消耗,Resource
 Cultiway.Inspect.Spell,法术,Spell
 Cultiway.Inspect.Grade,品阶,Grade
@@ -206,3 +211,64 @@ Cultiway.Inspect.Capacity,法术容量,Capacity
 Cultiway.Inspect.Full,已满,Full
 Cultiway.Inspect.AffinityNeed,亲和与要求,Affinity / need
 Cultiway.Inspect.RingLimit,环位与上限,Ring / limit
+Cultiway.Inspect.Make,制成,Make
+Cultiway.Inspect.Potency,药力,Potency
+Cultiway.Inspect.Material.Form,形态与份量,Form and units
+Cultiway.Inspect.Material.Loss,工序损耗,Lost in processing
+Cultiway.Inspect.Material.Route,导灵,Conductivity
+Cultiway.Inspect.Material.Vein,完整雷纹,Intact thunder vein
+Cultiway.Inspect.Material.Active,活性,Activity
+Cultiway.Inspect.Material.Input,实际投入,Ingredient
+Cultiway.Inspect.Material.Whole,原材,Raw
+Cultiway.Inspect.Material.Thread,抽丝,Spun fibre
+Cultiway.Inspect.Material.Ink,纸墨增幅,Inscription bonus
+Cultiway.Inspect.Material.Cut,切片,Slice
+Cultiway.Inspect.Material.Scrap,边料,Offcut
+Cultiway.Inspect.Material.Powder,细粉,Powder
+Cultiway.Inspect.Material.Paper,灵纸,Paper
+Cultiway.Inspect.Material.Petals,花瓣,Petals
+Cultiway.Inspect.Material.Extract,提取液,Extract
+Cultiway.Inspect.Material.Refined,精粹,Purified extract
+Cultiway.Inspect.Material.Ingot,熔坯,Ingot
+Cultiway.Inspect.Material.Tempered,淬坯,Tempered ingot
+Cultiway.Inspect.Material.Yield,主料 {0} · 余 {1} · 损 {2},Yield {0} · Left {1} · Lost {2}
+Cultiway.Material.IceLotus,寒玉莲,Frost Jade Lotus
+Cultiway.Inspect.Conductions,接通次数,Releases
+Cultiway.Inspect.Repair,修补灵纹,Repair inlay
+Cultiway.Inspect.UseSectPowder,领宗库粉料 · 贡献 {0},Use sect powder · {0} merit
+Cultiway.Inspect.NoPowder,缺导灵粉料,Conductive powder needed
+Cultiway.Inspect.UsePowder,用一份粉料修补,Repair with powder
+Cultiway.Inspect.Storage,储灵,Energy
+Cultiway.Inspect.Assembly,装配,Mount
+Cultiway.Inspect.Sentinel,守山傀儡,Guardian
+Cultiway.Inspect.Array,布阵,Array
+Cultiway.Inspect.Relay,接阵旗,Add relay
+Cultiway.Inspect.Withdraw,召回,Recall
+Cultiway.Inspect.CloseDevice,收回器身,Recall device
+Cultiway.Inspect.Deploy,展开,Deploy
+Cultiway.Inspect.Here,放在脚下,Place here
+Cultiway.Inspect.NeedIngot,需导灵淬坯,Conductive billet needed
+Cultiway.Inspect.PayIngot,消耗一块淬坯,Use one billet
+Cultiway.Inspect.Engrave,消耗淬坯并永久刻入,Bind permanently using billet
+Cultiway.Inspect.BuildFailed,请检查地面和连接距离,Check ground and link distance
+Cultiway.Inspect.Material.Sow,留种栽培,Plant bloom
+Cultiway.Inspect.Material.Impurity,杂质,Impurities
+Cultiway.Inspect.Material.Origin,产地与来源,Origin
+Cultiway.Inspect.Dose,药力释放,Dosing
+Cultiway.Inspect.ThreeDoses,分三次回灵,Three portions
+Cultiway.Inspect.PurgeDose,第二次解一层毒,Second dose removes poison
+Cultiway.Inspect.ToxicDose, · 末次积毒, · Toxic final dose
+Cultiway.Inspect.CoreLife,核心余寿,Core uses
+Cultiway.Inspect.Broken,断纹 · 需淬坯,Broken · billet needed
+Cultiway.Inspect.Supply,阵材补给,Resupply
+Cultiway.Inspect.Delivering,运料途中,In transit
+Cultiway.Inspect.Replaced,已更换部件,Replacements
+Cultiway.Inspect.TransitLoss,传灵损耗,Transfer loss
+Cultiway.Inspect.Maintain,维护阵旗,Maintain array
+Cultiway.Inspect.StopWork,停工并归还余料,Stop and return cargo
+Cultiway.Inspect.LocalStock,自动取用随身矿料,Use carried ore
+Cultiway.Inspect.StopClaim,停止自动领料,Stop treasury claims
+Cultiway.Inspect.AutoClaim,允许自动花贡献领料,Spend contribution on supplies
+Cultiway.Inspect.ReplacePart,耗料换件,Replace part
+Cultiway.Inspect.Dismantle,拆卸阵材,Dismantle
+Cultiway.Inspect.Salvage,保留原符卷 · 返边料,Keep inscription and salvage scrap

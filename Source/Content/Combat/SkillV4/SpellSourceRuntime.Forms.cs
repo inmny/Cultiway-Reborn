@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class SpellSourceRuntime
 {
     /// <summary>裂隙、符片和浮石共用的顶点缓冲。</summary>
-    private readonly Vector2[] facet = new Vector2[4];
+    private static readonly Vector2[] facet = new Vector2[4];
 
     /// <summary>按整阵画主体，只让正在准备和刚确认的出口局部发亮。</summary>
     private void DrawSource(PixelWorldCanvas c, Func<Vector3, Vector2> project, float unit, Group g,
@@ -74,7 +74,7 @@ internal sealed partial class SpellSourceRuntime
     private static Vector2 Radial(float angle, float ratio = 1f) => new(Cos(angle), Sin(angle) * ratio);
 
     /// <summary>双尖切面。</summary>
-    private void Shard(PixelWorldCanvas c, Vector2 p, Vector2 arm, Vector2 cross, string color, float opacity)
+    private static void Shard(PixelWorldCanvas c, Vector2 p, Vector2 arm, Vector2 cross, string color, float opacity)
     {
         facet[0] = p + arm;
         facet[1] = p + cross;
@@ -83,34 +83,64 @@ internal sealed partial class SpellSourceRuntime
         c.Poly(color, opacity, facet);
     }
 
-    /// <summary>内层星纹和外层刻度反向转动，发力时沿着六个阵眼透光。</summary>
-    private void Seal(PixelWorldCanvas c, Vector2 p, float r, float ratio, float t, float a, Ink ink, float pulse)
+    /// <summary>临时阵图和常驻阵眼共用的八方铜盘。外沿固定，内层花瓣随供能旋转。</summary>
+    private static void Seal(PixelWorldCanvas c, Vector2 p, float r, float ratio, float t, float a, Ink ink, float pulse)
     {
-        c.Disc(p, r, r * ratio, ink.Deep, a * .79f);
-        c.Disc(p, r * .84f, r * ratio * .84f, ink.Belly, a * .89f);
-        c.Disc(p, r * .56f, r * ratio * .56f, ink.Deep, a * .67f);
-        for (int i = 0; i < 48; i++)
+        const string bronze = "#a96836", gold = "#f3c568";
+        float h = r * ratio;
+        c.Disc(p, r * 1.11f, h * 1.11f, ink.Belly, a * .24f);
+        c.Disc(p, r, h, "#221e32", a);
+        c.Disc(p, r * .94f, h * .94f, bronze, a);
+        c.Disc(p, r * .89f, h * .89f, ink.Deep, a);
+        c.Disc(p, r * .63f, h * .63f, ink.Face, a);
+        c.Disc(p, r * .58f, h * .58f, ink.Deep, a);
+        float pen = Max(.55f, r * .024f);
+        for (int i = 0; i < 8; i++)
         {
-            float angle = i * PI / 24f - t * .48f;
-            Vector2 v = Radial(angle, ratio) * r;
-            Vector2 w = Radial(angle + PI / 24f, ratio) * r;
-            c.Bar(p + v, p + w, 1.08f, ink.Ridge, a);
-            c.Bar(p + v * .75f, p + w * .75f, .64f, ink.Wisp, a);
-            if (i % 4 != 0) c.Bar(p + v * .85f, p + v * .94f, .64f, ink.Ridge, a * .84f);
-            else Shard(c, p + v * .94f, v * .17f, (w - v) * .53f, ink.Flash, a);
+            float angle = i * PI / 4;
+            Vector2 axis = Radial(angle, ratio) * r;
+            Vector2 tangent = Radial(angle + PI / 2, ratio) * r;
+            // 三道阴阳爻各占一方。斜视时按投影缩短，远处不挤成一整圈。
+            if (h > 12)
+            {
+                for (int row = 0; row < 3; row++)
+                {
+                    Vector2 mid = p + axis * (.7f + .075f * row);
+                    Vector2 end = tangent * (.145f + .015f * row);
+                    string tint = row == 1 ? ink.Wisp : gold;
+                    if ((i & (1 << row)) == 0) c.Bar(mid - end, mid + end, pen, tint, a);
+                    else
+                    {
+                        c.Bar(mid - end, mid - end * .26f, pen, tint, a);
+                        c.Bar(mid + end * .26f, mid + end, pen, tint, a);
+                    }
+                }
+            }
+            Vector2 spoke = Radial(angle + PI / 8, ratio) * r;
+            Vector2 rim = p + spoke * .94f;
+            Shard(c, rim, spoke * .19f, tangent * .105f, bronze, a);
+            Shard(c, rim, spoke * .135f, tangent * .07f, gold, a);
+            Shard(c, rim, spoke * .084f, tangent * .041f, ink.Face, a);
+            Vector2 v = Radial(angle + t * .32f, ratio) * r;
+            Vector2 w = Radial(angle + t * .32f + PI / 2, ratio) * r;
+            Vector2 bud = p + v * .34f;
+            Shard(c, bud, v * .24f, w * .14f, ink.Face, a);
+            Shard(c, bud + v * .06f, v * .17f, w * .073f, ink.Wisp, a * (.6f + pulse * .4f));
+            c.Disc(rim, pen, pen, ink.Flash, a * pulse);
         }
-        for (int i = 0; i < 6; i++)
-        {
-            float angle = t * .78f + i * PI / 3f;
-            Vector2 v = Radial(angle, ratio) * r * .71f;
-            Vector2 w = Radial(angle + PI * 2f / 3f, ratio) * r * .71f;
-            c.Bar(p + v, p + w, .9f, ink.Ridge, a);
-            c.Bar(p + v * .81f, p + w * .81f, .57f, ink.Flash, a * .8f);
-            c.Disc(p + v, r * .085f, r * ratio * .085f, ink.Face, a);
-            c.Disc(p + v, r * .044f, r * ratio * .044f, ink.Flash, a);
-        }
-        c.Disc(p, r * (.14f + pulse * .13f), r * ratio * (.14f + pulse * .13f), ink.Ridge, a);
-        Shard(c, p, Vector2.up * r * .29f * ratio, Vector2.right * r * .11f, ink.Flash, a);
+        c.Disc(p, r * .24f, h * .24f, gold, a);
+        c.Disc(p, r * .20f, h * .20f, ink.Deep, a);
+        Crystal(c, p, r * (.16f + .04f * pulse), ratio, ink, a);
+    }
+
+    /// <summary>阵心、旗首和供能节点采用同样的晶面与迎光边。</summary>
+    private static void Crystal(PixelWorldCanvas c, Vector2 p, float r, float ratio, Ink ink, float a)
+    {
+        Vector2 axis = Vector2.down * (r * ratio);
+        Vector2 edge = Vector2.right * r * .68f;
+        Shard(c, p, axis, edge, ink.Face, a);
+        Shard(c, p - edge * .16f, axis * .81f, edge * .58f, ink.Ridge, a);
+        Shard(c, p + axis * .2f, axis * .56f, edge * .27f, ink.Flash, a);
     }
 
     /// <summary>裂隙由两道不对称的碎面撕开，保留暗色纵深。</summary>

@@ -34,7 +34,8 @@
             { "primitive": "torus", "material": "core", "surface": "emissive", "major_radius": 0.34, "minor_radius": 0.035, "segments": 16, "tube_segments": 5, "rotation": [90, 0, 0], "offset": [0, -0.16, 0.46] },
             { "primitive": "radial_repeat", "count": 6, "radius": 0.43, "rotation": [90, 0, 0], "offset": [0, -0.20, 0.42], "part": { "primitive": "ellipsoid", "material": "gem", "surface": "crystal", "radius": [0.045, 0.075, 0.03], "segments": 7, "rings": 3 } }
           ]
-        }
+        },
+        {"key": "vine_gourd", "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "neck", "position": [0, 0.76, 0]}, {"key": "focus", "position": [0, -0.12, 0.28]}]}
       ]
     },
     {
@@ -42,7 +43,7 @@
       "variants": [
         {
           "key": "bronze_neck",
-          "anchors": [{ "key": "base", "position": [0, -0.18, 0] }, { "key": "top", "position": [0, 0.22, 0] }, { "key": "focus", "position": [0, 0.20, 0] }],
+          "anchors": [{"key": "base", "position": [0, -0.18, 0]}, {"key": "top", "position": [0, 0.24, 0]}, {"key": "focus", "position": [0, 0.2, 0]}, {"key": "cord", "position": [0, -0.072, 0.318]}],
           "parts": [
             { "primitive": "lathe", "material": "rim", "surface": "aged_metal", "segments": 14, "profile": [[0.16, -0.18], [0.18, 0.08], [0.23, 0.18], [0.20, 0.22]] },
             { "primitive": "torus", "material": "edge", "surface": "polished_metal", "major_radius": 0.21, "minor_radius": 0.04, "segments": 12, "tube_segments": 5, "offset": [0, 0.20, 0] }
@@ -50,7 +51,7 @@
         },
         {
           "key": "lotus_mouth",
-          "anchors": [{ "key": "base", "position": [0, -0.18, 0] }, { "key": "top", "position": [0, 0.22, 0] }, { "key": "focus", "position": [0, 0.20, 0] }],
+          "anchors": [{"key": "base", "position": [0, -0.18, 0]}, {"key": "top", "position": [0, 0.2, 0]}, {"key": "focus", "position": [0, 0.2, 0]}, {"key": "cord", "position": [0, -0.072, 0.318]}],
           "parts": [
             { "primitive": "capsule", "material": "metal", "surface": "jade", "radius": 0.15, "height": 0.36, "segments": 12, "rings": 3 },
             { "primitive": "radial_repeat", "count": 8, "radius": 0.20, "offset": [0, 0.18, 0], "part": { "primitive": "ellipsoid", "material": "trim", "surface": "jade", "radius": [0.07, 0.11, 0.035], "segments": 7, "rings": 3, "rotation": [0, 0, 22] } }
@@ -58,7 +59,7 @@
         },
         {
           "key": "spatial_rim",
-          "anchors": [{ "key": "base", "position": [0, -0.18, 0] }, { "key": "top", "position": [0, 0.22, 0] }, { "key": "focus", "position": [0, 0.20, 0] }],
+          "anchors": [{"key": "base", "position": [0, -0.18, 0]}, {"key": "top", "position": [0, 0.22, 0]}, {"key": "focus", "position": [0, 0.2, 0]}, {"key": "cord", "position": [0, -0.072, 0.318]}],
           "parts": [
             { "primitive": "capsule", "material": "right", "surface": "stone", "radius": 0.16, "height": 0.36, "segments": 10, "rings": 3 },
             { "primitive": "torus", "material": "core", "surface": "emissive", "major_radius": 0.23, "minor_radius": 0.045, "segments": 14, "tube_segments": 5, "offset": [0, 0.19, 0] },
@@ -72,6 +73,10 @@
       "variants": [
         {
           "key": "jade_plug",
+          "material_structure": "CrystalLattice",
+          "inlay": [0, 0.15, 0.152, 0.22],
+          "conducts": "water",
+          "broken_variant": "cloud_cork",
           "anchors": [{ "key": "base", "position": [0, -0.12, 0] }, { "key": "top", "position": [0, 0.24, 0] }],
           "parts": [
             { "primitive": "capsule", "material": "gem", "surface": "jade", "radius": 0.13, "height": 0.28, "segments": 10, "rings": 3 },
@@ -111,6 +116,9 @@
         },
         {
           "key": "vine_binding",
+          "material_structure": "MoonSilk, Thread",
+          "conducts": "wood",
+          "broken_variant": "red_silk_knot",
           "anchors": [{ "key": "knot", "position": [0, 0.18, 0] }, { "key": "focus", "position": [0, -0.32, 0] }],
           "parts": [
             { "primitive": "tube", "material": "handle", "surface": "wood", "radius": 0.035, "segments": 7, "points": [[-0.20, 0.12, 0], [0, 0.20, 0], [0.20, 0.10, 0], [0.04, -0.04, 0], [-0.16, -0.12, 0]] },

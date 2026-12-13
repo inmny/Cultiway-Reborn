@@ -876,6 +876,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             ArtifactAppearancePart[] parts = appearance.parts.ToArray();
             int index = Array.FindIndex(parts, part => part.slot == slot);
             ArtifactAppearancePart part = parts[index];
+            if (part.variant != variant) part.natural_code = 0;
             part.variant = variant;
             parts[index] = part;
             appearance.parts = parts;

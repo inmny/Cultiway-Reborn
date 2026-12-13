@@ -19,8 +19,8 @@ internal sealed class BaibaoArtifactPreview
     private ArtifactInspection model;
     private ArtifactBlueprint plan;
     private int view;
-    private float angle;
-    private bool mark;
+    private float angle, elevation;
+    private ArtifactInspection.Mode inspectionMode;
 
     internal BaibaoArtifactPreview(RectTransform stage, JournalInspection inspection)
     {
@@ -29,7 +29,14 @@ internal sealed class BaibaoArtifactPreview
         caption = Label(stage, "Caption", 37, 39, width - 74, 28, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
         picture = new GameObject("Model", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         picture.transform.SetParent(stage, false);
-        picture.raycastTarget = false;
+        var orbit = picture.gameObject.AddComponent<ArtifactOrbit>();
+        orbit.Pick = uv => model?.Pick(uv);
+        orbit.Move = (yaw, pitch) =>
+        {
+            angle = Mathf.Repeat(angle + yaw, 360);
+            elevation = Mathf.Clamp(elevation + pitch, -120, 100);
+            model?.Turn(yaw, pitch);
+        };
         Place(picture.rectTransform, (width - 156) / 2, 63, 156, 156);
         sample = Block(stage, "Sprite", (width - 114) / 2, 82, 114, 114, Color.white);
         sample.preserveAspect = true;
@@ -41,8 +48,9 @@ internal sealed class BaibaoArtifactPreview
         }, y: 246);
         anchors = Command(stage, 1, 4, "Anchors", JournalInspection.T("Anchors"), () =>
         {
-            mark = !mark;
             model.ToggleAnchors();
+            inspectionMode = model.Current;
+            UiElements.SetButtonLabel(anchors, JournalInspection.T(model.NextLabel));
         }, y: 246);
         Command(stage, 3, 4, "Demo", JournalInspection.T("Demo"), () =>
         {
@@ -73,8 +81,9 @@ internal sealed class BaibaoArtifactPreview
         model = view == 0 ? ArtifactInspection.TryCreate(plan.Appearance) : null;
         if (model != null)
         {
-            if (angle != 0) model.Turn(angle);
-            if (mark) model.ToggleAnchors();
+            if (angle != 0 || elevation != 0) model.Turn(angle, elevation);
+            model.SetMode(inspectionMode);
+            UiElements.SetButtonLabel(anchors, JournalInspection.T(model.NextLabel));
         }
         picture.texture = model?.Image;
         picture.enabled = rotate.interactable = model != null;
@@ -92,8 +101,8 @@ internal sealed class BaibaoArtifactPreview
         model?.Dispose();
         model = null;
         plan = null;
-        angle = view = 0;
-        mark = false;
+        elevation = angle = view = 0;
+        inspectionMode = ArtifactInspection.Mode.Whole;
         UiTooltip.Clear(effects.gameObject);
     }
 }

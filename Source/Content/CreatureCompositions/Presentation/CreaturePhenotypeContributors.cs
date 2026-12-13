@@ -23,6 +23,14 @@ public static class CreaturePhenotypeStatsContributor
                 AssetManager.base_stats_library.get(stat.StatId) == null) continue;
             stats[stat.StatId] += stat.Value;
         }
+        // 个体伤损只削减该器官的贡献，共享的身体编译结果保持可复用。
+        foreach (var organ in compiled.OrderedOrgans)
+        {
+            if (Semantics.OrganMaterial.Damage(actor.Base, organ.Entry.SlotId, organ.Organ.id) == 0) continue;
+            foreach (var stat in organ.Rank.StatValues)
+                if (stat.Value > 0 && AssetManager.base_stats_library.get(stat.StatId) != null)
+                    stats[stat.StatId] -= stat.Value * .45f;
+        }
     }
 }
 

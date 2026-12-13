@@ -27,7 +27,7 @@ internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider
         {
             EquippedArtifactRelation relation = relations[i];
             Entity artifact = relation.artifact;
-            if (!artifact.IsAvailable() || !artifact.TryGetComponent(out ArtifactAbilitySet abilitySet)) continue;
+            if (artifact.HasComponent<Crafting.DeviceAttachment>() || !artifact.IsAvailable() || !artifact.TryGetComponent(out ArtifactAbilitySet abilitySet)) continue;
             for (int j = 0; j < abilitySet.abilities.Length; j++)
             {
                 ArtifactAbilityInstance ability = abilitySet.abilities[j];
@@ -227,7 +227,8 @@ internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider
     {
         resolved = default;
         Entity artifact = handle.Source;
-        if (artifact.IsNull || !artifact.HasComponent<ArtifactAbilitySet>()) return false;
+        if (artifact.IsNull || !artifact.HasComponent<ArtifactAbilitySet>() ||
+            artifact.HasComponent<Crafting.DeviceAttachment>() && artifact != Crafting.InscribedDevices.Ordering) return false;
 
         var relations = caster.E.GetRelations<EquippedArtifactRelation>();
         EquippedArtifactRelation relation = default;

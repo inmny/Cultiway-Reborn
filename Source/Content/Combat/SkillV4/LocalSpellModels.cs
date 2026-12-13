@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
@@ -86,7 +87,7 @@ internal sealed class LocalSpellModels
         if (anchor is { UsesAppearanceAnchor: true } named && ArtifactAppearanceGeometry.TryResolveAnchorPoint(
                 appearance, template, library, named.slot, named.anchor, out var point)) tip = point;
         var view = image.Projection;
-        outlet = ArtifactAppearanceMath.RotateEuler(tip - view.Target, view.Rotation) * (view.Scale / size);
+        outlet = FormMath.RotateEuler(tip - view.Target, view.Rotation) * (view.Scale / size);
     }
 
     internal Vector3 Artifact(Vector3 foot, bool expanded, float age, float since, float opacity, bool draw)

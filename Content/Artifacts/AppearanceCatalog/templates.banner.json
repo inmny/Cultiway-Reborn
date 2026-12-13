@@ -17,6 +17,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -13, "pitch": 5, "roll": 9}},
         { "key": "world_idle", "camera": { "yaw": -30, "pitch": 18, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -30, "pitch": 18, "roll": 0 }, "margin": 3 }
       ],
@@ -40,39 +41,26 @@
           "slot": "cloth",
           "module": "banner_cloth3d",
           "anchor": "attach",
-          "position": [
-            0,
-            0.56,
-            0
-          ],
-          "z": 20
+          "position": [0, -0.35, 0],
+          "z": 20,
+          "attach_to": {"slot": "pole", "anchor": "top"}
         },
         {
           "slot": "finial",
           "module": "banner_finial3d",
           "anchor": "base",
-          "position": [
-            0,
-            1.12,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "z": 30,
+          "attach_to": {"slot": "pole", "anchor": "top"}
         },
         {
           "slot": "tassel",
           "module": "banner_tassel3d",
           "anchor": "knot",
-          "position": [
-            1.12,
-            -0.52,
-            0.02
-          ],
-          "rotation": [
-            0,
-            0,
-            -7
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "rotation": [0, 0, -7],
+          "z": 40,
+          "attach_to": {"slot": "cloth", "anchor": "tail"}
         }
       ]
     },
@@ -92,6 +80,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 13, "pitch": 8, "roll": -9}},
         { "key": "world_idle", "camera": { "yaw": 26, "pitch": 15, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 26, "pitch": 15, "roll": 0 }, "margin": 3 }
       ],
@@ -120,54 +109,29 @@
           "slot": "cloth",
           "module": "banner_cloth3d",
           "anchor": "attach",
-          "position": [
-            0,
-            0.58,
-            0
-          ],
-          "rotation": [
-            0,
-            -6,
-            -3
-          ],
-          "scale": [
-            1.04,
-            1.08,
-            1
-          ],
-          "z": 20
+          "position": [0, -0.35, 0],
+          "rotation": [0, -6, -3],
+          "scale": [1.04, 1.08, 1],
+          "z": 20,
+          "attach_to": {"slot": "pole", "anchor": "top"}
         },
         {
           "slot": "finial",
           "module": "banner_finial3d",
           "anchor": "base",
-          "position": [
-            0,
-            1.12,
-            0
-          ],
-          "rotation": [
-            0,
-            -6,
-            0
-          ],
-          "z": 30
+          "position": [0, 0, 0],
+          "rotation": [0, -6, 0],
+          "z": 30,
+          "attach_to": {"slot": "pole", "anchor": "top"}
         },
         {
           "slot": "tassel",
           "module": "banner_tassel3d",
           "anchor": "knot",
-          "position": [
-            1.1,
-            -0.54,
-            0.03
-          ],
-          "rotation": [
-            0,
-            -6,
-            9
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "rotation": [0, -6, 9],
+          "z": 40,
+          "attach_to": {"slot": "cloth", "anchor": "tail"}
         }
       ]
     }

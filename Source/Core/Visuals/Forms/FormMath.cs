@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-namespace Cultiway.Utils;
+namespace Cultiway.Core.Visuals.Forms;
 
-/// <summary>法器外观模型数据共用的无状态向量运算与 JSON 数值读取工具。</summary>
-internal static class ArtifactAppearanceMath
+/// <summary>形体模型数据共用的无状态向量运算与 JSON 数值读取工具。</summary>
+internal static class FormMath
 {
     internal static Vector3 RotateEuler(Vector3 point, Vector3 rotation)
     {

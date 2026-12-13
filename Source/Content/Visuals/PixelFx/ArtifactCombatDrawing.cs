@@ -151,7 +151,12 @@ internal static class ArtifactCombatDrawing
     internal static void Draw(double now)
     {
         ArtifactBodyDrawing.Update(now);
-        if (bodies.Count == 0 && projectedBlades.Count == 0 && feedback.Count == 0 && !ArtifactAreaDrawing.Any) return;
+        if (bodies.Count == 0 && projectedBlades.Count == 0 && feedback.Count == 0 && !ArtifactAreaDrawing.Any &&
+            Crafting.InscribedDevices.Active.Count == 0)
+        {
+            ground?.Hide();
+            return;
+        }
         EnsureCanvases();
         ground.Clear();
         air.Clear();
@@ -190,6 +195,11 @@ internal static class ArtifactCombatDrawing
         }
         var behind = ArtifactAreaDrawing.HasFields ? WakeCanvas() : wake ?? ground;
         bool drewAreas = ArtifactAreaDrawing.Draw(ground, behind, air, now, out bool drewBehind);
+        foreach (var item in Crafting.InscribedDevices.Active)
+        {
+            if (item.IsNull || !item.TryGetComponent(out Crafting.InscribedDevice device) || device.Owner == 0) continue;
+            drewAreas |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(ground, device, now);
+        }
         if (drewWake || drewBehind) wake?.Publish();
         else wake?.Hide();
         if (bodies.Count == 0 && feedback.Count == 0 && !drewAreas)

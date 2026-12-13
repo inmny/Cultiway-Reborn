@@ -34,12 +34,28 @@ public static class IngredientSemanticService
             return builder.Build();
         }
 
+        var facts = new MaterialFacts(ingredient);
         AddShape(builder, ingredient, itemShape);
-        AddSourceSpecies(builder, ingredient);
-        AddElementRoot(builder, ingredient);
-        AddXianBase(builder, ingredient);
-        AddJindan(builder, ingredient);
-        AddQuality(builder, ingredient);
+        if (facts.Lot.Batch != null)
+        {
+            var source = new SemanticSourceRef(ShapeContributorId, ingredient, facts.Lot.Form);
+            float fraction = facts.Lot.Units * .01f;
+            if (facts.Lot.Activity > 0) builder.Add(CultivationSemantics.Resource.Vitality,
+                fraction * facts.Lot.Activity, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Conduction > 0) builder.Add(CultivationSemantics.Resource.Spirituality,
+                fraction * facts.Lot.Conduction, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Supports(MaterialStructure.Charged))
+                SemanticContributorTools.AddElements(builder, ElementComposition.Static.Lightning, fraction, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Supports(MaterialStructure.Cold))
+                SemanticContributorTools.AddElements(builder, ElementComposition.Static.Ice, fraction, SemanticScope.Intrinsic, source);
+            if (facts.Lot.Supports(MaterialStructure.Heat))
+                SemanticContributorTools.AddElements(builder, ElementComposition.Static.Fire, fraction, SemanticScope.Intrinsic, source);
+        }
+        AddSourceSpecies(builder, ingredient, facts);
+        AddElementRoot(builder, ingredient, facts);
+        AddXianBase(builder, ingredient, facts);
+        AddJindan(builder, ingredient, facts);
+        AddQuality(builder, ingredient, facts);
         return builder.Build();
     }
 
@@ -52,10 +68,10 @@ public static class IngredientSemanticService
             new SemanticSourceRef(ShapeContributorId, ingredient, shape.id));
     }
 
-    private static void AddSourceSpecies(SemanticProfileBuilder builder, Entity ingredient)
+    private static void AddSourceSpecies(SemanticProfileBuilder builder, Entity ingredient, in MaterialFacts facts)
     {
-        if (!ingredient.TryGetComponent(out ItemCreation creation) ||
-            string.IsNullOrEmpty(creation.creator_asset_id)) return;
+        var creation = facts.Creation;
+        if (string.IsNullOrEmpty(creation.creator_asset_id)) return;
 
         var sourceAsset = AssetManager.actor_library.get(creation.creator_asset_id);
         if (sourceAsset == null) return;
@@ -64,9 +80,9 @@ public static class IngredientSemanticService
             new SemanticSourceRef(SourceSpeciesContributorId, ingredient, sourceAsset.id));
     }
 
-    private static void AddElementRoot(SemanticProfileBuilder builder, Entity ingredient)
+    private static void AddElementRoot(SemanticProfileBuilder builder, Entity ingredient, in MaterialFacts facts)
     {
-        if (!ingredient.TryGetComponent(out ElementRoot root)) return;
+        if (facts.Root is not { } root) return;
 
         var rootType = root.Type;
         var source = new SemanticSourceRef(ElementRootContributorId, ingredient, rootType?.id);
@@ -78,9 +94,9 @@ public static class IngredientSemanticService
             multiplier, SemanticScope.Intrinsic, source);
     }
 
-    private static void AddXianBase(SemanticProfileBuilder builder, Entity ingredient)
+    private static void AddXianBase(SemanticProfileBuilder builder, Entity ingredient, in MaterialFacts facts)
     {
-        if (!ingredient.TryGetComponent(out XianBase xianBase)) return;
+        if (facts.Foundation is not { } xianBase) return;
 
         var source = new SemanticSourceRef(XianBaseContributorId, ingredient);
         var elementTotal = Mathf.Max(0f, xianBase.iron)
@@ -108,9 +124,9 @@ public static class IngredientSemanticService
             SemanticScope.Intrinsic, source);
     }
 
-    private static void AddJindan(SemanticProfileBuilder builder, Entity ingredient)
+    private static void AddJindan(SemanticProfileBuilder builder, Entity ingredient, in MaterialFacts facts)
     {
-        if (!ingredient.TryGetComponent(out Jindan jindan)) return;
+        if (facts.Core is not { } jindan) return;
 
         var multiplier = 1f + Mathf.Log(1f + Mathf.Max(0f, jindan.strength), 2f) * 0.25f
                          + jindan.stage * 0.2f;
@@ -121,9 +137,10 @@ public static class IngredientSemanticService
             new SemanticSourceRef(JindanContributorId, ingredient, jindan.formation.signature));
     }
 
-    private static void AddQuality(SemanticProfileBuilder builder, Entity ingredient)
+    private static void AddQuality(SemanticProfileBuilder builder, Entity ingredient, in MaterialFacts facts)
     {
-        if (!ingredient.TryGetComponent(out ItemLevel level)) return;
+        if (!ingredient.HasComponent<ItemLevel>()) return;
+        var level = facts.Level;
 
         builder.Add(CultivationSemantics.Material.Quality, (int)level / 9f,
             SemanticScope.Intrinsic, new SemanticSourceRef(QualityContributorId, ingredient));

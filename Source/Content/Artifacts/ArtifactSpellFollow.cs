@@ -142,7 +142,13 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     {
         var result = effect.Result;
         ((WorldSpellCast)effect.World).OriginArtifact = context.artifact;
-        foreach (var skill in Candidates(owner))
+        var candidates = Candidates(owner);
+        var item = context.artifact;
+        bool connected = item.TryGetComponent(out ArtifactInlay inlay) && inlay.Connected;
+        // 通路只改变合格后招的先后顺序。资格、支付与真实接触仍按原术执行。
+        if (connected) candidates = candidates.OrderByDescending(skill =>
+            inlay.Match(SpellV4Catalog.RecipeFor(skill.GetComponent<SpecializedActiveAbility>().EntryId)?.Material).Remaining > 0);
+        foreach (var skill in candidates)
         {
             string id = skill.GetComponent<SpecializedActiveAbility>().EntryId;
             if (!SpellV4Catalog.TryGet(id, out var definition) ||
@@ -151,6 +157,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             var rule = SpellV4Catalog.ResultFollow(id, result.Kind);
             if (rule == null) continue;
             var recipe = SpellV4Catalog.RecipeFor(id);
+            var path = connected ? inlay.Match(recipe.Material) : default;
             bool needsGround = rule.NeedsGround(recipe);
             if (pointOnly && needsGround) continue;
             bool area = needsGround && result.Ground.HasValue;
@@ -163,6 +170,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             if (!rule.TryCast(effect, recipe, definition, null, hits, payOnSchedule: true, resource: resource,
                     onReleased: release =>
                     {
+                        if (path.Remaining > 0) ArtifactInlay.Released(item, path.Source, recipe.Material);
                         drawing?.Follow(result, release);
                         showFollow?.Invoke(result, release);
                         if (skill.IsNull) return;

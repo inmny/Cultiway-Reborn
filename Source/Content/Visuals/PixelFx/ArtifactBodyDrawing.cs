@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
@@ -266,14 +267,14 @@ internal static class ArtifactBodyDrawing
             profile.Fill * lift * (1f - returning)));
         if (!body.Closing)
         {
-            Vector3 normal = (tilt * pose.Rotation) * Vector3.up;
-            if (profile.Aperture > 0f && outlet.UsesAppearanceAnchor && ArtifactAppearanceRenderer.TryResolveSpatialAnchor(body.Item,
-                outlet.slot, "base", pose, out Vector3 root) && (point - root).sqrMagnitude > .0001f)
-                normal = (picture.ProjectNative(point) - picture.ProjectNative(root)).normalized;
+            Vector3? basePoint = profile.Aperture > 0f && outlet.UsesAppearanceAnchor &&
+                ArtifactAppearanceRenderer.TryResolveSpatialAnchor(body.Item, outlet.slot, "base", pose, out var root)
+                ? root : null;
+            var mounted = FormOutlet.Project(picture, point, basePoint, (tilt * pose.Rotation) * Vector3.up);
             Vector3 reverse = profile.ReverseOutlet is { } reverseAnchor
                 ? picture.ProjectNative(ArtifactManifestationTools.ResolveSpatialBodyAnchor(body.Item, reverseAnchor, pose))
-                : picture.ProjectNative(point);
-            body.Frame = new BodyFrame(picture.ProjectNative(point), center, normal, tilt * pose.Rotation,
+                : mounted.Visible;
+            body.Frame = new BodyFrame(mounted.Visible, center, mounted.Normal, tilt * pose.Rotation,
                 pose.Scale.y * scale, extent * scale, reverse);
         }
         return picture;

@@ -91,6 +91,27 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTransportSystem());
         ModClass.I.GeneralLogicSystems.Add(new TeleportArraySystem());
+        ActorExtend.RegisterActionOnFinalDamage(Core.Combat.FinalDamageStage.Shield, Crafting.InscribedDevices.Absorb);
+        Cultiway.Patch.PatchLightning.RegisterActionBeforeSkyLightningDamage(Crafting.MineralDeposits.Charge);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.MineralDeposits.Mined.Clear);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(UI.CreationInspection.ClearIcons);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Artifacts.ArtifactAppearanceRenderer.ClearCache);
+        Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(Crafting.InscribedDevices.Clear);
+        InventoryLifecycle.RegisterBeforeItemExtracted((_, item) =>
+        {
+            Crafting.InscribedDevices.Recall(item);
+            Crafting.InscribedDevices.Unlink(item);
+        });
+        InventoryLifecycle.RegisterBeforeItemAdded((inventory, item) =>
+        {
+            if (item.HasComponent<Crafting.DeviceAttachment>() || item.HasComponent<Crafting.InscribedDevice>())
+                Crafting.InscribedDevices.Unlink(item);
+            if (item.TryGetComponent(out Crafting.InscribedDevice device) && device.Owner != 0 &&
+                (inventory is not ActorExtend owner || owner.Base.id != device.Owner)) Crafting.InscribedDevices.Recall(item);
+        });
+        ModClass.I.GeneralLogicSystems.Add(new Crafting.ElixirCourseSystem());
+        ModClass.I.GeneralLogicSystems.Add(new InscribedDeviceSystem());
+        ModClass.I.GeneralLogicSystems.Add(new DeviceCarrierSystem());
         ModClass.I.GeneralLogicSystems.Add(new CraftInterruptionSystem(ModClass.I.W));
         ModClass.I.GeneralLogicSystems.Add(new CityDistributeItemsSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanshenSoulCarrierSystem());
@@ -116,6 +137,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new BalefulWindTribulationSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanyingSoulLifetimeSystem());
         ModClass.I.GeneralLogicSystems.Add(new SectConstructionSystem());
+        ActorExtend.RegisterActionOnDeath(Crafting.InscribedDevices.ReleaseOnDeath);
         ActorExtend.RegisterActionOnDeath(SectTreasureService.ReturnBorrowedOnDeath);
         ArtifactAbilityRuntimeBridge.Init();
         CoreFormationSkillBridge.Init();

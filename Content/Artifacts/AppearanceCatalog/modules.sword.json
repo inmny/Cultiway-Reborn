@@ -7,11 +7,7 @@
       "variants": [
         {
           "key": "silk_cord",
-          "anchors": [
-            { "key": "top", "position": [0, 0, 0] },
-            { "key": "charm", "position": [0.12, -0.52, 0.05] },
-            { "key": "bottom", "position": [0, -0.70, 0] }
-          ],
+          "anchors": [{"key": "top", "position": [0, 0, 0]}, {"key": "charm", "position": [0.114, -0.52, 0.028]}, {"key": "bottom", "position": [0, -0.7, 0]}],
           "parts": [
             { "primitive": "capsule", "material": "grip", "surface": "wood", "radius": 0.095, "height": 0.70, "segments": 10, "rings": 4, "offset": [0, -0.35, 0] },
             { "primitive": "torus", "material": "wrap", "surface": "silk", "major_radius": 0.095, "minor_radius": 0.024, "segments": 10, "tube_segments": 4, "offset": [0, -0.12, 0] },
@@ -21,11 +17,11 @@
         },
         {
           "key": "jade_handle",
-          "anchors": [
-            { "key": "top", "position": [0, 0, 0] },
-            { "key": "charm", "position": [0.13, -0.50, 0.05] },
-            { "key": "bottom", "position": [0, -0.68, 0] }
-          ],
+          "material_structure": "CrystalLattice",
+          "inlay": [0, -0.35, 0.148, 0.38],
+          "conducts": "ice",
+          "broken_variant": "bone_ridges",
+          "anchors": [{"key": "top", "position": [0, 0, 0]}, {"key": "charm", "position": [0.114, -0.52, 0.028]}, {"key": "bottom", "position": [0, -0.68, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "grip", "surface": "jade", "segments": 12, "profile": [[0.075, -0.68], [0.11, -0.60], [0.105, -0.12], [0.08, 0.0]] },
             { "primitive": "torus", "material": "edge", "surface": "polished_metal", "major_radius": 0.105, "minor_radius": 0.026, "segments": 12, "tube_segments": 5, "offset": [0, -0.10, 0] },
@@ -35,11 +31,7 @@
         },
         {
           "key": "bone_ridges",
-          "anchors": [
-            { "key": "top", "position": [0, 0, 0] },
-            { "key": "charm", "position": [0.13, -0.54, 0.05] },
-            { "key": "bottom", "position": [0, -0.72, 0] }
-          ],
+          "anchors": [{"key": "top", "position": [0, 0, 0]}, {"key": "charm", "position": [0.114, -0.52, 0.028]}, {"key": "bottom", "position": [0, -0.72, 0]}],
           "parts": [
             { "primitive": "capsule", "material": "grip", "surface": "bone", "radius": 0.10, "height": 0.72, "segments": 10, "rings": 4, "offset": [0, -0.36, 0] },
             { "primitive": "radial_repeat", "count": 4, "radius": 0.105, "offset": [0, -0.34, 0], "part": { "primitive": "box", "material": "wrap", "surface": "aged_metal", "size": [0.045, 0.54, 0.045], "rotation": [0, 0, 5] } },
@@ -93,6 +85,7 @@
       "variants": [
         {
           "key": "silk_tassel",
+          "material_structure": "Thread",
           "anchors": [
             { "key": "knot", "position": [0, 0, 0] },
             { "key": "tip", "position": [0, -0.70, 0] }

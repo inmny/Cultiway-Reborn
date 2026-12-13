@@ -61,6 +61,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         {
             SkillContainer = skillContainer
         });
+        Crafting.MaterialWorkshop.Inscribe(actor, scroll);
         pObject.setMana(pObject.getMana() - manaCost);
 
         if (pObject.city != null && Randy.randomChance(0.6f))

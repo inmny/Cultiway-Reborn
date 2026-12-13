@@ -212,7 +212,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
             !item.Tags.HasAny(Tags.Get<TagConsumed, TagRecycle>()) && ContainsItem(caster, item) &&
             !ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(caster));
         cast.ReleasePrepaidSource = () => { if (!item.IsNull) item.RemoveTag<TagPendingConsumable>(); };
-        cast.OnReleased = () =>
+        void Consume()
         {
             item.AddTag<TagConsumed>();
             try
@@ -221,7 +221,13 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
                 caster.OnSkillCastCompleted(payload.Skill, 1, SkillCastFundingSource.Prepaid, runtime);
             }
             finally { if (!item.IsNull) item.DeleteEntity(); }
-        };
+        }
+        if (spell.PayOnEffect)
+        {
+            cast.EffectSource = cast.HasPrepaidSource;
+            cast.OnEffectPaid = Consume;
+        }
+        else cast.OnReleased = Consume;
         return true;
     }
 
@@ -312,7 +318,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
 
     /// <summary>已占用、已支付或正在回收的纸张不会再出现在施法候选中。</summary>
     private static bool IsAvailable(Entity item) => !item.IsNull &&
-        !item.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>());
+        !item.HasComponent<Crafting.InscribedDevice>() && !item.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>());
 
     /// <summary>读取当前主动能力实际使用的人物载体位置。</summary>
     protected static Vector3 ResolveCastOrigin(ActorExtend caster)

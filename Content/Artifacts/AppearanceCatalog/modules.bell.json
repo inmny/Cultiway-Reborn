@@ -7,7 +7,7 @@
       "variants": [
         {
           "key": "ancient_bronze",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }, { "key": "mouth", "position": [0, -0.58, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, -0.58, 0]}, {"key": "suspension", "position": [0, 0.13, 0]}, {"key": "cap", "position": [0, 0.55, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "metal", "surface": "aged_metal", "segments": 18, "profile": [[0.52, -0.58], [0.44, -0.38], [0.38, 0.10], [0.22, 0.46], [0.10, 0.56]] },
             { "primitive": "torus", "material": "ridge", "surface": "polished_metal", "major_radius": 0.40, "minor_radius": 0.035, "segments": 16, "tube_segments": 5, "offset": [0, -0.18, 0] },
@@ -16,7 +16,11 @@
         },
         {
           "key": "jade_temple_bell",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }, { "key": "mouth", "position": [0, -0.58, 0] }],
+          "material_structure": "CrystalLattice",
+          "inlay": [0, 0.08, 0.47, 0.35],
+          "conducts": "water",
+          "broken_variant": "ancient_bronze",
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, -0.56, 0]}, {"key": "suspension", "position": [0, 0.13, 0]}, {"key": "cap", "position": [0, 0.55, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "metal", "surface": "jade", "segments": 16, "profile": [[0.54, -0.58], [0.47, -0.42], [0.43, 0.08], [0.28, 0.43], [0.12, 0.56]] },
             { "primitive": "torus", "material": "edge", "surface": "polished_metal", "major_radius": 0.44, "minor_radius": 0.028, "segments": 16, "tube_segments": 5, "offset": [0, -0.30, 0] },
@@ -25,13 +29,14 @@
         },
         {
           "key": "thunder_cloud_bell",
-          "anchors": [{ "key": "center", "position": [0, 0, 0] }, { "key": "mouth", "position": [0, -0.58, 0] }],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, -0.56, 0]}, {"key": "suspension", "position": [0, 0.13, 0]}, {"key": "cap", "position": [0, 0.55, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "right", "surface": "stone", "segments": 14, "profile": [[0.56, -0.58], [0.50, -0.34], [0.42, 0.12], [0.25, 0.44], [0.11, 0.56]] },
             { "primitive": "tube", "material": "glint", "surface": "emissive", "radius": 0.025, "segments": 6, "points": [[-0.16, 0.34, 0.42], [0.02, 0.12, 0.48], [-0.12, -0.08, 0.47], [0.14, -0.34, 0.42]] },
             { "primitive": "torus", "material": "rim", "surface": "polished_metal", "major_radius": 0.50, "minor_radius": 0.045, "segments": 16, "tube_segments": 5, "offset": [0, -0.50, 0] }
           ]
-        }
+        },
+        {"key": "chime", "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, -0.58, 0]}, {"key": "suspension", "position": [0, 0.13, 0]}, {"key": "cap", "position": [0, 0.55, 0]}]}
       ]
     },
     {
@@ -86,6 +91,10 @@
         },
         {
           "key": "thunder_seed",
+          "material_structure": "ThunderVein",
+          "inlay": [0, 0, 0.37, 0.48],
+          "conducts": "lightning",
+          "broken_variant": "iron_heart",
           "anchors": [{ "key": "top", "position": [0, 0.34, 0] }, { "key": "focus", "position": [0, -0.30, 0] }],
           "parts": [
             { "primitive": "capsule", "material": "ridge", "surface": "crystal", "radius": 0.04, "height": 0.58, "segments": 8, "rings": 3 },

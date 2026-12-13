@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 
+from . import relief
 from .builder import ModelBuilder
 from .motifs import cloud_pair, diamond_rune, flame, jewel, lotus, star_rune, trigram
 
@@ -157,6 +158,8 @@ def ding_vessel(variant: str) -> ModelBuilder:
 
 
 def ding_lid(variant: str) -> ModelBuilder:
+    if variant == "incense_lid":
+        return relief.incense_lid()
     mesh = ModelBuilder()
     if variant == "domed_lid":
         mesh.lathe("domed_lid", "rim", "aged_metal", ((0.59, -0.06), (0.54, 0.03), (0.39, 0.14), (0.20, 0.21), (0.08, 0.25)), 18)
@@ -294,6 +297,8 @@ def mirror_surface(variant: str) -> ModelBuilder:
 
 
 def mirror_frame(variant: str) -> ModelBuilder:
+    if variant == "phoenix_frame":
+        return relief.phoenix_frame()
     mesh = ModelBuilder()
     if variant == "sun_ring":
         mesh.ring("sun_frame", "metal", "polished_metal", (0.67, 0.67), (0.58, 0.58), 0.13, 20)
@@ -317,18 +322,22 @@ def mirror_frame(variant: str) -> ModelBuilder:
 def mirror_back(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
     mesh.disc("mirror_back_plate", "handle", "aged_metal", 0.56, 0.56, 0.08, 18, (0, 0, -0.10))
+    mesh.ring("bezel", "rim", "aged_metal", (.63,.63),(.53,.53),.12,24,(0,0,-.031))
+    relief.mirror_studs(mesh,-.15)
+    relief_plate = ModelBuilder()
     if variant == "trigram_back":
-        trigram(mesh, "back_trigram", (0, 0, -0.035), 0.30, material="ridge", surface="polished_metal")
-        mesh.ring("back_ridge", "ridge", "polished_metal", (0.47, 0.47), (0.435, 0.435), 0.035, 18, (0, 0, -0.03))
+        trigram(relief_plate, "back_trigram", (0, 0, -0.035), 0.30, material="ridge", surface="polished_metal")
+        relief_plate.ring("back_ridge", "ridge", "polished_metal", (0.47, 0.47), (0.435, 0.435), 0.035, 18, (0, 0, -0.03))
     elif variant == "star_lattice":
         for rotation in (0, 60, 120):
             line = ModelBuilder()
             line.ribbon("star_line", "ridge", "polished_metal", ((-0.42, 0), (0.42, 0)), 0.032, 0.03, (0, 0, -0.02))
-            mesh.extend(line, rotation=(0, 0, rotation), prefix=f"lattice_{rotation}_")
-        star_rune(mesh, "back_star", (0, 0, 0), 0.14, points=6, material="main", surface="emissive")
+            relief_plate.extend(line, rotation=(0, 0, rotation), prefix=f"lattice_{rotation}_")
+        star_rune(relief_plate, "back_star", (0, 0, 0), 0.14, points=6, material="main", surface="emissive")
     else:
-        mesh.ribbon("coiling_dragon", "ridge", "polished_metal", ((-0.34, -0.15), (-0.18, 0.25), (0.15, 0.31), (0.34, 0.06), (0.12, -0.27), (-0.17, -0.29)), 0.055, 0.04, (0, 0, -0.02))
-        jewel(mesh, "dragon_eye", (0.16, 0.25, 0.02), 0.038, material="gem", surface="emissive")
+        relief_plate.ribbon("coiling_dragon", "ridge", "polished_metal", ((-0.34, -0.15), (-0.18, 0.25), (0.15, 0.31), (0.34, 0.06), (0.12, -0.27), (-0.17, -0.29)), 0.055, 0.04, (0, 0, -0.02))
+        jewel(relief_plate, "dragon_eye", (0.16, 0.25, 0.02), 0.038, material="gem", surface="emissive")
+    mesh.extend(relief_plate, rotation=(0,180,0), offset=(0,0,-.182), prefix="reverse_")
     return mesh
 
 
@@ -370,6 +379,7 @@ def mirror_crown(variant: str) -> ModelBuilder:
 
 def mirror_legacy(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
+    relief.mirror_studs(mesh,-.077)
     if variant == "bronze_round":
         mesh.disc("bronze_back", "metal", "aged_metal", 0.64, 0.64, 0.12, 18)
         mesh.ring("bronze_frame", "metal", "polished_metal", (0.68, 0.68), (0.58, 0.58), 0.15, 20)

@@ -38,10 +38,15 @@ internal static partial class WorldfallBiomeSizes
             NativeTreeWiden = AccessTools.Method(collector, "TreeWiden");
             NativeSpriteGet = AccessTools.Method(update.GetParameters()[1].ParameterType, "Get", [typeof(Sprite)]);
             harmony.Patch(update, transpiler: Patch(nameof(ScaleNearbyBiomeTrees)));
-            harmony.Patch(AccessTools.Method(collector, "FarSpriteOf"),
-                transpiler: Patch(nameof(ScaleDistantBiomeTrees)));
-            harmony.Patch(AccessTools.Method(collector, "FarImage"),
-                transpiler: Patch(nameof(StableFarCandleSprite)));
+            InstallDistant("FarSpriteOf", typeof(BuildingAsset), nameof(ScaleDistantBiomeTrees));
+            InstallDistant("FarImage", typeof(Building), nameof(StableFarCandleSprite));
+
+            void InstallDistant(string name, Type source, string patch)
+            {
+                var method = AccessTools.Method(collector, name);
+                if (method != null && Array.Exists(method.GetParameters(), p => p.ParameterType == source))
+                    harmony.Patch(method, transpiler: Patch(patch));
+            }
             harmony.Patch(AccessTools.Method(typeof(MeshInstance), nameof(MeshInstance.Place)),
                 postfix: Patch(nameof(LowerBiomeModels)));
         }
@@ -78,16 +83,23 @@ internal static partial class WorldfallBiomeSizes
         }
     }
 
+    /// <summary>各版本可能在前面增加参数或改成静态入口。只加载明确匹配的参数。</summary>
+    private static CodeInstruction Argument(MethodBase method, Type type)
+    {
+        int index = Array.FindIndex(method.GetParameters(), p => p.ParameterType == type);
+        return new CodeInstruction(OpCodes.Ldarg, (short)(index + (method.IsStatic ? 0 : 1)));
+    }
+
     /// <summary>同步原生远景尺寸缓存，避免离开近景后树木重新变大。</summary>
     /// <param name="instructions">原生远景尺寸方法的指令。</param>
     /// <returns>保留远景颜色与缓存，仅加入同一树木比例的指令。</returns>
-    private static IEnumerable<CodeInstruction> ScaleDistantBiomeTrees(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> ScaleDistantBiomeTrees(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {
         foreach (CodeInstruction instruction in instructions)
         {
             yield return instruction;
             if (!instruction.Calls(NativeTreeGrow) && !instruction.Calls(NativeTreeWiden)) continue;
-            yield return new CodeInstruction(OpCodes.Ldarg_1);
+            yield return Argument(__originalMethod, typeof(BuildingAsset));
             yield return CodeInstruction.Call(typeof(WorldfallBiomeSizes), nameof(BiomeTreeDisplayScale));
             yield return new CodeInstruction(OpCodes.Mul);
         }

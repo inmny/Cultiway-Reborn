@@ -7,10 +7,7 @@
       "variants": [
         {
           "key": "ancient_round",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "mouth", "position": [0, 0.42, 0] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, 0.42, 0]}, {"key": "seat", "position": [0, 0.36, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "metal", "surface": "aged_metal", "segments": 16, "cap_top": false, "profile": [[0.34, -0.48], [0.54, -0.34], [0.70, 0.08], [0.62, 0.40]] },
             { "primitive": "torus", "material": "rim", "surface": "polished_metal", "major_radius": 0.62, "minor_radius": 0.065, "segments": 16, "tube_segments": 6, "offset": [0, 0.41, 0] },
@@ -19,10 +16,7 @@
         },
         {
           "key": "square_belly",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "mouth", "position": [0, 0.43, 0] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, 0.43, 0]}, {"key": "seat", "position": [0, 0.403, 0]}],
           "parts": [
             { "primitive": "beveled_box", "material": "metal", "surface": "stone", "size": [1.22, 0.86, 0.90], "bevel": 0.22, "offset": [0, -0.02, 0] },
             { "primitive": "beveled_box", "material": "rim", "surface": "polished_metal", "size": [1.30, 0.13, 0.98], "bevel": 0.18, "offset": [0, 0.43, 0] },
@@ -31,10 +25,7 @@
         },
         {
           "key": "jade_cauldron",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "mouth", "position": [0, 0.46, 0] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, 0.46, 0]}, {"key": "seat", "position": [0, 0.38, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "metal", "surface": "jade", "segments": 18, "cap_top": false, "profile": [[0.30, -0.50], [0.50, -0.40], [0.72, 0.04], [0.66, 0.44]] },
             { "primitive": "torus", "material": "rim", "surface": "polished_metal", "major_radius": 0.66, "minor_radius": 0.055, "segments": 18, "tube_segments": 6, "offset": [0, 0.45, 0] },
@@ -81,7 +72,8 @@
             { "primitive": "radial_repeat", "count": 7, "radius": 0.44, "part": { "primitive": "poly_prism", "material": "fire", "surface": "emissive", "depth": 0.06, "points": [[-0.07, 0], [0.07, 0], [0.03, 0.28], [0, 0.42], [-0.04, 0.24]] } },
             { "primitive": "ellipsoid", "material": "core", "surface": "emissive", "radius": [0.18, 0.24, 0.14], "segments": 10, "rings": 5, "offset": [0, 0.20, 0] }
           ]
-        }
+        },
+        {"key": "incense_lid", "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "top", "position": [0, 0.57, 0]}]}
       ]
     },
     {
@@ -165,6 +157,9 @@
       "variants": [
         {
           "key": "azure_flame",
+          "material_structure": "Plume",
+          "conducts": "fire",
+          "broken_variant": "golden_elixir",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
             { "key": "focus", "position": [0, 0.28, 0] }

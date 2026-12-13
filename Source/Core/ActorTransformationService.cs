@@ -51,14 +51,28 @@ public static class ActorTransformationService
         if (actor == null || actor.isRekt() || targetAsset == null) return null;
 
         var resources = ResourceRatios.Capture(actor);
-        var targetSubspecies = ResolveTargetSubspecies(actor, targetAsset, actor.isSapient());
+        // 与原版新建生物一致。龙等形态没有亚种皮肤表，不能为它们创建亚种。
+        var targetSubspecies = targetAsset.can_have_subspecies
+            ? ResolveTargetSubspecies(actor, targetAsset, actor.isSapient()) : null;
 
+        // setAsset 只改资产和单位集合。换成需要预制体的形态时同步重建原版行为与动画。
+        bool rebuild = actor.asset.avatar_prefab != targetAsset.avatar_prefab ||
+            actor.asset.is_boat != targetAsset.is_boat || targetAsset.has_avatar_prefab && !actor.avatar;
+        if (rebuild) DetachBody(actor);
         actor.setAsset(targetAsset);
+        if (rebuild) actor.addChildren();
         actor.setSubspecies(targetSubspecies);
-        if (options.ApplyTargetBirthTraits) ApplyTargetBirthTraits(actor, targetSubspecies);
+        if (targetSubspecies == null)
+        {
+            // 转换前排队的成年和孵化事件会读取旧亚种。新形态直接采用自身年龄状态。
+            actor.batch.c_events_become_adult.Remove(actor);
+            actor.batch.c_events_hatched.Remove(actor);
+            actor.calcAgeStates();
+        }
+        if (options.ApplyTargetBirthTraits && targetSubspecies != null) ApplyTargetBirthTraits(actor, targetSubspecies);
 
         actor.data.head = -1;
-        if (targetSubspecies.hasPhenotype()) actor.generatePhenotypeAndShade();
+        if (targetSubspecies?.hasPhenotype() == true) actor.generatePhenotypeAndShade();
         actor.setFlying(targetAsset.flying);
         actor.setShowShadow(targetAsset.shadow);
         actor.clearGraphicsFully();
@@ -82,6 +96,22 @@ public static class ActorTransformationService
         resources.Restore(actor);
         actor.city?.setCitizensDirty();
         return actor;
+    }
+
+    /// <summary>只释放与旧形体绑定的原版对象，保留角色身份和 AI 实例。</summary>
+    private static void DetachBody(Actor actor)
+    {
+        actor.batch.c_sprite_animations.Remove(actor);
+        actor.batch.c_update_children.Remove(actor);
+        actor.checkSimpleComponentListDispose(actor.children_pre_behaviour);
+        actor.checkComponentListDispose(actor.children_special);
+        actor.children_pre_behaviour = null;
+        actor.dict_pre_behaviour = null;
+        actor.children_special = null;
+        actor._dict_special = null;
+        actor.sprite_animation = null;
+        if (actor.avatar) Object.Destroy(actor.avatar);
+        actor.avatar = null;
     }
 
     private static Subspecies ResolveTargetSubspecies(Actor actor, ActorAsset targetAsset, bool requireSapient)

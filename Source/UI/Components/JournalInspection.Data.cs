@@ -1,4 +1,7 @@
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Semantics;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.Sects;
 using Cultiway.Content.Artifacts;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts.Baibao;
@@ -33,6 +36,29 @@ internal sealed partial class JournalInspection
     private void Add(string key, string value, Action link = null)
     {
         if (!string.IsNullOrWhiteSpace(value)) lines.Add((key, value, link));
+    }
+
+    /// <summary>由正在表达的蛟龙身体决定角冠，遗传候选不参与当前形态。</summary>
+    internal void ShowBody(Actor actor)
+    {
+        if (actor.asset == Content.Actors.Plant && PlantHarvest.Form(actor) is { Valid: true } form)
+        {
+            Close();
+            creation = CreationInspection.OpenPlant(actor, form);
+            Add(T("Organ"), form.PartName(false));
+            Add(T("Organ"), form.PartName(true));
+            Add(T("Source"), actor.getName());
+            Present(form.Name, "Cultiway.Profile.Plant".Localize(), ActorPortraitStage.Frame(actor));
+            return;
+        }
+        var owner = actor.GetExtend();
+        if (!owner.E.TryGetComponent(out Content.CreatureCompositions.Components.CreaturePhenotype body) ||
+            body.BodyPlanId != "yao.dragon") return;
+        Close();
+        int code = OrganMaterial.BodyCode(owner, body);
+        creation = CreationInspection.OpenDragon(code, out var icon);
+        foreach (var organ in body.Organs) Add(T("Organ"), ("Cultiway.CreatureOrgan." + organ.OrganId).Localize() + " · " + organ.Rank);
+        Present(actor.getName(), T("TrueForm"), icon);
     }
 
     internal void ShowStatus(Entity status)
@@ -187,11 +213,49 @@ internal sealed partial class JournalInspection
         string shape = LMTools.GetOrFallback(special.Shape.shape_id, T("Item"));
         string kind = item.TryGetComponent(out ItemLevel level) ? shape + "  ·  " + level.GetName() : shape;
         string name = item.TryGetComponent(out EntityName named) ? named.value : shape;
+        if (item.TryGetComponent(out InscribedDevice device)) kind = T(device.Mobile ? "Sentinel" : "Array") + " · " + T("Work." + device.Work);
         Add(T("Owner"), owner.getName());
-        if (item.TryGetComponent(out ItemCreation made)) Add(T("MadeBy"), made.creator);
+        if (item.TryGetComponent(out ItemCreation made) && !item.Tags.Has<TagIngredient>()) Add(T("MadeBy"), made.creator);
         if (item.HasComponent<Artifact>())
         {
             artifact = ArtifactInspection.TryCreate(item);
+            if (item.TryGetComponent(out ArtifactInlay inlay) && item.TryGetComponent(out ArtifactAppearance fitted))
+            {
+                foreach (var path in inlay.Paths())
+                {
+                    var part = fitted.parts.FirstOrDefault(p => p.slot == path.Slot);
+                    if (part.module == null) continue;
+                    Add(BaibaoPresentation.GetVariantName(part.module, path.Variant), $"{path.Remaining} / {path.Limit}");
+                    Add(T("Conductions"), path.Releases.ToString());
+                    if (path.Repairs > 0) Add(T("Repair"), path.Repairs.ToString());
+                    if (path.Replacement.Units > 0) Add(T("Replaced"), Describe(path.Replacement));
+                    if (path.Remaining != 0 || ControllableUnit.getControllableUnit() != owner || owner.GetExtend().IsArtifactEquipped(item)) continue;
+                    var spare = owner.GetExtend().GetItems().FirstOrDefault(candidate => MaterialWorkshop.Available(candidate) &&
+                        candidate.TryGetComponent(out MaterialLot batch) && ArtifactInlay.Fits(item, path, batch));
+                    if (!spare.IsNull) Add(T("ReplacePart"), spare.HasName ? spare.Name.value : T("Material.Input"), () =>
+                    {
+                        if (owner.isRekt() || ControllableUnit.getControllableUnit() != owner) return;
+                        ArtifactInlay.Replace(owner.GetExtend(), item, path.Source, spare);
+                        if (item.IsAvailable()) ShowItem(item, owner, action, apply);
+                    });
+                }
+                if (inlay.Worn && ControllableUnit.getControllableUnit() == owner &&
+                    !owner.GetExtend().IsArtifactEquipped(item))
+                {
+                    var filler = owner.GetExtend().GetItems().FirstOrDefault(ArtifactInlay.CanRepair);
+                    var supply = filler.IsNull ? ArtifactInlay.FindSupply(owner.GetExtend()) : default;
+                    int price = supply.IsNull ? 0 : SectTreasurePolicy.GetClaimCost(owner, supply);
+                    string label = !supply.IsNull ? string.Format(T("UseSectPowder"), price) :
+                        T(filler.IsNull ? "NoPowder" : "UsePowder");
+                    Add(T("Repair"), label, filler.IsNull && supply.IsNull ? null : () =>
+                    {
+                        if (owner.isRekt() || ControllableUnit.getControllableUnit() != owner) return;
+                        if (supply.IsNull) ArtifactInlay.TryRepair(owner.GetExtend(), item, filler);
+                        else ArtifactInlay.ClaimAndRepair(owner.GetExtend(), item, supply, price);
+                        if (item.IsAvailable()) ShowItem(item, owner, action, apply);
+                    });
+                }
+            }
             if (owner.GetExtend().TryGetArtifactEquipRelation(item, out var relation))
                 Add(T("Control"), relation.state.GetName() + "  ·  " + relation.mode.GetName());
             if (item.TryGetComponent(out ArtifactAbilitySet abilities)) AddAbilities(abilities, owner, ArtifactSpellFollow.FrequencyFor(item, owner.id));
@@ -204,6 +268,9 @@ internal sealed partial class JournalInspection
             arenaActor = owner;
             Add(T("Sealed"), seal.Spell);
             Add(T("Power"), seal.Power.ToString("0.##"));
+            Add(T("StrokeCost"), MaterialWorkshop.StrokeDemand(item).ToString());
+            float scale = MaterialWorkshop.InscriptionScale(item);
+            if (scale > 1f) Add(T("Material.Ink"), $"+{scale - 1f:0.#%}");
             if (seal.Affixes != null) Add(T("Traits"), string.Join(" · ", seal.Affixes.Values));
             Add(T("MayFollow"), seal.Follow);
             var stored = item.TryGetComponent(out Talisman paper) ? paper.SkillContainer : item.GetComponent<MagicScroll>().SkillContainer;
@@ -211,22 +278,231 @@ internal sealed partial class JournalInspection
             {
                 spell = SpellRehearsal.TryCreate(SpellV4Catalog.RecipeFor(container.SkillEntityAssetID));
                 spell?.Snapshot(owner, seal.Power);
-                spell?.Seal(TalismanVfxManager.Capture(item, stored, item.HasComponent<MagicScroll>(), seal.Power));
+                spell?.Seal(TalismanVfxManager.Capture(item, stored, item.HasComponent<MagicScroll>(), seal.Power), scale);
             }
         }
         else if (item.TryGetComponent(out Elixir elixir) && elixir.Type != null)
         {
             Add(T("Formula"), elixir.Type.GetName());
+            Add(T("Potency"), elixir.value.ToString("0.##"));
+            var inside = ElixirInterior.Read(item);
+            if (inside != null)
+                foreach (var core in inside.Cores) Add(T("Core." + core.Kind), core.Fraction.ToString("P0"));
+            var dose = inside?.Dose ?? new ElixirProfile(item);
+            if (elixir.Type.effect_type == Cultiway.Content.Const.ElixirEffectType.Restore && dose.Sustained)
+            {
+                Add(T("Dose"), T("ThreeDoses"));
+                Add(T("Effect"), T("Medicine." + dose.Kind));
+                if (dose.Purifying) Add(T("Effect"), T("PurgeDose"));
+                if (dose.Impurity > 0) Add(T("Material.Impurity"), dose.Impurity.ToString("P0") +
+                    (dose.Impurity >= .25f ? T("ToxicDose") : ""));
+            }
             Add(T("Effect"), LMTools.GetOrKey(elixir.Type.description_key));
         }
         else if (item.Tags.Has<TagIngredient>())
         {
+            var lot = new MaterialFacts(item).Lot;
+            Add(T("Material.Form"), T("Material." + lot.Form) + " · " + lot.Units);
+            var nature = new NaturalForm(lot.NaturalCode);
+            if (nature.Valid) Add(T("Source"), nature.Name + " · " + nature.PartName(lot.NaturalSide));
+            if (PlantHarvest.CanSow(lot) && ControllableUnit.getControllableUnit() == owner)
+                Add(T("Material.Sow"), T("Here"), () =>
+                {
+                    if (ControllableUnit.getControllableUnit() == owner && PlantHarvest.Sow(owner, item)) Close();
+                    else WorldTip.showNow(T("BuildFailed"), false, "top", 2.5f);
+                });
+            if (lot.Rank > 0) Add(T("Organ"), ("Cultiway.CreatureOrgan." + lot.Part).Localize() + " · " + lot.Rank);
+            if (lot.Impurity > 0) Add(T("Material.Impurity"), lot.Impurity.ToString("P0"));
+            if (!string.IsNullOrEmpty(lot.Origin)) Add(T("Material.Origin"), lot.Origin);
+            if (lot.Loss > 0) Add(T("Material.Loss"), lot.Loss.ToString());
+            Add(T("Material.Route"), (lot.Structure & MaterialStructure.ThunderVein) != 0
+                ? T("Material.Vein") : lot.Conduction.ToString("0%"));
+            if (lot.Activity > 0) Add(T("Material.Active"), lot.Activity.ToString("0%"));
             var context = IngredientNameGenerator.CreateContext(item);
             Add(T("Source"), context.SourceName);
             Add(T("Affinity"), IngredientNameGenerator.LocalizeElement(context.PrimaryElementIndex));
         }
+        if (item.TryGetComponent(out CraftIngredients ingredients))
+            foreach (var lot in ingredients.Inputs) Add(T("Material.Input"), Describe(lot));
+        if (item.TryGetComponent(out ArtifactMaterialData stock) && stock.materials != null)
+            foreach (var row in stock.materials)
+                if (row.lot.Units > 0) Add(row.shape_id.Localize(), Describe(row.lot));
+        if (item.HasComponent<Talisman>() || item.HasComponent<MagicScroll>())
+            DeviceActions(item, owner, action, apply);
+        creation = CreationInspection.Open(item);
+        if (creation != null && spell != null)
+        {
+            sealedDemo = spell;
+            spell = null;
+        }
         Present(name, kind, special.GetSprite(), action, apply);
     }
+
+    /// <summary>观察者可见运行情况，受控者可查材料并在本人脚下布设。</summary>
+    private void DeviceActions(Entity item, Actor owner, string action, Action apply)
+    {
+        bool built = item.TryGetComponent(out InscribedDevice device);
+        if (built)
+        {
+            Add(T("Storage"), $"{device.Charge:0.#} / {device.Capacity:0.#}");
+            Add(T("Conductions"), device.Released.ToString());
+            if (device.Mobile) Add(T("Assembly"), T("Sentinel"));
+            else Add(T("Assembly"), $"{T("Array")} · {device.Nodes.Length}");
+            for (int i = 0; i < device.Nodes.Length; i++)
+            {
+                var node = device.Nodes[i];
+                string label = device.Mobile ? T("CoreLife") : $"{node.x}, {node.y}";
+                int left = InscribedDevices.Endurance - (device.Wear?[i] ?? 0);
+                Add(label, left == 0 ? T("Broken") : $"{left} / {InscribedDevices.Endurance}");
+            }
+            if (device.Cargo != null) Add(T("Supply"), T("Delivering"));
+            if (device.Repairs > 0) Add(T("Replaced"), device.Repairs.ToString());
+            if (device.Dissipated > 0) Add(T("TransitLoss"), device.Dissipated.ToString("0.##"));
+        }
+        bool Controlled() => !owner.isRekt() && ControllableUnit.count() == 1 &&
+            ControllableUnit.getControllableUnit() == owner && owner.GetExtend().GetItems().Contains(item);
+        if (!Controlled() || !built && InscribedDevices.Spell(item) == null) return;
+        var stock = InscribedDevices.Stock(owner.GetExtend());
+        void Run(Func<bool> change)
+        {
+            if (!Controlled()) return;
+            if (!change()) WorldTip.showNow(T("BuildFailed"), false, "top", 2.5f);
+            ShowItem(item, owner, action, apply);
+        }
+        void Option(string label, string requirement, Func<bool> change) => lines.Insert(0,
+            (T(label), T(requirement), change == null ? null : () => Run(change)));
+        if (built)
+        {
+            void SelectSocket(DeviceSlot slot)
+            {
+                if (!Controlled()) return;
+                lines.Clear();
+                int flag = InscribedDevices.NodeOf(slot);
+                bool silk = InscribedDevices.IsSilk(slot);
+                string position = flag == 0 ? T("Slot." + slot) : T(silk ? "Slot.Silk" : "Slot.Pole") + " · " + flag;
+                Add(T("Assembly"), position, () => ShowItem(item, owner, action, apply));
+                if (flag > 0 && !device.Broken(flag))
+                    Add(T("TogglePart"), T(((silk ? device.Folded : device.Lowered) & (1 << flag)) == 0 ? "Fold" : "Unfold"),
+                        () => Run(() => InscribedDevices.Fold(owner.GetExtend(), item, device.Revision, slot)));
+                if (device.Fittings != null && !device.Fittings[(int)slot].IsNull)
+                    Add(T("Unmount"), T("Tool." + InscribedDevices.Tool(device, slot)), () =>
+                        Run(() => InscribedDevices.Fit(owner.GetExtend(), item, device.Revision, slot, default, DeviceTool.Empty)));
+                foreach (var candidate in owner.GetExtend().GetItems())
+                foreach (var tool in InscribedDevices.Options(owner.GetExtend(), candidate, device.Mobile, slot))
+                {
+                    if (tool == DeviceTool.Relic && device.Owner == 0) continue;
+                    string material = candidate.HasName ? candidate.Name.value : candidate.GetComponent<ItemShape>().Type.id.Localize();
+                    Add(T("Tool." + tool), material, () => Run(() => InscribedDevices.Fit(owner.GetExtend(), item,
+                        device.Revision, slot, candidate, tool)));
+                }
+                if (lines.Count == 1) Add(T("Assembly"), T("NoFitting"));
+                ShowPage(0);
+            }
+            void Slots()
+            {
+                lines.Clear();
+                Add(T("Assembly"), T(device.Mobile ? "Sentinel" : "Array"), () => ShowItem(item, owner, action, apply));
+                foreach (DeviceSlot socket in Enum.GetValues(typeof(DeviceSlot)))
+                {
+                    if (socket >= DeviceSlot.Pole || !device.Mobile && socket is not (DeviceSlot.Core or DeviceSlot.Rack)) continue;
+                    Add(T("Slot." + socket), T("Tool." + InscribedDevices.Tool(device, socket)), () => SelectSocket(socket));
+                }
+                for (int i = 1; i < device.Nodes.Length; i++)
+                {
+                    var pole = InscribedDevices.FlagSlot(i, false);
+                    var silk = InscribedDevices.FlagSlot(i, true);
+                    Add(T("Slot.Pole") + " · " + i, T(device.Broken(i) ? "Broken" : device.Standing(i) ? "Unfold" : "Fold"), () => SelectSocket(pole));
+                    Add(T("Slot.Silk") + " · " + i, T(device.Torn(i) ? "Broken" : device.Emits(i) ? "Unfold" : "Fold"), () => SelectSocket(silk));
+                }
+                ShowPage(0);
+            }
+            lines.Insert(0, (T("Assembly"), T("ChoosePart"), Slots));
+        }
+        if (built && device.Owner > 0)
+        {
+            Option("Withdraw", "CloseDevice", () => { InscribedDevices.Recall(item); return true; });
+            if (InscribedDevices.Spell(item) is { } spell)
+            {
+                void SelectJob()
+                {
+                    if (!Controlled()) return;
+                    lines.Clear();
+                    Add(T("CurrentWork"), T("Work." + device.Work), () => ShowItem(item, owner, action, apply));
+                    foreach (var job in InscribedDevices.Jobs(device, spell))
+                    {
+                        if (job == device.Work) continue;
+                        Add(T("Work." + job), T("Job." + job),
+                            () => Run(() => InscribedDevices.SelectWork(owner.GetExtend(), item, job)));
+                    }
+                    ShowPage(0);
+                }
+                lines.Insert(0, (T("ChangeWork"), T("Work." + device.Work), SelectJob));
+                if (device.Work == DeviceWork.Purify) Add(T("Filter"), device.Filter.ToString("0.#"));
+            }
+            if (device.Mobile)
+            {
+                if (device.Maintain) Option("Supply", device.UseTreasury ? "StopClaim" : "AutoClaim", () =>
+                    InscribedDevices.Assign(owner.GetExtend(), item, true, !device.UseTreasury));
+                return;
+            }
+            if (device.Nodes.Length >= InscribedDevices.MaxNodes) return;
+        }
+        if (built && device.Owner == 0)
+        {
+            lines.Insert(0, (T("Dismantle"), T("Salvage"), () =>
+            {
+                if (Controlled()) ShowItem(item, owner, T("Dismantle"), () =>
+                {
+                    if (!Controlled()) return;
+                    if (!InscribedDevices.Dismantle(owner.GetExtend(), item)) WorldTip.showNow(T("BuildFailed"), false, "top", 2.5f);
+                    ShowItem(item, owner);
+                });
+            }));
+            if (device.DamageIndex >= 0 || device.Mobile && device.Health < 1f)
+                Option("Repair", stock.IsNull ? "NeedIngot" : "PayIngot", stock.IsNull ? null : () => InscribedDevices.Repair(owner.GetExtend(), item, stock));
+            if (!device.Mobile || device.Health > 0 && !device.Broken(0))
+                Option("Deploy", "Here", () => InscribedDevices.Place(owner.GetExtend(), item, default, device.Mobile));
+            return;
+        }
+        if (stock.IsNull) { Option("Assembly", "NeedIngot", null); return; }
+        if (!built) Option("Sentinel", "Engrave", () => InscribedDevices.Place(owner.GetExtend(), item, stock, true));
+        Option(built ? "Relay" : "Array", built ? "PayIngot" : "Engrave", () => InscribedDevices.Place(owner.GetExtend(), item, stock, false));
+    }
+
+    /// <summary>点选工序后显示实际产率，确认时重新检查实物。</summary>
+    internal void ShowWorkshop(Entity input, Actor actor, Action refresh, string selected = null, MaterialBlend? blend = null)
+    {
+        var choices = MaterialWorkshop.Options(input).ToArray();
+        var chosen = blend?.Cut ?? choices.FirstOrDefault(option => option.Form == selected);
+        ShowItem(input, actor, chosen.Shape == null ? null : T("Make") + T("Material." + selected), () =>
+        {
+            if (ControllableUnit.count() == 1 && ControllableUnit.getControllableUnit() == actor &&
+                (blend.HasValue ? MaterialWorkshop.Combine(actor, input, blend.Value) :
+                    MaterialWorkshop.TryProcess(actor, input, selected, out _)))
+            {
+                Close();
+                refresh();
+            }
+        });
+        foreach (var pair in MaterialWorkshop.Blends(actor, input))
+        {
+            string other = pair.Secondary.TryGetComponent(out EntityName title) ? title.value : T("Material.Input");
+            bool active = selected == pair.Cut.Form && blend?.SecondBatch == pair.SecondBatch;
+            string info = active ? "◆ " + string.Format(T("Material.Yield"), pair.Cut.Main, 0, pair.Cut.Loss) : other;
+            lines.Insert(0, (T("Material." + pair.Cut.Form), info,
+                () => ShowWorkshop(input, actor, refresh, pair.Cut.Form, pair)));
+        }
+        foreach (var option in choices.Reverse())
+        {
+            string label = string.Format(T("Material.Yield"), option.Main, option.Scrap, option.Loss);
+            lines.Insert(0, (T("Material." + option.Form), (option.Form == selected ? "◆ " : "") + label,
+                () => ShowWorkshop(input, actor, refresh, option.Form)));
+        }
+        ShowPage(0);
+    }
+
+    private static string Describe(MaterialLot lot) => T("Material." + lot.Form) + " · " + lot.Units +
+        ((lot.Structure & MaterialStructure.ThunderVein) != 0 ? " · " + T("Material.Vein") : string.Empty);
 
     private Action demonstrate;
     private string itemKind;

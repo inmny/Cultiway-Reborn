@@ -36,14 +36,15 @@ public static class ActorExtendTools
     [Hotfixable]
     public static bool TryConsumeElixir(this ActorExtend ae, Entity elixir_entity)
     {
+        if (!elixir_entity.IsAvailable() || !elixir_entity.HasComponent<Elixir>() ||
+            ae?.Base == null || ae.Base.isRekt() || !ae.Base.isAlive()) return false;
         ref Elixir elixir = ref elixir_entity.GetComponent<Elixir>();
         ElixirAsset elixir_asset = Libraries.Manager.ElixirLibrary.get(elixir.elixir_id);
         try
         {
-            if (elixir_asset.consumable_check_action?.Invoke(ae, elixir_entity, ref elixir) ?? true)
-                elixir_asset.effect_action?.Invoke(ae, elixir_entity, ref elixir);
-            else
+            if (elixir_asset == null || elixir_asset.consumable_check_action?.Invoke(ae, elixir_entity, ref elixir) == false)
                 return false;
+            elixir_asset.effect_action?.Invoke(ae, elixir_entity, ref elixir);
         }
         catch (Exception e)
         {

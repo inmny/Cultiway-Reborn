@@ -73,7 +73,7 @@ public static class ArtifactYuanshenControlService
     /// <returns>祭炼归属、节点身份和位置均有效时返回真。</returns>
     public static bool TryResolveOrigin(Actor controller, Entity artifact, out Vector3 origin)
     {
-        origin = default;
+        if (Crafting.InscribedDevices.TrySeat(controller, artifact, out origin)) return true;
         if (controller == null || artifact.IsNull ||
             !artifact.TryGetComponent(out ArtifactYuanshenControl remote) ||
             remote.owner_actor_id != controller.data.id ||

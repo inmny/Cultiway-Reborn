@@ -10,6 +10,7 @@ public class BehPlantXianCultivate : BehaviourActionActor
     [Hotfixable]
     public override BehResult execute(Actor pObject)
     {
+        Crafting.PlantHarvest.Grow(pObject);
         ActorExtend actor_extend = pObject.GetExtend();
         var context = new Libraries.CultivationTriggerContext(
             actor_extend,

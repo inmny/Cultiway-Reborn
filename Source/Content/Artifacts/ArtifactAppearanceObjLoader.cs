@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -156,7 +157,7 @@ internal static class ArtifactAppearanceObjLoader
         {
             RawFace face = rawFaces[faceIndex];
             Vector3[] points = ResolvePoints(vertices, face.Indices);
-            faceNormals[faceIndex] = ArtifactAppearanceMath.FaceNormal(points);
+            faceNormals[faceIndex] = FormMath.FaceNormal(points);
             for (int pointIndex = 0; pointIndex < points.Length; pointIndex++)
             {
                 SmoothKey key = new(face.ObjectName, face.Surface, points[pointIndex]);
@@ -186,7 +187,7 @@ internal static class ArtifactAppearanceObjLoader
                     Vector3 candidate = faceNormals[values[incidentIndex]];
                     if (Vector3.Dot(faceNormal, candidate) >= 0.64f) normal += candidate;
                 }
-                normals[pointIndex] = ArtifactAppearanceMath.Normalize(normal, faceNormal);
+                normals[pointIndex] = FormMath.Normalize(normal, faceNormal);
             }
             faces[faceIndex] = new ArtifactAppearanceModelFace(
                 points,

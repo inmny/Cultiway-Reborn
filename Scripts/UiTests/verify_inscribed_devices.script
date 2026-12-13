@@ -1,0 +1,297 @@
+using Cultiway.Content.Sects;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var starting = World.world.GetTileSimple(68, 159);
+for (int y = 151; y <= 167; y++)
+    for (int x = 58; x <= 88; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+if (!owner.HasCultisys<Magic>())
+    owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level = 4;
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+var devices = asm.GetType("Cultiway.Content.Crafting.InscribedDevices");
+var dataType = asm.GetType("Cultiway.Content.Crafting.InscribedDevice");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(dataType);
+object Field(Entity e, string name)
+{
+    object[] args =
+    {
+        null
+    };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
+    Check((bool)read.Invoke(e, args), "缺少设备");
+    return dataType.GetField(name, bf).GetValue(args[0]);
+}
+
+object Run(string name, params object[] args) => devices.GetMethod(name, bf).Invoke(null, args);
+void Move(int dx)
+{
+    var loc = World.world.GetTile(starting.x + dx, starting.y);
+    actor.current_position = new Vector2(loc.x + .5f, loc.y + .5f);
+    actor.setCurrentTile(loc);
+    actor.updatePos();
+}
+
+Entity Stock() => Process(Process(Give(ItemShapes.Crystal, "导灵晶"), "Ingot"), "Tempered");
+Entity Seal()
+{
+    new BehCraftTalisman().execute(actor);
+    return owner.GetItems().First(x => x.HasComponent<Talisman>() && !(bool)read.Invoke(x, new object[] { null }));
+}
+
+var camera = World.world.camera;
+camera.transform.position = new Vector3(starting.x + 4, starting.y + 1, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6f);
+camera.orthographicSize = 6f;
+World.world.setZoomOrthographic(6f);
+Config.ui_main_hidden = true;
+await Frames(22);
+Move(0);
+var array = Seal();
+Check(Run("Spell", array) != null, "封存术无法投送");
+Check((bool)Run("Place", owner, array, Stock(), false), "阵眼建立失败");
+Check((float)Field(array, "Charge") == 0, "空阵未经供给就有灵力");
+var spare = Stock();
+Check(!(bool)Run("Place", owner, array, spare, false) && spare.IsAvailable(), "重复阵位被扣料");
+Move(5);
+Check((bool)Run("Place", owner, array, spare, false), "阵旗未接通");
+Check((int)Field(array, "Connected") == 3, "支路未通");
+var cells = Field(array, "Nodes");
+var gap = World.world.GetTile(starting.x + 3, starting.y);
+var ground = gap.main_type;
+var top = gap.top_type;
+gap.setTileTypes(TileLibrary.deep_ocean, null);
+Check((int)Run("Connected", cells, null) == 1, "断地仍在导通");
+gap.setTileTypes(ground, top);
+Check((int)Run("Connected", cells, null) == 3, "恢复地面未导通");
+Move(2);
+var puppet = Seal();
+Check((bool)Run("Place", owner, puppet, Stock(), true), "傀儡未展开");
+var carrier = (long)Field(puppet, "Carrier");
+var carrierActor = World.world.units.get(carrier);
+carrierActor.current_position = new Vector2(starting.x + 2.5f, starting.y + 2.5f);
+carrierActor.setCurrentTile(World.world.GetTile(starting.x + 2, starting.y + 2));
+carrierActor.updatePos();
+var enemy = World.world.units.createNewUnit("wolf", World.world.GetTile(starting.x + 8, starting.y), pAdultAge: true);
+World.world.units.checkContainer();
+enemy.addTrait("super_health");
+enemy.updateStats();
+// 加耐久特质后补到新上限，让远景检查仍有同一只活靶。
+enemy.data.health = enemy.getMaxHealth();
+actor.addAggro(enemy);
+enemy.addAggro(actor);
+actor.attack_timer = 999;
+enemy.attack_timer = 999;
+for (int x = -5; x <= 15; x++)
+    for (int y = -5; y <= 5; y++)
+        WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x + x, starting.y + y), 80);
+WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x, starting.y), 0);
+Run("Tick", array, (double)Field(array, "NextAt"));
+Check((float)Field(array, "Dissipated") > 0, "支路未供能");
+await Frames(12);
+var start = World.world.getCurWorldTime();
+float before = enemy.data.health;
+Config.paused = false;
+await Game.WaitUntil(() => World.world.getCurWorldTime() > start + 1.04, 1500);
+Screen.Capture("creation-device.png");
+await Game.WaitUntil(() => World.world.getCurWorldTime() > start + 2, 1500);
+Config.paused = true;
+var a = (int)Field(array, "Released");
+var b = (int)Field(puppet, "Released");
+Check(a > 0 && b > 0, $"近景出手异常 {a} / {b}");
+MoveCamera.instance.forceZoom(100f);
+camera.orthographicSize = 100f;
+World.world.setZoomOrthographic(100f);
+await Frames(25);
+Check(!MapBox.isRenderGameplay(), "未切换远景");
+Config.paused = false;
+await Game.WaitUntil(() => World.world.getCurWorldTime() > start + 8, 1500);
+Config.paused = true;
+var farA = (int)Field(array, "Released");
+var farB = (int)Field(puppet, "Released");
+Check(!enemy.isRekt() && enemy.isAlive(), "远景检查前靶子已经死亡");
+var after = enemy.data.health;
+Check(farA > a && farB > b, $"远景未发 {a}/{b} -> {farA}/{farB} {Field(array, "Charge")} {Field(puppet, "Charge")} {enemy.isAlive()}");
+// 结束敌对接触再验证运输。否则未授权领料的空档中，傀儡仍可正常起手攻击。
+if (enemy.isAlive()) enemy.dieAndDestroy(AttackType.None);
+Run("Recall", puppet);
+Move(0);
+Check((bool)Run("Place", owner, puppet, default(Entity), true), "维护傀儡重派失败");
+carrier = (long)Field(puppet, "Carrier");
+carrierActor = World.world.units.get(carrier);
+World.world.units.checkContainer();
+var wear = (int[])Field(array, "Wear");
+Check(wear.Sum() == farA && ((int[])Field(puppet, "Wear")).Sum() == farB, "出手和部件磨损不符");
+
+// 将已检验过的实物调到寿命末端，后续领用、加工、行走、替换和召回均走玩法入口。
+wear[1] = (int)devices.GetField("Endurance", bf).GetRawConstantValue();
+var original = ((MaterialLot[])Field(array, "Parts"))[1].Batch;
+var sect = Cultiway.WorldboxGame.I.Sects.newObject();
+sect.Setup(actor);
+var supply = Give(ItemShapes.Crystal, "宗库导灵晶");
+Check(SectTreasureService.TryContribute(actor, supply), "原矿入库失败");
+sect.AddContribution(actor, 1000);
+var price = SectTreasurePolicy.GetClaimCost(actor, supply);
+var balance = actor.GetAvailableSectContribution();
+Check((bool)Run("Assign", owner, puppet, true, false), "维护派工失败");
+Move(0);
+void Park()
+{
+    carrierActor.current_position = actor.current_position;
+    carrierActor.setCurrentTile(actor.current_tile);
+    carrierActor.updatePos();
+}
+Park();
+Run("Tick", puppet, (double)Field(puppet, "NextAt"));
+Check(sect.Treasures.IsStored(supply) && Field(puppet, "Cargo") == null, "未授权就领取宗库矿料");
+Check((bool)Run("Assign", owner, puppet, true, true), "领料授权失败");
+Run("Tick", puppet, (double)Field(puppet, "NextAt"));
+string shipment = (string)Field(puppet, "Cargo");
+Check(shipment != null && supply.IsNull && actor.GetAvailableSectContribution() == balance - price,
+    $"领料或加工失败 {shipment} {supply.IsNull} {balance} {price} {actor.GetAvailableSectContribution()}");
+Check(carrierActor.GetExtend().GetItems().Any(x => x.TryGetComponent(out MaterialLot lot) && lot.Batch == shipment && lot.Form == "Tempered"), "在途实物缺失");
+var ownerId = actor.id;
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "device-save");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+actor = World.world.units.get(ownerId);
+owner = actor.GetExtend();
+var all = owner.GetItems().Where(e => (bool)read.Invoke(e, new object[] { null })).ToArray();
+Check(all.Length == 2, "设备读回失败 " + string.Join(",", Cultiway.ModClass.I.WorldSaves.LastReport.Skipped));
+array = all.Single(e => !(bool)Field(e, "Mobile"));
+puppet = all.Single(e => (bool)Field(e, "Mobile"));
+Check((long)Field(puppet, "Carrier") == carrier && (int)Field(array, "Released") == farA && (int)Field(puppet, "Released") == farB, "部署读回失败");
+carrierActor = World.world.units.get(carrier);
+Check((string)Field(puppet, "Cargo") == shipment && carrierActor.GetExtend().GetItems().Any(x => x.TryGetComponent(out MaterialLot lot) && lot.Batch == shipment), "读回丢失在途物料");
+Check(((MaterialLot[])Field(array, "Parts"))[1].Batch == original, "运达前已替换");
+Config.paused = false;
+await Game.WaitUntil(() => (int)Field(array, "Repairs") > 0 || World.world.getCurWorldTime() > start + 23, 2000);
+Config.paused = true;
+Check((int)Field(array, "Repairs") == 1 && (string)Field(puppet, "Cargo") == null &&
+    ((MaterialLot[])Field(array, "Parts"))[1].Batch == shipment && (int)Field(array, "Connected") == 3,
+    "运抵复通失败 " + carrierActor.current_position + " " + Field(puppet, "Cargo"));
+Run("Recall", puppet);
+Run("Recall", array);
+Check((long)Field(puppet, "Owner") == 0 && (long)Field(array, "Owner") == 0 && (float)Field(puppet, "Health") > 0, "召回未归还");
+// 读档后到确定有效的陆地重新布阵，避免人物在战斗后停留在海面。
+starting = World.world.GetTileSimple(68, 159);
+Move(0);
+Check((bool)Run("Place", owner, array, default(Entity), false), "重新布阵失败");
+Run("Recall", array);
+float charge = (float)Field(array, "Charge");
+int repairs = (int)Field(array, "Repairs");
+var material = (MaterialLot[])Field(array, "Parts");
+Check((bool)Run("Dismantle", owner, array) && !(bool)Run("Dismantle", owner, array), "重复拆阵");
+Check(array.HasComponent<Talisman>() && Run("Spell", array) != null, "拆阵未保留封存术");
+foreach (var part in material)
+{
+    var scrap = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Parent == part.Batch).GetComponent<MaterialLot>();
+    Check(scrap.Form == "Scrap" && scrap.Units + scrap.Loss == part.Units && scrap.Batch != part.Batch,
+        "拆阵余料不守恒");
+}
+Config.ui_main_hidden = false;
+return new
+{
+    a,
+    b,
+    farA,
+    farB,
+    before,
+    after,
+    carrier,
+    shipment,
+    price,
+    repairs,
+    charge,
+    puppetCharge = Field(puppet, "Charge"),
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()
+};

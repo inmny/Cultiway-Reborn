@@ -1,0 +1,152 @@
+using Cultiway.Core.Semantics;
+using Cultiway.Content.Const;
+using Cultiway.Content.Combat;
+using Cultiway.Core.Libraries;
+using System.IO;
+using Cultiway.Content.Crafting;
+using Entity = Friflo.Engine.ECS.Entity;
+using Cultiway.Utils;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.YaoBeasts;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev"))
+    throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n = 6)
+{
+    for (int i = 0; i < n; i++)
+        await Game.NextFrame();
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var starting = World.world.GetTileSimple(63, 82);
+for (int y = 70; y <= 86; y++)
+    for (int x = 58; x <= 88; x++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        if (tile.building != null)
+            tile.building.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+var actor = World.world.units.createNewUnit("human", starting, pAdultAge: true);
+actor.setName("沈青玄");
+actor.addTrait("super_health");
+actor.updateStats();
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>())
+    owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+if (!owner.HasElementRoot())
+    owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+var facts = asm.GetType("Cultiway.Content.Semantics.MaterialFacts");
+void Check(bool ok, string message)
+{
+    if (!ok)
+        throw new Exception(message);
+}
+
+Entity Give(ItemShapeAsset shape, string name, string organ = null)
+{
+    var lot = (MaterialLot)facts.GetMethod("Harvest", bf).Invoke(null, new object[] { shape, "样例", organ });
+    var item = SpecialItemUtils.StartBuild(shape, World.world.getCurWorldTime(), actor.getName()).AddTag<TagIngredient>().AddComponent(lot).AddComponent(ItemLevel.FromValue(21)).AddComponent(new Friflo.Engine.ECS.EntityName(name)).Build();
+    owner.AddSpecialItem(item);
+    return item;
+}
+
+Entity Process(Entity input, string form, bool expected = true)
+{
+    object[] args =
+    {
+        actor,
+        input,
+        form,
+        null
+    };
+    bool result = (bool)workshop.GetMethod("TryProcess", bf).Invoke(null, args);
+    Check(result == expected, form + "受理结果异常");
+    return (Entity)args[3];
+}
+
+actor.updateStats();
+var atom = ElixirEffectAtoms.WakanRestore;
+var context = new ElixirRecipeContext { ingredient_count = 1, quality_stage = 1,
+    semantics = atom.semantic_affinities.Select(a => new SemanticContribution(a.semantic, a.weight / 6f)).ToArray() };
+var recipe = Cultiway.Content.Libraries.Manager.ElixirLibrary.GetOrAddDefinition(new ElixirRecipeDefinition {
+    AssetId = "Cultiway.Verify.Courses.Restore", Ingredients = new[] { new ElixirIngredientRequirement { minimum_quality_stage = 1,
+        semantics = context.semantics.Select(v => new ElixirSemanticRequirement(Cultiway.ModClass.L.SemanticLibrary.get(v.semantic_id),v.strength)).ToArray(),
+        required_semantics = atom.required_semantics } }, Context = context, Seed = 1 }, out _);
+Check(recipe.effect_type == ElixirEffectType.Restore, "未得到回灵丹方");
+Entity Brew(Entity herbs)
+{
+    var pill = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime(), actor.getName())
+        .AddComponent(new CraftingElixir { elixir_id = recipe.id }).AddTag<TagUncompleted>().Build();
+    recipe.Craft(owner, pill, owner, new[] { herbs });
+    return pill;
+}
+var pure = Brew(Process(Process(Give(ItemShapes.Lotus, "寒玉莲"), "Extract"), "Refined"));
+var rough = Brew(Process(Give(ItemShapes.Horn, "角粉", "yao.horn.thunder"), "Powder"));
+var dose = pure.GetComponent<Elixir>().value;
+var type = asm.GetType("Cultiway.Content.Crafting.ElixirCourse");
+var read = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(type);
+int Portions()
+{
+    object[] values = { null };
+    return (bool)read.Invoke(owner.E, values) ? (int)type.GetField("Portions").GetValue(values[0]) : 0;
+}
+owner.GetCultisys<Xian>().wakan = actor.stats[BaseStatses.MaxWakan.id];
+Check(!owner.TryConsumeElixir(pure) && pure.IsAvailable(), "满灵时错误消耗");
+owner.GetCultisys<Xian>().wakan = 0;
+Check(owner.TryConsumeElixir(pure) && pure.IsNull && Portions() == 2, "首剂未生效");
+float initial = owner.GetCultisys<Xian>().wakan;
+Check(Math.Abs(initial - dose / 3f) < .001f, "首剂剂量错误");
+Check(!owner.TryConsumeElixir(rough) && rough.IsAvailable(), "叠服未拦截");
+var id = actor.id;
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "course-save");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+actor = World.world.units.get(id);
+owner = actor.GetExtend();
+Check(Portions() == 2, "续服读回失败 " + Portions());
+rough = owner.GetItems().Single(i => i.HasComponent<Elixir>());
+actor.removeTrait("poison_immune");
+actor.updateStats();
+asm.GetType("Cultiway.Content.Combat.BasicSpells.VenomPouchCast").GetMethod("PutPoison", bf).Invoke(null, new object[] { actor, actor, 12f, 1f });
+bool Poison() => CombatStatusEffects.HasStatus(actor, Cultiway.Content.StatusEffects.Poison);
+Check(Poison(), "施毒失败");
+Config.paused = false;
+await Game.WaitUntil(() => Portions() == 1, 900);
+Check(!Poison(), "第二剂未清毒");
+await Game.WaitUntil(() => Portions() == 0, 900);
+owner.GetCultisys<Xian>().wakan = 0;
+Check(owner.TryConsumeElixir(rough), "末剂后未能服用另一颗");
+await Game.WaitUntil(() => Portions() == 0, 900);
+Config.paused = true;
+Check(Poison(), "高杂质未产生中毒");
+return new { dose, initial, poison = Poison(), skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray() };

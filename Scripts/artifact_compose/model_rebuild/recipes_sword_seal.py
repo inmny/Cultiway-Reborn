@@ -1,11 +1,23 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """剑与印两类法器的模块模型。"""
 
 from __future__ import annotations
 
+import itertools
+import json
+import math
+from pathlib import Path
+
+from . import relief
 from .builder import ModelBuilder, crescent_outline
-from .motifs import cloud_pair, diamond_rune, jewel, lotus, small_bell, star_rune, tassel, trigram
+from .motifs import (
+    cloud_pair,
+    diamond_rune,
+    jewel,
+    lotus,
+    small_bell,
+    tassel,
+)
+from .recipes_seal import seal_base, seal_body, seal_crown, seal_face, seal_mountain
 
 
 def build_sword_seal(module: str, variant: str) -> ModelBuilder | None:
@@ -42,6 +54,8 @@ def _faceted_blade(
 
 
 def sword_blade(variant: str) -> ModelBuilder:
+    if variant == "star_blade":
+        return relief.star_blade()
     mesh = ModelBuilder()
     if variant == "crystal":
         _faceted_blade(
@@ -71,8 +85,58 @@ def sword_blade(variant: str) -> ModelBuilder:
     return mesh
 
 
+def _thunder_guard() -> ModelBuilder:
+    """用灵物谱角面的离线采样制作左右对称的导灵剑格。"""
+    mesh = sword_guard("crescent")
+    source = Path(__file__).resolve().parents[2] / "CreationModels" / "antler.json"
+    branches = json.loads(source.read_text("utf8"))
+    for branch, rows in enumerate(branches):
+        for j, (lower, upper) in enumerate(itertools.pairwise(rows)):
+            for i in range(len(lower)):
+                next_i = (i + 1) % len(lower)
+                material, surface = ("edge", "polished_metal") if j in (0, 8) else ("metal", "bone")
+                if i == (1 + j // 3) % len(lower):
+                    material, surface = "gem", "emissive"
+                points = [lower[i], lower[next_i], upper[next_i]]
+                if upper[i] != upper[next_i]:
+                    points.append(upper[i])
+                if branch < len(branches) // 2:
+                    points.reverse()
+                mesh.face(f"vein_{branch}", material, surface, [tuple(p) for p in points])
+    return mesh
+
+
+def _silk_knot() -> ModelBuilder:
+    """在原缠柄的顶端锚点下编丝，穗根束起，穗尾逐渐散开。"""
+    mesh = sword_grip_legacy("wrapped")
+    radii = (.025, .039, .05, .022, .032, .036, .038, .035, .025, .008)
+    for strand in range(8):
+        angle = math.tau * strand / 8
+        previous = []
+        for row, radius in enumerate(radii):
+            t = row / (len(radii) - 1)
+            spread = .025 + .12 * t ** 2
+            x = math.sin(angle + 5 * t) * spread + .23 * t ** 2
+            y = -.8 - t * (.64 + .09 * math.cos(angle))
+            z = math.cos(angle + 5 * t) * spread + .085 * math.sin(t * math.pi)
+            points = [(x + radius, y, z), (x, y, z + radius), (x - radius, y, z), (x, y, z - radius)]
+            material, surface = "wrap", "silk"
+            if row in (1, 4):
+                material, surface = "pommel", "polished_metal"
+            elif row in (2, 3):
+                material, surface = "gem", "emissive"
+            for i in range(len(previous)):
+                k = (i + 1) % len(points)
+                mesh.face(f"tassel_{strand}", material, surface, (previous[i], previous[k], points[k], points[i]))
+            previous = points
+    return mesh
+
+
 def sword_guard(variant: str) -> ModelBuilder:
+    if variant == "thunder_horn":
+        return _thunder_guard()
     mesh = ModelBuilder()
+    relief.grip_socket(mesh)
     if variant == "bar":
         mesh.extrude("ritual_bar", "metal", "polished_metal", ((-0.55, -0.06), (-0.43, 0.08), (-0.12, 0.05), (0, 0.11), (0.12, 0.05), (0.43, 0.08), (0.55, -0.06), (0.22, -0.10), (-0.22, -0.10)), 0.20)
         jewel(mesh, "bar_gem", (0, 0, 0.14), 0.11, material="gem", surface="jade")
@@ -94,6 +158,8 @@ def sword_guard(variant: str) -> ModelBuilder:
 
 
 def sword_grip_legacy(variant: str) -> ModelBuilder:
+    if variant == "silk_knot":
+        return _silk_knot()
     mesh = ModelBuilder()
     if variant == "wrapped":
         mesh.box("wrapped_grip", "grip", "wood", (0.22, 0.78, 0.20), (0, -0.40, 0))
@@ -112,6 +178,7 @@ def sword_grip_legacy(variant: str) -> ModelBuilder:
 
 def sword_grip_core(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
+    mesh.torus("charm_loop", "ridge", "polished_metal", .115, .025, 10, 4, (0,-.52,0))
     if variant == "silk_cord":
         mesh.box("silk_grip_core", "grip", "wood", (0.19, 0.70, 0.18), (0, -0.35, 0))
         for index in range(6):
@@ -161,105 +228,6 @@ def sword_charm(variant: str) -> ModelBuilder:
         small_bell(mesh, "sword_bell", (0.02, -0.40, 0), 0.30, material="charm", surface="polished_metal")
         jewel(mesh, "bell_gem", (0.02, -0.38, 0.12), 0.05, material="gem", surface="emissive")
         mesh.ribbon("bell_tail", "edge", "silk", ((0, -0.52), (0, -0.72)), 0.045, 0.035, (0.02, 0, 0))
-    return mesh
-
-
-def seal_mountain(variant: str) -> ModelBuilder:
-    mesh = ModelBuilder()
-    body_surface = "jade" if variant == "green" else "stone"
-    mesh.frustum("mountain_base_lower", "right", body_surface, (0.78, 0.56), (0.70, 0.50), 0.22, 4, (0, -0.64, 0), start_angle=45)
-    mesh.frustum("mountain_base_upper", "ridge", "polished_metal", (0.69, 0.49), (0.60, 0.43), 0.12, 4, (0, -0.47, 0), start_angle=45)
-    peaks = (
-        (-0.30, -0.38, 0.42, 0.78, -0.08),
-        (0.04, -0.34, 0.50, 1.12, 0.02),
-        (0.36, -0.37, 0.34, 0.70, 0.10),
-    )
-    for index, (x, base_y, half_width, height, z) in enumerate(peaks):
-        outline = ((-half_width, 0), (-half_width * 0.48, height * 0.42), (0, height), (half_width * 0.45, height * 0.36), (half_width, 0))
-        mesh.extrude(f"mountain_peak_{index}", "left" if index == 1 else "right", body_surface, outline, 0.22, (x, base_y, z))
-        mesh.ribbon(
-            f"mountain_ridge_{index}", "ridge", "polished_metal",
-            ((x - half_width * 0.30, base_y + height * 0.20), (x, base_y + height * 0.82)),
-            0.038, 0.035, (0, 0, z + 0.13),
-        )
-    mesh.ribbon("mountain_water", "water", "emissive", ((-0.55, -0.38), (-0.20, -0.31), (0.14, -0.38), (0.52, -0.30)), 0.055, 0.04, (0, 0, 0.28))
-    jewel(mesh, "mountain_moon", (-0.36, 0.14, 0.14), 0.06, material="top", surface="emissive")
-    return mesh
-
-
-def seal_base(variant: str) -> ModelBuilder:
-    mesh = ModelBuilder()
-    if variant == "square_bevel":
-        mesh.frustum("square_base", "right", "jade", (0.64, 0.50), (0.58, 0.45), 0.20, 4, (0, -0.12, 0), start_angle=45)
-        mesh.frustum("square_step", "ridge", "polished_metal", (0.57, 0.44), (0.48, 0.37), 0.11, 4, (0, 0.03, 0), start_angle=45)
-    elif variant == "octagonal_step":
-        mesh.frustum("octagonal_base", "right", "stone", (0.66, 0.51), (0.59, 0.45), 0.20, 8, (0, -0.12, 0), start_angle=22.5)
-        mesh.frustum("octagonal_step", "ridge", "polished_metal", (0.58, 0.44), (0.48, 0.36), 0.11, 8, (0, 0.03, 0), start_angle=22.5)
-    else:
-        mesh.frustum("lotus_base", "right", "jade", (0.64, 0.49), (0.56, 0.43), 0.18, 8, (0, -0.11, 0), start_angle=22.5)
-        mesh.frustum("lotus_step", "ridge", "polished_metal", (0.55, 0.42), (0.46, 0.35), 0.10, 8, (0, 0.03, 0), start_angle=22.5)
-        lotus(mesh, "lotus_plinth", (0, 0.05, 0.38), 0.24, petals=8, material="main", surface="polished_metal")
-        mesh.ribbon("plinth_ridge", "ridge", "polished_metal", ((-0.46, -0.02), (0.46, -0.02)), 0.038, 0.03, (0, 0, 0.42))
-    return mesh
-
-
-def seal_body(variant: str) -> ModelBuilder:
-    mesh = ModelBuilder()
-    if variant == "jade_block":
-        mesh.frustum("jade_block", "top", "jade", (0.50, 0.42), (0.44, 0.37), 0.64, 4, (0, 0.32, 0), start_angle=45)
-        mesh.beveled_box("jade_inset", "left", "polished_metal", (0.64, 0.42, 0.045), 0.065, (0, 0.31, 0.39))
-        mesh.ribbon("jade_block_shoulder", "ridge", "polished_metal", ((-0.38, 0.58), (0.38, 0.58)), 0.035, 0.03, (0, 0, 0.25))
-    elif variant == "tall_tablet":
-        mesh.frustum("tall_tablet", "top", "stone", (0.39, 0.34), (0.34, 0.29), 0.68, 4, (0, 0.34, 0), start_angle=45)
-        for y in (0.20, 0.38, 0.56):
-            mesh.ribbon(f"tablet_ridge_{y}", "ridge", "polished_metal", ((-0.20, 0), (0.20, 0)), 0.032, 0.028, (0, y, 0.32))
-    else:
-        mesh.lathe("round_dragon_body", "top", "jade", ((0.40, 0), (0.46, 0.10), (0.44, 0.52), (0.34, 0.64)), 16, cap_bottom=True)
-        mesh.torus("round_body_foot", "ridge", "polished_metal", 0.42, 0.028, 16, 4, (0, 0.05, 0))
-        mesh.ribbon("dragon_coil", "ridge", "polished_metal", ((-0.27, 0.16), (0.22, 0.28), (-0.20, 0.43), (0.18, 0.57)), 0.042, 0.035, (0, 0, 0.43))
-    return mesh
-
-
-def seal_crown(variant: str) -> ModelBuilder:
-    mesh = ModelBuilder()
-    if variant == "mountain_peak":
-        mesh.extrude("mountain_crown_back", "top", "jade", ((-0.38, 0), (-0.22, 0.24), (-0.08, 0.18), (0.04, 0.52), (0.17, 0.24), (0.36, 0)), 0.26, (0, 0, -0.04))
-        mesh.extrude("mountain_crown_front", "main", "jade", ((-0.26, 0), (-0.12, 0.18), (0.02, 0.40), (0.14, 0.15), (0.28, 0)), 0.15, (0.05, 0, 0.15))
-        mesh.ribbon("peak_ridge", "ridge", "polished_metal", ((0.04, 0.08), (0.04, 0.46)), 0.035, 0.03, (0, 0, 0.18))
-        jewel(mesh, "peak_moon", (-0.20, 0.24, 0.14), 0.042, material="gem", surface="emissive")
-    elif variant == "guardian_lion":
-        mesh.ellipsoid("lion_body", "top", "stone", (0.28, 0.15, 0.19), 12, 5, (-0.06, 0.15, 0))
-        mesh.ellipsoid("lion_chest", "main", "stone", (0.15, 0.18, 0.15), 10, 5, (0.13, 0.20, 0.04))
-        mesh.ring("lion_mane", "ridge", "aged_metal", (0.20, 0.19), (0.145, 0.135), 0.08, 12, (0.13, 0.34, 0.05))
-        mesh.ellipsoid("lion_head", "main", "stone", (0.145, 0.13, 0.13), 10, 5, (0.14, 0.34, 0.10))
-        for x in (0.07, 0.20):
-            mesh.extrude(f"lion_ear_{x}", "ridge", "aged_metal", ((-0.045, 0), (0, 0.10), (0.045, 0)), 0.06, (x, 0.43, 0.08))
-        jewel(mesh, "lion_eye", (0.20, 0.37, 0.22), 0.024, material="gem", surface="emissive")
-        mesh.ribbon("lion_tail", "ridge", "aged_metal", ((-0.27, 0.15), (-0.37, 0.28), (-0.29, 0.38)), 0.045, 0.05, (0, 0, 0.08))
-        for x in (-0.18, 0.15):
-            mesh.ellipsoid(f"lion_paw_{x}", "main", "stone", (0.09, 0.065, 0.08), 8, 4, (x, 0.035, 0.10))
-    else:
-        mesh.ring("dragon_loop", "top", "jade", (0.29, 0.27), (0.18, 0.16), 0.18, 14, (0, 0.26, 0))
-        mesh.ribbon("dragon_spine", "ridge", "polished_metal", ((-0.23, 0.13), (-0.05, 0.44), (0.23, 0.29)), 0.042, 0.04, (0, 0, 0.13))
-        mesh.extrude("dragon_head", "main", "jade", ((-0.08, 0.40), (0.04, 0.52), (0.15, 0.42), (0.06, 0.33)), 0.12, (0, 0, 0.10))
-        jewel(mesh, "dragon_loop_gem", (0, 0.26, 0.16), 0.055, material="gem", surface="emissive")
-    return mesh
-
-
-def seal_face(variant: str) -> ModelBuilder:
-    mesh = ModelBuilder()
-    if variant == "heaven_script":
-        mesh.beveled_box("script_plate", "ridge", "polished_metal", (0.54, 0.36, 0.055), 0.06, (0, 0.32, 0.40))
-        for index, y in enumerate((0.22, 0.32, 0.42)):
-            mesh.ribbon(f"heaven_script_{index}", "core", "emissive", ((-0.14 + index * 0.035, 0), (0.14 - index * 0.02, 0)), 0.025, 0.025, (0, y, 0.45))
-    elif variant == "eight_trigrams":
-        mesh.disc("trigram_plate", "ridge", "polished_metal", 0.28, 0.24, 0.055, 16, (0, 0.32, 0.40))
-        trigram(mesh, "seal_trigram", (0, 0.32, 0.45), 0.17, material="main", surface="aged_metal")
-        jewel(mesh, "trigram_gem", (0, 0.32, 0.50), 0.038, material="gem", surface="emissive")
-    else:
-        mesh.extrude("eye_plate", "ridge", "polished_metal", ((-0.28, 0.32), (-0.14, 0.45), (0, 0.49), (0.14, 0.45), (0.28, 0.32), (0.14, 0.19), (0, 0.15), (-0.14, 0.19)), 0.06, (0, 0, 0.40))
-        mesh.faceted_disc("celestial_eye", "core", "emissive", 0.11, 0.08, 0.05, 0.04, 12, (0, 0.32, 0.47))
-        jewel(mesh, "eye_pupil", (0, 0.32, 0.52), 0.030, material="gem", surface="crystal")
     return mesh
 
 

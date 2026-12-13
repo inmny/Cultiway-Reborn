@@ -17,6 +17,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": 17, "pitch": 7, "roll": 41}},
         { "key": "world_idle", "camera": { "yaw": -28, "pitch": 16, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": -28, "pitch": 16, "roll": 0 }, "margin": 3 }
       ],
@@ -40,50 +41,34 @@
           "slot": "guard",
           "module": "sword_guard3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.08,
-            0
-          ],
-          "z": 20
+          "position": [0, -0.02, 0],
+          "z": 20,
+          "attach_to": {"slot": "blade", "anchor": "hilt"}
         },
         {
           "slot": "grip",
           "module": "sword_grip_core3d",
           "anchor": "top",
-          "position": [
-            0,
-            -0.02,
-            0
-          ],
-          "z": 30
+          "position": [0, -0.086, 0],
+          "z": 30,
+          "attach_to": {"slot": "guard", "anchor": "center"}
         },
         {
           "slot": "pommel",
           "module": "sword_pommel3d",
           "anchor": "top",
-          "position": [
-            0,
-            -0.7,
-            0
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "z": 40,
+          "attach_to": {"slot": "grip", "anchor": "bottom"}
         },
         {
           "slot": "charm",
           "module": "sword_charm3d",
           "anchor": "knot",
-          "position": [
-            0.16,
-            -0.58,
-            0.02
-          ],
-          "rotation": [
-            0,
-            0,
-            -8
-          ],
-          "z": 50
+          "position": [0, 0, 0],
+          "rotation": [0, 0, -8],
+          "z": 50,
+          "attach_to": {"slot": "grip", "anchor": "charm"}
         }
       ]
     },
@@ -103,6 +88,7 @@
         ]
       },
       "views": [
+        {"key": "inspection", "camera": {"yaw": -17, "pitch": 10, "roll": -41}},
         { "key": "world_idle", "camera": { "yaw": 12, "pitch": 18, "roll": 0 }, "margin": 2 },
         { "key": "world_active", "camera": { "yaw": 12, "pitch": 18, "roll": 0 }, "margin": 3 }
       ],
@@ -131,55 +117,35 @@
           "slot": "guard",
           "module": "sword_guard3d",
           "anchor": "center",
-          "position": [
-            0,
-            0.1,
-            0
-          ],
-          "scale": [
-            1.08,
-            1,
-            1
-          ],
-          "z": 20
+          "position": [0, -0.02, 0],
+          "scale": [1.08, 1, 1],
+          "z": 20,
+          "attach_to": {"slot": "blade", "anchor": "hilt"}
         },
         {
           "slot": "grip",
           "module": "sword_grip_core3d",
           "anchor": "top",
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "z": 30
+          "position": [0, -0.086, 0],
+          "z": 30,
+          "attach_to": {"slot": "guard", "anchor": "center"}
         },
         {
           "slot": "pommel",
           "module": "sword_pommel3d",
           "anchor": "top",
-          "position": [
-            0,
-            -0.72,
-            0
-          ],
-          "z": 40
+          "position": [0, 0, 0],
+          "z": 40,
+          "attach_to": {"slot": "grip", "anchor": "bottom"}
         },
         {
           "slot": "charm",
           "module": "sword_charm3d",
           "anchor": "knot",
-          "position": [
-            -0.16,
-            -0.6,
-            0.02
-          ],
-          "rotation": [
-            0,
-            0,
-            10
-          ],
-          "z": 50
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 10],
+          "z": 50,
+          "attach_to": {"slot": "grip", "anchor": "charm"}
         }
       ]
     }
