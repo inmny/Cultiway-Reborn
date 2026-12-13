@@ -46,6 +46,20 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<Entity>(journal.Details, "Artifact", item => item.Id.ToString(),
             Describe, Refresh, Pick, item => Show(item, true), inspection.Close);
+        journal.Remember(() =>
+        {
+            long id = _actor?.id ?? 0;
+            var point = catalog.Capture();
+            bool batchMode = selecting;
+            var ids = _selectedArtifactIds.ToArray();
+            return () =>
+            {
+                if (_actor == null || _actor.id != id || !_actor.isAlive()) return;
+                selecting = batchMode;
+                _selectedArtifactIds.UnionWith(ids);
+                catalog.Restore(point);
+            };
+        });
         pavilion = journal.Link(0, "Pavilion", BaibaoUiIcons.Pavilion, OpenPavilion);
         batch = journal.Link(1, "Batch", UiIcons.Select, () =>
         {
@@ -97,7 +111,9 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
         archive.Select(true, _selectedArtifactIds.Count > 0);
         archive.Text.text = Caption("Archive") + " " + _selectedArtifactIds.Count;
         string hint = valid ? _actor.getName() + " · " + JournalInspection.T("SearchItem") : "";
-        var filtered = items.Where(item => catalog.Matches(Name(item)));
+        var filtered = items.Where(item => catalog.Matches(Name(item))).ToList();
+        int hidden = _selectedArtifactIds.Count - filtered.Count(item => _selectedArtifactIds.Contains(item.Id));
+        if (hidden > 0) archive.Text.text += string.Format("Cultiway.Baibao.UI.Hidden".Localize(), hidden);
         catalog.Bind(filtered, hint, !valid ? "Cultiway.Baibao.UI.State.TargetUnavailable".Localize() :
             items.Count == 0 ? JournalInspection.T("NoArtifacts") : JournalInspection.T("NoPlans"));
     }

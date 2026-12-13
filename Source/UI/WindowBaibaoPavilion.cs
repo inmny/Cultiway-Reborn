@@ -54,6 +54,18 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
         _optionMenu = journal.Menu(context);
         catalog = new UiJournalCatalog<ArtifactBlueprint>(journal.Details, "Blueprint", plan => plan.Id,
             Describe, Refresh, plan => Show(plan, false), plan => Show(plan, true), inspection.Close);
+        journal.Remember(() =>
+        {
+            var point = catalog.Capture();
+            var settings = (_view, favoritesOnly, _sort);
+            string shape = _shapeFilter > 0 ? _shapes[_shapeFilter - 1].id : null;
+            return () =>
+            {
+                (_view, favoritesOnly, _sort) = settings;
+                _shapeFilter = Array.FindIndex(_shapes, asset => asset.id == shape) + 1;
+                catalog.Restore(point);
+            };
+        });
         all = journal.Link(0, "Catalog", BaibaoUiIcons.Pavilion, () =>
         {
             _view = PavilionView.Catalog;

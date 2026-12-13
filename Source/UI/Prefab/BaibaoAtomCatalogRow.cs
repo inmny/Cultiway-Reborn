@@ -51,6 +51,8 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
             : traitSummary;
         _chrome.SetState(focused ? UiControlState.Selected : UiControlState.Normal);
 
+        (_focus.GetComponent<UiBoundPress>() ?? _focus.gameObject.AddComponent<UiBoundPress>()).Bind(atom);
+        (_action.GetComponent<UiBoundPress>() ?? _action.gameObject.AddComponent<UiBoundPress>()).Bind((atom, selected));
         _focus.onClick.RemoveAllListeners();
         _focus.onClick.AddListener(focus.Invoke);
         _action.onClick.RemoveAllListeners();

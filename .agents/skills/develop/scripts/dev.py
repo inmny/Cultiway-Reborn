@@ -174,8 +174,8 @@ class Environment:
         target.parent.mkdir(parents=True, exist_ok=True)
         self.platform.copy(source, target, command)
 
-    def setup(self, game_source=None, toolbox_source=None, software_rendering=None):
-        """准备私有游戏及客户端，并写入当前 worktree 的开发引用。"""
+    def setup(self, game_source=None, toolbox_source=None, software_rendering=None, *, remember_defaults=None):
+        """临时副本沿用自身设置，避免修改其他任务的默认路径和编译引用。"""
         config_path = self.root / "config.json"
         config = read_json(config_path) if config_path.exists() else {}
         old = self.load() if self.record.exists() else {}
@@ -266,13 +266,17 @@ class Environment:
                 {"name": "autosaves", "boolVal": False},
                 {"name": "preload_windows", "boolVal": False},
                 {"name": "fullscreen", "boolVal": False}]})
-        props = '<Project><PropertyGroup><GameRootPath>' + escape(str(self.game))
-        props += '</GameRootPath></PropertyGroup></Project>\n'
-        (self.worktree / ".cultiway-dev.props").write_text(props, encoding="utf-8")
+        if remember_defaults is None:
+            remember_defaults = old.get("rememberDefaults", True)
+        state["rememberDefaults"] = remember_defaults
+        if remember_defaults:
+            props = '<Project><PropertyGroup><GameRootPath>' + escape(str(self.game))
+            props += '</GameRootPath></PropertyGroup></Project>\n'
+            (self.worktree / ".cultiway-dev.props").write_text(props, encoding="utf-8")
+            with locked(self.root / "locks/config.lock"):
+                write_json(config_path, config)
         state["status"] = "prepared"
         self.save(state)
-        with locked(self.root / "locks/config.lock"):
-            write_json(config_path, config)
         return self.status(state)
 
     def prepare_client(self, toolbox):
@@ -639,6 +643,8 @@ def main():
     parser.add_argument("--name", default="default")
     sub = parser.add_subparsers(dest="action", required=True)
     setup = sub.add_parser("setup", help="一次准备独立环境")
+    setup.add_argument("--temporary", action=argparse.BooleanOptionalAction, default=None,
+                       help="仅保存这份副本的依赖，保留默认配置和工作树编译引用")
     setup.add_argument("--game", type=Path)
     setup.add_argument("--toolbox", type=Path)
     setup.add_argument("--software-rendering", action=argparse.BooleanOptionalAction, default=None,
@@ -676,13 +682,16 @@ def main():
         return
     with locked(environment.root / "locks" / (environment.id + ".lock")):
         if args.action == "setup":
-            result = environment.setup(args.game, args.toolbox, args.software_rendering)
+            result = environment.setup(args.game, args.toolbox, args.software_rendering,
+                                       remember_defaults=None if args.temporary is None else not args.temporary)
         elif args.action in ("status", "doctor"):
             result = environment.status()
             if args.action == "doctor":
                 state = environment.load()
-                for path in (environment.game / platform.executable, Path(state["client"]),
-                             environment.worktree / ".cultiway-dev.props"):
+                required = [environment.game / platform.executable, Path(state["client"])]
+                if state.get("rememberDefaults", True):
+                    required.append(environment.worktree / ".cultiway-dev.props")
+                for path in required:
                     if not path.exists():
                         raise DevError(f"环境需要重新 setup，缺少：{path}")
         elif args.action == "start":

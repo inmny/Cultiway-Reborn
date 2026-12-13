@@ -166,3 +166,15 @@ Cultiway.Inspect.BackModel,器身,Model
 Cultiway.UI.WindowYaoOrganEditor Title,妖兽器官,Beast organs
 sect,宗门,Sect
 Cultiway.Hud.Swap,交换兵器,Swap
+Cultiway.Atlas.Building_None,其他,None
+Cultiway.Atlas.Building_Tree,树木,Tree
+Cultiway.Atlas.Building_Fruits,果实,Fruits
+Cultiway.Atlas.Building_Hives,蜂巢,Hives
+Cultiway.Atlas.Building_Poops,粪堆,Poops
+Cultiway.Atlas.Building_Wheat,麦田,Wheat
+Cultiway.Atlas.Building_Plant,植物,Plant
+Cultiway.Atlas.Building_Mineral,矿物,Mineral
+Cultiway.Atlas.Building_Nature,自然地物,Nature
+Cultiway.Atlas.Building_Mob,巢穴,Mob
+Cultiway.Atlas.Building_Creep,侵蚀物,Creep
+Cultiway.Atlas.Building_Civ,城镇建筑,Civ

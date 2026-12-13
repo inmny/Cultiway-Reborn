@@ -95,6 +95,7 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
             options.Add(new UiOptionMenuOption
             {
                 Label = label,
+                Groups = creator == null ? null : new[] { creator.getName() },
                 IconPath = UiIcons.Edit,
                 Select = () => WindowWanfaConstructionEditor.Open(item.Id,
                     ControllableUnit.isControllingUnit() ? ControllableUnit.getControllableUnit() : null)

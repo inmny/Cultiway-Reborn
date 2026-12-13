@@ -38,6 +38,8 @@ setup 准备私有游戏和客户端，不启动游戏。它生成被 Git 忽略
 
 文档改动无需准备游戏。无需反复 clean 或构建客户端；setup 会复用相同工具版本。
 
+临时截图或输入验证可以用 `python3 <工具> --name ui-check setup --temporary`。同名副本再次准备时沿用此选择，`--no-temporary` 可改回。临时副本只写自己的记录，工作树和全局默认路径由正常 `setup` 管理。
+
 ### Windows
 
 运行目录默认在 `%LOCALAPPDATA%\cultiway-dev`。指定已安装的 Windows 游戏和 DebugToolbox 仓库即可准备副本和编译引用。

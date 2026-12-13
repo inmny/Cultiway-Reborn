@@ -10,7 +10,10 @@ internal sealed class UiOptionMenuOption
 {
     public string Label;
     public string IconPath;
+    public Func<Sprite> Preview;
     public string SearchText;
+    /// <summary>可选的层级标题，使用已经翻译的显示名。</summary>
+    public string[] Groups;
     public bool Selected;
     public Action Select;
 }
@@ -67,7 +70,9 @@ internal sealed class UiOptionMenu
     private readonly UiModal _modal;
     /// <summary>复用长目录的按钮，关闭菜单时清除旧点击与提示。</summary>
     private readonly MonoObjPool<Button> _buttonPool;
-    private readonly List<Button> _optionButtons = new();
+    private readonly UiOptionTree tree = new();
+    private readonly UiVirtualRows<Button> rows;
+    private int Columns => tree.Grouped ? 1 : _config.ColumnCount;
     private readonly List<UiOptionMenuOption> _options = new();
     private bool _searchVisible;
     internal bool IsVisible => _modal.Panel.activeSelf;
@@ -125,6 +130,9 @@ internal sealed class UiOptionMenu
         template.gameObject.SetActive(false);
         _buttonPool = new MonoObjPool<Button>(template, _optionsPane.Content);
 
+        rows = new UiVirtualRows<Button>(_optionsPane, () => _buttonPool.GetNext(), BindRow,
+            config.CellHeight, GridSpacing, ContentPadding);
+
         GameObject footer = UiLayout.Create(_frame.Content, "Footer", true, _innerWidth, FooterHeight, 0f,
             TextAnchor.MiddleCenter);
         footer.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 4, 4);
@@ -175,27 +183,8 @@ internal sealed class UiOptionMenu
         if (_emptyLocale != null) _emptyLocale.setKeyAndUpdate(empty);
         else _empty.Text.text = empty;
         ClearOptions();
-        for (int i = 0; i < options.Count; i++)
-        {
-            UiOptionMenuOption option = options[i];
-            Button button = _buttonPool.GetNext();
-            button.name = $"Option{i}";
-            Text label = button.GetComponentInChildren<Text>(true);
-            label.text = option.Label;
-            if (label.preferredWidth > _cellWidth - 18f) UiTooltip.Set(button.gameObject, FullLabelKey, option.Label);
-            button.onClick.AddListener(() =>
-            {
-                Hide();
-                option.Select();
-            });
-            UiElements.SetButtonIcon(button,
-                option.Selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
-            if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, option.Selected);
-            else UiJournal.SetKeySurface(button.GetComponent<Image>(), option.Selected);
-            _optionButtons.Add(button);
-            _options.Add(option);
-        }
-
+        _options.AddRange(options);
+        tree.Build(_options);
         _searchVisible = searchable && options.Count > _config.SearchThreshold;
         _search.gameObject.SetActive(_searchVisible);
         _search.SetTextWithoutNotify(string.Empty);
@@ -206,25 +195,58 @@ internal sealed class UiOptionMenu
 
     private void FilterOptions(string value)
     {
-        string search = value.Trim();
-        int visibleCount = 0;
-        for (int i = 0; i < _optionButtons.Count; i++)
-        {
-            UiOptionMenuOption option = _options[i];
-            string searchText = option.SearchText ?? option.Label;
-            bool visible = search.Length == 0 ||
-                           searchText.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
-            _optionButtons[i].gameObject.SetActive(visible);
-            if (visible) visibleCount++;
-        }
-
-        _empty.SetVisible(visibleCount == 0);
-        Resize(visibleCount);
+        tree.Filter(value.Trim());
+        _empty.SetVisible(tree.Rows.Count == 0);
+        Resize(true);
     }
 
-    private void Resize(int visibleCount)
+    /// <summary>标题和正文复用同一组行。折叠只改变当前目录，选择叶子才执行玩法操作。</summary>
+    private void BindRow(Button button, int index)
     {
-        int contentRows = Mathf.CeilToInt(visibleCount / (float)_config.ColumnCount);
+        var node = tree.Rows[index];
+        var option = node.Group ? null : _options[node.Index];
+        var press = button.GetComponent<UiBoundPress>() ?? button.gameObject.AddComponent<UiBoundPress>();
+        press.Bind(node);
+        button.name = node.Group ? $"Group{index}" : $"Option{node.Index}";
+        Text label = button.GetComponentInChildren<Text>(true);
+        bool filtering = _search.text.Trim().Length > 0;
+        string title = node.Group ? $"{(node.Folded && !filtering ? "+" : "−")}  {node.Label}   {node.Total}" : option.Label;
+        label.text = title;
+        float indent = node.Depth * 9;
+        label.rectTransform.offsetMin = new Vector2(18 + indent, 0);
+        var icon = button.transform.Find("Icon").GetComponent<Image>();
+        icon.rectTransform.anchoredPosition = new Vector2(10 + indent, 0);
+        icon.preserveAspect = true;
+        if (tree.Grouped) label.alignment = TextAnchor.MiddleLeft;
+        else label.alignment = TextAnchor.MiddleCenter;
+        UiTooltip.Clear(button.gameObject);
+        if (label.preferredWidth > CellWidth - 18f) UiTooltip.Set(button.gameObject, FullLabelKey, title);
+        button.onClick.RemoveAllListeners();
+        button.interactable = !node.Group || !filtering;
+        button.onClick.AddListener(() =>
+        {
+            if (node.Group)
+            {
+                node.Folded = !node.Folded;
+                tree.Filter(string.Empty);
+                Resize(false);
+                return;
+            }
+            Hide();
+            option.Select();
+        });
+        bool selected = node.Group || option.Selected;
+        UiElements.SetButtonIcon(button, node.Group ? UiIcons.Favorite : selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
+        if (option?.Preview?.Invoke() is Sprite sprite) icon.sprite = sprite;
+        if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, selected);
+        else UiJournal.SetKeySurface(button.GetComponent<Image>(), selected);
+    }
+
+    private float CellWidth => tree.Grouped ? (_cellWidth + GridSpacing) * _config.ColumnCount - GridSpacing : _cellWidth;
+
+    private void Resize(bool reset)
+    {
+        int contentRows = Mathf.CeilToInt(tree.Rows.Count / (float)Columns);
         int layoutRows = Mathf.Max(1, contentRows);
         int visibleRows = Mathf.Min(layoutRows, _config.MaxVisibleRows);
         float contentHeight = ContentPadding * 2f + visibleRows * _config.CellHeight +
@@ -234,7 +256,7 @@ internal sealed class UiOptionMenu
 
         _optionsPane.Resize(_scrollWidth, scrollHeight);
         _optionsPane.SetScrollbarVisible(scrollable);
-        _optionsPane.ResetToTop();
+        rows.Set(tree.Rows.Count, Columns, CellWidth, contentHeight, reset);
 
         float frameContentHeight = TitleHeight + scrollHeight + FooterHeight + PanelSpacing * 2f;
         if (_searchVisible) frameContentHeight += SearchHeight + PanelSpacing;
@@ -245,13 +267,15 @@ internal sealed class UiOptionMenu
     /// <summary>归还按钮之前解除旧资料及提示，供下一个目录使用。</summary>
     private void ClearOptions()
     {
-        foreach (Button button in _optionButtons)
+        foreach (Button button in _optionsPane.Content.GetComponentsInChildren<Button>(true))
         {
+            button.GetComponent<UiBoundPress>()?.Bind(null);
             button.onClick.RemoveAllListeners();
             UiTooltip.Clear(button.gameObject);
         }
-        if (_optionButtons.Count > 0) _buttonPool.Clear();
-        _optionButtons.Clear();
+        rows.Clear();
+        tree.Clear();
+        _buttonPool.Clear();
         _options.Clear();
     }
 

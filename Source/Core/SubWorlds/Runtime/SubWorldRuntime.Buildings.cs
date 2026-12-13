@@ -15,11 +15,13 @@ internal sealed partial class SubWorldRuntime
     internal bool TryPlaceBuilding(string assetId, int anchorTile, out LocalObjectId id)
     {
         id = default;
-        if (!AllowsBuilding || State != SubWorldRuntimeState.Running || (uint)anchorTile >= (uint)Grid.TileCount)
-            return false;
         BuildingAsset asset = AssetManager.buildings.get(assetId);
-        if (!CanPlaceBuilding(asset, anchorTile, out _)) return false;
-        return PlaceBuilding(asset, anchorTile, out id);
+        if (!PreviewPlacement(asset, anchorTile, out int variant, out bool flip)) return false;
+        id = LocalObjectIds.Allocate();
+        AddBuilding(id, asset.id, GetTileCenter(anchorTile), new SubWorldVisual(variant), flip, null, Clock.LocalTime);
+        if (Settlement != null) Navigation.PublishTerrainChange();
+        nextDutyCheck = 0;
+        return true;
     }
 
     /// <summary>检查占地与场地，修士选址和实际动工共用。</summary>
@@ -51,16 +53,18 @@ internal sealed partial class SubWorldRuntime
         return !asset.docks || ground && ocean;
     }
 
-    /// <summary>从原版外观选择实际实例使用的变体并登记建筑。</summary>
-    private bool PlaceBuilding(BuildingAsset asset, int anchorTile, out LocalObjectId id)
+    /// <summary>预览和落地使用同一候选外观与占地判定。预览只查看下一编号。</summary>
+    internal bool PreviewPlacement(BuildingAsset asset, int anchorTile, out int variant, out bool flip)
     {
-        id = default;
+        variant = -1;
+        flip = false;
+        if (asset == null || !AllowsBuilding || State != SubWorldRuntimeState.Running ||
+            (uint)anchorTile >= (uint)Grid.TileCount) return false;
         asset.checkSpritesAreLoaded();
         var animations = asset.building_sprites?.animation_data;
         if (animations == null || animations.Count == 0) return false;
         int roll = (Seed * 397) ^ LocalObjectIds.NextValue;
         int index = (roll & int.MaxValue) % animations.Count;
-        int variant = -1;
         for (int i = 0; i < animations.Count; i++)
         {
             int candidate = (index + i) % animations.Count;
@@ -68,13 +72,8 @@ internal sealed partial class SubWorldRuntime
             variant = candidate;
             break;
         }
-        if (variant < 0) return false;
-        id = LocalObjectIds.Allocate();
-        AddBuilding(id, asset.id, GetTileCenter(anchorTile), new SubWorldVisual(variant),
-            asset.random_flip && !asset.shadow && (roll & 2) != 0, null, Clock.LocalTime);
-        if (Settlement != null) Navigation.PublishTerrainChange();
-        nextDutyCheck = 0;
-        return true;
+        flip = asset.random_flip && !asset.shadow && (roll & 2) != 0;
+        return variant >= 0 && CanPlaceBuilding(asset, anchorTile, out _);
     }
 
     /// <summary>创建已确定摆放数据的建筑。场景、放置和存档共用实体与占地登记。</summary>

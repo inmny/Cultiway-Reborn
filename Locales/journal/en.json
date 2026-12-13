@@ -45,6 +45,7 @@
   "Cultiway.MagicWeb.UI.Tooltip.Group.Title": "Group by",
   "Cultiway.MagicWeb.UI.Tooltip.Sort.Title": "Sort within groups",
   "Cultiway.MagicWeb.UI.Tooltip.Filters.Title": "Filters",
+  "Cultiway.Baibao.UI.Hidden": " ({0} hidden)",
   "Cultiway.Baibao.UI.Action.Archive": "Archive",
   "Cultiway.Baibao.UI.Action.Archived": "Archived",
   "Cultiway.Baibao.UI.Action.Grant": "Gift",
