@@ -17,6 +17,7 @@
         {
           "key": "jade_temple_bell",
           "material_structure": "CrystalLattice",
+          "inlay": [0, 0.08, 0.47, 0.35],
           "conducts": "water",
           "broken_variant": "ancient_bronze",
           "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, -0.56, 0]}, {"key": "suspension", "position": [0, 0.13, 0]}, {"key": "cap", "position": [0, 0.55, 0]}],

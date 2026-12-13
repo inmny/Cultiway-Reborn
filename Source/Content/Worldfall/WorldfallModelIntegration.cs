@@ -92,6 +92,8 @@ public sealed partial class WorldfallModelIntegration : ICanInit
         void InstallEntries()
         {
             InstallCivilBuildingVariants(assembly, collector);
+            if (CivilMeshFamily != null)
+                ModelHarmony.Patch(AccessTools.Method(collector, "DrawAsModel"), prefix: Postfix(nameof(SelectMineral)));
             InstallTreeVariants(assembly, collector);
             InstallPlantVariants(collector);
             WorldfallBiomeSizes.Install(collector, ModelHarmony, TreeVariants.Keys, PlantVariants.Count > 0);
@@ -294,7 +296,8 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     /// <param name="__result">原结果或本模组网格。</param>
     private static void ProvideCustomModel(string name, ref MeshModel __result)
     {
-        if (CustomModels.TryGetValue(name, out MeshModel model)) __result = model;
+        if (CustomModels.TryGetValue(name, out MeshModel model) || WorldfallNaturalForms.TryModel(name, out model))
+            __result = model;
     }
 
     /// <summary>按建筑资产选择模型；树木和小型植被使用各自的原生入口。</summary>
@@ -439,6 +442,12 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     /// <param name="__result">模型族。</param>
     private static void SelectCreatureFamily(Actor a, ref string __result)
     {
+        if (a?.asset == Actors.Plant && Crafting.PlantHarvest.Form(a) is { Valid: true } form)
+        {
+            int stage = Crafting.PlantHarvest.GrowthFrame(a);
+            __result = WorldfallNaturalForms.Family(form, stage, stage == 7 && !Crafting.PlantHarvest.SideAvailable(a));
+            return;
+        }
         if (a?.asset != null && !a.asset.is_humanoid && ActorFamilies.TryGetValue(a.asset.id, out string name))
             __result = CamouflagedCreatureFamily(a, MovingCreatureFamily(a, name));
     }
@@ -455,7 +464,8 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     /// <param name="model">正在配色的模型。</param><param name="img">单位当前原贴图。</param><param name="__result">与自有材质槽对应的配色。</param>
     private static void UseCreatureColors(MeshModel model, SpriteImage img, ref uint[] __result)
     {
-        if (model.Name.StartsWith("creature_cultiway_", StringComparison.Ordinal))
+        if (model.Name.StartsWith("creature_cultiway_", StringComparison.Ordinal) ||
+            model.Name.StartsWith("cultiway_nature_", StringComparison.Ordinal))
             // 零值表示沿用模型自身颜色，避免泳姿的水色或同色器官被重新分配到其他部位。
             __result = model.Info("cultiway_native_unit") == "1"
                 ? new uint[model.SlotColor.Length]

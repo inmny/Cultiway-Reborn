@@ -55,11 +55,9 @@ internal sealed partial class JournalInspection
         if (!owner.E.TryGetComponent(out Content.CreatureCompositions.Components.CreaturePhenotype body) ||
             body.BodyPlanId != "yao.dragon") return;
         Close();
-        var shape = MaterialFacts.Rank(owner, "yao.horn.thunder") > 0
-            ? CreationInspection.Shape.Dragon : CreationInspection.Shape.Drake;
-        creation = CreationInspection.Open(shape);
+        creation = CreationInspection.OpenDragon(MaterialFacts.Rank(owner, "yao.horn.thunder"), out var icon);
         foreach (var organ in body.Organs) Add(T("Organ"), ("Cultiway.CreatureOrgan." + organ.OrganId).Localize() + " · " + organ.Rank);
-        Present(actor.getName(), T("TrueForm"), CreationInspection.GetIcon(shape));
+        Present(actor.getName(), T("TrueForm"), icon);
     }
 
     internal void ShowStatus(Entity status)

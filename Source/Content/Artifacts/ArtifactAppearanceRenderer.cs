@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -143,7 +144,7 @@ public static class ArtifactAppearanceRenderer
         }
 
         ArtifactAppearanceProjection projection = rendered.Projection;
-        Vector3 cameraPoint = ArtifactAppearanceMath.RotateEuler(
+        Vector3 cameraPoint = FormMath.RotateEuler(
             anchorPoint - projection.Target,
             projection.Rotation);
         Sprite sprite = rendered.Sprites.ScaleReference;
@@ -243,7 +244,7 @@ public static class ArtifactAppearanceRenderer
         ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
         SpatialVisualMeshBuilder builder = new();
         bool hasFaces = false;
-        foreach (ArtifactAppearanceMeshFace face in mesh.Faces)
+        foreach (FormFace face in mesh.Faces)
         {
             if (ward && face.Slot is not ("body" or "mouth")) continue;
             if (cover != null && face.Slot == cover) continue;
@@ -369,7 +370,7 @@ public static class ArtifactAppearanceRenderer
         Vector3 scale = new Vector3(manifestation.flip_x ? -size : size, size, size) * pulse;
         Quaternion rotation = Quaternion.AngleAxis(yaw, Vector3.forward);
         if (flying) rotation *= Quaternion.AngleAxis(facing.x, Vector3.right);
-        rotation *= Quaternion.Euler(ArtifactAppearanceMath.Vec3(template.SpatialRotation, Vector3.zero));
+        rotation *= Quaternion.Euler(FormMath.Vec3(template.SpatialRotation, Vector3.zero));
         bool fallingSeal = ArtifactAbilities.IsMountainSealDeployment(item);
         if (fallingSeal) rotation *= Quaternion.AngleAxis(180f, Vector3.right);
         rotation = Skills.ConstructedArtifactCarrier.Heading(item, rotation);
@@ -424,7 +425,7 @@ public static class ArtifactAppearanceRenderer
         float yaw = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f;
         Quaternion rotation = Quaternion.AngleAxis(yaw, Vector3.forward) * Quaternion.AngleAxis(pitch, Vector3.right);
         if (geometry.Template != null)
-            rotation *= Quaternion.Euler(ArtifactAppearanceMath.Vec3(geometry.Template.SpatialRotation, Vector3.zero));
+            rotation *= Quaternion.Euler(FormMath.Vec3(geometry.Template.SpatialRotation, Vector3.zero));
         Vector3 scale = Vector3.one * (size / geometry.Span);
         return new SpatialVisualMeshInstance(geometry.Model, position, rotation, scale, new Color(1f, 1f, 1f, opacity),
             drawNative: true);

@@ -126,7 +126,10 @@ class Raster {
           else if (sample) mat = sample;
         }
 
-        this.pixels[i] =
+        if (this.role) {
+          const id = this.role(mat, a[5]*w+b[5]*u+c[5]*v, a[6]*w+b[6]*u+c[6]*v);
+          this.pixels[i] = 0xff000000 | id;
+        } else this.pixels[i] =
           mat[floor(31 * sat(value + mat.glow + (a[4] * w + b[4] * u + c[4] * v) * mat.shine))];
         this.depth[i] = z;
       }
@@ -223,7 +226,7 @@ class Raster {
         o[i] = 0xff000000 | (((c & 0xfefefe) >> 1) + ((c & 0xf8f8f8) >> 3) * (a - 4));
       }
     }
-    p.set(o);
+    if (!this.role) p.set(o);
     this.ctx.putImageData(this.frame, 0, 0);
     return this.image;
   }

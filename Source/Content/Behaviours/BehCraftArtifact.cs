@@ -79,7 +79,7 @@ public class BehCraftArtifact : BehCityActor
                 craftingItem.GetComponent<AliveTimeLimit>().value =
                     craftingItem.GetComponent<ItemLevel>() * 10 * TimeScales.SecPerYear;
                 // 带有唯一完整器官的部件只能安装到一件成品上。
-                int outputCount = materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
+                int outputCount = craftingItem.HasComponent<ArtifactInlay>() || materialData.materials.Any(row => (row.lot.Structure & (MaterialStructure.ThunderVein | MaterialStructure.Thread)) != 0)
                     ? 1 : ArtifactProductionService.ResolveOutputCount(result.YieldMultiplier);
                 for (int i = 1; i < outputCount; i++)
                 {

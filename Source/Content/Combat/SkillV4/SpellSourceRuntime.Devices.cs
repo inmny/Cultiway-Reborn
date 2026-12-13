@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.Nature;
 using Cultiway.Content.Crafting;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals;
@@ -34,9 +35,18 @@ internal sealed partial class SpellSourceRuntime
             if ((outbound & edge) != 0) Flow(ground, from, to, ink, release / .38f);
             drew = true;
         }
+        Vector2? carrier = null;
+        if (device.Mobile)
+        {
+            var actor = World.world.units.get(device.Carrier);
+            if (actor == null || actor.isRekt() || !actor.isAlive()) return false;
+            carrier = actor.current_position;
+        }
         for (int i = 0; i < device.Nodes.Length; i++)
         {
-            Vector2 at = InscribedDevices.Center(device.Nodes[i]);
+            var mount = device.Mount(i, carrier);
+            Vector2 at = mount.World;
+            Vector2 tip = ArtifactCombatDrawing.Pixel(mount.Visible);
             if (!SpatialVisualEffects.IsRelevant(at, 3.6f)) continue;
             drew = true;
             Vector2 p = ArtifactCombatDrawing.Pixel(at);
@@ -52,11 +62,21 @@ internal sealed partial class SpellSourceRuntime
             {
                 Socket(ground, p, ink, linked);
                 if (!device.Mobile)
-                    Banner(ground, p, ink, time + at.x * .54f + at.y, device.Inscription,
+                    Banner(ground, p, tip, ink, time + at.x * .54f + at.y, device.Inscription,
                         (device.Wear?[i] ?? 0) / (float)InscribedDevices.Endurance, linked, broken);
             }
+            // 阵器的镶材使用实际部件色，术式笔路和放电仍由所封法术决定。
+            if (!device.Mobile && linked && !broken && device.Parts != null && i < device.Parts.Length &&
+                NaturalModel.SurfaceInk(device.Parts[i]) is { } pigment)
+                Shard(ground, tip, Vector2.down * (i == 0 ? 4 : 2), Vector2.right * (i == 0 ? 3 : 1.6f),
+                    pigment, .92f - .58f * flash);
             if (broken) Fracture(ground, p, ink, i == 0 && !device.Mobile ? 23 : 10);
             if (flash <= 0) continue;
+            if (tip != p)
+            {
+                Flow(ground, tip, p, ink, 1 - flash);
+                Discharge(ground, tip, ink, flash);
+            }
             Discharge(ground, p, ink, flash);
             if (device.Contact is { } hit)
             {
@@ -108,12 +128,12 @@ internal sealed partial class SpellSourceRuntime
     }
 
     /// <summary>旗面的深浅褶、金边和术式笔画共用同一段飘动曲线。布边随磨损缺损，断供时垂下。</summary>
-    private static void Banner(PixelWorldCanvas c, Vector2 foot, Ink ink, float time, bool[,] marks,
+    private static void Banner(PixelWorldCanvas c, Vector2 foot, Vector2 outlet, Ink ink, float time, bool[,] marks,
         float wear, bool linked, bool broken)
     {
         const string dark = "#2b1e2d", copper = "#ab6334", gilt = "#ffcf78";
         Vector2 rise = Vector2.down;
-        Vector2 top = foot + rise * (broken ? 13 : 43);
+        Vector2 top = broken ? outlet : outlet - rise * 5;
         c.Bar(foot, top, 1.7f, dark);
         c.Bar(foot - Vector2.right * .35f, top - Vector2.right * .35f, .65f, copper);
         c.Bar(foot + rise * 3, foot + rise * 7, 2.2f, gilt);

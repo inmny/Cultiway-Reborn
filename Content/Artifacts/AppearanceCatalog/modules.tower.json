@@ -61,6 +61,7 @@
         {
           "key": "crystal_prison_level",
           "material_structure": "CrystalLattice",
+          "inlay": [0, 0, 0.46, 0.32],
           "conducts": "ice",
           "broken_variant": "golden_scripture_chamber",
           "anchors": [{"key": "base", "position": [0, -0.3025, 0]}, {"key": "top", "position": [0, 0.28, 0]}, {"key": "focus", "position": [0, 0, 0.45]}],

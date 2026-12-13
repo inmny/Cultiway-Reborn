@@ -95,9 +95,18 @@ internal sealed partial class JournalInspection : MonoBehaviour
         picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         picture.transform.SetParent(stage, false);
         picture.raycastTarget = false;
-        picture.gameObject.AddComponent<ArtifactOrbit>().Move = (yaw, pitch) =>
+        var orbit = picture.gameObject.AddComponent<ArtifactOrbit>();
+        orbit.Move = (yaw, pitch) =>
         {
-            if (spell == null) artifact?.Turn(yaw, pitch);
+            if (spell != null) return;
+            artifact?.Turn(yaw, pitch);
+            creation?.Turn(yaw, pitch);
+        };
+        orbit.Pick = uv =>
+        {
+            if (spell != null) return;
+            artifact?.Pick(uv);
+            creation?.Pick(uv);
         };
         catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
         catalogTitle.Button.image.sprite = UiResources.GetSprite(UiResources.Inscription);
@@ -180,7 +189,6 @@ internal sealed partial class JournalInspection : MonoBehaviour
         title.text = name;
         subtitle.text = kind;
         emblem.sprite = still.sprite = icon;
-        picture.raycastTarget = artifact != null && spell == null;
         picture.enabled = creation != null || artifact != null || spell != null;
         still.enabled = !picture.enabled;
         use = apply;
@@ -220,6 +228,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Controls()
     {
+        picture.raycastTarget = spell == null && (artifact != null || creation?.Interactive == true);
         if (spell != null)
         {
             RefreshArena();
@@ -239,7 +248,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         {
             Caption(left, artifact != null ? T("Left") : null);
             Caption(middle, artifact != null ? T("Right") : null);
-            Caption(right, artifact?.HasAnchors == true ? T("Anchors") : null);
+            Caption(right, artifact?.HasAnchors == true ? T(artifact.NextLabel) : null);
             Caption(fourth, demonstrate == null ? null : T("Demo"));
         }
     }
@@ -286,7 +295,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
         if (artifact != null && spell == null)
         {
             if (index == 3) demonstrate?.Invoke();
-            else if (index == 2) artifact.ToggleAnchors();
+            else if (index == 2)
+            {
+                artifact.ToggleAnchors();
+                Controls();
+            }
             else artifact.Turn(index == 0 ? -30 : 30);
             return;
         }

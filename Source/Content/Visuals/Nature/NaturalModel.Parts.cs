@@ -31,6 +31,7 @@ internal sealed partial class NaturalModel
             int branches = tree ? 5 : form.Body >= 2 ? 3 : 2;
             for (int j = 0; j < branches; j++)
             {
+                part = 10 + j;
                 float a = phase + Tau * j / branches;
                 var point = Radial(a, rosette ? 1.24f : 1 + .2f * Sin(7 * a),
                     (rosette ? .68f : 1.24f) + .28f * Cos(j * 17 + phase));
@@ -44,13 +45,17 @@ internal sealed partial class NaturalModel
                 else Bud(point + Vector3.up * (.18f * opening), .15f * opening, .25f * opening, Flowers[form.Color]);
             }
             for (int i = 0; i < form.Count; i++)
+            {
+                part = 40 + i;
                 Express(Joint(.13f + i * .12f), i, phase);
+            }
         }
         if (view != NaturalView.Produce)
         {
             for (int j = 0; j < n; j++)
             {
                 if (view == NaturalView.Side && j != 1 || trimmed && j % 3 == 1) continue;
+                part = 20 + j;
                 float v = j / (float)n, a = phase + j * 2.4f;
                 float length = (rosette ? 1.64f : form.Body == 4 ? 1.3f : .92f) * (.95f + .14f * Sin(37 * a)) * (1 - .27f * v);
                 float lift = (rosette ? .24f + .4f * v : form.Body == 4 ? .75f + v * .55f : .28f) + .12f * Cos(j);
@@ -59,6 +64,7 @@ internal sealed partial class NaturalModel
             }
         }
         if (view == NaturalView.Side) return;
+        part = 2;
         separation = Vector3.zero;
         if (growth > 0) Bloom(Joint(1), size * (.18f + .82f * opening), false);
         else Bud(Joint(1), .09f, .12f, green);
@@ -82,12 +88,14 @@ internal sealed partial class NaturalModel
     /// <summary>同一花托按选出的部件展开多层瓣片或果实。</summary>
     private void Bloom(Vector3 root, float size, bool side)
     {
+        int crownPart = part;
         int kind = form.Crown;
         var paint = Flowers[form.Color];
         if (kind >= 3)
         {
             for (int i = 0; i < (kind == 3 ? 1 : 7); i++)
             {
+                part = 100 * crownPart + i;
                 float a = form.Pose + i * 2.4f;
                 separation = Radial(a, .28f, i % 3 * .19f);
                 var center = root + size * Radial(a, i == 0 ? 0 : .27f, .3f + i % 3 * .19f);
@@ -95,10 +103,12 @@ internal sealed partial class NaturalModel
             }
             for (int i = 0; i < 5; i++)
             {
+                part = 100 * crownPart + 10 + i;
                 separation = Radial(i * Tau / 5, .2f, -.25f);
                 Leaf(root, i * Tau / 5, .52f * size, .24f * size);
             }
             separation = Vector3.zero;
+            part = crownPart;
             return;
         }
         int layers = (kind == 0 ? 3 : kind == 1 ? 2 : 4) + (form.Count > 1 ? 1 : 0);
@@ -109,6 +119,8 @@ internal sealed partial class NaturalModel
             if (side && small) count = 6;
             for (int j = 0; j < count; j++)
             {
+                // 每层最多十四瓣，独立编号使前排花瓣选中后仍能跟随转向。
+                part = 100 * crownPart + 16 * l + j;
                 float a = j * Tau / count + form.Pose + l * .84f, open = l / (float)layers;
                 float length = (1.04f - .39f * open) * (1 + .069f * Cos(j * 12.4f + l));
                 separation = Radial(a, .26f, .19f * l);
@@ -122,6 +134,7 @@ internal sealed partial class NaturalModel
                 }, paint, Pattern.Petal);
             }
         }
+        part = crownPart;
         separation = Vector3.up * .69f;
         Bud(root + Vector3.up * (.42f * size), .25f * size, .37f * size, Gold);
         if (!small)
@@ -219,16 +232,19 @@ internal sealed partial class NaturalModel
         {
             float a = phase + Tau * i / 10;
             if (view == NaturalView.Produce || view == NaturalView.Side && i != 0) continue;
+            part = 10 + i;
             var point = Radial(a, .98f, -.79f);
             separation = Radial(a, .29f, -.33f);
             Rock(point, new Vector3(.68f, .42f + .085f * Cos(a * 5), .65f), i);
             Crystal(point, point + Radial(a, .54f, .56f), .125f, wire, 3);
         }
         if (view == NaturalView.Side) return;
+        part = 1;
         if (view == NaturalView.Whole) Rock(new Vector3(0, -.78f, 0), new Vector3(1.13f, .52f, 1.1f), form.Pose);
         for (int i = 0; i < layers; i++)
         {
             if (view == NaturalView.Produce && i > 0) break;
+            part = 20 + i;
             bool cave = form.Body == 2;
             float a = Tau * i / layers;
             var point = cave ? new Vector3(1.2f * Sin(a), .28f + 1.14f * Cos(a), -.24f) :
@@ -250,6 +266,7 @@ internal sealed partial class NaturalModel
             for (int i = 0; i < count; i++)
             {
                 if (view == NaturalView.Produce && i > 0) break;
+                part = 40 + i;
                 float a = phase + 2.4f * i, d = Sqrt(i / (float)count);
                 var start = Radial(a, d * .75f, -.81f);
                 var tip = Radial(a, d * (1.47f + .32f * Cos(a)), 1.88f - 1.64f * d + .2f * Sin(i * 13));
@@ -265,6 +282,7 @@ internal sealed partial class NaturalModel
         if (view != NaturalView.Whole) return;
         for (int i = 0; i < form.Count * 6; i++)
         {
+            part = 70 + i;
             float a = i * 2.4f;
             separation = Radial(a, .37f, 0);
             Crystal(Radial(a, 1.13f, -.77f), Radial(a, 1.68f, .31f + .32f * Cos(i)), .15f, Jewels[form.Mark(i / 6) - 1], 3);

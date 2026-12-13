@@ -38,6 +38,7 @@
         {
           "key": "jade_block",
           "material_structure": "CrystalLattice",
+          "inlay": [0, 0.4, 0.41, 0.34],
           "conducts": "earth",
           "broken_variant": "tall_tablet",
           "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "crest", "position": [0, 0.416, 0]}, {"key": "panel", "position": [0, 0.208, 0.51]}],

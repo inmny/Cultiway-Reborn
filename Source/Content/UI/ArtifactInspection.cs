@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
@@ -16,13 +17,24 @@ internal sealed class ArtifactInspection : IDisposable
     internal ArtifactAppearance Appearance => appearance;
     private readonly ArtifactAppearanceMesh mesh;
     private readonly ArtifactAppearanceTemplateDef template;
-    private readonly List<Vector3> anchors = new();
+    private readonly List<(string Slot, Vector3 Point)> anchors = new();
+    private readonly Dictionary<string, int> slots = new();
+    private readonly Dictionary<string, Vector3> offsets = new();
+    private ArtifactAppearanceMesh separated;
     private readonly ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
     private readonly ArtifactAppearanceRasterizer.SemanticBuffer buffer = new(Size);
-    private float turn, tilt;
-    private bool showAnchors;
+    private readonly FormObservation camera = new(Size);
     internal readonly Texture2D Image = new(Size, Size, TextureFormat.RGBA32, false)
         { filterMode = FilterMode.Point, hideFlags = HideFlags.DontSave };
+    /// <summary>原位、挂点、拆分依次切换。换材时沿用上一次模式。</summary>
+    internal enum Mode { Whole, Anchors, Separate }
+    internal Mode Current { get; private set; }
+    internal string NextLabel => Current switch
+    {
+        Mode.Whole => "Anchors",
+        Mode.Anchors => "Separate",
+        _ => "Assemble"
+    };
     internal bool HasAnchors => anchors.Count != 0;
 
     internal static ArtifactInspection TryCreate(Entity item) =>
@@ -41,12 +53,13 @@ internal sealed class ArtifactInspection : IDisposable
         {
             var part = ArtifactAppearanceGeometry.FindPart(appearance, placement);
             if (part == null || catalog.Modules[placement.Module].GetVariant(part.Value.variant) is not { } variant) continue;
+            slots[part.Value.slot] = slots.Count + 1;
             foreach (var anchor in variant.Anchors)
             {
                 if (anchor.Key == "origin") continue;
                 if (ArtifactAppearanceGeometry.TryResolveAnchorPoint(appearance, template, catalog,
-                    placement.Slot, anchor.Key, out var position) && !anchors.Contains(position))
-                    anchors.Add(position);
+                    placement.Slot, anchor.Key, out var position) && !anchors.Contains((part.Value.slot, position)))
+                    anchors.Add((part.Value.slot, position));
             }
         }
         Draw();
@@ -54,27 +67,50 @@ internal sealed class ArtifactInspection : IDisposable
 
     internal void Turn(float degrees, float elevation = 0)
     {
-        tilt = Mathf.Clamp(tilt + elevation, -120, 100);
-        turn = Mathf.Repeat(turn + degrees, 360);
+        camera.Turn(degrees, elevation);
         Draw();
     }
 
-    internal void ToggleAnchors()
+    internal void Pick(Vector2 uv)
     {
-        showAnchors = !showAnchors;
+        camera.Pick(uv);
+        Draw();
+    }
+
+    internal void ToggleAnchors() => SetMode(Current switch
+    {
+        Mode.Whole => Mode.Anchors,
+        Mode.Anchors => Mode.Separate,
+        _ => Mode.Whole
+    });
+
+    internal void SetMode(Mode mode)
+    {
+        if (mode == Current) return;
+        Current = mode;
+        camera.Opened = mode == Mode.Separate;
         Draw();
     }
 
     private void Draw()
     {
-        var frame = ArtifactAppearanceRasterizer.Inspect(mesh, appearance, template, catalog, Size, turn, tilt, buffer);
+        var displayed = camera.Opened ? separated ??= new ArtifactAppearanceMesh(mesh.Separate(offsets)) : mesh;
+        var frame = ArtifactAppearanceRasterizer.Inspect(displayed, appearance, template, catalog, Size,
+            camera.Yaw, camera.Pitch, buffer);
         var pixels = ArtifactAppearanceRenderer.ToUnityPixels(frame.Composite, Size);
-        if (showAnchors)
+        for (int i = 0; i < buffer.Slots.Length; i++)
+        {
+            int target = (Size - 1 - i / Size) * Size + i % Size;
+            camera.Owners[target] = buffer.Materials[i] != null && slots.TryGetValue(buffer.Slots[i], out var id) ? id : 0;
+        }
+        camera.Outline(pixels);
+        if (Current != Mode.Whole)
         {
             var pose = frame.Projection;
             foreach (var anchor in anchors)
             {
-                Vector3 projected = pose.Rotate(anchor - pose.Target) * pose.Scale;
+                Vector3 shift = camera.Opened && offsets.TryGetValue(anchor.Slot, out var moved) ? moved : Vector3.zero;
+                Vector3 projected = pose.Rotate(anchor.Point + shift - pose.Target) * pose.Scale;
                 int x = Mathf.RoundToInt(projected.x + (Size - 1) * .5f);
                 int y = Mathf.RoundToInt(projected.y + (Size - 1) * .5f);
                 if (x < 2 || x >= Size - 2 || y < 2 || y >= Size - 2) continue;

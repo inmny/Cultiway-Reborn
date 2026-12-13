@@ -295,12 +295,13 @@ public static class ArtifactComposer
         foreach (var placement in placements)
         {
             ArtifactAppearanceModuleDef module = catalog.Modules[placement.Module];
-            var variant = PickVariant(module, placement, atoms, compositionKey, template.Key, stock, used);
+            var variant = PickVariant(module, placement, atoms, compositionKey, template.Key, stock, used, out int naturalCode);
             parts.Add(new ArtifactAppearancePart
             {
                 slot = placement.Slot,
                 module = placement.Module,
                 variant = variant.Key,
+                natural_code = naturalCode,
                 color_scheme = baseScheme,
                 colors = [],
             });
@@ -319,8 +320,9 @@ public static class ArtifactComposer
         ArtifactAppearancePlacementDef placement,
         IReadOnlyList<ArtifactAtomSelection> atoms,
         string compositionKey,
-        string templateKey, ArtifactMaterialRecord[] stock, HashSet<string> used)
+        string templateKey, ArtifactMaterialRecord[] stock, HashSet<string> used, out int naturalCode)
     {
+        naturalCode = 0;
         var compatible = module.Variants.Where(variant => variant.GetAnchor(placement.Anchor) != null).ToArray();
         foreach (var variant in compatible)
         {
@@ -328,7 +330,10 @@ public static class ArtifactComposer
             if (required == MaterialStructure.None || stock == null) continue;
             foreach (var input in stock)
                 if (input.lot.Supports(required, 20) && !string.IsNullOrEmpty(input.lot.Batch) && used.Add(input.lot.Batch))
+                {
+                    naturalCode = ArtifactInlay.MountCode(variant, input.lot);
                     return variant;
+                }
         }
         var candidates = compatible
             .Where(variant => variant.MaterialStructure == MaterialStructure.None)

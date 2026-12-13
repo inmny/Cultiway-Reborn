@@ -1,20 +1,19 @@
 using System.Collections.Generic;
 using System.Linq;
-using Cultiway.Utils;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-namespace Cultiway.Content.Artifacts;
+namespace Cultiway.Core.Visuals.Forms;
 
-/// <summary>旧 Content primitive 到统一局部模型面的兼容转换器。</summary>
-internal static class ArtifactAppearancePrimitiveMesh
+/// <summary>用数据定义的基础形状和环形阵列，输出可装配的局部面。</summary>
+internal static class FormPrimitives
 {
-    internal static IEnumerable<ArtifactAppearanceLocalFace> Build(JObject part)
+    internal static IEnumerable<FormLocalFace> Build(JObject part)
     {
         string primitive = part.Value<string>("primitive") ?? part.Value<string>("type") ?? string.Empty;
         if (primitive == "radial_repeat")
         {
-            foreach (ArtifactAppearanceLocalFace face in RadialRepeatFaces(part)) yield return face;
+            foreach (FormLocalFace face in RadialRepeatFaces(part)) yield return face;
             yield break;
         }
 
@@ -40,47 +39,47 @@ internal static class ArtifactAppearancePrimitiveMesh
             Vector3[] points = new Vector3[faces[faceIndex].Length];
             for (int pointIndex = 0; pointIndex < points.Length; pointIndex++)
                 points[pointIndex] = TransformLocalPoint(faces[faceIndex][pointIndex], part);
-            yield return new ArtifactAppearanceLocalFace(points, material, surface);
+            yield return new FormLocalFace(points, material, surface);
         }
     }
 
-    private static IEnumerable<ArtifactAppearanceLocalFace> RadialRepeatFaces(JObject part)
+    private static IEnumerable<FormLocalFace> RadialRepeatFaces(JObject part)
     {
         if (part["part"] is not JObject child) yield break;
-        int count = Mathf.Max(1, ArtifactAppearanceMath.ReadInt(part, "count", 6));
-        float radius = ArtifactAppearanceMath.ReadFloat(part, "radius", 0f);
-        float startAngle = ArtifactAppearanceMath.ReadFloat(part, "start_angle", 0f);
-        ArtifactAppearanceLocalFace[] childFaces = Build(child).ToArray();
+        int count = Mathf.Max(1, FormMath.ReadInt(part, "count", 6));
+        float radius = FormMath.ReadFloat(part, "radius", 0f);
+        float startAngle = FormMath.ReadFloat(part, "start_angle", 0f);
+        FormLocalFace[] childFaces = Build(child).ToArray();
         for (int repeat = 0; repeat < count; repeat++)
         {
             float angle = startAngle + 360f * repeat / count;
             for (int faceIndex = 0; faceIndex < childFaces.Length; faceIndex++)
             {
-                ArtifactAppearanceLocalFace childFace = childFaces[faceIndex];
+                FormLocalFace childFace = childFaces[faceIndex];
                 Vector3[] points = new Vector3[childFace.Points.Length];
                 for (int pointIndex = 0; pointIndex < points.Length; pointIndex++)
                 {
                     Vector3 point = childFace.Points[pointIndex] + Vector3.right * radius;
-                    point = ArtifactAppearanceMath.RotateEuler(point, new Vector3(0f, angle, 0f));
+                    point = FormMath.RotateEuler(point, new Vector3(0f, angle, 0f));
                     points[pointIndex] = TransformLocalPoint(point, part);
                 }
-                yield return new ArtifactAppearanceLocalFace(points, childFace.Material, childFace.Surface);
+                yield return new FormLocalFace(points, childFace.Material, childFace.Surface);
             }
         }
     }
 
     private static Vector3 TransformLocalPoint(Vector3 point, JObject part)
     {
-        point = Vector3.Scale(point, ArtifactAppearanceMath.ReadVec3(part["scale"], Vector3.one));
-        point = ArtifactAppearanceMath.RotateEuler(
+        point = Vector3.Scale(point, FormMath.ReadVec3(part["scale"], Vector3.one));
+        point = FormMath.RotateEuler(
             point,
-            ArtifactAppearanceMath.ReadVec3(part["rotation"] ?? part["rot"], Vector3.zero));
-        return point + ArtifactAppearanceMath.ReadVec3(part["offset"] ?? part["position"], Vector3.zero);
+            FormMath.ReadVec3(part["rotation"] ?? part["rot"], Vector3.zero));
+        return point + FormMath.ReadVec3(part["offset"] ?? part["position"], Vector3.zero);
     }
 
     private static List<Vector3[]> BoxFaces(JObject part)
     {
-        Vector3 size = ArtifactAppearanceMath.ReadVec3(part["size"], Vector3.one);
+        Vector3 size = FormMath.ReadVec3(part["size"], Vector3.one);
         float x = size.x * 0.5f;
         float y = size.y * 0.5f;
         float z = size.z * 0.5f;
@@ -102,9 +101,9 @@ internal static class ArtifactAppearancePrimitiveMesh
 
     private static List<Vector3[]> BeveledBoxFaces(JObject part)
     {
-        Vector3 size = ArtifactAppearanceMath.ReadVec3(part["size"], Vector3.one);
+        Vector3 size = FormMath.ReadVec3(part["size"], Vector3.one);
         float bevel = Mathf.Clamp(
-            ArtifactAppearanceMath.ReadFloat(part, "bevel", Mathf.Min(size.x, size.y) * 0.16f),
+            FormMath.ReadFloat(part, "bevel", Mathf.Min(size.x, size.y) * 0.16f),
             0f,
             Mathf.Min(size.x, size.y) * 0.49f);
         float x = size.x * 0.5f;
@@ -119,19 +118,19 @@ internal static class ArtifactAppearancePrimitiveMesh
 
     private static List<Vector3[]> PolyPrismFaces(JObject part)
     {
-        List<Vector2> points = ArtifactAppearanceMath.ReadPoints2(part["points"]);
+        List<Vector2> points = FormMath.ReadPoints2(part["points"]);
         return points.Count < 3
             ? []
-            : PolyPrismFromOutline(points, ArtifactAppearanceMath.ReadFloat(part, "depth", 0.12f));
+            : PolyPrismFromOutline(points, FormMath.ReadFloat(part, "depth", 0.12f));
     }
 
     private static List<Vector3[]> BladeFaces(JObject part)
     {
-        float length = ArtifactAppearanceMath.ReadFloat(part, "length", 2.4f);
-        float width = ArtifactAppearanceMath.ReadFloat(part, "width", 0.32f);
-        float depth = ArtifactAppearanceMath.ReadFloat(part, "depth", 0.08f);
-        float shoulder = ArtifactAppearanceMath.ReadFloat(part, "shoulder", 0.13f);
-        float baseWidth = ArtifactAppearanceMath.ReadFloat(part, "base", width * 0.55f);
+        float length = FormMath.ReadFloat(part, "length", 2.4f);
+        float width = FormMath.ReadFloat(part, "width", 0.32f);
+        float depth = FormMath.ReadFloat(part, "depth", 0.08f);
+        float shoulder = FormMath.ReadFloat(part, "shoulder", 0.13f);
+        float baseWidth = FormMath.ReadFloat(part, "base", width * 0.55f);
         List<Vector3[]> faces = PolyPrismFromOutline(
             [
                 new Vector2(0f, length),
@@ -152,12 +151,12 @@ internal static class ArtifactAppearancePrimitiveMesh
 
     private static List<Vector3[]> FrustumFaces(JObject part)
     {
-        float height = ArtifactAppearanceMath.ReadFloat(part, "height", 1f);
-        int segments = Mathf.Max(5, ArtifactAppearanceMath.ReadInt(part, "segments", 12));
-        Vector2 topRadius = ArtifactAppearanceMath.RadiusPair(
+        float height = FormMath.ReadFloat(part, "height", 1f);
+        int segments = Mathf.Max(5, FormMath.ReadInt(part, "segments", 12));
+        Vector2 topRadius = FormMath.RadiusPair(
             part["top_radius"] ?? part["radius"],
             new Vector2(0.5f, 0.5f));
-        Vector2 bottomRadius = ArtifactAppearanceMath.RadiusPair(
+        Vector2 bottomRadius = FormMath.RadiusPair(
             part["bottom_radius"] ?? part["radius"],
             new Vector2(0.5f, 0.5f));
         Vector3[] top = new Vector3[segments];
@@ -176,16 +175,16 @@ internal static class ArtifactAppearancePrimitiveMesh
             int next = (i + 1) % segments;
             faces.Add([bottom[i], bottom[next], top[next], top[i]]);
         }
-        if (ArtifactAppearanceMath.ReadBool(part, "cap_top", true)) faces.Add(top.Reverse().ToArray());
-        if (ArtifactAppearanceMath.ReadBool(part, "cap_bottom", true)) faces.Add(bottom);
+        if (FormMath.ReadBool(part, "cap_top", true)) faces.Add(top.Reverse().ToArray());
+        if (FormMath.ReadBool(part, "cap_bottom", true)) faces.Add(bottom);
         return faces;
     }
 
     private static List<Vector3[]> EllipsoidFaces(JObject part)
     {
-        Vector3 radius = ArtifactAppearanceMath.ReadVec3(part["radius"], new Vector3(0.5f, 0.5f, 0.5f));
-        int segments = Mathf.Max(6, ArtifactAppearanceMath.ReadInt(part, "segments", 10));
-        int rings = Mathf.Max(3, ArtifactAppearanceMath.ReadInt(part, "rings", 5));
+        Vector3 radius = FormMath.ReadVec3(part["radius"], new Vector3(0.5f, 0.5f, 0.5f));
+        int segments = Mathf.Max(6, FormMath.ReadInt(part, "segments", 10));
+        int rings = Mathf.Max(3, FormMath.ReadInt(part, "rings", 5));
         Vector3[][] rows = new Vector3[rings + 1][];
         for (int ring = 0; ring <= rings; ring++)
         {
@@ -216,10 +215,10 @@ internal static class ArtifactAppearancePrimitiveMesh
 
     private static List<Vector3[]> TorusFaces(JObject part)
     {
-        float majorRadius = ArtifactAppearanceMath.ReadFloat(part, "major_radius", 0.5f);
-        float minorRadius = ArtifactAppearanceMath.ReadFloat(part, "minor_radius", 0.1f);
-        int segments = Mathf.Max(6, ArtifactAppearanceMath.ReadInt(part, "segments", 16));
-        int tubeSegments = Mathf.Max(4, ArtifactAppearanceMath.ReadInt(part, "tube_segments", 6));
+        float majorRadius = FormMath.ReadFloat(part, "major_radius", 0.5f);
+        float minorRadius = FormMath.ReadFloat(part, "minor_radius", 0.1f);
+        int segments = Mathf.Max(6, FormMath.ReadInt(part, "segments", 16));
+        int tubeSegments = Mathf.Max(4, FormMath.ReadInt(part, "tube_segments", 6));
         Vector3[][] rings = new Vector3[segments][];
         for (int i = 0; i < segments; i++)
         {
@@ -253,17 +252,17 @@ internal static class ArtifactAppearancePrimitiveMesh
     private static List<Vector3[]> LatheFaces(JObject part)
     {
         return LatheFromProfile(
-            ArtifactAppearanceMath.ReadPoints2(part["profile"]),
-            Mathf.Max(6, ArtifactAppearanceMath.ReadInt(part, "segments", 14)),
-            ArtifactAppearanceMath.ReadBool(part, "cap_top", true),
-            ArtifactAppearanceMath.ReadBool(part, "cap_bottom", true));
+            FormMath.ReadPoints2(part["profile"]),
+            Mathf.Max(6, FormMath.ReadInt(part, "segments", 14)),
+            FormMath.ReadBool(part, "cap_top", true),
+            FormMath.ReadBool(part, "cap_bottom", true));
     }
 
     private static List<Vector3[]> CapsuleFaces(JObject part)
     {
-        float radius = ArtifactAppearanceMath.ReadFloat(part, "radius", 0.3f);
-        float height = Mathf.Max(radius * 2f, ArtifactAppearanceMath.ReadFloat(part, "height", 1.2f));
-        int capRings = Mathf.Max(2, ArtifactAppearanceMath.ReadInt(part, "rings", 4));
+        float radius = FormMath.ReadFloat(part, "radius", 0.3f);
+        float height = Mathf.Max(radius * 2f, FormMath.ReadFloat(part, "height", 1.2f));
+        int capRings = Mathf.Max(2, FormMath.ReadInt(part, "rings", 4));
         float cylinderHalf = height * 0.5f - radius;
         List<Vector2> profile = new();
         for (int i = 0; i <= capRings; i++)
@@ -278,7 +277,7 @@ internal static class ArtifactAppearancePrimitiveMesh
         }
         return LatheFromProfile(
             profile,
-            Mathf.Max(6, ArtifactAppearanceMath.ReadInt(part, "segments", 12)),
+            Mathf.Max(6, FormMath.ReadInt(part, "segments", 12)),
             false,
             false);
     }
@@ -320,10 +319,10 @@ internal static class ArtifactAppearancePrimitiveMesh
 
     private static List<Vector3[]> TubeFaces(JObject part)
     {
-        List<Vector3> path = ArtifactAppearanceMath.ReadPoints3(part["points"]);
+        List<Vector3> path = FormMath.ReadPoints3(part["points"]);
         if (path.Count < 2) return [];
-        float radius = ArtifactAppearanceMath.ReadFloat(part, "radius", 0.08f);
-        int segments = Mathf.Max(4, ArtifactAppearanceMath.ReadInt(part, "segments", 7));
+        float radius = FormMath.ReadFloat(part, "radius", 0.08f);
+        int segments = Mathf.Max(4, FormMath.ReadInt(part, "segments", 7));
         Vector3[][] rings = new Vector3[path.Count][];
         for (int row = 0; row < path.Count; row++)
         {
@@ -332,7 +331,7 @@ internal static class ArtifactAppearancePrimitiveMesh
                 : row == path.Count - 1
                     ? path[row] - path[row - 1]
                     : path[row + 1] - path[row - 1];
-            tangent = ArtifactAppearanceMath.Normalize(tangent, Vector3.up);
+            tangent = FormMath.Normalize(tangent, Vector3.up);
             Vector3 normal = Vector3.Cross(tangent, Vector3.forward);
             if (normal.sqrMagnitude < 0.0001f) normal = Vector3.Cross(tangent, Vector3.right);
             normal.Normalize();
@@ -354,21 +353,21 @@ internal static class ArtifactAppearancePrimitiveMesh
                 faces.Add([rings[row][i], rings[row][next], rings[row + 1][next], rings[row + 1][i]]);
             }
         }
-        if (ArtifactAppearanceMath.ReadBool(part, "cap_start", true)) faces.Add(rings[0].Reverse().ToArray());
-        if (ArtifactAppearanceMath.ReadBool(part, "cap_end", true)) faces.Add(rings[path.Count - 1]);
+        if (FormMath.ReadBool(part, "cap_start", true)) faces.Add(rings[0].Reverse().ToArray());
+        if (FormMath.ReadBool(part, "cap_end", true)) faces.Add(rings[path.Count - 1]);
         return faces;
     }
 
     private static List<Vector3[]> ClothPanelFaces(JObject part)
     {
-        float width = ArtifactAppearanceMath.ReadFloat(part, "width", 1f);
-        float height = ArtifactAppearanceMath.ReadFloat(part, "height", 1.4f);
-        float depth = ArtifactAppearanceMath.ReadFloat(part, "depth", 0.035f);
-        float flare = ArtifactAppearanceMath.ReadFloat(part, "flare", 0.15f);
-        float curve = ArtifactAppearanceMath.ReadFloat(part, "curve", 0.08f);
-        float wave = ArtifactAppearanceMath.ReadFloat(part, "wave", 0.04f);
-        int columns = Mathf.Max(2, ArtifactAppearanceMath.ReadInt(part, "segments_x", 5));
-        int rows = Mathf.Max(2, ArtifactAppearanceMath.ReadInt(part, "segments_y", 7));
+        float width = FormMath.ReadFloat(part, "width", 1f);
+        float height = FormMath.ReadFloat(part, "height", 1.4f);
+        float depth = FormMath.ReadFloat(part, "depth", 0.035f);
+        float flare = FormMath.ReadFloat(part, "flare", 0.15f);
+        float curve = FormMath.ReadFloat(part, "curve", 0.08f);
+        float wave = FormMath.ReadFloat(part, "wave", 0.04f);
+        int columns = Mathf.Max(2, FormMath.ReadInt(part, "segments_x", 5));
+        int rows = Mathf.Max(2, FormMath.ReadInt(part, "segments_y", 7));
         Vector3[,] front = new Vector3[rows + 1, columns + 1];
         Vector3[,] back = new Vector3[rows + 1, columns + 1];
         for (int row = 0; row <= rows; row++)

@@ -56,6 +56,11 @@ internal struct ArtifactInlay : IComponent
 
     internal readonly bool Worn => Paths().Any(path => path.Remaining < path.Limit);
 
+    /// <summary>整矿与分离出的主晶共用原矿的主晶形态。研磨和伴生矿只贡献加工物性。</summary>
+    internal static int MountCode(ArtifactAppearanceVariantDef variant, MaterialLot lot) =>
+        variant.Inlay != null && lot.Form == "Whole" && !lot.NaturalSide &&
+        new NaturalForm(lot.NaturalCode) is { Valid: true, Ore: true } ? lot.NaturalCode : 0;
+
     /// <summary>装配和定型按同一顺序分配已投入的实物，一份材料只交给一个槽位。</summary>
     internal static void Install(Entity item, ArtifactMaterialData data)
     {
@@ -132,7 +137,7 @@ internal struct ArtifactInlay : IComponent
             !owner.GetItems().Contains(item) || !owner.GetItems().Contains(stock)) return false;
         var path = root.Paths().FirstOrDefault(p => p.Source == source);
         if (path.Source == null || path.Remaining > 0 || !Fits(item, path, lot)) return false;
-        path.SetAppearance(item, true);
+        path.SetAppearance(item, true, lot);
         path.Replacement = lot;
         path.Releases = path.Repairs = 0;
         path.LastRepair = null;
@@ -182,7 +187,7 @@ internal struct ArtifactInlay : IComponent
         lot.Conductive && MaterialWorkshop.Available(item);
 
     /// <summary>复制部件数组，正在飞行的原模型继续使用出手时的结构。</summary>
-    private readonly void SetAppearance(Entity item, bool intact)
+    private readonly void SetAppearance(Entity item, bool intact, MaterialLot? replacement = null)
     {
         var appearance = item.GetComponent<ArtifactAppearance>();
         var parts = appearance.parts.ToArray();
@@ -193,6 +198,8 @@ internal struct ArtifactInlay : IComponent
             string damaged = module.GetVariant(Variant)?.BrokenVariant;
             if (string.IsNullOrEmpty(damaged) || module.GetVariant(damaged) == null) return;
             parts[i].variant = intact ? Variant : damaged;
+            if (replacement.HasValue)
+                parts[i].natural_code = MountCode(module.GetVariant(Variant), replacement.Value);
             appearance.parts = parts;
             item.Set(appearance);
             return;

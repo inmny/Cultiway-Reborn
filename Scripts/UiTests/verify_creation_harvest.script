@@ -47,20 +47,12 @@ void Check(bool ok, string message)
 }
 
 var plants = asm.GetType("Cultiway.Content.Crafting.PlantHarvest");
-Actor plant = null;
-for (int i = 0; i < 18; i++)
-{
-    var candidate = World.world.units.createNewUnit(Actors.Plant.id, actor.current_tile, pAdultAge: true);
-    candidate.data.get("cultiway.nature.1", out int form, 0);
-    if ((bool)plants.GetMethod("IsLotus", bf).Invoke(null, new object[] { candidate }) &&
-        !((form >> 12 & 7) == 2 && (form >> 6 & 7) == 2))
-    {
-        plant = candidate;
-        break;
-    }
-}
-
-Check(plant != null, "找不到莲株");
+// 固定先天莲冠，采收和遗传仍走真实流程。随机出生另由 verify_natural_forms 验证。
+var plant = World.world.units.createNewUnit(Actors.Plant.id, actor.current_tile, pAdultAge: true);
+var formType = asm.GetType("Cultiway.Content.Crafting.NaturalForm");
+var lotus = formType.GetMethod("Create", bf).Invoke(null, new object[] { false, 0, 0, 1, 1, 0, 3 });
+plant.data.set("cultiway.nature.1", (int)formType.GetField("Code", bf).GetValue(lotus));
+Check((bool)plants.GetMethod("IsLotus", bf).Invoke(null, new object[] { plant }), "莲冠没有生成莲花");
 World.world.units.checkContainer();
 int tile = WorldWakanService.GetTileId(plant.current_tile.x, plant.current_tile.y);
 WorldWakanService.SetClean(tile, 20);

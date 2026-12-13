@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
@@ -24,7 +25,7 @@ internal readonly struct ArtifactAppearanceProjection
     private readonly Quaternion? inspection;
 
     internal Vector3 Rotate(Vector3 point) => inspection is { } pose
-        ? pose * point : ArtifactAppearanceMath.RotateEuler(point, Rotation);
+        ? pose * point : FormMath.RotateEuler(point, Rotation);
 
     public ArtifactAppearanceProjection(
         int size,
@@ -170,8 +171,8 @@ internal static class ArtifactAppearanceRasterizer
         int baseCanvas)
     {
         Vector3 rotation = CameraRotation(camera);
-        Vector3 target = ArtifactAppearanceMath.ReadVec3(camera["target"], (mesh.Min + mesh.Max) * 0.5f);
-        float scale = ArtifactAppearanceMath.ReadFloat(camera, "scale", 8f) * size / Mathf.Max(1, baseCanvas);
+        Vector3 target = FormMath.ReadVec3(camera["target"], (mesh.Min + mesh.Max) * 0.5f);
+        float scale = FormMath.ReadFloat(camera, "scale", 8f) * size / Mathf.Max(1, baseCanvas);
         return new ArtifactAppearanceProjection(size, target, rotation, scale, LightDirection(light));
     }
 
@@ -193,7 +194,7 @@ internal static class ArtifactAppearanceRasterizer
             Vector3[] points = mesh.Faces[faceIndex].Points;
             for (int pointIndex = 0; pointIndex < points.Length; pointIndex++)
             {
-                Vector3 point = ArtifactAppearanceMath.RotateEuler(points[pointIndex] - target, rotation);
+                Vector3 point = FormMath.RotateEuler(points[pointIndex] - target, rotation);
                 minX = Mathf.Min(minX, point.x);
                 minY = Mathf.Min(minY, point.y);
                 maxX = Mathf.Max(maxX, point.x);
@@ -206,7 +207,7 @@ internal static class ArtifactAppearanceRasterizer
     }
 
     private static void RasterFace(
-        ArtifactAppearanceMeshFace face,
+        FormFace face,
         SemanticBuffer layer,
         ArtifactAppearanceCatalog catalog,
         ArtifactAppearanceProjection projection,
@@ -217,18 +218,18 @@ internal static class ArtifactAppearanceRasterizer
         var cameraPoints = layer.CameraPoints;
         var worldNormals = layer.WorldNormals;
         var cameraNormals = layer.CameraNormals;
-        Vector3 fallbackNormal = ArtifactAppearanceMath.FaceNormal(face.Points);
+        Vector3 fallbackNormal = FormMath.FaceNormal(face.Points);
         for (int i = 0; i < count; i++)
         {
             cameraPoints[i] = projection.Rotate(face.Points[i] - projection.Target);
             worldNormals[i] = face.Normals.Length == face.Points.Length
                 ? face.Normals[i]
                 : fallbackNormal;
-            cameraNormals[i] = ArtifactAppearanceMath.Normalize(
+            cameraNormals[i] = FormMath.Normalize(
                 projection.Rotate(worldNormals[i]),
                 Vector3.forward);
         }
-        if (ArtifactAppearanceMath.FaceNormal(cameraPoints).z < 0f)
+        if (FormMath.FaceNormal(cameraPoints).z < 0f)
         {
             for (int i = 0; i < count; i++)
             {
@@ -238,10 +239,10 @@ internal static class ArtifactAppearanceRasterizer
         }
         ArtifactAppearanceSurfaceStyleDef style = ResolveSurface(catalog, face.Surface);
         byte emission = (byte)Mathf.Clamp(Mathf.RoundToInt(style.EmissionLayer * 3f), 0, 3);
-        Vector3 cameraLight = ArtifactAppearanceMath.Normalize(
+        Vector3 cameraLight = FormMath.Normalize(
             projection.Rotate(projection.Light),
             Vector3.forward);
-        Vector3 cameraHalf = ArtifactAppearanceMath.Normalize(cameraLight + Vector3.forward, Vector3.forward);
+        Vector3 cameraHalf = FormMath.Normalize(cameraLight + Vector3.forward, Vector3.forward);
         var projected = cameraPoints;
         float center = (layer.Size - 1) * 0.5f;
         for (int i = 0; i < count; i++)
@@ -286,8 +287,8 @@ internal static class ArtifactAppearanceRasterizer
         Vector3 cameraHalf,
         ArtifactAppearanceSurfaceStyleDef style)
     {
-        normalWorld = ArtifactAppearanceMath.Normalize(normalWorld, Vector3.forward);
-        normalCamera = ArtifactAppearanceMath.Normalize(normalCamera, Vector3.forward);
+        normalWorld = FormMath.Normalize(normalWorld, Vector3.forward);
+        normalCamera = FormMath.Normalize(normalCamera, Vector3.forward);
         float diffuse = Mathf.Max(0f, Vector3.Dot(normalWorld, light));
         float sideShadow = Mathf.Max(0f, -normalWorld.x * 0.18f - normalWorld.z * 0.10f);
         float facing = Mathf.Clamp01(normalCamera.z);
@@ -325,44 +326,25 @@ internal static class ArtifactAppearanceRasterizer
         byte emission,
         SemanticBuffer layer)
     {
-        int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
-        int maxX = Mathf.Min(layer.Size - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
-        int minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
-        int maxY = Mathf.Min(layer.Size - 1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))));
-        float area = Edge(a, b, c);
-        if (Mathf.Abs(area) < 1e-7f) return;
-        for (int y = minY; y <= maxY; y++)
+        var raster = new FormRaster(a, b, c, layer.Size, layer.Depth, layer.Orders, order);
+        while (raster.Next())
         {
-            for (int x = minX; x <= maxX; x++)
-            {
-                Vector3 sample = new(x + 0.5f, y + 0.5f, 0f);
-                float w0 = Edge(b, c, sample) / area;
-                float w1 = Edge(c, a, sample) / area;
-                float w2 = Edge(a, b, sample) / area;
-                if (w0 < -1e-6f || w1 < -1e-6f || w2 < -1e-6f) continue;
-                float depth = a.z * w0 + b.z * w1 + c.z * w2;
-                int index = y * layer.Size + x;
-                float distance = depth - layer.Depth[index];
-                if (distance < -1e-7f) continue;
-                if (distance <= 1e-7f && (order < layer.Orders[index] ||
-                    (order == layer.Orders[index] && distance <= 0))) continue;
-                layer.Orders[index] = order;
-                layer.Slots[index] = slot;
-                Vector3 normalWorld = ArtifactAppearanceMath.Normalize(
-                    normalWorldA * w0 + normalWorldB * w1 + normalWorldC * w2,
-                    Vector3.forward);
-                Vector3 normalCamera = ArtifactAppearanceMath.Normalize(
-                    normalCameraA * w0 + normalCameraB * w1 + normalCameraC * w2,
-                    Vector3.forward);
-                Vector3 position = positionA * w0 + positionB * w1 + positionC * w2;
-                layer.Depth[index] = depth;
-                layer.Materials[index] = material;
-                layer.Surfaces[index] = surface;
-                layer.Objects[index] = objectName;
-                layer.Positions[index] = position;
-                layer.Lights[index] = ResolveLight(normalWorld, normalCamera, light, cameraHalf, style);
-                layer.Emissions[index] = emission;
-            }
+            int index = raster.Index;
+            float w0 = raster.A, w1 = raster.B, w2 = raster.C;
+            layer.Slots[index] = slot;
+            Vector3 normalWorld = FormMath.Normalize(
+                normalWorldA * w0 + normalWorldB * w1 + normalWorldC * w2,
+                Vector3.forward);
+            Vector3 normalCamera = FormMath.Normalize(
+                normalCameraA * w0 + normalCameraB * w1 + normalCameraC * w2,
+                Vector3.forward);
+            Vector3 position = positionA * w0 + positionB * w1 + positionC * w2;
+            layer.Materials[index] = material;
+            layer.Surfaces[index] = surface;
+            layer.Objects[index] = objectName;
+            layer.Positions[index] = position;
+            layer.Lights[index] = ResolveLight(normalWorld, normalCamera, light, cameraHalf, style);
+            layer.Emissions[index] = emission;
         }
     }
 
@@ -852,6 +834,7 @@ internal static class ArtifactAppearanceRasterizer
         string slot,
         string material)
     {
+        if (FormPalette.TryRamp(material, out var paint)) return paint;
         for (int partIndex = 0; partIndex < appearance.parts.Length; partIndex++)
         {
             ArtifactAppearancePart part = appearance.parts[partIndex];
@@ -984,26 +967,21 @@ internal static class ArtifactAppearanceRasterizer
     private static Vector3 CameraRotation(JObject camera)
     {
         return new Vector3(
-            -ArtifactAppearanceMath.ReadFloat(camera, "pitch", 0f),
-            -ArtifactAppearanceMath.ReadFloat(camera, "yaw", 0f),
-            -ArtifactAppearanceMath.ReadFloat(camera, "roll", 0f));
+            -FormMath.ReadFloat(camera, "pitch", 0f),
+            -FormMath.ReadFloat(camera, "yaw", 0f),
+            -FormMath.ReadFloat(camera, "roll", 0f));
     }
 
     private static Vector3 LightDirection(JObject light)
     {
-        float yaw = ArtifactAppearanceMath.ReadFloat(light, "yaw", -35f) * Mathf.Deg2Rad;
-        float pitch = ArtifactAppearanceMath.ReadFloat(light, "pitch", 55f) * Mathf.Deg2Rad;
-        return ArtifactAppearanceMath.Normalize(
+        float yaw = FormMath.ReadFloat(light, "yaw", -35f) * Mathf.Deg2Rad;
+        float pitch = FormMath.ReadFloat(light, "pitch", 55f) * Mathf.Deg2Rad;
+        return FormMath.Normalize(
             new Vector3(
                 Mathf.Cos(pitch) * Mathf.Sin(yaw),
                 Mathf.Sin(pitch),
                 Mathf.Cos(pitch) * Mathf.Cos(yaw)),
             Vector3.forward);
-    }
-
-    private static float Edge(Vector3 a, Vector3 b, Vector3 c)
-    {
-        return (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
     }
 
     internal sealed class SemanticBuffer

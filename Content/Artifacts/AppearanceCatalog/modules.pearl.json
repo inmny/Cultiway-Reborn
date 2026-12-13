@@ -8,6 +8,7 @@
         {
           "key": "moonwater_pearl",
           "material_structure": "CrystalLattice",
+          "inlay": [0, 0, 0.427, 0.51],
           "conducts": "water",
           "broken_variant": "five_element_prism_pearl",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }, { "key": "focus", "position": [0, 0, 0.34] }],

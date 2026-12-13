@@ -21,6 +21,7 @@
         {
           "key": "jade_seven_ribs",
           "material_structure": "CrystalLattice",
+          "inlay": [0, -0.28, 0.112, 0.29],
           "conducts": "wind",
           "broken_variant": "cloud_bone_ribs",
           "anchors": [{ "key": "hinge", "position": [0, -0.36, 0] }, { "key": "outer", "position": [0, 0.68, 0] }, { "key": "focus", "position": [0, 0.18, 0.13] }],

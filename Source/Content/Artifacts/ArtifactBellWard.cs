@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
@@ -72,7 +73,7 @@ internal static class ArtifactBellWard
         var appearance = item.GetComponent<ArtifactAppearance>();
         var template = ArtifactAppearanceCatalogLoader.Current.Templates[appearance.template_key];
         Quaternion rotation = Quaternion.AngleAxis(facing.z, Vector3.forward) *
-                              Quaternion.Euler(ArtifactAppearanceMath.Vec3(template.SpatialRotation, Vector3.zero));
+                              Quaternion.Euler(FormMath.Vec3(template.SpatialRotation, Vector3.zero));
         shape = Shape.Create(mesh, rotation);
         return shape.Bounds.size.z > .0001f;
     }

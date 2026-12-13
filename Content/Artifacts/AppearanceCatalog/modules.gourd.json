@@ -74,6 +74,7 @@
         {
           "key": "jade_plug",
           "material_structure": "CrystalLattice",
+          "inlay": [0, 0.15, 0.152, 0.22],
           "conducts": "water",
           "broken_variant": "cloud_cork",
           "anchors": [{ "key": "base", "position": [0, -0.12, 0] }, { "key": "top", "position": [0, 0.24, 0] }],

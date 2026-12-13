@@ -1,0 +1,69 @@
+// 固定构造检查共享几何、空间转换、同帧复用和释放。只在独立游戏运行。
+using System;
+using System.Linq;
+using System.Collections;
+using System.Reflection;
+using Cultiway.Content.Artifacts;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立游戏");
+Game.Resume();
+Config.paused = true;
+await Game.NextFrame();
+var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+var assembly = typeof(ArtifactComposer).Assembly;
+var form = assembly.GetType("Cultiway.Content.Crafting.NaturalForm");
+var space = assembly.GetType("Cultiway.Content.Worldfall.WorldfallNaturalForms");
+var pictures = assembly.GetType("Cultiway.Content.Visuals.Nature.NaturalPictures");
+var ui = assembly.GetType("Cultiway.Content.UI.CreationInspection");
+var whole = Enum.ToObject(assembly.GetType("Cultiway.Content.Visuals.Nature.NaturalView"), 0);
+var create = form.GetMethod("Create", flags);
+var picture = pictures.GetMethod("Picture", flags);
+object Make(bool ore, int i) => create.Invoke(null, new object[] { ore, i % 5, i / 5 % 5, i % 5, i % 5, i / 3 % 5, i % 16 });
+object ImageOf(object code) => picture.Invoke(null, new object[] { code, whole, 7, false, 1f });
+var counts = new int[3];
+int maxColors = 0;
+string[] levels = { "", "_m", "_f" };
+foreach (bool ore in new[] { false, true })
+for (int i = 0; i < 25; i++)
+{
+    var sample = Make(ore, i);
+    string family = (string)space.GetMethod("Family", flags).Invoke(null, new object[] { sample, 7, false });
+    for (int level = 0; level < levels.Length; level++)
+    {
+        var mesh = space.GetMethod("Build", flags).Invoke(null, new object[] { family + levels[level] });
+        object Read(string key) => mesh.GetType().GetField(key, flags).GetValue(mesh);
+        var points = (Vector3[])Read("Vertices");
+        var normals = (Vector3[])Read("Normals");
+        var indices = (int[])Read("Triangles");
+        var colors = (Color32[])Read("Colors");
+        int shades = colors.Distinct().Count();
+        if (points.Length < 3 || indices.Length != colors.Length * 3 || indices.Any(k => k < 0 || k >= points.Length) ||
+            points.Any(v => float.IsNaN(v.sqrMagnitude) || float.IsInfinity(v.sqrMagnitude)) ||
+            Math.Abs(points.Min(v => v.z)) > .00001f || shades > 64 || normals.Length != points.Length ||
+            normals.Any(n => !(n.sqrMagnitude > .99f && n.sqrMagnitude < 1.01f)))
+            throw new Exception(family + levels[level] + " 空间网格异常");
+        maxColors = Math.Max(maxColors, shades);
+        counts[level] += colors.Length;
+    }
+    if (i % 5 == 4) await Game.NextFrame();
+}
+if (counts[0] <= counts[1] || counts[1] <= counts[2]) throw new Exception("远处网格没有降级");
+// 在同一帧清理并取图，避免真实地图先消耗部分配额。
+ui.GetMethod("ClearIcons", flags).Invoke(null, null);
+var control = Make(false, 0);
+var main = ImageOf(control);
+if (main == null) throw new Exception("无法出图");
+for (int i = 0; i < 1000; i++)
+    if (!ReferenceEquals(main, ImageOf(control))) throw new Exception("未复用原图");
+int prepared = 1;
+for (int i = 1; i < 50; i++)
+    if (ImageOf(Make(true, i)) != null) prepared++;
+if (prepared != 5) throw new Exception("每帧出图数量异常 " + prepared);
+var cache = (IDictionary)pictures.GetField("pictures", flags).GetValue(null);
+ui.GetMethod("ClearIcons", flags).Invoke(null, null);
+int cleared = cache.Count;
+await Game.NextFrame();
+if (cleared != 0 || (Sprite)main != null) throw new Exception("缓存或精灵未释放");
+return new { counts, maxColors, prepared, cleared,
+    worldfall = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetType("FirstPerson.WorldBoxMod") != null) };

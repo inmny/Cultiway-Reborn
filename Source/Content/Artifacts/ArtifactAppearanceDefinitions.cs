@@ -32,8 +32,9 @@ public sealed class ArtifactAppearanceVariantDef
     /// 两者都未提供时才使用旧的 parts 几何。
     /// </summary>
     [JsonProperty("model")] public string Model;
-    /// <summary>只有实物具备该连续结构时，本变体才参与自动装配。</summary>
-    /// <summary>能接通的术式材质与断路时的部件。</summary>
+    /// <summary>可选的局部镶座，依次为中心三个坐标与最长跨度。</summary>
+    [JsonProperty("inlay")] public float[] Inlay;
+    /// <summary>导通的元素。</summary>
     [JsonProperty("conducts")] public string Conducts;
     [JsonProperty("broken_variant")] public string BrokenVariant;
     [JsonProperty("material_structure")] public Components.MaterialStructure MaterialStructure;

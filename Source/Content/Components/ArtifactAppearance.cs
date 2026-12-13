@@ -48,6 +48,8 @@ public struct ArtifactAppearancePart
 {
     public string slot;
     public string module;
+    /// <summary>实际镶料的构造。批号和磨损由器物通路保存。</summary>
+    public int natural_code;
     public string variant;
     public string color_scheme;
     public ArtifactAppearanceColor[] colors = [];
@@ -59,6 +61,7 @@ public struct ArtifactAppearancePart
     public string GetCacheKey()
     {
         StringBuilder builder = new($"{slot}:{module}.{variant}:{color_scheme}");
+        if (natural_code != 0) builder.Append("/mineral/").Append(natural_code);
         for (int i = 0; i < colors.Length; i++)
         {
             builder.Append(':')

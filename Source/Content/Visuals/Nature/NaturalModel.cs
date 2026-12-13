@@ -1,8 +1,10 @@
-using System;
 using System.Collections.Generic;
+using System;
+using Cultiway.Core.Visuals.Forms;
 using Cultiway.Content.Crafting;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Core.Visuals.Forms.FormPalette;
 
 namespace Cultiway.Content.Visuals.Nature;
 
@@ -10,49 +12,17 @@ namespace Cultiway.Content.Visuals.Nature;
 internal enum NaturalView { Whole, Produce, Side }
 
 /// <summary>灵物谱的参数曲面。局部空间向上为生长方向，分离查看沿各部件自己的方向展开。</summary>
-internal sealed partial class NaturalModel
+internal sealed partial class NaturalModel : FormGeometry<NaturalModel.Pattern>
 {
     private const float Tau = 2 * PI;
     private readonly NaturalForm form;
     private readonly NaturalView view;
     private readonly bool small;
-    private readonly List<Vertex> vertices = new();
-    private readonly List<Face> faces = new();
-    private Vector3 center, separation;
+    private Vector3 center;
     private float radius;
-    private Vector3[] grid = new Vector3[256];
 
     /// <summary>纹路用局部坐标采样，旋转时保持在同一表面。</summary>
-    private enum Pattern { Plain, Leaf, Petal, Prism, Tip, Fruit, Stone }
-    private readonly struct Vertex(Vector3 position, Vector3 normal, Vector2 uv, Vector3 offset)
-    {
-        internal readonly Vector3 Position = position;
-        internal readonly Vector3 Normal = normal;
-        internal readonly Vector2 Uv = uv;
-        internal readonly Vector3 Offset = offset;
-    }
-    private readonly struct Face(int a, int b, int c, Color32[] paint, Pattern texture)
-    {
-        internal readonly int A = a;
-        internal readonly int B = b;
-        internal readonly int C = c;
-        internal readonly Color32[] Paint = paint;
-        internal readonly Pattern Texture = texture;
-    }
-
-    /// <summary>以示例的色阶保留暗面、材质色和高光。</summary>
-    private static Color32[] Ramp(params int[] stops)
-    {
-        Color32 Read(int n) => new((byte)(n >> 16), (byte)(n >> 8), (byte)n, 255);
-        var result = new Color32[32];
-        for (int i = 0; i < result.Length; i++)
-        {
-            float at = i * (stops.Length - 1) / 31f;
-            result[i] = Color32.Lerp(Read(stops[FloorToInt(at)]), Read(stops[CeilToInt(at)]), at % 1);
-        }
-        return result;
-    }
-
+    internal enum Pattern { Plain, Leaf, Petal, Prism, Tip, Fruit, Stone }
     private static readonly Color32[] Gold = Ramp(0x391c21, 0x984729, 0xe79b35, 0xffdb75, 0xfffbe8);
     private static readonly Color32[] Wood = Ramp(0x151324, 0x532836, 0xad5e3d, 0xe59b5e, 0xffde93);
     private static readonly Color32[] Snow = Ramp(0x122852, 0x1d58a7, 0x36afe9, 0x77eeff, 0xd9ffff, 0xffffff);
@@ -79,9 +49,35 @@ internal sealed partial class NaturalModel
     private static readonly Color32[][] Rocks = [Ink, Ramp(0x060f1f, 0x12192e, 0x222846, 0x384469, 0x969ec3), Wood, Purple, Silver];
     private static readonly Color32[][] Veins = [Gold, Silver, Ruby, Emerald, Violet];
 
+    /// <summary>从银白角质逐步过渡到带电的青白和紫色。</summary>
+    internal static Color32[] HornRamp(int rank) => rank >= 3 ? Violet : rank == 2 ? Snow : Silver;
+
+    /// <summary>采材与后续工序沿用真实部位的色阶。</summary>
+    internal static Color32[] MaterialRamp(Components.MaterialLot lot)
+    {
+        var source = new NaturalForm(lot.NaturalCode);
+        if (!source.Valid) return null;
+        if (source.Ore) return lot.NaturalSide ? Veins[source.Base] : Jewels[source.Blade];
+        return lot.NaturalSide ? Leaves[source.Base] : Flowers[source.Color];
+    }
+
+    /// <summary>阵器的晶心从同一材质取色，按有限色板复用字符串。</summary>
+    private static readonly Dictionary<Color32[], string> inks = new();
+    internal static string SurfaceInk(Components.MaterialLot material)
+    {
+        var paint = MaterialRamp(material);
+        if (paint == null) return null;
+        if (!inks.TryGetValue(paint, out var color)) inks.Add(paint, color = "#" + ColorUtility.ToHtmlStringRGB(paint[21]));
+        return color;
+    }
+
     /// <summary>小图降低采样密度，保留所有主要部件和生长方向。近景复用该网格直至换物。</summary>
     internal NaturalModel(NaturalForm form, NaturalView view, bool small, int growth = 7, bool trimmed = false)
+        : this(form, view, small, growth, trimmed, false) { }
+
+    internal NaturalModel(NaturalForm form, NaturalView view, bool small, int growth, bool trimmed, bool distant)
     {
+        this.distant = distant;
         this.form = form;
         this.view = view;
         this.small = small;
@@ -99,43 +95,6 @@ internal sealed partial class NaturalModel
 
     private static Vector3 Radial(float angle, float distance, float height, float width = 0) =>
         new(Sin(angle) * distance + Cos(angle) * width, height, Cos(angle) * distance - Sin(angle) * width);
-
-    /// <summary>对相邻行列作差求曲面法线，网格内共用顶点。</summary>
-    private void Surface(int columns, int rows, Func<float, float, Vector3> sample, Color32[] paint,
-        Pattern pattern = Pattern.Plain)
-    {
-        int stride = columns + 1, start = vertices.Count;
-        if (grid.Length < stride * (rows + 1)) grid = new Vector3[stride * (rows + 1)];
-        for (int j = 0; j <= rows; j++)
-        for (int i = 0; i <= columns; i++) grid[j * stride + i] = sample(i / (float)columns, j / (float)rows);
-        for (int j = 0; j <= rows; j++)
-        for (int i = 0; i <= columns; i++)
-        {
-            int k = i + j * stride;
-            var du = grid[i < columns ? k + 1 : k] - grid[i > 0 ? k - 1 : k];
-            var dv = grid[j < rows ? k + stride : k] - grid[j > 0 ? k - stride : k];
-            vertices.Add(new Vertex(grid[k], Vector3.Cross(du, dv).normalized,
-                new Vector2(i / (float)columns, j / (float)rows), separation));
-            if (i == 0 || j == 0) continue;
-            int end = start + k;
-            faces.Add(new Face(end - stride - 1, end - stride, end, paint, pattern));
-            faces.Add(new Face(end - stride - 1, end, end - 1, paint, pattern));
-        }
-    }
-
-    /// <summary>平面独立法线，沿晶体边棱保留明暗断面。</summary>
-    private void Panel(Vector3 a, Vector3 b, Vector3 c, Color32[] paint, Pattern pattern, Vector3? d = null)
-    {
-        int k = vertices.Count;
-        var n = Vector3.Cross(b - a, c - a).normalized;
-        vertices.Add(new Vertex(a, n, Vector2.zero, separation));
-        vertices.Add(new Vertex(b, n, Vector2.right, separation));
-        vertices.Add(new Vertex(c, n, d.HasValue ? Vector2.one : Vector2.up, separation));
-        faces.Add(new Face(k, k + 1, k + 2, paint, pattern));
-        if (d is not { } point) return;
-        vertices.Add(new Vertex(point, n, Vector2.up, separation));
-        faces.Add(new Face(k, k + 2, k + 3, paint, pattern));
-    }
 
     private void Stem(Vector3 a, Vector3 b, float thickness, Color32[] paint)
     {

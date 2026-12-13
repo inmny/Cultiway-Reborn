@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,6 +72,14 @@ internal struct InscribedDevice : IComponent
     [Newtonsoft.Json.JsonIgnore] public double LastSupply, LastRelease;
     [Newtonsoft.Json.JsonIgnore] public ulong SupplyPath, ReleasePath;
     [Newtonsoft.Json.JsonIgnore] public int Outlet;
+
+    /// <summary>移动机架沿用脚点，旗首在插座上方三格，断旗退回破口。逻辑位置只取原地格或机架位置。</summary>
+    internal readonly FormOutlet Mount(int index, Vector2? carrier = null)
+    {
+        Vector3 position = carrier ?? InscribedDevices.Center(Nodes[index]);
+        float height = Mobile ? .72f : index == 0 ? 0f : Broken(index) ? .8125f : 3f;
+        return new FormOutlet(position, position + Vector3.forward * height, Vector3.forward);
+    }
 
     public float Dissipated;
     public readonly bool Broken(int index) => Wear != null && Wear[index] >= InscribedDevices.Endurance;
@@ -342,7 +351,7 @@ internal static partial class InscribedDevices
         {
             int i = device.Work == DeviceWork.Cycle ? (device.Outlet + 1 + step) % device.Nodes.Length : step;
             if ((mask & (1 << i)) == 0) continue;
-            Vector2 point = device.Mobile ? body.current_position : Center(device.Nodes[i]);
+            Vector2 point = device.Mount(i, device.Mobile ? body.current_position : null).World;
             if (terrain)
             {
                 if (!FindWorkSite(actor, spell, point, ref device.SiteCursor, out aim)) continue;

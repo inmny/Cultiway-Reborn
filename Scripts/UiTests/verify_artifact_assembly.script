@@ -115,6 +115,16 @@ foreach (var template in catalog.Templates.Values)
                 return pixels;
             }
             var first = ReadImage();
+            if (sample == 0)
+            {
+                var toggle = inspection.GetMethod("ToggleAnchors", flags);
+                toggle.Invoke(preview, null);
+                ReadImage();
+                toggle.Invoke(preview, null);
+                ReadImage();
+                toggle.Invoke(preview, null);
+                if (!ReadImage().SequenceEqual(first)) throw new Exception("分层收回后画面改变 " + template.Key);
+            }
             var turn = inspection.GetMethod("Turn", flags);
             turn.Invoke(preview, new object[] { 180f, 0f });
             ReadImage();
@@ -136,8 +146,15 @@ Config.paused = true;
 var actor = World.world.units.createNewUnit("human", World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block), pAdultAge: true);
 World.world.units.checkContainer();
 var ownerId = actor.id;
+var sourceType = assembly.GetType("Cultiway.Content.Crafting.NaturalForm");
+var gem = sourceType.GetMethod("Create", flags).Invoke(null, new object[] { true, 1, 1, 3, 2, 2, 3 });
+int mineral = (int)sourceType.GetField("Code", flags).GetValue(gem);
+stock[1].lot.NaturalCode = mineral;
+stock[1].lot.Form = "Whole";
+stock[1].lot.Part = "ore.core";
 var sword = (ArtifactAppearance)compose.Invoke(null, new object[] {
     catalog.Templates["sword_celestial_vertical"], Array.Empty<ArtifactAtomSelection>(), "two-paths", stock });
+if (sword.parts.Count(p => p.natural_code == mineral) != 1) throw new Exception("镶座未能独占晶体");
 var sampleItem = SpecialItemUtils.StartBuild(ItemShapes.Ball, World.world.getCurWorldTime())
     .AddComponent(sword).AddComponent(new ArtifactMaterialData { materials = stock }).Build();
 actor.GetExtend().AddSpecialItem(sampleItem);
@@ -148,11 +165,13 @@ for (int i = 0; i < 24; i++) Fire(sampleItem, 0, "lightning");
 Fire(sampleItem, 1, "ice");
 var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "inlay-save");
 Directory.CreateDirectory(directory);
+var sampleItemKey = sampleItem.GetComponent<ArtifactAppearance>().GetCacheKey();
 SaveManager.saveWorldToDirectory(directory);
 World.world.save_manager.loadWorld(directory);
 await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
 Config.paused = true;
 var restored = World.world.units.get(ownerId).GetExtend().GetItems().Single(item => item.HasComponent<ArtifactMaterialData>());
+if (restored.GetComponent<ArtifactAppearance>().GetCacheKey() != sampleItemKey) throw new Exception("读档后镶件外观变化");
 int Left(string element)
 {
     object[] values = { null };

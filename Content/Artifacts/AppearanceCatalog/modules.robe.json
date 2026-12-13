@@ -127,6 +127,7 @@
         {
           "key": "ring_belt",
           "material_structure": "CrystalLattice",
+          "inlay": [0, -0.02, 0.15, 0.19],
           "conducts": "water",
           "broken_variant": "jade_sash",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }],

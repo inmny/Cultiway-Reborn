@@ -188,6 +188,12 @@ public static class ArtifactAppearanceCatalogLoader
                 ModClass.LogWarning($"法器通路 {module.Key}.{variant.Key} 缺少用料或断路外观");
                 return false;
             }
+            if (variant.Inlay is { } mount && (mount.Length != 4 || mount[3] <= 0 ||
+                mount.Any(value => float.IsNaN(value) || float.IsInfinity(value))))
+            {
+                ModClass.LogWarning($"{module.Key}.{variant.Key} 镶座需要局部位置和正的最大跨度");
+                return false;
+            }
             variant.Anchors ??= [];
             variant.Parts ??= [];
             variant.MaterialSurfaces ??= new Dictionary<string, string>();

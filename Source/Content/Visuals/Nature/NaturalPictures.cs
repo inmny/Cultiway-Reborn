@@ -101,5 +101,6 @@ internal static class NaturalPictures
         foreach (var sprite in pictures.Values) Release(sprite);
         pictures.Clear();
         lastSeen.Clear();
+        frame = prepared = lastTrim = 0;
     }
 }

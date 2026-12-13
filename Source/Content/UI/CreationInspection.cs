@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.Forms;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,7 +15,7 @@ using Object = UnityEngine.Object;
 namespace Cultiway.Content.UI;
 
 /// <summary>物品小图共用一张图集。只为当前查看的实物加载一张有方向和拆解图的图集。</summary>
-internal sealed class CreationInspection : IDisposable
+internal sealed partial class CreationInspection : IDisposable
 {
     /// <summary>行号与灵物模型导出表对应。</summary>
     internal enum Shape { Lotus, Horn, Slices, Pill, Seal, Dragon, Sentinel, Drake, Crystal, Billet, Thread, Paper, Essence, Powder, Herb, Outcrop, Worker }
@@ -32,13 +33,34 @@ internal sealed class CreationInspection : IDisposable
     private static readonly Dictionary<(int Row, int Frame, float Height), Sprite> mapFrames = new();
     private readonly Texture2D sheet;
     private readonly NaturalModel natural;
+    private readonly FormObservation camera;
     private int angle;
     private bool opened;
+    internal bool Interactive => camera != null;
+
+    /// <summary>手势改变镜头并标记下一次需要投影。</summary>
+    internal void Turn(float yaw, float pitch)
+    {
+        camera?.Turn(yaw, pitch);
+        frame = -1;
+    }
+
+    internal void Pick(Vector2 uv)
+    {
+        if (layer != null && frame >= 0)
+        {
+            layer.Pick(camera, uv, frame);
+            ApplyFinish();
+            return;
+        }
+        camera?.Pick(uv);
+        frame = -1;
+    }
     private float elapsed;
     private int frame = -1;
 
     /// <summary>当前是否展示部件分离的结构。</summary>
-    internal bool Opened => opened;
+    internal bool Opened => camera?.Opened ?? opened;
 
     /// <summary>与离线工具图集的五行一致。守山使用原机架。</summary>
     private static int Tool(DeviceWork work) => work switch
@@ -117,7 +139,8 @@ internal sealed class CreationInspection : IDisposable
     internal static Sprite Icon(Entity item)
     {
         if (NaturalPictures.Material(item, out var form, out var part)) return NaturalPictures.Icon(form, part);
-        return Resolve(item) is { } key ? GetIcon(key.Shape, key.Style) : null;
+        if (Resolve(item) is not { } key) return null;
+        return Decorate(GetIcon(key.Shape, key.Style), key.Shape, key.Style, Surface(item, key.Shape));
     }
 
     /// <summary>背包、提示与人物志取同一版小图。</summary>
@@ -141,10 +164,13 @@ internal sealed class CreationInspection : IDisposable
         bool mobile = actor.asset == Actors.GhostFire;
         int frame;
         int row = -1;
+        Finish tint = default;
         if (mobile)
         {
             if (!actor.TryGetExtend(out var owner) || !owner.TryGetComponent(out DeviceCarrier carrier) ||
                 carrier.Source.IsNull || !carrier.Source.TryGetComponent(out InscribedDevice device)) return null;
+            if (device.Carrier != actor.id || !device.Mobile) return null;
+            tint = FrameMaterial(device);
             row = -2 - Tool(device.Work);
             frame = (int)(World.world.getCurWorldTime() * 8) & 7;
         }
@@ -159,7 +185,10 @@ internal sealed class CreationInspection : IDisposable
         }
         float height = basis.rect.height / basis.pixelsPerUnit;
         var key = (row, frame, height);
-        if (mapFrames.TryGetValue(key, out var sprite)) return sprite;
+        Sprite Mounted(Sprite current) => row == -1
+            ? Decorate(current, Shape.Sentinel, 0, tint, frame + 1)
+            : Decorate(current, Shape.Worker, -row - 2, tint, frame + 1);
+        if (mapFrames.TryGetValue(key, out var sprite)) return mobile ? Mounted(sprite) : sprite;
         var sheet = row switch
         {
             > 0 => plants ??= Load("plants"),
@@ -177,13 +206,21 @@ internal sealed class CreationInspection : IDisposable
         sprite = Sprite.Create(sheet, rect, new Vector2(.5f, mobile ? .1f : .22f),
             (mobile ? 18 : 22) / height, 0, SpriteMeshType.FullRect);
         mapFrames.Add(key, sprite);
-        return sprite;
+        return mobile ? Mounted(sprite) : sprite;
     }
 
     /// <summary>资源重载时释放旧的小图，已展开的大图由对应窗口归还。</summary>
     internal static void ClearIcons()
     {
         NaturalPictures.Clear();
+        Worldfall.WorldfallNaturalForms.Clear();
+        layers.Clear();
+        foreach (var sprite in decorated.Values)
+        {
+            Object.Destroy(sprite.texture);
+            Object.Destroy(sprite);
+        }
+        decorated.Clear();
         foreach (var icon in icons.Values) Object.Destroy(icon);
         icons.Clear();
         foreach (var sprite in mapFrames.Values) Object.Destroy(sprite);
@@ -200,7 +237,7 @@ internal sealed class CreationInspection : IDisposable
     }
 
     /// <summary>图集使用最近邻采样，上传后归还像素副本。</summary>
-    private static Texture2D Load(string name)
+    private static Texture2D Load(string name, bool readable = true)
     {
         string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "CreationModels", name + ".png");
         if (!File.Exists(path)) return null;
@@ -208,19 +245,29 @@ internal sealed class CreationInspection : IDisposable
         {
             name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave
         };
-        if (texture.LoadImage(File.ReadAllBytes(path), true)) return texture;
+        if (texture.LoadImage(File.ReadAllBytes(path), !readable)) return texture;
         Object.Destroy(texture);
         return null;
     }
 
-    private CreationInspection(Texture2D sheet) => this.sheet = sheet;
+    private CreationInspection(Texture2D sheet, FormAtlas layer, Finish finish, Shape shape)
+    {
+        this.sheet = sheet;
+        this.layer = layer;
+        colorPart = shape == Shape.Dragon ? 4 : 2;
+        this.finish = finish;
+        if (layer == null) return;
+        camera = new FormObservation(FormAtlas.Size);
+        original = sheet.GetPixels32();
+        if (!finish.Plain) ApplyFinish();
+    }
 
     /// <summary>仅在玩家选择查看时申请动态画面。</summary>
     internal static CreationInspection Open(Entity item)
     {
         if (NaturalPictures.Material(item, out var form, out var part))
             return new CreationInspection(new NaturalModel(form, part, false));
-        return Resolve(item) is { } key ? Open(key.Shape, key.Style) : null;
+        return Resolve(item) is { } key ? OpenParts(key.Shape, key.Style, Surface(item, key.Shape)) : null;
     }
 
     /// <summary>查看此刻的植株。观察方向和部件展开不影响地图。</summary>
@@ -232,18 +279,29 @@ internal sealed class CreationInspection : IDisposable
     {
         natural = model;
         sheet = NaturalPictures.Texture(144);
+        camera = new FormObservation(sheet.width);
     }
 
     /// <summary>打开一个已登记的模型。</summary>
-    internal static CreationInspection Open(Shape shape, int style = 0)
+    internal static CreationInspection Open(Shape shape, int style = 0) => OpenParts(shape, style, default);
+
+    private static CreationInspection OpenParts(Shape shape, int style, Finish tint)
     {
-        var texture = Load(shape.ToString().ToLowerInvariant() + style);
-        return texture ? new CreationInspection(texture) : null;
+        var parts = Parts(shape, style);
+        var texture = Load(shape.ToString().ToLowerInvariant() + style, parts != null);
+        return texture ? new CreationInspection(texture, parts, tint, shape) : null;
     }
 
     /// <summary>切换前后左右与拆解方位。展开时每步转两个方位。</summary>
     internal void Select(int command)
     {
+        if (camera != null)
+        {
+            if (command == 2) camera.Opened = !camera.Opened;
+            else camera.Turn((command == 0 ? -1 : 1) * (camera.Opened ? 45 : 22.5f), 0);
+            frame = -1;
+            return;
+        }
         if (command == 2) opened = !opened;
         else angle = (angle + (command == 0 ? -1 : 1) * (opened ? 2 : 1) + 16) % 16;
     }
@@ -253,14 +311,18 @@ internal sealed class CreationInspection : IDisposable
     {
         if (natural != null)
         {
-            int pose = angle + (opened ? 16 : 0);
-            if (pose != frame) natural.Paint(sheet, angle, opened);
-            frame = pose;
+            if (frame < 0) natural.Observe(sheet, camera);
+            frame = 0;
             image.uvRect = new Rect(0, 0, 1, 1);
             image.texture = sheet;
             return;
         }
         elapsed = (elapsed + delta) % 1f;
+        if (camera != null)
+        {
+            angle = Mathf.RoundToInt(camera.Yaw / 22.5f) % 16;
+            opened = camera.Opened;
+        }
         int next = opened ? 24 + angle / 2 : angle == 0 ? 16 + (int)(elapsed * 8) : angle;
         if (next == frame && image.texture == sheet) return;
         frame = next;

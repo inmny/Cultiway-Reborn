@@ -131,6 +131,7 @@ internal static class ArtifactBlueprintData
                 slot = part.slot,
                 module = part.module,
                 variant = part.variant,
+                natural_code = part.natural_code,
                 color_scheme = part.color_scheme,
                 colors = part.colors?.ToArray() ?? [],
             };
