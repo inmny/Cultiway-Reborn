@@ -25,6 +25,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
     private WorldTile hoveredTile;
     private ControlledTaskAvailability hoveredAvailability;
     private bool active;
+    private readonly UiMapTool tool = new();
 
     internal static bool IsActive => instance != null && instance.active;
 
@@ -131,6 +132,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
         }
         actorId = targetActorId;
         commandId = targetCommandId;
+        tool.Begin(CancelToPalette);
         active = true;
         statusRect.gameObject.SetActive(true);
         EnsureMarker();
@@ -140,11 +142,8 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
     private void Update()
     {
         if (!active) return;
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
-        {
-            CancelToPalette();
-            return;
-        }
+        bool canPick = tool.Poll();
+        if (!active) return;
 
         if (!TryResolveContext(out Actor actor, out ControlledTaskCommandAsset command))
         {
@@ -169,7 +168,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
         }
         UpdatePreview(command);
 
-        if (!World.world.isOverUI() && Input.GetMouseButtonDown(0) && hoveredAvailability.Enabled &&
+        if (canPick && Input.GetMouseButtonDown(0) && hoveredAvailability.Enabled &&
             hoveredTile != null)
             Submit(command);
     }
@@ -266,6 +265,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
 
     private void StopSelection()
     {
+        tool.Finish();
         active = false;
         actorId = 0;
         commandId = null;

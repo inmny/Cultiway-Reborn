@@ -5,20 +5,19 @@ using Cultiway.UI;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.Events;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static Cultiway.UI.UiJournal;
 
 namespace Cultiway.Content.UI.Atlas;
 
 /// <summary>筛选结果独占一页。地图像素、人物标记和观察框共用世界坐标，不移动游戏相机。</summary>
-internal sealed class ActorMatchMap : MonoBehaviour, IScrollHandler, IBeginDragHandler, IDragHandler, IPointerClickHandler
+internal sealed class ActorMatchMap : MonoBehaviour
 {
     private const int Width = 366, Height = 266, Columns = 21, Rows = 15;
     private static readonly Color32 Outline = new(24, 21, 15, 255), Pin = new(255, 223, 83, 255);
     private readonly List<Actor> matches = new(), nearby = new();
     private readonly Color32[] pixels = new Color32[Width * Height];
-    private RectTransform page, surface;
+    private RectTransform page;
     private Transform settings;
     private CivicMap detail;
     private Texture2D image;
@@ -44,12 +43,16 @@ internal sealed class ActorMatchMap : MonoBehaviour, IScrollHandler, IBeginDragH
         var map = field.gameObject.AddComponent<ActorMatchMap>();
         map.settings = settings;
         map.page = page;
-        map.surface = field;
+        var scope = settings.parent.GetComponent<UiJournalScope>() ?? settings.parent.gameObject.AddComponent<UiJournalScope>();
+        scope.Capture = map.Remember;
         map.image = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
         {
             name = "Cultiway.ActorMatches", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
         };
         field.gameObject.AddComponent<RawImage>().texture = map.image;
+        var input = field.gameObject.AddComponent<UiViewportInput>();
+        input.TransformView = map.TransformView;
+        input.Pick = map.Pick;
         map.Build();
         return map;
     }
@@ -102,6 +105,23 @@ internal sealed class ActorMatchMap : MonoBehaviour, IScrollHandler, IBeginDragH
         page.gameObject.SetActive(true);
         RefreshMatches();
         FitWorld();
+    }
+
+    /// <summary>保存筛选地图的视角。恢复时重新查询角色，避免编号对应的列表位置发生变化。</summary>
+    private System.Action Remember()
+    {
+        if (!page.gameObject.activeInHierarchy || filter == null) return null;
+        var expression = filter;
+        bool forUpgrade = upgrade;
+        var point = centre;
+        float zoom = scale;
+        long id = selected >= 0 && selected < matches.Count ? matches[selected].id : -1;
+        return () =>
+        {
+            Show(expression, forUpgrade);
+            scale = Mathf.Clamp(zoom, fit, maximum);
+            MoveTo(point, matches.FindIndex(actor => actor.id == id));
+        };
     }
 
     internal void Close()
@@ -177,34 +197,20 @@ internal sealed class ActorMatchMap : MonoBehaviour, IScrollHandler, IBeginDragH
         MoveTo(matches[index].current_position, index);
     }
 
-    private void Zoom(float steps, Vector2 offset)
+    private void Zoom(float steps, Vector2 offset) => TransformView(Mathf.Pow(1.35f, steps), offset, Vector2.zero);
+
+    /// <summary>让旧中心指向的地块随手势中心一起移动，触及地图边缘时由 MoveTo 限位。</summary>
+    private void TransformView(float factor, Vector2 offset, Vector2 delta)
     {
         float before = scale;
-        scale = Mathf.Clamp(scale * Mathf.Pow(1.35f, steps), fit, maximum);
-        if (scale == before) return;
+        scale = Mathf.Clamp(scale * factor, fit, maximum);
         if (scale == fit) { FitWorld(); return; }
-        MoveTo(centre + offset * (1f / before - 1f / scale), offset == Vector2.zero ? selected : -1);
+        MoveTo(centre + offset / before - (offset + delta) / scale,
+            offset == Vector2.zero && delta == Vector2.zero ? selected : -1);
     }
 
-    public void OnScroll(PointerEventData data)
+    private void Pick(Vector2 offset)
     {
-        if (Local(data, data.position, out var offset))
-            Zoom(Mathf.Clamp(data.scrollDelta.y, -3f, 3f), offset);
-        data.Use();
-    }
-
-    public void OnBeginDrag(PointerEventData data) => data.eligibleForClick = false;
-
-    public void OnDrag(PointerEventData data)
-    {
-        if (data.button != PointerEventData.InputButton.Left || !Local(data, data.position, out var to) ||
-            !Local(data, data.position - data.delta, out var from)) return;
-        MoveTo(centre + (from - to) / scale);
-    }
-
-    public void OnPointerClick(PointerEventData data)
-    {
-        if (data.button != PointerEventData.InputButton.Left || data.dragging || !Local(data, data.position, out var offset)) return;
         Vector2 point = centre + offset / scale;
         float best = 25f;
         int found = -1;
@@ -218,9 +224,6 @@ internal sealed class ActorMatchMap : MonoBehaviour, IScrollHandler, IBeginDragH
         if (found < 0 && World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)) == null) return;
         MoveTo(found < 0 ? point : (Vector2)matches[found].current_position, found);
     }
-
-    private bool Local(PointerEventData data, Vector2 screen, out Vector2 local) =>
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(surface, screen, data.pressEventCamera ?? data.enterEventCamera, out local);
 
     private void Draw()
     {

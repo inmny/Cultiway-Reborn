@@ -1113,6 +1113,7 @@ Cultiway.UI.WindowBaibaoForge Title Description,编辑法宝的器形、组合�
 Cultiway.UI.WindowBaibaoArchive Title,法宝收录
 Cultiway.UI.WindowBaibaoArchive Title Description,将目标角色持有的法宝复制为百宝阁制造蓝图，原法宝保持不变。
 Cultiway.Baibao.UI.Action.Forge,炼制
+Cultiway.Baibao.UI.Hidden,（隐{0}）
 Cultiway.Baibao.UI.Action.Archive,收录
 Cultiway.Baibao.UI.Action.Archived,已收录
 Cultiway.Baibao.UI.Action.ArchiveAll,全部收录
@@ -1763,8 +1764,8 @@ Cultiway.SubWorld.Facility,设施值守
 Cultiway.SubWorld.Facility.Description,为选中的人物指定一座建筑。人物会到场值守并返回
 Cultiway.SubWorld.CancelTask,取消任务
 Cultiway.SubWorld.CancelTask.Description,结束选中人物当前的任务并释放他占用的位置
-Cultiway.SubWorld.Tool.Place,左键放置建筑，右键取消
-Cultiway.SubWorld.Tool.Remove,左键拆除建筑，右键取消
+Cultiway.SubWorld.Tool.Place,左键放置建筑，按住 Shift 连续放置，右键取消
+Cultiway.SubWorld.Tool.Remove,左键拆除建筑，按住 Shift 连续拆除，右键取消
 Cultiway.SubWorld.Tool.Entrance,请在主世界点击要作为入口的建筑
 Cultiway.SubWorld.Tool.Facility,请点击一座建筑作为值守目标
 Cultiway.SubWorld.Tool.MainFacility,请选择主世界人物，再点击一座建筑作为值守目标

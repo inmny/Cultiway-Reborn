@@ -21,7 +21,7 @@ namespace Cultiway.UI.CreatureInfoPages;
 /// <summary>
 /// 单位信息窗口的背包页，按特殊物品分类提供检索、对照和查看。
 /// </summary>
-public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
+public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJournalReading
 {
     private const string AllItemsIconPath = "ui/icons/iconFavoriteItems";
     private readonly List<(SpecialItemCategoryAsset Category, Button Button)> categories = new();
@@ -68,7 +68,35 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
             categories.Add((category, button));
         }
         catalog = new UiJournalCatalog<InventoryEntry>(root, "Item", entry => entry.Item.Id.ToString(), Describe,
-            Refresh, Inspect, compact: true);
+            Refresh, Inspect, compact: true, drag: BeginDrag);
+    }
+
+    /// <summary>归还物品格后按分类和实物标识找回原页。</summary>
+    Action IJournalReading.Remember()
+    {
+        var category = _selectedCategory;
+        var point = catalog.Capture();
+        return () => { _selectedCategory = category; catalog.Restore(point); };
+    }
+
+    private UiItemDrag.Offer? BeginDrag(InventoryEntry entry)
+    {
+        if (!entry.IsArtifact || entry.Item.IsNull) return null;
+        Actor owner = _actor;
+        return new UiItemDrag.Offer(WindowNewCreatureInfo.PortraitStage,
+            JournalInspection.T(entry.Equipped ? "Unequip" : "Equip"), () => ApplyEquipment(owner, entry));
+    }
+
+    /// <summary>拖放与详情按钮走同一次归属、状态核验和装备调度。</summary>
+    private void ApplyEquipment(Actor owner, InventoryEntry entry)
+    {
+        if (owner == null || owner != _actor || !owner.isAlive() || entry.Item.IsNull ||
+            !_actorExtend.GetItems().Contains(entry.Item) || _actorExtend.IsArtifactEquipped(entry.Item) != entry.Equipped)
+        {
+            if (_actor != null && _actor.isAlive()) Refresh();
+            return;
+        }
+        ToggleArtifact(entry.Item);
     }
 
     private void Bind(Actor actor)
@@ -138,12 +166,9 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         var inspection = WindowNewCreatureInfo.Inspection;
         if (entry.IsArtifact)
         {
-            inspection.ShowItem(item, _actor, JournalInspection.T(entry.Equipped ? "Unequip" : "Equip"), () =>
-            {
-                if (item.IsNull || !_actorExtend.GetItems().Contains(item)) return;
-                if (_actorExtend.IsArtifactEquipped(item) == entry.Equipped) ToggleArtifact(item);
-                else Refresh();
-            });
+            Actor owner = _actor;
+            inspection.ShowItem(item, owner, JournalInspection.T(entry.Equipped ? "Unequip" : "Equip"),
+                () => ApplyEquipment(owner, entry));
         }
         else if (entry.IsElixir && IsCurrentControlledActor())
             inspection.ShowItem(item, _actor, JournalInspection.T("Consume"), () => ConsumeElixir(item));

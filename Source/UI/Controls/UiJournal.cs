@@ -6,7 +6,10 @@ using static Cultiway.UI.UiJournalStyle;
 namespace Cultiway.UI;
 
 /// <summary>让池化列表在首次创建时辨认所属窗口的样式。</summary>
-internal sealed class UiJournalScope : MonoBehaviour { }
+internal sealed class UiJournalScope : MonoBehaviour
+{
+    internal System.Func<System.Action> Capture;
+}
 
 /// <summary>参数区的实时输入框和弹出的编辑选项沿用卷册外观。</summary>
 internal sealed class UiJournalEditScope : MonoBehaviour { }
@@ -44,6 +47,9 @@ internal sealed class UiJournal
         Art(shell, "Binding", 0, 0, w, h, UiResources.Binding);
         context.ApplyJournalFrame();
     }
+
+    /// <summary>窗口仅提供阅读位置，跨窗时机交给原版历史。</summary>
+    internal void Remember(System.Func<System.Action> capture) => Stage.parent.GetComponent<UiJournalScope>().Capture = capture;
 
     internal CanvasGroup Canvas => Stage.parent.TryGetComponent<CanvasGroup>(out var group)
         ? group : Stage.parent.gameObject.AddComponent<CanvasGroup>();
@@ -167,12 +173,14 @@ internal sealed class UiJournal
         private readonly Image icon;
         private readonly Text title, state;
         private readonly Button button;
+        private readonly UiBoundPress press;
 
         internal Entry(Transform host, string id, float height = 46, bool timeline = false)
         {
             var row = Block(host, id, 0, 0, 236, height, Color.clear);
             if (!timeline) SetRowSurface(row, false);
             button = Action(row, null);
+            press = button.gameObject.AddComponent<UiBoundPress>();
             if (timeline)
             {
                 var pin = Block(row.transform, "YearMark", 9, 19, 7, 7, Style.Gold);
@@ -193,6 +201,7 @@ internal sealed class UiJournal
 
         internal void Bind(Sprite sprite, string name, string summary, UnityAction select)
         {
+            press.Bind(select);
             button.gameObject.SetActive(true);
             icon.sprite = sprite;
             title.text = name;
@@ -204,6 +213,7 @@ internal sealed class UiJournal
 
         internal void Clear()
         {
+            press.Bind(null);
             button.onClick.RemoveAllListeners();
             icon.sprite = null;
             button.gameObject.SetActive(false);

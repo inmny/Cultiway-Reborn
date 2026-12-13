@@ -272,3 +272,9 @@ Cultiway.Inspect.AutoClaim,允许自动花贡献领料,Spend contribution on sup
 Cultiway.Inspect.ReplacePart,耗料换件,Replace part
 Cultiway.Inspect.Dismantle,拆卸阵材,Dismantle
 Cultiway.Inspect.Salvage,保留原符卷 · 返边料,Keep inscription and salvage scrap
+Cultiway.Table.Artifact,器名,Artifact
+Cultiway.Table.Grade,品阶 · 模式,Grade & mode
+Cultiway.Table.Status,状态,Status
+Cultiway.Table.Time,剩余时间,Time left
+Cultiway.Table.Harmful,负面状态,Harmful
+Cultiway.Table.Other,其他状态,Other effects

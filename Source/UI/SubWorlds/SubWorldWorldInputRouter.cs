@@ -19,6 +19,8 @@ internal sealed class SubWorldWorldInputRouter
     private long toolWorld;
     private string buildingAsset;
     private WorldTool tool;
+    private readonly UiMapTool input = new();
+    private SpriteRenderer preview;
     private long selectedWorld;
     private Entity selectedLocal;
 
@@ -37,6 +39,8 @@ internal sealed class SubWorldWorldInputRouter
     /// <summary>处理小世界输入，并返回本帧是否应跳过主世界 PlayerControl。</summary>
     internal bool Route()
     {
+        if (preview) preview.enabled = false;
+        if (tool != WorldTool.None && !input.Poll(cancelOnRelease: true)) return !World.world.isOverUI();
         if (World.world.isOverUI()) return false;
         if (!spatialLayout.HasOccupiedSlots && tool != WorldTool.MainFacility) return false;
 
@@ -44,11 +48,6 @@ internal sealed class SubWorldWorldInputRouter
         if (!spatialLayout.HasOccupiedSlots || spatialLayout.ContainsMainWorld(worldPosition))
         {
             if (MoveCamera.camera_drag_activated) return false;
-            if (tool != WorldTool.None && InputHelpers.GetMouseButtonUp(1))
-            {
-                tool = WorldTool.None;
-                return true;
-            }
             if (tool is WorldTool.Entrance or WorldTool.MainFacility && InputHelpers.GetMouseButtonUp(0))
             {
                 Building building = World.world.getMouseTilePos()?.building;
@@ -58,7 +57,7 @@ internal sealed class SubWorldWorldInputRouter
                 if (!success) Show("Failed");
                 else
                 {
-                    tool = WorldTool.None;
+                    Disarm();
                     Show("Applied");
                 }
                 return true;
@@ -86,6 +85,8 @@ internal sealed class SubWorldWorldInputRouter
         int y = Mathf.FloorToInt(localPosition.y);
         if (!runtime.Grid.Contains(x, y)) return;
         int tile = runtime.Grid.GetIndex(x, y);
+        if (tool == WorldTool.Place && toolWorld == runtime.InstanceId && Config.isEditor && !runtime.Automatic)
+            PreviewBuilding(runtime, tile, worldView.Slot.WorldOrigin);
         if (InputHelpers.GetMouseButtonUp(0))
         {
             manager.SelectFromWorldView(runtime.InstanceId);
@@ -96,14 +97,30 @@ internal sealed class SubWorldWorldInputRouter
         }
         if (!Config.isEditor || runtime.Automatic || !runtime.AllowsVisitors || !InputHelpers.mouseSupported ||
             !InputHelpers.GetMouseButtonUp(1)) return;
-        if (tool != WorldTool.None)
-        {
-            tool = WorldTool.None;
-            return;
-        }
         Entity actor = GetSelected(runtime);
         if (actor.IsNull) return;
         manager.IssueCommand(runtime.InstanceId, new MoveToTileCommand(runtime.InstanceId, runtime.Revision, actor, tile));
+    }
+
+    /// <summary>落笔前展示同一座建筑的变体、朝向和位置。红色提示真实放置检查拒绝的地块。</summary>
+    private void PreviewBuilding(SubWorldRuntime runtime, int tile, Vector2 origin)
+    {
+        var asset = AssetManager.buildings.get(buildingAsset);
+        bool allowed = runtime.PreviewPlacement(asset, tile, out int variant, out bool flip);
+        if (variant < 0) return;
+        if (!preview)
+        {
+            preview = new GameObject("Cultiway.BuildingPlacement").AddComponent<SpriteRenderer>();
+            preview.transform.SetParent(MapBox.instance.transform, false);
+            preview.sortingLayerName = strings.S_SortingLayer.Objects;
+            preview.sortingOrder = 100;
+        }
+        preview.sprite = asset.building_sprites.animation_data[variant].main[0];
+        preview.flipX = flip;
+        preview.color = allowed ? new Color(.6f, 1, .84f, .8f) : new Color(1, .26f, .2f, .75f);
+        preview.transform.position = (Vector3)origin + runtime.GetTileCenter(tile) + Vector3.forward * (asset.bonus_z - .2f);
+        preview.transform.localScale = new Vector3(asset.scale_base.x, asset.scale_base.y, 1);
+        preview.enabled = true;
     }
 
     /// <summary>在选中的世界打开原版建筑目录。</summary>
@@ -197,7 +214,7 @@ internal sealed class SubWorldWorldInputRouter
     /// <summary>停止选中角色的当前设施任务。</summary>
     internal void CancelTask()
     {
-        tool = WorldTool.None;
+        Disarm();
         if (manager.FocusedInstanceId is not long id)
         {
             MainWorldActorTasks.Instance.Cancel(SelectedUnit.unit);
@@ -211,7 +228,7 @@ internal sealed class SubWorldWorldInputRouter
     /// <summary>读档和换世界清除所有待执行的鼠标工具。</summary>
     internal void Clear()
     {
-        tool = WorldTool.None;
+        Disarm();
         selectedLocal = default;
         toolWorld = selectedWorld = 0;
         SubWorldBuildingCatalogWindow.CloseIfOpen();
@@ -240,7 +257,7 @@ internal sealed class SubWorldWorldInputRouter
                 success = TryGetBuilding(runtime, tile, out int post) && runtime.ToggleDutyPost(post);
                 if (success)
                 {
-                    tool = WorldTool.None;
+                    Disarm();
                     Show(runtime.DutyPosts.Contains(post) ? "DutyPostAdded" : "DutyPostRemoved");
                     return true;
                 }
@@ -259,7 +276,9 @@ internal sealed class SubWorldWorldInputRouter
             default:
                 return false;
         }
-        if (success) tool = WorldTool.None;
+        bool repeat = tool is WorldTool.Place or WorldTool.Remove &&
+            (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+        if (success && !repeat) Disarm();
         Show(success ? "Applied" : "Failed");
         return true;
     }
@@ -328,9 +347,21 @@ internal sealed class SubWorldWorldInputRouter
     /// <summary>登记一次鼠标点击动作并展示操作提示。</summary>
     private void Arm(WorldTool value, long world)
     {
+        if (preview) preview.enabled = false;
+        input.Begin(Disarm);
         tool = value;
         toolWorld = world;
         Show(value.ToString());
+    }
+
+    private void Disarm()
+    {
+        input.Finish();
+        if (preview) UnityEngine.Object.Destroy(preview.gameObject);
+        preview = null;
+        tool = WorldTool.None;
+        toolWorld = 0;
+        buildingAsset = null;
     }
 
     private static void Show(string key, string value = null)

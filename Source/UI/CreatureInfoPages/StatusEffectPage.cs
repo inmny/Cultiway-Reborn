@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.UI.Prefab;
@@ -8,36 +9,39 @@ using UnityEngine;
 
 namespace Cultiway.UI.CreatureInfoPages;
 
-public class StatusEffectPage : MonoBehaviour, IWorldBoundCreatureInfoPage
+public class StatusEffectPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJournalReading
 {
-    private readonly List<UiJournal.Entry> rows = new();
-    private UiScrollPane list;
+    private UiGroupedTable table;
 
     public static void Setup(CreatureInfoPage page)
     {
         var view = page.gameObject.AddComponent<StatusEffectPage>();
-        view.list = UiScrollPane.CreateVertical(page.transform, "Statuses", 246, 208);
+        view.table = new UiGroupedTable(page.transform, WindowNewCreatureInfo.PageScrollbarTemplate,
+            "Status", "Cultiway.Table.Status", "Cultiway.Table.Time");
     }
 
     [Hotfixable]
     public static void Show(CreatureInfoPage page, Actor actor)
     {
-        var view = page.GetComponent<StatusEffectPage>();
-        view.ClearWorldBinding();
-        int index = 0;
+        var items = new List<UiGroupedTable.Item>();
         foreach (var status in actor.GetExtend().GetStatuses())
         {
             if (!StatusService.IsActive(status)) continue;
             var asset = status.GetComponent<StatusComponent>().Type;
-            if (index == view.rows.Count) view.rows.Add(new UiJournal.Entry(view.list.Content, "Status"));
-            view.rows[index++].Bind(asset.GetSpriteIcon(), asset.GetName(), PossessionStatusEffectIcon.GetTimeText(status),
-                () => WindowNewCreatureInfo.Inspection.ShowStatus(status));
+            bool negative = asset.GetExtend<StatusAssetExtend>().negative;
+            items.Add(new UiGroupedTable.Item
+            {
+                Group = (negative ? "Cultiway.Table.Harmful" : "Cultiway.Table.Other").Localize(),
+                Icon = asset.GetSpriteIcon(), Title = asset.GetName(), Value = PossessionStatusEffectIcon.GetTimeText(status),
+                Rank = StatusService.Remaining(status), Inspect = () =>
+                {
+                    if (StatusService.IsActive(status)) WindowNewCreatureInfo.Inspection.ShowStatus(status);
+                }
+            });
         }
-        view.list.ResetToTop();
+        page.GetComponent<StatusEffectPage>().table.Show(actor.id, items);
     }
 
-    public void ClearWorldBinding()
-    {
-        foreach (var row in rows) row.Clear();
-    }
+    System.Action IJournalReading.Remember() => table.Remember();
+    public void ClearWorldBinding() => table.Clear();
 }

@@ -18,21 +18,21 @@ namespace Cultiway.Content.UI.CreatureInfoPages;
 /// <summary>
 /// 单位信息窗口的"法宝"页：列出已装备法器，并用图标状态区分待命、运转与超载。
 /// </summary>
-public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage
+public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJournalReading
 {
-    private UiScrollPane list;
-    private readonly List<UiJournal.Entry> rows = new();
+    private UiGroupedTable table;
 
     public static void Setup(CreatureInfoPage page)
     {
         var this_page = page.gameObject.AddComponent<ArtifactPage>();
-        this_page.list = UiScrollPane.CreateVertical(page.transform, "Artifacts", 246, 208);
+        this_page.table = new UiGroupedTable(page.transform, WindowNewCreatureInfo.PageScrollbarTemplate,
+            "EquippedArtifact", "Cultiway.Table.Artifact", "Cultiway.Table.Grade");
     }
 
     public static void Show(CreatureInfoPage page, Actor actor)
     {
         var this_page = page.GetComponent<ArtifactPage>();
-        this_page.ClearWorldBinding();
+        var items = new List<UiGroupedTable.Item>();
         var actorExtend = actor.GetExtend();
         List<Entity> artifacts = new(actorExtend.GetEquippedArtifacts());
         artifacts.Sort((left, right) =>
@@ -47,24 +47,30 @@ public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         for (int i = 0; i < artifacts.Count; i++)
         {
             var item = artifacts[i];
-            if (i == this_page.rows.Count) this_page.rows.Add(new UiJournal.Entry(this_page.list.Content, "EquippedArtifact"));
             EquippedArtifactRelation relation = actorExtend.E
                 .GetRelation<EquippedArtifactRelation, Entity>(item);
             var sprite = item.GetComponent<SpecialItem>().GetSprite();
             string title = item.TryGetComponent(out EntityName name) ? name.value : LM.Get(item.GetComponent<ItemShape>().shape_id);
-            string summary = $"{item.GetComponent<ItemLevel>().GetName()}  ·  {relation.state.GetName()}  ·  {relation.mode.GetName()}";
-            this_page.rows[i].Bind(sprite, title, summary, () =>
+            var grade = item.GetComponent<ItemLevel>();
+            items.Add(new UiGroupedTable.Item
             {
-                WindowNewCreatureInfo.Inspection.ShowItem(item, actor, JournalInspection.T("Unequip"), () =>
+                Icon = sprite, Title = title, Value = grade.GetName() + " · " + relation.mode.GetName(),
+                Rank = (int)grade, Group = relation.state.GetName(), Inspect = () =>
                 {
-                    if (!item.IsNull && actorExtend.IsArtifactEquipped(item))
-                        actorExtend.UnequipArtifact(item, suppressAutoEquip: true);
-                    WindowNewCreatureInfo.ShowInventoryAfterChange();
-                });
+                    if (item.IsNull || actor.isRekt() || !actorExtend.IsArtifactEquipped(item)) return;
+                    WindowNewCreatureInfo.Inspection.ShowItem(item, actor, JournalInspection.T("Unequip"), () =>
+                    {
+                        if (!item.IsNull && !actor.isRekt() && actorExtend.IsArtifactEquipped(item))
+                            actorExtend.UnequipArtifact(item, suppressAutoEquip: true);
+                        WindowNewCreatureInfo.ShowInventoryAfterChange();
+                    });
+                }
             });
         }
-        this_page.list.ResetToTop();
+        this_page.table.Show(actor.id, items);
     }
+
+    System.Action IJournalReading.Remember() => table.Remember();
 
     public static string GetTitle(ActorExtend actor)
     {
@@ -75,7 +81,7 @@ public class ArtifactPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 
     public void ClearWorldBinding()
     {
-        foreach (var row in rows) row.Clear();
+        table.Clear();
     }
 
 }

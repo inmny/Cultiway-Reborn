@@ -1,0 +1,265 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Reflection;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.SubWorlds;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只用独立游戏");
+string folder = __INPUT_DIR__;
+async Task Frames(int n = 5) { for (int i = 0; i < n; i++) await Game.NextFrame(); }
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+Transform Window() => ScrollWindow.getCurrentWindow().transform;
+Transform Book() => Window().Find("Background/Journal");
+Vector2 Centre(Transform t)
+{
+    var rect = (RectTransform)t;
+    return RectTransformUtility.WorldToScreenPoint(t.GetComponentInParent<GraphicRaycaster>().eventCamera,
+        rect.TransformPoint(rect.rect.center));
+}
+async Task Mouse(string action, Transform t, int dx = 0, int dy = 0)
+{
+    var point = t == null ? new Vector2(UnityEngine.Screen.width / 2, UnityEngine.Screen.height / 2) : Centre(t);
+    string tmp = folder + "/tmp";
+    File.WriteAllText(tmp, $"{action} {Mathf.RoundToInt(point.x)+dx} {UnityEngine.Screen.height-Mathf.RoundToInt(point.y)+dy}");
+    File.Move(tmp, folder + "/request");
+    float deadline = Time.realtimeSinceStartup + 6;
+    while (!File.Exists(folder + "/reply") && Time.realtimeSinceStartup < deadline) await Game.NextFrame();
+    Check(File.Exists(folder + "/reply"), "鼠标操作未返回 " + action);
+    File.Delete(folder + "/reply");
+    await Frames();
+}
+async Task Open(string id)
+{
+    ScrollWindow.showWindow(id);
+    await Frames(32);
+    Check(ScrollWindow.isCurrentWindow(id), "窗口未开启 " + id);
+}
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+await Frames(28);
+var actor = World.world.units.createNewUnit("human", World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block), pAdultAge:true);
+actor.setName("青衡");
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest {
+    Shape = ItemShapes.Sword, Atoms = new[] {ArtifactAtoms.SwordBreaker, ArtifactAtoms.EarthCore, ArtifactAtoms.VoidStone, ArtifactAtoms.LayeredRealmMark},
+    Level = new ItemLevel { Stage = 3, Level = 8 }, Name = "青冥" });
+var item = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+owner.AddSpecialItem(item);
+owner.EquipArtifact(item, locked:true);
+actor.updateStats();
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(36);
+await Mouse("click", Book().Find("Navigation/Items"));
+await Frames();
+var groupRow = Book().GetComponentsInChildren<Button>().First(b => b.name == "FoldGroup");
+await Mouse("click", groupRow.transform);
+Check(!Book().GetComponentsInChildren<Button>().Any(b => b.name == "EquippedArtifact"), "折叠后还有法宝");
+await Mouse("click", groupRow.transform);
+await Mouse("click", Book().GetComponentsInChildren<Button>().First(b => b.name == "SortValue").transform);
+Screen.Capture("interaction-rows.png");
+await Frames();
+var tab = Book().Find("Details/Chapters").GetComponentsInChildren<Button>().Last(b => b.name == "Chapter");
+await Mouse("click", tab.transform);
+Transform Bag() => Book().Find("Details").GetComponentsInChildren<Button>().First(b => b.name == "Item0").transform;
+var stage = Book().Find("Stage");
+async Task Drag(bool commit)
+{
+    var slot = Bag();
+    await Mouse("down", slot);
+    await Mouse("move", stage);
+    Check(stage.Find("EquipmentDrop") != null, "未亮起装备落点");
+    if (commit) Screen.Capture("interaction-drag.png");
+    await Mouse("up", commit ? stage : slot);
+    Check(stage.Find("EquipmentDrop") == null, "落点未回收");
+}
+await Drag(false);
+Check(owner.IsArtifactEquipped(item), "取消拖动误卸");
+await Drag(true);
+Check(!owner.IsArtifactEquipped(item), "未卸下");
+await Drag(true);
+Check(owner.IsArtifactEquipped(item), "未装回");
+await Open(WindowWanfaPavilion.Id);
+var next = Book().Find("Details/Next");
+var cell = Book().Find("Details/Spell0");
+await Mouse("down", cell);
+next.GetComponent<Button>().onClick.Invoke();
+await Mouse("up", cell);
+Check(Book().Find("Details").gameObject.activeInHierarchy, "翻页误打开另一招");
+Check(Book().Find("Details/Page").GetComponent<Text>().text.StartsWith("2 /"), "翻页失败");
+WindowHistory.clickBack();
+await Frames(40);
+Check(Bag() != null, "返回未恢复背包");
+Screen.Capture("interaction-return.png");
+await Frames();
+await Open(WindowUpgradeRainConfig.Id);
+Button Find(string id) => Window().GetComponentsInChildren<Button>().First(b => b.name == id);
+Find("Option_0").onClick.Invoke();
+await Mouse("click", Find("Preview").transform);
+var map = Window().GetComponentsInChildren<RawImage>().First(i => i.name == "WorldMap").transform;
+var component = map.GetComponents<MonoBehaviour>().First(c => c.GetType().Name == "ActorMatchMap");
+object Read(string id) => component.GetType().GetField(id,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(component);
+float fit = (float)Read("scale");
+await Mouse("wheel", map);
+Check((float)Read("scale") > fit, "滚轮缩放失败");
+var initial = (Vector2)Read("centre");
+await Mouse("down", map);
+await Mouse("move", map, 45, 32);
+await Mouse("up", map, 45, 32);
+Check((Vector2)Read("centre") != initial, "拖动失败");
+// 通过同一 Unity 事件系统给两个独立编号投递手势，验证归属、锚点和松指防误点。
+var centre = Centre(map);
+PointerEventData Finger(int id, float x) => new(EventSystem.current) {
+    position = centre + Vector2.right * x, pointerId = id, eligibleForClick = true };
+var a = Finger(2, -40);
+var b = Finger(9, 40);
+var host = map.gameObject;
+float before = (float)Read("scale");
+ExecuteEvents.Execute(host, a, ExecuteEvents.pointerDownHandler);
+ExecuteEvents.Execute(host, b, ExecuteEvents.pointerDownHandler);
+a.position -= Vector2.right * 40;
+b.position += Vector2.right * 40;
+ExecuteEvents.Execute(host, a, ExecuteEvents.dragHandler);
+ExecuteEvents.Execute(host, b, ExecuteEvents.dragHandler);
+float after = (float)Read("scale");
+Check(Math.Abs(after / before - 2) < .01, "双指缩放比例错误");
+ExecuteEvents.Execute(host, b, ExecuteEvents.pointerUpHandler);
+var end = (Vector2)Read("centre");
+a.position += Vector2.right * 70;
+ExecuteEvents.Execute(host, a, ExecuteEvents.dragHandler);
+ExecuteEvents.Execute(host, a, ExecuteEvents.pointerUpHandler);
+Check(!a.eligibleForClick && !b.eligibleForClick && end == (Vector2)Read("centre"), "松指后误选");
+await Frames();
+Screen.Capture("interaction-map.png");
+await Frames();
+await Open(WindowWanfaPavilion.Id);
+WindowHistory.clickBack();
+await Frames(42);
+Check(map.gameObject.activeInHierarchy && Math.Abs((float)Read("scale") - after) < .01 &&
+    (Vector2)Read("centre") == end, "地图返回位置改变");
+ScrollWindow.hideAllEvent(false);
+await Frames(32);
+string building = null;
+var catalog = typeof(WindowNewCreatureInfo).Assembly.GetType("Cultiway.UI.SubWorlds.SubWorldBuildingCatalogWindow");
+catalog.GetMethod("Open", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { (Action<string>)(id => building = id) });
+await Frames(34);
+var pane = Window().GetComponentsInChildren<ScrollRect>().First(t => t.name == "Options");
+int allocated = pane.content.GetComponentsInChildren<Button>(true).Length;
+Check(allocated < 20 && AssetManager.buildings.list.Count > allocated, "完整分配长目录");
+var group = pane.content.GetComponentsInChildren<Button>().First(t => t.name.StartsWith("Group"));
+float full = pane.content.rect.height;
+await Mouse("click", group.transform);
+Check(pane.content.rect.height < full, "折叠失败");
+await Mouse("click", group.transform);
+Check(pane.content.rect.height == full, "恢复失败");
+Screen.Capture("interaction-tree.png");
+await Frames();
+pane.verticalNormalizedPosition = 0;
+await Frames();
+Check(pane.content.GetComponentsInChildren<Button>(true).Length == allocated, "滚动创建了多余节点");
+var search = Window().GetComponentsInChildren<InputField>().First(t => t.name == "Search");
+string wanted = AssetManager.buildings.list.OrderByDescending(asset => asset.id.Length).First().id;
+search.text = wanted;
+await Frames();
+var leaf = pane.content.GetComponentsInChildren<Button>().First(t => t.name.StartsWith("Option"));
+await Mouse("click", leaf.transform);
+Check(building == wanted, "搜索后点选了错误的建筑");
+await Frames(30);
+ScrollWindow.hideAllEvent(false);
+await Frames(24);
+// 编辑器里通过现有建筑工具连续操作同一座沙盘，验证分配编号、失败重选和右键取消。
+var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+var manager = typeof(Cultiway.ModClass).GetProperty("SubWorldManager", flags).GetValue(Cultiway.ModClass.I);
+object Property(object target, string name) => target.GetType().GetProperty(name, flags).GetValue(target);
+object Call(object target, string name, params object[] args) => target.GetType().GetMethod(name, flags).Invoke(target, args);
+var sandbox = Enum.Parse(manager.GetType().Assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"), "Sandbox");
+var oldEditor = Config.isEditor;
+try
+{
+    Config.isEditor = true;
+    var worldId = Call(manager, "CreateFromWorld", SubWorldTemplates.BoringPlains.id, 48, 48, null, sandbox, 0L);
+    MoveCamera.instance.forceZoom(14);
+    var runtime = Call(manager, "Get", worldId);
+    var buildings = Property(runtime, "Buildings");
+    int Count() => (int)Property(buildings, "Count");
+    var tools = Property(manager, "Tools");
+    var tool = tools.GetType().GetField("tool", flags);
+    string Active() => tool.GetValue(tools).ToString();
+    await Frames(24);
+    Call(tools, "OpenBuildings");
+    await Frames(36);
+    var picker = Window().GetComponentInChildren<InputField>();
+    picker.text = "statue";
+    await Frames();
+    var statue = Window().GetComponentsInChildren<Button>().First(t => t.GetComponentInChildren<Text>()?.text == "statue");
+    await Mouse("click", statue.transform);
+    await Frames(40);
+    Check(Active() == "Place", "未进入放置");
+    int prior = Count();
+    // 随机地形上先用真实占地规则找两处相隔足够远的陆地，实际提交仍由鼠标触发。
+    var bounds = (Rect)Call(manager, "WorldBounds", worldId);
+    var statueAsset = AssetManager.buildings.get("statue");
+    Vector2Int Site(int side)
+    {
+        for (int row = 17; row <= 30; row++)
+        for (int x = 4; x <= 16; x++)
+        {
+            int column = 24 + side * x;
+            int tile = row * 48 + column;
+            if (!(bool)Call(runtime, "CanPlaceBuilding", statueAsset, tile, null)) continue;
+            Vector2 local = (Vector3)Call(runtime, "GetTileCenter", tile);
+            Vector2 point = World.world.camera.WorldToScreenPoint(bounds.min + local);
+            if (point.x < 110 || point.y < 150 || point.x > UnityEngine.Screen.width - 110 || point.y > UnityEngine.Screen.height - 80) continue;
+            return new Vector2Int(Mathf.RoundToInt(point.x) - UnityEngine.Screen.width / 2,
+                UnityEngine.Screen.height / 2 - Mathf.RoundToInt(point.y));
+        }
+        throw new Exception("未找到两处合法建筑地块");
+    }
+    var left = Site(-1);
+    var right = Site(1);
+    await Mouse("move", null, left.x, left.y);
+    var marker = GameObject.Find("Cultiway.BuildingPlacement")?.GetComponent<SpriteRenderer>();
+    Check(marker && marker.enabled && marker.sprite && Count() == prior,
+        $"建筑预览检查失败，工具 {Active()}，界面 {World.world.isOverUI()}，地图 {Call(manager, "WorldBounds", worldId)}，鼠标 {World.world.camera.ScreenToWorldPoint(Input.mousePosition)}，建筑 {Count()} / {prior}，编辑 {Config.isEditor}，窗口 {ScrollWindow.isWindowActive()}");
+    Screen.Capture("interaction-placement.png");
+    await Mouse("repeat", null, left.x, left.y);
+    Check(Count() == prior + 1 && Active() == "Place", "连续放置失败 " + Active() + " " + Count());
+    await Mouse("click", null, left.x, left.y);
+    Check(Count() == prior + 1 && Active() == "Place", "重复占地应拒绝并保留工具");
+    await Mouse("click", null, right.x, right.y);
+    Check(Count() == prior + 2 && Active() == "None", "单次放置未收回");
+    Call(tools, "RemoveBuilding");
+    await Mouse("repeat", null, right.x, right.y);
+    Check(Count() == prior + 1 && Active() == "Remove", "连续拆除失败");
+    await Mouse("cancel", null, left.x, left.y);
+    Check(Count() == prior + 1 && Active() == "None", "右键取消失败");
+    Call(tools, "RemoveBuilding");
+    await Mouse("click", null, left.x, left.y);
+    Check(Count() == prior && Active() == "None", "取消后重新拆除失败");
+}
+finally
+{
+    Config.isEditor = oldEditor;
+    Call(manager, "FocusMainWorld");
+}
+return new { before, after, allocated, total = AssetManager.buildings.list.Count, building };

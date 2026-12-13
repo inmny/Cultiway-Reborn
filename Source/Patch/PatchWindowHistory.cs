@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Cultiway.Core;
+using Cultiway.UI;
 using Cultiway.Utils.Extension;
 using HarmonyLib;
 
@@ -15,6 +16,7 @@ internal static class PatchWindowHistory
     private static void clear_postfix()
     {
         _list.Clear();
+        returning = null;
     }
     [HarmonyTranspiler, HarmonyPatch(typeof(WindowHistory), nameof(WindowHistory.addIntoHistory))]
     private static IEnumerable<CodeInstruction> addIntoHistory_transpiler(IEnumerable<CodeInstruction> codes, ILGenerator il)
@@ -48,8 +50,36 @@ internal static class PatchWindowHistory
 
     private static void ActionInReturn(MetaTypeAsset asset, WindowHistoryExtend extend_history)
     {
+        returning = extend_history;
         if (asset == null) return;
         asset.GetExtend<MetaTypeAssetExtend>().ExtendWindowHistoryActionRestore?.Invoke(extend_history);
+    }
+
+    /// <summary>只在向前打开新窗口时记录。原版返回会跳过失效目标，以实际弹出的最后一项为准。</summary>
+    private static WindowHistoryExtend returning;
+
+    [HarmonyPrefix, HarmonyPatch(typeof(ScrollWindow), nameof(ScrollWindow.clickShow))]
+    private static void SaveReading()
+    {
+        ScrollWindow window = ScrollWindow.getCurrentWindow();
+        if (!window || ScrollWindow.isAnimationActive() || _list.Count == 0 ||
+            _list.Count != WindowHistory.list.Count || WindowHistory.list.Last().window != window) return;
+        var point = UiReadingPoint.Capture(window);
+        if (point != null) _list.Last().RestoreReading = point.ReturnTo;
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(WindowHistory), nameof(WindowHistory.returnWindowBack))]
+    private static void RestoreReading(bool __result)
+    {
+        var point = returning;
+        returning = null;
+        if (__result) point?.RestoreReading?.Invoke(ScrollWindow.getCurrentWindow());
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(WindowHistory), nameof(WindowHistory.popHistory))]
+    private static void PopRefresh()
+    {
+        if (_list.Count > WindowHistory.list.Count) _list.RemoveAt(_list.Count - 1);
     }
 
     private static readonly List<WindowHistoryExtend> _list = new();

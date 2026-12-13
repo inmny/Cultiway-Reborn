@@ -111,6 +111,18 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual((self.environment.profile / "world.fixture").read_text(), "saved")
         self.assertTrue((self.environment.game / "test-cache").exists())
 
+    def test_temporary_setup_preserves_worktree_build_settings(self):
+        """截图等临时运行可选用自己的依赖与渲染方式。"""
+        self.setup_environment()
+        props = self.worktree / ".cultiway-dev.props"
+        config = self.root / "config.json"
+        before = (props.read_bytes(), config.read_bytes())
+        gallery = dev.Environment(self.worktree, self.root, "gallery")
+        gallery.setup(self.source, self.toolbox, software_rendering=True, remember_defaults=False)
+        gallery.setup()
+        self.assertTrue(gallery.load()["softwareRendering"])
+        self.assertEqual((props.read_bytes(), config.read_bytes()), before)
+
     def test_partial_setup_is_rebuilt_on_retry(self):
         """准备中断不能把半份副本当成完整环境。"""
         with patch.object(self.environment, "copy_path", side_effect=OSError("磁盘中断")):

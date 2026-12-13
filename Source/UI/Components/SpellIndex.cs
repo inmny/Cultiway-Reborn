@@ -54,6 +54,12 @@ internal sealed class SpellIndex
         Art(layout.Stage, "Inscription", 0, 212, layout.Stage.rect.width, 29, UiResources.Inscription);
         subtitle = Label(layout.Stage, "Category", 45, 212, layout.Stage.rect.width - 90, 29,
             UiJournalStyle.Title, Style.Gold, TextAnchor.MiddleCenter);
+        layout.Remember(() =>
+        {
+            string section = category;
+            var point = catalog.Capture();
+            return () => { Browse(section, false); catalog.Restore(point); };
+        });
         catalog = new UiJournalCatalog<SpellEntry>(layout.Details, "Spell", entry => entry.Id, Describe,
             Filter, item => Show(item, false), item => Show(item, true), inspection.Close);
     }

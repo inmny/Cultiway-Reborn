@@ -15,6 +15,12 @@ using UnityEngine.UI;
 
 namespace Cultiway.UI;
 
+/// <summary>页面按需保存阅读状态，返回时在当前人物的有效资料上恢复。</summary>
+internal interface IJournalReading
+{
+    Action Remember();
+}
+
 public interface IWorldBoundCreatureInfoPage
 {
     void ClearWorldBinding();
@@ -40,6 +46,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private Actor actor;
     private ActorOverview overview;
     private ActorPortraitStage portrait;
+    internal static RectTransform PortraitStage => (RectTransform)_instance.portrait.transform;
     internal static JournalInspection Inspection => _instance.inspection;
     private JournalInspection inspection;
     private PolygonGraph _armor_graph, _master_graph;
@@ -78,6 +85,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         PageScrollbarTemplate = context.ScrollbarTemplate;
         UiWideWindowFit.Attach(BackgroundTransform);
         var layout = new UiJournal(context, UiResources.MoonValley);
+        layout.Remember(CaptureReading);
         portrait = layout.Stage.gameObject.AddComponent<ActorPortraitStage>();
         portrait.Setup();
         BuildLinks(layout);

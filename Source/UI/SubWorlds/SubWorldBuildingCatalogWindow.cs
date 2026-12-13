@@ -39,6 +39,13 @@ public sealed class SubWorldBuildingCatalogWindow : AbstractWindow<SubWorldBuild
             .Select(asset => new UiOptionMenuOption
             {
                 Label = asset.id,
+                Groups = new[] { ("Cultiway.Atlas." + asset.building_type).Localize(),
+                    string.IsNullOrEmpty(asset.group) ? null : LMTools.GetOrKey(asset.group) },
+                Preview = () =>
+                {
+                    asset.checkSpritesAreLoaded();
+                    return asset.building_sprites?.animation_data.FirstOrDefault(a => a?.main is { Length: > 0 })?.main[0];
+                },
                 SearchText = asset.id,
                 Select = () =>
                 {

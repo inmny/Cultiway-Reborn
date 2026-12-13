@@ -40,12 +40,29 @@ public partial class WindowNewCreatureInfo
         if (showRecent) recent.Text.text = RecentEvent?.Invoke(actor) ?? actor.getBirthday();
     }
 
-    private void Remember(Action restore)
+    private Action CaptureReading()
+    {
+        if (actor == null || actor.isRekt()) return null;
+        var previous = Capture(null);
+        var history = trail.ToArray();
+        return () =>
+        {
+            if (actor == null || actor.id != previous.Person || actor.isRekt()) return;
+            trail.Clear();
+            for (int i = history.Length - 1; i >= 0; i--) trail.Push(history[i]);
+            trail.Push(previous);
+            GoBack();
+        };
+    }
+
+    private (long Person, CreatureInfoSection Section, string Chapter, int Offset, Action Restore) Capture(Action restore)
     {
         string chapter = choices.Count == 0 ? null : choices[selectedIndex].id;
         int offset = chapter != null && pages.TryGetValue(chapter, out var page)
             ? page.GetComponent<ActorJournalPage>()?.Offset ?? 0 : 0;
-        trail.Push((actor.id, section, chapter, offset, restore));
+        if (chapter != null && pages.TryGetValue(chapter, out var detail))
+            restore += detail.GetComponent<IJournalReading>()?.Remember();
+        return (actor.id, section, chapter, offset, restore);
     }
 
     /// <summary>在当前卷册里读亲友资料，地图选中对象仍归原版管理。</summary>
@@ -53,7 +70,7 @@ public partial class WindowNewCreatureInfo
     {
         var window = _instance;
         if (other == null || other.isRekt() || other == window.actor) return;
-        window.Remember(null);
+        window.trail.Push(window.Capture(null));
         window.BindActor(other);
         window.SelectSection(CreatureInfoSection.Overview);
     }
@@ -65,7 +82,7 @@ public partial class WindowNewCreatureInfo
     {
         var window = _instance;
         if (!HasChapter(id)) return;
-        window.Remember(restore);
+        window.trail.Push(window.Capture(restore));
         window.SelectSection(window.available.Find(entry => entry.id == id).section, id);
     }
 

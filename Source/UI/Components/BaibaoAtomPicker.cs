@@ -41,6 +41,8 @@ internal sealed class BaibaoAtomPicker
     private readonly UiScrollPane _catalogPane;
     private readonly UiScrollPane _detailPane;
     private readonly MonoObjPool<BaibaoAtomCatalogRow> _rowPool;
+    private readonly UiVirtualRows<BaibaoAtomCatalogRow> rows;
+    private List<ArtifactAtomAsset> visible = new();
     private readonly UiEmptyState _empty;
 
     private ArtifactAtomAsset[] _atoms = [];
@@ -105,6 +107,7 @@ internal sealed class BaibaoAtomPicker
         _catalogPane.AttachOriginalScrollbar(scrollbarTemplate);
 
         _rowPool = new MonoObjPool<BaibaoAtomCatalogRow>(BaibaoAtomCatalogRow.Prefab, _catalogPane.Content);
+        rows = new UiVirtualRows<BaibaoAtomCatalogRow>(_catalogPane, () => _rowPool.GetNext(), BindRow, 42, 3, 2);
         _empty = new UiEmptyState(_catalogPane.Root,
             "Cultiway.Baibao.UI.AtomPicker.Empty".Localize(), 210f, 32f);
 
@@ -130,6 +133,9 @@ internal sealed class BaibaoAtomPicker
     public void Hide()
     {
         details.gameObject.SetActive(true);
+        rows.Clear();
+        _rowPool.Clear();
+        visible.Clear();
         _modal.Hide();
     }
 
@@ -226,25 +232,25 @@ internal sealed class BaibaoAtomPicker
     {
         ArtifactBlueprint blueprint = _getBlueprint();
         string query = _search.text.Trim();
-        List<ArtifactAtomAsset> visible = CategoryCandidates()
+        visible = CategoryCandidates()
             .Where(atom => MatchesSemantic(atom) && MatchesSearch(atom, query))
             .ToList();
         visible.Sort((left, right) => CompareAtoms(left, right, blueprint));
 
         if (_focused == null || !visible.Contains(_focused)) _focused = visible.FirstOrDefault();
-        _rowPool.Clear();
-        for (int i = 0; i < visible.Count; i++)
-        {
-            ArtifactAtomAsset atom = visible[i];
-            bool selected = IsSelected(blueprint, atom);
-            float strength = GetStrength(blueprint, atom);
-            _rowPool.GetNext().Setup(atom, strength, selected, atom == _focused,
-                () => Focus(atom), () => Toggle(atom));
-        }
+        rows.Set(visible.Count, 1, 230, BodyHeight, resetScroll);
         _empty.SetVisible(visible.Count == 0);
         _resultCount.text = string.Format("Cultiway.Baibao.UI.AtomPicker.Count".Localize(), visible.Count);
         if (resetScroll) _catalogPane.ResetToTop();
         RefreshDetails();
+    }
+
+    private void BindRow(BaibaoAtomCatalogRow row, int index)
+    {
+        ArtifactAtomAsset atom = visible[index];
+        ArtifactBlueprint blueprint = _getBlueprint();
+        row.Setup(atom, GetStrength(blueprint, atom), IsSelected(blueprint, atom), atom == _focused,
+            () => Focus(atom), () => Toggle(atom));
     }
 
     private IEnumerable<ArtifactAtomAsset> CategoryCandidates()

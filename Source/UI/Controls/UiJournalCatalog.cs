@@ -20,6 +20,25 @@ internal sealed class UiJournalCatalog<T>
         internal readonly Action<GameObject> Hover = hover;
     }
 
+    /// <summary>只保留查询和稳定标识，不延长物品或人物的寿命。</summary>
+    internal readonly struct Position(string search, string key, int offset, bool comparing)
+    {
+        internal readonly string Search = search;
+        internal readonly string Key = key;
+        internal readonly int Offset = offset;
+        internal readonly bool Comparing = comparing;
+    }
+    internal Position Capture() => new(search.text, selection, offset, comparing);
+
+    internal void Restore(Position point)
+    {
+        search.SetTextWithoutNotify(point.Search);
+        selection = point.Key;
+        offset = point.Offset;
+        comparing = point.Comparing;
+        refresh();
+    }
+
     private readonly List<T> items = new();
     private readonly Func<T, string> key;
     private readonly Func<T, Face> describe;
@@ -44,7 +63,8 @@ internal sealed class UiJournalCatalog<T>
 
     /// <summary>紧凑模式嵌入人物志的章节，顶部给物品分类留出一行。</summary>
     internal UiJournalCatalog(RectTransform host, string cellName, Func<T, string> key, Func<T, Face> describe,
-        Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false, Action cancel = null)
+        Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false, Action cancel = null,
+        Func<T, UiItemDrag.Offer?> drag = null)
     {
         this.key = key;
         this.describe = describe;
@@ -71,6 +91,7 @@ internal sealed class UiJournalCatalog<T>
         {
             int slot = i;
             cells[i] = new Cell(host, cellName + i, () => Pick(slot));
+            if (drag != null) cells[i].EnableDrag(() => offset + slot < items.Count ? drag(items[offset + slot]) : null);
         }
         previous = new Tab(host, "Previous", x, bottom, 55, 26, null, () => Move(-1));
         next = new Tab(host, "Next", x + Width - 55, bottom, 55, 26, null, () => Move(1));
@@ -156,7 +177,7 @@ internal sealed class UiJournalCatalog<T>
             }
             T item = items[offset + i];
             float x = inset + (comparing ? 0 : i % 4 * Width / 4);
-            cells[i].Show(describe(item), selection == key(item), comparing, x,
+            cells[i].Show(key(item), describe(item), selection == key(item), comparing, x,
                 top + (comparing ? i : i / 4) * height, comparing ? Width : Width / 4, height);
         }
     }
@@ -175,12 +196,19 @@ internal sealed class UiJournalCatalog<T>
     private sealed class Cell
     {
         private readonly Image root, socket, icon;
+        private readonly UiBoundPress press;
+        internal void EnableDrag(Func<UiItemDrag.Offer?> read)
+        {
+            var drag = root.gameObject.AddComponent<UiItemDrag>();
+            drag.Read = read;
+        }
         private readonly Text title, summary, mark;
 
         internal Cell(Transform host, string id, Action pick)
         {
             root = Block(host, id, 0, 0, 1, 1, Color.clear);
             Action(root, pick.Invoke);
+            press = root.gameObject.AddComponent<UiBoundPress>();
             socket = Art(root.transform, "Socket", 0, 0, 36, 36, UiResources.Socket);
             icon = Block(root.transform, "Icon", 0, 0, 26, 26, Color.white);
             icon.preserveAspect = true;
@@ -189,8 +217,9 @@ internal sealed class UiJournalCatalog<T>
             mark = Label(root.transform, "Mark", 0, 0, 16, 15, UiJournalStyle.Caption, Style.Gold, TextAnchor.MiddleCenter);
         }
 
-        internal void Show(Face face, bool selected, bool row, float x, float y, float w, float h)
+        internal void Show(string id, Face face, bool selected, bool row, float x, float y, float w, float h)
         {
+            press.Bind(id);
             root.gameObject.SetActive(true);
             if (row) SetRowSurface(root, selected);
             else
@@ -227,6 +256,7 @@ internal sealed class UiJournalCatalog<T>
 
         internal void Clear()
         {
+            press.Bind(null);
             icon.sprite = null;
             UiTooltip.Clear(root.gameObject);
             root.gameObject.SetActive(false);
