@@ -1,0 +1,109 @@
+{
+  "real": 4.0192424000001665,
+  "raw": 0.013166666691381224,
+  "frames": 237,
+  "counts": {
+    "MapBox.calculateCurElapsed": 237,
+    "MapBox.updateSimulation": 237,
+    "MapStats.updateWorldTime": 0,
+    "Cultiway.Patch.PatchWorldCalendar.Tick": 0
+  },
+  "samples": [
+    {
+      "stage": "before",
+      "method": "MapBox.calculateCurElapsed",
+      "args": [],
+      "raw": 9.735221947912688
+    },
+    {
+      "stage": "after",
+      "method": "MapBox.calculateCurElapsed",
+      "delta": 0.0
+    },
+    {
+      "stage": "before",
+      "method": "MapBox.updateSimulation",
+      "args": [
+        0.02
+      ],
+      "raw": 9.735221947912688
+    },
+    {
+      "stage": "after",
+      "method": "MapBox.updateSimulation",
+      "delta": 5.5555555659836386E-05
+    },
+    {
+      "stage": "before",
+      "method": "MapBox.calculateCurElapsed",
+      "args": [],
+      "raw": 9.7352775034683479
+    },
+    {
+      "stage": "after",
+      "method": "MapBox.calculateCurElapsed",
+      "delta": 0.0
+    },
+    {
+      "stage": "before",
+      "method": "MapBox.updateSimulation",
+      "args": [
+        0.02
+      ],
+      "raw": 9.7352775034683479
+    },
+    {
+      "stage": "after",
+      "method": "MapBox.updateSimulation",
+      "delta": 5.5555555659836386E-05
+    },
+    {
+      "stage": "before",
+      "method": "MapBox.calculateCurElapsed",
+      "args": [],
+      "raw": 9.7353330590240077
+    },
+    {
+      "stage": "after",
+      "method": "MapBox.calculateCurElapsed",
+      "delta": 0.0
+    },
+    {
+      "stage": "before",
+      "method": "MapBox.updateSimulation",
+      "args": [
+        0.02
+      ],
+      "raw": 9.7353330590240077
+    },
+    {
+      "stage": "after",
+      "method": "MapBox.updateSimulation",
+      "delta": 5.5555555659836386E-05
+    }
+  ],
+  "details": [
+    {
+      "method": "MapBox.calculateCurElapsed",
+      "prefixes": null,
+      "transpilers": null
+    },
+    {
+      "method": "MapBox.updateSimulation",
+      "prefixes": [],
+      "transpilers": []
+    },
+    {
+      "method": "MapStats.updateWorldTime",
+      "prefixes": [
+        "Cultiway.Patch.PatchWorldCalendar.Tick"
+      ],
+      "transpilers": []
+    },
+    {
+      "method": "Cultiway.Patch.PatchWorldCalendar.Tick",
+      "prefixes": null,
+      "transpilers": null
+    }
+  ]
+}

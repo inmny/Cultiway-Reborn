@@ -340,7 +340,7 @@ internal sealed class CooperativeSimulationRunner
             case SimulationStage.WorldTime:
                 if (!cyclePaused)
                 {
-                    world.map_stats.updateWorldTime(cycleElapsed);
+                    WorldCalendar.AdvanceTime(world.map_stats, cycleElapsed);
                 }
 
                 Advance(SimulationStage.Taxi);

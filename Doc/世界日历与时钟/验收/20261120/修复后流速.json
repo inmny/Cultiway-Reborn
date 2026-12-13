@@ -1,0 +1,115 @@
+{
+  "seedChanged": false,
+  "realSeconds": 12.04254119999996,
+  "simulationSeconds": 14.119999684393406,
+  "actual": 1.1725099752528523,
+  "fps": 58.625500073024654,
+  "samples": [
+    {
+      "real": 3350.2836900999996,
+      "frame": 198230,
+      "seed": 5,
+      "paused": false,
+      "raw": 283.57399364510655,
+      "cur": 283.57399364510655,
+      "daySeconds": 6.0,
+      "scale": "x1",
+      "unityScale": 1.0,
+      "diagnostics": "target=60fps budget=5.36ms baselineP90=9.31ms sim=0.00ms(vanilla=0.00,cultiway=0.00) phase=idle/cultiway.root.finish.GeoLib.Basic cycles=0/25 speed=0x/1.17x credits=0.0 ticks=0/0 longest=cultiway.system.GeneralLogicSystems.MagicWebUpdateSystem:125.44ms workers=14/9/5(total/fg/path) world=5:5@283.55 mode=native",
+      "initialization": {
+        "tiles": false,
+        "regions": false,
+        "veins": false
+      },
+      "logic": {
+        "rootIndex": 0,
+        "<Active>k__BackingField": false
+      }
+    },
+    {
+      "real": 3353.3014359999997,
+      "frame": 198407,
+      "seed": 5,
+      "paused": false,
+      "raw": 287.11399356598139,
+      "cur": 287.11399356598139,
+      "daySeconds": 6.0,
+      "scale": "x1",
+      "unityScale": 1.0,
+      "diagnostics": "target=60fps budget=5.25ms baselineP90=9.41ms sim=0.00ms(vanilla=0.00,cultiway=0.00) phase=idle/cultiway.root.finish.GeoLib.Basic cycles=0/25 speed=0x/1.17x credits=0.0 ticks=0/0 longest=cultiway.system.GeneralLogicSystems.MagicWebUpdateSystem:125.44ms workers=14/9/5(total/fg/path) world=5:5@287.09 mode=native",
+      "initialization": {
+        "tiles": false,
+        "regions": false,
+        "veins": false
+      },
+      "logic": {
+        "rootIndex": 0,
+        "<Active>k__BackingField": false
+      }
+    },
+    {
+      "real": 3356.3020599999995,
+      "frame": 198583,
+      "seed": 5,
+      "paused": false,
+      "raw": 290.63399348730326,
+      "cur": 290.63399348730326,
+      "daySeconds": 6.0,
+      "scale": "x1",
+      "unityScale": 1.0,
+      "diagnostics": "target=60fps budget=5.63ms baselineP90=9.04ms sim=0.00ms(vanilla=0.00,cultiway=0.00) phase=idle/cultiway.root.finish.GeoLib.Basic cycles=0/25 speed=0x/1.17x credits=0.0 ticks=0/0 longest=cultiway.system.GeneralLogicSystems.MagicWebUpdateSystem:125.44ms workers=14/9/5(total/fg/path) world=5:5@290.61 mode=native",
+      "initialization": {
+        "tiles": false,
+        "regions": false,
+        "veins": false
+      },
+      "logic": {
+        "rootIndex": 0,
+        "<Active>k__BackingField": false
+      }
+    },
+    {
+      "real": 3359.3158792,
+      "frame": 198760,
+      "seed": 5,
+      "paused": false,
+      "raw": 294.17399340817809,
+      "cur": 294.17399340817809,
+      "daySeconds": 6.0,
+      "scale": "x1",
+      "unityScale": 1.0,
+      "diagnostics": "target=60fps budget=5.85ms baselineP90=8.82ms sim=0.00ms(vanilla=0.00,cultiway=0.00) phase=idle/cultiway.root.finish.GeoLib.Basic cycles=0/25 speed=0x/1.17x credits=0.0 ticks=0/0 longest=cultiway.system.GeneralLogicSystems.MagicWebUpdateSystem:125.44ms workers=14/9/5(total/fg/path) world=5:5@294.15 mode=native",
+      "initialization": {
+        "tiles": false,
+        "regions": false,
+        "veins": false
+      },
+      "logic": {
+        "rootIndex": 0,
+        "<Active>k__BackingField": false
+      }
+    },
+    {
+      "real": 3362.3260751999997,
+      "frame": 198936,
+      "seed": 5,
+      "paused": false,
+      "raw": 297.69399332949996,
+      "cur": 297.69399332949996,
+      "daySeconds": 6.0,
+      "scale": "x1",
+      "unityScale": 1.0,
+      "diagnostics": "target=60fps budget=5.58ms baselineP90=9.09ms sim=0.00ms(vanilla=0.00,cultiway=0.00) phase=idle/cultiway.root.finish.GeoLib.Basic cycles=0/25 speed=0x/1.17x credits=0.0 ticks=0/0 longest=cultiway.system.GeneralLogicSystems.MagicWebUpdateSystem:125.44ms workers=14/9/5(total/fg/path) world=5:5@297.67 mode=native",
+      "initialization": {
+        "tiles": false,
+        "regions": false,
+        "veins": false
+      },
+      "logic": {
+        "rootIndex": 0,
+        "<Active>k__BackingField": false
+      }
+    }
+  ],
+  "errors": []
+}

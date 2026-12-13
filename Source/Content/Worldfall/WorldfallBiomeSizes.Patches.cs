@@ -88,6 +88,7 @@ internal static partial class WorldfallBiomeSizes
             yield return instruction;
             if (!instruction.Calls(NativeTreeGrow) && !instruction.Calls(NativeTreeWiden)) continue;
             yield return new CodeInstruction(OpCodes.Ldarg_1);
+            yield return new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(typeof(Building), nameof(Building.asset)));
             yield return CodeInstruction.Call(typeof(WorldfallBiomeSizes), nameof(BiomeTreeDisplayScale));
             yield return new CodeInstruction(OpCodes.Mul);
         }

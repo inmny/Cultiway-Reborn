@@ -7,6 +7,7 @@ using ai;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content;
+using Cultiway.Content.Systems.Logic;
 using Cultiway.Content.WeaponControl;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
@@ -216,6 +217,7 @@ internal static class PatchMapBox
     [HarmonyPatch(typeof(WorldTile), nameof(WorldTile.setTileType), new[] { typeof(TileType), typeof(bool) })]
     private static void setTileType_pathfinding_postfix(WorldTile __instance, GeoRegionTerrainState __state)
     {
+        __state.RefreshWallPaths(__instance);
         PathNavigationGridService.MarkDirty(__instance);
         NotifyGeoRegionTerrainChanged(__instance, __state);
     }
@@ -229,8 +231,9 @@ internal static class PatchMapBox
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(WorldTile), nameof(WorldTile.setTopTileType), new[] { typeof(TopTileType), typeof(bool) })]
-    private static void setTopTileType_pathfinding_postfix(WorldTile __instance, GeoRegionTerrainState __state)
+    private static void setTopTileType_pathfinding_postfix(WorldTile __instance, bool pUpdateStats, GeoRegionTerrainState __state)
     {
+        if (pUpdateStats) __state.RefreshWallPaths(__instance);
         PathNavigationGridService.MarkDirty(__instance);
         NotifyGeoRegionTerrainChanged(__instance, __state);
     }
@@ -270,6 +273,7 @@ internal static class PatchMapBox
     private static void NotifyGeoRegionTerrainChanged(WorldTile tile, GeoRegionTerrainState previousState)
     {
         if (previousState.Matches(tile)) return;
+        CityStreetSystem.TerrainChanged(tile, previousState.WasRoad);
         WorldGeneratedPartitionGeoRegionsEventSystem.RecordTerrainMutation(tile);
         GeoRegionRepartitionCoordinator.NotifyTerrainChanged(tile);
     }
@@ -280,17 +284,20 @@ internal static class PatchMapBox
         private readonly TopTileType topType;
         private readonly TileTypeBase currentType;
         private readonly bool frozen;
+        /// <summary>地形变更之前是否存在有效道路。</summary>
+        internal readonly bool WasRoad;
 
         private GeoRegionTerrainState(
             TileType mainType,
             TopTileType topType,
             TileTypeBase currentType,
-            bool frozen)
+            bool frozen, bool wasRoad)
         {
             this.mainType = mainType;
             this.topType = topType;
             this.currentType = currentType;
             this.frozen = frozen;
+            WasRoad = wasRoad;
         }
 
         internal static GeoRegionTerrainState Capture(WorldTile tile)
@@ -299,7 +306,22 @@ internal static class PatchMapBox
                 tile?.main_type,
                 tile?.top_type,
                 tile?.Type,
-                tile?.data?.frozen == true);
+                tile?.data?.frozen == true,
+                RoadConstruction.HasRoadBed(tile));
+        }
+
+        /// <summary>城墙改变通行条件时，按原版规则重算本区块，并更新相邻区块的出入口。</summary>
+        /// <param name="tile">刚完成铺墙、拆墙或开门的地块。</param>
+        internal void RefreshWallPaths(WorldTile tile)
+        {
+            if (currentType?.wall != true && tile.Type?.wall != true) return;
+            if (tile.region == null || currentType?.layer_type == tile.Type.layer_type) return;
+
+            MapChunk chunk = tile.chunk;
+            MapChunkManager chunks = World.world.map_chunk_manager;
+            chunks.setDirty(chunk);
+            foreach (MapChunk neighbour in chunk.neighbours_all)
+                chunks.setDirty(neighbour, pRegions: false);
         }
 
         internal bool Matches(WorldTile tile)

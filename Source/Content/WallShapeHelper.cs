@@ -16,6 +16,8 @@ public static class WallShapeHelper
     private const int RADIUS_MAX = 60;
     private const int REMOTE_UTILITY_DISTANCE = 16;
     private const int EXIT_HALF = 1; // 出口在每条边中点附近 ±EXIT_HALF 格（共 3 格通道）
+    /// <summary>从墙的规划范围向外两格检查陆路，忽略只有近岸零散地块的方向。</summary>
+    private const int LandApproachDistance = 2;
 
     /// <summary>矩形包围盒：中心 (cx,cy) + 半宽 hx + 半高 hy。</summary>
     public struct Bounds
@@ -26,33 +28,43 @@ public static class WallShapeHelper
     public sealed class WallComputationContext
     {
         internal readonly City City;
+        /// <summary>城市领地内所有可用的陆地，包括可以建塔的孤岛。</summary>
+        internal readonly HashSet<long> TerritoryLand;
+        /// <summary>从城市中心可以沿领地陆地走到的地块。</summary>
         internal readonly HashSet<long> CoreLand;
-        internal readonly Dictionary<RingKey, List<WorldTile>> Rings = new();
+        /// <summary>分别缓存完整轮廓和只保留陆路来向的墙线。</summary>
+        internal readonly Dictionary<(RingKey Ring, bool OmitWaterfront), List<WorldTile>> Rings = new();
         internal readonly Dictionary<RingKey, HashSet<long>> Interiors = new();
 
         internal WallComputationContext(City city)
         {
             City = city;
-            CoreLand = GetCoreLand(GetCityLand(city), city.getTile());
+            var land = GetCityLand(city);
+            CoreLand = GetCoreLand(land, city.getTile());
+            TerritoryLand = CoreLand.Count == land.Count ? CoreLand : land;
         }
     }
 
     internal readonly struct RingKey : IEquatable<RingKey>
     {
         private readonly int cx, cy, hx, hy, width;
+        /// <summary>这个轮廓是否额外包含与城内陆地不相连的地块。</summary>
+        private readonly bool includeDetachedLand;
 
-        public RingKey(Bounds bounds, int ringWidth)
+        public RingKey(Bounds bounds, int ringWidth, bool includeDetachedLand = false)
         {
             cx = bounds.cx;
             cy = bounds.cy;
             hx = bounds.hx;
             hy = bounds.hy;
             width = ringWidth;
+            this.includeDetachedLand = includeDetachedLand;
         }
 
         public bool Equals(RingKey other)
         {
-            return cx == other.cx && cy == other.cy && hx == other.hx && hy == other.hy && width == other.width;
+            return cx == other.cx && cy == other.cy && hx == other.hx && hy == other.hy && width == other.width &&
+                   includeDetachedLand == other.includeDetachedLand;
         }
 
         public override bool Equals(object obj) => obj is RingKey other && Equals(other);
@@ -64,7 +76,8 @@ public static class WallShapeHelper
                 hash = hash * 397 ^ cy;
                 hash = hash * 397 ^ hx;
                 hash = hash * 397 ^ hy;
-                return hash * 397 ^ width;
+                hash = hash * 397 ^ width;
+                return hash * 397 ^ includeDetachedLand.GetHashCode();
             }
         }
     }
@@ -74,7 +87,9 @@ public static class WallShapeHelper
         return city == null ? null : new WallComputationContext(city);
     }
 
-    /// <summary>城市非港口建筑的包围盒（中心 + 半宽/半高）。半宽/半高至少 <see cref="RADIUS_MIN"/>。无建筑返回 null。</summary>
+    /// <summary>计算非港口建筑完整占地的范围，供城墙从占地边缘向外留距。</summary>
+    /// <param name="city">准备建墙的城市。</param>
+    /// <param name="ignoreRemoteUtilities">是否排除离城市中心较远的生产设施。</param>
     public static Bounds? GetBuildingsBounds(City city, bool ignoreRemoteUtilities = false)
     {
         if (city == null || city.buildings.Count == 0) return null;
@@ -88,22 +103,23 @@ public static class WallShapeHelper
         foreach (var b in city.buildings)
         {
             var t = b.current_tile;
-            if (t == null) continue;
-            if (b.asset?.docks == true) continue;
+            if (t == null || b.asset == null || b.asset.docks) continue;
             if (ignoreRemoteUtilities && IsRemoteUtility(b, center)) continue;
-            if (t.x < minX) minX = t.x;
-            if (t.x > maxX) maxX = t.x;
-            if (t.y < minY) minY = t.y;
-            if (t.y > maxY) maxY = t.y;
+            var footprint = b.asset.fundament;
+            minX = Math.Min(minX, t.x - footprint.left);
+            maxX = Math.Max(maxX, t.x + footprint.right);
+            minY = Math.Min(minY, t.y - footprint.bottom);
+            maxY = Math.Max(maxY, t.y + footprint.top);
             count++;
         }
         if (count == 0) return null;
+        int centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
         return new Bounds
         {
-            cx = (minX + maxX) / 2,
-            cy = (minY + maxY) / 2,
-            hx = Mathf.Clamp((maxX - minX) / 2, RADIUS_MIN, RADIUS_MAX),
-            hy = Mathf.Clamp((maxY - minY) / 2, RADIUS_MIN, RADIUS_MAX),
+            cx = centerX,
+            cy = centerY,
+            hx = Mathf.Clamp(maxX - centerX, RADIUS_MIN, RADIUS_MAX),
+            hy = Mathf.Clamp(maxY - centerY, RADIUS_MIN, RADIUS_MAX),
         };
     }
 
@@ -192,8 +208,7 @@ public static class WallShapeHelper
     }
 
     /// <summary>
-    /// 在城市领土内生成闭合城墙。墙体沿「目标矩形与城市陆地的交集」内缘布置，
-    /// 遇到水域时沿岸边陆地延伸；高山和山顶参与轮廓计算，但由放置阶段跳过。
+    /// 沿目标范围内与城市中心连通的可步行陆地计算城墙轮廓。
     /// </summary>
     public static List<WorldTile> ComputeWallRing(Bounds b, int width, City city, bool carvePassages = true)
     {
@@ -201,13 +216,23 @@ public static class WallShapeHelper
         return ComputeWallRing(b, width, CreateContext(city), carvePassages);
     }
 
+    /// <summary>计算城墙轮廓，并按用途略去临水墙段或预留通道。</summary>
+    /// <param name="b">本圈城墙的范围。</param>
+    /// <param name="width">墙体厚度。</param>
+    /// <param name="context">本次计算共用的城市地形。</param>
+    /// <param name="carvePassages">是否为道路与港口留出通道。</param>
+    /// <param name="omitWaterfront">是否只保留从规划范围外能沿陆地抵达的墙段。</param>
+    /// <param name="includeDetachedLand">是否计入孤岛等与城市中心不连通的陆地，供箭塔选址使用。</param>
     public static List<WorldTile> ComputeWallRing(Bounds b, int width, WallComputationContext context,
-                                                   bool carvePassages = true)
+        bool carvePassages = true, bool omitWaterfront = false, bool includeDetachedLand = false)
     {
         if (context == null) return ComputeWallRing(b, width);
 
-        var ringKey = new RingKey(b, width);
-        if (context.Rings.TryGetValue(ringKey, out var cached))
+        includeDetachedLand = !omitWaterfront && includeDetachedLand &&
+                              context.CoreLand.Count != context.TerritoryLand.Count;
+        var ringKey = new RingKey(b, width, includeDetachedLand);
+        var cacheKey = (ringKey, omitWaterfront);
+        if (context.Rings.TryGetValue(cacheKey, out var cached))
         {
             var cachedResult = new List<WorldTile>(cached);
             if (carvePassages)
@@ -218,23 +243,39 @@ public static class WallShapeHelper
             return cachedResult;
         }
 
-        var coreLand = context.CoreLand;
+        var land = includeDetachedLand ? context.TerritoryLand : context.CoreLand;
         int minX = Math.Max(0, b.cx - b.hx);
         int maxX = Math.Min(MapBox.width - 1, b.cx + b.hx);
         int minY = Math.Max(0, b.cy - b.hy);
         int maxY = Math.Min(MapBox.height - 1, b.cy + b.hy);
         var remaining = new HashSet<long>();
+        var exterior = new HashSet<long>();
         for (int y = minY; y <= maxY; y++)
         {
             for (int x = minX; x <= maxX; x++)
             {
                 long key = TileKey(x, y);
-                if (coreLand.Contains(key)) remaining.Add(key);
+                if (land.Contains(key) && (!includeDetachedLand || !context.CoreLand.Contains(key))) remaining.Add(key);
+                else if (includeDetachedLand) exterior.Add(key);
             }
         }
 
         var result = new List<WorldTile>();
-        var exterior = FloodExterior(remaining, minX, maxX, minY, maxY);
+        if (includeDetachedLand)
+        {
+            // 沿用城市陆地的轮廓，再单独找岛边。内湖岛屿也能选塔，且不会改变本来连通的岸线。
+            result = ComputeWallRing(b, width, context, false);
+        }
+        else exterior = FloodExterior(remaining, minX, maxX, minY, maxY);
+
+        // 只有能从外围沿陆地走到墙外的格子，才算真正的来路。
+        // 不穿过待保护的陆地，也不用把水面或高山加入搜寻。
+        var approaches = omitWaterfront
+            ? FloodExterior(remaining,
+                Math.Max(0, minX - LandApproachDistance), Math.Min(MapBox.width - 1, maxX + LandApproachDistance),
+                Math.Max(0, minY - LandApproachDistance), Math.Min(MapBox.height - 1, maxY + LandApproachDistance),
+                requirePassableLand: true)
+            : null;
         for (int layer = 0; layer < width && remaining.Count > 0; layer++)
         {
             var boundary = new List<WorldTile>();
@@ -245,30 +286,61 @@ public static class WallShapeHelper
                 if (IsOuterBoundaryTile(x, y, exterior, minX, maxX, minY, maxY))
                     boundary.Add(World.world.GetTileSimple(x, y));
             }
-            var sealedBoundary = SealDiagonalGaps(boundary, coreLand, minX, maxX, minY, maxY, b);
-            foreach (var tile in boundary)
-            {
-                long key = TileKey(tile.x, tile.y);
-                remaining.Remove(key);
-                exterior.Add(key);
-            }
+            var sealedBoundary = SealDiagonalGaps(boundary, land, minX, maxX, minY, maxY, b);
             foreach (var tile in sealedBoundary)
             {
                 long key = TileKey(tile.x, tile.y);
                 remaining.Remove(key);
                 exterior.Add(key);
+            }
+
+            if (approaches == null)
+            {
+                result.AddRange(sealedBoundary);
+                continue;
+            }
+
+            // 只连接仍需修建的墙角，避免在已跳过的水岸旁留下单格补角。
+            boundary.RemoveAll(tile => !FacesLandApproach(tile, approaches));
+            var walls = SealDiagonalGaps(boundary, land, minX, maxX, minY, maxY, b);
+            foreach (var tile in walls)
+            {
+                long key = TileKey(tile.x, tile.y);
+                remaining.Remove(key);
+                exterior.Add(key);
+                approaches.Add(key);
                 result.Add(tile);
             }
         }
 
-        context.Rings[ringKey] = new List<WorldTile>(result);
-        context.Interiors[ringKey] = new HashSet<long>(remaining);
+        context.Rings[cacheKey] = new List<WorldTile>(result);
+        if (!omitWaterfront && !includeDetachedLand) context.Interiors[ringKey] = remaining;
         if (carvePassages)
         {
             CarveLandGates(result, b, context.City);
             CarveDockPassages(result, context.City, width);
         }
         return result;
+    }
+
+    /// <summary>城墙跳过临水段，按共用道路留门，并为港口保留陆地通道。</summary>
+    /// <param name="bounds">本圈城墙的范围。</param>
+    /// <param name="width">墙体厚度。</param>
+    /// <param name="context">本次修墙使用的城市地形。</param>
+    /// <param name="gateRoads">同时穿过城墙和护城河的道路。</param>
+    internal static List<WorldTile> ComputeWallRingForConstruction(Bounds bounds, int width, WallComputationContext context,
+        HashSet<WorldTile> gateRoads)
+    {
+        if (gateRoads != null)
+        {
+            var ring = ComputeWallRing(bounds, width, context, false, omitWaterfront: true);
+            if (ring.RemoveAll(gateRoads.Contains) > 0)
+            {
+                CarveDockPassages(ring, context.City, width);
+                return ring;
+            }
+        }
+        return ComputeWallRing(bounds, width, context, omitWaterfront: true);
     }
 
     /// <summary>地块是否位于按城市实际领土轮廓生成的城墙内部，不包含墙体本身。</summary>
@@ -363,14 +435,17 @@ public static class WallShapeHelper
 
     public static float ExistingWallRatio(Bounds b, int width, WallComputationContext context)
     {
-        var ring = ComputeWallRing(b, width, context);
-        if (ring.Count == 0) return 0f;
+        var ring = ComputeWallRing(b, width, context, omitWaterfront: true);
+        int available = 0;
         int existingWalls = 0;
         foreach (var tile in ring)
         {
+            // 已铺成道路的门洞不计作墙体损坏。
+            if (RoadConstruction.IsRoad(tile)) continue;
+            available++;
             if (IsWallTop(tile)) existingWalls++;
         }
-        return (float)existingWalls / ring.Count;
+        return available == 0 ? 1f : (float)existingWalls / available;
     }
 
     /// <summary>校验外侧陆地能否四向到达城市核心；不可达时沿最少穿墙路径补出三格宽通道。</summary>
@@ -382,11 +457,11 @@ public static class WallShapeHelper
         if (context == null || context.CoreLand.Count == 0) return cleared;
 
         var wallTiles = new HashSet<long>();
-        AddRingTiles(ComputeWallRing(inner, innerWidth, context, false), wallTiles);
-        AddRingTiles(ComputeWallRing(outer, outerWidth, context, false), wallTiles);
+        AddRingTiles(ComputeWallRing(inner, innerWidth, context, false, omitWaterfront: true), wallTiles);
+        AddRingTiles(ComputeWallRing(outer, outerWidth, context, false, omitWaterfront: true), wallTiles);
 
         var sources = new List<WorldTile>();
-        foreach (var tile in ComputeWallRing(outer, 1, context, false))
+        foreach (var tile in ComputeWallRing(outer, 1, context, false, omitWaterfront: true))
         {
             if (IsPassableLand(tile) && HasExteriorLandNeighbour(tile, context.CoreLand, outer))
                 sources.Add(tile);
@@ -581,7 +656,7 @@ public static class WallShapeHelper
             if (zone == null || zone.city != city) continue;
             foreach (var tile in zone.tiles)
             {
-                if (tile != null && !tile.IsWater()) result.Add(TileKey(tile.x, tile.y));
+                if (IsPassableLand(tile)) result.Add(TileKey(tile.x, tile.y));
             }
         }
         return result;
@@ -596,19 +671,27 @@ public static class WallShapeHelper
         queue.Enqueue(key);
     }
 
-    private static HashSet<long> FloodExterior(HashSet<long> land, int minX, int maxX, int minY, int maxY)
+    /// <summary>从矩形边缘向内寻找能到达的格子，绕开作为城内的地块。</summary>
+    /// <param name="land">不得穿过的城内地块。</param>
+    /// <param name="minX">搜索左边界。</param>
+    /// <param name="maxX">搜索右边界。</param>
+    /// <param name="minY">搜索下边界。</param>
+    /// <param name="maxY">搜索上边界。</param>
+    /// <param name="requirePassableLand">是否只沿可步行的陆地搜索。</param>
+    private static HashSet<long> FloodExterior(HashSet<long> land, int minX, int maxX, int minY, int maxY,
+        bool requirePassableLand = false)
     {
         var exterior = new HashSet<long>();
         var queue = new Queue<long>();
         for (int x = minX; x <= maxX; x++)
         {
-            AddExterior(x, minY, land, exterior, queue, minX, maxX, minY, maxY);
-            AddExterior(x, maxY, land, exterior, queue, minX, maxX, minY, maxY);
+            Add(x, minY);
+            Add(x, maxY);
         }
         for (int y = minY + 1; y < maxY; y++)
         {
-            AddExterior(minX, y, land, exterior, queue, minX, maxX, minY, maxY);
-            AddExterior(maxX, y, land, exterior, queue, minX, maxX, minY, maxY);
+            Add(minX, y);
+            Add(maxX, y);
         }
 
         while (queue.Count > 0)
@@ -616,21 +699,25 @@ public static class WallShapeHelper
             long key = queue.Dequeue();
             int x = (int)(key % MapBox.width);
             int y = (int)(key / MapBox.width);
-            AddExterior(x - 1, y, land, exterior, queue, minX, maxX, minY, maxY);
-            AddExterior(x + 1, y, land, exterior, queue, minX, maxX, minY, maxY);
-            AddExterior(x, y - 1, land, exterior, queue, minX, maxX, minY, maxY);
-            AddExterior(x, y + 1, land, exterior, queue, minX, maxX, minY, maxY);
+            Add(x - 1, y);
+            Add(x + 1, y);
+            Add(x, y - 1);
+            Add(x, y + 1);
         }
         return exterior;
-    }
 
-    private static void AddExterior(int x, int y, HashSet<long> land, HashSet<long> exterior, Queue<long> queue,
-                                    int minX, int maxX, int minY, int maxY)
-    {
-        if (x < minX || x > maxX || y < minY || y > maxY) return;
-        long key = TileKey(x, y);
-        if (land.Contains(key) || !exterior.Add(key)) return;
-        queue.Enqueue(key);
+        /// <summary>将符合条件且未检查过的邻格加入搜索。</summary>
+        /// <param name="x">邻格横坐标。</param>
+        /// <param name="y">邻格纵坐标。</param>
+        void Add(int x, int y)
+        {
+            if (x < minX || x > maxX || y < minY || y > maxY) return;
+            long key = TileKey(x, y);
+            if (land.Contains(key) || exterior.Contains(key)) return;
+            if (requirePassableLand && !IsPassableLand(World.world.GetTileSimple(x, y))) return;
+            exterior.Add(key);
+            queue.Enqueue(key);
+        }
     }
 
     private static bool IsOuterBoundaryTile(int x, int y, HashSet<long> exterior,
@@ -641,6 +728,18 @@ public static class WallShapeHelper
                || exterior.Contains(TileKey(x + 1, y))
                || exterior.Contains(TileKey(x, y - 1))
                || exterior.Contains(TileKey(x, y + 1));
+    }
+
+    /// <summary>判断候选墙格是否朝向已确认的城外陆路。</summary>
+    /// <param name="tile">正在判断的墙格。</param>
+    /// <param name="approaches">外围可沿陆地抵达的格子，以及已经选定的外层墙格。</param>
+    private static bool FacesLandApproach(WorldTile tile, HashSet<long> approaches)
+    {
+        foreach (var neighbour in tile.neighbours)
+        {
+            if (approaches.Contains(TileKey(neighbour.x, neighbour.y))) return true;
+        }
+        return false;
     }
 
     private static long TileKey(int x, int y)
@@ -753,9 +852,15 @@ public static class WallShapeHelper
         return IsPassableLand(GetNeighbour(tile, directionX, directionY));
     }
 
-    private static bool IsPassableLand(WorldTile tile)
+    /// <summary>判断地形能否徒步通过。已有墙体按下方地形判断，避免它把原来的陆地隔成两块。</summary>
+    /// <param name="tile">待判断的地块。</param>
+    internal static bool IsPassableLand(WorldTile tile)
     {
-        return tile != null && !tile.IsWater() && !IsBlockingTerrain(tile);
+        var ground = tile?.main_type;
+        if (ground == null || !ground.ground || ground.liquid || ground.block || ground.lava ||
+            ground.mountains || ground.summit) return false;
+        var surface = tile.Type;
+        return IsWallTop(tile) || !(surface.liquid || surface.block || surface.lava || surface.mountains || surface.summit);
     }
 
     private static void MarkPassage(List<WorldTile> ring, WorldTile passage, int radius, HashSet<long> removed)

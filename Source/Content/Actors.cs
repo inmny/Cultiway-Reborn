@@ -27,10 +27,14 @@ public partial class Actors : ExtendLibrary<ActorAsset, Actors>
     [CloneSource("$mob$")] public static ActorAsset Plant { get; private set; }
     /// <summary>由火车头与有序车厢组成的机械载具。</summary>
     public static ActorAsset Train { get; private set; }
+    /// <summary>沿固定商路往返的陆路马车。</summary>
+    [CloneSource("$basic_unit$")]
+    public static ActorAsset Wagon { get; private set; }
     protected override void OnInit()
     {
         SetupPlant();
         SetupTrain();
+        SetupWagon();
         SetupEasternHuman();
         SetupGui();
         SetupMing();

@@ -17,6 +17,7 @@ internal sealed class VillageEducationContent : ICanInit
     {
         var task = AssetManager.tasks_actor.add(new BehaviourTaskActor {
             id = VillageEducationService.TaskId, locale_key = "cultiway_school_study", force_hand_tool = "book" });
+        task.cached_hand_tool_asset = AssetManager.unit_hand_tools.get(task.force_hand_tool);
         task.setIcon("ui/Icons/iconBooks");
         task.addBeh(new BehPrepareChildEducation());
         task.addBeh(new BehGetTargetBuildingMainTile());

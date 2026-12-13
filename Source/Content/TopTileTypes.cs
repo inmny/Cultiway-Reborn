@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Core.Pathfinding;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,7 +12,10 @@ namespace Cultiway.Content
 {
     public class TopTileTypes : ExtendLibrary<TopTileType, TopTileTypes>
     {
+        /// <summary>图集内给每张地块贴图留出的边缘。</summary>
         private const int RuntimeAtlasPadding = 3;
+        /// <summary>原版地块在绘制网格中的宽度。</summary>
+        private const float TileCellWidth = 4f;
 
         private static Dictionary<string, Sprite[]> _runtimeTileSpritesByAssetId;
 
@@ -22,6 +26,34 @@ namespace Cultiway.Content
 
         [CloneSource("road")]
         public static TopTileType TrainTrack { get; private set; }
+
+        /// <summary>铺在三级主路和四级支路上的砖石。</summary>
+        [CloneSource("road")]
+        public static TopTileType BrickRoad { get; private set; }
+
+        /// <summary>与石板车道共用贴图和速度的加宽路面。</summary>
+        [CloneSource("road")]
+        public static TopTileType BrickRoadShoulder { get; private set; }
+
+        /// <summary>高级建筑使用的整块水泥地面。</summary>
+        [CloneSource("road")]
+        public static TopTileType ConcreteGround { get; private set; }
+
+        /// <summary>柏油路两侧的无标线路面。</summary>
+        [CloneSource("road")]
+        public static TopTileType AsphaltRoad { get; private set; }
+
+        /// <summary>横向柏油路的中心格。</summary>
+        [CloneSource("road")]
+        public static TopTileType AsphaltRoadHorizontal { get; private set; }
+
+        /// <summary>纵向柏油路的中心格。</summary>
+        [CloneSource("road")]
+        public static TopTileType AsphaltRoadVertical { get; private set; }
+
+        /// <summary>路口内的中心格，外观与路肩相同，读档后仍能识别路线。</summary>
+        [CloneSource("road")]
+        public static TopTileType AsphaltRoadJunction { get; private set; }
 
         [CloneSource("wall_light")]
         public static TopTileType EasternHumanWall { get; private set; }
@@ -69,117 +101,45 @@ namespace Cultiway.Content
             TrainTrack.walk_multiplier = 1f;
             TrainTrack.setDrawLayer(TileZIndexes.nothing);
 
+            RoadTravelSpeed.Register(TopTileLibrary.road, RoadTravelSpeed.Dirt);
+            foreach (var brick in new[] { BrickRoad, BrickRoadShoulder })
+            {
+                RoadTravelSpeed.Register(brick, RoadTravelSpeed.Brick);
+                brick.color_hex = "#918474";
+                brick.setDrawLayer(TileZIndexes.road);
+            }
+            ConcreteGround.road = false;
+            ConcreteGround.walk_multiplier = 1f;
+            ConcreteGround.can_be_set_on_fire = false;
+            ConcreteGround.color_hex = "#A6A8A4";
+            ConcreteGround.setDrawLayer(TileZIndexes.road);
+            foreach (var asphalt in new[] { AsphaltRoad, AsphaltRoadHorizontal, AsphaltRoadVertical, AsphaltRoadJunction })
+            {
+                RoadTravelSpeed.Register(asphalt, RoadTravelSpeed.Asphalt);
+                asphalt.color_hex = "#3A3736";
+                asphalt.setDrawLayer(TileZIndexes.road);
+            }
+
             EasternHumanWall.color_hex = "#A1B1A2";
             EasternHumanWall.edge_color_hex = "#787F87";
             EasternHumanWall.setDrawLayer(TileZIndexes.wall_light);
 
-            // Repoint each cloned tile's biome_id at the new biome so the tile <-> biome
-            // link resolves to our BiomeAsset instead of biome_grass.
-            BambooLow.biome_id = "biome_bamboo";
-            BambooLow.color_hex = null;
-            BambooLow.setDrawLayer(TileZIndexes.nothing);
-            BambooHigh.biome_id = "biome_bamboo";
-            BambooHigh.color_hex = null;
-            BambooHigh.setDrawLayer(TileZIndexes.nothing);
-
-            CandleLow.biome_id = "biome_candle";
-            CandleLow.color_hex = null;
-            CandleLow.setDrawLayer(TileZIndexes.nothing);
-            CandleHigh.biome_id = "biome_candle";
-            CandleHigh.color_hex = null;
-            CandleHigh.setDrawLayer(TileZIndexes.nothing);
-
-            CemeteryLow.biome_id = "biome_cemetery";
-            CemeteryLow.color_hex = null;
-            CemeteryLow.setDrawLayer(TileZIndexes.nothing);
-            CemeteryHigh.biome_id = "biome_cemetery";
-            CemeteryHigh.color_hex = null;
-            CemeteryHigh.setDrawLayer(TileZIndexes.nothing);
-
-            CoralLow.biome_id = "biome_coral";
-            CoralLow.color_hex = null;
+            ConfigureBiomeTiles("biome_bamboo", BambooLow, BambooHigh);
+            ConfigureBiomeTiles("biome_candle", CandleLow, CandleHigh);
+            ConfigureBiomeTiles("biome_cemetery", CemeteryLow, CemeteryHigh);
+            ConfigureBiomeTiles("biome_coral", CoralLow, CoralHigh);
+            ConfigureBiomeTiles("biome_dark", DarkLow, DarkHigh);
+            ConfigureBiomeTiles("biome_fern", FernLow, FernHigh);
+            ConfigureBiomeTiles("biome_fleshblood", FleshBloodLow, FleshBloodHigh);
+            ConfigureBiomeTiles("biome_knowledge", KnowledgeLow, KnowledgeHigh);
+            ConfigureBiomeTiles("biome_oak", OakLow, OakHigh);
+            ConfigureBiomeTiles("biome_rice", RiceLow, RiceHigh);
+            ConfigureBiomeTiles("biome_titans", TitansLow, TitansHigh);
+            ConfigureBiomeTiles("biome_nurgle", NurgleLow, NurgleHigh);
+            ConfigureBiomeTiles("biome_khorne", KhorneLow, KhorneHigh);
+            ConfigureBiomeTiles("biome_tzeentch", TzeentchLow, TzeentchHigh);
+            ConfigureBiomeTiles("biome_slaanesh", SlaaneshLow, SlaaneshHigh);
             CoralLow.liquid = false;
-            CoralLow.setDrawLayer(TileZIndexes.nothing);
-            CoralHigh.biome_id = "biome_coral";
-            CoralHigh.color_hex = null;
-            CoralHigh.setDrawLayer(TileZIndexes.nothing);
-
-            DarkLow.biome_id = "biome_dark";
-            DarkLow.color_hex = null;
-            DarkLow.setDrawLayer(TileZIndexes.nothing);
-            DarkHigh.biome_id = "biome_dark";
-            DarkHigh.color_hex = null;
-            DarkHigh.setDrawLayer(TileZIndexes.nothing);
-
-            FernLow.biome_id = "biome_fern";
-            FernLow.color_hex = null;
-            FernLow.setDrawLayer(TileZIndexes.nothing);
-            FernHigh.biome_id = "biome_fern";
-            FernHigh.color_hex = null;
-            FernHigh.setDrawLayer(TileZIndexes.nothing);
-
-            FleshBloodLow.biome_id = "biome_fleshblood";
-            FleshBloodLow.color_hex = null;
-            FleshBloodLow.setDrawLayer(TileZIndexes.nothing);
-            FleshBloodHigh.biome_id = "biome_fleshblood";
-            FleshBloodHigh.color_hex = null;
-            FleshBloodHigh.setDrawLayer(TileZIndexes.nothing);
-
-            KnowledgeLow.biome_id = "biome_knowledge";
-            KnowledgeLow.color_hex = null;
-            KnowledgeLow.setDrawLayer(TileZIndexes.nothing);
-            KnowledgeHigh.biome_id = "biome_knowledge";
-            KnowledgeHigh.color_hex = null;
-            KnowledgeHigh.setDrawLayer(TileZIndexes.nothing);
-
-            OakLow.biome_id = "biome_oak";
-            OakLow.color_hex = null;
-            OakLow.setDrawLayer(TileZIndexes.nothing);
-            OakHigh.biome_id = "biome_oak";
-            OakHigh.color_hex = null;
-            OakHigh.setDrawLayer(TileZIndexes.nothing);
-
-            RiceLow.biome_id = "biome_rice";
-            RiceLow.color_hex = null;
-            RiceLow.setDrawLayer(TileZIndexes.nothing);
-            RiceHigh.biome_id = "biome_rice";
-            RiceHigh.color_hex = null;
-            RiceHigh.setDrawLayer(TileZIndexes.nothing);
-
-            TitansLow.biome_id = "biome_titans";
-            TitansLow.color_hex = null;
-            TitansLow.setDrawLayer(TileZIndexes.nothing);
-            TitansHigh.biome_id = "biome_titans";
-            TitansHigh.color_hex = null;
-            TitansHigh.setDrawLayer(TileZIndexes.nothing);
-
-            NurgleLow.biome_id = "biome_nurgle";
-            NurgleLow.color_hex = null;
-            NurgleLow.setDrawLayer(TileZIndexes.nothing);
-            NurgleHigh.biome_id = "biome_nurgle";
-            NurgleHigh.color_hex = null;
-            NurgleHigh.setDrawLayer(TileZIndexes.nothing);
-
-            KhorneLow.biome_id = "biome_khorne";
-            KhorneLow.color_hex = null;
-            KhorneLow.setDrawLayer(TileZIndexes.nothing);
-            KhorneHigh.biome_id = "biome_khorne";
-            KhorneHigh.color_hex = null;
-            KhorneHigh.setDrawLayer(TileZIndexes.nothing);
-
-            TzeentchLow.biome_id = "biome_tzeentch";
-            TzeentchLow.color_hex = null;
-            TzeentchLow.setDrawLayer(TileZIndexes.nothing);
-            TzeentchHigh.biome_id = "biome_tzeentch";
-            TzeentchHigh.color_hex = null;
-            TzeentchHigh.setDrawLayer(TileZIndexes.nothing);
-
-            SlaaneshLow.biome_id = "biome_slaanesh";
-            SlaaneshLow.color_hex = null;
-            SlaaneshLow.setDrawLayer(TileZIndexes.nothing);
-            SlaaneshHigh.biome_id = "biome_slaanesh";
-            SlaaneshHigh.color_hex = null;
-            SlaaneshHigh.setDrawLayer(TileZIndexes.nothing);
 
             // 纳垢群系：腐烂之地免疫酸蚀（wasteland 顶地块不会被酸雨/酸液降解，见 MapAction.checkAcidTerraform）
             NurgleHigh.wasteland = true;
@@ -215,6 +175,30 @@ namespace Cultiway.Content
             BuildRuntimeTileAtlas();
         }
 
+        /// <summary>模组群系使用原版草地的对应层，高地盖过低地，群系地皮盖过裸土。</summary>
+        /// <param name="biomeId">这两种地皮所属的群系。</param>
+        /// <param name="low">低地地皮。</param>
+        /// <param name="high">高地地皮。</param>
+        private static void ConfigureBiomeTiles(string biomeId, TopTileType low, TopTileType high)
+        {
+            low.biome_id = high.biome_id = biomeId;
+            low.color_hex = high.color_hex = null;
+            low.setDrawLayer(TileZIndexes.grass_low);
+            high.setDrawLayer(TileZIndexes.grass_high);
+        }
+
+        /// <summary>石板路肩沿用石板贴图，柏油路按朝向取用对应贴图。</summary>
+        /// <param name="asset">已登记的地表。</param>
+        private static Sprite[] GetTileSprites(TopTileType asset)
+        {
+            if (asset == BrickRoadShoulder) asset = BrickRoad;
+            string frame = asset == AsphaltRoadHorizontal ? "0000" : asset == AsphaltRoadVertical ? "0001" :
+                asset == AsphaltRoad || asset == AsphaltRoadJunction ? "0010" : null;
+            if (frame != null)
+                return new[] { _runtimeTileSpritesByAssetId[AsphaltRoad.id].Single(sprite => sprite.name == frame) };
+            return _runtimeTileSpritesByAssetId.TryGetValue(asset.id, out var sprites) ? sprites : null;
+        }
+
         protected override void PostInit(TopTileType asset)
         {
             base.PostInit(asset);
@@ -232,13 +216,13 @@ namespace Cultiway.Content
             {
                 asset.biome_asset = AssetManager.biome_library.get(asset.biome_id);
             }
-            Sprite[] tSpritesArr = _runtimeTileSpritesByAssetId.TryGetValue(asset.id, out Sprite[] sprites) ? sprites : null;
+            Sprite[] tSpritesArr = GetTileSprites(asset);
             if (tSpritesArr?.Length > 0)
             {
                 asset.sprites = new TileSprites();
                 foreach (Sprite tSprite in tSpritesArr)
                 {
-                    asset.sprites.addVariation(tSprite, asset.id);
+                    asset.sprites.addVariation(tSprite, asset == TrainTrack ? "TrainTrack_" + tSprite.name : asset.id);
                 }
 
                 // color_hex 未配置时，用第一张地块贴图的平均颜色作为地块 color
@@ -296,7 +280,7 @@ namespace Cultiway.Content
                     atlasTexture,
                     new Rect(spriteX, spriteY, source.Width, source.Height),
                     new Vector2(0.5f, 0.5f),
-                    1f,
+                    source.AssetId == TrainTrack.id ? source.Width / TileCellWidth : 1f,
                     (uint)RuntimeAtlasPadding,
                     SpriteMeshType.FullRect,
                     Vector4.zero);
@@ -327,11 +311,14 @@ namespace Cultiway.Content
             foreach (string directory in Directory.GetDirectories(tilesRoot).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
             {
                 string assetId = Path.GetFileName(directory);
+                bool track = assetId == TrainTrack.id;
                 string[] files = Directory.GetFiles(directory, "*.png")
                     .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
                 foreach (string file in files)
                 {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    if (track && (name.Length != 4 || name.Any(c => c is not ('0' or '1')))) continue;
                     Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, true)
                     {
                         filterMode = FilterMode.Point,
@@ -343,19 +330,50 @@ namespace Cultiway.Content
                         continue;
                     }
 
-                    sources.Add(new TileSpriteSource
+                    var source = new TileSpriteSource
                     {
                         AssetId = assetId,
-                        Name = Path.GetFileNameWithoutExtension(file),
+                        Name = name,
                         Width = texture.width,
                         Height = texture.height,
                         Pixels = texture.GetPixels32()
-                    });
+                    };
                     UnityEngine.Object.Destroy(texture);
+                    if (track)
+                    {
+                        if (source.Width != 8 || source.Height != 8) continue;
+                        FitTrackToCell(source);
+                    }
+                    sources.Add(source);
                 }
             }
 
             return sources;
+        }
+
+        /// <summary>去掉八像素轨道的外边，将向下的钢轨延伸到底边，和下一格接齐。</summary>
+        /// <param name="source">从轨道贴图读到的像素。</param>
+        private static void FitTrackToCell(TileSpriteSource source)
+        {
+            const int size = 6;
+            var pixels = new Color32[size * size];
+            bool connectsDown = source.Name[1] == '1';
+            for (int y = 0; y < size; y++)
+            {
+                // 像素从底部开始排列。向下接轨时，用上一行钢轨替代底座阴影。
+                int sourceY = y == 0 && connectsDown ? 2 : y + 1;
+                Array.Copy(source.Pixels, sourceY * source.Width + 1, pixels, y * size, size);
+            }
+            if (source.Name[0] == '1')
+            {
+                // 弯道上方那格也是轨道，补齐接缝两侧的底座，避免透明角漏出地图底色。
+                int top = (size - 1) * size;
+                Color32 bed = pixels[top + 2];
+                if (pixels[top].a == 0) pixels[top] = bed;
+                if (pixels[top + size - 1].a == 0) pixels[top + size - 1] = bed;
+            }
+            source.Width = source.Height = size;
+            source.Pixels = pixels;
         }
 
         private static void CopySpriteToAtlas(TileSpriteSource source, Color32[] atlasPixels, int atlasWidth, int spriteX, int spriteY)

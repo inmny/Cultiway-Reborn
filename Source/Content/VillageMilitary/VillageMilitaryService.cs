@@ -80,11 +80,11 @@ public static partial class VillageMilitaryService
             city.data.set(SaveKey, JsonConvert.SerializeObject(state));
     }
 
-    /// <summary>人物职业、归属或死亡发生变化时只唤醒相关村庄。</summary>
+    /// <summary>人物发生变化时唤醒相关村庄，村庄数据释放后收到的离村通知无需再处理。</summary>
     /// <param name="city">受到人物变化影响的村庄。</param>
     public static void Invalidate(City city)
     {
-        if (city != null && states.TryGetValue(city.id, out var state)) state.NextUpdate = 0;
+        if (city?.data != null && states.TryGetValue(city.id, out var state)) state.NextUpdate = 0;
     }
 
     /// <summary>新军令使旧协调目标失效，不读取尚未加载的村庄数据。</summary>
@@ -93,6 +93,7 @@ public static partial class VillageMilitaryService
     {
         if (city == null || !states.TryGetValue(city.id, out var state)) return;
         state.OrderRevision++; state.NextUpdate = 0;
+        VillageMilitaryActivities.CancelAttackAssembly(state);
     }
 
     /// <summary>原版完成实际岗位计算后才允许检查原版兵额。</summary>
@@ -121,11 +122,16 @@ public static partial class VillageMilitaryService
         return squad;
     }
 
-    /// <summary>结束旧行动时只查询已经存在的名册，清世界期间不重新读入村庄。</summary>
+    /// <summary>只查询已经存在的名册，清世界期间不重新读入村庄。</summary>
+    /// <param name="cityId">活动所属村庄编号。</param>
+    internal static VillageMilitaryData FindCachedState(long cityId) =>
+        states.TryGetValue(cityId, out var state) ? state : null;
+
+    /// <summary>结束旧行动时查询已有的小队。</summary>
     /// <param name="cityId">活动所属村庄编号。</param>
     /// <param name="squadId">活动所属小队编号。</param>
-    internal static VillageSquad FindCachedSquad(long cityId, int squadId) => states.TryGetValue(cityId, out var state)
-        ? state.Squads.FirstOrDefault(s => s.Id == squadId) : null;
+    internal static VillageSquad FindCachedSquad(long cityId, int squadId) =>
+        FindCachedState(cityId)?.Squads.FirstOrDefault(s => s.Id == squadId);
 
     /// <summary>取消一个小队的旧行动后统一清除执行引用。</summary>
     /// <param name="squad">需要释放行动的小队。</param>
@@ -141,7 +147,11 @@ public static partial class VillageMilitaryService
         var previous = states.Values.ToArray();
         states.Clear(); kingdomPolicies.Clear(); world = null; cityCursor = 0;
         VillageMilitaryActivities.Clear();
-        foreach (var state in previous) foreach (var squad in state.Squads) Cancel(squad);
+        foreach (var state in previous)
+        {
+            VillageMilitaryActivities.CancelAttackAssembly(state);
+            foreach (var squad in state.Squads) Cancel(squad);
+        }
     }
 
     /// <summary>清除失效成员，再填真实空位、补任指挥者和安排当前勤务。</summary>

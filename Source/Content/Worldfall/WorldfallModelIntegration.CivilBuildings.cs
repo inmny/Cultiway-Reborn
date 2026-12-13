@@ -23,6 +23,10 @@ public sealed partial class WorldfallModelIntegration
     private static FieldInfo CivilFamilyGeneration;
     /// <summary>原生记录使用的绘制方式。</summary>
     private static FieldInfo CivilModelRoute;
+    /// <summary>完工外观用于计算模型大小的宽度。</summary>
+    private static FieldInfo CivilModelWidth;
+    /// <summary>施工和废墟使用的完工宽度。</summary>
+    private static FieldInfo CivilStandingWidth;
     /// <summary>文明建筑应使用的原生建筑绘制方式。</summary>
     private static object CivilBuildingRoute;
     /// <summary>原生城镇资源的更新次数。</summary>
@@ -54,6 +58,8 @@ public sealed partial class WorldfallModelIntegration
         CivilFamilyAsset = AccessTools.Field(record, "FamilyAsset");
         CivilFamilyGeneration = AccessTools.Field(record, "FamilyGen");
         CivilModelRoute = AccessTools.Field(record, "Route");
+        CivilModelWidth = AccessTools.Field(record, "Width");
+        CivilStandingWidth = AccessTools.Field(record, "StandingWidth");
         CivilBuildingRoute = Enum.Parse(CivilModelRoute.FieldType, "Building");
         CivilPacksGeneration = AccessTools.Property(assembly.GetType("FirstPerson.Towns.TownModels"), "Generation");
         ModelHarmony.Patch(draw, prefix: Postfix(nameof(SelectCivilBuildingVariant)));
@@ -64,7 +70,8 @@ public sealed partial class WorldfallModelIntegration
     /// <param name="b">本次绘制的建筑。</param>
     private static void SelectCivilBuildingVariant(object nb, Building b)
     {
-        if (!CivilBuildingVariants.ContainsKey(b.asset.id)) return;
+        string assetId = b.asset.id;
+        if (!CivilBuildingVariants.ContainsKey(assetId)) return;
         string style = "base";
         Culture culture = b.city?.culture;
         if (culture != null)
@@ -72,12 +79,19 @@ public sealed partial class WorldfallModelIntegration
             culture.data.get(ContentCultureDataKeys.SkinID_int, out int skin, -1);
             if (EasternHumanSkinStyles.TryGetKey(skin, out string selected)) style = selected;
         }
-        string family = CivilBuildingFamily(b.asset.id, style, b.animData_index);
+        string family = CivilBuildingFamily(assetId, style, b.animData_index);
         CivilMeshFamily.SetValue(nb, family);
         CivilFamilyChecked.SetValue(nb, true);
         CivilFamilyAsset.SetValue(nb, b.asset);
         CivilFamilyGeneration.SetValue(nb, CivilPacksGeneration.GetValue(null));
         CivilModelRoute.SetValue(nb, CivilBuildingRoute);
+        // 一级政厅两种外观按占地宽度制作，三种建筑状态都用同一个实际比例。
+        if (assetId == "hall_Cultiway.EasternHuman_1" && CustomModels[family].Info("cultiway_footprint_scale") == "1")
+        {
+            float width = b.asset.fundament.width;
+            CivilModelWidth.SetValue(nb, width);
+            CivilStandingWidth.SetValue(nb, width);
+        }
     }
 
     /// <summary>遵循二维皮肤的整套风格选择，缺少某变体时使用该风格的首个外观。</summary>

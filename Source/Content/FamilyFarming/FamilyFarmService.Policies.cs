@@ -39,7 +39,11 @@ public static partial class FamilyFarmService
     {
         var state = State(city);
         bool becamePrivate = !previous.Has(KingdomPolicyCard.PrivateFarms) && next.Has(KingdomPolicyCard.PrivateFarms);
-        if (!next.Has(KingdomPolicyCard.PrivateFarms)) foreach (var plot in state.Data.Plots) plot.Owner = 0;
+        if (!next.Has(KingdomPolicyCard.PrivateFarms))
+        {
+            foreach (var plot in state.Data.Plots) plot.Owner = 0;
+            state.Data.Relocating.Clear();
+        }
         if (becamePrivate || previous.Has(KingdomPolicyCard.SeasonalFarming) != next.Has(KingdomPolicyCard.SeasonalFarming))
         {
             foreach (var crop in city.zones.SelectMany(z => z.buildings_all).Where(b => b.asset.wheat && b.isUsable()).Distinct())

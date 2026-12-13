@@ -28,6 +28,8 @@ public sealed class VillageMilitaryData
     public HashSet<long> Reserves = new();
     /// <summary>普通工人自动或手动分配的职业归属，休息月保留。</summary>
     public Dictionary<long, string> Occupations = new();
+    /// <summary>上次检查岗位时，普通工人是否足以覆盖本村用工。</summary>
+    [JsonIgnore] internal bool OrdinaryWorkStaffed;
     /// <summary>重编需要在当前交战或运输结束后继续处理。</summary>
     [JsonIgnore] public bool Reorganize;
     /// <summary>真实成员发生变化后补任空缺职位。</summary>
@@ -54,6 +56,10 @@ public sealed class VillageMilitaryData
     [JsonIgnore] public long OrderRevision;
     /// <summary>上一轮军令目标，用于识别仍在出征但目标已经改变的情况。</summary>
     [JsonIgnore] public int MilitaryTarget = -1;
+    /// <summary>全军正在进行的进攻集结。</summary>
+    [JsonIgnore] internal long AttackAssemblyId;
+    /// <summary>已经集结并允许出发的军令版本。</summary>
+    [JsonIgnore] internal long AssembledOrderRevision = -1;
 }
 
 /// <summary>唯一 Army 下的一层营。</summary>

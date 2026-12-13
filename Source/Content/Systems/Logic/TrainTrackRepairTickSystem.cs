@@ -8,6 +8,7 @@ using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Performance;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS.Systems;
+using UnityEngine;
 
 namespace Cultiway.Content;
 
@@ -16,6 +17,8 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
 {
     /// <summary>工程与维修每两秒执行一次。</summary>
     private const float WorkInterval = 2f;
+    /// <summary>等车时间最多每个现实秒更新一次，高倍速也沿用这个间隔。</summary>
+    private const double WaitingTimeInterval = 1d;
     /// <summary>首次重试延迟。</summary>
     private const float RetryDelay = 5f;
     /// <summary>失败后的重试间隔。</summary>
@@ -34,6 +37,12 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
     private static double nextWork;
     /// <summary>站点或连接变化后统一重建网络。</summary>
     private static bool dirtyConnectivity;
+    /// <summary>车队行程推进后需要更新等车时间。</summary>
+    private static bool waitingTimeDirty;
+    /// <summary>下一次允许单独刷新等车时间的现实时间。</summary>
+    private static double nextWaitingTimeRefresh;
+    /// <summary>站点或领土变化时更新编号，使同一帧的区间检查失效。</summary>
+    private static int trackRevision;
     /// <summary>轮转起点，避免前几条工程一直占用每轮名额。</summary>
     private static int workCursor;
 
@@ -68,6 +77,14 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
         internal int Failures;
         /// <summary>玩家绘制的线路受损后不自动补回，等待玩家修改或城市重新申请。</summary>
         internal bool PlayerDrawn;
+        /// <summary>最近一次检查地形、占地和轨道连续性的帧。</summary>
+        internal int CheckedFrame = -1;
+        /// <summary>检查时对应的站点和领土变更编号。</summary>
+        internal int CheckedRevision;
+        /// <summary>这次检查中的整段轨道是否可以行驶。</summary>
+        internal bool TrackUsable;
+        /// <summary>本次检查记录的沿线国家，每个国家只记一次。</summary>
+        internal readonly HashSet<Kingdom> LandOwners = new();
     }
 
     /// <summary>统一两端顺序，避免双向重复立项。</summary>
@@ -119,8 +136,8 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
             long current = queue.Dequeue();
             foreach (var link in links.Values)
             {
-                if (link.State != RailwayLinkState.Normal || !IsOperational(link)) continue;
                 long next = link.A == current ? link.B : link.B == current ? link.A : 0;
+                if (next == 0 || link.State != RailwayLinkState.Normal || !IsOperational(link)) continue;
                 if (next == b) return true;
                 if (next != 0 && visited.Add(next)) queue.Enqueue(next);
             }
@@ -214,6 +231,7 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
         bool withdraw = false;
         foreach (var link in affected)
         {
+            link.CheckedFrame = -1;
             if (link.State == RailwayLinkState.Revoked) continue;
             if (link.State == RailwayLinkState.Normal && !ActorComponents.Train.IsTrackTile(tile))
             {
@@ -273,8 +291,8 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
     /// <summary>供城市造车判断使用真实区间，避免无车和无请求互相等待。</summary>
     /// <param name="station">车站编号。</param>
     internal static IEnumerable<long> GetPhysicalNeighbours(long station)
-        => links.Values.Where(l => l.State == RailwayLinkState.Normal && IsOperational(l) &&
-            (l.A == station || l.B == station)).Select(l => l.A == station ? l.B : l.A);
+        => links.Values.Where(l => (l.A == station || l.B == station) && l.State == RailwayLinkState.Normal &&
+            IsOperational(l)).Select(l => l.A == station ? l.B : l.A);
 
     /// <summary>派车和国家路线共同检查实际领土及车长。</summary>
     /// <param name="from">一端车站。</param>
@@ -287,8 +305,10 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
         if (!links.TryGetValue(Key(from, to), out var link) || link.State != RailwayLinkState.Normal ||
             link.Tiles.Count - 1 < length || !IsOperational(link)) return false;
         var owner = World.world.kingdoms.get(country);
-        return owner != null && link.Tiles.All(t => t.zone?.city?.kingdom is not { } land ||
-            (military ? land == owner : RailTrackRoutePlanner.HasPermission(owner, land)));
+        if (owner == null) return false;
+        foreach (var land in link.LandOwners)
+            if (military ? land != owner : !RailTrackRoutePlanner.HasPermission(owner, land)) return false;
+        return true;
     }
 
     /// <summary>同时检查站点、外交、领土、轨道和四向连续性。</summary>
@@ -297,22 +317,41 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
     {
         var a = World.world.buildings.get(link.A);
         var b = World.world.buildings.get(link.B);
-        return IsStationValid(a) && IsStationValid(b) && HasPermission(link, a, b) &&
-               link.Tiles.Count >= 2 && link.Tiles[0] == RailwayStationService.TrackAnchor(a) &&
-               link.Tiles[link.Tiles.Count - 1] == RailwayStationService.TrackAnchor(b) &&
-               link.Tiles.Select((t, i) => ActorComponents.Train.IsTrackTile(t) && RailTrackRoutePlanner.CanBuild(t, a, b) &&
-                   (i == 0 || ActorComponents.Train.AreAdjacent(link.Tiles[i - 1], t))).All(x => x);
+        if (!IsStationValid(a) || !IsStationValid(b) || !RailTrackRoutePlanner.HasPermission(a.kingdom, b.kingdom))
+            return false;
+        int frame = Time.frameCount;
+        if (link.CheckedFrame != frame || link.CheckedRevision != trackRevision)
+        {
+            link.TrackUsable = CheckTrack(link, a, b);
+            link.CheckedFrame = frame;
+            link.CheckedRevision = trackRevision;
+        }
+        if (!link.TrackUsable) return false;
+        foreach (var owner in link.LandOwners)
+            if (!RailTrackRoutePlanner.HasPermission(a.kingdom, owner) ||
+                !RailTrackRoutePlanner.HasPermission(b.kingdom, owner)) return false;
+        return true;
     }
 
-    /// <summary>运营与建设共用相同的领土许可。</summary>
+    /// <summary>逐格检查一次实际轨道，并记下途经国家供本帧使用。</summary>
     /// <param name="link">完整路径。</param>
     /// <param name="a">起站。</param>
     /// <param name="b">终站。</param>
-    private static bool HasPermission(LinkInfo link, Building a, Building b)
-        => RailTrackRoutePlanner.HasPermission(a.kingdom, b.kingdom) &&
-           link.Tiles.All(t => t.zone?.city?.kingdom is not { } owner ||
-               (RailTrackRoutePlanner.HasPermission(a.kingdom, owner) &&
-                RailTrackRoutePlanner.HasPermission(b.kingdom, owner)));
+    private static bool CheckTrack(LinkInfo link, Building a, Building b)
+    {
+        link.LandOwners.Clear();
+        var tiles = link.Tiles;
+        if (tiles.Count < 2 || tiles[0] != RailwayStationService.TrackAnchor(a) ||
+            tiles[tiles.Count - 1] != RailwayStationService.TrackAnchor(b)) return false;
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var tile = tiles[i];
+            if (!ActorComponents.Train.IsTrackTile(tile) || !RailTrackRoutePlanner.CanUseRailSurface(tile, a, b) ||
+                i > 0 && !ActorComponents.Train.AreAdjacent(tiles[i - 1], tile)) return false;
+            if (tile.zone?.city?.kingdom is { } owner) link.LandOwners.Add(owner);
+        }
+        return true;
+    }
 
     /// <summary>先处理站点和许可变化，再按轮转名额推进工程，最后更新网络。</summary>
     protected override void OnUpdateGroup()
@@ -373,7 +412,8 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
             foreach (var link in links.Values.Where(l => l.State == RailwayLinkState.Normal))
                 if (!IsOperational(link)) Damage(link);
         }
-        if (dirtyConnectivity) PublishConnectivity();
+        if (dirtyConnectivity || waitingTimeDirty && Time.realtimeSinceStartupAsDouble >= nextWaitingTimeRefresh)
+            PublishConnectivity();
     }
 
     /// <summary>先检查原线可否收费补轨；绕线前必须等旧区间清空。</summary>
@@ -399,6 +439,7 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
             }
             RemoveTileMap(link);
             link.Tiles = route;
+            link.CheckedFrame = -1;
             AddTileMap(link);
         }
         link.State = RailwayLinkState.Repairing;
@@ -531,10 +572,19 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
                 TrainConfig.StopBaseWait, 1f, connections));
         }
         dirtyConnectivity = false;
+        waitingTimeDirty = false;
+        nextWaitingTimeRefresh = Time.realtimeSinceStartupAsDouble + WaitingTimeInterval;
     }
 
     /// <summary>站点创建、易主与外交事件后请求更新网络。</summary>
-    internal static void RequestRebuild() => dirtyConnectivity = true;
+    internal static void RequestRebuild()
+    {
+        dirtyConnectivity = true;
+        trackRevision++;
+    }
+
+    /// <summary>等车时间变化可合并到同一轮刷新。</summary>
+    internal static void RequestWaitingTimeRefresh() => waitingTimeDirty = true;
 
     /// <summary>保存每条工程一次，包含分批进度和已付款数。</summary>
     /// <param name="station">负责保存的较小编号端点。</param>
@@ -588,5 +638,8 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
         nextWork = 0;
         workCursor = 0;
         dirtyConnectivity = false;
+        waitingTimeDirty = false;
+        nextWaitingTimeRefresh = 0;
+        trackRevision = 0;
     }
 }

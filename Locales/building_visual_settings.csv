@@ -1,0 +1,4 @@
+key,cz,en
+BuildingVisualSettings,建筑外观,Building appearance
+SECT_HALL_WALL_COLOR,大殿墙色,Hall wall color
+SECT_HALL_WALL_COLOR Description,填写六位色号（如 #F0DEC2）。留空或输入有误时使用白色。,Enter a six-digit color code such as #F0DEC2. Blank or invalid entries use white.

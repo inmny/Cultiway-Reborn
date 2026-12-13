@@ -11,6 +11,7 @@ public class BehCallSourceSpawner : BehaviourActionActor
         var source_spawner_asset_id = pObject.GetSourceSpawnerAssetId();
         if (string.IsNullOrEmpty(source_spawner_asset_id)) return BehResult.Continue;
         var spawner = World.world.buildings.addBuilding(source_spawner_asset_id, pObject.beh_tile_target);
+        if (spawner == null) return BehResult.Stop;
         foreach (var component in spawner.components_list)
         {
             if (component is AdvancedUnitSpawner advanced_unit_spawner)

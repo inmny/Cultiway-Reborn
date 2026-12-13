@@ -1,0 +1,10 @@
+{
+  "pid": 41492,
+  "seed": 5,
+  "createdAlive": true,
+  "recycledBefore": true,
+  "recycledAfter": false,
+  "retried": true,
+  "previousFailure": "GeoRegion 尚未完成物化: index=0",
+  "errors": []
+}

@@ -104,15 +104,30 @@ internal static class PatchActor
     {
         if (__result && __instance.stats.hasTag(ActorControlTags.Silenced)) __result = false;
     }
-    /// <summary>让隐匿标签参与原版目标获取和 Mod 共用的敌对目标判定。</summary>
+    /// <summary>原版和战术选敌共用的检查，排除隐匿单位和无修为者主动攻击的灵草。</summary>
+    /// <param name="__instance">正在挑选目标的单位或建筑。</param>
+    /// <param name="pTarget">本次检查的目标。</param>
+    /// <param name="pCheckForFactions">是否按敌对关系检查目标。</param>
+    /// <param name="__result">原版是否允许攻击。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(BaseSimObject), nameof(BaseSimObject.canAttackTarget))]
-    private static void canAttackTarget_postfix(BaseSimObject pTarget, ref bool __result)
+    private static void canAttackTarget_postfix(BaseSimObject __instance, BaseSimObject pTarget,
+        bool pCheckForFactions, ref bool __result)
     {
-        if (__result && pTarget.isActor() && pTarget.a.stats.hasTag(ActorControlTags.Concealed))
+        if (__result && pTarget.isActor() && (pTarget.a.stats.hasTag(ActorControlTags.Concealed) ||
+            pCheckForFactions && __instance.isActor() && ShouldAvoidHerbTarget(__instance.a, pTarget)))
         {
             __result = false;
         }
     }
+
+    /// <summary>无修为的单位避开灵草，只在灵草仍对它发动攻击或由玩家直接操控时照常处理。</summary>
+    /// <param name="actor">正在选敌或交战的单位。</param>
+    /// <param name="target">可能是灵草的目标。</param>
+    private static bool ShouldAvoidHerbTarget(Actor actor, BaseSimObject target) =>
+        target?.a is { } herb && herb.asset == Actors.Plant &&
+        (actor.attackedBy != herb || herb.attack_target != actor) &&
+        !ControllableUnit.isControllingUnit(actor) && Cultiway.Content.CitizenJobs.GetHerbGatheringPower(actor) <= 0f;
+
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.tryToAttack))]
     private static bool tryToAttack_prefix(Actor __instance, BaseSimObject pTarget, bool pDoChecks, Action pKillAction, float pBonusAreOfEffect, ref bool __result)
     {
@@ -144,11 +159,23 @@ internal static class PatchActor
     }
 
     /// <summary>
-    /// 新战斗层启用时完全替换原版当前目标检查，只推进已经提交的动作计划。
+    /// 清掉不再适合的灵草目标，再按当前的战斗方式检查剩余目标。
     /// </summary>
+    /// <param name="__instance">正在复查战斗目标的单位。</param>
+    /// <param name="pElapsed">本次更新经过的时间。</param>
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.b2_checkCurrentEnemyTarget))]
     private static bool b2_checkCurrentEnemyTarget_prefix(Actor __instance, float pElapsed)
     {
+        if (__instance.has_attack_target && ShouldAvoidHerbTarget(__instance, __instance.attack_target))
+        {
+            BaseSimObject target = __instance.attack_target;
+            __instance.clearAttackTarget();
+            if (__instance.beh_actor_target == target)
+            {
+                __instance.beh_actor_target = null;
+                __instance.stopMovement();
+            }
+        }
         if (!CombatWorldService.ShouldTakeOver(__instance))
         {
             CombatWorldService.ReleaseActorTakeover(__instance);

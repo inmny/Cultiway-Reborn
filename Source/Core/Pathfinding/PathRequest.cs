@@ -107,7 +107,8 @@ public sealed class PathRequest
             movement.WaterDamagePerSecond,
             movement.StaminaRegenPerSecond,
             extend.PowerLevel,
-            extend.HasXianCultisys);
+            extend.HasXianCultisys,
+            actor?.asset != null && RoadTravelSpeed.CanUseRoads(actor));
         return new PathRequest(
             agentKey,
             TileTraversalInfo.TileIdOf(actor?.current_tile),
@@ -165,7 +166,8 @@ public sealed class PathRequest
             Profile.WaterDamagePerSecond,
             Profile.StaminaRegenPerSecond,
             Profile.PowerLevel,
-            Profile.HasXianCultisys);
+            Profile.HasXianCultisys,
+            Profile.UsesRoads);
         return new PathRequest(
             AgentKey,
             startTileId,

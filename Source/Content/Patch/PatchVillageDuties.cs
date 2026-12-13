@@ -100,6 +100,13 @@ internal static class PatchVillageDuties
     [HarmonyPrefix, HarmonyPatch(typeof(DecisionAsset), nameof(DecisionAsset.isPossible), typeof(Actor))]
     private static bool CheckRoutineDecision(DecisionAsset __instance, Actor pActor, ref bool __result)
     {
+        if ((__instance.id is "warrior_army_leader_move_to_attack_target" or "warrior_army_follow_leader" or
+             "check_warrior_transport") && VillageMilitaryActivities.MustWaitForAttackAssembly(pActor))
+        {
+            __result = false;
+            return false;
+        }
+
         bool routine = __instance.id is "warrior_train_with_dummy" or "warrior_army_captain_idle_walking_city" or
             "warrior_army_captain_waiting" or "warrior_army_leader_move_random" or "warrior_army_follow_leader" or
             "warrior_army_leader_move_to_attack_target";

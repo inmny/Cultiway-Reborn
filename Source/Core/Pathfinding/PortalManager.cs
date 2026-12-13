@@ -250,7 +250,7 @@ namespace Cultiway.Core.Pathfinding
                 : building.getConstructionTile();
         }
 
-        /// <summary>固定站序的运输只合并同一路线，防止合并改变已经选定的行程。</summary>
+        /// <summary>固定站序的运输只合并实际连续经过同一批站点的行程。</summary>
         /// <param name="start">上车站。</param>
         /// <param name="target">下车站。</param>
         /// <param name="passenger">实际候车者。</param>
@@ -267,8 +267,7 @@ namespace Cultiway.Core.Pathfinding
                 r.PortalType == start.Asset &&
                 (r.Driver == null || start.Asset.CanJoinJourney?.Invoke(passenger, r, start, target) == true) &&
                 r.Portals.SkipWhile(p => p.PortalBuilding != start.building)
-                    .TakeWhile(p => p.PortalBuilding != target.building).Select(p => p.PortalBuilding)
-                    .Concat(new[] { target.building }).SequenceEqual(path.Select(p => p.building)));
+                    .Take(path.Count).Select(p => p.PortalBuilding).SequenceEqual(path.Select(p => p.building)));
             if (request == null)
             {
                 request = new PortalRequest
@@ -287,7 +286,7 @@ namespace Cultiway.Core.Pathfinding
             }
             int startIndex = request.Portals.FindIndex(p => p.PortalBuilding == start.building);
             request.Portals[startIndex].AddLoad(passenger, startTile);
-            request.Portals.Skip(startIndex + 1).First(p => p.PortalBuilding == target.building).AddUnload(passenger, targetTile);
+            request.Portals[startIndex + path.Count - 1].AddUnload(passenger, targetTile);
             start.Asset.PassengerRequested?.Invoke(passenger, start, target);
             return true;
         }

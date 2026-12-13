@@ -12,7 +12,7 @@ public static class TimeScales
     /// <summary>未配置世界默认六秒一天。</summary>
     public const float DefaultSecPerDay = 6f;
     /// <summary>当前世界一倍速下每天所需的模拟秒。</summary>
-    public static float SecPerDay => Cultiway.Core.WorldCalendar.DaySeconds;
+    public static float SecPerDay => Cultiway.Core.WorldCalendar.ActiveDaySeconds;
     /// <summary>一小时所需的模拟秒。</summary>
     public static float SecPerHour => SecPerDay / HoursPerDay;
     /// <summary>一个月所需的模拟秒。</summary>

@@ -22,8 +22,11 @@ internal static class VillageWorkforcePlanner
     /// <param name="city">提供人口、仓库和实际任务条件的村庄。</param>
     /// <param name="workers">具有劳动资格的普通工人数。</param>
     /// <param name="manual">玩家手动填写的职业目标。</param>
-    internal static Dictionary<string, int> Create(City city, int workers, IReadOnlyDictionary<string, int> manual)
+    /// <param name="minimumWorkers">手动定员加上各个有活的自动岗位至少需要的人数。</param>
+    internal static Dictionary<string, int> Create(City city, int workers, IReadOnlyDictionary<string, int> manual,
+        out long minimumWorkers)
     {
+        minimumWorkers = 0;
         var targets = new Dictionary<string, int>();
         var demands = new List<Demand>();
         int population = Math.Max(1, city.status.population);
@@ -33,7 +36,12 @@ internal static class VillageWorkforcePlanner
         bool storage = city.hasStorageBuilding();
         foreach (var job in VillageOccupationService.Jobs)
         {
-            if (manual.TryGetValue(job.id, out int fixedCount)) { targets[job.id] = fixedCount; continue; }
+            if (manual.TryGetValue(job.id, out int fixedCount))
+            {
+                targets[job.id] = fixedCount;
+                minimumWorkers += fixedCount;
+                continue;
+            }
             int capacity = city.jobs.countCurrentJobs(job);
             double weight = 1;
             switch (job.id)
@@ -67,7 +75,9 @@ internal static class VillageWorkforcePlanner
                 case "manure_cleaner": capacity = storage ? Math.Min(city.tasks.poops, Math.Max(1, workers / 40)) : 0; weight = 1; break;
             }
             targets[job.id] = 0;
-            if (capacity > 0 && workers > 0) demands.Add(new Demand { Id = job.id, Capacity = Math.Min(workers, capacity), Weight = weight });
+            if (capacity <= 0) continue;
+            minimumWorkers++;
+            if (workers > 0) demands.Add(new Demand { Id = job.id, Capacity = Math.Min(workers, capacity), Weight = weight });
         }
         int remaining = (int)Math.Max(0L, workers - manual.Values.Sum(n => (long)n));
         // 可用职业先保留一个位置，再按权重分配，达到设施容量后让出余量。

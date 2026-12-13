@@ -88,22 +88,20 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 kind: PathGenerationKind.Portal);
         }
 
-        if (request.AgentKey.World.Kind != PathWorldKind.SubWorld &&
-            TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
-                config.SegmentTargetSteps, out PathStep[] straightSteps, out int straightEnd))
+        // 优先留住可靠的直线路径，附近有快路时再比较一条步行线路。
+        PathStep[] straightSteps = null;
+        int straightEnd = request.StartTileId;
+        bool hasStraight = request.AgentKey.World.Kind != PathWorldKind.SubWorld &&
+                           TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
+                               config.SegmentTargetSteps, out straightSteps, out straightEnd);
+        float straightTime = 0f;
+        if (hasStraight)
         {
-            bool reachedObjective = straightEnd == objectiveTileId;
-            if (usePortal && reachedObjective && straightSteps.Length < config.SegmentTargetSteps)
-            {
-                straightSteps = AppendPortal(straightSteps, portal);
-                straightEnd = portal.Exit.TileId;
-                return BuildSuccess(straightSteps, false, straightEnd, profile,
-                    kind: PathGenerationKind.Portal);
-            }
-
-            bool reachedTarget = !usePortal && straightEnd == request.TargetTileId;
-            return BuildSuccess(straightSteps, reachedTarget, straightEnd, profile,
-                kind: PathGenerationKind.StraightLine);
+            if (!request.Profile.UsesRoads || !grid.HasNearbyRoad(request.StartTileId, objectiveTileId))
+                return StraightResult();
+            foreach (var step in straightSteps) straightTime += step.Estimate.TimeSeconds;
+            if (straightTime <= Heuristic(grid, request.StartTileId, straightEnd, profile) + 0.001f)
+                return StraightResult();
         }
 
         int objectiveDistance = grid.ManhattanDistance(request.StartTileId, objectiveTileId);
@@ -140,12 +138,13 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         {
             maxNodes = Math.Min(maxNodes, request.SearchRules.MaxExpandedNodes);
         }
+        if (hasStraight) maxNodes = Math.Min(maxNodes, 1024);
 
         SearchWorkspace workspace = workspaces.Value;
         LocalPathResult local = TryBuildLocalPath(request, request.StartTileId, searchTarget, grid, profile,
             maxNodes, heuristicWeight, corridor, workspace, token);
         int totalExpandedNodes = local.ExpandedNodes;
-        if (!local.IsSuccess && corridor != null)
+        if (!local.IsSuccess && corridor != null && !hasStraight)
         {
             RegionCorridor widened = corridor.Expand();
             local = TryBuildLocalPath(request, request.StartTileId, searchTarget, grid, profile,
@@ -153,6 +152,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             totalExpandedNodes += local.ExpandedNodes;
         }
 
+        if (hasStraight && (!local.IsSuccess || straightEnd == searchTarget && straightTime + 0.001f < local.Cost))
+            return StraightResult(totalExpandedNodes);
         if (!local.IsSuccess)
         {
             return PathGenerationResult.Fail(local.HitNodeLimit
@@ -179,6 +180,16 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         bool reachedFinalTarget = !usePortal && endTileId == request.TargetTileId;
         return BuildSuccess(segment, reachedFinalTarget, endTileId, profile, totalExpandedNodes,
             generationKind);
+
+        // 两种求路共用到站和抵达处理。
+        PathGenerationResult StraightResult(int expandedNodes = 0)
+        {
+            if (usePortal && straightEnd == objectiveTileId && straightSteps.Length < config.SegmentTargetSteps)
+                return BuildSuccess(AppendPortal(straightSteps, portal), false, portal.Exit.TileId, profile,
+                    expandedNodes, PathGenerationKind.Portal);
+            return BuildSuccess(straightSteps, !usePortal && straightEnd == request.TargetTileId, straightEnd, profile,
+                expandedNodes, PathGenerationKind.StraightLine);
+        }
     }
 
     private static PathGenerationResult BuildSuccess(PathStep[] steps, bool reachedTarget, int endTileId,
@@ -1240,6 +1251,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         internal bool IsBoat { get; private set; }
         internal bool IsWaterCreature { get; private set; }
         internal bool IsFlying { get; private set; }
+        /// <summary>本次行走是否使用道路速度。</summary>
+        internal bool UsesRoads { get; private set; }
         internal bool IsFireImmune { get; private set; }
         internal bool IsDamagedByOcean { get; private set; }
         internal bool IsLavaDamaging { get; private set; }
@@ -1279,6 +1292,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 IsBoat = request.ActorIsBoat,
                 IsWaterCreature = request.ActorIsWaterCreature,
                 IsFlying = request.ActorIsFlying,
+                UsesRoads = request.Profile.UsesRoads,
                 IsFireImmune = request.ActorIsFireImmune,
                 IsDamagedByOcean = request.ActorIsDamagedByOcean,
                 HasFastSwimming = request.ActorHasFastSwimming,
@@ -1333,7 +1347,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 Mathf.Max(profile.SwimSpeed, profile.SailSpeed));
             float maxWalkMultiplier = request.AgentKey.World.Kind == PathWorldKind.SubWorld
                 ? Mathf.Max(1f, request.NavigationGrid?.MaxWalkMultiplier ?? 1f)
-                : 1f;
+                : profile.UsesRoads && request.NavigationGrid.HasNearbyRoad(request.StartTileId, request.TargetTileId)
+                    ? RoadTravelSpeed.Asphalt : 1f;
             profile.BestCaseSpeed = bestBaseSpeed * maxWalkMultiplier;
             return profile;
         }
@@ -1347,7 +1362,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 _ => WalkSpeed
             };
 
-            if (tile.HasType && !IsFlying && !IsWaterCreature && method == MovementMethod.Walk)
+            if (tile.HasType && !IsFlying && !IsWaterCreature && method == MovementMethod.Walk &&
+                (!tile.IsRoad || UsesRoads))
             {
                 speed *= Mathf.Max(tile.WalkMultiplier, 0.05f);
             }

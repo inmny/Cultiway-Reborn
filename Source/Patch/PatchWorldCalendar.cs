@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using Cultiway.Const;
@@ -67,12 +68,29 @@ internal static class PatchWorldCalendar
     [HarmonyPrefix, HarmonyPatch(typeof(MapStats), nameof(MapStats.updateWorldTime))]
     private static bool Tick(MapStats __instance, float pElapsed)
     {
-        __instance.world_time += pElapsed;
-        int year = WorldCalendar.Year(__instance.world_time);
-        if (__instance._last_year != year) World.world.updateObjectAge();
-        __instance._last_year = year;
-        __instance._last_month = WorldCalendar.Month(__instance.world_time);
+        WorldCalendar.AdvanceTime(__instance, pElapsed);
         return false;
+    }
+
+    /// <summary>在原版模拟的实际调用处接入日历，避免运行时内联绕过计时补丁。</summary>
+    /// <param name="instructions">原版模拟更新指令。</param>
+    [HarmonyTranspiler, HarmonyPatch(typeof(MapBox), nameof(MapBox.updateSimulation))]
+    private static IEnumerable<CodeInstruction> NativeWorldTime(IEnumerable<CodeInstruction> instructions)
+    {
+        var original = AccessTools.Method(typeof(MapStats), nameof(MapStats.updateWorldTime));
+        var advance = AccessTools.Method(typeof(WorldCalendar), nameof(WorldCalendar.AdvanceTime));
+        int replaced = 0;
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(original))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = advance;
+                replaced++;
+            }
+            yield return instruction;
+        }
+        if (replaced != 1) throw new InvalidOperationException("无法接入原版模拟的世界时间更新入口。");
     }
 
     /// <summary>原版人物年龄入口直接读取新日历，已生成成年人物的年龄加成仍然有效。</summary>

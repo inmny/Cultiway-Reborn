@@ -27,7 +27,7 @@ public sealed class WarhammerPage : ModInfoPage
         AddText(gods, "Title", "四邪神", 8, FontStyle.Bold, TextAnchor.MiddleLeft, AccentTextColor);
         Transform g1 = AddTwoColumnRow(gods, "God Row 1", width - 12f);
         AddMiniCard(g1, "Khorne", "cultiway/icons/iconTab", "恐虐 · 血神",
-            "杀戮满二十，血神应召。嗜血狂魔从血泊中升起，凡人化为放血鬼与血肉猎犬。", 99f);
+            "个人积累大量击杀后才可能得到血神回应。仪式完成后，凡人会化为放血鬼与血肉猎犬。", 99f);
         AddMiniCard(g1, "Slaanesh", "cultiway/icons/iconTab", "色孽 · 极乐之主",
             "领袖外交登峰，守密者降临，凡人沉沦为欲魔与寻觅者。", 99f);
         Transform g2 = AddTwoColumnRow(gods, "God Row 2", width - 12f);
@@ -39,7 +39,7 @@ public sealed class WarhammerPage : ModInfoPage
         Transform ascend = CreateCard(root, "Demon Ascension", width, 6, 6, 5, 5, 2f);
         AddText(ascend, "Title", "魔神化", 8, FontStyle.Bold, TextAnchor.MiddleLeft, AccentTextColor);
         AddText(ascend, "Body",
-            "召唤仪式一旦完成，发起者本人将蜕变——这就是魔神化。从此他不再是凡人，而是混沌在人间的化身。",
+            "在任国王或领主的所在城市人口达到300后，才有资格筹备仪式。达标后，自主谋划每轮有1%机会进入候选。仪式完成时，发起者将化身大魔。",
             6, FontStyle.Normal, TextAnchor.UpperLeft, PrimaryTextColor);
         AddBullet(ascend, "凡人转化波及发起者统治的所有城市；若发起者是国王，则举国沦丧。");
         AddBullet(ascend, "有灵根的修士对恶魔转化免疫——修真文明，是凡俗世界最后的防线。");

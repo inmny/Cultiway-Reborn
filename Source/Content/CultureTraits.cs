@@ -21,6 +21,9 @@ namespace Cultiway.Content
         /// <summary>官道文化特性的编号。</summary>
         public const string OfficialRoadsId = "Cultiway.OfficialRoads";
 
+        /// <summary>遥远边陲文化特性的编号。</summary>
+        public const string DistantFrontierId = "Cultiway.DistantFrontier";
+
         /// <summary>文化建筑风格特性。</summary>
         public static CultureTrait CultureSkin { get; private set; }
 
@@ -35,6 +38,9 @@ namespace Cultiway.Content
 
         /// <summary>允许有大厅的村庄修建通往本国首都路网的陆地官道。</summary>
         public static CultureTrait OfficialRoads { get; private set; }
+
+        /// <summary>村庄从所有已有村庄的领地边界外第十一层区块开始寻找殖民地。</summary>
+        public static CultureTrait DistantFrontier { get; private set; }
 
         /// <summary>允许自动注册本类声明的文化特性。</summary>
         protected override bool AutoRegisterAssets() => true;
@@ -52,6 +58,10 @@ namespace Cultiway.Content
             CityWalls.path_icon = "ui/Icons/culture_traits/culture_trait_tower_lovers";
             OfficialRoads.group_id = "architecture";
             OfficialRoads.path_icon = "ui/Icons/culture_traits/culture_trait_roads";
+
+            DistantFrontier.group_id = "harmony";
+            DistantFrontier.path_icon = "ui/Icons/culture_traits/culture_trait_expansionists";
+            DistantFrontier.spawn_random_trait_allowed = false;
 
             // 厅火之邑：鬼族 / 东方人族的城市布局标记 trait（自动 id Cultiway.HallHearth）。
             // 纯标记——不设 town_layout_plan 谓词（=> 不触发区过滤，城市密集填满），

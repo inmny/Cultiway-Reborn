@@ -140,6 +140,8 @@ internal sealed class WeaponControlCastSession : ISkillCastSequenceHooks
     private readonly WeaponControlCategory category;
     private readonly WeaponControlCastMode mode;
     private readonly Kingdom attackKingdom;
+    /// <summary>记录施法时的国家编号，防止国家对象被原版复用后旧连发仍继续。</summary>
+    private readonly long attackKingdomId;
     private readonly float range;
     private readonly float sequenceDuration;
     private readonly Color trailCoreColor;
@@ -184,6 +186,7 @@ internal sealed class WeaponControlCastSession : ISkillCastSequenceHooks
         this.mode = mode;
         this.skillContainer = skillContainer;
         this.attackKingdom = attackKingdom;
+        attackKingdomId = attackKingdom?.data?.id ?? -1L;
         this.range = range;
         this.sequenceDuration = sequenceDuration;
         CorrelationId = correlationId;
@@ -213,13 +216,16 @@ internal sealed class WeaponControlCastSession : ISkillCastSequenceHooks
         SkillCooldownService.Start(Caster, skillContainer, sequenceDuration + recovery);
     }
 
-    /// <summary>逐发检查武器与目标，并在全局容量不足时保留当前步骤等待下一帧。</summary>
+    /// <summary>逐发检查施法归属、武器与目标，容量不足时保留当前步骤等待下一帧。</summary>
     public SkillCastStepDecision PrepareStep(
         in SkillCastSequenceStepContext context,
         in SkillCastStep scheduledStep)
     {
         if (!registered || !WeaponControlRules.IsEligibleCultivator(Caster) || Caster.Base.isFlying() ||
             !WeaponControlRuntimeService.IsCurrentWeapon(Caster.Base, Weapon))
+            return SkillCastStepDecision.Cancel();
+
+        if (attackKingdom?.asset == null || attackKingdom.data?.id != attackKingdomId || !attackKingdom.isAlive())
             return SkillCastStepDecision.Cancel();
 
         if (!TryResolveTarget(scheduledStep.Target, out BaseSimObject target))

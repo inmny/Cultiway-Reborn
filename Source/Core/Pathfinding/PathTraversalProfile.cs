@@ -21,7 +21,8 @@ public readonly struct PathTraversalProfile
         float waterDamagePerSecond,
         float staminaRegenPerSecond,
         float powerLevel,
-        bool hasXianCultisys)
+        bool hasXianCultisys,
+        bool usesRoads = true)
     {
         IgnoresBlocks = ignoresBlocks;
         DiesOnBlocks = diesOnBlocks;
@@ -41,6 +42,7 @@ public readonly struct PathTraversalProfile
         StaminaRegenPerSecond = staminaRegenPerSecond;
         PowerLevel = powerLevel;
         HasXianCultisys = hasXianCultisys;
+        UsesRoads = usesRoads;
     }
 
     internal static PathTraversalProfile StandardGround(float baseSpeed)
@@ -84,4 +86,6 @@ public readonly struct PathTraversalProfile
     public float StaminaRegenPerSecond { get; }
     public float PowerLevel { get; }
     public bool HasXianCultisys { get; }
+    /// <summary>这次行走可以使用道路倍率。</summary>
+    internal bool UsesRoads { get; }
 }

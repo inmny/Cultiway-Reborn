@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.VillageMilitary;
 
 /// <summary>村庄小队的例行勤务、整军命令与固定方格阵列，战斗群组继续使用原版 Army。</summary>
-public static class VillageMilitaryActivities
+public static partial class VillageMilitaryActivities
 {
     /// <summary>村庄小队协调群组编号。</summary>
     public const string ProviderId = "cultiway.village.squad";
@@ -32,6 +32,7 @@ public static class VillageMilitaryActivities
         military = Definition("Cultiway.Village.Military", 8000);
         CoordinatedActivityService.RegisterDefinition(routine);
         CoordinatedActivityService.RegisterDefinition(military);
+        RegisterAttackAssembly();
     }
 
     /// <summary>运行中的原版军令仍由同一个 Army 执行，另存下协调移动需要的目标。</summary>
@@ -57,32 +58,40 @@ public static class VillageMilitaryActivities
     /// <param name="city">正在执行军令的村庄。</param>
     private static WorldTile MilitaryTarget(City city)
     {
-        bool explicitOrder = orders.TryGetValue(city.army?.id ?? 0, out var order) && World.world.getCurWorldTime() < order.until;
+        bool explicitOrder = TryGetExplicitOrder(city, out var order);
         if (explicitOrder && order.directive != CombatDirective.Attack && order.tile >= 0) return World.world.tiles_list[order.tile];
         if (city.hasAttackZoneOrder()) return city.target_attack_zone.centerTile;
         if (explicitOrder && order.tile >= 0) return World.world.tiles_list[order.tile];
         return city.getTile();
     }
 
+    /// <summary>读取尚未到期的明确军令。</summary>
+    /// <param name="city">收到军令的村庄。</param>
+    /// <param name="order">军令种类、截止时刻和指定地块。</param>
+    private static bool TryGetExplicitOrder(City city, out (CombatDirective directive, double until, int tile) order) =>
+        orders.TryGetValue(city.army?.id ?? 0, out order) && World.world.getCurWorldTime() < order.until;
+
     /// <summary>判断村庄当前是否有实际军令；宣战状态本身不取消休息。</summary>
     /// <param name="city">需要判断作息例外的村庄。</param>
     public static bool IsOrdered(City city)
     {
         if (VillageDutyService.HasEmergency(city)) return true;
-        return city.hasArmy() && orders.TryGetValue(city.army.id, out var order) && World.world.getCurWorldTime() < order.until;
+        return city.hasArmy() && TryGetExplicitOrder(city, out _);
     }
 
     /// <summary>单个小队的参与资格，直接操控和乘坐状态暂不被接管。</summary>
     /// <param name="actor">本次尝试参加的人物。</param>
     /// <param name="city">所属村庄。</param>
     /// <param name="ordered">是否执行明确军令或紧急防卫。</param>
-    private static bool Eligible(Actor actor, City city, bool ordered) => actor != null && actor.city == city &&
+    /// <param name="assemblyPoint">集结时检查能否走到集合点，出发后检查能否走到军令目标。</param>
+    private static bool Eligible(Actor actor, City city, bool ordered, WorldTile assemblyPoint = null) =>
+        actor != null && actor.city == city &&
         actor.army == city.army && VillageDutyService.CanPerformMilitaryDuty(actor, ordered) &&
         !actor.is_inside_boat && !actor.isInsideSomething() && !actor.isHungry() &&
         !ControllableUnit.isControllingUnit(actor) && !ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) &&
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&
         Cultiway.Core.Pathfinding.PortalManager.GetRequest(actor) == null && actor.ai.task?.flag_boat_related != true &&
-        (!ordered || MilitaryTarget(city).isSameIsland(actor.current_tile));
+        (!ordered || actor.current_tile != null && (assemblyPoint ?? MilitaryTarget(city))?.isSameIsland(actor.current_tile) == true);
 
     /// <summary>配置与现有协调工作对应的长期席位。</summary>
     /// <param name="id">行动定义编号。</param>
@@ -105,8 +114,16 @@ public static class VillageMilitaryActivities
     {
         bool ordered = IsOrdered(city);
         double now = World.world.getCurWorldTime();
-        int target = ordered ? MilitaryTarget(city).tile_id : -1;
-        if (target != data.MilitaryTarget) { data.MilitaryTarget = target; data.OrderRevision++; }
+        var destinationTile = ordered ? MilitaryTarget(city) : null;
+        int target = destinationTile?.tile_id ?? -1;
+        if (target != data.MilitaryTarget)
+        {
+            data.MilitaryTarget = target;
+            data.OrderRevision++;
+            CancelAttackAssembly(data);
+        }
+        if (WaitForAttackAssembly(city, data, destinationTile)) return;
+
         foreach (var squad in data.Squads)
         {
             var members = squad.Members.Keys.Select(id => World.world.units.get(id)).Where(a => Eligible(a, city, ordered)).ToList();
@@ -308,32 +325,33 @@ public static class VillageMilitaryActivities
                         ? VillageRectangularFormationPlanner.ArmyOffset(data, squad, actor, anchor.id)
                         : actor == leader ? Vector2Int.zero : VillageRectangularFormationPlanner.MemberOffset(data.Policy, squad.Members[actor.id], leaderSlot);
                     offset = VillageRectangularFormationPlanner.Orient(offset, heading);
-                    offset = SafeOffset(anchor, offset, occupied);
+                    offset = SafeOffset(anchor.current_tile, offset, occupied);
                     controller.SetDomainReady(actor.id, true);
                     controller.SetPlacement(actor.id, CoordinationPlacementOrder.FollowActor(anchor.id, offset, 1f, 1.5f, true));
                 }
             }
         }
 
-        /// <summary>障碍旁只尝试十二个邻点，再暂时收拢跟随；空地恢复后重新使用原槽位。</summary>
-        /// <param name="anchor">人物跟随的实际领队。</param>
-        /// <param name="desired">固定槽位对应的理想偏移。</param>
-        /// <param name="occupied">本小队本轮已经采用的格子。</param>
-        private static Vector2Int SafeOffset(Actor anchor, Vector2Int desired, HashSet<int> occupied)
+    }
+
+    /// <summary>障碍旁只尝试十二个邻点，找不到时就收拢到阵列中心。</summary>
+    /// <param name="center">领队或固定集合点所在的地块。</param>
+    /// <param name="desired">固定槽位对应的理想偏移。</param>
+    /// <param name="occupied">本轮已经采用的格子。</param>
+    private static Vector2Int SafeOffset(WorldTile center, Vector2Int desired, HashSet<int> occupied)
+    {
+        for (int i = 0; i < 13; i++)
         {
-            for (int i = 0; i < 13; i++)
-            {
-                int radius = (i + 3) / 4;
-                var delta = i == 0 ? Vector2Int.zero : (i % 4) switch
-                { 0 => Vector2Int.up * radius, 1 => Vector2Int.right * radius,
-                  2 => Vector2Int.down * radius, _ => Vector2Int.left * radius };
-                var offset = desired + delta;
-                var tile = World.world.GetTile(anchor.current_tile.x + offset.x, anchor.current_tile.y + offset.y);
-                if (!RailTrackRoutePlanner.IsSafeGround(tile) || !tile.isSameIsland(anchor.current_tile) ||
-                    tile.building != null && !tile.building.asset.flora || occupied.Contains(tile.tile_id)) continue;
-                occupied.Add(tile.tile_id); return offset;
-            }
-            return Vector2Int.zero;
+            int radius = (i + 3) / 4;
+            var delta = i == 0 ? Vector2Int.zero : (i % 4) switch
+            { 0 => Vector2Int.up * radius, 1 => Vector2Int.right * radius,
+              2 => Vector2Int.down * radius, _ => Vector2Int.left * radius };
+            var offset = desired + delta;
+            var tile = World.world.GetTile(center.x + offset.x, center.y + offset.y);
+            if (!RailTrackRoutePlanner.IsSafeGround(tile) || !tile.isSameIsland(center) ||
+                tile.building != null && !tile.building.asset.flora || !occupied.Add(tile.tile_id)) continue;
+            return offset;
         }
+        return Vector2Int.zero;
     }
 }

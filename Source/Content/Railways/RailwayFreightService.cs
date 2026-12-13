@@ -2,15 +2,29 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ai.behaviours;
+using Cultiway.Content.KingdomPolicies;
+using Cultiway.Content.Systems.Logic;
 using Cultiway.Core.Performance;
 
 namespace Cultiway.Content.Railways;
 
-/// <summary>在现有调度中预留、装卸同国建设材料，原版背包始终保存唯一的实物数量。</summary>
+/// <summary>为城市货运预留、装卸建材和食物，原版背包保存实际货物。</summary>
 internal static class RailwayFreightService
 {
     /// <summary>首批可运材料及装车时的稳定顺序。</summary>
     internal static readonly string[] Resources = { "wood", "stone", "common_metals" };
+
+    /// <summary>判断资源是否能直接食用，采用原版资源属性。</summary>
+    /// <param name="resource">资源编号。</param>
+    internal static bool IsFood(string resource) => AssetManager.resources.getSimple(resource)?.food == true;
+
+    /// <summary>判断资源能否通过城市货运装卸及读档。</summary>
+    /// <param name="resource">资源编号。</param>
+    internal static bool IsCargoResource(string resource) => Resources.Contains(resource) || IsFood(resource);
+
+    /// <summary>沿用村庄缺粮标准，按每人两份、全村至少四十份保留可食用食物。</summary>
+    /// <param name="city">统计库存的村庄。</param>
+    private static int FoodReserve(City city) => Math.Max(40, city.getPopulationPeople() * 2);
 
     /// <summary>一个已选出的装货、收货组合，不另建运行中的运输任务。</summary>
     private sealed class Plan
@@ -78,7 +92,9 @@ internal static class RailwayFreightService
         foreach (var vehicle in RailwayFleetService.Vehicles.OrderBy(v => v.Actor.id).ToArray())
         {
             var freight = vehicle.Freight;
-            if (freight.State == RailwayFreightState.Reserved &&
+            if (freight.State == RailwayFreightState.Reserved && !KingdomPolicyService.AllowsLogistics(vehicle.Actor.kingdom))
+                CancelReservation(vehicle, "LogisticsDisabled");
+            else if (freight.State == RailwayFreightState.Reserved &&
                 (!ValidStation(freight.SourceStation, freight.SourceCity, freight.Country) ||
                  !ValidStation(freight.TargetStation, freight.TargetCity, freight.Country) || freight.Country != vehicle.Country))
                 CancelReservation(vehicle, "OwnershipChanged");
@@ -131,20 +147,72 @@ internal static class RailwayFreightService
     /// <param name="requested">实际装车时只校正原预留的材料，不被新出现的其他需求占走货位。</param>
     private static Dictionary<string, int> PlanAmounts(RailwayVehicle vehicle, City source, City target,
         ConstructionCost sourceLevel, ConstructionCost targetLevel, IReadOnlyDictionary<string, int> requested = null)
+        => PlanCargo(source, target, sourceLevel, targetLevel,
+            vehicle.Body.CargoCapacity - RailwayTradeService.CargoLoad(vehicle.Actor), vehicle, requested)
+            .ToDictionary(cargo => cargo.Key, cargo => cargo.Value);
+
+    /// <summary>马车和列车共用货物选择，先分配超出储备的食物，再分配建材。</summary>
+    /// <param name="source">发货城市。</param>
+    /// <param name="target">收货城市。</param>
+    /// <param name="sourceLevel">发货城要保留的建材。</param>
+    /// <param name="targetLevel">收货城需要的建材。</param>
+    /// <param name="free">车辆剩余货位。</param>
+    /// <param name="vehicle">校验列车任务时不重复计入本车；马车直接装车。</param>
+    /// <param name="requested">已有预留时只校正原先选定的货物。</param>
+    internal static IEnumerable<KeyValuePair<string, int>> PlanCargo(City source, City target, ConstructionCost sourceLevel,
+        ConstructionCost targetLevel, int free, RailwayVehicle vehicle = null, IReadOnlyDictionary<string, int> requested = null)
     {
-        var result = new Dictionary<string, int>();
-        int free = vehicle.Body.CargoCapacity - RailwayTradeService.CargoLoad(vehicle.Actor);
+        if (free <= 0 || !KingdomPolicyService.AllowsLogistics(source.kingdom) || !KingdomPolicyService.AllowsLogistics(target.kingdom))
+            yield break;
+
+        int surplus = source.countFoodTotal() - FoodReserve(source);
+        int shortfall = FoodReserve(target) - target.countFoodTotal();
+        if (surplus > 0 && shortfall > 0)
+        {
+            // 不同食物共用一条储备线。已经在马车上的食物，以及列车已预留的食物都计入供需。
+            foreach (var train in RailwayFleetService.Vehicles)
+            {
+                var cargo = train.Freight;
+                if (train == vehicle || !cargo.Active) continue;
+                bool reservedHere = cargo.State == RailwayFreightState.Reserved && cargo.SourceCity == source.id;
+                bool boundForTarget = !cargo.ReturningCargo && cargo.TargetCity == target.id;
+                if (!reservedHere && !boundForTarget) continue;
+                int food = cargo.Amounts.Where(item => IsFood(item.Key)).Sum(item => item.Value);
+                if (reservedHere) surplus -= food;
+                if (boundForTarget) shortfall -= food;
+            }
+            shortfall -= WagonTransportSystem.IncomingFood(target.id);
+            int foodSpace = Math.Min(free, Math.Min(surplus, shortfall));
+            if (foodSpace > 0)
+            {
+                foreach (var resource in AssetManager.resources.list)
+                {
+                    if (!resource.food) continue;
+                    string id = resource.id;
+                    int amount = Limit(id, Math.Min(foodSpace, source.getResourcesAmount(id) - Reserved(source.id, id, vehicle)));
+                    if (amount <= 0 || !HasRoom(target, id)) continue;
+                    yield return new KeyValuePair<string, int>(id, amount);
+                    free -= amount;
+                    foodSpace -= amount;
+                    if (foodSpace == 0) break;
+                }
+            }
+        }
+
         foreach (string resource in Resources)
         {
+            if (free == 0) yield break;
             if (!HasRoom(target, resource)) continue;
             int supply = source.getResourcesAmount(resource) - TargetAmount(sourceLevel, resource) - Reserved(source.id, resource, vehicle);
             int need = TargetAmount(targetLevel, resource) - target.getResourcesAmount(resource) - Incoming(target.id, resource, vehicle);
-            int amount = Math.Min(free, Math.Min(supply, need));
-            if (requested != null) amount = requested.TryGetValue(resource, out int reserved) ? Math.Min(amount, reserved) : 0;
+            int amount = Limit(resource, Math.Min(free, Math.Min(supply, need)));
             if (amount <= 0) continue;
-            result[resource] = amount; free -= amount;
+            yield return new KeyValuePair<string, int>(resource, amount);
+            free -= amount;
         }
-        return result;
+
+        int Limit(string resource, int amount) => requested == null ? amount :
+            requested.TryGetValue(resource, out int reserved) ? Math.Min(amount, reserved) : 0;
     }
 
     /// <summary>一辆车只保留一份预留；数量索引由当前车队记录直接得出。</summary>
@@ -215,8 +283,7 @@ internal static class RailwayFreightService
         foreach (string resource in data.Amounts.Keys.ToArray())
         {
             int actual = Math.Min(data.Amounts[resource], vehicle.Actor.inventory.getResource(resource));
-            int need = data.ReturningCargo ? actual : Math.Max(0, TargetAmount(level, resource) -
-                city.getResourcesAmount(resource) - Incoming(city.id, resource, vehicle));
+            int need = data.ReturningCargo ? actual : Math.Max(0, DeliveryNeed(city, level, resource, vehicle));
             int accepted = Math.Min(actual, need);
             if (accepted > 0) accepted = Deposit(city, resource, accepted);
             if (accepted > 0)
@@ -268,20 +335,29 @@ internal static class RailwayFreightService
         else TrainTransportSystem.Instance.StartEmptyMove(vehicle, target.id, RailwayVehicleMode.Freight);
     }
 
-    /// <summary>当前城仍缺少本车实际携带的至少一种材料。</summary>
+    /// <summary>当前城仍缺少本车实际携带且能够入库的货物。</summary>
     /// <param name="vehicle">载货车。</param>
     /// <param name="city">候选接收城。</param>
     private static bool NeedsCargo(RailwayVehicle vehicle, City city)
     {
         var level = GetTarget(city);
         return vehicle.Freight.Amounts.Any(p => vehicle.Actor.inventory.getResource(p.Key) > 0 &&
-            TargetAmount(level, p.Key) > city.getResourcesAmount(p.Key) + Incoming(city.id, p.Key, vehicle));
+            DeliveryNeed(city, level, p.Key, vehicle) > 0 && HasRoom(city, p.Key));
     }
+
+    /// <summary>食物抵达时按实际缺口先卸入库，途中其他车辆的预留只用于发车时判断。</summary>
+    /// <param name="city">可接收货物的城市。</param>
+    /// <param name="level">城市要保留的建材。</param>
+    /// <param name="resource">车上待卸下的资源。</param>
+    /// <param name="vehicle">当前到站的车辆。</param>
+    private static int DeliveryNeed(City city, ConstructionCost level, string resource, RailwayVehicle vehicle)
+        => IsFood(resource) ? FoodReserve(city) - city.countFoodTotal() :
+            TargetAmount(level, resource) - city.getResourcesAmount(resource) - Incoming(city.id, resource, vehicle);
 
     /// <summary>沿用原版资源硬上限；采集工作的停止阈值不作为运输仓库容量。</summary>
     /// <param name="city">候选收货城。</param>
     /// <param name="resource">原版资源编号。</param>
-    private static bool HasRoom(City city, string resource)
+    internal static bool HasRoom(City city, string resource)
         => city.stockpiles.Any(s => s.isUsable() && s.getResourcesAmount(resource) < AssetManager.resources.get(resource).maximum);
 
     /// <summary>逐个可用仓库入库并用前后差额计数；原版增加资源的返回值是新总量，不是接收数量。</summary>
@@ -351,7 +427,8 @@ internal static class RailwayFreightService
     /// <summary>只有空背包、无贸易和补给任务且有有效归属站的车辆能接受新预留。</summary>
     /// <param name="vehicle">候选车。</param>
     private static bool CanPlan(RailwayVehicle vehicle)
-        => vehicle.Body.CargoCapacity > 0 && !vehicle.Freight.Active && !vehicle.Trade.Active &&
+        => KingdomPolicyService.AllowsLogistics(vehicle.Actor.kingdom) &&
+           vehicle.Body.CargoCapacity > 0 && !vehicle.Freight.Active && !vehicle.Trade.Active &&
            !vehicle.Actor.inventory.hasResources() && vehicle.Actor.getHealth() >= vehicle.Actor.getMaxHealth() * .8f &&
            RailwayFleetService.ValidHome(World.world.buildings.get(vehicle.Home), vehicle.Country);
 

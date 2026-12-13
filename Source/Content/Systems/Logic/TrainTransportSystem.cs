@@ -109,7 +109,8 @@ public sealed class TrainTransportSystem : BaseSystem, IWorldStateClearable
         {
             long country = RailwayPassengerRules.Country(request);
             long origin = request.Portals[0].PortalBuilding.id;
-            if (!IsStationAlive(request.Portals[0])) { CancelWaitingRequest(request); continue; }
+            if (!IsStationAlive(request.Portals[0]) || !RailwayPassengerRules.AllowsNewPassengers(country, request))
+            { CancelWaitingRequest(request); continue; }
             if (RailwayFleetService.Vehicles.Any(v => v.Country == country &&
                 v.Mode == RailwayVehicleMode.Pickup && v.Destination == origin)) continue;
             bool military = RailwayPassengerRules.IsMilitary(request);
@@ -240,11 +241,12 @@ public sealed class TrainTransportSystem : BaseSystem, IWorldStateClearable
             Finish(state, PortalCompletionReason.Unavailable);
             return;
         }
-        JoinCompatibleWaiting(state);
+        bool canBoard = RailwayPassengerRules.AllowsNewPassengers(vehicle.Country, request);
+        if (canBoard) JoinCompatibleWaiting(state);
         foreach (var passenger in portal.ToLoad.OrderBy(p =>
                  { p.data.get(RailwayPassengerRules.QueueKey, out long order, long.MaxValue); return order; }).ToArray())
         {
-            if (!passenger.isAlive() || !RailwayPassengerRules.IsCommandCurrent(passenger) ||
+            if (!canBoard || !passenger.isAlive() || !RailwayPassengerRules.IsCommandCurrent(passenger) ||
                 passenger.kingdom.id != vehicle.Country)
             { TrainPassengerService.CancelWaiting(passenger, request); continue; }
             if (Toolbox.SquaredDistTile(passenger.current_tile, portal.PortalTile) <= 4 &&

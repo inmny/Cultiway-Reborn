@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using ai;
 using ai.behaviours;
 using Cultiway.Core.BuildingComponents;
+using Cultiway.Content.Systems.Logic;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Combat.Tactical;
@@ -97,6 +98,56 @@ namespace Cultiway.Patch
             __result = submission.Accepted ? ExecuteEvent.True : ExecuteEvent.False;
             measurement.Complete(submission.Accepted ? GoToTraceOutcome.Requested : GoToTraceOutcome.Rejected);
             return false;
+        }
+
+        /// <summary>可能沿路加速的步行和可乘马车的旅程使用按时间计价的寻路。</summary>
+        /// <param name="pActor">要重新寻路的单位。</param>
+        [HarmonyPrefix, HarmonyPatch(typeof(ActorMove), nameof(ActorMove.goTo))]
+        private static bool StartNativeSearch(Actor pActor, WorldTile pTileTarget, bool pPathOnLiquid, bool pWalkOnBlocks,
+            bool pPathOnLava, int pLimitPathfindingRegions, ref ExecuteEvent __result)
+        {
+            var from = pActor.current_tile;
+            bool useRoad = DebugConfig.isOn(DebugOption.SystemUnitPathfinding) &&
+                           from?.Type?.ground == true && pTileTarget?.Type?.ground == true &&
+                           from.region?.island != null && from.region.island == pTileTarget.region?.island &&
+                           PathNavigationGridService.Current?.HasNearbyRoad(from.tile_id, pTileTarget.tile_id) == true &&
+                           RoadTravelSpeed.CanUseRoads(pActor);
+            if (useRoad || WagonTransportSystem.CanOfferTrip(pActor, pTileTarget))
+            {
+                pActor.clearOldPath();
+                pActor.split_path = SplitPathStatus.Normal;
+                return goTo_prefix(ref __result, pActor, pTileTarget, pPathOnLiquid, pWalkOnBlocks, pPathOnLava,
+                    pLimitPathfindingRegions);
+            }
+
+            if (PathFinder.Instance.IsActorPathing(pActor))
+            {
+                PathFinder.Instance.Cancel(pActor);
+            }
+            return true;
+        }
+
+        /// <summary>原版把只有地区名单的空路线算作成功时，交由模组从当前位置重新寻路。</summary>
+        /// <param name="pActor">有目的地却没有可走路线的单位。</param>
+        /// <param name="pPathOnLiquid">是否允许走水路。</param>
+        /// <param name="pWalkOnBlocks">是否允许经过障碍。</param>
+        /// <param name="pPathOnLava">是否允许经过岩浆。</param>
+        /// <param name="pLimitPathfindingRegions">本次寻路的地区数量限制。</param>
+        /// <param name="__result">改用模组寻路后的结果。</param>
+        [HarmonyPostfix, HarmonyPatch(typeof(ActorMove), nameof(ActorMove.goTo))]
+        private static void RetryEmptyNativePath(Actor pActor, bool pPathOnLiquid, bool pWalkOnBlocks,
+            bool pPathOnLava, int pLimitPathfindingRegions, ref ExecuteEvent __result)
+        {
+            // 直接调用原版寻路的其他模组遇到这类空路线会反复重试。
+            if (__result != ExecuteEvent.True || pActor.current_path_global == null || pActor.current_path.Count != 0)
+            {
+                return;
+            }
+
+            pActor.clearOldPath();
+            pActor.split_path = SplitPathStatus.Normal;
+            goTo_prefix(ref __result, pActor, pActor.tile_target, pPathOnLiquid, pWalkOnBlocks, pPathOnLava,
+                pLimitPathfindingRegions);
         }
 
         [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.updatePathMovement))]
@@ -292,6 +343,7 @@ namespace Cultiway.Patch
 
         private static void SetMoveStepTile(Actor actor, WorldTile tile, bool adjacentStep)
         {
+            float previous = RoadTravelSpeed.SurfaceMultiplier(actor.current_tile?.Type);
             if (!actor._is_moving)
             {
                 actor._is_moving = true;
@@ -311,6 +363,7 @@ namespace Cultiway.Patch
             {
                 actor.current_tile = tile;
             }
+            RoadTravelSpeed.RefreshAfterStep(actor, previous);
         }
 
         private static void ApplyStepActionForCurrentTile(Actor actor)

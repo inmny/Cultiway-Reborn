@@ -26,6 +26,8 @@ Cultiway.Village.Farm.State.WaitingGrowth,等待作物生长,Waiting for crops
 Cultiway.Village.Farm.State.NoPath,目标暂时无法到达,Target currently unreachable
 Cultiway.Village.Farm.State.Working,经营中,Active
 Cultiway.Village.Farm.State.InnerRetirement,内城退耕 · 重新找地,Inner-city retirement · Finding new land
+Cultiway.Village.Farm.State.HousingRelocation,建筑占地 · 另寻新田,Construction occupies field · Finding a new field
+Cultiway.Village.Farm.State.ConstructionHarvest,建筑占地 · 等待收完当前作物,Construction occupies field · Waiting for the last harvest
 Cultiway.Village.Farm.Action.Clear,清理植被,Clearing
 Cultiway.Village.Farm.Action.Till,翻土,Tilling
 Cultiway.Village.Farm.Action.Plant,播种,Planting

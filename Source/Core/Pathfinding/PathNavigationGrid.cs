@@ -16,7 +16,8 @@ internal enum PathTileFlags : ushort
     Ocean = 1 << 4,
     Liquid = 1 << 5,
     DamageUnits = 1 << 6,
-    Fire = 1 << 7
+    Fire = 1 << 7,
+    Road = 1 << 8
 }
 
 /// <summary>
@@ -44,6 +45,8 @@ internal readonly struct PathTileSnapshot
     internal bool Liquid => (Flags & PathTileFlags.Liquid) != 0;
     internal bool DamageUnits => (Flags & PathTileFlags.DamageUnits) != 0;
     internal bool IsOnFire => (Flags & PathTileFlags.Fire) != 0;
+    /// <summary>这块地表有步行加速。</summary>
+    internal bool IsRoad => (Flags & PathTileFlags.Road) != 0;
 
     /// <summary>从原版 terrain 资产提取不依赖 WorldTile 的寻路语义。</summary>
     internal static PathTileSnapshot Capture(TileTypeBase type)
@@ -59,6 +62,7 @@ internal readonly struct PathTileSnapshot
         if (type.ocean) flags |= PathTileFlags.Ocean;
         if (type.liquid) flags |= PathTileFlags.Liquid;
         if (type.damage_units) flags |= PathTileFlags.DamageUnits;
+        if (RoadTravelSpeed.IsRoad(type)) flags |= PathTileFlags.Road;
         return new PathTileSnapshot(flags, type.damage, type.walk_multiplier, -1);
     }
 
@@ -80,6 +84,7 @@ internal readonly struct PathTileSnapshot
             if (type.ocean) flags |= PathTileFlags.Ocean;
             if (type.liquid) flags |= PathTileFlags.Liquid;
             if (type.damage_units) flags |= PathTileFlags.DamageUnits;
+            if (RoadTravelSpeed.IsRoad(type)) flags |= PathTileFlags.Road;
         }
 
         try
@@ -219,12 +224,18 @@ internal sealed class PathRegionTopology
 internal sealed class PathNavigationGrid
 {
     internal const float DiagonalDistance = 1.41421356f;
+    /// <summary>按方形区域记录道路数量，快速判断附近有没有路。</summary>
+    private const int RoadBlockSize = 16;
 
     private static int nextIdentity;
     private readonly int[] flags;
     private readonly float[] damage;
     private readonly float[] walkMultipliers;
     private readonly int[] regionIds;
+    /// <summary>一横行包含的道路统计块数。</summary>
+    private readonly int roadBlockWidth;
+    /// <summary>每块内有加速效果的道路格数。</summary>
+    private readonly int[] roadCounts;
     private PathRegionTopology topology;
     private int topologyRevision;
     private long revision;
@@ -242,6 +253,8 @@ internal sealed class PathNavigationGrid
         damage = new float[tileCount];
         walkMultipliers = new float[tileCount];
         regionIds = new int[tileCount];
+        roadBlockWidth = (width + RoadBlockSize - 1) / RoadBlockSize;
+        roadCounts = new int[roadBlockWidth * ((height + RoadBlockSize - 1) / RoadBlockSize)];
         revision = 1;
     }
 
@@ -322,6 +335,29 @@ internal sealed class PathNavigationGrid
         return Math.Max(dx, dy) + (DiagonalDistance - 1f) * diagonal;
     }
 
+    /// <summary>只在当前一段行程附近有可加速的路时，进入道路比较。</summary>
+    /// <param name="start">起始格编号。</param>
+    /// <param name="target">目标格编号。</param>
+    internal bool HasNearbyRoad(int start, int target)
+    {
+        int x = XOf(start), y = YOf(start);
+        int dx = XOf(target) - x, dy = YOf(target) - y;
+        int length = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        if (length <= 1) return false;
+        const int lookahead = 64;
+        int range = Math.Min(length, lookahead);
+        int toX = x + dx * range / length, toY = y + dy * range / length;
+        int margin = Math.Min(range, 16);
+        int left = Math.Max(0, Math.Min(x, toX) - margin) / RoadBlockSize;
+        int right = Math.Min(Width - 1, Math.Max(x, toX) + margin) / RoadBlockSize;
+        int bottom = Math.Max(0, Math.Min(y, toY) - margin) / RoadBlockSize;
+        int top = Math.Min(Height - 1, Math.Max(y, toY) + margin) / RoadBlockSize;
+        for (int row = bottom; row <= top; row++)
+        for (int column = left; column <= right; column++)
+            if (Volatile.Read(ref roadCounts[row * roadBlockWidth + column]) > 0) return true;
+        return false;
+    }
+
     /// <summary>从纯标量 tile 快照创建非主世界导航网格。</summary>
     internal static PathNavigationGrid Create(PathWorldKey worldKey, int width, int height,
         IReadOnlyList<PathTileSnapshot> tiles, long revision = 1)
@@ -392,6 +428,12 @@ internal sealed class PathNavigationGrid
 
     private void WriteTile(int tileId, PathTileSnapshot tile)
     {
+        bool wasRoad = ((PathTileFlags)flags[tileId] & PathTileFlags.Road) != 0;
+        if (wasRoad != tile.IsRoad)
+        {
+            int block = YOf(tileId) / RoadBlockSize * roadBlockWidth + XOf(tileId) / RoadBlockSize;
+            Volatile.Write(ref roadCounts[block], roadCounts[block] + (tile.IsRoad ? 1 : -1));
+        }
         // flags 最后发布；读到新 flags 的线程也能看到此前写入的成本和区域数据。
         Volatile.Write(ref damage[tileId], tile.Damage);
         Volatile.Write(ref walkMultipliers[tileId], tile.WalkMultiplier);

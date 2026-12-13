@@ -8,12 +8,16 @@ plot_Cultiway.BuildTrainStation_info_base,车站初成，交通便利
 plot_Cultiway.BuildTrainTrack,建立铁路
 plot_Cultiway.BuildTrainTrack_info_base,铁路初成，交通便利
 plot_Cultiway.SummonKhorne,召唤恐虐
+plot_Cultiway.SummonKhorne_info,发起者须为在任国王或领主，所在城市至少300人，个人击杀至少200。达标后，自主谋划每轮有1%机会进入候选。
 plot_Cultiway.SummonKhorne_info_base,以血为祭，唤醒恐虐魔塔
 plot_Cultiway.SummonSlaanesh,召唤色孽
+plot_Cultiway.SummonSlaanesh_info,发起者须为在任国王或领主，所在城市至少300人，个人外交值至少50。达标后，自主谋划每轮有1%机会进入候选。
 plot_Cultiway.SummonSlaanesh_info_base,以欲为引，唤醒色孽魔塔
 plot_Cultiway.SummonTzeentch,召唤奸奇
+plot_Cultiway.SummonTzeentch_info,发起者须为在任国王或领主，所在城市至少300人，个人智力值至少50。达标后，自主谋划每轮有1%机会进入候选。
 plot_Cultiway.SummonTzeentch_info_base,以智为媒，唤醒奸奇魔塔
 plot_Cultiway.SummonNurgle,召唤纳垢
+plot_Cultiway.SummonNurgle_info,发起者须为在任国王或领主，所在城市至少300人。发起者本人须染疫，城内共有至少30名活着的染疫者。达标后，自主谋划每轮有1%机会进入候选。
 plot_Cultiway.SummonNurgle_info_base,以疫为契，唤醒纳垢魔塔
 plot_Cultiway.BuildCityWall,修筑城墙
 plot_Cultiway.BuildCityWall_info_base,筑墙围城，预留城门，层层加固城防

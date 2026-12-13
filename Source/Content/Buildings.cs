@@ -298,12 +298,12 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
             (SB.watch_tower_human, false) => (3, 2),
             (SB.fishing_docks_human, false) => (5, 5),
             (SB.docks_human, false) => (5, 5),
-            (SB.barracks_human, false) => (9, 5),
-            (SB.temple_human, false) => (5, 4),
+            (SB.barracks_human, false) => (9, 11),
+            (SB.temple_human, false) => (5, 5),
             (SB.library_human, false) => (5, 4),
             (SB.market_human, false) => (7, 5),
-            (SB.windmill_human_0, false) => (4, 3),
-            (SB.windmill_human_1, false) => (4, 3),
+            (SB.windmill_human_0, false) => (4, 4),
+            (SB.windmill_human_1, false) => (4, 4),
             (SB.tent_human, false) => (3, 3),
             (SB.house_human_0, false) => (4, 3),
             (SB.house_human_1, false) => (5, 3),
@@ -312,8 +312,8 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
             (SB.house_human_4, false) => (7, 3),
             (SB.house_human_5, false) => (7, 4),
             (SB.hall_human_0, false) => (7, 5),
-            (SB.hall_human_1, false) => (8, 5),
-            (SB.hall_human_2, false) => (10, 6),
+            (SB.hall_human_1, false) => (12, 13),
+            (SB.hall_human_2, false) => (10, 10),
             (SB.watch_tower_human, true) => (4, 2),
             (SB.fishing_docks_human, true) => (5, 5),
             (SB.docks_human, true) => (5, 5),
@@ -402,6 +402,7 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
         house7.upgraded_from = house6Id;
         house7.upgrade_to = string.Empty;
         house7.can_be_upgraded = false;
+        house7.has_sprite_construction = true;
         house7.cost = new ConstructionCost(0, 30, 4, 20);
         house7.setHousingSlots(1500);
         house7.loot_generation = 8;
@@ -412,6 +413,7 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
         hall2.upgrade_to = hall3Id;
 
         hall3.main_path = $"buildings/civ_main/{Actors.EasternHuman.id}/";
+        SetFootprint(hall3, 10, 6);
         hall3.upgrade_level = 3;
         hall3.upgraded_from = hall2Id;
         hall3.upgrade_to = string.Empty;

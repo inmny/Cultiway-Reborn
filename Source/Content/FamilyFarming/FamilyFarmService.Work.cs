@@ -106,7 +106,8 @@ public static partial class FamilyFarmService
         }
         tile = FindFieldTarget(actor, FarmAction.Till);
         if (tile != null) return Claim(actor, tile, tile.hasBuilding() ? FarmAction.Clear : FarmAction.Till, tile.building);
-        state.Reasons[owner] = actor.city.hasBuildingType("type_windmill") ? "WaitingGrowth" : "WaitingMill";
+        if (!state.Data.ConstructionCropOwners.ContainsValue(owner))
+            state.Reasons[owner] = actor.city.hasBuildingType("type_windmill") ? "WaitingGrowth" : "WaitingMill";
         return false;
     }
 
@@ -309,16 +310,21 @@ public static partial class FamilyFarmService
 
     /// <summary>有小麦等待生长且没有可执行农活时，保留农籍临时支援其他职业。</summary>
     /// <param name="actor">保留家庭田地的普通农民。</param>
-    public static bool CanSupportOtherWork(Actor actor) => IsPrivate(actor.city) && VillageDutyService.IsResident(actor) &&
-        VillageDutyService.CanTakeCivilianJob(actor) && VillageDutyService.Classify(actor) == VillageResidentKind.Worker &&
-        actor.inventory.getResource(RawGrainId) == 0 && !MillingAvailable(actor) &&
-        State(actor.city).Data.Plots.Where(p => p.Owner == OwnerOf(actor)).SelectMany(p => p.Cells())
-            .Any(c => Tile(c).building?.asset.wheat == true) &&
-        FindFieldTarget(actor, FarmAction.Harvest) == null && FindFieldTarget(actor, FarmAction.Plant) == null &&
-        FindFieldTarget(actor, FarmAction.Till) == null &&
-        ((actor.inventory.getResource("fertilizer") == 0 && !actor.city.storages.Any(b =>
+    public static bool CanSupportOtherWork(Actor actor)
+    {
+        if (!IsPrivate(actor.city) || !VillageDutyService.IsResident(actor) ||
+            !VillageDutyService.CanTakeCivilianJob(actor) || VillageDutyService.Classify(actor) != VillageResidentKind.Worker ||
+            actor.inventory.getResource(RawGrainId) != 0 || MillingAvailable(actor)) return false;
+        var data = State(actor.city).Data;
+        long owner = OwnerOf(actor);
+        return (data.ConstructionCropOwners.ContainsValue(owner) || data.Plots.Where(p => p.Owner == owner)
+                .SelectMany(p => p.Cells()).Any(c => Tile(c).building?.asset.wheat == true)) &&
+            FindFieldTarget(actor, FarmAction.Harvest) == null && FindFieldTarget(actor, FarmAction.Plant) == null &&
+            FindFieldTarget(actor, FarmAction.Till) == null &&
+            ((actor.inventory.getResource("fertilizer") == 0 && !actor.city.storages.Any(b =>
                 UsableStorage(b, actor) && b.getResourcesAmount("fertilizer") > 0)) ||
-            FindFieldTarget(actor, FarmAction.Fertilize) == null);
+             FindFieldTarget(actor, FarmAction.Fertilize) == null);
+    }
 
     /// <summary>存在可处理的原粮和空闲风车时优先回农业，不把加工人员全部借走。</summary>
     /// <param name="actor">准备支援其他工作的农民。</param>

@@ -6,6 +6,7 @@ using Cultiway.Content.ActorComponents;
 using Cultiway.Content.ActiveAbilities;
 using Cultiway.Content.AIGC;
 using Cultiway.Content.Artifacts;
+using Cultiway.Content.Const;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Content.Sects;
@@ -61,6 +62,8 @@ internal class Manager
             }
         }
 
+        EasternHumanBuildingSkinSprites.Load();
+
         // Content 的语义扩展已经全部注册，此时统一解析别名、父级和蕴含关系。
         ModClass.L.SemanticLibrary.LinkAndValidate();
         CombatWorldService.Initialize();
@@ -85,8 +88,11 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new DirtyWakanSpreadSystem());
         ModClass.I.GeneralLogicSystems.Add(new WorldWakanDisplaySystem());
         ModClass.I.GeneralLogicSystems.Add(new OfficialRoadSystem());
+        ModClass.I.GeneralLogicSystems.Add(new CitySurfaceSystem());
+        ModClass.I.GeneralLogicSystems.Add(new CityStreetSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTransportSystem());
+        ModClass.I.GeneralLogicSystems.Add(new WagonTransportSystem());
         ModClass.I.GeneralLogicSystems.Add(new TeleportArraySystem());
         ModClass.I.GeneralLogicSystems.Add(new CraftInterruptionSystem(ModClass.I.W));
         ModClass.I.GeneralLogicSystems.Add(new CityDistributeItemsSystem());
@@ -161,5 +167,6 @@ internal class Manager
                 continue;
             lr.OnReload();
         }
+        EasternHumanBuildingSkinSprites.Load();
     }
 }

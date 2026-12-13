@@ -28,6 +28,14 @@ internal static class PatchFamilyFarming
     [HarmonyPrefix, HarmonyPatch(typeof(WorldBehaviourActions), nameof(WorldBehaviourActions.updateFarmDecay))]
     private static bool Decay() { FamilyFarmService.UpdateDecay(); return false; }
 
+    /// <summary>新建和扩建的实际占地落定时，立即把重叠农田转入收尾。</summary>
+    /// <param name="__instance">刚登记实际占地的建筑。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(Building), nameof(Building.fillTiles))]
+    private static void RetireOccupiedFarm(Building __instance)
+    {
+        if (Config.game_loaded && !Config.worldLoading) FamilyFarmService.BuildingPlaced(__instance);
+    }
+
     /// <summary>内城里的作物立即停止生长，成熟者保留一次收获。</summary>
     /// <param name="__instance">即将生长的麦类作物。</param>
     [HarmonyPrefix, HarmonyPatch(typeof(Wheat), nameof(Wheat.update))]

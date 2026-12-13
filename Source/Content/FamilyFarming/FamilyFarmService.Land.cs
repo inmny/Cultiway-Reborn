@@ -40,8 +40,13 @@ public static partial class FamilyFarmService
         }
         if (neighbors.Any(p => !overlaps.Contains(p))) return false;
         foreach (var other in overlaps)
-            if (other.X < plot.X || other.Y < plot.Y || other.X + other.Width > plot.X + plot.Width ||
-                other.Y + other.Height > plot.Y + plot.Height) return false;
+        {
+            // 扩田只合并完整原田，避免吃掉一块残田后丢失已建住宅的记录。
+            var original = other.Footprint;
+            if (original.X < plot.X || original.Y < plot.Y || original.X + original.Width > plot.X + plot.Width ||
+                original.Y + original.Height > plot.Y + plot.Height) return false;
+        }
+        if (overlaps.Sum(p => p.Area) == plot.Area) return false;
         int retained = state.Data.Plots.Where(p => p.Owner == plot.Owner && !overlaps.Contains(p)).Sum(p => p.Area);
         return retained + plot.Area <= state.Data.MaxArea;
     }
@@ -101,6 +106,11 @@ public static partial class FamilyFarmService
     /// <param name="farmers">本户参加农业的人物。</param>
     private static void EnsureLand(FarmState state, long owner, List<Actor> farmers)
     {
+        if (state.Data.ConstructionCropOwners.ContainsValue(owner))
+        {
+            state.Reasons[owner] = "ConstructionHarvest";
+            return;
+        }
         double now = World.world.getCurWorldTime();
         if (state.NextExpansion.TryGetValue(owner, out double next) && next > now) return;
         state.NextExpansion[owner] = now + 5;
@@ -109,15 +119,19 @@ public static partial class FamilyFarmService
         int area = state.Data.Plots.Where(p => p.Owner == owner).Sum(p => p.Area);
         var size = FamilyFarmGeometry.Size(state.Data, farmers.Count);
         int desired = size.width * size.height;
-        if (area >= desired) { state.Reasons.Remove(owner); return; }
+        if (area >= desired) { state.Data.Relocating.Remove(owner); state.Reasons.Remove(owner); return; }
         var actor = farmers[0];
-        foreach (var plot in state.Data.Plots.Where(p => p.Owner == 0 && sites.Contains(p)).OrderBy(sites.Distance))
+        bool relocating = state.Data.Relocating.Contains(owner);
+        if (!relocating)
         {
-            if (area + plot.Area > desired || !Tile(plot.Cells().First()).isSameIsland(actor.current_tile)) continue;
-            plot.Owner = owner; area += plot.Area;
-            if (area >= desired) { state.Reasons.Remove(owner); return; }
+            foreach (var plot in state.Data.Plots.Where(p => p.Owner == 0 && sites.Contains(p)).OrderBy(sites.Distance))
+            {
+                if (area + plot.Area > desired || !Tile(plot.Cells().First()).isSameIsland(actor.current_tile)) continue;
+                plot.Owner = owner; area += plot.Area;
+                if (area >= desired) { state.Reasons.Remove(owner); return; }
+            }
         }
-        if (area > 0)
+        if (area > 0 && !relocating)
         {
             int cultivated = state.Data.Plots.Where(p => p.Owner == owner).SelectMany(p => p.Cells()).Count(c => Tile(c).Type.farm_field);
             if (cultivated * 4 < area * 3) return;
@@ -125,7 +139,7 @@ public static partial class FamilyFarmService
             { state.Reasons[owner] = "WaitingMill"; return; }
         }
         var old = state.Data.Plots.FirstOrDefault(p => p.Owner == owner);
-        if (old != null)
+        if (old != null && !relocating)
         {
             var expanded = new FamilyFarmPlot { Owner = owner, X = old.X, Y = old.Y,
                 Width = size.width, Height = size.height };
@@ -139,10 +153,13 @@ public static partial class FamilyFarmService
         foreach (var position in sites.Next(w, h))
         {
             var plot = new FamilyFarmPlot { Owner = owner, X = position.x, Y = position.y, Width = w, Height = h };
+            if (relocating && plot.Cells().Any(state.Land.ContainsKey)) continue;
             if (!CanReserve(state, plot, actor)) continue;
+            if (area + plot.Area >= desired) state.Data.Relocating.Remove(owner);
             AddPlot(state, plot); state.Reasons.Remove(owner); return;
         }
-        if (!state.Reasons.TryGetValue(owner, out string reason) || reason != "InnerRetirement") state.Reasons[owner] = "NoLand";
+        if (relocating) state.Reasons[owner] = "HousingRelocation";
+        else if (!state.Reasons.TryGetValue(owner, out string reason) || reason != "InnerRetirement") state.Reasons[owner] = "NoLand";
     }
 
     /// <summary>分批扫描玩家直接制造或尚未登记的田地，形成无主矩形供认领。</summary>
@@ -176,7 +193,50 @@ public static partial class FamilyFarmService
         }
     }
 
-    /// <summary>每轮检查至多四块田，把内城、建筑或面积上限覆盖的部分拆成剩余矩形。</summary>
+    /// <summary>判断是否有施工中或已完工的建筑占用这格田地。</summary>
+    /// <param name="cell">待检查的原田地格。</param>
+    private static bool HasConstruction(int cell)
+    {
+        var building = Tile(cell).building;
+        return building != null && !building.asset.wheat && !building.asset.flora &&
+            building.asset.type != "type_mineral" && !building.isRuin() && !building.isOnRemove() && !building.isRemoved();
+    }
+
+    /// <summary>建筑落地后立即结束被占用田块的日常耕作。</summary>
+    /// <param name="building">刚放置或扩建的村庄建筑。</param>
+    internal static void BuildingPlaced(Building building)
+    {
+        if (!building.asset.city_building || building.city is not { } city || !IsPrivate(city)) return;
+        var state = State(city);
+        foreach (var tile in building.tiles)
+            if (state.Land.TryGetValue(Cell(tile), out var plot)) ReleaseForConstruction(state, plot.Footprint.Id);
+    }
+
+    /// <summary>整块田退出日常经营，现有作物收完后再为原农户找地。</summary>
+    /// <param name="state">村庄当前的土地和农户记录。</param>
+    /// <param name="originalId">最初完整田块的编号。</param>
+    private static void ReleaseForConstruction(FarmState state, int originalId)
+    {
+        foreach (var part in state.Data.Plots.Where(p => p.Footprint.Id == originalId).ToArray())
+        {
+            state.Data.Plots.Remove(part);
+            foreach (int cell in part.Cells())
+            {
+                state.Land.Remove(cell);
+                RetireCell(state, cell, keepCurrentCrop: true);
+                if (part.Owner != 0 && state.Data.Retiring.ContainsKey(cell))
+                    state.Data.ConstructionCropOwners[cell] = part.Owner;
+            }
+            if (part.Owner == 0) continue;
+            state.Data.Relocating.Add(part.Owner);
+            state.NextExpansion.Remove(part.Owner);
+            state.Reasons[part.Owner] = state.Data.ConstructionCropOwners.ContainsValue(part.Owner)
+                ? "ConstructionHarvest" : "HousingRelocation";
+        }
+        state.Sites?.Reset();
+    }
+
+    /// <summary>每轮检查至多四块田，建筑重叠时整块退耕，其他失效地格按原范围处理。</summary>
     /// <param name="state">本村田块记录。</param>
     private static void ValidatePlots(FarmState state)
     {
@@ -188,6 +248,11 @@ public static partial class FamilyFarmService
                 if (plot.Cells().Any(c => Tile(c).building?.asset.wheat == true && Tile(c).building.isUsable())) continue;
                 state.Data.Plots.Remove(plot);
                 foreach (int cell in plot.Cells()) { state.Land.Remove(cell); state.Data.Grounds.Remove(cell); }
+                continue;
+            }
+            if (plot.Footprint.Cells().Any(HasConstruction))
+            {
+                ReleaseForConstruction(state, plot.Footprint.Id);
                 continue;
             }
             int allowed = plot.Owner == 0 ? plot.Area : Math.Max(0, state.Data.MaxArea -
@@ -213,18 +278,20 @@ public static partial class FamilyFarmService
         }
     }
 
-    /// <summary>立即停止新农活；成熟作物只保留当前这一株的最后收获机会。</summary>
+    /// <summary>立即停止新农活，当前作物可按退耕原因留到最后一次收割。</summary>
     /// <param name="state">本村退耕记录。</param>
     /// <param name="cell">已经失效的地格。</param>
-    private static void RetireCell(FarmState state, int cell)
+    /// <param name="keepCurrentCrop">建筑占地时允许未成熟的作物继续生长。</param>
+    private static void RetireCell(FarmState state, int cell, bool keepCurrentCrop = false)
     {
         var tile = Tile(cell);
         if (tile.zone?.city != state.City) { state.Data.Grounds.Remove(cell); return; }
         if (state.Data.Retiring.ContainsKey(cell)) return;
         var crop = tile.building;
-        bool ripe = crop?.asset.wheat == true && crop.isUsable() && crop.component_wheat.isMaxLevel();
-        state.Data.Retiring.Add(cell, ripe ? crop.id : 0);
-        if (!ripe && crop?.asset.wheat == true) crop.startDestroyBuilding();
+        bool harvest = crop?.asset.wheat == true && crop.isUsable() &&
+            (keepCurrentCrop || crop.component_wheat.isMaxLevel());
+        state.Data.Retiring.Add(cell, harvest ? crop.id : 0);
+        if (!harvest && crop?.asset.wheat == true) crop.startDestroyBuilding();
         CleanRetired(state, cell);
     }
 
@@ -235,13 +302,14 @@ public static partial class FamilyFarmService
     {
         var tile = Tile(cell); long cropId = state.Data.Retiring[cell];
         var crop = tile.building;
-        if (cropId != 0 && crop?.id == cropId && crop.isUsable()) return;
+        if (tile.zone?.city == state.City && cropId != 0 && crop?.id == cropId && crop.isUsable()) return;
         if (tile.zone?.city == state.City && tile.Type.farm_field)
         {
             state.Data.Grounds.TryGetValue(cell, out string ground);
             tile.setTopTileType(ground == null ? null : AssetManager.top_tiles.get(ground));
         }
         state.Data.Retiring.Remove(cell); state.Data.Grounds.Remove(cell);
+        state.Data.ConstructionCropOwners.Remove(cell);
     }
 
     /// <summary>作物更新时即刻拒绝在内城继续生长，地表整理仍分批完成。</summary>
@@ -280,8 +348,13 @@ public static partial class FamilyFarmService
                 }
             }
         }
-        foreach (int cell in state.Data.Retiring.Keys)
-            if (Tile(cell).building?.id == state.Data.Retiring[cell]) city.calculated_grown_wheat.Add(Tile(cell));
+        foreach (var pair in state.Data.Retiring)
+        {
+            var tile = Tile(pair.Key);
+            var crop = tile.building;
+            if (crop?.id == pair.Value && crop.asset.wheat && crop.component_wheat.isMaxLevel())
+                city.calculated_grown_wheat.Add(tile);
+        }
         city.calculated_place_for_farms.checkAddRemove(); city.calculated_farm_fields.checkAddRemove();
         city.calculated_crops.checkAddRemove(); city.calculated_grown_wheat.checkAddRemove();
     }

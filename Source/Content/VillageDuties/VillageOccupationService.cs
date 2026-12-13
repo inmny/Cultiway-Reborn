@@ -28,19 +28,32 @@ public static partial class VillageOccupationService
     private static bool IsWorker(Actor actor) => VillageDutyService.IsResident(actor) && actor.canWork() &&
         !actor.isWarrior() && VillageDutyService.Classify(actor) == VillageResidentKind.Worker;
 
+    /// <summary>用灵药岗位的入岗条件判断已有归属和正在执行的任务。</summary>
+    /// <param name="actor">正在安排或检查工作的人物。</param>
+    /// <param name="jobId">要检查的职业编号。</param>
+    private static bool MeetsHerbRequirement(Actor actor, string jobId)
+        => jobId != CitizenJobs.HerbCollector.id || CitizenJobs.HerbCollector.should_be_assigned(actor);
+
     /// <summary>原版重新清点资源后，按实际劳动力和库存缺口重新计算生产人数。</summary>
     /// <param name="city">完成原版岗位检查的村庄。</param>
     public static void ApplyJobTargets(City city)
     {
         EnsureWorld();
-        if (!KingdomPolicyService.Has(city, KingdomPolicyCard.OccupationPlanning)) { plans.Remove(city.id); return; }
+        var data = VillageMilitaryService.Get(city);
+        if (!KingdomPolicyService.Has(city, KingdomPolicyCard.OccupationPlanning))
+        {
+            plans.Remove(city.id);
+            long required = city.jobs.jobs.Where(p => p.Key.common_job && !p.Key.only_leaders).Sum(p => (long)p.Value);
+            data.OrdinaryWorkStaffed = city.units.Count(a => a.city == city && IsWorker(a)) >= Math.Max(1L, required);
+            return;
+        }
         int workers = 0;
         var voluntary = new Dictionary<CitizenJobAsset, int>();
         var temporary = new Dictionary<CitizenJobAsset, int>();
         city.jobs.occupied.Clear();
         foreach (var actor in city.units)
         {
-            bool worker = IsWorker(actor);
+            bool worker = actor.city == city && IsWorker(actor);
             if (worker) workers++;
             if (actor.citizen_job == null) continue;
             city.jobs.takeJob(actor.citizen_job);
@@ -52,7 +65,8 @@ public static partial class VillageOccupationService
                 voluntary[actor.citizen_job] = count + 1;
             }
         }
-        var targets = VillageWorkforcePlanner.Create(city, workers, VillageMilitaryService.Get(city).Policy.OccupationTargets);
+        var targets = VillageWorkforcePlanner.Create(city, workers, data.Policy.OccupationTargets, out long minimumWorkers);
+        data.OrdinaryWorkStaffed = workers >= Math.Max(1L, minimumWorkers);
         plans[city.id] = targets;
         foreach (var job in Jobs)
         {
@@ -101,7 +115,8 @@ public static partial class VillageOccupationService
             var actor = World.world.units.get(pair.Key);
             counts.TryGetValue(pair.Value, out int count);
             bool worker = actor?.city == city && IsWorker(actor);
-            if (worker && targets.TryGetValue(pair.Value, out int wanted) && count < wanted)
+            if (worker && MeetsHerbRequirement(actor, pair.Value) &&
+                targets.TryGetValue(pair.Value, out int wanted) && count < wanted)
             { counts[pair.Value] = count + 1; continue; }
             if (worker && (!VillageDutyService.CanChangeAssignment(actor) || actor.timer_action > 0 || changes >= 32))
             { counts[pair.Value] = count + 1; continue; }
@@ -113,7 +128,8 @@ public static partial class VillageOccupationService
         {
             if (changes >= 32) break;
             string id = actor.citizen_job?.id;
-            if (id == null || data.Occupations.ContainsKey(actor.id) || !IsWorker(actor) || !targets.TryGetValue(id, out int wanted)) continue;
+            if (id == null || data.Occupations.ContainsKey(actor.id) || !IsWorker(actor) ||
+                !MeetsHerbRequirement(actor, id) || !targets.TryGetValue(id, out int wanted)) continue;
             counts.TryGetValue(id, out int count);
             if (count >= wanted) continue;
             data.Occupations.Add(actor.id, id); counts[id] = count + 1; changes++;
@@ -174,12 +190,15 @@ public static partial class VillageOccupationService
         return actor.citizen_job != null;
     }
 
-    /// <summary>职业归属限制普通工人，特殊者和管理者仍可自主选择工作。</summary>
+    /// <summary>普通工人领取本职任务，国王和领主只在普通人手不足时参与生产。</summary>
     /// <param name="actor">准备领取或继续工作的人物。</param>
     /// <param name="job">原版生产职业。</param>
     public static bool CanTakeJob(Actor actor, CitizenJobAsset job)
     {
+        if (!MeetsHerbRequirement(actor, job.id)) return false;
         if (!VillageDutyService.CanTakeCivilianJob(actor) && (job != CitizenJobLibrary.farmer || !FamilyFarming.FamilyFarmService.CanSeasonalWork(actor))) return false;
+        if (job.common_job && !job.only_leaders && (actor.isKing() || actor.isCityLeader()) && actor.city != null &&
+            VillageMilitaryService.Get(actor.city).OrdinaryWorkStaffed && VillageDutyService.IsWorkMonth(actor.city)) return false;
         if (!KingdomPolicyService.Has(actor.city, KingdomPolicyCard.OccupationPlanning)) return true;
         if (!IsWorker(actor)) return true;
         EnsureWorld();

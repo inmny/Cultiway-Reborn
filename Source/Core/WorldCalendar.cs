@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using Cultiway.Const;
 using Newtonsoft.Json;
 
@@ -25,6 +26,9 @@ public static class WorldCalendar
     /// <summary>按生效时刻排序的日长记录，历史查询通过二分查找完成。</summary>
     private static List<DayLength> lengths;
 
+    /// <summary>可选的外部视角时钟；返回空值时采用玩家设置，返回倍率时采用原版动作秒和年龄换算。</summary>
+    public static Func<float?> ExternalTimeScale;
+
     /// <summary>一次日长调整和该时刻已经走过的天数。</summary>
     private sealed class DayLength
     {
@@ -34,6 +38,12 @@ public static class WorldCalendar
         public double Days;
         /// <summary>从此时开始每天需要的模拟秒。</summary>
         public float Seconds;
+        /// <summary>本段是否采用外部视角的五原始秒昼夜和六十原始秒基础年龄年。</summary>
+        public bool External;
+        /// <summary>本段开始时累计的基础年龄天数，由已保存的各段重新计算。</summary>
+        [JsonIgnore] public double AgeDays;
+        /// <summary>本段一个日历日所需的原始世界秒。</summary>
+        [JsonIgnore] public double DayLengthSeconds => External ? 5d : Seconds;
     }
 
     /// <summary>当前世界采用的日长，主菜单采用默认值。</summary>
@@ -46,10 +56,32 @@ public static class WorldCalendar
         }
     }
 
+    /// <summary>当前视角的日历日长度；玩家设置的二维日长仍单独保留。</summary>
+    public static float ActiveDaySeconds { get { Load(); return (float)lengths[lengths.Count - 1].DayLengthSeconds; } }
+
     /// <summary>玩家输入和保存记录共用的日长边界。</summary>
     /// <param name="seconds">一倍速下每天所需秒数。</param>
     public static bool ValidDaySeconds(float seconds) => !float.IsNaN(seconds) && !float.IsInfinity(seconds) &&
         seconds >= .1f && seconds <= 86400f;
+
+    /// <summary>按动作秒推进世界并更新年月缓存，原版模拟和分帧模拟共用此入口。</summary>
+    /// <param name="stats">当前世界的时间记录。</param>
+    /// <param name="elapsed">本次实际执行的动作秒。</param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void AdvanceTime(MapStats stats, float elapsed)
+    {
+        Load();
+        float? externalScale = ExternalTimeScale?.Invoke();
+        var last = lengths[lengths.Count - 1];
+        if (last.External != externalScale.HasValue) Record(last.Seconds, externalScale.HasValue);
+        double previousYears = AgeDaysAt(stats.world_time) / 360d;
+        stats.world_time += elapsed * (externalScale ?? 1f);
+        int year = Year(stats.world_time);
+        if (stats._last_year != year || Math.Floor(previousYears) != Math.Floor(AgeDaysAt(stats.world_time) / 360d))
+            World.world.updateObjectAge();
+        stats._last_year = year;
+        stats._last_month = Month(stats.world_time);
+    }
 
     /// <summary>只影响此刻以后的日期，不重写人物、作物或历史时间戳。</summary>
     /// <param name="seconds">一倍速下每天所需秒数。</param>
@@ -59,10 +91,20 @@ public static class WorldCalendar
         Load();
         var last = lengths[lengths.Count - 1];
         if (last.Seconds == seconds) return true;
-        double now = World.world.getCurWorldTime(), days = DaysAt(now);
-        if (last.Start == now) last.Seconds = seconds;
-        else lengths.Add(new DayLength { Start = now, Days = days, Seconds = seconds });
-        Save(); return true;
+        Record(seconds, last.External);
+        return true;
+    }
+
+    /// <summary>在当前时刻记录新的日长或视角，保留之前累计的日期与基础年龄。</summary>
+    /// <param name="seconds">玩家配置的二维日长。</param>
+    /// <param name="external">之后是否采用外部时钟。</param>
+    private static void Record(float seconds, bool external)
+    {
+        double now = World.world.getCurWorldTime();
+        var next = new DayLength { Start = now, Days = DaysAt(now), AgeDays = AgeDaysAt(now), Seconds = seconds, External = external };
+        if (lengths[lengths.Count - 1].Start == now) lengths[lengths.Count - 1] = next;
+        else lengths.Add(next);
+        Save();
     }
 
     /// <summary>读取本世界记录；此前各次固定日长形成同一条实际计时历史。</summary>
@@ -100,6 +142,13 @@ public static class WorldCalendar
                 length.Start < previous) throw new InvalidDataException("世界日长或生效顺序无效。");
             previous = length.Start;
         }
+        for (int i = 0; i < lengths.Count; i++)
+        {
+            var length = lengths[i];
+            var prior = i == 0 ? null : lengths[i - 1];
+            length.AgeDays = prior == null ? length.Days : prior.AgeDays +
+                (prior.External ? (length.Start - prior.Start) * 6d : (length.Start - prior.Start) / prior.Seconds);
+        }
         currentWorld = stats;
         if (json == null) Save();
     }
@@ -120,7 +169,7 @@ public static class WorldCalendar
 
     /// <summary>查找给定原始时刻属于哪段日长，负数出生时间沿用原版历史。</summary>
     /// <param name="timestamp">原始世界时间戳。</param>
-    private static double DaysAt(double timestamp)
+    private static DayLength Find(double timestamp)
     {
         int low = 0, high = lengths.Count - 1, found = -1;
         while (low <= high)
@@ -129,14 +178,29 @@ public static class WorldCalendar
             if (lengths[middle].Start <= timestamp) { found = middle; low = middle + 1; }
             else high = middle - 1;
         }
-        if (found < 0) return timestamp * 6d;
-        var length = lengths[found];
-        return length.Days + (timestamp - length.Start) / length.Seconds;
+        return found < 0 ? null : lengths[found];
+    }
+
+    /// <summary>按原始时刻累计日历天数，早于启用日历的历史仍保留原版日期。</summary>
+    /// <param name="timestamp">原始世界时间戳。</param>
+    private static double DaysAt(double timestamp)
+    {
+        var length = Find(timestamp);
+        return length == null ? timestamp * 6d : length.Days + (timestamp - length.Start) / length.DayLengthSeconds;
+    }
+
+    /// <summary>按各视角实际经历的时间累计基础年龄天数，另加的寿命年龄仍保存在原版人物资料中。</summary>
+    /// <param name="timestamp">出生或查询时刻的原始时间戳。</param>
+    private static double AgeDaysAt(double timestamp)
+    {
+        var length = Find(timestamp);
+        return length == null ? timestamp * 6d : length.AgeDays +
+            (length.External ? (timestamp - length.Start) * 6d : (timestamp - length.Start) / length.Seconds);
     }
 
     /// <summary>把原始时刻换算为当前日长下的日历秒。</summary>
     /// <param name="timestamp">原始世界时间戳。</param>
-    public static double CalendarTime(double timestamp) { Load(); return DaysAt(timestamp) * DaySeconds; }
+    public static double CalendarTime(double timestamp) { Load(); return DaysAt(timestamp) * ActiveDaySeconds; }
 
     /// <summary>给定时刻的年份，从第一年开始。</summary>
     /// <param name="timestamp">原始世界时间戳。</param>
@@ -163,7 +227,8 @@ public static class WorldCalendar
 
     /// <summary>实际经过的完整年数。</summary>
     /// <param name="timestamp">出生或事件开始的原始时间戳。</param>
-    public static int YearsSince(double timestamp) => (int)(ElapsedDays(timestamp) / 360d);
+    public static int YearsSince(double timestamp)
+    { Load(); return (int)((AgeDaysAt(World.world.getCurWorldTime()) - AgeDaysAt(timestamp)) / 360d); }
     /// <summary>实际经过的月数，保留小数用于作物生长。</summary>
     /// <param name="timestamp">播种或事件开始的原始时间戳。</param>
     public static double MonthsSince(double timestamp) => ElapsedDays(timestamp) / 30d;

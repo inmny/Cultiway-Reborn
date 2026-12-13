@@ -132,7 +132,7 @@ internal static class RailwaySaveService
             throw new InvalidDataException("列车归属、维修或返站计时无效");
         var freight = data.Vehicle.Freight;
         if (freight?.Amounts == null || !Enum.IsDefined(typeof(RailwayFreightState), freight.State) ||
-            freight.Unloaded < 0 || freight.Amounts.Any(p => !RailwayFreightService.Resources.Contains(p.Key) || p.Value <= 0) ||
+            freight.Unloaded < 0 || freight.Amounts.Any(p => !RailwayFreightService.IsCargoResource(p.Key) || p.Value <= 0) ||
             freight.Amounts.Values.Sum() > data.Cars.Count(c => c == TrainCarKind.Cargo) * ActorComponents.Train.CargoPerCar ||
             (freight.Active && (freight.Country <= 0 || freight.SourceCity <= 0 || freight.SourceStation <= 0 ||
                 freight.Amounts.Count == 0 || data.Vehicle.Trade.Active)) ||

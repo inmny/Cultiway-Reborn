@@ -14,9 +14,18 @@ public class BehHarvestHerb : BehaviourActionActor
     [Hotfixable]
     public override BehResult execute(Actor pActor)
     {
-        if (pActor.isInAttackRange(pActor.beh_actor_target)) pActor.tryToAttack(pActor.beh_actor_target);
-
-        if (pActor.beh_actor_target.isAlive()) return BehResult.RestartTask;
+        var target = pActor.beh_actor_target;
+        if (target.isAlive())
+        {
+            float power = CitizenJobs.GetHerbGatheringPower(pActor);
+            if (!BehFindTargetForCollector.CanHarvest(pActor, target.a, power))
+            {
+                pActor.beh_actor_target = null;
+                return BehResult.RestartTask;
+            }
+            if (pActor.isInAttackRange(target)) pActor.tryToAttack(target);
+            if (target.isAlive()) return BehResult.RestartTask;
+        }
 
         ModClass.LogInfo($"[{pActor.city?.name}] Harvested herb");
         return BehResult.Continue;
