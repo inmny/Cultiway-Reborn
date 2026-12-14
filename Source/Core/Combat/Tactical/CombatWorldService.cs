@@ -366,6 +366,11 @@ public static partial class CombatWorldService
             return true;
         }
         if (TickExchange(actor, runtime, CurrentTime)) return true;
+        // 站位提交时若正在蓄势，到离手的第一拍仍可以沿这一份有效计划换位。
+        if (runtime.Plan is { HasEnemy: true, MovementCommand: CombatMovementCommand.Move } moving &&
+            moving.PrimaryEnemy.Object == actor.attack_target && actor.attack_target is Actor opponent &&
+            CurrentTime >= runtime.NextFootworkAt && !opponent.isRekt() && PrefersTechniques(actor.GetExtend(), opponent) &&
+            CanEngageTarget(actor, opponent) && TryMoveWithLearnedStep(actor, runtime, moving, CurrentTime)) return true;
         TryCastSpellVolley(actor, runtime, CurrentTime);
         if (CombatMovementService.Tick(actor, runtime, CurrentTime))
         {
@@ -934,8 +939,15 @@ public static partial class CombatWorldService
             return;
         }
 
-        if (snapshot.PreferTechniques && plan.MovementCommand == CombatMovementCommand.Move &&
-            TryMoveWithLearnedStep(actor, runtime, plan, now)) return;
+        if (ActorActionControl.StopsMovement(actor.id) || CombatControl.BlocksMovement(actor) ||
+            FlyingStep?.Invoke(actor) == true) return;
+        if (snapshot.PreferTechniques && plan.MovementCommand == CombatMovementCommand.Move)
+        {
+            Vector2 toward = (plan.PrimaryEnemy.Position - actor.current_position).normalized;
+            float lateral = Vector2.Dot(plan.Position.Position - actor.current_position, new Vector2(-toward.y, toward.x));
+            if (Mathf.Abs(lateral) > .6f) runtime.Flank = Mathf.Sign(lateral);
+            if (TryMoveWithLearnedStep(actor, runtime, plan, now)) return;
+        }
         CombatMovementService.Apply(actor, runtime, snapshot, plan, now);
     }
 
@@ -1098,6 +1110,34 @@ public static partial class CombatWorldService
             actionCap,
             runtime);
         snapshot.PreferTechniques = PrefersTechniques(actor.GetExtend(), committedEnemy.Object);
+        if (snapshot.PreferTechniques && visibleEnemyIds.Contains(committedEnemy.Id))
+        {
+            if (runtime.ObservedId == committedEnemy.Id && now > runtime.ObservedAt && now - runtime.ObservedAt < .8d)
+                snapshot.TargetLead = Vector2.ClampMagnitude((committedEnemy.Position - runtime.ObservedFoot) *
+                    (.32f / (float)(now - runtime.ObservedAt)), 2.7f);
+            if (runtime.ObservedId != committedEnemy.Id || now >= runtime.FlankUntil)
+            {
+                runtime.Flank = 0f;
+                runtime.FlankUntil = now + 1.2d;
+            }
+            snapshot.Flank = runtime.Flank;
+            runtime.ObservedAt = now;
+            runtime.ObservedFoot = committedEnemy.Position;
+            runtime.ObservedId = committedEnemy.Id;
+        }
+        if (snapshot.PreferTechniques && ReadRoutes(actor, runtime))
+        {
+            // 施放或受击时可选攻击暂时为空，保留上一拍有效的交战距离。
+            snapshot.ManeuverRange = runtime.ManeuverRange;
+            foreach (var action in actionArray)
+                if (action.IsTechnique && action.Profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control) &&
+                    action.Profile.PreferredRange > 1f && !action.ContactTechnique)
+                {
+                    runtime.ManeuverRange = snapshot.ManeuverRange = Mathf.Clamp(action.Profile.PreferredRange, 3f, 6f);
+                    break;
+                }
+            if (snapshot.ManeuverRange < 2f) snapshot.ManeuverRange = 3f;
+        }
         snapshot.Techniques = runtime.Techniques;
         snapshot.Actions = actionArray;
         snapshot.CommittedTargetId = committedEnemy.Id;
@@ -1116,6 +1156,7 @@ public static partial class CombatWorldService
             engagementBearing,
             positionCap,
             snapshot.PreferTechniques,
+            snapshot.TargetLead,
             directive,
             armyRuntime?.Routed ?? false);
         snapshot.Positions = positions;
@@ -1886,6 +1927,7 @@ public static partial class CombatWorldService
         Vector2 engagementBearing,
         int cap,
         bool techniqueFootwork,
+        Vector2 targetLead,
         CombatDirective directive,
         bool armyRouted)
     {
@@ -1922,14 +1964,35 @@ public static partial class CombatWorldService
 
         if (techniqueFootwork && !retreatFirst)
         {
-            // 原有环形采样最近是一格半。拳脚要走进这一圈，长枪则按实际招式够得到的距离取点。
+            // 在同一个候选预算内试两翼、截击点和脱围方向。保持原来的地块和障碍筛选。
             float range = float.MaxValue;
             foreach (var action in actions)
                 if (action.IsTechnique && action.Profile.BaseWeight > 0f && action.Profile.TargetMode != ActiveAbilityTargetMode.Self)
                     range = Mathf.Min(range, action.Profile.PreferredRange);
-            if (range < float.MaxValue)
+            range = Mathf.Clamp(range, 1.2f, 6f);
+            Vector2 from = actor.current_position;
+            Vector2 ahead = primaryEnemy.Position + targetLead;
+            Vector2 forward = (primaryEnemy.Position - from).normalized;
+            Vector2 side = new(-forward.y, forward.x);
+            AddFlank(ahead - forward * (.55f * range) + side * range);
+            AddFlank(ahead - forward * (.55f * range) - side * range);
+            AddFlank(ahead - forward * range);
+            AddFlank(from + side * 3.5f);
+            AddFlank(from - side * 3.5f);
+            if (enemies.Count >= 3)
             {
-                Vector2 point = CombatPlanner.TechniquePosition(actor.current_position, primaryEnemy.Position, actor.id, range);
+                Vector2 pressure = default;
+                foreach (var enemy in enemies)
+                {
+                    Vector2 offset = enemy.Position - from;
+                    pressure += offset / Mathf.Max(1f, offset.sqrMagnitude);
+                }
+                AddFlank(from - pressure.normalized * 5f);
+                AddFlank(ahead + forward * 3.5f);
+            }
+            void AddFlank(Vector2 point)
+            {
+                if (result.Count >= cap) return;
                 AddPositionCandidate(actor, World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)),
                     CombatPositionRole.Tactical, primaryEnemy, allies, enemies, obstacles, seen, result);
             }
@@ -2295,7 +2358,8 @@ public static partial class CombatWorldService
             crowding,
             clearShotMask,
             relatedAllyId,
-            tile == actor.current_tile));
+            tile == actor.current_tile,
+            FieldRisk?.Invoke(actor, tile == actor.current_tile ? actor.current_position : position) ?? 0f));
     }
 
     /// <summary>判断候选移动线段是否穿过会真实阻挡该角色的敌对墙体。</summary>

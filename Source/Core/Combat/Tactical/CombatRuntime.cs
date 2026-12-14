@@ -1,4 +1,5 @@
 using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.ActiveAbilities;
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
@@ -199,6 +200,26 @@ internal sealed class CombatActorRuntime
     internal CombatTechniqueHistory Techniques;
     /// <summary>下次允许为新站位挑选已学步法的世界时点。</summary>
     internal double NextFootworkAt;
+    /// <summary>上次身法后的反应和短距飞行恢复时点。</summary>
+    internal double NextEvadeAt, NextFlightAt;
+    /// <summary>仅在有多个选择时降低重复步法的倾向。</summary>
+    internal string LastRoute;
+    /// <summary>同一可见对手上次的脚点。短时保留绕行方向，避免两侧抖动。</summary>
+    internal Vector2 ObservedFoot;
+    /// <summary>观察时刻及保留原绕行方向的截止时刻。</summary>
+    internal double ObservedAt, FlankUntil;
+    /// <summary>用于排除换目标时的虚假移动。</summary>
+    internal long ObservedId;
+    /// <summary>上一次选定侧向，零表示两侧同等可取。</summary>
+    internal float Flank;
+    /// <summary>脱手或受击恢复期间保留的交战距离。</summary>
+    internal float ManeuverRange;
+    /// <summary>当前技能持有人及已学能力版本。</summary>
+    internal ActorExtend RouteOwner;
+    /// <summary>上次扫描这名持有者时的已学记录版本。</summary>
+    internal uint RouteRevision;
+    /// <summary>只缓存会移动本人的能力，资格、目标和障碍随时变化。</summary>
+    internal List<(ActiveAbilityHandle, ICombatStepRoute)> Routes;
     /// <summary>交锋选招仍在正式入口内时，阻止回调再次为同一人物决定。</summary>
     internal bool ChoosingExchange;
     internal CombatObservation LastConfirmedContact, ReportedContact;

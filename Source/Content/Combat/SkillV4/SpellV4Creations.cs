@@ -339,11 +339,14 @@ internal static class SpellV4Creations
             }
             if (draft.Stages?.Length >= Mathf.Min(request.Level, 6)) continue;
             var events = SpellV4Catalog.ResultsOf(parent).Append(SpellEventKind.Released).ToArray();
-            var trigger = events[random.Next(events.Length)];
+            bool trail = recipe.Shape is ICombatTravel && random.Next(3) == 0;
+            var trigger = trail ? SpellEventKind.Travelled : events[random.Next(events.Length)];
             var child = PickSpell(pool, request, random, false);
             if (child == parent || child == draft.Follow) continue;
             var stage = new SpellStage { Spell = child, On = trigger };
-            if (recipe.Count > 1 && trigger is SpellEventKind.Ground or SpellEventKind.Damage or SpellEventKind.Arrived &&
+            if (trail)
+                stage.Limit = Mathf.Clamp(Mathf.CeilToInt(recipe.Duration / .16f) * recipe.Count, 1, 6);
+            else if (recipe.Count > 1 && trigger is SpellEventKind.Ground or SpellEventKind.Damage or SpellEventKind.Arrived &&
                 random.Next(2) == 0)
                 stage.Gather = random.Next(2, recipe.Count + 1);
             else if (request.Level >= 3)

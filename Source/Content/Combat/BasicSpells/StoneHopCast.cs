@@ -27,7 +27,7 @@ internal static partial class StoneHopCast
     internal const float Cost = 4f;
 
     /// <summary>从实际脚点量出的最短与最长距离，单位为地块。</summary>
-    internal const float MinRange = 1f, Range = 2.8f;
+    internal const float MinRange = 1f, Range = 4.2f;
 
     /// <summary>压身、受阻后垂直落下和落地回正所用的世界秒数。</summary>
     internal const float Windup = .11f, BlockedFall = .10f, Recovery = .23f;

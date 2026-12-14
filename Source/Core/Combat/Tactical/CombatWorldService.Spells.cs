@@ -40,6 +40,26 @@ public static partial class CombatWorldService
         return true;
     }
 
+    /// <summary>到达掠行中段时从当前位置重查可移动施放的攻击，避免沿用起飞前的地面快照。</summary>
+    internal static void CastWhileMoving(Actor actor)
+    {
+        if (!ShouldTakeOver(actor) || actor.attack_target is not Actor enemy || !CanEngageTarget(actor, enemy) ||
+            !ActorStates.TryGetValue(actor.id, out var runtime) || runtime.Plan is not { HasEnemy: true } plan ||
+            plan.PrimaryEnemy.Object != enemy || !actor.isAllowedToLookForEnemies() || actor.hasTag("frozen_ai")) return;
+        using var actions = new ListPool<CombatActionCandidate>();
+        using var choices = new ListPool<CombatPlannedAction>();
+        CombatActionService.Collect(actor.GetExtend(), enemy, null, 1f, null, actions);
+        foreach (var action in actions)
+        {
+            if (!action.Profile.CanCastConcurrently || !action.IsReady || action.Profile.BaseWeight <= 0f ||
+                !action.Profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control) ||
+                !IsWithinImmediateActionRange(actor, enemy, enemy, action)) continue;
+            var use = action.Profile.HasPurpose(CombatActionPurpose.Offense) ? CombatActionUse.Offense : CombatActionUse.Control;
+            choices.Add(new CombatPlannedAction(action, use, plan.PrimaryEnemy));
+        }
+        CastFromChoices(actor, runtime, plan, choices, CurrentTime, 1);
+    }
+
     /// <summary>沿用当前可用动作，每轮轮换启动数种独立能力；逐次验证实际占用、目标与支付，不等待普攻恢复。</summary>
     /// <param name="actor">自主战斗中的人物。</param>
     /// <param name="runtime">当前世界的战斗状态。</param>
@@ -59,6 +79,13 @@ public static partial class CombatWorldService
             if (action.Candidate.Profile.CanCastConcurrently) choices.Add(action);
         }
 
+        CastFromChoices(actor, runtime, plan, choices, now, TacticalCombatSettings.SpellVolleyLimit);
+    }
+
+    /// <summary>沿用已有轮换、当前射程、冷却、正式施放和结果记录。</summary>
+    private static void CastFromChoices(Actor actor, CombatActorRuntime runtime, CombatPlan plan,
+        ListPool<CombatPlannedAction> choices, double now, int limit)
+    {
         int cast = 0;
         while (choices.Count > 0)
         {
@@ -90,7 +117,7 @@ public static partial class CombatWorldService
             runtime.LastProgressAt = now;
             runtime.ActiveActionUse = action.Use;
             runtime.ActionPresentationUntil = now + TacticalCombatSettings.ActionPresentationDuration;
-            if (++cast >= TacticalCombatSettings.SpellVolleyLimit) break;
+            if (++cast >= limit) break;
         }
     }
 }

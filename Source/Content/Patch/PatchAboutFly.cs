@@ -234,6 +234,7 @@ internal static class PatchAboutFly
     /// <param name="elapsed">本次人物更新经过的世界秒数。</param>
     private static bool HandleSpecialFall(Actor actor, float elapsed)
     {
+        if (!actor.under_forces && Combat.CombatFlight.Active(actor)) return true;
         if (!actor.under_forces && ActorActionControl.ControlsHeight(actor.id) ||
             Cultiway.Content.Skills.ConstructedActorImpulse.UpdateSurface(actor) ||
             Cultiway.Content.Skills.ConstructedActorImpulse.Owns(actor)) return true;

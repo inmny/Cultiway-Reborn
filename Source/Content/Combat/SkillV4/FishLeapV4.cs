@@ -10,8 +10,11 @@ using static Cultiway.Content.Combat.BasicSpells.FishLeapCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, IWaterRoute
+internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, IWaterRoute, ICombatTravel
 {
+    /// <summary>水面资格由鱼跃本身确认。</summary>
+    public CombatTravel Travel => default;
+
     public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
         scene.Channel(start, aim, true);
 

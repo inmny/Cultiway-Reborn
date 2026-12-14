@@ -10,8 +10,18 @@ using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt
+internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt, ISpellSweepWarning
 {
+    /// <summary>从已经显形的光束询问目标方向是否会被扫到。</summary>
+    public bool TryRead(WorldSpellCast cast, SpellInstance part, Vector2 foot, out Vector3 from,
+        out Vector3 to, out float lead, out float width)
+    {
+        from = to = default;
+        lead = width = 0f;
+        return part.Released && cast.Visuals.FindArt<Ray>(part.Step.Index) is { } ray &&
+            ray.Warn(foot, out from, out to, out lead, out width);
+    }
+
     public void SweepLocal(WorldSpellCast cast, SpellInstance part, in SpellFrame frame, List<SpellContact> contacts) =>
         cast.Visuals.FindArt<Ray>(part.Step.Index)?.CollectContacts(frame, contacts, cast.Visuals);
 
@@ -112,6 +122,24 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         {
             Vector2 axis = Axis(Aim, side, Mathf.Lerp(-Half, Half, Mathf.InverseLerp(ReleaseAt, Recover, at)));
             return new Edge(axis, Clip(pivot, axis, Reach));
+        }
+
+        /// <summary>复用本段裁边和接触半径，遮挡之后没有来袭。</summary>
+        internal bool Warn(Vector2 target, out Vector3 from, out Vector3 to, out float lead, out float width)
+        {
+            from = to = Pivot(Path(time));
+            lead = width = 0f;
+            Vector2 gap = target - (Vector2)from;
+            float angle = Vector2.SignedAngle(Aim, gap) * side;
+            if (Mathf.Abs(angle) > Half || gap.magnitude > Reach) return false;
+            float crossing = Mathf.Lerp(ReleaseAt, Recover, Mathf.InverseLerp(-Half, Half, angle));
+            lead = crossing - time;
+            if (lead <= 0f) return false;
+            AbilityCapsule beam = Boundary(from, EdgeAt(from, crossing));
+            from = beam.A;
+            to = beam.B;
+            width = beam.Radius;
+            return true;
         }
 
         private SweepRayDrawing Drawing() => drawing ??= new SweepRayDrawing(root, part.Step.Origin, Pivot(part.Step.Origin),

@@ -24,7 +24,7 @@ internal static partial class VoidStepCast
     internal const string AbilityId = "basic.void_step";
 
     /// <summary>受理支付的灵力和从实际脚点量出的最远距离。</summary>
-    internal const float Cost = 5f, Range = 2.5f;
+    internal const float Cost = 5f, Range = 4.5f;
 
     /// <summary>从收身到换脚点所用的世界秒数。</summary>
     internal const float Windup = .10f;

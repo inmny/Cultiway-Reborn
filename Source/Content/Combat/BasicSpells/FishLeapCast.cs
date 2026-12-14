@@ -29,7 +29,7 @@ internal static partial class FishLeapCast
     internal const float Cost = 4f;
 
     /// <summary>从实际脚点到点选干岸的最远距离，单位为地块。</summary>
-    internal const float Range = 2.25f;
+    internal const float Range = 3.8f;
 
     /// <summary>泳姿收身、跃起和贴岸回正的世界秒数，以及离水的最高高度。</summary>
     internal const float Windup = .10f, Flight = .31f, Recovery = .17f, Peak = .66f;

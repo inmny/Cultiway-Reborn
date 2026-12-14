@@ -29,7 +29,7 @@ internal static class GrappleStepCast
     internal const float Cost = 4f;
 
     /// <summary>从真实脚点到点选坐标的最短和最长距离，单位为地块。</summary>
-    internal const float MinRange = 1.2f, Range = 2.4f;
+    internal const float MinRange = 1.2f, Range = 5.2f;
 
     /// <summary>容许地图坐标相减时的舍入误差，避免恰好在距离边界的点选被拒绝。</summary>
     private const float PointPrecision = .0001f;

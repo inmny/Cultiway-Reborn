@@ -9,6 +9,22 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed class SpellFieldIndex
 {
     internal static readonly SpellFieldIndex Main = new();
+
+    /// <summary>只访问当前分区，重叠阵位取最危险的一片。实际命中仍由各自的地面节拍决定。</summary>
+    internal float CostAt(Actor actor, Vector2 foot)
+    {
+        if (blocks.Count == 0 || !blocks.TryGetValue(new Vector2Int(Mathf.FloorToInt(foot.x / BlockSize),
+                Mathf.FloorToInt(foot.y / BlockSize)), out var nearby)) return 0f;
+        float cost = 0f;
+        foreach (var entry in nearby)
+        {
+            if (!entry.Active || !entry.Field.HasCellAt(foot)) continue;
+            float value = entry.CostFor(actor);
+            if (value > 0f) return value;
+            cost = Mathf.Min(cost, value);
+        }
+        return cost;
+    }
     /// <summary>每八格共用一个查询区。</summary>
     private const int BlockSize = 8;
     /// <summary>按地块查找可能覆盖该处的法域。</summary>
@@ -44,6 +60,17 @@ internal sealed class SpellFieldIndex
         /// <summary>原施放、阵位、任务边界及对应地面仍然存在。</summary>
         internal bool Active => !Removed && !cast.Ended && !Part.Ended && cast.Ground(Part.Step.Index) == Field &&
                                 cast.Order.WorldScope?.IsValid() != false;
+
+        /// <summary>危险区域和有益区域沿用实际施法阵营。</summary>
+        internal float CostFor(Actor actor)
+        {
+            if (Part.Step.Shape is not GroundAreaV4.AreaShape area) return 0f;
+            if (area.Friendly)
+                return actor.getHealth() < actor.getMaxHealth() && cast.Caster.data?.id == owner &&
+                    SkillTargetRelationResolver.IsFriendly(cast.Caster, actor, kingdom) ? -2.5f : 0f;
+            if (OwnedBy(actor)) return 0f;
+            return new CombatTargeting.CastEnemies(owner, kingdom).Matches(actor) ? 8f : 0f;
+        }
 
         internal bool OwnedBy(Actor actor) => cast.Caster == actor && owner == actor.id;
 

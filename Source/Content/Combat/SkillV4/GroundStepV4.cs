@@ -42,60 +42,6 @@ internal static class GroundStepV4
                 recovery > 0f ? Stops & ~SpellEventKind.Arrived : Stops),
         };
 
-    /// <summary>只看配方是否沿一条实际斜影步路线行进。</summary>
-    internal static bool IsSingleShadeStep(SpellRecipe recipe) => recipe?.Shape == Shade.Shape && recipe.Count == 1;
-
-    /// <summary>将已选站位换成本步法的选点。侧步和退步的固定落点必须能拉近与目标站位的距离。</summary>
-    internal static bool TryAimMovement(Actor actor, SpellRecipe recipe, Vector2 goal, out Vector2 aim)
-    {
-        aim = default;
-        if (recipe == null || recipe.Count != 1 && recipe.Arrangement?.Mode != SpellArrangementMode.Route) return false;
-        Vector2 foot = actor.current_position, offset = goal - foot;
-        if (recipe.Shape == Wind.Shape)
-        {
-            aim = foot + Vector2.ClampMagnitude(offset, WindStepCast.Range);
-            return true;
-        }
-        if (recipe.Shape == Shade.Shape && Mathf.Abs(offset.y) > Mathf.Abs(offset.x))
-        {
-            Vector2 step = Vector2.up * (Mathf.Sign(offset.y) * SideShadeStepCast.StepDistance * recipe.Size.y);
-            aim = foot + step;
-            return (offset - step).sqrMagnitude < offset.sqrMagnitude;
-        }
-        if (recipe.Shape != Retreat.Shape || actor.attack_target is not Actor enemy) return false;
-        Vector2 forward = (enemy.current_position - foot).normalized;
-        Vector2 retreat = -forward * (WindRetreatCast.RetreatDistance * recipe.Size.y);
-        aim = foot + forward;
-        return (offset - retreat).sqrMagnitude < offset.sqrMagnitude;
-    }
-
-    /// <summary>从人物真实脚点试两侧。沿原步法取样实际进度，只考虑能走出已亮路径的方向。</summary>
-    internal static bool TryAimShade(Actor actor, SpellRecipe recipe, CombatExchange window, double now, out Vector2 aim)
-    {
-        aim = default;
-        if (now + recipe.Windup >= window.Until) return false;
-        Vector2 start = actor.current_position;
-        float distance = SideShadeStepCast.StepDistance * recipe.Size.y;
-        float lead = Mathf.Clamp((float)(window.ActiveFrom - now) - recipe.Windup, 0f, recipe.Duration);
-        // 两边同样可行时不偏爱地图上的某一侧。优先能在第一下生效前走出的路线。
-        Vector2 side = Randy.randomBool() ? Vector2.up : Vector2.down;
-        bool found = false;
-        for (int i = 0; i < 2; i++, side = -side)
-        {
-            Vector2 goal = start + side * distance;
-            var order = new ActiveAbilityTarget(null, goal, attackKingdom: actor.kingdom);
-            if (!SideShadeStepCast.TryAim(actor, start, order, out var heading, out var ground) ||
-                !WindStepCast.GroundStepPathIsOpen(actor, World.world, start, goal, ground, SideShadeStepCast.AbilityId) ||
-                window.InPath(goal)) continue;
-            var step = new CastStep(start, goal, heading, 0f, 0, shape: recipe.Shape);
-            if (!found) { found = true; aim = goal; }
-            if (window.InPath(recipe.Trajectory(step, lead))) continue;
-            aim = goal;
-            return true;
-        }
-        return found;
-    }
-
     private static Vector3 AtFeet(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
     private static Vector3 RetreatPath(in CastStep step, float time)
@@ -114,8 +60,17 @@ internal static class GroundStepV4
         Vector3.Lerp(step.Origin, step.Aim, Mathf.SmoothStep(0f, 1f, time / GrappleTravel));
 
     private sealed class StepShape(StepKind kind, float windup) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
-        ISceneMotion, IWorldSpellRoute
+        ISceneMotion, IWorldSpellRoute, ICombatTravel
     {
+        /// <summary>退步反向点选，斜影步固定步长，搭索等到收紧才开始移动。</summary>
+        public CombatTravel Travel => kind switch
+        {
+            StepKind.Retreat => new(Fixed: WindRetreatCast.RetreatDistance, Backward: true),
+            StepKind.Shade => new(Fixed: SideShadeStepCast.StepDistance),
+            StepKind.Grapple => new(Minimum: GrappleStepCast.MinRange, Delay: AnchorDelay),
+            _ => default
+        };
+
         /// <summary>可以以实际落脚为起点继续瞄准下一处地面。</summary>
         public bool ContinuesFromArrival => kind is StepKind.Wind or StepKind.Void;
 

@@ -25,7 +25,7 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 string selection = "__STAGE__";
-if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground"))
+if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail"))
     throw new ArgumentException("未知阶段 " + selection);
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
@@ -256,6 +256,28 @@ if (selection == "4" || selection == "6")
     var finish = facts.Single(f => f.Phase.EndsWith("接续受理 · v4.hanging_blade"));
     Check(facts.Count(f => f.Phase.StartsWith("V4 Ground") && f.WorldTime <= finish.WorldTime) == 13, "全部实落后汇合");
     Check(finish.Height > 1.5f, "真实落点生成巨相 " + finish.Height);
+}
+if (selection == "trail")
+{
+    Place(enemy, away);
+    Place(second, away);
+    string route = Register(new { Rules = 3, Basis = "v4.wind_step",
+        Cadence = new { Layout = 6, Interval = 580, Duration = 1160, Extent = 4 },
+        Follow = "v4.hanging_blade", On = 1024 });
+    await Fire("三段掠行", route, 4f);
+    var events = history.Last().Facts;
+    var arrivals = events.Where(f => f.Phase.StartsWith("V4 Arrived") && f.Target == caster.Base.id).ToArray();
+    Check(arrivals.Length == 3 && Vector2.Distance(caster.Base.current_position, aim) < .05f, "三次实际抵达");
+    var follow = events.Single(f => f.Phase.EndsWith("接续受理 · v4.hanging_blade"));
+    Check(follow.WorldTime >= arrivals.Last().WorldTime, "最后落脚再接悬剑");
+    Place(caster.Base, camp);
+    string trail = Register(new { Rules = 3, Basis = "v4.wind_step",
+        Stages = new[] { new { Spell = "v4.ember_trail", On = (int)SpellEventKind.Travelled, Limit = 2 } } });
+    await Fire("途中布火", trail, 6f);
+    var patches = history.Last().Facts.Where(f => f.Phase.EndsWith("接续受理 · v4.ember_trail")).ToArray();
+    Check(patches.Length == 2 && Vector2.Distance(patches[0].Point, patches[1].Point) > 1f,
+        "沿真实路线分两次留下地面作用");
+    Check(!(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }), "地面作用退去后归还人物");
 }
 if (selection == "5")
 {

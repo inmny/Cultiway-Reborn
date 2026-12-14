@@ -54,6 +54,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             assets.Add(spell.Id, asset);
         }
         ActiveAbilityService.Register(this);
+        CombatWorldService.TryFlyTo = CombatFlight.Launch;
+        CombatWorldService.FlyingStep = CombatFlight.Active;
+        CombatWorldService.FieldRisk = SpellFieldIndex.Main.CostAt;
     }
 
     /// <summary>能以灵力施展这批法术的在世修士。</summary>
@@ -183,6 +186,12 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         var roots = new HashSet<string>(known.Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
         string[] candidates = BasisLearningAssets.Select(asset => asset.id).Where(id => !roots.Contains(id))
             .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        // 学会对敌手段后给尚无机动能力的人一次补缺机会，仍按本人的修炼种子选术。
+        if (known.Count > 0 && !known.Any(HasRoute) && random.Next(3) == 0)
+        {
+            var routes = candidates.Where(HasRoute).ToArray();
+            if (routes.Length > 0) candidates = routes;
+        }
         return candidates.Length > 0 && TryLearn(actor, candidates[random.Next(candidates.Length)]);
     }
 
@@ -243,9 +252,12 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (spell == null) return default;
         Entity skill = handle.Source;
         string name = skill.HasName ? skill.Name.value : string.Empty;
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        bool mobile = SpellV4Catalog.CanMoveDuringCast(recipe);
         return new ActiveAbilityDescriptor(name, assets[spell.Id].Icon,
             spell.Channel, spell.TargetMode, ActiveAbilityActivationMode.Instant,
-            castMobility: spell.Mobility, targetRelation: spell.Relation);
+            castMobility: mobile ? ActiveAbilityCastMobility.Mobile : spell.Mobility,
+            targetRelation: spell.Relation, canCastConcurrently: mobile && CombatFlight.Active(caster.Base));
     }
 
     /// <summary>检查人物当前动作、本招的自身条件和灵力余额。</summary>
@@ -319,19 +331,22 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime);
     }
 
-    /// <summary>按已学的正式配方识别一步侧移，也识别沿用相同路线的变体。</summary>
-    bool ICombatStepRoute.HasStepRoute(ActiveAbilityHandle handle) =>
-        GroundStepV4.IsSingleShadeStep(SpellV4Catalog.RecipeFor(handle.EntryId));
+    /// <summary>普通身法与沿用同一移动形态的自创术共用选点。</summary>
+    bool ICombatStepRoute.HasStepRoute(ActiveAbilityHandle handle) => HasRoute(handle.EntryId);
 
-    /// <summary>已学步法使用配方中的实际脚下路线，仍按原术选地和支付。</summary>
-    bool ICombatStepRoute.TryAimStep(ActorExtend actor, ActiveAbilityHandle handle, CombatExchange window, double now,
-        out Vector2 aim) => GroundStepV4.TryAimShade(actor.Base, SpellV4Catalog.RecipeFor(handle.EntryId), window, now, out aim);
+    internal static bool HasRoute(string id) => SpellV4Catalog.RecipeFor(id)?.Shape is ICombatTravel;
 
-    /// <summary>人物已有的地面步法可用于接近、侧移或腾出施法距离。</summary>
-    bool ICombatStepRoute.TryAimMovement(Actor actor, ActiveAbilityHandle handle, Vector2 goal, out Vector2 aim) =>
-        GroundStepV4.TryAimMovement(actor, SpellV4Catalog.RecipeFor(handle.EntryId), goal, out aim);
+    bool ICombatStepRoute.TryPlanStep(Actor actor, ActiveAbilityHandle handle, Vector2 goal, CombatExchange window,
+        double now, out CombatStep step)
+    {
+        step = default;
+        var caster = actor.GetExtend();
+        var spell = Resolve(caster, handle);
+        if (spell == null || !ResolveControlState(caster, handle).CanUse) return false;
+        var recipe = SpellV4Catalog.RecipeFor(handle.EntryId);
+        return CombatTravel.Plan(actor, spell, recipe, goal, window, now, out step);
+    }
 
-    /// <summary>估计从当前落点发出这一招的时间，风掌仍须能实际推动目标。</summary>
     float ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target)
     {
         SpellRecipe recipe = SpellV4Catalog.RecipeFor(handle.EntryId);
@@ -347,13 +362,18 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         var spell = Resolve(caster, handle);
         if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
         int weight = spell.AiWeight(caster.Base, target);
-        if (weight > 0 && SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: false } field)
+        if (weight <= 0) return 0;
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        if (recipe?.Shape is GroundAreaV4.AreaShape { Friendly: false } field)
         {
             if (target.isActor() && target.a.isFlying() || SpellFieldIndex.Main.Covers(caster.Base, field, target.current_position))
                 return 0;
         }
-        if (weight <= 0 || SpellV4Creations.DesignOf(spell.Id) is not { } design ||
-            design.Swarm == null && design.Stages == null) return weight;
+        // 只有真实具备沿水传导效果的术式才优先打向水面。临时蓝色法域本身不能导电。
+        if (SpellV4Creations.DesignOf(spell.Id) is not { } design) return weight;
+        if (Array.IndexOf(design.Affixes, SpellMaterialEffects.ConductionId) >= 0 &&
+            SpellMaterialEffects.IsWater(target.current_position)) weight += 10;
+        if (design.Swarm == null && design.Stages == null) return weight;
         string resource = IsMagicRecipe(handle.Source) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
         if (!ConstructionResources.CanPay(caster, resource, spell.Cost)) return Mathf.Max(1, weight / 2);
         // 沿用战斗目标表，不为每个候选重新搜图。实际放行时再检查射程和阵营。

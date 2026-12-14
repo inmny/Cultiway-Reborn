@@ -90,8 +90,8 @@ internal static partial class SpellV4Catalog
                 link = SpellV4Follow.AtGround(stage.Spell, stage.On);
             else link = ResultFollow(stage.Spell, stage.On);
             if (stage.On == SpellEventKind.Travelled && (design.IsKnight || !TryGet(design.Basis, out var basis) ||
-                DeliveryFor(basis, recipe) is not (SpellDelivery.Flight or SpellDelivery.Directed)))
-                throw new InvalidDataException("沿途分支需要实际飞行的法体");
+                recipe.Shape is not ICombatTravel && DeliveryFor(basis, recipe) is not (SpellDelivery.Flight or SpellDelivery.Directed)))
+                throw new InvalidDataException("沿途分支需要实际移动的法体或身法");
             if (link == null || (child.NeedsMotion || child.Shape is IWorldSpellMotion) &&
                 (stage.Repeat > 1 || stage.Limit > 1 || design.Stages.Length > 1 || design.Follow != null))
                 throw new InvalidDataException("当前作用无法交接给这一阶段");

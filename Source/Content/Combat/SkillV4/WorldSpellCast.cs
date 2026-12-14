@@ -392,6 +392,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             if (interruptedWaves || !alive) Sources.Withdraw(elapsed, alive);
         }
         runner.Tick(elapsed);
+        ObserveAttack(elapsed);
         AdvanceActorAction(elapsed);
         if (!detached && firstWaveReleased && Local == null && reflectionCount == 0 &&
             order.WorldScope == null && !externalOpen && CanLeaveToWorld()) ReleaseCaster();
@@ -420,8 +421,18 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             var part = runner.Parts[i];
             if (part.Step.Shape is IWorldSpellBody || part.Recipe.NeedsMotion) return false;
             if (part.IsFollowUp) continue;
-            if (part.Step.Shape is not GroundAreaV4.AreaShape || !part.Released || part.InTransit ||
-                part.Frame.Age < .45f) return false;
+            // 已经独立的阵势不需要继续占用脚点。本人尚须维持的下一拍仍能被打断。
+            if (!part.Released)
+            {
+                if (part.Recipe.Arrangement?.Independent == true && part.Recipe.Source == null) continue;
+                return false;
+            }
+            if (part.Step.Shape is GroundAreaV4.AreaShape)
+            {
+                if (part.InTransit || part.Frame.Age < .45f) return false;
+                continue;
+            }
+            if (actorAction != null || !SpellV4Catalog.CanMoveDuringCast(part.Recipe)) return false;
         }
         return true;
     }
@@ -429,6 +440,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     protected override void OnCancel()
     {
         cancelling = true;
+        FinishWarning(false);
         Sources?.Close();
         Fields.Remove(this);
         FinishActorAction(false, 0f);
@@ -760,6 +772,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        if (warning?.Stage == part.Step.Index) FinishWarning(true);
         ReleaseOpeningGuard(part);
         groundFields?.Remove(part.Step.Index);
         if (part == prepaidLead)
@@ -949,6 +962,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
+        ConfirmWarning(part, result);
         Sources?.Observe(part, result, elapsed);
         if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);
         if (part.Recipe.Source != null && result.Kind is SpellEventKind.Released or SpellEventKind.Interrupted)

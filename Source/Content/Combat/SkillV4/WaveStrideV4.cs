@@ -136,8 +136,11 @@ internal static class WaveStrideV4
     }
 
     /// <summary>踏浪浪头在脚下，画法使用运行中已确认的水面。</summary>
-    private sealed class WaveShape : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWaterRoute, ISpellPartArt
+    private sealed class WaveShape : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWaterRoute, ISpellPartArt, ICombatTravel
     {
+        /// <summary>踏浪目的地必须能上岸。</summary>
+        CombatTravel ICombatTravel.Travel => new(Minimum: MinRange);
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             cast.Visuals.UseArt(part.Step.Index, root => new WavePicture(

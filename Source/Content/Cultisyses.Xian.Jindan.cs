@@ -226,6 +226,8 @@ public partial class Cultisyses
                 id = CoreFormationComposer.ResolveRepresentativeSkill(formation, known,
                     candidate => LearnedSpellV4Abilities.AttackShape(candidate) is { } shape && !attacks.Contains(shape));
         }
+        if (id == null && known.Count > 0 && !known.Any(LearnedSpellV4Abilities.HasRoute))
+            id = CoreFormationComposer.ResolveRepresentativeSkill(formation, known, LearnedSpellV4Abilities.HasRoute);
         id ??= CoreFormationComposer.ResolveRepresentativeSkill(formation, known);
         if (id == null || !LearnedSpellV4Abilities.TryLearn(actor, id)) return false;
 

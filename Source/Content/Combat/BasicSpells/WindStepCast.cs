@@ -17,7 +17,7 @@ internal static partial class WindStepCast {
     };
 
     /// <summary>从人物实际位置量出的最远点选距离，单位为地块。</summary>
-    internal const float Range = 4f;
+    internal const float Range = 6.5f;
 
     /// <summary>蹬地前的收身、实际掠行和收步所需的世界秒数。</summary>
     internal const float Windup = .065f, Travel = .235f, Settle = .15f;

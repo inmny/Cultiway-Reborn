@@ -595,6 +595,8 @@ public readonly struct CombatPositionCandidate
     /// <summary>该候选是否代表规划快照中的角色当前格。</summary>
     public readonly bool IsCurrentPosition;
     private readonly ulong clearShotMask;
+    /// <summary>准备快照时按真实法域计算，规划线程只读取数值。</summary>
+    internal readonly float FieldCost;
 
     public CombatPositionCandidate(
         WorldTile tile,
@@ -605,7 +607,7 @@ public readonly struct CombatPositionCandidate
         float crowding,
         ulong clearShotMask,
         long relatedAllyId = 0,
-        bool isCurrentPosition = false)
+        bool isCurrentPosition = false, float fieldCost = 0f)
     {
         Tile = tile;
         Role = role;
@@ -615,6 +617,7 @@ public readonly struct CombatPositionCandidate
         Crowding = Mathf.Max(0f, crowding);
         RelatedAllyId = relatedAllyId;
         IsCurrentPosition = isCurrentPosition;
+        FieldCost = fieldCost;
         this.clearShotMask = clearShotMask;
     }
 
@@ -693,6 +696,12 @@ public sealed class CombatPlanningSnapshot
     internal bool PreferTechniques;
     /// <summary>已学兵器的常用作战距离，零表示由当前动作决定。</summary>
     internal float WeaponDistance;
+    /// <summary>观察到的短时移动和上一次选边。只预测可见目标。</summary>
+    internal Vector2 TargetLead;
+    /// <summary>上次绕行方向，超时或更换目标时归零。</summary>
+    internal float Flank;
+    /// <summary>脱手或受击恢复期间保留的交战距离。</summary>
+    internal float ManeuverRange;
     /// <summary>采样时该人物最近真正发动的招式。</summary>
     internal CombatTechniqueHistory Techniques;
     public bool GroupRouted;
