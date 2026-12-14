@@ -1062,6 +1062,7 @@ public static partial class CombatWorldService
         float hostilePower = 0f;
         for (int i = 0; i < enemies.Length; i++) hostilePower += enemies[i].EstimatedPower;
         float threatRatio = hostilePower / Mathf.Max(0.01f, selfPower);
+        snapshot.WeaponDistance = WeaponDistance?.Invoke(actor.GetExtend()) ?? 0f;
         int actionCap = highFidelity ? 16 : 8;
         if (!CombatPlanner.TrySelectPrimaryEnemy(
                 snapshot,
@@ -2702,6 +2703,7 @@ public static partial class CombatWorldService
 
     /// <summary>已由前招结果打开的短接续窗可以在普通出招前尝试正式受理。</summary>
     internal static Predicate<ActorExtend> TryLinkedTechnique;
+    internal static Func<ActorExtend, float> WeaponDistance;
 
     /// <summary>达到战力或各自修炼门槛后，才在人物交战中优先使用招式。</summary>
     internal static bool PrefersTechniques(ActorExtend caster, BaseSimObject enemy) =>

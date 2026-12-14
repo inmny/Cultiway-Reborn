@@ -109,9 +109,12 @@ python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-growth
 
 ```sh
 python3 Scripts/Experiments/autonomy.py --name continuity population /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py --name continuity million /tmp/ai-initial/sample-0
 python3 Scripts/Experiments/autonomy.py --name continuity bonds /tmp/ai-initial/sample-0
 python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 240 -- python3 Scripts/ActorActionTests/record_actor_actions.py live-combos --weapon spear --opponents 100
 python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 180 -- python3 Scripts/ActorActionTests/record_actor_actions.py autonomous-mixed
 ```
 
 `live-combos` 的 `--opponents` 支持 1、10、100。十人场让同一人连续面对两种站位，百人场一次性放出所有敌人。`--weapon` 可选 `spear`、`sword`、`shield`、`axe`、`hammer`、`bow`。录像目录里的 `live-combo-*.json` 记录双方出手、主人公的动作与位置、敌人血量和离场时刻。按 `record.json` 中的 `Source` 过滤主角，`KnightIntent` 表示收招预选，`KnightLink` 表示获准发动的接续，`KnightOpening` 给出真实战果。另见[结果和口径](../../Doc/规划/化神阶段/人物自主决策.md#自主交锋验收)。
+
+`population` 和 `million` 共同使用 [出生样本](population_sample.script)。`million` 将实机出生的分组按测试用途放大到一百万，预置房位、年龄和一年余粮。输出 `yearMs` 仅限群体的十二个月结算，`saveMs` 为整份地图保存时间。村务管理截图在副本截图目录的 `million-village.png`。战斗命令使用 `autonomous-storm` 可让两名金丹人物分别补学火龙卷和滚石后自主交战。百人场的 `audits` 每约四分之一世界秒记录存活、敌意、职业、目标和行动约束。

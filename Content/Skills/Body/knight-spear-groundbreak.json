@@ -80,12 +80,12 @@
         "GroundActorsOnly": true,
         "BorrowedWeaponDamage": true,
         "ContactGroup": "body",
-        "Contact": {"Mode": "Pulse", "Interval": 0.368, "MaximumPerTarget": 1, "MaximumTotal": 5},
+        "Contact": {"Mode": "Pulse", "Interval": 0.368, "MaximumPerTarget": 1, "MaximumTotal": 18},
         "Impact": {"Targets": "Hostile", "DamageScale": 1.29, "Impulse": [3.5, 0, 0], "ForceAfterDamage": true, "StaggerSeconds": 0.18, "SlideSeconds": 0.16, "Origin": "Shape"},
         "Operations": [
           {"Kind": "Animate", "Clip": "dissolve", "At": 0.368, "Seconds": 0.24}
         ],
-        "Scale": 1.17
+        "Scale": 1.7
       }
     ]
   },

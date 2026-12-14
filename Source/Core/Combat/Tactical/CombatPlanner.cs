@@ -22,7 +22,7 @@ public static class CombatPlanner
         var plan = new CombatPlan
         {
             Revision = snapshot.Revision,
-            Role = ResolveRole(snapshot.Actions),
+            Role = snapshot.WeaponDistance is > 0f and <= 3f ? CombatRole.Melee : ResolveRole(snapshot.Actions),
             Outcome = EstimateOutcome(snapshot)
         };
         if (!TryResolveCommittedEnemy(snapshot, out CombatantSnapshot enemy))
@@ -121,6 +121,13 @@ public static class CombatPlanner
                 vulnerability * 1.1f -
                 distance * 0.025f +
                 enemy.Confidence * 0.15f;
+            if (snapshot.WeaponDistance > 0f)
+            {
+                // 转向身旁正在逼近的人，避免追着已被击飞的旧目标穿过整片敌群。
+                float gap = Mathf.Max(0f, distance - snapshot.WeaponDistance - enemy.Size);
+                score -= Mathf.Min(gap * .38f, 4f);
+                if (gap < .5f && enemy.IsAttackingPlanner) score += .8f;
+            }
             if (enemy.IsRecentAttacker) score += 1.35f;
             if (enemy.IsAttackingPlanner) score += 0.85f;
             if (enemy.ThreatenedAllyId != 0 &&
@@ -730,7 +737,9 @@ public static class CombatPlanner
     {
         if (snapshot.Positions.Length == 0) return;
         CombatActionProfile? positioningProfile = plan.PositioningProfile;
-        float preferredRange = positioningProfile?.PreferredRange ?? 1f;
+        bool pursuit = snapshot.WeaponDistance > 0f &&
+            plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition;
+        float preferredRange = pursuit ? snapshot.WeaponDistance : positioningProfile?.PreferredRange ?? 1f;
         float currentDistance = Vector2.Distance(snapshot.Position, plan.PrimaryEnemy.Position);
         bool retainingStance = snapshot.CurrentTargetId == plan.PrimaryEnemy.Id &&
                                snapshot.CurrentStanceKey.HasValue &&
@@ -748,7 +757,7 @@ public static class CombatPlanner
                              (!RequiresClearShot(positioningProfile.Value) ||
                               plan.PrimaryEnemy.HasLineOfFire);
         bool hasImmediateAttack = HasImmediateHostileAction(plan, currentDistance);
-        bool footwork = snapshot.PreferTechniques && plan.PositioningActionKey.HasValue &&
+        bool footwork = pursuit || snapshot.PreferTechniques && plan.PositioningActionKey.HasValue &&
                         plan.PositioningActionKey.Value.ProviderId != PhysicalCombatActionProvider.ProviderId &&
                         plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition;
         // 就近改到对手侧面，并保持下一招所需的身位。仍在本轮已有的可走地块中选点。
@@ -830,6 +839,8 @@ public static class CombatPlanner
                 score -= 5f;
             if (footwork)
                 score -= Vector2.Distance(position.Position, step) * 1.4f;
+            if (pursuit && currentDistance > preferredRange + 1f)
+                score += Mathf.Clamp(currentDistance - distanceToPrimary, -4f, 4f) * 1.7f;
             if (position.IsCurrentPosition)
                 currentScore = score;
             if (score <= bestScore) continue;

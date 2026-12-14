@@ -25,6 +25,31 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private readonly Transform root;
     private readonly Rect worldArea;
     private readonly PixelWorldCanvas canvas;
+    private BodyBrush behind;
+
+    /// <summary>让持续法体与地面读招在人物背后展开。只在首次使用时加入共用画层。</summary>
+    internal ISpellBrush BehindActors => behind ??= new BodyBrush(this);
+
+    private sealed class BodyBrush : ISpellBrush
+    {
+        private readonly WorldSpellBrush owner;
+        internal readonly PixelWorldCanvas Surface;
+
+        internal BodyBrush(WorldSpellBrush owner)
+        {
+            this.owner = owner;
+            Rect area = owner.worldArea;
+            Surface = new PixelWorldCanvas(owner.root, "四代法术 · 人物后方", RenderSortingLayerNames.Objects_4, -90,
+                Mathf.CeilToInt(area.width * Density), Mathf.CeilToInt(area.height * Density), Density);
+            Surface.Place(area.center, false);
+        }
+
+        public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f) =>
+            Surface.Disc(owner.Pixel(centre), radius.x * Density, radius.y * Density, color, alpha);
+
+        public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f) =>
+            Surface.Bar(owner.Pixel(from), owner.Pixel(to), width * Density * .5f, color, alpha);
+    }
     private readonly Dictionary<int, VeilPicture> veils = new();
     private readonly Dictionary<int, PartPicture> pictures = new();
     private readonly List<int> retired = new();
@@ -153,6 +178,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     {
         elapsed = time;
         canvas.Clear();
+        behind?.Surface.Clear();
         fire?.Begin();
     }
 
@@ -303,6 +329,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         }
         foreach (int seed in retired) pictures.Remove(seed);
         retired.Clear();
+        behind?.Surface.Publish();
         canvas.Publish();
     }
 
@@ -321,6 +348,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         foreach (PartPicture picture in pictures.Values) picture.Art.Dispose();
         foreach (GroundSurfaceV4 surface in ground.Values) surface.Dispose();
         fire?.Dispose();
+        behind?.Surface.Dispose();
         canvas.Dispose();
     }
 

@@ -6,6 +6,7 @@ using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
 using UnityEngine;
+using PixelFx.Cultiway;
 
 using Friflo.Engine.ECS;
 
@@ -64,6 +65,8 @@ internal static class FormationCueConstruction
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Self, DamageScale = 0f },
             Root = new ConstructionNode
             {
+                PixelPainter = skill == CoreFormationSkills.EarthWard ? OfficialEffects.StoneWard :
+                    skill == CoreFormationSkills.EarthWardImpact ? OfficialEffects.StoneWardContact : null,
                 Id = "cue", Form = form, Matter = matter, Scale = scale, Volume = 0f,
                 ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .58f,
                 Operations = new[]

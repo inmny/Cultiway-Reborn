@@ -33,6 +33,27 @@ var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.LiveC
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.LiveComboVeteran." + weapon)
         .SetStats(new BaseStats { [strings.S.damage] = boost, [strings.S.health] = 460f }).SetDuration(90f).Build();
 CombatStatusEffects.ApplyStatus(hero, veteran, 90f, hero);
+// 正式交战的两座城提供持续阵营关系，国王留在场外。开战后只记录，不重设仇恨和目标。
+City Army(float x)
+{
+    Actor founder = Make(x);
+    Place(founder, x, 55f);
+    founder.joinLanguage(World.world.languages.newLanguage(founder, true));
+    founder.setCulture(World.world.cultures.newCulture(founder, true));
+    World.world.kingdoms.makeNewCivKingdom(founder);
+    var city = World.world.cities.buildNewCity(founder, founder.current_tile.zone);
+    founder.joinCity(city);
+    return city;
+}
+City enemyCamp = null;
+if (opponents == 100)
+{
+    var home = Army(40f);
+    enemyCamp = Army(98f);
+    hero.joinCity(home);
+    hero.setProfession(UnitProfession.Warrior);
+    World.world.wars.newWar(home.kingdom, enemyCamp.kingdom, WarTypeLibrary.normal);
+}
 var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
 var known = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(owner, known);
@@ -86,7 +107,12 @@ for (int trial = 0; trial < rounds; trial++)
         var spot = positions[i];
         var foe = Make(x0 + spot.X, i == foes.Length - 1 ? "orc" : "human");
         Place(foe, x0 + spot.X, y0 + spot.Y);
-        foe.setKingdom(wild);
+        if (enemyCamp == null) foe.setKingdom(wild);
+        else
+        {
+            foe.joinCity(enemyCamp);
+            foe.setProfession(UnitProfession.Warrior);
+        }
         Equip(foe, i == foes.Length - 1 ? "cultiway_iron_shield" : i == 0 && weapon == "shield" ? "spear_iron" :
             i % 3 == 2 ? "axe_iron" : "sword_iron");
         // 对手也有实战实力，前排用低一阶骑士，其余保持普通兵器与普通自主战斗。
@@ -138,6 +164,9 @@ for (int trial = 0; trial < rounds; trial++)
     var shooting = ranged.action;
     var native = new List<double>();
     int enemyAttacks = 0;
+    int lostHostility = 0;
+    double nextAudit = 0;
+    var audits = new List<object>();
     var enemyIds = new HashSet<long>(opponentIds);
     long heroId = hero.id;
     bool ObserveAttack(AttackData data, bool used)
@@ -169,25 +198,32 @@ for (int trial = 0; trial < rounds; trial++)
             var fighter = actor.GetExtend();
             if (fighter.HasCultisys<Knight>()) fighter.GetCultisys<Knight>().vigor = actor.stats[BaseStatses.MaxVigor.id];
             if (actor == hero) continue;
-            actor.addAggro(hero); actor.setAttackTarget(hero); hero.addAggro(actor);
+            actor.addAggro(hero);
+            hero.addAggro(actor);
+            actor.setAttackTarget(hero);
         }
         for (int i = 0; i < foes.Length; i++)
         {
             int hp = i == foes.Length - 1 ? 560 : i == 2 ? 152 : 71;
             foes[i].setHealth(Mathf.Min(foes[i].getMaxHealth(), hp));
         }
-        hero.setHealth(hero.getMaxHealth());
+        initialHealth = hero.getMaxHealth();
+        hero.setHealth(initialHealth);
         owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
         hero.setAttackTarget(foes[0]);
         Config.paused = false;
-        double deadline = Time.realtimeSinceStartupAsDouble + 75;
+        double lastProgress = Time.realtimeSinceStartupAsDouble;
         while (stop - begin < (opponents == 100 ? 30.0 : 18.0) && hero.isAlive() && falls.Count < foes.Length)
         {
             await Game.NextFrame();
-            if (Time.realtimeSinceStartupAsDouble > deadline) throw new TimeoutException("世界推进停滞");
             stop = World.world.getCurWorldTime();
             float dt = (float)(stop - previous);
-            if (dt <= 0f) continue;
+            if (dt <= 0f)
+            {
+                if (Time.realtimeSinceStartupAsDouble - lastProgress > 15) throw new TimeoutException("世界推进停滞");
+                continue;
+            }
+            lastProgress = Time.realtimeSinceStartupAsDouble;
             previous = stop;
             for (int i = 0; i < foes.Length; i++)
             {
@@ -201,6 +237,25 @@ for (int trial = 0; trial < rounds; trial++)
             Vector2 desired = closest == null ? position : Vector2.Lerp(position, closest.current_position, weapon == "bow" ? .42f : .30f);
             if (opponents == 100)
             {
+                if (stop >= nextAudit)
+                {
+                    nextAudit = stop + .25;
+                    int alive = 0, hostile = 0, pursuing = 0, soldiers = 0, reachable = 0;
+                    foreach (var enemy in foes)
+                    {
+                        if (!enemy.isAlive() || !enemyIds.Contains(enemy.id)) continue;
+                        alive++;
+                        if (hero.kingdom.isEnemy(enemy.kingdom) && enemy.kingdom.isEnemy(hero.kingdom)) hostile++;
+                        if (enemy.attack_target == hero) pursuing++;
+                        if (enemy.isWarrior()) soldiers++;
+                        if (hero.canAttackTarget(enemy)) reachable++;
+                    }
+                    lostHostility += alive - hostile;
+                    audits.Add(new { t = stop - begin, alive, hostile, pursuing, soldiers, reachable,
+                        stunned = hero.hasStatusStunned(), unconscious = hero.is_unconscious,
+                        frozen = hero.stats.hasTag("frozen_ai"), immovable = hero.isImmovable(),
+                        attacking = hero.isAttackPossible(), moving = hero.is_moving });
+                }
                 float overview = Mathf.Clamp01((float)(2.8 - (stop - begin)));
                 desired = Vector2.Lerp(desired, new Vector2(x0 + 6.5f, y0), overview);
                 zoom = Mathf.Lerp(zoom, 6.35f + 3.15f * overview, 1f - Mathf.Exp(-2f * dt));
@@ -234,7 +289,7 @@ for (int trial = 0; trial < rounds; trial++)
     }
     var actual = starts.Where(x => x.SourceId == heroId).ToArray();
     var enemyActions = starts.Count(x => enemyIds.Contains(x.SourceId));
-    var record = new { opponents, enemyActions, enemyAttacks, initialHealth, finalHealth = hero.getHealth(), label, weapon, trial, situation, video, seconds = stop - begin, begin, hero = heroId, learned, falls, native, frames,
+    var record = new { opponents, audits, lostHostility, enemyActions, enemyAttacks, initialHealth, finalHealth = hero.getHealth(), label, weapon, trial, situation, video, seconds = stop - begin, begin, hero = heroId, learned, falls, native, frames,
         starts = actual.Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.SourceId, origin = x.Origin.ToString() }),
         damage = damage.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.TargetId, x.Damage.HealthLost, x.ForceApplied }),
         ends = ends.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.Cancelled }) };
@@ -248,6 +303,8 @@ for (int trial = 0; trial < rounds; trial++)
     clips.Add(new { video, seconds = stop - begin, fallen = falls.Count, attacks = actual.Length, native = native.Count });
     Check(actual.Any(x => x.Origin == ActiveAbilityUseOrigin.Autonomous), "由游戏正式自主受理战技");
     Check(enemyAttacks + enemyActions > 0, "对手实际出手");
+    if (opponents == 100) Check(foes.Length == 100 && audits.Count > 0 && lostHostility == 0,
+        "存活对手全程保持双向阵营敌意", lostHostility);
     // 两场之间清空对手，让先前的动作自然收势，确认人物实际交还控制。
     for (int i = 0; i < foes.Length; i++)
         if (foes[i].data?.id == opponentIds[i] && foes[i].isAlive()) foes[i].dieAndDestroy(AttackType.None);

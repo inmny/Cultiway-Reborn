@@ -180,13 +180,14 @@ internal static class ElementalStormsV4
         private void Paint(in SpellFrame frame, ISpellBrush brush, float strength, float beat)
         {
             float reach = radius * WorldSpellEffects.GroundScale(frame.ContactSize);
+            var rear = brush is WorldSpellBrush world ? world.BehindActors : brush;
             const float segment = Mathf.PI * 2f / 16f;
             for (int i = 0; i < 16; i++)
             {
                 Vector3 start = frame.Position + (Vector3)(Unit(i * segment) * reach);
                 Vector3 end = frame.Position + (Vector3)(Unit((i + .64f) * segment) * reach);
-                brush.Line(start, end, .13f, "#302936", strength * (.42f + .30f * beat));
-                brush.Line(start, end, .064f, rim, strength * (.45f + .27f * beat));
+                rear.Line(start, end, .13f, "#302936", strength * (.42f + .30f * beat));
+                rear.Line(start, end, .064f, rim, strength * (.45f + .27f * beat));
             }
             DrawBody(frame, brush, radius * WorldSpellEffects.GroundScale(frame.Size), strength, beat);
         }
@@ -211,29 +212,50 @@ internal static class ElementalStormsV4
         /// <param name="beat">实际作用时的亮度。</param>
         protected override void DrawBody(in SpellFrame frame, ISpellBrush brush, float reach, float strength, float beat)
         {
+            var rear = brush is WorldSpellBrush world ? world.BehindActors : brush;
             float height = frame.Size.z * 3.65f * Mathf.Sqrt(strength);
             float turn = -frame.Age * 8.6f + frame.Seed;
             Vector3 lean = (Vector3)frame.Forward * (.42f * reach);
-            brush.Disc(frame.Position, new Vector2(.57f, .28f) * reach, "#53262c", .8f * strength);
+            rear.Disc(frame.Position, new Vector2(.57f, .28f) * reach, "#53262c", .65f * strength);
             Vector3 axis = frame.Position + (lean + Vector3.forward * height) * .77f;
-            brush.Line(frame.Position, axis, reach * .32f, "#752b30", strength);
+            rear.Line(frame.Position, axis, reach * .32f, "#752b30", .87f * strength);
+            // 远侧暗焰先画，近侧亮焰再压住暗面。人物前面只留疏朗的飞火。
+            for (int side = 0; side < 2; side++)
             for (int band = 0; band < 2; band++)
             {
                 Vector3 previous = frame.Position;
-                for (int i = 1; i <= 16; i++)
+                for (int i = 1; i <= 24; i++)
                 {
-                    float rise = i / 16f;
+                    float rise = i / 24f;
                     float angle = turn + band * Mathf.PI + rise * 8.6f;
                     float spread = reach * Mathf.Lerp(.11f, .69f, rise) * strength;
-                    Vector3 point = frame.Position + lean * (rise * rise) + (Vector3)(Unit(angle) * spread) +
+                    Vector2 radial = Unit(angle);
+                    Vector3 point = frame.Position + lean * (rise * rise) + (Vector3)(radial * spread) +
                         Vector3.forward * (height * rise);
-                    float width = reach * Mathf.Lerp(.10f, .22f, rise);
-                    brush.Line(previous, point, width * 1.58f, "#812831", strength);
-                    brush.Line(previous, point, width, Mathf.Sin(angle) < 0f ? "#ff873b" : "#bc4840", strength);
-                    if (Mathf.Sin(angle) < -.42f)
-                        brush.Line(previous, point, width * .43f, "#ffe297", strength * (.65f + .35f * beat));
+                    bool near = radial.y < 0f;
+                    if (near == (side == 1))
+                    {
+                        float width = reach * (.105f + .10f * rise) * (1f - .82f * Mathf.InverseLerp(.8f, 1f, rise));
+                        rear.Line(previous, point, width * 1.48f, "#812831", .90f * strength);
+                        rear.Line(previous, point, width, near ? "#ff873b" : "#bc4840", strength);
+                        if (radial.y < -.25f)
+                        {
+                            Vector3 rim = Vector3.forward * (width * .22f);
+                            rear.Line(previous + rim, point + rim, width * .32f, "#ffe297", strength * (.72f + .28f * beat));
+                        }
+                    }
                     previous = point;
                 }
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                float age = Mathf.Repeat(frame.Age * 1.45f + i * .31f, 1f);
+                Vector2 radial = Unit(turn + i * 2.4f + age * 3.8f);
+                Vector3 point = frame.Position + (Vector3)radial * (reach * (.32f + age * .58f)) +
+                    lean * (age * age) + Vector3.forward * (height * age);
+                var layer = radial.y < -.4f ? brush : rear;
+                layer.Line(point, point + new Vector3(radial.y * .12f, -radial.x * .12f, .125f),
+                    .08f, "#ffcf71", strength * Mathf.Sin(Mathf.PI * age));
             }
         }
     }

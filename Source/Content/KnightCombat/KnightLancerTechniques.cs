@@ -14,7 +14,7 @@ namespace Cultiway.Content.KnightCombat;
 internal static class KnightLancerTechniques
 {
     /// <summary>苍穹坠击在落点周围的地面影响半径。</summary>
-    internal const float SkyfallRadius = 2f;
+    internal const float SkyfallRadius = 3f;
     public static KnightTechniqueActiveUseProfile CreateArmorPiercingThrustProfile()
     {
         return new KnightTechniqueActiveUseProfile

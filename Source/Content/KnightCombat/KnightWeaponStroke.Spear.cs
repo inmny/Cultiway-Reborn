@@ -41,9 +41,22 @@ internal sealed partial class KnightWeaponStroke
                     fan[0] = Vector2.Lerp(a, fan[0], .68f);
                     fan[3] = Vector2.Lerp(b, fan[3], .68f);
                     air.Poly(colors.Body, .76f * opacity, fan);
+                    // 两道随扫面收拢的锋纹，亮脊留在实际枪尖，内侧以浅色碎芒断开。
+                    Vector2 innerA = Vector2.Lerp(a, Pixel(from.Hand), .26f + .19f * (1f - opacity));
+                    Vector2 innerB = Vector2.Lerp(b, Pixel(to.Hand), .26f + .19f * (1f - opacity));
+                    air.Bar(innerA, innerB, .70f, "#d3f5ff", .74f * opacity);
+                    if ((i & 1) == 0)
+                        air.Bar(Vector2.Lerp(innerA, a, .34f), Vector2.Lerp(innerB, b, .62f), .58f,
+                            "#9ce6ff", .88f * opacity);
                     DrawBlueEdge(a, b, 4.3f, opacity);
                     break;
                 case KnightManeuver.Charge:
+                    Vector2 lateral = Vector2.Perpendicular((b - a).normalized);
+                    for (int flank = -1; flank <= 1; flank += 2)
+                    {
+                        Vector2 offset = lateral * flank * (2f + (1f - opacity) * 4.8f);
+                        air.Bar(a + offset, b + offset * .9f, .65f, "#82d8ff", .85f * opacity);
+                    }
                     DrawBlueEdge(a, b, 4.8f, opacity);
                     break;
                 case KnightManeuver.RushStop:

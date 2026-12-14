@@ -13,7 +13,7 @@ public sealed partial class OfficialEffects
     {
         Shard, Blade, Sword, Palm, Flame, Vapor, Wave, Wall, Shield, Growth, Lightning, Seal, Field, Whale,
         Colossus, Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark, Binding, Frost, Bell, Dragon, SectVein,
-        Veil, FoldedWard, Wake
+        Veil, FoldedWard, Wake, Slate
     }
 
     /// <summary>同种运动复用绘制结果，只为实际用到的阶段生成贴片。</summary>
@@ -299,6 +299,14 @@ public sealed partial class OfficialEffects
             float noise = PixelMotion.Noise(91 + phase / 3, y * 79 + x);
             switch (shape)
             {
+                case Shape.Slate:
+                    double edge = Math.Max(Math.Abs(u) * .96, Math.Abs(v) * .76 + Math.Abs(u) * .51);
+                    if (edge > .94 || v < -.88) return null;
+                    if (edge > .84 || v > .91) return Gray(62);
+                    if (edge > .74 || v < -.70) return Gray(u + v < 0 ? 255 : 119);
+                    if (Math.Abs(u) + Math.Abs(v) * .72 < .29) return Gray(255);
+                    if (Math.Abs(v + .23 * u + .28) < .065) return Gray(105);
+                    return Gray(u < .02 ? v < -.33 ? 236 : 195 : 147);
                 case Shape.Flame:
                     double core = Math.Sqrt(Math.Pow((u - .24) * 1.24, 2) + v * v * 1.2);
                     double tail = Math.Abs(v + Math.Sin(u * 16 - age * 6) * .16) * (1.3 + Math.Max(0, -u));

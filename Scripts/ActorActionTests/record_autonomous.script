@@ -2,7 +2,8 @@
 Randy.resetSeed(1312);
 bool basic = scene == "autonomous-basic";
 bool mixed = scene == "autonomous-mixed";
-bool grown = scene == "autonomous-grown" || mixed;
+bool storm = scene == "autonomous-storm";
+bool grown = scene == "autonomous-grown" || mixed || storm;
 var repertoire = new List<object>();
 Actor lancer = Make(65.35f), adept = Make(67f, "orc");
 Actor[] fighters = { lancer, adept };
@@ -31,6 +32,7 @@ foreach (var actor in fighters)
         Cultisyses.Xian.GrantToRealm(owner, Cultiway.Content.Const.XianLevels.Jindan);
         for (int i = 0; i < 6; i++) Cultisyses.Xian.GrantNextMinor(owner);
         Check(owner.HasComponent<Jindan>(), "按进阶奖励结丹");
+        if (storm) learn.Invoke(null, new object[] { owner, actor == lancer ? "v4.fire_tornado" : "v4.rolling_stone" });
     }
     else if (!basic)
     {
@@ -83,7 +85,7 @@ foreach (var actor in fighters)
     repertoire.Add(new { actor = actor.id, power = owner.GetPowerLevel(), abilities = known.Select(h => h.EntryId).ToArray() });
 }
 Vector2 middle = (lancer.current_position + adept.current_position) * .5f + Vector2.up * .45f;
-float zoom = 4.15f;
+float zoom = storm ? 5.2f : 4.15f;
 CameraAt(middle.x, middle.y, zoom); await Advance(.18f); await Settle(3f);
 var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
 var spells = new Dictionary<long, Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
@@ -132,10 +134,10 @@ try
         if ((lancer.current_position - a).sqrMagnitude < .000001f && (adept.current_position - b).sqrMagnitude < .000001f) stationary += dt;
         a = lancer.current_position; b = adept.current_position; last = now;
         float high = Mathf.Max(lancer.position_height, adept.position_height);
-        Vector2 centre = (a + b) * .5f + Vector2.up * (.5f + high * .3f);
+        Vector2 centre = (a + b) * .5f + Vector2.up * ((storm ? 1.25f : .5f) + high * .3f);
         float follow = 1f - Mathf.Exp(-9f * dt);
         middle = Vector2.Lerp(middle, centre, follow);
-        zoom = Mathf.Lerp(zoom, Mathf.Max(4.15f, Mathf.Abs(a.x-b.x)*.43f + 1.3f, (Mathf.Abs(a.y-b.y)+high)*.65f+1.6f), follow);
+        zoom = Mathf.Lerp(zoom, Mathf.Max(storm ? 5.2f : 4.15f, Mathf.Abs(a.x-b.x)*.43f + 1.3f, (Mathf.Abs(a.y-b.y)+high)*.65f+1.6f), follow);
         CameraAt(middle.x, middle.y, zoom);
         frames.Add(new { t = now-began, ax=a.x, ay=a.y, az=lancer.position_height, bx=b.x, by=b.y, bz=adept.position_height, hpA=lancer.data.health, hpB=adept.data.health });
     }
@@ -159,6 +161,9 @@ var record = new { began, stationary, lancer=lancer.id, adept=adept.id, frames, 
 File.WriteAllText(Path.Combine(folder,"duel.json"),JsonConvert.SerializeObject(record));
 Check(basic ? swings.Count > 0 : accepted.Count > 0, "自主发动攻击");
 Check(externalOrders == 0, "双方每次使用主动能力均由游戏决定");
+if (storm)
+    Check(ownSpells.Any(s => s.Definition == "v4.fire_tornado") && ownSpells.Any(s => s.Definition == "v4.rolling_stone"),
+        "实战中出现火龙卷和滚石");
 if (mixed)
 {
     Check(providers.Contains("content.knight_techniques") && providers.Contains("content.artifact") &&

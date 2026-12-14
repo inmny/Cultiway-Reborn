@@ -103,8 +103,20 @@ internal static class KnightTechniqueChains
         ConstructedAbilityService.QueuedDamageConfirmed += Damage;
         ConstructedAbilityService.CastEnded += Ended;
         CombatWorldService.TryLinkedTechnique += TryContinue;
+        CombatWorldService.WeaponDistance = FightingRange;
         ConstructedAbilityService.Recovering += Anticipate;
         ControlledCultivatorSkillControls.ReadLinks = PreviewLinks;
+    }
+
+    /// <summary>只在主线程读取装备与已学招式，规划线程只接收数字。</summary>
+    private static float FightingRange(ActorExtend owner)
+    {
+        if (!HighKnight(owner) || !owner.Base.hasWeapon()) return 0f;
+        string group = owner.Base.getWeaponAsset()?.group_id;
+        if (string.IsNullOrEmpty(group)) return 0f;
+        var state = opportunities.GetValue(owner.Base.data, static _ => new Opportunity());
+        RefreshLearned(owner, state, group);
+        return state.Learned.Count == 0 ? 0f : WeaponCombatProfile.For(group).FightingRange;
     }
 
     /// <summary>换世界时一并丢弃旧的施放和选招资料。</summary>
@@ -439,11 +451,14 @@ internal static class KnightTechniqueChains
                 enemies.Add(target);
         });
         if (enemies.Count == 0) return false;
-        // 密阵中只为最近的目标计算周围压力与出路。
+        // 密阵保留最近八人，再沿距离分层观察后排，避免突进总是只看见过近的敌人。
         enemies.Sort((left, right) => ((left.current_position - start).sqrMagnitude)
             .CompareTo((right.current_position - start).sqrMagnitude));
         using var targets = new ListPool<Target>();
         int limit = Math.Min(16, enemies.Count), near = 0;
+        if (enemies.Count > limit)
+            for (int i = 8; i < limit; i++)
+                enemies[i] = enemies[8 + (i - 8) * (enemies.Count - 9) / 7];
         for (int i = 0; i < limit; i++)
         {
             Actor enemy = enemies[i];
@@ -635,7 +650,8 @@ internal static class KnightTechniqueChains
                 5.2f + .92f * Math.Min(near, 5) + (linked && !touched ? .85f : 0f) - .28f * distance,
             KnightManeuver.Advance when distance >= 1.3f =>
                 3.5f + (moved && same ? 2.6f : 0f) + (withdrew ? 1.4f : 0f) + (near <= 1 ? 1.05f : 0f),
-            KnightManeuver.Charge when target.Lane >= 2 => 2.9f + .94f * target.Lane + .21f * distance,
+            KnightManeuver.Charge when target.Lane >= 2 => 2.9f + 1.12f * target.Lane + .31f * distance,
+            KnightManeuver.Charge when near == 0 && distance > 3f => 3.6f + .34f * distance,
             KnightManeuver.RushStop when target.Lane <= 2 => 4.15f + (target.Incoming ? .9f : 0f) + (touched ? 1.0f : 0f),
             KnightManeuver.CloseSweep when distance < 1.6f => 4.3f + 1.3f * (1.6f - distance) + (target.Incoming ? .65f : 0f),
             KnightManeuver.Lift when (impact || use.ChoosesOpenSide && target.Incoming) &&
@@ -646,6 +662,7 @@ internal static class KnightTechniqueChains
             KnightManeuver.Skyfall when hammer && (target.Cluster >= 2 || moved && same) =>
                 2.35f + 1.32f * target.Cluster + (moved && same ? 1.35f : 0f),
             KnightManeuver.Skyfall when target.Cluster >= 3 => 1.35f + .88f * target.Cluster + (linked ? .6f : 0f),
+            KnightManeuver.Skyfall when near == 0 && distance > 4.5f => 2.8f + .4f * distance,
             KnightManeuver.Turn when (impact || withdrew) && turn < .26f && (target.Incoming || touched) =>
                 5.9f - 2.6f * turn + (target.Incoming ? .75f : 0f),
             KnightManeuver.Guard when target.Incoming => 3.7f + (distance < 1.45f ? .95f : 0f) +

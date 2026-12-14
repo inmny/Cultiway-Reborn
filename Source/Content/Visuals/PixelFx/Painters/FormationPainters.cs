@@ -10,6 +10,8 @@ public sealed partial class OfficialEffects
         BodyAura = "cultiway:formation/body", DragonAura = "cultiway:formation/dragon",
         YinAura = "cultiway:formation/yin", YangAura = "cultiway:formation/yang", SectVein = "cultiway:artifact/sect-vein";
 
+    public const string StoneWard = "cultiway:ward/slate", StoneWardContact = "cultiway:ward/slate-contact";
+
     private static readonly string[] phaseKeys =
     {
         "cultiway:formation/metal", "cultiway:formation/wood", "cultiway:formation/water",
@@ -21,6 +23,8 @@ public sealed partial class OfficialEffects
 
     private void RegisterFormationPainters(EffectRegistry registry)
     {
+        registry.AddPainter(StoneWard, DrawStoneWard);
+        registry.AddPainter(StoneWardContact, DrawStoneContact);
         registry.AddPainter(SwordAura, DrawSwordAura);
         registry.AddPainter(SpiritAura, DrawSpiritAura);
         registry.AddPainter(BodyAura, (in EffectPose pose, List<PixelDraw> output) => DrawAvatar(Shape.Colossus, in pose, output));
@@ -32,6 +36,35 @@ public sealed partial class OfficialEffects
         {
             int element = phase;
             registry.AddPainter(PhaseAura(element), (in EffectPose pose, List<PixelDraw> output) => DrawPhase(element, in pose, output));
+        }
+    }
+
+    /// <summary>岩甲按护体构造的实际展开量升起，中间留出人物的位置。</summary>
+    private void DrawStoneWard(in EffectPose pose, List<PixelDraw> output)
+    {
+        float scale = Math.Min(1f, Math.Max(pose.Size.X, pose.Size.Y) * .48f);
+        if (scale < .05f) return;
+        for (int i = 0; i < 6; i++)
+        {
+            var dir = Heading(i * 1.0471976f + (float)(pose.Time % 60d) * .73f);
+            var plate = pose.Center + dir * (.76f * scale) + Vector3.UnitZ * (.25f * scale);
+            Sprite(Shape.Slate, 0, in pose, output, plate, .38f * scale, .58f * scale,
+                new Rgba32(246, 190, 112, (byte)(dir.Y < -.5f ? 156 : 236)));
+        }
+    }
+
+    /// <summary>只有吸收了实际伤害才弹出小岩屑。碎片尺寸独立于原版墙体的长宽比。</summary>
+    private void DrawStoneContact(in EffectPose pose, List<PixelDraw> output)
+    {
+        float scale = Math.Min(1f, Math.Max(pose.Size.X, pose.Size.Y) * .34f);
+        int frame = Frame(pose.Time);
+        for (int i = 0; i < 9; i++)
+        {
+            var dir = Heading(i * 2.399963f + (float)(pose.Time % 60d) * 1.6f);
+            float reach = (.46f + .16f * (i % 4)) * scale;
+            Vector3 point = pose.Center + dir * reach + Vector3.UnitZ * (.13f + (i % 3) * .22f) * scale;
+            Sprite(Shape.Shard, frame, in pose, output, point, .20f * scale, .27f * scale,
+                i % 3 == 0 ? new Rgba32(255, 225, 140, 255) : new Rgba32(182, 141, 94, 230));
         }
     }
 

@@ -685,6 +685,8 @@ public sealed class CombatPlanningSnapshot
     public bool HighFidelity;
     /// <summary>达到金丹同等战力且正在与人物交手，可按已学招式选位。</summary>
     internal bool PreferTechniques;
+    /// <summary>已学兵器的常用作战距离，零表示由当前动作决定。</summary>
+    internal float WeaponDistance;
     /// <summary>采样时该人物最近真正发动的招式。</summary>
     internal CombatTechniqueHistory Techniques;
     public bool GroupRouted;

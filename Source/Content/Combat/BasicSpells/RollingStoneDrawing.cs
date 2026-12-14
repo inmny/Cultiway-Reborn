@@ -85,7 +85,7 @@ internal sealed class RollingStoneDrawing : IDisposable
         this.passable = passable;
         ground = new PixelWorldCanvas(root, "滚石 · 地面", RenderSortingLayerNames.Objects_4, -108,
             FrameSize, FrameSize, Density);
-        solid = new PixelWorldCanvas(root, "滚石 · 岩块", RenderSortingLayerNames.EffectsTop_5, 0,
+        solid = new PixelWorldCanvas(root, "滚石 · 岩块", RenderSortingLayerNames.Objects_4, -87,
             FrameSize, FrameSize, Density);
     }
 
@@ -115,7 +115,7 @@ internal sealed class RollingStoneDrawing : IDisposable
         else
         {
             DrawGrit(elapsed);
-            if (Grand) DrawTreads(elapsed);
+            DrawTreads(elapsed);
             if (endAt < 0f)
                 DrawStone(foot, radiusAt(elapsed), travelAt(elapsed) / Radius);
             else
@@ -178,8 +178,23 @@ internal sealed class RollingStoneDrawing : IDisposable
             triangle[1] = projected[second];
             triangle[2] = projected[third];
             solid.Poly(Faces[shade], 1f, triangle);
-            if (Grand && growth > .18f)
-                DrawStrata(index, shade, growth);
+            if (Mathf.Abs(Vector3.Cross(triangle[1] - triangle[0], triangle[2] - triangle[0]).z) < 9f) continue;
+            DrawStrata(index, shade, .73f + .27f * growth);
+            Vector2 a = triangle[0], b = triangle[1], c = triangle[2];
+            Vector2 edge = Vector2.Lerp(a, b, .64f);
+            Vector2 seam = Vector2.Lerp(edge, c, .48f);
+            Vector2 vein = Vector2.Lerp(seam, a, .24f);
+            solid.Bar(edge, seam, .55f, Shade, .78f);
+            solid.Bar(seam, vein, .46f, Shade, .81f);
+            solid.Bar(Vector2.Lerp(edge, a, .04f), Vector2.Lerp(seam, a, .06f), .40f,
+                Faces[Mathf.Min(shade + 2, Faces.Length - 1)], .88f);
+            for (int spot = 0; spot < 3; spot++)
+            {
+                float along = .1f + PixelMotion.Noise(Seed + index, spot + 3) * .8f;
+                float inset = .12f + PixelMotion.Noise(Seed - index, spot + 19) * .55f;
+                Vector2 chip = Vector2.Lerp(Vector2.Lerp(a, b, along), c, inset);
+                solid.Bar(chip, Vector2.Lerp(chip, a, .16f), .54f, spot == 0 ? "#dac49c" : Shade, .66f);
+            }
         }
     }
 

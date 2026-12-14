@@ -19,7 +19,7 @@
     "Stages": [{"Id": "sweep", "From": 0.153, "Until": 0.418}],
     "ImpactRecoil": 0.067,
     "RecoilSeconds": 0.12,
-    "Contact": {"Mode": "Once", "MaximumTotal": 4},
+    "Contact": {"Mode": "Once", "MaximumTotal": 12},
     "Impact": {"Targets": "Hostile", "DamageScale": 1.34, "Impulse": [3.1, 0, 0], "ForceAfterDamage": true, "StaggerSeconds": 0.18, "SlideSeconds": 0.16},
     "Construction": {
       "Parts": [
