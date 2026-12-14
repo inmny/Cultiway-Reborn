@@ -36,9 +36,14 @@ public class BehCraftTalisman : BehaviourActionActor
         var ae = pObject.GetExtend();
         if (!ae.HasCultisys<Xian>()) return BehResult.Stop;
         ref var xian = ref ae.GetCultisys<Xian>();
+        string prepared = pObject.ai.task == ActorTasks.CraftTalisman
+            ? Autonomy.WorkshopTime.PreparedSpell(pObject, "seal") : "";
         using var candidates = new ListPool<Entity>();
         foreach (var skill in ae.GetLearnedSkillsInOrder())
+        {
+            if (!string.IsNullOrEmpty(prepared) && skill.GetComponent<SkillContainer>().SkillEntityAssetID != prepared) continue;
             if (CanEngrave(ae, skill, xian.wakan)) candidates.Add(skill);
+        }
         if (!candidates.Any()) return BehResult.Stop;
 
         Entity chosen = candidates.GetRandom();
@@ -92,21 +97,24 @@ public class BehCraftTalisman : BehaviourActionActor
             : ae;
         ArtifactProductionService.AddOutputs(receiver, item, outputCount, clone =>
         {
+            Testing.SimulationLab.Active?.Finished(clone, pObject, "talisman");
             ref var copy = ref clone.GetComponent<Talisman>();
             Entity engravedSkill = copy.SkillContainer = ConsumableSpellSnapshot.Capture(copy.SkillContainer);
             clone.AddRelation(new SkillMasterRelation { SkillContainer = engravedSkill });
         });
         if (Testing.SimulationLab.Active is { } lab)
         {
+            lab.Finished(item, pObject, "talisman");
             lab.Session.Record("made.talisman", pObject.id, item.Pid, outputCount);
             lab.Session.Add("output.talisman", outputCount);
         }
         result.Feedback.Publish(ArtifactVisualChannels.CraftResult);
+        Crafting.Workload.Complete(pObject, "seal");
         return BehResult.Continue;
     }
 
     /// <summary>先核对已学术能封存，再检查能否把整次释放预付进符。</summary>
-    private static bool CanEngrave(ActorExtend actor, Entity skill, float available)
+    internal static bool CanEngrave(ActorExtend actor, Entity skill, float available)
     {
         if (!ConsumableSpellSnapshot.Supports(skill, mana: false) ||
             skill.GetComponent<SkillContainer>().Asset.SealedOnly ||

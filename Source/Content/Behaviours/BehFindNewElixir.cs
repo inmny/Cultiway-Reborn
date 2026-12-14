@@ -36,7 +36,7 @@ public sealed class BehFindNewElixir : BehCityActor
             return BehResult.Continue;
         }
 
-        if (CraftSessionService.HasActiveCraft(actor) || Autonomy.DailyWork.ReadyRecipe(actor.GetExtend()) != null)
+        if (CraftSessionService.HasActiveCraft(actor) || Autonomy.FinishedGoods.Order(actor.GetExtend()) != null)
             return BehResult.Stop;
         using var pool = new ListPool<Entity>(Autonomy.DailyWork.ResearchStock(actor.GetExtend()));
         if (!pool.Any()) return BehResult.Stop;
@@ -48,7 +48,8 @@ public sealed class BehFindNewElixir : BehCityActor
         Entity[] materials = pool.SampleOut(ingredientCount).ToArray();
         if (!ElixirDiscoveryService.TryDiscover(actor, materials, out _, out _))
             return BehResult.Stop;
-        actor.timer_action = Randy.randomFloat(TimeScales.SecPerMonth, TimeScales.SecPerYear);
+        Workload.Complete(actor, "research");
+        Autonomy.PersonalPlans.Main.Advanced(actor, Autonomy.GrowthPath.Research);
         return BehResult.Continue;
     }
 }

@@ -42,22 +42,32 @@ public class BehMagicMeditate : BehCityActor
 
         if (time > 0)
         {
-            time -= TickInterval;
+            float elapsed = System.Math.Min(time, Autonomy.WorkClock.Take(pObject, this));
+            time -= elapsed;
 
             // 主动冥想按精神力容量计算基础收益，先天神识只作为天赋乘子。
             if (magic.spirit < max_spirit)
             {
                 var monthly_gain = max_spirit * MagicSetting.MeditateSpiritGainRatioPerMonth * talent_multiplier;
                 var gain = Mathf.Min(
-                    monthly_gain / TimeScales.SecPerMonth * TickInterval,
+                    monthly_gain / TimeScales.SecPerMonth * elapsed * (pObject.isBaby() ? .35f : 1f),
                     max_spirit - magic.spirit);
                 magic.spirit += gain;
-                if (gain > 0f) CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Magic);
+                if (gain > 0f)
+                {
+                    CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Magic);
+                    Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Magic);
+                    var lab = Testing.SimulationLab.Active;
+                    lab?.Progress(pObject, "magic.seconds", elapsed);
+                    lab?.Progress(pObject, "magic.gain", gain);
+                    lab?.Progress(pObject, pObject.isBaby() ? "magic.child.seconds" : "magic.adult.seconds", elapsed);
+                }
             }
 
             // 资源积累和进阶结算分离；满值后退出，让工作选择器调度统一进阶任务。
-            if (magic.spirit >= max_spirit - 0.1f)
+            if (magic.spirit >= max_spirit * (pObject.isBaby() ? .8f : 1f) - 0.1f)
             {
+                Autonomy.WorkClock.End(pObject);
                 pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, -TimeScales.SecPerMonth);
                 return BehResult.Continue;
             }
@@ -73,6 +83,7 @@ public class BehMagicMeditate : BehCityActor
 
         // 本轮闭关时长用尽，等待 job 循环开启下一轮随机闭关
         pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, -TimeScales.SecPerMonth);
+        Autonomy.WorkClock.End(pObject);
         ActorActions.EndActivity(pObject, ActorActionId.Meditate);
         return BehResult.Continue;
     }

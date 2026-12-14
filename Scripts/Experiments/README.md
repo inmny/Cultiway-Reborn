@@ -88,3 +88,17 @@ python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-after
 ```
 
 指定开发副本时将 `--name 名称` 放在子命令前。`observe` 默认 21,600 世界秒，使用 `--seconds` 和 `--seed` 调整。日长为六秒时十个游戏年共跨 120 个月。两组都从具备前提的人工存档开始，观察期无强制工作。比较会拒绝初档、首轮普查、执行参数、观察时长不匹配的结果。首个有宗门的普查给出时间上界，误差在采样间隔加一步内。`job` 是派出工作，`made` 是完成工序，`output` 才是交付数量。记录 `ai.blocked` 时尚未派工，不能与 `blocked` 的开工失败直接相加。`ai.group`、`ai.deferred` 计换工时的决策次数，同一个人可以被计多次。
+
+### 成长和成品使用
+
+```bash
+python3 Scripts/Experiments/autonomy.py growth /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py observe /tmp/ai-initial/sample-0 /tmp/ai-growth --seconds 21600 --seed 82417
+python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-growth
+```
+
+[growth 的独立验收](verify_growth.script)从居民中寻找零级、精神力为零的成年法师。两次载入同档，各执行 24 世界秒冥想，比较净增量，允许 5% 的采样误差。再检查同城预留、离城撤单、失败保留药丸和成功消耗。使用带有丹师、对应原料和零级法师的 `community` 样本。该验收主动指定任务，与自然观察分开执行。
+
+诊断模式的 `result.json` 包含 `outcomes`。其中 `growth` 以人物为键，`products` 的 `Number` 是本次实验的完工序号。`Created`、`Received`、`Used` 按开场后的游戏日记录，负数代表未观察到该事件。`Recipient` 是首位个人持有人，可能是制作者本人。`State` 只表示期末归属。`Active`、`Passive`、`Stats` 分别记录主动使用、响应事件和属性贡献，同一件可以落在多列。纸张在首发消费时记使用，举起又收回不计。
+
+`compare` 把新的 `magic.adult` 和 `magic.child` 普查项作为旧报告的可选字段。旧档没有成品明细时，只比较两边都能观察的总量。满一年使用率只取完工后至少又观察了 360 日的丹药。成年魔法师人年按相邻普查之间的时长乘前一次成年人数估计。`magic.seconds` 包括幼年启蒙，分龄时使用 `magic.adult.seconds` 和 `magic.child.seconds`。长期运行中帧间隔按末段窗口统计，样本量见 `frameWindow`。

@@ -9,5 +9,7 @@ public struct CraftSession : IComponent
     public string session_id;
     public long actor_id;
     public long order_id;
+    /// <summary>仅自动炼器记录使用者，零表示制作者自用。</summary>
+    public long customer_id;
     public CraftProcessType process;
 }

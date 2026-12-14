@@ -287,6 +287,12 @@ foreach (var key in new[] { "seal", "seal-miss", "sword", "sword-blocked" })
         Name = asset.GetName()
     }));
     var ability = blueprint.AbilitySet.abilities.Single(a => a.ability_id == asset.id);
+    // 单剑试挡隔离首刃接触，常规巡猎保留实际组合生成的全部投影。
+    if (blocked)
+    {
+        int count = Array.FindIndex(ability.parameters, parameter => parameter.key == "opening_count");
+        if (count >= 0) ability.parameters[count].integer = 1;
+    }
     blueprint.AbilitySet = new ArtifactAbilitySet { abilities = new[] { ability } };
     var artifact = ArtifactBlueprintCodec.Materialize(blueprint, owner.Base.getName());
     owner.AddSpecialItem(artifact);
@@ -352,8 +358,14 @@ foreach (var key in new[] { "seal", "seal-miss", "sword", "sword-blocked" })
             var p = (JArray)e["Point"];
             return new Vector3((float)p[0], (float)p[1], (float)p[2]);
         }
-        Check(At("出手").Length == 1 && At("收势").Length == 1 && art.Select(e => (long)e["Cast"]).Distinct().Count() == 1,
-            key + " 同一件原器身出手并完成战斗显示");
+        // 主剑归还一次，各个投影有独立的出手编号，共用同一驾驭者。
+        var releases = At("出手");
+        long body = (long)At("收势").Single()["Cast"];
+        Check(releases.Count(e => (long)e["Cast"] == body) == 1 &&
+            releases.Select(e => (long)e["Cast"]).Distinct().Count() == releases.Length &&
+            art.All(e => (long)e["Source"] == owner.Base.id) &&
+            (seal ? releases.Length == 1 : At("绕身蓄势").All(e => (long)e["Cast"] == body)),
+            key + " 原器身归还一次，独立投影逐次出手");
         Check(At("触地").Length == (seal ? 1 : 0) &&
               At("后招释放").Length == (misses || blocked ? 0 : 1) &&
               (At("扣血").Length > 0) == (!misses && !blocked),

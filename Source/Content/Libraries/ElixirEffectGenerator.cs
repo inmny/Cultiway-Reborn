@@ -53,6 +53,7 @@ public static class ElixirEffectGenerator
     private static void ApplyStatus(ElixirAsset elixir, ElixirEffectComposition composition)
     {
         var stats = FilterAttributes(composition.StatusStats);
+        elixir.ExtendsLife = stats.ContainsKey(S.multiplier_lifespan) || stats.ContainsKey(S.lifespan);
         var bonusStats = new BaseStats();
         foreach (var entry in stats) bonusStats[entry.Key] = entry.Value;
 
@@ -68,11 +69,12 @@ public static class ElixirEffectGenerator
         elixir.SetupStatusGain((ActorExtend actor, Entity _, ref Elixir component) =>
         {
             var multiplier = PotencyMultiplier(component.value);
-            StatusService.Apply(actor.Base, status, status.DefaultDuration * multiplier, null,
+            return StatusService.Apply(actor.Base, status, status.DefaultDuration * multiplier, null,
                 statusEntity => statusEntity.AddComponent(new StatusStatsMultiplier { Value = multiplier }),
-                StatusMerge.Independent);
+                StatusMerge.Independent).Changed;
         });
-        elixir.consumable_check_action = null;
+        elixir.consumable_check_action = (ActorExtend actor, Entity _, ref Elixir component) =>
+            stats.Count > 0 && StatusService.Find(actor.Base, status, null).IsNull;
     }
 
     private static void ApplyDataGain(ElixirAsset elixir, ElixirEffectComposition composition)
@@ -101,9 +103,10 @@ public static class ElixirEffectGenerator
                     fallbackAttributes.Count > 0 && GetDataGainStack(actor.Base, component.elixir_id) < 3;
                 elixir.SetupDataGain((ActorExtend actor, Entity _, ref Elixir component) =>
                 {
-                    if (ApplyTraitGain(actor, traits)) return;
-                    if (!ApplyAttributeGain(actor, fallbackAttributes, PotencyMultiplier(component.value))) return;
+                    if (ApplyTraitGain(actor, traits)) return true;
+                    if (!ApplyAttributeGain(actor, fallbackAttributes, PotencyMultiplier(component.value))) return false;
                     IncreaseDataGainStack(actor.Base, component.elixir_id);
+                    return true;
                 });
                 break;
             default:
@@ -111,8 +114,9 @@ public static class ElixirEffectGenerator
                     GetDataGainStack(actor.Base, component.elixir_id) < 3;
                 elixir.SetupDataGain((ActorExtend actor, Entity _, ref Elixir component) =>
                 {
-                    if (!ApplyAttributeGain(actor, attributes, PotencyMultiplier(component.value))) return;
+                    if (!ApplyAttributeGain(actor, attributes, PotencyMultiplier(component.value))) return false;
                     IncreaseDataGainStack(actor.Base, component.elixir_id);
+                    return true;
                 });
                 break;
         }

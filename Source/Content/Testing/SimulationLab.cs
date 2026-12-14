@@ -90,6 +90,7 @@ public sealed partial class SimulationLab
         Session.Record($"transition.{evt.Mode}.{evt.TransitionId}", actor.id);
         if (evt.Mode != ProgressionMode.Natural || !actor.asset.civ) return;
         Session.Record($"resident.{evt.Kind}", actor.id, amount: actor.getAge());
+        Progress(actor, "growth." + evt.TransitionId, 1);
         if (evt.Cultisys != Cultisyses.Xian) return;
         if (evt.Kind == ProgressionKind.Major)
         {
@@ -113,6 +114,8 @@ public sealed partial class SimulationLab
 
     private void Produced(ProductionCompletedEvent evt)
     {
+        Finished(evt.Product, evt.Producer.Base, evt.Product.TryGetComponent(out Elixir pill)
+            ? "pill." + pill.Type.effect_type : "artifact");
         Session.Record("made." + evt.Process, evt.Producer.Base.id, evt.Product.Pid, evt.OutputCount);
         Session.Add("output." + evt.Process, evt.OutputCount);
     }
@@ -155,7 +158,11 @@ public sealed partial class SimulationLab
                 Count("members");
             }
             if (owner.TryGetComponent(out Knight knight)) Count("knight." + knight.level);
-            if (owner.TryGetComponent(out Magic magic)) Count("magic." + magic.level);
+            if (owner.TryGetComponent(out Magic magic))
+            {
+                Count("magic." + magic.level);
+                Count(actor.isBaby() ? "magic.child" : "magic.adult");
+            }
             if (!owner.TryGetComponent(out Xian xian)) continue;
             Count("xian." + xian.level);
             if (!Session.Diagnose) continue;

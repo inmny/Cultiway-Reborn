@@ -187,6 +187,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         FindNewElixir.addBeh(new Autonomy.Workshop());
         FindNewElixir.addBeh(new BehGoToTileTarget());
         FindNewElixir.addBeh(new Autonomy.WorkshopArrival());
+        FindNewElixir.addBeh(new Autonomy.WorkshopTime("research", 6, Core.Visuals.ActorActions.ActorActionId.Study));
         FindNewElixir.addBeh(new BehFindNewElixir());
         FindNewElixir.addBeh(new BehExitBuilding());
         FindNewElixir.setIcon("cultiway/icons/iconElixirCauldron");
@@ -200,10 +201,10 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         
         BuildSect.addBeh(new BehBuildSect());
         
-        CraftTalisman.addBeh(new BehRandomWait(3 * TimeScales.SecPerMonth, 12 * TimeScales.SecPerMonth));
+        CraftTalisman.addBeh(new Autonomy.WorkshopTime("seal", 1));
         CraftTalisman.addBeh(new BehCraftTalisman());
 
-        CraftMagicScroll.addBeh(new BehRandomWait(3 * TimeScales.SecPerMonth, 12 * TimeScales.SecPerMonth));
+        CraftMagicScroll.addBeh(new Autonomy.WorkshopTime("scroll", 2));
         CraftMagicScroll.addBeh(new BehCraftMagicScroll());
         CraftMagicScroll.setIcon("cultiway/icons/iconCraftMagicScroll");
 
@@ -237,6 +238,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         WriteSkillbook.addBeh(new BehGetTargetBuildingMainTile());
         WriteSkillbook.addBeh(new BehGoToTileTarget());
         WriteSkillbook.addBeh(new BehStayInBuildingTarget());
+        WriteSkillbook.addBeh(new Autonomy.WorkshopTime("book", 12, Core.Visuals.ActorActions.ActorActionId.Study));
         WriteSkillbook.addBeh(new BehWriteSkillbook());
         WriteSkillbook.addBeh(new BehExitBuilding());
         WriteSkillbook.addBeh(new BehEndJob());

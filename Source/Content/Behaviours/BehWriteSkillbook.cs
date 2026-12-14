@@ -22,7 +22,7 @@ public class BehWriteSkillbook : BehCityActor
             if (ScriptureWritingService.TryWrite(actor, context, out string reasonLocaleKey))
             {
                 ControlledTaskOrderService.MarkExecutionCommitted(actor);
-                actor.timer_action = Randy.randomFloat(TimeScales.SecPerYear, TimeScales.SecPerYear * 3);
+                Crafting.Workload.Complete(actor, "book");
             }
             else
                 ControlledTaskOrderService.ReportExecutionFailure(actor, reasonLocaleKey);
@@ -38,7 +38,7 @@ public class BehWriteSkillbook : BehCityActor
         else if (Skills.ConstructedAbilityService.TryPickBook(actor, out var fallbackTarget, out string fallbackId))
             wrote = ScriptureWritingService.TryWriteConstruction(actor, fallbackTarget, fallbackId, out _);
         if (wrote)
-            actor.timer_action = Randy.randomFloat(TimeScales.SecPerYear, TimeScales.SecPerYear * 3);
+            Crafting.Workload.Complete(actor, "book");
         return BehResult.Continue;
     }
 }

@@ -29,13 +29,14 @@ public sealed class BehEnvironmentalCultivate : BehaviourActionActor
 
         if (time > 0f)
         {
-            time -= TickInterval;
+            float elapsed = System.Math.Min(time, Autonomy.WorkClock.Take(pActor, this) * Testing.SimulationLab.Rate("wait", pActor));
+            time -= elapsed;
             var context = new CultivationTriggerContext(
                 actor,
                 CultivationTriggerKind.ActiveTick,
                 CultivationActivityKind.EnvironmentalMeditation,
-                TickInterval, remainingActivitySeconds: time);
-            CultivateMethods.TryDispatch(in context);
+                elapsed, remainingActivitySeconds: time);
+            if (elapsed > 0) CultivateMethods.TryDispatch(in context);
 
             if (pActor.isAlive() && xian.wakan < pActor.stats[BaseStatses.MaxWakan.id] && time > 0f)
             {
@@ -47,6 +48,7 @@ public sealed class BehEnvironmentalCultivate : BehaviourActionActor
         }
 
         pActor.data.set(ContentActorDataKeys.CultivateTime_float, -TimeScales.SecPerMonth);
+        Autonomy.WorkClock.End(pActor);
         ActorActions.EndActivity(pActor, ActorActionId.Meditate);
         return BehResult.Continue;
     }

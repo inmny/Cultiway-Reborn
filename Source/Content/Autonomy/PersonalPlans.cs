@@ -17,6 +17,9 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>传承筹备当前缺失的第一项。已具备所有条件时才累积让出的机会。</summary>
 internal enum FoundingStep { None, Study, Recruit, Site, Found }
 
+/// <summary>各自保留尚未兑现的成长机会。</summary>
+internal enum GrowthPath { Xian, Magic, Knight, Research }
+
 /// <summary>本次入场以来的事实。稳定意愿和未兑现的机会随原版人物存读。</summary>
 internal sealed class PersonalPlan
 {
@@ -30,22 +33,43 @@ internal sealed class PersonalPlan
     internal string RecentJob;
     /// <summary>同一工作近期连续尝试的次数。</summary>
     internal int Repeats;
-    /// <summary>能修行却选了其他活动的次数，随人物读回。</summary>
-    internal int PracticeWait;
-    /// <summary>有闲置研究材料却先做其他工作的次数。</summary>
-    internal int StudyWait;
-    /// <summary>记录实际可行且让给其他事务的机会，战斗、保留原版工作和强制履约不参与。</summary>
-    internal void FinishRound(Actor actor, string selected, string practice, bool research)
+    private static readonly string[] Keys = { "Cultiway.AI.TrainingWait", "Cultiway.AI.MagicWait",
+        "Cultiway.AI.KnightWait", "Cultiway.AI.ResearchWait" };
+    private readonly int[] missed = new int[Keys.Length];
+    private int offered;
+    internal int StudyWait => missed[(int)GrowthPath.Research];
+
+    /// <summary>每个可行目标独立参选。越接近突破，越值得连续完成。</summary>
+    internal void OfferTraining(ref WorkChoice choice, GrowthPath path, string job, float ratio, int value, bool train)
     {
-        int train = practice == null ? PracticeWait : selected == practice ? 0 : Math.Min(6, PracticeWait + 1);
-        int learn = !research ? StudyWait : selected == ActorJobs.ElixirFinder.id ? 0 : Math.Min(6, StudyWait + 1);
-        if (train != PracticeWait) actor.data.set(TrainingKey, train);
-        if (learn != StudyWait) actor.data.set(StudyKey, learn);
-        PracticeWait = train;
-        StudyWait = learn;
+        if (string.IsNullOrEmpty(job)) return;
+        int index = (int)path;
+        offered |= 1 << index;
+        int wait = missed[index];
+        int finish = (int)(Math.Max(0, Math.Min(1, (ratio - .6f) / .4f)) * 32);
+        if (!train && wait < 2 && finish < 16) return;
+        choice.Offer(job, value + (train ? 10 : -6) + wait * 6 + finish,
+            wait >= 4 || finish >= 28 ? WorkTier.Goal : WorkTier.Routine);
     }
-    /// <summary>记录成长、研究机会，任务内容仍按当前能力重查。</summary>
-    private const string TrainingKey = "Cultiway.AI.TrainingWait", StudyKey = "Cultiway.AI.ResearchWait";
+
+    /// <summary>只累计确实能做的工作，选中尚未获得收益时继续保留。</summary>
+    internal void FinishRound(Actor actor, bool research)
+    {
+        if (research) offered |= 1 << (int)GrowthPath.Research;
+        for (int i = 0; i < missed.Length; i++)
+            if ((offered & (1 << i)) != 0 && missed[i] < 6) actor.data.set(Keys[i], ++missed[i]);
+        offered = 0;
+    }
+
+    /// <summary>清偿对应体系的等待，其他目标继续排队。</summary>
+    internal void Advanced(Actor actor, GrowthPath path)
+    {
+        int i = (int)path;
+        if (missed[i] == 0) return;
+        missed[i] = 0;
+        actor.data.set(Keys[i], 0);
+    }
+
     /// <summary>最近一轮到期评价的结果。</summary>
     internal WorkPriorities Priorities;
 
@@ -112,8 +136,7 @@ internal sealed class PersonalPlan
     {
         actor.data.get(Desire, out WantsSect, false);
         actor.data.get(Missed, out Passed, 0);
-        actor.data.get(TrainingKey, out PracticeWait, 0);
-        actor.data.get(StudyKey, out StudyWait, 0);
+        for (int i = 0; i < Keys.Length; i++) actor.data.get(Keys[i], out missed[i], 0);
         Priorities = Snapshot(actor.GetExtend()).Evaluate();
     }
 
@@ -141,6 +164,10 @@ internal sealed partial class PersonalPlans : BaseSystem
     internal void Attach()
     {
         InventoryLifecycle.RegisterAfterItemAdded(InventoryChanged);
+        InventoryLifecycle.RegisterAfterItemAdded((inventory, item) =>
+        {
+            if (inventory is ActorExtend owner) Testing.SimulationLab.Active?.Received(item, owner.Base);
+        });
         InventoryLifecycle.RegisterAfterItemExtracted(InventoryChanged);
         MainWorldActorTasks.Instance.Departed += Depart;
         ModClass.I.WorldSaves.WorldCleared += ClearWorld;
@@ -191,6 +218,9 @@ internal sealed partial class PersonalPlans : BaseSystem
                 records.Remove(id);
                 continue;
             }
+            if (!ControllableUnit.isControllingUnit(actor) &&
+                !Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(id, out _))
+                Medicine.TryUse(owner, actor.ai.job?.id);
             var plan = Get(owner);
             batch.Inputs[count++] = plan.Snapshot(owner);
         }
@@ -202,9 +232,17 @@ internal sealed partial class PersonalPlans : BaseSystem
         Testing.SimulationLab.Active?.Session.Add(parallel ? "ai.parallel" : "ai.local", count);
     }
 
+    /// <summary>正式收益回执不会为未入场人物创建计划。</summary>
+    internal void Advanced(Actor actor, GrowthPath path)
+    {
+        if (records.TryGetValue(actor.id, out var plan)) plan.Advanced(actor, path);
+    }
+
     /// <summary>人员离场时意愿随原人物保留，当前工作预留归还本地。</summary>
     internal void Depart(long id)
     {
+        var actor = World.world?.units?.get(id);
+        if (actor != null) WorkClock.End(actor);
         records.Remove(id);
         Space.Remove(id);
         SupplyOrders.Cancel(id);

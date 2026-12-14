@@ -68,7 +68,9 @@ public static class SectTreasurePlanner
             }
             else if (category == SpecialItemCategories.Artifact && !hasArtifact)
             {
-                priority = 3000;
+                int benefit = Autonomy.FinishedGoods.Value(actor, item);
+                if (benefit == 0) continue;
+                priority = 3000 + benefit;
             }
             else if (category == SpecialItemCategories.Talisman && !hasTalisman)
             {
@@ -76,7 +78,9 @@ public static class SectTreasurePlanner
             }
             else if (category == SpecialItemCategories.Elixir && !hasElixir)
             {
-                priority = 1000;
+                int benefit = Autonomy.FinishedGoods.Value(actor, item);
+                if (benefit == 0) continue;
+                priority = 1000 + benefit;
             }
             else
             {

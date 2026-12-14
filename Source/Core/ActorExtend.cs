@@ -497,12 +497,6 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         return _skill_entity_modifiers.TryGetValue(entity_id, out var res) ? res : default_modifiers;
     }
 
-    public static void RegisterActionOnGetStats(Action<ActorExtend, string> action)
-    {
-        action_on_get_stats += action;
-    }
-
-    private static Action<ActorExtend, string> action_on_get_stats;
     private static Action<ActorExtend, Actor, Kingdom> action_on_kill;
     private static Action<ActorExtend, BaseSimObject, float> action_on_be_attacked;
 
@@ -530,7 +524,6 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     public float GetStat(string stat_id)
     {
-        action_on_get_stats?.Invoke(this, stat_id);
         return Base.stats[stat_id];
     }
 
@@ -699,7 +692,10 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     public bool HasItem<TComponent>() where TComponent : struct, IComponent
     {
-        return GetItems().Any(x => x.HasComponent<TComponent>());
+        var items = E.GetRelations<InventoryRelation>();
+        for (int i = 0; i < items.Length; i++)
+            if (!items[i].item.IsNull && items[i].item.HasComponent<TComponent>()) return true;
+        return false;
     }
 
     public static void RegisterActionOnKill(Action<ActorExtend, Actor, Kingdom> action)

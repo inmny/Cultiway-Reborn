@@ -55,8 +55,10 @@ public class BehCraftElixir : BehCityActor
             try
             {
                 recipe.Craft(extend, craftingItem, actor.city.GetExtend(), ingredientArray);
+                Visuals.SpecialItemIconVfx.QueueGain(actor, craftingItem);
                 if (craftingItem.HasComponent<CraftSession>()) craftingItem.RemoveComponent<CraftSession>();
                 extend.Master(recipe, extend.GetMaster(recipe) + 1);
+                Workload.Complete(actor, "brew");
                 ControlledTaskOrderService.MarkExecutionCompleted(actor);
                 ModClass.LogInfo($"{actor.data.id} 完成制作 {recipe.GetName()} 送与 {actor.city.name}");
             }
@@ -76,7 +78,7 @@ public class BehCraftElixir : BehCityActor
             ArtifactProductionProcesses.Alchemy,
             recipe,
             craftingItem,
-            Randy.randomFloat(1f, 3f));
+            Workload.Step(actor, craftingItem, crafting.progress, forging: false));
         ElixirCraftStepEvent step = new(recipe, craftingItem, productionStep.Duration)
         {
             ProgressGain = productionStep.ProgressGain,
@@ -84,6 +86,8 @@ public class BehCraftElixir : BehCityActor
         ArtifactAbilityDispatcher.Dispatch(extend.E, step);
         crafting.progress += Math.Max(1, step.ProgressGain);
         actor.timer_action = Math.Max(0.15f, step.Duration);
+        Core.Visuals.ActorActions.ActorActions.Play(actor, Core.Visuals.ActorActions.ActorActionId.Work,
+            Core.Visuals.ActorActions.ActorActionSource.Activity, duration: actor.timer_action);
         productionStep.Feedback.Publish(ArtifactVisualChannels.CraftStep, actor.timer_action, craftingItem);
         return BehResult.RepeatStep;
     }

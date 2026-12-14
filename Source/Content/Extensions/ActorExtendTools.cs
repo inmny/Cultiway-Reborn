@@ -44,7 +44,7 @@ public static class ActorExtendTools
         {
             if (elixir_asset == null || elixir_asset.consumable_check_action?.Invoke(ae, elixir_entity, ref elixir) == false)
                 return false;
-            elixir_asset.effect_action?.Invoke(ae, elixir_entity, ref elixir);
+            if (elixir_asset.effect_action?.Invoke(ae, elixir_entity, ref elixir) != true) return false;
         }
         catch (Exception e)
         {
@@ -56,6 +56,7 @@ public static class ActorExtendTools
         ActorActions.Play(ae.Base, ActorActionId.Drink, ActorActionSource.Activity);
         SpecialItemIconVfx.QueueConsumeElixir(ae.Base, elixir_entity);
         var experiment = Testing.SimulationLab.Active;
+        experiment?.Used(elixir_entity, "consume");
         long item = experiment == null ? 0 : elixir_entity.Pid;
         elixir_entity.DeleteEntity();
         experiment?.Session.Record("elixir.consumed", ae.Base.id, item);

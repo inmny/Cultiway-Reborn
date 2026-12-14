@@ -27,24 +27,28 @@ internal static partial class DailyWork
             Testing.SimulationLab.Active?.Session.Record("ai.blocked.site", actor.id);
             return;
         }
+        var market = FinishedGoods.In(actor.city);
         bool brew = GeneralSettings.EnableElixirSystems;
-        bool refine = level >= XianLevels.Yuanying && GeneralSettings.EnableArtifactSystems;
+        bool refine = level >= XianLevels.Yuanying && GeneralSettings.EnableArtifactSystems &&
+            (!owner.HasItem<Artifact>() || market.Shortage(Goods.Artifact) > 0);
         if (!brew && !refine) return;
         bool material = owner.GetItems().Any(MaterialWorkshop.Available);
-        bool knows = brew && owner.HasMaster<ElixirAsset>();
-        if (knows && material && ReadyRecipe(owner) != null)
+        bool knows = brew && market.NeedsFormula(owner);
+        if (knows && material && FinishedGoods.Order(owner) != null)
         {
             SupplyOrders.Satisfied(actor);
             choice.Offer(ActorJobs.ElixirCrafter.id, value + 22);
+            if (refine && !owner.HasItem<Artifact>()) choice.Offer(ActorJobs.ArtifactCrafter.id, value + 20);
             return;
         }
         if (knows || refine && !material) SupplyOrders.Request(owner, knows, refine);
+        else SupplyOrders.Satisfied(actor);
         if (!material)
         {
             Testing.SimulationLab.Active?.Session.Record("ai.blocked.material", actor.id);
             return;
         }
-        if (refine) choice.Offer(ActorJobs.ArtifactCrafter.id, value + 16);
+        if (refine && market.Commission(actor) != null) choice.Offer(ActorJobs.ArtifactCrafter.id, value + 16);
         research = brew && ResearchStock(owner).Any();
         if (research)
             choice.Offer(ActorJobs.ElixirFinder.id, 50 + plan.StudyWait * 6,

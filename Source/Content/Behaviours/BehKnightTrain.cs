@@ -32,7 +32,12 @@ public class BehKnightTrain : BehCityActor
         var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth;
         float before = knight.vigor;
         knight.vigor = Mathf.Min(before + monthly_gain, maxVigor);
-        if (knight.vigor > before) CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Knight);
+        if (knight.vigor > before)
+        {
+            Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Knight);
+            Testing.SimulationLab.Active?.Progress(pObject, "knight.gain", knight.vigor - before);
+            CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Knight);
+        }
 
         var skillSystemsEnabled = GeneralSettings.EnableSkillSystems;
         var weaponResolved = KnightTechniqueAccessService.TryResolveWeapon(

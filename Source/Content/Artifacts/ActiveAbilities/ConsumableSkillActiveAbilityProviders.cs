@@ -214,6 +214,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         cast.ReleasePrepaidSource = () => { if (!item.IsNull) item.RemoveTag<TagPendingConsumable>(); };
         void Consume()
         {
+            Testing.SimulationLab.Active?.Used(item, "consume");
             item.AddTag<TagConsumed>();
             try
             {
@@ -288,6 +289,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         internal void Consume(SkillEmission emission)
         {
             consumed = true;
+            Testing.SimulationLab.Active?.Used(item, "consume");
             item.AddTag<TagConsumed>();
             try
             {
@@ -421,7 +423,10 @@ internal sealed class TalismanActiveAbilityProvider : ConsumableSkillActiveAbili
 
     public override int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) => 10;
 
-    protected override bool CanUseCarrier(ActorExtend caster) => caster.HasComponent<Xian>();
+    /// <summary>补库、领用与实际出手共用人物资格。</summary>
+    internal static bool CanCarry(ActorExtend caster) => caster.HasComponent<Xian>();
+
+    protected override bool CanUseCarrier(ActorExtend caster) => CanCarry(caster);
 
     protected override bool TryResolvePayload(Entity item, out SkillPayload payload)
     {
@@ -468,7 +473,10 @@ internal sealed class MagicScrollActiveAbilityProvider : ConsumableSkillActiveAb
         return 10;
     }
 
-    protected override bool CanUseCarrier(ActorExtend caster) => caster.HasCultisys<Magic>();
+    /// <summary>补库、领用与实际出手共用人物资格。</summary>
+    internal static bool CanCarry(ActorExtend caster) => caster.HasCultisys<Magic>();
+
+    protected override bool CanUseCarrier(ActorExtend caster) => CanCarry(caster);
 
     protected override bool TryResolvePayload(Entity item, out SkillPayload payload)
     {

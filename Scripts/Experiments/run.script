@@ -136,7 +136,7 @@ try
     var data = new { initial, seed, speed, WorldCalendar.DaySeconds,
         scheduler = PerformanceSettings.EnableFramePriorityScheduler,
         largeStep = PerformanceSettings.EnableVanillaLargeSimulationStep,
-        scene.People, scene.Actions, saved, run = session.Report() };
+        scene.People, scene.Actions, saved, run = session.Report(), outcomes = lab.Outcomes() };
     File.WriteAllText(Path.Combine(folder,"observed.json"), Newtonsoft.Json.JsonConvert.SerializeObject(data));
     return new { session.Result, session.Elapsed };
 }

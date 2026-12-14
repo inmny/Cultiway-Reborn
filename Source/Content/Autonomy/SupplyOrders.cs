@@ -44,6 +44,17 @@ internal static class SupplyOrders
     /// <summary>到期清单。在有限时段内检查，避免扫描全村。</summary>
     private static readonly Queue<(long Actor, Delivery Order)> pending = new();
 
+    /// <summary>领用在途时，城库不能再次派发。</summary>
+    internal static bool Reserved(Entity item) => claims.ContainsKey(item);
+
+    /// <summary>成品与原材料共用限时领取和真实到场复验。</summary>
+    internal static void Collect(Actor actor, Entity item)
+    {
+        if (claims.ContainsKey(item) || deliveries.ContainsKey(actor.id)) return;
+        Assign(actor.id, new Need(actor.id, actor.city.id, false, false, SimulationTime.DiagnosticTime + 90), item);
+        Testing.SimulationLab.Active?.Session.Add("goods.reserved");
+    }
+
     /// <summary>持有待交付品时不能降为群体工作。</summary>
     internal static bool Assigned(long actor) => deliveries.ContainsKey(actor);
 
@@ -83,15 +94,16 @@ internal static class SupplyOrders
     {
         var owner = buyer.GetExtend();
         if (CraftSessionService.HasActiveCraft(buyer)) return 0;
+        if (!need.Formula && !need.Forging) return FinishedGoods.Value(buyer, item);
         var stock = owner.GetItems().Where(MaterialWorkshop.Available).ToArray();
-        if (need.Formula && DailyWork.ReadyRecipe(owner) == null)
+        if (need.Formula && FinishedGoods.Order(owner) == null)
         {
             var profile = IngredientSemanticService.Build(item);
             bool useful = false;
             foreach (var entry in owner.GetAllMaster<ElixirAsset>())
             {
                 var recipe = entry.Item1;
-                if (recipe?.ingredients == null) continue;
+                if (recipe?.ingredients == null || FinishedGoods.In(buyer.city).Shortage(FinishedGoods.Kind(recipe)) <= 0) continue;
                 if (recipe.MatchIngredients(stock.Append(item), out _)) return 3;
                 foreach (var slot in recipe.ingredients)
                     if (slot.Match(item, profile) >= 0 && !stock.Any(s => slot.Match(s, IngredientSemanticService.Build(s)) >= 0))
@@ -171,7 +183,7 @@ internal static class SupplyOrders
         deliveries.Add(actor, order);
         claims.Add(item, actor);
         pending.Enqueue((actor, order));
-        Testing.SimulationLab.Active?.Session.Record("ai.supply.assigned", actor);
+        if (need.Formula || need.Forging) Testing.SimulationLab.Active?.Session.Record("ai.supply.assigned", actor);
     }
 
     /// <summary>只处理已到期的部分。取消过的旧回执不能释放新任务。</summary>
@@ -191,7 +203,7 @@ internal static class SupplyOrders
         var need = order.Request;
         Actor buyer = World.world.units.get(need.Buyer);
         if (SimulationTime.DiagnosticTime < order.Until && Local(actor, need.City) && Local(buyer, need.City) &&
-            !order.Goods.IsNull && MaterialWorkshop.Available(order.Goods) &&
+            !order.Goods.IsNull && (need.Formula || need.Forging ? MaterialWorkshop.Available(order.Goods) : order.Goods.IsAvailable()) &&
             (actor == buyer ? actor.city.GetExtend().GetItems() : actor.GetExtend().GetItems()).Contains(order.Goods))
         {
             var tile = actor == buyer ? actor.city.getTile() : buyer.current_tile;
@@ -212,8 +224,12 @@ internal static class SupplyOrders
         var buyer = World.world.units.get(order.Request.Buyer);
         Cancel(actor.id);
         if (Value(order.Request, buyer, order.Goods) <= 0) return BehResult.Stop;
-        buyer.GetExtend().AddSpecialItem(order.Goods);
-        Testing.SimulationLab.Active?.Session.Record("ai.supply.received", buyer.id);
+        var owner = buyer.GetExtend();
+        owner.AddSpecialItem(order.Goods);
+        bool material = order.Request.Formula || order.Request.Forging;
+        if (order.Goods.HasComponent<Artifact>()) Artifacts.ArtifactLoadoutPlanner.Refresh(owner, true, 0);
+        if (order.Goods.HasComponent<Elixir>()) Medicine.TryUse(owner);
+        Testing.SimulationLab.Active?.Session.Record(material ? "ai.supply.received" : "goods.received", buyer.id);
         return BehResult.Continue;
     }
 
@@ -228,6 +244,7 @@ internal static class SupplyOrders
     /// <summary>换图时清除世界内工单。</summary>
     internal static void Clear()
     {
+        FinishedGoods.Clear();
         towns.Clear();
         deliveries.Clear();
         claims.Clear();

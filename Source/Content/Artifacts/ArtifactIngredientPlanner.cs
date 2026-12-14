@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Utils.Extension;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Components;
@@ -13,11 +14,16 @@ namespace Cultiway.Content.Artifacts;
 /// </summary>
 public static class ArtifactIngredientPlanner
 {
-    public static Entity[] Select(Actor crafter, IReadOnlyList<Entity> available)
+    public static Entity[] Select(Actor crafter, IReadOnlyList<Entity> available, Actor customer = null)
     {
+        string desired = customer == null ? null : customer.isWarrior() ? ArtifactMaterialTraits.Edge :
+            customer.getHealth() < customer.getMaxHealth() ? ArtifactMaterialTraits.Ward :
+            customer.GetExtend().HasMaster<ElixirAsset>() ? ArtifactMaterialTraits.Alchemy : ArtifactMaterialTraits.Capacity;
+        float Match(ArtifactRecipeContext recipe) => desired == null ? 0 : Mathf.Log(1 + Mathf.Max(0, recipe.GetTrait(desired)));
         Candidate[] candidates = available
             .Select(entity => new Candidate(entity, ArtifactMaterialSemantics.Capture(entity)))
-            .OrderByDescending(candidate => StandaloneValue(candidate.Record))
+            .OrderByDescending(candidate => StandaloneValue(candidate.Record) +
+                (desired == null ? 0 : Match(ArtifactMaterialSemantics.Build(new[] { candidate.Entity }))))
             .ThenBy(candidate => candidate.Key, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Entity.Id)
             .ToArray();
@@ -40,7 +46,7 @@ public static class ArtifactIngredientPlanner
 
                 List<Entity> trial = new(selected) { candidate.Entity };
                 ArtifactRecipeContext next = ArtifactMaterialSemantics.Build(trial);
-                float gain = MarginalValue(current, next, candidate.Record, selected.Count, complexityTolerance);
+                float gain = Match(next) - Match(current) + MarginalValue(current, next, candidate.Record, selected.Count, complexityTolerance);
                 if (gain < bestGain - 0.0001f) continue;
                 if (Mathf.Abs(gain - bestGain) <= 0.0001f && bestIndex >= 0 &&
                     CompareStable(candidate, candidates[bestIndex]) >= 0)
