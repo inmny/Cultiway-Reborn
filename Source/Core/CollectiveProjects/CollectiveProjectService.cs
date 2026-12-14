@@ -755,6 +755,7 @@ public static partial class CollectiveProjectService
                 project.State != CollectiveProjectState.Verifying || project.ExecutionToken != token) return;
             release = CreateExecutionRelease(project);
             project.State = CollectiveProjectState.Completed;
+            Testing.ExperimentSession.Current?.Record("completed." + project.DefinitionId, project.ExecutingActorId);
             project.FinishedAt = now;
             ProjectsByDeduplicationKey.Remove(project.DeduplicationKey);
             CompletionHistory.Add(new CompletionRecord(

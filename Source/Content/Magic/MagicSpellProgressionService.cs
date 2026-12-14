@@ -41,7 +41,7 @@ public static class MagicSpellProgressionService
         var now = GetWorldTime();
         ref var knowledge = ref actor.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(trackedContainer);
         knowledge.TotalCastCount++;
-        knowledge.ImprovementProgress += 1f;
+        knowledge.ImprovementProgress += Testing.SimulationLab.Rate("study", actor.Base);
         knowledge.LastUsedWorldTime = now;
     }
 

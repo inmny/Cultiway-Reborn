@@ -26,7 +26,7 @@
 |---|---|
 | 设计一种能被修士领悟的招式 | [新增法术](开发指南/新增法术.md) · [新增战技](开发指南/新增战技.md) · [新增状态](开发指南/新增状态.md) |
 | 增加形体、材料反馈与表现 | [构造操作](开发指南/构造操作.md) · [组合建模](开发指南/组合建模.md) · [PixelFX](开发指南/PixelFX.md) · [Worldfall 建模](开发指南/Worldfall建模.md) |
-| 复现问题、录制或读回 | [实机验证](开发指南/实机验证.md) · [脚本目录](../Scripts/README.md) · [存档复验](../Scripts/WorldSaveTests/README.md) |
+| 复现问题、录制或读回 | [实机验证](开发指南/实机验证.md) · [游戏模拟与测试](开发指南/模拟实验.md) · [脚本目录](../Scripts/README.md) · [存档复验](../Scripts/WorldSaveTests/README.md) |
 | 确定代码落点与维护规则 | [仓库指南](../AGENTS.md) · [架构](../Prompts/ARCHITECTURE.md) · [编码](../Prompts/CODING.md) · [UI](../Prompts/UI.md) · [调试](../Prompts/DEBUG.md) · [规划](../Prompts/PLAN.md) |
 
 ## 规划

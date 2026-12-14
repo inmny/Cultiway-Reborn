@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Cultiway.Content.Testing;
+using Cultiway.Content.UI.Atlas;
+using Cultiway.Core.Testing;
+using Newtonsoft.Json.Linq;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("需要开发副本");
+async Task Frames(int n)
+{
+    while (n-- > 0) await Game.NextFrame();
+}
+Game.Resume();
+Config.paused=true;
+LocalizedTextManager.instance.setLanguage("cz");
+var scene = new ExperimentScene();
+scene.Populate(JArray.Parse(@"[{name:'沈青玄',realm:2,book:true}]"));
+World.world.units.checkContainer();
+await Frames(8);
+SelectedUnit.clear();
+SelectedUnit.select(scene.Resolve("沈青玄"));
+WindowSimulationLab window = null;
+async Task Open()
+{
+    ScrollWindow.showWindow(WindowSimulationLab.Id);
+    await Frames(34);
+    window = Resources.FindObjectsOfTypeAll<WindowSimulationLab>().First(w=>w.isActiveAndEnabled);
+}
+void Click(string name)
+{
+    var button=window.GetComponentsInChildren<Button>().Single(b=>b.name==name);
+    if (!button.IsInteractable()) throw new Exception(name);
+    var canvas=CanvasMain.instance.canvas_ui;
+    var rect = (RectTransform)button.transform;
+    var position=RectTransformUtility.WorldToScreenPoint(canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera,rect.TransformPoint(rect.rect.center));
+    var pointer=new PointerEventData(EventSystem.current){position=position,button=PointerEventData.InputButton.Left};
+    var hits=new List<RaycastResult>();
+    EventSystem.current.RaycastAll(pointer,hits);
+    if (hits.Count==0||hits[0].gameObject.GetComponentInParent<Button>()!=button) throw new Exception("按钮被遮挡 "+name);
+    ExecuteEvents.Execute(button.gameObject,pointer,ExecuteEvents.pointerDownHandler);
+    ExecuteEvents.Execute(button.gameObject,pointer,ExecuteEvents.pointerUpHandler);
+    ExecuteEvents.Execute(button.gameObject,pointer,ExecuteEvents.pointerClickHandler);
+}
+await Open();
+Click("Scope"); Click("Goal"); Click("Rate");
+await Frames(10);
+Screen.Capture("simulation-window.png");
+await Frames(3);
+Click("Month");
+await Frames(45);
+var session = ExperimentSession.Current;
+if(session == null || session.Elapsed<=0 ||session.Focus!=scene.People["沈青玄"])throw new Exception("没有从窗口启动实验 "+ session?.Elapsed);
+await Open();
+var output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT") ?? Application.persistentDataPath, "CultiwayExperiments");
+var existing = Directory.Exists(output) ? Directory.GetDirectories(output) : Array.Empty<string>();
+Click("Save");
+await Frames(3);
+var sample = Directory.GetDirectories(output).Except(existing).Single();
+var meta = JObject.Parse(File.ReadAllText(Path.Combine(sample, "sample.json")));
+if ((string)meta["origin"] != "manual" || (int)meta["values"]["xian.2"] < 1 || !File.Exists(Path.Combine(sample, "map.wbox")))
+    throw new Exception("检查点未记录当时的人物境界");
+Click("Stop");
+if (session.Result!="cancelled" || SimulationLab.Active!=null)throw new Exception("未停止");
+Screen.Capture("simulation-stopped.png");
+await Frames(3);
+return new {session.Elapsed,session.Result,session.Focus};

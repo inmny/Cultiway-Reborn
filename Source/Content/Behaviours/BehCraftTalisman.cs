@@ -96,6 +96,11 @@ public class BehCraftTalisman : BehaviourActionActor
             Entity engravedSkill = copy.SkillContainer = ConsumableSpellSnapshot.Capture(copy.SkillContainer);
             clone.AddRelation(new SkillMasterRelation { SkillContainer = engravedSkill });
         });
+        if (Testing.SimulationLab.Active is { } lab)
+        {
+            lab.Session.Record("made.talisman", pObject.id, item.Pid, outputCount);
+            lab.Session.Add("output.talisman", outputCount);
+        }
         result.Feedback.Publish(ArtifactVisualChannels.CraftResult);
         return BehResult.Continue;
     }

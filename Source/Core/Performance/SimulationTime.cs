@@ -47,6 +47,7 @@ internal static class SimulationTime
             return;
         }
 
+        Testing.ExperimentSession.Current?.End("world");
         boundWorld = world;
         boundMapStats = world.map_stats;
         boundWorldSeedId = worldSeedId;

@@ -36,7 +36,11 @@ public class BehFindArtifactToCraft : BehCityActor
         List<Entity> available = actor.GetExtend().GetItems()
             .Where(ArtifactCraftCommandConfigurator.IsValidMaterial)
             .ToList();
-        if (available.Count == 0) return BehResult.Stop;
+        if (available.Count == 0)
+        {
+            Testing.SimulationLab.Active?.Session.Record("blocked.refine.material", actor.id);
+            return BehResult.Stop;
+        }
         Entity[] ingredients = ArtifactIngredientPlanner.Select(actor, available);
         return CraftSessionService.TryBeginArtifact(actor, ingredients, 0, out _, out _)
             ? BehResult.Continue

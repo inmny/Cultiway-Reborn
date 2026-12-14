@@ -574,6 +574,9 @@ public static class ProgressionLifecycle
         _committedHandlers.Add(handler);
     }
 
+    /// <summary>实验结束后移除临时观察者。</summary>
+    public static void UnregisterCommitted(Action<ProgressionCommittedEvent> handler) => _committedHandlers.Remove(handler);
+
     /// <summary>按注册顺序通知全部观察者；仅由进阶服务在有效提交后调用。</summary>
     internal static void PublishCommitted(ProgressionCommittedEvent evt)
     {

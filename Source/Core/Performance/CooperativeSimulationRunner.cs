@@ -638,6 +638,7 @@ internal sealed class CooperativeSimulationRunner
         cycleUsesVanillaLargeStep = false;
         FramePriorityGovernor.SetPhase(SimulationDomain.Vanilla, "idle");
         FramePriorityGovernor.SetPhase(SimulationDomain.Cultiway, "idle");
+        Testing.ExperimentSession.Current?.Step();
     }
 
     private void Advance(SimulationStage nextStage)

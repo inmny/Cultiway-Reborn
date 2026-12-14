@@ -1,0 +1,66 @@
+// 每档均从相同副本读回。计时排除载入和报告序列化，所有组使用同一套真实模拟。
+using System;
+using System.Collections.Generic;
+using Cultiway.Content.Testing;
+using Cultiway.Core.Testing;
+using HarmonyLib;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("需要独立副本");
+var save=@"__SAVE__";
+if(!System.IO.File.Exists(System.IO.Path.Combine(save,"map.wbox"))) throw new Exception("缺少输入");
+var runner = typeof(ExperimentSession).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var instance = runner.GetProperty("Instance").GetValue(null);
+var boundary = runner.GetProperty("IsAtCycleBoundary");
+var results = new List<object>();
+var flags = new[] {DebugOption.FastCultures, DebugOption.CityInfiniteResources, DebugOption.CityFastConstruction, DebugOption.CityFastUpgrades};
+var original = Array.ConvertAll(flags,option=>DebugConfig.isOn(option));
+var oldSpeed=Config.time_scale_asset.id;
+var editor=Config.isEditor;
+var frameRate=Application.targetFrameRate;
+int vsync=QualitySettings.vSyncCount;
+var sandbox=AccessTools.Field(typeof(Cultiway.ModClass),"autoCreateDeveloperSubWorld");
+var auto=sandbox.GetValue(Cultiway.ModClass.I);
+try
+{
+    sandbox.SetValue(Cultiway.ModClass.I,false);
+    Config.isEditor=false;
+    QualitySettings.vSyncCount=0;
+    Application.targetFrameRate=240;
+    foreach(var option in flags) DebugConfig.setOption(option,false);
+    foreach(int detail in new[]{-1,0,1,2,2,1,0,-1})
+    {
+        Game.Resume();
+        Config.setWorldSpeed("x1",false);
+        World.world.save_manager.loadWorld(save);
+        await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+        Config.paused=true;
+        await Game.WaitUntil(()=>(bool)boundary.GetValue(instance), 3600);
+        var report=Cultiway.ModClass.I.WorldSaves.LastReport;
+        if(report.RequiresBackup||report.Skipped.Count>0)throw new Exception("读回失败");
+        Randy.resetSeed(82417);
+        Config.setWorldSpeed("x40",false);
+        double start=World.world.getCurWorldTime();
+        var plan=new JObject { ["seconds"]=360, ["sample"]=15, ["detail"]=detail };
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        using var session=detail<0 ? null : SimulationLab.Begin(plan).Session;
+        Game.Resume();
+        Config.paused=false;
+        await Game.WaitUntil(()=>World.world.getCurWorldTime()-start>=180 || session?.Result!=null,3600);
+        timer.Stop();
+        Config.paused=true;
+        if(session?.Result!=null)throw new Exception("提前退出");
+        results.Add(new {detail,elapsed=World.world.getCurWorldTime()-start,seconds=timer.Elapsed.TotalSeconds});
+    }
+    return results;
+}
+finally
+{
+    Config.paused=true;
+    Config.setWorldSpeed(oldSpeed,false);
+    Config.isEditor=editor;
+    QualitySettings.vSyncCount=vsync;
+    Application.targetFrameRate=frameRate;
+    sandbox.SetValue(Cultiway.ModClass.I,auto);
+    for(int i=0;i<flags.Length;i++)DebugConfig.setOption(flags[i],original[i]);
+}

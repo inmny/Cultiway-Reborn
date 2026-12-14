@@ -1,0 +1,43 @@
+key,cz,en
+Cultiway.UI.SimulationLab Title,天机阁,Simulation lab
+Cultiway.Lab.Title,天机阁,Simulation lab
+Cultiway.Lab.Title Description,观察修士与城镇的发展，试验指定机制,Observe progression and test game mechanics
+Cultiway.Lab.Elapsed,已推进 {0:0.0} 秒,{0:0.0} seconds simulated
+Cultiway.Lab.Census,居民 {0}  ·  宗门 {1}  ·  可进阶 {2},People {0}  ·  Sects {1}  ·  Ready {2}
+Cultiway.Lab.Scope,观察选中人物,Inspect actor
+Cultiway.Lab.World,全世界,Whole world
+Cultiway.Lab.Reset,切回全世界,Whole world
+Cultiway.Lab.Goal,目标,Goal
+Cultiway.Lab.Kind,机制,Mechanic
+Cultiway.Lab.Rate,倍率,Factor
+Cultiway.Lab.Goal0,按时暂停,Time limit
+Cultiway.Lab.Goal1,突破大境界时暂停,Stop at major advance
+Cultiway.Lab.Goal2,建宗时暂停,Stop at founding
+Cultiway.Lab.Goal3,成丹时暂停,Stop at alchemy
+Cultiway.Lab.Goal4,炼器完成时暂停,Stop at forging
+Cultiway.Lab.Locate,定位人物,Locate actor
+Cultiway.Lab.Month,推进一月,Run one month
+Cultiway.Lab.Year,推进一年,Run one year
+Cultiway.Lab.Resume,返回模拟,Resume
+Cultiway.Lab.Stop,结束实验,End experiment
+Cultiway.Lab.Save,保存样本,Save sample
+Cultiway.Lab.Saved,已保存 · ,Saved ·
+Cultiway.Lab.Failure,样本保存失败,Save failed
+Cultiway.Lab.Missing,未找到可观察的人物,No actor in view
+Cultiway.Lab.Boundary,请等本步模拟结束,Wait for the simulation step to end
+Cultiway.Lab.Running,模拟中,In progress
+Cultiway.Lab.goal,目标已达成,Goal reached
+Cultiway.Lab.time,观察期结束,Time limit reached
+Cultiway.Lab.cancelled,已停止,Stopped
+Cultiway.Lab.error,运行异常,Experiment failed
+Cultiway.Lab.Begin,选定目标和时长后开始,Choose a target and duration
+Cultiway.Lab.Observe,按当前世界的规则推进。达到目标或时限时自动暂停。,Normal rules. Stops at the goal or time limit.
+Cultiway.Lab.Boost,倍率只在本次实验中生效。已获得的资源和成长会保留。,Modifiers expire when stopped. World changes persist.
+Cultiway.Lab.gain,吐纳效率,Meditation yield
+Cultiway.Lab.supply,地块灵气供给,Tile supply
+Cultiway.Lab.opportunity,修炼选工机会,Training choice
+Cultiway.Lab.wait,修炼等待加速,Training speed
+Cultiway.Lab.work,炼制工序速度,Crafting speed
+Cultiway.Lab.study,研读与推演,Study speed
+Cultiway.Lab.growth,灵植与妖兽成长,Plant and beast growth
+Cultiway.Lab.Ready,待观测,Ready

@@ -72,6 +72,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         {
             actor.AddSpecialItem(scroll);
         }
+        Testing.SimulationLab.Active?.Session.Record("made.scroll", pObject.id, scroll.Pid);
         return BehResult.Continue;
     }
 

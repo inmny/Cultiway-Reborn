@@ -70,7 +70,13 @@ internal static class PatchActor
             var ae = (pActor as Actor).GetExtend();
             using var pool = new ListPool<string>();
 
-            var use_cultivator_job = Randy.randomChance(pActor.hasTrait(ActorTraits.Cultivator.id) ? 0.8f : 0.2f);
+            float chance = pActor.hasTrait(ActorTraits.Cultivator.id) ? 0.8f : 0.2f;
+            if (Testing.SimulationLab.Active != null && ae.HasCultisys<Xian>())
+            {
+                chance = Mathf.Min(1f, chance * Testing.SimulationLab.Rate("opportunity", pActor));
+                Testing.SimulationLab.Active.Session.Record("choice.opportunity", pActor.id);
+            }
+            var use_cultivator_job = Randy.randomChance(chance);
 
             // 魔法事务只在本轮主动选中时覆盖原版工作；双体系单位未选中时继续参与仙道工作选择。
             if (ae.HasCultisys<Magic>())
@@ -197,6 +203,7 @@ internal static class PatchActor
             if (pool.Any())
             {
                 __result = pool.GetRandom();
+                Testing.SimulationLab.Active?.Session.Record("job." + __result, pActor.id);
             }
         }
     }

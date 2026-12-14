@@ -1,0 +1,8 @@
+{
+  "A":[],
+  "B":[{"kind":"gain","value":10}],
+  "C":[{"kind":"supply","value":10}],
+  "D":[{"kind":"opportunity","value":5}],
+  "E":[{"kind":"wait","value":5}],
+  "F":[{"kind":"gain","value":10},{"kind":"supply","value":10},{"kind":"opportunity","value":5},{"kind":"wait","value":5}]
+}

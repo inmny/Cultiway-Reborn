@@ -37,7 +37,7 @@ public class BehXianCultivate : BehCityActor
             if (xian.wakan < pObject.stats[BaseStatses.MaxWakan.id] && time > 0f)
             {
                 pObject.data.set(ContentActorDataKeys.CultivateTime_float, time);
-                pObject.timer_action = TickInterval;
+                pObject.timer_action = TickInterval / Testing.SimulationLab.Rate("wait", pObject);
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
             }

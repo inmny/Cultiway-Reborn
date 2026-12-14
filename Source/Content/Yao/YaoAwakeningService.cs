@@ -74,7 +74,7 @@ public static class YaoAwakeningService
         if (clean <= 0f || WorldWakanService.MaximumValue <= 0f) return;
 
         float ratio = Mathf.Clamp01(clean / WorldWakanService.MaximumValue);
-        potential.TotalScore += ratio * YaoSetting.ExposureMaxGainPerEvaluation;
+        potential.TotalScore += ratio * YaoSetting.ExposureMaxGainPerEvaluation * Testing.SimulationLab.Rate("growth", actor.Base);
     }
 
     /// <summary>判断启灵总分是否达标；只读，不修改角色。</summary>
@@ -112,6 +112,7 @@ public static class YaoAwakeningService
         actor.E.RemoveComponent<YaoAwakeningPotential>();
 
         YaoWorldLog.Awakened(actor, actor.Base.asset.id);
+        Testing.SimulationLab.Active?.Session.Record("yao.awakened", actor.Base.id);
         return true;
     }
 

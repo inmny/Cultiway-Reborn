@@ -99,6 +99,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         CultivateMethodAsset method = cultibook?.GetCultivateMethod() ?? Standard;
         if (method == null || !method.Handles(context.Trigger) || method.Execute == null) return false;
         if (method.CanCultivate != null && !method.CanCultivate(actor)) return false;
+        Testing.SimulationLab.Active?.Session.Record("practice." + context.Trigger, actor.Base.id);
         method.Execute(in context);
         Skills.ConstructedAbilityService.NotifyCultivation(actor);
         return true;
@@ -668,6 +669,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ActorExtend actor = context.Practitioner;
         WorldTile tile = actor.Base.current_tile;
         var resourceContext = new CultivationResourceContext(actor, tile.x, tile.y);
+        if (Testing.SimulationLab.Active != null)
+            Testing.SimulationLab.Active.Supply(actor.Base, resource);
         float available = resource.GetAvailable(in resourceContext);
         float baseline = Mathf.Log10(available / resourcePerWakan + 1f) * efficiency.FinalMultiplier;
         bool active = context.Trigger == CultivationTriggerKind.ActiveTick &&
@@ -681,7 +684,15 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
                 bonus = Mathf.Clamp01(stats.stats[BaseStatses.MeditationFocus.id]);
         }
         requested = baseline * (1f + bonus);
+        // 只改变本次兑换率和可得上限。原料预算、真实余量和人物容量仍由结算服务决定。
+        if (Testing.SimulationLab.Active != null)
+        {
+            float factor = Testing.SimulationLab.Rate("gain", actor.Base);
+            requested *= factor;
+            resourcePerWakan /= factor;
+        }
         var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan, tile.x, tile.y);
+        Testing.SimulationLab.Active?.Settled(actor.Base, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)
             ConstructedAbilityService.TryMeditationFocus(in context, tile, (available - result.ResourceSpent) / resourcePerWakan, baseline);
         return result;
@@ -788,7 +799,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         float effectiveMonths = context.ElapsedSeconds / TimeScales.SecPerMonth *
                                 efficiency.FinalMultiplier * completion;
         if (context.Activity == CultivationActivityKind.PlantPurification)
-            Crafting.PlantEvolution.Record(context.Practitioner.Base, effectiveMonths);
+            Crafting.PlantEvolution.Record(context.Practitioner.Base,
+                effectiveMonths * Testing.SimulationLab.Rate("growth", context.Practitioner.Base));
         RecordPractice(context.Practitioner, method, effectiveMonths);
     }
 
@@ -803,7 +815,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             ? composition
             : null;
         ref CultivationPracticeState state = ref actor.GetComponent<CultivationPracticeState>();
-        state.Record(method.id, effectiveMonths, exposure);
+        state.Record(method.id, effectiveMonths * Testing.SimulationLab.Rate("practice", actor.Base), exposure);
         actor.MarkSemanticProfileDirty();
     }
 

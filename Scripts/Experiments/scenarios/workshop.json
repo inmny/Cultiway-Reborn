@@ -1,0 +1,24 @@
+{
+  "mode":"execute", "template":"boring_plains", "seconds":15, "sample":1, "detail":2, "save":true,
+  "tiles":[{"area":[12,12,112,112], "grass":true,"clean":5000}],
+  "people":[
+    {"name":"师父","realm":3,"book":true,"city":"new","x":60,"y":72,"full":true},
+    {"name":"弟子","realm":0,"city":"师父"},
+    {"name":"丹师","realm":2,"city":"师父"},
+    {"name":"器师","realm":3,"city":"师父"}
+  ],
+  "prepare":[
+    {"action":"stock","actor":"丹师","batch":"药","shapes":["Herb","Root"],"formula":true},
+    {"action":"stock","actor":"器师","batch":"矿","shapes":["Stone","Crystal"]},
+    {"action":"recruit","actor":"师父","target":"弟子","tries":20}
+  ],
+  "execute":[
+    {"action":"found","actor":"弟子","expect":false},
+    {"action":"found","actor":"师父"},
+    {"action":"alchemy","actor":"丹师","batch":"药"},
+    {"action":"refine","actor":"器师","batch":"矿"}
+  ],
+  "goal":{"all":[{"event":"sect.founded"},{"min":"members","value":2},
+    {"sequence":["step.alchemy","made.alchemy"],"same":"item"},
+    {"sequence":["step.artifact_refining","made.artifact_refining"],"same":"item"}]}
+}

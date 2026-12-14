@@ -37,7 +37,11 @@ public class BehFindElixirToCraft : BehCityActor
             .Where(asset => asset != null)
             .OrderBy(asset => asset.id, StringComparer.Ordinal)
             .ToArray();
-        if (recipes.Length == 0) return BehResult.Stop;
+        if (recipes.Length == 0)
+        {
+            Testing.SimulationLab.Active?.Session.Record("blocked.alchemy.recipe", actor.id);
+            return BehResult.Stop;
+        }
 
         int startIndex = Randy.randomInt(0, recipes.Length);
         for (int offset = 0; offset < recipes.Length; offset++)
@@ -48,6 +52,7 @@ public class BehFindElixirToCraft : BehCityActor
                 ? BehResult.Continue
                 : BehResult.Stop;
         }
+        Testing.SimulationLab.Active?.Session.Record("blocked.alchemy.material", actor.id);
         return BehResult.Stop;
     }
 }

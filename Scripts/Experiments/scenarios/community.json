@@ -1,0 +1,182 @@
+{
+  "mode": "prepared",
+  "template": "boring_plains",
+  "seconds": 4320,
+  "sample": 10,
+  "detail": 2,
+  "save": false,
+  "tiles": [
+    {
+      "area": [
+        12,
+        12,
+        112,
+        112
+      ],
+      "grass": true,
+      "clean": 5000
+    }
+  ],
+  "people": [
+    {
+      "name": "师父",
+      "realm": 3,
+      "book": true,
+      "city": "new",
+      "x": 60,
+      "y": 72,
+      "full": false
+    },
+    {
+      "name": "弟子",
+      "realm": 0,
+      "city": "师父"
+    },
+    {
+      "name": "丹师",
+      "realm": 2,
+      "city": "师父",
+      "count": 5
+    },
+    {
+      "name": "器师",
+      "realm": 3,
+      "city": "师父",
+      "count": 5
+    },
+    {
+      "name": "居民",
+      "city": "师父",
+      "count": 36
+    }
+  ],
+  "prepare": [
+    {
+      "action": "recruit",
+      "actor": "师父",
+      "target": "弟子",
+      "tries": 20
+    },
+    {
+      "action": "stock",
+      "actor": "丹师1",
+      "batch": "药1",
+      "shapes": [
+        "Herb",
+        "Root"
+      ],
+      "formula": true
+    },
+    {
+      "action": "stock",
+      "actor": "丹师2",
+      "batch": "药2",
+      "shapes": [
+        "Herb",
+        "Root"
+      ],
+      "formula": true
+    },
+    {
+      "action": "stock",
+      "actor": "丹师3",
+      "batch": "药3",
+      "shapes": [
+        "Herb",
+        "Root"
+      ],
+      "formula": true
+    },
+    {
+      "action": "stock",
+      "actor": "丹师4",
+      "batch": "药4",
+      "shapes": [
+        "Herb",
+        "Root"
+      ],
+      "formula": true
+    },
+    {
+      "action": "stock",
+      "actor": "丹师5",
+      "batch": "药5",
+      "shapes": [
+        "Herb",
+        "Root"
+      ],
+      "formula": true
+    },
+    {
+      "action": "stock",
+      "actor": "器师1",
+      "batch": "矿1",
+      "shapes": [
+        "Stone",
+        "Crystal"
+      ]
+    },
+    {
+      "action": "stock",
+      "actor": "器师2",
+      "batch": "矿2",
+      "shapes": [
+        "Stone",
+        "Crystal"
+      ]
+    },
+    {
+      "action": "stock",
+      "actor": "器师3",
+      "batch": "矿3",
+      "shapes": [
+        "Stone",
+        "Crystal"
+      ]
+    },
+    {
+      "action": "stock",
+      "actor": "器师4",
+      "batch": "矿4",
+      "shapes": [
+        "Stone",
+        "Crystal"
+      ]
+    },
+    {
+      "action": "stock",
+      "actor": "器师5",
+      "batch": "矿5",
+      "shapes": [
+        "Stone",
+        "Crystal"
+      ]
+    }
+  ],
+  "goal": {
+    "all": [
+      {
+        "event": "sect.founded"
+      },
+      {
+        "min": "members",
+        "value": 2
+      },
+      {
+        "sequence": [
+          "step.alchemy",
+          "made.alchemy"
+        ],
+        "same": "item"
+      },
+      {
+        "sequence": [
+          "step.artifact_refining",
+          "made.artifact_refining"
+        ],
+        "same": "item"
+      }
+    ]
+  },
+  "focus": "师父"
+}

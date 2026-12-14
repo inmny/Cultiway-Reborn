@@ -227,6 +227,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
             WorldLogUtils.LogSectJoined(this, actor);
         }
         CultivationAchievementService.OnSectMemberJoined(this);
+        Testing.ExperimentSession.Current?.Record("sect.joined", actor.id);
 
         return true;
     }

@@ -1,0 +1,64 @@
+# 运行模拟实验
+
+[设计、指标和实测记录](../../Doc/开发指南/模拟实验.md) · [准备独立游戏](../../Doc/开发指南/实机验证.md)
+
+以下命令从仓库根目录执行。单场、流程检查和测量使用当前工作树的独立游戏。先用 `develop` 的 `setup`、`doctor`、`start` 准备好一份，运行时会验证游戏进程、存档目录和源码快照。单场实验会换图，结束后停在实验地图。要继续测别的场景可复用进程。改了游戏源码或运行报错后按 `develop` 的流程重启。完成后把需要的样本留在外部输出目录，再运行 `clean`。
+
+## 从一次生产开始
+
+下面的目录名用于示例。每次选择新的输出目录，工具会拒绝覆盖。输入为已有世界目录时，目录里须有 `map.wbox`，运行时使用副本。
+
+```sh
+python3 Scripts/Experiments/run.py Scripts/Experiments/scenarios/workshop.json /tmp/cw-forge
+python3 Scripts/Experiments/catalog.py /tmp/cw-forge --origin execute --min members=2
+python3 Scripts/Experiments/run.py Scripts/Experiments/scenarios/reload.json /tmp/cw-read --save /tmp/cw-forge/sample-0
+```
+
+要检验冷启动，在筛选与读回之间停止并重新启动独立游戏。第一场通过真实命令申请建宗、炼丹、炼器，第二场检验读回后的成员数量和重复建宗。若想验证自主行为，换用 `community.json`，看 `job.*`、`start.*`、`step.*`、`made.*`、`output.*` 和 `blocked.*` 的差别。
+
+|场景|校验内容|
+|---|---|
+|[宗门工坊](scenarios/workshop.json)|弟子不能立宗，师父立宗。每份成品都要按自己的编号经过工序和完成，原料消耗，接收方持有实物|
+|[存档读回](scenarios/reload.json)|成员至少两人持续两个模拟秒，观察中没有新的建宗回执|
+|[自主村落](scenarios/community.json)|预备师徒、城镇、各五名具备境界的丹器候选人及原料，等待自主建宗和两类成品|
+|[材料与方术](scenarios/materials.json)|同一人依次加工矿材、发现丹方、制符|
+|[煞风劫](scenarios/tribulation.json)|从元婴九重开始，观察到化神、死亡或到期。每 30 个模拟秒保存并轮换，保留最后两份|
+|[修炼](scenarios/cultivation.json) 与 [对照组](scenarios/groups.json)|从一个已有世界运行固定长度的六组对照|
+
+## 分组、开销与回归
+
+`compare.py` 独立准备并回收临时通道。首次使用先完成本机 `develop` 默认环境配置。命令中的 `/path/to/world` 为同一份输入，`--software` 使用软件渲染。对比性能时固定并行数、游戏速度和渲染方式。`benchmark.py` 使用已经启动的独立游戏，在空闲机器上单独运行。
+
+```sh
+python3 Scripts/Experiments/compare.py Scripts/Experiments/scenarios/cultivation.json Scripts/Experiments/scenarios/groups.json /path/to/world /tmp/cw-groups --jobs 2 --software --seeds 82417 91657
+python3 Scripts/Experiments/benchmark.py /path/to/world /tmp/cw-times.json
+python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_session.script --timeout 120
+python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_window.script --timeout 120
+python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rates.script --timeout 170
+```
+
+`summary.json` 先看 `complete` 和 `sameInput`。核对地图摘要、源码资源快照、初始世界秒、日长、速度和首份普查，再看各组 `<组名>-<种子>/result.json`。同一随机种子也会受到帧切分、对象调度和随机源的影响。组内 `time` 表示达到观察时限。有目标的单场到期会保留数据并返回非零退出码。并行跑批把到期作为一种观察结果，执行异常和输入不一致会使整批失败。
+
+## 新建实验
+
+- `mode` 可选 `natural` 自然观察、`accelerated` 干预、`prepared` 预备场景、`execute` 主动请求。前两种禁用人物、地块及准备命令，只有最后一种接受 `execute` 数组。`natural` 禁用倍率。由人工样本开始时检查 `source.origin` 和 `source.history`。
+- 输入二选一，指定 `template` 生成标准大小的地图，或用 `--save` 给存档。`seed` 默认 82417。`speed` 支持 `x1`、`x5`、`x40`、`max`，最后一种在 40 倍档上解除渲染限帧。默认沿用游戏调度设置。测试月结功法等依赖 ECS 计时器的机制时，给所有组设 `"fixedStep":true`，使用现有协作调度器按 0.02 秒逐步推进。结果中的 `scheduler`、`largeStep` 是实际设置，脚本退出时恢复。`seconds`、`sample`、`every` 用模拟秒，`timeout` 用现实秒。`save` 在结束时额外保存，`keep` 默认 3，允许 1 到 50。`detail` 取 0、1、2，`focus` 可指定本场别名或存档人物编号。
+- `tiles` 以 `area` 给出含两端的矩形 `[x1,y1,x2,y2]`，支持 `clean`、`dirty`、`grass`、`fire`。`people` 可给 `name`、`count`、`species`、坐标、`city`、`traits`、八项 `root` 权重、`realm`、`minor`、`full`、`book`、`spells`。多人别名从 1 开始追加编号。城市可填 `new`、`existing` 或已创建的人物名。
+- `prepare` 与 `execute` 共用 [场景操作](../../Source/Content/Testing/ExperimentScene.cs)。每条给 `actor` 和 `action`，可用 `expect:false` 表达预期拒绝。已有 `stock`、`process`、`discover`、`alchemy`、`refine`、`talisman`、`recruit`、`found`、`join`、`advance` 和 `spell`。材料批号仅在本次构造中有效。
+- `rates` 每项指定 `kind` 和 `value`，作用范围见[倍率表](../../Doc/开发指南/模拟实验.md#倍率与作用范围)。`goal` 使用一个条件树。所有目标在完整模拟步后判断。`event` 数事件，`min`、`max` 查普查值，`absent` 查从开始至指定秒数一直未出现，`sequence` 允许中间有别的事件。`same` 取 `item`、`actor` 或 `world`，默认同一人。`actor` 只筛选事件、缺席或序列。`value` 默认 1。`seconds` 要求持续成立。`all` 和 `any` 可以嵌套。
+
+例如，已有至少一宗，并有同一件丹药经过炼制和服用才停下。
+
+```json
+{
+  "mode": "natural",
+  "seconds": 2160,
+  "sample": 10,
+  "goal": {"all": [
+    {"min": "sects", "value": 1},
+    {"sequence": ["made.alchemy", "elixir.consumed"], "same": "item"}
+  ]}
+}
+```
+
+`result.json` 保存输入来源、计划、准备动作、稳定编号、基线提交 `version` 及游戏实际运行的源码资源摘要 `snapshot`。`run.goal` 给出每个子条件开始满足的时间、命中数和最终结果。`run.samples` 是离散普查，`run.counters` 是全程累计，`run.recent` 是详细模式下有上限的事件记录。`sample-N/sample.json` 存放样本索引，旁边是游戏完整存档。摘要校验覆盖 `map.wbox`。天机阁保存的手动样本也可用 `catalog.py --origin manual` 查找。

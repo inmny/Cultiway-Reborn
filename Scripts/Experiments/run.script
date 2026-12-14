@@ -1,0 +1,159 @@
+// 桌面驱动只给出临时目录与数据，全部玩法在游戏主线程执行。
+using System;
+using System.Linq;
+using System.IO;
+using System.Threading.Tasks;
+using Cultiway.Core;
+using Cultiway.Const;
+using Cultiway.Core.Testing;
+using Cultiway.Content.Testing;
+using HarmonyLib;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))
+    throw new InvalidOperationException("请在独立开发环境运行");
+string folder = @"__FOLDER__";
+var plan = JObject.Parse(File.ReadAllText(Path.Combine(folder,"plan.json")));
+string save = Path.Combine(folder, "world");
+bool generated = plan["template"] != null;
+if (!generated && !File.Exists(Path.Combine(save, "map.wbox"))) throw new FileNotFoundException("缺少实验原档");
+var oldSize = Config.customMapSize;
+var oldTemplate = Config.current_map_template;
+var runner = typeof(WorldCalendar).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var instance = runner.GetProperty("Instance").GetValue(null);
+var boundary = runner.GetProperty("IsAtCycleBoundary");
+async Task Pause()
+{
+    Config.paused = true;
+    await Game.WaitUntil(() => (bool)boundary.GetValue(instance), 3600);
+}
+var boosts = new[] {DebugOption.FastCultures, DebugOption.CityInfiniteResources, DebugOption.CityFastConstruction, DebugOption.CityFastUpgrades};
+var flags = boosts.Select(o=>DebugConfig.isOn(o)).ToArray();
+var sandbox = AccessTools.Field(typeof(Cultiway.ModClass),"autoCreateDeveloperSubWorld");
+var original = sandbox.GetValue(Cultiway.ModClass.I);
+int vsync = QualitySettings.vSyncCount, frameRate = Application.targetFrameRate;
+bool editor = Config.isEditor, background = Application.runInBackground;
+string oldSpeed = Config.time_scale_asset.id;
+string speed = (string)plan["speed"] ?? "x40";
+int seed = (int?)plan["seed"] ?? 82417;
+ExperimentSession session = null;
+Action restoreSpeed = null;
+bool originalScheduler = PerformanceSettings.EnableFramePriorityScheduler;
+bool originalLargeStep = PerformanceSettings.EnableVanillaLargeSimulationStep;
+try
+{
+    foreach (var option in boosts) DebugConfig.setOption(option, false);
+    Config.isEditor = false;
+    sandbox.SetValue(Cultiway.ModClass.I,false);
+    Application.runInBackground = true;
+    QualitySettings.vSyncCount = 0;
+    Application.targetFrameRate = speed == "max" ? -1 : 240;
+    ScrollWindow.hideAllEvent(false);
+    Game.Resume();
+    Config.setWorldSpeed("x1",false);
+    if (generated)
+    {
+        Randy.resetSeed(seed);
+        Config.customMapSize = "standard";
+        Config.current_map_template = (string)plan["template"];
+        World.world.generateNewMap();
+    }
+    else World.world.save_manager.loadWorld(save);
+    await Game.WaitUntil(()=> !SmoothLoader.isLoading(),3600);
+    if (generated)
+    {
+        Game.Resume();
+        await Game.WaitUntil(()=>Cultiway.WorldboxGame.I.SpiritVeins.IsReady,3600);
+    }
+    await Pause();
+    var report = Cultiway.ModClass.I.WorldSaves.LastReport;
+    if (!generated && (report.RequiresBackup || report.Skipped.Count > 0 || report.BackupError != null))
+        throw new InvalidOperationException("未完整恢复输入 " + string.Join(",",report.Skipped));
+    var world = World.world;
+    var identity = world.map_stats;
+    var initial = world.getCurWorldTime();
+    Randy.resetSeed(seed);
+    var scene = new ExperimentScene();
+    ExperimentScene.Landscape((JArray)plan["tiles"]);
+    scene.Populate((JArray)plan["people"]);
+    if (scene.People.Count > 0)
+    {
+        world.units.checkContainer();
+        await Game.NextFrame();
+    }
+    if (plan["focus"] != null) plan["focus"] = scene.Resolve((string)plan["focus"]).id;
+    foreach (var option in new[] { plan["rates"], plan["goal"] }.OfType<JContainer>())
+        foreach (var property in option.Descendants().OfType<JProperty>().Where(p => p.Name == "actor").ToList())
+            property.Value = scene.Resolve((string)property.Value).id;
+    scene.Execute((JArray)plan["prepare"]);
+    await Pause();
+    Config.setWorldSpeed(speed == "max" ? "x40" : speed,false);
+    var scale = Config.time_scale_asset;
+    bool skip = scale.render_skip;
+    restoreSpeed = () => scale.render_skip = skip;
+    scale.render_skip = speed == "max" || speed == "x40";
+    if ((bool?)plan["fixedStep"] == true)
+    {
+        PerformanceSettings.SwitchVanillaLargeSimulationStep(false);
+        PerformanceSettings.SwitchFramePriorityScheduler(true);
+    }
+    var lab = SimulationLab.Begin(plan);
+    session = lab.Session;
+    int saved = 0;
+    int limit = (int?)plan["keep"] ?? 3;
+    void Checkpoint()
+    {
+        var path = Path.Combine(folder,"sample-" + saved);
+        SimulationLab.SaveSample(path, JObject.FromObject(new {
+            session.Elapsed, scene.People, seed
+        }));
+        saved++;
+        if (saved > limit) Directory.Delete(Path.Combine(folder,"sample-" + (saved-limit-1)),true);
+    }
+    if (session.Result == null) scene.Execute((JArray)plan["execute"]);
+    double every = (double?)plan["every"] ?? 0, next = every;
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    if (session.Result == null) { Game.Resume(); Config.paused=false; }
+    while (session.Result == null)
+    {
+        await Game.NextFrame();
+        if (!ReferenceEquals(identity,World.world.map_stats)) throw new Exception("运行中世界已经更换");
+        if (watch.Elapsed.TotalSeconds > (int)plan["timeout"] - 5) session.End("timeout");
+        if (every > 0 && session.Elapsed >= next && session.Result == null)
+        {
+            await Pause();
+            if (session.Result != null) break;
+            Checkpoint();
+            next += every;
+            Game.Resume();
+            Config.paused = false;
+        }
+    }
+    await Pause();
+    if (session.Result is "world" or "error" or "timeout") throw new Exception("实验异常结束 " + session.Result);
+    if ((bool?)plan["save"] == true) Checkpoint();
+    var data = new { initial, seed, speed, WorldCalendar.DaySeconds,
+        scheduler = PerformanceSettings.EnableFramePriorityScheduler,
+        largeStep = PerformanceSettings.EnableVanillaLargeSimulationStep,
+        scene.People, scene.Actions, saved, run = session.Report() };
+    File.WriteAllText(Path.Combine(folder,"observed.json"), Newtonsoft.Json.JsonConvert.SerializeObject(data));
+    return new { session.Result, session.Elapsed };
+}
+finally
+{
+    session?.Dispose();
+    Config.paused = true;
+    PerformanceSettings.SwitchFramePriorityScheduler(originalScheduler);
+    PerformanceSettings.SwitchVanillaLargeSimulationStep(originalLargeStep);
+    restoreSpeed?.Invoke();
+    Config.setWorldSpeed(oldSpeed,false);
+    for (int i=0;i<boosts.Length;i++) DebugConfig.setOption(boosts[i],flags[i]);
+    sandbox.SetValue(Cultiway.ModClass.I,original);
+    Config.customMapSize=oldSize;
+    Config.current_map_template=oldTemplate;
+    Config.isEditor=editor;
+    Application.runInBackground=background;
+    QualitySettings.vSyncCount=vsync;
+    Application.targetFrameRate=frameRate;
+}

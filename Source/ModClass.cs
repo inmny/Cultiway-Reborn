@@ -212,6 +212,7 @@ namespace Cultiway
                     GeneralLogicSystems.Update(logicUpdateTick);
                     TileLogicSystems.Update(logicUpdateTick);
                     Geo.UpdateLogic(logicUpdateTick);
+                    Core.Testing.ExperimentSession.Current?.Step();
                 }
 
                 if (PerformanceSettings.EnableSchedulerDiagnostics)

@@ -26,6 +26,7 @@ public static class SectScriptureStudyService
         actor.beh_book_target = plan.Book;
         Sect sect = actor.GetExtend().sect;
         SectVerifyLog.Log("StudyScriptureTask", $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(actor)} book={SectVerifyLog.Book(plan.Book)} candidates={plan.CandidateCount} score={plan.Score:F1} cost={plan.Cost} available={actor.GetAvailableSectContribution()} result=true");
+        Testing.SimulationLab.Active?.Session.Record("sect.studied", actor.id);
         return true;
     }
 }

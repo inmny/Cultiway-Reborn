@@ -55,7 +55,10 @@ public static class ActorExtendTools
         ModClass.LogInfo($"[{ae}] consumes {elixir_entity.Id}({elixir.elixir_id})");
         ActorActions.Play(ae.Base, ActorActionId.Drink, ActorActionSource.Activity);
         SpecialItemIconVfx.QueueConsumeElixir(ae.Base, elixir_entity);
+        var experiment = Testing.SimulationLab.Active;
+        long item = experiment == null ? 0 : elixir_entity.Pid;
         elixir_entity.DeleteEntity();
+        experiment?.Session.Record("elixir.consumed", ae.Base.id, item);
         return true;
     }
 

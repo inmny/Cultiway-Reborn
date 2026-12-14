@@ -41,7 +41,9 @@ public sealed class TimedCultivationSystem : QuerySystem<Xian, ActorBinder>
                 pendingActors[i],
                 CultivationTriggerKind.TimedTick,
                 elapsedSeconds: UpdateInterval);
-            CultivateMethods.TryDispatch(in context);
+            int periods = Testing.SimulationLab.Active?.Periods(pendingActors[i].Base) ?? 1;
+            for (int period = 0; period < periods; period++)
+                if (!CultivateMethods.TryDispatch(in context)) break;
         }
     }
 }

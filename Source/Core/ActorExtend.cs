@@ -837,6 +837,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     public void OnDeath()
     {
+        if (Testing.ExperimentSession.Current is { } session && Base?.asset?.civ == true) session.Record("death", Base.id);
         action_on_death?.Invoke(this);
         using var pool = new ListPool<Entity>(GetItems());
         if (Base.hasCity())

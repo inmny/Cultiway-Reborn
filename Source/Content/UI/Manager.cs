@@ -78,6 +78,10 @@ public class Manager : ICanInit
             RailwayPage.Setup, RailwayPage.Show, _ => LocalizedTextManager.getText("Cultiway.Railways.Title"));
         WindowVillageDuties.CreateAndInit(WindowVillageDuties.Id, WindowVillageDuties.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowVillageDuties.ClearWorldState);
+        WindowSimulationLab.CreateAndInit(WindowSimulationLab.Id, new Vector2(500, 288));
+        var laboratory = PowerButtonCreator.CreateSimpleButton("Cultiway.Lab.Title",
+            () => ScrollWindow.showWindow(WindowSimulationLab.Id), CivicArt.Icon("clock"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.DEBUG, PowerTabSections.DebugMain, 50, "debug.simulation", laboratory);
         WindowDayLength.CreateAndInit(WindowDayLength.Id, new Vector2(320, 240));
         var clock = PowerButtonCreator.CreateSimpleButton("Cultiway.Civic.Clock", () => ScrollWindow.showWindow(WindowDayLength.Id),
             CivicArt.Icon("clock"));
