@@ -16,6 +16,7 @@ public static partial class CombatWorldService
                 !ControllableUnit.isControllingUnit(actor) && ActorStates.TryGetValue(actor.id, out var runtime) &&
                 runtime.IsEngaged && PrefersTechniques(actor.GetExtend(), actor.attack_target))
             {
+                runtime.RecoveringControl = true;
                 runtime.Exchange = null;
                 runtime.NextPlanAt = 0d;
                 runtime.LastProgressAt = CurrentTime;

@@ -532,7 +532,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                                        running.Source.under_forces ||
                                        running.Movement?.OwnsPosition == false ||
                                        (running.Cast.BodyResult != BodyActionResult.Interrupted || running.BodyReactionUntil < LogicTime) &&
-                                       (running.Source.stats.hasTag("frozen_ai") || running.Source.stats.hasTag("immovable"))))
+                                       (running.BodyLease?.Interrupted == true || CombatControl.Incapacitated(running.Source) ||
+                                        running.Source.stats.hasTag("frozen_ai") || running.Source.stats.hasTag("immovable"))))
         {
             if (running.Practice) running.Cast.Cancel();
             else running.Cast.InterruptBody();
@@ -1931,7 +1932,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             !ApplyContactAging(running, node, target, impact.AgeYears, result, strength))
             return new ConstructedTargetResponse(targetId, conditional.VelocityChange, conditional.ForceApplied, 0f, 0f, additionalDamage: additionalDamage, damage: settled);
         ApplyContactReactions(target, impact, running.Owner(node), result, out float stagger, out float bound,
-            out float strain, out float exposure);
+            out float strain, out float exposure, running, contact);
         bool force = false;
         Vector3 velocity = impact.ForceAfterDamage ? Vector3.zero :
             ApplyContactForce(running, node, target, impact, result, out force, origin, priorVelocity, forceReceiver, strength);
@@ -1953,7 +1954,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="owner">当前控制者及保存的境界。</param><param name="result">真实攻击结果。</param>
     /// <param name="stagger">本次受理后的停顿秒数。</param><param name="bound">本次受理后的束缚秒数。</param>
     private static void ApplyContactReactions(Actor target, CompiledConstructionImpact impact, CastAuthority owner,
-        ApplyAttackState result, out float stagger, out float bound, out float strain, out float exposure)
+        ApplyAttackState result, out float stagger, out float bound, out float strain, out float exposure,
+        RunningCast running = null, Vector3? point = null)
     {
         stagger = bound = strain = exposure = 0f;
         if (result != ApplyAttackState.Hit || !target.isAlive()) return;
@@ -1975,16 +1977,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         if (strain > 0f || exposure > 0f) target.updateStats();
         if (impact.StaggerSeconds > 0f)
         {
-            var state = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Stagger,
-                impact.StaggerSeconds, source, owner.Damage.AttackerPowerLevel ?? 0f);
-            if (!state.IsNull) stagger = state.GetComponent<Core.Components.AliveTimeLimit>().value;
+            var receipt = CombatStatusEffects.ApplyConfirmedResult(target, StatusEffects.Stagger,
+                impact.StaggerSeconds, source, owner.Damage.AttackerPowerLevel ?? source?.GetExtend().GetPowerLevel() ?? 0f);
+            stagger = receipt.Remaining;
+            if (running != null && point.HasValue) PublishStatusResult(running, owner, receipt, point.Value);
         }
 
         if (impact.BindSeconds > 0f)
         {
-            var state = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Bound,
-                impact.BindSeconds, source, owner.Damage.AttackerPowerLevel ?? 0f);
-            if (!state.IsNull) bound = state.GetComponent<Core.Components.AliveTimeLimit>().value;
+            var receipt = CombatStatusEffects.ApplyConfirmedResult(target, StatusEffects.Bound,
+                impact.BindSeconds, source, owner.Damage.AttackerPowerLevel ?? source?.GetExtend().GetPowerLevel() ?? 0f);
+            bound = receipt.Remaining;
+            if (running != null && point.HasValue) PublishStatusResult(running, owner, receipt, point.Value);
         }
 
         if (stagger == 0f && bound == 0f) return;

@@ -377,7 +377,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         if (Local != null) Models.Begin();
         brush.Begin(elapsed);
-        if (Local == null && (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered)))
+        if (Local == null && !detached && (casterActionControl?.Interrupted == true || caster.isInMagnet() || CombatControl.BlocksCast(caster)))
             interruptedWaves = true;
         this.elapsed = elapsed;
         if (Sources != null)
@@ -431,6 +431,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         bool holdsBody = part.Step.Shape is IWorldSpellBody || actorAction.Id == ActorActionId.Channel;
         float duration = holdsBody ? part.Duration : actorAction.Clip.Action;
         float progress = duration > 0f ? (part.Frame.Age + part.TransitAge) / duration : 1f;
+        if (casterActionControl != null)
+        {
+            casterActionControl.Interruptible = false;
+            casterActionControl.SetStability(holdsBody, false);
+        }
         actorAction.Set(ActorActionPhase.Act, progress, direction);
         if (!holdsBody && progress >= 1f) FinishActorAction(true, part.Frame.Age);
     }
@@ -485,6 +490,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         {
             casterActionControl = ActorActionControl.TryStart(caster.id, stopMovement: false);
             if (casterActionControl == null) return false;
+            casterActionControl.Interruptible = true;
         }
         actionPart = part;
         actorAction = ActorActions.Begin(caster, SpellActorActions.Resolve(ability, part.Recipe),
@@ -680,7 +686,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (!part.IsFollowUp && HasPrepaidSource?.Invoke() == false) return false;
         if (!part.IsFollowUp && reflectionCount == 0 && !detached &&
             !(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
-            (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered)))
+            (interruptedWaves || casterActionControl?.Interrupted == true || caster.isInMagnet() || CombatControl.BlocksCast(caster)))
             return false;
         if (Ground(part.Step.Index) is { } field)
         {

@@ -5,6 +5,7 @@ using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -332,13 +333,18 @@ internal sealed partial class KnightDuel : IDisposable
             struck.Add((enemy.Id, stage));
             var impact = action.Impact(-1);
             var result = WorldSpellCast.ResolveLocal(scene, enemy, Strength * plan.Power * impact.DamageScale,
-                ElementComposition.Static.Iron);
+                ElementComposition.Static.Iron, caster.Power);
+            float gap = enemy.Power - caster.Power;
+            float stagger = CombatControl.Duration(enemy.Balance, ControlGroup.Balance, impact.StaggerSeconds, gap, scene.Time);
+            if (stagger > 0 && enemy.Apply("stagger", scene.Time, stagger) != null)
+                enemy.Balance.Confirm(ControlGroup.Balance, scene.Time, stagger);
             if ((result.HealthLost > 0 || !impact.ForceAfterDamage) && impact.Knockback is { HasEffect: true } push)
             {
                 knockedAt = action.Age;
                 knockedFrom = enemy.Foot;
-                knockedTo = (Vector2)knockedFrom + ((Vector2)(knockedFrom - caster.Foot)).normalized * push.Distance;
-                lift = push.Height;
+                float scale = CombatControl.Multiplier(gap, ControlGroup.Motion);
+                knockedTo = (Vector2)knockedFrom + ((Vector2)(knockedFrom - caster.Foot)).normalized * (push.Distance * scale);
+                lift = push.Height * scale;
             }
             bool blocked = result.HealthLost == 0 && result.ShieldAbsorbed > 0;
             stroke.HitLocal(point, action.Age, stage, blocked);

@@ -41,7 +41,9 @@ internal static class CoreFormationStatusFactory
         {
             builder.SetStats(new BaseStats
             {
-                [BaseStatses.KnockbackReduction.id] = 8f
+                [BaseStatses.KnockbackReduction.id] = 8f,
+                [BaseStatses.Poise.id] = 60f,
+                [BaseStatses.Stability.id] = 32f
             });
         }
         if (visualScale > 0f)

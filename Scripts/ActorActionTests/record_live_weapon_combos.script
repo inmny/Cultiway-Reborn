@@ -167,6 +167,11 @@ for (int trial = 0; trial < rounds; trial++)
     int lostHostility = 0;
     double nextAudit = 0;
     var audits = new List<object>();
+    var controls = new List<object>();
+    void ObserveControl(double time, long source, long recipient, string kind, float value)
+    {
+        if (recipient == hero.id) controls.Add(new { t = time - begin, source, kind, value });
+    }
     var enemyIds = new HashSet<long>(opponentIds);
     long heroId = hero.id;
     bool ObserveAttack(AttackData data, bool used)
@@ -186,6 +191,7 @@ for (int trial = 0; trial < rounds; trial++)
         ConstructedAbilityService.CastStarted += starts.Add;
         ConstructedAbilityService.CastEnded += ends.Add;
         ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+        Cultiway.Core.Combat.CombatControl.Observed += ObserveControl;
         melee.action = data => ObserveAttack(data, swing(data));
         ranged.action = data => ObserveAttack(data, shooting(data));
         PlayerConfig.setOptionBool("tooltip_units", false);
@@ -252,7 +258,7 @@ for (int trial = 0; trial < rounds; trial++)
                     }
                     lostHostility += alive - hostile;
                     audits.Add(new { t = stop - begin, alive, hostile, pursuing, soldiers, reachable,
-                        stunned = hero.hasStatusStunned(), unconscious = hero.is_unconscious,
+                        weaponHeld = hero.getWeapon() == held, stunned = hero.hasStatusStunned(), unconscious = hero.is_unconscious,
                         frozen = hero.stats.hasTag("frozen_ai"), immovable = hero.isImmovable(),
                         attacking = hero.isAttackPossible(), moving = hero.is_moving });
                 }
@@ -274,6 +280,7 @@ for (int trial = 0; trial < rounds; trial++)
     finally
     {
         Config.paused = true;
+        Cultiway.Core.Combat.CombatControl.Observed -= ObserveControl;
         melee.action = swing; ranged.action = shooting;
         ConstructedAbilityService.CastStarted -= starts.Add;
         ConstructedAbilityService.CastEnded -= ends.Add;
@@ -289,7 +296,7 @@ for (int trial = 0; trial < rounds; trial++)
     }
     var actual = starts.Where(x => x.SourceId == heroId).ToArray();
     var enemyActions = starts.Count(x => enemyIds.Contains(x.SourceId));
-    var record = new { opponents, audits, lostHostility, enemyActions, enemyAttacks, initialHealth, finalHealth = hero.getHealth(), label, weapon, trial, situation, video, seconds = stop - begin, begin, hero = heroId, learned, falls, native, frames,
+    var record = new { opponents, audits, controls, lostHostility, enemyActions, enemyAttacks, initialHealth, finalHealth = hero.getHealth(), label, weapon, trial, situation, video, seconds = stop - begin, begin, hero = heroId, learned, falls, native, frames,
         starts = actual.Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.SourceId, origin = x.Origin.ToString() }),
         damage = damage.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.TargetId, x.Damage.HealthLost, x.ForceApplied }),
         ends = ends.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.Cancelled }) };

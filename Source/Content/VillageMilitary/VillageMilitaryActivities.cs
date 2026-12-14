@@ -82,7 +82,7 @@ public static class VillageMilitaryActivities
         !ControllableUnit.isControllingUnit(actor) && !ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) &&
         life.taxi.TaxiManager.getRequestForActor(actor) == null &&
         Cultiway.Core.Pathfinding.PortalManager.GetRequest(actor) == null && actor.ai.task?.flag_boat_related != true &&
-        (!ordered || MilitaryTarget(city).isSameIsland(actor.current_tile));
+        (!ordered || MilitaryTarget(city)?.isSameIsland(actor.current_tile) == true);
 
     /// <summary>配置与现有协调工作对应的长期席位。</summary>
     /// <param name="id">行动定义编号。</param>
@@ -105,7 +105,8 @@ public static class VillageMilitaryActivities
     {
         bool ordered = IsOrdered(city);
         double now = World.world.getCurWorldTime();
-        int target = ordered ? MilitaryTarget(city).tile_id : -1;
+        // 新建或迁移中的城可能先收到警报，随后才得到中心地块。
+        int target = ordered ? MilitaryTarget(city)?.tile_id ?? -1 : -1;
         if (target != data.MilitaryTarget) { data.MilitaryTarget = target; data.OrderRevision++; }
         foreach (var squad in data.Squads)
         {
@@ -155,7 +156,7 @@ public static class VillageMilitaryActivities
         {
             return MilitaryTarget(city);
         }
-        var center = city.getTile();
+        var center = city.getTile() ?? leader.current_tile;
         if (squad.Routine == 0)
         {
             var barracks = city.buildings.Where(b => b.asset.type == "type_barracks" && b.isUsable() &&

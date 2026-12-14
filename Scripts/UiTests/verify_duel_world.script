@@ -7,8 +7,11 @@ using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
-Config.paused = true;
 Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
 var module = typeof(ActorExtend).Assembly;
 const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 Type Find(string name) => module.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
@@ -17,7 +20,10 @@ var api = Find("SpellRehearsal");
 var list = (IEnumerable)catalog.GetProperty("Recipes", all).GetValue(null);
 var observed = new List<object>();
 
-var saved = World.world.units.getSimpleList().Where(unit=>unit?.data!=null).Select(unit => (unit,h:unit.getHealth())).ToArray();
+// 先等上一次世界清场，随后检查同一批对象和同一时钟。
+var startTime = World.world.getCurWorldTime();
+var saved = World.world.units.getSimpleList().Where(unit => unit?.data != null)
+    .Select(unit => (unit, data: unit.data, h: unit.getHealth())).ToArray();
 var live = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", all).GetValue(null);
 int started = live.Count;
 foreach(object pair in list)
@@ -56,5 +62,7 @@ foreach(object pair in list)
     }
 }
 if (observed.Count == 0) throw new Exception("基础术目录为空");
-if (live.Count != started || saved.Any(entry => entry.unit.getHealth()!=entry.h)) throw new Exception("主世界有变动");
+if (World.world.getCurWorldTime() != startTime) throw new Exception("演武期间主世界时钟有推进");
+if (live.Count != started || saved.Any(entry => entry.unit.data != entry.data || entry.unit.getHealth() != entry.h))
+    throw new Exception("演武期间主世界人物或施法有变动");
 return new { observed };

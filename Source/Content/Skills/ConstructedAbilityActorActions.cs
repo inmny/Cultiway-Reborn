@@ -33,6 +33,9 @@ public sealed partial class ConstructedAbilityService
             else running.ActionPresentation?.SetStyle(id);
             running.PresentedBodyStage = index;
         }
+        if (running.BodyLease != null) running.BodyLease.Interruptible = cast.Phase != AbilityCastPhase.Recovering;
+        running.BodyLease?.SetStability(cast.Phase is not (AbilityCastPhase.Preparing or AbilityCastPhase.Recovering),
+            body.Guard.Enabled || running.Movement != null);
         ActorAction action = running.ActionPresentation;
         if (action == null) return;
 

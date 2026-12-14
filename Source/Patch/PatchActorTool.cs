@@ -1,5 +1,5 @@
 using ai;
-using Cultiway.Content;
+using Cultiway.Core.Combat;
 using Cultiway.Utils.Extension;
 using HarmonyLib;
 
@@ -10,26 +10,13 @@ internal static class PatchActorTool
     [HarmonyPrefix, HarmonyPatch(typeof(ActorTool), nameof(ActorTool.applyForceToUnit))]
     private static void applyForceToUnit_prefix(AttackData pData, BaseSimObject pTargetToCheck, ref float pMod)
     {
-        var reduction = pTargetToCheck.stats[BaseStatses.KnockbackReduction.id];
-        var attacker = pData.initiator;
-        var attacker_power_level = attacker.isActor() ? attacker.a.GetExtend().GetPowerLevel() : 0;
-        var power_level = pTargetToCheck.isActor() ? pTargetToCheck.a.GetExtend().GetPowerLevel() : 0;
-        if (power_level > attacker_power_level)
+        if (pTargetToCheck is not Actor actor) return;
+        if (pData.knockback > 0f && !CombatControl.AcceptImpulse(actor, pData.initiator, pData.knockback * pMod))
         {
-            reduction += (power_level - attacker_power_level) * 1000f;
+            pMod = 0f;
+            return;
         }
-        if (reduction >= 0)
-        {
-            pMod *= (1 / (1 + reduction));
-        }
-        else
-        {
-            pMod *= (1 - reduction);
-        }
-
-        if (pMod < 0.01f)
-        {
-            pMod = 0;
-        }
+        pMod *= actor.GetExtend().ForceResponseScale(pData.initiator);
+        if (pMod < .01f) pMod = 0f;
     }
 }

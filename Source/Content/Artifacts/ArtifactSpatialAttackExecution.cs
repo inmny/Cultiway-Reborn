@@ -225,9 +225,10 @@ internal static partial class ArtifactSpatialAttackExecution
     private static void UpdateOpening(ref SkillContext context, Actor owner, Entity execution,
         ref ArtifactSpatialAttackMotion motion, ref Position position, ref Rotation rotation, float deltaTime, double now)
     {
-        if (owner.isInMagnet() || owner.stats.hasTag(ActorControlTags.Staggered))
+        if (owner.isInMagnet() || Core.Combat.CombatControl.BlocksCast(owner))
         {
             BeginReturning(ref context, ref motion, execution);
+            Core.Combat.CombatControl.Trace(owner, null, "OpeningRecalled", motion.opening_age);
             return;
         }
         Vector3 anchor = OpeningAnchor(owner);

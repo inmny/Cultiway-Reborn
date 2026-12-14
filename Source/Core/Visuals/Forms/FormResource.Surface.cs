@@ -28,7 +28,7 @@ public sealed partial class FormResource
 
     /// <summary>制作表面的同材细分。真实材料或物态仍由构造单独决定。</summary>
     /// <param name="surface">制作时选择的表面。</param>
-    private static string MaterialFamily(string surface) => surface switch
+    internal static string MaterialFamily(string surface) => surface switch
     {
         "stone_strata" or "stone_ridge" => "stone",
         "tidal_water" => "water",

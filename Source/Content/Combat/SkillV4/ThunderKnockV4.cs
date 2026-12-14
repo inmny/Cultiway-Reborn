@@ -36,7 +36,7 @@ internal static class ThunderKnockV4
         SpellEvent touch = context.Result;
         Actor target = World.world.units.get(touch.Target);
         if (target?.data == null || !cast.Allows(touch.Point)) return;
-        var applied = ApplyStagger(target, cast.Caster, cast.Caster.GetExtend().GetPowerLevel(), out bool interrupted);
+        var applied = ApplyStagger(target, cast.Caster, cast.CasterPower, out bool interrupted);
         context.EmitStatus(applied);
         if (interrupted)
             context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, target.id, applied.Remaining, touch.Direction));

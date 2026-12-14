@@ -32,7 +32,19 @@ foreach (var actor in fighters)
         Cultisyses.Xian.GrantToRealm(owner, Cultiway.Content.Const.XianLevels.Jindan);
         for (int i = 0; i < 6; i++) Cultisyses.Xian.GrantNextMinor(owner);
         Check(owner.HasComponent<Jindan>(), "按进阶奖励结丹");
-        if (storm) learn.Invoke(null, new object[] { owner, actor == lancer ? "v4.fire_tornado" : "v4.rolling_stone" });
+        if (storm)
+        {
+            // 保持改前录像的领悟结果与顺序。进阶奖励还会使用独立的随机来源。
+            var initial = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, initial);
+            foreach (var handle in initial.Where(h => h.EntryId?.StartsWith("v4.") == true))
+                Check(owner.ForgetSkill(handle.Source), "移除随机奖励 " + handle.EntryId);
+            string[] spellsAtStart = actor == lancer
+                ? new[] { "v4.fan_ember", "v4.flame_breath", "v4.sear_thread", "v4.fire_tornado" }
+                : new[] { "v4.rock_palm", "v4.sand_meteor", "v4.rolling_stone" };
+            foreach (string spell in spellsAtStart)
+                Check((bool)learn.Invoke(null, new object[] { owner, spell }), "恢复基线已学法术 " + spell);
+        }
     }
     else if (!basic)
     {

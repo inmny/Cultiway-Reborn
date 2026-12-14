@@ -340,6 +340,20 @@ public static partial class CombatWorldService
             runtime = GetOrCreateActorState(actor);
         }
 
+        if (CombatControl.Incapacitated(actor))
+        {
+            runtime.RecoveringControl = true;
+            runtime.LastProgressAt = CurrentTime;
+            return true;
+        }
+        if (runtime.RecoveringControl)
+        {
+            runtime.RecoveringControl = false;
+            runtime.NextActionAttemptAt = 0;
+            runtime.Exchange = null;
+            RequestMovementRefresh(runtime, clearBearing: true);
+            CombatControl.Trace(actor, null, "Recovered", 0);
+        }
         ImportExternalTarget(actor, runtime);
         if ((actor.has_attack_target || runtime.IsEngaged) && !ActorActionControl.IsBusy(actor.id) &&
             TryLinkedTechnique?.Invoke(actor.GetExtend()) == true)
@@ -473,7 +487,7 @@ public static partial class CombatWorldService
     /// <summary>供平滑移动入口查询战术动作是否暂时冻结位移。</summary>
     internal static bool ShouldPauseMovement(Actor actor)
     {
-        return actor.under_forces || actor.isImmovable() || actor.stats.hasTag(ActorControlTags.Staggered) ||
+        return CombatControl.BlocksMovement(actor) ||
                ActorActionControl.StopsMovement(actor.getID()) ||
                ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) &&
                CombatMovementService.ShouldPause(runtime, CurrentTime);
@@ -505,7 +519,7 @@ public static partial class CombatWorldService
         if (!ShouldTakeOver(actor)) return null;
         if (actor._update_done ||
             actor._beh_skip && !IsEngaged(actor) ||
-            actor.hasTag("frozen_ai") ||
+            CombatControl.Incapacitated(actor) || actor.hasTag("frozen_ai") ||
             !actor.isAllowedToLookForEnemies() ||
             actor.isInWaterAndCantAttack() ||
             actor._has_status_strange_urge)
@@ -567,6 +581,7 @@ public static partial class CombatWorldService
     {
         Actor actor = caster.Base;
         if (ActorStates.TryGetValue(actor.id, out var choosing) && choosing.ChoosingExchange) return false;
+        if (CombatControl.Incapacitated(actor)) return false;
         if (doChecks &&
             (actor.isInWaterAndCantAttack() || !actor.isAttackPossible()))
             return false;

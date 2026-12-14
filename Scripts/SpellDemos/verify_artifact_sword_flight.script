@@ -242,6 +242,28 @@ try
     await Advance(Mathf.Max(0f, (float)(entry.cooldown_until - World.world.getCurWorldTime())) + .1f);
     Check(Use() && Borrowed() && SkillExecutionLifecycle.TryGetPrimaryBody(Lease(), out primary) && primary == artifact,
         "归还及原冷却结束后可重新使用同一件法宝");
+    // 已借出的器身在出手前被真正的战斗硬直打断，不能命中或遗失。
+    int expected = ability.parameters.Single(value => value.key == "opening_count").integer;
+    int recalled = 0;
+    void OnControl(double time, long from, long to, string kind, float value)
+    {
+        if (to == source.id && kind == "OpeningRecalled") recalled++;
+    }
+    int beforeInterrupt = impacts.Count;
+    Cultiway.Core.Combat.CombatControl.Observed += OnControl;
+    try
+    {
+        CombatStatusEffects.ApplyConfirmedStatus(source, StatusEffects.Stagger, .38f, target, owner.GetPowerLevel());
+        source.updateStats();
+        await Until(() => !Borrowed());
+        Check(recalled == expected && Held() && impacts.Count == beforeInterrupt,
+            "待发中断原件与每个剑影各回收一次且没有新增命中",
+            new { recalled, expected, held = Held(), beforeInterrupt, afterInterrupt = impacts.Count });
+    }
+    finally { Cultiway.Core.Combat.CombatControl.Observed -= OnControl; }
+    entry = artifact.GetComponent<ArtifactAbilityRuntime>().abilities.Single();
+    await Advance(Mathf.Max(.5f, (float)(entry.cooldown_until - World.world.getCurWorldTime())) + .1f);
+    Check(Use() && Borrowed(), "解除控制后可再次借出");
     Entity again = Lease();
     await Advance(.06f);
     ArtifactEquipmentTools.SetArtifactEquipMode(owner, artifact, ArtifactEquipMode.Standby);

@@ -15,7 +15,7 @@ internal static class KnightTechniqueRuntimeService
     {
         return caster != null && !caster.Base.isRekt() && !caster.Base.isFlying() &&
                (allowOwnedStance || !ActorActionControl.IsBusy(caster.Base.id)) &&
-               !caster.Base.stats.hasTag("frozen_ai") && !caster.Base.stats.hasTag("immovable");
+               !caster.Base.stats.hasTag("frozen_ai") && !Core.Combat.CombatControl.BlocksMovement(caster.Base);
     }
 
     public static bool IsCurrentTechniqueWeapon(

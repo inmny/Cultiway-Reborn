@@ -56,11 +56,10 @@ ActiveAbilityTargetMode.Point)
     internal static StatusReceipt ApplyStagger(Actor target, Actor source, float sourcePower, out bool interrupted)
     {
         interrupted = false;
-        bool couldCast = target.canUseSpells();
         var stagger = CombatStatusEffects.ApplyConfirmedResult(target, StatusEffects.Stagger, StaggerTime, source, sourcePower);
         if (!stagger.Changed) return default;
         target.updateStats();
-        interrupted = couldCast && !target.canUseSpells();
+        interrupted = stagger.Interrupted;
         return stagger;
     }
 }

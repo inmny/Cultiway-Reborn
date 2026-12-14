@@ -10,6 +10,7 @@ using Cultiway.Utils.Extension;
 using UnityEngine;
 
 using Friflo.Engine.ECS;
+using PixelFx.Cultiway;
 
 namespace Cultiway.Content.Skills;
 
@@ -181,6 +182,12 @@ internal static class FormationTargetConstruction
                 {
                     new ConstructionNode
                     {
+                        PixelPainter = matter switch
+                        {
+                            "earth" => OfficialEffects.StoneBurst,
+                            "fire" => OfficialEffects.EmberBurst,
+                            _ => null
+                        },
                         Id = "burst", Form = form, Matter = matter, Scale = Mathf.Min(1.5f, 1f / radius), Volume = 0f,
                         ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .52f,
                         Operations = new[]

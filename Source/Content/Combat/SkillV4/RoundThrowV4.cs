@@ -103,6 +103,7 @@ internal static class RoundThrowV4
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
+        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, actor, world.CasterPower);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(touch.Point) || !DroppedBellCast.TryStun(actor)) return;
         context.EmitStatus(CombatStatusEffects.NativeApplication(actor, WorldboxGame.StatusEffects.Stunned.id));
     }

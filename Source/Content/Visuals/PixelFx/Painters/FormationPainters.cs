@@ -12,6 +12,9 @@ public sealed partial class OfficialEffects
 
     public const string StoneWard = "cultiway:ward/slate", StoneWardContact = "cultiway:ward/slate-contact";
 
+    /// <summary>局部冲击使用材料碎屑，脱离原形体包围盒。</summary>
+    public const string StoneBurst = "cultiway:impact/stone", EmberBurst = "cultiway:impact/ember";
+
     private static readonly string[] phaseKeys =
     {
         "cultiway:formation/metal", "cultiway:formation/wood", "cultiway:formation/water",
@@ -23,6 +26,8 @@ public sealed partial class OfficialEffects
 
     private void RegisterFormationPainters(EffectRegistry registry)
     {
+        registry.AddPainter(StoneBurst, (in EffectPose pose, List<PixelDraw> output) => Burst(in pose, output, false));
+        registry.AddPainter(EmberBurst, (in EffectPose pose, List<PixelDraw> output) => Burst(in pose, output, true));
         registry.AddPainter(StoneWard, DrawStoneWard);
         registry.AddPainter(StoneWardContact, DrawStoneContact);
         registry.AddPainter(SwordAura, DrawSwordAura);
@@ -65,6 +70,41 @@ public sealed partial class OfficialEffects
             Vector3 point = pose.Center + dir * reach + Vector3.UnitZ * (.13f + (i % 3) * .22f) * scale;
             Sprite(Shape.Shard, frame, in pose, output, point, .20f * scale, .27f * scale,
                 i % 3 == 0 ? new Rgba32(255, 225, 140, 255) : new Rgba32(182, 141, 94, 230));
+        }
+    }
+
+    /// <summary>按局部投影的实际成形程度迸出碎屑。中心留给受击者，外沿短亮、下落、消散。</summary>
+    private void Burst(in EffectPose pose, List<PixelDraw> output, bool hot)
+    {
+        float scale = PixelMotion.Clamp01(Math.Max(pose.Size.X, pose.Size.Y) / (hot ? 1.8f : 5f));
+        if (scale < .02f) return;
+        float time = (float)(pose.Time % 60d);
+        int frame = Frame(time);
+        var core = hot ? new Rgba32(255, 237, 149) : new Rgba32(255, 221, 144);
+        var rim = hot ? new Rgba32(255, 94, 23) : new Rgba32(182, 130, 80);
+        for (int i = 0; i < 18; i++)
+        {
+            Vector3 ray = Heading(2.399963f * i);
+            float age = Fraction(time * 1.9f + i * .381966f);
+            float size = scale * (1f - age * .74f);
+            float radius = (.26f + age * (hot ? 1.55f : 1.12f)) * scale;
+            float up = hot ? age * age * 1.2f : 1.6f * age * (1f - age);
+            var point = pose.Center + ray * radius + Vector3.UnitZ * ((up + .06f) * scale);
+            if (i % 3 == 0)
+            {
+                Sprite(Shape.Vapor, frame, in pose, output, point, .59f * size, .32f * size, rim.WithAlpha(95));
+                Panel(Shape.Crack, frame, in pose, output, pose.Center + ray * (.56f * scale),
+                    ray * (.86f * size), new Vector3(-ray.Y, ray.X, 0) * (.17f * size), core);
+            }
+            if (hot)
+            {
+                Vector3 stem = (ray * .48f + Vector3.UnitZ * .68f) * size;
+                Vector3 side = new Vector3(-ray.Y, ray.X, 0) * (.31f * size);
+                Panel(Shape.Flame, frame, in pose, output, point, stem, side, rim);
+                Panel(Shape.Flame, frame, in pose, output, point, stem * .56f, side * .57f, core);
+            }
+            else Sprite(Shape.Shard, frame, in pose, output, point, .22f * size, .29f * size, i % 3 == 0 ? core : rim);
+            Sprite(Shape.Spark, frame, in pose, output, point + ray * (.28f * scale), .10f * size, .16f * size, core);
         }
     }
 

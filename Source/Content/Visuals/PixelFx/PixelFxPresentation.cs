@@ -123,7 +123,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         string id = instance.Resource.Description.Id;
 
         string appearance = instance.SurfaceFor(0) ?? instance.Matter?.Id ?? id;
-        Rgba32 palette = OfficialEffects.ColorFor(appearance);
+        Rgba32 palette = OfficialEffects.ColorFor(FormResource.MaterialFamily(appearance));
         if ((instance.Dye ?? instance.Tint) is Color explicitTint)
         {
             Color32 color = explicitTint;

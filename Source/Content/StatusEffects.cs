@@ -318,6 +318,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
     private static BaseStats CreateFreezeStats()
     {
         var stats = new BaseStats();
+        stats.addTag(ActorControlTags.Disabled);
         stats.addTag("frozen_ai");
         stats.addTag("immovable");
         stats.addTag("stop_idle_animation");

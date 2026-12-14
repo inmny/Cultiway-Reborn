@@ -299,7 +299,7 @@ public partial class ActorExtend
         SkillCastFundingSource fundingSource = SkillCastFundingSource.CasterResources)
     {
         if (!GeneralSettings.EnableSkillSystems) return false;
-        if (Base.stats.hasTag(ActorControlTags.Silenced)) return false;
+        if (CombatControl.BlocksCast(Base)) return false;
         if (skill.IsNull || !skill.HasComponent<SkillContainer>()) return false;
         if (target != null && target.isRekt()) return false;
 

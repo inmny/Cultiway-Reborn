@@ -1,0 +1,115 @@
+var source = Make(66);
+var target = Make(67);
+void Free(Actor actor)
+{
+    CombatStatusEffects.RemoveStatus(actor, hold);
+    actor.cancelAllBeh();
+    actor.setStatsDirty();
+    actor.updateStats();
+}
+Free(source);
+Free(target);
+var victim = target.GetExtend();
+victim.SetPowerLevel(1f);
+float weak = victim.ForceResponseScale(source);
+Check(Mathf.Abs(weak - .1f) < .001f, "低一级的受力", weak);
+CombatStatusEffects.ApplyStatus(target, StatusEffects.Freeze, 2f, source);
+float duration = CombatStatusEffects.GetStatusRemaining(target, StatusEffects.Freeze);
+Check(Mathf.Abs(duration - .24f) < .01f, "身体控制使用同一战力差", duration);
+CombatStatusEffects.RemoveStatus(target, StatusEffects.Freeze);
+var scope = typeof(Cultiway.Core.Combat.CombatControl).GetNestedType("SourceScope", F);
+IDisposable Attack(Actor attacker, Actor defender) => (IDisposable)Activator.CreateInstance(scope, F, null, new object[] { attacker, defender, null }, null);
+target.removeTrait("tough");
+using (Attack(source, target)) target.makeStunned(2f);
+float Stun() => target.hasStatusStunned() ? (float)target.getStatusesDict()["stunned"].getRemainingTime() : 0f;
+Check(Mathf.Abs(Stun() - .24f) < .01f, "原版战斗眩晕经过战力压制", Stun());
+target.finishStatusEffect("stunned");
+await Advance(.08f);
+victim.SetPowerLevel(3f);
+using (Attack(source, target)) target.makeStunned(2f);
+Check(!target.hasStatusStunned(), "悬殊境界抵抗");
+target.makeStunned(2f);
+Check(Stun() >= 2f, "生活事件独立于战斗压制", Stun());
+target.finishStatusEffect("stunned");
+await Advance(.08f);
+victim.SetPowerLevel(0f);
+target.data.stamina = 100;
+float Left() => Cultiway.Core.Combat.CombatControl.Remaining(target);
+float capacity = Left();
+for (int i = 0; i < 20; i++) victim.TryGetForce(source, .5f, 0, 0);
+float afterCrowd = Left();
+Check(afterCrowd < capacity && afterCrowd > capacity * .55f, "一拍内多次轻击递减", new { capacity, afterCrowd });
+await Advance(1.8f);
+Check(Left() >= capacity - .01f, "脱离冲击后恢复", Left());
+int breaks = 0;
+void OnBalance(double time, long from, long to, string kind, float value)
+{
+    if (to == target.id && kind == "Break") breaks++;
+}
+Cultiway.Core.Combat.CombatControl.Observed += OnBalance;
+try
+{
+    victim.TryGetForce(source, 38f, 0, 0);
+    victim.TryGetForce(source, 38f, 0, 0);
+    Check(breaks == 1 && CombatStatusEffects.HasStatus(target, StatusEffects.Stagger), "重击破势一次", breaks);
+}
+finally { Cultiway.Core.Combat.CombatControl.Observed -= OnBalance; }
+Place(target, 67);
+await Advance(1.1f);
+var control = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl");
+var lease = (IDisposable)control.GetMethod("TryStart", F).Invoke(null, new object[]{ target.id, true, false });
+void Phase(bool active) => control.GetMethod("SetStability", F).Invoke(lease, new object[]{ active, true });
+try
+{
+    Phase(true);
+    bool moved = victim.TryGetForce(source, 4f, 0, 0);
+    CombatStatusEffects.ApplyStatus(target, StatusEffects.Stagger, .2f, source);
+    Check(!moved && !CombatStatusEffects.HasStatus(target, StatusEffects.Stagger) && Left() < capacity, "发力抗推和短硬直，仍然损失韧性");
+    Phase(false);
+    Check(victim.TryGetForce(source, 4f, 0, 0), "收势可被推开");
+}
+finally { lease.Dispose(); Place(target, 67); }
+var armor = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.Balance") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.Balance")
+    .SetStats(new BaseStats { [BaseStatses.Stability.id] = 30f }).SetDuration(2).Build();
+CombatStatusEffects.ApplyStatus(target, armor, 2, target);
+target.updateStats();
+Check(!victim.TryGetForce(source, 4f, 0, 0), "持续加护抵抗推力");
+CombatStatusEffects.RemoveStatus(target, armor);
+target.updateStats();
+Check(Cultiway.Core.Combat.CombatControl.Stability(target) == 0f, "动作与持续加护全部归还");
+await Advance(3f);
+var durations = new List<float>();
+for (int step = 0; step < 5; step++)
+{
+    using (Attack(source, target)) target.makeStunned(.8f);
+    durations.Add(Stun());
+    await Advance(Stun() + .10f);
+}
+Check(durations[0] > .77f && durations[1] < .46f && durations[2] < .22f && durations[3] < .10f && durations[4] == 0, "连续硬控递减到抵抗", durations);
+await Advance(2.3f);
+using (Attack(source, target)) target.makeStunned(5f);
+float full = Stun();
+Check(full > 1.3f && full <= 1.36f, "长控制封顶且脱离后恢复", full);
+CombatStatusEffects.ApplyStatus(target, StatusEffects.Freeze, 1f, source);
+Check(CombatStatusEffects.HasStatus(target, StatusEffects.Freeze), "不同控制可以同时成立");
+CombatStatusEffects.RemoveStatus(target, StatusEffects.Freeze);
+Check(target.hasStatusStunned(), "解除冻结不会一并解晕");
+Check(CombatStatusEffects.CleanseNegativeStatuses(target) >= 1, "按现有净化规则解除原版控制");
+await Advance(.12f);
+Check(!target.hasStatusStunned() && !target.is_unconscious, "净化后恢复行动");
+
+// 原生投射物落点走的是范围施力入口。保留攻击者后，长眩晕应按战斗规则缩短。
+await Advance(2.5f);
+Place(source, 66);
+Place(target, 67);
+victim.SetPowerLevel(1f);
+World.world.applyForceOnTile(target.current_tile, 1, .3f, pByWho: source);
+Check(Mathf.Abs(Stun() - .48f * .55f) < .01f, "净化后的落区冲击仍受近期控制递减", Stun());
+await Advance(3f);
+Place(target, 67);
+World.world.applyForceOnTile(target.current_tile, 1, .3f, pByWho: source);
+Check(Mathf.Abs(Stun() - .48f) < .01f, "抵抗结束后原版落区冲击保留攻击者", Stun());
+await Advance(.7f);
+Check(!target.is_unconscious, "震荡结束后恢复");
+return new { passed = true, checks };

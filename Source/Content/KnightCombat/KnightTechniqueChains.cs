@@ -10,6 +10,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
@@ -429,10 +430,16 @@ internal static class KnightTechniqueChains
         if (execute && now < state.NextProbe) return false;
         bool linked = anticipating || CanContinue(actor, state, now);
         if (execute) state.NextProbe = now + (linked ? .095 : .20);
-        if (!linked && (actor.attack_target.isRekt() || !actor.canAttackTarget(actor.attack_target)) &&
+        // 受力期间原目标可能已经失效。只要仍在交战，就从已有空间索引重新观察身边敌人。
+        if (!linked && !CombatWorldService.IsEngaged(actor) &&
+            (actor.attack_target.isRekt() || !actor.canAttackTarget(actor.attack_target)) &&
             (state.Cancelled || state.Cast == 0 || now - state.Finish > .85)) return false;
         RefreshLearned(caster, state, group);
-        if (state.Learned.Count == 0) return false;
+        if (state.Learned.Count == 0)
+        {
+            if (execute) CombatControl.Trace(actor, null, "NoUsableWeapon", 0);
+            return false;
+        }
 
         using var enemies = new ListPool<Actor>();
         var profile = WeaponCombatProfile.For(group);
@@ -485,6 +492,7 @@ internal static class KnightTechniqueChains
                 readsWindup && CombatWorldService.SeesIncomingStrike(actor, enemy, now), cluster, lane, right, left, clear));
         }
         if (Choose(caster, state, targets, near, linked, preview, anticipating, profile)) return true;
+        if (execute) CombatControl.Trace(actor, null, "NoTechniqueInReach", targets.Count);
         if (!execute || targets.Count == 0 || actor.attack_timer > 0 || !actor.isAttackPossible()) return false;
 
         // 失去原目标或斗气耗尽时，尝试眼前实际可达的敌人。仍由战术入口决定用随身能力还是基础动作。
@@ -528,6 +536,7 @@ internal static class KnightTechniqueChains
         HashSet<ActiveAbilityHandle> preview, bool anticipating, WeaponCombatProfile profile)
     {
         Actor actor = caster.Base;
+        float balance = CombatControl.Remaining(actor) / CombatControl.Capacity(actor);
         using var options = new ListPool<Option>();
         foreach (Choice choice in state.Learned)
         {
@@ -541,6 +550,14 @@ internal static class KnightTechniqueChains
             {
                 if (target.Distance < use.Min || target.Distance > range + (linked ? .50f : .10f)) continue;
                 float score = Score(actor, state, target, near, use, linked) + (choice.Variant ? .09f : 0f);
+                if (score <= 0f) continue;
+                // 只在原来合法的候选中调权。受压时向空侧脱身，敌人真失衡时争取追击。
+                if (balance < .45f && use.Motion is KnightManeuver.Withdraw or KnightManeuver.Guard or
+                    KnightManeuver.Retreat or KnightManeuver.Cover or KnightManeuver.VaultShot)
+                    score += (.45f - balance) * 10f;
+                if (CombatControl.Incapacitated(target.Actor) && use.Motion is KnightManeuver.Heavy or
+                    KnightManeuver.Charge or KnightManeuver.Point or KnightManeuver.PursuitShot)
+                    score += 2.1f;
                 if (linked && state.NextMove == choice.Technique && target.Actor.id == state.NextTarget)
                     score += .65f;
                 bool chooseSide = use.ChoosesOpenSide || use.Motion == KnightManeuver.Cover ||

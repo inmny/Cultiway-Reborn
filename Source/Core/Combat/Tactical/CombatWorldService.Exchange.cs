@@ -106,7 +106,7 @@ public static partial class CombatWorldService
         if (window == null) return false;
         if (window.Closed && now >= window.Until || actor.id != window.ObserverId || window.Source.data?.id != window.SourceId ||
             !CanObserveExchange(actor, window.Source) || !actor.attack_target.isRekt() && actor.attack_target != window.Source ||
-            actor.is_unconscious || actor.under_forces || actor.stats.hasTag(ActorControlTags.Staggered))
+            CombatControl.Incapacitated(actor) || actor.under_forces)
         {
             runtime.Exchange = null;
             return false;
@@ -137,8 +137,7 @@ public static partial class CombatWorldService
     /// <summary>沿既有规划的合法落点尝试已学步法。检查受时间限制，不另作寻路。</summary>
     private static bool TryMoveWithLearnedStep(Actor actor, CombatActorRuntime runtime, CombatPlan plan, double now)
     {
-        if (now < runtime.NextFootworkAt || runtime.Exchange is { Closed: false } || actor.is_unconscious ||
-            actor.under_forces || actor.isImmovable() || actor.stats.hasTag(ActorControlTags.Staggered) ||
+        if (now < runtime.NextFootworkAt || runtime.Exchange is { Closed: false } || CombatControl.BlocksMovement(actor) ||
             ActorActionControl.IsBusy(actor.id)) return false;
         Vector2 goal = plan.Position.Position;
         if ((goal - actor.current_position).sqrMagnitude < 1f) return false;

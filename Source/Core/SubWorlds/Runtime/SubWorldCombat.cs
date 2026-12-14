@@ -30,6 +30,8 @@ internal sealed class SubWorldCombat
         internal bool FacingRight;
         internal int Maximum;
         internal float Power;
+        /// <summary>只随本场参演对象存在。</summary>
+        internal readonly CombatBalance Balance = new();
         internal float Resource;
         internal Func<ElementComposition, float> MasteryMultiplier = static _ => 1f;
         internal readonly float[] Armor = new float[9];

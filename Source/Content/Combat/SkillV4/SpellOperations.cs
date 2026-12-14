@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Core.Combat;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
@@ -141,8 +142,11 @@ internal static class SpellOperations
         if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
         double now = cast.Local.Time;
-        if (target.Status(key)?.Until >= now + seconds) return;
+        var group = target.Friendly == cast.LocalCaster.Friendly ? ControlGroup.None : CombatControl.NativeGroup(key);
+        seconds = CombatControl.Duration(target.Balance, group, seconds, target.Power - cast.CasterPower, now);
+        if (seconds <= 0f || target.Status(key)?.Until >= now + seconds) return;
         if (!cast.ConfirmEffect(effect.Part, () => target.Apply(key, now, seconds, damage) != null)) return;
+        if (group != ControlGroup.None) target.Balance.Confirm(group, now, seconds);
         var hit = effect.Result;
         effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, target.Id, seconds,
             effect.Part.Frame.Forward, ground: hit.Ground, recipientFoot: target.Foot)
@@ -164,6 +168,12 @@ internal static class SpellOperations
         var cast = Cast(effect);
         if (Target(effect) is not { Alive: true } target) return;
         Vector3 from = target.Foot;
+        if (target.Friendly != cast.LocalCaster.Friendly)
+        {
+            float ratio = CombatControl.Multiplier(target.Power - cast.CasterPower, ControlGroup.Motion);
+            distance *= ratio;
+            lift *= ratio;
+        }
         Vector2 axis = distance < 0 ? ((Vector2)(from - cast.Foot)).normalized : effect.Result.DirectionOr(effect.Part.Frame.Forward);
         float travel = distance < 0 ? -Mathf.Min(-distance, Mathf.Max(0f, Vector2.Distance(from, cast.Foot) - .65f)) : distance;
         Vector3 end = from;

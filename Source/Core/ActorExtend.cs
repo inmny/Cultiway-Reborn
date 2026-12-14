@@ -112,6 +112,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     public void Dispose()
     {
+        Balance = null;
         if (!e.IsNull)
         {
             ModClass.I.CommandBuffer.AddTag<TagRecycle>(e.Id);
@@ -248,6 +249,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
             return false;
         }
 
+        if (!CombatControl.AcceptImpulse(actor, source, new Vector3(x, y, z).magnitude, source_power_level_override))
+            return false;
         float scale = ForceResponseScale(source, source_power_level_override);
         x *= scale;
         y *= scale;
@@ -269,16 +272,12 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     /// <param name="source">实际来源，可为空。</param><param name="sourcePowerOverride">已经冻结的来源境界。</param>
     public float ForceResponseScale(BaseSimObject source, float? sourcePowerOverride = null)
     {
-        float scale = 1f;
         var powerLevel = GetPowerLevel();
         var sourcePowerLevel = sourcePowerOverride ??
                                ((source?.isActor() ?? false)
                                    ? (source.isRekt() ? 0 : source.a.GetExtend().GetPowerLevel())
                                    : 0);
-        if (powerLevel > sourcePowerLevel)
-        {
-            scale /= Mathf.Pow(DamageCalcHyperParameters.PowerBase, powerLevel - sourcePowerLevel);
-        }
+        float scale = CombatControl.Multiplier(powerLevel - sourcePowerLevel, ControlGroup.Motion);
 
         var reduction = Base.stats[BaseStatses.KnockbackReduction.id];
         if (reduction >= 0)
@@ -299,6 +298,9 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     {
         return e.TryGetComponent(out T cultisys) ? cultisys.Asset.GetLevelForSort(this, cultisys.CurrLevel) : -1;
     }
+
+    /// <summary>当前身体在本世界的受控记录，不随存档复制。</summary>
+    internal CombatBalance Balance;
 
     public float GetPowerLevel()
     {

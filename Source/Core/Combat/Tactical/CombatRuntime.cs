@@ -194,6 +194,8 @@ internal sealed class CombatActorRuntime
     /// <summary>当前正关注的对手和作用段，失效后随本世界状态释放。</summary>
     internal CombatExchange Exchange;
     /// <summary>最近真正发动的两招，只在本次交战中影响选择。</summary>
+    /// <summary>身体失控期间保留敌情，首次恢复时按真实落点重新规划一次。</summary>
+    internal bool RecoveringControl;
     internal CombatTechniqueHistory Techniques;
     /// <summary>下次允许为新站位挑选已学步法的世界时点。</summary>
     internal double NextFootworkAt;

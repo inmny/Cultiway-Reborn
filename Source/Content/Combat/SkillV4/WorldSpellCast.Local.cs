@@ -24,7 +24,7 @@ internal sealed partial class WorldSpellCast
     internal WorldSpellCast Opponent { get; set; }
     private CastAim originalAim;
     private bool prepaidItem;
-    internal float CasterPower => LocalCaster?.Power ?? Caster.GetExtend().GetPowerLevel();
+    internal float CasterPower => LocalCaster?.Power ?? PowerLevel ?? Caster.GetExtend().GetPowerLevel();
     private bool deflected;
     private Dictionary<SpellInstance, float> readyGuards;
 
