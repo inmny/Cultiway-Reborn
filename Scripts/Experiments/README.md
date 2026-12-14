@@ -69,3 +69,22 @@ python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rat
 [双场开销](benchmark_diffusion.script)在独立游戏暂停时运行。分别测量自动选择与后台 CPU，报告实际设备、发起和轮询发布耗时、等待帧数。
 
 在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为世界秒。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。
+
+## 同档验证人物自主决策
+
+[自主决策入口](autonomy.py)复用当前目录的 `run.py`。先在独立游戏准备一次村庄，之后 `observe` 都使用同一个 `sample-0`。`verify` 会重载副本，主动改变师徒关系和物品持有者，独立于长跑。它检查采药工作绑定、到期合并、读档、长期意愿、筹备、撤单、材料交接、分级和批次计算。
+
+```bash
+python3 Scripts/Experiments/autonomy.py prepare /tmp/ai-initial
+python3 Scripts/Experiments/autonomy.py observe /tmp/ai-initial/sample-0 /tmp/ai-before
+```
+
+切换要测的源码并重启私有游戏。开发工具在代码变化时拒绝使用旧快照。在两个版本上都使用同一套脚本，较早的提交缺少 `autonomy.py` 时可将它复制到对应工作树的 `Scripts/Experiments/`。完成比较后回收副本和无须保留的输出。
+
+```bash
+python3 Scripts/Experiments/autonomy.py verify /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py observe /tmp/ai-initial/sample-0 /tmp/ai-after
+python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-after
+```
+
+指定开发副本时将 `--name 名称` 放在子命令前。`observe` 默认 21,600 世界秒，使用 `--seconds` 和 `--seed` 调整。日长为六秒时十个游戏年共跨 120 个月。两组都从具备前提的人工存档开始，观察期无强制工作。比较会拒绝初档、首轮普查、执行参数、观察时长不匹配的结果。首个有宗门的普查给出时间上界，误差在采样间隔加一步内。`job` 是派出工作，`made` 是完成工序，`output` 才是交付数量。记录 `ai.blocked` 时尚未派工，不能与 `blocked` 的开工失败直接相加。`ai.group`、`ai.deferred` 计换工时的决策次数，同一个人可以被计多次。
