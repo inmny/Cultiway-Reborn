@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Railways;
+using Cultiway.Content.Systems.Logic;
 using Cultiway.Utils;
 
 namespace Cultiway.Content;
@@ -53,15 +54,43 @@ internal static class CityStreetPlanner
         }
     }
 
-    /// <summary>候选新房可以从地基外一步走上现有道路时优先选用。</summary>
+    /// <summary>普通街巷最多抵消两格路程，避免远处的街道压过村中心空地。</summary>
+    internal const int LocalStreetBonus = 2;
+    /// <summary>贴近官道、商路的地基按离中心多四格比较，缺地时仍能选用。</summary>
+    private const int IntercityRoadPenalty = 4;
+
+    /// <summary>检查地基四边能步行接入的道路，路口同时临街和临城际道路时按城际道路处理。</summary>
     /// <param name="anchor">候选房屋的中心格。</param>
     /// <param name="footprint">候选房屋的地基。</param>
     /// <param name="city">正在选址的村庄。</param>
-    internal static bool HasNearbyRoad(WorldTile anchor, BuildingFundament footprint, City city)
+    /// <returns>选址时加到中心距离上的格数。</returns>
+    internal static int HouseRoadAdjustment(WorldTile anchor, BuildingFundament footprint, City city)
     {
+        bool nearStreet = false;
         foreach (var (access, street) in RoadConstruction.Frontages(anchor, footprint))
-            if (InTownOrOutside(access, city) && CanWalk(access) &&
-                (IsPassableRoad(access) || InTownOrOutside(street, city) && IsPassableRoad(street)))
+        {
+            if (!InTownOrOutside(access, city) || !CanWalk(access)) continue;
+            if (IsPassableRoad(access))
+            {
+                if (IsIntercityFrontage(access)) return IntercityRoadPenalty;
+                nearStreet = true;
+            }
+            if (!InTownOrOutside(street, city) || !IsPassableRoad(street)) continue;
+            if (IsIntercityFrontage(street)) return IntercityRoadPenalty;
+            nearStreet = true;
+        }
+        return nearStreet ? -LocalStreetBonus : 0;
+    }
+
+    /// <summary>官道和商路按登记路线识别。加宽后的路肩也要查相邻路心，包括拐角。</summary>
+    /// <param name="tile">地基外可以通行的道路格。</param>
+    private static bool IsIntercityFrontage(WorldTile tile)
+    {
+        if (IntercityRoads.MaintainsRoad(tile) || WagonTransportSystem.MaintainsRoad(tile)) return true;
+        if (CitySurfaceSystem.IsCenter(tile)) return false;
+        foreach (var next in tile.neighboursAll)
+            if (CitySurfaceSystem.IsCenter(next) &&
+                (IntercityRoads.MaintainsRoad(next) || WagonTransportSystem.MaintainsRoad(next)))
                 return true;
         return false;
     }

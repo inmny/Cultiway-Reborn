@@ -62,7 +62,7 @@ internal sealed class HouseSites
         return dx * dx + dy * dy <= CoreRadius * CoreRadius ? 0 : 1;
     }
 
-    /// <summary>优先在城内建房，同区先原址，再按腾退户数、接路和距离比较。</summary>
+    /// <summary>优先在城内建房，同区先原址，再按腾退户数和考虑道路后的中心距离比较。</summary>
     /// <param name="asset">准备建造的房型。</param>
     /// <param name="zones">本轮可以选址的村庄地段。</param>
     /// <param name="origin">升级时优先尝试的旧址。</param>
@@ -72,8 +72,8 @@ internal sealed class HouseSites
     internal Site Find(BuildingAsset asset, IEnumerable<TileZone> zones, WorldTile origin = null,
         Building retiring = null, bool isUpgrade = false, int maximumArea = 2)
     {
-        var bestRank = (area: maximumArea + 1, moved: true, removed: int.MaxValue, offRoad: true,
-            distance: int.MaxValue, id: int.MaxValue);
+        var bestRank = (area: maximumArea + 1, moved: true, removed: int.MaxValue,
+            distance: double.MaxValue, id: int.MaxValue);
         WorldTile bestTile = null;
         var bestRoads = new List<(WorldTile tile, TopTileType surface)>();
         var bestRemovals = new List<Building>();
@@ -92,8 +92,11 @@ internal sealed class HouseSites
             bool moved = tile != origin;
             if (area > bestRank.area || area > maximumArea || area == bestRank.area && !bestRank.moved && moved)
                 return;
-            var rank = (area, moved, removed: 0, offRoad: !CityStreetPlanner.HasNearbyRoad(tile, asset.fundament, city),
-                distance: center == null ? 0 : Toolbox.SquaredDistTile(center, tile), id: tile.tile_id);
+            // 先按最有利的临街情况筛掉过远地块，再检查周围道路和整块地基。
+            double distance = center == null ? 0 : Math.Sqrt(Toolbox.SquaredDistTile(center, tile));
+            var rank = (area, moved, removed: 0, distance: distance - CityStreetPlanner.LocalStreetBonus, id: tile.tile_id);
+            if (rank.CompareTo(bestRank) >= 0) return;
+            rank.distance = distance + CityStreetPlanner.HouseRoadAdjustment(tile, asset.fundament, city);
             if (rank.CompareTo(bestRank) >= 0 || !Fits(tile, asset, retiring, clearance)) return;
             rank.removed = obstacles.Count;
             if (rank.CompareTo(bestRank) >= 0) return;
