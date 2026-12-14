@@ -1,5 +1,7 @@
 // 同一演武场的远近战。只预设境界、已学术式和开场敌意，开战后只记录与跟镜。
-Randy.resetSeed(82491);
+var studio = scene == "studio" ? Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(folder, "plan.json"))) : null;
+int opponents = (int?)studio?["opponents"] ?? 1;
+Randy.resetSeed((int?)studio?["seed"] ?? 82491);
 bool crowd = scene is "staged-breakthrough" or "staged-hundred" or "staged-army";
 bool elemental = scene == "staged-storm";
 bool mixed = scene is "staged-near" or "staged-far" or "staged-fields" or "staged-crossfire" or
@@ -7,9 +9,12 @@ bool mixed = scene is "staged-near" or "staged-far" or "staged-fields" or "stage
 mixed |= scene is "staged-contact" or "staged-breakthrough" or "staged-swords" or "staged-core" or "staged-water" or "staged-learn" or "staged-route" or "staged-lancer" or "staged-blink";
 bool pairs = scene == "staged-peers";
 bool surrounded = scene == "staged-confluence";
-bool siege = scene == "staged-siege";
+bool siege = scene == "staged-siege" || opponents >= 10;
+surrounded |= opponents == 3;
+mixed |= studio != null;
 crowd |= siege;
 float separation = scene switch { "staged-near" => 3.4f, "staged-far" => 9.4f, "staged-fields" => 6f, _ => 7f };
+if (studio != null) separation = (float)studio["distance"];
 var recipes = new Dictionary<string, object>();
 var syllabus = new Dictionary<long, string[]>();
 const float x0 = 68f, y0 = 73f;
@@ -34,22 +39,6 @@ string Register(object data)
     recipes[key] = data;
     return key;
 }
-string Rain(string basis) => Register(new { Rules = 3, Basis = basis,
-    Swarm = new { From = 2, To = 2, Beat = 100, Window = 1000, Extent = 16, Wave = 3, Spacing = 155, Distribute = false },
-    Stages = new[] { new { On = 2, Spell = basis, Gather = 3 } } });
-string swords = Rain("v4.hanging_blade");
-string volley = Register(new { Rules = 3, Basis = "v4.spirit_blade", Affixes = new[] { "gate_release" },
-    Swarm = new { From = 1, To = 5, Beat = 80, Window = 1120, Wave = 3, Spacing = 135, Extent = 17, Path = new[] { 1 } },
-    Stages = new[] { new { On = 1, Spell = swords, Delay = 200 } } });
-string burst = Register(new { Rules = 3, Basis = "v4.spirit_blade",
-    Swarm = new { From = 5, To = 0, Beat = 80, Window = 1440, Wave = 5, Spacing = 155, Extent = 19 },
-    Stages = new[] { new { On = 32, Spell = "v4.hanging_blade", Limit = 6 } } });
-string flame = Register(new { Rules = 3, Basis = "v4.fireball",
-    Swarm = new { From = 3, To = 2, Beat = 120, Window = 840, Wave = 2, Spacing = 155, Extent = 14 },
-    Stages = new[] { new { On = 32, Spell = "v4.fire_pillar", Limit = 3 } } });
-string frost = Register(new { Rules = 3, Basis = "v4.ice_lance",
-    Swarm = new { From = 7, To = 1, Beat = 120, Window = 720, Wave = 2, Spacing = 150, Extent = 14, Path = new[] { 1 } },
-    Stages = new[] { new { On = 32, Spell = "v4.lightning" } } });
 void Train(Actor actor, string[] known)
 {
     var owner = actor.GetExtend();
@@ -67,7 +56,8 @@ void Train(Actor actor, string[] known)
     var elements = new float[Cultiway.Const.ElementIndex.Count];
     elements[actor == hero ? Cultiway.Const.ElementIndex.Iron : Cultiway.Const.ElementIndex.Fire] = 2f;
     owner.GetOrAddComponent<Cultiway.Core.Components.ElementRoot>() = new Cultiway.Core.Components.ElementRoot(elements);
-    Cultisyses.Xian.GrantToRealm(owner, scene == "staged-core" || scene == "staged-confluence" && actor != hero
+    Cultisyses.Xian.GrantToRealm(owner, studio != null ? (int)studio[actor == hero ? "left" : "right"]["realm"] :
+        scene == "staged-core" || scene == "staged-confluence" && actor != hero
         ? Cultiway.Content.Const.XianLevels.Jindan : Cultiway.Content.Const.XianLevels.Yuanying);
     if (scene == "staged-learn")
     {
@@ -83,7 +73,7 @@ void Train(Actor actor, string[] known)
     ActiveAbilityService.Collect(owner, abilities);
     foreach (var entry in abilities.Where(h => h.ProviderId == "content.learned_spell_v4")) owner.ForgetSkill(entry.Source);
     foreach (var id in known) Check((bool)learn.Invoke(null, new object[] { owner, id }), "学会 " + id);
-    if (scene is not ("staged-route" or "staged-blink"))
+    if (studio == null && scene is not ("staged-route" or "staged-blink"))
     {
         foreach (var id in new[] { "v4.wind_step", "v4.side_shade_step", "v4.void_step", "v4.thunder_stomp",
             "v4.wind_retreat", "v4.stone_hop", "v4.grapple_step", "v4.fish_leap", "v4.wave_stride" })
@@ -91,76 +81,148 @@ void Train(Actor actor, string[] known)
     }
     Equip(actor, "sword_iron");
 }
-// 只给参战者习得成品，不在交锋时强制出招或补充灵力。
-string Chain(string basis, string next, string source = null) => Register(new
+string[] knownHero, knownFoe;
+var slots = new Dictionary<string, Dictionary<string, int>>();
+if (studio != null)
 {
-    Rules = 3, Basis = basis, Affixes = source == null ? Array.Empty<string>() : new[] { source },
-    Stages = new[] { new { On = 32, Spell = next, Delay = 120 } }
-});
-string[] knownHero = elemental ? new[] { frost, flame } : new[] { volley, burst };
-string[] knownFoe = elemental ? new[] { flame, frost } : new[] { volley, burst };
-if (mixed)
+    // 只调整本世界刚编译的演武成品，基础术、旧档和普通战斗的尺寸都由原配方负责。
+    var sizes = new Dictionary<string, int>();
+    string[] PrepareSide(string side)
+    {
+        var known = new List<string>();
+        slots[side] = new Dictionary<string, int>();
+        foreach (var card in studio[side]["cards"])
+        {
+            var draft = card["design"];
+            string id = (string)draft["Basis"];
+            if (draft["Swarm"] != null || draft["Cadence"] != null || draft["Stages"] != null || draft["Affixes"].Any())
+            {
+                var design = draft.ToObject(designType);
+                string key = (string)designType.GetMethod("Identity", F).Invoke(design, null);
+                int size = (int)card["size"];
+                if (sizes.TryGetValue(key, out int previousSize))
+                {
+                    if (previousSize != size) throw new InvalidDataException("同一成品不能同时指定两种大小");
+                }
+                else
+                {
+                    var catalog = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog", true);
+                    object spell = catalog.GetMethod("CompileDesign", F).Invoke(null, new[] { design });
+                    var recipe = (Cultiway.Core.Skills.Spells.SpellRecipe)spell.GetType().GetProperty("Recipe", F).GetValue(spell);
+                    recipe.Size *= size * .01f;
+                    object[] args = { spell, false };
+                    if (!(bool)author.GetMethod("TryRegister", F).Invoke(null, args) || !(bool)args[1])
+                        throw new InvalidDataException("演武成品登记冲突，请更换配置");
+                    recipes[key] = new { design = draft, size, count = recipe.Count };
+                    sizes.Add(key, size);
+                }
+                id = key;
+            }
+            if (!slots[side].ContainsKey(id)) slots[side].Add(id, known.Count);
+            known.Add(id);
+        }
+        known.AddRange(studio[side]["steps"].ToObject<string[]>());
+        return known.Distinct().ToArray();
+    }
+    try
+    {
+        knownHero = PrepareSide("left");
+        knownFoe = siege ? Array.Empty<string>() : PrepareSide("right");
+    }
+    catch (Exception error)
+    {
+        return new { passed = false, message = error.GetBaseException().Message };
+    }
+}
+else
 {
-    if (scene is "staged-contact" or "staged-breakthrough")
+    string Rain(string basis) => Register(new { Rules = 3, Basis = basis,
+        Swarm = new { From = 2, To = 2, Beat = 100, Window = 1000, Extent = 16, Wave = 3, Spacing = 155, Distribute = false },
+        Stages = new[] { new { On = 2, Spell = basis, Gather = 3 } } });
+    string swords = Rain("v4.hanging_blade");
+    string volley = Register(new { Rules = 3, Basis = "v4.spirit_blade", Affixes = new[] { "gate_release" },
+        Swarm = new { From = 1, To = 5, Beat = 80, Window = 1120, Wave = 3, Spacing = 135, Extent = 17, Path = new[] { 1 } },
+        Stages = new[] { new { On = 1, Spell = swords, Delay = 200 } } });
+    string burst = Register(new { Rules = 3, Basis = "v4.spirit_blade",
+        Swarm = new { From = 5, To = 0, Beat = 80, Window = 1440, Wave = 5, Spacing = 155, Extent = 19 },
+        Stages = new[] { new { On = 32, Spell = "v4.hanging_blade", Limit = 6 } } });
+    string flame = Register(new { Rules = 3, Basis = "v4.fireball",
+        Swarm = new { From = 3, To = 2, Beat = 120, Window = 840, Wave = 2, Spacing = 155, Extent = 14 },
+        Stages = new[] { new { On = 32, Spell = "v4.fire_pillar", Limit = 3 } } });
+    string frost = Register(new { Rules = 3, Basis = "v4.ice_lance",
+        Swarm = new { From = 7, To = 1, Beat = 120, Window = 720, Wave = 2, Spacing = 150, Extent = 14, Path = new[] { 1 } },
+        Stages = new[] { new { On = 32, Spell = "v4.lightning" } } });
+    // 只给参战者习得成品，不在交锋时强制出招或补充灵力。
+    string Chain(string basis, string next, string source = null) => Register(new
     {
-        knownHero = new[] { "v4.metal_sweep", "v4.cross_blades", "v4.thunder_palm", "v4.thorn_pierce", "v4.spirit_blade" };
-        knownFoe = new[] { "v4.flame_elbow", "v4.thunder_palm", "v4.fireball", "v4.cross_blades" };
-    }
-    else if (scene == "staged-blink")
+        Rules = 3, Basis = basis, Affixes = source == null ? Array.Empty<string>() : new[] { source },
+        Stages = new[] { new { On = 32, Spell = next, Delay = 120 } }
+    });
+    knownHero = elemental ? new[] { frost, flame } : new[] { volley, burst };
+    knownFoe = elemental ? new[] { flame, frost } : new[] { volley, burst };
+    if (mixed)
     {
-        string across = Register(new { Rules = 3, Basis = "v4.void_step",
-            Cadence = new { Layout = 6, Interval = 260, Duration = 520, Extent = 4 } });
-        knownHero = new[] { across, "v4.lightning", "v4.cross_blades", "v4.ice_lance" };
-        knownFoe = new[] { "v4.wind_step", burst, "v4.sweep_ray", "v4.earth_spike" };
-    }
-    else if (scene == "staged-route")
-    {
-        string route = Register(new { Rules = 3, Basis = "v4.wind_step",
-            Cadence = new { Layout = 6, Interval = 580, Duration = 1160, Extent = 4 },
-            Follow = "v4.hanging_blade", On = 1024 });
-        knownHero = new[] { route, volley, "v4.wind_cut", "v4.lightning_lane" };
-        knownFoe = new[] { "v4.side_shade_step", "v4.frost_bank", "v4.mud_pool", "v4.poison_pool" };
-    }
-    else if (scene == "staged-swords")
-    {
-        knownHero = new[] { volley, burst, "v4.cross_blades", "v4.wind_cut", "v4.homing_volley" };
-        knownFoe = new[] { burst, "v4.ice_lance", "v4.sweep_ray", "v4.earth_spike", "v4.frost_bank" };
-    }
-    else if (scene == "staged-water")
-    {
-        knownHero = new[] { flame, "v4.fire_tornado", "v4.flame_breath", "v4.ember_trail" };
-        knownFoe = new[] { "v4.water_orb", "v4.water_surge", "v4.water_lash", "v4.frost_bank", frost };
-    }
-    else if (siege)
-    {
-        knownHero = new[] { volley, Chain("v4.lightning", "v4.lightning_lane"), Chain("v4.earth_spike", "v4.fire_pillar"),
-            burst, flame, "v4.homing_volley" };
-    }
-    else if (surrounded || pairs)
-    {
-        knownHero = new[] { volley, Chain("v4.star_drop", "v4.lightning_lane"), "v4.cross_blades", "v4.earth_spike", "v4.sweep_ray", "v4.homing_volley" };
-        knownFoe = new[] { "v4.water_surge", "v4.water_orb", "v4.blizzard_vortex", "v4.water_lash", "v4.ice_lance", "v4.frost_bank" };
-    }
-    else if (scene == "staged-surf")
-    {
-        knownHero = new[] { Chain("v4.star_drop", "v4.lightning_lane"), "v4.mud_pool", "v4.ember_sickle", "v4.cross_blades", "v4.lightning_link" };
-        knownFoe = new[] { "v4.water_surge", "v4.water_lash", "v4.blizzard_vortex", "v4.water_orb", "v4.frost_bank" };
-    }
-    else if (scene == "staged-fields")
-    {
-        knownHero = new[] { "v4.poison_pool", "v4.earth_spike", "v4.frost_bank", "v4.lightning_lane", "v4.sweep_ray" };
-        knownFoe = new[] { "v4.fire_tornado", "v4.flame_breath", "v4.ember_trail", "v4.mud_pool", flame };
-    }
-    else if (scene == "staged-crossfire")
-    {
-        knownHero = new[] { Chain("v4.fireball", "v4.ember_trail", "remote_release"), "v4.thunder_cloud", "v4.flame_breath", "v4.lightning_link" };
-        knownFoe = new[] { Chain("v4.spirit_blade", "v4.frost_bank", "array_release"), "v4.blizzard_vortex", "v4.sweep_ray", frost };
-    }
-    else
-    {
-        knownHero = new[] { volley, Chain("v4.wind_cut", "v4.fire_pillar"), "v4.lightning_lane",
-            Chain("v4.lightning", "v4.frost_bank"), "v4.sweep_ray", "v4.earth_spike" };
-        knownFoe = new[] { "v4.fire_tornado", flame, "v4.flame_breath", "v4.poison_pool", frost, "v4.lightning_link" };
+        if (scene is "staged-contact" or "staged-breakthrough")
+        {
+            knownHero = new[] { "v4.metal_sweep", "v4.cross_blades", "v4.thunder_palm", "v4.thorn_pierce", "v4.spirit_blade" };
+            knownFoe = new[] { "v4.flame_elbow", "v4.thunder_palm", "v4.fireball", "v4.cross_blades" };
+        }
+        else if (scene == "staged-blink")
+        {
+            string across = Register(new { Rules = 3, Basis = "v4.void_step",
+                Cadence = new { Layout = 6, Interval = 260, Duration = 520, Extent = 4 } });
+            knownHero = new[] { across, "v4.lightning", "v4.cross_blades", "v4.ice_lance" };
+            knownFoe = new[] { "v4.wind_step", burst, "v4.sweep_ray", "v4.earth_spike" };
+        }
+        else if (scene == "staged-route")
+        {
+            string route = Register(new { Rules = 3, Basis = "v4.wind_step",
+                Cadence = new { Layout = 6, Interval = 580, Duration = 1160, Extent = 4 },
+                Follow = "v4.hanging_blade", On = 1024 });
+            knownHero = new[] { route, volley, "v4.wind_cut", "v4.lightning_lane" };
+            knownFoe = new[] { "v4.side_shade_step", "v4.frost_bank", "v4.mud_pool", "v4.poison_pool" };
+        }
+        else if (scene == "staged-swords")
+        {
+            knownHero = new[] { volley, burst, "v4.cross_blades", "v4.wind_cut", "v4.homing_volley" };
+            knownFoe = new[] { burst, "v4.ice_lance", "v4.sweep_ray", "v4.earth_spike", "v4.frost_bank" };
+        }
+        else if (scene == "staged-water")
+        {
+            knownHero = new[] { flame, "v4.fire_tornado", "v4.flame_breath", "v4.ember_trail" };
+            knownFoe = new[] { "v4.water_orb", "v4.water_surge", "v4.water_lash", "v4.frost_bank", frost };
+        }
+        else if (siege)
+        {
+            knownHero = new[] { volley, Chain("v4.lightning", "v4.lightning_lane"), Chain("v4.earth_spike", "v4.fire_pillar"),
+                burst, flame, "v4.homing_volley" };
+        }
+        else if (surrounded || pairs)
+        {
+            knownHero = new[] { volley, Chain("v4.star_drop", "v4.lightning_lane"), "v4.cross_blades", "v4.earth_spike", "v4.sweep_ray", "v4.homing_volley" };
+            knownFoe = new[] { "v4.water_surge", "v4.water_orb", "v4.blizzard_vortex", "v4.water_lash", "v4.ice_lance", "v4.frost_bank" };
+        }
+        else if (scene == "staged-surf")
+        {
+            knownHero = new[] { Chain("v4.star_drop", "v4.lightning_lane"), "v4.mud_pool", "v4.ember_sickle", "v4.cross_blades", "v4.lightning_link" };
+            knownFoe = new[] { "v4.water_surge", "v4.water_lash", "v4.blizzard_vortex", "v4.water_orb", "v4.frost_bank" };
+        }
+        else if (scene == "staged-fields")
+        {
+            knownHero = new[] { "v4.poison_pool", "v4.earth_spike", "v4.frost_bank", "v4.lightning_lane", "v4.sweep_ray" };
+            knownFoe = new[] { "v4.fire_tornado", "v4.flame_breath", "v4.ember_trail", "v4.mud_pool", flame };
+        }
+        else if (scene == "staged-crossfire")
+        {
+            knownHero = new[] { Chain("v4.fireball", "v4.ember_trail", "remote_release"), "v4.thunder_cloud", "v4.flame_breath", "v4.lightning_link" };
+            knownFoe = new[] { Chain("v4.spirit_blade", "v4.frost_bank", "array_release"), "v4.blizzard_vortex", "v4.sweep_ray", frost };
+        }
+        else
+        {
+            knownHero = new[] { volley, Chain("v4.wind_cut", "v4.fire_pillar"), "v4.lightning_lane",
+                Chain("v4.lightning", "v4.frost_bank"), "v4.sweep_ray", "v4.earth_spike" };
+            knownFoe = new[] { "v4.fire_tornado", flame, "v4.flame_breath", "v4.poison_pool", frost, "v4.lightning_link" };
+        }
     }
 }
 Train(hero, knownHero);
@@ -192,13 +254,13 @@ if (crowd)
     hero.setProfession(UnitProfession.Warrior);
     World.world.wars.newWar(home.kingdom, away.kingdom, WarTypeLibrary.normal);
 }
-var foes = new Actor[crowd ? 100 : surrounded ? 3 : pairs ? 2 : 1];
+var foes = new Actor[studio != null ? opponents : crowd ? 100 : surrounded ? 3 : pairs ? 2 : 1];
 for (int i = 0; i < foes.Length; i++)
 {
-    float x = x0 + (crowd ? 3.8f + i / 10 * 1.06f : separation);
+    float x = x0 + (crowd ? (studio == null ? 3.8f : separation) + i / 10 * 1.06f : separation);
     var enemy = foes[i] = Make(x);
     if (pairs) Place(enemy, x0 + 6f, y0 + i * 3.7f);
-    else if (surrounded) Place(enemy, x0 + (i == 1 ? -5f : 5f), y0 + (i - 1) * 3.2f);
+    else if (surrounded) Place(enemy, x0 + (i == 1 ? -1 : 1) * (studio == null ? 5f : separation), y0 + (i - 1) * 3.2f);
     else Place(enemy, x, y0 + (crowd ? ((i + 5) % 10 - 5) * 1.04f : 0f));
     if (crowd)
     {
@@ -211,7 +273,8 @@ for (int i = 0; i < foes.Length; i++)
     else
     {
         enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
-        if ((pairs || surrounded) && i == 1) Train(enemy, new[] { "v4.flame_breath", "v4.ember_trail", "v4.earth_spike", "v4.fireball", "v4.star_drop", "v4.fire_tornado" });
+        if (studio != null) Train(enemy, knownFoe);
+        else if ((pairs || surrounded) && i == 1) Train(enemy, new[] { "v4.flame_breath", "v4.ember_trail", "v4.earth_spike", "v4.fireball", "v4.star_drop", "v4.fire_tornado" });
         else if (surrounded && i == 2) Train(enemy, new[] { "v4.lightning", "v4.lightning_link", "v4.wind_cut", "v4.poison_pool", "v4.homing_volley", "v4.water_surge" });
         else Train(enemy, knownFoe);
     }
@@ -220,9 +283,9 @@ var people = (pairs ? foes.Prepend(partner) : foes.AsEnumerable()).Prepend(hero)
 long heroId = hero.id;
 long? partnerId = partner?.id;
 var ids = new HashSet<long>(foes.Select(a => a.id));
-float view = surrounded ? 8.6f : mixed ? 7.2f : 9.1f;
+float view = studio != null ? (float)studio["zoom"] : surrounded ? 8.6f : mixed ? 7.2f : 9.1f;
 float offset = surrounded ? 0f : crowd ? 4f : separation * .5f;
-CameraAt(x0 + offset, y0 + 2.4f, crowd ? 10.5f : Mathf.Max(view, Mathf.Min(13f, Vector2.Distance(hero.current_position, foes[0].current_position) * .55f + 3f)));
+CameraAt(x0 + offset, y0 + 2.4f, studio != null ? view : crowd ? 10.5f : Mathf.Max(view, Mathf.Min(13f, Vector2.Distance(hero.current_position, foes[0].current_position) * .55f + 3f)));
 await Advance(.25f);
 await Settle(1.4f);
 var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
@@ -281,7 +344,7 @@ try
     if (pairs) partner.setAttackTarget(foes[1]);
     Config.paused = false;
     var center = new Vector2(x0 + offset, y0);
-    double stopAt = crowd ? 30 : mixed ? 21 : 17;
+    double stopAt = studio != null ? (int)studio["seconds"] : crowd ? 30 : mixed ? 21 : 17;
     while (last - begin < stopAt)
     {
         await Game.NextFrame();
@@ -310,7 +373,7 @@ try
         if (siege && hero.attack_target is Actor target && target.isAlive())
             focus = Vector2.Lerp(hero.current_position, target.current_position, .46f);
         center = Vector2.Lerp(center, focus, .14f);
-        CameraAt(center.x, center.y + 2.4f, crowd ? Mathf.Lerp(8.8f, 10.5f, alive / 100f) : Mathf.Max(view, Mathf.Min(13f, Vector2.Distance(hero.current_position, foes[0].current_position) * .55f + 3f)));
+        CameraAt(center.x, center.y + 2.4f, studio != null ? view : crowd ? Mathf.Lerp(8.8f, 10.5f, alive / 100f) : Mathf.Max(view, Mathf.Min(13f, Vector2.Distance(hero.current_position, foes[0].current_position) * .55f + 3f)));
     }
 }
 finally
@@ -322,10 +385,14 @@ finally
     await Finish();
 }
 var facts = spells.Values.SelectMany(s => s.Facts.Select(f => new { s.Id, s.Definition, t = f.WorldTime - begin, f.Phase, f.Target, f.HealthLost })).ToArray();
-var report = new { syllabus, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
+var report = new { syllabus, slots, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
 File.WriteAllText(Path.Combine(folder, "combat.json"), JsonConvert.SerializeObject(report));
-Check(own > 0 && scripted == 0, "自主施法", orders);
-Check(facts.Any(f => f.HealthLost > 0), "实际扣血");
+Check(scripted == 0, "自主施法", orders);
+if (studio == null)
+{
+    Check(own > 0, "主角实际施法");
+    Check(facts.Any(f => f.HealthLost > 0), "实际扣血");
+}
 return new { passed = true, video, alive, own, scripted };
 
 public static class NaturalAbilityProbe
