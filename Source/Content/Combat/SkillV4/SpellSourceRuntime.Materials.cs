@@ -11,7 +11,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class SpellSourceRuntime
 {
     /// <summary>同一种材质同时决定云腹、受光面和真实出手时的云口。</summary>
-    private static Ink Palette(string material) => material switch
+    internal static Ink Palette(string material) => material switch
     {
         Fire => new("#581e32", "#a43327", "#eb5721", "#ff9f31", "#ffda5f", "#fff9db"),
         Water => new("#123955", "#156592", "#229fc2", "#5cd9de", "#9bfff2", "#efffff"),

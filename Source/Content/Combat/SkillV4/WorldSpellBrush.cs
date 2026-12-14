@@ -16,7 +16,7 @@ internal interface IWorldSpellSurface : IDisposable
 }
 
 /// <summary>把四代的世界坐标和真实触点交给现有画法，装饰走独立的共用画层。</summary>
-internal sealed class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposable
+internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposable
 {
     /// <summary>原版法体画层把一格高度投到地图纵轴上的距离。</summary>
     internal const float HeightProjection = .83f;
@@ -29,6 +29,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposab
 
     /// <summary>让持续法体与地面读招在人物背后展开。只在首次使用时加入共用画层。</summary>
     internal ISpellBrush BehindActors => behind ??= new BodyBrush(this);
+    internal PixelWorldCanvas RearSurface => (behind ??= new BodyBrush(this)).Surface;
 
     private sealed class BodyBrush : ISpellBrush
     {
@@ -131,7 +132,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposab
     }
 
     internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
-        interactions.Count != 0 || Cast?.Sources?.Active == true;
+        impacts.Count != 0 || interactions.Count != 0 || Cast?.Sources?.Active == true;
     internal bool HasLiveSurface
     {
         get
@@ -249,6 +250,8 @@ internal sealed class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposab
             _ => (FireballCast.BurstKind?)null,
         };
         if (!kind.HasValue) return;
+        if (kind == FireballCast.BurstKind.Fire && result.Point.z <= 1.5f)
+            GroundTrace(SpellGroundFootprint.Circle(result.Point, blastRadius, frame.Forward), SpellV4Decorations.Fire, frame.Seed);
         bool meteoric = result.Kind == SpellEventKind.Ground && DescendsSteeply(frame);
         float radius = kind == FireballCast.BurstKind.Fire ? blastRadius : orbRadius;
         bursts.Add(new FireBurst(result.Point, frame.Forward, frame.Seed, elapsed, radius, kind.Value, meteoric));
@@ -291,6 +294,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposab
     {
         Cast?.Sources?.Draw(canvas, Pixel, Density, Seed, elapsed);
         DrawInteractions();
+        DrawImpacts();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
             var surface = wet[index];

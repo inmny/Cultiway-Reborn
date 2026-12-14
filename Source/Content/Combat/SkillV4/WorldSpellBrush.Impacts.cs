@@ -1,0 +1,215 @@
+using System.Collections.Generic;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+internal sealed partial class WorldSpellBrush
+{
+    private enum ContactArt { Flight, Disperse, Absorb, Strike, Trace }
+
+    /// <summary>同一次施放复用画布。只留触点和已裁出的地格，余势不持有目标人物。</summary>
+    private readonly struct Impact(ContactArt art, Vector3 point, Vector3 from, Vector2 axis, float at,
+        float power, int seed, string material, long target = 0, List<GroundCoverageV4.Site> sites = null)
+    {
+        internal readonly ContactArt Art = art;
+        internal readonly Vector3 Point = point, From = from;
+        internal readonly Vector2 Axis = axis;
+        internal readonly float At = at, Power = power;
+        internal readonly int Seed = seed;
+        internal readonly string Material = material;
+        internal readonly long Target = target;
+        internal readonly List<GroundCoverageV4.Site> Sites = sites;
+        internal float Lifetime => Art switch
+        {
+            ContactArt.Trace => .83f,
+            ContactArt.Flight => .14f,
+            ContactArt.Disperse => .29f,
+            _ => .38f,
+        };
+    }
+
+    private readonly List<Impact> impacts = new();
+
+    /// <summary>接触、实际扣血和挡实可以分属不同游戏帧。高速飞行的最后一截只延伸至确认位置。</summary>
+    internal void ObserveImpact(SpellInstance part, in SpellEvent result)
+    {
+        var kind = result.Kind;
+        if (kind is not (SpellEventKind.Damage or SpellEventKind.Blocked or SpellEventKind.Obstacle or
+            SpellEventKind.Actor or SpellEventKind.Ground or SpellEventKind.Arrived or SpellEventKind.Expired)) return;
+        var recipe = part.Recipe;
+        if (string.IsNullOrEmpty(recipe.Material)) return;
+        var frame = part.Frame;
+        Vector2 axis = result.DirectionOr(frame.Forward);
+        if (kind == SpellEventKind.Ground && result.Ground is { } footprint && !recipe.SelfTarget &&
+            recipe.Shape is not GroundAreaV4.AreaShape)
+            GroundTrace(footprint, recipe.Material, frame.Seed);
+
+        bool blocked = kind is SpellEventKind.Blocked or SpellEventKind.Obstacle;
+        if (kind == SpellEventKind.Damage || blocked)
+        {
+            if (!blocked && result.Amount <= 0f) return;
+            // 密集多段对同一人的同拍确认只画一次，仍逐笔处理结算与接续。
+            ContactArt art = blocked ? ContactArt.Absorb : ContactArt.Strike;
+            for (int i = impacts.Count - 1; i >= 0; i--)
+            {
+                var other = impacts[i];
+                if (elapsed - other.At > .075f) break;
+                if (other.Art == art && other.Target == result.Target && other.Material == recipe.Material &&
+                    (other.Point - result.Point).sqrMagnitude < 1f) return;
+            }
+            Vector3 point = result.Point;
+            if (result.RecipientFoot is { } foot)
+            {
+                point.x = foot.x;
+                point.y = foot.y;
+                point.z = Max(.52f, point.z);
+            }
+            float size = blocked ? 1f : Clamp(.52f + Sqrt(result.Amount) * .12f, .58f, 1.5f);
+            AddImpact(new Impact(art, point, result.Point, axis, elapsed, size, frame.Seed, recipe.Material, result.Target));
+            return;
+        }
+        if (!part.Released || part.InTransit || frame.Velocity.sqrMagnitude < .04f ||
+            (recipe.Contact.Stop & SpellEventKind.Actor) == 0 || recipe.Shape is IWorldSpellBody) return;
+        bool missed = kind is SpellEventKind.Expired or SpellEventKind.Arrived;
+        if (!missed && kind is not (SpellEventKind.Actor or SpellEventKind.Ground)) return;
+        Vector3 tail = result.Point - Vector3.ClampMagnitude(frame.Velocity * Min(frame.Age, .09f), 1.65f);
+        AddImpact(new Impact(missed ? ContactArt.Disperse : ContactArt.Flight,
+            result.Point, tail, axis, elapsed, 1f, frame.Seed, recipe.Material));
+    }
+
+    private void AddImpact(in Impact impact)
+    {
+        if (impacts.Count >= 48) impacts.RemoveAt(0);
+        impacts.Add(impact);
+    }
+
+    /// <summary>只在真实落区的可达格留短暂余痕。密集重叠的同材质落点共用一次地面投影。</summary>
+    private void GroundTrace(in SpellGroundFootprint area, string material, int seed)
+    {
+        float span = Max(area.Volume.Half.x, area.Volume.Half.y);
+        if (span < .6f || span > 16f || area.Pieces != null) return;
+        int count = 0;
+        for (int i = impacts.Count - 1; i >= 0; i--)
+        {
+            var mark = impacts[i];
+            if (mark.Art != ContactArt.Trace) continue;
+            if (++count >= 8) return;
+            if (elapsed - mark.At < .20f && material == mark.Material &&
+                ((Vector2)mark.Point - area.Source).sqrMagnitude < .16f * span * span) return;
+        }
+        var field = new GroundCoverageV4.Field(Cast, area);
+        field.Refresh();
+        if (field.Active.Count != 0)
+            AddImpact(new Impact(ContactArt.Trace, area.Source, default, area.Volume.Forward, elapsed, span,
+                seed, material, sites: field.Active));
+    }
+
+    private void DrawImpacts()
+    {
+        for (int index = impacts.Count - 1; index >= 0; index--)
+        {
+            var hit = impacts[index];
+            float t = (elapsed - hit.At) / hit.Lifetime;
+            if (t >= 1f) { impacts.RemoveAt(index); continue; }
+            if (PixelFxExport.Recording && Cast.Local == null)
+                PixelFxExport.Drawn(Cast.Caster.id, Cast.Id, Cast.Definition, hit.Material,
+                    "spell:impact/" + hit.Art, hit.Point, Vector3.one * hit.Power);
+            var ink = SpellSourceRuntime.Palette(hit.Material);
+            if (hit.Art == ContactArt.Trace) PaintTrace(hit, ink, t);
+            else if (hit.Art is ContactArt.Disperse or ContactArt.Flight) PaintWake(hit, ink, t);
+            else PaintStrike(hit, ink, t);
+        }
+    }
+
+    private void PaintWake(in Impact hit, SpellSourceRuntime.Ink ink, float t)
+    {
+        Vector3 root = Vector3.Lerp(hit.From, hit.Point, t);
+        Line(root, hit.Point, .16f, ink.Face, .73f * (1f - t));
+        Line(root, hit.Point, .072f, ink.Flash, 1f - t);
+        if (hit.Art != ContactArt.Disperse) return;
+        Vector3 across = Vector2.Perpendicular(hit.Axis);
+        for (int i = -2; i <= 2; i++)
+        {
+            var tip = hit.Point + across * (i * .25f * t) + Vector3.forward * ((i % 2) * .45f * t);
+            Line(tip - (Vector3)hit.Axis * (.46f * (1f - t)), tip, .085f, ink.Wisp, (1f - t) * .85f);
+        }
+    }
+
+    private void PaintStrike(in Impact hit, SpellSourceRuntime.Ink ink, float t)
+    {
+        bool guard = hit.Art == ContactArt.Absorb;
+        Vector3 axis = hit.Axis, side = Vector2.Perpendicular(hit.Axis);
+        float fade = 1f - t, flash = Clamp01(1.26f - 3.5f * t);
+        Vector3 centre = hit.Point;
+        if (flash > 0f)
+        {
+            Line(hit.From, centre, .13f, ink.Wisp, flash);
+            Disc(centre, new Vector2(.85f, .66f) * hit.Power, ink.Face, flash * .40f);
+            Disc(centre, new Vector2(.51f, .39f) * (flash * hit.Power), ink.Flash, flash);
+            Vector3 cut = (guard ? side : (axis + side * .6f).normalized) * (hit.Power * (1.36f - flash * .41f));
+            Line(centre - cut, centre + cut, .25f * flash, ink.Face, flash);
+            Line(centre - cut * .81f, centre + cut * .81f, .12f, ink.Flash, flash);
+            if (guard)
+            {
+                var bend = axis * (.48f * flash);
+                Line(centre + cut, centre + bend, .16f, ink.Wisp, flash);
+                Line(centre - cut, centre + bend, .16f, ink.Wisp, flash);
+            }
+        }
+        bool solid = hit.Material is Ice or Earth or Metal;
+        float travel = (1f - fade * fade) * hit.Power;
+        for (int i = 0; i < 10; i++)
+        {
+            float angle = i * 2.4f + hit.Seed;
+            float reach = 1.15f + .32f * (i % 5);
+            Vector3 ray = axis * (guard ? -.16f - .54f * Abs(Cos(angle)) : .52f + Cos(angle)) + side * Sin(angle);
+            Vector3 tip = centre + ray * (reach * travel);
+            tip.z += (solid ? 2.1f * t * (.74f - t) : t * .9f) * (i % 3);
+            Vector3 tail = tip - ray * (.57f * fade * hit.Power);
+            if (hit.Material == Lightning)
+            {
+                var kink = (tip + tail) * .5f + side * (.21f * fade);
+                Line(tail, kink, .10f, ink.Ridge, fade);
+                Line(kink, tip, .07f, ink.Flash, fade);
+                continue;
+            }
+            Line(tail, tip, solid ? .21f : .17f, ink.Belly, fade);
+            Line(tail, tip, .112f, ink.Wisp, fade);
+            Disc(tip, Vector2.one * (.09f * fade), (i & 1) == 0 ? ink.Flash : ink.Wisp, fade);
+        }
+    }
+
+    private void PaintTrace(in Impact hit, SpellSourceRuntime.Ink ink, float t)
+    {
+        var layer = BehindActors;
+        bool hot = hit.Material is SpellV4Decorations.Fire or Lightning or Yang;
+        int stride = Max(1, hit.Sites.Count / 80);
+        for (int i = 0; i < hit.Sites.Count; i += stride)
+        {
+            Vector3 point = hit.Sites[i].Point;
+            Vector3 delta = point - hit.Point;
+            float phase = t - delta.magnitude / hit.Power * .19f;
+            if (phase < 0f) continue;
+            float fade = Clamp01((1f - t) * 1.65f);
+            float front = Clamp01(1f - phase * 3.8f);
+            float angle = i * 2.39996f + hit.Seed;
+            Vector3 ray = delta.normalized;
+            Vector3 offset = new(Cos(angle) * .18f, Sin(angle) * .17f, 0f);
+            point += offset;
+            Vector3 start = point - ray * .36f, end = point + ray * .32f;
+            layer.Line(start, end, .42f, ink.Deep, .63f * fade);
+            layer.Line(start, point + offset, .20f, hot ? ink.Belly : ink.Face, fade);
+            layer.Line(point + offset, end, .10f, ink.Ridge, .93f * fade);
+            if (front > 0f)
+                layer.Line(point, end, .16f, ink.Flash, front);
+            if (i % 3 == 0) continue;
+            Vector3 tip = point + ray * (.25f * phase) + Vector3.forward * (hot ? phase * 1.7f : 2.8f * phase * (.8f - phase));
+            layer.Line(tip - Vector3.forward * (.28f * fade), tip, .12f, ink.Face, fade);
+            layer.Disc(tip, Vector2.one * (.094f * fade), ink.Wisp, fade);
+        }
+    }
+}

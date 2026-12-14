@@ -347,6 +347,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         var spell = Resolve(caster, handle);
         if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
         int weight = spell.AiWeight(caster.Base, target);
+        if (weight > 0 && SpellV4Catalog.RecipeFor(spell.Id)?.Shape is GroundAreaV4.AreaShape { Friendly: false } field)
+        {
+            if (target.isActor() && target.a.isFlying() || SpellFieldIndex.Main.Covers(caster.Base, field, target.current_position))
+                return 0;
+        }
         if (weight <= 0 || SpellV4Creations.DesignOf(spell.Id) is not { } design ||
             design.Swarm == null && design.Stages == null) return weight;
         string resource = IsMagicRecipe(handle.Source) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;

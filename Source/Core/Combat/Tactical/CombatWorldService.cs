@@ -611,7 +611,9 @@ public static partial class CombatWorldService
                           candidate.Profile.Control +
                           candidate.Profile.Utility +
                           candidate.Profile.BaseWeight * 0.1f;
-            choices.Add(new ImmediateActionChoice(candidate, use, score, techniques ? (choosing?.Techniques ?? default).Priority(candidate) : 0));
+            var history = choosing?.Techniques ?? default;
+            if (techniques && candidate.IsTechnique && !candidate.ContactTechnique) score *= history.Variety(candidate);
+            choices.Add(new ImmediateActionChoice(candidate, use, score, techniques ? history.Priority(candidate) : 0));
         }
 
         if (choices.Count == 0) return false;

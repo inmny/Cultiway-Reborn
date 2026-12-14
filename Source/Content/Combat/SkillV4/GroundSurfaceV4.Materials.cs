@@ -86,6 +86,12 @@ internal sealed partial class GroundSurfaceV4
         {
             int seed = unchecked(cell.x * 17389 ^ cell.y * 374761);
             float pattern = PixelMotion.Noise(seed, 1);
+            Vector2 middle = (Vector2)cell + Vector2.one * .5f;
+            float strength = MaterialOpacity(cell, middle);
+            Vector2 split = middle + new Vector2(.11f, .19f) * (pattern - .5f);
+            Vector2 corner = middle - Vector2.one * .5f;
+            GroundTriangle(corner, split, corner + Vector2.right, "#5daace", strength * .64f);
+            GroundTriangle(corner + Vector2.up, split, corner + Vector2.one, "#97ccdb", strength * .36f);
             if (pattern < .20f) continue;
             Vector2 root = (Vector2)cell + new Vector2(.37f + PixelMotion.Noise(seed, 2) * .25f, .29f + pattern * .20f);
             float opacity = MaterialOpacity(cell, root);
@@ -108,6 +114,23 @@ internal sealed partial class GroundSurfaceV4
     private void DrawFrostEdge(in MaterialArea area)
     {
         float fresh = 1f - Mathf.InverseLerp(.68f, 1.21f, area.Age);
+        Vector2 centre = area.Volume.Centre;
+        // 从同一结晶中心生出分叉，整条裂缝的方向由阵位固定，生长与退场只改变长度和亮度。
+        for (int i = 0; i < 9; i++)
+        {
+            float angle = i * 2.4f + area.Seed;
+            Vector2 end = area.Volume.Rim(angle, 0f, .92f);
+            Vector2 span = end - centre;
+            Vector2 side = Vector2.Perpendicular(span);
+            Vector2 joint = centre + span * (.31f + .19f * PixelMotion.Noise(area.Seed, i)) + side * .08f;
+            Vector2 fork = joint + span * .19f - side * .17f;
+            float a = area.Opacity * (.56f + .39f * fresh);
+            Line(centre, joint, .17f, "#264e77", a);
+            Line(joint, end, .16f, "#284a77", a);
+            Line(joint, fork, .09f, "#d2f5ff", a);
+            Line(joint + Vector2.up * .07f, end, .102f, "#c6faff", a);
+            Line(fork, fork + span * .12f, .075f, "#8cdafc", a);
+        }
         Rim(area.Volume, .95f, .264f, .215f, "#304969", area.Opacity * .88f);
         Rim(area.Volume, .96f, .161f, .113f, "#a7d9eb", area.Opacity * (.52f + .38f * fresh),
             turn: (area.Seed & 7) * .17f, dashed: true);

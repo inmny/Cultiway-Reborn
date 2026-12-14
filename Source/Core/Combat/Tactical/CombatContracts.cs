@@ -361,11 +361,11 @@ public readonly struct CombatActionProfile
     }
 }
 
-/// <summary>记录两次已发动的武技或法术。相近距离先试新招，失败仍可使用原招或普攻。</summary>
+/// <summary>记录近期已发动的武技或法术。相近距离先试新招，失败仍可使用原招或普攻。</summary>
 internal struct CombatTechniqueHistory
 {
-    /// <summary>最近两次真正出手的能力，只保存稳定编号。</summary>
-    private CombatActionKey last, previous;
+    /// <summary>前两次决定换招优先级，较早两次只在评分相近时影响选择。</summary>
+    private CombatActionKey last, previous, third, fourth;
     /// <summary>上一招真正发动后，先留一个换步接招的空当，再允许用普攻补手。</summary>
     internal double BasicAttackAfter { get; private set; }
 
@@ -373,9 +373,15 @@ internal struct CombatTechniqueHistory
     internal void Record(CombatActionKey key, double now)
     {
         BasicAttackAfter = now + 1.1d;
+        fourth = third;
+        third = previous;
         previous = last;
         last = key;
     }
+
+    /// <summary>避免三招按固定顺序循环，保留压制、收割或只剩一招时的选择。</summary>
+    internal float Variety(CombatActionCandidate action) =>
+        action.Key == third ? .69f : action.Key == fourth ? .84f : 1f;
 
     /// <summary>可用招式优先于普攻。相同条件下优先选最近两次没有用过的招式。</summary>
     internal int Priority(CombatActionCandidate action)

@@ -25,7 +25,7 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 string selection = "__STAGE__";
-if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8"))
+if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground"))
     throw new ArgumentException("未知阶段 " + selection);
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
@@ -165,6 +165,32 @@ async System.Threading.Tasks.Task Fire(string key, string id, float seconds)
     Save();
     Check(!casts.Contains(cast), key + " 已收势");
     Check(phases.Any(p => p.StartsWith("V4 Released")), key + " 实际出手");
+}
+if (selection == "ground")
+{
+    var field = Learn(caster, "v4.frost_bank");
+    var spike = Learn(caster, "v4.earth_spike");
+    var well = Learn(caster, "v4.spring_well");
+    Check((ActiveAbilityService.GetChannels(caster, field) & ActiveAbilityChannel.Combat) != 0 &&
+        (ActiveAbilityService.GetChannels(caster, well) & ActiveAbilityChannel.Combat) == 0, "只将敌对地面术加入进攻");
+    caster.Base.attack_timer = 0;
+    caster.GetCultisys<Xian>().wakan = 4000;
+    var tile = new ActiveAbilityTarget(null, aim, attackKingdom: caster.Base.kingdom);
+    Check(ActiveAbilityService.TryUse(caster, field, tile, ActiveAbilityUseOrigin.Script), "霜滩受理");
+    var bank = casts.Last(c => c.Definition == field.EntryId);
+    await Advance(1.1f);
+    Check(casts.Contains(bank) && bank.Facts.Any(f => f.Phase.StartsWith("V4 StatusApplied")), "减速已生效且霜滩仍在场");
+    Check(ActiveAbilityService.ResolveAiWeight(caster, field, enemy) == 0, "自己已经覆盖的目标无需再铺");
+    var elevated = new ActiveAbilityTarget(enemy, new Vector3(aim.x, aim.y, .3f), attackKingdom: caster.Base.kingdom);
+    Check(ActiveAbilityService.TryUse(caster, spike, elevated, ActiveAbilityUseOrigin.Script), "持续地面上接岩突");
+    var eruption = casts.Last(c => c.Definition == spike.EntryId);
+    await Advance(.85f);
+    Check(casts.Contains(bank) && eruption.Facts.Any(f => f.Phase.StartsWith("V4 Ground") && f.Height == 0f) &&
+        eruption.Facts.Any(f => f.Target == enemy.id && f.HealthLost > 0), "瞄准离地人物时岩突落地且实伤");
+    await Advance(2.5f);
+    Check(!casts.Contains(bank) && !casts.Contains(eruption) && !(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }),
+        "旧法域、次招和人物控制全部归还");
+    Check(ActiveAbilityService.ResolveAiWeight(caster, field, enemy) > 0, "旧法域退场后允许重新施放");
 }
 if (selection == "1")
 {

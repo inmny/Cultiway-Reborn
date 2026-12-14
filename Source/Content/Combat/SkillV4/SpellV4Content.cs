@@ -76,14 +76,18 @@ internal static class SpellV4Content
     internal static BasicSpellDefinition PlainPoison => Register(PoisonPoolId, "PoisonPool", "wood", PoisonPool, 8f, 2.2f);
 
     internal static BasicSpellDefinition Register(string id, string name, string icon, SpellRecipe recipe, float cost,
-        float radius = 0f, bool hostileGround = false) => new(id, "Cultiway.SkillV4." + name, "element_root/" + icon, cost, 20f, radius,
-        (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim), ActiveAbilityTargetMode.Point)
+        float radius = 0f, bool hostileGround = false)
     {
-        Mobility = ActiveAbilityCastMobility.Mobile,
-        Channel = hostileGround ? ActiveAbilityChannel.World | ActiveAbilityChannel.Combat : ActiveAbilityChannel.World,
-        AdvancedCombat = hostileGround,
-        AiWeight = hostileGround ? static (_, _) => 12 : static (_, _) => 0,
-    };
+        hostileGround |= recipe.Shape is GroundAreaV4.AreaShape { Friendly: false };
+        return new BasicSpellDefinition(id, "Cultiway.SkillV4." + name, "element_root/" + icon, cost, 20f, radius,
+            (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim), ActiveAbilityTargetMode.Point)
+        {
+            Mobility = ActiveAbilityCastMobility.Mobile,
+            Channel = hostileGround ? ActiveAbilityChannel.World | ActiveAbilityChannel.Combat : ActiveAbilityChannel.World,
+            AdvancedCombat = hostileGround,
+            AiWeight = hostileGround ? static (_, _) => 12 : static (_, _) => 0,
+        };
+    }
 
     private static void FireBlast(SpellEffectContext effect)
     {
@@ -113,9 +117,8 @@ internal static class SpellV4Content
             long id = target.id;
             Vector3 contact = new(target.current_position.x, target.current_position.y, target.position_height);
             effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(payload, id, contact, 1f, result =>
-                confirmed(result.HealthLost > 0
-                    ? new SpellEvent(SpellEventKind.Damage, contact, id, result.HealthLost)
-                    : default)));
+                confirmed(WorldSpellEffects.DamageResult(new SpellEvent(SpellEventKind.Actor, contact, id),
+                    effect.Part.Frame.Forward, result, contact))));
         }
     }
 

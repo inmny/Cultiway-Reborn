@@ -14,7 +14,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
 {
     private const float RiseTime = .45f, FadeTime = .72f;
 
-    private readonly struct Ink(string deep, string belly, string face, string ridge, string wisp, string flash)
+    internal readonly struct Ink(string deep, string belly, string face, string ridge, string wisp, string flash)
     {
         internal readonly string Deep = deep, Belly = belly, Face = face, Ridge = ridge, Wisp = wisp, Flash = flash;
     }
@@ -232,7 +232,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
                     group.Pulse < 0 ? -1f : now - group.Pulse, rise * (1f - fade), draw: true);
             if (group.Source.Kind != SpellSourceKind.Cloud)
             {
-                DrawSource(canvas, project, density, group, now, rise, fade);
+                var layer = group.Source.Kind == SpellSourceKind.Array ? world.Visuals.RearSurface : canvas;
+                DrawSource(layer, project, density, group, now, rise, fade);
                 continue;
             }
             DrawBank(canvas, group, now, density, rise, fade, seed);

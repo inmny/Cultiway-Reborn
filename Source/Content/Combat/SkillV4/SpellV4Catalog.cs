@@ -350,6 +350,11 @@ internal static partial class SpellV4Catalog
 
     private static void SetPayment(BasicSpellDefinition definition, SpellRecipe recipe)
     {
+        // 一次登记，预览、正式出手、阵位分敌和接续均在排位后投地。离地运动与落地判定仍由法体负责。
+        recipe.GroundAim = recipe.Shape is IWorldSpellGroundBurst or GroundAreaV4.AreaShape;
+        foreach (var rule in recipe.ContactEvents)
+            if (rule.Apply == WorldSpellEffects.TouchGroundAtEnd && recipe.Shape is not IWorldSpellBody)
+                recipe.GroundAim = true;
         recipe.Range = definition.Range;
         recipe.Radius = definition.Radius;
         recipe.Relation = definition.Relation;

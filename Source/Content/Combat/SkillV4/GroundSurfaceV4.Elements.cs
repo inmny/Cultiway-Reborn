@@ -172,7 +172,7 @@ internal sealed partial class GroundSurfaceV4
             int beat = RecentBeat(area.Beat, index);
             if (beat < 0) continue;
             float age = area.Age - GroundCadenceV4.Time(beat);
-            if (age >= .25f) continue;
+            if (age >= .36f) continue;
             DrawLightningArc(start, forward, side, length, width, age, opacity, unchecked(seed + beat * 1999));
         }
     }
@@ -183,8 +183,8 @@ internal sealed partial class GroundSurfaceV4
     {
         const int segments = 7;
         float front = Lerp(.46f, 1f, PixelMotion.EaseOut(Clamp01(age / .044f)));
-        float blue = opacity * (1f - SmoothStep(0f, 1f, InverseLerp(.07f, .25f, age)));
-        float white = opacity * (1f - SmoothStep(0f, 1f, InverseLerp(.036f, .135f, age)));
+        float blue = opacity * (1f - SmoothStep(0f, 1f, InverseLerp(.11f, .36f, age)));
+        float white = opacity * (1f - SmoothStep(0f, 1f, InverseLerp(.07f, .185f, age)));
         Vector2 previous = start;
         for (int link = 1; link <= segments; link++)
         {
@@ -192,9 +192,10 @@ internal sealed partial class GroundSurfaceV4
             float offset = link == segments ? 0f : (PixelMotion.Noise(seed, link) - .5f) * (link % 2 == 0 ? .86f : 1.18f);
             Vector2 point = start + forward * (length * to) + side * (width * offset);
             Vector2 tip = Vector2.Lerp(previous, point, InverseLerp(from, to, front));
-            Line(previous, tip, .33f, "#263d72", blue * .87f);
+            Line(previous, tip, .60f, "#536eee", blue * .31f);
+            Line(previous, tip, .34f, "#263d72", blue * .87f);
             Line(previous, tip, .216f, "#729cf4", blue);
-            Line(previous, tip, .094f, "#edffff", white * Lerp(.69f, 1f, PixelMotion.Noise(seed, link + 21)));
+            Line(previous, tip, .13f, "#edffff", white * Lerp(.69f, 1f, PixelMotion.Noise(seed, link + 21)));
             if (front <= to) break;
             if (link is 2 or 4 or 5)
             {

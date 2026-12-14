@@ -393,6 +393,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
+        if (!detached && firstWaveReleased && Local == null && reflectionCount == 0 &&
+            order.WorldScope == null && !externalOpen && CanLeaveToWorld()) ReleaseCaster();
         runner.Draw(brush, SpellV4Decorations.Painters);
         if (Local == null && PixelFxExport.Recording)
         {
@@ -406,6 +408,22 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         brush.Publish();
         if (Local == null && !externalOpen && Map.getCurWorldTime() >= externalUntil && runner.Completed && !brush.HasAftermath) Complete();
+    }
+
+    /// <summary>地面已铺开或只剩离身后招与退场画面时，允许接下一招。尚未离手的阵位和人物动作仍占用原施术者。</summary>
+    private bool CanLeaveToWorld()
+    {
+        if (runner.Completed) return true;
+        if (runner.Parts.Count == 0 || controls is { Count: > 0 }) return false;
+        for (int i = 0; i < runner.Parts.Count; i++)
+        {
+            var part = runner.Parts[i];
+            if (part.Step.Shape is IWorldSpellBody || part.Recipe.NeedsMotion) return false;
+            if (part.IsFollowUp) continue;
+            if (part.Step.Shape is not GroundAreaV4.AreaShape || !part.Released || part.InTransit ||
+                part.Frame.Age < .45f) return false;
+        }
+        return true;
     }
 
     protected override void OnCancel()
@@ -605,6 +623,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 if (target?.data == null || !target.isAlive()) return;
                 aim = SpatialActorPose.Foot(target);
             }
+            if (part.Recipe.GroundAim) aim.z = 0f;
             Vector3 origin = step.Origin + (aim - step.Aim);
             if (source.Delivery == SpellDelivery.Recipient) origin.z = source.Height;
             part.MoveOrigin(origin, step.Forward, aim);
@@ -940,6 +959,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             if (result.Kind is SpellEventKind.Obstacle or SpellEventKind.Blocked) brush.NoteInteraction(result);
         }
         else part.DrawFeedback(result, brush);
+        brush.ObserveImpact(part, result);
         brush.PenetrationContact = false;
         if ((result.Kind == SpellEventKind.Intercepted && part.Recipe.GuardsOpening) ||
             result.Kind == SpellEventKind.Damage && part.Recipe.Penetrations > 0 ||

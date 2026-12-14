@@ -420,6 +420,24 @@ public static class CombatPlanner
         if (score <= 0f) return;
         bool dueling = snapshot.PreferTechniques && plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition &&
                        use is CombatActionUse.Offense or CombatActionUse.Control && distance <= candidate.Profile.MaxRange + targetSize;
+        if (dueling && candidate.IsTechnique && !candidate.ContactTechnique)
+        {
+            score *= snapshot.Techniques.Variety(candidate);
+            // 同一批敌情快照里估算能覆盖几人。带近身限制的招式在贴近后才有优势。
+            float radius = candidate.Profile.EffectRadius;
+            if (radius > 0f)
+            {
+                int neighbours = 0;
+                foreach (var enemy in snapshot.Enemies)
+                {
+                    if (enemy.Id == plan.PrimaryEnemy.Id || (enemy.Position - targetPosition).sqrMagnitude > radius * radius) continue;
+                    if (++neighbours == 4) break;
+                }
+                score *= 1f + neighbours * .18f;
+            }
+            if (candidate.Profile.MaxRange > 0f && distance <= candidate.Profile.MaxRange)
+                score *= 1f + .32f * Mathf.Clamp01(1f - (candidate.Profile.MaxRange - distance) / 6f);
+        }
         output.Add(new ScoredAction(candidate, use, score, dueling ? snapshot.Techniques.Priority(candidate) : 0));
     }
 

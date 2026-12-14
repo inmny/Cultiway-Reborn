@@ -178,6 +178,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal string TerrainOperation;
     /// <summary>需要沿地表运行的法体必须先送到地面。</summary>
     internal bool SurfaceBound;
+    /// <summary>人物提供水平位置，实际术式以该位置的地面为终点。起点高度仍由施法源决定。</summary>
+    internal bool GroundAim;
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
     internal float Preparation => Mathf.Max(Windup, FormsRing ? SpellRingFormation.FirstRelease : Opening.Seconds);
     public bool PoseOncePerFormation;

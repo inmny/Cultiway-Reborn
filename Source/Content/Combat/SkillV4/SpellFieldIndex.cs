@@ -45,6 +45,8 @@ internal sealed class SpellFieldIndex
         internal bool Active => !Removed && !cast.Ended && !Part.Ended && cast.Ground(Part.Step.Index) == Field &&
                                 cast.Order.WorldScope?.IsValid() != false;
 
+        internal bool OwnedBy(Actor actor) => cast.Caster == actor && owner == actor.id;
+
         /// <summary>本人前招可用。人物离场后按落地时的阵营判断，避免把回收后的人物当作原主。</summary>
         /// <param name="world">寻找法域的施放。</param>
         internal bool Friendly(WorldSpellCast world)
@@ -75,6 +77,16 @@ internal sealed class SpellFieldIndex
         internal readonly string Material = material;
         /// <summary>原域有效且这一格仍能从原分片起点到达。</summary>
         internal bool Active => entry != null && entry.Active && entry.Field.StillCovers(Point);
+    }
+
+    /// <summary>只查本人已经铺下且仍实际覆盖目标脚点的同类地面。</summary>
+    internal bool Covers(Actor caster, SpellShape shape, Vector2 point)
+    {
+        var key = Vector2Int.FloorToInt(point / BlockSize);
+        if (!blocks.TryGetValue(key, out var nearby)) return false;
+        foreach (var entry in nearby)
+            if (entry.OwnedBy(caster) && entry.Part.Step.Shape == shape && entry.Active && entry.Field.HasCellAt(point)) return true;
+        return false;
     }
 
     /// <summary>创法只需确认这种材质有地面作用提供。</summary>

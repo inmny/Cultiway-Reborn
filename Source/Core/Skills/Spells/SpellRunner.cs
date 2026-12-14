@@ -535,6 +535,7 @@ public sealed class SpellRunner(ISpellWorld world)
                 lane = targets[index % targets.Count];
                 slot = lane.Target;
             }
+            if (recipe.GroundAim) slot.z = 0f;
             Vector3 origin = recipe.Origin(lane.InWorld(World), slot);
             float delay = arrangement == null ? index * recipe.Interval : part.Delay * .001f;
             bool leadsWave = index == 0 || arrangement != null && arrangement.Slots[index - 1].Delay != part.Delay;
