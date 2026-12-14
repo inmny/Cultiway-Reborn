@@ -40,6 +40,29 @@ var defaultImage = outputs[0].Image;
 Check(Draw(missingFigure) && outputs.Count == count && ReferenceEquals(defaultImage, outputs[0].Image),
     "缺失画法回到飞石的内建像素画法");
 
+// 用正式范围资源经由默认画法提交，防止再把整片分送范围回退为一块石头。
+var volume = (FormResource)typeof(FormResources).GetProperty("ContactVolume", flags).GetValue(null);
+foreach (string surface in new[] { "flame", "spirit_core", "stone_strata" })
+{
+    foreach (float radius in new[] { .5f, 2.5f, 8f })
+    {
+        var scale = Matrix4x4.Scale(new Vector3(radius, radius, surface == "flame" ? .14f : radius));
+        FormVisualInstance Spread(float age) => new(volume, scale, surface: surface, buildProgress: age);
+        float lastReach = 0f;
+        foreach (float age in new[] { 0f, .35f, .8f })
+        {
+            if (!Draw(Spread(age)) || outputs.Count < 2 || outputs.Any(draw => draw.Image == null ||
+                ReferenceEquals(draw.Image, defaultImage) || draw.Right.Length() > .61f || draw.Up.Length() > .61f))
+                throw new InvalidOperationException($"{surface} 半径 {radius} 在 {age} 出现整块贴片或缺少范围反馈");
+            float reach = outputs.Max(draw => new Vector2(draw.Position.X, draw.Position.Y).magnitude);
+            if (reach <= lastReach || reach > radius + .001f)
+                throw new InvalidOperationException($"{surface} 在 {age} 的反馈距离 {reach} 与半径 {radius} 不符");
+            lastReach = reach;
+        }
+        Check(Draw(Spread(1f)) && outputs.Count == 0, $"{surface} 半径 {radius} 仅在范围内向外散开并退场");
+    }
+}
+
 var emptyFigure = Figure("verify:empty-painter");
 var failedFigure = Figure("verify:failed-painter");
 var actualBody = new FormVisualInstance(FormResources.Load("hand"), Matrix4x4.identity, groundActorId: 17);

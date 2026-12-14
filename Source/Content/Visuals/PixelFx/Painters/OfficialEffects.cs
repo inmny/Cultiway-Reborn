@@ -30,13 +30,15 @@ public sealed partial class OfficialEffects
         }
 
         registry.Add("cultiway:contact", input => new ContactEffect(input, Get(Shape.Shard, 0), Get(Shape.Seal, 0)));
+        registry.AddPainter(SpreadPainter, DrawSpread);
         RegisterSkillPainters(registry);
         RegisterFormationPainters(registry);
         RegisterArtifactPainters(registry);
     }
 
     /// <summary>正式形体按登记取画法，未登记的草稿使用基础碎片。</summary>
-    public static string ShapeFor(string form) => Key(PublishedShape(form) ?? Shape.Shard);
+    public static string ShapeFor(string form) =>
+        form == "contact_volume" ? SpreadPainter : Key(PublishedShape(form) ?? Shape.Shard);
 
     /// <summary>按用途选取色阶主色，已有显式染色时可被覆盖。</summary>
     public static Rgba32 ColorFor(string form)
