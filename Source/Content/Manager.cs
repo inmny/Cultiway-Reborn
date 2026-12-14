@@ -76,6 +76,7 @@ internal class Manager
         YuanshenNodeLockService.Initialize();
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(TerritoryService.Clear);
 
+        Autonomy.PersonalPlans.Main.Attach();
         new Patch.Manager().Init();
         ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());

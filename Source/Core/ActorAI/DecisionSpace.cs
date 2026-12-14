@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+
+namespace Cultiway.Core.ActorAI;
+
+/// <summary>一个世界的到期队列。时间由所属世界推进，人物编号只在本实例内解释。</summary>
+internal sealed class DecisionSpace
+{
+    /// <summary>每个人物最多一项待办，外部事件提前唤醒。</summary>
+    private readonly SortedSet<(double Time, long Actor)> due = new();
+    /// <summary>用于改期和离场撤销。</summary>
+    private readonly Dictionary<long, double> appointments = new();
+    /// <summary>清场后旧的计算结果失效。</summary>
+    internal int Generation { get; private set; }
+    /// <summary>按本地时钟安排重查。保留较早的一次。</summary>
+    internal void Schedule(long actor, double when)
+    {
+        if (appointments.TryGetValue(actor, out double old))
+        {
+            if (old <= when) return;
+            due.Remove((old, actor));
+        }
+        appointments[actor] = when;
+        due.Add((when, actor));
+    }
+
+    /// <summary>取出最早到期的人物，时间相同按稳定编号排序。</summary>
+    internal bool Take(double now, out long actor)
+    {
+        actor = 0;
+        if (due.Count == 0 || due.Min.Time > now) return false;
+        actor = due.Min.Actor;
+        Remove(actor);
+        return true;
+    }
+
+    /// <summary>离开空间后立即撤销旧的唤醒。</summary>
+    internal void Remove(long actor)
+    {
+        if (!appointments.TryGetValue(actor, out double when)) return;
+        appointments.Remove(actor);
+        due.Remove((when, actor));
+    }
+
+    /// <summary>换图时释放所有本地计划。</summary>
+    internal void Clear()
+    {
+        Generation++;
+        due.Clear();
+        appointments.Clear();
+    }
+}

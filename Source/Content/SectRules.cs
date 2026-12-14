@@ -28,7 +28,7 @@ public static class SectRules
                && SectTraits.HasFoundingResidenceStrategy(ae.Base);
     }
 
-    private static bool HasAvailableFounderApprentice(ActorExtend founder)
+    internal static bool HasAvailableFounderApprentice(ActorExtend founder)
     {
         foreach (ActorExtend apprentice in founder.GetApprentices())
         {

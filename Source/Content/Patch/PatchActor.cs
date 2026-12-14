@@ -59,17 +59,24 @@ internal static class PatchActor
             }
             return;
         }*/
+        var session = Testing.SimulationLab.Active?.Session;
+        session?.Record("ai.request", pActor.id);
         var canUseCultiwayJobSelection = CanUseCultiwayJobSelection(pActor);
         if (!canUseCultiwayJobSelection &&
             CoordinatedActivityService.TryContinueAssignedJob(pActor, ref __result))
             return;
-        if (canUseCultiwayJobSelection && ActorJobSelectionRegistry.TrySelect(pActor, ref __result)) return;
+        if (canUseCultiwayJobSelection && ActorJobSelectionRegistry.TrySelect(pActor, ref __result))
+        {
+            session?.Record("ai.assigned." + __result, pActor.id);
+            return;
+        }
         if (Randy.randomChance(0.4f)) return;
         if (canUseCultiwayJobSelection)
         {
             var ae = (pActor as Actor).GetExtend();
             using var pool = new ListPool<string>();
 
+            if (ae.HasCultisys<Xian>()) Autonomy.PersonalPlans.Main.Get(ae);
             float chance = pActor.hasTrait(ActorTraits.Cultivator.id) ? 0.8f : 0.2f;
             if (Testing.SimulationLab.Active != null && ae.HasCultisys<Xian>())
             {
