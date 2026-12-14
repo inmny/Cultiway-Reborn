@@ -10,10 +10,17 @@ internal sealed class BehFindMeditationSite : BehCityActor
     public override BehResult execute(Actor actor)
     {
         Building home = actor.getHomeBuilding();
-        if (home == null || !home.isUsable()) return BehResult.Stop;
-        WorldTile target = CultivationEnvironmentService.ResolveMeditationSite(actor.GetExtend(), home.current_tile);
-        if (target != home.current_tile)
+        if (home != null && !home.isUsable()) home = null;
+        WorldTile origin = home?.current_tile ?? actor.current_tile;
+        if (origin == null) return BehResult.Stop;
+        WorldTile target = CultivationEnvironmentService.ResolveMeditationSite(actor.GetExtend(), origin);
+        if (home == null || target != origin)
         {
+            if (home == null && !CultivationEnvironmentService.CanMeditateOutside(actor, target))
+            {
+                target = Autonomy.Workshop.Site(actor, out _);
+                if (target == null) return BehResult.Stop;
+            }
             actor.beh_building_target = null;
             actor.beh_tile_target = target;
             if (target == actor.current_tile || actor.goTo(target) != ExecuteEvent.False)
@@ -23,7 +30,7 @@ internal sealed class BehFindMeditationSite : BehCityActor
             }
             Core.Testing.ExperimentSession.Current?.Add("site.fallback");
         }
-        if (home.current_tile.isOnFire()) return BehResult.Stop;
+        if (home == null || home.current_tile.isOnFire()) return BehResult.Stop;
         actor.beh_building_target = home;
         actor.beh_tile_target = home.current_tile;
         Core.Testing.ExperimentSession.Current?.Add("site.home");

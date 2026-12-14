@@ -16,8 +16,10 @@ namespace Cultiway.Content.Autonomy;
 internal static partial class DailyWork
 {
     /// <summary>已有丹方能开炉时优先投料，只有没有整炉可做时才考虑研究。</summary>
-    private static void Production(ActorExtend owner, int level, int value, ref WorkChoice choice)
+    private static void Production(ActorExtend owner, int level, PersonalPlan plan, ref WorkChoice choice, out bool research)
     {
+        int value = plan.Priorities.Craft;
+        research = false;
         if (level < XianLevels.Jindan) return;
         var actor = owner.Base;
         if (Workshop.Site(actor, out _) == null)
@@ -43,8 +45,10 @@ internal static partial class DailyWork
             return;
         }
         if (refine) choice.Offer(ActorJobs.ArtifactCrafter.id, value + 16);
-        if (brew && ResearchStock(owner).Any())
-            choice.Offer(ActorJobs.ElixirFinder.id, 42);
+        research = brew && ResearchStock(owner).Any();
+        if (research)
+            choice.Offer(ActorJobs.ElixirFinder.id, 50 + plan.StudyWait * 6,
+                plan.StudyWait >= 4 ? WorkTier.Goal : WorkTier.Routine);
     }
 
     /// <summary>研究只使用和已知丹方无关的材料。若已有整炉可做，先进入开炉流程。</summary>

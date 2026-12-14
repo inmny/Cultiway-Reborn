@@ -30,6 +30,22 @@ internal sealed class PersonalPlan
     internal string RecentJob;
     /// <summary>同一工作近期连续尝试的次数。</summary>
     internal int Repeats;
+    /// <summary>能修行却选了其他活动的次数，随人物读回。</summary>
+    internal int PracticeWait;
+    /// <summary>有闲置研究材料却先做其他工作的次数。</summary>
+    internal int StudyWait;
+    /// <summary>记录实际可行且让给其他事务的机会，战斗、保留原版工作和强制履约不参与。</summary>
+    internal void FinishRound(Actor actor, string selected, string practice, bool research)
+    {
+        int train = practice == null ? PracticeWait : selected == practice ? 0 : Math.Min(6, PracticeWait + 1);
+        int learn = !research ? StudyWait : selected == ActorJobs.ElixirFinder.id ? 0 : Math.Min(6, StudyWait + 1);
+        if (train != PracticeWait) actor.data.set(TrainingKey, train);
+        if (learn != StudyWait) actor.data.set(StudyKey, learn);
+        PracticeWait = train;
+        StudyWait = learn;
+    }
+    /// <summary>记录成长、研究机会，任务内容仍按当前能力重查。</summary>
+    private const string TrainingKey = "Cultiway.AI.TrainingWait", StudyKey = "Cultiway.AI.ResearchWait";
     /// <summary>最近一轮到期评价的结果。</summary>
     internal WorkPriorities Priorities;
 
@@ -96,6 +112,8 @@ internal sealed class PersonalPlan
     {
         actor.data.get(Desire, out WantsSect, false);
         actor.data.get(Missed, out Passed, 0);
+        actor.data.get(TrainingKey, out PracticeWait, 0);
+        actor.data.get(StudyKey, out StudyWait, 0);
         Priorities = Snapshot(actor.GetExtend()).Evaluate();
     }
 

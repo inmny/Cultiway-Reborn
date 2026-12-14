@@ -124,6 +124,9 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         ConfigureKingdomFortune();
     }
 
+    /// <summary>城镇居民能在地表吐纳。野生生物与灵植继续走长期净化工序。</summary>
+    private static bool UsesMeditation(Actor actor) => actor.hasHouse() || actor.isSapient() && actor.city != null;
+
     private static void ConfigureStandard()
     {
         Standard.Semantics = SemanticDescriptor.Of(
@@ -132,12 +135,12 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
         Standard.TriggerKinds = CultivationTriggerKind.ActiveTick;
         Standard.CanCultivate = HasXianCultisys;
         Standard.ResourceInputs = [CultivationResources.WorldWakan, CultivationResources.TileDirtyWakan];
-        Standard.GetContextualResourceInputs = actor => actor.Base.hasHouse()
+        Standard.GetContextualResourceInputs = actor => UsesMeditation(actor.Base)
             ? [CultivationResources.WorldWakan]
             : [CultivationResources.TileDirtyWakan];
         Standard.GetMethodMultiplier = _ => 1f;
         Standard.GetSelectionScore = _ => 5f;
-        Standard.GetBehaviourJobId = actor => actor.Base.hasHouse()
+        Standard.GetBehaviourJobId = actor => UsesMeditation(actor.Base)
             ? ActorJobs.XianCultivator.id
             : ActorJobs.PlantXianCultivator.id;
         Standard.Execute = ExecuteActiveMeditation;

@@ -78,14 +78,31 @@ internal static partial class DailyWork
             if (owner.HasItem<CraftingElixir>()) choice.Offer(ActorJobs.ElixirCrafter.id, 100, WorkTier.Commitment);
             if (owner.HasItem<CraftingArtifact>()) choice.Offer(ActorJobs.ArtifactCrafter.id, 100, WorkTier.Commitment);
         }
+        string practice = null;
+        bool research = false;
         if (!reserved && choice.Tier == WorkTier.Routine)
         {
             float chance = actor.hasTrait(ActorTraits.Cultivator.id) ? .8f : .2f;
             if (cultivator) chance = Math.Min(1, chance * Testing.SimulationLab.Rate("opportunity", actor));
             bool train = Randy.randomChance(chance);
-            if (knight && train) choice.Offer(ActorJobs.KnightCultivator.id, 51);
-            if (magic) MagicWork(owner, train, ref choice);
-            if (cultivator) Cultivation(owner, xian, plan, train, ref choice);
+            var growth = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
+            if (knight && new CondHasKnightTrainingDummy().check(actor)) growth.Offer(ActorJobs.KnightCultivator.id, 51);
+            if (magic)
+            {
+                growth.Offer(ActorJobs.MagicCultivator.id, 51);
+                MagicWork(owner, ref choice);
+            }
+            if (cultivator)
+            {
+                var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
+                if (xian.wakan < actor.stats[BaseStatses.MaxWakan.id] - .1f && (method.CanCultivate?.Invoke(owner) ?? true))
+                    growth.Offer(method.GetBehaviourJobId?.Invoke(owner), plan.Priorities.Train);
+                Cultivation(owner, xian, plan, ref choice, out research);
+            }
+            practice = growth.Selected;
+            if (train || plan.PracticeWait >= 2)
+                choice.Offer(practice, (train ? 62 : 45) + 6 * plan.PracticeWait,
+                    plan.PracticeWait >= 4 ? WorkTier.Goal : WorkTier.Routine);
         }
         if (ActorJobSelectionRegistry.TryAcceptOffer(actor, choice, ref job))
         {
@@ -98,9 +115,11 @@ internal static partial class DailyWork
             plan.SetPassed(actor, Math.Min(3, plan.Passed + 1));
         if (reserved && choice.Tier == WorkTier.Routine || choice.Selected == null)
         {
+            plan.FinishRound(actor, null, practice, research);
             session?.Record("ai.native", actor.id);
             return;
         }
+        plan.FinishRound(actor, choice.Selected, practice, research);
         plan.Repeats = plan.RecentJob == choice.Selected ? Math.Min(4, plan.Repeats + 1) : 0;
         plan.RecentJob = choice.Selected;
         job = choice.Selected;
@@ -110,25 +129,18 @@ internal static partial class DailyWork
     }
 
     /// <summary>魔网学习和卷轴共用实际研究与封存资格。</summary>
-    private static void MagicWork(ActorExtend owner, bool train, ref WorkChoice choice)
+    private static void MagicWork(ActorExtend owner, ref WorkChoice choice)
     {
-        if (train) choice.Offer(ActorJobs.MagicCultivator.id, 51);
-        else
-        {
-            if (MagicScrollStudyService.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicScrollStudent.id, 48);
-            if (MagicWebStudyPlanner.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicWebResearcher.id, 48);
-            if (MagicSpellProgressionService.ShouldImprove(owner)) choice.Offer(ActorJobs.MagicSpellResearcher.id, 47);
-            if (BehCraftMagicScroll.CanCraft(owner)) choice.Offer(ActorJobs.MagicScrollCrafter.id, 32);
-        }
+        if (MagicScrollStudyService.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicScrollStudent.id, 48);
+        if (MagicWebStudyPlanner.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicWebResearcher.id, 48);
+        if (MagicSpellProgressionService.ShouldImprove(owner)) choice.Offer(ActorJobs.MagicSpellResearcher.id, 47);
+        if (BehCraftMagicScroll.CanCraft(owner)) choice.Offer(ActorJobs.MagicScrollCrafter.id, 32);
     }
 
     /// <summary>选择能做的前置步骤。传承受阻时继续其他活动，等人物关系、地点或功法改变。</summary>
-    private static void Cultivation(ActorExtend owner, Xian xian, PersonalPlan plan, bool train, ref WorkChoice choice)
+    private static void Cultivation(ActorExtend owner, Xian xian, PersonalPlan plan, ref WorkChoice choice, out bool research)
     {
         var actor = owner.Base;
-        var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
-        if (train && (method.CanCultivate?.Invoke(owner) ?? true))
-            choice.Offer(method.GetBehaviourJobId?.Invoke(owner), plan.Priorities.Train);
         bool senior = xian.CurrLevel >= XianLevels.Yuanying;
         bool home = actor.hasHouse();
         if (GeneralSettings.EnableAMSystems)
@@ -146,7 +158,7 @@ internal static partial class DailyWork
         if (GeneralSettings.EnableTalismanSystems && owner.HasComponent<XianBase>() &&
             new CondHasEnoughWakan().check(actor) && BehCraftTalisman.CanCraft(owner))
             choice.Offer(ActorJobs.TalismanCrafter.id, 31);
-        Production(owner, xian.CurrLevel, plan.Priorities.Craft, ref choice);
+        Production(owner, xian.CurrLevel, plan, ref choice, out research);
         var sect = owner.sect;
         if (sect == null) return;
         if (GeneralSettings.EnableCultibookSystems)
