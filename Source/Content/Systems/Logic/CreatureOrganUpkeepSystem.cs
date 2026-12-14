@@ -19,7 +19,8 @@ public sealed class CreatureOrganUpkeepSystem : QuerySystem<ActorBinder, Creatur
 
     private readonly List<Actor> eligible = new();
     private int nextActor;
-    private float timer;
+    /// <summary>跟随世界时间的批次间隔。</summary>
+    private Core.Performance.SimulationPeriod period;
 
     /// <summary>只统计未回收的活动实体。</summary>
     public CreatureOrganUpkeepSystem()
@@ -30,10 +31,14 @@ public sealed class CreatureOrganUpkeepSystem : QuerySystem<ActorBinder, Creatur
     /// <summary>攒够间隔后每批只处理有限数量的当前身体，避免随世界人口增长。</summary>
     protected override void OnUpdate()
     {
-        timer -= Tick.deltaTime;
-        if (timer > 0f) return;
-        timer = Interval;
+        if (period.ChangedWorld) nextActor = 0;
+        int batches = period.Take(Tick.deltaTime, Interval);
+        for (int i = 0; i < batches; i++) ProcessBatch();
+    }
 
+    /// <summary>在一次有界查询后提交到期的结果。</summary>
+    private void ProcessBatch()
+    {
         eligible.Clear();
         Query.ForEachEntity((ref ActorBinder binder, ref CreaturePhenotype phenotype, Entity entity) =>
         {

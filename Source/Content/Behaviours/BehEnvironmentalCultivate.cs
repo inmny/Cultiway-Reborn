@@ -40,7 +40,7 @@ public sealed class BehEnvironmentalCultivate : BehaviourActionActor
             if (pActor.isAlive() && xian.wakan < pActor.stats[BaseStatses.MaxWakan.id] && time > 0f)
             {
                 pActor.data.set(ContentActorDataKeys.CultivateTime_float, time);
-                pActor.timer_action = TickInterval / Testing.SimulationLab.Rate("wait", pActor);
+                pActor.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pActor, TickInterval / Testing.SimulationLab.Rate("wait", pActor));
                 ActorActions.Play(pActor, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
             }

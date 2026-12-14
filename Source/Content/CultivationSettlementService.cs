@@ -40,7 +40,8 @@ public static class CultivationSettlementService
         float requestedWakan,
         float resourcePerWakan,
         int tileX = -1,
-        int tileY = -1)
+        int tileY = -1,
+        int radius = 0)
     {
         if (actor == null || resource?.WithdrawUpTo == null || requestedWakan <= 0f || resourcePerWakan <= 0f ||
             !actor.HasCultisys<Xian>()) return default;
@@ -63,7 +64,7 @@ public static class CultivationSettlementService
         float outputRequest = Mathf.Min(requestedWakan, outputCapacity);
         if (outputRequest <= 0f) return default;
 
-        var resourceContext = new CultivationResourceContext(actor, tileX, tileY);
+        var resourceContext = new CultivationResourceContext(actor, tileX, tileY, radius);
         float resourceRequest = outputRequest * resourcePerWakan;
         float spent = Mathf.Clamp(resource.WithdrawUpTo(in resourceContext, resourceRequest), 0f, resourceRequest);
         float gained = WakanResourceService.Gain(actor, ref xian, spent / resourcePerWakan);

@@ -85,7 +85,6 @@ internal class Manager
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreMagicResourceSystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new KnightAcquisitionSystem());
         ModClass.I.GeneralLogicSystems.Add(new WakanSpreadSystem());
-        ModClass.I.GeneralLogicSystems.Add(new DirtyWakanSpreadSystem());
         ModClass.I.GeneralLogicSystems.Add(new WorldWakanDisplaySystem());
         ModClass.I.GeneralLogicSystems.Add(new OfficialRoadSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());

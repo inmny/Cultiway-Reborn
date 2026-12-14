@@ -29,27 +29,37 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
         Filter.AnyComponents(ComponentTypes.Get<ArtifactSpatialAttackMotion, ArtifactSwordArrayExecutionState>());
     }
 
-    /// <summary>每轮只推进一次，在普通碰撞之前写入已经确认的原件位置。</summary>
+    /// <summary>每轮收集一次，分段更新确认的原件位置。</summary>
     protected override void OnUpdate()
     {
         flights.Clear();
         Query.ForEachEntity((ref SkillExecution _, ref SkillContext __, Entity flight) =>
             flights.Add(flight));
 
+        if (flights.Count == 0 || Tick.deltaTime <= 0) return;
+        int steps = Core.Performance.SimulationTime.MotionSteps(Tick.deltaTime);
+        float delta = Tick.deltaTime / steps;
+        for (int i = 0; i < steps; i++)
+            AdvanceAll(delta, (float)(Core.Performance.SimulationTime.Now - (steps - i - 1) * delta));
+    }
+
+    /// <summary>按同一时段更新阵列和单件法宝，再处理该段实际命中的对象。</summary>
+    private void AdvanceAll(float delta, float now)
+    {
         contacts.Clear();
         sweep.Begin();
         foreach (Entity flight in flights)
         {
-            if (flight.IsNull) continue;
+            if (flight.IsNull || flight.Tags.Has<TagRecycle>() || flight.GetComponent<SkillExecution>().end_requested) continue;
             if (flight.HasComponent<ArtifactSwordArrayExecutionState>())
             {
-                if (ArtifactSwordArrayExecution.Advance(flight, Tick.deltaTime))
+                if (ArtifactSwordArrayExecution.Advance(flight, delta, now))
                     foreach (ArtifactSwordArrayBladeState bladeState in flight.GetComponent<ArtifactSwordArrayExecutionState>().blades)
                         Collect(bladeState.entity);
                 continue;
             }
 
-            if (!ArtifactSpatialAttackExecution.Advance(flight, Tick.deltaTime, out Entity blade)) continue;
+            if (!ArtifactSpatialAttackExecution.Advance(flight, delta, now, out Entity blade)) continue;
             if (!flight.HasComponent<ArtifactSpatialProjection>())
             {
                 blade.GetComponent<Position>() = flight.GetComponent<Position>();

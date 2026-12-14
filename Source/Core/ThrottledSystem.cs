@@ -1,6 +1,6 @@
 using Cultiway.Abstract;
 using Friflo.Engine.ECS.Systems;
-using UnityEngine;
+using Cultiway.Core.Performance;
 
 namespace Cultiway.Core;
 
@@ -8,7 +8,7 @@ namespace Cultiway.Core;
 public abstract class ThrottledSystem : BaseSystem, IWorldStateClearable
 {
     /// <summary>距离下一次执行的剩余秒数。</summary>
-    private float cooldown;
+    private SimulationPeriod period;
 
     /// <summary>两次执行之间的最小间隔秒数。</summary>
     protected abstract float IntervalSeconds { get; }
@@ -24,7 +24,7 @@ public abstract class ThrottledSystem : BaseSystem, IWorldStateClearable
     /// <summary>世界切换时重置节流计时，并通知派生系统清理自己的状态。</summary>
     void IWorldStateClearable.ClearWorldState()
     {
-        cooldown = 0f;
+        period = default;
         OnThrottleWorldStateCleared();
     }
 
@@ -32,9 +32,7 @@ public abstract class ThrottledSystem : BaseSystem, IWorldStateClearable
     protected override void OnUpdateGroup()
     {
         base.OnUpdateGroup();
-        cooldown -= Mathf.Max(0f, Tick.deltaTime);
-        if (cooldown > 0f) return;
-        cooldown = Mathf.Max(0f, IntervalSeconds);
-        OnThrottledUpdate();
+        int count = period.Take(Tick.deltaTime, IntervalSeconds);
+        for (int i = 0; i < count; i++) OnThrottledUpdate();
     }
 }

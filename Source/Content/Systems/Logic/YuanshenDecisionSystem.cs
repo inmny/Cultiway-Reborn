@@ -40,7 +40,7 @@ public sealed class YuanshenDecisionSystem : QuerySystem<ActorBinder, Yuanshen, 
             if (actor == null || actor.isRekt() || !actor.isAlive() || IsPlayerControlled(actor)) return;
             runtime.think_cooldown -= deltaTime;
             if (runtime.think_cooldown > 0f) return;
-            runtime.think_cooldown = 0.8f + Mathf.Abs(actor.data.id % 5L) * 0.1f;
+            runtime.think_cooldown += 0.8f + Mathf.Abs(actor.data.id % 5L) * 0.1f;
             actors.Add(actor.GetExtend());
         });
         for (var i = 0; i < actors.Count; i++) Think(actors[i]);

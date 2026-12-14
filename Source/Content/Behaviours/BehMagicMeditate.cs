@@ -65,7 +65,7 @@ public class BehMagicMeditate : BehCityActor
             if (time > 0f)
             {
                 pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, time);
-                pObject.timer_action = TickInterval;
+                pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, TickInterval);
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
             }

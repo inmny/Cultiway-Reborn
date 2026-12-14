@@ -67,12 +67,26 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
     {
         if (ModClass.I.Game.IsPaused()) return;
         strikes.Clear();
+        Query.ForEachEntity((ref WeaponControlStrike _, Entity strike) => strikes.Add(strike));
+        if (strikes.Count == 0 || Tick.deltaTime <= 0) return;
+        int steps = Core.Performance.SimulationTime.MotionSteps(Tick.deltaTime);
+        for (int i = 0; i < steps && strikes.Count > 0; i++) AdvanceAll(Tick.deltaTime / steps);
+    }
+
+    /// <summary>每个短段先收集接触再确认，收回的兵器退出本轮。</summary>
+    private void AdvanceAll(float delta)
+    {
         contacts.Clear();
         sweep.Begin();
-        Query.ForEachEntity((ref WeaponControlStrike _, Entity strike) => strikes.Add(strike));
-        foreach (Entity strike in strikes)
+        for (int i = 0; i < strikes.Count; i++)
         {
-            if (!Advance(strike, Tick.deltaTime)) continue;
+            Entity strike = strikes[i];
+            if (strike.IsNull || !Advance(strike, delta, out bool active))
+            {
+                strikes.RemoveAt(i--);
+                continue;
+            }
+            if (!active) continue;
             sweep.Collect(strike, targets);
             foreach (WorldObjectContact hit in targets) contacts.Add((strike, hit.Target));
         }
@@ -83,8 +97,9 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
     /// <summary>更新同一兵器的姿态，并返回本时段能否接触。</summary>
     /// <param name="strike">正在推进的出击。</param>
     /// <param name="seconds">本次推进的世界秒数。</param>
-    private static bool Advance(Entity strike, float seconds)
+    private static bool Advance(Entity strike, float seconds, out bool active)
     {
+        active = false;
         ref WeaponControlStrike state = ref strike.GetComponent<WeaponControlStrike>();
         ref Position position = ref strike.GetComponent<Position>();
         ref ColliderConfig collider = ref strike.GetComponent<ColliderConfig>();
@@ -95,7 +110,11 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
             collider.Enabled = state.Flight.MoveStrike(in state.Motion,
                 Mathf.Clamp01(state.Motion.Elapsed / state.Motion.Duration));
             position.value = state.Flight.ContactPoint;
-            if (state.Motion.Elapsed < state.Motion.Duration) return collider.Enabled;
+            if (state.Motion.Elapsed < state.Motion.Duration)
+            {
+                active = collider.Enabled;
+                return true;
+            }
         }
 
         state.Flight.FinishStrike();

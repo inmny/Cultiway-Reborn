@@ -35,6 +35,9 @@ public enum ArtifactSpatialAttackMode
 /// </summary>
 public struct ArtifactSpatialAttackMotion : IComponent
 {
+    /// <summary>只推进出手后实际经过的时段。</summary>
+    public float started_at;
+
     public ArtifactSpatialAttackMode mode;
     public Vector2 direction;
     /// <summary>品质参数给出的巡航基准速度。</summary>

@@ -94,12 +94,10 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         ControlledMoveToTile.addBeh(new BehGoToTileTarget());
         ControlledMoveToTile.setIcon("ui/icons/iconArrowDestination");
 
-        DailyXianCultivate.addBeh(new BehBuildingTargetHome());
-        DailyXianCultivate.addBeh(new BehGetTargetBuildingMainTile());
-        DailyXianCultivate.addBeh(new BehGoToTileTarget());
-        DailyXianCultivate.addBeh(new BehStayInBuildingTarget());
+        DailyXianCultivate.addBeh(new BehFindMeditationSite());
+        DailyXianCultivate.addBeh(new BehMeditationShelter(true));
         DailyXianCultivate.addBeh(new BehXianCultivate());
-        DailyXianCultivate.addBeh(new BehExitBuilding());
+        DailyXianCultivate.addBeh(new BehMeditationShelter(false));
         DailyXianCultivate.setIcon("cultiway/icons/iconCultivation");
 
         DailyMagicMeditate.addBeh(new BehMagicMeditate());

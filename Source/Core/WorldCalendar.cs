@@ -138,6 +138,13 @@ public static class WorldCalendar
     /// <param name="timestamp">原始世界时间戳。</param>
     public static double CalendarTime(double timestamp) { Load(); return DaysAt(timestamp) * DaySeconds; }
 
+    /// <summary>跨越日长调整的连续月份编号，按存档时间直接恢复月结相位。</summary>
+    internal static long MonthIndex(double timestamp)
+    {
+        Load();
+        return (long)Math.Floor(DaysAt(timestamp) / 30d);
+    }
+
     /// <summary>给定时刻的年份，从第一年开始。</summary>
     /// <param name="timestamp">原始世界时间戳。</param>
     public static int Year(double timestamp) { Load(); return (int)Math.Floor(DaysAt(timestamp) / 360d) + 1; }

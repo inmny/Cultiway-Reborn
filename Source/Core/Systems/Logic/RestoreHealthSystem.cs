@@ -8,20 +8,23 @@ namespace Cultiway.Core.Systems.Logic;
 
 public class RestoreHealthSystem : QuerySystem<ActorBinder>
 {
-    private float _restore_timer = TimeScales.SecPerMonth;
     [Hotfixable]
     protected override void OnUpdate()
     {
         if (!GeneralSettings.EnableNaturalHealthRestore) return;
-        _restore_timer -= Tick.deltaTime;
-        if (_restore_timer > 0) return;
-        _restore_timer = TimeScales.SecPerMonth;
+        if (Tick.deltaTime <= 0) return;
+        for (int month = 0; month < Cultiway.Core.Performance.SimulationTime.Months; month++) SettleMonth();
+    }
+
+    /// <summary>每跨过一个日历月界，按本月实际资格结算一次。</summary>
+    private void SettleMonth()
+    {
         Query.ForEach([Hotfixable](binders, entities) =>
         {
             for (int i = 0; i < entities.Length; i++)
             {
                 var a = binders[i].Actor;
-                if (a.isRekt()) return;
+                if (a.isRekt()) continue;
                 a.restoreHealth((int)a.stats[WorldboxGame.BaseStats.HealthRegen.id]);
             }
         }).RunParallel();

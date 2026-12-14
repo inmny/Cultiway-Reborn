@@ -142,6 +142,7 @@ internal static class ArtifactSpatialAttackLauncher
             if (opens) execution.GetComponent<ColliderConfig>().Enabled = false;
             execution.AddComponent(new ArtifactSpatialAttackMotion
             {
+                started_at = worldTime,
                 mode = request.mode,
                 direction = spatial
                     ? (Vector2)(Quaternion.AngleAxis(execution.GetComponent<Rotation>().z, Vector3.forward) * Vector3.up)

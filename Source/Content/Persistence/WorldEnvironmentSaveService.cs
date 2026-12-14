@@ -167,6 +167,7 @@ internal static class WorldEnvironmentSaveService
     private static WakanWorldSaveData CaptureWakan(MapBox world)
         => !WorldWakanService.IsInitialized ? null : new WakanWorldSaveData
         {
+            Diffusion = WorldWakanService.CaptureDiffusion(),
             Width = WorldWakanService.Width, Height = WorldWakanService.Height,
             Clean = Enumerable.Range(0, WorldWakanService.TileCount).Select(index => WorldWakanService.GetClean(index)).ToArray(),
             Dirty = Enumerable.Range(0, WorldWakanService.TileCount).Select(index => WorldWakanService.GetDirty(index)).ToArray()
@@ -183,6 +184,7 @@ internal static class WorldEnvironmentSaveService
             WorldWakanService.SetClean(i, data.Clean[i]);
             WorldWakanService.SetDirty(i, data.Dirty[i]);
         }
+        WorldWakanService.RestoreDiffusion(data.Diffusion);
         WorldWakanService.MarkSavedDistribution();
         WorldWakanService.PublishDisplayValues(true);
     }
@@ -193,6 +195,7 @@ internal static class WorldEnvironmentSaveService
     {
         if (data.Width != MapBox.width || data.Height != MapBox.height || data.Clean == null || data.Dirty == null ||
             data.Clean.Length != checked(data.Width * data.Height) || data.Dirty.Length != data.Clean.Length ||
+            data.Diffusion?.Valid(data.Clean.Length) == false ||
             data.Clean.Concat(data.Dirty).Any(value => value < 0 || float.IsNaN(value) || float.IsInfinity(value)))
             throw new InvalidDataException("天地灵气的尺寸或数值无效");
     }
@@ -240,6 +243,8 @@ internal sealed class WakanWorldSaveData
     public float[] Clean;
     /// <summary>浊气。</summary>
     public float[] Dirty;
+    /// <summary>旧档从第一批开始，当月尚无消费记录。</summary>
+    public DiffusionState Diffusion;
 }
 
 /// <summary>骑士祖先谱系，不随祖先死亡删除。</summary>

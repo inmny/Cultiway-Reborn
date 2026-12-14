@@ -42,7 +42,7 @@ python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rat
 ## 新建实验
 
 - `mode` 可选 `natural` 自然观察、`accelerated` 干预、`prepared` 预备场景、`execute` 主动请求。前两种禁用人物、地块及准备命令，只有最后一种接受 `execute` 数组。`natural` 禁用倍率。由人工样本开始时检查 `source.origin` 和 `source.history`。
-- 输入二选一，指定 `template` 生成标准大小的地图，或用 `--save` 给存档。`seed` 默认 82417。`speed` 支持 `x1`、`x5`、`x40`、`max`，最后一种在 40 倍档上解除渲染限帧。默认沿用游戏调度设置。测试月结功法等依赖 ECS 计时器的机制时，给所有组设 `"fixedStep":true`，使用现有协作调度器按 0.02 秒逐步推进。结果中的 `scheduler`、`largeStep` 是实际设置，脚本退出时恢复。`seconds`、`sample`、`every` 用模拟秒，`timeout` 用现实秒。`save` 在结束时额外保存，`keep` 默认 3，允许 1 到 50。`detail` 取 0、1、2，`focus` 可指定本场别名或存档人物编号。
+- 输入二选一，指定 `template` 生成标准大小的地图，或用 `--save` 给存档。`seed` 默认 82417。`speed` 支持 `slow_mo`、`x1`、`x2`、`x3`、`x4`、`x5`、`x10`、`x15`、`x20`、`x40`、`max`，最后一种在 40 倍档上解除渲染限帧。默认沿用游戏调度设置。`"fixedStep":true` 以 0.02 秒固定步推进，`"largeStep":true` 使用协作调度的原版大步。两者互斥。结果中的 `scheduler`、`largeStep` 是实际设置，脚本退出时恢复。`seconds`、`sample`、`every` 用模拟秒，`timeout` 用现实秒。`save` 在结束时额外保存，`keep` 默认 3，允许 1 到 50。`detail` 取 0、1、2，`focus` 可指定本场别名或存档人物编号。
 - `tiles` 以 `area` 给出含两端的矩形 `[x1,y1,x2,y2]`，支持 `clean`、`dirty`、`grass`、`fire`。`people` 可给 `name`、`count`、`species`、坐标、`city`、`traits`、八项 `root` 权重、`realm`、`minor`、`full`、`book`、`spells`。多人别名从 1 开始追加编号。城市可填 `new`、`existing` 或已创建的人物名。
 - `prepare` 与 `execute` 共用 [场景操作](../../Source/Content/Testing/ExperimentScene.cs)。每条给 `actor` 和 `action`，可用 `expect:false` 表达预期拒绝。已有 `stock`、`process`、`discover`、`alchemy`、`refine`、`talisman`、`recruit`、`found`、`join`、`advance` 和 `spell`。材料批号仅在本次构造中有效。
 - `rates` 每项指定 `kind` 和 `value`，作用范围见[倍率表](../../Doc/开发指南/模拟实验.md#倍率与作用范围)。`goal` 使用一个条件树。所有目标在完整模拟步后判断。`event` 数事件，`min`、`max` 查普查值，`absent` 查从开始至指定秒数一直未出现，`sequence` 允许中间有别的事件。`same` 取 `item`、`actor` 或 `world`，默认同一人。`actor` 只筛选事件、缺席或序列。`value` 默认 1。`seconds` 要求持续成立。`all` 和 `any` 可以嵌套。
@@ -62,3 +62,10 @@ python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rat
 ```
 
 `result.json` 保存输入来源、计划、准备动作、稳定编号、基线提交 `version` 及游戏实际运行的源码资源摘要 `snapshot`。`run.goal` 给出每个子条件开始满足的时间、命中数和最终结果。`run.samples` 是离散普查，`run.counters` 是全程累计，`run.recent` 是详细模式下有上限的事件记录。`sample-N/sample.json` 存放样本索引，旁边是游戏完整存档。摘要校验覆盖 `map.wbox`。天机阁保存的手动样本也可用 `catalog.py --origin manual` 查找。
+
+
+## 计时与地图场回归
+
+[双场开销](benchmark_diffusion.script)在独立游戏暂停时运行。分别测量自动选择与后台 CPU，报告实际设备、发起和轮询发布耗时、等待帧数。
+
+在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为世界秒。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。

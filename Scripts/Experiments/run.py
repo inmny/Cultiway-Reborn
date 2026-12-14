@@ -40,7 +40,7 @@ def dev(name, *command):
 
 def validate(plan):
     allowed = {'mode','template','people','tiles','prepare','execute','goal','sample','detail','focus',
-               'speed','seed','every','keep','seconds','rates','save','timeout','fixedStep'}
+               'speed','seed','every','keep','seconds','rates','save','timeout','fixedStep','largeStep'}
     if set(plan) - allowed:
         raise ValueError(f'未知参数 {sorted(set(plan)-allowed)}')
     mode = plan['mode']
@@ -58,7 +58,9 @@ def validate(plan):
         raise ValueError('自然组含有干预项')
     if not isinstance(plan.get('fixedStep', False), bool):
         raise ValueError('fixedStep 须为布尔值')
-    if plan.get('speed','x40') not in ('x1','x5','x40','max'):
+    if not isinstance(plan.get('largeStep', False), bool) or (plan.get('largeStep') and plan.get('fixedStep')):
+        raise ValueError('largeStep 须为布尔值且与 fixedStep 互斥')
+    if plan.get('speed','x40') not in ('slow_mo','x1','x2','x3','x4','x5','x10','x15','x20','x40','max'):
         raise ValueError('不支持的速度')
     if not 1 <= plan.get('keep',3) <= 50 or plan.get('every',0) < 0:
         raise ValueError('样本数量或间隔无效')

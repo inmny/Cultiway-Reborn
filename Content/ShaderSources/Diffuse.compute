@@ -1,0 +1,23 @@
+#pragma kernel Diffuse
+RWStructuredBuffer<float> _Values;
+int _Width;
+int _Height;
+int _Stride;
+int _Offset;
+
+// 每次只触碰不相交的边。横、纵各拆奇偶两批，读写同一份标量场。
+[numthreads(16, 16, 1)]
+void Diffuse(uint3 id : SV_DispatchThreadID)
+{
+    uint x = id.x;
+    uint y = id.y;
+    if (_Stride == 1) x = x * 2 + _Offset;
+    else y = y * 2 + _Offset;
+    if (x + (_Stride == 1 ? 1 : 0) >= _Width || y + (_Stride == 1 ? 0 : 1) >= _Height) return;
+    uint index = y * _Width + x;
+    float a = _Values[index];
+    float b = _Values[index + _Stride];
+    float flow = (a - b) * 0.3;
+    _Values[index] = a - flow;
+    _Values[index + _Stride] = b + flow;
+}

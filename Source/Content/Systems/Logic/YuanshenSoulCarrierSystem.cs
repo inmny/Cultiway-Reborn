@@ -95,7 +95,7 @@ public sealed class YuanshenSoulCarrierSystem
             state.movement_refresh_elapsed += deltaTime;
             if (state.movement_refresh_elapsed >= 0.75f || carrier.tile_target == null)
             {
-                state.movement_refresh_elapsed = 0f;
+                state.movement_refresh_elapsed %= .75f;
                 YuanshenTravelService.IssueMove(carrier, state.destination);
             }
 

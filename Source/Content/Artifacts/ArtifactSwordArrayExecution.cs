@@ -119,7 +119,7 @@ internal static class ArtifactSwordArrayExecution
     /// <summary>推进阵体及剑影，并说明本轮是否留下可接触的刃面。</summary>
     /// <param name="execution">原法宝已经受理的剑阵。</param>
     /// <param name="deltaTime">本轮消耗的世界秒数。</param>
-    internal static bool Advance(Entity execution, float deltaTime)
+    internal static bool Advance(Entity execution, float deltaTime, float now)
     {
         if (ModClass.I.Game.IsPaused()) return false;
         ref SkillContext context = ref execution.GetComponent<SkillContext>();
@@ -140,8 +140,8 @@ internal static class ArtifactSwordArrayExecution
             return false;
         }
 
-        float now = (float)World.world.getCurWorldTime();
         float elapsed = now - state.started_at;
+        if (elapsed < 0f) return false;
         execution.GetComponent<Position>().value = SpatialActorPose.Foot(owner);
         if (elapsed >= state.duration)
         {

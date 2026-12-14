@@ -15,7 +15,6 @@ public sealed class TimedCultivationSystem : QuerySystem<Xian, ActorBinder>
 {
     private static float UpdateInterval => TimeScales.SecPerMonth;
     private readonly List<ActorExtend> pendingActors = new();
-    private float updateTimer = UpdateInterval;
 
     public TimedCultivationSystem()
     {
@@ -25,9 +24,13 @@ public sealed class TimedCultivationSystem : QuerySystem<Xian, ActorBinder>
 
     protected override void OnUpdate()
     {
-        updateTimer -= Tick.deltaTime;
-        if (updateTimer > 0f) return;
-        updateTimer = UpdateInterval;
+        if (Tick.deltaTime <= 0) return;
+        for (int month = 0; month < Cultiway.Core.Performance.SimulationTime.Months; month++) SettleMonth();
+    }
+
+    /// <summary>每跨过一个日历月界，按本月实际资格结算一次。</summary>
+    private void SettleMonth()
+    {
         pendingActors.Clear();
         Query.ForEachComponents((ref Xian xian, ref ActorBinder binder) =>
         {

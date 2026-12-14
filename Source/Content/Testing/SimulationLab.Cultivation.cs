@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using Cultiway.Content.Components;
 
 namespace Cultiway.Content.Testing;
 
@@ -25,14 +27,23 @@ public sealed partial class SimulationLab
     }
 
     /// <summary>汇总实收，分开报告请求为零和有请求但未取得资源的情况。</summary>
-    internal void Settled(Actor actor, float requested, CultivationSettlementResult result)
+    internal void Settled(ActorExtend practitioner, CultivationResourceAsset resource, float available,
+        float requested, CultivationSettlementResult result)
     {
+        Actor actor = practitioner.Base;
+        float before = practitioner.GetCultisys<Xian>().wakan - result.WakanGained;
+        bool full = before >= actor.stats[BaseStatses.MaxWakan.id];
         Session.Add("meditation.requested", requested);
         Session.Add("meditation.spent", result.ResourceSpent);
         Session.Add("meditation.gained", result.WakanGained);
         Session.Record(result.WakanGained > 0 ? "meditation.effective" :
-            requested > 0 ? "meditation.empty" : "meditation.noDemand", actor.id, amount: result.WakanGained);
-        if (actor.asset.civ) Session.Add("resident.gained", result.WakanGained);
+            full ? "meditation.noDemand" : available <= 0 ? "meditation.dry" : "meditation.empty", actor.id, amount: result.WakanGained);
+        if (!actor.asset.civ) return;
+        Session.Add("resident.gained", result.WakanGained);
+        if (resource != CultivationResources.WorldWakan) return;
+        Session.Add("resident.settlements");
+        Session.Add("resident.clean", result.WakanGained);
+        if (!full && available <= 0) Session.Add("resident.dry");
     }
 
     /// <summary>定时修炼每增加一次都重新走原本的资格与支付，保留小数余量。</summary>

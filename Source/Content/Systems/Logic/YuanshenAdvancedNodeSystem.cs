@@ -135,7 +135,7 @@ public sealed class YuanshenAdvancedNodeSystem : BaseSystem, IWorldStateClearabl
         advanced.attack_elapsed += deltaTime;
         if (advanced.attack_elapsed < 2f ||
             Vector2.Distance(position, target.current_position) > YuanshenAdvancedNodeService.EngageRange) return;
-        advanced.attack_elapsed = 0f;
+        advanced.attack_elapsed %= 2f;
         YuanshenNodeState state = node.GetComponent<YuanshenNodeState>();
         Yuanshen yuanshen = owner.GetComponent<Yuanshen>();
         float maximumSoul = Mathf.Max(1f, owner.Base.stats[WorldboxGame.BaseStats.MaxSoul.id]);

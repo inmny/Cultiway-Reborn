@@ -36,7 +36,7 @@ internal static partial class ArtifactSpatialAttackExecution
     /// <param name="execution">实际原件飞行会话。</param>
     /// <param name="deltaTime">本轮消耗的世界秒数。</param>
     /// <param name="body">仍由本次会话控制的原件。</param>
-    internal static bool Advance(Entity execution, float deltaTime, out Entity body)
+    internal static bool Advance(Entity execution, float deltaTime, float worldTime, out Entity body)
     {
         body = default;
         if (execution.IsNull || execution.GetComponent<SkillExecution>().end_requested ||
@@ -53,6 +53,8 @@ internal static partial class ArtifactSpatialAttackExecution
         execution.GetComponent<PrevPosition>() = new PrevPosition { Value = position.v2, Height = position.z };
         ref ArtifactSpatialAttackMotion motion = ref execution.GetComponent<ArtifactSpatialAttackMotion>();
 
+        if (worldTime < motion.started_at) return false;
+        deltaTime = Mathf.Min(deltaTime, worldTime - motion.started_at);
         bool projected = motion.ring_slot != 0;
         ref ArtifactManifestation manifestation = ref body.GetComponent<ArtifactManifestation>();
         if (!projected)
@@ -67,7 +69,6 @@ internal static partial class ArtifactSpatialAttackExecution
             BeginReturning(ref context, ref motion, execution);
         }
 
-        float worldTime = (float)World.world.getCurWorldTime();
         if (motion.mode == ArtifactSpatialAttackMode.StrikeAndReturn &&
             motion.phase == ArtifactSpatialAttackPhase.Pursuing &&
             worldTime >= motion.return_at)
@@ -84,7 +85,7 @@ internal static partial class ArtifactSpatialAttackExecution
         switch (motion.phase)
         {
             case ArtifactSpatialAttackPhase.Opening:
-                UpdateOpening(ref context, owner, execution, ref motion, ref position, ref rotation, deltaTime);
+                UpdateOpening(ref context, owner, execution, ref motion, ref position, ref rotation, deltaTime, worldTime);
                 break;
             case ArtifactSpatialAttackPhase.Pursuing:
                 UpdatePursuing(
@@ -222,7 +223,7 @@ internal static partial class ArtifactSpatialAttackExecution
         Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(owner) * .82f, .65f, 1.65f);
 
     private static void UpdateOpening(ref SkillContext context, Actor owner, Entity execution,
-        ref ArtifactSpatialAttackMotion motion, ref Position position, ref Rotation rotation, float deltaTime)
+        ref ArtifactSpatialAttackMotion motion, ref Position position, ref Rotation rotation, float deltaTime, double now)
     {
         if (owner.isInMagnet() || owner.stats.hasTag(ActorControlTags.Staggered))
         {
@@ -232,7 +233,6 @@ internal static partial class ArtifactSpatialAttackExecution
         Vector3 anchor = OpeningAnchor(owner);
         if (motion.opening_ring is { } ring)
         {
-            double now = World.world.getCurWorldTime();
             motion.opening_age = ring.Age(now);
             SpellLaunchPose pose = ring.Sample(anchor, motion.start_offset, motion.opening_age, motion.ring_slot);
             position.value = pose.Position;

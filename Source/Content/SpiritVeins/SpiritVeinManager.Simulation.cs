@@ -14,6 +14,7 @@ public sealed partial class SpiritVeinManager
         RecoverSections(tide);
         TransferBetweenSections(tide);
         SupplyField(tide);
+        WorldWakanService.CloseConsumptionMonth();
         UpdateSectionPollution();
         PropagatePollutionDownstream();
         RefreshGroundsAndEyes();
@@ -30,7 +31,9 @@ public sealed partial class SpiritVeinManager
             SpiritVeinSection section = sections[i];
             float recovery = section.MonthlyRecovery * tide * Mathf.Lerp(0.22f, 1f, section.Purity);
             if (section.Kind == VeinSectionKind.SourceDomain) recovery *= 1.18f;
-            section.CurrentAmount = Mathf.Min(section.Capacity, section.CurrentAmount + recovery);
+            float before = section.CurrentAmount;
+            section.CurrentAmount = Mathf.Min(section.Capacity, before + recovery);
+            Core.Testing.ExperimentSession.Current?.Add("vein.recovered", section.CurrentAmount - before);
         }
     }
 
@@ -70,35 +73,94 @@ public sealed partial class SpiritVeinManager
         }
     }
 
+    /// <summary>先合计每个脉节的三种权重，再分配当月预算。缺少某类需求时把份额还给基础供给。</summary>
+    private struct SupplyWeights
+    {
+        internal float Base, Used, Focus;
+
+        internal void Include(SupplyWeights weight, float strength)
+        {
+            Base += weight.Base * strength;
+            Used += weight.Used * strength;
+            Focus += weight.Focus * strength;
+        }
+
+        internal float Share(SupplyWeights weight, float strength)
+        {
+            if (Base <= 0 || strength <= 0) return 0;
+            float common = weight.Base / Base;
+            float consumed = Used > 0 ? weight.Used / Used : common;
+            float focus = Focus > 0 ? weight.Focus / Focus : common;
+            return strength * (.5f * common + .3f * consumed + .2f * focus);
+        }
+    }
+
     private void SupplyField(float tide)
     {
         if (fieldTileIds.Length == 0) return;
         int maximumId = 0;
-        for (int i = 0; i < sections.Count; i++) maximumId = Mathf.Max(maximumId, sections[i].Id);
-        var budgets = new float[maximumId + 1];
-        for (int i = 0; i < sections.Count; i++)
+        foreach (var section in sections) maximumId = Mathf.Max(maximumId, section.Id);
+        var limits = new float[maximumId + 1];
+        var totals = new SupplyWeights[limits.Length];
+        var weights = new SupplyWeights[fieldTileIds.Length];
+        var needs = new float[fieldTileIds.Length];
+        double available = 0;
+        foreach (var section in sections)
         {
-            SpiritVeinSection section = sections[i];
-            budgets[section.Id] = Mathf.Min(section.CurrentAmount, section.EffectiveSupply * tide);
+            float limit = Mathf.Min(section.CurrentAmount, section.EffectiveSupply * tide);
+            limits[section.Id] = limit;
+            available += limit;
         }
-
+        for (int i = 0; i < fieldTileIds.Length; i++)
+        {
+            int id = fieldTileIds[i];
+            float deficit = ResolveDynamicTarget(id) - WorldWakanService.GetClean(id);
+            if (deficit <= .001f) continue;
+            needs[i] = deficit;
+            var weight = new SupplyWeights
+            {
+                Base = Mathf.Sqrt(deficit),
+                Used = Mathf.Sqrt(Mathf.Min(deficit, WorldWakanService.RecentConsumption(id))),
+                Focus = field.GroundByTile[id] >= 0 ? Mathf.Sqrt(deficit) * field.Convergence[id] : 0
+            };
+            weights[i] = weight;
+            int main = field.SectionByTile[id], guest = field.SecondarySectionByTile[id];
+            if ((uint)main < totals.Length) totals[main].Include(weight, field.FieldStrength[id]);
+            if ((uint)guest < totals.Length) totals[guest].Include(weight, field.SecondaryStrength[id] * .38f);
+        }
+        var budgets = (float[])limits.Clone();
         int start = supplyCursor % fieldTileIds.Length;
+        int reached = 0;
+        var covered = new bool[fieldTileIds.Length];
+        double supplied = 0;
+        // 第一轮保留每格份额。第二轮按轮转游标回收超过目标浓度的份额，允许客脉补差。
+        for (int pass = 0; pass < 2; pass++)
         for (int offset = 0; offset < fieldTileIds.Length; offset++)
         {
-            int tileId = fieldTileIds[(start + offset) % fieldTileIds.Length];
-            float target = ResolveDynamicTarget(tileId);
-            float deficit = target - WorldWakanService.GetClean(tileId);
-            if (deficit <= 0.001f) continue;
-            SpiritVeinSection primary = GetSection(field.SectionByTile[tileId]);
-            SpiritVeinSection secondary = GetSection(field.SecondarySectionByTile[tileId]);
-            float primaryWeight = field.FieldStrength[tileId];
-            float secondaryWeight = field.SecondaryStrength[tileId] * 0.38f;
-            float totalWeight = Mathf.Max(0.001f, primaryWeight + secondaryWeight);
-            float firstRequest = deficit * primaryWeight / totalWeight;
-            float supplied = SupplyTile(primary, budgets, tileId, firstRequest);
-            supplied += SupplyTile(secondary, budgets, tileId, deficit - supplied);
-            if (supplied < deficit) SupplyTile(primary, budgets, tileId, deficit - supplied);
+            int i = (start + offset) % fieldTileIds.Length;
+            if (needs[i] <= 0) continue;
+            int id = fieldTileIds[i];
+            float before = needs[i];
+            for (int source = 0; source < 2 && needs[i] > 0; source++)
+            {
+                int section = source == 0 ? field.SectionByTile[id] : field.SecondarySectionByTile[id];
+                if ((uint)section >= budgets.Length || budgets[section] <= 0) continue;
+                float strength = source == 0 ? field.FieldStrength[id] : field.SecondaryStrength[id] * .38f;
+                float share = pass == 0 ? limits[section] * totals[section].Share(weights[i], strength) : budgets[section];
+                float actual = SupplyTile(GetSection(section), budgets, id, Mathf.Min(needs[i], share));
+                needs[i] -= actual;
+                supplied += actual;
+            }
+            if (needs[i] < before && !covered[i])
+            {
+                covered[i] = true;
+                reached++;
+            }
         }
+        var session = Core.Testing.ExperimentSession.Current;
+        session?.Add("vein.budget", available);
+        session?.Add("vein.supplied", supplied);
+        session?.Add("vein.covered", reached);
         supplyCursor = (start + Mathf.Max(1, fieldTileIds.Length / 9)) % fieldTileIds.Length;
     }
 

@@ -1,3 +1,4 @@
+using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Utils.Extension;
@@ -10,6 +11,59 @@ public static class CultivationEnvironmentService
 {
     /// <summary>环境修炼不会驱使角色进行远距离朝圣的最大搜索半径。</summary>
     public const int SearchRadius = 20;
+
+    /// <summary>家中仍有得吸时优先在家。只在一次日常任务开始时评价周边的有限候选。</summary>
+    internal static WorldTile ResolveMeditationSite(ActorExtend actor, WorldTile home)
+    {
+        if (!actor.HasCultisys<Components.Xian>()) return home;
+        int radius = CultivationField.Radius(actor);
+        float stock = CultivationField.Sample(home.x, home.y, radius, false);
+        if (!home.isOnFire() && stock >= 1f) return home;
+        var veins = WorldboxGame.I?.SpiritVeins;
+        int residence = actor.sect?.data.ResidenceTileID ?? -1;
+        WorldTile best = home;
+        float bestScore = home.isOnFire() ? -1 : Mathf.Log10(1 + stock) + .35f;
+        var rule = actor.GetMainCultibook()?.GetCultivateMethod()?.EnvironmentRule;
+
+        void Consider(WorldTile tile)
+        {
+            if (!CanMeditateOutside(actor.Base, tile) || !IsCurrentOrAdjacentRegion(home, tile)) return;
+            float distance = Vector2Int.Distance(home.pos, tile.pos);
+            if (distance > SearchRadius) return;
+            float available = CultivationField.Sample(tile.x, tile.y, radius, false);
+            if (available < 1) return;
+            float quality = rule?.ResolveQuality(actor, tile) ?? 1;
+            if (quality <= 0) return;
+            float match = actor.HasElementRoot() ? veins?.GetElementMatchBonus(tile.tile_id, actor.GetElementRoot()) ?? 0 : 0;
+            float lasting = veins?.GetLongTermSupplyScore(tile.tile_id) ?? 0;
+            float score = Mathf.Log10(1 + available) * quality * (1 + match) + Mathf.Min(1, lasting * .2f)
+                - distance * .045f - tile.countUnits() * .25f;
+            if (residence >= 0 && residence < WorldWakanService.TileCount &&
+                tile.zone == World.world.tiles_list[residence].zone) score += .3f;
+            if (score <= bestScore) return;
+            bestScore = score;
+            best = tile;
+        }
+
+        Consider(actor.Base.current_tile);
+        if (residence >= 0 && residence < WorldWakanService.TileCount) Consider(World.world.tiles_list[residence]);
+        for (int r = 2; r <= 16; r *= 2)
+        foreach (var offset in CultivationField.Ring(r))
+        {
+            int id = WorldWakanService.GetTileId(home.x + offset.x, home.y + offset.y);
+            if (id >= 0) Consider(World.world.tiles_list[id]);
+        }
+        return best;
+    }
+
+    internal static bool CanMeditateOutside(Actor actor, WorldTile tile)
+    {
+        if (tile?.Type == null || tile.Type.block || tile.Type.lava || tile.Type.damage_units ||
+            tile.hasBuilding() || tile.IsWater() || tile.isOnFire() || tile.region == null ||
+            actor.current_tile?.region == null || !actor.current_tile.isSameIsland(tile)) return false;
+        Kingdom owner = tile.zone?.city?.kingdom;
+        return owner == null || actor.kingdom?.isEnemy(owner) != true;
+    }
 
     /// <summary>取得角色当前方式的最佳附近地点；没有合格地点时回退到当前地块。</summary>
     public static WorldTile ResolveSite(ActorExtend actor, CultivateMethodAsset method)

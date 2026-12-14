@@ -55,36 +55,20 @@ public sealed class CultivationResources
         RoleFortune.WithdrawUpTo = WithdrawRoleFortune;
     }
 
-    /// <summary>读取指定地块当前洁净灵气。</summary>
-    private static float GetWorldWakan(in CultivationResourceContext context)
-    {
-        ResolveTile(in context, out int x, out int y);
-        return WorldWakanService.GetClean(WorldWakanService.GetTileId(x, y));
-    }
+    private static float GetWorldWakan(in CultivationResourceContext context) => ReadField(in context, false);
+    private static float GetTileDirtyWakan(in CultivationResourceContext context) => ReadField(in context, true);
 
-    /// <summary>从指定地块扣除洁净灵气。</summary>
-    private static float WithdrawWorldWakan(in CultivationResourceContext context, float requestedAmount)
-    {
-        ResolveTile(in context, out int x, out int y);
-        return WorldWakanService.WithdrawClean(
-            WorldWakanService.GetTileId(x, y),
-            requestedAmount);
-    }
+    private static float WithdrawWorldWakan(in CultivationResourceContext context, float requestedAmount) =>
+        ReadField(in context, false, requestedAmount);
 
-    /// <summary>读取指定地块当前浊气。</summary>
-    private static float GetTileDirtyWakan(in CultivationResourceContext context)
-    {
-        ResolveTile(in context, out int x, out int y);
-        return WorldWakanService.GetDirty(WorldWakanService.GetTileId(x, y));
-    }
+    private static float WithdrawTileDirtyWakan(in CultivationResourceContext context, float requestedAmount) =>
+        ReadField(in context, true, requestedAmount);
 
-    /// <summary>从指定地块扣除浊气。</summary>
-    private static float WithdrawTileDirtyWakan(in CultivationResourceContext context, float requestedAmount)
+    /// <summary>两个资源按相同的距离权重询量和实扣。没有半径的调用直接读写原地块。</summary>
+    private static float ReadField(in CultivationResourceContext context, bool dirty, float? amount = null)
     {
         ResolveTile(in context, out int x, out int y);
-        return WorldWakanService.WithdrawDirty(
-            WorldWakanService.GetTileId(x, y),
-            requestedAmount);
+        return CultivationField.Sample(x, y, context.Radius, dirty, amount);
     }
 
     /// <summary>读取角色当前暂存的个人浊气。</summary>

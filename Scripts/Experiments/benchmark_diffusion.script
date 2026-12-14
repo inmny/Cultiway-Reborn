@@ -1,0 +1,71 @@
+// 统计一轮双场扩散的发起和发布调用，等待帧单列。计时不含 Unity 回调和后台计算。
+using System;
+using System.Diagnostics;
+using System.Collections.Generic;
+using Cultiway.Content;
+using HarmonyLib;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("需要独立副本");
+Config.paused = true;
+await Game.NextFrame();
+var service = typeof(WorldWakanService);
+var persistence = service.Assembly.GetType("Cultiway.Content.Persistence.WorldEnvironmentSaveService", true);
+var original = AccessTools.Method(persistence, "CaptureWakan").Invoke(null, new object[] { World.world });
+if (original == null) throw new Exception("需先载入世界");
+var advance = (Action<float, bool>)AccessTools.Method(service, "Diffuse").CreateDelegate(typeof(Action<float, bool>));
+var clean = AccessTools.Field(service, "cleanField");
+var dirty = AccessTools.Field(service, "dirtyField");
+var unavailable = AccessTools.Field(clean.FieldType, "unavailable");
+var pending = AccessTools.Field(clean.FieldType, "pending");
+var gpu = AccessTools.Field(clean.FieldType, "gpu");
+bool disabled = (bool)unavailable.GetValue(null);
+var results = new List<object>();
+try
+{
+    foreach (bool forceCpu in new[] { false, true })
+    {
+        if (!forceCpu && disabled) continue;
+        unavailable.SetValue(null, forceCpu);
+        foreach (int width in new[] { 256, 512, 1024 })
+        {
+            WorldWakanService.InitializeWorld(width, width, 0);
+            for (int i = 0; i < width * width; i++)
+            {
+                WorldWakanService.SetClean(i, (i * 2 % 65536 * 131 % 700) * .1f);
+                WorldWakanService.SetDirty(i, ((i * 2 + 1) % 65536 * 131 % 700) * .1f);
+            }
+            var calls = new double[24];
+            var waits = new int[24];
+            var pureField = clean.GetValue(null);
+            var dirtyField = dirty.GetValue(null);
+            for (int i = -3; i < calls.Length; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                advance(10.24f, true);
+                watch.Stop();
+                int frames = 0;
+                while ((bool)pending.GetValue(pureField) || (bool)pending.GetValue(dirtyField))
+                {
+                    if (++frames > 250) throw new Exception("扩散未发布");
+                    await Game.NextFrame();
+                    watch.Start();
+                    advance(0, true);
+                    watch.Stop();
+                }
+                if (i < 0) continue;
+                calls[i] = watch.Elapsed.TotalMilliseconds;
+                waits[i] = frames;
+            }
+            Array.Sort(calls);
+            Array.Sort(waits);
+            results.Add(new { width, gpu = (bool)gpu.GetValue(pureField), median = calls[12], p95 = calls[22],
+                frames = waits[12], max = waits[23], sample = WorldWakanService.GetClean(71) });
+        }
+    }
+    return results;
+}
+finally
+{
+    unavailable.SetValue(null, disabled);
+    AccessTools.Method(persistence, "RestoreWakan").Invoke(null, new object[] { World.world, original });
+}

@@ -668,7 +668,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
     {
         ActorExtend actor = context.Practitioner;
         WorldTile tile = actor.Base.current_tile;
-        var resourceContext = new CultivationResourceContext(actor, tile.x, tile.y);
+        var resourceContext = new CultivationResourceContext(actor, tile.x, tile.y, CultivationField.Radius(actor));
         if (Testing.SimulationLab.Active != null)
             Testing.SimulationLab.Active.Supply(actor.Base, resource);
         float available = resource.GetAvailable(in resourceContext);
@@ -691,8 +691,8 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             requested *= factor;
             resourcePerWakan /= factor;
         }
-        var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan, tile.x, tile.y);
-        Testing.SimulationLab.Active?.Settled(actor.Base, requested, result);
+        var result = CultivationSettlementService.ConvertToWakan(actor, resource, requested, resourcePerWakan, tile.x, tile.y, resourceContext.Radius);
+        Testing.SimulationLab.Active?.Settled(actor, resource, available, requested, result);
         if (active && !focused && context.RemainingActivitySeconds > 0f && result.WakanGained > 0f)
             ConstructedAbilityService.TryMeditationFocus(in context, tile, (available - result.ResourceSpent) / resourcePerWakan, baseline);
         return result;

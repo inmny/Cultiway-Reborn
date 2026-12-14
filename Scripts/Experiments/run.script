@@ -93,9 +93,9 @@ try
     bool skip = scale.render_skip;
     restoreSpeed = () => scale.render_skip = skip;
     scale.render_skip = speed == "max" || speed == "x40";
-    if ((bool?)plan["fixedStep"] == true)
+    if ((bool?)plan["fixedStep"] == true || (bool?)plan["largeStep"] == true)
     {
-        PerformanceSettings.SwitchVanillaLargeSimulationStep(false);
+        PerformanceSettings.SwitchVanillaLargeSimulationStep((bool?)plan["largeStep"] == true);
         PerformanceSettings.SwitchFramePriorityScheduler(true);
     }
     var lab = SimulationLab.Begin(plan);
