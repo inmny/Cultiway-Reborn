@@ -41,7 +41,7 @@ public class CityDistributeItemsSystem : QuerySystem<CityBinder>
                             continue;
                         }
                     }
-                    pool.Add(item);
+                    if (!Autonomy.SupplyOrders.OfferStock(ce.Base, item)) pool.Add(item);
                 }
 
                 var units = ce.Base.units;

@@ -65,6 +65,12 @@ internal sealed class SimulationWorkerPool
         }
     }
 
+    /// <summary>跨帧批次由原调用者持有。主线程插入的其他计算此时改用本地小批。</summary>
+    internal bool Busy
+    {
+        get { lock (operationLock) return operationActive; }
+    }
+
     internal WorkResult RunIndexed(int startIndex, int exclusiveEndIndex, Action<int> action)
     {
         ValidateRange(startIndex, exclusiveEndIndex, action);

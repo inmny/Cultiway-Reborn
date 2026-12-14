@@ -182,11 +182,15 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     }
 
     public bool QueryInventoryForIngredients(IHasInventory inventory, out Entity[] matchingIngredients)
+        => MatchIngredients(inventory.GetItems(), out matchingIngredients);
+
+    /// <summary>从明确给出的库存和待交付物试算，正式开炉仍检查个人库存。</summary>
+    internal bool MatchIngredients(IEnumerable<Entity> stock, out Entity[] matchingIngredients)
     {
         matchingIngredients = null;
         if (ingredients == null || ingredients.Length == 0) return false;
 
-        var candidates = inventory.GetItems()
+        var candidates = stock
             .Where(Crafting.MaterialWorkshop.Available)
             .OrderBy(item => item.Id)
             .Select(item => new Candidate(item, IngredientSemanticService.Build(item)))

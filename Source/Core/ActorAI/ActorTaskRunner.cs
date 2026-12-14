@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
+using Cultiway.Core.Performance;
 using Cultiway.Const;
 
 namespace Cultiway.Core.ActorAI;
@@ -44,7 +44,8 @@ internal sealed class ActorTaskRunner
     private readonly SortedSet<Wake> ready = new();
     private readonly Work[] inputs = new Work[MaxBatchSize];
     private readonly ActorTaskAction?[] results = new ActorTaskAction?[MaxBatchSize];
-    private readonly ParallelOptions parallel;
+    /// <summary>实机对照可临时切换。正常仅对足够大的搜索批次分派后台计算。</summary>
+    internal int ParallelThreshold { get; set; }
     private long sequence;
     private double now;
 
@@ -63,10 +64,7 @@ internal sealed class ActorTaskRunner
     internal ActorTaskRunner(IActorTaskWorld world, int threads = 0)
     {
         this.world = world;
-        parallel = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = threads > 0 ? threads : PerformanceSettings.ForegroundParallelism
-        };
+        ParallelThreshold = (threads > 0 ? threads : PerformanceSettings.ForegroundParallelism) > 1 ? 64 : int.MaxValue;
     }
 
     /// <summary>向角色派发设施任务。同一个角色只有一个动作发出方。</summary>
@@ -159,7 +157,8 @@ internal sealed class ActorTaskRunner
             inputs[count++] = new Work(order.Actor, order.Version, order.Plan, order.Step, tile, exists && target);
         }
 
-        ComputeRanges(count, EvaluateRange);
+        // 取下一项动作只需一次数组访问。把线程池留给跨人物选岗和评分。
+        EvaluateRange(0, count);
 
         for (int i = 0; i < count; i++)
         {
@@ -172,9 +171,9 @@ internal sealed class ActorTaskRunner
     /// <summary>共用同一组线程额度和分块方式计算独立角色的建议。</summary>
     internal void ComputeRanges(int count, Action<int, int> evaluate)
     {
-        if (count > ChunkSize && parallel.MaxDegreeOfParallelism > 1)
+        if (count >= ParallelThreshold && !SimulationWorkerPool.Instance.Busy)
         {
-            Parallel.For(0, (count + ChunkSize - 1) / ChunkSize, parallel, chunk =>
+            SimulationWorkerPool.Instance.RunIndexed(0, (count + ChunkSize - 1) / ChunkSize, chunk =>
             {
                 int start = chunk * ChunkSize;
                 evaluate(start, Math.Min(start + ChunkSize, count));

@@ -211,6 +211,17 @@ public static class CoordinatedActivityService
         return false;
     }
 
+    /// <summary>规划期间只读邀请，正式接纳时统一清掉过期记录。</summary>
+    internal static bool HasVoluntaryJob(Actor actor)
+    {
+        if (!Invitations.TryGetValue(actor.id, out var list) || ActorAssignments.ContainsKey(actor.id) ||
+            !CanAcceptVoluntaryParticipation(actor)) return false;
+        foreach (var invite in list)
+            if (Activities.TryGetValue(invite.ActivityId, out var activity) &&
+                CanAcceptInvitation(activity, actor, invite.RoleId)) return true;
+        return false;
+    }
+
     /// <summary>在角色自然选择工作时接纳最高优先级的自愿邀请。</summary>
     public static bool TryAcceptVoluntaryJob(Actor actor, ref string jobId)
     {

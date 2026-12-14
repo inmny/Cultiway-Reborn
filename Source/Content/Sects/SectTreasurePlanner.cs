@@ -33,6 +33,7 @@ public static class SectTreasurePlanner
             int retainCount = category == SpecialItemCategories.Ingredient ? 3 : 1;
             if (counts[category] <= retainCount) continue;
             if (category == SpecialItemCategories.Artifact && actor.GetExtend().IsArtifactEquipped(item)) continue;
+            if (category == SpecialItemCategories.Ingredient && Autonomy.SupplyOrders.RequestedValue(actor, item) > 0) continue;
             if (!SectTreasurePolicy.CanAccept(sect, item)) continue;
 
             int value = SectTreasureMetrics.GetValue(item);
@@ -59,7 +60,13 @@ public static class SectTreasurePlanner
         {
             SpecialItemCategoryAsset category = ModClass.L.SpecialItemCategoryLibrary.Resolve(item);
             int priority;
-            if (category == SpecialItemCategories.Artifact && !hasArtifact)
+            if (category == SpecialItemCategories.Ingredient)
+            {
+                int need = Autonomy.SupplyOrders.RequestedValue(actor, item);
+                if (need == 0) continue;
+                priority = 3000 + need * 1000;
+            }
+            else if (category == SpecialItemCategories.Artifact && !hasArtifact)
             {
                 priority = 3000;
             }

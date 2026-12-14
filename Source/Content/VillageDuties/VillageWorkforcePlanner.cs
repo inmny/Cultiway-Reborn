@@ -22,8 +22,9 @@ internal static class VillageWorkforcePlanner
     /// <param name="city">提供人口、仓库和实际任务条件的村庄。</param>
     /// <param name="workers">具有劳动资格的普通工人数。</param>
     /// <param name="manual">玩家手动填写的职业目标。</param>
-    internal static Dictionary<string, int> Create(City city, int workers, IReadOnlyDictionary<string, int> manual)
+    internal static Dictionary<string, int> Create(City city, Autonomy.LabourGroup workers, IReadOnlyDictionary<string, int> manual)
     {
+        int populationWorkers = workers.Total;
         var targets = new Dictionary<string, int>();
         var demands = new List<Demand>();
         int population = Math.Max(1, city.status.population);
@@ -37,6 +38,12 @@ internal static class VillageWorkforcePlanner
             if (manual.TryGetValue(job.id, out int fixedCount)) { targets[job.id] = fixedCount; continue; }
             int capacity = city.jobs.countCurrentJobs(job);
             double weight = 1;
+            if (job == CitizenJobs.HerbCollector)
+            {
+                int demand = Autonomy.SupplyOrders.HerbRequests(city.id);
+                capacity = workers.Gatherers(demand, capacity);
+                weight += Math.Min(3, demand);
+            }
             switch (job.id)
             {
                 case "builder": capacity = city.hasBuildingToBuild() ? 3 : 0; weight = 2; break;
@@ -46,31 +53,31 @@ internal static class VillageWorkforcePlanner
                     weight = Math.Max(food, Urgency(city.getResourcesAmount("herbs"), Math.Max(10, population / 20))); break;
                 case "gatherer_honey": capacity = storage ? city.tasks.hives : 0; weight = food; break;
                 case "farmer":
-                    capacity = FamilyFarming.FamilyFarmService.WorkCapacity(city, workers);
-                    if (food == 1) capacity = Math.Min(capacity, Math.Max(1, workers / 5));
+                    capacity = FamilyFarming.FamilyFarmService.WorkCapacity(city, populationWorkers);
+                    if (food == 1) capacity = Math.Min(capacity, Math.Max(1, populationWorkers / 5));
                     weight = food * 2; break;
-                case "hunter": capacity = storage ? Math.Max(1, Math.Min(4, workers / 50)) : 0; weight = food; break;
+                case "hunter": capacity = storage ? Math.Max(1, Math.Min(4, populationWorkers / 50)) : 0; weight = food; break;
                 case "woodcutter":
                     capacity = storage && city.hasSpaceForResourceInStockpile(ResourceLibrary.wood)
-                        ? Math.Max(city.tasks.trees, Math.Max(1, workers / 10)) : 0;
-                    if (wood == 1) capacity = Math.Min(capacity, Math.Max(1, workers / 30));
+                        ? Math.Max(city.tasks.trees, Math.Max(1, populationWorkers / 10)) : 0;
+                    if (wood == 1) capacity = Math.Min(capacity, Math.Max(1, populationWorkers / 30));
                     weight = wood * 1.5; break;
                 case "miner":
                     capacity = city.countBuildingsType("type_mine") * 10;
-                    if (stone == 1) capacity = Math.Min(capacity, Math.Max(1, workers / 40));
+                    if (stone == 1) capacity = Math.Min(capacity, Math.Max(1, populationWorkers / 40));
                     weight = stone * 1.5; break;
                 case "miner_deposit":
                     capacity = storage ? city.tasks.minerals * 2 : 0;
-                    if (stone == 1) capacity = Math.Min(capacity, Math.Max(1, workers / 40));
+                    if (stone == 1) capacity = Math.Min(capacity, Math.Max(1, populationWorkers / 40));
                     weight = stone; break;
-                case "road_builder": capacity = Math.Min(city.road_tiles_to_build.Count, Math.Max(1, workers / 25)); weight = .5; break;
-                case "cleaner": capacity = Math.Min(city.tasks.ruins, Math.Max(1, workers / 50)); weight = .5; break;
-                case "manure_cleaner": capacity = storage ? Math.Min(city.tasks.poops, Math.Max(1, workers / 40)) : 0; weight = 1; break;
+                case "road_builder": capacity = Math.Min(city.road_tiles_to_build.Count, Math.Max(1, populationWorkers / 25)); weight = .5; break;
+                case "cleaner": capacity = Math.Min(city.tasks.ruins, Math.Max(1, populationWorkers / 50)); weight = .5; break;
+                case "manure_cleaner": capacity = storage ? Math.Min(city.tasks.poops, Math.Max(1, populationWorkers / 40)) : 0; weight = 1; break;
             }
             targets[job.id] = 0;
-            if (capacity > 0 && workers > 0) demands.Add(new Demand { Id = job.id, Capacity = Math.Min(workers, capacity), Weight = weight });
+            if (capacity > 0 && populationWorkers > 0) demands.Add(new Demand { Id = job.id, Capacity = Math.Min(populationWorkers, capacity), Weight = weight });
         }
-        int remaining = (int)Math.Max(0L, workers - manual.Values.Sum(n => (long)n));
+        int remaining = (int)Math.Max(0L, populationWorkers - manual.Values.Sum(n => (long)n));
         // 可用职业先保留一个位置，再按权重分配，达到设施容量后让出余量。
         foreach (var demand in demands.OrderByDescending(d => d.Weight))
         {

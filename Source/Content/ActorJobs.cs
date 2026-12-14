@@ -30,6 +30,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob MagicWebResearcher  { get; private set; }
     public static ActorJob MagicScrollStudent  { get; private set; }
     public static ActorJob MagicSpellResearcher { get; private set; }
+    /// <summary>补齐同城生产所需材料。</summary>
+    public static ActorJob DeliverMaterials { get; private set; }
     public static ActorJob HerbCollector { get; private set; }
     public static ActorJob ElixirCrafter { get; private set; }
     public static ActorJob ElixirFinder { get; private set; }
@@ -117,7 +119,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
 
         CollectiveProject.addTask(ActorTasks.ExecuteCollectiveProject.id);
         CollectiveProject.addTask(ActorTasks.EndJob.id);
-        ActorJobSelectionRegistry.Register(TrySelectCollectiveProjectJob, 500);
+        ActorJobSelectionRegistry.RegisterOffer(CollectiveProject.id, 55,
+            actor => CollectiveProjectService.HasAssignableProject(actor.GetExtend(), false), TrySelectCollectiveProjectJob);
 
         CoordinatedActivity.addTask(ActorTasks.CoordinatedActivity.id);
         CoordinatedActivity.addTask(ActorTasks.EndJob.id);
@@ -125,7 +128,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
             CoordinatedActivity.id,
             ActorTasks.CoordinatedActivity.id);
         ActorJobSelectionRegistry.Register(TryContinueCoordinatedActivityJob, 2000);
-        ActorJobSelectionRegistry.Register(TrySelectCoordinatedActivityJob, 900);
+        ActorJobSelectionRegistry.RegisterOffer(CoordinatedActivity.id, 63,
+            CoordinatedActivityService.HasVoluntaryJob, TrySelectCoordinatedActivityJob);
 
         MagicWebResearcher.addTask(ActorTasks.StudyMagicWeb.id);
         MagicWebResearcher.addCondition(new CondShouldStudyMagicWeb());
@@ -139,6 +143,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         MagicSpellResearcher.addCondition(new CondCanImproveMagicSpell());
         MagicSpellResearcher.addTask(ActorTasks.EndJob.id);
 
+        DeliverMaterials.addTask(ActorTasks.DeliverMaterials.id);
+        DeliverMaterials.addTask(ActorTasks.EndJob.id);
         HerbCollector.addTask(ActorTasks.RandomMove.id);
         HerbCollector.addTask(ActorTasks.LookForHerbs.id);
         HerbCollector.addTask(ActorTasks.EndJob.id);

@@ -259,35 +259,47 @@ internal sealed partial class SubWorldManager
     internal void Update(float unscaledDeltaTime, bool parentPaused)
     {
         EnsureAcceptingOperations();
+        tickOrder.Clear();
         foreach (SubWorldRuntime runtime in runtimes.Values)
         {
             runtime.Update(unscaledDeltaTime, parentPaused);
+            if (runtime.Clock.HasPendingTick) tickOrder.Add(runtime);
         }
-
-        foreach (SubWorldRuntime runtime in runtimes.Values)
+        if (tickOrder.Count == 0) return;
+        int start = nextWorld % tickOrder.Count;
+        // 每轮每个世界只取一步。预算用尽后，下一帧从上个未服务的实例继续。
+        bool again;
+        int round = 0;
+        do
         {
-            int tickCount = 0;
-            while (runtime.Clock.HasPendingTick && tickCount < runtime.Clock.Profile.max_ticks_per_frame)
+            again = false;
+            for (int i = 0; i < tickOrder.Count; i++)
             {
-                if (PerformanceSettings.EnableFramePriorityScheduler &&
-                    !FramePriorityGovernor.CanRun(SimulationDomain.Cultiway, TickPhase))
-                {
-                    return;
-                }
-
+                int index = (start + i) % tickOrder.Count;
+                var runtime = tickOrder[index];
+                if (!runtime.Clock.HasPendingTick || round >= runtime.Clock.Profile.max_ticks_per_frame) continue;
                 if (PerformanceSettings.EnableFramePriorityScheduler)
                 {
+                    if (!FramePriorityGovernor.CanRun(SimulationDomain.Cultiway, TickPhase))
+                    {
+                        nextWorld = index;
+                        return;
+                    }
                     FramePriorityGovernor.RunPhase(SimulationDomain.Cultiway, TickPhase, runtime.RunTick);
                 }
-                else
-                {
-                    runtime.RunTick();
-                }
+                else runtime.RunTick();
                 ProcessWithdrawals(runtime);
-                tickCount++;
+                again |= runtime.Clock.HasPendingTick && round + 1 < runtime.Clock.Profile.max_ticks_per_frame;
             }
-        }
+            round++;
+        } while (again);
+        nextWorld = (start + 1) % tickOrder.Count;
     }
+
+    /// <summary>本帧需要时间片的局部世界。</summary>
+    private readonly List<SubWorldRuntime> tickOrder = new();
+    /// <summary>下次调度的轮转位置。</summary>
+    private int nextWorld;
 
     /// <summary>
     /// 将命令加入指定 Runtime 的边界队列，不直接修改实例状态。

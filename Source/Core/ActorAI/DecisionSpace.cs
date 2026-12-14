@@ -24,6 +24,12 @@ internal sealed class DecisionSpace
         due.Add((when, actor));
     }
 
+    /// <summary>首次进入时登记，已有安排保持原到期时间。</summary>
+    internal void Enroll(long actor, double now)
+    {
+        if (!appointments.ContainsKey(actor)) Schedule(actor, now);
+    }
+
     /// <summary>取出最早到期的人物，时间相同按稳定编号排序。</summary>
     internal bool Take(double now, out long actor)
     {

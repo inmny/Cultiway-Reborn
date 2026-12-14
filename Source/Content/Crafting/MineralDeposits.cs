@@ -106,6 +106,7 @@ internal static class MineralDeposits
             .AddComponent(new EntityName(form.Name + " · " + form.PartName(true))).Build();
         IngredientColorService.Apply(piece);
         actor.GetExtend().AddSpecialItem(piece);
+        Autonomy.SupplyOrders.Offer(actor, piece);
     }
 
     /// <summary>雷击只改变当时存在的矿体和植株。</summary>
