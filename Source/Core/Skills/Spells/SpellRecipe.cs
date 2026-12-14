@@ -203,6 +203,12 @@ public sealed class SpellRecipe(SpellShape shape)
     internal string[] PreparedTraits;
     /// <summary>正式施法提供的整身动作。词条复制时沿用。</summary>
     internal ActorActionId? ActorAction;
+    /// <summary>从原式继承近身接触资格，改从远端投送或异地排阵后失效。</summary>
+    internal bool DirectStrike;
+    /// <summary>背身发力的近招以选点反向作为实际攻击方向。</summary>
+    internal bool StrikesBehind;
+    internal bool CloseStrike => DirectStrike && Source == null && Count == 1 && Arrangement == null &&
+                                 FlightRoute == SpellFlightRoute.Native && Opening.Seconds <= 0f;
     internal bool KeepsCastDamageOrigin;
     public float Duration = 1f;
     public Func<CastStep, float> DurationByStep;

@@ -17,6 +17,8 @@ internal sealed class LocalSpellModels
 {
     internal readonly List<PixelDraw> Draws = new();
     internal Sprite Actor;
+    /// <summary>只在读取修士本人时记录近招的境界。</summary>
+    internal int StrikeTier;
     private PixelImage body;
     private Vector2 outlet;
     private ArtifactBodyProfile profile;

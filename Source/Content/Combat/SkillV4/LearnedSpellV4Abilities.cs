@@ -176,6 +176,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         return SpellV4Catalog.RecipeFor(id)?.Shape;
     }
 
+    /// <summary>只认本人直接打出的近招。异地施法、远射和纯位移不占近战名额。</summary>
+    internal static bool IsCloseStrike(string id) => SpellV4Catalog.RecipeFor(id)?.CloseStrike == true;
+
     /// <summary>从尚未领悟的配方中，用本次修炼机会的种子选出一招。</summary>
     internal static bool TryComprehendBasis(ActorExtend actor, int seed)
     {
@@ -191,6 +194,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         {
             var routes = candidates.Where(HasRoute).ToArray();
             if (routes.Length > 0) candidates = routes;
+        }
+        else if (actor.GetCultisys<Xian>().CurrLevel >= Const.XianLevels.Jindan && !known.Any(IsCloseStrike) && random.Next(3) == 0)
+        {
+            var close = candidates.Where(IsCloseStrike).ToArray();
+            if (close.Length > 0) candidates = close;
         }
         return candidates.Length > 0 && TryLearn(actor, candidates[random.Next(candidates.Length)]);
     }
@@ -257,7 +265,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         return new ActiveAbilityDescriptor(name, assets[spell.Id].Icon,
             spell.Channel, spell.TargetMode, ActiveAbilityActivationMode.Instant,
             castMobility: mobile ? ActiveAbilityCastMobility.Mobile : spell.Mobility,
-            targetRelation: spell.Relation, canCastConcurrently: mobile && CombatFlight.Active(caster.Base));
+            targetRelation: spell.Relation, canCastConcurrently: mobile && CombatFlight.Active(caster.Base),
+            plan: null, closeStrike: recipe?.CloseStrike == true);
     }
 
     /// <summary>检查人物当前动作、本招的自身条件和灵力余额。</summary>
@@ -295,11 +304,18 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         var runtime = target.RuntimeData;
         runtime.Origin = origin;
         runtime.WorldScope = target.WorldScope;
-        var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea,
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        Vector3 point = target.Position;
+        if (origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true, StrikesBehind: true } && target.Object == null)
+        {
+            point = (Vector2)caster.Base.current_position * 2f - (Vector2)point;
+            if (!spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom))) return false;
+        }
+        var order = new ActiveAbilityTarget(target.Object, point, target.SelectionArea,
             target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
         Entity skill = handle.Source;
         string resource = IsMagicRecipe(skill) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
-        float upfront = SpellV4Catalog.RecipeFor(spell.Id)?.UpfrontCost ?? spell.Cost;
+        float upfront = recipe?.UpfrontCost ?? spell.Cost;
         using var payment = upfront > 0f ? ConstructionResources.TryBegin(caster, resource, upfront) : null;
         if (upfront > 0f && payment == null) return false;
         var cast = StartCast(caster.Base, spell, order);

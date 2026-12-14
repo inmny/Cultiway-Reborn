@@ -56,6 +56,10 @@ public static partial class CombatWorldService
     {
         if (runtime.Exchange is { Closed: false } || now < runtime.NextFootworkAt || now < runtime.MovementPausedUntil ||
             CombatControl.BlocksMovement(actor) || ActorActionControl.IsBusy(actor.id) || actor.isFlying() || FlyingStep?.Invoke(actor) == true) return false;
+        // 抵达后先给已学短招一次真正的出手机会，避免沿上一拍路线再次掠过目标。
+        if (plan.ClosingForStrike && plan.PrimaryEnemy.Object is Actor opponent && !opponent.isRekt() &&
+            Vector2.Distance(actor.current_position, opponent.current_position) <= plan.PositioningProfile.Value.MaxRange &&
+            (FieldRisk?.Invoke(actor, actor.current_position) ?? 0f) <= 0f) return false;
         Vector2 goal = plan.Position.Position;
         float distance = Vector2.Distance(goal, actor.current_position);
         if (distance < 1.3f) return false;
@@ -95,6 +99,13 @@ public static partial class CombatWorldService
                 float gain = Vector2.Distance(destination, foot) - Vector2.Distance(destination, step.Landing);
                 float risk = FieldRisk?.Invoke(actor, step.Landing) ?? 0f;
                 float score = gain + currentRisk - risk - step.Travel * 1.1f - step.Recovery - step.Cost * .035f;
+                if (window == null && runtime.Plan is { ClosingForStrike: true, PositioningProfile: { } close } &&
+                    actor.attack_target is Actor opponent && opponent.isAlive())
+                {
+                    float gap = Vector2.Distance(step.Landing, opponent.current_position);
+                    if (gap <= close.MaxRange) score += 3f;
+                    else score -= Mathf.Min(3f, gap - close.MaxRange);
+                }
                 if (window != null) score -= 3f * step.Travel;
                 else if (step.Strikes && (actor.attack_target is not Actor foe ||
                     (foe.current_position - step.Landing).sqrMagnitude > 1.8f)) score -= 1.5f;

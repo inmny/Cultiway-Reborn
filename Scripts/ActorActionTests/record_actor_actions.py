@@ -19,7 +19,7 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "autonomous-storm", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed", "staged-duel", "staged-hundred", "staged-storm", "staged-army", "staged-near", "staged-far", "staged-fields", "staged-crossfire", "staged-siege", "staged-confluence", "staged-surf", "staged-peers", "staged-swords", "staged-core", "staged-water", "staged-learn", "staged-route", "staged-lancer", "staged-blink"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "autonomous-storm", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed", "staged-duel", "staged-hundred", "staged-storm", "staged-army", "staged-near", "staged-far", "staged-fields", "staged-crossfire", "staged-siege", "staged-confluence", "staged-surf", "staged-peers", "staged-swords", "staged-core", "staged-water", "staged-learn", "staged-route", "staged-lancer", "staged-blink", "staged-contact", "staged-breakthrough", "close-strikes"))
     parser.add_argument("--weapon", choices=("spear", "sword", "shield", "axe", "hammer", "bow"), default="spear")
     parser.add_argument("--opponents", type=int, choices=(1, 10, 100), default=10, help="完整流派对练、两场混战或一敌百")
     parser.add_argument("--moves", default="", help="逐招片段编号，可用逗号分隔选取补录片段")
@@ -38,6 +38,8 @@ def main():
     else:
         if args.scene in ('exchange', 'pressure', 'interference'):
             scenario = 'record_exchange.script'
+        elif args.scene == 'close-strikes':
+            scenario = 'verify_close_strikes.script'
         elif args.scene == 'guard':
             scenario = 'record_guard.script'
         elif args.scene in ('autonomous', 'autonomous-basic', 'autonomous-grown', 'autonomous-mixed', 'autonomous-storm'):

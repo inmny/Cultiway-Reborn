@@ -132,7 +132,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     }
 
     internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
-        impacts.Count != 0 || interactions.Count != 0 || Cast?.Sources?.Active == true;
+        Cast?.StrikeVisible == true || impacts.Count != 0 || interactions.Count != 0 || Cast?.Sources?.Active == true;
     internal bool HasLiveSurface
     {
         get
@@ -294,6 +294,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     {
         Cast?.Sources?.Draw(canvas, Pixel, Density, Seed, elapsed);
         DrawInteractions();
+        Cast?.DrawStrike();
         DrawImpacts();
         for (int index = wet.Count - 1; index >= 0; index--)
         {

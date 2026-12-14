@@ -16,6 +16,7 @@ internal static class BackBladeV4
     internal static SpellRecipe Recipe { get; } = new(new BladeShape())
     {
         Origin = SpellOrigins.AtSource,
+        StrikesBehind = true,
         Windup = ReleaseAt,
         Duration = .01f,
         AfterTravel = Travel + Recovery + .025f,

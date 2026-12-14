@@ -413,6 +413,9 @@ public sealed class CombatActionCandidate
     internal readonly bool AimAtGround;
     /// <summary>靠人物的身体或手中武器实际接触才能生效的战技。</summary>
     internal readonly bool ContactTechnique;
+    /// <summary>只让身体实际可触及的短招影响接敌距离。</summary>
+    internal bool IsCloseAttack => ContactTechnique && IsTechnique && Profile.BaseWeight > 0 &&
+                                   Profile.MaxRange is > 0f and <= 3.5f;
 
     public CombatActionCandidate(
         ICombatActionProvider provider,
@@ -696,6 +699,8 @@ public sealed class CombatPlanningSnapshot
     internal bool PreferTechniques;
     /// <summary>已学兵器的常用作战距离，零表示由当前动作决定。</summary>
     internal float WeaponDistance;
+    /// <summary>上次已经选择近招时，优先转向仍在身边的威胁。</summary>
+    internal float PreviousStrikeRange;
     /// <summary>观察到的短时移动和上一次选边。只预测可见目标。</summary>
     internal Vector2 TargetLead;
     /// <summary>上次绕行方向，超时或更换目标时归零。</summary>
@@ -753,6 +758,8 @@ public sealed class CombatPlan
     /// <summary>用于维持职责和距离的动作画像；动作冷却中也会保留。</summary>
     public CombatActionProfile? PositioningProfile;
     public CombatActionKey? PositioningActionKey;
+    /// <summary>本次选位要把短招送入攻击距离。</summary>
+    internal bool ClosingForStrike;
     public CombatPositionCandidate Position;
     public CombatMovementCommand MovementCommand;
     public bool HasEnemy;

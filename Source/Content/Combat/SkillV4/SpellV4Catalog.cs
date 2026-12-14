@@ -344,6 +344,8 @@ internal static partial class SpellV4Catalog
         SpellMaterialEffects.Assign(recipe, material);
         SetPayment(original, recipe);
         recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
+        recipe.DirectStrike = SpellActorActions.IsDirectStrike(recipe);
+        if (recipe.DirectStrike) original.Channel |= ActiveAbilityChannel.Combat;
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
     }

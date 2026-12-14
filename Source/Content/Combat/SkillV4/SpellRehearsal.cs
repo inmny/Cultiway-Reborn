@@ -88,6 +88,7 @@ internal sealed class SpellRehearsal : IDisposable
         if (actor?.data == null || actor.isRekt()) return;
         if (UsesArtifact(recipe)) models.Snapshot(actor);
         var owner = actor.GetExtend();
+        models.StrikeTier = paidPower.HasValue ? 0 : WorldSpellCast.StrikeTier(owner);
         int maximum = Mathf.Max(1, actor.getMaxHealth());
         float power = owner.GetPowerLevel();
         float[] armor = (float[])owner.s_armor.Clone();

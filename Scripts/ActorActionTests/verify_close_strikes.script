@@ -1,0 +1,103 @@
+// 同一片平地核对原命中、余劲、墙后、友方与低境界。实战选招另走 staged-contact 和 staged-breakthrough。
+Randy.resetSeed(82491);
+for (int x = 42; x < 95; x++)
+for (int y = 55; y < 90; y++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", F);
+var isClose = learn.DeclaringType.GetMethod("IsCloseStrike", F);
+var basis = (IEnumerable)learn.DeclaringType.GetProperty("BasisLearningAssets", F).GetValue(null);
+var contactsKnown = basis.Cast<Cultiway.Core.Skills.SkillEntityAsset>().Select(asset => asset.id)
+    .Where(key => (bool)isClose.Invoke(null, new object[] { key })).OrderBy(key => key).ToArray();
+Check(contactsKnown.Contains("v4.thunder_palm") && !contactsKnown.Contains("v4.spirit_blade"), "近身术目录", contactsKnown);
+var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+var onStage = new List<Actor>();
+float x0 = 64.5f, y0 = 72.5f;
+Actor Set(float dx, float dy, bool enemy = false)
+{
+    var actor = Make(x0 + dx);
+    if (enemy) actor.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    Place(actor, x0 + dx, y0 + dy);
+    onStage.Add(actor);
+    return actor;
+}
+await Advance(.4f);
+CameraAt(x0 + 3.5f, y0 + .7f, 5.9f);
+await Settle(1.4f);
+var report = new List<object>();
+var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Where(c => c.enabled).ToArray();
+foreach (var canvas in canvases) canvas.enabled = false;
+var video = startRecording("修士近战 · 同招同站位", 30);
+double start = World.world.getCurWorldTime();
+try
+{
+    foreach (var (id, reach, level, wall) in new[] {
+        ("v4.thunder_palm", 1.05f, 1, false), ("v4.thunder_palm", 1.05f, 2, false),
+        ("v4.thunder_palm", 1.05f, 3, false), ("v4.thunder_palm", 1.05f, 3, true),
+        ("v4.metal_sweep", 1.9f, 3, false), ("v4.cross_blades", 1.23f, 3, false),
+        ("v4.thorn_pierce", 1.45f, 3, false), ("v4.iron_hammer", 1.8f, 3, false),
+        ("v4.back_blade", 1.04f, 3, false) })
+    {
+        foreach (var previous in onStage) if (previous.isAlive()) Place(previous, 12, 12);
+        onStage.Clear();
+        foreach (int y in Enumerable.Range(68, 9))
+            World.world.GetTileSimple(68, y).setTileTypes(TileLibrary.soil_low, wall ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low);
+        CameraAt(x0 + 3.5f, y0 + .7f, 5.9f);
+        var caster = Set(0, 0);
+        var owner = caster.GetExtend();
+        var elements = new float[Cultiway.Const.ElementIndex.Count];
+        elements[Cultiway.Const.ElementIndex.Iron] = 2f;
+        owner.GetOrAddComponent<Cultiway.Core.Components.ElementRoot>() = new Cultiway.Core.Components.ElementRoot(elements);
+        Cultisyses.Xian.GrantToRealm(owner, level);
+        var handles = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner, handles);
+        if (level >= 3) Check(handles.Any(h => h.ProviderId == "content.learned_spell_v4" && (bool)isClose.Invoke(null, new object[] { h.EntryId })), "元婴自然掌握贴身术");
+        learn.Invoke(null, new object[] { owner, id });
+        handles.Clear();
+        ActiveAbilityService.Collect(owner, handles);
+        var handle = handles.First(h => h.EntryId == id);
+        Equip(caster, "sword_iron");
+        var direct = Set(reach, 0, true);
+        var row = new[] {direct, Set(2.7f, 0, true), Set(4.6f, 0, true), Set(5.8f, .2f, true), Set(7.6f, 0, true),
+            Set(3f, 2.1f, true), Set(3f, -2.1f, true), Set(3f, 3.6f, true), Set(3f, -3.6f, true)};
+        var ally = Set(2.7f, .7f);
+        ally.setKingdom(caster.kingdom);
+        foreach (var enemy in row) { caster.addAggro(enemy); enemy.addAggro(caster); }
+        var stations = onStage.Select(a => a.current_position).ToArray();
+        await Advance(.25f);
+        // 生成新居民时原版可能跳跃。起手前统一站稳，出手后不再移动任何人。
+        for (int i = 0; i < onStage.Count; i++)
+        {
+            Actor unit = onStage[i];
+            unit.position_height = 0f;
+            Place(unit, stations[i].x, stations[i].y);
+            ConstructedAbilityService.NotifyActorChanged(unit);
+        }
+        WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), caster.stats[BaseStatses.MaxWakan.id]);
+        double now = World.world.getCurWorldTime() - start;
+        var aim = new ActiveAbilityTarget(direct, direct.GetSimPos(), attackKingdom: caster.kingdom);
+        bool reverse = id == "v4.back_blade";
+        if (reverse) aim = new ActiveAbilityTarget(null, direct.GetSimPos(), attackKingdom: caster.kingdom);
+        Check(ActiveAbilityService.TryUse(owner, handle, aim, reverse ? ActiveAbilityUseOrigin.Autonomous : ActiveAbilityUseOrigin.Script), id + " 正式受理");
+        var cast = active.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Last(c => c.Definition == id);
+        await Advance(1.22f);
+        var losses = cast.Facts.Where(f => f.HealthLost > 0).ToArray();
+        var hits = row.Select(a => losses.Count(f => f.Target == a.id)).ToArray();
+        report.Add(new { now, id, level, wall, hits });
+        File.WriteAllText(Path.Combine(folder, "strikes.json"), JsonConvert.SerializeObject(report));
+        Check(hits[0] == 1 && hits.All(n => n <= 1) && !losses.Any(f => f.Target == ally.id), id + " 实伤去重与友方", hits);
+        if (level == 1) Check(losses.Length == 1, "筑基仅打首人");
+        else if (wall) Check(hits[1] == 1 && hits[2] == 0 && hits[3] == 0, "余劲止于墙前");
+        else Check(hits[2] == 1, id + " 余劲触及后排", hits);
+    }
+}
+finally
+{
+    foreach (var canvas in canvases) if (canvas != null) canvas.enabled = true;
+    await Finish();
+}
+return new { passed = true, video, report };

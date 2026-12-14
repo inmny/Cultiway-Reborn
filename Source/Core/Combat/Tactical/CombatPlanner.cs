@@ -109,6 +109,7 @@ public static class CombatPlanner
         CombatantSnapshot current = default;
         float currentScore = float.MinValue;
         bool hasCurrent = false;
+        float reach = snapshot.WeaponDistance > 0f ? snapshot.WeaponDistance : snapshot.PreviousStrikeRange;
         for (int i = 0; i < snapshot.Enemies.Length; i++)
         {
             CombatantSnapshot enemy = snapshot.Enemies[i];
@@ -121,10 +122,10 @@ public static class CombatPlanner
                 vulnerability * 1.1f -
                 distance * 0.025f +
                 enemy.Confidence * 0.15f;
-            if (snapshot.WeaponDistance > 0f)
+            if (reach > 0f)
             {
                 // 转向身旁正在逼近的人，避免追着已被击飞的旧目标穿过整片敌群。
-                float gap = Mathf.Max(0f, distance - snapshot.WeaponDistance - enemy.Size);
+                float gap = Mathf.Max(0f, distance - reach - enemy.Size);
                 score -= Mathf.Min(gap * .38f, 4f);
                 if (gap < .5f && enemy.IsAttackingPlanner) score += .8f;
             }
@@ -619,12 +620,28 @@ public static class CombatPlanner
         {
             // 同时会近远招时，保留能够主动贴身的距离。远招可在接近途中释放。
             CombatActionCandidate closest = null;
+            CombatActionCandidate strike = null;
+            int recentStrikes = 0;
             foreach (var action in plan.ActionSequence)
             {
                 var candidate = action.Candidate;
                 if (!candidate.IsTechnique || !CanAnchorStance(candidate) || candidate.Profile.BaseWeight <= 0 ||
                     plan.PrimaryEnemy.IsAirborne && candidate.Profile.MaxRange <= 2f) continue;
+                if (candidate.IsCloseAttack && !plan.PrimaryEnemy.IsAirborne)
+                {
+                    if (snapshot.Techniques.Priority(candidate) <= 2) recentStrikes++;
+                    else strike ??= candidate;
+                }
                 if (closest == null || candidate.Profile.PreferredRange < closest.Profile.PreferredRange) closest = candidate;
+            }
+            // 两次贴身交锋后留出换边的空当，已经脱离接触时仍能追赶。
+            bool turn = recentStrikes >= 2 && snapshot.ManeuverRange > 0f &&
+                (snapshot.Position - plan.PrimaryEnemy.Position).sqrMagnitude < 9f;
+            if (!turn && strike != null && snapshot.WeaponDistance <= 0f &&
+                plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition)
+            {
+                closest = strike;
+                plan.ClosingForStrike = true;
             }
             if (closest != null)
             {
@@ -749,7 +766,7 @@ public static class CombatPlanner
         CombatActionProfile? positioningProfile = plan.PositioningProfile;
         bool pursuit = snapshot.WeaponDistance > 0f &&
             plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition;
-        bool mobile = snapshot.ManeuverRange > 0f && !pursuit;
+        bool mobile = snapshot.ManeuverRange > 0f && !pursuit && !plan.ClosingForStrike;
         float preferredRange = pursuit ? snapshot.WeaponDistance : mobile ? snapshot.ManeuverRange : positioningProfile?.PreferredRange ?? 1f;
         float currentDistance = Vector2.Distance(snapshot.Position, plan.PrimaryEnemy.Position);
         bool retainingStance = snapshot.CurrentTargetId == plan.PrimaryEnemy.Id &&
@@ -872,6 +889,14 @@ public static class CombatPlanner
                 }
                 if (currentDistance > preferredRange + 2f && snapshot.TargetLead.sqrMagnitude > .5f)
                     score -= relative.magnitude * .6f;
+            }
+            if (plan.ClosingForStrike)
+            {
+                float reach = positioningProfile.Value.MaxRange;
+                score -= Mathf.Max(0f, distanceToPrimary - preferredRange) * 1.65f;
+                if (distanceToPrimary <= reach) score += 3f;
+                if (distanceToPrimary < preferredRange * .6f) score -= 2.4f;
+                else if (position.IsCurrentPosition && currentDistance <= reach) score += 1.3f;
             }
             if (pursuit && currentDistance > preferredRange + 1f)
                 score += Mathf.Clamp(currentDistance - distanceToPrimary, -4f, 4f) * 1.7f;

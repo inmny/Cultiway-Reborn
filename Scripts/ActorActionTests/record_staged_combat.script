@@ -1,10 +1,10 @@
 // 同一演武场的远近战。只预设境界、已学术式和开场敌意，开战后只记录与跟镜。
 Randy.resetSeed(82491);
-bool crowd = scene is "staged-hundred" or "staged-army";
+bool crowd = scene is "staged-breakthrough" or "staged-hundred" or "staged-army";
 bool elemental = scene == "staged-storm";
 bool mixed = scene is "staged-near" or "staged-far" or "staged-fields" or "staged-crossfire" or
     "staged-siege" or "staged-confluence" or "staged-surf" or "staged-peers";
-mixed |= scene is "staged-swords" or "staged-core" or "staged-water" or "staged-learn" or "staged-route" or "staged-lancer" or "staged-blink";
+mixed |= scene is "staged-contact" or "staged-breakthrough" or "staged-swords" or "staged-core" or "staged-water" or "staged-learn" or "staged-route" or "staged-lancer" or "staged-blink";
 bool pairs = scene == "staged-peers";
 bool surrounded = scene == "staged-confluence";
 bool siege = scene == "staged-siege";
@@ -101,7 +101,12 @@ string[] knownHero = elemental ? new[] { frost, flame } : new[] { volley, burst 
 string[] knownFoe = elemental ? new[] { flame, frost } : new[] { volley, burst };
 if (mixed)
 {
-    if (scene == "staged-blink")
+    if (scene is "staged-contact" or "staged-breakthrough")
+    {
+        knownHero = new[] { "v4.metal_sweep", "v4.cross_blades", "v4.thunder_palm", "v4.thorn_pierce", "v4.spirit_blade" };
+        knownFoe = new[] { "v4.flame_elbow", "v4.thunder_palm", "v4.fireball", "v4.cross_blades" };
+    }
+    else if (scene == "staged-blink")
     {
         string across = Register(new { Rules = 3, Basis = "v4.void_step",
             Cadence = new { Layout = 6, Interval = 260, Duration = 520, Extent = 4 } });
@@ -200,7 +205,7 @@ for (int i = 0; i < foes.Length; i++)
         enemy.joinCity(away);
         enemy.setProfession(UnitProfession.Warrior);
         if (scene == "staged-hundred") enemy.GetExtend().SetPowerLevel(4.55f);
-        if (siege) enemy.GetExtend().SetPowerLevel(2f);
+        if (siege || scene == "staged-breakthrough") enemy.GetExtend().SetPowerLevel(2f);
         Equip(enemy, i % 5 == 0 ? "spear_iron" : "sword_iron");
     }
     else
@@ -257,7 +262,7 @@ try
         if (actor.Base != hero && actor.Base != partner && !ids.Contains(actor.Base.id)) return;
         if (origin != ActiveAbilityUseOrigin.Autonomous) scripted++;
         if (actor.Base == hero && handle.ProviderId == "content.learned_spell_v4") own++;
-        orders.Add(new { t = World.world.getCurWorldTime() - begin, actor = actor.Base.id, flying = airborne?.Invoke(actor.Base) == true, handle.EntryId, origin = origin.ToString() });
+        orders.Add(new { t = World.world.getCurWorldTime() - begin, actor = actor.Base.id, reach = actor.Base.attack_target.isRekt() ? -1f : Vector2.Distance(actor.Base.current_position, actor.Base.attack_target.current_position), flying = airborne?.Invoke(actor.Base) == true, handle.EntryId, origin = origin.ToString() });
     };
     foreach (Actor actor in people)
     {

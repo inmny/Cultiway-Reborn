@@ -6,6 +6,18 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>招式按实际用途选择起手。词条和派生配方继承基础动作。</summary>
 internal static class SpellActorActions
 {
+    /// <summary>按原式的身体动作、距离、出手与实伤规则认定贴身攻击。</summary>
+    internal static bool IsDirectStrike(SpellRecipe recipe)
+    {
+        if (recipe.SelfTarget || recipe.Range is <= 0f or > 3.5f || recipe.HasEffectPayment ||
+            recipe.Shape is not (IWorldSpellBody or IWorldSpellLaunch) || recipe.Shape is ISpellTravel ||
+            recipe.ActorAction is not (ActorActionId.Thrust or ActorActionId.Slash or ActorActionId.PalmPush or
+                ActorActionId.FoldedElbow or ActorActionId.Unarmed or ActorActionId.Heavy)) return false;
+        foreach (var rule in recipe.Effects)
+            if (rule.ConfirmsDirectHit && rule.Repeat == SpellRepeat.OncePerTarget) return true;
+        return false;
+    }
+
     /// <summary>登记缺省动作，允许有特殊画面的配方明确指定自己的动作。</summary>
     internal static ActorActionId Resolve(string id, SpellRecipe recipe) => recipe.ActorAction ?? (id switch
     {

@@ -1092,6 +1092,8 @@ public static partial class CombatWorldService
         for (int i = 0; i < enemies.Length; i++) hostilePower += enemies[i].EstimatedPower;
         float threatRatio = hostilePower / Mathf.Max(0.01f, selfPower);
         snapshot.WeaponDistance = WeaponDistance?.Invoke(actor.GetExtend()) ?? 0f;
+        if (runtime.Plan is { ClosingForStrike: true, PositioningProfile: { } close })
+            snapshot.PreviousStrikeRange = close.MaxRange;
         int actionCap = highFidelity ? 16 : 8;
         if (!CombatPlanner.TrySelectPrimaryEnemy(
                 snapshot,
@@ -1857,6 +1859,7 @@ public static partial class CombatWorldService
         }
 
         // 先保留近战和各用途，防止大量攻击法术挤掉真正的身体动作与防护。
+        AddBestAction(ordered, selected, cap, action => action.IsCloseAttack);
         AddBestAction(
             ordered,
             selected,

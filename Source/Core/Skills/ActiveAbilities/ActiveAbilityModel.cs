@@ -164,6 +164,9 @@ public readonly struct ActiveAbilityDescriptor
     /// <summary>手动准备所见的正式执行版本。重新编译后的计划必须重新准备。</summary>
     internal readonly CompiledAbility Plan;
 
+    /// <summary>须本人接近才能打实，瞄准距离与命中后的扩散距离分开。</summary>
+    internal readonly bool CloseStrike;
+
     public ActiveAbilityDescriptor(
         string name,
         Sprite icon,
@@ -180,8 +183,9 @@ public readonly struct ActiveAbilityDescriptor
     internal ActiveAbilityDescriptor(string name, Sprite icon, ActiveAbilityChannel channels,
         ActiveAbilityTargetMode targetMode, ActiveAbilityActivationMode activationMode,
         ActiveAbilityCastMobility castMobility, SkillUseTargetRelation? targetRelation,
-        bool canCastConcurrently, CompiledAbility plan)
+        bool canCastConcurrently, CompiledAbility plan, bool closeStrike = false)
     {
+        CloseStrike = closeStrike;
         Plan = plan;
         CanCastConcurrently = canCastConcurrently;
         Name = name ?? string.Empty;

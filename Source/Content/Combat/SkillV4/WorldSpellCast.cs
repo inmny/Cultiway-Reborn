@@ -974,6 +974,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         else part.DrawFeedback(result, brush);
         brush.ObserveImpact(part, result);
+        if (result.Kind == SpellEventKind.Damage && result.Amount > 0f && !part.IsFollowUp && part.Recipe.CloseStrike)
+            SpreadStrike(part, result);
         brush.PenetrationContact = false;
         if ((result.Kind == SpellEventKind.Intercepted && part.Recipe.GuardsOpening) ||
             result.Kind == SpellEventKind.Damage && part.Recipe.Penetrations > 0 ||
