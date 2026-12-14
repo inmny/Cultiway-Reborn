@@ -103,6 +103,7 @@ internal static class ResidentActivity
             if (rest.Person.data != rest.Identity) resting.Remove(id);
             else Wake(rest.Person);
         }
+        PopulationRegister.Settle(now);
         var cities = World.world.cities.list;
         if (cities.Count == 0) return;
         if (cityCursor >= cities.Count) cityCursor = 0;
@@ -116,7 +117,11 @@ internal static class ResidentActivity
         if (visit >= city.units.Count) visit = 0;
         var member = city.units[visit];
         visitors[city.id] = visit + 1;
-        if (!city.isInDanger()) ClanLineage.Visit(member);
+        if (!city.isInDanger())
+        {
+            if (PopulationRegister.TryReturn(member, now)) return;
+            ClanLineage.Visit(member);
+        }
         if (member?.data != null && YaoBeasts.SpiritBond.Other(member) is { } beast && YaoBeasts.SpiritBond.IsKeeper(member))
             YaoBeasts.SpiritBond.Visit(beast);
         if (city.units.Count < 80 || city.isInDanger()) return;

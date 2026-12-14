@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Utils.Extension;
 using Newtonsoft.Json;
+using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.Autonomy;
 
@@ -13,6 +15,14 @@ internal static class PopulationRegister
 {
     private const string Key = "Cultiway.Residents.V1";
     private const int PersonalLimit = 160;
+    private const int DisbandBudget = 24;
+    private const string RefugeKey = "Cultiway.Displaced.V1";
+    private const string OriginKey = "Cultiway.Residents.Origin";
+    private const string BirthKey = "Cultiway.Residents.Year";
+    private const string TermKey = "Cultiway.Residents.Term";
+    private const string LifeKey = "Cultiway.Residents.Lifespan";
+    private static List<Census> displaced;
+    private static long reliefMonth = -1;
     private static ConditionalWeakTable<CityData, Census> towns = new();
 
     /// <summary>一批同年生、同种的居民。寿限沿用出生时的居民资料。</summary>
@@ -29,6 +39,7 @@ internal static class PopulationRegister
     {
         public long Month;
         public int LastTile = -1;
+        public long Country;
         public List<Cohort> Residents = new();
         [JsonIgnore] public int Count;
     }
@@ -44,7 +55,30 @@ internal static class PopulationRegister
 
     private static Census Local(City city) => towns.GetValue(city.data, Read);
     internal static int Count(City city) => Local(city).Count;
-    internal static void Clear() => towns = new();
+    internal static void Clear()
+    {
+        towns = new();
+        displaced = null;
+        reliefMonth = -1;
+    }
+
+    private static List<Census> Refugees()
+    {
+        if (displaced != null) return displaced;
+        string json = null;
+        World.world.map_stats.custom_data?.get(RefugeKey, out json, "");
+        displaced = string.IsNullOrEmpty(json) ? new List<Census>() : JsonConvert.DeserializeObject<List<Census>>(json);
+        return displaced;
+    }
+
+    internal static long DisplacedCount() => Refugees().Sum(c => c.Residents.Sum(r => (long)r.People));
+
+    private static void StoreRefugees()
+    {
+        displaced.RemoveAll(c => c.Residents.Count == 0);
+        World.world.map_stats.custom_data ??= new SaveCustomData();
+        World.world.map_stats.custom_data.set(RefugeKey, displaced.Count == 0 ? "" : JsonConvert.SerializeObject(displaced));
+    }
 
     /// <summary>变更时立即提交原版城市数据，避免普通保存和快速保存出现不同人口。</summary>
     private static void Store(City city, Census census)
@@ -109,7 +143,7 @@ internal static class PopulationRegister
             var species = World.world.subspecies.get(row.Subspecies);
             // 一份食物够四个人吃一个月，余量留在本批次，避免零散住户反复整份扣粮。
             int need = Math.Max(0, (row.People - row.Rations + 3) / 4);
-            while (species != null && need > 0)
+            while (city != null && species != null && need > 0)
             {
                 ResourceAsset food = city.getRandomSuitableFood(species);
                 if (food == null) break;
@@ -137,47 +171,106 @@ internal static class PopulationRegister
         foreach (var other in city.neighbours_cities_kingdom)
         {
             if (other == city || !other.isAlive() || other.kingdom != city.kingdom || other.isInDanger()) continue;
-            var target = Local(other);
-            int room = other.status.housing_total - other.units.Count - target.Count;
-            if (room <= 0 || target.Count > 0 && target.Month != census.Month) continue;
-            foreach (var row in census.Residents)
-            {
-                int moved = Math.Min(Math.Min(room, overflow), row.People);
-                if (moved <= 0) continue;
-                if (target.Count == 0) target.Month = census.Month;
-                var batch = target.Residents.Find(r => r.Year == row.Year && r.Subspecies == row.Subspecies && r.Species == row.Species &&
-                    r.Shortfall == row.Shortfall && r.Lifespan == row.Lifespan && r.Adult == row.Adult);
-                if (batch == null)
-                {
-                    batch = new Cohort { Species = row.Species, Year = row.Year, Adult = row.Adult, Lifespan = row.Lifespan,
-                        Subspecies = row.Subspecies, Shortfall = row.Shortfall };
-                    target.Residents.Add(batch);
-                }
-                int carried = row.Rations * moved / row.People;
-                row.Rations -= carried;
-                batch.Rations += carried;
-                batch.People += moved;
-                row.People -= moved;
-                Store(other, target);
-                return;
-            }
+            if (Transfer(census, other, overflow)) return;
         }
     }
 
-    /// <summary>原城被撤销时剩余人口回到当地，和原版离城居民一样重新寻求落脚地。</summary>
+    /// <summary>批量搬迁。原批的余粮按实际迁出比例跟随，目标城市只写一次档。</summary>
+    private static bool Transfer(Census census, City other, int limit)
+    {
+        var target = Local(other);
+        int room = Math.Min(limit, other.status.housing_total - other.units.Count - target.Count);
+        if (room <= 0 || target.Count > 0 && target.Month != census.Month) return false;
+        bool changed = false;
+        foreach (var row in census.Residents)
+        {
+            int moved = Math.Min(room, row.People);
+            if (moved <= 0) continue;
+            target.Month = census.Month;
+            var batch = target.Residents.Find(r => r.Year == row.Year && r.Subspecies == row.Subspecies &&
+                r.Species == row.Species && r.Shortfall == row.Shortfall && r.Lifespan == row.Lifespan && r.Adult == row.Adult);
+            if (batch == null)
+            {
+                batch = new Cohort { Species = row.Species, Year = row.Year, Adult = row.Adult,
+                    Lifespan = row.Lifespan, Subspecies = row.Subspecies, Shortfall = row.Shortfall };
+                target.Residents.Add(batch);
+            }
+            int carried = (int)((long)row.Rations * moved / row.People);
+            row.Rations -= carried;
+            batch.Rations += carried;
+            batch.People += moved;
+            row.People -= moved;
+            room -= moved;
+            changed = true;
+            if (room == 0) break;
+        }
+        if (changed) Store(other, target);
+        return changed;
+    }
+
+    /// <summary>撤城时仅恢复少数居民，剩余人口保留在原地图，避免瞬间创建大量实体。</summary>
     internal static void Disband(City city)
     {
         var census = Local(city);
         if (census.Count == 0) return;
         var tiles = World.world.tiles_list;
         var tile = city.getTile() ?? ((uint)census.LastTile < (uint)tiles.Length ? tiles[census.LastTile] : null);
-        if (tile == null) return;
         int year = WorldCalendar.Year(World.world.getCurWorldTime());
+        int budget = tile != null && tile.Type.ground && !tile.Type.block ? DisbandBudget : 0;
         foreach (var row in census.Residents)
         {
-            while (row.People > 0 && CreateResident(row, tile, year, city.kingdom) != null) row.People--;
+            while (budget > 0 && row.People > 0 && CreateResident(row, tile, year, city.kingdom) != null)
+            {
+                row.People--;
+                budget--;
+            }
+        }
+        census.Residents.RemoveAll(r => r.People == 0);
+        if (census.Residents.Count > 0)
+        {
+            Refugees().Add(new Census { Residents = census.Residents, Month = census.Month,
+                LastTile = tile?.data.tile_id ?? census.LastTile, Country = city.kingdom?.id ?? 0 });
+            census.Residents = new();
+            StoreRefugees();
         }
         Store(city, census);
+    }
+
+    /// <summary>流民只能迁入同岛的安全空屋。沿用城市的口粮与寿限算法，离城后只吃随身余粮。</summary>
+    internal static void Settle(double now)
+    {
+        var groups = Refugees();
+        if (groups.Count == 0) return;
+        long month = WorldCalendar.MonthIndex(now);
+        if (month == reliefMonth) return;
+        reliefMonth = month;
+        foreach (var group in groups)
+        {
+            for (int n = 0; n < 3 && group.Month < month; n++)
+            {
+                group.Month++;
+                AgeAndFeed(null, group);
+            }
+            if (group.Month != month || (uint)group.LastTile >= (uint)World.world.tiles_list.Length) continue;
+            var home = World.world.tiles_list[group.LastTile];
+            var country = World.world.kingdoms.get(group.Country);
+            foreach (var town in World.world.cities.list)
+            {
+                if (!town.isAlive() || town.isInDanger() || country != null && town.kingdom != country ||
+                    town.getTile() is not { } site || !site.isSameIsland(home)) continue;
+                if (Transfer(group, town, int.MaxValue)) break;
+            }
+            group.Residents.RemoveAll(r => r.People == 0);
+        }
+        StoreRefugees();
+    }
+
+    private static void AgeAndFeed(City city, Census census)
+    {
+        int year = (int)(census.Month / 12) + 1;
+        census.Residents.RemoveAll(row => year - row.Year >= row.Lifespan);
+        Feed(city, census);
+        census.Residents.RemoveAll(row => row.People <= 0);
     }
 
     private static Actor CreateResident(Cohort row, WorldTile tile, int year, Kingdom kingdom)
@@ -205,9 +298,61 @@ internal static class PopulationRegister
         var member = CreateResident(row, tile, year, city.kingdom);
         if (member == null) return false;
         member.joinCity(city);
+        member.data.set(OriginKey, city.id);
+        member.data.set(BirthKey, row.Year);
+        member.data.set(LifeKey, row.Lifespan);
+        member.data.set(TermKey, census.Month + 1);
         row.People--;
         Store(city, census);
         Testing.SimulationLab.Active?.Session.Add("population.virtual.arrived");
+        return true;
+    }
+
+    /// <summary>只归还从本城临时补出的空闲居民。出现私人关系或专属物品后永久保留原人。</summary>
+    internal static bool TryReturn(Actor actor, double now)
+    {
+        if (actor?.data == null || !actor.isAlive() || actor.city == null || actor.city.units.Count <= PersonalLimit) return false;
+        actor.data.get(OriginKey, out long original, 0);
+        if (original == 0) return false;
+        var city = actor.city;
+        var owner = actor.GetExtend();
+        if (city.id != original || actor.hasFamily() || actor.hasLover() || actor.hasClan() || actor.isFavorite() || actor.data.custom_name ||
+            actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() || actor.hasEquipment() && actor.equipment.hasItems() ||
+            owner.sect != null || owner.HasMaster() || owner.E.GetIncomingLinks<Cultiway.Core.Components.MasterApprenticeRelation>().Count != 0 || owner.GetItems().Any() ||
+            owner.GetLearnedSkillsInOrder().Count != 0 || owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
+            owner.HasCultisys<Knight>() || owner.HasCultisys<Yao>() || YaoBeasts.SpiritBond.Other(actor) != null)
+        {
+            actor.data.set(OriginKey, 0L);
+            return false;
+        }
+        long month = WorldCalendar.MonthIndex(now);
+        actor.data.get(TermKey, out long term, long.MaxValue);
+        if (month < term || !Ordinary(actor) || !ResidentActivity.TryRest(actor, now)) return false;
+        ResidentActivity.Wake(actor);
+        var census = Local(city);
+        if (census.Count > 0 && census.Month != month) return false;
+        actor.data.get(BirthKey, out int year, 0);
+        actor.data.get(LifeKey, out int life, 0);
+        if (life <= 0 || actor.subspecies == null) return false;
+        var row = census.Residents.Find(r => r.Year == year && r.Subspecies == actor.subspecies.id &&
+            r.Species == actor.asset.id && r.Lifespan == life && r.Shortfall == 0);
+        if (row == null)
+        {
+            row = new Cohort { Species = actor.asset.id, Subspecies = actor.subspecies.id, Year = year,
+                Lifespan = life, Adult = Math.Max(1, (int)Math.Ceiling(actor.subspecies.age_adult)) };
+            census.Residents.Add(row);
+        }
+        actor.data.set(OriginKey, 0L);
+        actor.cancelAllBeh();
+        actor.clearHomeBuilding();
+        Core.ActorAI.MainWorldActorTasks.Instance.Depart(actor);
+        actor.joinCity(null);
+        actor.setAlive(false);
+        World.world.units.scheduleDestroyOnPlay(actor);
+        census.Month = month;
+        row.People++;
+        Store(city, census);
+        Testing.SimulationLab.Active?.Session.Add("population.virtual.returned");
         return true;
     }
 
@@ -221,9 +366,7 @@ internal static class PopulationRegister
         for (int n = 0; n < 3 && census.Month < month; n++)
         {
             census.Month++;
-            int year = (int)(census.Month / 12) + 1;
-            census.Residents.RemoveAll(row => year - row.Year >= row.Lifespan);
-            Feed(city, census);
+            AgeAndFeed(city, census);
             Migrate(city, census);
         }
         Store(city, census);

@@ -30,7 +30,10 @@ def verify(sample, name, checks='verify_autonomy.script'):
         folder = Path(tmp)
         shutil.copytree(sample, folder / 'world')
         script = folder / 'check.script'
-        script.write_text(read(HERE / checks).replace(
+        source = read(HERE / checks)
+        if checks in ('verify_million.script', 'verify_population.script'):
+            source = read(HERE / 'population_sample.script') + '\n' + source
+        script.write_text(source.replace(
             '__FOLDER__', str(folder).replace('"', '""')), encoding='utf-8')
         return dev(name, 'run', script, '--timeout', 150)['result']['Result']
 
@@ -128,7 +131,7 @@ def main():
     modes = cli.add_subparsers(dest='mode', required=True)
     modes.add_parser('prepare').add_argument('output', type=Path)
     modes.add_parser('verify').add_argument('sample', type=Path)
-    for experiment in ('growth', 'population', 'bonds'):
+    for experiment in ('growth', 'population', 'bonds', 'million'):
         modes.add_parser(experiment).add_argument('sample', type=Path)
     observe_cli = modes.add_parser('observe')
     observe_cli.add_argument('sample', type=Path)
@@ -145,7 +148,7 @@ def main():
         return
     if args.mode == 'verify':
         result = verify(args.sample, args.name)
-    elif args.mode in ('growth', 'population', 'bonds'):
+    elif args.mode in ('growth', 'population', 'bonds', 'million'):
         result = verify(args.sample, args.name, f'verify_{args.mode}.script')
     elif args.mode == 'observe':
         result = metrics(observe(args.sample, args.output, args.name, args.seconds, args.seed))
