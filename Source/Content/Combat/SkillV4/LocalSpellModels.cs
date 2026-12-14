@@ -27,10 +27,9 @@ internal sealed class LocalSpellModels
     internal void Figure(Vector3 centre, float height, bool right, string tint, float opacity)
     {
         if (Actor == null) return;
-        var art = PixelFxMeshView.SpriteImage(Actor);
         ColorUtility.TryParseHtmlString(tint, out Color color);
-        float width = height * art.Width / art.Height;
-        Add(art, centre, Vector3.right * (right ? -width : width), Vector3.forward * height, color, opacity);
+        color.a = opacity;
+        ActorProjection.Paint(Draws, new ActorProjection.Pose(Actor, right), centre, height, color);
     }
 
     /// <summary>入场时把原物品投影成局部画稿。重播复用像素和出手点，场内没有操作原物品的入口。</summary>

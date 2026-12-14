@@ -127,6 +127,12 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>原招式结束前继续接收它的事件，即使前一个后招已经结束。</summary>
     private bool externalOpen;
 
+    internal static void AppendFigures(List<Core.Visuals.SpatialVisualMeshInstance> output)
+    {
+        foreach (var cast in active)
+            if (cast.Local == null) cast.Sources?.AppendFigures(output);
+    }
+
     internal static bool HasActive => active.Count != 0;
 
     /// <summary>阵网只对本人尚未出手的施法作出反应，离身投送与后招不计入。</summary>
@@ -388,6 +394,16 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Decorations.Painters);
+        if (Local == null && PixelFxExport.Recording)
+        {
+            foreach (var part in runner.Parts)
+            {
+                if (!part.Released || part.Ended || part.InTransit || part == externalSource) continue;
+                var volume = part.Volume;
+                PixelFxExport.Drawn(caster?.data?.id ?? 0, Id, ability, part.Recipe.Shape.GetType().Name,
+                    "spell:volume", volume.Centre, 2 * volume.Half);
+            }
+        }
         brush.Publish();
         if (Local == null && !externalOpen && Map.getCurWorldTime() >= externalUntil && runner.Completed && !brush.HasAftermath) Complete();
     }

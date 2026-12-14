@@ -494,6 +494,8 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         var turn = typeof(Actor).GetMethod("setFlip", all);
         bool expectedRight = !facingTest || facing.Right;
         bool isAvatar = key.StartsWith("avatar-");
+        var figures = (IEnumerable)assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
+            .GetField("Meshes", flags).GetValue(null);
         int facingFrames = 0, facingErrors = 0;
         bool turned = false;
         var state = ActiveAbilityService.ResolveControlState(owner, handle);
@@ -513,10 +515,15 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
                 var bodies = Field<IList>(drawing, "groups");
                 var body = bodies.Count > 0 ? bodies[0] : null;
                 bool drawn = body != null && Field<float>(body, "LastDraw") >= 0f;
-                if (drawn && isAvatar && Field<SpriteRenderer>(body, "Figure") is { } figure)
+                // 读已提交主体的横轴，避免只验证起手意图而漏掉实际显示翻转。
+                var figure = drawn && isAvatar ? figures.Cast<object>().FirstOrDefault(mesh =>
+                    Field<string>(mesh, "EffectId") == "source:figure" &&
+                    ReferenceEquals(Field<Actor>(mesh, "GroundActor"), owner.Base)) : null;
+                if (figure != null)
                 {
                     facingFrames++;
-                    if (figure.flipX != expectedRight) facingErrors++;
+                    bool right = (Field<Quaternion>(figure, "Rotation") * Vector3.right).x < 0;
+                    if (right != expectedRight) facingErrors++;
                     if (facingTest && !turned && recording.Facts.Any(f => f.Phase.StartsWith("V4 Released")))
                     {
                         turn.Invoke(owner.Base, new object[] { !expectedRight });

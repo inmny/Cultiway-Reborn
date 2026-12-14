@@ -60,6 +60,26 @@ public static class PixelFxExport
     /// <summary>完成当前录制，已录下的帧交给编码器。</summary>
     public static void End() => active?.StopRecording();
 
+    /// <summary>按实际提交的方向和像素片大小记录外沿。</summary>
+    internal static void Pixels(long actor, long cast, string ability, string form, string painter,
+        IReadOnlyList<PixelDraw> pieces, int first = 0, bool fallback = false)
+    {
+        if (!Recording) return;
+        for (int i = first; i < pieces.Count; i++)
+        {
+            PixelDraw piece = pieces[i];
+            if (piece.Tint.A == 0 || piece.Image == null) continue;
+            var p = piece.Position;
+            var extent = System.Numerics.Vector3.Abs(piece.Right) + System.Numerics.Vector3.Abs(piece.Up);
+            Drawn(actor, cast, ability, form, painter, new Vector3(p.X, p.Y, p.Z),
+                new Vector3(extent.X, extent.Y, extent.Z), fallback);
+        }
+    }
+
+    internal static void Drawn(long actor, long cast, string ability, string form, string painter,
+        Vector3 center, Vector3 size, bool fallback = false) =>
+        active?.Trace(actor, cast, ability, form, painter, center, size, fallback);
+
     /// <summary>只记已确认事件，录制以外没有额外开销。</summary>
     internal static void Note(string ability, long cast, in EffectEvent value) => active?.Note(ability, cast, in value);
 
@@ -136,6 +156,40 @@ internal sealed class PixelFxRecorder : MonoBehaviour
     private readonly List<string> frameViews = new();
     /// <summary>确认事件和实际联系点，供导出关键帧与复验。</summary>
     private readonly List<ExportEvent> events = new();
+    private readonly Dictionary<(long, long, string, string, string, bool), RenderTrace> traces = new();
+
+    /// <summary>同一施放相同画法只留一条，记录最大一片的实际三轴尺寸和出现位置。</summary>
+    private sealed class RenderTrace
+    {
+        public long Actor, Cast;
+        public string Ability, Form, Painter;
+        public bool Fallback;
+        public double First, Last;
+        public float[] Point = new float[3], Size = new float[3];
+    }
+
+    internal void Trace(long actor, long cast, string ability, string form, string painter,
+        Vector3 point, Vector3 size, bool fallback)
+    {
+        if (clock != null || stopReason != null || frozen) return;
+        var key = (actor, cast, ability, form, painter, fallback);
+        double now = TimePoint();
+        if (!traces.TryGetValue(key, out var trace))
+        {
+            trace = new RenderTrace { Actor = actor, Cast = cast, Ability = ability, Form = form,
+                Painter = painter, Fallback = fallback, First = now };
+            traces.Add(key, trace);
+        }
+        trace.Last = now;
+        if (size.sqrMagnitude <= new Vector3(trace.Size[0], trace.Size[1], trace.Size[2]).sqrMagnitude) return;
+        for (int i = 0; i < 3; i++)
+        {
+            trace.Point[i] = point[i];
+            trace.Size[i] = size[i];
+        }
+    }
+
+    private bool frozen;
 
     /// <summary>开始在帧末读图。</summary>
     internal void Begin(string label, string directory, float duration, int rate, JToken details,
@@ -218,12 +272,14 @@ internal sealed class PixelFxRecorder : MonoBehaviour
         if (buffer != null) Destroy(buffer);
         error ??= stopReason;
         if (frameCount == 0 && error == null) error = "没有取得可以导出的帧";
+        frozen = true;
+        RenderTrace[] drawings = traces.Values.ToArray();
         ExportEvent[] facts = events.ToArray();
         double[] times = frameTimes.ToArray();
         float[] display = displayTimes.ToArray();
         string[] views = frameViews.ToArray();
         string[] modules = [typeof(PixelFxPresentation).Assembly.ManifestModule.ModuleVersionId.ToString()];
-        Task<string> finish = Task.Run(() => WriteExport(error, facts, times, display, views, modules));
+        Task<string> finish = Task.Run(() => WriteExport(error, facts, drawings, times, display, views, modules));
         while (!finish.IsCompleted) yield return null;
         string failure = finish.IsFaulted ? finish.Exception?.GetBaseException().Message : finish.Result;
         PixelFxExport.Finish(this, output, failure);
@@ -240,7 +296,7 @@ internal sealed class PixelFxRecorder : MonoBehaviour
     private static string FramePath(int frame) => "frames/frame_" + frame.ToString("D5", CultureInfo.InvariantCulture) + ".png";
 
     /// <summary>写入原生网页、现场记录和视频；编码失败仍能查看原始截图。</summary>
-    private string WriteExport(string error, ExportEvent[] facts, double[] times, float[] display,
+    private string WriteExport(string error, ExportEvent[] facts, RenderTrace[] drawings, double[] times, float[] display,
         string[] views, string[] modules)
     {
         bool video = false;
@@ -294,7 +350,7 @@ internal sealed class PixelFxRecorder : MonoBehaviour
 
         File.WriteAllText(Path.Combine(output, "record.json"), JsonConvert.SerializeObject(
             new { title, view, startWorld, fps, settings, frameTimes = times, displayTimes = display, views,
-                modules, events = facts, error }, Formatting.Indented));
+                modules, events = facts, drawings, error }, Formatting.Indented));
         File.WriteAllText(Path.Combine(output, "index.html"), html.Append("</body></html>").ToString(), new UTF8Encoding(false));
         return error;
     }

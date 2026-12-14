@@ -1,4 +1,5 @@
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
@@ -14,19 +15,15 @@ namespace Cultiway.Content.Skills;
 /// <summary>从修炼来源的真实出手开始自身法相，状态继续由修炼规则维护。</summary>
 internal static class FormationSelfConstruction
 {
-    internal static bool Supports(Entity skill) => ShapeFor(skill).Family != null;
+    internal static bool Supports(Entity skill) => Family(skill) != null;
 
-    private static (string Family, string form, string matter, float height, float scale, float spin) ShapeFor(Entity skill) => skill switch
+    private static string Family(Entity skill) => skill switch
     {
-        var entry when entry == CoreFormationSkills.SwordEmbryoAura =>
-            (CoreFormationEffectFamilies.Sword, "sword_curtain", "iron", .21f, .55f, 84f),
-        var entry when entry == CoreFormationSkills.SpiritPlatform =>
-            (CoreFormationEffectFamilies.Spiritual, "spirit_aegis", "spirit", .66f, .8f, -56f),
-        var entry when entry == CoreFormationSkills.PrimalBody =>
-            (CoreFormationEffectFamilies.Body, "guard_seal", "earth", .12f, 1.15f, 0f),
-        var entry when entry == CoreFormationSkills.FivePhase =>
-            (CoreFormationEffectFamilies.FivePhase, "five_phase_mantle", "earth", .05f, .85f, 42f),
-        _ => default
+        var entry when entry == CoreFormationSkills.SwordEmbryoAura => CoreFormationEffectFamilies.Sword,
+        var entry when entry == CoreFormationSkills.SpiritPlatform => CoreFormationEffectFamilies.Spiritual,
+        var entry when entry == CoreFormationSkills.PrimalBody => CoreFormationEffectFamilies.Body,
+        var entry when entry == CoreFormationSkills.FivePhase => CoreFormationEffectFamilies.FivePhase,
+        _ => null
     };
 
     /// <summary>将授予容器的真实出手转换成绑定施法者的法相启动。</summary>
@@ -34,7 +31,7 @@ internal static class FormationSelfConstruction
     internal static SkillEmissionResult Emit(SkillEmission emission)
     {
         var skill = emission.SkillContainer;
-        (string family, string form, string matter, float height, float scale, float spin) = ShapeFor(skill);
+        string family = Family(skill);
         if (family == null) return SkillEmissionResult.Rejected;
         if (emission.Sourceless || emission.Source.isRekt() || !emission.Source.isActor() ||
             !emission.Source.a.isAlive() || emission.Source != emission.Target ||
@@ -49,21 +46,13 @@ internal static class FormationSelfConstruction
             // 修炼者是自身状态的归属，离身载体与肉身的距离不改变自身能力的受理。
             TargetRange = 10000f,
             Use = new ConstructionUse { Channels = ActiveAbilityChannel.Combat, Target = ActiveAbilityTargetMode.Self },
-            Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source, Follow = true, Height = height },
+            Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source, Follow = true },
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Self, DamageScale = 0f },
             Root = new ConstructionNode
             {
-                Id = "manifestation", Form = form, Matter = matter, Scale = scale, Volume = 0f,
-                ContactRole = ConstructionContactRole.Decoration, ActiveFrom = .08f, ActiveUntil = .25f,
-                Operations = new[]
-                {
-                    new ConstructionOperation { Kind = ConstructionOperationKind.Grow, Seconds = .16f },
-                    new ConstructionOperation { Kind = ConstructionOperationKind.Spin, Vector = new[] { 0f, 0f, spin } },
-                    new ConstructionOperation { Kind = ConstructionOperationKind.Grow, Seconds = .30f,
-                        When = new ConstructionCondition
-                            { Trigger = ConstructionChangeTrigger.SizeAbove, Threshold = .99f, Delay = .14f },
-                        TargetScale = .01f }
-                }
+                Id = "manifestation", Form = "pivot", Matter = "spirit", Volume = 0f,
+                PixelPainter = FormationField.Gather,
+                ContactRole = ConstructionContactRole.Decoration, ActiveFrom = .08f, ActiveUntil = .25f
             }
         };
         var target = new ActiveAbilityTarget(emission.Target, emission.TargetPos, attackKingdom: emission.AttackKingdom,

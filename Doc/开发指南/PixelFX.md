@@ -23,6 +23,20 @@
 - 出手读实际放出点，伤害反馈等扣血确认，阻挡读真实交点。持续状态从有效实例恢复。暂停、换图、读档和对象回收要覆盖挂点失效和结束后的余势。
 - 像素制作细节见[像素动画](../../.agents/skills/pixelfx-authoring/references/pixel-animation.md)，录制见[接入与验收](../../.agents/skills/pixelfx-authoring/references/integration.md)。
 
+## 角色投影和修炼能力
+
+[角色投影](../../Source/Content/Visuals/PixelFx/ActorProjection.cs)读取原版整身帧。首次请求可用本人着色的待机帧，进入可见列表后取人物动作、器官、持物、握点和朝向。法相施法源锁定整阵起手方向，真身随本人转向，幻身和被法幡带走的魂影只保留离体时的样子。元神节点用自己的位置和存续时间。普通分念继续用原指示图。
+
+[状态显示](../../Source/Content/Visuals/Status/RenderStatusAnimationSystem.Projection.cs)按状态关系展示真身、剑胎、灵台和五行。真身仅在实际截去超额伤害时亮起，反震的飞屑从确实发生推移的目标处飞出。随身剑胎与追击剑气、环绕法球与命中时的元素球各用同一份[像素图案](../../Source/Content/Visuals/PixelFx/FormationInk.cs)。龙相与阴阳领域按[接触球的直径](../../Source/Content/Skills/FormationAreaConstruction.cs)绘制，退场时缩减亮度，作用期由接触节点单独控制。
+
+纯像素节点可在 `pivot` 上指定 `PixelPainter`。它以局部单位盒为画幅，`Scale` 决定尺寸，`ActiveUntil` 至 `DisappearAt` 是余势。子节点仍可单独负责接触。空支点只负责组织。未指定专用画法时先查[正式形体登记](../../Source/Content/Visuals/PixelFx/Painters/PublishedFormEffects.cs)，没有登记的实体交回自己的模型。例如巨神与雷霆巨神保留各自的部件与动作。
+
+## 从录像追查画面来源
+
+[录制器](../../Source/Content/Visuals/PixelFx/PixelFxExport.cs)在原版实录的 `record.json` 写入 `drawings`。先按世界时刻筛 `First` 和 `Last`，再通过 `Actor`、`Cast`、`Ability` 对照 `events`。`Cast` 为零的持续状态与器影可结合角色、状态编号或画法定位。`Form` 和 `Painter` 标明形体与出图入口，`Fallback` 标明指定画法缺失或执行失败后走了替代路径。主动返回空画面仍然有效。
+
+同一来源和画法按时间范围汇总，重复显现之间可能有空档。`Point` 与 `Size` 以格为单位，记录最大一片的中心及三轴跨度。`spell:volume` 记录四代作用体的尺寸，`model` 记录模型的包围范围。需要判断某人是否中招时，查实际接触或扣血记录。多人重叠、后招和余势都可能超出单片的显示范围。
+
 ## 构造接触和挂点
 
 

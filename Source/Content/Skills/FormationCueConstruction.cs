@@ -7,6 +7,7 @@ using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using PixelFx.Cultiway;
+using Cultiway.Content.Visuals.PixelFx;
 
 using Friflo.Engine.ECS;
 
@@ -30,7 +31,7 @@ internal static class FormationCueConstruction
         var entry when entry == CoreFormationSkills.SpiritEcho =>
             (CoreFormationEffectFamilies.Spiritual, "purification_surge", "spirit", .55f, .19f, -55f),
         var entry when entry == CoreFormationSkills.IllusionDecoy =>
-            (CoreFormationEffectFamilies.Illusion, "spirit_colossus", "yin", .31f, 0f, 0f),
+            (CoreFormationEffectFamilies.Illusion, "pivot", "yin", .31f, 0f, 0f),
         var entry when entry == CoreFormationSkills.InfantGuard =>
             (CoreFormationEffectFamilies.Survival, "spirit_aegis", "yang", .66f, .32f, 48f),
         var entry when entry == CoreFormationSkills.ChaosRebirth =>
@@ -65,7 +66,8 @@ internal static class FormationCueConstruction
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Self, DamageScale = 0f },
             Root = new ConstructionNode
             {
-                PixelPainter = skill == CoreFormationSkills.EarthWard ? OfficialEffects.StoneWard :
+                PixelPainter = skill == CoreFormationSkills.IllusionDecoy ? ActorProjection.Afterimage :
+                    skill == CoreFormationSkills.EarthWard ? OfficialEffects.StoneWard :
                     skill == CoreFormationSkills.EarthWardImpact ? OfficialEffects.StoneWardContact : null,
                 Id = "cue", Form = form, Matter = matter, Scale = scale, Volume = 0f,
                 ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .58f,

@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals;
@@ -25,6 +26,7 @@ public static class PatchCreatureAppearance
         int count = __instance.visible_units.count;
         bool moving = ActorActions.HasMain, reacting = ActorActions.HasReactions;
         double now = moving || reacting ? World.world.getCurWorldTime() : 0d;
+        bool sampling = ActorProjection.Sampling;
         ActorActionDisplay.Begin(count);
         for (int i = 0; i < count; i++)
         {
@@ -39,6 +41,7 @@ public static class PatchCreatureAppearance
                 ActorActionDisplay.Apply(actor, data, i, action, now, hasReaction ? reaction : null);
             data.main_sprite_colored[i] = ComposeActor(actor,
                 data.main_sprite_colored[i], data.main_sprites[i]);
+            if (sampling) ActorProjection.Observe(actor, data, i);
         }
     }
 

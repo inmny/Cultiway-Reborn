@@ -37,8 +37,6 @@ internal static class CombatImpactVisuals
             ? SpatialActorPose.Foot(target.Base) + Vector3.forward * (SpatialActorPose.Height(target.Base) * .55f)
             : target.Base.GetSimPos();
         if (!SpatialVisualEffects.IsRelevant(point, .4f)) return;
-        if (weapon && attacker?.isActor() == true && !attacker.isRekt())
-            BattleSpellVisualRuntime.Contact(attacker.a, target.Base);
         Color color = metallicWeapon == false ? new Color(.61f, .45f, .31f, .76f) :
             Color.Lerp(SkillVfxColor.GetElementColor(composition), Color.white, .22f);
         Vector2 approach = attacker != null && !attacker.isRekt() ? (Vector2)(point - attacker.GetSimPos()) : Vector2.zero;

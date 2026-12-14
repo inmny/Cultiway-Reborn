@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
-using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Utils;
-using Cultiway.Patch;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -21,11 +19,10 @@ internal static class BattleSpellScale
     /// <summary>为阵法启用随境界扩大的作用范围。</summary>
     internal static void RegisterGrowth(SkillEntityAsset asset) => scaledSkills.Add(asset.id);
 
-    /// <summary>接入正式范围成长和换世界时的法相清理。</summary>
+    /// <summary>接入正式范围成长。</summary>
     internal static void Initialize()
     {
         SkillEffectRadius.CasterGrowth = ResolveContainerGrowth;
-        PatchMapBox.RegisterActionOnClearWorld(BattleSpellVisualRuntime.Clear);
     }
 
     /// <summary>按实际体系境界分段成长，最高层再允许有限的战力差异。</summary>

@@ -1,5 +1,5 @@
-using System.Collections.Generic;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -35,7 +35,6 @@ internal readonly struct FormationAreaContact
     internal readonly float Strength;
     /// <summary>未受屏障或交锋衰减的震击伤害。</summary>
     internal readonly float DragonDamage;
-
     /// <summary>保存本次发射的不可变数值。</summary>
     /// <param name="kind">实际规则。</param><param name="strength">形成强度。</param>
     /// <param name="dragonDamage">震击原始伤害。</param>
@@ -104,17 +103,12 @@ internal static class FormationAreaConstruction
                         Scale = radius, Volume = 0f, DisappearAt = duration, ContactRole = ConstructionContactRole.Attack,
                         Contact = new ConstructionContactPolicy { MaximumPerTarget = 1 }
                     },
-                    Visual(kind, matter, radius)
-                }
-            },
-            Steps = new[]
-            {
-                new ConstructionStep
-                {
-                    Id = "release", Operation = new ConstructionOperation
-                        { Kind = ConstructionOperationKind.Grow, At = duration, Seconds = release, TargetScale = 0f },
-                    Inputs = new Dictionary<string, ConstructionOutputReference>
-                        { ["part"] = new() { Node = "root/field" } }
+                    new ConstructionNode
+                    {
+                        Id = "field", Form = "pivot", Matter = matter, Scale = 2f * radius, Volume = 0f,
+                        ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration,
+                        PixelPainter = FormationField.Painter(kind)
+                    }
                 }
             }
         };
@@ -134,48 +128,5 @@ internal static class FormationAreaConstruction
             formationArea: new FormationAreaContact(kind, strength, damage),
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;
-    }
-
-    /// <summary>按真实半径排布矮体分件。提高境界时拉开排布，保留地面、人物和边缘的可见空间。</summary>
-    /// <param name="kind">本次产生的领域。</param><param name="matter">实际材料。</param>
-    /// <param name="radius">真实接触半径。</param>
-    private static ConstructionNode Visual(FormationAreaKind kind, string matter, float radius)
-    {
-        (string edge, string core, float edgeScale, float coreScale, int segments) = kind switch
-        {
-            FormationAreaKind.Dragon => ("earth_wall_strata_rubble", "earth_burst", .86f, 1.3f, 24),
-            FormationAreaKind.DragonMight => ("earth_wall_strata_rubble", "earth_burst", .59f, .84f, 16),
-            FormationAreaKind.Yang => ("solar_scale_release", "yang_bolt", 1.23f, 2.25f, 24),
-            _ => ("yin_transfer_wrap", "yin_field_basin", 1.38f, 1.16f, 28)
-        };
-        var parts = new ConstructionNode[segments + 1];
-        parts[0] = Decoration("core", core, coreScale, 0f, 0f, 0f, 0f);
-        for (int i = 0; i < segments; i++)
-        {
-            float angle = (i + .13f * Mathf.Sin(i * 3.2f)) * (2f * Mathf.PI / segments);
-            float distance = radius * (i % 3 == 0 ? .93f : .99f);
-            float scale = Mathf.Min(edgeScale, radius * .24f) * (i % 4 == 0 ? 1.22f : .91f);
-            parts[i + 1] = Decoration("rim" + i, edge, scale,
-                Mathf.Cos(angle) * distance, Mathf.Sin(angle) * distance,
-                angle * Mathf.Rad2Deg, .016f * (i % 4));
-        }
-        return new ConstructionNode
-        {
-            Id = "field", Form = "pivot", Matter = matter, ContactRole = ConstructionContactRole.Decoration,
-            Volume = 0f, Children = parts
-        };
-
-        ConstructionNode Decoration(string name, string form, float scale, float x, float y, float angle, float delay) =>
-            new()
-            {
-                Id = name, Form = form, Matter = matter, Scale = scale, Volume = 0f,
-                ContactRole = ConstructionContactRole.Decoration,
-                Offset = new[] { x, y, name == "core" && kind == FormationAreaKind.Yang ? .68f : .25f },
-                Rotation = new[] { 0f, 0f, angle },
-                Operations = new[]
-                {
-                    new ConstructionOperation { Kind = ConstructionOperationKind.Grow, At = delay, Seconds = .13f }
-                }
-            };
     }
 }

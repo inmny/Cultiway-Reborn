@@ -32,6 +32,12 @@ void Check(bool condition, string message)
     results.Add(message);
 }
 
+Check(OfficialEffects.ShapeFor("verify:unknown") == null, "未知形体不会被画成碎片");
+foreach (string id in new[] { "spirit_colossus", "thunder_colossus" })
+{
+    var model = new FormVisualInstance(FormResources.Load(id), Matrix4x4.identity);
+    Check(model.PartCount > 0 && !Draw(model) && outputs.Count == 0, id + " 交回构造模型自身的真实表面");
+}
 var defaultFigure = Figure();
 var missingFigure = Figure("verify:missing-painter");
 Check(Draw(defaultFigure) && outputs.Count > 0, "内建像素画法绘制现有飞石形体");

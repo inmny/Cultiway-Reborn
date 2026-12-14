@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Visuals;
 using Cultiway.Const;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Visuals.WorldEffects;
@@ -9,6 +12,18 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed partial class SpellSourceRuntime
 {
+    /// <summary>法相跟随本人的动作，但朝向锁在整阵的出手方向。</summary>
+    internal void AppendFigures(List<SpatialVisualMeshInstance> output)
+    {
+        foreach (var group in groups)
+        {
+            if (group.FigureHeight <= 0 || world.Caster?.data == null) continue;
+            ActorProjection.Append(output, ActorProjection.Read(world.Caster), group.Centre, group.FigureHeight,
+                group.FigureTint, "source:figure", world.Caster.id, world.WorldAbility, world.Id, world.Caster,
+                group.FigureFacesRight);
+        }
+    }
+
     /// <summary>裂隙、符片和浮石共用的顶点缓冲。</summary>
     private static readonly Vector2[] facet = new Vector2[4];
 
@@ -227,33 +242,9 @@ internal sealed partial class SpellSourceRuntime
         }
         else
         {
-            var frames = world.Caster.animation_container?.idle?.frames;
-            if (frames == null || frames.Length == 0) return;
-            if (g.Figure == null)
-            {
-                var node = new GameObject("法相");
-                node.transform.SetParent(world.VisualRoot, false);
-                g.Figure = node.AddComponent<SpriteRenderer>();
-                g.Figure.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-                g.Figure.sortingOrder = 8;
-                var actor = world.Caster;
-                Sprite sprite = frames[0];
-                // 角色可能尚未进入原版可见列表。按本人的头型和肤色取整帧，避免读到未填充的头部缓存。
-                if (actor.hasColoredSprite() && actor.kingdom != null)
-                    sprite = DynamicActorSpriteCreatorUI.getUnitSpriteForUI(actor, sprite) ?? sprite;
-                g.Figure.sprite = sprite;
-                g.Figure.flipX = g.FigureFacesRight;
-            }
-            var renderer = g.Figure;
-            float scale = figureHeight / Max(.01f, renderer.sprite.bounds.size.y);
-            renderer.transform.localScale = Vector3.one * scale;
-            // SpriteRenderer 围绕原图支点翻转，非居中帧的偏移也要同步镜像。
-            Vector3 offset = renderer.sprite.bounds.center;
-            if (renderer.flipX) offset.x = -offset.x;
-            renderer.transform.localPosition = new Vector3(centre.x, centre.y + centre.z * WorldSpellBrush.HeightProjection, 0f) - offset * scale;
-            ColorUtility.TryParseHtmlString(g.Colors.Wisp, out Color color);
-            color.a = a * .93f;
-            renderer.color = color;
+            g.FigureHeight = figureHeight;
+            ColorUtility.TryParseHtmlString(g.Colors.Wisp, out g.FigureTint);
+            g.FigureTint.a = a * .93f;
         }
         Vector2 p = project(centre);
         Vector2 head = p - Vector2.up * unit * 1.28f;

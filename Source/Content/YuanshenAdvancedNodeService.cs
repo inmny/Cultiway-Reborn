@@ -602,8 +602,7 @@ public static class YuanshenAdvancedNodeService
         if (runtime.main_soul_share - share < YuanshenThoughtService.MinimumMainSoulShare) return default;
         runtime.generation = runtime.generation == int.MaxValue ? 1 : Mathf.Max(0, runtime.generation) + 1;
         int logicalId = Mathf.Max(2, runtime.next_logical_id++);
-        ResolveAppearance(actor.GetComponent<Yuanshen>(), out YuanshenDharmaAppearance appearance,
-            out Sprite sprite);
+        ResolveAppearance(actor.GetComponent<Yuanshen>(), out YuanshenDharmaAppearance appearance);
         float integrityScale = role switch
         {
             YuanshenNodeRole.DharmaForm => 2f,
@@ -619,8 +618,6 @@ public static class YuanshenAdvancedNodeService
             YuanshenNodeRole.Manifestation => 0.3f,
             _ => 0.3f
         };
-        Color tint = appearance.element_color;
-        tint.a = role == YuanshenNodeRole.Avatar ? 0.86f : role == YuanshenNodeRole.Manifestation ? 0.52f : 0.72f;
         bool moving = Vector2.Distance(origin, target) > YuanshenTravelService.ReturnCompletionDistance;
         Entity node = ModClass.I.W.CreateEntity(
             new YuanshenNodeState
@@ -654,10 +651,7 @@ public static class YuanshenAdvancedNodeService
             },
             appearance,
             new Position(origin.x, origin.y, role == YuanshenNodeRole.DharmaForm ? 0.55f : 0.4f),
-            new Scale(scale),
-            new AnimData { frames = [sprite] });
-        node.AddComponent(new AnimBindRenderer());
-        node.AddComponent(new AnimTint(tint));
+            new Scale(scale));
         YuanshenNodeState identity = node.GetComponent<YuanshenNodeState>();
         runtime.advanced_nodes ??= new List<YuanshenNodeHandle>(3);
         runtime.advanced_nodes.Add(identity.GetHandle());
@@ -693,11 +687,9 @@ public static class YuanshenAdvancedNodeService
     /// <summary>从形成显化原子选择有限主体模板、元素覆盖和道路倾向。</summary>
     /// <param name="yuanshen">当前操作使用的资料。</param>
     /// <param name="appearance">当前操作使用的资料。</param>
-    /// <param name="sprite">当前操作使用的资料。</param>
     internal static void ResolveAppearance(
         in Yuanshen yuanshen,
-        out YuanshenDharmaAppearance appearance,
-        out Sprite sprite)
+        out YuanshenDharmaAppearance appearance)
     {
         CoreFormationSnapshot formation = yuanshen.formation;
         YuanshenDharmaTemplate template = YuanshenDharmaTemplate.General;
@@ -733,17 +725,7 @@ public static class YuanshenAdvancedNodeService
             illusion_path = illusion,
             reservoir_path = reservoir
         };
-        string spritePath = template switch
-        {
-            YuanshenDharmaTemplate.SpiritPlatform => "cultiway/icons/artifact_atoms/resonance_rings",
-            YuanshenDharmaTemplate.SwordEmbryo => "cultiway/icons/artifact_atoms/sword_edge",
-            YuanshenDharmaTemplate.DragonAspect => "cultiway/icons/artifact_atoms/ancestral_guardian_vow",
-            YuanshenDharmaTemplate.PrimalBody => "cultiway/icons/artifact_atoms/life_pattern",
-            _ => "cultiway/special_effects/aura/yuanying_aura"
-        };
-        sprite = SpriteTextureLoader.getSprite(spritePath) ??
-                 SpriteTextureLoader.getSprite("cultiway/special_effects/aura/yuanying_indicator");
-        if (sprite == null) throw new InvalidOperationException("缺少高阶元神节点可用贴图。");
+
     }
 
     /// <summary>把形成原子编号映射为有限主体模板。</summary>

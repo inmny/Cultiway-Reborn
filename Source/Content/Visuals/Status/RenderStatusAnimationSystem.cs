@@ -91,7 +91,7 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
                 if (previous.TryGetValue(key, out Cue prior))
                 {
                     started = prior.Started;
-                    direction = prior.Direction;
+                    if (prior.Pulse >= state.PulseTime) direction = prior.Direction;
                     offset = prior.Offset;
                 }
 
@@ -106,7 +106,9 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
                     scale = Mathf.Max(scale, other.Scale);
                 }
                 if (settings.Form is StatusSpatialForm.Bind or StatusSpatialForm.Freeze) controlled.Add(actor.id);
-                current[key] = new Cue(actor, actor.id, settings, scale, started, until, direction, offset, pulse);
+                int phase = settings.Form == StatusSpatialForm.PhaseProjection && entity.TryGetComponent(out CoreFormationPhase element)
+                    ? Mathf.Clamp(element.Element, 0, phases.Length - 1) : 0;
+                current[key] = new Cue(actor, actor.id, settings, scale, started, until, direction, offset, pulse, phase, status.id);
             }
         });
 
@@ -173,6 +175,7 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
         var tint = new Rgba32(colorBytes.r, colorBytes.g, colorBytes.b, colorBytes.a);
         var center = PixelFxMeshView.Shared(foot);
         drawing.Clear();
+        if (resultId == null && Project(cue, foot, age, release, pulse)) return;
         if (resultId == null)
             StatusMotion.Draw(drawing, form, center, width, height, age, (float)(cue.Until - now),
                 release, pulse, tint, cue.Direction, PixelFxMeshView.Shared(cue.Offset), cue.ActorId, removedEarly, now);
@@ -208,10 +211,12 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
 
     /// <summary>一名人物的一种状态画面。</summary>
     private readonly struct Cue(Actor actor, long actorId, StatusSpatialSettings settings, float scale,
-        double started, double until, Vector2 direction, Vector3 offset, double pulse)
+        double started, double until, Vector2 direction, Vector3 offset, double pulse, int phase = 0, string statusId = null)
     {
         internal readonly Actor Actor = actor;
         internal readonly long ActorId = actorId;
+        internal readonly int Phase = phase;
+        internal readonly string StatusId = statusId;
         internal readonly StatusSpatialSettings Settings = settings;
         internal readonly float Scale = scale;
         internal readonly double Started = started, Until = until, Pulse = pulse;

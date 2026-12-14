@@ -58,7 +58,14 @@ internal static class CoreFormationStatusFactory
             {
                 Color = color,
                 RadiusRatio = visualScale * 6f,
-                Form = StatusSpatialForm.Guard,
+                Form = definition.active == null ? StatusSpatialForm.Guard : definition.family_id switch
+                {
+                    CoreFormationEffectFamilies.Body => StatusSpatialForm.BodyProjection,
+                    CoreFormationEffectFamilies.Spiritual => StatusSpatialForm.SoulProjection,
+                    CoreFormationEffectFamilies.Sword => StatusSpatialForm.BladeProjection,
+                    CoreFormationEffectFamilies.FivePhase => StatusSpatialForm.PhaseProjection,
+                    _ => StatusSpatialForm.Guard
+                },
             });
         }
         else builder.SetSpatialVisual(StatusSpatialForm.None);

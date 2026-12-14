@@ -27,6 +27,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     internal static readonly List<SpatialVisualMeshInstance> Meshes = new();
     /// <summary>实际魔法护持身体。</summary>
     private readonly ArchetypeQuery<ActorBinder, Magic> mages;
+    private readonly ArchetypeQuery<Position, Scale, YuanshenNodeState, YuanshenDharmaAppearance> manifestations;
     /// <summary>实际单帧物品的空间显示。</summary>
     private readonly ArchetypeQuery<Position, Rotation, AnimData, Scale> spriteBodies;
     private readonly ArchetypeQuery<ArtifactSpatialProjection> projections;
@@ -49,6 +50,8 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         QueryFilter filter = new();
         filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive>());
         artifacts = world.Query<Position, Rotation, ArtifactAppearance, ArtifactManifestation>(filter);
+        manifestations = world.Query<Position, Scale, YuanshenNodeState, YuanshenDharmaAppearance>(
+            new QueryFilter().WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>()));
         mages = world.Query<ActorBinder, Magic>(filter);
         QueryFilter spriteFilter = new();
         spriteFilter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive>());
@@ -71,7 +74,20 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         {
             int detailBudget = 384;
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
-            BattleSpellVisualRuntime.Append(Meshes);
+            SkillV4.WorldSpellCast.AppendFigures(Meshes);
+            foreach (var node in manifestations.Entities)
+            {
+                Vector3 foot = node.GetComponent<Position>().value;
+                if (!SpatialVisualEffects.IsRelevant(foot, 6f)) continue;
+                var identity = node.GetComponent<YuanshenNodeState>();
+                Actor actor = World.world.units.get(identity.owner_actor_id);
+                if (actor?.data == null) continue;
+                Color color = node.GetComponent<YuanshenDharmaAppearance>().element_color;
+                color.a = identity.role == YuanshenNodeRole.Avatar ? .86f : identity.role == YuanshenNodeRole.Manifestation ? .52f : .72f;
+                float height = Mathf.Clamp(node.GetComponent<Scale>().y * 6f, .6f, 5f);
+                ActorProjection.Append(Meshes, ActorProjection.Read(actor), foot + Vector3.forward * (height * .5f),
+                    height, color, "yuanshen:projection", identity.owner_actor_id);
+            }
             Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime());
             MagicShieldVfx.Append(mages, Meshes);

@@ -48,11 +48,10 @@ public sealed partial class OfficialEffects
         "baleful_wind_mark" or "battle_knot" or "guard_seal" or "polarity_packet" or
         "polarity_receiver" or "polarity_seal" or "polarity_sender" or "signal_sight_tablet" or
         "soul_pact_seal" or "talisman_contact_seal" or "time_fold_imprint" or "time_weathering_stamp" => Shape.Seal,
-        "entropy_field" or "five_phase_mantle" or "formation_area_sphere" or "poison_pit" or
+        "entropy_field" or "five_phase_mantle" or "poison_pit" or
         "poison_pool" or "rejuvenation_ground" or "world_domain" or "yao_tribulation_ground" or
         "yin_field" or "yin_field_basin" => Shape.Field,
         "water_whale" => Shape.Whale,
-        "spirit_colossus" or "thunder_colossus" => Shape.Colossus,
         "chaos_orb" or "chaos_orb_0" or "five_phase_kiln" or "five_phase_press" or
         "material_handoff" or "ritual_vessel" or "sky_furnace" or "spirit_bolt" or
         "spirit_bolt_0" or "thunder_orb" or "thunder_orb_1" or "thunder_orb_2" or

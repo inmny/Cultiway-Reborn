@@ -2776,9 +2776,6 @@ private void CleanExecutions()
         if (!container.IsNull) SkillBlueprintCompiler.Recycle(container);
         retiringSkills.RemoveAt(index);
     }
-
-    typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Visuals.BattleSpellVisualRuntime", true)
-        .GetMethod("Clear", Flags).Invoke(null, null);
 }
 
 /// <summary>记录共用构造实际受理的施放及自主来源，不把脚本播放记成自主交战。</summary>

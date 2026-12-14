@@ -183,13 +183,6 @@ internal sealed partial class SpellSourceRuntime
         foreach (Group group in groups)
         {
             if (group.End < 0f) Retire(group, 0f);
-            RemoveFigure(group);
         }
-    }
-
-    /// <summary>借用原版整身帧，退场时只销毁显示对象。</summary>
-    private static void RemoveFigure(Group group)
-    {
-        if (group.Figure != null) Object.Destroy(group.Figure.gameObject);
     }
 }

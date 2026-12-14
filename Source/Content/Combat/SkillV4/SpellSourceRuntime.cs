@@ -77,7 +77,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         /// <summary>整阵的原始施放意图及这一轮借用的模型。</summary>
         internal CastAim Aim;
         internal ArtifactBodyDrawing.Body Borrowed;
-        internal SpriteRenderer Figure;
+        internal float FigureHeight;
+        internal Color FigureTint;
         /// <summary>按起手时的整阵朝向显化，人物转身和分拍弹道不再翻动法相。</summary>
         internal bool FigureFacesRight;
         internal Vector3 Centre;
@@ -204,10 +205,10 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
             {
                 foreach (Beat beat in group.Beats)
                     foreach (Outlet outlet in beat.Ports) outlets.Remove(outlet.Index);
-                RemoveFigure(group);
                 groups.RemoveAt(index);
                 continue;
             }
+            group.FigureHeight = 0;
             if (now < group.Begins) continue;
             float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(group.Begins, group.Begins + RiseTime,
                 group.End < 0f ? now : group.End));

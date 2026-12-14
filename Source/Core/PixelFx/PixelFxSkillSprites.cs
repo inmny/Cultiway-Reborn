@@ -21,7 +21,8 @@ internal static class PixelFxSkillSprites
     {
         string[] parts = variant.Split('/');
         string family = parts[2] == "core_formation" ? parts[3] : parts[2];
-        if (!painters.TryPainter(OfficialEffects.ShapeFor(family), out EffectPainter painter)) return null;
+        string painterKey = OfficialEffects.ShapeFor(family);
+        if (painterKey == null || !painters.TryPainter(painterKey, out EffectPainter painter)) return null;
         var pose = new EffectPose(Point.Zero, Point.UnitX, Point.One, OfficialEffects.ColorFor(family), progress, time, true, family);
         drawing.Clear();
         painter(in pose, drawing);
