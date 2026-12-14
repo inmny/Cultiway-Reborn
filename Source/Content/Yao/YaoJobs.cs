@@ -34,6 +34,7 @@ public partial class ActorJobs
     private static bool TrySelectYaoJob(Actor actor, ref string jobId)
     {
         if (!actor.GetExtend().HasCultisys<Yao>()) return false;
+        Cultiway.Content.YaoBeasts.SpiritBond.Visit(actor);
         jobId = YaoLife.id;
         return true;
     }

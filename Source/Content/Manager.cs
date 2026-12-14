@@ -137,6 +137,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new BalefulWindTribulationSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanyingSoulLifetimeSystem());
         ModClass.I.GeneralLogicSystems.Add(new SectConstructionSystem());
+        ActorExtend.RegisterActionOnDeath(YaoBeasts.SpiritBond.OnDeath);
         ActorExtend.RegisterActionOnDeath(Crafting.InscribedDevices.ReleaseOnDeath);
         ActorExtend.RegisterActionOnDeath(SectTreasureService.ReturnBorrowedOnDeath);
         ArtifactAbilityRuntimeBridge.Init();

@@ -36,7 +36,14 @@ internal static class PatchWorldPersistence
 
     /// <summary>分享或内存导出也先完成模拟边界和已经提交的修改，再采集原版人物。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(SavedMap), nameof(SavedMap.create))]
-    private static void PrepareSnapshot() => PatchFramePriorityScheduler.FinishSimulationBeforeSave();
+    private static void PrepareSnapshot()
+    {
+        PatchFramePriorityScheduler.FinishSimulationBeforeSave();
+        // 个人授书或生产可能刚增加了原书。原版按列表存书，附加内容按身份存，两边必须取同一批。
+        Content.Autonomy.ResidentActivity.ResumeAll();
+        World.world.books.checkLists();
+        World.world.clans.checkLists();
+    }
 
     /// <summary>把世界关系恢复安排在原版人物和建筑全部加载之后。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(SaveManager), nameof(SaveManager.loadData))]

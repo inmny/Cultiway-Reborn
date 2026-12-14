@@ -128,7 +128,8 @@ def main():
     modes = cli.add_subparsers(dest='mode', required=True)
     modes.add_parser('prepare').add_argument('output', type=Path)
     modes.add_parser('verify').add_argument('sample', type=Path)
-    modes.add_parser('growth').add_argument('sample', type=Path)
+    for experiment in ('growth', 'population', 'bonds'):
+        modes.add_parser(experiment).add_argument('sample', type=Path)
     observe_cli = modes.add_parser('observe')
     observe_cli.add_argument('sample', type=Path)
     observe_cli.add_argument('output', type=Path)
@@ -144,8 +145,8 @@ def main():
         return
     if args.mode == 'verify':
         result = verify(args.sample, args.name)
-    elif args.mode == 'growth':
-        result = verify(args.sample, args.name, 'verify_growth.script')
+    elif args.mode in ('growth', 'population', 'bonds'):
+        result = verify(args.sample, args.name, f'verify_{args.mode}.script')
     elif args.mode == 'observe':
         result = metrics(observe(args.sample, args.output, args.name, args.seconds, args.seed))
     else:

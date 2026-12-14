@@ -102,3 +102,16 @@ python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-growth
 诊断模式的 `result.json` 包含 `outcomes`。其中 `growth` 以人物为键，`products` 的 `Number` 是本次实验的完工序号。`Created`、`Received`、`Used` 按开场后的游戏日记录，负数代表未观察到该事件。`Recipient` 是首位个人持有人，可能是制作者本人。`State` 只表示期末归属。`Active`、`Passive`、`Stats` 分别记录主动使用、响应事件和属性贡献，同一件可以落在多列。纸张在首发消费时记使用，举起又收回不计。
 
 `compare` 把新的 `magic.adult` 和 `magic.child` 普查项作为旧报告的可选字段。旧档没有成品明细时，只比较两边都能观察的总量。满一年使用率只取完工后至少又观察了 360 日的丹药。成年魔法师人年按相邻普查之间的时长乘前一次成年人数估计。`magic.seconds` 包括幼年启蒙，分龄时使用 `magic.adult.seconds` 和 `magic.child.seconds`。长期运行中帧间隔按末段窗口统计，样本量见 `frameWindow`。
+
+## 人口、关系与自主交锋
+
+在已启动的独立环境上使用 `prepare` 得到的 `sample-0`。`population` 构造有空屋的密集城镇，在副本检查重复移交、真实出生、读回、成年补员、两批人缺粮和撤城。`bonds` 取样本里的师父与弟子，授业、保存原书、读回、换任并检查启灵妖兽的契约、护主和供养。脚本只在临时副本中改变出生年、住房、存粮和到期时间。命令中的 `continuity` 换成正在运行的环境名。
+
+```sh
+python3 Scripts/Experiments/autonomy.py --name continuity population /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py --name continuity bonds /tmp/ai-initial/sample-0
+python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 240 -- python3 Scripts/ActorActionTests/record_actor_actions.py live-combos --weapon spear --opponents 100
+python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 180 -- python3 Scripts/ActorActionTests/record_actor_actions.py autonomous-mixed
+```
+
+`live-combos` 的 `--opponents` 支持 1、10、100。十人场让同一人连续面对两种站位，百人场一次性放出所有敌人。`--weapon` 可选 `spear`、`sword`、`shield`、`axe`、`hammer`、`bow`。录像目录里的 `live-combo-*.json` 记录双方出手、主人公的动作与位置、敌人血量和离场时刻。按 `record.json` 中的 `Source` 过滤主角，`KnightIntent` 表示收招预选，`KnightLink` 表示获准发动的接续，`KnightOpening` 给出真实战果。另见[结果和口径](../../Doc/规划/化神阶段/人物自主决策.md#自主交锋验收)。

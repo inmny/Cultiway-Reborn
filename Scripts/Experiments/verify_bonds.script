@@ -1,0 +1,124 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Core;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Utils.Extension;
+using HarmonyLib;
+using Newtonsoft.Json.Linq;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))
+    throw new InvalidOperationException("请在独立开发环境运行");
+var initial = Path.Combine(@"__FOLDER__", "world");
+var save = Path.Combine(@"__FOLDER__", "restored");
+var assembly = typeof(ActorJobs).Assembly;
+var simulation = assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var runner = simulation.GetProperty("Instance").GetValue(null);
+bool Boundary() => (bool)simulation.GetProperty("IsAtCycleBoundary").GetValue(runner);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new InvalidOperationException(message);
+}
+async Task Load(string path)
+{
+    Game.Resume();
+    World.world.save_manager.loadWorld(path);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    Config.paused = true;
+    await Game.WaitUntil(Boundary, 3600);
+}
+await Load(initial);
+
+var names = JObject.Parse(File.ReadAllText(Path.Combine(initial, "sample.json")))["People"];
+Actor Person(string name) => World.world.units.get((long)names[name]);
+object Bond(string method, params object[] args) =>
+    AccessTools.Method(assembly.GetType("Cultiway.Content.YaoBeasts.SpiritBond", true), method).Invoke(null, args);
+object Lineage(string method, params object[] args) =>
+    AccessTools.Method(assembly.GetType("Cultiway.Content.Autonomy.ClanLineage", true), method).Invoke(null, args);
+var master = Person("师父");
+var disciple = Person("弟子");
+var owner = master.GetExtend();
+master.data.age_overgrowth = 58;
+disciple.data.age_overgrowth = 23;
+master.clearAttackTarget();
+disciple.clearAttackTarget();
+var prior = disciple.GetExtend().GetMainCultibook()?.id;
+var clan = master.clan ?? World.world.clans.newClan(master, true);
+disciple.setClan(clan);
+clan.setChief(master);
+disciple.setCurrentTilePosition(master.current_tile);
+var pet = World.world.units.createNewUnit("rabbit", master.current_tile, pAdultAge: true, pSpawnWithItems: false);
+World.world.units.checkContainer();
+var yao = pet.GetExtend();
+yao.E.RemoveComponent<Xian>();
+yao.E.RemoveComponent<Knight>();
+yao.E.RemoveComponent<Magic>();
+Check(Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(yao), "启灵失败");
+pet.finishScale();
+pet.updateStats();
+pet.clearAttackTarget();
+pet.stopForce();
+owner.GetCultisys<Xian>().wakan = 30;
+long animal = pet.id;
+Check((bool)Bond("TryBind", master, pet), "结契失败");
+Check(!(bool)Bond("TryBind", master, pet) && owner.GetCultisys<Xian>().wakan == 27, "重复支付");
+Config.paused = false;
+await Game.WaitUntil(() => clan.units.Contains(disciple), 500);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 3600);
+Lineage("Visit", master);
+var book = owner.GetMainCultibook()?.id;
+var learned = disciple.GetExtend().GetMainCultibook()?.id;
+Check(Lineage("Steward", clan) == master, "家主身份错误");
+Check(prior == null && book != null && book == learned && Lineage("Successor", clan) == disciple, "传授失败");
+// 保存一册有原版编号的家学，核对原书与附加功法一起恢复。
+World.world.books.loadFromSave(new System.Collections.Generic.List<BookData> { new BookData
+{
+    id = 902, name = "家学原册", book_type = BookTypes.Cultibook.id,
+    path_cover = World.world.books.getNewCoverPath(), path_icon = BookTypes.Cultibook.getNewIconPath(),
+    author_id = master.id, author_name = master.getName()
+} });
+World.world.books.get(902).GetExtend().AddComponent(new Cultibook(book));
+Directory.CreateDirectory(save);
+SaveManager.saveWorldToDirectory(save);
+await Load(save);
+master = Person("师父");
+disciple = Person("弟子");
+pet = World.world.units.get(animal);
+var scripture = World.world.books.get(902);
+Check(scripture != null && scripture.GetExtend().E.TryGetComponent(out Cultibook content) &&
+    content.ID == book, "家学原册内容未恢复");
+Check(Bond("Other", master) == pet && Bond("Other", pet) == master && master.clan == disciple.clan &&
+    Lineage("Successor", master.clan) == disciple, "家族或契约读回失败");
+var enemy = World.world.units.createNewUnit("orc", master.current_tile, pAdultAge: true);
+enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+pet.clearAttackTarget();
+master.addAggro(enemy);
+enemy.addAggro(master);
+master.setAttackTarget(enemy);
+Bond("Visit", pet);
+Check(pet.attack_target == enemy, "灵兽未护主");
+master.clan.setChief(disciple);
+Check(Lineage("Steward", disciple.clan) == disciple && Bond("Other", pet) == master, "换任发生错误转移");
+// 只推进测试契约的到期日，模拟同月重入和连续两次断供。
+owner = master.GetExtend();
+owner.GetCultisys<Xian>().wakan = 10;
+void Due()
+{
+    pet.data.set("Cultiway.Bond.Month", -1L);
+    Bond("Visit", pet);
+}
+Due();
+Bond("Visit", pet);
+Check(owner.GetCultisys<Xian>().wakan == 8, "漏供养或重复供养");
+owner.GetCultisys<Xian>().wakan = 0;
+Due();
+Check(Bond("Other", pet) == master, "一次断供就提前解约");
+Due();
+Check(Bond("Other", master) == null && Bond("Other", pet) == null, "连续断供未解约");
+var skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray();
+Check(skipped.Length == 0, "存档跳过资料 " + string.Join(", ", skipped));
+return new { animal, prior, book, learned, defended = true, released = true, skipped };

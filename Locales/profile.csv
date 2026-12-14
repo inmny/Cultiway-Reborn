@@ -134,6 +134,11 @@ Cultiway.Profile.JoinMaster,拜{0}为师,Studied under {0}
 Cultiway.Profile.Graduate,出师  ·  {0},Graduated under {0}
 Cultiway.Profile.Study,受传  ·  {0},Inherited  ·  {0}
 Cultiway.Profile.NoKin,暂无可追溯的亲缘或师承,No recorded family or teacher
+Cultiway.Profile.ClanChief,家主,Clan chief
+Cultiway.Profile.ClanSteward,代管,Acting chief
+Cultiway.Profile.ClanHeir,家学传人,Lineage disciple
+Cultiway.Profile.SpiritCompanion,契约灵兽,Spirit companion
+Cultiway.Profile.SpiritKeeper,契主,Bond keeper
 Cultiway.Profile.Teacher,师父,Teacher
 Cultiway.Profile.Student,弟子,Student
 Cultiway.Profile.Successor,衣钵传人,Successor

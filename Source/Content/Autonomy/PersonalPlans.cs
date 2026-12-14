@@ -206,6 +206,7 @@ internal sealed partial class PersonalPlans : BaseSystem
     protected override void OnUpdateGroup()
     {
         double now = SimulationTime.DiagnosticTime;
+        ResidentActivity.Tick(World.world.getCurWorldTime());
         SupplyOrders.Expire(now);
         int count = 0;
         int generation = Space.Generation;
@@ -242,7 +243,11 @@ internal sealed partial class PersonalPlans : BaseSystem
     internal void Depart(long id)
     {
         var actor = World.world?.units?.get(id);
-        if (actor != null) WorkClock.End(actor);
+        if (actor != null)
+        {
+            ResidentActivity.Wake(actor);
+            WorkClock.End(actor);
+        }
         records.Remove(id);
         Space.Remove(id);
         SupplyOrders.Cancel(id);
@@ -251,6 +256,7 @@ internal sealed partial class PersonalPlans : BaseSystem
     /// <summary>世界卸载后不得沿用旧人物和位置。</summary>
     private void ClearWorld()
     {
+        PopulationRegister.Clear();
         SupplyOrders.Clear();
         Space.Clear();
         records.Clear();

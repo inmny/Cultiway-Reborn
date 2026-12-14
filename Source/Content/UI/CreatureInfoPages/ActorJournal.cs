@@ -170,7 +170,14 @@ internal static class ActorJournal
             Person(owner.sect.GetLeaderActor(), "SectHead");
         }
         if (actor.clan != null)
+        {
             list.Add(Icon("cultilog/log_cat_sect"), actor.clan.name, T("Clan"), () => WindowNewCreatureInfo.VisitChapter(nameof(ForcePage)));
+            var steward = Autonomy.ClanLineage.Steward(actor.clan);
+            Person(steward, steward == actor.clan.getChief() ? "ClanChief" : "ClanSteward");
+            Person(Autonomy.ClanLineage.Successor(actor.clan), "ClanHeir");
+        }
+        if (YaoBeasts.SpiritBond.Other(actor) is { } partner)
+            Person(partner, YaoBeasts.SpiritBond.IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper");
         foreach (var parent in actor.getParents()) Person(parent, "Parent");
         Person(actor.lover, "Partner");
         foreach (var child in actor.getChildren(false)) Person(child, "Child");
