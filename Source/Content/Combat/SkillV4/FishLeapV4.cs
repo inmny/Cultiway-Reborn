@@ -12,6 +12,9 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, IWaterRoute, ICombatTravel
 {
+    /// <summary>使用本形态的身法画法。</summary>
+    public StepKind Step => StepKind.Fish;
+
     /// <summary>水面资格由鱼跃本身确认。</summary>
     public CombatTravel Travel => default;
 

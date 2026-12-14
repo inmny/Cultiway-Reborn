@@ -556,6 +556,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.UpdatePreparation(SpellInstance part)
     {
+        if (part.Step.Shape is ICombatTravel travel) brush.PrepareTravel(part, travel.Step);
         if (part.Recipe.Swarm != null) LockGroupAim(part);
         if (part.Recipe.Source != null) UpdateSourceAim(part);
         if (Local != null)
@@ -988,6 +989,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             if (result.Kind is SpellEventKind.Obstacle or SpellEventKind.Blocked) brush.NoteInteraction(result);
         }
         else if (strike?.IsSecondary(part, result) != true) part.DrawFeedback(result, brush);
+        if (part.Step.Shape is ICombatTravel) brush.ObserveTravel(part, result);
         brush.ObserveImpact(part, result);
         if (result.Kind == SpellEventKind.Damage && result.Amount > 0f && !part.IsFollowUp && part.Recipe.CloseStrike)
             SpreadStrike(part, result);

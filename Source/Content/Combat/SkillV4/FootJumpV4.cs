@@ -59,6 +59,9 @@ internal static class FootJumpV4
 
     private sealed class JumpShape(bool thunder) : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, ICombatTravel
     {
+        /// <summary>使用本形态的身法画法。</summary>
+        public StepKind Step => thunder ? StepKind.Thunder : StepKind.Stone;
+
         /// <summary>踏击优先落在敌人附近，普通跳跃按落脚位置选用。</summary>
         public CombatTravel Travel => thunder ? new(Minimum: ThunderStompCast.MinRange, Strikes: true) :
             new(Minimum: StoneHopCast.MinRange);

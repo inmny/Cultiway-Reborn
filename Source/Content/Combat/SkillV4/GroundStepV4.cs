@@ -15,7 +15,6 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static class GroundStepV4
 {
     private const SpellEventKind Stops = SpellEventKind.Arrived | SpellEventKind.Interrupted | SpellEventKind.Obstacle;
-    private enum StepKind { Retreat, Shade, Wind, Void, Grapple }
     private const float AnchorDelay = GrappleStepCast.CastTime + GrappleStepCast.TightenTime;
     private const float GrappleTravel = AnchorDelay + GrappleStepCast.StepTime;
 
@@ -62,6 +61,9 @@ internal static class GroundStepV4
     private sealed class StepShape(StepKind kind, float windup) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
         ISceneMotion, IWorldSpellRoute, ICombatTravel
     {
+        /// <summary>使用本形态的身法画法。</summary>
+        public StepKind Step => kind;
+
         /// <summary>退步反向点选，斜影步固定步长，搭索等到收紧才开始移动。</summary>
         public CombatTravel Travel => kind switch
         {

@@ -6,11 +6,17 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
+/// <summary>随移动形态继承的步法。词条、换阵和后招共用同一套起落与轨迹表现。</summary>
+internal enum StepKind { Retreat, Shade, Wind, Void, Grapple, Stone, Thunder, Fish, Wave }
+
 /// <summary>只由实际移动施术者的形态提供。挥击、护体等控制姿态的法术不参与。</summary>
 internal interface ICombatTravel
 {
     /// <summary>成品保留原来的点选方向、步长和起步条件。</summary>
     CombatTravel Travel { get; }
+
+    /// <summary>脚下留下的痕迹，由移动方式决定。</summary>
+    StepKind Step { get; }
 }
 
 /// <summary>战术层以实际脚点和法体轨迹估算落脚。距离和费用读成品，完整路线仍交原术复核。</summary>
