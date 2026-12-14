@@ -49,7 +49,12 @@ internal sealed partial class SpellSourceRuntime
                 break;
             case SpellSourceKind.Gate:
                 // 各门轮流承接阵位。门数有上限，弹数由配方决定。
-                point = group.Gates[port.Slot % group.Gates.Length];
+                if (part.Recipe.Swarm is { } swarm)
+                {
+                    Vector3 centre = world.LocalCaster?.Foot ?? SpatialActorPose.Foot(world.Caster);
+                    point = centre + up * 1.55f + swarm.Offset(port.Slot, age, group.Aim.Forward);
+                }
+                else point = group.Gates[port.Slot % group.Gates.Length];
                 break;
             case SpellSourceKind.Vein:
                 point = step.Origin;

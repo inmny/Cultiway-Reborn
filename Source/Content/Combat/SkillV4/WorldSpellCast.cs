@@ -500,6 +500,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorldParts.UpdatePreparation(SpellInstance part)
     {
+        if (part.Recipe.Swarm != null) LockGroupAim(part);
         if (part.Recipe.Source != null) UpdateSourceAim(part);
         if (Local != null)
         {

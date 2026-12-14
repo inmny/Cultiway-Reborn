@@ -19,7 +19,7 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "autonomous-storm", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "autonomous-storm", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed", "staged-duel", "staged-hundred", "staged-storm", "staged-army"))
     parser.add_argument("--weapon", choices=("spear", "sword", "shield", "axe", "hammer", "bow"), default="spear")
     parser.add_argument("--opponents", type=int, choices=(1, 10, 100), default=10, help="完整流派对练、两场混战或一敌百")
     parser.add_argument("--moves", default="", help="逐招片段编号，可用逗号分隔选取补录片段")
@@ -42,6 +42,8 @@ def main():
             scenario = 'record_guard.script'
         elif args.scene in ('autonomous', 'autonomous-basic', 'autonomous-grown', 'autonomous-mixed', 'autonomous-storm'):
             scenario = 'record_autonomous.script'
+        elif args.scene.startswith('staged-'):
+            scenario = 'record_staged_combat.script'
         elif args.scene == 'duel':
             scenario = 'record_duel.script'
         elif args.scene == 'spear-chain':
@@ -75,7 +77,7 @@ def main():
     if args.scene in ('crowd', 'crowd-mixed'):
         pid = int(os.environ['CULTIWAY_DEV_PID'])
         concurrent = other_games(pid)
-    long_run = args.scene in ('hammer-catalog', 'bow-catalog') or (
+    long_run = args.scene.startswith('staged-') or args.scene in ('hammer-catalog', 'bow-catalog') or (
         args.scene == 'live-combos' and (args.opponents == 100 or args.weapon in ('shield', 'hammer', 'bow')))
     timeout = '210000' if long_run else '110000'
     result = baseline.call('run', str(script), timeout)

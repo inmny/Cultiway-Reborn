@@ -83,6 +83,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         internal Vector3 Centre;
         /// <summary>本次显化的虚门出口，数量不超过该阵的实际份数。</summary>
         internal Vector3[] Gates;
+        // 移动门只随仍在候发或收势的阵位显示，避免已放行的门残留在旧位置。
+        internal float MovingGateScale;
         internal bool Invalid;
         internal Binding Binding;
         internal float Pulse = -1f;
@@ -134,7 +136,10 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
                 : ActorActionDisplay.FacesRight(world.Caster, aim.Forward);
         if (recipe.Source.Kind == SpellSourceKind.Gate &&
             recipe.Source.Delivery is not (SpellDelivery.Drop or SpellDelivery.Overhead))
-            group.Gates = GateLocations(group, steps.Count);
+        {
+            if (recipe.Swarm == null) group.Gates = GateLocations(group, steps.Count);
+            else group.MovingGateScale = Mathf.Clamp(recipe.Swarm.Extent * .25f / steps.Count, .19f, .68f);
+        }
         if (recipe.Source.Kind is SpellSourceKind.Imprint or SpellSourceKind.Borrow &&
             !Bind(group, steps.Count, recipe.FollowPermission, trigger)) return false;
         Beat beat = null;

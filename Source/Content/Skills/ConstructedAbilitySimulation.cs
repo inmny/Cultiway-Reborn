@@ -1707,7 +1707,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Actor, hit.Point, actor.Id);
             if (observation?.Pending != true && response.Damage.HealthLost > 0)
                 PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Damage, hit.Point, actor.Id,
-                    response.Damage.HealthLost);
+                    response.Damage.HealthLost, velocity: response.ForceApplied ? response.VelocityChange : default);
         }
         ContactConfirmed?.Invoke(new ConstructedContact(running.Id, running.Cast.Plan.Id, contactOwner.Id, actor.Id,
             node, hit.Point, hit.Normal, LogicTime, running.Cast.Age, result, ContactPartPresent(running, node),

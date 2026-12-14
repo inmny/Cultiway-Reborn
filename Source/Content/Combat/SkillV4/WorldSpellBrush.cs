@@ -16,7 +16,7 @@ internal interface IWorldSpellSurface : IDisposable
 }
 
 /// <summary>把四代的世界坐标和真实触点交给现有画法，装饰走独立的共用画层。</summary>
-internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
+internal sealed class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposable
 {
     /// <summary>原版法体画层把一格高度投到地图纵轴上的距离。</summary>
     internal const float HeightProjection = .83f;
@@ -187,6 +187,41 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     private static bool DescendsSteeply(in SpellFrame frame) =>
         frame.Velocity.z < -((Vector2)frame.Velocity).magnitude && frame.Velocity.z < -.1f;
+
+    void ISpellGroupBrush.DrawRemnant(Vector2 point, string material, int seed, Vector3? destination, float progress)
+    {
+        var tone = material switch
+        {
+            SpellV4Decorations.Fire => "#ff8638",
+            SpellV4Decorations.Lightning => "#c89aff",
+            SpellV4Decorations.Wood or SpellV4Decorations.Poison => "#8ada71",
+            SpellV4Decorations.Earth => "#eca255",
+            _ => "#79dfff"
+        };
+        float angle = seed * 2.399963f;
+        Vector3 tilt = new(.18f * Mathf.Cos(angle), .12f * Mathf.Sin(angle), 1f);
+        Vector3 foot = point;
+        float fade = 1f - progress;
+        var layer = BehindActors;
+        layer.Disc(foot, new Vector2(.43f, .18f), "#182438", .76f * fade);
+        layer.Line(foot - Vector3.right * .38f, foot + Vector3.right * .38f, .07f, tone, fade);
+        if (material == SpellV4Decorations.Metal)
+        {
+            layer.Line(foot, foot + tilt * 1.24f, .21f, "#183452", fade);
+            layer.Line(foot, foot + tilt, .14f, tone, fade);
+            layer.Line(foot, foot + tilt, .065f, "#fffce7", fade);
+            var guard = foot + tilt * .92f;
+            layer.Line(guard - Vector3.right * .26f, guard + Vector3.right * .26f, .11f, "#ffd774", fade);
+        }
+        else layer.Disc(foot + tilt * .18f, Vector2.one * .23f, tone, fade);
+        if (destination is not { } target) return;
+        Vector3 Flight(float t) => Vector3.Lerp(foot, target, t * t) + tilt * (Mathf.Sin(t * Mathf.PI) * 1.5f);
+        Vector3 head = Flight(progress);
+        Vector3 tail = Flight(Mathf.Max(0, progress - .22f));
+        layer.Line(tail, head, .17f, tone, .57f);
+        layer.Line(tail, head, .062f, "#fff5d8", .9f);
+        layer.Disc(head, Vector2.one * .105f, "#fffbed");
+    }
 
     internal void PaintGather(in SpellFrame frame, float radius)
     {

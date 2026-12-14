@@ -125,19 +125,19 @@ internal static class HangingBladeV4
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Draw(frame, frame.Progress * FallAt, -1f, default, false);
+                Art(world, frame).Draw(frame, frame.Progress * FallAt, -1f, default, false);
         }
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Draw(frame, FallAt + frame.Progress * FallFor, -1f, default, false);
+                Art(world, frame).Draw(frame, FallAt + frame.Progress * FallFor, -1f, default, false);
         }
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world || (result.Kind & Stops) == 0) return;
-            BladeArt art = Art(world, frame.Seed);
+            BladeArt art = Art(world, frame);
             SpellFrame stopped = frame;
             Vector3 contact = result.Point;
             bool blocked = result.Kind == SpellEventKind.Obstacle;
@@ -146,43 +146,28 @@ internal static class HangingBladeV4
                     GroundImpactMarks.BladeCut | GroundImpactMarks.Dust | GroundImpactMarks.Sparks,
                     unchecked((int)world.Cast.Id - frame.Seed), world.Cast.Allows);
             float stopAt = FallAt + frame.Progress * FallFor;
-            float duration = BladeArt.Scale(frame) > 1f ? HangingBladeGrandDrawing.RecoverFor : HangingBladeDrawing.RecoverFor;
+            float duration = HangingBladeDrawing.RecoverFor;
             world.KeepArt(frame.Seed, duration, age => art.Draw(stopped, stopAt + age, age, contact, blocked));
         }
 
-        private static BladeArt Art(WorldSpellBrush world, int part)
+        private static BladeArt Art(WorldSpellBrush world, in SpellFrame frame)
         {
+            int part = frame.Seed;
+            int detail = frame.Size.z >= 2f ? 3 : 1;
             int seed = unchecked(world.Seed - part);
-            return world.UseArt(part, root => new BladeArt(root, seed));
+            return world.UseArt(part, root => new BladeArt(root, seed, detail));
         }
     }
 
-    private sealed class BladeArt(Transform root, int seed) : IDisposable
+    private sealed class BladeArt(Transform root, int seed, int detail) : IDisposable
     {
-        private readonly HangingBladeDrawing blade = new(root, seed);
-        private HangingBladeGrandDrawing grand;
-
-        internal static float Scale(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
-
+        private readonly HangingBladeDrawing blade = new(root, seed, detail);
         internal void Draw(in SpellFrame frame, float time, float age, Vector3 contact, bool blocked)
         {
             blade.Draw(frame.Position, frame.Size, frame.Forward.x < 0f ? -1f : 1f, time, -frame.Velocity.z, age,
                 contact, blocked);
-            float size = Scale(frame);
-            if (size > 1f)
-                (grand ??= new HangingBladeGrandDrawing(root, Vector2.zero, 0, default, seed))
-                    .Draw(time, frame.Position.z, age, contact, blocked, frame.Position, size);
-            else
-            {
-                grand?.Dispose();
-                grand = null;
-            }
         }
 
-        public void Dispose()
-        {
-            blade.Dispose();
-            grand?.Dispose();
-        }
+        public void Dispose() => blade.Dispose();
     }
 }

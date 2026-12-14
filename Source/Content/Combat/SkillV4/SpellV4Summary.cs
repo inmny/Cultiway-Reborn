@@ -21,6 +21,11 @@ internal sealed class SpellV4Summary
         if ((draft ?? SpellV4Creations.DesignOf(id)) is not { } design) return;
         foreach (string key in design.Affixes)
             Add(key, "Cultiway.SkillV4.Interaction." + key);
+        if (design.Swarm is { } swarm)
+        {
+            string Layout(SwarmLayout layout) => LMTools.GetOrKey(Prefix + "swarm." + layout);
+            (Affixes ??= new())["swarm"] = Layout(swarm.From) + " → " + Layout(swarm.To) + " ×" + swarm.Count;
+        }
         if (design.Cadence is { } cadence)
         {
             Add("layout." + cadence.Layout, Prefix + "layout." + cadence.Layout);
@@ -30,8 +35,19 @@ internal sealed class SpellV4Summary
             Add("layout." + arrangement.Mode, Prefix + "layout." + arrangement.Mode);
 
         // 后招可以也是自创术。按接续顺序显示每段要求，使用基础术名避免泄漏内部编号。
-        while (design?.Follow is { } next && SpellV4Catalog.TryGet(next, out var child))
+        while (design != null)
         {
+            if (design.Stages != null)
+                foreach (var stage in design.Stages)
+                {
+                    if (!SpellV4Catalog.TryGet(stage.Spell, out var destination)) continue;
+                    string when = LMTools.GetOrKey(Prefix + "on." + stage.On);
+                    if (stage.Gather > 0) when += "·" + LMTools.GetOrKey(Prefix + "gather") + "≥" + stage.Gather;
+                    if (stage.Condition != StageCondition.Always) when += "·" + LMTools.GetOrKey(Prefix + stage.Condition);
+                    Follow += (Follow == null ? "" : " / ") + when + "·" + LMTools.GetOrKey(destination.Label);
+                    if (stage.Repeat > 1) Follow += " ×" + stage.Repeat;
+                }
+            if (design.Follow is not { } next || !SpellV4Catalog.TryGet(next, out var child)) break;
             string trigger = design.DamageFrequency == SpellDamageFrequency.Legacy
                 ? LMTools.GetOrKey(Prefix + "on." + design.On)
                 : LMTools.GetOrKey("Cultiway.SkillV4.DamageFollow." + design.DamageFrequency);

@@ -36,10 +36,12 @@ public readonly struct SpellTileChange(long tileId, Vector3 point, string operat
 public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long target = 0, float amount = 0f,
     Vector2 direction = default, SpellSubject subject = SpellSubject.Unspecified, Vector3? from = null,
     IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null, SpellGroundFootprint? ground = null,
-    Vector2? recipientFoot = null)
+    Vector2? recipientFoot = null, Vector3 appliedVelocity = default)
 {
     public SpellEventKind Kind { get; } = kind;
     /// <summary>已结算对象当时的脚点，可能和碰撞发生的位置不同。</summary>
+    /// <summary>受力判定后实际交给目标的速度变化，抵抗时为零。</summary>
+    public Vector3 AppliedVelocity { get; } = appliedVelocity;
     public Vector2? RecipientFoot { get; } = recipientFoot;
     public Vector3 Point { get; } = point;
     public long Target { get; } = target;
@@ -70,7 +72,7 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
     /// <summary>补充落区或状态回执时，保留同一次结算的其余资料。</summary>
     private SpellEvent(in SpellEvent original, SpellGroundFootprint? ground, Combat.StatusReceipt status)
         : this(original.Kind, original.Point, original.Target, original.Amount, original.Direction, original.Subject,
-            original.From, original.Tiles, original.GuardHeld, ground, original.RecipientFoot) => Status = status;
+            original.From, original.Tiles, original.GuardHeld, ground, original.RecipientFoot, original.AppliedVelocity) => Status = status;
 
     /// <summary>附上实际生效或解除的状态实例。</summary>
     internal SpellEvent WithStatus(Combat.StatusReceipt status) => new(this, Ground, status);
@@ -100,6 +102,12 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal bool ConfirmsDirectHit { get; set; }
     /// <summary>生成场景或核对联动条件时沿用正式编排保留的后招资料。</summary>
     internal SpellRecipe Continuation { get; set; }
+    /// <summary>同一轮阵列最多接受几次此阶段，零沿用通常的重复规则。</summary>
+    internal int StageLimit { get; set; }
+    /// <summary>一次受理排入的后续批数，供编译期计算。</summary>
+    internal int StageBatches { get; set; } = 1;
+    /// <summary>汇合时至少需要的独立法体数。</summary>
+    internal int GatherMinimum { get; set; }
     internal bool UsesFormationGround { get; set; }
     internal SpellDamageFrequency DamageFrequency { get; set; }
 }
@@ -146,6 +154,10 @@ public sealed class SpellRecipe(SpellShape shape)
     /// <summary>高处离手时，允许法体提供自带下降和反弹的路线。</summary>
     internal TrajectoryRule ElevatedTrajectory;
     public SpellLayout Layout;
+    /// <summary>可选的动态阵势，实际节拍仍归原阵列。</summary>
+    internal SpellSwarm Swarm;
+    /// <summary>这一轮被收束的真实触点，供预警与余迹使用。</summary>
+    internal IReadOnlyList<Vector2> Gathering;
     public int Count = 1;
     public float Spacing;
     public float Interval;

@@ -1,0 +1,175 @@
+// 同一演武场的远近战。只预设境界、已学术式和开场敌意，开战后只记录与跟镜。
+Randy.resetSeed(82491);
+bool crowd = scene is "staged-hundred" or "staged-army";
+bool elemental = scene == "staged-storm";
+const float x0 = 68f, y0 = 73f;
+for (int x = 36; x <= 105; x++)
+for (int y = 49; y <= 94; y++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var hero = Make(x0);
+Place(hero, x0, y0);
+var author = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations", true);
+var designType = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design", true);
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", F);
+string Register(object data)
+{
+    object design = Newtonsoft.Json.Linq.JObject.FromObject(data).ToObject(designType);
+    author.GetMethod("Restore", F).Invoke(null, new[] { design });
+    return (string)designType.GetMethod("Identity", F).Invoke(design, null);
+}
+string Rain(string basis) => Register(new { Rules = 3, Basis = basis,
+    Swarm = new { From = 2, To = 2, Beat = 100, Window = 1000, Extent = 16, Wave = 3, Spacing = 155, Distribute = false },
+    Stages = new[] { new { On = 2, Spell = basis, Gather = 3 } } });
+string swords = Rain("v4.hanging_blade");
+string volley = Register(new { Rules = 3, Basis = "v4.spirit_blade", Affixes = new[] { "gate_release" },
+    Swarm = new { From = 1, To = 5, Beat = 80, Window = 1120, Wave = 3, Spacing = 135, Extent = 17, Path = new[] { 1 } },
+    Stages = new[] { new { On = 1, Spell = swords, Delay = 200 } } });
+string burst = Register(new { Rules = 3, Basis = "v4.spirit_blade",
+    Swarm = new { From = 5, To = 0, Beat = 80, Window = 1440, Wave = 5, Spacing = 155, Extent = 19 },
+    Stages = new[] { new { On = 32, Spell = "v4.hanging_blade", Limit = 6 } } });
+string flame = Register(new { Rules = 3, Basis = "v4.fireball",
+    Swarm = new { From = 3, To = 2, Beat = 120, Window = 840, Wave = 2, Spacing = 155, Extent = 14 },
+    Stages = new[] { new { On = 32, Spell = "v4.fire_pillar", Limit = 3 } } });
+string frost = Register(new { Rules = 3, Basis = "v4.ice_lance",
+    Swarm = new { From = 7, To = 1, Beat = 120, Window = 720, Wave = 2, Spacing = 150, Extent = 14, Path = new[] { 1 } },
+    Stages = new[] { new { On = 32, Spell = "v4.lightning" } } });
+void Train(Actor actor, string[] known)
+{
+    var owner = actor.GetExtend();
+    var elements = new float[Cultiway.Const.ElementIndex.Count];
+    elements[actor == hero ? Cultiway.Const.ElementIndex.Iron : Cultiway.Const.ElementIndex.Fire] = 2f;
+    owner.GetOrAddComponent<Cultiway.Core.Components.ElementRoot>() = new Cultiway.Core.Components.ElementRoot(elements);
+    Cultisyses.Xian.GrantToRealm(owner, Cultiway.Content.Const.XianLevels.Yuanying);
+    var abilities = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, abilities);
+    foreach (var entry in abilities.Where(h => h.ProviderId == "content.learned_spell_v4")) owner.ForgetSkill(entry.Source);
+    foreach (var id in known) Check((bool)learn.Invoke(null, new object[] { owner, id }), "学会 " + id);
+    Equip(actor, "sword_iron");
+}
+Train(hero, elemental ? new[] { frost, flame } : new[] { volley, burst });
+City Army(float x)
+{
+    Actor founder = Make(x);
+    Place(founder, x, 55f);
+    founder.joinLanguage(World.world.languages.newLanguage(founder, true));
+    founder.setCulture(World.world.cultures.newCulture(founder, true));
+    World.world.kingdoms.makeNewCivKingdom(founder);
+    var city = World.world.cities.buildNewCity(founder, founder.current_tile.zone);
+    founder.joinCity(city);
+    return city;
+}
+City away = null;
+if (crowd)
+{
+    var home = Army(40f);
+    away = Army(98f);
+    hero.joinCity(home);
+    hero.setProfession(UnitProfession.Warrior);
+    World.world.wars.newWar(home.kingdom, away.kingdom, WarTypeLibrary.normal);
+}
+var foes = new Actor[crowd ? 100 : 1];
+for (int i = 0; i < foes.Length; i++)
+{
+    float x = x0 + (crowd ? 3.8f + i / 10 * 1.06f : 7f);
+    var enemy = foes[i] = Make(x);
+    Place(enemy, x, y0 + (crowd ? ((i + 5) % 10 - 5) * 1.04f : 0f));
+    if (crowd)
+    {
+        enemy.joinCity(away);
+        enemy.setProfession(UnitProfession.Warrior);
+        if (scene == "staged-hundred") enemy.GetExtend().SetPowerLevel(4.55f);
+        Equip(enemy, i % 5 == 0 ? "spear_iron" : "sword_iron");
+    }
+    else
+    {
+        enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+        Train(enemy, elemental ? new[] { flame, frost } : new[] { volley, burst });
+    }
+}
+var people = foes.Prepend(hero).ToArray();
+var ids = new HashSet<long>(foes.Select(a => a.id));
+CameraAt(x0 + 3.5f, y0 + 2.8f, crowd ? 10.5f : 9.1f);
+await Advance(.25f);
+await Settle(1.4f);
+var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+var spells = new Dictionary<long, Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+var frames = new List<double>();
+var orders = new List<object>();
+int scripted = 0, own = 0;
+var hook = new HarmonyLib.Harmony("Cultiway.Test.StagedAbilities");
+var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Where(c => c.enabled).ToArray();
+double begin = World.world.getCurWorldTime(), last = begin;
+var video = startRecording(crowd ? "元婴剑修 · 百人围阵" : elemental ? "冰火交锋" : "元婴剑修 · 双翼交锋", 40);
+int alive = foes.Length, hostile = alive;
+var snapshots = new List<object>();
+try
+{
+    foreach (var canvas in canvases) canvas.enabled = false;
+    hook.Patch(typeof(ActiveAbilityService).GetMethod(nameof(ActiveAbilityService.TryUse), F),
+        postfix: new HarmonyLib.HarmonyMethod(typeof(NaturalAbilityProbe).GetMethod(nameof(NaturalAbilityProbe.After))));
+    NaturalAbilityProbe.Started = (actor, handle, origin) =>
+    {
+        if (actor.Base != hero && !ids.Contains(actor.Base.id)) return;
+        if (origin != ActiveAbilityUseOrigin.Autonomous) scripted++;
+        if (actor.Base == hero && handle.ProviderId == "content.learned_spell_v4") own++;
+        orders.Add(new { t = World.world.getCurWorldTime() - begin, actor = actor.Base.id, handle.EntryId, origin = origin.ToString() });
+    };
+    foreach (Actor actor in people)
+    {
+        CombatStatusEffects.RemoveStatus(actor, hold);
+        actor.removeTrait("super_health");
+        actor.cancelAllBeh(); actor.setStatsDirty(); actor.updateStats(); actor.setHealth(actor.getMaxHealth());
+        actor.attack_timer = 0; actor.data.stamina = 100;
+        var owner = actor.GetExtend();
+        if (owner.HasCultisys<Xian>()) WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), actor.stats[BaseStatses.MaxWakan.id]);
+        if (actor == hero) continue;
+        actor.addAggro(hero); hero.addAggro(actor); actor.setAttackTarget(hero);
+    }
+    hero.setAttackTarget(foes[0]);
+    Config.paused = false;
+    var center = new Vector2(x0 + (crowd ? 4f : 3.5f), y0);
+    double stopAt = crowd ? 30 : 17;
+    while (last - begin < stopAt)
+    {
+        await Game.NextFrame();
+        last = World.world.getCurWorldTime();
+        frames.Add(Time.unscaledDeltaTime * 1000d);
+        foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active) spells[spell.Id] = spell;
+        alive = foes.Count(a => a.isAlive() && ids.Contains(a.id));
+        if (snapshots.Count <= last - begin)
+            snapshots.Add(new { t = last - begin, alive, heroHealth = hero.getHealth(),
+                foesHealth = foes.Where(a => a.isAlive() && ids.Contains(a.id)).Sum(a => (long)a.getHealth()) });
+        if (!hero.isAlive() || alive == 0) { stopAt = Math.Min(stopAt, last - begin + 1.6); continue; }
+        hostile = foes.Count(a => a.isAlive() && ids.Contains(a.id) && a.kingdom.isEnemy(hero.kingdom));
+        Vector2 focus = crowd ? hero.current_position + Vector2.right * 3.5f : (hero.current_position + foes[0].current_position) * .5f;
+        center = Vector2.Lerp(center, focus, .14f);
+        CameraAt(center.x, center.y + 2.8f, crowd ? Mathf.Lerp(8.8f, 10.5f, alive / 100f) : 9.1f);
+    }
+}
+finally
+{
+    Config.paused = true;
+    hook.UnpatchSelf(); NaturalAbilityProbe.Started = null;
+    foreach (var canvas in canvases) if (canvas != null) canvas.enabled = true;
+    await Finish();
+}
+var facts = spells.Values.SelectMany(s => s.Facts.Select(f => new { s.Definition, t = f.WorldTime - begin, f.Phase, f.Target, f.HealthLost })).ToArray();
+var report = new { video, hero = hero.id, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots };
+File.WriteAllText(Path.Combine(folder, "combat.json"), JsonConvert.SerializeObject(report));
+Check(own > 0 && scripted == 0, "自主施法", orders);
+Check(facts.Any(f => f.HealthLost > 0), "实际扣血");
+return new { passed = true, video, alive, own, scripted };
+
+public static class NaturalAbilityProbe
+{
+    public static Action<ActorExtend, ActiveAbilityHandle, ActiveAbilityUseOrigin> Started;
+    public static void After(ActorExtend caster, ActiveAbilityHandle handle, ActiveAbilityUseOrigin origin, bool __result)
+    {
+        if (__result) Started?.Invoke(caster, handle, origin);
+    }
+}

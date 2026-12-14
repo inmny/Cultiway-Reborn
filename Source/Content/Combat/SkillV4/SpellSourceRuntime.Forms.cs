@@ -58,8 +58,10 @@ internal sealed partial class SpellSourceRuntime
             if (outlet.End >= 0f && after <= 0f) continue;
             Vector2 p = project(outlet.Point);
             float live = outlet.End < 0f ? SmoothStep(0f, 1f, (now - outlet.Opened) * 4f) : after;
-            if (g.Source.Kind == SpellSourceKind.Gate && vertical)
-                Rift(c, p, unit, age, live * a, ink, vertical, outlet.Slot);
+            if (g.MovingGateScale > 0f)
+                Rift(c, p, unit * g.MovingGateScale, age, live * a, ink, false, outlet.Slot);
+            else if (g.Source.Kind == SpellSourceKind.Gate && vertical)
+                Rift(c, p, unit, age, live * a, ink, true, outlet.Slot);
             if (g.Source.Kind == SpellSourceKind.Vein)
                 Fault(c, p, unit, live * a, ink, outlet.Slot, after, since);
             float flash = Max(after, outlet.End < 0f ? outlet.Near * .46f : 0f);

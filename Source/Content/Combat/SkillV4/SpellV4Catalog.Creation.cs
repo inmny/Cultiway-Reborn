@@ -118,19 +118,28 @@ internal static partial class SpellV4Catalog
     /// <summary>沿已登记引用检查深度和循环，实例运行时仍受共用总额度约束。</summary>
     internal static bool CanReference(SpellV4Design design)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal) { design.Identity() };
-        string next = design.Follow;
-        for (int depth = 0; next != null; depth++)
+        var path = new HashSet<string>(StringComparer.Ordinal) { design.Identity() };
+        int remaining = 128;
+        return Visit(design, 0);
+
+        bool Visit(SpellV4Design node, int depth)
         {
-            if (depth >= 8 || !seen.Add(next)) return false;
-            if (IsBasis(next)) return true;
-            if (SpellV4Creations.Find(next) is not { Knight: null } entry) return false;
-            next = entry.Design.Follow;
+            if (node.Follow != null && !Child(node.Follow, depth)) return false;
+            if (node.Stages != null)
+                foreach (var stage in node.Stages)
+                    if (!Child(stage.Spell, depth)) return false;
+            return true;
         }
-        return true;
+
+        bool Child(string id, int depth)
+        {
+            if (--remaining < 0 || depth >= 8 || !path.Add(id)) return false;
+            bool valid = IsBasis(id) || SpellV4Creations.Find(id) is { Knight: null } entry && Visit(entry.Design, depth + 1);
+            path.Remove(id);
+            return valid;
+        }
     }
 
-    /// <summary>大部分基础术依照自身的默认配置进入学习候选。</summary>
     internal static bool IsBasis(string id) => id != null && bases.ContainsKey(id);
 
     /// <summary>按实际运动与柱脚大小提供可用词条。</summary>
@@ -164,6 +173,12 @@ internal static partial class SpellV4Catalog
         return result.ToArray();
     }
 
+    /// <summary>按原术的投送、形体和资格判断，独占动作和锁定物件不拆成群体。</summary>
+    internal static bool CanGroup(BasicSpellDefinition definition, SpellRecipe recipe) =>
+        recipe.Count == 1 && AllowsSlots(definition) && recipe.DurationByStep == null &&
+        recipe.Shape is not IWorldSpellMotion && DeliveryFor(definition, recipe) is
+            SpellDelivery.Flight or SpellDelivery.Directed or SpellDelivery.Drop or SpellDelivery.Overhead or SpellDelivery.Site;
+
     internal static bool IsOpening(string id) => id is OrbitRelease or DeepOrbitRelease || IsSource(id);
     internal static bool IsFlight(string id) => id is "arc" or "low_arc" or "sky_fall" or FlankFlight or DiveFlight or ReturnSweep;
 
@@ -173,7 +188,7 @@ internal static partial class SpellV4Catalog
           IsOpening(next) && id == "sky_fall" || IsFlight(id) && IsFlight(next)));
 
     /// <summary>一个主位才能聚势，已有缩短起手的词条仍可并用。</summary>
-    internal static bool CanGather(SpellV4Design design) => design?.Arrangement == null &&
+    internal static bool CanGather(SpellV4Design design) => design?.Swarm == null && design?.Arrangement == null &&
         (design?.Cadence == null || design.Cadence.Value.Layout == SpellV4Layout.Tempo);
 
     /// <summary>以基础术实际产生的结果作为接续候选。</summary>
@@ -263,6 +278,36 @@ internal static partial class SpellV4Catalog
         if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
         if (design.Cadence is { } cadence) recipe = ApplyCadence(design.Basis, recipe, cadence);
         if (source != null) ApplySource(source, main.Definition, main.Recipe, recipe);
+        if (design.Swarm is { } swarm)
+        {
+            var delivery = DeliveryFor(main.Definition, main.Recipe);
+            if (!CanGroup(main.Definition, main.Recipe) || recipe.Arrangement != null || recipe.Opening.Seconds > 0 ||
+                gathered || deepGathered || design.Affixes.Contains("sky_fall"))
+                throw new InvalidDataException("本术不能在现有起势上再次布阵");
+            bool ground = delivery is SpellDelivery.Drop or SpellDelivery.Overhead or SpellDelivery.Site;
+            recipe.Arrangement = swarm.Arrange(ground);
+            recipe.Swarm = swarm.Copy();
+            recipe.Swarm.Prepare(swarm.Count >= 64);
+            if (main.Definition.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control))
+                recipe.Swarm.Distribute = false;
+            if (swarm.Path.Length > 0)
+            {
+                if (design.Affixes.Any(IsFlight)) throw new InvalidDataException("重复指定飞行路径");
+                recipe.Duration = Mathf.Max(recipe.Duration, .38f * swarm.Path.Length);
+            }
+            recipe.Count = swarm.Count;
+            recipe.Windup = Mathf.Max(recipe.Windup, .15f + swarm.Shift * .001f);
+            if (!ground)
+            {
+                if (source == null) recipe.Origin = SpellOrigins.AboveSource(1.12f);
+                var contact = recipe.Contact;
+                const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
+                recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
+                    contact.Barrier, contact.RepeatContacts, contact.Force);
+                if (delivery == SpellDelivery.Directed && recipe.FlightRoute == SpellFlightRoute.Native)
+                    recipe.Trajectory = SpellTrajectories.ToAim(recipe.Duration);
+            }
+        }
         SpellRecipe followRecipe = null;
         float followCost = 0f;
         if (design.Follow != null)
@@ -315,6 +360,7 @@ internal static partial class SpellV4Catalog
         recipe.EffectCost = main.Definition.PayOnEffect ? ownCost : 0f;
         recipe.UpfrontCost = main.Definition.PayOnEffect ? 0f : ownCost +
             (design.DamageFrequency == SpellDamageFrequency.Legacy ? followRecipe?.UpfrontCost ?? 0f : 0f);
+        if (design.Stages != null) recipe = CompileStages(design, recipe, ref cost);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);

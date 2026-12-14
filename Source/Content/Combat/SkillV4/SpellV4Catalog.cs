@@ -83,6 +83,8 @@ internal static partial class SpellV4Catalog
         AddPrepared(StoneAndCharmV4.CharmDefinition, StoneAndCharmV4.CharmRecipe, Material.Yin);
         AddPrepared(SummonAndPortalV4.SummonDefinition, SummonAndPortalV4.SummonRecipe, Material.Yang);
         AddPrepared(SummonAndPortalV4.PortalDefinition, SummonAndPortalV4.PortalRecipe, Material.Space);
+        AddBasis("v4.spirit_blade", Material.Metal, SpellV4Content.Register("v4.spirit_blade", "SpiritBlade", "iron",
+            SpiritBladeV4.Recipe, 5f, hostileGround: true), SpiritBladeV4.Recipe, "Cultiway.SkillV4.SpiritBlade");
         AddPrepared(HomingVolleyV4.Definition, HomingVolleyV4.Recipe, Material.Metal);
 
     }

@@ -346,7 +346,16 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         var spell = Resolve(caster, handle);
         if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
-        return spell.AiWeight(caster.Base, target);
+        int weight = spell.AiWeight(caster.Base, target);
+        if (weight <= 0 || SpellV4Creations.DesignOf(spell.Id) is not { } design ||
+            design.Swarm == null && design.Stages == null) return weight;
+        string resource = IsMagicRecipe(handle.Source) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
+        if (!ConstructionResources.CanPay(caster, resource, spell.Cost)) return Mathf.Max(1, weight / 2);
+        // 沿用战斗目标表，不为每个候选重新搜图。实际放行时再检查射程和阵营。
+        int pressure = Mathf.Min(5, caster.Base._aggression_targets.Count);
+        if (design.Swarm is { Distribute: true } && pressure > 1) weight += pressure * 4;
+        if (design.Stages != null) weight += Mathf.Min(3, design.Stages.Length) * 3;
+        return weight;
     }
 
     /// <summary>读取基础术的战斗用途与实际消耗。</summary>

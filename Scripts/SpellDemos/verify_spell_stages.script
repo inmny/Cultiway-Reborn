@@ -1,0 +1,387 @@
+// 独立游戏里通过实际学习和主动施放入口验证多阶段术式。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Friflo.Engine.ECS;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+string selection = "__STAGE__";
+if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8"))
+    throw new ArgumentException("未知阶段 " + selection);
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(65.5f, 77.5f), aim = new(71.4f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    bool Matches(ActiveAbilityHandle handle) => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id;
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    if (handles.Any(Matches)) return handles.Single(Matches);
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    handles.Clear();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(Matches);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 67; row <= 89; row++)
+for (int column = 56; column <= 84; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var caster = Train(Make(camp, "human"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+const BindingFlags instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+Type designType = V4("SpellV4Design");
+var restore = V4("SpellV4Creations").GetMethod("Restore", flags);
+var identity = designType.GetMethod("Identity", instance);
+string Register(object spec)
+{
+    var design = JObject.FromObject(spec).ToObject(designType);
+    restore.Invoke(null, new[] { design });
+    return (string)identity.Invoke(design, null);
+}
+bool Rejected(object spec)
+{
+    try { Register(spec); }
+    catch (TargetInvocationException e) when (e.InnerException is InvalidDataException) { return true; }
+    return false;
+}
+async System.Threading.Tasks.Task Advance(double seconds)
+{
+    double end = World.world.getCurWorldTime() + seconds;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= end, 1500);
+}
+Place(enemy, aim);
+Place(second, aim + Vector2.up * 1.8f);
+Config.paused = false;
+await Advance(.4f);
+if (selection.StartsWith("4") || selection == "6") Place(caster.Base, aim - Vector2.right * 1.4f);
+var history = new List<PixelWorldCast>();
+async System.Threading.Tasks.Task Fire(string key, string id, float seconds)
+{
+    var handle = Learn(caster, id);
+    caster.Base.attack_timer = 0;
+    SkillCooldownService.ClearAll(caster);
+    caster.GetCultisys<Xian>().wakan = 4000;
+    var order = new ActiveAbilityTarget(null, aim, attackKingdom: caster.Base.kingdom);
+    var state = ActiveAbilityService.ResolveControlState(caster, handle);
+    Check(ActiveAbilityService.TryUse(caster, handle, order, ActiveAbilityUseOrigin.Script), key + " 正式受理 " + state.BlockReason);
+    var cast = casts.Last(c => c.Definition == id);
+    history.Add(cast);
+    await Advance(seconds);
+    var phases = cast.Facts.Select(f => f.Phase).ToArray();
+    results.Add(new { key, phases, id });
+    Save();
+    Check(!casts.Contains(cast), key + " 已收势");
+    Check(phases.Any(p => p.StartsWith("V4 Released")), key + " 实际出手");
+}
+if (selection == "1")
+{
+    Check(Rejected(new { Rules = 3, Basis = "v4.fireball", Stages = new[] { new { Spell = "v4.hanging_blade", On = 512 } } }),
+        "火球没有回血回执，拒绝按回血接招");
+    string childId = "v4.hanging_blade";
+    for (int i = 0; i < 8; i++)
+        childId = Register(new { Rules = 3, Basis = "v4.hanging_blade", Stages = new[] { new { Spell = childId, On = 1 } } });
+    Check(Rejected(new { Rules = 3, Basis = "v4.hanging_blade", Stages = new[] { new { Spell = childId, On = 1 } } }),
+        "拒绝第九级引用");
+    string prior = Register(new { Rules = 3, Basis = "v4.fireball", Follow = "v4.fire_pillar", On = 32, AutoFollow = true });
+    string next = Register(new { Rules = 3, Basis = "v4.fireball", Stages = new object[] {
+        new { On = 1, Spell = "v4.hanging_blade", Delay = 100, Repeat = 2, Interval = 320 },
+        new { On = 1, Spell = "v4.fire_pillar" }, new { On = 32, Spell = "v4.lightning" } } });
+    var saved = V4("SpellV4Creations").GetMethod("CaptureDefinitions", flags).Invoke(null,null);
+    var copy = JArray.FromObject(saved);
+    foreach (var item in copy) restore.Invoke(null,new[] { item.ToObject(designType) });
+    Check(copy.Any(x => (string)identity.Invoke(x.ToObject(designType), null) == prior), "原成品编号读回一致");
+    await Fire("阶段", next, 4f);
+    var branches = history.Last().Facts.Where(f => f.Phase.StartsWith("V4 接续受理")).ToArray();
+    Check(branches.Count(f => f.Phase.EndsWith("hanging_blade")) == 2 && branches.Any(f => f.Phase.EndsWith("fire_pillar")) && branches.Any(f => f.Phase.EndsWith("lightning")), "并行、延迟重复与实伤分支");
+}
+if (selection == "2" || selection == "3")
+{
+    bool gate = selection == "3";
+    foreach (string basis in gate ? new[] { "v4.spirit_blade" } : new[] { "v4.spirit_blade", "v4.fireball", "v4.ice_lance" })
+    {
+        Place(enemy, aim);
+        Place(second, aim + Vector2.up * 1.8f);
+        string id = Register(new { Rules = 3, Basis = basis, Affixes = gate ? new[] { "gate_release" } : Array.Empty<string>(),
+            Swarm = new { From = 1, To = 5, Beat = 100, Window = 700, Wave = 2, Spacing = 180,
+                Path = gate ? new[] { 1, 2, 3 } : Array.Empty<int>() } });
+        await Fire(basis, id, 4f);
+        var facts = history.Last().Facts;
+        var fired = facts.Where(f => f.Phase.StartsWith("V4 Released")).ToArray();
+        Check(fired.Length == 8 && fired.Select(f => f.WorldTime).Distinct().Count() == 4, basis + " 两份一波，四波实际离阵");
+        Check(fired.Select(f => f.Point).Distinct().Count() >= 5, basis + " 多个不同出口");
+        Check(facts.Any(f => f.HealthLost > 0), basis + " 实际扣血");
+    }
+}
+if (selection == "4" || selection == "6")
+{
+    string id = Register(new { Rules = 3, Basis = "v4.hanging_blade",
+        Swarm = new { From = 2, To = 2, Beat = 90, Window = 1080, Extent = selection == "6" ? 8 : 7, Wave = 3, Spacing = 165, Distribute = false },
+        Stages = new object[] { new { Spell = "v4.hanging_blade", On = 2, Gather = 3 },
+            new { Spell = "v4.spirit_blade", On = 32, Limit = 2 } } });
+    var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Where(canvas => canvas.enabled).ToArray();
+    if (selection == "6")
+    {
+        var camera = World.world.camera;
+        camera.transform.position = new Vector3(70f,82.8f,camera.transform.position.z);
+        MoveCamera.instance.forceZoom(10.5f);
+        camera.orthographicSize = 10.5f;
+        World.world.setZoomOrthographic(10.5f);
+        await Advance(5f);
+        foreach (var canvas in canvases) canvas.enabled = false;
+        PixelFxExport.Begin("落剑聚势", 4.5f, 30, output);
+        await Advance(.25f);
+    }
+    try { await Fire("落剑聚势", id, 5f); }
+    finally { foreach (var canvas in canvases) if (canvas != null) canvas.enabled = true; }
+    var facts = history.Last().Facts;
+    var finish = facts.Single(f => f.Phase.EndsWith("接续受理 · v4.hanging_blade"));
+    Check(facts.Count(f => f.Phase.StartsWith("V4 Ground") && f.WorldTime <= finish.WorldTime) == 13, "全部实落后汇合");
+    Check(finish.Height > 1.5f, "真实落点生成巨相 " + finish.Height);
+}
+if (selection == "5")
+{
+    Place(caster.Base, aim - Vector2.right * 3f);
+    string step = Register(new { Rules = 3, Basis = "v4.wind_step", Stages = new[] { new { Spell = "v4.hanging_blade", On = 1024 } } });
+    await Fire("抵达追击", step, 4f);
+    var facts = history.Last().Facts;
+    Check(facts.Any(f => f.Phase.StartsWith("V4 Arrived")) && facts.Any(f => f.Phase.EndsWith("接续受理 · v4.hanging_blade")), "身法抵达后再发动");
+    Check(!(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }), "归还人物动作");
+}
+if (selection == "4wall" || selection == "4all")
+{
+    int first = selection == "4wall" ? 72 : 67;
+    for (int x = first; x < 76; x++)
+    for (int y = 73; y < 82; y++) World.world.GetTileSimple(x, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+    var id = Register(new { Rules = 3, Basis = "v4.hanging_blade",
+        Swarm = new { To = 2, Beat = 90, Window = 1080, Extent = 7, Wave = 3, Spacing = 165, Distribute = false },
+        Stages = new[] { new { Spell = "v4.hanging_blade", On = 2, Gather = 3 } } });
+    await Fire("墙边收束", id, 5f);
+    var facts = history.Last().Facts;
+    int landed = facts.Count(f => f.Phase.StartsWith("V4 Ground") && f.Phase != "V4 Ground · 13");
+    Check(facts.Any(f => f.Phase.StartsWith("V4 Obstacle")), "实撞墙");
+    Check(selection == "4all" ? landed == 0 && facts.All(f => !f.Phase.Contains("接续受理")) :
+        landed >= 3 && landed < 13 && facts.Any(f => f.Phase.Contains("接续受理") && f.Point.x < first), "只在实落处收束 " + landed);
+}
+if (selection == "5stop")
+{
+    string id = Register(new { Rules = 3, Basis = "v4.spirit_blade", Swarm = new { Wave = 1, Spacing = 230 },
+        Stages = new[] { new { Spell = "v4.hanging_blade", On = 1, Limit = 9 } } });
+    var handle = Learn(caster, id);
+    caster.GetCultisys<Xian>().wakan = 4000;
+    caster.Base.attack_timer = 0;
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(null, aim, attackKingdom: caster.Base.kingdom),
+        ActiveAbilityUseOrigin.Script), "分波起手");
+    var cast = casts.Last(c => c.Definition == id);
+    await Game.WaitUntil(() => cast.Facts.Any(f => f.Phase.StartsWith("V4 Released")), 500);
+    var staggerStats = new BaseStats();
+    staggerStats.addTag(ActorControlTags.Staggered);
+    var stagger = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpellInterrupted") ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SpellInterrupted")
+            .SetStats(staggerStats).SetDuration(1f).Build();
+    CombatStatusEffects.ApplyStatus(caster.Base, stagger, 1f, enemy);
+    caster.Base.setStatsDirty(); caster.Base.updateStats();
+    await Advance(4f);
+    int starts = cast.Facts.Count(f => f.Phase.EndsWith("接续受理 · v4.hanging_blade"));
+    Check(starts == 1 && !casts.Contains(cast), "首发后受控，未放行部分不再发动，实际分支 " + starts);
+}
+if (selection == "5lift" || selection == "5resist")
+{
+    bool resisted = selection == "5resist";
+    var knightPerson = Make(aim - 1.53f * Vector2.right, "human");
+    var knight = knightPerson.GetExtend();
+    knight.E.RemoveComponent<Xian>();
+    knight.E.RemoveComponent<Magic>();
+    knight.E.RemoveComponent<Knight>();
+    knight.E.AddComponent(new Knight { level = 7 });
+    knight.SetPowerLevel(5f);
+    const string basis = "Cultiway.KnightTechnique.SpearPursuit";
+    var style = KnightTechniqueCatalog.Get(basis).Style;
+    KnightStyleMasteryService.Master(knight, style);
+    KnightTechniqueSkills.LearnStyle(knight, style);
+    knightPerson.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pTries: 0, pActor: knightPerson), knightPerson);
+    Place(second, away);
+    if (resisted)
+    {
+        var stats = new BaseStats();
+        stats.addTag("immovable");
+        var rooted = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.Rooted") ??
+            Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.Rooted").SetStats(stats).SetDuration(5f).Build();
+        CombatStatusEffects.ApplyStatus(enemy, rooted, 5f, enemy);
+        enemy.setStatsDirty(); enemy.updateStats();
+    }
+    var id = Register(new { Rules = 4, Basis = basis, WeaponGroup = "spear", Stages = new[] {
+        new { Spell = "v4.hanging_blade", On = 32, Condition = 1 }, new { Spell = "v4.fire_pillar", On = 32, Condition = 2 } } });
+    var compiled = V4("SpellV4Creations").GetMethod("Find", flags).Invoke(null, new object[] { id });
+    var skill = (Entity)typeof(KnightTechniqueSkills).GetMethod("CreateVariant", flags).Invoke(null, new[] { compiled, knightPerson });
+    Check(SkillOwnershipService.Learn(knight, skill) == SkillOwnershipResult.Added, "正式学习挑飞追刺变式");
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(knight, handles);
+    var handle = handles.Single(h => h.EntryId == id);
+    await Advance(.3f);
+    CombatStatusEffects.RemoveStatus(knightPerson, hold);
+    enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    knightPerson.setStatsDirty(); knightPerson.updateStats(); knightPerson.data.stamina = 100;
+    knightPerson.attack_timer = 0;
+    knight.GetCultisys<Knight>().vigor = knightPerson.stats[BaseStatses.MaxVigor.id];
+    Check(ActiveAbilityService.TryUse(knight, handle, new ActiveAbilityTarget(enemy, enemy.GetSimPos(), attackKingdom: knightPerson.kingdom),
+        ActiveAbilityUseOrigin.Script), "挑飞追刺受理");
+    var found = new HashSet<PixelWorldCast>();
+    double start = World.world.getCurWorldTime();
+    while (World.world.getCurWorldTime() < start + 4)
+    {
+        await Game.NextFrame();
+        foreach (var cast in casts) if (cast.Definition == id) found.Add(cast);
+    }
+    string[] phases = found.SelectMany(c => c.Facts).Select(f => f.Phase).ToArray();
+    bool lifted = phases.Any(p => p.EndsWith("接续受理 · v4.hanging_blade"));
+    bool grounded = phases.Any(p => p.EndsWith("接续受理 · v4.fire_pillar"));
+    Check(resisted ? !lifted && grounded : lifted, "真实受力分支 " + string.Join(" / ", phases.Where(s => s.Contains("接续"))));
+}
+if (selection == "7")
+{
+    foreach (string basis in new[] { "v4.spirit_blade", "v4.fireball", "v4.hanging_blade", "v4.fire_pillar", "v4.ice_lance" })
+        Learn(caster, basis);
+    var registry = V4("SpellV4Creations");
+    var capture = registry.GetMethod("Capture", flags);
+    var create = registry.GetMethod("Create", flags);
+    var found = new HashSet<string>();
+    int groups = 0, branches = 0;
+    for (int seed = 0; seed < 24; seed++)
+    {
+        object request = capture.Invoke(null, new object[] { caster, 4, false });
+        var id = (string)create.Invoke(null, new object[] { caster, request, seed });
+        if (id == null) continue;
+        Check(found.Add(id), "正式创法并学习 " + id);
+        var design = registry.GetMethod("DesignOf", flags).Invoke(null, new object[] { id });
+        var record = JObject.FromObject(design);
+        if (record["Swarm"] is JObject) groups++;
+        if (record["Stages"] is JArray) branches++;
+        if (groups > 1 && branches > 1) break;
+    }
+    Check(groups > 0 && branches > 0, $"人物已学变阵 {groups}、分支 {branches}");
+    var archive = JArray.FromObject(registry.GetMethod("CaptureDefinitions", flags).Invoke(null, null));
+    registry.GetMethod("Clear", flags).Invoke(null, null);
+    foreach (var saved in archive) restore.Invoke(null, new[] { saved.ToObject(designType) });
+    var known = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, known);
+    Check(found.All(id => known.Any(handle => handle.EntryId == id)), "清空定义再按依赖还原，人物技能匹配");
+    var recipient = Train(Make(camp + Vector2.down * 2, "human"));
+    Learn(recipient, found.First());
+    Check(true, "另一位修士可学习同一成品");
+}
+if (selection == "8")
+{
+    var model = new { From = 1, To = 5, Beat = 50, Window = 4750, Wave = 12, Spacing = 130, Extent = 21 };
+    var swarm = JObject.FromObject(model).ToObject(typeof(SpellRunner).Assembly.GetType("Cultiway.Core.Skills.Spells.SpellSwarm", true));
+    var prepare = swarm.GetType().GetMethod("Prepare", instance);
+    var offset = swarm.GetType().GetMethod("Offset", instance);
+    Vector3[] Snapshot(bool parallel)
+    {
+        prepare.Invoke(swarm, new object[] { parallel });
+        return Enumerable.Range(0, 96).Select(i => (Vector3)offset.Invoke(swarm,
+            new object[] { i, .4f, Vector2.right, false })).ToArray();
+    }
+    Check(Snapshot(false).SequenceEqual(Snapshot(true)), "串并行 96 个变阵坐标逐位相同");
+    var id = Register(new { Rules = 3, Basis = "v4.spirit_blade", Swarm = model });
+    Check(Rejected(new { Rules = 3, Basis = "v4.fireball",
+        Stages = new[] { new { On = 1, Spell = id, Repeat = 12, Interval = 100 } } }), "拒绝十二轮各九十六份的超限分支");
+    await Fire("九十六阵位", id, 6f);
+    Check(history.Last().Facts.Count(f => f.Phase.StartsWith("V4 Released")) == 96, "96 份分八波出手并收势");
+}
+Check(checks.Count > 0, "完成阶段 " + selection);
+Config.paused = true;
+Save();
+return new { checks, results };

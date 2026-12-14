@@ -39,6 +39,14 @@ internal sealed class SpellV4Design
     /// <summary>前一招必须实际产生的结果。</summary>
     public SpellEventKind On;
 
+    /// <summary>由整个阵列共享的变阵和分波参数。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public SpellSwarm Swarm;
+
+    /// <summary>可同时存在的后续阶段，各自引用一份登记好的成品。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public SpellStage[] Stages;
+
     /// <summary>实伤接续的进阶。缺省保持旧成品的编号和触发规则。</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public SpellDamageFrequency DamageFrequency;
@@ -50,6 +58,8 @@ internal sealed class SpellV4Design
     internal SpellV4Design CopyForEdit()
     {
         var copy = (SpellV4Design)MemberwiseClone();
+        copy.Swarm = Swarm?.Copy();
+        copy.Stages = Stages?.Select(stage => stage.Copy()).ToArray();
         copy.Affixes = Affixes.ToArray();
         return copy;
     }
@@ -97,6 +107,14 @@ internal sealed class SpellV4Design
         if (Cadence is { } cadence)
             structure += FormattableString.Invariant(
                 $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
+        if (Swarm is { } swarm)
+        {
+            structure += FormattableString.Invariant($"|swarm:{(int)swarm.From},{(int)swarm.To},{swarm.Beat},{swarm.Window},{swarm.Wave},{swarm.Spacing},{swarm.Shift},{swarm.Extent},{swarm.Distribute}");
+            foreach (var leg in swarm.Path ?? []) structure += FormattableString.Invariant($",{(int)leg}");
+        }
+        if (Stages != null)
+            foreach (var branch in Stages)
+                structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}");
         if (Imprint != ImprintTiming.Default) structure += $"|imprint:{(int)Imprint}";
         if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
@@ -116,13 +134,17 @@ internal sealed class SpellV4Design
             throw new InvalidDataException("实伤接续等级需要实际伤害和明确的后招");
         if (AutoFollow && (Follow == null || DirectionalFollow))
             throw new InvalidDataException("按结果接续需要明确的后招");
+        if (Swarm != null && (Swarm.Path == null || Arrangement != null || Cadence.HasValue))
+            throw new InvalidDataException("变阵与固定编排不能同时占用同一批阵位");
+        if (Stages != null && (Stages.Length is 0 or > 6 || Stages.Any(stage => stage == null || !IsToken(stage.Spell))))
+            throw new InvalidDataException("阶段需要有效的成品编号");
         bool composed = Arrangement != null || Cadence.HasValue;
         if (IsKnight)
         {
-            if (string.IsNullOrEmpty(Basis) || Basis.Length > 128 || !IsToken(WeaponGroup) ||
+            if (Swarm != null || string.IsNullOrEmpty(Basis) || Basis.Length > 128 || !IsToken(WeaponGroup) ||
                 Arrangement != null || Affixes == null || Affixes.Length > 1 ||
                 Affixes.Any(id => id != SpellMaterialEffects.ConductionId) ||
-                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue && Affixes.Length == 0 : !IsToken(Follow)))
+                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue && Affixes.Length == 0 && Stages == null : !IsToken(Follow)))
                 throw new InvalidDataException("骑士创法缺少实际的战技、节拍或接续");
             return;
         }
@@ -133,7 +155,7 @@ internal sealed class SpellV4Design
                   Affixes.Any(SpellV4Catalog.IsFlight))) ||
             Affixes.Any(id => !IsToken(id)) || !Affixes.SequenceEqual(Affixes.Distinct(StringComparer.Ordinal)
                 .OrderBy(id => id, StringComparer.Ordinal)) ||
-            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed : !IsToken(Follow)))
+            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed && Stages == null && Swarm == null : !IsToken(Follow)))
             throw new InvalidDataException("四代自创术的基础术、词条或接续资料无效");
     }
 
