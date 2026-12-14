@@ -58,7 +58,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
     }
 
     public override SpellVolume Measure(in SpellFrame frame) =>
-        new(frame.Position, Vector3.Scale(new Vector3(Length * .5f, Radius, Radius), frame.Size), frame.Forward, true);
+        new(frame.Position, Vector3.Scale(new Vector3(Radius, Length * .5f, Radius), frame.Size), frame.Forward, true);
 
     public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
     {
@@ -171,7 +171,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
                     {
                         reflections++;
                         knee = Confirmed;
-                        nominalKnee = part.Recipe.Trajectory(part.Step, actualAge);
+                        nominalKnee = part.PlannedAt(actualAge);
                         turnedAt = actualAge;
                         basisX = Vector2.Reflect(basisX, hit.Normal);
                         basisY = Vector2.Reflect(basisY, hit.Normal);

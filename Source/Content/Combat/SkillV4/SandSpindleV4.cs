@@ -69,7 +69,8 @@ internal static class SandSpindleV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             SpindleArt art = Art(cast.Visuals, part.Step.Index);
-            art.UsesHand = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand;
+            art.UsesHand = !part.IsFollowUp && !part.Recipe.FormsRing && part.Recipe.Opening.Seconds <= 0f &&
+                part.Recipe.Source == null && part.Recipe.Origin == (OriginRule)AtHand;
             if (!art.UsesHand) return;
             Vector2 delta = (Vector2)part.Step.Aim - cast.Caster.current_position;
             Vector2 forward = delta.sqrMagnitude > .000001f ? delta.normalized : part.Step.Forward;
@@ -111,7 +112,7 @@ internal static class SandSpindleV4
             CaptureBodies(World.world, centre, reach, enemies, noExclusions, flight.Bodies, flight.After);
             if (previous.Age < FormTime && next.Age > FormTime)
             {
-                SpellFrame formed = part.FrameAt(part.Recipe.Trajectory(part.Step, FormTime), FormTime);
+                SpellFrame formed = part.FrameAt(part.PlannedAt(FormTime), FormTime);
                 float at = Mathf.InverseLerp(previous.Age, next.Age, FormTime);
                 flight.Sweep(cast, previous, formed, 0f, at, contacts);
                 if (contacts.Count == 0) flight.Sweep(cast, formed, next, at, 1f, contacts);

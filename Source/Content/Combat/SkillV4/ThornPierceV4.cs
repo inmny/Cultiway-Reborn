@@ -22,7 +22,7 @@ internal static class ThornPierceV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Wood)],
     };
 
-    private sealed class ThornShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class ThornShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -98,12 +98,13 @@ internal static class ThornPierceV4
             foot = frame.Position;
             float age = Windup + frame.LandedAge;
             float wanted = Mathf.Lerp(RootAt, reach, frame.LandedAge / Grow);
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            blocked = FirstBlock(World.world, Cross(RootAt, HalfWidth), Cross(wanted, HalfWidth),
-                kingdom, cast.Caster.id, Open, out float blockAt, out Vector3 hit);
+            float blockAt = float.PositiveInfinity;
+            Vector3 hit = default;
+            blocked = cast.Local == null && FirstBlock(World.world, Cross(RootAt, HalfWidth), Cross(wanted, HalfWidth),
+                cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, Open, out blockAt, out hit);
             float limit = blocked ? Mathf.Lerp(RootAt, wanted, blockAt) : wanted;
             if (touched.Count < MaxHits && limit >= front)
-                GatherHits(wanted, limit, age, kingdom, contacts);
+                GatherHits(wanted, limit, age, contacts);
             if (blocked)
             {
                 Touch(hit, age);
@@ -113,10 +114,9 @@ internal static class ThornPierceV4
             front = limit;
         }
 
-        private void GatherHits(float wanted, float limit, float age, Kingdom kingdom, List<SpellContact> contacts)
+        private void GatherHits(float wanted, float limit, float age, List<SpellContact> contacts)
         {
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
-            CombatTargeting.CaptureBodies(foot, reach, enemies, touched, bodies);
+            cast.CaptureBodies(foot, reach, touched, bodies);
             nearby.Clear();
             AbilityCapsule from = Cross(front, PointHalfWidth), to = Cross(wanted, PointHalfWidth);
             foreach (var body in bodies)
@@ -128,7 +128,7 @@ internal static class ThornPierceV4
                     Vector3.forward * Mathf.Lerp(first.Radius, last.Radius, at);
                 float depth = Vector2.Dot((Vector2)(feet - foot), axis);
                 if (depth < RootAt || blocked && Mathf.Max(depth, Mathf.Lerp(front, wanted, at)) >= limit - .00001f ||
-                    !Open(World.world.GetTile(Mathf.FloorToInt(feet.x), Mathf.FloorToInt(feet.y)))) continue;
+                    cast.Local == null && !Open(World.world.GetTile(Mathf.FloorToInt(feet.x), Mathf.FloorToInt(feet.y)))) continue;
                 nearby.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, point, body.Id, direction: axis)));
             }
             nearby.Sort(static (left, right) => left.Fraction != right.Fraction

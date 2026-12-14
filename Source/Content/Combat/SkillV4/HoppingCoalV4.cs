@@ -349,7 +349,7 @@ internal static class HoppingCoalV4
 
         /// <summary>从本份配方的实际轨迹取样。</summary>
         /// <param name="age">离手后经过的时间。</param>
-        internal Vector3 PointAt(float age) => Part.Recipe.Trajectory(Part.Step, age);
+        internal Vector3 PointAt(float age) => Part.PlannedAt(age);
 
         /// <summary>同一阵位的炭块、影子和碎屑共用一套画稿。</summary>
         /// <param name="brush">持有本次施放画稿的四代画笔。</param>

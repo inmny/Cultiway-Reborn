@@ -111,7 +111,7 @@ internal static class VenomPouchV4
             for (float start = part.Frame.Age; start < next.Age;)
             {
                 float end = Mathf.Min(next.Age, start + SweepStep);
-                Vector3 to = end == next.Age ? next.Position : part.Recipe.Trajectory(part.Step, end);
+                Vector3 to = end == next.Age ? next.Position : part.PlannedAt(end);
                 Impact hit = FirstImpact(World.world, terrain, state.Allowed, from, to, radius, state.Shape);
                 if (hit.Fraction <= 1f)
                 {

@@ -9,7 +9,7 @@ using static Cultiway.Content.Combat.BasicSpells.MetalNeedlesCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
 {
     public void Bind(WorldSpellCast cast, SpellInstance part)
     {
@@ -47,15 +47,15 @@ internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
     public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next, List<SpellContact> results)
     {
         Art(cast.Visuals, part).Sweep(next, results);
-        return SpellEventKind.None;
+        return part.Queries & (SpellEventKind.Obstacle | SpellEventKind.Blocked);
     }
 
     private static NeedlePicture Art(WorldSpellBrush world, SpellInstance part) =>
         world.UseArt(part.Step.Index, root => new NeedlePicture(root, world.Cast, part));
 
     public override SpellVolume Measure(in SpellFrame frame) =>
-        new(frame.Position - (Vector3)frame.Forward * (Length * .5f),
-            Vector3.Scale(new Vector3(Length * .5f, HalfWidth, HalfWidth), frame.Size), frame.Forward, true);
+        new(frame.Position - (Vector3)frame.Forward * (Length * .5f * frame.Size.y),
+            Vector3.Scale(new Vector3(HalfWidth, Length * .5f, HalfWidth), frame.Size), frame.Forward, true);
 
     public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
     {
@@ -85,7 +85,7 @@ internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
             part.Step.FormationIndex - (part.Recipe.Count - 1) * .5f : 0f;
         private readonly Needle needle = new(0)
         {
-            Route = at => part.Recipe.Trajectory(part.Step, Mathf.Clamp(at - ReleaseAt, 0f, part.Duration)),
+            Route = at => part.PlannedAt(at - ReleaseAt),
         };
         private Needle[] blades;
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -100,9 +100,9 @@ internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
             axis = axis.sqrMagnitude > .000001f ? axis.normalized : part.Step.Forward;
             var first = Boundary(axis, part.Frame.Position);
             var last = Boundary(axis, next.Position);
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                cast.Order.Object?.getID() ?? 0L);
-            CombatTargeting.CaptureBodies(part.Step.Origin, MetalNeedlesCast.Range, enemies, NoExcludedBodies, bodies);
+            Vector3 centre = (part.Frame.Position + next.Position) * .5f;
+            float reach = Vector3.Distance(part.Frame.Position, next.Position) * .5f + Length + 1f;
+            cast.CaptureBodies(centre, reach, NoExcludedBodies, bodies, part.Step.TargetId);
             float nearest = float.PositiveInfinity;
             long target = 0L;
             Vector3 contact = default;

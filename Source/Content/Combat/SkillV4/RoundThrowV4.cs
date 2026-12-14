@@ -122,8 +122,7 @@ internal static class RoundThrowV4
         SpellInstance part = context.Part;
         var shape = (RoundShape)part.Recipe.Shape;
         FlightArt art = shape.GetArt(world.Visuals, part.Frame.Seed);
-        art.Step = part.Step;
-        art.Route = part.Recipe.Trajectory;
+        art.Part = part;
     }
 
     private static void Slow(SpellEffectContext context)
@@ -139,10 +138,9 @@ internal static class RoundThrowV4
 
     private abstract class FlightArt : IDisposable
     {
-        internal CastStep Step;
-        internal TrajectoryRule Route;
+        internal SpellInstance Part;
         internal Vector3 Normal;
-        internal Vector3 At(float age) => Route(Step, age);
+        internal Vector3 At(float age) => Part.PlannedAt(age);
 
         internal abstract void Flight(in SpellFrame frame, float form);
         internal abstract void Break(in SpellFrame frame, Vector3 touch, bool landed, float age);

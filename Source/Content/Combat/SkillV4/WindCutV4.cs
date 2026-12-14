@@ -48,18 +48,19 @@ internal static class WindCutV4
         internal Edge At(float visualClock)
         {
             float progress = Mathf.InverseLerp(ReleaseAt, RecoverAt, visualClock);
-            float time = Part.Recipe.Duration * progress;
-            CastStep step = Part.Step;
-            TrajectoryRule route = Part.Recipe.Trajectory;
-            Vector3 tip = route(step, time);
-            Vector2 sweep = route(step, Mathf.Min(Part.Recipe.Duration, time + .002f)) -
-                route(step, Mathf.Max(0f, time - .002f));
-            return BuildEdge(tip, sweep.sqrMagnitude > 1e-8f ? sweep.normalized : step.Forward, Size, visualClock);
+            // 本拍直接用扫掠时的刃尖和朝向。尾迹才沿同一份编排回采历史位置。
+            var frame = Part.Frame;
+            if (Mathf.Abs(progress - frame.Progress) < .00001f)
+                return BuildEdge(frame.Position, frame.Forward, Size, visualClock);
+            float time = Part.Duration * progress;
+            Vector2 sweep = Part.PlannedAt(time + .002f) - Part.PlannedAt(time - .002f);
+            Vector2 facing = sweep.sqrMagnitude > 1e-8f ? sweep.normalized : frame.Forward;
+            return BuildEdge(Part.PlannedAt(time), facing, Size, visualClock);
         }
     }
 
     /// <summary>使用原游戏身体边界及原三段风刃。</summary>
-    private sealed class BladeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow, ISpellPartArt
+    private sealed class BladeShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IWorldSpellDirectionalFollow, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             State(cast, part.Step.Index).Part = part;
@@ -75,9 +76,7 @@ internal static class WindCutV4
             Edge last = BuildEdge(next.Position, next.Forward, next.Size, Clock(next.Progress));
             Bounds area = first.WorldBounds();
             area.Encapsulate(last.WorldBounds());
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                part.Step.TargetId);
-            CombatTargeting.CaptureBodies(area.center, area.extents.magnitude + 1f, enemies, state.Touched, state.Bodies);
+            cast.CaptureBodies(area.center, area.extents.magnitude + 1f, state.Touched, state.Bodies, part.Step.TargetId);
             foreach (var body in state.Bodies)
             {
                 AbilityCapsule to = body.Boundary;
@@ -102,13 +101,13 @@ internal static class WindCutV4
             state.Previous.Clear();
             foreach (var body in state.Bodies)
                 if (!state.Touched.Contains(body.Id)) state.Previous[body.Id] = body.Boundary;
-            return SpellEventKind.None;
+            return part.Queries & (SpellEventKind.Obstacle | SpellEventKind.Blocked);
         }
 
         public override SpellVolume Measure(in SpellFrame frame)
         {
             Bounds bounds = BuildEdge(frame.Position, frame.Forward, frame.Size, Clock(frame.Progress)).WorldBounds();
-            return new SpellVolume(bounds.center, bounds.extents, Vector2.right, false);
+            return new SpellVolume(bounds.center, bounds.extents, Vector2.up, false);
         }
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
@@ -131,7 +130,7 @@ internal static class WindCutV4
             Vector2 origin = state.Part.Step.Origin;
             world.KeepArt(frame.Seed, EndAt, age =>
                 art.DrawFrame(RecoverAt + age, origin, end.Forward, end.Position.z, world.Cast.Facts,
-                    World.world.getCurWorldTime(), end.Position));
+                    world.PictureTime, end.Position));
         }
 
         private static float Clock(float progress) => ReleaseAt + Flight * Mathf.Clamp01(progress);
@@ -148,7 +147,7 @@ internal static class WindCutV4
             EdgeState state = State(world.Cast, frame.Seed);
             state.Size = frame.Size;
             Art(world, frame.Seed).DrawFrame(clock, state.Part.Step.Origin, frame.Forward, frame.Position.z,
-                world.Cast.Facts, World.world.getCurWorldTime(), frame.Position);
+                world.Cast.Facts, world.PictureTime, frame.Position);
         }
 
         private static WindCutDrawing Art(WorldSpellBrush world, int part)

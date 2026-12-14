@@ -156,7 +156,7 @@ internal static class RollingStoneV4
         }
 
         private Vector3 SampleAt(float clock) =>
-            Part.Recipe.Trajectory(Part.Step, Mathf.Clamp(clock - ReleaseAt, 0f, Part.Duration));
+            Part.PlannedAt(Mathf.Clamp(clock - ReleaseAt, 0f, Part.Duration));
 
         internal void Draw(in SpellFrame frame, float clock, bool launched, float stopped = -1f,
             Vector3 contact = default, Vector2 normal = default, bool hit = false)

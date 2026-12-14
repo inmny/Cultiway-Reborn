@@ -24,7 +24,7 @@ internal static class ThunderPalmV4
 
     private static Vector3 AtPalm(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .55f;
 
-    private sealed class PalmShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class PalmShape : SpellShape, ISceneBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 
@@ -35,13 +35,13 @@ internal static class ThunderPalmV4
             art.Direct = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtPalm &&
                 part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && part.Recipe.Count == 1;
             ActorActionControl stance = null;
-            if (art.Direct)
+            if (art.Direct && cast.Local == null)
             {
                 stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
             }
-            return new PalmControl(cast, part, art, stance, SpatialActorPose.Foot(caster));
+            return new PalmControl(cast, part, art, stance, cast.Foot);
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
@@ -50,8 +50,9 @@ internal static class ThunderPalmV4
             art.Direction = part.Step.Forward;
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtPalm) return;
             Vector3 foot = cast.Foot;
-            Actor target = art.Direct ? World.world.units.get(part.Step.TargetId) : null;
-            Vector3 aim = target?.data == null ? part.Step.Aim : SpatialActorPose.Foot(target);
+            Actor target = art.Direct && cast.Local == null ? World.world.units.get(part.Step.TargetId) : null;
+            Vector3 aim = target?.data != null ? SpatialActorPose.Foot(target) :
+                cast.Local?.Find(part.Step.TargetId)?.Foot ?? part.Step.Aim;
             Vector2 delta = aim - foot;
             if (delta.sqrMagnitude > .0001f) art.Direction = delta.normalized;
             part.MoveOrigin(foot + Vector3.forward * (cast.BodyHeight * .55f), art.Direction, aim);
@@ -100,6 +101,18 @@ internal static class ThunderPalmV4
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {
             if (next.LandedAge < 0f || art.Fired) return;
+            if (cast.Local is { } scene)
+            {
+                var target = scene.Find(part.Step.TargetId);
+                Vector3 point = default;
+                art.Touch = target is { Alive: true } && target.Friendly != cast.LocalCaster.Friendly &&
+                    Vector2.Distance(next.Position, target.Foot) <= ThunderPalmCast.Range &&
+                    ContactBody(next.Position, target.Foot, 1f, out point);
+                art.Fire(next.Position, point, brush.Clock, next.Size.z * part.Recipe.VisualScale);
+                if (art.Touch) contacts.Add(new SpellContact(1f,
+                    new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: art.Direction)));
+                return;
+            }
             MapBox map = World.world;
             Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom, cast.Order.Object?.getID() ?? 0L);

@@ -47,6 +47,13 @@ foreach(object pair in list)
         int lost=Stat("HealthLost"), blocks=Stat("Intercepts");
         float absorbed=(float)scene.GetType().GetField("Absorbed",all).GetValue(scene);
         if(id=="v4.fireball" && (variant==0 ? lost==0 : lost!=0 || (variant==1 ? blocks==0 : absorbed<=0))) throw new Exception($"火球 {variant} 扣血 {lost} 拦截 {blocks} 吸收 {absorbed}");
+        if (id == "v4.split_frost")
+        {
+            var targets = ((IEnumerable)scene.GetType().GetProperty("Fighters", all).GetValue(scene)).Cast<object>().ToArray();
+            int Loss(object target) => (int)target.GetType().GetField("Maximum", all).GetValue(target) -
+                (int)target.GetType().GetField("Health", all).GetValue(target);
+            if (Loss(targets[1]) != 0 || Loss(targets[2]) <= 0) throw new Exception("分裂后的中缝应保留，侧靶应受击");
+        }
         if (id == "v4.poison_pool" && (lost != 9 || Stat("Applications") != 1)) throw new Exception("毒沼周期异常");
         if (id == "v4.spring_well" && Stat("HealthRestored") != 20) throw new Exception("春泉回复异常");
         if (id == "v4.cleanse_poison" && Stat("Purged") != 1) throw new Exception("净化未回报");

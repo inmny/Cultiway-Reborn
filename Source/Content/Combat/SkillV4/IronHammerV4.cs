@@ -29,18 +29,21 @@ internal static class IronHammerV4
 
     private static Vector3 AtImpact(in CastAim aim, Vector3 slot) => (Vector2)aim.Source + aim.Forward * Reach;
 
-    private sealed class HammerShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class HammerShape : SpellShape, ISceneBody, IWorldSpellLaunch, IStrikeReach
     {
+        public (float Min, float Max) StraightReach(Vector3 size) =>
+            (Mathf.Max(0f, Reach - HalfDepth * size.y), Reach + HalfDepth * size.y);
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             Actor actor = cast.Caster;
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = cast.Foot;
             HammerArt art = Art(cast.Visuals, part.Step.Index);
             art.Forward = part.Step.Forward;
             ActorActionControl stance = null;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtImpact)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtImpact)
             {
                 stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
@@ -52,8 +55,8 @@ internal static class IronHammerV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtImpact) return;
-            Vector2 forward = AimDirection(cast.Caster, part.Step.Aim);
-            part.MoveOrigin(cast.Caster.current_position + forward * Reach, forward);
+            Vector2 forward = cast.Local == null ? AimDirection(cast.Caster, part.Step.Aim) : part.Step.Forward;
+            part.MoveOrigin((Vector2)cast.Foot + forward * Reach, forward);
             Art(cast.Visuals, part.Step.Index).Forward = forward;
         }
 
@@ -120,7 +123,7 @@ internal static class IronHammerV4
                 float through = Mathf.Min(next.LandedAge, Drop);
                 float start = Mathf.Lerp(drawing.ReleaseTime, drawing.LandTime, previousDrop / Drop);
                 art.Pose = Mathf.Lerp(drawing.ReleaseTime, drawing.LandTime, through / Drop);
-                if (TryBlock(start, art.Pose, next.Size.z, out Vector3 touch))
+                if (cast.Local == null && TryBlock(start, art.Pose, next.Size.z, out Vector3 touch))
                 {
                     stoppedAt = next.LandedAge;
                     stopPoint = touch;
@@ -142,17 +145,14 @@ internal static class IronHammerV4
 
         private void Strike(in SpellFrame frame, List<SpellContact> contacts)
         {
-            Vector2 point = frame.Position, axis = art.Forward, side = new(-axis.y, axis.x);
+            Vector2 point = frame.Position, axis = art.Forward;
             float depth = HalfDepth * frame.Size.y, width = HalfWidth * frame.Size.x;
-            var ground = new SpellGroundFootprint(new SpellVolume(point, new Vector3(width, depth, .04f), axis, false), point);
+            var ground = new SpellGroundFootprint(new SpellVolume(point, new Vector3(width, depth, .04f), axis, true), point);
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point, direction: axis, ground: ground)));
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                cast.Order.Object?.getID() ?? 0L);
-            foreach (Actor actor in CombatTargeting.EnemiesAround(point, Mathf.Max(width, depth), enemies))
-                if (actor.position_height <= GroundReach && cast.Allows(actor.current_position) &&
-                    InFootprint(actor.current_position - point, axis, side, depth, width))
-                    contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(actor),
-                        actor.id, direction: axis, ground: ground)));
+            foreach (var (id, target) in cast.GroundTargets(point, Mathf.Max(width, depth), false, cast.Order.Object?.getID() ?? 0L))
+                if (target.z <= GroundReach && cast.Allows(target) && GroundCoverageV4.Contains(ground.Volume, target, 0f))
+                    contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, target,
+                        id, direction: axis, ground: ground)));
         }
 
         private bool TryBlock(float from, float to, float heightScale, out Vector3 point)

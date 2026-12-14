@@ -142,10 +142,8 @@ internal static class CurvedTwigV4
         internal BudPose At(float progress)
         {
             float at = progress * part.Duration;
-            TrajectoryRule travel = part.Recipe.Trajectory;
-            Vector3 point = travel(part.Step, at);
-            Vector2 delta = travel(part.Step, Mathf.Min(part.Duration, at + .002f)) -
-                travel(part.Step, Mathf.Max(0f, at - .002f));
+            Vector3 point = part.PlannedAt(at);
+            Vector2 delta = part.PlannedAt(at + .002f) - part.PlannedAt(at - .002f);
             Vector2 direction = delta.sqrMagnitude > .00000001f ? delta.normalized : part.Step.Forward;
             Matrix4x4 pose = FrameAt(point, direction, part.Step.Forward.x < 0f ? -1f : 1f, part.Frame.ContactSize);
             return new BudPose(point, direction, pose);

@@ -123,8 +123,21 @@ internal sealed class SpellRehearsal : IDisposable
         if (paper != null) Restart(false);
     }
     private Rect sceneView;
+    private Vector2 strikeCentre;
     internal Rect? ComparisonView { get; set; }
-    internal Rect View => ComparisonView ?? sceneView;
+    internal Rect View
+    {
+        get
+        {
+            if (ComparisonView.HasValue) return ComparisonView.Value;
+            if (models.StrikeTier == 0 || recipe is not { CloseStrike: true } || Weapon != null || Artifact != null)
+                return sceneView;
+            float reach = WorldSpellCast.StrikeExtent(recipe.ActorAction.Value, models.StrikeTier).Reach;
+            float width = Mathf.Max(sceneView.width, (reach + recipe.Range * .5f + 1f) * 2.4f);
+            var span = new Vector2(width, width / 1.2f);
+            return new Rect(strikeCentre + Vector2.up * .65f - span * .5f, span);
+        }
+    }
     internal SubWorldCombat Scene { get; private set; }
     internal bool Painted => viewport.Painted;
     internal RenderTexture Ground => viewport.Ground;
@@ -202,7 +215,8 @@ internal sealed class SpellRehearsal : IDisposable
             return true;
         }
         Vector3 target = new(34.5f, 32.5f, 0);
-        float distance = recipe.Range > 0 ? Mathf.Min(7f, recipe.Range * .8f) : 1.2f;
+        var band = SpellActorActions.StraightReach(recipe);
+        float distance = band.Max > 0f ? Mathf.Min(7f, Mathf.Lerp(band.Min, band.Max, .8f)) : 1.2f;
         Vector3 start = target - Vector3.right * distance;
         bool protects = recipe.Contact.Barrier > 0f || recipe.WornProtection || recipe.ConstructedBarrier > 0f;
         bool friendly = WorldSpellCast.FriendlyTarget(recipe);
@@ -212,6 +226,7 @@ internal sealed class SpellRehearsal : IDisposable
             float openingReach = recipe.Shape.Measure(new SpellFrame(target, Vector2.right, recipe.Size, 0, 1, 0)).Half.x;
             start = target - Vector3.right * Mathf.Min(distance, Mathf.Max(1.1f, openingReach * .76f));
         }
+        if (recipe.CloseStrike && recipe.StrikesBehind) start = target + Vector3.right * (target.x - start.x);
         if (recipe.TerrainOperation is { } operation)
             TileOperationV4.Get(operation).Prepare(Scene, Scene.Site(target));
         var caster = Scene.Add(start, true);
@@ -267,7 +282,9 @@ internal sealed class SpellRehearsal : IDisposable
         if (recipe.Shape is GroundAreaV4.AreaShape { Ring: true }) victim.Move(target + Vector3.up * 2.25f);
         if (recipe.Count > 1 || recipe.Penetrations > 0 || HasSecondaryTargets(recipe) || (events & SpellEventKind.Split) != 0)
         {
-            var other = Scene.Add(target + (recipe.Penetrations > 0 ? Vector3.left * 1.8f : Vector3.up * 1.75f), friendly);
+            var offset = recipe.Penetrations > 0 ? Vector3.left * 1.8f : Vector3.up * 1.75f;
+            if (recipe.Shape is ISplitFlight fork) offset = Vector3.up * fork.SideOffset(distance, recipe.Size);
+            var other = Scene.Add(target + offset, friendly);
             requirement?.Prepare(other);
             if (friendly) other.Health /= 2;
         }
@@ -321,6 +338,7 @@ internal sealed class SpellRehearsal : IDisposable
         float width = Mathf.Max(14f, (reach + 5f) * 2f, height * 1.5f + 5f);
         if (recipe.Count > 1) width = Mathf.Max(width, 18f);
         Vector2 span = new(width, width / 1.2f);
+        strikeCentre = centre;
         sceneView = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .20f) - span * .5f, span);
         return true;
     }
@@ -425,6 +443,7 @@ internal sealed class SpellRehearsal : IDisposable
         if (caster.Alive)
         {
             Vector2 aim = Weapon?.ActionDirection ?? (Vector2)(counterpart.Foot - caster.Foot);
+            if (Weapon == null && recipe is { CloseStrike: true }) aim = recipe.StrikeDirection(aim);
             caster.FacingRight = ActorActionDisplay.ResolveFacing(aim, caster.FacingRight);
         }
         for (int i = 1; i < Scene.Fighters.Count; i++)

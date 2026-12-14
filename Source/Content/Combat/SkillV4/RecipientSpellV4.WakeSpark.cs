@@ -117,7 +117,7 @@ internal static partial class RecipientSpellV4
             {
                 if (part == null) return Vector3.Lerp(origin, point, progress);
                 if (woke && progress >= 1f) return point;
-                return part.Recipe.Trajectory(part.Step, duration * progress * (woke ? travel : 1f)) + shift;
+                return part.PlannedAt(duration * progress * (woke ? travel : 1f)) + shift;
             }
         }
 

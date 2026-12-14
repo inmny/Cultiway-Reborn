@@ -66,7 +66,7 @@ internal static partial class RecipientSpellV4
                 return;
             }
             float delay = ThawAidDrawing.TailLag(Vector2.Distance(origin, frame.Aim));
-            Vector3 tail = part?.Recipe.Trajectory(part.Step, Mathf.Max(0f, frame.Age - delay * part.Duration)) ?? origin;
+            Vector3 tail = part?.PlannedAt(Mathf.Max(0f, frame.Age - delay * part.Duration)) ?? origin;
             art.Drawing.Travel(tail, frame.Position, frame.Position, tail, frame.Forward,
                 ThawAidCast.GatherTime + frame.Age, travel, frame.Size);
         }

@@ -104,7 +104,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin);
 
         private Vector3 Path(float at) =>
-            part.Recipe.Trajectory(part.Step, Mathf.Clamp(at - ReleaseAt, 0f, part.Duration));
+            part.PlannedAt(at - ReleaseAt);
 
         private Vector3 Pivot(Vector3 point) =>
             new(point.x, point.y, point.z + .22f - (local ? foot.z : 0f));

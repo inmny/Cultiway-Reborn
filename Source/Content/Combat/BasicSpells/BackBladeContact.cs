@@ -36,7 +36,8 @@ internal static partial class BackBladeCast
         List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> previousBodies)
     {
         Bounds bounds = AbilityContactIndex.Swept(from, to);
-        Contact first = FirstObstruction(from, to, bounds, map, kingdom, owner, reverse, allows);
+        Contact first = map == null ? new Contact(float.PositiveInfinity, default, default) :
+            FirstObstruction(from, to, bounds, map, kingdom, owner, reverse, allows);
         foreach (var body in bodies)
         {
             AbilityCapsule current = body.Boundary;
@@ -56,7 +57,7 @@ internal static partial class BackBladeCast
             float at = Mathf.Lerp(enters, leaves, rearFraction);
             if (at > first.Fraction || at == first.Fraction && (first.Target == 0 || body.Id >= first.Target)) continue;
             Vector3 centre = Vector3.Lerp(before.A, after.A, at);
-            if (!allows(TileAt(map, centre)) || !allows(TileAt(map, point))) continue;
+            if (map != null && (!allows(TileAt(map, centre)) || !allows(TileAt(map, point)))) continue;
             first = new Contact(at, point, normal, target: body.Id);
         }
 

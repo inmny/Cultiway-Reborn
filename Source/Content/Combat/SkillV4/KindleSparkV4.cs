@@ -27,9 +27,8 @@ internal static class KindleSparkV4
         var world = (WorldSpellCast)context.World;
         SpellInstance part = context.Part;
         CastStep step = part.Step;
-        TrajectoryRule trajectory = part.Recipe.Trajectory;
         int seed = unchecked((int)world.Id - step.Index);
-        world.Visuals.UseArt(step.Index, root => new SparkArt(root, seed, part.Duration, age => trajectory(step, age)));
+        world.Visuals.UseArt(step.Index, root => new SparkArt(root, seed, part.Duration, part.PlannedAt));
     }
 
     private static Vector3 Origin(in CastAim aim, Vector3 slot)

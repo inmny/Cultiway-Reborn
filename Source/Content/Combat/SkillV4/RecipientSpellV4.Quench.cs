@@ -91,7 +91,7 @@ internal static partial class RecipientSpellV4
                 extinguished, false, Part != null ? AtProgress : null);
         }
 
-        private Vector3 AtProgress(float progress) => Part.Recipe.Trajectory(Part.Step, progress * Part.Duration);
+        private Vector3 AtProgress(float progress) => Part.PlannedAt(progress * Part.Duration);
 
         public void Dispose() => drawing?.Dispose();
     }

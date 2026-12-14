@@ -66,6 +66,9 @@ internal interface IWorldSpellBody
     IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast);
 }
 
+/// <summary>接触只读取本场人物、地图和护面的小世界可复用动作。</summary>
+internal interface ISceneBody : IWorldSpellBody { }
+
 /// <summary>有些位移可以把下一段接在已确认的落脚点。</summary>
 internal interface IWaterRoute
 {
@@ -391,6 +394,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             bool alive = LocalCaster?.Alive ?? SourceAlive;
             if (interruptedWaves || !alive) Sources.Withdraw(elapsed, alive);
         }
+        strike?.Advance(elapsed - strike.Start);
         runner.Tick(elapsed);
         ObserveAttack(elapsed);
         AdvanceActorAction(elapsed);
@@ -505,7 +509,13 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (!CanPrepareWave(part)) return false;
         if (Local != null)
         {
-            if (part.Step.Shape is ISpellPartArt art) art.Bind(this, part);
+            if (part.Step.Shape is ISceneBody bodyShape && part.Recipe.CloseStrike)
+            {
+                var control = bodyShape.Prepare(part, this);
+                if (control == null) return false;
+                (controls ??= new()).Add(part.Step.Index, control);
+            }
+            else if (part.Step.Shape is ISpellPartArt art) art.Bind(this, part);
             if (part.Step.Shape is GroundAreaV4.AreaShape field) field.Prepare(this, part);
             return true;
         }
@@ -550,6 +560,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (part.Recipe.Source != null) UpdateSourceAim(part);
         if (Local != null)
         {
+            if (part.Recipe.CloseStrike && part.Step.Shape is ISceneBody and IWorldSpellLaunch bodyLaunch)
+                bodyLaunch.UpdateLaunch(this, part);
             if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
             return;
         }
@@ -824,6 +836,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control))
         {
             control.CollectContacts(next, results, brush);
+            if (Local != null) ClipLocalTouches(part, results);
             return;
         }
         SpellEventKind query = (Local == null || part.Step.Shape is ISceneContacts) && part.Step.Shape is IWorldSpellContacts contacts
@@ -855,7 +868,9 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         if (Local != null)
         {
-            CollectLocal(part, query, first, last, from, next, results);
+            if (query == SpellEventKind.None && part.Step.Shape is ISceneContacts && part.Recipe.DirectStrike)
+                ClipLocalTouches(part, results);
+            else CollectLocal(part, query, first, last, from, next, results);
             return;
         }
         if ((query & SpellEventKind.Obstacle) != 0)
@@ -972,7 +987,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         {
             if (result.Kind is SpellEventKind.Obstacle or SpellEventKind.Blocked) brush.NoteInteraction(result);
         }
-        else part.DrawFeedback(result, brush);
+        else if (strike?.IsSecondary(part, result) != true) part.DrawFeedback(result, brush);
         brush.ObserveImpact(part, result);
         if (result.Kind == SpellEventKind.Damage && result.Amount > 0f && !part.IsFollowUp && part.Recipe.CloseStrike)
             SpreadStrike(part, result);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -280,6 +281,66 @@ internal sealed partial class WorldSpellCast
             at = 1f;
         }
         results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, at), id)));
+    }
+
+    /// <summary>动作统一取本场受击胶囊，后续刃面、锤头和火舌的计算共用。</summary>
+    internal void CaptureBodies(Vector2 centre, float radius, HashSet<long> excluded,
+        List<CombatTargeting.TargetBody> bodies, long named = 0)
+    {
+        if (Local == null)
+        {
+            var enemies = new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom, named);
+            CombatTargeting.CaptureBodies(centre, radius, enemies, excluded, bodies);
+            return;
+        }
+        bodies.Clear();
+        foreach (var target in LocalTargets(centre, radius + 1f))
+            if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, 1f,
+                ActorHitBoundary.Create(target.Foot, 1f, default)));
+    }
+
+    /// <summary>只向表面类动作提供本场能受地面作用的脚点。</summary>
+    internal IEnumerable<(long Id, Vector3 Foot)> GroundTargets(Vector2 centre, float radius, bool dry, long named = 0)
+    {
+        if (Local != null)
+        {
+            foreach (var target in LocalTargets(centre, radius))
+                if (!dry || target.Foot.z <= .03f && !Local.Wet(Vector2Int.FloorToInt(target.Foot)))
+                    yield return (target.Id, target.Foot);
+            yield break;
+        }
+        var enemies = new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom, named);
+        foreach (Actor target in CombatTargeting.EnemiesAround(centre, radius, enemies))
+            if (!dry || !target.isInAir() && !target.isAffectedByLiquid())
+                yield return (target.id, SpatialActorPose.Foot(target));
+    }
+
+    /// <summary>演武中的护面和墙仅截住挡点后方的近身接触，按最早接触确认一次。</summary>
+    private void ClipLocalTouches(SpellInstance part, List<SpellContact> contacts)
+    {
+        SpellContact? blocked = null;
+        for (int i = contacts.Count - 1; i >= 0; i--)
+        {
+            var contact = contacts[i];
+            if (contact.Result.Kind != SpellEventKind.Actor) continue;
+            var point = contact.Result.Point;
+            Vector3 start = new(Foot.x, Foot.y, point.z);
+            float wall = FindFlightWall(start, point, 0f, part.Step.FollowPermission);
+            if (LocalBarrier(part, start, point, 0f, out var barrier) && barrier.Fraction < wall)
+            {
+                if (!blocked.HasValue || contact.Fraction < blocked.Value.Fraction)
+                    blocked = new SpellContact(contact.Fraction, barrier.Result, barrier.Confirm);
+            }
+            else if (wall <= 1f)
+            {
+                if (!blocked.HasValue || contact.Fraction < blocked.Value.Fraction)
+                    blocked = new SpellContact(contact.Fraction, new SpellEvent(SpellEventKind.Obstacle,
+                        Vector3.Lerp(start, point, wall), direction: contact.Result.Direction));
+            }
+            else continue;
+            contacts.RemoveAt(i);
+        }
+        if (blocked.HasValue) contacts.Add(blocked.Value);
     }
 
     internal IEnumerable<Fighter> LocalTargets(Vector2 point, float radius, bool friendly = false)

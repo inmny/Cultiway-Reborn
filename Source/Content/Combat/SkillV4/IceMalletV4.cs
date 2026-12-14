@@ -39,7 +39,7 @@ internal static class IceMalletV4
         return ShapeAt(centre, frame.Forward, form, width);
     }
 
-    private sealed class MalletShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class MalletShape : SpellShape, ISceneBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;
@@ -49,9 +49,9 @@ internal static class IceMalletV4
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             Actor caster = cast.Caster;
-            Vector2 foot = caster.current_position;
+            Vector2 foot = cast.Foot;
             ActorActionControl stance = null;
-            if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtShoulder && part.Recipe.Count == 1)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtShoulder && part.Recipe.Count == 1)
             {
                 stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
@@ -65,7 +65,7 @@ internal static class IceMalletV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtShoulder) return;
-            Vector2 foot = cast.Caster.current_position;
+            Vector2 foot = cast.Foot;
             Vector2 forward = ((Vector2)part.Step.Aim - foot).normalized;
             part.MoveOrigin(foot + forward * StartDepth, forward);
         }
@@ -123,10 +123,10 @@ internal static class IceMalletV4
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, previous.Position)));
                 return;
             }
-            MapBox map = World.world;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+            MapBox map = cast.Local == null ? World.world : null;
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             AbilityCapsule first = Head(previous, 1f, previous.Size.x), last = Head(next, 1f, next.Size.x);
-            if (previous.Age == 0f)
+            if (map != null && previous.Age == 0f)
             {
                 AbilityCapsule starting = Head(previous, 0f, previous.Size.x);
                 Obstruction forming = FirstObstruction(map, art.Scope, kingdom, cast.Caster.id, starting, first,
@@ -139,10 +139,9 @@ internal static class IceMalletV4
             }
 
             Bounds bounds = AbilityContactIndex.Swept(first, last);
-            Obstruction wall = FirstObstruction(map, art.Scope, kingdom, cast.Caster.id, first, last, bounds);
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
-            CombatTargeting.CaptureBodies(bounds.center, bounds.extents.magnitude + 2f, enemies,
-                noExclusions, bodies);
+            Obstruction wall = map != null ? FirstObstruction(map, art.Scope, kingdom, cast.Caster.id, first, last, bounds)
+                : new Obstruction(float.PositiveInfinity, default, 0, null, false);
+            cast.CaptureBodies(bounds.center, bounds.extents.magnitude + 2f, noExclusions, bodies);
             long actor = FirstGroundedBody(map, art.Scope, art.BodyOrigin, next.Forward, first, last, bounds,
                 bodies, before, 0f, 1f, wall.Fraction, out float at, out Vector3 point);
             if (actor != 0)

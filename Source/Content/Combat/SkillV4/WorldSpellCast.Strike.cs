@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Content.Skills;
@@ -20,6 +21,16 @@ internal sealed partial class WorldSpellCast
     internal static int StrikeTier(ActorExtend owner) => owner.HasCultisys<Xian>()
         ? Clamp(owner.GetCultisys<Xian>().CurrLevel - XianLevels.Jindan + 1, 0, 3) : 0;
 
+    /// <summary>给实际波前和演武取景共用的最大展开角与距离。</summary>
+    internal static (float HalfAngle, float Reach) StrikeExtent(ActorActionId motion, int tier) =>
+        motion switch
+        {
+            ActorActionId.Thrust => (.32f, 3.7f + 2.05f * tier),
+            ActorActionId.Slash => (1.47f, 2.25f + 1.55f * tier),
+            ActorActionId.Heavy => (PI, 1.65f + 1.28f * tier),
+            _ => (.92f, 2.6f + 1.6f * tier)
+        };
+
     private void SpreadStrike(SpellInstance part, in SpellEvent result)
     {
         if (strike != null || detached || prepaidItem || PowerLevel.HasValue || reflectionCount != 0 ||
@@ -27,8 +38,7 @@ internal sealed partial class WorldSpellCast
         int tier = Local != null ? Models.StrikeTier : StrikeTier(caster.GetExtend());
         if (tier == 0) return;
         strike = new StrikeFront(this, part, result, tier);
-        var context = new SpellEffectContext(runner, part, result);
-        for (int step = 1; step <= 4; step++) context.Delay(StrikeFront.Travel * step / 4, strike.Sweep);
+        strike.Advance(0f);
     }
 
     /// <summary>共用画层保留散开的刃光与地痕，不再占用人物。</summary>
@@ -50,31 +60,45 @@ internal sealed partial class WorldSpellCast
         private readonly float halfAngle, reach;
         private readonly Vector3[] rays;
         private readonly float[] stops;
+        // 一段的两端分处墙边和开阔地时，沿两侧各自推进，禁止跨过遮挡连成长刃。
+        private readonly bool[] breaks;
         private readonly ActorActionId motion;
         private readonly SpellSourceRuntime.Ink ink;
         private readonly long initial;
-        private int step;
+        /// <summary>余劲和原招共用触碰记录，受击画面只在原招处回放一次。</summary>
+        private readonly SpellInstance source;
+        private readonly HashSet<long> secondary = new();
+        /// <summary>上一拍脚点用于相对运动扫掠。只缓存这次余劲附近的候选。</summary>
+        private readonly Dictionary<long, Vector3> previousFeet = new();
+        /// <summary>与画面亮锋共用的相邻两帧，最后一次到达的短边不继续伤人。</summary>
+        private Vector3[] previous, front;
+        private float advanced = -1f;
+
+        internal bool IsSecondary(SpellInstance part, in SpellEvent result) => part == source &&
+            result.Subject == SpellSubject.Actor && secondary.Contains(result.Target);
 
         internal StrikeFront(WorldSpellCast cast, SpellInstance part, in SpellEvent result, int tier)
         {
             world = cast;
+            source = part;
             Start = cast.elapsed;
             initial = result.Target;
             motion = part.Recipe.ActorAction.Value;
             ink = SpellSourceRuntime.Palette(part.Recipe.Material);
             origin = new Vector3(result.Point.x, result.Point.y, Clamp(result.Point.z, .32f, 1.1f));
-            axis = part.Recipe.StrikesBehind ? -part.Frame.Forward.normalized : part.Frame.Forward.normalized;
-            if (axis.sqrMagnitude < .01f) axis = result.DirectionOr(Vector2.right).normalized;
-            (halfAngle, reach) = motion switch
-            {
-                ActorActionId.Thrust => (.32f, 3.7f + 2.05f * tier),
-                ActorActionId.Slash => (1.47f, 2.25f + 1.55f * tier),
-                ActorActionId.Heavy => (PI, 1.65f + 1.28f * tier),
-                _ => (.92f, 2.6f + 1.6f * tier)
-            };
-            int count = Clamp(CeilToInt(halfAngle * reach * 3f), 12, 56);
+            // 横斩的接触冲量沿刃面切线，交刃还会同时报告两条不同轴线。
+            // 保留整招的正面。折转、背击等单向出力则沿命中这一段继续传播。
+            Vector2 facing = part.Recipe.StrikeDirection(part.Step.Forward);
+            axis = motion == ActorActionId.Slash ? facing : result.DirectionOr(facing);
+            (halfAngle, reach) = StrikeExtent(motion, tier);
+            // 偶数段保证窄锋在正中有采样点，避免奇数分段削掉尖端。
+            int count = 2 * Clamp(CeilToInt(halfAngle * reach * 1.5f), 6, 28);
+            front = new Vector3[count + 1];
+            previous = new Vector3[count + 1];
             rays = new Vector3[count + 1];
             stops = new float[count + 1];
+            breaks = new bool[count + 1];
+            float previousLoss = 0f;
             Vector2 side = Vector2.Perpendicular(axis);
             for (int i = 0; i <= count; i++)
             {
@@ -88,6 +112,10 @@ internal sealed partial class WorldSpellCast
                     _ => reach * (1f - .24f * u * u)
                 };
                 stops[i] = Limit(rays[i], length);
+                float loss = length - stops[i];
+                breaks[i] = i > 0 && Abs(loss - previousLoss) > .65f;
+                previousLoss = loss;
+                front[i] = origin;
             }
         }
 
@@ -114,40 +142,83 @@ internal sealed partial class WorldSpellCast
             return at <= 1f ? Max(0f, at * distance - .2f) : distance;
         }
 
-        /// <summary>分段查询波前经过时的敌人，沿用原术的接触、减伤、护盾和后招。</summary>
-        internal void Sweep(SpellEffectContext context)
+        /// <summary>用同一组世界坐标逐拍推进画面和碰撞。启动拍只记录脚点。</summary>
+        internal void Advance(float age)
         {
-            float inner = reach * step / 4f;
-            float outer = reach * ++step / 4f;
+            float distance = reach * Clamp01(age / Travel);
+            if (distance <= advanced) return;
+            float inner = Max(0f, advanced);
+            advanced = distance;
+            (previous, front) = (front, previous);
+            for (int i = 0; i < rays.Length; i++)
+                front[i] = origin + rays[i] * Min(stops[i], distance);
+
             if (world.Local != null)
             {
-                foreach (var target in world.LocalTargets(origin, outer)) Touch(target.Id, target.Foot, 1f);
+                foreach (var target in world.LocalTargets(origin, reach + 2f))
+                    Touch(target.Id, target.Foot, 1f, inner);
+                return;
             }
-            else
+            var caster = world.Caster;
+            var enemies = new CombatTargeting.CastEnemies(caster.id, world.AttackKingdom ?? caster.kingdom);
+            foreach (var target in CombatTargeting.CandidateChunks(origin, reach + 2f))
             {
-                var caster = world.Caster;
-                var enemies = new CombatTargeting.CastEnemies(caster.id, world.AttackKingdom ?? caster.kingdom);
-                foreach (Actor target in CombatTargeting.EnemiesAround(origin, outer, enemies))
-                    Touch(target.id, SpatialActorPose.Foot(target), SpatialActorPose.Height(target));
-            }
-
-            void Touch(long id, Vector3 foot, float height)
-            {
-                if (id == initial || context.Part.HasTouched(id) || foot.z > origin.z + .45f ||
-                    foot.z + height < origin.z - .45f) return;
-                Vector2 delta = foot - origin;
-                float distance = delta.magnitude;
-                if (distance < inner || distance > outer) return;
-                float angle = Vector2.SignedAngle(axis, delta) * Deg2Rad;
-                if (Abs(angle) > halfAngle) return;
-                int slot = RoundToInt((angle / halfAngle + 1f) * .5f * (stops.Length - 1));
-                Vector2 direction = distance < .001f ? axis : delta / distance;
-                if (distance > stops[slot] || Limit(direction, distance) < distance) return;
-                Vector3 point = new(foot.x, foot.y, origin.z);
-                var touch = new SpellEvent(SpellEventKind.Actor, point, id, direction: direction, recipientFoot: foot);
-                if (context.Part.AcceptContact(touch)) context.Emit(touch);
+                if (target == null || target.isRekt() || source.HasTouched(target.id)) continue;
+                float range = reach + 2f;
+                if ((target.current_position - (Vector2)origin).sqrMagnitude > range * range || !enemies.Matches(target)) continue;
+                Touch(target.id, SpatialActorPose.Foot(target), SpatialActorPose.Height(target), inner);
             }
         }
+
+        /// <summary>人物胶囊与有厚度的亮锋一起扫掠。只对相交的短段细查，复核实际挡点。</summary>
+        private void Touch(long id, Vector3 foot, float height, float inner)
+        {
+            if (id == initial || source.HasTouched(id)) return;
+            if (!previousFeet.TryGetValue(id, out Vector3 before)) before = foot;
+            previousFeet[id] = foot;
+            if (advanced == 0f) return;
+            var body = ActorHitBoundary.Create(foot, height, default);
+            var start = ActorHitBoundary.Create(before, height, default);
+            const float half = .15f;
+            float margin = body.Radius + half + Vector2.Distance(before, foot);
+            float distance = Vector2.Distance(origin, foot);
+            if (distance > advanced + margin || distance + margin < inner) return;
+            Bounds area = AbilityContactIndex.Swept(start, body);
+            float earliest = float.PositiveInfinity;
+            Vector3 impact = default;
+            for (int i = 1; i < front.Length; i++)
+            {
+                if (Separated(i))
+                {
+                    Sweep(i - 1, i - 1);
+                    Sweep(i, i);
+                }
+                else Sweep(i - 1, i);
+            }
+
+            void Sweep(int left, int right)
+            {
+                if (inner >= Max(stops[left], stops[right])) return;
+                var from = new AbilityCapsule(0, previous[left], previous[right], half, null);
+                var to = new AbilityCapsule(0, front[left], front[right], half, null);
+                if (!area.Intersects(AbilityContactIndex.Swept(from, to)) ||
+                    !AbilityPairSweep.Find(from, to, start, body, out float at, out Vector3 point, out _) || at >= earliest) return;
+                earliest = at;
+                impact = point;
+            }
+            if (earliest > 1f) return;
+            Vector3 atContact = Vector3.Lerp(before, foot, earliest);
+            Vector2 delta = atContact - origin;
+            float length = delta.magnitude;
+            Vector2 direction = length > .001f ? delta / length : axis;
+            if (length > .001f && Limit(direction, length) < length) return;
+            var touch = new SpellEvent(SpellEventKind.Actor, impact, id, direction: direction, recipientFoot: atContact);
+            if (!source.AcceptContact(touch)) return;
+            secondary.Add(id);
+            world.runner.Emit(source, touch);
+        }
+
+        private bool Separated(int i) => breaks[i] && advanced > Min(stops[i - 1], stops[i]) + .3f;
 
         /// <summary>亮锋随实际波面前进，刃背、分叉电光和碎屑依次退去。</summary>
         internal void Paint(WorldSpellBrush brush, float age)
@@ -155,51 +226,50 @@ internal sealed partial class WorldSpellCast
             float advance = Clamp01(age / Travel), tail = Clamp01((age - Travel) / (Life - Travel));
             float fade = 1f - tail, edge = fade * fade;
             var ground = brush.BehindActors;
-            Vector3 previous = default, inner = default, trailing = default;
+            Vector3 priorTip = default, inner = default, trailing = default;
             for (int i = 0; i < rays.Length; i++)
             {
-                float span = Min(stops[i], reach * advance);
+                float span = Min(stops[i], advanced);
                 float u = (float)i / (rays.Length - 1);
                 float noise = Sin(i * 67.7f + initial % 37);
-                float lift = motion switch
-                {
-                    ActorActionId.Slash => .6f * Sin(u * PI) + .52f * (u - .5f),
-                    ActorActionId.Heavy => -.22f + .14f * noise,
-                    ActorActionId.Thrust => .18f * Sin(PI * u),
-                    _ => .24f * noise
-                };
                 Vector3 ray = rays[i];
-                Vector3 tip = origin + ray * span + Vector3.forward * (lift * advance + tail * .38f);
-                if (span > .1f && i != 0 && (tip - previous).sqrMagnitude < 2.4f)
+                // 亮锋沿真实接触高度，翘起的刃背和碎屑只在内侧展开。
+                Vector3 tip = front[i];
+                if (span > .1f && i != 0 && !Separated(i) && stops[i - 1] > .1f)
                 {
                     float weight = motion == ActorActionId.Heavy ? 1f : .35f + .65f * Sin(PI * u);
                     float belly = Sin(PI * u) * Min(1f, span * .45f);
-                    Vector3 back = tip - ray * (.68f * belly);
+                    Vector3 back = tip - ray * (.68f * belly) + Vector3.forward * (.16f * belly);
                     Vector3 curl = back - ray * (belly * (.32f + u * .75f)) + Vector3.forward * (.46f * belly);
+                    Vector3 floor = new(tip.x, tip.y, .025f);
+                    Vector3 priorFloor = new(priorTip.x, priorTip.y, .025f);
+                    ground.Line(priorFloor, floor, .22f, ink.Deep, .68f * edge);
+                    ground.Line(priorFloor, floor, .08f, ink.Face, .83f * edge);
                     if (motion == ActorActionId.Slash)
                     {
                         // 多层收尖的月牙，刃背略迟，扫出的方向沿弧面转亮。
                         float gleam = Clamp01(1f - Abs(u - advance * 1.18f + .1f) * 3f);
                         ground.Line(inner, back, .62f * weight, ink.Deep, .72f * edge);
-                        ground.Line(Vector3.Lerp(previous, inner, .45f), Vector3.Lerp(tip, back, .45f),
+                        ground.Line(Vector3.Lerp(priorTip, inner, .45f), Vector3.Lerp(tip, back, .45f),
                             .72f * weight, ink.Face, .87f * edge);
                         brush.Line(trailing, curl, .16f * weight, ink.Ridge, fade * (.68f + .3f * gleam));
                         brush.Line(inner, back, .1f * weight, ink.Wisp, edge * .8f);
-                        brush.Line(previous, tip, (.43f + gleam * .19f) * weight, ink.Ridge, edge);
+                        brush.Line(priorTip, tip, (.43f + gleam * .19f) * weight, ink.Ridge, edge);
                     }
                     else if (motion != ActorActionId.Heavy)
-                        ground.Line(previous, tip, .51f * weight, ink.Face, .85f * edge);
-                    brush.Line(previous, tip, .21f * weight, ink.Wisp, edge);
-                    brush.Line(previous, tip, .09f, ink.Flash, edge);
+                        ground.Line(priorTip, tip, .51f * weight, ink.Face, .85f * edge);
+                    brush.Line(priorTip, tip, .21f * weight, ink.Wisp, edge);
+                    brush.Line(priorTip, tip, .09f, ink.Flash, edge);
                     inner = back;
                     trailing = curl;
                 }
                 else
                 {
+                    if (span > .1f && Separated(i)) brush.Disc(tip, new Vector2(.12f, .08f), ink.Wisp, edge);
                     inner = tip;
                     trailing = tip;
                 }
-                previous = tip;
+                priorTip = tip;
                 if (span <= .12f || i % 2 != 0) continue;
                 if (motion == ActorActionId.Slash)
                 {

@@ -54,7 +54,7 @@ internal static class EmberSickleV4
         internal AbilityCapsule Section(int index) => Boundary(index, Pose, Root, Forward, Side);
     }
 
-    private sealed class SickleShape : SpellShape, IWorldSpellLaunch, IWorldSpellBody, ISpellPartArt
+    private sealed class SickleShape : SpellShape, IWorldSpellLaunch, ISceneBody, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;
@@ -65,7 +65,7 @@ internal static class EmberSickleV4
         {
             ActorActionControl stance = null;
             Vector3 foot = cast.Foot;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtChest)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtChest)
             {
                 stance = ActorActionControl.TryStart(cast.Caster.id);
                 if (stance == null) return null;
@@ -131,11 +131,10 @@ internal static class EmberSickleV4
         {
             SpellFrame start = part.Frame;
             Vector2 middle = (start.Position + next.Position) * .5f;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom, part.Step.TargetId);
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             float reach = Vector2.Distance(start.Position, next.Position) * .5f +
                 EmberSickleCast.Range * Mathf.Max(start.Size.x, next.Size.x) * 2.1f;
-            CombatTargeting.CaptureBodies(middle, reach, enemies, noExclusions, bodies);
+            cast.CaptureBodies(middle, reach, noExclusions, bodies, part.Step.TargetId);
             if (start.Age == 0f && previous.Count == 0) RememberBodies();
             float startFraction = 0f;
             SpellFrame before = start;
@@ -144,7 +143,7 @@ internal static class EmberSickleV4
             {
                 float age = (keyframes[index].Time - ReleaseAt) * part.Duration / Travel;
                 if (age <= start.Age || age >= next.Age) continue;
-                SpellFrame boundary = part.FrameAt(part.Recipe.Trajectory(part.Step, age), age);
+                SpellFrame boundary = part.FrameAt(part.PlannedAt(age), age);
                 float at = Mathf.InverseLerp(start.Age, next.Age, age);
                 ended = Sweep(before, boundary, startFraction, at, kingdom, contacts);
                 if (ended) break;
@@ -172,6 +171,7 @@ internal static class EmberSickleV4
                 AbilityCapsule from = before.Section(index), to = after.Section(index);
                 Bounds area = AbilityContactIndex.Swept(from, to);
                 strips[index] = (from, to, area);
+                if (cast.Local != null) continue;
                 if (FirstWall(World.world, cast.Order.WorldScope, cast.WorldAbility, from, to, area, stop,
                         out float at, out Vector3 wall, out Vector3 toward))
                     (stop, stopPoint, normal) = (at, wall, toward);

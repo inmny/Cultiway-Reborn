@@ -27,7 +27,7 @@ internal static class ShatterFrostV4
     private static Vector3 AtFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
     private static float Reach(Vector3 size) => size.y / Mathf.Sqrt(size.x);
 
-    private sealed class FrostShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class FrostShape : SpellShape, ISceneBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 
@@ -36,7 +36,7 @@ internal static class ShatterFrostV4
             Actor actor = cast.Caster;
             FrostArt art = Art(cast.Visuals, part.Step.Index);
             ActorActionControl stance = null;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtFoot)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtFoot)
             {
                 if (!CanStart(actor)) return null;
                 stance = ActorActionControl.TryStart(actor.id);
@@ -45,7 +45,7 @@ internal static class ShatterFrostV4
                 if (actor.asset.can_flip && Mathf.Abs(part.Step.Forward.x) > .01f) actor.setFlip(part.Step.Forward.x > 0f);
                 art.Held = true;
             }
-            return new FrostControl(cast, part, art, stance, actor.current_position);
+            return new FrostControl(cast, part, art, stance, cast.Foot);
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
@@ -53,7 +53,7 @@ internal static class ShatterFrostV4
             FrostArt art = Art(cast.Visuals, part.Step.Index);
             art.Axis = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFoot)
-                part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
+                part.MoveOrigin((Vector2)cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -123,7 +123,9 @@ internal static class ShatterFrostV4
         private ShatterFrostGrandDrawing grand;
         private bool faded;
 
-        internal bool Open(Vector2 point) => IsLand(TileAt(World.world, point)) && cast.Allows(point);
+        internal bool Open(Vector2 point) => cast.Local is { } scene
+            ? !scene.Wall(Vector2Int.FloorToInt(point)) && !scene.Wet(Vector2Int.FloorToInt(point))
+            : IsLand(TileAt(World.world, point)) && cast.Allows(point);
 
         internal void Advance(in SpellFrame frame, List<SpellContact> contacts)
         {
@@ -147,22 +149,20 @@ internal static class ShatterFrostV4
             float end = Mathf.Min(frame.LandedAge, FrontFor);
             float fraction = Mathf.InverseLerp(Clock, frame.LandedAge, end);
             float reach = Reach(frame.Size), spread = frame.Size.x;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             current.Clear();
-            foreach (Actor actor in CombatTargeting.EnemiesAround(origin, ShatterFrostCast.Range *
-                         Mathf.Max(1f, Mathf.Max(reach, spread)) + 2f, enemies))
+            foreach (var (id, foot) in cast.GroundTargets(origin, ShatterFrostCast.Range *
+                         Mathf.Max(1f, Mathf.Max(reach, spread)) + 2f, true))
             {
-                if (actor.isInAir() || actor.isAffectedByLiquid() || touched.Contains(actor.id)) continue;
-                Vector3 foot = SpatialActorPose.Foot(actor);
-                current[actor.id] = foot;
-                if (!previous.TryGetValue(actor.id, out Vector3 before)) before = foot;
+                if (touched.Contains(id)) continue;
+                current[id] = foot;
+                if (!previous.TryGetValue(id, out Vector3 before)) before = foot;
                 Vector3 after = Vector3.Lerp(before, foot, fraction);
                 if (!Overlap(Local(before, reach, spread), Local(after, reach, spread), Clock / FrontFor, end / FrontFor,
                         out float enter, out float leave) ||
                     !FindGround(before, after, ref enter, leave, Open, out Vector3 touch)) continue;
-                touched.Add(actor.id);
+                touched.Add(id);
                 contacts.Add(new SpellContact(fraction * enter,
-                    new SpellEvent(SpellEventKind.Actor, touch, actor.id, direction: Axis)));
+                    new SpellEvent(SpellEventKind.Actor, touch, id, direction: Axis)));
             }
             (previous, current) = (current, previous);
         }

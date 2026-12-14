@@ -39,6 +39,7 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
 
     private static Vector3 Route(SpellInstance part, float age)
     {
+        if (part.Recipe.Swarm is { Path.Length: > 0 }) return part.PlannedAt(age);
         if (part.Recipe.FlightRoute == SpellFlightRoute.Return)
         {
             Vector3 aim = part.Step.Aim;
@@ -46,7 +47,8 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             return SpellFlight.At(SpellFlightRoute.Return, part.Step.Origin, aim, default,
                 part.Step.Forward, age, part.Duration, (part.Step.FormationIndex & 1) == 0 ? 1f : -1f);
         }
-        if (part.Recipe.Trajectory != (TrajectoryRule)Oval) return part.Recipe.Trajectory(part.Step, age);
+        if (part.Recipe.Trajectory != (TrajectoryRule)Oval || part.Recipe.FlightRoute != SpellFlightRoute.Native)
+            return part.PlannedAt(age);
         Vector2 axis = part.Step.Forward;
         Vector3 anchor = part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f;
         return CentreAt(anchor, axis, WorldSpellEffects.GroundScale(part.Frame.ContactSize), Mathf.Clamp01(age / part.Duration));

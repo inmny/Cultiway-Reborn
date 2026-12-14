@@ -306,10 +306,17 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         runtime.WorldScope = target.WorldScope;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         Vector3 point = target.Position;
-        if (origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true, StrikesBehind: true } && target.Object == null)
+        if (origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
         {
-            point = (Vector2)caster.Base.current_position * 2f - (Vector2)point;
-            if (!spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom))) return false;
+            Vector2 foot = caster.Base.current_position;
+            var band = SpellActorActions.StraightReach(recipe);
+            float distance = Vector2.Distance(foot, point);
+            if (distance < band.Min || distance > band.Max) return false;
+            if (recipe.StrikesBehind)
+            {
+                point = foot + recipe.StrikeDirection((Vector2)point - foot);
+                if (!spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom))) return false;
+            }
         }
         var order = new ActiveAbilityTarget(target.Object, point, target.SelectionArea,
             target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
@@ -408,7 +415,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null) return 0f;
-        if (SpellV4Catalog.RecipeFor(spell.Id)?.Arrangement is not { Mode: SpellArrangementMode.Spread } arrangement)
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        if (target != null && recipe is { CloseStrike: true }) return SpellActorActions.StraightReach(recipe).Max;
+        if (recipe?.Arrangement is not { Mode: SpellArrangementMode.Spread } arrangement)
             return spell.Range;
         float range = spell.Range;
         foreach (SpellSlot slot in arrangement.Slots)

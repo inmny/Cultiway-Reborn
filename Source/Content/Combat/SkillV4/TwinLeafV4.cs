@@ -47,7 +47,7 @@ internal static class TwinLeafV4
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
-            new(frame.Position, Vector3.Scale(new Vector3(HalfLength, Radius, Radius), frame.Size), frame.Forward, false);
+            new(frame.Position, Vector3.Scale(new Vector3(Radius, HalfLength, Radius), frame.Size), frame.Forward, false);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

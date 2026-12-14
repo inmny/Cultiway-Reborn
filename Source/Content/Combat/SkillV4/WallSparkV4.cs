@@ -229,7 +229,7 @@ internal static class WallSparkV4
             while (start < next.Age)
             {
                 float end = Mathf.Min(start + SweepStep, next.Age);
-                Vector3 to = end == next.Age ? next.Position : part.Recipe.Trajectory(part.Step, end);
+                Vector3 to = end == next.Age ? next.Position : part.PlannedAt(end);
                 float progress = Mathf.InverseLerp(previous.Age, next.Age, end);
                 Stop hit = FindStop(from, to, Radius(Vector3.Lerp(previous.Size, next.Size, progress)));
                 if (hit.Fraction <= 1f)

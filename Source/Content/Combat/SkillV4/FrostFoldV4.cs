@@ -127,9 +127,12 @@ internal static class FrostFoldV4
 
         private static AbilityCapsule Mark(Vector3 foot) => new(0, foot, foot, 0f, null);
 
-        public override SpellVolume Measure(in SpellFrame frame) => new(frame.Position,
-            new Vector3(FrostFoldCast.Length * .5f * frame.Size.y, FrostFoldCast.HalfWidth * frame.Size.x, .04f),
-            frame.Forward, false);
+        public override SpellVolume Measure(in SpellFrame frame)
+        {
+            float depth = FrostFoldCast.Length * .5f * frame.Size.y;
+            return new SpellVolume(frame.Position - (Vector3)frame.Forward * depth,
+                new Vector3(FrostFoldCast.HalfWidth * frame.Size.x, depth, .04f), frame.Forward, false);
+        }
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {

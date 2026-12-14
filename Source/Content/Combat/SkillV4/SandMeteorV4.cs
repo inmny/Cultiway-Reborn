@@ -36,9 +36,8 @@ internal static class SandMeteorV4
     private static Vector3 Tail(SpellInstance part, float age, float scale)
     {
         CastStep step = part.Step;
-        TrajectoryRule route = part.Recipe.Trajectory;
-        Vector3 from = route(step, Mathf.Max(0f, age - .015f));
-        Vector3 to = route(step, Mathf.Min(part.Duration, age + .015f));
+        Vector3 from = part.PlannedAt(age - .015f);
+        Vector3 to = part.PlannedAt(age + .015f);
         Vector3 back = from - to;
         if (back.sqrMagnitude < 1e-8f) back = step.Origin - step.Aim;
         return (back.sqrMagnitude > 1e-8f ? back.normalized : Vector3.forward) * (BodyLength * scale);
@@ -144,11 +143,12 @@ internal static class SandMeteorV4
         private SandMeteorDrawing drawing;
         private float visual;
 
-        private float ProgressAt(float clock) => Part.Recipe.Trajectory == (TrajectoryRule)Descend
+        private float ProgressAt(float clock) => Part.Recipe.Swarm is not { Path.Length: > 0 } &&
+            Part.Recipe.FlightRoute == SpellFlightRoute.Native && Part.Recipe.Trajectory == (TrajectoryRule)Descend
             ? TravelAt(clock) : Mathf.Clamp01((clock - FallAt) / Part.Duration);
 
         private Vector3 FrontAt(float clock) =>
-            Part.Recipe.Trajectory(Part.Step, Mathf.Clamp(clock - FallAt, 0f, Part.Duration));
+            Part.PlannedAt(Mathf.Clamp(clock - FallAt, 0f, Part.Duration));
 
         internal void Draw(WorldSpellCast cast, in SpellFrame frame, float clock, float contact = -1f)
         {

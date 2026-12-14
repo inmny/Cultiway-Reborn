@@ -108,7 +108,8 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, ISceneMotion, 
         private float Catch => Windup + part.Duration;
         private readonly float scale = WorldSpellEffects.GroundScale(part.Frame.ContactSize);
         private readonly Vector3 pivot = anchor + Vector3.forward * Mathf.Clamp(hand.z - anchor.z, .39f, .66f);
-        private readonly bool native = part.Recipe.Trajectory == (TrajectoryRule)OrbitPath;
+        private readonly bool native = part.Recipe.Trajectory == (TrajectoryRule)OrbitPath &&
+            part.Recipe.Swarm is not { Path.Length: > 0 } && part.Recipe.FlightRoute == SpellFlightRoute.Native;
         private readonly HashSet<long> touched = new();
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
@@ -124,7 +125,7 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, ISceneMotion, 
             float send = Mathf.InverseLerp(Windup, Orbit, time), fold = Mathf.InverseLerp(Return, Catch, time);
             Vector3 rim = RimAt(pivot, turn, facing, scale);
             Vector3 centre = native ? Vector3.Lerp(Vector3.Lerp(hand, rim, send), hand, fold) :
-                part.Recipe.Trajectory(part.Step, Mathf.Clamp(time - Windup, 0f, part.Duration));
+                part.PlannedAt(time - Windup);
             return PlateAt(turn, send, fold, time, Windup, facing, centre, pivot);
         }
 

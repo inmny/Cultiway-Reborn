@@ -207,6 +207,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal bool DirectStrike;
     /// <summary>背身发力的近招以选点反向作为实际攻击方向。</summary>
     internal bool StrikesBehind;
+    /// <summary>从人物起势朝向取得实际出刃方向。反推起势时也用这个对称变换。</summary>
+    internal Vector2 StrikeDirection(Vector2 facing) => StrikesBehind ? -facing : facing;
     internal bool CloseStrike => DirectStrike && Source == null && Count == 1 && Arrangement == null &&
                                  FlightRoute == SpellFlightRoute.Native && Opening.Seconds <= 0f;
     internal bool KeepsCastDamageOrigin;

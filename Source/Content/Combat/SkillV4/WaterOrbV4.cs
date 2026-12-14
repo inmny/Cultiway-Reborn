@@ -113,7 +113,7 @@ internal static class WaterOrbV4
         while (start < next.Age)
         {
             float end = Mathf.Min(start + WaterOrbCast.FlightTime * WaterOrbCast.FlightStep, next.Age);
-            Vector3 to = end == next.Age ? next.Position : part.Recipe.Trajectory(part.Step, end);
+            Vector3 to = end == next.Age ? next.Position : part.PlannedAt(end);
             float first = WaterOrbCast.FirstTileStop(World.world, allows, from, to, radius,
                 out bool outside, out Vector3 point);
             SpellEventKind kind = outside ? SpellEventKind.Obstacle : SpellEventKind.Blocked;

@@ -58,8 +58,7 @@ internal static partial class IceMalletCast
         point = default;
         foreach (var body in bodies)
         {
-            Actor actor = map.units.get(body.Id);
-            if (actor == null || !IsGrounded(actor)) continue;
+            if (map != null && (map.units.get(body.Id) is not { } actor || !IsGrounded(actor))) continue;
             AbilityCapsule current = body.Boundary;
             if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
             AbilityCapsule before = previous.At(current, frameStart), after = previous.At(current, frameEnd);
@@ -70,9 +69,9 @@ internal static partial class IceMalletCast
 
             AbilityCapsule touched = before.At(after, at);
             Vector2 feet = touched.A;
-            WorldTile tile = TileAt(map, feet);
+            WorldTile tile = map != null ? TileAt(map, feet) : null;
             if (touched.A.z - touched.Radius > GroundTolerance || Vector2.Dot(feet - foot, forward) <= 0f ||
-                !Allows(tile, scope) || !OpenGround(tile)) continue;
+                map != null && (!Allows(tile, scope) || !OpenGround(tile))) continue;
             closest = at;
             target = body.Id;
             point = touch;

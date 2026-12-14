@@ -37,8 +37,7 @@ internal static class FrostAwlV4
     private static float Lean(in SpellFrame frame, SpellInstance part)
     {
         if (frame.Velocity.z < -.001f) return Pitch(Vector3.zero, frame.Velocity);
-        CastStep step = part.Step;
-        return Pitch(step.Origin, part.Recipe.Trajectory(step, part.Duration));
+        return Pitch(part.Step.Origin, part.PlannedAt(part.Duration));
     }
 
     private static AbilityCapsule Solid(in SpellFrame frame, float lean) =>

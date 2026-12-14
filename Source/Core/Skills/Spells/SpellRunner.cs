@@ -310,9 +310,10 @@ public sealed class SpellInstance
         nativeVelocityCorrection = departureVelocity - nativeVelocity;
     }
 
+    /// <summary>绘制和分段碰撞共用已编排的路线，包含换阵、折返和起手速度。</summary>
     internal Vector3 PlannedAt(float age)
     {
-        age = Mathf.Min(age, Duration);
+        age = Mathf.Clamp(age, 0f, Duration);
         if (Recipe.Swarm is { Path.Length: > 0 } swarm) return swarm.Travel(Step, age, Duration, Side);
         if (Recipe.FlightRoute != SpellFlightRoute.Native)
             return SpellFlight.At(Recipe.FlightRoute, Step.Origin, Step.Aim, departureVelocity, Step.Forward, age, Duration, Side);
@@ -792,7 +793,8 @@ public sealed class SpellRunner(ISpellWorld world)
 
         float total = part.Duration + recipe.AfterTravel;
         float age = Mathf.Min(requestedAge, total);
-        if (recipe.FlightRoute != SpellFlightRoute.Native || recipe.FormsRing || recipe.Opening.Seconds > 0f)
+        if (recipe.Swarm is { Path.Length: > 0 } || recipe.FlightRoute != SpellFlightRoute.Native ||
+            recipe.FormsRing || recipe.Opening.Seconds > 0f)
         {
             while (age - part.Frame.Age > SpellFlight.SweepStep)
             {

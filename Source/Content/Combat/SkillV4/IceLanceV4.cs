@@ -71,7 +71,7 @@ internal static class IceLanceV4
         }
     }
 
-    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, ISpellPartArt
+    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;
@@ -93,9 +93,7 @@ internal static class IceLanceV4
             SpellFrame previous = part.Frame;
             Vector2 centre = (previous.Position + next.Position) * .5f;
             float reach = Vector2.Distance(previous.Position, next.Position) * .5f + Length * next.Size.y + 2f;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                part.Step.TargetId);
-            CombatTargeting.CaptureBodies(centre, reach, enemies, noExclusions, flight.Bodies);
+            cast.CaptureBodies(centre, reach, noExclusions, flight.Bodies, part.Step.TargetId);
             if (flight.TryContact(cast, part, previous, next, out SpellContact result))
                 contacts.Add(result);
             else if (next.Age >= part.Duration)
@@ -153,7 +151,9 @@ internal static class IceLanceV4
     private sealed class LanceArt(Transform root, int seed) : IDisposable
     {
         internal SpellInstance Part;
-        internal bool UsesHand => Part.Step.World is not WorldSpellCast { Local: not null } && !Part.IsFollowUp && Part.Recipe.Origin == (OriginRule)AtTip;
+        internal bool UsesHand => Part.Step.World is not WorldSpellCast { Local: not null } && !Part.IsFollowUp &&
+            !Part.Recipe.FormsRing && Part.Recipe.Opening.Seconds <= 0f && Part.Recipe.Source == null &&
+            Part.Recipe.Origin == (OriginRule)AtTip;
         internal bool NativeFlight => UsesHand && Part.Recipe.Trajectory == (TrajectoryRule)Fly;
         internal Vector2 LineOrigin => (Vector2)Part.Step.Origin - Part.Step.Forward * (NativeFlight ? LaunchLead : 0f);
         internal float GuideReach => NativeFlight ? IceLanceCast.Range :
@@ -161,7 +161,7 @@ internal static class IceLanceV4
         private float visual;
         private IceLanceDrawing drawing;
 
-        private Vector3 TipAt(float clock) => Part.Recipe.Trajectory(Part.Step, Mathf.Max(0f, clock - ReleaseAt));
+        private Vector3 TipAt(float clock) => Part.PlannedAt(Mathf.Max(0f, clock - ReleaseAt));
 
         internal IceLanceDrawing Use(WorldSpellCast cast, in SpellFrame frame)
         {

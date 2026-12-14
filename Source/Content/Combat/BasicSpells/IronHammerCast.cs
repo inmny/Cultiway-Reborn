@@ -68,13 +68,4 @@ internal static class IronHammerCast
         WorldTile tile = map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         return tile != null && scope?.Allows(AbilityId, tile) != false;
     }
-
-    /// <summary>用槌脚的长宽判断一个脚点是否位于击中区内。</summary>
-    /// <param name="offset">从槌脚中心到脚点的地面偏移。</param>
-    internal static bool InFootprint(Vector2 offset, Vector2 forward, Vector2 side, float halfDepth, float halfWidth)
-    {
-        float depth = Vector2.Dot(offset, forward) / halfDepth;
-        float across = Vector2.Dot(offset, side) / halfWidth;
-        return depth * depth + across * across <= 1f;
-    }
 }

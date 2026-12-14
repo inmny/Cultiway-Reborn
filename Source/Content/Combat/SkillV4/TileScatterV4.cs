@@ -147,7 +147,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
             float duration = part.Recipe.Trajectory == (TrajectoryRule)Toss ? profile.Duration : part.Duration;
             drawFlights = [new Flight(Release, duration, 0f, 0f, 0f)
             {
-                Route = at => part.Recipe.Trajectory(part.Step, Mathf.Min(part.Duration, Mathf.Max(0f, at - Release))),
+                Route = at => part.PlannedAt(Mathf.Min(part.Duration, Mathf.Max(0f, at - Release))),
             }];
         }
 

@@ -46,12 +46,18 @@ internal static class ThunderPalmCast {
         contact = default;
         if (!InReach(palmRoot, target, scope)) return false;
         Vector3 targetFoot = SpatialActorPose.Foot(target);
-        Vector3 end = new(targetFoot.x, targetFoot.y, palmRoot.z);
-        var ray = new AbilityCapsule(0, palmRoot, end, 0f, null);
-        var body = ActorHitBoundary.Create(targetFoot, SpatialActorPose.Height(target), Vector3.zero);
-        return AbilityPairSweep.RayEntry(ray, body, out _, out contact, out _) &&
-            PathIsOpen(map, scope, palmRoot, end) &&
+        return ContactBody(palmRoot, targetFoot, SpatialActorPose.Height(target), out contact) &&
+            PathIsOpen(map, scope, palmRoot, targetFoot) &&
             !ConstructedAbilityService.ThunderPalmObstructed(palmRoot, contact, kingdom, source);
+    }
+
+    /// <summary>从出掌高度向目标身体求最早表面触点。</summary>
+    internal static bool ContactBody(Vector3 palm, Vector3 foot, float height, out Vector3 contact)
+    {
+        var end = new Vector3(foot.x, foot.y, palm.z);
+        var ray = new AbilityCapsule(0, palm, end, 0f, null);
+        var body = ActorHitBoundary.Create(foot, height, default);
+        return AbilityPairSweep.RayEntry(ray, body, out _, out contact, out _);
     }
 
     /// <summary>用共用的线段和方格求交，连擦到的墙角也会挡住掌路。</summary>

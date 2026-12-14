@@ -16,12 +16,14 @@ var contactsKnown = basis.Cast<Cultiway.Core.Skills.SkillEntityAsset>().Select(a
 Check(contactsKnown.Contains("v4.thunder_palm") && !contactsKnown.Contains("v4.spirit_blade"), "近身术目录", contactsKnown);
 var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
 var onStage = new List<Actor>();
-float x0 = 64.5f, y0 = 72.5f;
+float x0 = 57.5f, y0 = 64.5f;
+Vector2 forward = Vector2.right;
 Actor Set(float dx, float dy, bool enemy = false)
 {
-    var actor = Make(x0 + dx);
+    Vector2 position = new Vector2(x0, y0) + forward * dx + Vector2.Perpendicular(forward) * dy;
+    var actor = Make(position.x);
     if (enemy) actor.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
-    Place(actor, x0 + dx, y0 + dy);
+    Place(actor, position.x, position.y);
     onStage.Add(actor);
     return actor;
 }
@@ -40,13 +42,24 @@ try
         ("v4.thunder_palm", 1.05f, 3, false), ("v4.thunder_palm", 1.05f, 3, true),
         ("v4.metal_sweep", 1.9f, 3, false), ("v4.cross_blades", 1.23f, 3, false),
         ("v4.thorn_pierce", 1.45f, 3, false), ("v4.iron_hammer", 1.8f, 3, false),
-        ("v4.back_blade", 1.04f, 3, false) })
+        ("v4.back_blade", 1.04f, 3, false), ("v4.flame_elbow", 1.84f, 3, false),
+        ("v4.ice_mallet", 1.8f, 3, false), ("v4.ember_sickle", 1.23f, 3, false),
+        ("v4.shatter_frost", 1.23f, 3, false) })
     {
         foreach (var previous in onStage) if (previous.isAlive()) Place(previous, 12, 12);
         onStage.Clear();
-        foreach (int y in Enumerable.Range(68, 9))
-            World.world.GetTileSimple(68, y).setTileTypes(TileLibrary.soil_low, wall ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low);
-        CameraAt(x0 + 3.5f, y0 + .7f, 5.9f);
+        forward = id switch
+        {
+            "v4.ice_mallet" => Vector2.left,
+            "v4.ember_sickle" => Vector2.down,
+            "v4.shatter_frost" => Vector2.up,
+            _ => Vector2.right
+        };
+        bool corner = id == "v4.flame_elbow";
+        foreach (int y in Enumerable.Range((int)y0 - 4, 9))
+            World.world.GetTileSimple((int)x0 + 4, y).setTileTypes(TileLibrary.soil_low,
+                wall ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low);
+        CameraAt(x0 + forward.x * 3f, y0 + forward.y * 3f + (corner ? -1.5f : .7f), 6.4f);
         var caster = Set(0, 0);
         var owner = caster.GetExtend();
         var elements = new float[Cultiway.Const.ElementIndex.Count];
@@ -61,9 +74,13 @@ try
         ActiveAbilityService.Collect(owner, handles);
         var handle = handles.First(h => h.EntryId == id);
         Equip(caster, "sword_iron");
-        var direct = Set(reach, 0, true);
-        var row = new[] {direct, Set(2.7f, 0, true), Set(4.6f, 0, true), Set(5.8f, .2f, true), Set(7.6f, 0, true),
-            Set(3f, 2.1f, true), Set(3f, -2.1f, true), Set(3f, 3.6f, true), Set(3f, -3.6f, true)};
+        var direct = Set(reach, corner ? -.94f : 0f, true);
+        // 折焰仅在第二段相碰，两列靶子分别位于折转方向和旧朝向。
+        var row = corner ? new[] { direct, Set(reach, -3.1f, true), Set(reach, -5.1f, true),
+            Set(4.7f, -.94f, true), Set(6.6f, -.94f, true) } :
+            new[] { direct, Set(2.7f, 0, true), Set(4.6f, 0, true), Set(5.8f, .2f, true), Set(7.6f, 0, true),
+                Set(3f, 2.1f, true), Set(3f, -2.1f, true), Set(3f, 3.6f, true), Set(3f, -3.6f, true),
+                Set(6.82f, 0, true), Set(4f, 1.12f, true), Set(4f, -1.12f, true), Set(9.6f, 0, true) };
         var ally = Set(2.7f, .7f);
         ally.setKingdom(caster.kingdom);
         foreach (var enemy in row) { caster.addAggro(enemy); enemy.addAggro(caster); }
@@ -77,11 +94,16 @@ try
             Place(unit, stations[i].x, stations[i].y);
             ConstructedAbilityService.NotifyActorChanged(unit);
         }
+        // 跨场读图后，旧城建筑可能在原版刷新时重新出现。
+        for (int x = (int)x0 - 9; x <= (int)x0 + 10; x++)
+        for (int y = (int)y0 - 9; y <= (int)y0 + 10; y++)
+            World.world.GetTileSimple(x, y).building?.removeBuildingFinal();
         WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), caster.stats[BaseStatses.MaxWakan.id]);
         double now = World.world.getCurWorldTime() - start;
         var aim = new ActiveAbilityTarget(direct, direct.GetSimPos(), attackKingdom: caster.kingdom);
         bool reverse = id == "v4.back_blade";
-        if (reverse) aim = new ActiveAbilityTarget(null, direct.GetSimPos(), attackKingdom: caster.kingdom);
+        if (reverse || corner || id == "v4.ice_mallet")
+            aim = new ActiveAbilityTarget(null, new Vector2(x0, y0) + forward * reach, attackKingdom: caster.kingdom);
         Check(ActiveAbilityService.TryUse(owner, handle, aim, reverse ? ActiveAbilityUseOrigin.Autonomous : ActiveAbilityUseOrigin.Script), id + " 正式受理");
         var cast = active.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Last(c => c.Definition == id);
         await Advance(1.22f);
@@ -92,7 +114,15 @@ try
         Check(hits[0] == 1 && hits.All(n => n <= 1) && !losses.Any(f => f.Target == ally.id), id + " 实伤去重与友方", hits);
         if (level == 1) Check(losses.Length == 1, "筑基仅打首人");
         else if (wall) Check(hits[1] == 1 && hits[2] == 0 && hits[3] == 0, "余劲止于墙前");
-        else Check(hits[2] == 1, id + " 余劲触及后排", hits);
+        else if (corner) Check(hits.SequenceEqual(new[] { 1, 1, 1, 0, 0 }), "余劲沿碰撞所在段继续", hits);
+        else
+        {
+            Check(hits[2] == 1 && hits[12] == 0, id + " 余劲触及后排且不越过远端", hits);
+            if (id == "v4.thunder_palm" && level == 3)
+                Check(hits[9] == 1 && hits[4] == 0, "雷掌擦到最外层身体，不碰更远目标", hits);
+            if (id == "v4.thorn_pierce")
+                Check(hits[10] == 1 && hits[11] == 1 && hits[5] == 0 && hits[6] == 0, "穿枝两侧擦边与界外", hits);
+        }
     }
 }
 finally

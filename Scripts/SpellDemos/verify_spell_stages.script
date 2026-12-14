@@ -148,7 +148,7 @@ Config.paused = false;
 await Advance(.4f);
 if (selection.StartsWith("4") || selection == "6") Place(caster.Base, aim - Vector2.right * 1.4f);
 var history = new List<PixelWorldCast>();
-async System.Threading.Tasks.Task Fire(string key, string id, float seconds)
+async System.Threading.Tasks.Task Fire(string key, string id, float seconds, Action<PixelWorldCast> sample = null)
 {
     var handle = Learn(caster, id);
     caster.Base.attack_timer = 0;
@@ -159,7 +159,16 @@ async System.Threading.Tasks.Task Fire(string key, string id, float seconds)
     Check(ActiveAbilityService.TryUse(caster, handle, order, ActiveAbilityUseOrigin.Script), key + " 正式受理 " + state.BlockReason);
     var cast = casts.Last(c => c.Definition == id);
     history.Add(cast);
-    await Advance(seconds);
+    if (sample == null) await Advance(seconds);
+    else
+    {
+        double end = World.world.getCurWorldTime() + seconds;
+        await Game.WaitUntil(() =>
+        {
+            if (casts.Contains(cast)) sample(cast);
+            return World.world.getCurWorldTime() >= end;
+        }, 1500);
+    }
     var phases = cast.Facts.Select(f => f.Phase).ToArray();
     results.Add(new { key, phases, id });
     Save();
@@ -230,6 +239,36 @@ if (selection == "2" || selection == "3")
         Check(fired.Select(f => f.Point).Distinct().Count() >= 5, basis + " 多个不同出口");
         Check(facts.Any(f => f.HealthLost > 0), basis + " 实际扣血");
     }
+}
+if (selection == "2")
+{
+    Place(caster.Base, aim - Vector2.right * 4f);
+    // 对照画稿真正读取的刃尖和碰撞帧。起手及收势的残影不参与比较。
+    string id = Register(new { Rules = 3, Basis = "v4.wind_cut", Swarm = new {
+        From = 1, To = 5, Beat = 100, Window = 600, Extent = 12, Shift = 480,
+        Wave = 2, Spacing = 145, Distribute = false, Path = new[] { 1, 2, 3 } } });
+    var blade = V4("WindCutV4+BladeShape");
+    var state = blade.GetMethod("State", flags);
+    var clock = blade.GetMethod("Clock", flags);
+    var at = state.ReturnType.GetMethod("At", instance);
+    var tip = at.ReturnType.GetField("Tip", instance);
+    var runner = V4("WorldSpellCast").GetField("runner", instance);
+    var parts = typeof(SpellRunner).GetProperty("Parts", instance);
+    var seen = new HashSet<int>();
+    float error = 0f;
+    await Fire("七刃换阵", id, 4f, cast =>
+    {
+        foreach (SpellInstance part in (IEnumerable)parts.GetValue(runner.GetValue(cast)))
+        {
+            if (part.Step.Shape.GetType() != blade || part.Frame.Progress is <= 0f or >= 1f) continue;
+            object picture = state.Invoke(null, new object[] { cast, part.Step.Index });
+            object time = clock.Invoke(null, new object[] { part.Frame.Progress });
+            var point = (Vector2)tip.GetValue(at.Invoke(picture, new[] { time }));
+            error = Mathf.Max(error, Vector2.Distance(point, part.Frame.Position));
+            seen.Add(part.Step.Index);
+        }
+    });
+    Check(seen.Count == 7 && error < .001f, $"{seen.Count} 道风刃，实际刃尖最大偏差 {error} 格");
 }
 if (selection == "4" || selection == "6")
 {
