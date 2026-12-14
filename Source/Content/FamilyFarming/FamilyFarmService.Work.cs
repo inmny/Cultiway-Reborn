@@ -52,6 +52,12 @@ public static partial class FamilyFarmService
     /// <summary>每名人物至多认领一次动作，结束工作时释放。</summary>
     private static readonly Dictionary<long, FarmWork> works = new();
 
+    /// <summary>只有仍在本城执行农活且城里无可用食物的人才保留工作。</summary>
+    /// <param name="actor">饥饿状态正在检查的居民。</param>
+    internal static bool KeepWorkingForFood(Actor actor) =>
+        works.TryGetValue(actor.id, out var work) && actor.city?.id == work.CityId && actor.isAlive() &&
+        actor.ai.task == ActorTasks.FamilyFarmWork && !actor.city.hasSuitableFood(actor.subspecies);
+
     /// <summary>结束、换工作或死亡时归还地格和加工工位。</summary>
     /// <param name="actor">持有农活目标的人物。</param>
     public static void Release(Actor actor)
@@ -76,7 +82,9 @@ public static partial class FamilyFarmService
         if (!regular && !CanSeasonalWork(actor)) return false;
         var state = State(actor.city); long owner = OwnerOf(actor);
         int grain = actor.inventory.getResource(RawGrainId) + actor.inventory.getResource("wheat");
-        if (IsPrivate(actor.city) && actor.canWork() && grain is > 0 and < 12)
+        var reserve = Reserve(actor.city);
+        int load = reserve.Shortage ? 4 : 12;
+        if (IsPrivate(actor.city) && actor.canWork() && grain > 0 && grain < load)
         {
             var nearbyHarvest = FindFieldTarget(actor, FarmAction.Harvest);
             if (nearbyHarvest != null) return Claim(actor, nearbyHarvest, FarmAction.Harvest, nearbyHarvest.building);
@@ -88,8 +96,7 @@ public static partial class FamilyFarmService
             return Claim(actor, storage.current_tile, FarmAction.Deliver, storage);
         }
         if (!IsPrivate(actor.city)) return regular && TryMilling(actor);
-        bool shortage = actor.city.getTotalFood() < Math.Max(40, actor.city.status.population * 2);
-        if (regular && shortage && TryMilling(actor)) return true;
+        if (regular && reserve.Shortage && TryMilling(actor)) return true;
         var tile = FindFieldTarget(actor, FarmAction.Harvest);
         if (tile != null) return Claim(actor, tile, FarmAction.Harvest, tile.building);
         if (regular && TryMilling(actor)) return true;

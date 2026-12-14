@@ -1,0 +1,146 @@
+// 固定任务环境，隔离普通居民泼水、自然蔓延和其它任务对真实施法回执的影响。
+using System;
+using System.Linq;
+using System.Reflection;
+using System.IO;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Core.CollectiveProjects;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+
+const BindingFlags Flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities")
+    .GetMethod("TryLearn", Flags, null, new[]{typeof(ActorExtend), typeof(string)}, null);
+var save = assembly.GetType("Cultiway.Content.Persistence.CollectiveProjectSaveContent");
+JObject Capture(object payload) => (JObject)save.GetMethod("Capture",Flags).Invoke(null,new[]{payload});
+JObject State() => JObject.FromObject(typeof(CollectiveProjectService).GetMethod("CaptureWorldSave",Flags)
+    .Invoke(null,new object[]{(Func<object,JObject>)Capture}));
+void Require(bool ok, string message)
+{
+    if (!ok) throw new InvalidOperationException(message);
+}
+async Task Advance(double seconds)
+{
+    var until = World.world.getCurWorldTime() + seconds;
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= until, 3600);
+    Config.paused = true;
+    var type = assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+    var runner = type.GetProperty("Instance").GetValue(null);
+    await Game.WaitUntil(() => (bool)type.GetProperty("IsAtCycleBoundary").GetValue(runner), 3600);
+}
+var fire = AssetManager.world_behaviours.get("fire");
+var spread = fire.enabled;
+var original = DebugConfig.isOn(DebugOption.SystemBuildTick);
+try
+{
+    Game.Resume();
+    Config.setWorldSpeed("x1", false);
+    const string fixture = @"__SAVE__";
+    Require(File.Exists(Path.Combine(fixture,"map.wbox")), "未准备原版样本");
+    World.world.save_manager.loadWorld(fixture);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    await Advance(0);
+    var map = World.world;
+    fire.enabled = false;
+    foreach (var old in map.units.getSimpleList().ToArray()) old.dieAndDestroy(AttackType.Other);
+    for (int y = 61; y < 86; y++)
+    for (int x = 48; x < 76; x++)
+    {
+        var tile = map.GetTileSimple(x, y);
+        tile.building?.removeBuildingFinal();
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        if (tile.isOnFire()) tile.stopFire();
+        tile.setBurnedStage(0);
+        tile.heat = 0;
+    }
+    // 靠近两侧边界的日常动作应向内或原地起跳，独立外力仍沿原方向。
+    var edgeTile = map.GetTileSimple(0, 0);
+    edgeTile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    var edge = map.units.createNewUnit("human", edgeTile, pAdultAge:true, pSpawnWithItems:false);
+    var jumping = new BehActorRandomJump();
+    var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    var forces = typeof(Actor).GetField("under_forces", flags);
+    var velocity = typeof(Actor).GetField("velocity", flags);
+    UnityEngine.Vector3 Motion() => (UnityEngine.Vector3)velocity.GetValue(edge);
+    for (int i=0; i<64; i++)
+    {
+        edge.current_position = new UnityEngine.Vector2(.00001f, .00001f);
+        edge.position_height = 0;
+        forces.SetValue(edge, false);
+        if ((i & 1) == 0) edge.poop(true);
+        else jumping.execute(edge);
+        Require((bool)forces.GetValue(edge) && Motion().x >= -.001f && Motion().y >= -.001f, "日常动作越界");
+    }
+    edge.addForce(-3, -2, 1, pIgnorePosHeight:true);
+    Require(Motion().x == -3 && Motion().y == -2, "外力方向被错误改写");
+    edge.dieAndDestroy(AttackType.Other);
+    var holdStats = new BaseStats();
+    holdStats.addTag("frozen_ai");
+    holdStats.addTag("immovable");
+    const string status = "Cultiway.CityReliefHold";
+    var hold = Cultiway.ModClass.L.StatusEffectLibrary.get(status) ?? Cultiway.Core.Libraries.StatusEffectAsset
+        .StartBuild(status).SetStats(holdStats).SetDuration(10000).Build();
+    var actor = map.units.createNewUnit("human", map.GetTileSimple(60,72), pAdultAge:true, pSpawnWithItems:false);
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    var owner = actor.GetExtend();
+    owner.AddComponent(new Xian { level=2, wakan=200 });
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    await Advance(.1);
+    actor.joinLanguage(map.languages.newLanguage(actor,true));
+    actor.setCulture(map.cultures.newCulture(actor,true));
+    map.kingdoms.makeNewCivKingdom(actor);
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    var city = map.cities.buildNewCity(actor, actor.current_tile.zone);
+    actor.joinCity(city);
+    city.recalculateNeighbourZones();
+    var target = map.GetTileSimple(62,72);
+    float Energy() => owner.GetComponent<Xian>().wakan;
+    float start = Energy();
+    await Advance(1.2);
+    Require(!CollectiveProjectService.HasAssignableProject(owner,true), "无术时已有工程");
+    Require((bool)learner.Invoke(null,new object[]{owner,"v4.smother_tile"}), "授术失败");
+    await Advance(1.2);
+    Require(!CollectiveProjectService.HasAssignableProject(owner,true), "无火时已有灭火工程");
+    async Task Ignite()
+    {
+        for (var i = 0; i < 12; i++)
+        {
+            if (!target.isOnFire()) target.setFireData(true);
+            await Advance(.12);
+            if (CollectiveProjectService.HasAssignableProject(owner,true)) return;
+        }
+        throw new InvalidOperationException("起火后未发现目标");
+    }
+    await Ignite();
+    var plan = State()["Projects"].First(p => (int)p["TargetTileId"] == target.tile_id);
+    var payload = (JObject)plan["Payload"];
+    var restored = Capture(save.GetMethod("Restore", Flags).Invoke(null,new object[]{payload}));
+    Require((string)restored["Operation"] == "extinguish", "读回工程丢失原理");
+    Require(CollectiveProjectService.TryAcquireEmergencyProject(owner), "未能认领工程");
+    target.stopFire();
+    Require(!CollectiveProjectService.TryExecuteAssignedProject(owner) && Energy()==start, "失效目标仍扣费");
+    await Advance(1.2);
+    await Ignite();
+    Require(CollectiveProjectService.TryAcquireEmergencyProject(owner) &&
+        CollectiveProjectService.TryExecuteAssignedProject(owner), "正式执行失败");
+    await Advance(2);
+    var history = State()["History"];
+    Require(!target.isOnFire() && Math.Abs(start - Energy() - 3) < .001 && history.Any(h =>
+        (long)h["OwnerId"] == city.id && (int)h["Tile"] == target.tile_id && (string)h["Tag"] == "clean.emergency"),
+        "缺少实际灭火、扣费或目标验收");
+    return new { passed=true, target=target.tile_id, before=start, after=Energy(), history };
+}
+finally
+{
+    fire.enabled = spread;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, original);
+    Config.paused = true;
+}

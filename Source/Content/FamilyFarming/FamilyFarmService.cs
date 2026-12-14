@@ -25,6 +25,18 @@ public static partial class FamilyFarmService
     /// <summary>不进入存档的土地索引、劳动力、找地进度和内城范围。</summary>
     internal sealed class FarmState
     {
+        /// <summary>按距今月数分组的未来一年收成。</summary>
+        internal readonly int[] Harvest = new int[12];
+        /// <summary>下次重算粮食需求的时间。</summary>
+        internal double NextEstimate;
+        /// <summary>上次计算时的日长。</summary>
+        internal float DayLength;
+        /// <summary>全年最大缺口与周转库存。</summary>
+        internal int RequiredFood;
+        /// <summary>正在运送的麦粮。</summary>
+        internal int InTransit;
+        /// <summary>在田麦株。</summary>
+        internal int StandingCrops;
         /// <summary>当前村庄。</summary>
         internal City City;
         /// <summary>唯一保存记录。</summary>

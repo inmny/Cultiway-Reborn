@@ -27,7 +27,8 @@ internal static class VillageWorkforcePlanner
         var targets = new Dictionary<string, int>();
         var demands = new List<Demand>();
         int population = Math.Max(1, city.status.population);
-        double food = Urgency(city.getTotalFood(), Math.Max(40, population * 2));
+        var reserve = FamilyFarming.FamilyFarmService.Reserve(city);
+        double food = Urgency(reserve.Food, reserve.Required);
         double wood = Urgency(city.getResourcesAmount("wood"), Math.Max(30, population / 3));
         double stone = Urgency(city.getResourcesAmount("stone"), Math.Max(20, population / 4));
         bool storage = city.hasStorageBuilding();
@@ -42,7 +43,7 @@ internal static class VillageWorkforcePlanner
                 case "gatherer_bushes": capacity = storage ? city.tasks.bushes : 0; weight = food; break;
                 case "gatherer_herbs":
                     capacity = storage ? city.tasks.plants : 0;
-                    weight = Urgency(city.getResourcesAmount("herbs"), Math.Max(10, population / 20)); break;
+                    weight = Math.Max(food, Urgency(city.getResourcesAmount("herbs"), Math.Max(10, population / 20))); break;
                 case "gatherer_honey": capacity = storage ? city.tasks.hives : 0; weight = food; break;
                 case "farmer":
                     capacity = FamilyFarming.FamilyFarmService.WorkCapacity(city, workers);

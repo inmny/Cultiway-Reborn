@@ -39,25 +39,15 @@ internal sealed class CityEmergencyMagicProjectPlanner : ICollectiveProjectPlann
         ICollection<CollectiveProjectProposal> output)
     {
         if (owner.Owner is not City city || !MagicUtilitySpellResolver.HasCityCaster(city, true)) return;
-        using var scope = new ListPool<WorldTile>();
-        var request = new CollectiveProjectSpatialRequest(CollectiveProjectSpatialRequest.PrimaryAdjacent);
-        if (!owner.Adapter.CollectTiles(city, in request, scope)) return;
-        HashSet<int> allowed = ToTileIds(scope);
-
-        using var hazardCenters = new ListPool<WorldTile>();
-        for (int i = 0; i < scope.Count; i++)
-        {
-            if (CityMagicUtilityProjectRules.EvaluateHazard(scope[i]) > 0f) hazardCenters.Add(scope[i]);
-        }
-
-        if (hazardCenters.Count == 0) return;
-
         using var options = new ListPool<MagicUtilitySpellOption>();
-        MagicUtilitySpellResolver.CollectCityOptions(
-            city,
-            SkillSemantics.Effect.Cleanse,
-            true,
-            options);
+        MagicUtilitySpellResolver.CollectCityOptions(city, SkillSemantics.Effect.Cleanse, true, options);
+        if (options.Count == 0) return;
+        var land = CityProjectLand.For(city);
+        using var hazardCenters = new ListPool<WorldTile>();
+        land.CollectHazards(hazardCenters);
+        if (hazardCenters.Count == 0) return;
+        land.PrepareTiles(city);
+        var allowed = land.Allowed;
         var payload = new CityMagicUtilityProjectPayload
         {
             Goal = CityMagicUtilityProjectGoal.EmergencyClean,
@@ -103,24 +93,48 @@ internal sealed partial class CityRoutineMagicProjectPlanner : ICollectiveProjec
         ICollection<CollectiveProjectProposal> output)
     {
         if (owner.Owner is not City city || !MagicUtilitySpellResolver.HasCityCaster(city, false)) return;
-        using var scope = new ListPool<WorldTile>();
-        var request = new CollectiveProjectSpatialRequest(CollectiveProjectSpatialRequest.PrimaryAdjacent);
-        if (!owner.Adapter.CollectTiles(city, in request, scope)) return;
-        HashSet<int> allowed = ToTileIds(scope);
+        bool housingNeeded = CityMagicUtilityProjectRules.HasHousingPressure(city);
+        bool farmNeeded = CityMagicUtilityProjectRules.HasFarmPressure(city);
+        var choices = new CityProjectOptions();
+        choices.Request(SkillSemantics.Effect.Cleanse);
+        if (CityMagicUtilityProjectRules.HasFertilizationPressure(city)) choices.Request(SkillSemantics.Effect.Fertilize);
+        if (CityMagicUtilityProjectRules.HasGrowthPressure(city)) choices.Request(SkillSemantics.Effect.Growth);
+        if (housingNeeded || farmNeeded)
+            foreach (var effect in TerrainEffects()) choices.Request(effect);
+        MagicUtilitySpellResolver.CollectRequested(city, false, choices);
+        if (choices.Empty) return;
 
-        TryAddRoutineClean(owner.Key, city, scope, allowed, output);
-        TryAddCropFertilization(owner.Key, city, scope, allowed, output);
+        var land = CityProjectLand.For(city);
+        land.PrepareTiles(city);
+        var scope = land.Tiles;
+        var allowed = land.Allowed;
+        var clean = choices.For(SkillSemantics.Effect.Cleanse);
+        var fertilize = choices.For(SkillSemantics.Effect.Fertilize);
+        var growth = choices.For(SkillSemantics.Effect.Growth);
+        HashSet<int> future = growth.Count > 0 ? CityMagicUtilityProjectRules.CollectFutureFarmTileIds(city) : null;
+        using var hazards = new ListPool<WorldTile>();
+        using var crops = new ListPool<WorldTile>();
+        using var trees = new ListPool<WorldTile>();
+        if (clean.Count > 0) land.CollectHazards(hazards);
+        if (fertilize.Count > 0 || growth.Count > 0)
+        {
+            foreach (WorldTile tile in scope)
+            {
+                if (fertilize.Count > 0 && CityMagicUtilityProjectRules.IsFertilizableCrop(tile)) crops.Add(tile);
+                if (growth.Count > 0 && CityMagicUtilityProjectRules.IsGrowthCandidate(tile, future)) trees.Add(tile);
+            }
+        }
+        if (hazards.Count > 0) TryAddRoutineClean(owner.Key, city, hazards, clean, allowed, output);
+        if (crops.Count > 0) TryAddCropFertilization(owner.Key, city, crops, fertilize, allowed, output);
 
         PlannedProjectCandidate permanent = default;
         bool foundPermanent = false;
-        if (TryPlanGrowth(city, scope, allowed, out PlannedProjectCandidate growth))
-            SelectPermanent(growth, ref foundPermanent, ref permanent);
-        if (CityMagicUtilityProjectRules.HasHousingPressure(city) &&
-            TryPlanTerrain(city, scope, allowed, CityMagicUtilityProjectGoal.HousingTerrain,
+        if (trees.Count > 0 && TryPlanGrowth(city, trees, growth, future, allowed, out var grown))
+            SelectPermanent(grown, ref foundPermanent, ref permanent);
+        if (housingNeeded && TryPlanTerrain(city, scope, allowed, choices, CityMagicUtilityProjectGoal.HousingTerrain,
                 out PlannedProjectCandidate housing))
             SelectPermanent(housing, ref foundPermanent, ref permanent);
-        if (CityMagicUtilityProjectRules.HasFarmPressure(city) &&
-            TryPlanTerrain(city, scope, allowed, CityMagicUtilityProjectGoal.FarmTerrain,
+        if (farmNeeded && TryPlanTerrain(city, scope, allowed, choices, CityMagicUtilityProjectGoal.FarmTerrain,
                 out PlannedProjectCandidate farm))
             SelectPermanent(farm, ref foundPermanent, ref permanent);
 
@@ -131,20 +145,11 @@ internal sealed partial class CityRoutineMagicProjectPlanner : ICollectiveProjec
     private static void TryAddRoutineClean(
         CollectiveProjectOwnerKey owner,
         City city,
-        IReadOnlyList<WorldTile> scope,
+        IReadOnlyList<WorldTile> centers,
+        IReadOnlyList<MagicUtilitySpellOption> options,
         HashSet<int> allowed,
         ICollection<CollectiveProjectProposal> output)
     {
-        using var centers = new ListPool<WorldTile>();
-        for (int i = 0; i < scope.Count; i++)
-        {
-            if (CityMagicUtilityProjectRules.EvaluateHazard(scope[i]) > 0f) centers.Add(scope[i]);
-        }
-
-        if (centers.Count == 0) return;
-
-        using var options = new ListPool<MagicUtilitySpellOption>();
-        MagicUtilitySpellResolver.CollectCityOptions(city, SkillSemantics.Effect.Cleanse, false, options);
         var payload = new CityMagicUtilityProjectPayload
         {
             Goal = CityMagicUtilityProjectGoal.RoutineClean,
@@ -176,21 +181,11 @@ internal sealed partial class CityRoutineMagicProjectPlanner : ICollectiveProjec
     private static void TryAddCropFertilization(
         CollectiveProjectOwnerKey owner,
         City city,
-        IReadOnlyList<WorldTile> scope,
+        IReadOnlyList<WorldTile> centers,
+        IReadOnlyList<MagicUtilitySpellOption> options,
         HashSet<int> allowed,
         ICollection<CollectiveProjectProposal> output)
     {
-        if (!CityMagicUtilityProjectRules.HasFertilizationPressure(city)) return;
-        using var centers = new ListPool<WorldTile>();
-        for (int i = 0; i < scope.Count; i++)
-        {
-            if (CityMagicUtilityProjectRules.IsFertilizableCrop(scope[i])) centers.Add(scope[i]);
-        }
-
-        if (centers.Count == 0) return;
-
-        using var options = new ListPool<MagicUtilitySpellOption>();
-        MagicUtilitySpellResolver.CollectCityOptions(city, SkillSemantics.Effect.Fertilize, false, options);
         var payload = new CityMagicUtilityProjectPayload
         {
             Goal = CityMagicUtilityProjectGoal.CropFertilization,
@@ -218,21 +213,13 @@ internal sealed partial class CityRoutineMagicProjectPlanner : ICollectiveProjec
     /// <summary>在木材不足且至少能覆盖八个非农田地块时规划自然催生。</summary>
     private static bool TryPlanGrowth(
         City city,
-        IReadOnlyList<WorldTile> scope,
+        IReadOnlyList<WorldTile> centers,
+        IReadOnlyList<MagicUtilitySpellOption> options,
+        HashSet<int> futureFarmTiles,
         HashSet<int> allowed,
         out PlannedProjectCandidate planned)
     {
         planned = default;
-        if (!CityMagicUtilityProjectRules.HasGrowthPressure(city)) return false;
-        HashSet<int> futureFarmTiles = CityMagicUtilityProjectRules.CollectFutureFarmTileIds(city);
-        using var centers = new ListPool<WorldTile>();
-        for (int i = 0; i < scope.Count; i++)
-        {
-            if (CityMagicUtilityProjectRules.IsGrowthCandidate(scope[i], futureFarmTiles)) centers.Add(scope[i]);
-        }
-
-        using var options = new ListPool<MagicUtilitySpellOption>();
-        MagicUtilitySpellResolver.CollectCityOptions(city, SkillSemantics.Effect.Growth, false, options);
         var payload = new CityMagicUtilityProjectPayload
         {
             Goal = CityMagicUtilityProjectGoal.NatureGrowth,
@@ -258,11 +245,20 @@ internal sealed partial class CityRoutineMagicProjectPlanner : ICollectiveProjec
         return true;
     }
 
+    /// <summary>住房和农田的候选共用本轮地形能力。</summary>
+    private static IEnumerable<SemanticAsset> TerrainEffects()
+    {
+        yield return SkillSemantics.Effect.RaiseTerrain;
+        yield return SkillSemantics.Effect.LowerTerrain;
+        yield return SkillSemantics.Effect.DrainWater;
+    }
+
     /// <summary>在抬升、降低和排水法术中寻找零损失且净增六格的最佳地形方案。</summary>
     private static bool TryPlanTerrain(
         City city,
         IReadOnlyList<WorldTile> scope,
         HashSet<int> allowed,
+        CityProjectOptions choices,
         CityMagicUtilityProjectGoal goal,
         out PlannedProjectCandidate planned)
     {
@@ -271,17 +267,9 @@ internal sealed partial class CityRoutineMagicProjectPlanner : ICollectiveProjec
         SemanticAsset bestSemantic = null;
         bool found = false;
         int previews = 0;
-        SemanticAsset[] semantics =
+        foreach (var semantic in TerrainEffects())
         {
-            SkillSemantics.Effect.RaiseTerrain,
-            SkillSemantics.Effect.LowerTerrain,
-            SkillSemantics.Effect.DrainWater,
-        };
-        for (int semanticIndex = 0; semanticIndex < semantics.Length; semanticIndex++)
-        {
-            SemanticAsset semantic = semantics[semanticIndex];
-            using var options = new ListPool<MagicUtilitySpellOption>();
-            MagicUtilitySpellResolver.CollectCityOptions(city, semantic, false, options);
+            var options = choices.For(semantic);
             int optionStart = NextStart(city.id, goal, options.Count);
             for (int optionIndex = 0; optionIndex < options.Count; optionIndex++)
             {
@@ -397,8 +385,15 @@ internal static class CityMagicUtilityProjectPlannerSearch
     /// <summary>各城市需求下一轮继续搜索的位置，不保存运行中的预估对象。</summary>
     private static readonly Dictionary<(long City, CityMagicUtilityProjectGoal Goal), long> SearchCursors = new();
 
+    /// <summary>只记上次命中的候选序号，成员或地块变化时按新列表重新预估，绝不复用旧收益。</summary>
+    private static readonly Dictionary<(long City, CityMagicUtilityProjectGoal Goal), int> LastArea = new();
+
     /// <summary>换图时清理搜索进度。</summary>
-    internal static void Clear() => SearchCursors.Clear();
+    internal static void Clear()
+    {
+        SearchCursors.Clear();
+        LastArea.Clear();
+    }
 
     /// <summary>轮换起点，使后面的能力和落点也能得到完整评价。</summary>
     /// <param name="city">发起城市。</param><param name="goal">需求。</param><param name="count">候选总数。</param>
@@ -421,32 +416,53 @@ internal static class CityMagicUtilityProjectPlannerSearch
         out MagicUtilityPlanCandidate best)
     {
         best = default;
-        bool found = false;
         if (options.Count == 0 || centers.Count == 0) return false;
-        int count = options.Count * centers.Count;
-        int start = NextStart(options[0].Caster.Base.city.id, payload.Goal, count);
-        int previews = 0;
-        for (int index = 0; index < count; index++)
+        var key = (City: options[0].Caster.Base.city.id, payload.Goal);
+        bool found = false;
+        var selected = default(MagicUtilityPlanCandidate);
+        int selectedPair = -1;
+        void Evaluate(MagicUtilitySpellOption option, WorldTile center, int pair)
         {
-            int pair = (start + index) % count;
-            MagicUtilitySpellOption option = options[pair / centers.Count];
-            if (option.Construction != null && previews++ >= 8) continue;
-            WorldTile center = centers[pair % centers.Count];
             float utility = MagicUtilitySpellResolver.EvaluateOption(
-                ref option,
-                center,
-                payload,
-                allowed,
-                futureFarmTiles);
-            if (!MagicUtilitySpellResolver.MeetsGoal(payload, utility)) continue;
+                ref option, center, payload, allowed, futureFarmTiles);
+            if (!MagicUtilitySpellResolver.MeetsGoal(payload, utility)) return;
             var candidate = new MagicUtilityPlanCandidate(option, center, utility);
-            if (!found || IsBetter(candidate, best))
-            {
-                found = true;
-                best = candidate;
-            }
+            if (found && !IsBetter(candidate, selected)) return;
+            found = true;
+            selected = candidate;
+            selectedPair = pair;
         }
 
+        using var constructions = new ListPool<MagicUtilitySpellOption>();
+        for (int i = 0; i < options.Count; i++)
+        {
+            var option = options[i];
+            if (option.Construction != null) constructions.Add(option);
+            else
+                for (int j = 0; j < centers.Count; j++) Evaluate(option, centers[j], -1);
+        }
+
+        // 八次昂贵预估中优先复查上次选点，余下名额均匀跨过整片区域并逐轮平移。
+        // 连续只查相邻八格会在扫到污染带尾端时撤销仍然有效的工程。
+        int count = constructions.Count * centers.Count;
+        int budget = Math.Min(8, count);
+        bool retry = LastArea.TryGetValue(key, out int previous) && count > budget && previous < count;
+        if (retry)
+        {
+            Evaluate(constructions[previous / centers.Count], centers[previous % centers.Count], previous);
+            budget--;
+            count--;
+        }
+        int start = NextStart(key.City, payload.Goal, count);
+        for (int i = 0; i < budget; i++)
+        {
+            int pair = (int)((start + (long)i * count / budget) % count);
+            if (retry && pair >= previous) pair++;
+            Evaluate(constructions[pair / centers.Count], centers[pair % centers.Count], pair);
+        }
+        if (selectedPair >= 0) LastArea[key] = selectedPair;
+        else LastArea.Remove(key);
+        best = selected;
         return found;
     }
 
@@ -460,14 +476,6 @@ internal static class CityMagicUtilityProjectPlannerSearch
         int order = string.CompareOrdinal(candidate.Option.Key, current.Option.Key);
         if (order != 0) return order < 0;
         return candidate.Target.tile_id < current.Target.tile_id;
-    }
-
-    /// <summary>把地块列表转换为稳定 ID 集合。</summary>
-    public static HashSet<int> ToTileIds(IReadOnlyList<WorldTile> tiles)
-    {
-        var result = new HashSet<int>();
-        for (int i = 0; i < tiles.Count; i++) result.Add(tiles[i].tile_id);
-        return result;
     }
 
     /// <summary>返回永久地形操作对应的历史标签。</summary>

@@ -25,6 +25,21 @@ public static class FamilyCropCalendar
     /// <summary>按统一日历和实际播种时刻计算月龄。</summary>
     /// <param name="crop">已登记的作物。</param>
     private static double Age(Building crop) => Math.Max(0, WorldCalendar.MonthsSince(crop.data.created_time));
+    /// <summary>按该株真实播种月龄和收获窗口估算还要等几个月，未登记的作物只预估已成熟者。</summary>
+    internal static int MonthsToHarvest(Building crop, bool seasonal, int month)
+    {
+        int season = seasonal ? Season(crop) : 0;
+        if (season == 0 && !crop.component_wheat.isMaxLevel()) return 12;
+        double age = season == 0 ? 0 : Age(crop);
+        for (int wait = 0; wait < 12; wait++)
+        {
+            int future = (month - 1 + wait) % 12 + 1;
+            if (season == 0 ? !seasonal || FarmSeasonRules.HarvestMonth(future) :
+                FarmSeasonRules.CanHarvest(season, age + wait, future)) return wait;
+        }
+        return 12;
+    }
+
     /// <summary>成熟并到了对应月份才能收割，内城最后收获由退耕规则另行判断。</summary>
     /// <param name="crop">准备收割的作物。</param>
     public static bool Ready(Building crop)

@@ -49,6 +49,9 @@ internal sealed class CityMagicUtilityProjectPayload
     /// <summary>规划法术的作用半径；执行器选用其他版本时会在认领后更新。</summary>
     public float PlannedRadius;
 
+    /// <summary>单地格原理只验证对应的实际风险，避免把热度当作可扑灭的火。</summary>
+    internal Combat.SkillV4.TileOperationV4 TileWork;
+
     /// <summary>规划时评估出的收益，用于项目和执行者排序。</summary>
     public float ExpectedUtility;
 
@@ -66,6 +69,7 @@ internal sealed class CityMagicUtilityProjectPayload
     internal void SetPlan(in MagicUtilitySpellOption option)
     {
         PlannedRadius = option.Radius;
+        TileWork = option.TileWork;
         PlannedFootprintTileIds = option.Preview?.AllTiles ?? Array.Empty<int>();
         PlannedActionTileIds = option.Preview != null && option.Preview.Tiles.TryGetValue(option.Action, out var tiles)
             ? System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OrderBy(tiles, id => id))
@@ -117,6 +121,8 @@ internal static partial class CityMagicUtilityProjectRules
         if (payload.Districts is { } sequence)
             return sequence.HasSource(city) && sequence.Current != null;
         HashSet<int> allowed = CollectAllowedTileIds(city);
+        if (payload.TileWork != null)
+            return allowed.Contains(target.tile_id) && MagicUtilitySpellResolver.MeetsGoal(payload, payload.TileWork.Relief(target));
         if (payload.PlannedFootprintTileIds.Length > 0)
             return ValidateConstructed(city, payload, allowed);
         if (!IsAreaInsideScope(target.posV3, payload.PlannedRadius, allowed)) return false;
@@ -481,14 +487,8 @@ internal static partial class CityMagicUtilityProjectRules
     }
 
     /// <summary>建立当前城市可以由组织工程修改的地块 ID 集合。</summary>
-    public static HashSet<int> CollectAllowedTileIds(City city)
-    {
-        using var tiles = new ListPool<WorldTile>();
-        CityCollectiveProjectOwnerAdapter.CollectScopeTiles(city, true, tiles);
-        var result = new HashSet<int>();
-        for (int i = 0; i < tiles.Count; i++) result.Add(tiles[i].tile_id);
-        return result;
-    }
+    public static HashSet<int> CollectAllowedTileIds(City city) =>
+        CityCollectiveProjectOwnerAdapter.CollectIds(city, true);
 
     /// <summary>建立现有农田和原版城市农田候选的保护集合。</summary>
     public static HashSet<int> CollectFutureFarmTileIds(City city)

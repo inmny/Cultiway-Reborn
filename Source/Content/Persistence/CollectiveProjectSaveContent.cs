@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using Cultiway.Content.CollectiveProjects;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.CollectiveProjects;
 using Cultiway.Core.Persistence;
 using Newtonsoft.Json;
@@ -32,6 +33,7 @@ internal static class CollectiveProjectSaveContent
             Goal = value.Goal,
             MinimumUtility = value.MinimumUtility,
             MinimumNetGain = value.MinimumNetGain,
+            Operation = value.TileWork?.Name,
             PlannedRadius = value.PlannedRadius,
             PlannedFootprintTileIds = value.PlannedFootprintTileIds,
             PlannedActionTileIds = value.PlannedActionTileIds,
@@ -71,9 +73,16 @@ internal static class CollectiveProjectSaveContent
              districts.Nodes.Select(node => node.Target).Distinct().Count() != districts.Nodes.Length))
             throw new InvalidDataException("城市分区工程的来源、进度或线路超出当前地图");
 
+        TileOperationV4 operation = null;
+        if (value.Operation != null && (!TileOperationV4.TryProjectOperation(value.Operation, out operation) ||
+            value.Goal is not (CityMagicUtilityProjectGoal.EmergencyClean or CityMagicUtilityProjectGoal.RoutineClean) ||
+            footprint.Length != 0 || value.PlannedRadius != 0))
+            throw new InvalidDataException("单格工程的地块操作或范围无效");
+
         return new CityMagicUtilityProjectPayload
         {
             EffectSemantic = semantic,
+            TileWork = operation,
             Goal = value.Goal,
             MinimumUtility = value.MinimumUtility,
             MinimumNetGain = value.MinimumNetGain,
@@ -98,6 +107,10 @@ internal static class CollectiveProjectSaveContent
 
         /// <summary>效果语义编号。</summary>
         public string Semantic;
+
+        /// <summary>只保存单格操作编号。旧记录没有此项，沿用圆形或构造的实际足迹。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string Operation;
 
         /// <summary>目标的 Goal。</summary>
         public CityMagicUtilityProjectGoal Goal;

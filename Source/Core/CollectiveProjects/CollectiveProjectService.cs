@@ -478,7 +478,7 @@ public static partial class CollectiveProjectService
         lock (Sync)
         {
             records = Projects.Values
-                .Where(project => CanOffer(project, emergencyOnly))
+                .Where(project => CanOffer(project, emergencyOnly) || (!emergencyOnly && CanOffer(project, true)))
                 .ToArray();
         }
 
@@ -490,6 +490,8 @@ public static partial class CollectiveProjectService
             ProjectRecord record = records[i];
             if (!TryResolveCandidate(actor, record, out Candidate candidate, out ICollectiveProjectExecutor executor))
                 continue;
+            // 读档和换工时，常规工作可能早于应急决策。给本人能执行的应急任务留出认领机会。
+            if (!emergencyOnly && record.Urgency == CollectiveProjectUrgency.Emergency) return false;
             if (!found || IsBetter(candidate, best))
             {
                 found = true;

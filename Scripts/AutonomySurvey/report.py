@@ -150,11 +150,11 @@ def describe(folder):
             found = last['Eligible'] if key=='HasCityCaster' else last['Proposals'].get(key,0)
             results.append(f'|{key}|{stats[key]}|{found}|{ms/1000:.2f}|')
         if stats['HasCityCaster'] and last['Eligible']==0:
-            results.extend(['', '城市居民初筛全部落空。可按授术、迁居、死亡及服役变化维护候选集合，检查时复核当前资格。'])
+            results.extend(['', '本段居民初筛全部落空，需对照当前人员、服役资格与已学工程能力。'])
         emergency = 'cultiway.city_magic.emergency_planner'
         calls = stats[emergency]
         if calls and not last['Proposals'].get(emergency):
-            results.extend(['', f'应急规划检查 {calls} 次，尚无提案。可优先验证污染变动时才标记区域，再按需复查的收益。'])
+            results.extend(['', f'应急规划检查 {calls} 次，尚无提案。需要分开统计没有符合条件的能力和没有有效落点的情况。'])
     if not population[-1]:
         results.extend(['', '最近一次普查中已无文明居民，优先检查人口消失前的食物、住房、战争和环境记录。'])
     if events['call.MineralDeposits.Give'] and not events['check.MaterialWorkshop.TryProcess']:
@@ -167,7 +167,7 @@ def describe(folder):
 def report(root):
     parts = ['# 自主运行调查 · 实时记录', '', '各局目标 1000 年。前五局日长 6 秒，末局 0.5 秒用于观察加速偏差。', '',
              '帧耗来自每五秒窗口，CPU 计入进程全部线程。系统计时来自模组 ECS，自带名称截断和分组嵌套，不能相加当作整帧。', '',
-             '工程检查的居民初筛只核对成年、归属和服役条件。调用统计按入口返回值，主动能力为受理，选取、排队和登记各有独立含义。任务按年截面抽样，可能漏掉短动作。分母为零时留空。', '']
+             '居民初筛在旧样本检查成年、归属和服役，加入工程能力索引后的版本还会检查潜在能力。调用统计按入口返回值，主动能力为受理，选取、排队和登记各有独立含义。任务按年截面抽样，可能漏掉短动作。分母为零时留空。', '']
     finished = True
     for name,title in NAMES.items():
         lines, done = describe(root/name)

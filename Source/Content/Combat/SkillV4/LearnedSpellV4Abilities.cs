@@ -142,7 +142,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         ActiveAbilityTarget order = target;
         var input = new PixelWorldCastInput(caster, spell.AimPoint(caster, order), true,
             order.AttackKingdom, order, powerLevel);
-        return PixelWorldCast.Start(spell.Id, input, value => spell.Start(value, order)) as WorldSpellCast;
+        return PixelWorldCast.Start(spell.Id, input, value => spell.Start(value, order),
+            allowDistant: order.WorldScope?.AllowsChange != null) as WorldSpellCast;
     }
 
     /// <summary>供境界组合评估已经登记的四代法术。</summary>
@@ -292,6 +293,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         var cast = StartCast(caster.Base, spell, order);
         if (cast == null) return false;
         cast.FundingResource = resource;
+        if (target.WorldScope is { TileChanged: { } changed } scope)
+        {
+            cast.OnPrimaryResult += (result, _) =>
+            {
+                if (result.Tiles == null || !scope.IsValid()) return;
+                foreach (var tile in result.Tiles) changed(tile);
+            };
+            cast.OnEnded += scope.Finished;
+        }
         if (spell.PayOnEffect) cast.OnEffectPaid = () => NotifyRelease(caster, skill, runtime);
         else cast.OnReleased = () => NotifyRelease(caster, skill, runtime);
         payment?.Commit();
