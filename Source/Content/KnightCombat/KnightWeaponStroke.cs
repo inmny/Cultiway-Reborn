@@ -72,8 +72,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     /// <summary>已受理的武器动作在可见时沿真实握点及锋面绘制。</summary>
     internal static void Start(Actor source, ConstructedCastStarted fact, KnightTechniqueAsset technique)
     {
-        string group = source.getWeaponAsset()?.group_id;
-        if (group is not ("spear" or "sword" or "axe" or "hammer" or "shield" or "bow") ||
+        string group = WeaponCombatProfile.For(source.getWeaponAsset()?.group_id).Art;
+        if (group == null ||
             !SpatialVisualEffects.IsRelevant(source.current_position, 7f)) return;
         var stroke = (KnightWeaponStroke)Start(technique.id + ".Stroke", new PixelWorldCastInput(source, source.current_position),
             _ => new KnightWeaponStroke(fact.CastId, group, technique.ActiveUse.Maneuver.Motion), ownsCaster: false);

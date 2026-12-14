@@ -85,7 +85,7 @@ internal sealed partial class KnightDuel : IDisposable
         action = NewAction();
         if (!self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent());
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
-        stroke = new KnightWeaponStroke(0, group, use.Motion);
+        stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
         stroke.OpenLocal(root, start);
         float width = Mathf.Max(9f, distance + 6f, body.Construction.FootworkTravel + 5f);
         width = Mathf.Max(width, (enemy.Foot - (start + aim) * .5f).magnitude * 2f + 5f);
@@ -273,10 +273,10 @@ internal sealed partial class KnightDuel : IDisposable
             report?.Invoke(new SpellEvent(SpellEventKind.Ground, point, direction: Vector2.right, ground: ground));
             Vector2 gap = enemy.Foot - point;
             if (gap.magnitude > radius || enemy.Foot.z > .09f || technique.ActiveUse.GroundImpact == null) return;
-            if (group == "shield" && gap.normalized.x < Mathf.Cos(KnightShieldImpact.HalfAngle * Mathf.Deg2Rad)) return;
-            float scale = group == "hammer" ? technique.ActiveUse.Maneuver.Motion == KnightManeuver.Skyfall ? .64f : .40f
+            if (WeaponCombatProfile.For(group).Intercept && gap.normalized.x < Mathf.Cos(KnightShieldImpact.HalfAngle * Mathf.Deg2Rad)) return;
+            float scale = WeaponCombatProfile.For(group).Impact ? technique.ActiveUse.Maneuver.Motion == KnightManeuver.Skyfall ? .64f : .40f
                 : technique.AiDamageMultiplier;
-            float force = Strength * scale * (1f - (group == "shield" ? .27f : .35f) * gap.magnitude / radius);
+            float force = Strength * scale * (1f - (WeaponCombatProfile.For(group).Intercept ? .27f : .35f) * gap.magnitude / radius);
             var settled = WorldSpellCast.ResolveLocal(scene, enemy, force, ElementComposition.Static.Earth);
             var hit = new SpellEvent(SpellEventKind.Actor, enemy.Foot, enemy.Id, direction: gap.normalized, ground: ground);
             report?.Invoke(WorldSpellEffects.DamageResult(hit, Vector2.right, settled, enemy.Foot));
@@ -297,7 +297,7 @@ internal sealed partial class KnightDuel : IDisposable
             incoming = next;
             var guard = plan.Body.Guard;
             if (action.Phase == AbilityCastPhase.Active && action.BodyPose is { } pose &&
-                (group != "shield" || Vector3.Dot(binding.GuardNormal(pose), Vector3.right) >= guard.MinimumDot))
+                (!WeaponCombatProfile.For(group).Intercept || Vector3.Dot(binding.GuardNormal(pose), Vector3.right) >= guard.MinimumDot))
             {
                 foreach (var shape in after)
                 {

@@ -19,8 +19,9 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
     parser.add_argument("--weapon", choices=("spear", "sword", "shield", "axe", "hammer", "bow"), default="spear")
+    parser.add_argument("--opponents", type=int, choices=(1, 10, 100), default=10, help="完整流派对练、两场混战或一敌百")
     parser.add_argument("--moves", default="", help="逐招片段编号，可用逗号分隔选取补录片段")
     args = parser.parse_args()
     output = Path(tempfile.mkdtemp(prefix=f"actor-actions-{args.scene}-", dir=os.environ["CULTIWAY_DEV_OUTPUT"]))
@@ -39,7 +40,7 @@ def main():
             scenario = 'record_exchange.script'
         elif args.scene == 'guard':
             scenario = 'record_guard.script'
-        elif args.scene in ('autonomous', 'autonomous-basic', 'autonomous-grown'):
+        elif args.scene in ('autonomous', 'autonomous-basic', 'autonomous-grown', 'autonomous-mixed'):
             scenario = 'record_autonomous.script'
         elif args.scene == 'duel':
             scenario = 'record_duel.script'
@@ -57,7 +58,8 @@ def main():
             scenario = 'record_actor_actions.script'
         main_script = (scripts / 'actor_action_camera.script').read_text() + (scripts / scenario).read_text()
         if args.scene == 'live-combos':
-            main_script = main_script.replace('__WEAPON__', json.dumps(args.weapon)).replace('__ROUNDS__', '2')
+            main_script = main_script.replace('__WEAPON__', json.dumps(args.weapon)).replace('__ROUNDS__', '2' if args.opponents == 10 else '1')
+            main_script = main_script.replace('__OPPONENTS__', str(args.opponents))
         if args.scene.endswith('-catalog'):
             main_script = main_script.replace('__MOVES__', json.dumps(args.moves)).replace(
                 '__SWORD__', 'true' if args.scene == 'sword-catalog' else 'false').replace(

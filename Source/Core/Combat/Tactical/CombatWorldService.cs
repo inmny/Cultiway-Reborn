@@ -344,6 +344,8 @@ public static partial class CombatWorldService
         if ((actor.has_attack_target || runtime.IsEngaged) && !ActorActionControl.IsBusy(actor.id) &&
             TryLinkedTechnique?.Invoke(actor.GetExtend()) == true)
         {
+            // 独立法体仍按原计划检查并发资格。成功占用身体的动作不会被第二次接管。
+            TryCastSpellVolley(actor, runtime, CurrentTime);
             runtime.LastProgressAt = CurrentTime;
             runtime.ActiveActionUse = CombatActionUse.Offense;
             runtime.ActionPresentationUntil = CurrentTime + TacticalCombatSettings.ActionPresentationDuration;

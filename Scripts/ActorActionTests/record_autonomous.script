@@ -1,7 +1,8 @@
 // 开场只设置人物、装备、已学招式和敌意。之后只读战况和跟随镜头。
 Randy.resetSeed(1312);
 bool basic = scene == "autonomous-basic";
-bool grown = scene == "autonomous-grown";
+bool mixed = scene == "autonomous-mixed";
+bool grown = scene == "autonomous-grown" || mixed;
 var repertoire = new List<object>();
 Actor lancer = Make(65.35f), adept = Make(67f, "orc");
 Actor[] fighters = { lancer, adept };
@@ -45,6 +46,38 @@ foreach (var actor in fighters)
     }
     actor.setStatsDirty(); actor.updateStats(); actor.setHealth(actor.getMaxHealth());
     if (grown) WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), actor.stats[BaseStatses.MaxWakan.id]);
+    if (mixed)
+    {
+        var asset = actor == lancer ? ArtifactAbilities.FlyingSwordAttack : ArtifactAbilities.MountainSealFall;
+        bool seal = actor != lancer;
+        var blueprint = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+        {
+            Shape = seal ? ItemShapes.Seal : ItemShapes.Sword,
+            Atoms = seal ? new[] { ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern,
+                ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze } : new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+            Level = seal ? new Cultiway.Core.Components.ItemLevel { Stage = 3, Level = 8 } : new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 },
+            Name = asset.GetName()
+        }));
+        var artifact = ArtifactBlueprintCodec.Materialize(blueprint, owner.Base.getName());
+        owner.AddSpecialItem(artifact);
+        Check(owner.EquipArtifact(artifact, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "装备实际法宝");
+        ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+        typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", F).Invoke(null, new object[] { artifact });
+        if (actor == lancer)
+        {
+            owner.NewCultisys(Cultisyses.Knight);
+            owner.GetCultisys<Knight>().level = 7;
+            var style = Cultiway.Content.KnightCombat.KnightStyles.Lancer;
+            Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
+            Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
+            actor.setStatsDirty();
+            actor.updateStats();
+            owner.GetCultisys<Knight>().vigor = actor.stats[BaseStatses.MaxVigor.id];
+        }
+        foreach (string spell in new[] { "v4.fireball", "v4.lightning", "v4.poison_pool" })
+            learn.Invoke(null, new object[] { owner, spell });
+        owner.GetCultisys<Xian>().wakan = 4000;
+    }
     var known = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, known);
     repertoire.Add(new { actor = actor.id, power = owner.GetPowerLevel(), abilities = known.Select(h => h.EntryId).ToArray() });
@@ -57,6 +90,7 @@ var spells = new Dictionary<long, Cultiway.Content.Visuals.PixelFx.PixelWorldCas
 var starts = new List<ConstructedCastStarted>();
 var settled = new List<ConstructedQueuedDamage>();
 var frames = new List<object>(); var swings = new List<object>(); var accepted = new List<object>();
+var providers = new HashSet<string>();
 var exchanges = new List<CombatExchangeObservation>();
 int externalOrders = 0;
 double began = World.world.getCurWorldTime(), last = began, stationary = 0;
@@ -74,6 +108,7 @@ try
     {
         if (!fighters.Contains(actor.Base)) return;
         if (origin != ActiveAbilityUseOrigin.Autonomous) externalOrders++;
+        if (actor.Base == lancer) providers.Add(handle.ProviderId);
         accepted.Add(new { t = World.world.getCurWorldTime() - began, actor = actor.Base.id,
             id = handle.EntryId, provider = handle.ProviderId, origin = origin.ToString() });
     };
@@ -124,6 +159,11 @@ var record = new { began, stationary, lancer=lancer.id, adept=adept.id, frames, 
 File.WriteAllText(Path.Combine(folder,"duel.json"),JsonConvert.SerializeObject(record));
 Check(basic ? swings.Count > 0 : accepted.Count > 0, "自主发动攻击");
 Check(externalOrders == 0, "双方每次使用主动能力均由游戏决定");
+if (mixed)
+{
+    Check(providers.Contains("content.knight_techniques") && providers.Contains("content.artifact") &&
+        providers.Contains("content.learned_spell_v4"), "同一人物自主使用战技、法宝与已学法术");
+}
 if (!basic && !grown)
 {
     Check(ownStarts.Any(s => s.AbilityId.StartsWith("Cultiway.Body.")) && ownSpells.Length > 0,

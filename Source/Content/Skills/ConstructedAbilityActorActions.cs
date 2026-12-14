@@ -1,3 +1,4 @@
+using Cultiway.Content.KnightCombat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
@@ -6,6 +7,9 @@ namespace Cultiway.Content.Skills;
 
 public sealed partial class ConstructedAbilityService
 {
+    /// <summary>最后一段收势时，允许战术系统预选，不提前交还控制或出手。</summary>
+    internal static event System.Action<Actor, long> Recovering;
+
     /// <summary>正式战技从自己已经确认的时点选帧。技能照常处理位置与接触。</summary>
     private static void PublishActorAction(RunningCast running)
     {
@@ -45,7 +49,12 @@ public sealed partial class ConstructedAbilityService
             float hold = cast.BodyStageHadContact || cast.BodyResponse.HasValue
                 ? 0f : Mathf.Min(action.Clip.MissHold, (until - from) * .5f);
             if (age < from + hold) action.Set(ActorActionPhase.Act, 1f, direction);
-            else action.Set(ActorActionPhase.Recover, Mathf.InverseLerp(from + hold, until, age), direction);
+            else
+            {
+                action.Set(ActorActionPhase.Recover, Mathf.InverseLerp(from + hold, until, age), direction);
+                if (index == body.StageCount - 1 || cast.BodyResponse.HasValue)
+                    Recovering?.Invoke(running.Source, running.Id);
+            }
         }
         else if (cast.BodyStageHadContact && action.Clip.ContactPose.HasValue)
             action.Set(ActorActionPhase.Contact, 1f, direction);
@@ -69,8 +78,9 @@ public sealed partial class ConstructedAbilityService
         if (body.Strike is { } strike && strike.Arc != 0f) return ActorActionId.Slash;
         if (body.Strike.HasValue && body.Part.Contact == BodyContactPart.Knee) return ActorActionId.Heavy;
         string group = running.Body.Weapon?.getAsset()?.group_id;
-        if (group is "spear" or "staff") return ActorActionId.Thrust;
-        if (group is "hammer" or "axe") return ActorActionId.Heavy;
+        var profile = WeaponCombatProfile.For(group);
+        if (profile.LongGrip) return ActorActionId.Thrust;
+        if (profile.Impact || profile.Art == "axe") return ActorActionId.Heavy;
         if (body.Construction.HasControlRelations) return ActorActionId.Carry;
         if (group != null || body.Part.IsOrgan) return ActorActionId.Slash;
         if (running.Movement != null) return ActorActionId.Dash;

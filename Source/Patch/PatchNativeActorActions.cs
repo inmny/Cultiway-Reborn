@@ -1,3 +1,5 @@
+using Cultiway.Content.KnightCombat;
+using System.Runtime.CompilerServices;
 using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Combat;
 using HarmonyLib;
@@ -8,19 +10,28 @@ namespace Cultiway.Patch;
 /// <summary>把已经发生的原版行为交给人物动作显示。</summary>
 internal static class PatchNativeActorActions
 {
+    /// <summary>短间隔重复出手时轮换短动作，不推进游戏随机数。</summary>
+    private sealed class Rhythm
+    {
+        internal int Beat;
+        internal double Last;
+        internal Item Weapon;
+    }
+    private static ConditionalWeakTable<ActorData, Rhythm> rhythms = new();
+
     /// <summary>原版出手后按实际装备显示拳脚、刺击、斩击或射击。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.punchTargetAnimation))]
     private static void Attack(Actor __instance, Vector3 pDirection, bool pFlip, bool pReverse)
     {
         if (!pFlip) return;
         EquipmentAsset weapon = __instance.hasWeapon() ? __instance.getWeaponAsset() : null;
-        ActorActionId action = pReverse ? ActorActionId.Shoot : weapon?.group_id switch
-        {
-            "spear" or "staff" => ActorActionId.Thrust,
-            "hammer" or "axe" => ActorActionId.Heavy,
-            null => ActorActionId.Unarmed,
-            _ => ActorActionId.Slash
-        };
+        var rhythm = rhythms.GetOrCreateValue(__instance.data);
+        double now = World.world.getCurWorldTime();
+        Item held = __instance.getWeapon();
+        if (now - rhythm.Last > 2.2 || rhythm.Weapon != held) rhythm.Beat = 0;
+        rhythm.Last = now;
+        rhythm.Weapon = held;
+        var action = WeaponCombatProfile.For(weapon?.group_id).Attack(pReverse, rhythm.Beat++);
         ActorActions.Play(__instance, action, ActorActionSource.NativeAttack,
             (Vector2)pDirection - __instance.current_position);
     }
@@ -55,6 +66,7 @@ internal static class PatchNativeActorActions
     [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.clearWorld))]
     private static void Clear()
     {
+        rhythms = new();
         ActorActions.Clear();
         ActorActionControl.Clear();
     }
