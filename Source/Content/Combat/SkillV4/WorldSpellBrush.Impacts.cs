@@ -7,15 +7,24 @@ using static Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
+/// <summary>能直接用画笔重绘的法体可留下一小段收势。独立画稿仍由 KeepArt 管理。</summary>
+internal interface IFlightRemnant
+{
+    void DrawRemnant(ISpellBrush brush, Vector3 point, Vector2 forward, Vector3 size, float remaining);
+}
+
 internal sealed partial class WorldSpellBrush
 {
-    private enum ContactArt { Flight, Disperse, Absorb, Strike, Trace }
+    private enum ContactArt { Flight, Disperse, Skim, Ripple, Absorb, Strike, Trace }
 
     /// <summary>同一次施放复用画布。只留触点和已裁出的地格，余势不持有目标人物。</summary>
     private readonly struct Impact(ContactArt art, Vector3 point, Vector3 from, Vector2 axis, float at,
-        float power, int seed, string material, long target = 0, List<GroundCoverageV4.Site> sites = null)
+        float power, int seed, string material, long target = 0, List<GroundCoverageV4.Site> sites = null,
+        IFlightRemnant remnant = null, Vector3 size = default)
     {
         internal readonly ContactArt Art = art;
+        internal readonly IFlightRemnant Remnant = remnant;
+        internal readonly Vector3 Size = size;
         internal readonly Vector3 Point = point, From = from;
         internal readonly Vector2 Axis = axis;
         internal readonly float At = at, Power = power;
@@ -27,7 +36,8 @@ internal sealed partial class WorldSpellBrush
         {
             ContactArt.Trace => .83f,
             ContactArt.Flight => .14f,
-            ContactArt.Disperse => .29f,
+            ContactArt.Disperse => .40f,
+            ContactArt.Skim or ContactArt.Ripple => .52f,
             _ => .38f,
         };
     }
@@ -72,13 +82,40 @@ internal sealed partial class WorldSpellBrush
             AddImpact(new Impact(art, point, result.Point, axis, elapsed, size, frame.Seed, recipe.Material, result.Target));
             return;
         }
-        if (!part.Released || part.InTransit || frame.Velocity.sqrMagnitude < .04f ||
-            (recipe.Contact.Stop & SpellEventKind.Actor) == 0 || recipe.Shape is IWorldSpellBody) return;
+        if (!part.Released || part.InTransit || (recipe.Contact.Stop & SpellEventKind.Actor) == 0 ||
+            recipe.Shape is IWorldSpellBody or IWorldSpellReturningProjectile) return;
         bool missed = kind is SpellEventKind.Expired or SpellEventKind.Arrived;
         if (!missed && kind is not (SpellEventKind.Actor or SpellEventKind.Ground)) return;
-        Vector3 tail = result.Point - Vector3.ClampMagnitude(frame.Velocity * Min(frame.Age, .09f), 1.65f);
-        AddImpact(new Impact(missed ? ContactArt.Disperse : ContactArt.Flight,
-            result.Point, tail, axis, elapsed, 1f, frame.Seed, recipe.Material));
+        Vector3 velocity = frame.Velocity;
+        if (velocity.sqrMagnitude < .04f) return;
+        bool returns = recipe.Swarm is { Path.Length: > 0 } swarm
+            ? swarm.Path[^1] == SpellFlightRoute.Return : recipe.FlightRoute == SpellFlightRoute.Return;
+        if (!missed || returns)
+        {
+            Vector3 tail = result.Point - Vector3.ClampMagnitude(velocity * Min(frame.Age, .09f), 1.65f);
+            AddImpact(new Impact(ContactArt.Flight, result.Point, tail, axis, elapsed, 1f, frame.Seed, recipe.Material));
+            return;
+        }
+        if (kind == SpellEventKind.Arrived && (recipe.Contact.Stop & kind) == 0) return;
+        var volume = recipe.Shape.Measure(frame);
+        float sizeFactor = Clamp(Sqrt(volume.Reach * recipe.VisualScale * 1.5f), .68f, 1.65f);
+        var finish = ContactArt.Disperse;
+        if (result.Point.z <= .08f && velocity.z <= 0f)
+        {
+            bool wet = Cast.Local?.Wet(Vector2Int.FloorToInt(result.Point)) ?? SpellMaterialEffects.IsWater(result.Point);
+            finish = wet ? ContactArt.Ripple : ContactArt.Skim;
+        }
+        // 密集齐发时相邻同色的落点共用一份碎屑，避免遮住下一波剑身。
+        for (int i = impacts.Count - 1; i >= 0; i--)
+        {
+            var other = impacts[i];
+            if (elapsed - other.At > .06f) break;
+            if (other.Art == finish && other.Material == recipe.Material &&
+                (other.Point - result.Point).sqrMagnitude < .09f && Vector2.Dot(other.Axis, axis) > .75f) return;
+        }
+        Vector3 from = result.Point - Vector3.ClampMagnitude(velocity * Min(frame.Age, .155f), 2.45f * sizeFactor);
+        AddImpact(new Impact(finish, result.Point, from, axis, elapsed, sizeFactor, frame.Seed, recipe.Material,
+            remnant: recipe.Shape as IFlightRemnant, size: frame.Size * recipe.VisualScale));
     }
 
     private void AddImpact(in Impact impact)
@@ -120,7 +157,8 @@ internal sealed partial class WorldSpellBrush
                     "spell:impact/" + hit.Art, hit.Point, Vector3.one * hit.Power);
             var ink = SpellSourceRuntime.Palette(hit.Material);
             if (hit.Art == ContactArt.Trace) PaintTrace(hit, ink, t);
-            else if (hit.Art is ContactArt.Disperse or ContactArt.Flight) PaintWake(hit, ink, t);
+            else if (hit.Art == ContactArt.Flight) PaintWake(hit, ink, t);
+            else if (hit.Art is ContactArt.Disperse or ContactArt.Skim or ContactArt.Ripple) PaintDissolve(hit, ink, t);
             else PaintStrike(hit, ink, t);
         }
     }
@@ -130,12 +168,65 @@ internal sealed partial class WorldSpellBrush
         Vector3 root = Vector3.Lerp(hit.From, hit.Point, t);
         Line(root, hit.Point, .16f, ink.Face, .73f * (1f - t));
         Line(root, hit.Point, .072f, ink.Flash, 1f - t);
-        if (hit.Art != ContactArt.Disperse) return;
-        Vector3 across = Vector2.Perpendicular(hit.Axis);
-        for (int i = -2; i <= 2; i++)
+    }
+
+    /// <summary>落空后只收拢最后一段残光。端点固定，碎屑没有碰撞体，也不产生触地回执。</summary>
+    private void PaintDissolve(in Impact hit, SpellSourceRuntime.Ink ink, float t)
+    {
+        Vector3 point = hit.Point;
+        Vector3 axis = hit.Axis, side = Vector2.Perpendicular(hit.Axis);
+        float scale = hit.Power;
+        float fade = 1f - t;
+        float core = Clamp01(1f - t * 2.45f);
+        float distance = 1f - fade * fade;
+        bool hard = hit.Material is Metal or Ice or Earth;
+        bool low = hit.Art is ContactArt.Skim or ContactArt.Ripple;
+        bool water = hit.Art == ContactArt.Ripple;
+        string light = water ? "#bcfaff" : ink.Wisp;
+        Vector3 wake = hit.From - point;
+        if (core > 0f)
         {
-            var tip = hit.Point + across * (i * .25f * t) + Vector3.forward * ((i % 2) * .45f * t);
-            Line(tip - (Vector3)hit.Axis * (.46f * (1f - t)), tip, .085f, ink.Wisp, (1f - t) * .85f);
+            Vector3 tail = point + wake * core;
+            if (hit.Remnant != null)
+                hit.Remnant.DrawRemnant(this, point, hit.Axis, hit.Size, core);
+            else
+            {
+                Line(tail, point, .19f * scale, ink.Face, core * .76f);
+                Line(tail, point, .083f * scale, ink.Flash, core);
+            }
+        }
+        if (low)
+        {
+            Vector3 start = point - axis * (scale * (1.25f - .92f * distance));
+            BehindActors.Line(start, point, .24f * scale, water ? "#205575" : "#553d34", .78f * fade);
+            BehindActors.Line(start, point, .082f * scale, light, .87f * fade);
+        }
+        int count = low ? 8 : 6;
+        for (int i = 0; i < count; i++)
+        {
+            float seed = hit.Seed * 1.73f + i * 2.4f;
+            float lane = Sin(seed);
+            float speed = .72f + .32f * Cos(seed * 2.3f);
+            float age = Min(1f, t * (1.25f - .22f * lane));
+            float opacity = 1f - age * age;
+            if (opacity <= 0f) continue;
+            Vector3 offset = side * lane * (low ? 1.04f : .62f) - axis * (.66f - .38f * Cos(seed));
+            Vector3 p = point + offset * (distance * scale * speed);
+            if (low && i % 2 == 0)
+            {
+                float r = scale * (.095f + .245f * age) * speed;
+                if (water) BehindActors.Line(p - axis * r, p + axis * r, .09f, light, opacity * .84f);
+                else BehindActors.Disc(p, new Vector2(r, r * .62f), "#c0a274", opacity * .53f);
+            }
+            float lift = low ? (water ? 4.1f : 3.25f) * age * (1f - age) :
+                .63f * lane * distance + (hard ? -.49f * age * age : .94f * age);
+            p.z = Max(0f, p.z + lift * speed * scale);
+            Vector3 streak = low ? offset + Vector3.forward * (1.1f - 2.1f * age) : axis + side * (.32f * lane);
+            Vector3 root = p - streak * (scale * (.13f + .24f * speed) * opacity);
+            root.z = Max(0f, root.z);
+            Line(root, p, .144f * scale, water ? "#469dca" : ink.Belly, opacity * .86f);
+            Line(root, p, .08f * scale, light, opacity);
+            if (i % 2 == 1) Disc(p, Vector2.one * (.084f * opacity * scale), ink.Flash, opacity);
         }
     }
 

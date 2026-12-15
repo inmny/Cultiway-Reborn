@@ -19,26 +19,6 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         internal readonly string Deep = deep, Belly = belly, Face = face, Ridge = ridge, Wisp = wisp, Flash = flash;
     }
 
-    /// <summary>从云脊顶部开始顺时针围住下沉的云腹。每层的边缘错开以留出暗面。</summary>
-    private static readonly Vector2[] Silhouette =
-    [
-        new(-1f,.05f), new(-.88f,-.37f), new(-.67f,-.52f), new(-.49f,-.88f),
-        new(-.18f,-1f), new(.10f,-.85f), new(.31f,-.99f), new(.57f,-.78f),
-        new(.69f,-.55f), new(.93f,-.36f), new(1f,.02f), new(.78f,.40f),
-        new(.58f,.43f), new(.28f,.68f), new(-.09f,.60f), new(-.26f,.45f),
-        new(-.62f,.48f), new(-.89f,.26f),
-    ];
-
-    /// <summary>内部受光面在右下角断开，露出向前翻卷的暗面。</summary>
-    private static readonly Vector2[] Face =
-    [
-        new(-.91f,-.04f), new(-.69f,-.38f), new(-.52f,-.37f), new(-.43f,-.78f),
-        new(-.13f,-.88f), new(.10f,-.63f), new(.32f,-.84f), new(.53f,-.67f),
-        new(.64f,-.32f), new(.85f,-.19f), new(.80f,.04f), new(.60f,.19f),
-        new(.43f,.08f), new(.24f,.30f), new(-.02f,.38f), new(-.20f,.22f),
-        new(-.54f,.29f), new(-.67f,.12f),
-    ];
-
     /// <summary>较薄的上沿及片状云丝，断面比主体小，便于出现和散去。</summary>
     private static readonly Vector2[] Curl =
     [
@@ -55,10 +35,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         new(.50f,.24f), new(.28f,.59f), new(-.26f,.68f), new(-.57f,.38f),
     ];
 
-    /// <summary>宽云上缘和下缘的采样数，云脊的波长仍用世界格衡量。</summary>
-    private const int BankSamples = 41;
-    private readonly Vector2[] bankBody = new Vector2[BankSamples * 2], bankFace = new Vector2[BankSamples * 2];
-    private readonly Vector2[] large = new Vector2[Silhouette.Length], small = new Vector2[Curl.Length];
+    private readonly Vector2[] small = new Vector2[Curl.Length];
     private readonly Dictionary<int, Outlet> outlets = new();
     private readonly List<Group> groups = new();
 
@@ -272,84 +249,65 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     private static Rect Blend(Rect first, Rect second, float progress) =>
         new(Vector2.Lerp(first.position, second.position, progress), Vector2.Lerp(first.size, second.size, progress));
 
-    /// <summary>画一次完整轮廓，云脊和薄云丝以连续时钟沿同一块云面滑动。</summary>
+    /// <summary>云口在云腹，向上堆积云冠。宽阵向两侧增生云峰，保留每朵卷云的自然弧度。</summary>
     private void DrawBank(PixelWorldCanvas canvas, Group group, float now, float density, float rise, float fade, int seed)
     {
-        float roll = (now - group.Begins) * 2.35f;
+        float roll = (now - group.Begins) * 1.55f;
         float opacity = rise * (1f - fade);
-        float width = (density * (group.Source.Expanded ? 3.4f : 2.38f) + group.Body.width * .62f) * Mathf.Lerp(.58f, 1f, rise) * (1f + fade * .14f);
-        float height = (density * (group.Source.Expanded ? 1.56f : 1.15f) + group.Body.height * .68f) * Mathf.Lerp(.49f, 1f, rise) * (1f - fade * .43f);
-        Vector2 centre = group.Body.center + density * new Vector2(.16f * Mathf.Sin(roll) + fade * .70f,
-            -.53f - fade * .42f + .09f * Mathf.Cos(roll * .72f));
-        Ink color = group.Colors;
-        if (group.Body.width >= density)
+        float unit = density * (group.Source.Expanded ? 1.35f : 1f);
+        float breadth = (unit * 2.72f + group.Body.width * .54f) * Mathf.Lerp(.53f, 1f, rise);
+        float depth = group.Body.height * .5f;
+        float lift = unit * Mathf.Lerp(.40f, 1f, rise);
+        Vector2 centre = group.Body.center + new Vector2(.13f * Mathf.Sin(roll) + fade * .67f,
+            -.59f - fade * .44f + .07f * Mathf.Cos(roll)) * lift;
+        Ink ink = group.Colors;
+        float pulse = group.Pulse < 0f ? 0f : Mathf.Clamp01(1f - (now - group.Pulse) / .24f);
+        // 用连续的厚度连接前后排出口。退场时云絮散开，避免把整个轮廓压扁。
+        float scale = lift * (1f - fade * .36f);
+        canvas.Disc(centre, breadth * .86f, depth + scale * .71f, ink.Deep, opacity);
+        float spacing = Mathf.Max(unit * 1.12f, breadth / 9f);
+        int half = Mathf.Min(9, Mathf.CeilToInt(breadth / spacing));
+        for (int row = 0; row < 2; row++)
         {
-            height += density * Mathf.Min(group.Body.width / density * .14f, .95f) * (1f - fade * .60f);
-            DrawWideBank(canvas, centre, new Vector2(width, height), density, color, opacity, roll);
+            for (int i = -half; i <= half; i++)
+            {
+                float x = i * spacing + (row == 0 ? -.23f : .26f) * unit;
+                float rim = Mathf.Clamp01((breadth - Mathf.Abs(x)) / unit);
+                if (rim < .03f) continue;
+                float across = x / breadth;
+                float dome = 1f - across * across;
+                float noise = PixelMotion.Noise(seed, i + 29 + row * 53);
+                float phase = roll + noise * 4.7f + i * 1.9f;
+                float curl = Mathf.Sin(phase);
+                float radius = scale * Mathf.Sqrt(rim) * (.86f + noise * .35f);
+                float height = row == 0 ? .59f + dome * (.47f + .22f * curl) : .47f + .12f * curl;
+                Vector2 p = centre + new Vector2(x * (1f + fade * .25f) + scale * .12f * Mathf.Cos(phase),
+                    (row == 0 ? -.56f * dome : .27f) * scale + (row == 0 ? -depth : depth) * dome);
+                float h = radius * height;
+                radius *= spacing / (unit * 1.12f);
+                canvas.Disc(p, radius, h, ink.Deep, opacity);
+                var lit = p - new Vector2(radius * .055f, h * .14f);
+                canvas.Disc(lit, radius * .93f, h * .83f, ink.Belly, opacity);
+                var crown = lit - new Vector2(radius * .12f, h * .25f);
+                canvas.Disc(crown, radius * .77f, h * .61f, ink.Face, opacity * (row == 0 ? 1f : .52f));
+                Paint(canvas, Curl, crown, radius * .73f, h * .69f, ink.Ridge,
+                    opacity * (row == 0 ? .89f : .35f + pulse * .45f), phase);
+                // 成对的卷边打破等距的外轮廓，暗部仍然连续。
+                var rimPoint = lit + new Vector2(radius * -.63f, h * (.03f + curl * .19f));
+                canvas.Disc(rimPoint, radius * .43f, h * .42f, ink.Face, opacity * .91f);
+                Paint(canvas, Curl, rimPoint, radius * .39f, h * .41f, ink.Ridge, opacity * .84f, phase);
+            }
         }
-        else DrawCompactBank(canvas, centre, width, height, color, opacity, roll, fade);
-        DrawMaterial(canvas, group, centre, new Vector2(width, height), density, opacity, roll, seed);
-    }
-
-    /// <summary>逐拍移行时云脊在一团云内翻卷。</summary>
-    private void DrawCompactBank(PixelWorldCanvas canvas, Vector2 centre, float width, float height,
-        Ink color, float opacity, float roll, float fade)
-    {
-        Paint(canvas, Silhouette, centre, width, height, color.Deep, opacity * .98f, roll);
-        Paint(canvas, Face, centre, width * .93f, height * .94f, color.Belly, opacity, roll);
-        Paint(canvas, Face, centre + new Vector2(width * -.09f, height * -.24f), width * .75f, height * .67f,
-            color.Face, opacity * .92f, roll + .25f);
-
-        float flow = Mathf.Sin(roll * .65f);
-        Paint(canvas, Curl, centre + new Vector2(width * (-.25f + .09f * flow), height * -.45f),
-            width * .53f, height * .45f, color.Ridge, opacity * .69f, roll);
-        Paint(canvas, Curl, centre + new Vector2(width * (.25f + .07f * flow), height * .09f),
-            width * .57f, height * .40f, color.Face, opacity * .73f, roll);
-        Paint(canvas, Curl, centre + new Vector2(width * (.75f + .08f * flow), height * (.17f - .29f * fade)),
-            width * (.33f + fade * .12f), height * .26f, color.Ridge, opacity * .48f, roll);
-    }
-
-    /// <summary>宽阵沿整段云腹生长云脊，轮廓和亮面一起采样，保留圆肩和厚度。</summary>
-    private void DrawWideBank(PixelWorldCanvas canvas, Vector2 centre, Vector2 size, float density, Ink color,
-        float opacity, float roll)
-    {
-        for (int index = 0; index < BankSamples; index++)
+        for (int i = 0; i < 5; i++)
         {
-            float across = 2f * index / (BankSamples - 1) - 1f;
-            float x = across * size.x;
-            float worldX = x / density;
-            // 两侧在约一格的距离内圆拢。阵位拉开时，中段增加云脊，边缘弧度仍接近普通云。
-            float rim = Mathf.Clamp01((size.x - Mathf.Abs(x)) / (density * 1.20f));
-            float shoulder = Mathf.Sqrt(rim * (2f - rim));
-            float crest = Mathf.Cos(worldX * 1.85f + Mathf.Sin(worldX * .72f) * .63f - roll * .24f);
-            float spine = Mathf.SmoothStep(0f, 1f, .5f + crest * .5f);
-            float bodyRoll = Mathf.Sin(worldX * .91f + .65f + roll * .19f);
-            float top = size.y * shoulder * (.62f + spine * (.34f + bodyRoll * .14f) + bodyRoll * .14f);
-            float bottom = size.y * shoulder * (.48f + Mathf.Cos(worldX * 1.35f + roll * .23f) * .10f);
-            float y = centre.y + density * Mathf.Sin(worldX * .88f - roll * .23f) * .12f;
-            int opposite = bankBody.Length - 1 - index;
-            bankBody[index] = new Vector2(centre.x + x, y - top);
-            bankBody[opposite] = new Vector2(centre.x + x, y + bottom);
-            bankFace[index] = new Vector2(centre.x + x * .95f, y - top * .91f);
-            bankFace[opposite] = new Vector2(centre.x + x * .95f, y + bottom * (.30f + spine * .32f));
+            float t = Mathf.Repeat(roll * .23f + i * .39f, 1f);
+            float side = i % 2 == 0 ? 1f : -1f;
+            Vector2 wisp = centre + new Vector2(side * (breadth * .73f + unit * (t + fade)),
+                scale * (.42f + .17f * i - .55f * t) + depth * .45f);
+            Paint(canvas, Curl, wisp, unit * (.38f + .67f * t), scale * .23f,
+                ink.Ridge, opacity * Mathf.Sin(t * Mathf.PI) * .77f, roll + i);
         }
-        canvas.Poly(color.Deep, opacity * .98f, bankBody);
-        canvas.Poly(color.Belly, opacity, bankFace);
-
-        // 每片受光面的宽度由云脊决定。齐发时可以看见多个起伏连成一道云墙。
-        int crests = Mathf.Clamp(Mathf.CeilToInt(size.x / (density * 1.28f)), 3, 11);
-        for (int index = 0; index < crests; index++)
-        {
-            float along = (index + .5f) / crests;
-            int sample = Mathf.RoundToInt(Mathf.Lerp(.06f, .94f, along) * (BankSamples - 1));
-            Vector2 ridge = Vector2.Lerp(bankFace[sample], bankFace[bankFace.Length - 1 - sample], .46f);
-            float lift = .80f + Mathf.Sin(index * 2.27f + roll * .58f) * .20f;
-            Paint(canvas, Face, ridge, density * (.85f + .55f * lift), size.y * .50f * lift,
-                color.Face, opacity * .81f, roll + index * .75f);
-            float highlight = Mathf.InverseLerp(.67f, 1f, lift);
-            Paint(canvas, Curl, ridge - Vector2.up * (size.y * .16f), density * (.48f + .35f * lift), size.y * .18f,
-                color.Ridge, opacity * .49f * highlight, roll + index * .75f);
-        }
+        DrawMaterial(canvas, group, centre, new Vector2(breadth, scale + depth), density, opacity, roll, seed);
     }
 
     /// <summary>把出手的光限制在当拍云口。卷开的暗面比闪光保留得更久。</summary>
@@ -384,13 +342,12 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     private void Paint(PixelWorldCanvas canvas, Vector2[] contour, Vector2 centre, float width, float height,
         string color, float alpha, float roll = 0f)
     {
-        Vector2[] points = contour.Length == large.Length ? large : small;
-        for (int index = 0; index < points.Length; index++)
+        for (int index = 0; index < small.Length; index++)
         {
             Vector2 facet = contour[index];
             float fold = Mathf.Sin(roll - facet.x * 2.6f) * .10f;
-            points[index] = centre + new Vector2(facet.x * width, (facet.y + fold) * height);
+            small[index] = centre + new Vector2(facet.x * width, (facet.y + fold) * height);
         }
-        canvas.Poly(color, alpha, points);
+        canvas.Poly(color, alpha, small);
     }
 }

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>可离身的金行剑光。每一刃只提供自己的接触轮廓、伤害和画稿。</summary>
-internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile
+internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, IFlightRemnant
 {
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Blocked | SpellEventKind.Arrived;
     /// <summary>从身前凝剑，指向地面上方的受击位置。</summary>
@@ -27,14 +27,23 @@ internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, 
     /// <inheritdoc />
     public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, 1f, true);
 
+    /// <summary>余光沿原刃脊收拢，剑柄先抬起，再从护手向剑尖消散。</summary>
+    void IFlightRemnant.DrawRemnant(ISpellBrush brush, Vector3 point, Vector2 forward, Vector3 size, float remaining)
+    {
+        var frame = new SpellFrame(point, forward, size, 0f, 1f, 0);
+        Paint(frame, brush, remaining, false, 1f - remaining);
+    }
+
     /// <summary>轮廓随实际刃面转动，拖尾取真实速度，刃脊和护手压在尾迹前。</summary>
-    private static void Paint(in SpellFrame frame, ISpellBrush brush, float scale, bool flying)
+    private static void Paint(in SpellFrame frame, ISpellBrush brush, float scale, bool flying, float collapse = 0f)
     {
         if (scale < .03f) return;
         var axis = (Vector3)frame.Forward * (frame.Size.y * scale);
+        axis.z -= collapse * scale * frame.Size.y;
         var across = (Vector3)frame.Side * (frame.Size.x * scale);
         var hilt = frame.Position - axis * .58f;
         var tip = frame.Position + axis * .87f;
+        if (collapse > 0f) tip.z = Mathf.Max(0f, tip.z);
         if (flying)
         {
             var wake = Vector3.ClampMagnitude(frame.Velocity * .18f, 3.8f);

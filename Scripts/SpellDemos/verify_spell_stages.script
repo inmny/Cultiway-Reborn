@@ -25,7 +25,7 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 string selection = "__STAGE__";
-if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley"))
+if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley" or "miss"))
     throw new ArgumentException("未知阶段 " + selection);
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
@@ -174,6 +174,55 @@ async System.Threading.Tasks.Task Fire(string key, string id, float seconds, Act
     Save();
     Check(!casts.Contains(cast), key + " 已收势");
     Check(phases.Any(p => p.StartsWith("V4 Released")), key + " 实际出手");
+}
+if (selection == "miss")
+{
+    Place(second, away);
+    Place(caster.Base, aim - Vector2.right * 4.7f);
+    var camera = World.world.camera;
+    camera.transform.position = new Vector3(71f, 78.4f, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(5.6f);
+    camera.orthographicSize = 5.6f;
+    World.world.setZoomOrthographic(5.6f);
+    for (int y = 71; y <= 84; y++)
+    for (int x = 60; x <= 81; x++)
+        World.world.GetTileSimple(x, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+    foreach (var (basis, ending) in new[] {
+        ("v4.spirit_blade", "Skim"), ("v4.metal_needles", "Disperse"), ("v4.ice_lance", "Disperse"),
+        ("v4.spirit_blade", "Ripple"), ("v4.spirit_blade", "Absorb") })
+    {
+        if (ending == "Ripple")
+            for (int y = 75; y <= 79; y++)
+            for (int x = 70; x <= 73; x++)
+                World.world.GetTileSimple(x, y).setTileTypes(TileLibrary.shallow_waters, null, true);
+        if (ending == "Absorb")
+            for (int y = 74; y <= 80; y++)
+                World.world.GetTileSimple(69, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+        bool dodge = ending == "Skim";
+        Place(enemy, dodge ? aim : away);
+        string folder = PixelFxExport.Begin(basis + " · " + ending, 4f, 30, output);
+        await Advance(.2f);
+        await Fire(ending, basis, 2.4f, cast =>
+        {
+            if (dodge && cast.Facts.Any(f => f.Phase.StartsWith("V4 Released")))
+            {
+                Place(enemy, aim + Vector2.up * 2.6f);
+                dodge = false;
+            }
+        });
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 1500);
+        var facts = history.Last().Facts;
+        Check(!dodge && !facts.Any(f => f.HealthLost > 0 || f.Phase.StartsWith("V4 Ground") ||
+            f.Phase.StartsWith("V4 Actor")), ending + " 没有多报碰人、触地或扣血");
+        var movie = JObject.Parse(File.ReadAllText(Path.Combine(folder, "record.json")));
+        var painted = movie["drawings"].Select(d => (string)d["Painter"]).ToArray();
+        Check(painted.Contains("spell:impact/" + ending), basis + " 画出 " + ending);
+        if (ending == "Absorb")
+            Check(facts.Any(f => f.Phase.StartsWith("V4 Obstacle")) &&
+                !painted.Contains("spell:impact/Ripple"), "挡点收势，墙后没有水花");
+        results.Add(new { basis, ending, folder });
+    }
 }
 if (selection == "volley")
 {
