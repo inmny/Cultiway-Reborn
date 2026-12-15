@@ -82,13 +82,14 @@ Strike(isolated[0], .88f);
 Strike(isolated[1], 3.8f);
 Check((int)Run("Count", city) == 23999 && (bool)Field(isolated[1], "Retired"), "死亡重复或遗漏");
 var injured = Field(isolated[0], "Row");
-var actor = (Actor)Run("Reveal", city, isolated[0], injured, true);
+var reason = Enum.Parse(AccessTools.Inner(registry, "Activation"), "Interaction");
+var actor = (Actor)Run("Reveal", city, isolated[0], injured, reason);
 Check(actor != null, "受伤居民未能显化");
 for (int frame = 0; frame < 8; frame++) await Game.NextFrame();
 actor.setStatsDirty();
 actor.updateStats();
 Check(actor.getHealth() < actor.getMaxHealth() && (int)Field(injured, "Wounds") == 31, "伤势交接失败");
-Check(Run("Reveal", city, isolated[0], injured, true) == null && (int)Run("Residents", city) == original + 23999,
+Check(Run("Reveal", city, isolated[0], injured, reason) == null && (int)Run("Residents", city) == original + 23999,
     "重复交割");
 return new { doors = doors.Count, routes = walks.Length, departures, workers = work.Count, returned = returned.Count,
     deliverySamples = deliveries, health = actor.getHealth(), maximum = actor.getMaxHealth(), residents = Run("Residents", city) };

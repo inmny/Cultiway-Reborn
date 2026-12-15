@@ -48,7 +48,7 @@ internal static class ResidentActivity
     /// <summary>只在主线程的批次边界移交，手动任务、修行者、工匠保留原精度。</summary>
     internal static bool TryRest(Actor actor, double now)
     {
-        if (actor?.batch == null || actor.timer_action < .65f || resting.ContainsKey(actor.id) || !Safe(actor) ||
+        if (actor?.batch == null || PopulationRegister.Visiting(actor) || actor.timer_action < .65f || resting.ContainsKey(actor.id) || !Safe(actor) ||
             Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
             !actor.TryGetExtend(out var owner) || owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
             owner.HasCultisys<Knight>() || owner.HasCultisys<Yao>() || owner.sect != null ||
@@ -103,6 +103,7 @@ internal static class ResidentActivity
             if (rest.Person.data != rest.Identity) resting.Remove(id);
             else Wake(rest.Person);
         }
+        PopulationRegister.AdvanceVisits(now);
         PopulationRegister.Settle(now);
         var cities = World.world.cities.list;
         if (cities.Count == 0) return;

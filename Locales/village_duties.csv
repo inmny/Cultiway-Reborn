@@ -144,12 +144,4 @@ Cultiway.Village.Neighbourhood,乡邻 · {0} 人,Neighbours · {0}
 Cultiway.Village.Wounded,伤员 · {0} 人,Wounded · {0}
 Cultiway.Village.Studying,门生 · {0} 人,Students · {0}
 Cultiway.Village.Street,查看其中一人 · {0} 岁\n所在位置 {1} / {2},Inspect resident · Age {0}\nLocation {1} / {2}
-Cultiway.Street.Resident,{0} · {1}岁 · {2},{0} · Age {1} · {2}
-Cultiway.Street.Walk,出行,Walking
-Cultiway.Street.Carry,搬运,Carrying goods
-Cultiway.Street.Tend,农作,Farming
-Cultiway.Street.Mine,采矿,Mining
-Cultiway.Street.Read,研读,Reading
-Cultiway.Street.Build,施工,Building
-Cultiway.Street.Flee,避险,Seeking shelter
-Cultiway.Street.Wounded,受伤,Wounded
+Task.Unit.Cultiway.ResidentErrand,处理家务,Household errands

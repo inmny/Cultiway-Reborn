@@ -383,25 +383,31 @@ internal static partial class PopulationRegister
         int year = WorldCalendar.Year(World.world.getCurWorldTime());
         var row = census.Residents.Find(r => r.People > 0 && r.Wounds == 0 && r.Wakan == 0 && year - r.Year >= r.Adult && year - r.Year < r.Lifespan);
         if (row == null || AssetManager.actor_library.get(row.Species) == null) return false;
-        return Admit(city, census, row, tile, false) != null;
+        return Admit(city, census, row, tile, Activation.Employment) != null;
+    }
+
+    /// <summary>新建的家庭关系、修行、随身物与玩家改动均需完整人物保存。</summary>
+    private static bool Retain(Actor actor)
+    {
+        var owner = actor.GetExtend();
+        return actor.hasFamily() || actor.hasLover() || actor.hasClan() || actor.isFavorite() || actor.data.custom_name ||
+            actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() || actor.hasEquipment() && actor.equipment.hasItems() ||
+            owner.sect != null || owner.HasMaster() || owner.E.GetIncomingLinks<Cultiway.Core.Components.MasterApprenticeRelation>().Count != 0 || owner.GetItems().Any() ||
+            owner.GetLearnedSkillsInOrder().Count != 0 || owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
+            owner.HasCultisys<Knight>() || owner.HasCultisys<Yao>() || YaoBeasts.SpiritBond.Other(actor) != null;
     }
 
     /// <summary>临时补员可以归组，独立居民只在没有外部关系和工作时保存原身份。</summary>
     internal static bool TryReturn(Actor actor, double now)
     {
-        if (actor?.data == null || !actor.isAlive() || actor.city == null || actor.city.units.Count <= ActiveQuota(actor.city) ||
+        if (actor?.data == null || !actor.isAlive() || Visiting(actor) || actor.city == null || actor.city.units.Count <= ActiveQuota(actor.city) ||
             actor.hasAnyStatusEffect() || !actor.inventory.isEmpty() || actor.data.health < actor.getMaxHealth()) return false;
         actor.data.get(OriginKey, out long original, 0);
         if (original == 0 && (Local(actor.city).Named >= PersonalQuota(actor.city) || actor.hasPlot() ||
             actor.citizen_job != null || actor.data.parent_id_1 > 0 || actor.data.parent_id_2 > 0 ||
             actor.current_children_count != 0 || actor.subspecies == null)) return false;
         var city = actor.city;
-        var owner = actor.GetExtend();
-        if (original != 0 && city.id != original || actor.hasFamily() || actor.hasLover() || actor.hasClan() || actor.isFavorite() || actor.data.custom_name ||
-            actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() || actor.hasEquipment() && actor.equipment.hasItems() ||
-            owner.sect != null || owner.HasMaster() || owner.E.GetIncomingLinks<Cultiway.Core.Components.MasterApprenticeRelation>().Count != 0 || owner.GetItems().Any() ||
-            owner.GetLearnedSkillsInOrder().Count != 0 || owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
-            owner.HasCultisys<Knight>() || owner.HasCultisys<Yao>() || YaoBeasts.SpiritBond.Other(actor) != null)
+        if (original != 0 && city.id != original || Retain(actor))
         {
             if (original != 0) actor.data.set(OriginKey, 0L);
             return false;
@@ -425,9 +431,15 @@ internal static partial class PopulationRegister
         var row = string.IsNullOrEmpty(ticket) ? new Cohort { Species = actor.asset.id, Subspecies = actor.subspecies.id,
             Year = year, Lifespan = life, Adult = Math.Max(1, (int)Math.Ceiling(actor.subspecies.age_adult)) } :
             JsonConvert.DeserializeObject<Cohort>(ticket);
-        row.People = 1;
         row.Rations = 0;
-        if (original == 0 || row.Person > 0)
+        return ReturnResident(actor, city, census, row, month, original == 0 || row.Person > 0);
+    }
+
+    /// <summary>主线程一次交还一个名额。先收好独立人物快照，再撤出城内实体。</summary>
+    private static bool ReturnResident(Actor actor, City city, Census census, Cohort row, long month, bool remember)
+    {
+        row.People = 1;
+        if (remember)
         {
             // 普通原居民也可以低频推进，先冻结独立身份。过去保存的回执不能递归嵌入新快照。
             if (actor.current_children_count > 0 || actor.hasPlot() ||
@@ -435,6 +447,7 @@ internal static partial class PopulationRegister
             // 原版延迟命名。第一次交出身份前固定姓名，让关注与存读的先后次序无关。
             actor.getName();
             actor.prepareForSave();
+            actor.data.get(RecordKey, out string ticket, "");
             actor.data.set(RecordKey, "");
             try { row.Identity = JsonConvert.SerializeObject(actor.data, Compact); }
             finally { actor.data.set(RecordKey, ticket); }
@@ -444,7 +457,12 @@ internal static partial class PopulationRegister
             r.Subspecies == row.Subspecies && r.Parent == row.Parent && r.Other == row.Other && r.Shortfall == row.Shortfall &&
             r.Wounds == row.Wounds && r.Lifespan == row.Lifespan && r.Wakan == 0) : null;
         if (old == null) census.Residents.Add(row);
-        else old.People++;
+        else
+        {
+            old.People++;
+            old.Rations += row.Rations;
+            old.FamineRemainder += row.FamineRemainder;
+        }
         actor.data.set(OriginKey, 0L);
         actor.cancelAllBeh();
         actor.clearHomeBuilding();

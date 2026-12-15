@@ -171,6 +171,7 @@ internal sealed partial class PersonalPlans : BaseSystem
         InventoryLifecycle.RegisterAfterItemExtracted(InventoryChanged);
         MainWorldActorTasks.Instance.Departed += Depart;
         ModClass.I.WorldSaves.WorldCleared += ClearWorld;
+        ModClass.I.WorldSaves.ActorRestored += PopulationRegister.RestoreVisit;
         ModClass.I.GeneralLogicSystems.Add(this);
     }
 

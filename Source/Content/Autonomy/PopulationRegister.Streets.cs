@@ -70,6 +70,9 @@ internal static partial class PopulationRegister
     private static void ResetDistricts()
     {
         watched = null;
+        visits.Clear();
+        dueVisits.Clear();
+        lastVisitFrame = -1;
         streets = new();
         appearances.Clear();
         fallen.Clear();
@@ -418,12 +421,12 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>点选后沿用人物当时的脚点、朝向和原版表型，姓名交给当前世界的命名规则。</summary>
-    private static Actor Reveal(City city, Walk person, Cohort row, bool permanent = true)
+    private static Actor Reveal(City city, Walk person, Cohort row, Activation reason = Activation.Interaction)
     {
         if (person.Retired || !city.isAlive() || person.Tile.zone?.city != city || !streets.TryGetValue(city.data, out var district) ||
             person.Row != row || !district.Routes.Contains(person) || !Local(city).Residents.Contains(row)) return null;
         var tile = person.Inside ? person.Tile.neighboursAll.FirstOrDefault(t => Open(city, t)) ?? city.getTile() : person.Tile;
-        var actor = Admit(city, Local(city), row, tile, permanent);
+        var actor = Admit(city, Local(city), row, tile, reason, walk: person);
         if (actor == null) return null;
         person.Retired = true;
         if (watched == person) watched = null;
@@ -445,7 +448,9 @@ internal static partial class PopulationRegister
         if (!person.Inside) actor.current_position = person.Position;
         actor.flip = person.Facing > 0;
         actor.updatePos();
-        ContinueJourney(actor, person);
+        actor.finishScale();
+        ContinueJourney(actor, person, reason == Activation.Observation);
+        if (reason == Activation.Observation) BeginVisit(actor, person);
         return actor;
     }
 
@@ -507,7 +512,7 @@ internal static partial class PopulationRegister
                             Local(city).Revision != revision || !district.Background.TryGetValue(block.Tile.tile_id, out var owner) ||
                             owner != block) return null;
                         var spot = block.Inside ? block.Tile.neighboursAll.FirstOrDefault(t => Open(city, t)) : block.Tile;
-                        return Admit(city, Local(city), row, spot, true);
+                        return Admit(city, Local(city), row, spot, Activation.Permanent);
                     });
             }
         }

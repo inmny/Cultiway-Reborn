@@ -14,6 +14,7 @@ internal static class PatchWorldPersistence
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.prepareForSave))]
     private static void SaveActor(Actor __instance)
     {
+        Content.Autonomy.PopulationRegister.SaveVisit(__instance);
         if (__instance.TryGetExtend(out var actor)) ModClass.I.WorldSaves.CaptureActor(actor);
     }
 

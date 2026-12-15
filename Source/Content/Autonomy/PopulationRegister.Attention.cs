@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Core;
 using Cultiway.Core.Visuals.ActorActions;
-using UnityEngine;
-using NeoModLoader.General;
 using Newtonsoft.Json;
+using UnityEngine;
 
 namespace Cultiway.Content.Autonomy;
 
@@ -65,7 +66,60 @@ internal static partial class PopulationRegister
         return true;
     }
 
-    /// <summary>原版悬停提示使用本地姓名和登记资料，第一次看清时命名，显化继承。</summary>
+    /// <summary>只在同一行程第一次看清时取名。预览与正式恢复共用一份资料。</summary>
+    private static string ResidentName(Walk walk)
+    {
+        if (!string.IsNullOrEmpty(walk.Name)) return walk.Name;
+        if (!string.IsNullOrEmpty(walk.Row.Identity))
+            walk.Name = JsonConvert.DeserializeObject<ActorData>(walk.Row.Identity, JsonHelper.read_settings)?.name;
+        if (string.IsNullOrEmpty(walk.Name))
+            walk.Name = Patch.PatchNameGenerator.ResidentName(walk.Model, walk.Seed) ??
+                walk.Model.generateName(MetaType.Unit, walk.Seed, walk.Model.data.sex);
+        return walk.Name;
+    }
+
+    /// <summary>沿原版读回入口还原已出生的个人，不生成装备、出生事件或成就。</summary>
+    private static Actor RestoreWalker(City city, Walk walk, WorldTile tile, int year)
+    {
+        var model = walk.Model;
+        if (model?.data == null || !model.isAlive()) return null;
+        var data = new ActorData
+        {
+            id = World.world.map_stats.getNextId("unit"), asset_id = walk.Row.Species,
+            x = tile.x, y = tile.y, created_time = World.world.getCurWorldTime(),
+            age_overgrowth = Math.Max(0, year - walk.Row.Year), name = ResidentName(walk),
+            saved_traits = World.world.subspecies.get(walk.Row.Subspecies).getActorBirthTraits().getTraitsAsStrings(),
+            subspecies = walk.Row.Subspecies, civ_kingdom_id = city.kingdom.id,
+            culture = city.culture?.id ?? -1, religion = city.religion?.id ?? -1, language = city.language?.id ?? -1,
+            sex = model.data.sex, head = model.data.head, phenotype_index = model.data.phenotype_index,
+            phenotype_shade = model.data.phenotype_shade, health = 1
+        };
+        var actor = World.world.units.loadObject(data);
+        if (actor == null) return null;
+        // 沿用原版出生和成年特质池，只使用本人种子选择，重复显化沿用个人存档。
+        uint seed = walk.Seed;
+        void Develop(List<ActorTrait> pool, int count)
+        {
+            for (int i = 0; i < count && pool.Count > 0; i++)
+            {
+                seed = Mix(seed, walk.Row.Year, i);
+                var trait = pool[(int)(seed % pool.Count)];
+                if (actor.asset.traits_ignore?.Contains(trait.id) == true || trait.acquire_grow_up_sapient_only && !actor.isSapient()) continue;
+                actor.addTrait(trait);
+            }
+        }
+        Develop(AssetManager.traits.pot_traits_birth, actor.subspecies.getAmountOfRandomMutationsActorTraits());
+        if (actor.isAdult()) Develop(AssetManager.traits.pot_traits_growup, (int)(seed % 3));
+        actor.updateStats();
+        actor.setHealth(actor.getMaxHealth());
+        actor.setStamina(actor.getMaxStamina());
+        actor.setMana(actor.getMaxMana());
+        actor.setNutrition(Math.Max(0, actor.getMaxNutrition() - walk.Row.Shortfall));
+        actor.timer_action = 0;
+        return actor;
+    }
+
+    /// <summary>只有原版实际请求人物信息时才交接。暂停和播放都交给同一个人物提示。</summary>
     internal static bool DescribeResident()
     {
         var person = watched;
@@ -73,25 +127,12 @@ internal static partial class PopulationRegister
             person.LastDraw < Time.frameCount - 2 || !person.Model.isAlive() || person.Tile.zone?.city is not { } city ||
             !PlayerConfig.optionBoolEnabled("tooltip_units") || !MapBox.isRenderGameplay()) return false;
         if (Time.unscaledTime - watchedSince < .3f) return true;
-        var row = person.Row;
-        if (person.Name == null)
+        if (lastVisitFrame != Time.frameCount && MakeRoom() &&
+            Reveal(city, person, person.Row, Activation.Observation) is { } actor)
         {
-            if (!string.IsNullOrEmpty(row.Identity))
-                person.Name = JsonConvert.DeserializeObject<ActorData>(row.Identity, JsonHelper.read_settings)?.name;
-            if (string.IsNullOrEmpty(person.Name))
-                person.Name = person.Model.generateName(MetaType.Unit, person.Seed, person.Model.data.sex);
+            UnitSelectionEffect.setLastActor(actor);
+            return false;
         }
-        var label = person.Phase == Journey.Flee ? "Flee" : person.Task.ToString();
-        int age = Math.Max(0, WorldCalendar.Year(World.world.getCurWorldTime()) - row.Year);
-        string type = WorldboxGame.Tooltips.RawTip.id;
-        Tooltip.hideTooltip(person, true, type);
-        Tooltip.show(person, type, new TooltipData
-        {
-            tip_name = person.Name,
-            tip_description = string.Format(LM.Get("Cultiway.Street.Resident"), city.name, age, LM.Get("Cultiway.Street." + label)),
-            tip_description_2 = row.Wounds > 0 ? LM.Get("Cultiway.Street.Wounded") : null,
-            tooltip_scale = .7f, is_sim_tooltip = true, sound_allowed = false
-        });
         return true;
     }
 
@@ -109,7 +150,7 @@ internal static partial class PopulationRegister
         return null;
     }
 
-    /// <summary>确认单人指令时交接，悬停和框选预览始终不创建实体。</summary>
+    /// <summary>确认单人指令时优先沿用已交接的实体。</summary>
     internal static Actor Select(Vector2 point, Actor original)
     {
         var walk = Pick(point, original);
@@ -117,7 +158,7 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>接续最近的一段移动或剩余工作动作。真实伤势已在名册交割时恢复。</summary>
-    private static void ContinueJourney(Actor actor, Walk walk)
+    private static void ContinueJourney(Actor actor, Walk walk, bool visiting)
     {
         double now = World.world.getCurWorldTime();
         if (!string.IsNullOrEmpty(walk.Name) && string.IsNullOrEmpty(walk.Row.Identity))
@@ -125,7 +166,7 @@ internal static partial class PopulationRegister
         if (walk.BurnUntil > now) actor.addStatusEffect("burning", (float)(walk.BurnUntil - now), pColorEffect: false);
         if (walk.Row.PoisonTicks > 0) actor.addStatusEffect("poisoned", walk.Row.PoisonTicks);
         if (walk.Row.SlowedUntil > now) actor.addStatusEffect("slow", (float)(walk.Row.SlowedUntil - now));
-        if (walk.Inside || actor.isFighting() || actor.isInMagnet()) return;
+        if (visiting || walk.Inside || actor.isFighting() || actor.isInMagnet()) return;
         if (walk.Walking && walk.To != null)
         {
             var next = walk.To;

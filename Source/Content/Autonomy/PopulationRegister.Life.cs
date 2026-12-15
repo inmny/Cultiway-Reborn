@@ -199,7 +199,7 @@ internal static partial class PopulationRegister
     {
         foreach (var admission in pendingAdmissions)
         {
-            Actor pupil = Admit(city, book, admission.Person, admission.Tutor?.current_tile ?? city.getTile(), true, defer: true);
+            Actor pupil = Admit(city, book, admission.Person, admission.Tutor?.current_tile ?? city.getTile(), Activation.Permanent, defer: true);
             if (pupil == null || admission.Tutor == null) continue;
             admission.Tutor.GetExtend().TryRecruit(pupil.GetExtend());
             book.Graduated++;

@@ -32,6 +32,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor StudyMagicWeb             { get; private set; }
     public static BehaviourTaskActor StudyMagicScroll          { get; private set; }
     public static BehaviourTaskActor ImproveMagicSpell         { get; private set; }
+    /// <summary>接续从街区交来的短差，完成后再回到住宅。</summary>
+    public static BehaviourTaskActor ResidentErrand { get; private set; }
     /// <summary>运送或领取一批实际材料。</summary>
     public static BehaviourTaskActor DeliverMaterials { get; private set; }
     public static BehaviourTaskActor LookForHerbs { get; private set; }
@@ -170,6 +172,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyEnvironmentalCultivate.addBeh(new BehEnvironmentalCultivate());
         DailyEnvironmentalCultivate.setIcon("cultiway/icons/iconCultivation");
 
+        ResidentErrand.addBeh(new Autonomy.ResidentErrand());
         DeliverMaterials.addBeh(new Autonomy.DeliverMaterials());
         LookForHerbs.addBeh(new BehFindTargetForCollector());
         LookForHerbs.addBeh(new BehGoToActorTarget());

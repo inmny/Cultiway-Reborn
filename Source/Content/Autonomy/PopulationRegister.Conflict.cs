@@ -227,7 +227,7 @@ internal static partial class PopulationRegister
         }
         if (nearest == null) return;
         district.NextCall = now + .4;
-        Reveal(city, nearest, nearest.Row, permanent: false);
+        Reveal(city, nearest, nearest.Row, Activation.Combat);
     }
 
     /// <summary>仅在正式征召已许可且缺少候选人时补员，沿用原军队选拔、军费和军籍。</summary>
@@ -239,7 +239,7 @@ internal static partial class PopulationRegister
         var row = book.Residents.Find(r => r.People > 0 && r.Wounds == 0 && r.Shortfall == 0 &&
             r.Wakan == 0 && year - r.Year >= r.Adult && year - r.Year < r.Lifespan * .8f);
         if (row == null) return null;
-        var actor = Admit(city, book, row, city.getTile(), false);
+        var actor = Admit(city, book, row, city.getTile(), Activation.Combat);
         if (actor != null) book.Conscripted++;
         return actor;
     }

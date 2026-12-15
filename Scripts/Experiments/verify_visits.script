@@ -1,0 +1,61 @@
+// 暂停时连续观察超过上限的居民，再核对保护、途中保存和换图。
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+double now = World.world.getCurWorldTime();
+var rows = new JArray();
+for (int i = 0; i < 24; i++)
+    rows.Add(new JObject
+    {
+        ["Species"] = model.asset.id, ["Subspecies"] = model.subspecies.id,
+        ["Year"] = WorldCalendar.Year(now) - 19 - i, ["Adult"] = 15, ["Lifespan"] = 110,
+        ["Home"] = -1000 - i, ["People"] = 1000, ["Rations"] = 24000
+    });
+var book = new JObject { ["Residents"] = rows, ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now }) };
+city.data.set("Cultiway.Residents.V1", book.ToString());
+Run("Clear");
+Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city).Policy.WorkMonths = 4095;
+object Field(object value, string key) => AccessTools.Field(value.GetType(), key).GetValue(value);
+var district = Run("Locate", city, now);
+var visits = (System.Collections.IDictionary)AccessTools.Field(registry, "visits").GetValue(null);
+var reason = Enum.Parse(AccessTools.Inner(registry, "Activation"), "Observation");
+int limit = (int)AccessTools.Field(registry, "MaxVisits").GetRawConstantValue();
+var walks = ((System.Collections.IList)Field(district, "Routes")).Cast<object>()
+    .Where(w => !(bool)Field(w, "Inside") && Field(w, "Model") != null).Take(limit + 5).ToArray();
+var all = new List<Actor>();
+long created = World.world.map_stats.creaturesCreated;
+int total = (int)Run("Residents", city);
+int peak = 0;
+foreach (var walk in walks)
+{
+    Check((bool)Run("MakeRoom"), "没有为下次观察交还席位");
+    var row = Field(walk, "Row");
+    string name = (string)Run("ResidentName", walk);
+    var actor = (Actor)Run("Reveal", city, walk, row, reason);
+    Check(actor != null && actor.getName() == name && actor.current_position == (UnityEngine.Vector2)Field(walk, "Position"), "身份或脚点改变");
+    Check(Run("Reveal", city, walk, row, reason) == null, "重复显化");
+    all.Add(actor);
+    peak = Math.Max(peak, visits.Count);
+    for (int i = 0; i < 4; i++) await Game.NextFrame();
+}
+Check(all.Count > limit && peak == limit, "样本没有跨过观察上限");
+var focus = all.Last();
+long id = focus.id;
+string expected = focus.getName();
+var hit = all[all.Count - 2];
+var star = all[all.Count - 3];
+star.data.favorite = true;
+hit.setHealth(hit.getHealth() - 10);
+Run("AdvanceVisits", now);
+Check(!visits.Contains(hit.id) && hit.isAlive() && !visits.Contains(star.id) && star.isAlive(), "受伤或收藏后丢失人物");
+Check(total == (int)Run("Residents", city) && created == World.world.map_stats.creaturesCreated, "重复出生或丢失人口");
+int active = visits.Count;
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+await Load(saved);
+var restored = World.world.units.get(id);
+Check(visits.Count == active && visits.Contains(id) && restored?.getName() == expected, "途中读回丢失行程");
+Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, "读回跳过资料");
+await Load(initial);
+Check(visits.Count == 0, "换图残留观察者");
+return new { observed = all.Count, peak, total, created, active, id, expected };

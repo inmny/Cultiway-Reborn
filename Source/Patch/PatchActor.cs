@@ -257,11 +257,12 @@ internal static class PatchActor
     }
 
     /// <summary>
-    /// 战术任务已经接管角色时只屏蔽原版效用决策，保留后续 AI、路径与平滑移动更新。
+    /// 战术任务或已交接的短差只接管普通择业，保留路径和移动更新。
     /// </summary>
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.b6_0_updateDecision))]
     private static bool b6_0_updateDecision_prefix(Actor __instance)
     {
+        if (Content.Autonomy.PopulationRegister.OnErrand(__instance)) return false;
         return !CombatWorldService.ShouldTakeOver(__instance) ||
                !CombatWorldService.IsEngaged(__instance);
     }

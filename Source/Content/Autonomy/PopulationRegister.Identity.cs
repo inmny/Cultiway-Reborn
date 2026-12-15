@@ -11,6 +11,9 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>身份、家庭和当前执行者随原户籍移交。城市人口只合计已交接的一侧。</summary>
 internal static partial class PopulationRegister
 {
+    /// <summary>交接原因决定人物由谁继续推进。观察只在安全入户后提前退还。</summary>
+    private enum Activation { Observation, Interaction, Combat, Employment, Permanent }
+
     /// <summary>临时居民携带的来源记录，与原版人物一起存读。</summary>
     private const string RecordKey = "Cultiway.Residents.Record";
     /// <summary>省略批次未用到的个人字段。</summary>
@@ -139,15 +142,20 @@ internal static partial class PopulationRegister
     private static int PersonalQuota(City city) => Math.Max(2, Quota(city, Budget(registered).Personal));
 
     /// <summary>在实际落点恢复一人。父母已有出生统计，恢复亲缘时不再累加。</summary>
-    private static Actor Admit(City city, Census census, Cohort row, WorldTile tile, bool permanent, bool defer = false)
+    private static Actor Admit(City city, Census census, Cohort row, WorldTile tile, Activation reason, bool defer = false, Walk walk = null)
     {
         if (row.People <= 0 || tile == null || !tile.Type.ground || tile.Type.block || !city.isAlive() ||
             !census.Residents.Contains(row) || World.world.subspecies.get(row.Subspecies) == null) return null;
-        var member = CreateResident(row, tile, WorldCalendar.Year(World.world.getCurWorldTime()), city.kingdom);
+        bool permanent = reason is Activation.Permanent or Activation.Interaction;
+        int year = WorldCalendar.Year(World.world.getCurWorldTime());
+        var member = walk?.Model?.data == null || row.Identity != null
+            ? CreateResident(row, tile, year, city.kingdom)
+            : RestoreWalker(city, walk, tile, year);
         if (member == null) return null;
         member.joinCity(city);
         var person = row.Take(1);
         person.Identity = null;
+        if (walk != null && row.Person == 0) person.Seed = walk.Seed;
         if (permanent) Name(census, city, person);
         member.data.set(OriginKey, permanent ? 0L : city.id);
         member.data.set(BirthKey, person.Year);

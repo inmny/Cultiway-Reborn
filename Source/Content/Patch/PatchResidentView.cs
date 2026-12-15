@@ -102,10 +102,12 @@ internal static class PatchResidentView
         if (!queried) PopulationRegister.LeaveCursor();
     }
 
-    [HarmonyPostfix, HarmonyPatch(typeof(CursorTooltipHelper), "updateGameplayTooltip")]
-    private static void Describe(ref bool __result)
+    [HarmonyPrefix, HarmonyPatch(typeof(CursorTooltipHelper), "updateGameplayTooltip")]
+    private static bool Describe(ref bool __result)
     {
-        if (!__result && UnitSelectionEffect.last_actor == null) __result = PopulationRegister.DescribeResident();
+        if (UnitSelectionEffect.last_actor != null || !PopulationRegister.DescribeResident()) return true;
+        __result = true;
+        return false;
     }
 
     /// <summary>聚焦与附体只在原版快捷键真正请求目标时接手。</summary>
