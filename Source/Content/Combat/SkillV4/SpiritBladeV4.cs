@@ -5,14 +5,22 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>可离身的金行剑光。每一刃只提供自己的接触轮廓、伤害和画稿。</summary>
-internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, IFlightRemnant
+internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, IFlightRemnant, IRadialLanding
 {
+    public float Radius => .95f;
+
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Blocked | SpellEventKind.Arrived;
     /// <summary>从身前凝剑，指向地面上方的受击位置。</summary>
     internal static SpellRecipe Recipe { get; } = new(new SpiritBladeV4())
     {
         Origin = SpellOrigins.AboveSource(1.1f), Windup = .22f, Duration = .62f,
         Trajectory = SpellTrajectories.ToAim(.62f), Contact = new ContactRule(Stops, Stops, force: 3f),
+        ContactEvents =
+        [
+            new(SpellEventKind.Expired | SpellEventKind.Arrived, WorldSpellEffects.LandProjectile,
+                SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Ground, WorldSpellEffects.RadialImpact, emits: SpellEventKind.Actor),
+        ],
         Effects = [WorldSpellEffects.Damage(16f, ElementComposition.Static.Iron, scaleWithShape: true)]
     };
 

@@ -11,6 +11,12 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
+/// <summary>从真实落点向外传播，冲击半径独立于飞行时的碰撞轮廓。</summary>
+internal interface IRadialLanding
+{
+    float Radius { get; }
+}
+
 /// <summary>基础术可以独立选用的脚点检测与受击结算。</summary>
 internal static class WorldSpellEffects
 {
@@ -52,10 +58,53 @@ internal static class WorldSpellEffects
             ground: LandingFootprint(context.Part, point, forward)));
     }
 
-    /// <summary>可落地布阵的形体用自己的真实作用半径交出柱脚或落圈。</summary>
-    internal static SpellGroundFootprint? LandingFootprint(SpellInstance part, Vector2 point, Vector2 forward) =>
-        part.Recipe.Shape is IWorldSpellGroundBurst or GroundBurstV4.Placed
+    /// <summary>只在剑尖向下落到有效地面时确认冲击，折返和水面耗尽仍走飞行收势。</summary>
+    internal static bool LandsAtEnd(WorldSpellCast world, SpellInstance part, Vector3 point)
+    {
+        if (point.z > .01f || part.Frame.Velocity.z >= 0f || Returns(part.Recipe) ||
+            !world.Allows(point, part.Step.FollowPermission)) return false;
+        if (world.Local == null) return HangingBladeContact.IsOpenGround(World.world, point);
+        var cell = Vector2Int.FloorToInt(point);
+        return !world.Local.Wall(cell) && !world.Local.Wet(cell);
+    }
+
+    internal static bool Returns(SpellRecipe recipe) => recipe.Swarm is { Path.Length: > 0 } swarm
+        ? swarm.Path[^1] == SpellFlightRoute.Return : recipe.FlightRoute == SpellFlightRoute.Return;
+
+    /// <summary>离身法体到达目标点后可转为一次落地冲击，飞行中直接命中时不再补打。</summary>
+    internal static void LandProjectile(SpellEffectContext context)
+    {
+        if (LandsAtEnd((WorldSpellCast)context.World, context.Part, context.Result.Point))
+            TouchGroundAtEnd(context);
+    }
+
+    /// <summary>让整阵、后招和脚点查询共享实际可达的圆形落区，空中拦截仍按原器身测量。</summary>
+    internal static SpellGroundFootprint? LandingFootprint(SpellInstance part, Vector2 point, Vector2 forward)
+    {
+        if (part.Recipe.Shape is IRadialLanding landing)
+        {
+            return RadialArea((WorldSpellCast)part.Step.World, point, landing.Radius * GroundScale(part.Frame.ContactSize),
+                forward, part.Step.FollowPermission);
+        }
+        return part.Recipe.Shape is IWorldSpellGroundBurst or GroundBurstV4.Placed
             ? SpellGroundFootprint.Circle(point, part.Volume.Half.x, forward) : null;
+    }
+
+    internal static SpellGroundFootprint RadialArea(WorldSpellCast world, Vector2 point, float radius,
+        Vector2 forward, string permission = null)
+    {
+        var circle = SpellGroundFootprint.Circle(point, radius, forward);
+        var field = new GroundCoverageV4.Field(circle, tile => world.Allows(tile, permission),
+            GroundCoverageV4.Surface.Ground, world.Local, includeRim: true);
+        field.Refresh();
+        return field.Footprint;
+    }
+
+    /// <summary>冲击只沿地表扩散，目标按实际脚点到落点的方向受击。</summary>
+    internal static void RadialImpact(SpellEffectContext context) =>
+        ContactGroundCircle(context, .15f * context.Part.Frame.ContactSize.z,
+            skipSwimming: true, preferSelected: false, accepts: static actor => !actor.isInAir() &&
+                !actor.asset.is_boat && !actor.isInsideSomething());
 
     internal static void TouchCasterAndGround(SpellEffectContext context)
     {
@@ -138,9 +187,9 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         Vector3 point = context.Result.Point;
         if (!world.Allows(point)) return;
-        float radius = context.Part.Volume.Half.x;
         SpellGroundFootprint ground = context.Result.Ground ??
-            SpellGroundFootprint.Circle(point, radius, context.Part.Frame.Forward);
+            SpellGroundFootprint.Circle(point, context.Part.Volume.Half.x, context.Part.Frame.Forward);
+        float radius = context.Part.Recipe.Shape is IRadialLanding ? ground.Volume.Half.x : context.Part.Volume.Half.x;
         ground = ConfirmGround(context, ground);
         if (world.Local != null)
         {
@@ -174,6 +223,11 @@ internal static class WorldSpellEffects
     internal static SpellGroundFootprint ConfirmGround(SpellEffectContext effect, in SpellGroundFootprint area)
     {
         if (!effect.RecordsFormationGround) return area;
+        if (area.Cells != null && effect.Part.Recipe.Shape is IRadialLanding)
+        {
+            effect.RecordGround(area);
+            return area;
+        }
         var field = new GroundCoverageV4.Field((WorldSpellCast)effect.World, area, effect.Part.Step.FollowPermission);
         field.Refresh();
         var actual = field.Footprint;

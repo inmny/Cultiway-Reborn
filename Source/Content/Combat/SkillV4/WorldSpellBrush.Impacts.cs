@@ -15,14 +15,15 @@ internal interface IFlightRemnant
 
 internal sealed partial class WorldSpellBrush
 {
-    private enum ContactArt { Flight, Disperse, Skim, Ripple, Absorb, Strike, Trace }
+    private enum ContactArt { Flight, Disperse, Skim, Ripple, Radial, Absorb, Strike, Trace }
 
     /// <summary>同一次施放复用画布。只留触点和已裁出的地格，余势不持有目标人物。</summary>
     private readonly struct Impact(ContactArt art, Vector3 point, Vector3 from, Vector2 axis, float at,
         float power, int seed, string material, long target = 0, List<GroundCoverageV4.Site> sites = null,
-        IFlightRemnant remnant = null, Vector3 size = default)
+        IFlightRemnant remnant = null, Vector3 size = default, HashSet<Vector2Int> cells = null)
     {
         internal readonly ContactArt Art = art;
+        internal readonly HashSet<Vector2Int> Cells = cells;
         internal readonly IFlightRemnant Remnant = remnant;
         internal readonly Vector3 Size = size;
         internal readonly Vector3 Point = point, From = from;
@@ -54,6 +55,18 @@ internal sealed partial class WorldSpellBrush
         if (string.IsNullOrEmpty(recipe.Material)) return;
         var frame = part.Frame;
         Vector2 axis = result.DirectionOr(frame.Forward);
+        if (recipe.Shape is IRadialLanding && kind == SpellEventKind.Ground && result.Ground is { } circle)
+        {
+            float reach = circle.Volume.Half.x;
+            if (Cast.Local != null || reach <= 1f) AddRadial(circle, part);
+            else
+            {
+                const GroundImpactMarks marks = GroundImpactMarks.Wave | GroundImpactMarks.Sparks |
+                    GroundImpactMarks.Dust | GroundImpactMarks.Fractures | GroundImpactMarks.Debris;
+                GroundImpactDrawing.Play(result, Vector2.one * reach, marks, unchecked((int)Cast.Id - frame.Seed), Cast.Allows);
+            }
+            return;
+        }
         if (kind == SpellEventKind.Ground && result.Ground is { } footprint && !recipe.SelfTarget &&
             recipe.Shape is not GroundAreaV4.AreaShape)
             GroundTrace(footprint, recipe.Material, frame.Seed);
@@ -88,9 +101,8 @@ internal sealed partial class WorldSpellBrush
         if (!missed && kind is not (SpellEventKind.Actor or SpellEventKind.Ground)) return;
         Vector3 velocity = frame.Velocity;
         if (velocity.sqrMagnitude < .04f) return;
-        bool returns = recipe.Swarm is { Path.Length: > 0 } swarm
-            ? swarm.Path[^1] == SpellFlightRoute.Return : recipe.FlightRoute == SpellFlightRoute.Return;
-        if (!missed || returns)
+        if (missed && recipe.Shape is IRadialLanding && WorldSpellEffects.LandsAtEnd(Cast, part, result.Point)) return;
+        if (!missed || WorldSpellEffects.Returns(recipe))
         {
             Vector3 tail = result.Point - Vector3.ClampMagnitude(velocity * Min(frame.Age, .09f), 1.65f);
             AddImpact(new Impact(ContactArt.Flight, result.Point, tail, axis, elapsed, 1f, frame.Seed, recipe.Material));
@@ -157,9 +169,52 @@ internal sealed partial class WorldSpellBrush
                     "spell:impact/" + hit.Art, hit.Point, Vector3.one * hit.Power);
             var ink = SpellSourceRuntime.Palette(hit.Material);
             if (hit.Art == ContactArt.Trace) PaintTrace(hit, ink, t);
+            else if (hit.Art == ContactArt.Radial) PaintRadial(hit, ink, t);
             else if (hit.Art == ContactArt.Flight) PaintWake(hit, ink, t);
             else if (hit.Art is ContactArt.Disperse or ContactArt.Skim or ContactArt.Ripple) PaintDissolve(hit, ink, t);
             else PaintStrike(hit, ink, t);
+        }
+    }
+
+    /// <summary>小型落击和演武复用本场画布。齐发落在同一点时只画一道冲击沿。</summary>
+    private void AddRadial(in SpellGroundFootprint circle, SpellInstance part)
+    {
+        float radius = circle.Volume.Half.x;
+        for (int i = impacts.Count - 1; i >= 0; i--)
+        {
+            var other = impacts[i];
+            if (elapsed - other.At > .06f) break;
+            if (other.Art == ContactArt.Radial && other.Material == part.Recipe.Material &&
+                Abs(other.Power - radius) < .05f && ((Vector2)other.Point - circle.Source).sqrMagnitude < .01f) return;
+        }
+        AddImpact(new Impact(ContactArt.Radial, circle.Source, default, circle.Volume.Forward, elapsed, radius,
+            part.Frame.Seed, part.Recipe.Material, remnant: part.Recipe.Shape as IFlightRemnant,
+            size: part.Frame.Size * part.Recipe.VisualScale, cells: circle.Cells as HashSet<Vector2Int>));
+    }
+
+    private void PaintRadial(in Impact hit, SpellSourceRuntime.Ink ink, float t)
+    {
+        if (t < .40f) hit.Remnant?.DrawRemnant(this, hit.Point, hit.Axis, hit.Size, 1f - t / .40f);
+        float front = 1f - Pow(1f - t, 3f);
+        float fade = 1f - t;
+        float radius = hit.Power * front;
+        var bed = BehindActors;
+        int segments = Clamp(CeilToInt(hit.Power * 14f), 16, 40);
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = (i + hit.Seed * .39f) * (2f * PI / segments);
+            Vector3 axis = new(Cos(angle), Sin(angle), 0f);
+            Vector3 tip = hit.Point + axis * radius;
+            if (hit.Cells != null && !hit.Cells.Contains(Vector2Int.FloorToInt(tip))) continue;
+            Vector3 side = new Vector3(-axis.y, axis.x, 0f) * (radius * PI / segments);
+            bed.Line(tip - side, tip + side, .14f, ink.Deep, fade * .8f);
+            bed.Line(tip - side, tip + side * .81f, .067f, ink.Wisp, fade);
+            if (i % 2 != 0) continue;
+            float amount = .5f + .35f * Sin(i * 2.4f + hit.Seed);
+            Vector3 spark = hit.Point + axis * (radius * amount);
+            spark.z += amount * 2.8f * fade * t;
+            Line(spark - axis * (.27f * fade), spark, .10f, ink.Ridge, fade);
+            Disc(spark, Vector2.one * (.075f * fade), ink.Flash, fade);
         }
     }
 

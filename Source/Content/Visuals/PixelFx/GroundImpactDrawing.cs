@@ -19,7 +19,6 @@ internal enum GroundImpactMarks
     Dust = 4,
     Debris = 8,
     Sparks = 16,
-    BladeCut = 32,
 }
 
 /// <summary>一次真实触地后的共用画法。地面留痕、离地碎屑与主体各自收尾。</summary>
@@ -116,7 +115,8 @@ internal sealed class GroundImpactDrawing : EffectInstance
                 Vector2 point = centre + edge * at;
                 WorldTile tile = GroundCoverageV4.At(point);
                 bool open = water ? tile?.Type is { liquid: true, lava: false } : GroundCoverageV4.OpenGround(tile);
-                if (!open || allows?.Invoke(point) == false) break;
+                if (!open || allows?.Invoke(point) == false ||
+                    contact.Ground is { } area && !WorldSpellEffects.IncludesGround(area, point)) break;
                 last = at;
                 color = Material(tile);
             }
@@ -150,7 +150,6 @@ internal sealed class GroundImpactDrawing : EffectInstance
         ground.Clear();
         air.Clear();
         if (Has(GroundImpactMarks.Wave) && age < .42f) DrawWave();
-        if (Has(GroundImpactMarks.BladeCut)) DrawCut();
         if (fissures != null) DrawFissures();
         DrawAirDetails();
         ground.Publish();
@@ -250,17 +249,6 @@ internal sealed class GroundImpactDrawing : EffectInstance
                 heel + side * 1.51f, lip + side * 2.10f, end, lip + side * .39f);
             ground.Bar(heel + side * 1.52f, lip + side * 1.94f, .43f, piece.Material.Rim, remain * .63f);
         }
-    }
-
-    /// <summary>窄落刃沿真实刃口留下切线，冷钢与火星共用这条轴。</summary>
-    private void DrawCut()
-    {
-        Ray left = rays[Spokes / 2], right = rays[0];
-        Vector2 a = Bed(left.Edge * left.Limit), b = Bed(right.Edge * right.Limit);
-        float linger = 1f - InverseLerp(.24f, .65f, age);
-        float flash = 1f - InverseLerp(.023f, .15f, age);
-        if (linger > 0f) ground.Bar(a, b, 2f, left.Material.Dark, linger);
-        if (flash > 0f) ground.Bar(a, b, .86f, "#ffeac3", flash);
     }
 
     /// <summary>先由贴地的尘筋传力，再把深浅几片尘皮朝外翻散。</summary>

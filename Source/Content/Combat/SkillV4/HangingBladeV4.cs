@@ -2,10 +2,9 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
-using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.HangingBladeCast;
 using static Cultiway.Content.Combat.BasicSpells.HangingBladeContact;
@@ -25,7 +24,7 @@ internal static class HangingBladeV4
         Contact = new ContactRule(Stops, Stops),
         ContactEvents =
         [
-            new(SpellEventKind.Ground, TouchEdge, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, WorldSpellEffects.RadialImpact, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
@@ -44,35 +43,19 @@ internal static class HangingBladeV4
         return Vector3.Lerp(step.Origin, step.Aim, progress * progress);
     }
 
-    private static void TouchEdge(SpellEffectContext context)
+    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellContacts,
+        IRadialLanding, ISpellSweepWarning
     {
-        var cast = (WorldSpellCast)context.World;
-        SpellFrame frame = context.Part.Frame;
-        Vector2 center = frame.Position;
-        float span = HalfSpan * frame.Size.x, width = HalfWidth * frame.Size.y;
-        Rect area = Footprint(center, span, width);
-        var ground = new SpellGroundFootprint(new SpellVolume(center, new Vector3(width, span, .04f), Vector2.right, false), center);
-        if (cast.Local != null)
-        {
-            foreach (var target in cast.LocalTargets(center, Mathf.Sqrt(span * span + width * width)))
-                if (area.Contains(target.Foot) && target.Foot.z <= FootHeight * frame.Size.z)
-                    context.Emit(new SpellEvent(SpellEventKind.Actor, target.Foot, target.Id, direction: Vector2.right, ground: ground));
-            return;
-        }
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(center, Mathf.Sqrt(span * span + width * width), enemies))
-        {
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            if (!area.Contains(foot) || foot.z > FootHeight * frame.Size.z || actor.isInAir() ||
-                actor.isAffectedByLiquid() || actor.asset.is_boat || actor.isInsideSomething() ||
-                !IsOpenGround(World.world, foot) || !cast.Allows(foot)) continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: Vector2.right, ground: ground));
-        }
-    }
+        public float Radius => ImpactRadius;
 
-    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellContacts
-    {
-
+        public bool TryRead(WorldSpellCast cast, SpellInstance part, Vector2 foot, out Vector3 from,
+            out Vector3 to, out float lead, out float width)
+        {
+            from = to = part.Step.Aim;
+            lead = part.Step.Start + part.PausedSeconds + part.Duration - cast.Visuals.Clock;
+            width = Radius * WorldSpellEffects.GroundScale(part.Frame.ContactSize);
+            return ((Vector2)to - foot).sqrMagnitude <= width * width && GroundCoverageV4.Clear(cast, to, foot);
+        }
 
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             Allows(World.world, step.Aim, cast.Order.WorldScope, volume.Half.x, volume.Half.y);
@@ -118,7 +101,8 @@ internal static class HangingBladeV4
             surface.z -= GroundAt(surface);
             bool ground = !wall && cast.Allows(surface) && IsOpenGround(World.world, surface);
             contacts.Add(new SpellContact(limit, new SpellEvent(ground ? SpellEventKind.Ground : SpellEventKind.Obstacle,
-                surface, direction: Vector2.right)));
+                surface, direction: next.Forward,
+                ground: ground ? WorldSpellEffects.LandingFootprint(part, surface, next.Forward) : null)));
             return SpellEventKind.None;
         }
 
@@ -141,10 +125,6 @@ internal static class HangingBladeV4
             SpellFrame stopped = frame;
             Vector3 contact = result.Point;
             bool blocked = result.Kind == SpellEventKind.Obstacle;
-            if (!blocked && world.Cast.Local == null)
-                GroundImpactDrawing.Play(result, new Vector2(HalfSpan * frame.ContactSize.x, HalfWidth * frame.ContactSize.y),
-                    GroundImpactMarks.BladeCut | GroundImpactMarks.Dust | GroundImpactMarks.Sparks,
-                    unchecked((int)world.Cast.Id - frame.Seed), world.Cast.Allows);
             float stopAt = FallAt + frame.Progress * FallFor;
             float duration = HangingBladeDrawing.RecoverFor;
             world.KeepArt(frame.Seed, duration, age => art.Draw(stopped, stopAt + age, age, contact, blocked));
@@ -155,16 +135,23 @@ internal static class HangingBladeV4
             int part = frame.Seed;
             int detail = frame.Size.z >= 2f ? 3 : 1;
             int seed = unchecked(world.Seed - part);
-            return world.UseArt(part, root => new BladeArt(root, seed, detail));
+            return world.UseArt(part, root => new BladeArt(root, seed, detail, world.Cast));
         }
     }
 
-    private sealed class BladeArt(Transform root, int seed, int detail) : IDisposable
+    private sealed class BladeArt(Transform root, int seed, int detail, WorldSpellCast cast) : IDisposable
     {
         private readonly HangingBladeDrawing blade = new(root, seed, detail);
+        private SpellGroundFootprint? warning;
+
         internal void Draw(in SpellFrame frame, float time, float age, Vector3 contact, bool blocked)
         {
-            blade.Draw(frame.Position, frame.Size, frame.Forward.x < 0f ? -1f : 1f, time, -frame.Velocity.z, age,
+            float radius = ImpactRadius * WorldSpellEffects.GroundScale(frame.ContactSize);
+            if (age < 0f && (warning is not { } area || (area.Source - (Vector2)frame.Aim).sqrMagnitude > .0001f ||
+                !Mathf.Approximately(radius, area.Volume.Half.x)))
+                warning = WorldSpellEffects.RadialArea(cast, frame.Aim, radius, frame.Forward);
+            blade.Draw(frame.Position, frame.Size, radius, warning,
+                frame.Forward.x < 0f ? -1f : 1f, time, -frame.Velocity.z, age,
                 contact, blocked);
         }
 

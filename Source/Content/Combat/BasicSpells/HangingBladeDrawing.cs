@@ -1,5 +1,7 @@
 using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -7,11 +9,11 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-/// <summary>把剑身、真实挡点和触地刃线分到离地与地面两层。</summary>
+/// <summary>把剑身、真实挡点和落地冲击分到离地与地面两层。</summary>
 internal sealed class HangingBladeDrawing : IDisposable
 {
     internal const float RecoverFor = .36f;
-    private const int Density = 16, GroundWidth = 80, GroundHeight = 40, AirWidth = 72, AirHeight = 104;
+    private const int Density = 16, GroundWidth = 64, GroundHeight = 64, AirWidth = 72, AirHeight = 104;
     private static readonly Vector2 FootprintOrigin = new(GroundWidth * .5f, GroundHeight * .5f);
     private static readonly Vector2 BladeOrigin = new(AirWidth * .5f, 72f);
     private const float Span = HangingBladeCast.HalfSpan * Density;
@@ -26,12 +28,13 @@ internal sealed class HangingBladeDrawing : IDisposable
         this.seed = seed;
         this.detail = detail;
         ground = new PixelWorldCanvas(root, "悬剑 · 地影与落痕", RenderSortingLayerNames.Objects_4, -104,
-            GroundWidth, GroundHeight, Density);
+            GroundWidth * detail, GroundHeight * detail, Density * detail);
         air = new PixelWorldCanvas(root, "悬剑 · 玉脊", RenderSortingLayerNames.EffectsTop_5, 1,
             AirWidth * detail, AirHeight * detail, Density * detail);
     }
 
-    internal void Draw(Vector3 position, Vector3 size, float facing, float time, float fallSpeed, float age,
+    internal void Draw(Vector3 position, Vector3 size, float radius, SpellGroundFootprint? warning,
+        float facing, float time, float fallSpeed, float age,
         Vector3 contact, bool blocked)
     {
         if (age >= RecoverFor)
@@ -42,8 +45,8 @@ internal sealed class HangingBladeDrawing : IDisposable
         }
 
         Vector2 centre = position;
-        ground.SetWorldScale(size.x, size.y);
-        ground.Place(centre, false);
+        ground.SetWorldScale(radius / HangingBladeCast.ImpactRadius);
+        ground.Place(warning?.Source ?? centre, false);
         air.SetWorldScale(size.x, size.z);
         float offset = (BladeOrigin.y - AirHeight * .5f) * size.z / Density;
         air.Place(centre + Vector2.up * (position.z + offset), false);
@@ -52,7 +55,7 @@ internal sealed class HangingBladeDrawing : IDisposable
         if (age < 0f)
         {
             float speed = InverseLerp(2f, 19f, fallSpeed);
-            Shadow(PixelMotion.EaseOut(InverseLerp(0f, HangingBladeCast.FallAt, time)), speed);
+            Shadow(PixelMotion.EaseOut(InverseLerp(0f, HangingBladeCast.FallAt, time)), speed, warning.Value);
             float form = PixelMotion.EaseOut(InverseLerp(.01f, HangingBladeCast.FallAt, time));
             if (speed > 0f) DrawFallTrails(speed, facing);
             if (form > 0f) Sword(form, facing, 0f, 1f, speed, 0f, time);
@@ -73,13 +76,28 @@ internal sealed class HangingBladeDrawing : IDisposable
         air.Publish();
     }
 
-    private void Shadow(float form, float speed)
+    private void Shadow(float form, float speed, in SpellGroundFootprint area)
     {
-        float depth = HangingBladeCast.HalfWidth * Density;
-        Vector2 left = FootprintOrigin - Vector2.right * Span, right = FootprintOrigin + Vector2.right * Span;
-        ground.Poly(Outline, form * Lerp(.34f, .86f, speed), left, left + new Vector2(2f, -depth),
-            right + new Vector2(-2f, -depth), right, right + new Vector2(-2f, depth), left + new Vector2(2f, depth));
-        ground.Bar(left + Vector2.right, right - Vector2.right, .65f, Gold, form * (.35f + .47f * speed));
+        float radius = HangingBladeCast.ImpactRadius * Density * detail;
+        var origin = FootprintOrigin * detail;
+        float shade = form * (.41f + .43f * speed);
+        ground.Disc(origin, radius * .13f, radius * .13f, Outline, shade);
+        int steps = 32 * detail;
+        for (int i = 0; i < steps; i++)
+        {
+            if ((i + 1) % (8 * detail) == 0) continue;
+            float angle = (i + .5f) * (PI * 2f / steps);
+            var radial = new Vector2(Cos(angle), Sin(angle));
+            var sample = area.Source + new Vector2(radial.x, -radial.y) * area.Volume.Half.x;
+            if (!WorldSpellEffects.IncludesGround(area, sample)) continue;
+            Vector2 tangent = Vector2.Perpendicular(radial) * (radius * PI / steps);
+            Vector2 edge = origin + radial * radius;
+            ground.Bar(edge - tangent, edge + tangent, 1.11f, Outline, shade);
+            ground.Bar(edge - tangent, edge + tangent, .50f, Gold, shade);
+            if (i % (4 * detail) != 0) continue;
+            Vector2 notch = edge - radial * (radius * Lerp(.25f, .09f, speed));
+            ground.Bar(notch, edge, .68f, ColdWhite, shade);
+        }
     }
 
     /// <summary>速度纹在剑身后方拉长，始终跟随真实落速。</summary>

@@ -85,7 +85,8 @@ internal static class GroundCoverageV4
         internal Field(WorldSpellCast world, in SpellGroundFootprint footprint, string permission = null)
             : this(footprint, tile => world.Allows(tile, permission), Surface.Ground, world.Local) { }
 
-        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface, SubWorldCombat local = null)
+        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface, SubWorldCombat local = null,
+            bool includeRim = false)
         {
             this.local = local;
             this.allows = allows;
@@ -112,6 +113,10 @@ internal static class GroundCoverageV4
                 Vector2Int cell = new(column, row);
                 if (inheritedCells != null && !inheritedCells.Contains(cell)) continue;
                 Vector2 point = (Vector2)cell + Vector2.one * .5f;
+                // 瞬发冲击按脚点判圆。圆周穿过的格子也要查通路，避免格心在圈外时漏掉圈内人。
+                if (includeRim && area.Round && !Contains(area, point, Inner))
+                    point = new Vector2(Mathf.Clamp(centre.x, column + .0001f, column + .9999f),
+                        Mathf.Clamp(centre.y, row + .0001f, row + .9999f));
                 if (surface != Surface.Ground && footprint.Arc < 360f && !Inside(point))
                 {
                     if (!SampleSector(area, cell, ref point)) continue;
