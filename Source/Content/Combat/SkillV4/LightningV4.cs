@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells.Lightning;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Visuals;
@@ -31,7 +30,7 @@ internal static class LightningV4
         ],
         Effects =
         [
-            new(SpellEventKind.Ground, StrikeSurface, SpellRepeat.OncePerPart),
+            new(SpellEventKind.TileBatch, ConfirmScorches),
             new(SpellEventKind.Actor, ApplyDamage, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
@@ -54,7 +53,11 @@ internal static class LightningV4
         Strike strike = StrikeFor(world, effect.Part.Frame.Seed);
         if (effect.Result.Kind == SpellEventKind.Ground)
         {
-            foreach (SpellEvent contact in strike.Footpoints) effect.Emit(contact);
+            foreach (SpellEvent contact in strike.Footpoints)
+            {
+                if (effect.Result.Ground is not { } ground) effect.Emit(contact);
+                else if (WorldSpellEffects.IncludesGround(ground, contact.Point)) effect.Emit(contact.OnGround(ground));
+            }
             strike.Footpoints.Clear();
             return;
         }
@@ -120,24 +123,19 @@ internal static class LightningV4
         effect.Emit(new SpellEvent(SpellEventKind.Ground, centre, amount: strike.GroundFraction));
     }
 
-    /// <summary>接通地面后的默认地表效果可以和人物伤害一起被词条替换。</summary>
-    private static void StrikeSurface(SpellEffectContext effect)
+    /// <summary>从地表统一回执取实际加深的雷灼，避免另按中心点再烧一次。</summary>
+    private static void ConfirmScorches(SpellEffectContext effect)
     {
         var world = (WorldSpellCast)effect.World;
-        SpellFrame frame = effect.Part.Frame;
-        Strike strike = StrikeFor(world, frame.Seed);
-        if (world.Local != null) return;
-        Actor caster = world.Caster;
-        Kingdom kingdom = world.Order.AttackKingdom ?? caster.kingdom;
-        MapBox map = World.world;
-        double at = map.getCurWorldTime();
-        Vector2 centre = effect.Result.Point;
-        if (!Allows(world, centre)) return;
-        EventSystemHub.Publish(new CombatSurfaceStrike(map, caster.id, kingdom, centre, strike.Radius,
-            0f, strike.GroundFraction, false, ArtSeed(world, frame.Seed), world.Order.WorldScope,
-            LightningCast.Operation,
-            scorch => strike.Scorches.Add((scorch, (float)(map.getCurWorldTime() - at))),
-            hit => strike.DamagedBuildings.Add((hit, (float)(map.getCurWorldTime() - at)))));
+        if (world.Local != null || effect.Result.Tiles == null) return;
+        var strike = StrikeFor(world, effect.Part.Frame.Seed);
+        foreach (var change in effect.Result.Tiles)
+        {
+            if (change.Operation != "scorch") continue;
+            var tile = GroundCoverageV4.At(change.Point);
+            int stage = tile?.burned_stages ?? 0;
+            if (stage > 0) strike.Scorches.Add((new SurfaceScorch(change.Point, stage, tile.Type.road), effect.Part.Frame.Age));
+        }
     }
 
     /// <summary>沿用计入雷系精通的受击入口，等实际扣血或个人护盾回报。</summary>
@@ -154,11 +152,8 @@ internal static class LightningV4
             return;
         }
         effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(strike.Damage, contact.Target, contact.Point,
-            strike.GroundFraction, result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
+            strike.GroundFraction, result => confirmed(WorldSpellEffects.DamageResult(contact,
+                effect.Part.Frame.Forward, result, contact.Point))));
     }
 
     /// <summary>同时核对四代施放和原落雷地表操作的许可。</summary>
@@ -182,11 +177,6 @@ internal static class LightningV4
         if (!parts.TryGetValue(index, out Strike strike)) parts.Add(index, strike = new Strike());
         return strike;
     }
-
-    /// <summary>沿用原落雷按施放和阵位取画法种子的方式。</summary>
-    /// <param name="world">阵位所属的施放。</param>
-    /// <param name="index">本份的阵位编号。</param>
-    private static int ArtSeed(WorldSpellCast world, int index) => unchecked((int)(world.Id * 53) + index * 719);
 
     /// <summary>当前阵位的触点、雷伤和接地结果。</summary>
     private sealed class Strike : LightningImpact

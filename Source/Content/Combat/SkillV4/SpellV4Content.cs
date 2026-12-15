@@ -23,7 +23,7 @@ internal static class SpellV4Content
 
     internal static readonly SpellRecipe Fireball = new(new FireballShape())
     {
-        BlastReach = BlastRadius,
+        BlastRadius = static frame => frame.ImpactRadius(SpellV4Content.BlastRadius),
         Origin = SpellOrigins.AboveSource(1.05f),
         Trajectory = SpellTrajectories.ArcToAim(.8f, 1.65f),
         Windup = .12f,
@@ -99,13 +99,15 @@ internal static class SpellV4Content
         }
         var world = (WorldSpellCast)effect.World;
         Vector3 point = effect.Result.Point;
-        float radius = effect.Part.Frame.ImpactRadius(BlastRadius);
+        var ground = effect.Result.Ground;
+        float radius = ground?.Volume.Half.x ?? effect.Part.Recipe.BlastRadius(effect.Part.Frame);
         if (world.Local != null)
         {
             foreach (var actor in world.LocalTargets(point, radius))
             {
+                if (ground is { } area && !WorldSpellEffects.IncludesGround(area, actor.Foot)) continue;
                 if (effect.Part.HasTouched(actor.Id) && actor.Id != effect.Result.Target) continue;
-                var touch = new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id);
+                var touch = new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id, ground: ground);
                 WorldSpellEffects.ApplyDamage(effect.WithResult(touch), 24f, ElementComposition.Static.Fire);
             }
             return;
@@ -115,11 +117,12 @@ internal static class SpellV4Content
             ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));
         foreach (Actor target in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
+            if (ground is { } area && !WorldSpellEffects.IncludesGround(area, target.current_position)) continue;
             if (!world.Allows(target.current_position) || effect.Part.HasTouched(target.id) && target.id != effect.Result.Target) continue;
             long id = target.id;
             Vector3 contact = new(target.current_position.x, target.current_position.y, target.position_height);
             effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(payload, id, contact, 1f, result =>
-                confirmed(WorldSpellEffects.DamageResult(new SpellEvent(SpellEventKind.Actor, contact, id),
+                confirmed(WorldSpellEffects.DamageResult(new SpellEvent(SpellEventKind.Actor, contact, id, ground: ground),
                     effect.Part.Frame.Forward, result, contact))));
         }
     }

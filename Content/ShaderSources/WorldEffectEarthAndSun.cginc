@@ -126,25 +126,3 @@ float4 SunVolume(float2 pixel, Shape shape)
     clip(mix.a - 0.025);
     return Paint(mix.rgb / mix.a, mix.a);
 }
-
-float4 Scorch(float2 pixel, Shape shape)
-{
-    float side = shape.anchor.z;
-    int seed = (int)shape.anchor.w;
-    float2 sample = pixel - shape.anchor.xy;
-    sample.y = side - sample.y;
-    float2 uv = sample * (2.0 / side) - 1.0;
-    int2 cell = (int2)sample;
-    float clump = SeededNoise(seed, cell.x / 2 + cell.y / 2 * 17);
-    float grain = SeededNoise(seed + 23, cell.x + cell.y * (int)side);
-    uint neighbours = (uint)shape.state.w;
-    bool joinedX = uv.x < 0.0 ? shape.state.y > 0.0 : shape.state.z > 0.0;
-    bool joinedY = uv.y < 0.0 ? (neighbours & 1u) != 0u : (neighbours & 2u) != 0u;
-    float contour = dot(uv * uv, float2(joinedX ? 0.47 : 1.0, joinedY ? 0.47 : 1.0)) +
-        (clump - 0.5) * 0.53;
-    float edge = 1.0 - smoothstep(0.22, 1.22, contour);
-    float opacity = 1.0 - pow(1.0 - saturate(shape.state.x / 8.0), 1.46);
-    float tone = saturate(0.42 * clump + 0.37 * grain + 0.22 * contour);
-    float3 color = lerp(float3(33, 28, 24), float3(86, 72, 54), tone);
-    return Paint(floor(color) / 255.0, opacity * edge * (0.78 + grain * 0.22));
-}

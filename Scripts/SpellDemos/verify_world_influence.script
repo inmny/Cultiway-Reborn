@@ -133,4 +133,63 @@ await Wait(1.2f);
 if (centre.main_type != TileLibrary.hills || WorldInfluence.CanRepair(centre) ||
     altered.main_type != TileLibrary.sand || WorldInfluence.CanRepair(altered))
     throw new InvalidOperationException("回填没有恢复原地势或错误覆盖了后来的改造");
-return new { safe, hot, broken, WorldInfluence.Repaired, WorldInfluence.Pending };
+int repaired = WorldInfluence.Repaired, pending = WorldInfluence.Pending;
+foreach (var tile in plots)
+{
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+    tile.stopFire();
+    tile.removeBurn();
+}
+await Wait(.32f);
+// 除去随机蔓延和恢复，用同一组内外侧靶核对伤害、地面焦痕和被墙截掉的部分。
+WorldInfluence.Select(2);
+WorldInfluence.Rules.Allowed &= ~(WorldImpact.Recover | WorldImpact.Fire);
+var positions = new[] { aim, aim + Vector2.up * 2, aim + Vector2.right * 3, aim + Vector2.right * 7 };
+var targets = positions.Select(position => Make(position, "wolf")).ToArray();
+foreach (var target in targets)
+{
+    target.addAggro(caster);
+    caster.addAggro(target);
+}
+await Wait(.2f);
+var readings = new List<object>();
+async System.Threading.Tasks.Task Check(string id, bool wall)
+{
+    foreach (var tile in plots) tile.removeBurn();
+    int[] hp = targets.Select(w => w.getHealth()).ToArray();
+    int before = WorldInfluence.Contacts;
+    Cast(id, aim);
+    await Wait(1.65f);
+    var burned = plots.Where(t => t.burned_stages > 0).ToArray();
+    int[] damage = targets.Select((w, i) => hp[i] - w.getHealth()).ToArray();
+    bool[] expected = { true, true, !wall && id != "v4.flare_crack", false };
+    for (int i = 0; i < positions.Length; i++)
+        if ((damage[i] > 0) != expected[i] || (Tile(positions[i]).burned_stages > 0) != expected[i])
+            throw new InvalidOperationException($"{id} 墙={wall} 靶{i} 扣血{damage[i]} 焦痕{Tile(positions[i]).burned_stages}");
+    if (wall && burned.Any(t => t.x >= 70)) throw new InvalidOperationException(id + " 穿墙改地");
+    if (id == "v4.flare_crack" && burned.Any(t => Math.Abs(t.x - 68) > 1))
+        throw new InvalidOperationException("横缝横向宽度超出三格");
+    if (id == "v4.fan_ember" && burned.Any(t => t.x < 65))
+        throw new InvalidOperationException("火扇烧到了身后");
+    readings.Add(new { id, wall, damage, contacts = WorldInfluence.Contacts - before, scorched = burned.Length });
+}
+await Check("v4.lightning", false);
+await Check("v4.flare_crack", false);
+await Check("v4.fan_ember", false);
+for (int y = 68; y < 89; y++)
+    World.world.GetTileSimple(70, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+await Check("v4.lightning", true);
+await Check("v4.fire_pillar", true);
+await Check("v4.fan_ember", true);
+// 验证已确认的大落区不会再被等间距抽掉一部分。以安宁预设单独计接触，避免后续火势影响读数。
+WorldInfluence.Select(0);
+for (int y = 68; y < 89; y++)
+    World.world.GetTileSimple(70, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+var cells = new HashSet<Vector2Int>(plots.Select(tile => tile.pos));
+var volume = new Cultiway.Core.Skills.Spells.SpellVolume(aim, new Vector3(12, 18, .04f), Vector2.right, false);
+var area = new Cultiway.Core.Skills.Spells.SpellGroundFootprint(volume, aim, cells: cells);
+int startCount = WorldInfluence.Contacts;
+typeof(WorldInfluence).GetMethod("Apply", flags).Invoke(null, new object[] { area, "fire", 1f, caster, null, null });
+int large = WorldInfluence.Contacts - startCount;
+if (cells.Count <= 640 || large != cells.Count) throw new InvalidOperationException($"大落区只处理了 {large}/{cells.Count} 格");
+return new { safe, hot, broken, Repaired = repaired, Pending = pending, readings, large };

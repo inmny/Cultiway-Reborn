@@ -56,7 +56,8 @@ internal static class FirePillarV4
         SpellVolume volume = effect.Part.Volume;
         float radius = volume.Half.x;
         if (effect.Part.Step.Shape is GroundBurstV4.Placed burst && !burst.Fits(centre, radius)) return;
-        var ground = WorldSpellEffects.ConfirmGround(effect, SpellGroundFootprint.Circle(centre, radius, effect.Part.Frame.Forward));
+        var ground = WorldSpellEffects.ConfirmGround(effect, effect.Result.Ground ??
+            SpellGroundFootprint.Circle(centre, radius, effect.Part.Frame.Forward));
         float top = volume.Centre.z + volume.Half.z;
         foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies)
                      .Distinct().OrderBy(actor => actor.id))

@@ -120,9 +120,6 @@ internal static class FissureRidgeV4
                     ridges.Add(ridge);
                     Raise(ridge, halfWidth, fraction, contacts);
                     guide = front;
-                    if (!hit && ridges.Count == SectionCount)
-                        contacts.Add(new SpellContact(fraction, new SpellEvent(SpellEventKind.Ground,
-                            At((ridge.From + ridge.To) * .5f), direction: Forward)));
                 }
                 if (hit)
                 {
@@ -142,6 +139,10 @@ internal static class FissureRidgeV4
             float halfLength = (ridge.To - ridge.From) * .5f;
             float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
             Vector2 centre = At((ridge.From + ridge.To) * .5f);
+            var strip = SpellGroundFootprint.Strip(At(ridge.From), At(ridge.To), halfWidth);
+            var ground = GroundCoverageV4.Resolve(cast, strip, surface: GroundCoverageV4.Surface.Ground, accepts: Open);
+            contacts.Add(new SpellContact(fraction, new SpellEvent(SpellEventKind.Ground, centre,
+                direction: Forward, ground: ground)));
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id,
                 cast.AttackKingdom ?? cast.Caster.kingdom, cast.Order.Object?.getID() ?? 0L);
             foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies))
@@ -149,9 +150,9 @@ internal static class FissureRidgeV4
                 Vector2 foot = actor.current_position, offset = foot - origin;
                 float distance = Vector2.Dot(offset, Forward);
                 if (!Grounded(actor) || distance < ridge.From || distance > ridge.To ||
-                    Mathf.Abs(Vector2.Dot(offset, Across)) > halfWidth || !Open(foot)) continue;
+                    Mathf.Abs(Vector2.Dot(offset, Across)) > halfWidth || !Open(foot) || !WorldSpellEffects.IncludesGround(ground, foot)) continue;
                 contacts.Add(new SpellContact(fraction,
-                    new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: Forward)));
+                    new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: Forward, ground: ground)));
             }
         }
 

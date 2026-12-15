@@ -8,6 +8,15 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells.Lightning;
 
+/// <summary>实际加深的雷灼。</summary>
+internal readonly struct SurfaceScorch(Vector2 cell, int stage, bool road)
+{
+    /// <summary>受影响格子的中心、当前焦痕和路面材质。</summary>
+    internal readonly Vector2 Cell = cell;
+    internal readonly int Stage = stage;
+    internal readonly bool Road = road;
+}
+
 /// <summary>原画法使用的主闪时点、真实触点和地表回执。</summary>
 internal class LightningImpact
 {
@@ -15,8 +24,6 @@ internal class LightningImpact
     internal readonly List<Vector3> Shields = new();
     /// <summary>原版地块变化及收到回执的时点。</summary>
     internal readonly List<(SurfaceScorch Result, float At)> Scorches = new();
-    /// <summary>原版建筑损伤及收到回执的时点。</summary>
-    internal readonly List<(BuildingStrikeResult Result, float At)> DamagedBuildings = new();
     /// <summary>主闪接通的时点和抵达地面的雷力比例。</summary>
     internal float Flashed = -1f, GroundFraction;
 }
@@ -113,7 +120,6 @@ internal sealed partial class LightningDrawing : IDisposable
             }
             if (water?.Advancing == true) WaterLight(water, age, impact, true);
             foreach (var mark in contact.Scorches) ScorchGrit(mark.Result, time - mark.At, seed);
-            foreach (var hit in contact.DamagedBuildings) BuildingImpact(hit.Result, time - hit.At, seed);
         }
 
         ground.Publish();

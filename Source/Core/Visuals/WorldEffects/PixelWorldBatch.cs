@@ -12,8 +12,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
 {
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
-        Lightning = 9, LightningTrace, DistrictFront, PillarGlow = 13, Copper, Dune, SunGround, SunVolume, Scorch,
-        Storm, WaterCurrent, SpellInk, GroundHazard, Image = 24, Landscape = 25 }
+        Lightning = 9, LightningTrace, DistrictFront, PillarGlow = 13, Copper, Dune, SunGround, SunVolume,
+        Storm = 19, WaterCurrent, SpellInk, GroundHazard, Image = 24, Landscape = 25 }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -327,12 +327,6 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         Vector2 centre = new(anchor.x, anchor.y), extent = Vector2.one * anchor.z;
         Add(volume ? Mark.SunVolume : Mark.SunGround, centre - extent - Vector2.up * (volume ? state.x : 0f),
             centre + extent, anchor, state, default);
-    }
-
-    internal void Scorch(Vector4 anchor, Vector4 state)
-    {
-        Vector2 start = new(anchor.x, anchor.y);
-        Add(Mark.Scorch, start, start + Vector2.one * anchor.z, anchor, state, default);
     }
 
     internal void Storm(Vector4 anchor, Vector4 state, Vector2[] outlets, float[] lights, int width, int height, float density)

@@ -113,8 +113,6 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
     /// <summary>读取本批实际生效对象的脚点，后招按已学编排决定最多用几个。</summary>
     internal IReadOnlyList<Vector2> GroundHits() => formationHits ?? runner.GroundHits(Part, Result);
 
-    internal bool RecordsFormationGround => Part.Formation != null;
-
     internal void RecordGround(in SpellGroundFootprint area) => Part.Formation?.Record(Part, area);
 
     internal SpellEffectContext WithResult(in SpellEvent result) => new(runner, Part, result, formationHits);
@@ -1032,9 +1030,13 @@ public sealed class SpellRunner(ISpellWorld world)
     private static int ContactPriority(SpellEventKind kind) =>
         kind is SpellEventKind.Obstacle or SpellEventKind.Blocked ? 0 : 1;
 
-    private void Dispatch(SpellInstance part, in SpellEvent result)
+    private void Dispatch(SpellInstance part, in SpellEvent contact)
     {
-        if (result.Kind == SpellEventKind.None) return;
+        if (contact.Kind == SpellEventKind.None) return;
+        var result = contact;
+        if (contact.Kind is SpellEventKind.Ground or SpellEventKind.Actor or SpellEventKind.Expired &&
+            part.Recipe.ResolveGround?.Invoke(part, contact) is { } area)
+            result = contact.OnGround(area);
         if (result.Kind == SpellEventKind.Arrived) part.Arrived = true;
         part.Formation?.Observe(part, result);
         World.Report(part, result);

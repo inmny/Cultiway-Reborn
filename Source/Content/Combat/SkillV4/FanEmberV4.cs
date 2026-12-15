@@ -35,8 +35,20 @@ internal static class FanEmberV4
         var fan = new FanEmberFootprint(frame.Position, frame.Forward, reach, false);
         fan.ReadGround(World.world, cast.Order.WorldScope);
         Vector2 edge = fan.Forward * fan.Edge(0f);
-        if (fan.FirstStop(edge) > 1f && cast.Allows(fan.Origin + edge))
-            context.Emit(new SpellEvent(SpellEventKind.Ground, fan.Origin + edge, direction: fan.Forward));
+        bool Covers(Vector2 point)
+        {
+            Vector2 offset = point - fan.Origin;
+            float length = offset.magnitude, lane = fan.Lane(offset);
+            return length >= FanEmberFootprint.Inner && Mathf.Abs(lane) <= 1f && length <= fan.Edge(lane) &&
+                Dry(cast, point) && fan.FirstStop(offset) > 1f;
+        }
+        var sector = SpellGroundFootprint.Sector(fan.Origin, reach, fan.Forward, 2f * FanEmberFootprint.HalfAngle * Mathf.Rad2Deg);
+        var ground = GroundCoverageV4.Resolve(cast, sector, context.Part.Step.FollowPermission,
+            GroundCoverageV4.Surface.Ground, Covers);
+        if (ground.Cells.Count == 0) return;
+        var tip = fan.Origin + edge;
+        if (Covers(tip)) context.Emit(new SpellEvent(SpellEventKind.Ground, tip, direction: fan.Forward, ground: ground));
+        else WorldInfluence.Contact(context, ground);
 
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
             context.Part.Step.TargetId);
@@ -44,11 +56,9 @@ internal static class FanEmberV4
         {
             Vector2 foot = actor.current_position;
             Vector2 offset = foot - fan.Origin;
-            float length = offset.magnitude, lane = fan.Lane(offset);
-            if (length < FanEmberFootprint.Inner || Mathf.Abs(lane) > 1f || length > fan.Edge(lane) ||
-                !WallSparkContact.IsGrounded(World.world, actor) || !Dry(cast, foot) || fan.FirstStop(offset) <= 1f)
-                continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: offset / length));
+            if (!WallSparkContact.IsGrounded(World.world, actor) || !Covers(foot) ||
+                !WorldSpellEffects.IncludesGround(ground, foot)) continue;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: offset.normalized, ground: ground));
         }
     }
 

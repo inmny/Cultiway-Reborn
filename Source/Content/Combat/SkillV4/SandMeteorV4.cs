@@ -54,9 +54,10 @@ internal static class SandMeteorV4
             Vector2 foot = actor.current_position;
             float height = actor.position_height;
             if (height > GroundReach || actor.isInAir() || actor.under_forces || actor.isAffectedByLiquid() ||
+                context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot) ||
                 !OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, terrain, surface, foot)) continue;
             context.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), actor.id,
-                direction: (foot - (Vector2)surface).normalized));
+                direction: (foot - (Vector2)surface).normalized, ground: context.Result.Ground));
         }
     }
 
@@ -103,9 +104,13 @@ internal static class SandMeteorV4
                 _ => SpellEventKind.Obstacle,
             };
             MeteorArt art = Art(cast.Visuals, part.Step.Index);
+            float radius = Reach(next.Size);
+            var area = SpellGroundFootprint.Circle(hit.Point, radius, next.Forward);
             contacts.Add(new SpellContact(hit.Fraction,
-                new SpellEvent(kind, hit.Point, amount: kind == SpellEventKind.Ground ? Reach(next.Size) : 0f,
-                    direction: next.Forward), () => art.Impact = hit));
+                new SpellEvent(kind, hit.Point, amount: kind == SpellEventKind.Ground ? radius : 0f,
+                    direction: next.Forward, ground: kind == SpellEventKind.Ground ? GroundCoverageV4.Resolve(cast, area,
+                        part.Step.FollowPermission, GroundCoverageV4.Surface.Ground,
+                        point => OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, ConstructedAbilityService.BodyTerrain, hit.Point, point)) : null), () => art.Impact = hit));
             return SpellEventKind.None;
         }
 

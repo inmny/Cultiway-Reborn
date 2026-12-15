@@ -173,7 +173,6 @@ internal class Manager
         ModClass.I.LogicEventProcessSystemGroup.Add(new CultivationDamageResolvedEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatIgnitionSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundHazardSystem());
-        ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatSurfaceStrikeSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundPullSystem());
         ModClass.I.WorldSaves.WorldCleared += Combat.CombatGroundHazards.Clear;
         ModClass.I.WorldSaves.WorldCleared += Combat.SkillV4.WetSurface.Clear;

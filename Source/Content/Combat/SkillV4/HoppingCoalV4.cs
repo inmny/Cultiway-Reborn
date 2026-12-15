@@ -229,17 +229,12 @@ internal static class HoppingCoalV4
             if (hit.Event.Kind != result.Kind) return;
             HoppingCoalDrawing art = world.FindArt<HoppingCoalDrawing>(frame.Seed) ?? hop.Art(world);
             float fade = hop.Grand ? GrandFade : Fade;
-            float glow = hop.Grand && result.Kind == SpellEventKind.Ground ? HoppingCoalAfterglow.Lifetime : 0f;
             float offset = Mathf.Max(0f, world.Clock - hop.Part.Step.Start - frame.Age);
             float size = VisualSize(frame), travel = Mathf.Clamp01(frame.Progress);
             Vector2 forward = frame.Forward;
             Vector3 point = result.Point;
-            world.KeepArt(frame.Seed, fade + glow - offset, age =>
-            {
-                age += offset;
-                if (age < fade) art.Break(hit.Centre, point, hit.Away, forward, travel, age, hit.Quenched, size);
-                else art.Afterglow(point, forward, size, age - fade);
-            });
+            world.KeepArt(frame.Seed, fade - offset, age =>
+                art.Break(hit.Centre, point, hit.Away, forward, travel, age + offset, hit.Quenched, size));
         }
     }
 

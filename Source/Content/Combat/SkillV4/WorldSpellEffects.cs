@@ -94,10 +94,7 @@ internal static class WorldSpellEffects
         Vector2 forward, string permission = null)
     {
         var circle = SpellGroundFootprint.Circle(point, radius, forward);
-        var field = new GroundCoverageV4.Field(circle, tile => world.Allows(tile, permission),
-            GroundCoverageV4.Surface.Ground, world.Local, includeRim: true);
-        field.Refresh();
-        return field.Footprint;
+        return GroundCoverageV4.Resolve(world, circle, permission, GroundCoverageV4.Surface.Ground);
     }
 
     /// <summary>冲击只沿地表扩散，目标按实际脚点到落点的方向受击。</summary>
@@ -189,10 +186,10 @@ internal static class WorldSpellEffects
         if (!world.Allows(point)) return;
         SpellGroundFootprint ground = context.Result.Ground ??
             SpellGroundFootprint.Circle(point, context.Part.Volume.Half.x, context.Part.Frame.Forward);
-        float radius = context.Part.Recipe.Shape is IRadialLanding ? ground.Volume.Half.x : context.Part.Volume.Half.x;
+        float radius = ground.Volume.Half.x;
         ground = ConfirmGround(context, ground);
         // 环流和风暴由持续的实际扫面触地，落击已有独立触地事件。
-        if (context.Result.Kind is SpellEventKind.Pulse or SpellEventKind.Released &&
+        if (context.Result.Kind is SpellEventKind.Pulse or SpellEventKind.Released && point.z <= .01f &&
             context.Part.Frame.Age >= context.Part.NextSurfaceAt)
         {
             WorldInfluence.Contact(context, ground);
@@ -229,24 +226,25 @@ internal static class WorldSpellEffects
     /// <summary>将本次真正生效的地格交给整阵，包括没有人物的阵位。</summary>
     internal static SpellGroundFootprint ConfirmGround(SpellEffectContext effect, in SpellGroundFootprint area)
     {
-        if (!effect.RecordsFormationGround) return area;
-        if (area.Cells != null && effect.Part.Recipe.Shape is IRadialLanding)
-        {
-            effect.RecordGround(area);
-            return area;
-        }
-        var field = new GroundCoverageV4.Field((WorldSpellCast)effect.World, area, effect.Part.Step.FollowPermission);
-        field.Refresh();
-        var actual = field.Footprint;
+        var actual = GroundCoverageV4.Resolve((WorldSpellCast)effect.World, area, effect.Part.Step.FollowPermission);
         effect.RecordGround(actual);
         return actual;
     }
 
-    internal static bool IncludesGround(in SpellGroundFootprint area, Vector2 point) => area.Cells switch
+    internal static bool IncludesGround(in SpellGroundFootprint area, Vector2 point)
     {
-        HashSet<Vector2Int> cells => cells.Contains(Vector2Int.FloorToInt(point)),
-        _ => true,
-    };
+        if (area.Pieces != null)
+        {
+            foreach (var piece in area.Pieces)
+                if (IncludesGround(piece, point)) return true;
+            return false;
+        }
+        if (area.Cells == null) return true;
+        var cell = Vector2Int.FloorToInt(point);
+        if (area.Cells is HashSet<Vector2Int> cells) return cells.Contains(cell);
+        foreach (var candidate in area.Cells) if (candidate == cell) return true;
+        return false;
+    }
 
     /// <summary>复用原有抗性、护盾和伤害处理，实际结算后才发出伤害或格挡事件。</summary>
     internal static EffectRule Damage(float amount, ElementComposition element, bool scaleWithShape = false,

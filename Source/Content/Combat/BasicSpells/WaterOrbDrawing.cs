@@ -38,7 +38,7 @@ internal sealed partial class WaterOrbDrawing : IDisposable
     private Vector2 launchOffset;
 
     /// <summary>地面提示沿用水伤的地图和任务边界。</summary>
-    private readonly Func<Vector2, bool> allows;
+    private Func<Vector2, bool> allows;
 
     /// <summary>使同次施放的水花在相邻帧保持连续。</summary>
     private readonly int seed;
@@ -131,8 +131,10 @@ internal sealed partial class WaterOrbDrawing : IDisposable
 
     /// <summary>将接地水花放在已经确认的触点。</summary>
     /// <param name="foot">水团触地的位置。</param>
-    internal void PlaceSplash(Vector2 foot)
+    /// <param name="groundArea">触地时经过障碍裁剪的溅射范围。</param>
+    internal void PlaceSplash(Vector2 foot, Cultiway.Core.Skills.Spells.SpellGroundFootprint? groundArea)
     {
+        if (groundArea is { Cells: not null } area) allows = point => SkillV4.WorldSpellEffects.IncludesGround(area, point);
         landing = foot;
         ground.Place(foot, false);
     }

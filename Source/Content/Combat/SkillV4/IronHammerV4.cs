@@ -147,10 +147,11 @@ internal static class IronHammerV4
         {
             Vector2 point = frame.Position, axis = art.Forward;
             float depth = HalfDepth * frame.Size.y, width = HalfWidth * frame.Size.x;
-            var ground = new SpellGroundFootprint(new SpellVolume(point, new Vector3(width, depth, .04f), axis, true), point);
+            var shape = new SpellGroundFootprint(new SpellVolume(point, new Vector3(width, depth, .04f), axis, true), point);
+            var ground = GroundCoverageV4.Resolve(cast, shape, part.Step.FollowPermission);
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point, direction: axis, ground: ground)));
             foreach (var (id, target) in cast.GroundTargets(point, Mathf.Max(width, depth), false, cast.Order.Object?.getID() ?? 0L))
-                if (target.z <= GroundReach && cast.Allows(target) && GroundCoverageV4.Contains(ground.Volume, target, 0f))
+                if (target.z <= GroundReach && WorldSpellEffects.IncludesGround(ground, target) && GroundCoverageV4.Contains(ground.Volume, target, 0f))
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, target,
                         id, direction: axis, ground: ground)));
         }

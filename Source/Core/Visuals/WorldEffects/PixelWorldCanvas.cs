@@ -10,7 +10,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 {
     internal const int Width = 224, Height = 128;
     private enum Mark { Box, Disc, Polygon, Lightning, LightningTrace, DistrictFront, PillarGlow, Copper, Dune,
-        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Scorch, Storm, WaterCurrent, SpellInk, Landscape }
+        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Storm, WaterCurrent, SpellInk, Landscape }
     private readonly struct Stroke(Mark kind, Vector4 shape, string color, float alpha, Vector4 state = default,
         Vector4 detail = default, Rect bounds = default, int dataStart = 0, int dataCount = 0)
     {
@@ -220,9 +220,6 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
                 case Mark.SunGround:
                 case Mark.SunVolume:
                     batch.Sun(shape, stroke.State, stroke.Kind == Mark.SunVolume);
-                    break;
-                case Mark.Scorch:
-                    batch.Scorch(shape, stroke.State);
                     break;
                 case Mark.Storm:
                     batch.Storm(shape, stroke.State, stormOutlets, stormLights, width, height, density);
@@ -462,12 +459,6 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     internal void Sun(Vector4 anchor, Vector4 state, bool volume)
     {
         strokes.Add(new Stroke(volume ? Mark.SunVolume : Mark.SunGround, anchor, null, 1f, state));
-    }
-
-    /// <summary>雷灼焦痕由真实格子、阶段和已接通的邻居生成。</summary>
-    internal void Scorch(Vector4 anchor, Vector4 state)
-    {
-        strokes.Add(new Stroke(Mark.Scorch, anchor, null, 1f, state));
     }
 
     /// <summary>雷云的厚薄取实际云口，亮度跟随每处真实接通。</summary>

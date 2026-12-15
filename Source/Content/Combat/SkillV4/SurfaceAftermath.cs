@@ -32,10 +32,6 @@ internal static class SurfaceAftermath
         internal readonly PixelWorldCanvas Canvas = new(World.world.transform, "地表余势", RenderSortingLayerNames.Objects_4, -124, Size, Size, Density);
         private readonly List<Vector2Int> expired = new();
 
-        private static bool HasHeat(Vector2Int cell, double now) =>
-            patches.TryGetValue(cell / Span * Span, out var patch) && patch.Marks.TryGetValue(cell, out var mark) &&
-            mark.Material == Fire && !mark.Water && now - mark.Start < mark.Life;
-
         internal void Draw(double now)
         {
             Canvas.Clear();
@@ -47,15 +43,6 @@ internal static class SurfaceAftermath
                 var cell = pair.Key - origin;
                 var point = new Vector2(Padding + .5f + cell.x, Span + Padding - .5f - cell.y) * Density;
                 int seed = unchecked(pair.Key.x * 7879 + pair.Key.y * 941);
-                if (mark.Material == Fire && !mark.Water)
-                {
-                    // 借用相邻地格相连的炭层，岸边、墙面和阵形孔洞仍露出原地表。
-                    float charred = Clamp01((1f - age / mark.Life) * 1.45f) * Min(1, mark.Strength) * 4.8f;
-                    Canvas.Scorch(new Vector4(point.x - Density / 2, point.y - Density / 2, Density, seed),
-                        new Vector4(charred, HasHeat(pair.Key + Vector2Int.left, now) ? 1 : 0,
-                            HasHeat(pair.Key + Vector2Int.right, now) ? 1 : 0,
-                            (HasHeat(pair.Key + Vector2Int.down, now) ? 1 : 0) + (HasHeat(pair.Key + Vector2Int.up, now) ? 2 : 0)));
-                }
                 Paint(Canvas, point, mark, age, seed);
             }
             foreach (var cell in expired) Marks.Remove(cell);
@@ -73,7 +60,8 @@ internal static class SurfaceAftermath
         if (!patches.TryGetValue(origin, out var patch)) patches.Add(origin, patch = new(origin));
         double now = World.world.getCurWorldTime();
         if (patch.Marks.TryGetValue(tile.pos, out var last) && now - last.Start < .24 && last.Strength > power) return;
-        float life = !WorldInfluence.Allows(WorldImpact.Surface) || wet || power < .42f ? 1.15f :
+        float life = !wet && material is (Fire or Lightning) ? 1.75f :
+            !WorldInfluence.Allows(WorldImpact.Surface) || wet || power < .42f ? 1.15f :
             Clamp((2.8f + power * 2f) / WorldInfluence.Rules.Recovery, 1.1f, 18f);
         var axis = direction.sqrMagnitude > .001f ? direction.normalized : Vector2.right;
         patch.Marks[tile.pos] = new(material, new(axis.x, -axis.y), power, now, life, wet, tile.building?.asset.flora == true);
@@ -141,7 +129,7 @@ internal static class SurfaceAftermath
             else
             {
                 if (!hot) ink.Disc(p, size, size * .57f, deep, fade * .58f);
-                ink.Bar(p - axis * size, end, .85f, deep, fade);
+                if (!hot) ink.Bar(p - axis * size, end, .85f, deep, fade);
                 if (hot && phase < 1.4f)
                 {
                     float flame = (1 - phase / 1.4f) * (3 + 6 * grain);

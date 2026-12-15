@@ -170,6 +170,24 @@ public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, 
         }
     }
 
+    /// <summary>地表实变只传成功格。分片分别取交集，跨片空白不能被总包围框填平。</summary>
+    internal SpellGroundFootprint ChangedCells(HashSet<Vector2Int> cells)
+    {
+        if (Pieces == null) return new(Volume, Source, Inner, Arc, cells);
+        var changed = new List<SpellGroundFootprint>();
+        foreach (var piece in Pieces)
+        {
+            var intersection = new HashSet<Vector2Int>();
+            if (piece.Cells != null)
+            {
+                foreach (var cell in piece.Cells)
+                    if (cells.Contains(cell)) intersection.Add(cell);
+            }
+            if (intersection.Count > 0) changed.Add(piece.ChangedCells(intersection));
+        }
+        return changed.Count > 0 ? Combine(changed) : new(Volume, Source, Inner, Arc, cells);
+    }
+
     internal SpellGroundFootprint WithVolume(in SpellVolume next, float hole) => new(next, Source, hole, Arc, Cells);
 
     /// <summary>同一记地面作用可以有多笔分别结算的伤害。</summary>

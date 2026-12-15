@@ -28,20 +28,28 @@ internal static class FlareCrackV4
         Vector3 point = context.Result.Point;
         if (point.z > .01f || !Dry((WorldSpellCast)context.World, point)) return;
         point.z = 0f;
-        context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: context.Part.Frame.Forward));
+        var frame = context.Part.Frame;
+        var band = MakeBand((WorldSpellCast)context.World, point, frame.Forward, frame.Size);
+        float half = (band.PositiveEnd - band.NegativeEnd) * .5f;
+        if (half <= 0f) return;
+        Vector2 centre = band.Centre + band.Axis * (band.NegativeEnd + half);
+        var volume = new SpellVolume(centre, new Vector3(half, band.Width, .04f), frame.Forward, false);
+        context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: frame.Forward,
+            ground: new SpellGroundFootprint(volume, point)));
     }
 
     private static void TouchAlongBand(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
         SpellFrame frame = context.Part.Frame;
-        FlareCrackBand band = MakeBand(cast, context.Result.Point, frame.Forward, frame.Size);
+        if (context.Result.Ground is not { } area) return;
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(band.Centre, band.Radius, enemies))
+        foreach (Actor actor in CombatTargeting.EnemiesAround(area.Volume.Centre, area.Volume.Reach, enemies))
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
-            if (Grounded(actor) && band.Contains(foot) && Dry(cast, foot))
-                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: band.Axis));
+            if (Grounded(actor) && GroundCoverageV4.Contains(area.Volume, foot, 0f) &&
+                WorldSpellEffects.IncludesGround(area, foot) && Dry(cast, foot))
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: frame.Side, ground: area));
         }
     }
 

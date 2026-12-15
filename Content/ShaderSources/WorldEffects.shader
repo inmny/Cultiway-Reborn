@@ -148,7 +148,6 @@ Shader "Cultiway/WorldEffects"
                 if (kind == 15u) return Dune(pixel, shape);
                 if (kind == 16u) return SunGround(pixel, shape);
                 if (kind == 17u) return SunVolume(pixel, shape);
-                if (kind == 18u) return Scorch(pixel, shape);
                 if (kind == 19u) return Storm(pixel, shape);
                 if (kind == 20u) return WaterCurrent(pixel, shape);
                 if (kind == 21u) return BasicSpellInk(pixel, shape);

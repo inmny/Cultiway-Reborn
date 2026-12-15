@@ -60,18 +60,6 @@ internal sealed class HoppingCoalDrawing : IDisposable
         front = new PixelWorldCanvas(root, "跳炭 · 炭块", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
     }
 
-    /// <summary>碎屑收完后，在真实干地落点接着画巨炭窑口的暗火。</summary>
-    /// <param name="point">实际干地落点。</param>
-    /// <param name="forward">实际落炭方向。</param>
-    /// <param name="size">触地时的画面倍率。</param>
-    /// <param name="age">窑口余火经过的秒数。</param>
-    internal void Afterglow(Vector3 point, Vector2 forward, float size, float age)
-    {
-        Clear(point, Screen(point));
-        HoppingCoalAfterglow.DrawGlow(ground, middle, new Vector2(forward.x, -forward.y), Radius * size * Density, age);
-        Publish();
-    }
-
     /// <summary>地影贴住脚下，炭块随升降翻面，裂缝轮流吐出短焰。</summary>
     /// <param name="centre">当前炭心的世界坐标与高度。</param>
     /// <param name="forward">送炭方向。</param>
@@ -230,7 +218,7 @@ internal sealed class HoppingCoalDrawing : IDisposable
         float fade = 1f - Mathf.InverseLerp(.27f, .67f, age);
         float pit = 1f - Mathf.InverseLerp(.43f, .68f, age);
         DrawFireBelt(ground, middle, InPixels(forward).normalized, span * spread,
-            Mathf.Lerp(.45f, 1f, fade), Mathf.Lerp(.55f, 1f, pit));
+            fade);
         DrawKilnMouth(middle, InPixels(forward).normalized, span * Mathf.Lerp(.90f, 1.33f, spread), pit);
         for (int index = 0; index < 6; index++)
         {
@@ -263,9 +251,8 @@ internal sealed class HoppingCoalDrawing : IDisposable
         }
     }
 
-    /// <summary>落点两侧推开厚焦带，外缘的火舌先灭，焦边随后退去。</summary>
-    internal static void DrawFireBelt(PixelWorldCanvas layer, Vector2 at, Vector2 along, float span,
-        float hot, float charred)
+    /// <summary>碎炭迸裂的短焰随冲击退去，地表焦痕交给原版。</summary>
+    private static void DrawFireBelt(PixelWorldCanvas layer, Vector2 at, Vector2 along, float span, float hot)
     {
         Vector2 east = Vector2.right * (span * 1.92f);
         Vector2 rim = Vector2.down * (span * .66f);
@@ -276,12 +263,6 @@ internal sealed class HoppingCoalDrawing : IDisposable
         Vector2 backEast = at + east * .67f - rim + flow;
         Vector2 frontWest = at - east * .60f + rim - flow;
         Vector2 frontEast = at + east * .71f + rim * .86f + flow;
-        layer.Poly("#2E2022", charred, westEdge, backWest, at - rim * 1.24f, backEast, eastEdge,
-            frontEast, at + rim * 1.17f, frontWest);
-        layer.Poly("#754038", charred, westEdge, backWest, at - rim * 1.24f, backEast, eastEdge,
-            at + east * .40f, at - east * .39f);
-        layer.Poly("#59302D", charred, westEdge, at - east * .39f, at + east * .40f, eastEdge,
-            frontEast, at + rim * 1.17f, frontWest);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 tip = side < 0 ? westEdge : eastEdge;
@@ -493,24 +474,5 @@ internal sealed class HoppingCoalDrawing : IDisposable
         ground.Dispose();
         behind.Dispose();
         front.Dispose();
-    }
-}
-
-/// <summary>已结束的干地落点保留一小段贴地余火，交给同一世界时钟清理。</summary>
-internal sealed class HoppingCoalAfterglow : MonoBehaviour
-{
-    internal const float Lifetime = .26f;
-
-    /// <summary>画不再扩张的焦痕，火色先暗，炭壳随后散去。</summary>
-    /// <param name="layer">窑口所在的贴地画层。</param>
-    /// <param name="centre">画层内的窑口中心。</param>
-    /// <param name="along">在像素画布内的来向。</param>
-    /// <param name="span">以像素表示的焦痕尺度。</param>
-    /// <param name="age">窑口余火经过的秒数。</param>
-    internal static void DrawGlow(PixelWorldCanvas layer, Vector2 centre, Vector2 along, float span, float age)
-    {
-        float coal = .55f * (1f - Mathf.InverseLerp(.03f, Lifetime, age));
-        float heat = .45f * (1f - Mathf.InverseLerp(0f, .18f, age));
-        HoppingCoalDrawing.DrawFireBelt(layer, centre, along, span, heat, coal);
     }
 }

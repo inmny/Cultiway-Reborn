@@ -64,8 +64,18 @@ internal static class SpellMaterialEffects
     /// <summary>雷术实际落地才给触点的矿体和节环充电。演武中的虚拟地格不能改变主世界。</summary>
     private static readonly EffectRule Polarize = new(SpellEventKind.Ground, effect =>
     {
-        if (WorldInfluence.Allows(WorldImpact.Minerals) && effect.World is WorldSpellCast { Local: null } cast && GroundCoverageV4.At(effect.Result.Point) is { } tile && cast.Allows(tile))
-            Crafting.MineralDeposits.Charge(tile.pos, 0);
+        if (!WorldInfluence.Allows(WorldImpact.Minerals) || effect.World is not WorldSpellCast { Local: null } cast) return;
+        if (effect.Result.Ground is { Cells: { } cells })
+        {
+            foreach (var cell in cells) Charge(World.world.GetTile(cell.x, cell.y));
+        }
+        else Charge(GroundCoverageV4.At(effect.Result.Point));
+
+        void Charge(WorldTile tile)
+        {
+            if (!WorldInfluence.Protected(tile) && cast.Allows(tile, effect.Part.Step.FollowPermission))
+                Crafting.MineralDeposits.ChargeCell(tile);
+        }
     }, SpellRepeat.OncePerPart);
 
     private static readonly EffectRule Heat = new(SpellEventKind.Ground, HeatGround, SpellRepeat.OncePerPart,
@@ -144,8 +154,18 @@ internal static class SpellMaterialEffects
         }
         else
         {
-            starts.Add(new AbilityCapsule(0, point, point, .025f, null));
-            if (effect.Result.Ground is { } footprint)
+            if (effect.Result.Ground is { Cells: { } cells })
+            {
+                // 保留实际触点与小于一格的水体相交的机会。
+                if (WorldSpellEffects.IncludesGround(effect.Result.Ground.Value, point))
+                    starts.Add(new AbilityCapsule(0, point, point, .025f, null));
+                foreach (var cell in cells)
+                {
+                    var site = (Vector2)cell + Vector2.one * .5f;
+                    if (world.Local?.Wet(cell) ?? IsWater(site)) starts.Add(new AbilityCapsule(0, site, site, .025f, null));
+                }
+            }
+            else if (effect.Result.Ground is { } footprint)
             {
                 var field = world.Local == null
                     ? new GroundCoverageV4.Field(footprint, tile => world.Allows(tile), GroundCoverageV4.Surface.OpenAir)
@@ -153,6 +173,8 @@ internal static class SpellMaterialEffects
                 field.Refresh();
                 AddWater(field);
             }
+            else starts.Add(new AbilityCapsule(0, point, point, .025f, null));
+            if (starts.Count == 0) return;
         }
 
         void AddWater(GroundCoverageV4.Field field)

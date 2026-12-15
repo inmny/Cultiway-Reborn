@@ -160,17 +160,25 @@ internal static class RebuffTideV4
             float size = WorldSpellEffects.GroundScale(frame.Size);
             Vector2 point = frame.Position, axis = Axis, side = new(-axis.y, axis.x);
             float centre = fronts[Lanes / 2];
-            if (Mathf.Approximately(centre, Far * size))
-                contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point + axis * centre, direction: axis)));
+            var strip = SpellGroundFootprint.Strip(point + axis * Near, point + axis * (Far * size), HalfWidth * size);
+            var ground = GroundCoverageV4.Resolve(cast, strip, accepts: sample =>
+            {
+                var offset = sample - point;
+                float lane = Vector2.Dot(offset, side) / (HalfWidth * size);
+                return Vector2.Dot(offset, axis) <= Front(point, axis, size, lane);
+            });
+            if (ground.Cells.Count > 0)
+                contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point + axis * centre, direction: axis, ground: ground)));
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             foreach (Actor actor in CombatTargeting.EnemiesAround(point, RebuffTideCast.Range * size, enemies))
             {
                 Vector2 offset = actor.current_position - point;
                 float depth = Vector2.Dot(offset, axis), lane = Vector2.Dot(offset, side) / (HalfWidth * size);
-                if (!Grounded(actor) || depth < Near || Mathf.Abs(lane) > 1f || depth > Front(point, axis, size, lane))
+                if (!Grounded(actor) || !WorldSpellEffects.IncludesGround(ground, actor.current_position) ||
+                    depth < Near || Mathf.Abs(lane) > 1f || depth > Front(point, axis, size, lane))
                     continue;
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, actor.current_position, actor.id,
-                    Mathf.Abs(lane), axis)));
+                    Mathf.Abs(lane), axis, ground: ground)));
             }
         }
 

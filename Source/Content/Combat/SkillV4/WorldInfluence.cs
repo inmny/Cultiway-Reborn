@@ -88,6 +88,8 @@ public static partial class WorldInfluence
         float scale = SpellScale.Horizontal(part.Frame.ContactSize);
         float power = Sqrt(Max(.01f, part.RemainingForce * world.EffectScale * part.Recipe.Potency)) *
             (1f + Log(Max(1f, scale), 2f) * .62f);
+        if (part.Step.Shape is ISpellOverheadStrike && effect.Result.Kind == SpellEventKind.Ground)
+            power *= Clamp01(effect.Result.Amount);
         if (part.Step.Shape is GroundAreaV4.AreaShape surface && surface.Provides(Water) && material == Earth)
             material = Water;
         var changes = Apply(area, material, skim ? Min(.5f, .34f * power) : power, world.Caster,
@@ -101,7 +103,7 @@ public static partial class WorldInfluence
             if ((change.Point - area.Volume.Centre).sqrMagnitude < (origin - area.Volume.Centre).sqrMagnitude)
                 origin = change.Point;
         }
-        var actual = new SpellGroundFootprint(area.Volume, area.Source, area.Inner, area.Arc, cells);
+        var actual = area.ChangedCells(cells);
         effect.Emit(new SpellEvent(SpellEventKind.TileBatch, origin, amount: changes.Count,
             subject: SpellSubject.Tile, tiles: changes, ground: actual));
         foreach (var change in changes)
@@ -116,50 +118,62 @@ public static partial class WorldInfluence
         Actor source, Func<WorldTile, bool> allowed = null, IReadOnlyList<GroundCoverageV4.Site> active = null)
     {
         if (power <= 0f || World.world == null) return null;
-        if (area.Pieces != null)
+        List<SpellTileChange> changes = null;
+        if (area.Pieces == null)
+            ApplyPiece(area, active, null, null);
+        else
         {
-            List<SpellTileChange> total = null;
             var visited = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> eligible = null;
             if (active != null)
             {
-                foreach (var site in active) visited.Add(site.Cell);
+                eligible = new();
+                foreach (var site in active) eligible.Add(site.Cell);
             }
-            foreach (var piece in area.Pieces)
-            {
-                var fragment = new GroundCoverageV4.Field(piece, allowed ?? (_ => true), GroundCoverageV4.Surface.OpenAir);
-                fragment.Refresh();
-                fragment.Active.RemoveAll(site => active != null ? !visited.Remove(site.Cell) : !visited.Add(site.Cell));
-                var changed = Apply(piece, material, power, source, allowed, fragment.Active);
-                if (changed != null) (total ??= new()).AddRange(changed);
-            }
-            return total;
-        }
-        if (active == null)
-        {
-            var field = new GroundCoverageV4.Field(area, allowed ?? (_ => true), GroundCoverageV4.Surface.OpenAir, includeRim: true);
-            field.Refresh();
-            active = field.Active;
-        }
-        Vector2 centre = area.Volume.Centre;
-        float reach = Max(.5f, area.Volume.Reach);
-        List<SpellTileChange> changes = null;
-        int limit = Min(active.Count, 640);
-        for (int i = 0; i < limit; i++)
-        {
-            var site = active[(int)((long)i * active.Count / limit)];
-            var tile = World.world.GetTileSimple(site.Cell.x, site.Cell.y);
-            if (Protected(tile) || allowed?.Invoke(tile) == false) continue;
-            Vector2 delta = site.Point - centre;
-            float variation = PixelFx.PixelMotion.Noise(site.Cell.x * 79 + site.Cell.y * 31, 75);
-            float intensity = power * (1f - .48f * Clamp01(delta.magnitude / reach)) * (.9f + .2f * variation);
-            var before = new SurfaceSnapshot(tile);
-            string result = React(tile, material, intensity, delta, area.Volume.Forward, source);
-            if (result == null) continue;
-            Changed++;
-            (changes ??= new()).Add(new SpellTileChange(tile.tile_id, GroundCoverageV4.Centre(tile), result,
-                before.ToString(), new SurfaceSnapshot(tile).ToString()));
+            foreach (var piece in area.Pieces) ApplyPiece(piece, null, visited, eligible);
         }
         return changes;
+
+        void ApplyPiece(in SpellGroundFootprint piece, IReadOnlyList<GroundCoverageV4.Site> sites,
+            HashSet<Vector2Int> visited, HashSet<Vector2Int> eligible)
+        {
+            Vector2 centre = piece.Volume.Centre;
+            var axis = piece.Volume.Forward;
+            var half = piece.Volume.Half;
+            var side = Vector2.Perpendicular(axis);
+            bool round = piece.Volume.Round;
+            if (sites == null && piece.Cells == null)
+            {
+                var field = new GroundCoverageV4.Field(piece, allowed ?? (_ => true),
+                    GroundCoverageV4.Surface.OpenAir, includeRim: true);
+                field.Refresh();
+                sites = field.Active;
+            }
+            // 已确认的边缘格和窄带按原集合执行，禁止再用格心或隔格抽样筛第二遍。
+            if (sites != null)
+                foreach (var site in sites) ApplyCell(site.Cell, site.Point);
+            else
+                foreach (var cell in piece.Cells) ApplyCell(cell, (Vector2)cell + Vector2.one * .5f);
+
+            void ApplyCell(Vector2Int cell, Vector2 point)
+            {
+                if (eligible?.Contains(cell) == false || visited?.Add(cell) == false) return;
+                var tile = World.world.GetTile(cell.x, cell.y);
+                if (Protected(tile) || allowed?.Invoke(tile) == false) return;
+                Vector2 delta = point - centre;
+                float x = Abs(Vector2.Dot(delta, side)) / Max(.5f, half.x);
+                float y = Abs(Vector2.Dot(delta, axis)) / Max(.5f, half.y);
+                float distance = Clamp01(round ? Sqrt(x * x + y * y) : Max(x, y));
+                float variation = PixelFx.PixelMotion.Noise(cell.x * 79 + cell.y * 31, 75);
+                float intensity = power * (1f - .38f * distance * distance) * (.94f + .12f * variation);
+                var before = new SurfaceSnapshot(tile);
+                string result = React(tile, material, intensity, delta, axis, source);
+                if (result == null) return;
+                Changed++;
+                (changes ??= new()).Add(new SpellTileChange(tile.tile_id, GroundCoverageV4.Centre(tile), result,
+                    before.ToString(), new SurfaceSnapshot(tile).ToString()));
+            }
+        }
     }
 
     /// <summary>只为成功回执格式化前后状态。掠空、无效和受保护的接触没有字符串分配。</summary>

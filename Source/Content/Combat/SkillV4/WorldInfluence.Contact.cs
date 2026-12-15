@@ -15,21 +15,51 @@ public static partial class WorldInfluence
         var available = RecipeComposer.AvailableEvents(recipe);
         if (recipe.TerrainOperation != null || recipe.HasEffectPayment || recipe.WornProtection) return;
         bool field = recipe.Shape is GroundAreaV4.AreaShape;
-        if (!field && (available & (SpellEventKind.Damage | SpellEventKind.Pulled)) == 0) return;
+        bool pushes = (available & SpellEventKind.Arrived) != 0 && (recipe.Contact.Query & SpellEventKind.Actor) != 0;
+        if (!field && !pushes && (available & (SpellEventKind.Damage | SpellEventKind.Pulled)) == 0) return;
         var listen = available & SpellEventKind.Ground;
         if (field) listen = SpellEventKind.Released | SpellEventKind.Pulse;
         else if (recipe.Shape is IWorldSpellGroundBurst && listen == 0) listen = SpellEventKind.Expired;
         else if (recipe.Extent == SpellExtent.Body && recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still)
         {
             if (recipe.Material is Metal or Wind or Ice or Fire) listen |= SpellEventKind.Travelled;
-            listen |= available & (SpellEventKind.Actor | SpellEventKind.WaterReached);
+            // 飞行物碰到人物或水面时可直接落地。由落区再找出的人物和借水结果不能各炸一遍。
+            listen |= recipe.Contact.Query & (SpellEventKind.Actor | SpellEventKind.WaterReached);
         }
         if (listen == 0) return;
+        if (!field) recipe.ResolveGround = ResolveGround;
         var results = SpellEventKind.TileBatch;
         if (recipe.Material == Fire) results |= SpellEventKind.Ignited;
         if (recipe.Material is Water or Wood or Yang || recipe.Shape is GroundAreaV4.AreaShape area && area.Provides(Water))
             results |= SpellEventKind.Extinguished;
         recipe.Effects = new List<EffectRule>(recipe.Effects) { new(listen, Observe, emits: results) };
+    }
+
+    /// <summary>先用实际作用面。爆炸用打击半径，未另行声明落区的物体保留触地时的横纵尺度和方向。</summary>
+    private static SpellGroundFootprint? ResolveGround(SpellInstance part, SpellEvent hit)
+    {
+        if (part.InTransit || part.AwaitingPenetration || part.Step.World is not WorldSpellCast world ||
+            hit.Ground is { Cells: not null } or { Pieces: not null }) return null;
+        if (hit.Ground is { } given) return GroundCoverageV4.Resolve(world, given, part.Step.FollowPermission);
+        if (hit.Kind == SpellEventKind.Expired)
+        {
+            if ((part.Recipe.Contact.Query & SpellEventKind.Ground) != 0 ||
+                part.Step.Shape is not (IWorldSpellGroundBurst or GroundBurstV4.Placed)) return null;
+            if (part.Step.Shape is GroundBurstV4.Placed burst && !burst.Fits(hit.Point, part.Volume.Half.x)) return null;
+        }
+        var frame = part.Frame;
+        if (part.Recipe.BlastRadius != null && hit.Kind != SpellEventKind.Expired)
+        {
+            float radius = part.Recipe.BlastRadius(frame);
+            if (hit.Point.z > radius) return null;
+            return GroundCoverageV4.Resolve(world, SpellGroundFootprint.Circle(hit.Point, radius, frame.Forward),
+                part.Step.FollowPermission);
+        }
+        if (hit.Kind == SpellEventKind.Actor) return null;
+        var volume = part.Volume;
+        var footprint = new SpellGroundFootprint(new SpellVolume((Vector2)hit.Point,
+            new Vector3(volume.Half.x, volume.Half.y, .04f), volume.Forward, volume.Round), hit.Point);
+        return GroundCoverageV4.Resolve(world, footprint, part.Step.FollowPermission);
     }
 
     /// <summary>持续场取这一拍已经裁出的活跃地格。飞行时沿低空经过的格子留下轻触。</summary>
@@ -68,23 +98,23 @@ public static partial class WorldInfluence
             }
             return;
         }
-        if (hit.Kind == SpellEventKind.Expired && part.Step.Shape is GroundBurstV4.Placed burst &&
-            !burst.Fits(hit.Point, part.Volume.Half.x)) return;
-        if (hit.Kind == SpellEventKind.Actor && part.AwaitingPenetration) return;
-        if (hit.Kind == SpellEventKind.Actor && (hit.Ground.HasValue || part.Recipe.PulseInterval > 0)) return;
+        if (hit.Kind == SpellEventKind.Expired && hit.Ground == null) return;
+        if (hit.Kind == SpellEventKind.Actor && (part.AwaitingPenetration || part.Recipe.PulseInterval > 0 ||
+            hit.Ground.HasValue && part.Recipe.BlastRadius == null)) return;
         if (hit.Ground is { } actual)
         {
             Contact(effect, actual);
             return;
         }
-        float radius = part.Volume.Half.x;
-        if (part.Recipe.BlastReach > 0) radius = frame.ImpactRadius(part.Recipe.BlastReach);
-        if (hit.Kind == SpellEventKind.Actor)
-        {
-            if (hit.Point.z > radius) return;
-            radius = Sqrt(Max(0, radius * radius - hit.Point.z * hit.Point.z));
-        }
-        Contact(effect, SpellGroundFootprint.Circle(hit.Point, Max(.1f, radius), frame.Forward));
+        // 只剩未引爆的飞行物擦地和直接触水。空中爆炸没有地面交面时不退回弹体尺寸。
+        if (part.Recipe.BlastRadius != null && hit.Kind == SpellEventKind.Actor) return;
+        var body = part.Volume;
+        float halfHeight = Max(.01f, body.Half.z);
+        if (hit.Point.z > halfHeight) return;
+        float scale = body.Round ? Sqrt(Clamp01(1f - hit.Point.z * hit.Point.z / (halfHeight * halfHeight))) : 1f;
+        var footprint = new SpellVolume((Vector2)hit.Point, new Vector3(body.Half.x * scale, body.Half.y * scale, .04f),
+            body.Forward, body.Round);
+        Contact(effect, new SpellGroundFootprint(footprint, hit.Point));
     }
 
     /// <summary>只在成片铺开时交付一份真实浅水。离散远片分开生成，保留中空与墙后空隙。</summary>
@@ -205,10 +235,12 @@ public static partial class WorldInfluence
         if (material is (Metal or Earth or Chaos or SpellV4Decorations.Space) && delta.sqrMagnitude <= Rules.Radius * Rules.Radius &&
             power >= Rules.Threshold && Break(tile, power, now)) return "fracture";
         if (water || tile.Type.lava || tile.isFrozen()) return null;
+        if (material == Lightning && !tile.Type.block && power >= .18f &&
+            CombatScorches.Mark(tile, Clamp(RoundToInt(3f * power), 2, 8)) > 0) return "scorch";
         if (material == Fire && tile.Type.burnable && !tile.hasBuilding() && power > .26f)
         {
             if (power >= .9f && Ignite(tile, now)) return "ignite";
-            if (CombatScorches.Mark(tile, Clamp(RoundToInt(4 * power), 1, 10)) > 0) return "scorch";
+            if (CombatScorches.Mark(tile, Clamp(RoundToInt(4 * power), 2, 10)) > 0) return "scorch";
         }
         return null;
     }
