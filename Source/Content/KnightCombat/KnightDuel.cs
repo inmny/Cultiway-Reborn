@@ -87,7 +87,7 @@ internal sealed partial class KnightDuel : IDisposable
         if (!self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent());
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
         stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
-        stroke.OpenLocal(root, start);
+        stroke.OpenLocal(root, start, scene);
         float width = Mathf.Max(9f, distance + 6f, body.Construction.FootworkTravel + 5f);
         width = Mathf.Max(width, (enemy.Foot - (start + aim) * .5f).magnitude * 2f + 5f);
         Vector2 span = new(width, width / 1.2f);
@@ -237,7 +237,7 @@ internal sealed partial class KnightDuel : IDisposable
                 Vector2 centre = action.ContactOrigin(node);
                 if (scene.Wall(Vector2Int.FloorToInt(centre))) continue;
                 area = SpellGroundFootprint.Circle(centre, shape.Radius, Vector2.right);
-                stroke.CaptureGroundImpact(centre, Vector2.right, action.Age, scene);
+                stroke.CaptureGroundImpact(centre, Vector2.right, action.Age);
                 report?.Invoke(new SpellEvent(SpellEventKind.Ground, centre, direction: Vector2.right, ground: area));
             }
             var settled = WorldSpellCast.ResolveLocal(scene, actor, Strength * plan.Power * impact.DamageScale,
@@ -270,7 +270,7 @@ internal sealed partial class KnightDuel : IDisposable
             point.z = 0;
             float radius = stroke.GroundRadius;
             var ground = SpellGroundFootprint.Circle(point, radius, Vector2.right);
-            stroke.CaptureGroundImpact(point, Vector2.right, action.Age, scene);
+            stroke.CaptureGroundImpact(point, Vector2.right, action.Age);
             report?.Invoke(new SpellEvent(SpellEventKind.Ground, point, direction: Vector2.right, ground: ground));
             Vector2 gap = enemy.Foot - point;
             if (gap.magnitude > radius || enemy.Foot.z > .09f || technique.ActiveUse.GroundImpact == null) return;

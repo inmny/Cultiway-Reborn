@@ -293,7 +293,7 @@ internal static class KnightTechniqueChains
             fact.Fact.Kind == AbilityActionEventKind.Active)
         {
             Confirm(state, Result.Ground, 0, fact.WorldTime);
-            KnightWeaponStroke.Ground(actor, fact.CastId, fact.Fact.Point, state.Forward, fact.WorldTime, spear: true);
+            KnightWeaponStroke.Ground(actor, fact.CastId, fact.Fact.Point, state.Forward, fact.WorldTime, hasWorldFootprint: false);
         }
     }
 
@@ -321,7 +321,7 @@ internal static class KnightTechniqueChains
                 break;
             case SpellEventKind.Ground when state.Technique.ActiveUse.GroundImpact != null && (state.Results & Result.Ground) == 0:
                 Confirm(state, Result.Ground, 0, time);
-                KnightWeaponStroke.Ground(actor, cast, fact.Point, fact.DirectionOr(state.Forward), time);
+                KnightWeaponStroke.Ground(actor, cast, fact.Point, fact.DirectionOr(state.Forward), time, hasWorldFootprint: true);
                 break;
             case SpellEventKind.Obstacle when WeaponCombatProfile.For(state.Technique.WeaponGroup).Impact:
                 KnightWeaponStroke.HammerBlocked(actor, cast, fact.Point, fact.DirectionOr(state.Forward), time, true);

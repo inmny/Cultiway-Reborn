@@ -142,13 +142,16 @@ public static partial class WorldInfluence
             World.world.getCurWorldTime(), world.Id, world.Definition, out _);
     }
 
+    /// <summary>地表接触与纯视觉扰动读取同一片浅水和湿地。</summary>
+    internal static bool IsWet(WorldTile tile) => tile.Type.liquid && !tile.Type.lava || WetSurface.Contains(World.world, tile) ||
+            WorldMaterialService.HasGroundSpellWater(tile.pos);
+
     /// <summary>实际地表变化只由一次世界接触产生，处于保护范围时不请求原版副作用。</summary>
     private static string React(WorldTile tile, string material, float power, Vector2 delta, Vector2 axis, Actor source)
     {
         Contacts++;
         if (tile.Type.wall || tile.top_type?.wall == true) return null;
-        bool water = tile.Type.liquid && !tile.Type.lava || WetSurface.Contains(World.world, tile) ||
-            WorldMaterialService.HasGroundSpellWater(tile.pos);
+        bool water = IsWet(tile);
         Vector2 direction = material switch
         {
             Metal => axis,

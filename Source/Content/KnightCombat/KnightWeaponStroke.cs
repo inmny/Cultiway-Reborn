@@ -1,4 +1,5 @@
 using Cultiway.Core.Skills;
+using Cultiway.Core.SubWorlds.Runtime;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Libraries;
@@ -58,7 +59,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     }
     /// <summary>最近一小段真实兵器轨迹。</summary>
     private readonly List<StrokeSample> path = new(15);
-    private readonly List<(Vector2 From, Vector2 To, float At)> steps = new(12);
+    private bool airborne;
     private Vector2 foot;
     private readonly Vector2[] fan = new Vector2[4];
     private Vector2 origin;
@@ -145,11 +146,12 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private readonly KnightManeuver maneuver = motion;
 
     /// <summary>实际落地才从同一个点画出震波。</summary>
-    internal static void Ground(Actor source, long cast, Vector2 point, Vector2 direction, double at, bool spear = false)
+    internal static void Ground(Actor source, long cast, Vector2 point, Vector2 direction, double at, bool hasWorldFootprint)
     {
         if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.impactSurface != null ||
             !GroundCoverageV4.OpenGround(GroundCoverageV4.At(point))) return;
-        stroke.CaptureGroundImpact(point, direction, at);
+        stroke.CaptureGroundImpact(point, direction, at, hasWorldFootprint);
+        bool spear = stroke.weapon == "spear";
         stroke.Report(spear ? "SpearLanding" : stroke.weapon == "shield" ? "ShieldLanding" : "HammerLanding",
             point, 0f, direction);
         if (stroke.weapon == "shield") SpatialCombatFeedback.Shake(point, .13f);
@@ -168,13 +170,16 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     }
 
     internal string Anchor => anchor;
-    private bool local;
+    private SubWorldCombat scene;
+    private SurfaceAftermath.Preview preview;
+    private bool local => scene != null;
     private Vector3 localFoot;
     private float Height => local ? localFoot.z : Source.position_height;
 
-    internal void OpenLocal(Transform root, Vector3 start)
+    internal void OpenLocal(Transform root, Vector3 start, SubWorldCombat arena)
     {
-        local = true;
+        scene = arena;
+        preview = new SurfaceAftermath.Preview(arena);
         localFoot = start;
         OpenCanvas(root, start);
     }
@@ -219,17 +224,16 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         float contactLife = weapon is "shield" or "hammer" ? .37f : weapon == "axe" ? .34f : .26f;
         sparks.RemoveAll(spark => now - spark.At > contactLife);
         while (path.Count > 0 && elapsed - path[0].At > linger) path.RemoveAt(0);
-        while (steps.Count > 0 && elapsed - steps[0].At > .24f) steps.RemoveAt(0);
-        TrimGroundTraces(elapsed);
         if (!readEnd)
         {
             Vector2 next = local ? localFoot : Source.current_position;
             if ((next - foot).sqrMagnitude > .016f)
             {
-                if ((next - foot).sqrMagnitude < 1.45f && Height < .12f)
-                    steps.Add((foot, next, elapsed));
+                if (!airborne && Height < .12f && (next - foot).sqrMagnitude < 1.45f)
+                    Disturb(foot, foot - next, .48f, dustOnly: true);
                 foot = next;
             }
+            airborne = Height >= .12f;
             if (!local && weapon != "bow") ReadWeapon();
         }
         Vector2 center = foot + Vector2.up * Height * .5f;
@@ -240,14 +244,13 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             ground.Place(origin, false);
         }
         float landAge = impactSurface == null ? -1f : (float)(now - impactSurface.At);
-        if (readEnd && path.Count == 0 && steps.Count == 0 && sparks.Count == 0 &&
-            groundTraces is not { Count: > 0 } && (landAge < 0f || landAge >= ImpactTraceLife))
+        if (readEnd && path.Count == 0 && sparks.Count == 0 &&
+            preview?.Active != true && (landAge < 0f || landAge >= ImpactLife))
         { Complete(); return; }
         air.Clear();
         ground.Clear();
-        if (landAge is >= 0f and < ImpactTraceLife) DrawGroundImpact(landAge);
-        DrawGroundTraces(elapsed);
-        DrawFootwork(elapsed);
+        if (landAge is >= 0f and < ImpactLife) DrawGroundImpact(landAge);
+        preview?.Draw(ground, origin, CanvasSize * .5f, CanvasDensity);
         if (weapon == "spear") DrawSpear(elapsed, linger);
         else if (weapon == "sword") DrawSword(elapsed, linger);
         else if (weapon == "shield") DrawShield(elapsed, linger);
@@ -301,7 +304,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             rimUp = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.forward * .35f));
         }
         var sample = new StrokeSample(hand, tip, direction, elapsed, stage, rimSide, rimUp);
-        if (active && !local) TraceGround(sample);
+        if (active) SweepSurface(sample);
         else previousGroundSample = null;
         if (path.Count == 0) path.Add(sample);
         else
@@ -311,30 +314,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                     ? elapsed - last.At >= .018f
                     : elapsed > last.At && (tip - last.Tip).sqrMagnitude > .0003f))
                 path.Add(sample);
-        }
-    }
-
-    /// <summary>实际踏步划开薄尘，左右散开，和前招兵器的余势分层。</summary>
-    private void DrawFootwork(float time)
-    {
-        foreach (var step in steps)
-        {
-            float age = time - step.At;
-            float fade = 1f - Mathf.Clamp01(age / .24f);
-            Vector2 from = Pixel(step.From), to = Pixel(step.To);
-            Vector2 heading = (to - from).normalized;
-            Vector2 side = new(-heading.y, heading.x);
-            float width = maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
-            if (maneuver == KnightManeuver.Charge) width = 1.8f;
-            if (weapon == "axe" && maneuver is KnightManeuver.Advance or KnightManeuver.Withdraw or KnightManeuver.Whirl) width = 4.85f;
-            if (weapon == "hammer" && maneuver is KnightManeuver.Advance or KnightManeuver.Withdraw or KnightManeuver.Sweep) width = 5.25f;
-            ground.Bar(from, to, width * fade + .4f, "#635746", .66f * fade);
-            for (int i = -1; i <= 1; i += 2)
-            {
-                Vector2 offset = side * (i * (1.4f + age * 15f));
-                ground.Bar(from + offset - heading * (age * 12f), Vector2.Lerp(from, to, .6f) + offset,
-                    fade * 1.52f, "#D9C5A0", .61f * fade);
-            }
         }
     }
 
