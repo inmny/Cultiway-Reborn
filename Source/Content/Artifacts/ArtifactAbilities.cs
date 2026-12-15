@@ -34,6 +34,29 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
     private const string DurationMultiplier = "duration_multiplier";
     private const string QualityBonus = "quality_bonus";
     private const string OpeningCount = "opening_count";
+    /// <summary>飞行原件和器物发出的投射物使用相同的可选参数。</summary>
+    private static ArtifactAbilityValueSpec[] FlightSpecs =>
+    [
+        LayoutSpec,
+        new ArtifactAbilityValueSpec { key = OpeningCount, kind = ArtifactAbilityValueKind.Integer },
+        new ArtifactAbilityValueSpec { key = OpeningTogether, kind = ArtifactAbilityValueKind.Boolean },
+    ];
+
+    /// <summary>原料的分化能力决定投影数，共鸣足够时同拍离阵。</summary>
+    private static ArtifactAbilityValue[] ComposeFlight(ArtifactAbilityComposeContext context)
+    {
+        float quantity = context.GetTrait(ArtifactMaterialTraits.Quantity);
+        return
+        [
+            ComposeLayout(context),
+            ArtifactAbilityValue.Integer(OpeningCount,
+                Mathf.Clamp(1 + Mathf.RoundToInt(quantity * 10f), 1, SpellRingFormation.MaximumOpeningCount)),
+            ArtifactAbilityValue.Boolean(OpeningTogether, context.GetTrait(ArtifactMaterialTraits.Resonance) >= quantity),
+        ];
+    }
+
+    /// <summary>由炼制材料决定的候发阵形，旧器物缺省沿用环阵。</summary>
+    private const string OpeningLayout = "opening_layout";
     private const string OpeningTogether = "opening_together";
 
     /// <summary>主动持续攻击能力；驱动法器加速追踪并反复穿刺敌人，可连续换目标并按施法伤害与法器倍率结算。</summary>
@@ -78,8 +101,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             NumberSpec(TurnRate),
             NumberSpec(PierceDistance),
             NumberSpec(Cooldown),
-            new ArtifactAbilityValueSpec { key = OpeningCount, kind = ArtifactAbilityValueKind.Integer },
-            new ArtifactAbilityValueSpec { key = OpeningTogether, kind = ArtifactAbilityValueKind.Boolean },
+            .. FlightSpecs,
         ];
         // 旧蓝图曾把冷却时间保存在能力私有状态中；仅保留可选规格用于读取，运行时统一使用生命周期冷却。
         FlyingSwordAttack.state_schema =
@@ -103,7 +125,6 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             float edge = Mathf.Min(6f, context.GetTrait(ArtifactMaterialTraits.Edge));
             float mobility = Mathf.Min(6f, context.GetTrait(ArtifactMaterialTraits.Mobility));
             float spirituality = Mathf.Min(6f, context.GetTrait(ArtifactMaterialTraits.Spirituality));
-            float quantity = context.GetTrait(ArtifactMaterialTraits.Quantity);
             return
             [
                 ArtifactAbilityValue.Number(
@@ -116,9 +137,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
                 ArtifactAbilityValue.Number(
                     Cooldown,
                     Mathf.Max(0.8f, 3.4f - quality * 0.055f - mobility * 0.08f)),
-                ArtifactAbilityValue.Integer(OpeningCount,
-                    Mathf.Clamp(1 + Mathf.RoundToInt(quantity * 10f), 1, SpellRingFormation.MaximumOpeningCount)),
-                ArtifactAbilityValue.Boolean(OpeningTogether, context.GetTrait(ArtifactMaterialTraits.Resonance) >= quantity),
+                .. ComposeFlight(context),
             ];
         };
         FlyingSwordAttack.DescribeInstance = ability => string.Format(
@@ -129,6 +148,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             ability.GetNumber(TurnRate) * ArtifactSpatialAttackExecution.TurnRateMultiplier,
             ability.GetNumber(PierceDistance),
             ability.GetNumber(Cooldown),
+            (FlightOpeningCount(ability) > 1 ? FormationLabel(ability) : "") +
             LM.Get("Cultiway.ArtifactAbility.FlyingSwordAttack.Opening." + (
                 FlightOpeningCount(ability) == 1 ? "Orbit" : FlightOpeningTogether(ability) ? "Together" : "InOrder")),
             FlightOpeningCount(ability));
@@ -149,6 +169,53 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             CanUse = CanLaunchFlyingSword,
             TryUse = LaunchFlyingSword,
         });
+    }
+
+    /// <summary>阵形只在炼制时确定，恢复原件直接读取已存参数。</summary>
+    private static ArtifactAbilityValueSpec LayoutSpec => new() { key = OpeningLayout, kind = ArtifactAbilityValueKind.Integer };
+
+    /// <summary>按材料倾向选择展开姿态，同一份原料的不同投射能力沿用同一规则。</summary>
+    private static ArtifactAbilityValue ComposeLayout(ArtifactAbilityComposeContext context)
+    {
+        float best = 0f;
+        SwarmLayout from = SwarmLayout.Ring;
+        Consider(ArtifactMaterialTraits.Mobility, SwarmLayout.Wings);
+        Consider(ArtifactMaterialTraits.Resonance, SwarmLayout.Halo);
+        Consider(ArtifactMaterialTraits.FieldProjection, SwarmLayout.Dome);
+        Consider(ArtifactMaterialTraits.Spirituality, SwarmLayout.Spiral);
+        Consider(ArtifactMaterialTraits.Capacity, SwarmLayout.Ranks);
+        Consider(ArtifactMaterialTraits.Volatility, SwarmLayout.Funnel);
+        Consider(ArtifactMaterialTraits.Edge, SwarmLayout.Arc);
+        return ArtifactAbilityValue.Integer(OpeningLayout, (int)from);
+
+        void Consider(string key, SwarmLayout layout)
+        {
+            float value = context.GetTrait(key);
+            if (value <= best) return;
+            best = value;
+            from = layout;
+        }
+    }
+
+    /// <summary>炼制、实战和演武使用一致的阵形编号。</summary>
+    private static SwarmLayout LayoutOf(ArtifactAbilityInstance ability)
+    {
+        foreach (var value in ability.parameters)
+            if (value.key == OpeningLayout && (uint)value.integer <= (uint)SwarmLayout.Arc)
+                return (SwarmLayout)value.integer;
+        return SwarmLayout.Ring;
+    }
+
+    /// <summary>物品详情沿用术式的阵形名称。</summary>
+    private static string FormationLabel(ArtifactAbilityInstance ability) => LayoutOf(ability) == SwarmLayout.Ring ? "" :
+        LM.Get("Cultiway.SpellDetails.swarm." + LayoutOf(ability)) + " → ";
+
+    /// <summary>组装一次御器的候发规则，真器身算作第一份。</summary>
+    internal static SpellSwarm FlightFormation(ArtifactAbilityInstance ability)
+    {
+        int count = FlightOpeningCount(ability);
+        return count < 2 ? null : SpellSwarm.ForBodies(count, LayoutOf(ability),
+            FlightOpeningTogether(ability) ? count : 1, SpellRingFormation.MinimumBeat, 310);
     }
 
     internal static int FlightOpeningCount(ArtifactAbilityInstance ability)
@@ -270,8 +337,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
                     attack_kingdom = target.AttackKingdom,
                     mode = ArtifactSpatialAttackMode.ContinuousHunt,
                     opening = SpellOpening.Orbit,
-                    opening_count = FlightOpeningCount(ability),
-                    opening_together = FlightOpeningTogether(ability),
+                    formation = FlightFormation(ability),
                     strength = SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier),
                     speed = ability.GetNumber(FlightSpeed) * ArtifactSpatialAttackExecution.BaseSpeedMultiplier,
                     turn_rate = ability.GetNumber(TurnRate) * ArtifactSpatialAttackExecution.TurnRateMultiplier,

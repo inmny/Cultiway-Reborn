@@ -7,7 +7,8 @@ namespace Cultiway.Core.Skills.Spells;
 /// <summary>逐份施放资料。瞄点与出手点可由不同规则得到。</summary>
 public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, float start, int index,
     long targetId = 0, SpellShape shape = null, bool isFollowUp = false, int formationIndex = 0,
-    bool leadsWave = false, Vector2 castForward = default, float effectShare = 1f, string followPermission = null, ISpellWorld world = null)
+    bool leadsWave = false, Vector2 castForward = default, float effectShare = 1f, string followPermission = null, ISpellWorld world = null,
+    int member = -1)
 {
     /// <summary>轨迹查询沿用创建阵位时的世界，移动起点时一起保留。</summary>
     internal ISpellWorld World { get; } = world;
@@ -20,6 +21,8 @@ public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, fl
     public SpellShape Shape { get; } = shape;
     public bool IsFollowUp { get; } = isFollowUp;
     public int FormationIndex { get; } = formationIndex;
+    /// <summary>原生一组中的序号，分批放行后仍用于原术的轨迹和选敌。</summary>
+    internal int Member { get; } = member < 0 ? formationIndex : member;
     /// <summary>这一份是同拍第一份，可以驱动人物再次发力。</summary>
     internal bool LeadsWave { get; } = leadsWave;
     /// <summary>整拍的人物朝向，与单个扇形阵位的朝向分别保留。</summary>
@@ -245,7 +248,7 @@ public sealed class SpellInstance
     private void PlaceLaunch(Vector3 origin, Vector2 forward, Vector3? aim = null, long? targetId = null)
     {
         Step = new CastStep(origin, aim ?? Step.Aim, forward, Step.Start, Step.Index, targetId ?? Step.TargetId,
-            Step.Shape, Step.IsFollowUp, Step.FormationIndex, Step.LeadsWave, Step.CastForward, Step.EffectShare, Step.FollowPermission, Step.World);
+            Step.Shape, Step.IsFollowUp, Step.FormationIndex, Step.LeadsWave, Step.CastForward, Step.EffectShare, Step.FollowPermission, Step.World, Step.Member);
         Frame = new SpellFrame(origin, forward, Frame.Size, 0f, 0f, Step.Index, aim: Step.Aim);
     }
 
@@ -269,17 +272,14 @@ public sealed class SpellInstance
         Vector2 axis = Step.CastForward.sqrMagnitude > .001f ? Step.CastForward : NominalForward;
         if (Recipe.Swarm is { } swarm)
         {
-            float progress = Mathf.SmoothStep(0f, 1f, age / SpellRingFormation.FormSeconds);
             if (Recipe.Source != null) anchor = OpeningAnchor = NominalOrigin;
-            Vector3 offset = Recipe.Source?.Kind == SpellSourceKind.Gate ? Vector3.zero :
-                swarm.Offset(Step.FormationIndex, age, axis);
-            Vector3 point = anchor + offset * progress;
-            Vector2 facing = Step.Aim - point;
-            behind = offset.y > .06f;
-            Vector3 velocity = Recipe.Source?.Kind == SpellSourceKind.Gate ? default :
-                (swarm.Offset(Step.FormationIndex, age + .01f, axis) - offset) * (progress * 100f);
-            PlaceLaunch(point, facing.sqrMagnitude > .0001f ? facing.normalized : axis);
-            Frame = new SpellFrame(point, Step.Forward, Frame.Size, 0f, 0f, Step.Index, velocity, Step.Aim);
+            var placement = Recipe.Source?.Kind == SpellSourceKind.Gate
+                ? new SpellLaunchPose(anchor, default, false)
+                : swarm.Sample(anchor, anchor, axis, Recipe.Arrangement.FirstSlot + Step.FormationIndex, age, swarm.Extent * .25f);
+            Vector2 facing = Step.Aim - placement.Position;
+            behind = placement.Behind;
+            PlaceLaunch(placement.Position, facing.sqrMagnitude > .0001f ? facing.normalized : axis);
+            Frame = new SpellFrame(placement.Position, Step.Forward, Frame.Size, 0f, 0f, Step.Index, placement.Velocity, Step.Aim);
             return;
         }
         var formation = new SpellRingFormation(Recipe.Count, RingRadius, SpellRingFormation.Phase(axis));
@@ -530,12 +530,8 @@ public sealed class SpellRunner(ISpellWorld world)
         for (int index = 0; index < count; index++)
         {
             SpellSlot part = arrangement?.Slots[index] ?? default;
-            CastAim lane = ResolveLane(recipe, aim, index, out Vector3 slot);
-            if (targets is { Count: > 0 })
-            {
-                lane = targets[index % targets.Count];
-                slot = lane.Target;
-            }
+            CastAim target = targets is { Count: > 0 } ? targets[index % targets.Count] : aim;
+            CastAim lane = ResolveLane(recipe, target, index, out Vector3 slot);
             if (recipe.GroundAim) slot.z = 0f;
             Vector3 origin = recipe.Origin(lane.InWorld(World), slot);
             float delay = arrangement == null ? index * recipe.Interval : part.Delay * .001f;
@@ -543,7 +539,7 @@ public sealed class SpellRunner(ISpellWorld world)
             float share = arrangement == null ? 1f : arrangement.EvenShares ? 1f / recipe.Count : part.Power * .01f;
             var step = new CastStep(origin, slot, lane.Forward, cadence.At(delay),
                 nextIndex + index, lane.TargetId, recipe.Shape, depth != 0, index, leadsWave, aim.Forward,
-                share, recipe.FollowPermission, World);
+                share, recipe.FollowPermission, World, arrangement?.Member(index) ?? index);
             Vector3 size = recipe.GrowthSeconds > 0f ? recipe.Size : Vector3.Scale(recipe.Size, recipe.Growth);
             var frame = new SpellFrame(origin, lane.Forward, size, 0f, 0f, step.Index, aim: slot);
             if (!World.CanPlace(step, recipe.Shape.Measure(frame))) return false;
@@ -597,28 +593,30 @@ public sealed class SpellRunner(ISpellWorld world)
     internal static CastAim ResolveLane(SpellRecipe recipe, in CastAim aim, int index, out Vector3 slot)
     {
         var arrangement = recipe.Arrangement;
-        var lane = arrangement != null ? arrangement.Aim(aim, arrangement.Slots[index]) :
-            recipe.Layout == SpellLayout.Fan ? FanAim(recipe, aim, index) : aim;
-        slot = arrangement == null ? lane.Target + (Vector3)Offset(recipe, lane, index) : lane.Target;
+        var lane = arrangement != null ? arrangement.Aim(aim, arrangement.Slots[index]) : aim;
+        int count = arrangement?.VolleySize ?? recipe.Count;
+        int member = arrangement?.Member(index) ?? index;
+        if (count > 1 && recipe.Layout == SpellLayout.Fan) lane = FanAim(recipe, lane, member, count);
+        slot = lane.Target + (Vector3)Offset(recipe, lane, member, count);
         if (recipe.Swarm is { Distribute: false } swarm && !recipe.FormsRing)
             slot += swarm.Offset(index, .15f + swarm.Shift * .001f, aim.Forward, ground: true);
         return lane;
     }
 
-    private static CastAim FanAim(SpellRecipe recipe, in CastAim aim, int index)
+    private static CastAim FanAim(SpellRecipe recipe, in CastAim aim, int index, int count)
     {
-        float angle = (index - (recipe.Count - 1) * .5f) * recipe.Spacing;
+        float angle = (index - (count - 1) * .5f) * recipe.Spacing;
         Quaternion turn = Quaternion.AngleAxis(angle, Vector3.forward);
         return new CastAim(aim.Source, aim.Source + turn * (aim.Target - aim.Source), turn * (Vector3)aim.Forward, aim.TargetId);
     }
 
-    private static Vector2 Offset(SpellRecipe recipe, in CastAim aim, int index)
+    private static Vector2 Offset(SpellRecipe recipe, in CastAim aim, int index, int count)
     {
-        if (recipe.Count == 1 || recipe.Layout == SpellLayout.Fan) return Vector2.zero;
-        float spread = (index - (recipe.Count - 1) * .5f) * recipe.Spacing;
+        if (count == 1 || recipe.Layout == SpellLayout.Fan) return Vector2.zero;
+        float spread = (index - (count - 1) * .5f) * recipe.Spacing;
         if (recipe.Layout == SpellLayout.Column) return aim.Forward * spread;
         if (recipe.Layout == SpellLayout.Line) return aim.Side * spread;
-        float angle = index * (2f * Mathf.PI / recipe.Count);
+        float angle = index * (2f * Mathf.PI / count);
         return (aim.Side * Mathf.Cos(angle) + aim.Forward * Mathf.Sin(angle)) * recipe.Spacing;
     }
 

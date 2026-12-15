@@ -379,7 +379,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     protected override void Advance(float elapsed)
     {
-        if (order.WorldScope?.IsValid() == false)
+        if (order.WorldScope?.IsValid() == false || detached && !firstWaveReleased && HasPrepaidSource?.Invoke() == false)
         {
             Cancel();
             return;
@@ -726,7 +726,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     Vector3 ISpellWorldOpening.OpeningAnchor(SpellInstance part)
     {
-        if (part.IsFollowUp || detached || PowerLevel != null || reflectionCount != 0 ||
+        if (part.IsFollowUp || detached || part.Recipe.Swarm?.FromBody == true ||
+            PowerLevel != null || reflectionCount != 0 ||
             part.Recipe.Arrangement is { Independent: true } && firstWaveReleased) return part.NominalOrigin;
         Vector2 floor = Local == null ? caster.current_position : LocalCaster.Foot;
         return new Vector3(floor.x, floor.y, part.NominalOrigin.z);

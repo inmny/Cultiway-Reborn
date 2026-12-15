@@ -67,6 +67,16 @@ internal static class KindleSparkV4
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.07f, .07f, .07f), frame.Forward, false);
 
+        /// <summary>候发点直接画在阵位上，点燃地块仍只在真实落地回执后显示。</summary>
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        {
+            if (!frame.MovingPreparation) return;
+            Vector2 size = new Vector2(.14f, .18f) * frame.Size.x * frame.Progress;
+            brush.Disc(frame.Position, size, "#74291d");
+            brush.Disc(frame.Position, size * .74f, "#ff8b35");
+            brush.Disc(frame.Position, size * .43f, "#fff3b0");
+        }
+
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is not WorldSpellBrush world || world.ContinueArt<SparkArt>(frame.Seed) is not { } art) return;

@@ -82,7 +82,7 @@ internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, ISceneCont
     {
         private readonly bool nativeGrip = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand;
         private readonly float lane = part.Recipe.Layout == SpellLayout.Fan ?
-            part.Step.FormationIndex - (part.Recipe.Count - 1) * .5f : 0f;
+            part.Step.Member - ((part.Recipe.Arrangement?.VolleySize ?? part.Recipe.Count) - 1) * .5f : 0f;
         private readonly Needle needle = new(0)
         {
             Route = at => part.PlannedAt(at - ReleaseAt),

@@ -113,14 +113,15 @@ def validate(config, data):
                                        ('Extent', 4, 40), ('Wave', 1, 36), ('Spacing', 0, 1000), ('Shift', 240, 2200)]:
                     number(swarm[key], low, high)
                 count = 1 + swarm['Window'] // swarm['Beat']
-                if not main['group'] or not 2 <= count <= 36 or (count - 1) // swarm['Wave'] * swarm['Spacing'] > 6000:
+                last = (count - 1) // swarm['Wave'] * swarm['Spacing'] + (main['count'] - 1) * main.get('gap', 0)
+                if not main['group'] or count < 2 or count * main['count'] > 36 or last > 6000:
                     raise ValueError('变阵需要 2 至 36 个阵位，放行时间最多 6 秒')
                 if type(swarm['Distribute']) is not bool:
                     raise ValueError('分敌选项无效')
                 path = sequence(swarm['Path'], 4)
                 for leg in path:
                     number(leg, 0, 3)
-                if 3 in path[:-1] or path and main['delivery'] not in ('Flight', 'Directed'):
+                if 3 in path[:-1] or path and main['groupMode'] != 'RoutedFlight':
                     raise ValueError('请检查投送方式与折返路径')
             if 'Cadence' in design and not any(design['Cadence'] == item['value'] for item in main['layout']):
                 raise ValueError('请从这门法术现有的编排中选取')
@@ -145,7 +146,7 @@ def validate(config, data):
                     if event in ('Released', 'Expired', 'Travelled'):
                         if not target['pointFollow']:
                             raise ValueError('这一阶段需要可在点位发动的后招')
-                        if event == 'Travelled' and not (main['step'] or main['delivery'] in ('Flight', 'Directed')):
+                        if event == 'Travelled' and not (main['step'] or main['groupMode'] in ('NativeFlight', 'RoutedFlight')):
                             raise ValueError('沿途接续需要移动中的法体')
                     elif stage['Spell'] not in data['follow'].get(event, []):
                         raise ValueError('后招与实际结果不符')

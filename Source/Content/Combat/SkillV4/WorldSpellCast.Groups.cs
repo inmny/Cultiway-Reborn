@@ -34,6 +34,12 @@ internal sealed partial class WorldSpellCast : ISpellGroupTargets
         }
         float range = part.Recipe.Range;
         if (((Vector2)target - owner).sqrMagnitude > range * range || !Allows(target, step.FollowPermission)) return;
+        if (part.Recipe.Arrangement.VolleySize > 1)
+        {
+            Vector2 delta = (Vector2)target - owner;
+            var aim = new CastAim(owner, target, delta.sqrMagnitude > .0001f ? delta.normalized : step.CastForward, step.TargetId);
+            SpellRunner.ResolveLane(part.Recipe, aim, step.FormationIndex, out target);
+        }
         part.MoveOrigin(part.NominalOrigin, part.NominalForward, target);
     }
 

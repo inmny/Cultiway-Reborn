@@ -51,7 +51,16 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             return part.PlannedAt(age);
         Vector2 axis = part.Step.Forward;
         Vector3 anchor = part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f;
-        return CentreAt(anchor, axis, WorldSpellEffects.GroundScale(part.Frame.ContactSize), Mathf.Clamp01(age / part.Duration));
+        float progress = Mathf.Clamp01(age / part.Duration);
+        Vector3 point = CentreAt(anchor, axis, WorldSpellEffects.GroundScale(part.Frame.ContactSize), progress);
+        if (part.Recipe.FormsRing)
+        {
+            // 离阵的轮从阵位降至目标身高，再沿原弧线返回该阵位。
+            float reach = Mathf.Max(.1f, Vector2.Distance(part.Step.Origin, part.Step.Aim));
+            float travel = Vector2.Distance(part.Step.Origin, point);
+            point.z = Mathf.Lerp(part.Step.Origin.z, part.Step.Aim.z + .48f, travel / reach);
+        }
+        return point;
     }
 
     public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) =>
@@ -120,10 +129,19 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             return step.sqrMagnitude > .000001f ? step.normalized : active.Step.Forward;
         }
 
-        internal void DrawPreparation(in SpellFrame frame) =>
+        internal void DrawPreparation(in SpellFrame frame)
+        {
+            if (active?.Recipe.FormsRing == true)
+                drawing?.Place(frame.Position - (Vector3)frame.Forward * HandLead - Vector3.forward * .63f, frame.Forward);
             drawing?.Draw(frame.Progress * ReleaseAt, false, -1f, default, false, sparks);
+        }
 
-        internal void Draw(float time) => drawing?.Draw(time, true, end, endPoint, caught, sparks);
+        internal void Draw(float time)
+        {
+            if (active?.Recipe.FormsRing == true)
+                drawing?.Place(active.Step.Origin - (Vector3)active.Step.Forward * HandLead - Vector3.forward * .63f, active.Step.Forward);
+            drawing?.Draw(time, true, end, endPoint, caught, sparks);
+        }
 
         internal void Close(in SpellEvent result, float at)
         {

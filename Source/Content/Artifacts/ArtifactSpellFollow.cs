@@ -38,6 +38,8 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
 
     internal bool IsOpen => !cancelled && cast?.Ended != true;
     internal ActiveAbilityTarget Order => order;
+    /// <summary>器物收势或所有权改变时撤回仍在候发的投射物。</summary>
+    internal bool CanRelease() => !finished && IsValid();
 
     internal static SpellDamageFrequency FrequencyFor(Entity artifact, long ownerId)
     {
@@ -54,8 +56,13 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     }
 
     /// <summary>原件收势后仍接收已经发出的一轮法球的真实结果。</summary>
-    internal void TrackProjectile(WorldSpellCast projectile)
+    internal void TrackProjectile(WorldSpellCast projectile, Action released = null)
     {
+        projectile.OnPrimaryResult = (result, forward) =>
+        {
+            if (result.Kind == SpellEventKind.Released) released?.Invoke();
+            else if (Accepts(result)) Submit(result, forward);
+        };
         projectiles++;
         projectile.OnEnded += () =>
         {

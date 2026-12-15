@@ -155,6 +155,8 @@ internal static partial class SpellV4Catalog
                 result.AddRange([source.Key, ExpandedSource(source.Key)]);
                 if (HasThird(source.Value)) result.Add(source.Key + "_master");
             }
+        if (GroupFor(entry.Definition, recipe) is GroupMode.NativeFlight or GroupMode.RoutedFlight)
+            result.Add(SpellProjectileOptions.Guard);
         if (recipe.Count != 1 || recipe.SingleActivation || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition))
             return result.ToArray();
         if (recipe.Shape is IWorldSpellGroundBurst) result.AddRange([GatherForce, DeepGatherForce]);
@@ -165,7 +167,8 @@ internal static partial class SpellV4Catalog
         if (standardFlight)
         {
             if (!result.Contains(OrbitRelease)) result.AddRange([OrbitRelease, DeepOrbitRelease]);
-            result.AddRange(["arc", "low_arc", "sky_fall", FlankFlight, DiveFlight, SpellProjectileOptions.Guard]);
+            result.AddRange(["arc", "low_arc", "sky_fall", FlankFlight, DiveFlight]);
+            if (!result.Contains(SpellProjectileOptions.Guard)) result.Add(SpellProjectileOptions.Guard);
         }
         if (SpellProjectileOptions.CanPierce(recipe)) result.Add(SpellProjectileOptions.Pierce);
         if ((RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) != 0)
@@ -173,11 +176,40 @@ internal static partial class SpellV4Catalog
         return result.ToArray();
     }
 
-    /// <summary>按原术的投送、形体和资格判断，独占动作和锁定物件不拆成群体。</summary>
-    internal static bool CanGroup(BasicSpellDefinition definition, SpellRecipe recipe) =>
-        recipe.Count == 1 && AllowsSlots(definition) && recipe.DurationByStep == null &&
-        recipe.Shape is not IWorldSpellMotion && DeliveryFor(definition, recipe) is
-            SpellDelivery.Flight or SpellDelivery.Directed or SpellDelivery.Drop or SpellDelivery.Overhead or SpellDelivery.Site;
+    /// <summary>候发和离手分开判断。运动由法体接管时，保留追踪、弹跳和折返。</summary>
+    internal enum GroupMode { None, Ground, NativeFlight, RoutedFlight }
+
+    /// <summary>法体可以自行改向，无需因此占用施术者的身体。</summary>
+    internal static GroupMode GroupFor(BasicSpellDefinition definition, SpellRecipe recipe)
+    {
+        if (!AllowsSlots(definition) || recipe.SingleActivation || definition.PayOnEffect || recipe.NeedsMotion ||
+            recipe.Shape is IWorldSpellBody || (recipe.Arrangement?.VolleySize ?? recipe.Count) > SpellSwarm.MaxParts / 2) return GroupMode.None;
+        if (recipe.Shape is IWorldSpellReturningProjectile) return GroupMode.NativeFlight;
+        var delivery = recipe.Source?.Delivery ?? DeliveryFor(definition, recipe);
+        if (delivery is SpellDelivery.Drop or SpellDelivery.Overhead or SpellDelivery.Site) return GroupMode.Ground;
+        if (delivery is not (SpellDelivery.Flight or SpellDelivery.Directed)) return GroupMode.None;
+        return recipe.Shape is IWorldSpellMotion || recipe.DurationByStep != null
+            ? GroupMode.NativeFlight : GroupMode.RoutedFlight;
+    }
+
+    /// <summary>投射物只占用自己的运动，人物、坐骑和牵引控制仍需独占。</summary>
+    internal static bool OwnsMotion(BasicSpellDefinition definition, SpellRecipe recipe) =>
+        recipe.NeedsMotion || recipe.Shape is IWorldSpellMotion && GroupFor(definition, recipe) == GroupMode.None;
+
+    /// <summary>共用阵位使用实际离手位置，原术接管的运动和按路程计时的轨迹继续生效。</summary>
+    private static void FormProjectiles(BasicSpellDefinition definition, SpellRecipe basis, SpellRecipe recipe)
+    {
+        if (recipe.Source == null) recipe.Origin = SpellOrigins.AboveSource(1.12f);
+        var contact = recipe.Contact;
+        const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
+        recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
+            contact.Barrier, contact.RepeatContacts, contact.Force);
+        if (recipe.FlightRoute != SpellFlightRoute.Native || recipe.Trajectory != basis.Trajectory) return;
+        if (basis.ElevatedTrajectory != null) recipe.Trajectory = basis.ElevatedTrajectory;
+        else if (GroupFor(definition, basis) == GroupMode.RoutedFlight &&
+                 DeliveryFor(definition, basis) == SpellDelivery.Directed)
+            recipe.Trajectory = SpellTrajectories.ToAim(recipe.Duration);
+    }
 
     internal static bool IsOpening(string id) => id is OrbitRelease or DeepOrbitRelease || IsSource(id);
     internal static bool IsFlight(string id) => id is "arc" or "low_arc" or "sky_fall" or FlankFlight or DiveFlight or ReturnSweep;
@@ -211,6 +243,9 @@ internal static partial class SpellV4Catalog
         var recipe = RecipeFor(basis);
         if (!directional)
             return SupportsGroundFollow(definition, recipe) ? SpellV4Follow.AtGround(basis, on) : null;
+        if (GroupFor(definition, recipe) is GroupMode.NativeFlight or GroupMode.RoutedFlight)
+            return new SpellV4Follow { Spell = basis, On = on, Origin = FollowPoint.Result, Aim = FollowPoint.Forward,
+                Direction = FollowDirection.Result, Distance = definition.Range };
         if (!AllowsSlots(definition) || recipe.Count != 1 &&
             recipe.Arrangement?.Mode is not (SpellArrangementMode.Spread or SpellArrangementMode.Ring) ||
             recipe.SingleActivation || recipe.Shape is IWorldSpellLaunch or IWorldSpellContacts or IWorldSpellBody or IWorldSpellMotion)
@@ -280,33 +315,25 @@ internal static partial class SpellV4Catalog
         if (source != null) ApplySource(source, main.Definition, main.Recipe, recipe);
         if (design.Swarm is { } swarm)
         {
-            var delivery = DeliveryFor(main.Definition, main.Recipe);
-            if (!CanGroup(main.Definition, main.Recipe) || recipe.Arrangement != null || recipe.Opening.Seconds > 0 ||
+            var mode = GroupFor(main.Definition, main.Recipe);
+            if (mode == GroupMode.None || recipe.Arrangement != null || recipe.Opening.Seconds > 0 ||
                 gathered || deepGathered || design.Affixes.Contains("sky_fall"))
                 throw new InvalidDataException("本术不能在现有起势上再次布阵");
-            bool ground = delivery is SpellDelivery.Drop or SpellDelivery.Overhead or SpellDelivery.Site;
-            recipe.Arrangement = swarm.Arrange(ground);
-            recipe.Swarm = swarm.Copy();
-            recipe.Swarm.Prepare(swarm.Count >= 64);
-            if (main.Definition.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control))
-                recipe.Swarm.Distribute = false;
             if (swarm.Path.Length > 0)
             {
-                if (design.Affixes.Any(IsFlight)) throw new InvalidDataException("重复指定飞行路径");
+                if (mode != GroupMode.RoutedFlight || design.Affixes.Any(IsFlight))
+                    throw new InvalidDataException("当前法体已有自己的运动或指定路径");
                 recipe.Duration = Mathf.Max(recipe.Duration, .38f * swarm.Path.Length);
             }
-            recipe.Count = swarm.Count;
+            recipe.Arrangement = swarm.Arrange(mode == GroupMode.Ground);
+            recipe.Arrangement.ExpandVolleys(main.Recipe);
+            recipe.Count = recipe.Arrangement.Slots.Length;
+            recipe.Swarm = swarm.Copy();
+            recipe.Swarm.PrepareSlots(recipe.Count, recipe.Count >= 64);
+            if (main.Definition.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control))
+                recipe.Swarm.Distribute = false;
             recipe.Windup = Mathf.Max(recipe.Windup, .15f + swarm.Shift * .001f);
-            if (!ground)
-            {
-                if (source == null) recipe.Origin = SpellOrigins.AboveSource(1.12f);
-                var contact = recipe.Contact;
-                const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
-                recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
-                    contact.Barrier, contact.RepeatContacts, contact.Force);
-                if (delivery == SpellDelivery.Directed && recipe.FlightRoute == SpellFlightRoute.Native)
-                    recipe.Trajectory = SpellTrajectories.ToAim(recipe.Duration);
-            }
+            if (mode != GroupMode.Ground) FormProjectiles(main.Definition, main.Recipe, recipe);
         }
         SpellRecipe followRecipe = null;
         float followCost = 0f;
@@ -350,7 +377,7 @@ internal static partial class SpellV4Catalog
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
             throw new InvalidDataException("人物只能沿可通行的实际路线施法");
         float spread = recipe.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :
-            Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
+            Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f / (recipe.Arrangement?.VolleySize ?? 1);
         int components = design.Affixes.Length + (design.Arrangement != null || design.Cadence.HasValue ? 1 : 0);
         float concentration = deepGathered ? 1.25f : gathered ? .65f : 0f;
         if (IsExpanded(source)) concentration += recipe.Source.Adaptive ? .30f : .15f;

@@ -32,7 +32,7 @@ internal static class TwinLeafV4
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index).Launch = part.Step.Origin;
+            Art(cast.Visuals, part.Step.Index).Part = part;
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
@@ -43,7 +43,7 @@ internal static class TwinLeafV4
                 foot.z += Mathf.Clamp(cast.BodyHeight * .54f, .25f, .82f);
                 part.MoveOrigin(foot + (Vector3)part.Step.Forward * LaunchLead, part.Step.Forward);
             }
-            Art(cast.Visuals, part.Step.Index).Launch = part.Step.Origin;
+            Art(cast.Visuals, part.Step.Index).Part = part;
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -88,7 +88,7 @@ internal static class TwinLeafV4
 
     private sealed class LeafArt(Transform root, WorldSpellCast cast, int seed, bool rear) : IDisposable
     {
-        internal Vector3 Launch;
+        internal SpellInstance Part;
         private readonly ConstructionWorldScope scope = cast.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -118,8 +118,11 @@ internal static class TwinLeafV4
             Vector2 axis = frame.Forward;
             bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : cast.FacingRight;
             float visual = frame.Size.z / frame.ContactSize.z;
-            drawing ??= new TwinLeafDrawing(root, Launch - (Vector3)axis * LaunchLead, Launch, axis, right,
+            Vector3 launch = Part.Step.Origin;
+            Vector3 foot = launch - (Vector3)Part.Step.Forward * LaunchLead;
+            drawing ??= new TwinLeafDrawing(root, foot, launch, axis, right,
                 seed, new SpellAppearance(visual, .22f), WorldSpellEffects.GroundScale(frame.ContactSize));
+            if (Part.Recipe.FormsRing) drawing.Place(foot, launch, (Vector2)frame.Position + Vector2.up * frame.Position.z);
             drawing.FaceAlong(axis, right);
             drawing.Clear();
             drawing.DrawBeat(rear, frame.Position, age, stop);

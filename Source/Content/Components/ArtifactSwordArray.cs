@@ -35,6 +35,8 @@ public struct ArtifactSwordArrayExecutionState : IComponent
 {
     public ArtifactSwordArrayBladeState[] blades = [];
     public Entity artifact;
+    /// <summary>从原件展开到可循环补位的阵形。</summary>
+    internal SpellSwarm formation;
     internal SpellReleaseCadence cadence;
     public int target_in_flight;
     public float started_at;

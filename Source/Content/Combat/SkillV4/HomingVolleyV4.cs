@@ -85,7 +85,8 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMoti
         SpellInstance part = context.Part;
         Vector2 start = part.Frame.Position;
         Vector2 centre = cast.Local == null ? cast.Order.Position : part.Step.Aim;
-        bool middle = part.Step.FormationIndex * 2 == part.Recipe.Count - 1;
+        bool middle = part.Recipe.Swarm?.Distribute == true ||
+            part.Step.Member * 2 == (part.Recipe.Arrangement?.VolleySize ?? part.Recipe.Count) - 1;
         float best = float.PositiveInfinity;
         long winner = long.MaxValue;
 

@@ -29,8 +29,8 @@ internal sealed class TwinLeafDrawing : IDisposable
         Ridge = "#D4DE68", Bark = "#79613A", Chip = "#C6A564", Sap = "#ABBB51", GreenHeart = "#61742C";
 
     private readonly PixelWorldCanvas ground, air;
-    private readonly Vector2 canvasCentre;
-    private readonly Vector3 origin, launch;
+    private Vector2 canvasCentre;
+    private Vector3 origin, launch;
     private Vector2 forward, screenForward, screenCross;
     private readonly int seed;
     private readonly float contactScale;
@@ -41,8 +41,6 @@ internal sealed class TwinLeafDrawing : IDisposable
     internal TwinLeafDrawing(Transform root, Vector3 origin, Vector3 launch, Vector2 forward, bool facingRight,
         int seed, SpellAppearance appearance, float contactScale = 1f)
     {
-        this.origin = origin;
-        this.launch = launch;
         this.seed = seed;
         this.appearance = appearance;
         this.contactScale = contactScale;
@@ -51,7 +49,14 @@ internal sealed class TwinLeafDrawing : IDisposable
             DrawingSize, DrawingSize, Density);
         air = new PixelWorldCanvas(root, "连叶 · 木叶", RenderSortingLayerNames.EffectsTop_5, 1,
             DrawingSize, DrawingSize, Density);
-        Vector2 middle = (Vector2)origin + forward * (TwinLeafCast.Range * .5f);
+        Place(origin, launch, (Vector2)origin + forward * (TwinLeafCast.Range * .5f));
+    }
+
+    /// <summary>移动中的木叶以实际位置居中，原手持起势仍以施术者前方为中心。</summary>
+    internal void Place(Vector3 foot, Vector3 tip, Vector2 middle)
+    {
+        origin = foot;
+        launch = tip;
         if (HasLeafCanopy) middle.y += 1.2f;
         canvasCentre = new Vector2(Mathf.Round(middle.x * Density), Mathf.Round(middle.y * Density)) / Density;
         ground.Place(canvasCentre, false);

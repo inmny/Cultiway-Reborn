@@ -9,6 +9,9 @@ internal struct SpellReleaseCadence(double start)
     /// <summary>齐发占同一拍，逐发在相同的时点规则上错开。</summary>
     internal static int SlotDelay(int slot, bool together, int interval) => together ? 0 : slot * interval;
 
+    /// <summary>一批可以包含多组。零间隔表示所有批次同拍离开。</summary>
+    internal static int BatchDelay(int index, int wave, int spacing) => index / wave * spacing;
+
     /// <summary>固定阵位按预定延时取实际出手时间。</summary>
     internal float At(float delay) => (float)Next + delay;
 

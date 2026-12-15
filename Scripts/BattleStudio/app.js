@@ -22,9 +22,10 @@ const modeName = (n) => ({ 1: '双人对决', 3: '三面围攻', 10: '一敌十'
 const handTitle = (cfg) => [...new Set(cfg.left.cards.map((c) => title(c.design.Basis)))].join(' · ');
 const spellCount = (card) => {
   const { Swarm: s, Cadence: c, Basis: id } = card.design;
-  if (s) return slots(s);
-  if (c?.Interval) return 1 + Math.floor(c.Duration / c.Interval);
-  return pool.book.get(id)?.count ?? 1;
+  const count = pool.book.get(id)?.count ?? 1;
+  if (s) return slots(s) * count;
+  if (c?.Interval) return (1 + Math.floor(c.Duration / c.Interval)) * count;
+  return count;
 };
 let rows = state.rows;
 let current,
@@ -43,9 +44,16 @@ const settings = () => draft[side];
 function info(card) {
   const d = card.design,
     s = d.Swarm;
-  if (s) return `${layouts[s.From]} → ${layouts[s.To]}　${slots(s)} 份 · ${card.size}%`;
+  if (s) return `${layouts[s.From]} → ${layouts[s.To]}　${spellCount(card)} 份 · ${card.size}%`;
   if (d.Stages) return `接 ${d.Stages.map((e) => title(e.Spell)).join('、')}`;
   return sources[d.Affixes[0]] || (d.Cadence ? '节拍编排' : '原式');
+}
+function waveSummary(main, swarm) {
+  const count = slots(swarm);
+  const groups = main.count > 1 ? `${count} 组 × ${main.count} 份　` : '';
+  const together = main.count > 1 && main.gap ? '各组同拍起发' : '齐发';
+  const timing = swarm.Wave >= count || !swarm.Spacing ? together : `${Math.ceil(count / swarm.Wave)} 批`;
+  return groups + timing;
 }
 function editor() {
   const card = active(),
@@ -89,9 +97,9 @@ function editor() {
       html += select('起势', 'From', layouts, s.From) + select('离阵', 'To', layouts, s.To);
       html +=
         integer('凝聚间隔 / 毫秒', 'Beat', 50, 600, s.Beat) +
-        integer('蓄势窗口 / 毫秒', 'Window', s.Beat, Math.min(3600, s.Beat * 35), s.Window);
+        integer('蓄势窗口 / 毫秒', 'Window', s.Beat, Math.min(3600, s.Beat * (maxGroups(main) - 1)), s.Window);
       html +=
-        integer('每批放行 / 份', 'Wave', 1, slots(s), Math.min(s.Wave, slots(s))) +
+        integer(main.count > 1 ? '每批放行 / 组' : '每批放行 / 份', 'Wave', 1, slots(s), Math.min(s.Wave, slots(s))) +
         integer('批间隔 / 毫秒', 'Spacing', 0, 1000, s.Spacing);
       html +=
         integer('法体尺寸 / %', 'size', 75, 220, card.size) +
@@ -99,7 +107,7 @@ function editor() {
     }
     html += '</div>';
     html += s
-      ? `<p class="hint"><b>${slots(s)} 份</b>　${s.Wave >= slots(s) || !s.Spacing ? '齐发' : Math.ceil(slots(s) / s.Wave) + ' 批'}　半径 ${s.Extent / 4} 格　${s.Distribute ? '分敌' : '集火'}</p>`
+      ? `<p class="hint"><b>${spellCount(card)} 份</b>　${waveSummary(main, s)}　半径 ${s.Extent / 4} 格　${s.Distribute ? '分敌' : '集火'}</p>`
       : `<p class="hint">${elements[main.element]}系　射程 ${main.range} 格　${main.close ? '实际贴身接触后产生余劲' : main.group ? '选择变阵可以改变数量、尺寸和轨迹' : '按原有法体提供兼容的编排'}</p>`;
   } else if (tab === 'links') {
     const openings = { '': '本体' };
@@ -107,7 +115,9 @@ function editor() {
       if (![6, 10].includes(d.Cadence?.Layout)) openings[id] = sources[id];
     html =
       '<div class="grid">' + select('施法源', 'source', openings, d.Affixes.find((k) => sources[k]) || '');
-    if (s && flying(main)) html += select('飞行轨迹', 'route', paths, s.Path.join(','));
+    if (s && routable(main)) html += select('飞行轨迹', 'route', paths, s.Path.join(','));
+    if (s && main.groupMode === 'NativeFlight')
+      html += '<p class="hint">离阵后沿用原术运动</p>';
     if (s)
       html +=
         integer('换阵 / 毫秒', 'Shift', 240, 2200, s.Shift) +
@@ -311,7 +321,7 @@ $('editor').onchange = (e) => {
       if (!list.some((v) => v.id === stage.Spell)) stage.Spell = list[0].id;
     }
     if (key === 'Repeat') stage.Interval = 180;
-  } else if (key === 'realm') setRealm(settings(), +value);
+  } else if (key === 'realm') setRealm(settings(), +value, pool.book);
   else if (key === 'form') {
     delete d.Cadence;
     delete d.Swarm;
@@ -336,9 +346,9 @@ $('editor').onchange = (e) => {
   } else if (s) {
     const together = s.Wave >= slots(s);
     s[key] = key === 'Distribute' ? Boolean(+value) : +value;
-    s.Window = Math.min(3600, 35 * s.Beat, Math.max(s.Beat, s.Window));
+    s.Window = Math.min(3600, (maxGroups(spell()) - 1) * s.Beat, Math.max(s.Beat, s.Window));
     if (key !== 'Wave') s.Wave = together ? slots(s) : Math.min(slots(s), s.Wave);
-    s.Spacing = Math.min(s.Spacing, Math.floor(6000 / Math.max(1, Math.floor((slots(s) - 1) / s.Wave))));
+    s.Spacing = Math.min(s.Spacing, Math.floor((6000 - lastDelay(spell())) / Math.max(1, Math.floor((slots(s) - 1) / s.Wave))));
   }
   changed();
 };
@@ -404,8 +414,9 @@ function paint(now) {
     s = d.Swarm,
     skill = spell(),
     n = spellCount(card);
-  const release = s ? 0.15 + s.Shift / 1000 : 0.75;
-  const duration = s ? release + (Math.floor((n - 1) / s.Wave) * s.Spacing) / 1000 + 1.5 : 2.4;
+  const times = s ? releases(skill, s) : [];
+  const release = s ? Math.max(0.46, 0.15 + s.Shift / 1000) : 0.75;
+  const duration = s ? release + times[n - 1] / 1000 + 1.5 : 2.4;
   const t = ((now - previewStart) / 1000) % duration;
   const ground = !flying(skill);
   const w = board.width,
@@ -456,7 +467,7 @@ function paint(now) {
     const scale = s ? (unit * s.Extent) / 4 : 0;
     let px = (ground ? 550 : cx) + y * scale,
       py = cy - x * scale * 0.73 - (ground ? 0 : z * scale * 0.69);
-    const age = t - release - (s ? (Math.floor(i / s.Wave) * s.Spacing) / 1000 : 0);
+    const age = t - release - (s ? times[i] / 1000 : 0);
     if (!s) {
       px = cx + 64;
       py = cy + (i - (n - 1) / 2) * Math.min(36, 282 / n);
@@ -497,7 +508,7 @@ function paint(now) {
   ctx.font = '16px sans-serif';
   ctx.fillText(
     s
-      ? `每批 ${Math.min(s.Wave, n)} 份　${paths[s.Path.join(',')]}　·　实际施放与命中请看实机回放`
+      ? `每批 ${Math.min(s.Wave, slots(s))} 组　${routable(skill) ? paths[s.Path.join(',')] : '原术'}　·　实际施放与命中请看实机回放`
       : '当前为原有术式，实际形态请看实机回放',
     28,
     h - 21,
@@ -527,7 +538,7 @@ function eventName(event) {
   const swarm = card?.design.Swarm;
   const label = title(event.spell);
   if (event.kind === 'follow') return `↳ ${label}`;
-  return swarm ? `${label} · ${layouts[swarm.To]} ${slots(swarm)}` : label;
+  return swarm ? `${label} · ${layouts[swarm.To]} ${spellCount(card)}` : label;
 }
 function view(row, restore = false) {
   if (!row) return;
@@ -751,7 +762,9 @@ function importPlan(cfg) {
           ) ||
           swarm.Beat < 50 ||
           swarm.Wave < 1 ||
-          slots(swarm) > 36)
+          slots(swarm) > maxGroups(main) ||
+          (swarm.Path.length && !routable(main)) ||
+          releases(main, swarm).at(-1) > 6000)
       )
         throw Error();
       if (d.Cadence && !main.layout.some((x) => JSON.stringify(x.value) === JSON.stringify(d.Cadence)))

@@ -345,7 +345,13 @@ internal static partial class SpellV4Catalog
         SetPayment(original, recipe);
         recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
         recipe.DirectStrike = SpellActorActions.IsDirectStrike(recipe);
-        if (recipe.DirectStrike) original.Channel |= ActiveAbilityChannel.Combat;
+        // 点地投射仍可手动瞄准，具有实际伤害的攻击法体也可由战斗选招。
+        bool damagingFlight = original.Role == BasicSpellRole.Attack && original.TargetMode == ActiveAbilityTargetMode.Point &&
+            AllowsSlots(original) && !original.PayOnEffect && !recipe.NeedsMotion && !recipe.SingleActivation &&
+            recipe.Shape is IWorldSpellLaunch and not (IWorldSpellBody or IWorldSpellResolvedAim) &&
+            recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still &&
+            (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Damage) != 0;
+        if (recipe.DirectStrike || damagingFlight) original.Channel |= ActiveAbilityChannel.Combat;
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
     }

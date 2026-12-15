@@ -25,7 +25,7 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 string selection = "__STAGE__";
-if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail"))
+if (selection is not ("1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley"))
     throw new ArgumentException("未知阶段 " + selection);
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
@@ -174,6 +174,49 @@ async System.Threading.Tasks.Task Fire(string key, string id, float seconds, Act
     Save();
     Check(!casts.Contains(cast), key + " 已收势");
     Check(phases.Any(p => p.StartsWith("V4 Released")), key + " 实际出手");
+}
+if (selection == "volley")
+{
+    Check(Rejected(new { Rules = 3, Basis = "v4.homing_volley", Swarm = new { Window = 1900, Beat = 100 } }),
+        "二十组追星矢展开超过九十六份，编译前拒绝");
+    Check(Rejected(new { Rules = 3, Basis = "v4.ricochet_needle", Swarm = new { Path = new[] { 1 } } }),
+        "回针保留反弹，不叠加另一套运动");
+    foreach (var (basis, members, gap) in new[] {
+        ("v4.metal_needles", 3, 0), ("v4.homing_volley", 5, 47), ("v4.twin_leaf", 2, 200),
+        ("v4.tile_scatter", 3, 95), ("v4.returning_disc", 1, 0), ("v4.bouncing_seed", 1, 0),
+        ("v4.ricochet_needle", 1, 0), ("v4.frost_awl", 1, 0), ("v4.lob_stone", 1, 0),
+        ("v4.venom_pouch", 1, 0), ("v4.lateral_bolt", 1, 0), ("v4.snowball", 1, 0), ("v4.kindle_spark", 1, 0) })
+    {
+        Place(caster.Base, aim - Vector2.right * 3.7f);
+        Place(enemy, aim);
+        Place(second, aim + Vector2.up * 1.8f);
+        string id = Register(new { Rules = 3, Basis = basis, Swarm = new {
+            From = 1, To = 5, Beat = 100, Window = 300, Wave = 2, Spacing = 160,
+            Shift = 520, Extent = 9, Distribute = false } });
+        await Fire(basis, id, 3.4f);
+        var facts = history.Last().Facts;
+        var released = facts.Where(f => f.Phase.StartsWith("V4 Released")).OrderBy(f => f.WorldTime).ToArray();
+        Check(released.Length == members * 4 && released.Select(f => f.Point).Distinct().Count() == members * 4,
+            basis + " 四组实际出手，各有阵位");
+        var expected = Enumerable.Range(0, members * 4)
+            .Select(i => i / (2 * members) * 160 + i % members * gap).OrderBy(v => v);
+        Check(released.Zip(expected, (f, at) => Math.Abs(f.WorldTime - released[0].WorldTime - at * .001)).Max() < .085,
+            basis + " 保持组内时差，组间可交错放行");
+        Check(facts.Any(f => f.HealthLost > 0 || f.Phase.StartsWith("V4 StatusApplied") || f.Phase.StartsWith("V4 Ignited")),
+            basis + " 实际命中、施加状态或点燃");
+        results.Add(new { basis, count = released.Length, damage = facts.Sum(f => f.HealthLost) });
+    }
+    Place(caster.Base, aim - Vector2.right * 3.7f);
+    Place(enemy, aim);
+    Place(second, away);
+    string ring = Register(new { Rules = 3, Basis = "v4.metal_needles",
+        Cadence = new { Layout = 10, Extent = 10, Interval = 260, Duration = 520, Together = true },
+        Stages = new[] { new { Spell = "v4.fire_pillar", On = (int)SpellEventKind.Damage } } });
+    await Fire("环发金针接炎柱", ring, 4f);
+    var events = history.Last().Facts;
+    Check(events.Count(f => f.Phase.StartsWith("V4 Released")) == 10 &&
+        events.Count(f => f.Phase.EndsWith("接续受理 · v4.fire_pillar")) == 1,
+        "三组三针同拍，整阵一次实伤接出炎柱");
 }
 if (selection == "ground")
 {

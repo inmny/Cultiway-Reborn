@@ -9,6 +9,7 @@ using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.General;
@@ -49,6 +50,7 @@ public partial class ArtifactAbilities
             NumberSpec(EffectRadius),
             NumberSpec(EffectDuration),
             IntegerSpec(EffectCount),
+            LayoutSpec,
             NumberSpec(Cooldown),
             NumberSpec(ActivationCost),
             // 仅兼容旧百宝阁蓝图；分光剑阵不再生成或使用维持灵力参数。
@@ -69,6 +71,7 @@ public partial class ArtifactAbilities
             ArtifactAbilityValue.Number(DamageMultiplier, 0.025f * context.scales.Potency),
             ArtifactAbilityValue.Number(EffectRadius, 3.4f * context.scales.Range),
             ArtifactAbilityValue.Number(EffectDuration, 14f * context.scales.Duration),
+            ComposeLayout(context),
             ArtifactAbilityValue.Integer(
                 EffectCount,
                 Mathf.Clamp(
@@ -78,7 +81,7 @@ public partial class ArtifactAbilities
             ArtifactAbilityValue.Number(Cooldown, ScaledCooldown(context, 20f, 6f)),
             ArtifactAbilityValue.Number(ActivationCost, ScaledCost(context, 3.2f)),
         ];
-        SplittingSwordArray.DescribeInstance = ability => string.Format(
+        SplittingSwordArray.DescribeInstance = ability => FormationLabel(ability) + LM.Get("Cultiway.SpellDetails.swarm.Ring") + " · " + string.Format(
             LM.Get("Cultiway.ArtifactAbility.SplittingSwordArray.Description"),
             ability.GetInteger(EffectCount),
             ability.GetNumber(EffectRadius),
@@ -108,6 +111,14 @@ public partial class ArtifactAbilities
         });
     }
 
+    /// <summary>阵器只决定原始剑影数和展开时间，离阵后由原剑阵管理可再用的空位。</summary>
+    internal static SpellSwarm ArrayFormation(ArtifactAbilityInstance ability)
+    {
+        int count = Mathf.Clamp(ability.GetInteger(EffectCount), 8, ArtifactSwordArrayExecution.MaxBladeCount);
+        float seconds = Mathf.Min(.78f, Mathf.Max(3f, ability.GetNumber(EffectDuration)) * .12f);
+        return SpellSwarm.ForBodies(count, LayoutOf(ability), count, 0, Mathf.RoundToInt(seconds * 1000f) - 150);
+    }
+
     private static bool LaunchSplittingSwordArray(
         ArtifactAbilityExecutionContext context,
         ArtifactAbilityInstance ability,
@@ -129,7 +140,7 @@ public partial class ArtifactAbilities
             execution,
             controller,
             context.artifact,
-            ability.GetInteger(EffectCount),
+            ArrayFormation(ability),
             ability.GetNumber(EffectRadius),
             ability.GetNumber(EffectDuration)))
         {

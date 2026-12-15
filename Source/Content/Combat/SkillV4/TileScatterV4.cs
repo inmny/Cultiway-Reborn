@@ -38,7 +38,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth, repeat: SpellRepeat.OncePerFormationTarget)],
     };
 
-    private static Flight Profile(in CastStep step) => volley[Mathf.Min(step.FormationIndex, volley.Length - 1)];
+    private static Flight Profile(in CastStep step) => volley[Mathf.Min(step.Member, volley.Length - 1)];
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * .18f + Vector3.forward * .62f;
 
@@ -109,7 +109,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
         private AbilityHeightField Terrain => ConstructedAbilityService.BodyTerrain;
         private Flight Flight => drawFlights[0];
         internal float Windup => part.Recipe.Windup;
-        internal float Release => FirstThrow + part.Step.FormationIndex * part.Recipe.Interval;
+        internal float Release => FirstThrow + part.Step.Member * part.Recipe.Interval;
         private float SplashRadius => Radius * WorldSpellEffects.GroundScale(part.Frame.ContactSize);
         private bool Allowed(WorldTile tile) => tile != null && cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f));
         private bool OnSplash(Vector3 impact, Vector2 foot) => TileScatterCast.OnSplash(impact, foot, map, Terrain, Allowed, SplashRadius);
@@ -128,7 +128,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
             }
             if (!held)
             {
-                part.MoveOrigin(part.Step.Origin, heading, aim);
+                part.MoveOrigin(part.NominalOrigin, heading, aim);
                 return;
             }
             origin = cast.Caster.current_position;
@@ -157,8 +157,10 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
             if (released && !Flight.Released) Flight.Release(part.Step.Origin, part.Step.Aim);
             if (Flight.Released && Flight.Hit.Kind == Surface.None && part.Frame.Velocity.sqrMagnitude > .00001f)
                 Flight.Direction = part.Frame.Forward;
+            if (part.Recipe.FormsRing)
+                drawing.Place((Vector2)part.Frame.Position + Vector2.up * (part.Frame.Position.z * .5f));
             drawing.Draw(time, cast.LocalCaster?.Alive ?? cast.Caster.isAlive(), cast.Foot.y, drawFlights, Hand,
-                part.Step.FormationIndex, Mathf.Max(0, part.Recipe.Count - 1 - part.Step.FormationIndex));
+                part.Step.Member, held ? volley.Length - 1 - part.Step.Member : 0);
         }
 
         internal void Sweep(in SpellFrame next, List<SpellContact> results)

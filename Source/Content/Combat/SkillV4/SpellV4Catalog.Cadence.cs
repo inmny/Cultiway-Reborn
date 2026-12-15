@@ -55,6 +55,8 @@ internal static partial class SpellV4Catalog
 
         if (ExtentLimit(basis, SpellV4Layout.Tempo) >= 20)
             yield return OpeningCadence(basis, SpellV4Layout.Tempo);
+        bool flight = GroupFor(definition, recipe) is GroupMode.NativeFlight or GroupMode.RoutedFlight;
+        if (flight) yield return OpeningCadence(basis, SpellV4Layout.Ring);
         if (recipe.Count != 1 && recipe.Source == null) yield break;
         if (recipe.SharesEffect) yield return OpeningCadence(basis, SpellV4Layout.Pulse);
         if (!AllowsSlots(definition) || definition.Range < 2.2f) yield break;
@@ -75,7 +77,7 @@ internal static partial class SpellV4Catalog
         {
             yield return OpeningCadence(basis, SpellV4Layout.Column);
             yield return OpeningCadence(basis, SpellV4Layout.Fan);
-            if (recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts))
+            if (!flight && recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts))
                 yield return OpeningCadence(basis, SpellV4Layout.Ring);
         }
     }
@@ -275,6 +277,14 @@ internal static partial class SpellV4Catalog
         recipe.Arrangement = new SpellArrangement { Mode = cadence.Mode, Slots = slots,
             Independent = IsIndependent(bases[basis].Recipe, cadence.Layout), EvenShares = cadence.Layout == SpellV4Layout.Pulse,
             GroundPattern = cadence.GroundPattern, RingRadius = cadence.Layout == SpellV4Layout.Ring ? cadence.Extent * .25f : 0f };
+        if (cadence.Layout == SpellV4Layout.Ring)
+        {
+            var (definition, original) = bases[basis];
+            recipe.Arrangement.ExpandVolleys(original);
+            recipe.Count = recipe.Arrangement.Slots.Length;
+            if (original.Count > 1) recipe.Interval = original.Interval;
+            FormProjectiles(definition, original, recipe);
+        }
         return recipe;
 
         bool InvalidParameters(SpellV4Cadence value, int limit)
@@ -282,7 +292,7 @@ internal static partial class SpellV4Catalog
             if (value.Layout == SpellV4Layout.Tempo)
                 return value.Extent < 20 || value.Extent > limit || value.Interval != 0 || value.Duration != 0 || value.Together;
             return value.Interval < MinimumBeat(recipe, value.Layout) || value.Duration < value.Interval ||
-                value.Duration > MaximumWindow || value.Extent < (value.Layout == SpellV4Layout.Route ? -limit : 0) ||
+                value.Duration > MaximumWindow || value.Layout == SpellV4Layout.Ring && value.Count * recipe.Count > SpellSwarm.MaxParts || value.Extent < (value.Layout == SpellV4Layout.Route ? -limit : 0) ||
                 value.Extent > limit || value.Together && !CanFireTogether(value) || !HasDistinctPositions(value);
         }
     }

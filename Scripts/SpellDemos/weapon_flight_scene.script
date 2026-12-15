@@ -55,7 +55,7 @@ bool Use(ActorExtend owner, ActiveAbilityHandle handle, Actor target)
     owner.Base.attack_timer = 999;
     return used;
 }
-async Task Setup(Actor source, Actor target)
+async Task Setup(Actor source, Actor target, bool possess = true)
 {
     foreach (var actor in World.world.units.getSimpleList().Where(a => a != source).ToArray())
     {
@@ -65,7 +65,8 @@ async Task Setup(Actor source, Actor target)
     var owner = source.GetExtend();
     CombatStatusEffects.ApplyStatus(source, boost, 10000, source);
     owner.MarkCultiwayStatsDirty();
-    Ready(source);
+    if (possess) Ready(source);
+    else source.updateStats();
     source.attack_timer = target.attack_timer = 999;
     await Advance(.16f);
     Place(source, 64.35f);

@@ -24,7 +24,9 @@ internal sealed class SpellV4Summary
         if (design.Swarm is { } swarm)
         {
             string Layout(SwarmLayout layout) => LMTools.GetOrKey(Prefix + "swarm." + layout);
-            (Affixes ??= new())["swarm"] = Layout(swarm.From) + " → " + Layout(swarm.To) + " ×" + swarm.Count;
+            int volley = SpellV4Catalog.RecipeFor(design.Basis)?.Count ?? 1;
+            string quantity = volley == 1 ? swarm.Count.ToString() : $"{swarm.Count}×{volley}";
+            (Affixes ??= new())["swarm"] = Layout(swarm.From) + " → " + Layout(swarm.To) + " ×" + quantity;
         }
         if (design.Cadence is { } cadence)
         {

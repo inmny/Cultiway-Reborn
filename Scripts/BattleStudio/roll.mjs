@@ -70,7 +70,18 @@ export const cadences = {
   GroundScatter: '散落',
   Ring: '环发',
 };
-export const flying = (spell) => ['Flight', 'Directed'].includes(spell.delivery);
+export const flying = (spell) => spell.groupMode === 'NativeFlight' || ['Flight', 'Directed'].includes(spell.delivery);
+export const routable = (spell) => flying(spell) && spell.groupMode !== 'NativeFlight';
+export const maxGroups = (spell) => Math.floor(36 / spell.count);
+export const lastDelay = (spell) => (spell.count - 1) * (spell.gap || 0);
+export function releases(spell, swarm) {
+  const times = [];
+  for (let group = 0; group < slots(swarm); group++) {
+    const start = Math.floor(group / swarm.Wave) * swarm.Spacing;
+    for (let i = 0; i < spell.count; i++) times.push(start + i * (spell.gap || 0));
+  }
+  return times.sort((a, b) => a - b);
+}
 export const slots = (swarm) => 1 + Math.floor(swarm.Window / swarm.Beat);
 export const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 export function random(seed) {
@@ -106,7 +117,8 @@ export function swarmFor(spell, realm, rng) {
   const high = realm === 3;
   const ground = !flying(spell);
   const Beat = (high ? 78 : 116) + rng(32);
-  const Window = Math.round(((high ? 1300 : 670) + rng(high ? 410 : 285)) * (ground ? 0.66 : 1));
+  const budget = ((high ? 1300 : 670) + rng(high ? 410 : 285)) * (ground ? 0.66 : 1);
+  const Window = Math.max(Beat, Math.min((maxGroups(spell) - 1) * Beat, Math.round(budget / Math.sqrt(spell.count))));
   const count = 1 + Math.floor(Window / Beat);
   const mode = rng(4);
   const path = Object.keys(paths);
@@ -120,7 +132,7 @@ export function swarmFor(spell, realm, rng) {
     Wave: mode === 0 ? count : mode === 1 ? 1 : 2 + rng(Math.max(1, Math.floor(count * 0.55))),
     Spacing: 85 + rng(125),
     Distribute: !!rng(2),
-    Path: ground ? [] : path[rng(path.length)].split(',').filter(Boolean).map(Number),
+    Path: !routable(spell) ? [] : path[rng(path.length)].split(',').filter(Boolean).map(Number),
   };
 }
 // 记住上次切换前的精确数值，避免反复四舍五入或上限裁剪改变原计划。
@@ -129,7 +141,7 @@ function scaleOf(card) {
   const { Extent, Beat, Window, Wave, Spacing } = card.design.Swarm;
   return { size: card.size, values: { Extent, Beat, Window, Wave, Spacing } };
 }
-export function setRealm(side, realm) {
+export function setRealm(side, realm, book) {
   if (side.realm === realm) return;
   const high = realm === 3;
   side.realm = realm;
@@ -144,16 +156,17 @@ export function setRealm(side, realm) {
       priorScale.delete(card);
       continue;
     }
+    const spell = book.get(card.design.Basis);
     const together = swarm.Wave >= slots(swarm);
     const factor = high ? 1.48 : 1 / 1.48;
     card.size = Math.max(75, Math.min(220, Math.round(card.size * factor)));
     swarm.Extent = Math.max(4, Math.min(40, Math.round(swarm.Extent * factor)));
     swarm.Beat = Math.max(50, Math.min(600, Math.round(swarm.Beat * (high ? 0.75 : 4 / 3))));
-    swarm.Window = Math.max(swarm.Beat, Math.min(3600, 35 * swarm.Beat, Math.round(swarm.Window * factor)));
+    swarm.Window = Math.max(swarm.Beat, Math.min(3600, (maxGroups(spell) - 1) * swarm.Beat, Math.round(swarm.Window * factor)));
     swarm.Wave = together ? slots(swarm) : Math.min(slots(swarm), swarm.Wave);
     swarm.Spacing = Math.min(
       swarm.Spacing,
-      Math.floor(6000 / Math.max(1, Math.floor((slots(swarm) - 1) / swarm.Wave))),
+      Math.floor((6000 - lastDelay(spell)) / Math.max(1, Math.floor((slots(swarm) - 1) / swarm.Wave))),
     );
     priorScale.set(card, { realm: high ? 2 : 3, before, after: JSON.stringify(scaleOf(card)) });
   }

@@ -20,7 +20,7 @@ namespace Cultiway.Content.Artifacts;
 /// </summary>
 internal static class ArtifactSwordArrayExecution
 {
-    internal const int MaxBladeCount = 96;
+    internal const int MaxBladeCount = SpellSwarm.MaxParts;
 
     private const int MaxLaunchesPerUpdate = 4;
     private const float InFlightRatio = 0.5f;
@@ -38,14 +38,14 @@ internal static class ArtifactSwordArrayExecution
         Entity execution,
         Actor owner,
         Entity artifact,
-        int bladeCount,
+        SpellSwarm formation,
         float attackRange,
         float duration)
     {
         if (!ArtifactAppearanceRenderer.TryGetProjectionGeometry(artifact, out var geometry)) return false;
-        int count = Mathf.Clamp(bladeCount, 8, MaxBladeCount);
+        int count = formation.Count;
         float resolvedDuration = Mathf.Max(3f, duration);
-        float formationDuration = Mathf.Min(.78f, resolvedDuration * .12f);
+        float formationDuration = .15f + formation.Shift * .001f;
         float now = (float)World.world.getCurWorldTime();
         float worldSize = ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner);
         float bladeSize = Mathf.Max(worldSize * BladeSizeRatio, Mathf.Min(3f, BattleSpellScale.Resolve(owner.GetExtend()) * .3f));
@@ -89,6 +89,7 @@ internal static class ArtifactSwordArrayExecution
             started_at = now,
             duration = resolvedDuration,
             formation_duration = formationDuration,
+            formation = formation,
             collapse_duration = Mathf.Min(.5f, resolvedDuration * .08f),
             cadence = new SpellReleaseCadence(now + formationDuration),
             attack_range = attackRange,
@@ -175,8 +176,8 @@ internal static class ArtifactSwordArrayExecution
             if (blade.phase == ArtifactSwordArrayBladePhase.Forming)
             {
                 var formation = Ring(ref state, state.blades.Length, actorScale);
-                blade.position = formation.Sample(anchor, blade.phase_origin, blade.slot_index, elapsed,
-                    state.formation_duration, i % 8 * .012f).Position;
+                blade.position = state.formation.Join(anchor, blade.phase_origin, blade.slot_index, elapsed,
+                    ResolveRingRadius(actorScale, state.blades.Length), formation.Slot(anchor, blade.slot_index));
                 if (elapsed < state.formation_duration) continue;
                 blade.phase = ArtifactSwordArrayBladePhase.Arrayed;
                 blade.phase_started_at = now;

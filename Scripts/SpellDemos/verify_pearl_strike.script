@@ -20,7 +20,8 @@ if (natural)
 }
 else
 {
-    await Setup(source, near);
+    // 直接使用自主施法者，避开解除附体附带的原版昏迷和随机推力。
+    await Setup(source, near, possess: false);
     CombatStatusEffects.ApplyStatus(source, hold, 10000f, source);
     source.updateStats();
     source.addAggro(far);
@@ -91,7 +92,6 @@ if (lateFollow)
     Check((bool)learner.Invoke(null, new object[] { owner, "v4.fire_pillar" }), "驾驭者从正常入口学会炎柱");
 }
 if (far != null) Place(far, 82f, centerY);
-ControllableUnit.clear(false);
 MoveCamera.clearFocusUnitOnly();
 World.world.console.Hide();
 WorldTip.hideNow();

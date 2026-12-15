@@ -23,6 +23,7 @@ foreach (var row in entries)
     foreach (var item in outcomes) events.Add(item);
     var traits = (string[])Call("AffixOptions", id);
     var delivery = Call("DeliveryFor", definition, recipe).ToString();
+    var groupMode = Call("GroupFor", definition, recipe).ToString();
     var layout = ((IEnumerable)Call("ArrangementOptions", id)).Cast<object>().Select(option => new {
         kind = Read(option, "Layout").ToString(), value = option
     }).ToArray();
@@ -32,11 +33,11 @@ foreach (var row in entries)
         id, icon = Read(definition, "Icon"), label = Read(definition, "Label"), role = Read(definition, "Role").ToString(),
         combat = ((ActiveAbilityChannel)Read(definition, "Channel") & ActiveAbilityChannel.Combat) != 0,
         close = Read(recipe, "DirectStrike"), step = Implements("ICombatTravel"),
-        motion = (bool)Read(recipe, "NeedsMotion") || Implements("IWorldSpellMotion"),
+        motion = Call("OwnsMotion", definition, recipe),
         pointFollow = point && Read(definition, "PrepareTarget") == null && !(bool)Read(definition, "PrepareWithAim") &&
             !Implements("IWorldSpellBody") && !Implements("IWorldSpellResolvedAim"),
-        group = Call("CanGroup", definition, recipe), delivery, element = Read(recipe, "Material"),
-        count = recipe.Count, range = Read(definition, "Range"), cost = Read(definition, "Cost"),
+        group = groupMode != "None", groupMode, delivery, element = Read(recipe, "Material"),
+        count = recipe.Count, gap = UnityEngine.Mathf.RoundToInt(recipe.Interval * 1000f), range = Read(definition, "Range"), cost = Read(definition, "Cost"),
         events = outcomes.Select(item => item.ToString()).ToArray(), traits, layout
     });
 }

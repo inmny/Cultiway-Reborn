@@ -309,12 +309,14 @@ internal static class SpellV4Creations
             var recipe = SpellV4Catalog.RecipeFor(parent);
             if (recipe == null || !SpellV4Catalog.TryGet(parent, out var definition)) continue;
             var draft = DesignOf(parent)?.CopyForEdit() ?? new SpellV4Design { Basis = parent, Rules = 3 };
-            bool canGroup = draft.Cadence == null && draft.Arrangement == null &&
-                (draft.Swarm != null || SpellV4Catalog.CanGroup(definition, recipe));
+            if (!SpellV4Catalog.TryGet(draft.Basis, out var basis)) continue;
+            var original = SpellV4Catalog.RecipeFor(draft.Basis);
+            var mode = SpellV4Catalog.GroupFor(basis, original);
+            bool canGroup = mode != SpellV4Catalog.GroupMode.None && draft.Cadence == null && draft.Arrangement == null &&
+                recipe.Opening.Seconds <= 0 && !draft.Affixes.Contains("sky_fall") &&
+                !draft.Affixes.Contains(SpellV4Catalog.GatherForce) && !draft.Affixes.Contains(SpellV4Catalog.DeepGatherForce);
             if (canGroup && (random.Next(2) == 0 || pool.Length == 1))
             {
-                var delivery = SpellV4Catalog.DeliveryFor(definition, recipe);
-                bool ground = delivery is SpellDelivery.Drop or SpellDelivery.Overhead or SpellDelivery.Site;
                 int extent = Mathf.Clamp(Mathf.FloorToInt(definition.Range * 1.6f), 4, 28);
                 var swarm = draft.Swarm ?? new SpellSwarm
                 {
@@ -323,10 +325,11 @@ internal static class SpellV4Creations
                     Window = random.Next(460, 460 + 240 * Mathf.Min(6, request.Level)),
                     Distribute = random.Next(2) == 0
                 };
+                swarm.Window = Math.Min(swarm.Window, (SpellSwarm.MaxParts / original.Count - 1) * swarm.Beat);
                 swarm.To = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1);
                 swarm.Wave = random.Next(1, swarm.Count + 1);
                 swarm.Spacing = random.Next(90, 251);
-                if (!ground && request.Level >= 3 && !draft.Affixes.Any(SpellV4Catalog.IsFlight))
+                if (mode == SpellV4Catalog.GroupMode.RoutedFlight && request.Level >= 3 && !draft.Affixes.Any(SpellV4Catalog.IsFlight))
                 {
                     var path = new List<SpellFlightRoute> { (SpellFlightRoute)random.Next(1, 3) };
                     if (random.Next(2) == 0) path.Add((SpellFlightRoute)random.Next(1, 3));
