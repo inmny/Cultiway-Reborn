@@ -15,11 +15,11 @@ internal interface IFlightRemnant
 
 internal sealed partial class WorldSpellBrush
 {
-    private enum ContactArt { Flight, Disperse, Skim, Ripple, Radial, Absorb, Strike, Trace, Furrow }
+    private enum ContactArt { Flight, Disperse, Skim, Ripple, Radial, Absorb, Strike, Furrow }
 
     /// <summary>同一次施放复用画布。只留触点和已裁出的地格，余势不持有目标人物。</summary>
     private readonly struct Impact(ContactArt art, Vector3 point, Vector3 from, Vector2 axis, float at,
-        float power, int seed, string material, long target = 0, List<GroundCoverageV4.Site> sites = null,
+        float power, int seed, string material, long target = 0,
         IFlightRemnant remnant = null, Vector3 size = default, HashSet<Vector2Int> cells = null)
     {
         internal readonly ContactArt Art = art;
@@ -32,10 +32,8 @@ internal sealed partial class WorldSpellBrush
         internal readonly int Seed = seed;
         internal readonly string Material = material;
         internal readonly long Target = target;
-        internal readonly List<GroundCoverageV4.Site> Sites = sites;
         internal float Lifetime => Art switch
         {
-            ContactArt.Trace => 1.28f,
             ContactArt.Furrow => 1.12f,
             ContactArt.Flight => .14f,
             ContactArt.Disperse => .40f,
@@ -68,10 +66,6 @@ internal sealed partial class WorldSpellBrush
             }
             return;
         }
-        if (kind == SpellEventKind.Ground && result.Ground is { } footprint && !recipe.SelfTarget &&
-            recipe.Shape is not GroundAreaV4.AreaShape)
-            GroundTrace(footprint, recipe.Material, frame.Seed);
-
         bool blocked = kind is SpellEventKind.Blocked or SpellEventKind.Obstacle;
         if (kind == SpellEventKind.Damage || blocked)
         {
@@ -159,32 +153,11 @@ internal sealed partial class WorldSpellBrush
     {
         if (impacts.Count >= 48)
         {
-            int extra = impacts.FindIndex(i => i.Art is ContactArt.Furrow or ContactArt.Trace or ContactArt.Flight);
+            int extra = impacts.FindIndex(i => i.Art is ContactArt.Furrow or ContactArt.Flight);
             if (extra < 0 && impact.Art is not (ContactArt.Strike or ContactArt.Absorb or ContactArt.Radial)) return;
             impacts.RemoveAt(Max(0, extra));
         }
         impacts.Add(impact);
-    }
-
-    /// <summary>只在真实落区的可达格留短暂余痕。密集重叠的同材质落点共用一次地面投影。</summary>
-    private void GroundTrace(in SpellGroundFootprint area, string material, int seed)
-    {
-        float span = Max(area.Volume.Half.x, area.Volume.Half.y);
-        if (span < .6f || span > 16f || area.Pieces != null) return;
-        int count = 0;
-        for (int i = impacts.Count - 1; i >= 0; i--)
-        {
-            var mark = impacts[i];
-            if (mark.Art != ContactArt.Trace) continue;
-            if (++count >= 8) return;
-            if (elapsed - mark.At < .20f && material == mark.Material &&
-                ((Vector2)mark.Point - area.Source).sqrMagnitude < .16f * span * span) return;
-        }
-        var field = new GroundCoverageV4.Field(Cast, area);
-        field.Refresh();
-        if (field.Active.Count != 0)
-            AddImpact(new Impact(ContactArt.Trace, area.Source, default, area.Volume.Forward, elapsed, span,
-                seed, material, sites: field.Active));
     }
 
     private void DrawImpacts()
@@ -199,7 +172,6 @@ internal sealed partial class WorldSpellBrush
                     "spell:impact/" + hit.Art, hit.Point, Vector3.one * hit.Power);
             var ink = SpellSourceRuntime.Palette(hit.Material);
             if (hit.Art == ContactArt.Furrow) PaintFurrow(hit, ink, t);
-            else if (hit.Art == ContactArt.Trace) PaintTrace(hit, ink, t);
             else if (hit.Art == ContactArt.Radial) PaintRadial(hit, ink, t);
             else if (hit.Art == ContactArt.Flight) PaintWake(hit, ink, t);
             else if (hit.Art is ContactArt.Disperse or ContactArt.Skim or ContactArt.Ripple) PaintDissolve(hit, ink, t);
@@ -380,36 +352,6 @@ internal sealed partial class WorldSpellBrush
             Line(tail, tip, solid ? .21f : .17f, ink.Belly, fade);
             Line(tail, tip, .112f, ink.Wisp, fade);
             Disc(tip, Vector2.one * (.09f * fade), (i & 1) == 0 ? ink.Flash : ink.Wisp, fade);
-        }
-    }
-
-    private void PaintTrace(in Impact hit, SpellSourceRuntime.Ink ink, float t)
-    {
-        var layer = BehindActors;
-        bool hot = hit.Material is SpellV4Decorations.Fire or Lightning or Yang;
-        int stride = Max(1, hit.Sites.Count / 80);
-        for (int i = 0; i < hit.Sites.Count; i += stride)
-        {
-            Vector3 point = hit.Sites[i].Point;
-            Vector3 delta = point - hit.Point;
-            float phase = t - delta.magnitude / hit.Power * .19f;
-            if (phase < 0f) continue;
-            float fade = Clamp01((1f - t) * 1.65f);
-            float front = Clamp01(1f - phase * 3.8f);
-            float angle = i * 2.39996f + hit.Seed;
-            Vector3 ray = delta.normalized;
-            Vector3 offset = new(Cos(angle) * .18f, Sin(angle) * .17f, 0f);
-            point += offset;
-            Vector3 start = point - ray * .36f, end = point + ray * .32f;
-            layer.Line(start, end, .42f, ink.Deep, .63f * fade);
-            layer.Line(start, point + offset, .20f, hot ? ink.Belly : ink.Face, fade);
-            layer.Line(point + offset, end, .10f, ink.Ridge, .93f * fade);
-            if (front > 0f)
-                layer.Line(point, end, .16f, ink.Flash, front);
-            if (i % 3 == 0) continue;
-            Vector3 tip = point + ray * (.25f * phase) + Vector3.forward * (hot ? phase * 1.7f : 2.8f * phase * (.8f - phase));
-            layer.Line(tip - Vector3.forward * (.28f * fade), tip, .12f, ink.Face, fade);
-            layer.Disc(tip, Vector2.one * (.094f * fade), ink.Wisp, fade);
         }
     }
 }

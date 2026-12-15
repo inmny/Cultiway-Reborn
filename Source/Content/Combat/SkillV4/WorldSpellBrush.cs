@@ -250,8 +250,6 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
             _ => (FireballCast.BurstKind?)null,
         };
         if (!kind.HasValue) return;
-        if (kind == FireballCast.BurstKind.Fire && result.Point.z <= 1.5f)
-            GroundTrace(SpellGroundFootprint.Circle(result.Point, blastRadius, frame.Forward), SpellV4Decorations.Fire, frame.Seed);
         bool meteoric = result.Kind == SpellEventKind.Ground && DescendsSteeply(frame);
         float radius = kind == FireballCast.BurstKind.Fire ? blastRadius : orbRadius;
         bursts.Add(new FireBurst(result.Point, frame.Forward, frame.Seed, elapsed, radius, kind.Value, meteoric));
