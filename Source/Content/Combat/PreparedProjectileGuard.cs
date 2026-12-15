@@ -21,6 +21,9 @@ internal sealed class PreparedProjectileGuard(Actor owner, Kingdom side, float c
     private int frame = -100;
     private bool registered;
 
+    /// <summary>仍有承力余量的阵位才维持连接。</summary>
+    internal bool Available => spent < maximum;
+
     /// <summary>离手时剩余的攻击份额。</summary>
     internal float Remaining => 1f - Mathf.Clamp01(spent / maximum) * .65f;
 

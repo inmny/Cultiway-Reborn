@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed partial class WorldSpellCast : ISpellGroupTargets
+internal sealed partial class WorldSpellCast : ISpellGroupTargets, ISpellFormationWorld
 {
     /// <summary>飞行法体临离阵时复核一次原目标。落地预警和离手后的轨迹仍保持原位。</summary>
     private void LockGroupAim(SpellInstance part)
@@ -44,12 +44,15 @@ internal sealed partial class WorldSpellCast : ISpellGroupTargets
     }
 
     /// <summary>施放时按距瞄点远近分派，目标离开仍可躲过已锁定的落击。</summary>
-    IReadOnlyList<CastAim> ISpellGroupTargets.CollectGroup(in CastAim aim, SpellRecipe recipe)
+    IReadOnlyList<CastAim> ISpellGroupTargets.CollectGroup(in CastAim aim, SpellRecipe recipe) =>
+        CollectTargets(aim, recipe, recipe.Swarm.Extent * .25f);
+
+    /// <summary>初次分派围绕瞄点，归阵再出围绕本人。</summary>
+    private IReadOnlyList<CastAim> CollectTargets(in CastAim aim, SpellRecipe recipe, float radius)
     {
         var centre = aim.Target;
         var origin = aim.Source;
         var axis = aim.Forward;
-        float radius = recipe.Swarm.Extent * .25f;
         var targets = new List<CastAim>();
         if (Local != null)
         {
@@ -74,5 +77,81 @@ internal sealed partial class WorldSpellCast : ISpellGroupTargets
             if (!Allows(foot, recipe.FollowPermission) || offset.sqrMagnitude > recipe.Range * recipe.Range) return;
             targets.Add(new CastAim(origin, foot, offset.sqrMagnitude > .0001f ? offset.normalized : axis, id));
         }
+    }
+
+    /// <summary>所有阵位更新完成后再连边。护卫入阵、离阵或中途遇墙时，作用段与亮线同步变化。</summary>
+    private void JoinDefenders()
+    {
+        foreach (var part in runner.Parts)
+        {
+            if (part.Neighbour is not { } next || part.Released) continue;
+            part.GuardTip = null;
+            if (next.Released || next.Ended || !Ready(part) || !Ready(next)) continue;
+            Vector3 a = part.Volume.Centre, b = next.Volume.Centre;
+            if ((a - b).sqrMagnitude > 36f || FindFlightWall(a, b, .15f, part.Step.FollowPermission) <= 1f) continue;
+            part.GuardTip = b;
+            if (Local == null) openingGuards[part.Step.Index].Place(GuardLine(part, b));
+            brush.DrawGuardLink(a, b, part.Recipe.Material, elapsed);
+        }
+
+        bool Ready(SpellInstance member) => Local != null
+            ? readyGuards.TryGetValue(member, out float capacity) && capacity > 0f
+            : openingGuards.TryGetValue(member.Step.Index, out var guard) && guard.Available;
+    }
+
+    /// <summary>两端实际位置组成细长护面。</summary>
+    private static Core.Skills.AbilityCapsule GuardLine(SpellInstance part, Vector3 tip) =>
+        new(0, part.Volume.Centre, tip, .16f, null);
+
+    /// <summary>同一轮归阵共享一次局部查敌。不同阵列和不同帧分开。</summary>
+    private IReadOnlyList<CastAim> sortieTargets;
+    /// <summary>本帧取样时点和原阵列，防止后招误借另一阵的目标。</summary>
+    private float sortieAt;
+    private SpellSwarm sortieGroup;
+
+    bool ISpellFormationWorld.Home(SpellInstance part, out Vector3 centre)
+    {
+        centre = default;
+        if (Local != null)
+        {
+            if (!LocalCaster.Alive) return false;
+            centre = LocalCaster.Foot;
+        }
+        else
+        {
+            if (!SourceAlive || interruptedWaves || CombatControl.BlocksCast(caster)) return false;
+            centre = caster.current_position;
+            centre.z = caster.position_height;
+        }
+        centre.z += 1.12f;
+        return Allows(centre, part.Step.FollowPermission);
+    }
+
+    bool ISpellFormationWorld.Redeploy(SpellInstance part, int round, out CastAim aim)
+    {
+        aim = default;
+        if (!((ISpellFormationWorld)this).Home(part, out var centre)) return false;
+        var swarm = part.Recipe.Swarm;
+        if (sortieGroup != swarm || sortieAt != elapsed)
+        {
+            sortieAt = elapsed;
+            sortieGroup = swarm;
+            var scan = new CastAim(centre, centre, part.Step.CastForward, 0);
+            sortieTargets = CollectTargets(scan, part.Recipe, part.Recipe.Range);
+        }
+        int count = sortieTargets.Count;
+        for (int i = 0; i < count; i++)
+        {
+            int index = swarm.Distribute ? part.Step.FormationIndex + round : 0;
+            var next = sortieTargets[(index + i) % count];
+            if (part.HasTouched(next.TargetId) || !Allows(next.Target, part.Step.FollowPermission) ||
+                ((Vector2)(next.Target - centre)).sqrMagnitude > part.Recipe.Range * part.Recipe.Range) continue;
+            var heading = (Vector2)(next.Target - part.Frame.Position);
+            aim = new CastAim(part.Frame.Position, next.Target, heading.sqrMagnitude > .0001f ? heading.normalized : next.Forward, next.TargetId);
+            if (Local == null) Report($"归阵再发 · {part.Step.Index}", part.Frame.Position, part.Frame.Age, aim.Forward,
+                next.TargetId, kind: PixelFx.EffectEventKind.Marker, strength: round, height: part.Frame.Position.z);
+            return true;
+        }
+        return false;
     }
 }

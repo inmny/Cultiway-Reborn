@@ -106,10 +106,11 @@ export function choices(data) {
     const pool = ids ? ids.map((id) => book.get(id)) : all.filter((v) => v.pointFollow);
     return pool.filter((v) => v && v.id !== s.id);
   }
-  function triggers(s) {
+  function triggers(s, companions = []) {
     const options = [...s.events, 'Released', 'Expired'];
     if (flying(s) || s.step) options.push('Travelled');
-    return options.filter((key) => events[key] && nextFor(s, key).length);
+    return options.filter((key) => events[key] && nextFor(s, key).length &&
+      companions.every((id) => ['Released', 'Expired', 'Travelled'].includes(key) || book.get(id).events.includes(key)));
   }
   return { all, book, combat, step, attack, group, sourcesFor, nextFor, triggers };
 }
@@ -163,6 +164,7 @@ export function setRealm(side, realm, book) {
     swarm.Extent = Math.max(4, Math.min(40, Math.round(swarm.Extent * factor)));
     swarm.Beat = Math.max(50, Math.min(600, Math.round(swarm.Beat * (high ? 0.75 : 4 / 3))));
     swarm.Window = Math.max(swarm.Beat, Math.min(3600, (maxGroups(spell) - 1) * swarm.Beat, Math.round(swarm.Window * factor)));
+    swarm.Window = Math.max(swarm.Window, swarm.Beat * (card.design.Companions?.length || 0));
     swarm.Wave = together ? slots(swarm) : Math.min(slots(swarm), swarm.Wave);
     swarm.Spacing = Math.min(
       swarm.Spacing,
@@ -179,14 +181,23 @@ export function rollCard(pool, spell, realm, rng) {
   if (spell.group) {
     design.Swarm = swarmFor(spell, realm, rng);
     card.size = (realm === 3 ? 144 : 96) + rng(22);
-    if (sources.length && rng(4)) design.Affixes.push(pick(sources));
+    if (spell.guide && rng(3) === 0) {
+      const swarm = design.Swarm;
+      const partners = pool.attack.filter((v) => v.guide && v.id !== spell.id);
+      if (partners.length) design.Companions = [pick(partners).id];
+      swarm.Path = [];
+      swarm.Bond = 1 + rng(3);
+      swarm.Returns = 1 + rng(realm === 3 ? 2 : 1);
+      swarm.Distribute = swarm.Bond === 3;
+      if (swarm.Bond === 3) design.Affixes.push('intercept_before_release');
+    } else if (sources.length && rng(4)) design.Affixes.push(pick(sources));
   } else {
     const patterns = spell.layout.filter((item) => cadences[item.kind]);
     if (patterns.length && rng(2)) design.Cadence = pick(patterns).value;
     else if (sources.length && rng(2)) design.Affixes.push(pick(sources));
   }
   const hooks = pool
-    .triggers(spell)
+    .triggers(spell, design.Companions)
     .filter((e) => ['Damage', 'Ground', 'Released', 'Arrived', 'StatusApplied'].includes(e));
   const branches = realm === 3 && rng(3) === 0 ? 2 : 1;
   for (let i = 0; i < branches && hooks.length; i++) {

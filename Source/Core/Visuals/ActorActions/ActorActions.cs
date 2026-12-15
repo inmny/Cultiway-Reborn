@@ -40,6 +40,19 @@ internal sealed class ActorAction(Actor actor, ActorActionId id, ActorActionSour
     internal readonly ActorActionSource Source = source;
     internal ActorActionClip Clip => ActorActionClips.Get(Id);
     internal bool Driven { get; private set; } = driven;
+    /// <summary>上一个动作结束前的姿态快照。只用于下一次蓄势，不保留旧动作的控制权。</summary>
+    private ActorActionPose? previous;
+    private double blendAt;
+    private float facing;
+
+    /// <summary>读取前一拍的真实收势，换侧时把持物和重心换到新朝向。</summary>
+    internal void ContinueFrom(ActorAction prior, double at)
+    {
+        previous = prior.Pose(at);
+        blendAt = at;
+        facing = Direction.x * prior.Direction.x < 0f ? -1f : 1f;
+    }
+
     private double startedAt = source == ActorActionSource.NativeAttack
         ? now - ActorActionClips.Get(id).Preparation : now;
     private readonly bool looping = source == ActorActionSource.Activity && duration > ActorActionClips.Get(id).Total;
@@ -83,7 +96,16 @@ internal sealed class ActorAction(Actor actor, ActorActionId id, ActorActionSour
     /// <summary>读取当轮整身姿态。日常动作按世界时钟推进。</summary>
     internal ActorActionPose Pose(double time)
     {
-        if (Driven) return Clip.Sample(phase, progress);
+        if (Driven)
+        {
+            var pose = Clip.Sample(phase, progress);
+            if (previous is not { } from || phase != ActorActionPhase.Prepare) return pose;
+            float blend = Mathf.SmoothStep(0f, 1f, Mathf.Max((float)(time - blendAt) / .105f, Progress * 2.5f));
+            return new ActorActionPose(Mathf.Lerp(from.Lean * facing, pose.Lean, blend),
+                Mathf.Lerp(from.Scale.x, pose.Scale.x, blend), Mathf.Lerp(from.Scale.y, pose.Scale.y, blend),
+                Mathf.Lerp(from.Reach * facing, pose.Reach, blend), Mathf.LerpAngle(from.ItemAngle * facing, pose.ItemAngle, blend),
+                blend < .45f ? from.Frame : pose.Frame);
+        }
         float age = (float)(time - startedAt);
         if (age < Clip.Preparation) return Clip.Sample(ActorActionPhase.Prepare, age / Clip.Preparation);
         age -= Clip.Preparation;
@@ -238,7 +260,15 @@ internal static class ActorActions
             }
         }
         if (!reactions.TryGetValue(actor.id, out Reaction hit) || hit.Actor != actor || !hit.Active(now) || !hit.Visible(now)) return false;
-        float fade = Mathf.Clamp01(1f - (float)(now - hit.Start) / hit.Duration) * hit.Strength;
+        float progress = Mathf.Clamp01((float)(now - hit.Start) / hit.Duration);
+        float fade = (1f - progress) * hit.Strength;
+        // 挡实回弹快，重击先保持倾斜再回稳。受力轨迹和控制时长由原结算负责。
+        float response = hit.Kind switch
+        {
+            ActorReactionKind.Guard => Mathf.Cos(progress * 4.5f),
+            ActorReactionKind.Hit or ActorReactionKind.Stagger => 1f + .46f * Mathf.Sin(progress * 5.8f),
+            _ => 1f
+        };
         (float lean, float squash) = hit.Kind switch
         {
             ActorReactionKind.Hit => (22f, .15f),
@@ -248,7 +278,7 @@ internal static class ActorActions
             ActorReactionKind.Immune => (1.5f, .024f),
             _ => (5f, .065f)
         };
-        pose = new(hit.Kind, -hit.Direction * lean * fade, new(1f + squash * fade * .65f, 1f - squash * fade));
+        pose = new(hit.Kind, -hit.Direction * lean * fade * response, new(1f + squash * fade * .65f, 1f - squash * fade));
         return true;
     }
 
@@ -287,6 +317,9 @@ internal static class ActorActions
                 }
             }
             var next = new ActorAction(actor, id, source, direction, now, driven, seconds);
+            if (driven && current.Actor == actor && current.Identity == actor.data && current.IsActive(now) &&
+                current.Source is ActorActionSource.NativeAttack or ActorActionSource.Ability && !actor.under_forces)
+                next.ContinueFrom(current, now);
             if (active.TryUpdate(key, next, current)) return next;
         }
     }

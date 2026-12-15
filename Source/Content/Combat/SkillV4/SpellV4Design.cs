@@ -43,6 +43,10 @@ internal sealed class SpellV4Design
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public SpellSwarm Swarm;
 
+    /// <summary>主术后依次加入阵列的基础术，按顺序循环。未混编时沿用原编号。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string[] Companions;
+
     /// <summary>可同时存在的后续阶段，各自引用一份登记好的成品。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public SpellStage[] Stages;
@@ -59,6 +63,7 @@ internal sealed class SpellV4Design
     {
         var copy = (SpellV4Design)MemberwiseClone();
         copy.Swarm = Swarm?.Copy();
+        copy.Companions = Companions?.ToArray();
         copy.Stages = Stages?.Select(stage => stage.Copy()).ToArray();
         copy.Affixes = Affixes.ToArray();
         return copy;
@@ -110,8 +115,11 @@ internal sealed class SpellV4Design
         if (Swarm is { } swarm)
         {
             structure += FormattableString.Invariant($"|swarm:{(int)swarm.From},{(int)swarm.To},{swarm.Beat},{swarm.Window},{swarm.Wave},{swarm.Spacing},{swarm.Shift},{swarm.Extent},{swarm.Distribute}");
+            if (swarm.Returns != 0) structure += FormattableString.Invariant($"|return:{swarm.Returns}");
+            if (swarm.Bond != SwarmBond.Independent) structure += $"|bond:{swarm.Bond}";
             foreach (var leg in swarm.Path ?? []) structure += FormattableString.Invariant($",{(int)leg}");
         }
+        if (Companions != null) structure += "|members:" + string.Join(",", Companions);
         if (Stages != null)
             foreach (var branch in Stages)
                 structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}");
@@ -136,6 +144,9 @@ internal sealed class SpellV4Design
             throw new InvalidDataException("按结果接续需要明确的后招");
         if (Swarm != null && (Swarm.Path == null || Arrangement != null || Cadence.HasValue))
             throw new InvalidDataException("变阵与固定编排不能同时占用同一批阵位");
+        if (Companions != null && (Swarm == null || Companions.Length is 0 or > 7 ||
+            Companions.Any(id => !IsToken(id) || id == Basis) || Companions.Distinct().Count() != Companions.Length))
+            throw new InvalidDataException("异种编队需要不同的基础术和共同的阵位");
         if (Stages != null && (Stages.Length is 0 or > 6 || Stages.Any(stage => stage == null || !IsToken(stage.Spell))))
             throw new InvalidDataException("阶段需要有效的成品编号");
         bool composed = Arrangement != null || Cadence.HasValue;

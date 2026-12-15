@@ -180,6 +180,16 @@ public sealed class SpellRecipe(SpellShape shape)
     internal bool SurfaceBound;
     /// <summary>人物提供水平位置，实际术式以该位置的地面为终点。起点高度仍由施法源决定。</summary>
     internal bool GroundAim;
+    /// <summary>交替使用的同阵配方。首位由主术自身承担，子体无需再持有整阵。</summary>
+    internal SpellRecipe[] Companions;
+
+    /// <summary>按稳定阵位取本次使用的形体、接触和效果。</summary>
+    internal SpellRecipe MemberAt(int index)
+    {
+        if (Companions == null) return this;
+        int position = index % (Companions.Length + 1);
+        return position == 0 ? this : Companions[position - 1];
+    }
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
     internal float Preparation => Mathf.Max(Windup, FormsRing ? SpellRingFormation.FirstRelease : Opening.Seconds);
     public bool PoseOncePerFormation;

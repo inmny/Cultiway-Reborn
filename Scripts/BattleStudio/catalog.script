@@ -22,6 +22,8 @@ foreach (var row in entries)
     var outcomes = ((IEnumerable<SpellEventKind>)Call("ResultsOf", id)).ToArray();
     foreach (var item in outcomes) events.Add(item);
     var traits = (string[])Call("AffixOptions", id);
+    // 混编共用本人起手和阵列路径。允许沿用的词条由四代目录给出。
+    var formationTraits = traits.Where(key => !(bool)Call("IsOpening", key) && !(bool)Call("IsFlight", key)).ToArray();
     var delivery = Call("DeliveryFor", definition, recipe).ToString();
     var groupMode = Call("GroupFor", definition, recipe).ToString();
     var layout = ((IEnumerable)Call("ArrangementOptions", id)).Cast<object>().Select(option => new {
@@ -36,9 +38,9 @@ foreach (var row in entries)
         motion = Call("OwnsMotion", definition, recipe),
         pointFollow = point && Read(definition, "PrepareTarget") == null && !(bool)Read(definition, "PrepareWithAim") &&
             !Implements("IWorldSpellBody") && !Implements("IWorldSpellResolvedAim"),
-        group = groupMode != "None", groupMode, delivery, element = Read(recipe, "Material"),
+        group = groupMode != "None", groupMode, guide = (bool)Call("CanGuide", id), join = (bool)Call("CanJoin", id), delivery, element = Read(recipe, "Material"),
         count = recipe.Count, gap = UnityEngine.Mathf.RoundToInt(recipe.Interval * 1000f), range = Read(definition, "Range"), cost = Read(definition, "Cost"),
-        events = outcomes.Select(item => item.ToString()).ToArray(), traits, layout
+        events = outcomes.Select(item => item.ToString()).ToArray(), traits, formationTraits, layout
     });
 }
 var follow = new Dictionary<string, string[]>();

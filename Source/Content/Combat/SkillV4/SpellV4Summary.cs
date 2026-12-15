@@ -28,6 +28,14 @@ internal sealed class SpellV4Summary
             string quantity = volley == 1 ? swarm.Count.ToString() : $"{swarm.Count}×{volley}";
             (Affixes ??= new())["swarm"] = Layout(swarm.From) + " → " + Layout(swarm.To) + " ×" + quantity;
         }
+        if (design.Swarm is { Guided: true } guided)
+        {
+            if (guided.Returns > 0) Affixes["returns"] = LMTools.GetOrKey(Prefix + "returns") + " ×" + guided.Returns;
+            if (guided.Bond != SwarmBond.Independent) Add("bond", Prefix + guided.Bond);
+        }
+        if (design.Companions != null)
+            foreach (string member in design.Companions)
+                if (SpellV4Catalog.TryGet(member, out var row)) Add(member, row.Label);
         if (design.Cadence is { } cadence)
         {
             Add("layout." + cadence.Layout, Prefix + "layout." + cadence.Layout);

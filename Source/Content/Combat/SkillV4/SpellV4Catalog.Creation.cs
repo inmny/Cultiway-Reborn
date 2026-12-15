@@ -325,6 +325,10 @@ internal static partial class SpellV4Catalog
                     throw new InvalidDataException("当前法体已有自己的运动或指定路径");
                 recipe.Duration = Mathf.Max(recipe.Duration, .38f * swarm.Path.Length);
             }
+            if (swarm.Returns is < 0 or > 3 || (uint)swarm.Bond > (uint)SwarmBond.Enclose ||
+                swarm.Guided && (!CanGuide(design.Basis) || recipe.Source != null ||
+                    design.Affixes.Any(IsFlight) || swarm.Path.Contains(SpellFlightRoute.Return)))
+                throw new InvalidDataException("回阵需要可自行改道、从本人离手的独立法体");
             recipe.Arrangement = swarm.Arrange(mode == GroupMode.Ground);
             recipe.Arrangement.ExpandVolleys(main.Recipe);
             recipe.Count = recipe.Arrangement.Slots.Length;
@@ -335,6 +339,7 @@ internal static partial class SpellV4Catalog
             recipe.Windup = Mathf.Max(recipe.Windup, .15f + swarm.Shift * .001f);
             if (mode != GroupMode.Ground) FormProjectiles(main.Definition, main.Recipe, recipe);
         }
+        int intrinsicRules = recipe.Effects.Count;
         SpellRecipe followRecipe = null;
         float followCost = 0f;
         if (design.Follow != null)
@@ -382,15 +387,76 @@ internal static partial class SpellV4Catalog
         float concentration = deepGathered ? 1.25f : gathered ? .65f : 0f;
         if (IsExpanded(source)) concentration += recipe.Source.Adaptive ? .30f : .15f;
         float ownCost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components + concentration));
+        if (recipe.Swarm is { Guided: true } flight)
+        {
+            float leg = Mathf.Max(.58f, recipe.Duration);
+            recipe.Duration = leg * (flight.Returns + 1) + SpellSortie.ReformSeconds * flight.Returns;
+        }
+        if (recipe.Swarm is { Returns: > 0 } guided)
+            ownCost = Mathf.Ceil(ownCost * (1f + .35f * guided.Returns));
         float cost = ownCost + followCost;
         recipe.HasEffectPayment |= followRecipe?.HasEffectPayment == true;
         recipe.EffectCost = main.Definition.PayOnEffect ? ownCost : 0f;
         recipe.UpfrontCost = main.Definition.PayOnEffect ? 0f : ownCost +
             (design.DamageFrequency == SpellDamageFrequency.Legacy ? followRecipe?.UpfrontCost ?? 0f : 0f);
         if (design.Stages != null) recipe = CompileStages(design, recipe, ref cost);
+        if (design.Companions != null) CompileCompanions(design, recipe, intrinsicRules, ownCost, ref cost);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);
         return new CompiledSpellV4(design, definition, recipe);
     }
+
+    /// <summary>同阵成员都要能独立离手，按同一套词条重新校验，整阵只交一次后招费用。</summary>
+    private static void CompileCompanions(SpellV4Design design, SpellRecipe root, int intrinsicRules,
+        float ownCost, ref float cost)
+    {
+        if (root.Count <= design.Companions.Length || !CanJoin(design.Basis) || root.Source != null)
+            throw new InvalidDataException("混编需要足够的独立飞行阵位和同一个起点");
+        var rules = root.Effects.Skip(intrinsicRules).ToArray();
+        var members = new SpellRecipe[design.Companions.Length];
+        float premium = 0f;
+        for (int i = 0; i < members.Length; i++)
+        {
+            string basis = design.Companions[i];
+            if (!CanJoin(basis)) throw new InvalidDataException("成员无法独立离阵");
+            var draft = new SpellV4Design { Rules = 3, Basis = basis, Affixes = design.Affixes, Swarm = design.Swarm };
+            var member = CompileDesign(draft).Recipe;
+            var available = RecipeComposer.AvailableEvents(member);
+            if (rules.Any(rule => (available & rule.Events) != rule.Events))
+                throw new InvalidDataException("编队成员无法交出所需的真实结果");
+            // 用同一条规则对象共享整阵限次、实伤分级和收束。原术的接触与伤害仍归各自所有。
+            member.Effects = member.Effects.Concat(rules).ToArray();
+            member.PreparedTraits = RecipeComposer.VisualTraits(member);
+            member.Swarm = root.Swarm;
+            member.FollowPermission = basis;
+            member.Arrangement = root.Arrangement;
+            root.Range = Mathf.Min(root.Range, member.Range);
+            if (root.Swarm.Guided) root.Duration = Mathf.Max(root.Duration, member.Duration);
+            root.Windup = Mathf.Max(root.Windup, member.Windup);
+            int slots = 1 + (root.Count - i - 2) / (members.Length + 1);
+            premium += (member.UpfrontCost - ownCost) * slots / root.Count;
+            members[i] = member;
+        }
+        premium = Mathf.Ceil(premium);
+        cost += premium;
+        root.UpfrontCost += premium;
+        foreach (var member in members)
+        {
+            if (root.Swarm.Guided) member.Duration = root.Duration;
+            member.Windup = root.Windup;
+            member.Range = root.Range;
+        }
+        root.Companions = members;
+    }
+
+    /// <summary>持续调遣占用原轨迹，带自身追踪、地面延时或定期作用的成员仍用原运动。</summary>
+    internal static bool CanGuide(string id) => CanJoin(id) && bases[id].Recipe is { AfterTravel: 0f, PulseInterval: 0f } recipe &&
+        GroupFor(bases[id].Definition, recipe) == GroupMode.RoutedFlight;
+
+    /// <summary>按投送、受理、数量和用途决定是否可与其他法体共用阵位。</summary>
+    internal static bool CanJoin(string id) => bases.TryGetValue(id, out var entry) && entry.Recipe.Count == 1 &&
+        entry.Definition.Role is BasicSpellRole.Attack or BasicSpellRole.Control &&
+        entry.Definition.Ready == null &&
+        entry.Definition.AimRule == null && GroupFor(entry.Definition, entry.Recipe) is GroupMode.RoutedFlight or GroupMode.NativeFlight;
 }

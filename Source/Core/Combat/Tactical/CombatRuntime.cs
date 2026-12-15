@@ -232,7 +232,9 @@ internal sealed class CombatActorRuntime
     internal double NextPlanAt;
     internal double NextActionAttemptAt;
 
-    /// <summary>独立于普攻恢复的下一轮施法时间。</summary>
+    /// <summary>再查附近同伴战果的时点。</summary>
+    internal double NextRelay;
+    /// <summary>下次尝试并发施放的时点。</summary>
     internal double NextSpellVolleyAt;
 
     /// <summary>各并行法术上次真实成功的时间；候选重排后仍优先照顾久未出手的法术。</summary>

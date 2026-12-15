@@ -93,6 +93,8 @@ public static partial class CombatWorldService
     /// <summary>只在已经实际扣血后清除守方的当前机会，同一窗口至多发出一次失效通知。</summary>
     private static void OnExchangeHealthLost(Actor victim, BaseSimObject attacker, int lost, Vector3? contact)
     {
+        if (victim != null && attacker is Actor source && lost > 0)
+            OfferOpening(source, victim, "Hit", .58f);
         if (victim == null || attacker is not Actor third || victim == third ||
             !ActorStates.TryGetValue(victim.id, out var runtime) || runtime.Exchange is not { } window ||
             window.Source == third || window.Observer != victim || window.ObserverId != victim.id) return;
@@ -139,7 +141,17 @@ public static partial class CombatWorldService
     /// <summary>重新收集当前可用的招式，在真实距离、出手时间和招式权重下择一回手。</summary>
     private static bool TryCounter(Actor actor, CombatActorRuntime runtime, CombatExchange window, double now)
     {
-        Actor enemy = window.Source;
+        if (!TryTimelyAction(actor, runtime, window.Source, now, window.Until, out var ability)) return false;
+        EndExchange(window);
+        PublishExchange(window, CombatExchangeKind.CounterStarted, now, ability, window.Source.GetSimPos());
+        return true;
+    }
+
+    /// <summary>反击和同伴接力按窗口余量共用收招、选择与支付。</summary>
+    private static bool TryTimelyAction(Actor actor, CombatActorRuntime runtime, Actor enemy, double now,
+        double until, out string ability)
+    {
+        ability = null;
         var caster = actor.GetExtend();
         using var candidates = new ListPool<CombatActionCandidate>();
         CombatActionService.Collect(caster, enemy, null, 1f, null, candidates);
@@ -154,7 +166,7 @@ public static partial class CombatWorldService
                 !IsWithinImmediateActionRange(actor, enemy, enemy, candidate) ||
                 !ActiveAbilityService.TryResolveProvider(handle, out var provider) || provider is not ICombatCounterTiming timing) continue;
             float delay = timing.CounterSeconds(handle, enemy);
-            float remaining = (float)(window.Until - now);
+            float remaining = (float)(until - now);
             if (!(delay < remaining)) continue;
             float weight = profile.BaseWeight * (1f + (remaining - delay) / remaining) / (1f + profile.ResourceCost);
             total += weight;
@@ -167,12 +179,12 @@ public static partial class CombatWorldService
         CombatExecutionStatus result = CombatActionService.Execute(selected, context);
         CombatDiagnostics.RecordExecution(result);
         if (result != CombatExecutionStatus.Started) return false;
-        EndExchange(window);
+        ability = selected.Key.EntryId;
+        runtime.SpellLastStartedAt[selected.Key] = now;
         runtime.LastProgressAt = now;
         runtime.ActiveActionUse = use;
         runtime.ActionPresentationUntil = now + TacticalCombatSettings.ActionPresentationDuration;
         ApplyActionMovementConstraint(actor, runtime, selected, now, false);
-        PublishExchange(window, CombatExchangeKind.CounterStarted, now, selected.Key.EntryId, aim);
         return true;
     }
 }

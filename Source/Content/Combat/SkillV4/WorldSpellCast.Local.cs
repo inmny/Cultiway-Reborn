@@ -35,6 +35,16 @@ internal sealed partial class WorldSpellCast
             readyGuards.Add(part, 48f);
     }
 
+    /// <summary>演武中的护线使用与世界相同的两端和宽度。</summary>
+    private static bool GuardContact(SpellInstance member, Vector3 from, Vector3 to, float radius, out float meet)
+    {
+        if (member.GuardTip is not { } tip) return member.Volume.SweepPoint(from, to, radius, out meet);
+        var wall = GuardLine(member, tip);
+        var a = new AbilityCapsule(0, from, from, radius, null);
+        var b = new AbilityCapsule(0, to, to, radius, null);
+        return AbilityPairSweep.Find(a, b, wall, wall, out meet, out _, out _);
+    }
+
     private void EndLocalGuard(SpellInstance part)
     {
         if (!readyGuards.TryGetValue(part, out var remaining)) return;
@@ -111,7 +121,7 @@ internal sealed partial class WorldSpellCast
         bool preparing = false;
         foreach (var pair in Opponent.readyGuards)
         {
-            if (pair.Key.Ended || pair.Value <= 0f || !pair.Key.Volume.SweepPoint(from, to, radius, out float meet) ||
+            if (pair.Key.Ended || pair.Value <= 0f || !GuardContact(pair.Key, from, to, radius, out float meet) ||
                 found && meet >= at) continue;
             barrier = pair.Key;
             at = meet;

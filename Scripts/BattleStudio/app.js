@@ -44,7 +44,7 @@ const settings = () => draft[side];
 function info(card) {
   const d = card.design,
     s = d.Swarm;
-  if (s) return `${layouts[s.From]} → ${layouts[s.To]}　${spellCount(card)} 份 · ${card.size}%`;
+  if (s) return `${d.Companions?.map(title).join("、") || layouts[s.From]} → ${layouts[s.To]}　${spellCount(card)} 份 · ${card.size}%`;
   if (d.Stages) return `接 ${d.Stages.map((e) => title(e.Spell)).join('、')}`;
   return sources[d.Affixes[0]] || (d.Cadence ? '节拍编排' : '原式');
 }
@@ -111,11 +111,29 @@ function editor() {
       : `<p class="hint">${elements[main.element]}系　射程 ${main.range} 格　${main.close ? '实际贴身接触后产生余劲' : main.group ? '选择变阵可以改变数量、尺寸和轨迹' : '按原有法体提供兼容的编排'}</p>`;
   } else if (tab === 'links') {
     const openings = { '': '本体' };
-    for (const id of pool.sourcesFor(main))
+    for (const id of d.Companions || s?.Bond || s?.Returns ? [] : pool.sourcesFor(main))
       if (![6, 10].includes(d.Cadence?.Layout)) openings[id] = sources[id];
     html =
       '<div class="grid">' + select('施法源', 'source', openings, d.Affixes.find((k) => sources[k]) || '');
-    if (s && routable(main)) html += select('飞行轨迹', 'route', paths, s.Path.join(','));
+    if (s && main.join && !d.Affixes.some((key) => sources[key])) {
+      const members = d.Companions ?? [];
+      if (main.guide && !s.Path.includes(3) && members.every((id) => pool.book.get(id).guide)) {
+        html += select('阵内协同', 'Bond', { 0: '各自出击', 1: '并锋', 2: '游龙', 3: '合围' }, s.Bond ?? 0);
+        html += integer('归阵再发 / 轮', 'Returns', 0, 3, s.Returns ?? 0);
+      }
+      for (let i = 0; i < Math.min(7, slots(s) - 1, members.length + 1); i++) {
+        const choices = pool.all.filter((v) => v.id !== main.id && v.join &&
+          (v.id === members[i] || !members.includes(v.id)) && (!(s.Bond || s.Returns) || v.guide) &&
+          (!s.Path.length || v.groupMode === 'RoutedFlight') && d.Affixes.every((key) => v.traits.includes(key)) &&
+          (d.Stages || []).every((stage) => pool.triggers(v).includes(stage.On)));
+        html += select(`同阵法体 ${i + 1}`, `member:${i}`,
+          { '': '无', ...Object.fromEntries(choices.map((v) => [v.id, title(v.id)])) }, members[i] || '');
+      }
+    }
+    if (s && routable(main) && (d.Companions || []).every((id) => routable(pool.book.get(id)))) {
+      const routes = Object.fromEntries(Object.entries(paths).filter(([k]) => !(s.Bond || s.Returns) || !k.includes('3')));
+      html += select('飞行轨迹', 'route', routes, s.Path.join(','));
+    }
     if (s && main.groupMode === 'NativeFlight')
       html += '<p class="hint">离阵后沿用原术运动</p>';
     if (s)
@@ -124,11 +142,14 @@ function editor() {
         select('选敌', 'Distribute', { 1: '分敌', 0: '集火' }, +s.Distribute);
     const traits = main.traits.filter(
       (k) =>
-        ['pierce_on_damage', 'conduct_through_water', 'gather_force', 'gather_force_deep'].includes(k) &&
+        (d.Companions || []).every((id) => pool.book.get(id).traits.includes(k)) &&
+        (s || k !== 'intercept_before_release') &&
+        ['intercept_before_release', 'pierce_on_damage', 'conduct_through_water', 'gather_force', 'gather_force_deep'].includes(k) &&
         (!k.startsWith('gather') || (!s && !d.Cadence)),
     );
     if (traits.length && !d.Cadence) {
       const titles = {
+        intercept_before_release: '待发拦截',
         pierce_on_damage: '实伤穿行',
         conduct_through_water: '沿水传导',
         gather_force: '聚势',
@@ -142,7 +163,7 @@ function editor() {
       );
     }
     html += '</div><h3>真实结果接续</h3>';
-    const hooks = Object.fromEntries(pool.triggers(main).map((k) => [k, events[k]]));
+    const hooks = Object.fromEntries(pool.triggers(main, d.Companions).map((k) => [k, events[k]]));
     const exclusive = d.Stages?.some((stage) => pool.book.get(stage.Spell).motion);
     for (const [i, stage] of (d.Stages || []).entries()) {
       html += `<div class="branch"><div class="row"><button data-action="child:${i}" class="grow">${image(pool.book.get(stage.Spell))}${title(stage.Spell)}　▾</button>${makeButton('cut:' + i, '移除')}</div>`;
@@ -257,7 +278,7 @@ function action(key) {
   if (button === 'child')
     return pickSpell(nextOptions(main, d.Stages[num].On, num), (v) => (d.Stages[num].Spell = v.id));
   if (button === 'append') {
-    const hooks = pool.triggers(main);
+    const hooks = pool.triggers(main, d.Companions);
     const On = hooks.find((k) => !(d.Stages || []).some((b) => b.On === k)) || hooks[0];
     return pickSpell(nextOptions(main, On), (v) =>
       (d.Stages ??= []).push({ Spell: v.id, On, Delay: 120, Limit: 1 }),
@@ -308,7 +329,12 @@ $('editor').onchange = (e) => {
   const card = active(),
     d = card.design,
     s = d.Swarm;
-  if (num != null) {
+  if (key === 'member') {
+    const members = (d.Companions ??= []);
+    if (value) members[+num] = value;
+    else members.splice(+num, 1);
+    if (!members.length) delete d.Companions;
+  } else if (num != null) {
     const stage = d.Stages[num];
     stage[key] = key === 'On' ? value : +value;
     if (key === 'On') {
@@ -325,6 +351,7 @@ $('editor').onchange = (e) => {
   else if (key === 'form') {
     delete d.Cadence;
     delete d.Swarm;
+    delete d.Companions;
     card.size = 100;
     d.Affixes = [];
     if (value === 'swarm') {
@@ -347,6 +374,7 @@ $('editor').onchange = (e) => {
     const together = s.Wave >= slots(s);
     s[key] = key === 'Distribute' ? Boolean(+value) : +value;
     s.Window = Math.min(3600, (maxGroups(spell()) - 1) * s.Beat, Math.max(s.Beat, s.Window));
+    s.Window = Math.max(s.Window, s.Beat * (d.Companions?.length || 0));
     if (key !== 'Wave') s.Wave = together ? slots(s) : Math.min(slots(s), s.Wave);
     s.Spacing = Math.min(s.Spacing, Math.floor((6000 - lastDelay(spell())) / Math.max(1, Math.floor((slots(s) - 1) / s.Wave))));
   }
@@ -416,7 +444,7 @@ function paint(now) {
     n = spellCount(card);
   const times = s ? releases(skill, s) : [];
   const release = s ? Math.max(0.46, 0.15 + s.Shift / 1000) : 0.75;
-  const duration = s ? release + times[n - 1] / 1000 + 1.5 : 2.4;
+  const duration = s ? release + times[n - 1] / 1000 + 1.5 + (s.Returns || 0) * 1.52 : 2.4;
   const t = ((now - previewStart) / 1000) % duration;
   const ground = !flying(skill);
   const w = board.width,
@@ -451,12 +479,15 @@ function paint(now) {
   }
   mark(cx, cy, color);
   mark(671, cy, '#ffaf80');
-  let img = previewIcons.get(skill.id);
-  if (!img) {
-    img = new Image();
-    img.src = state.icons[skill.icon] || state.icons['artifact_atoms/star_silver'];
-    previewIcons.set(skill.id, img);
-  }
+  const roster = [d.Basis, ...(d.Companions || [])].map((id) => {
+    let img = previewIcons.get(id);
+    if (!img) {
+      img = new Image();
+      img.src = state.icons[pool.book.get(id).icon] || state.icons['artifact_atoms/star_silver'];
+      previewIcons.set(id, img);
+    }
+    return img;
+  });
   ctx.imageSmoothingEnabled = false;
   const smooth = Math.min(1, Math.max(0, (t - 0.15) / (release - 0.15)));
   const mix = smooth * smooth * (3 - 2 * smooth);
@@ -467,7 +498,9 @@ function paint(now) {
     const scale = s ? (unit * s.Extent) / 4 : 0;
     let px = (ground ? 550 : cx) + y * scale,
       py = cy - x * scale * 0.73 - (ground ? 0 : z * scale * 0.69);
-    const age = t - release - (s ? times[i] / 1000 : 0);
+    const elapsed = t - release - (s ? times[i] / 1000 : 0);
+    const cycle = Math.min(s?.Returns || 0, Math.max(0, Math.floor(elapsed / 1.52)));
+    const age = elapsed - cycle * 1.52;
     if (!s) {
       px = cx + 64;
       py = cy + (i - (n - 1) / 2) * Math.min(36, 282 / n);
@@ -476,27 +509,41 @@ function paint(now) {
       const u = Math.min(1, age / 0.87),
         path = s?.Path || [];
       const returnTrip = path.includes(3);
-      const f = returnTrip ? 1 - Math.abs(2 * u - 1) : u;
+      const regroup = cycle < (s?.Returns || 0) && age > .87;
+      const f = regroup ? 1 - (age - .87) / .65 : returnTrip ? 1 - Math.abs(2 * u - 1) : u;
       const dx = 671 - px,
         dy = cy - py;
       ctx.beginPath();
       ctx.moveTo(px, py);
       for (let j = 1; j <= 14; j++) {
-        const at = (f * j) / 14;
+        let at = (f * j) / 14;
+        if (s?.Bond === 2 && !regroup)
+          at -= .23 * (i % s.Wave) / Math.max(1, s.Wave - 1) * Math.sin(Math.PI * at);
         let swing = 0;
         if (path.includes(1)) swing += Math.sin(Math.PI * at) * (i % 2 === 0 ? 65 : -65);
         if (path.includes(2)) swing -= Math.sin(at * Math.PI) * 80;
-        ctx.lineTo(px + dx * at, py + dy * at + swing);
-        if (j === 14) {
-          px += dx * at;
-          py += dy * at + swing;
+        const wave = Math.sin(at * Math.PI);
+        const turn = (i + .5) * 2 * Math.PI / n;
+        let x = px + dx * at, y = py + dy * at + swing;
+        if (regroup) y += (i % 2 ? 70 : -70) * wave;
+        else if (s?.Bond === 3) {
+          x += scale * wave * (Math.cos(turn) + at);
+          y += scale * wave * Math.sin(turn) * .73;
+        } else if (s?.Bond) {
+          const merge = Math.min(1, at / .42);
+          x += (cx - px) * (1 - at) * merge;
+          y += ((cy - py) * (1 - at) - 34 * wave) * merge;
+          if (s.Bond === 2) y -= wave * Math.sin(2 * Math.PI * at) * scale * .68;
         }
+        ctx.lineTo(x, y);
+        if (j === 14) { px = x; py = y; }
       }
       ctx.strokeStyle = color + '55';
       ctx.stroke();
     }
-    ctx.globalAlpha = age > 0 ? Math.max(0, 1 - Math.max(age - 0.64, 0) * 3) : 0.88;
+    ctx.globalAlpha = age > 0 && cycle === (s?.Returns || 0) ? Math.max(0, 1 - Math.max(age - 0.64, 0) * 3) : 0.88;
     let size = Math.round(((s ? 18 : 32) * card.size) / 100);
+    const img = roster[i % roster.length];
     if (img.naturalWidth)
       ctx.drawImage(img, Math.round(px - size / 2), Math.round(py - size / 2), size, size);
     ctx.globalAlpha = 1;
@@ -733,6 +780,9 @@ function importPlan(cfg) {
         swarm = d.Swarm,
         main = pool.book.get(d.Basis);
       if (
+        (d.Companions && (!Array.isArray(d.Companions) || !main?.join || !swarm ||
+          d.Companions.length > 7 || d.Companions.length >= slots(swarm) ||
+          d.Companions.some((id) => !pool.book.get(id)?.join))) ||
         !main?.combat ||
         d.Rules !== 3 ||
         !within(card.size, 75, 220) ||
@@ -744,6 +794,7 @@ function importPlan(cfg) {
       if (
         swarm &&
         (d.Cadence ||
+          !within(swarm.Bond ?? 0, 0, 3) || !within(swarm.Returns ?? 0, 0, 3) ||
           !within(swarm.From, 0, 7) ||
           !within(swarm.To, 0, 7) ||
           !within(swarm.Extent, 4, 40) ||
@@ -775,7 +826,7 @@ function importPlan(cfg) {
           d.Stages.length > 3 ||
           d.Stages.some(
             (e) =>
-              !pool.triggers(main).includes(e.On) ||
+              !pool.triggers(main, d.Companions).includes(e.On) ||
               !pool.nextFor(main, e.On).some((v) => v.id === e.Spell) ||
               !within(e.Delay, 0, 2000) ||
               !within(e.Limit, 1, 8) ||

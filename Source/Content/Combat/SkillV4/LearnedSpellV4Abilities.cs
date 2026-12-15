@@ -402,6 +402,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         // 沿用战斗目标表，不为每个候选重新搜图。实际放行时再检查射程和阵营。
         int pressure = Mathf.Min(5, caster.Base._aggression_targets.Count);
         if (design.Swarm is { Distribute: true } && pressure > 1) weight += pressure * 4;
+        if (design.Swarm is { Guided: true } group)
+        {
+            float distance = Vector2.Distance(caster.Base.current_position, target.current_position);
+            if (group.Bond == SwarmBond.Enclose && pressure >= 2) weight += 12;
+            if (group.Bond == SwarmBond.Converge && pressure <= 1) weight += 9;
+            if (group.Bond == SwarmBond.Train && distance > spell.Range * .32f) weight += 8;
+            if (distance < 2.4f && !recipe.GuardsOpening) weight = Mathf.Max(1, weight / 2);
+            if (group.Returns > 0 && pressure >= 2) weight += 5;
+        }
         if (design.Stages != null) weight += Mathf.Min(3, design.Stages.Length) * 3;
         return weight;
     }

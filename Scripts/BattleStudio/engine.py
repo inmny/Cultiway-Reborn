@@ -96,7 +96,7 @@ def validate(config, data):
             if type(card.get('locked', False)) is not bool:
                 raise ValueError('锁定状态无效')
             design = card['design']
-            fields(design, 'Rules Basis Affixes Swarm Stages Cadence')
+            fields(design, 'Rules Basis Affixes Swarm Stages Cadence Companions')
             number(design['Rules'], 3, 3)
             main = spells[design['Basis']]
             if not main['combat']:
@@ -106,9 +106,13 @@ def validate(config, data):
                     raise ValueError('这门法术不支持所选词条')
             if 'Swarm' in design and 'Cadence' in design:
                 raise ValueError('变阵与普通编排只能选择一种')
+            members = sequence(design.get('Companions', []), 7)
+            if 'Companions' in design and (not members or 'Swarm' not in design or not main.get('join') or
+                                          len(set(members)) != len(members) or main['id'] in members):
+                raise ValueError('同阵成员需要不同的可编队法体')
             if 'Swarm' in design:
                 swarm = design['Swarm']
-                fields(swarm, 'From To Window Beat Extent Wave Spacing Shift Path Distribute')
+                fields(swarm, 'From To Window Beat Extent Wave Spacing Shift Path Distribute Returns Bond')
                 for key, low, high in [('From', 0, 7), ('To', 0, 7), ('Window', 50, 3600), ('Beat', 50, 600),
                                        ('Extent', 4, 40), ('Wave', 1, 36), ('Spacing', 0, 1000), ('Shift', 240, 2200)]:
                     number(swarm[key], low, high)
@@ -123,6 +127,18 @@ def validate(config, data):
                     number(leg, 0, 3)
                 if 3 in path[:-1] or path and main['groupMode'] != 'RoutedFlight':
                     raise ValueError('请检查投送方式与折返路径')
+                returns = number(swarm.get('Returns', 0), 0, 3)
+                bond = number(swarm.get('Bond', 0), 0, 3)
+                if members or returns or bond:
+                    if count <= len(members):
+                        raise ValueError('同阵需要足够的阵位并从本人起手')
+                    for key in [main['id'], *members]:
+                        member = spells[key]
+                        if not member.get('join') or (bond or returns) and (not member.get('guide') or 3 in path):
+                            raise ValueError('成员有独立运动，无法共同调遣')
+                        if (path and member['groupMode'] != 'RoutedFlight' or
+                                not set(design['Affixes']).issubset(member.get('formationTraits', []))):
+                            raise ValueError('同阵成员需要能共用出手方式和词条')
             if 'Cadence' in design and not any(design['Cadence'] == item['value'] for item in main['layout']):
                 raise ValueError('请从这门法术现有的编排中选取')
             if number(card['size'], 75, 220) != 100 and 'Swarm' not in design:
@@ -133,6 +149,8 @@ def validate(config, data):
                     fields(stage, 'Spell On Limit Delay Repeat Interval')
                     if stage['Spell'] not in spells or stage['On'] not in main['events'] + ['Released', 'Expired', 'Travelled']:
                         raise ValueError('没有该后招或触发结果')
+                    if any(stage['On'] not in spells[k]['events'] + ['Released', 'Expired', 'Travelled'] for k in members):
+                        raise ValueError('同阵成员需要能提供该后招所需的结果')
                     number(stage['Limit'], 1, 8)
                     number(stage['Delay'], 0, 2000)
                     number(stage.get('Repeat', 1), 1, 4)

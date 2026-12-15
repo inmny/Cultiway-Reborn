@@ -303,6 +303,26 @@ internal static class SpellV4Creations
         if (source != null && !request.Known.Contains(source)) yield break;
         var pool = request.Known.Where(id => SpellV4Catalog.RecipeFor(id) != null).ToArray();
         if (pool.Length == 0) yield break;
+        // 先从已经掌握的独立飞行术里找互补的同伴，避免反复抽到地面或身体动作。
+        if (request.Level >= 3 && random.Next(2) == 0)
+        {
+            string[] pilots = pool.Where(id => SpellV4Catalog.CanGuide(id)).ToArray();
+            if (pilots.Length > 1 && (source == null || pilots.Contains(source)))
+            {
+                string lead = source ?? PickSpell(pilots, request, random, true);
+                var formation = new SpellSwarm
+                {
+                    From = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1),
+                    To = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1),
+                    Beat = random.Next(85, 155), Window = random.Next(480, 420 + 220 * Mathf.Min(request.Level, 6)),
+                    Extent = random.Next(7, 18), Shift = random.Next(300, 711)
+                };
+                formation.Wave = random.Next(1, formation.Count + 1);
+                var draft = new SpellV4Design { Rules = 3, Basis = lead, Swarm = formation };
+                DevelopFormation(draft, formation, request, random, SpellV4Catalog.GroupMode.RoutedFlight);
+                if (draft.Companions != null) yield return (draft, lead);
+            }
+        }
         for (int attempt = 0; attempt < 8; attempt++)
         {
             var parent = source ?? PickSpell(pool, request, random, true);
@@ -336,6 +356,8 @@ internal static class SpellV4Creations
                     if (random.Next(2) == 0) path.Add(SpellFlightRoute.Return);
                     swarm.Path = path.ToArray();
                 }
+                if (request.Level >= 3 && SpellV4Catalog.CanJoin(draft.Basis) && recipe.Source == null)
+                    DevelopFormation(draft, swarm, request, random, mode);
                 draft.Swarm = swarm;
                 yield return (draft, parent);
                 continue;
@@ -361,6 +383,38 @@ internal static class SpellV4Creations
             draft.Stages = [.. draft.Stages ?? [], stage];
             yield return (draft, parent);
         }
+    }
+
+    /// <summary>按已学的不同形体、投送资格和成长层次推演编队。最终仍由正常编译检查词条。</summary>
+    private static void DevelopFormation(SpellV4Design draft, SpellSwarm swarm, SpellV4CreationRequest request,
+        System.Random random, SpellV4Catalog.GroupMode mode)
+    {
+        bool routed = mode == SpellV4Catalog.GroupMode.RoutedFlight && SpellV4Catalog.CanGuide(draft.Basis) &&
+            !draft.Affixes.Any(SpellV4Catalog.IsFlight);
+        if (routed && random.Next(4) != 0)
+        {
+            swarm.Bond = (SwarmBond)random.Next(1, (int)SwarmBond.Enclose + 1);
+            swarm.Returns = random.Next(1, Mathf.Clamp(request.Level - 1, 2, 4));
+            swarm.Path = [];
+            swarm.Distribute = swarm.Bond == SwarmBond.Enclose;
+            if (swarm.Bond == SwarmBond.Enclose && draft.Affixes.Length == 0 && random.Next(2) == 0)
+                draft.Affixes = [SpellProjectileOptions.Guard];
+            if (swarm.Bond == SwarmBond.Train)
+            {
+                swarm.Wave = Mathf.Max(1, swarm.Count / 6);
+                swarm.Spacing = random.Next(75, 141);
+            }
+        }
+        if (draft.Companions != null || random.Next(4) == 0) return;
+        var candidates = request.Known.Select(SpellV4Catalog.FamilyOf).Distinct().Where(id =>
+            id != draft.Basis && SpellV4Catalog.CanJoin(id) &&
+            (!swarm.Guided && swarm.Path.Length == 0 || SpellV4Catalog.CanGuide(id)))
+            .ToArray();
+        if (candidates.Length == 0) return;
+        string first = PickSpell(candidates, request, random, true);
+        draft.Companions = [first];
+        if (request.Level >= 4 && candidates.Length > 1 && swarm.Count >= 3 && random.Next(2) == 0)
+            draft.Companions = [first, PickSpell(candidates.Where(id => id != first).ToArray(), request, random, false)];
     }
 
     /// <summary>在已练招式的动作窗口内选择词条，并从共用基础术中尝试实际可接的后招。</summary>

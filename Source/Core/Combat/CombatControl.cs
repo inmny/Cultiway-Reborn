@@ -118,6 +118,8 @@ public static partial class CombatControl
         if (group == ControlGroup.None || source == null || source == target) return false;
         var balance = target.GetExtend().Balance ??= new CombatBalance();
         balance.Confirm(group, World.world.getCurWorldTime(), seconds);
+        if (group is ControlGroup.Balance or ControlGroup.Motion or ControlGroup.Body)
+            Tactical.CombatWorldService.OfferOpening(source, target, group.ToString(), seconds);
         Trace(target, source, id, seconds);
         bool cancelled = group != ControlGroup.Silence && Visuals.ActorActions.ActorActionControl.Interrupt(target.id);
         if (cancelled) Trace(target, source, "Interrupted", seconds);

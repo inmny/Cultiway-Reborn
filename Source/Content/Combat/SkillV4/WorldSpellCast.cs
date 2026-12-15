@@ -396,10 +396,13 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         strike?.Advance(elapsed - strike.Start);
         runner.Tick(elapsed);
+        if (openingGuards != null || readyGuards is { Count: > 0 }) JoinDefenders();
         ObserveAttack(elapsed);
         AdvanceActorAction(elapsed);
         if (!detached && firstWaveReleased && Local == null && reflectionCount == 0 &&
             order.WorldScope == null && !externalOpen && CanLeaveToWorld()) ReleaseCaster();
+        foreach (var part in runner.Parts)
+            if (part.Sortie != null && !part.Ended) brush.DrawFormation(part, runner.Parts.Count > 24 ? 3 : 1);
         runner.Draw(brush, SpellV4Decorations.Painters);
         if (Local == null && PixelFxExport.Recording)
         {

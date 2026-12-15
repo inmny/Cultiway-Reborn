@@ -155,6 +155,7 @@ public static partial class CombatWorldService
     {
         CombatBatchDispatch.Clear();
         ActorStates.Clear();
+        openings = new();
         GroupStates.Clear();
         CombatSpatialAwarenessIndex.Clear();
         nextGlobalCleanupAt = 0d;
@@ -179,6 +180,7 @@ public static partial class CombatWorldService
         }
 
         ActorStates.Clear();
+        openings = new();
         GroupStates.Clear();
         CombatSpatialAwarenessIndex.Clear();
         nextGlobalCleanupAt = 0d;
@@ -366,6 +368,7 @@ public static partial class CombatWorldService
             return true;
         }
         if (TickExchange(actor, runtime, CurrentTime)) return true;
+        if (TryRelay(actor, runtime, CurrentTime)) return true;
         // 站位提交时若正在蓄势，到离手的第一拍仍可以沿这一份有效计划换位。
         if (runtime.Plan is { HasEnemy: true, MovementCommand: CombatMovementCommand.Move } moving &&
             moving.PrimaryEnemy.Object == actor.attack_target && actor.attack_target is Actor opponent &&

@@ -15,7 +15,7 @@ internal interface IFlightRemnant
 
 internal sealed partial class WorldSpellBrush
 {
-    private enum ContactArt { Flight, Disperse, Skim, Ripple, Radial, Absorb, Strike, Trace }
+    private enum ContactArt { Flight, Disperse, Skim, Ripple, Radial, Absorb, Strike, Trace, Furrow }
 
     /// <summary>同一次施放复用画布。只留触点和已裁出的地格，余势不持有目标人物。</summary>
     private readonly struct Impact(ContactArt art, Vector3 point, Vector3 from, Vector2 axis, float at,
@@ -35,7 +35,8 @@ internal sealed partial class WorldSpellBrush
         internal readonly List<GroundCoverageV4.Site> Sites = sites;
         internal float Lifetime => Art switch
         {
-            ContactArt.Trace => .83f,
+            ContactArt.Trace => 1.28f,
+            ContactArt.Furrow => 1.12f,
             ContactArt.Flight => .14f,
             ContactArt.Disperse => .40f,
             ContactArt.Skim or ContactArt.Ripple => .52f,
@@ -92,6 +93,13 @@ internal sealed partial class WorldSpellBrush
                 point.z = Max(.52f, point.z);
             }
             float size = blocked ? 1f : Clamp(.52f + Sqrt(result.Amount) * .12f, .58f, 1.5f);
+            if (!blocked && size >= .98f && point.z <= 1.32f && result.RecipientFoot.HasValue &&
+                axis.sqrMagnitude > .001f && !Crowded(point, 2))
+            {
+                var floor = new Vector3(point.x, point.y);
+                if (!(Cast.Local?.Wet(Vector2Int.FloorToInt(floor)) ?? SpellMaterialEffects.IsWater(floor)))
+                    AddImpact(new Impact(ContactArt.Furrow, floor, floor, axis.normalized, elapsed, size, frame.Seed, recipe.Material));
+            }
             AddImpact(new Impact(art, point, result.Point, axis, elapsed, size, frame.Seed, recipe.Material, result.Target));
             return;
         }
@@ -130,9 +138,31 @@ internal sealed partial class WorldSpellBrush
             remnant: recipe.Shape as IFlightRemnant, size: frame.Size * recipe.VisualScale));
     }
 
+    /// <summary>近邻施放共用地图小区的装饰额度。实伤、预警和法体总是保留。</summary>
+    private static readonly Dictionary<Vector2Int, int> density = new();
+    private static int densityFrame;
+    private bool Crowded(Vector3 point, int limit)
+    {
+        if (Cast.Local != null) return false;
+        if (densityFrame != UnityEngine.Time.frameCount)
+        {
+            densityFrame = UnityEngine.Time.frameCount;
+            density.Clear();
+        }
+        var cell = Vector2Int.FloorToInt((Vector2)point / 5f);
+        density.TryGetValue(cell, out int load);
+        density[cell] = load + 1;
+        return load >= limit;
+    }
+
     private void AddImpact(in Impact impact)
     {
-        if (impacts.Count >= 48) impacts.RemoveAt(0);
+        if (impacts.Count >= 48)
+        {
+            int extra = impacts.FindIndex(i => i.Art is ContactArt.Furrow or ContactArt.Trace or ContactArt.Flight);
+            if (extra < 0 && impact.Art is not (ContactArt.Strike or ContactArt.Absorb or ContactArt.Radial)) return;
+            impacts.RemoveAt(Max(0, extra));
+        }
         impacts.Add(impact);
     }
 
@@ -168,7 +198,8 @@ internal sealed partial class WorldSpellBrush
                 PixelFxExport.Drawn(Cast.Caster.id, Cast.Id, Cast.Definition, hit.Material,
                     "spell:impact/" + hit.Art, hit.Point, Vector3.one * hit.Power);
             var ink = SpellSourceRuntime.Palette(hit.Material);
-            if (hit.Art == ContactArt.Trace) PaintTrace(hit, ink, t);
+            if (hit.Art == ContactArt.Furrow) PaintFurrow(hit, ink, t);
+            else if (hit.Art == ContactArt.Trace) PaintTrace(hit, ink, t);
             else if (hit.Art == ContactArt.Radial) PaintRadial(hit, ink, t);
             else if (hit.Art == ContactArt.Flight) PaintWake(hit, ink, t);
             else if (hit.Art is ContactArt.Disperse or ContactArt.Skim or ContactArt.Ripple) PaintDissolve(hit, ink, t);
@@ -285,6 +316,28 @@ internal sealed partial class WorldSpellBrush
         }
     }
 
+    /// <summary>沿真实来势吹开脚下细土，短裂口从内侧亮起后逐渐熄灭。</summary>
+    private void PaintFurrow(in Impact hit, SpellSourceRuntime.Ink ink, float t)
+    {
+        float fade = (1f - t) * hit.Power;
+        Vector3 axis = hit.Axis, side = Vector2.Perpendicular(hit.Axis);
+        var bed = BehindActors;
+        for (int i = -1; i <= 1; i++)
+        {
+            float spacing = i * (.19f + .08f * Cos(hit.Seed + i));
+            Vector3 start = hit.Point - axis * .28f + side * spacing;
+            Vector3 bend = start + axis * .35f + side * (spacing * .42f);
+            Vector3 end = bend + (axis + side * spacing) * ((i == 0 ? .89f : .54f) * hit.Power);
+            if (!Cast.Allows(end)) continue;
+            bed.Line(start, bend, .17f, "#3b3029", fade * .74f);
+            bed.Line(bend, end, .13f, ink.Deep, fade * .8f);
+            bed.Line(bend, end, .063f, ink.Ridge, Clamp01(1f - 3f * t));
+            if (t >= .52f) continue;
+            Vector3 dust = Vector3.Lerp(bend, end, t * 2f) + Vector3.forward * (t * (.52f - t) * 6f);
+            bed.Disc(dust, new Vector2(.18f, .12f) * (1f + t), "#d4b080", (.52f - t) * .88f);
+        }
+    }
+
     private void PaintStrike(in Impact hit, SpellSourceRuntime.Ink ink, float t)
     {
         bool guard = hit.Art == ContactArt.Absorb;
@@ -308,7 +361,8 @@ internal sealed partial class WorldSpellBrush
         }
         bool solid = hit.Material is Ice or Earth or Metal;
         float travel = (1f - fade * fade) * hit.Power;
-        for (int i = 0; i < 10; i++)
+        int sparks = Crowded(centre, 4) ? 3 : 10;
+        for (int i = 0; i < sparks; i++)
         {
             float angle = i * 2.4f + hit.Seed;
             float reach = 1.15f + .32f * (i % 5);

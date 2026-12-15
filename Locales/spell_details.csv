@@ -81,3 +81,7 @@ Cultiway.SkillV4.Interaction.wave_line,直行波,Linear wave
 Cultiway.SpellDetails.range,射程,Range
 Cultiway.SpellDetails.cost,施法消耗,Cost
 Cultiway.SpellDetails.effect_cost,生效时消耗,Cost on effect
+Cultiway.SpellDetails.returns,归阵再发,Regroup
+Cultiway.SpellDetails.Converge,并锋,Convergence
+Cultiway.SpellDetails.Train,游龙,Serpentine flight
+Cultiway.SpellDetails.Enclose,合围,Encirclement

@@ -31,6 +31,12 @@ public sealed partial class ConstructedAbilityService
         long target = 0, float amount = 0f, SpellSubject subject = SpellSubject.Unspecified, Vector2? forward = null,
         bool? guardHeld = null, SpellGroundFootprint? ground = null, Vector2? foot = null, Vector3 velocity = default)
     {
+        if (guardHeld.HasValue && target > 0 && subject == SpellSubject.Actor && amount > 0f &&
+            World.world.units.get(target) is { data: not null } other)
+        {
+            if (guardHeld.Value) Core.Combat.Tactical.CombatWorldService.OfferOpening(running.Source, other, "Guard", .55f);
+            else Core.Combat.Tactical.CombatWorldService.OfferOpening(other, running.Source, "Breach", .72f);
+        }
         if (running.SpellResult == null) return;
         point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
         Vector2 direction = forward ?? (Vector2)running.Direction;

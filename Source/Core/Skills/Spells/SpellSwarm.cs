@@ -7,6 +7,9 @@ namespace Cultiway.Core.Skills.Spells;
 /// <summary>阵位相对于共同锚点的空间排列。</summary>
 internal enum SwarmLayout { Ring, Wings, Spiral, Dome, Ranks, Halo, Funnel, Arc }
 
+/// <summary>离阵后的相对位置规则。原有轨迹由各成员独立推进。</summary>
+internal enum SwarmBond { Independent, Converge, Train, Enclose }
+
 /// <summary>同一群法体的成形、分组和投送数据。阵位数由蓄势窗口与节拍计算。</summary>
 internal sealed class SpellSwarm
 {
@@ -21,6 +24,12 @@ internal sealed class SpellSwarm
     /// <summary>将相邻阵位分派到不同敌人。</summary>
     public bool Distribute = true;
 
+    /// <summary>未耗尽的法体还能回阵再出的轮数。零按原投送执行。</summary>
+    public int Returns;
+    /// <summary>同批成员共用的空间关系。</summary>
+    public SwarmBond Bond;
+    /// <summary>需要在飞行中继续维护阵位和余力。</summary>
+    internal bool Guided => Returns > 0 || Bond != SwarmBond.Independent;
     /// <summary>同一份法体连续穿过的路径段，最后一段可以回到离手位置。</summary>
     public SpellFlightRoute[] Path = [];
 
