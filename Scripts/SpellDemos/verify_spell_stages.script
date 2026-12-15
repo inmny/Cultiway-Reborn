@@ -25,7 +25,7 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 string selection = "__STAGE__";
-if (selection is not ("reform-wall" or "net" or "formation-learn" or "reform" or "converge" or "train" or "enclose" or "cohort" or "1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley" or "miss" or "radial"))
+if (selection is not ("matrix" or "mixed-surface" or "mixed-volley" or "mixed-native" or "mixed-sites" or "mixed-sources" or "reform-wall" or "net" or "formation-learn" or "reform" or "converge" or "train" or "wheel" or "enclose" or "cohort" or "1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley" or "miss" or "radial"))
     throw new ArgumentException("未知阶段 " + selection);
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
@@ -175,6 +175,89 @@ async System.Threading.Tasks.Task Fire(string key, string id, float seconds, Act
     Check(!casts.Contains(cast), key + " 已收势");
     Check(phases.Any(p => p.StartsWith("V4 Released")), key + " 实际出手");
 }
+if (selection == "matrix")
+{
+    var catalog = V4("SpellV4Catalog");
+    var compile = catalog.GetMethod("CompileDesign", flags);
+    var join = catalog.GetMethod("CanJoin", flags);
+    var guide = catalog.GetMethod("CanGuide", flags);
+    var entries = ((IEnumerable)catalog.GetProperty("Recipes", flags).GetValue(null)).Cast<object>();
+    var ids = new List<string>();
+    foreach (object entry in entries)
+    {
+        var ability = entry.GetType().GetField("Item1").GetValue(entry);
+        string id = (string)ability.GetType().GetField("Id", instance).GetValue(ability);
+        if ((bool)join.Invoke(null, new object[] { id })) ids.Add(id);
+    }
+    int combinations = 0;
+    var failures = new List<string>();
+    foreach (string lead in ids)
+    foreach (string other in ids)
+    {
+        if (lead == other) continue;
+        var input = JObject.FromObject(new { Rules = 3, Basis = lead, Companions = new[] { other },
+            Swarm = new { Beat = 120, Window = 120, Wave = 2, Shift = 420 } }).ToObject(designType);
+        try { compile.Invoke(null, new[] { input }); combinations++; }
+        catch (TargetInvocationException ex) { failures.Add(lead + " + " + other + " " + ex.GetBaseException().Message); }
+    }
+    int guided = ids.Count(id => (bool)guide.Invoke(null, new object[] { id }));
+    results.Add(new { ids, combinations, guided, failures });
+    Save();
+    Check(ids.Count > 1 && failures.Count == 0, $"{ids.Count} 项互换主次编译 {combinations} 组，可改道 {guided} 项，失败 {failures.Count} 组 " + string.Join("、", failures.Take(2)));
+}
+if (selection is "mixed-surface" or "mixed-volley" or "mixed-sites" or "mixed-native" or "mixed-sources")
+{
+    Place(caster.Base, aim - Vector2.right * 2.8f);
+    var swarm = new { Window = 500, Beat = 100, Wave = 3, Shift = 420, Spacing = 170, Extent = 4, Distribute = false };
+    if (selection == "mixed-volley")
+    {
+        var id = Register(new { Rules = 3, Basis = "v4.fireball", Companions = new[] { "v4.metal_needles", "v4.homing_volley" },
+            Weights = new[] { 2, 1, 1 }, MemberTraits = new[] { "", "intercept_before_release", "" }, Swarm = swarm,
+            Stages = new[] { new { On = 32, Spell = "v4.fire_pillar", Member = 1 } } });
+        await Fire(selection, id, 5f);
+        var facts = history.Last().Facts;
+        int follow = facts.Count(f => f.Phase.EndsWith("接续受理 · v4.fire_pillar"));
+        Check(facts.Count(f => f.Phase.StartsWith("V4 Released")) == 14 + follow && follow == 1, "三组火球、两组三针、一组五矢，金针实伤接一柱");
+        Check(Rejected(new { Rules = 3, Basis = "v4.fireball", Companions = new[] { "v4.homing_volley" },
+            Swarm = new { Window = 3600, Beat = 100, Wave = 20 } }), "按展开总数拒绝超限");
+    }
+    if (selection == "mixed-surface")
+    {
+        var id = Register(new { Rules = 3, Basis = "v4.fire_pillar", Swarm = swarm,
+            Companions = new[] { "v4.water_surge", "v4.rolling_stone" },
+            Stages = new[] { new { On = (int)SpellEventKind.Travelled, Member = 1, Spell = "v4.ember_trail" } } });
+        await Fire(selection, id, 7f);
+        var facts = history.Last().Facts;
+        Check(facts.Count(f => f.Phase.StartsWith("V4 Released")) == 7 && facts.Any(f => f.HealthLost > 0),
+            "定点与贴地混编，只有浪头沿途放出一次余焰");
+    }
+    if (selection == "mixed-sites")
+    {
+        var id = Register(new { Rules = 3, Basis = "v4.hanging_blade", Swarm = swarm,
+            Companions = new[] { "v4.fire_pillar", "v4.lightning_lane", "v4.ice_screen", "v4.fireball" } });
+        await Fire(selection, id, 9f);
+        var facts = history.Last().Facts;
+        Check(facts.Count(f => f.Phase.StartsWith("V4 Released")) == 6 && facts.Any(f => f.HealthLost > 0), "落击、地面、护面与飞行共六份，实际扣血");
+    }
+    if (selection == "mixed-native")
+    {
+        var id = Register(new { Rules = 3, Basis = "v4.spirit_blade", Companions = new[] { "v4.bouncing_seed", "v4.ricochet_needle", "v4.returning_disc", "v4.homing_volley" },
+            Swarm = new { Window = 400, Beat = 100, Wave = 2, Shift = 440, Spacing = 130, Extent = 7, Returns = 1, Bond = 2 } });
+        await Fire(selection, id, 6f);
+        Check(history.Last().Facts.Count(f => f.Phase.StartsWith("V4 Released")) == 9 && history.Last().Facts.Any(f => f.HealthLost > 0), "真实原生运动和可改道法体同场放行");
+    }
+    if (selection == "mixed-sources")
+    {
+        foreach (string outlet in new[] { "remote_release", "gate_release", "avatar_release", "vein_release" })
+        {
+            var id = Register(new { Rules = 3, Basis = "v4.fireball", Companions = new[] { "v4.ice_lance" },
+                Swarm = swarm, Affixes = new[] { outlet } });
+            await Fire(outlet, id, 5f);
+            var facts = history.Last().Facts;
+            Check(facts.Count(f => f.Phase.StartsWith("V4 Released")) == 6, outlet + " 实际投送六份");
+        }
+    }
+}
 if (selection == "net")
 {
     Place(second, away);
@@ -223,9 +306,9 @@ if (selection == "reform-wall")
         facts.Count(f => f.Phase.StartsWith("V4 Obstacle")) == 6, "六份实际撞墙");
     Check(facts.All(f => !f.Phase.StartsWith("归阵再发") && f.HealthLost == 0), "被挡成员不能再发或穿墙伤人");
 }
-if (selection is "reform" or "converge" or "train" or "enclose")
+if (selection is "reform" or "converge" or "train" or "wheel" or "enclose")
 {
-    int bond = selection switch { "converge" => 1, "train" => 2, "enclose" => 3, _ => 0 };
+    int bond = selection switch { "converge" => 1, "train" => 2, "enclose" => 3, "wheel" => 4, _ => 0 };
     Place(enemy, away);
     Place(second, away);
     var id = Register(new { Rules = 3, Basis = "v4.spirit_blade", Companions = new[] { "v4.ice_lance" },
@@ -237,7 +320,7 @@ if (selection is "reform" or "converge" or "train" or "enclose")
     float spread = 0f;
     int trail = 0;
     bool changed = false;
-    await Fire(selection, id, 4.8f, cast =>
+    await Fire(selection, id, 6f, cast =>
     {
         var flying = ((IEnumerable)parts.GetValue(runner.GetValue(cast))).Cast<SpellInstance>()
             .Where(m => m.Frame.Progress > 0f && m.Frame.Progress < .95f).ToArray();

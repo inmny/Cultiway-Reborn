@@ -54,6 +54,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         /// <summary>整阵的原始施放意图及这一轮借用的模型。</summary>
         internal CastAim Aim;
         internal ArtifactBodyDrawing.Body Borrowed;
+        /// <summary>同一批出口锁住同一个实际移动宿主。</summary>
+        internal SpellStation Station;
         internal float FigureHeight;
         internal Color FigureTint;
         /// <summary>按起手时的整阵朝向显化，人物转身和分拍弹道不再翻动法相。</summary>
@@ -78,7 +80,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     }
 
     /// <summary>单个出口保存位置与回执。</summary>
-    private sealed class Outlet(Group group, Beat beat, in CastStep step)
+    private sealed class Outlet(Group group, Beat beat, in CastStep step, SpellSource source)
     {
         internal readonly Group Owner = group;
         internal readonly Beat Beat = beat;
@@ -89,7 +91,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         internal Actor Victim;
         internal long VictimId;
 
-        internal Vector3 Point = group.Source.Outlet(step);
+        internal Vector3 Point = source.Outlet(step);
+        internal readonly bool Vertical = source.Delivery is SpellDelivery.Drop or SpellDelivery.Overhead;
         internal float Near, End = -1f;
         internal bool Released;
         internal bool Prepared;
@@ -108,12 +111,18 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         CastStep first = steps[0];
         var group = new Group(first.Start - recipe.Preparation, !first.IsFollowUp,
             recipe.Material, recipe.Source) { Pending = steps.Count, Aim = aim };
+        if (SpellStation.Mobile(recipe.Source.Kind))
+        {
+            if (world.Local != null) return false;
+            group.Station = SpellStation.Bind(world.Caster, recipe.Source.Kind);
+            if (group.Station == null) return false;
+        }
         if (recipe.Source.Kind == SpellSourceKind.Avatar)
             group.FigureFacesRight = world.Local != null
                 ? ActorActionDisplay.ResolveFacing(aim.Forward, world.FacingRight)
                 : ActorActionDisplay.FacesRight(world.Caster, aim.Forward);
-        if (recipe.Source.Kind == SpellSourceKind.Gate &&
-            recipe.Source.Delivery is not (SpellDelivery.Drop or SpellDelivery.Overhead))
+        if (recipe.Source.Kind == SpellSourceKind.Gate && (recipe.Companions != null ||
+            recipe.Source.Delivery is not (SpellDelivery.Drop or SpellDelivery.Overhead)))
         {
             if (recipe.Swarm == null) group.Gates = GateLocations(group, steps.Count);
             else group.MovingGateScale = Mathf.Clamp(recipe.Swarm.Extent * .25f / steps.Count, .19f, .68f);
@@ -128,7 +137,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
                 beat = new Beat(step.Start);
                 group.Beats.Add(beat);
             }
-            var outlet = new Outlet(group, beat, step);
+            var outlet = new Outlet(group, beat, step, recipe.MemberAt(step.FormationIndex).Source);
             outlets.Add(step.Index, outlet);
             beat.Ports.Add(outlet);
             beat.Pending++;
@@ -142,7 +151,12 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     {
         if (!outlets.TryGetValue(part.Step.Index, out var outlet) || outlet.End >= 0f || outlet.Owner.End >= 0f)
             return;
-        if (!outlet.Prepared) outlet.Opened = now;
+        if (!outlet.Prepared)
+        {
+            outlet.Opened = now;
+            if (outlet.Owner.Station is { } station && part.Recipe.Swarm is { Returns: > 0 })
+                part.Station = (out Vector3 point) => station.Sample(world.FormationTime, out point);
+        }
         outlet.Prepared = true;
         ResolveOutlet(outlet, part, now);
         part.SourceOutlet = outlet.Point;

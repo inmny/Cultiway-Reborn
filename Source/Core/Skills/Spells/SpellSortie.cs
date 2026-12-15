@@ -103,6 +103,14 @@ internal sealed class SpellSortie
         float wave = Mathf.Sin(t * Mathf.PI);
         switch (swarm.Bond)
         {
+            case SwarmBond.Wheel:
+                // 进入目标周边后沿环切过，再收向瞄点。每个阵位沿同一实际路径参与扫掠。
+                float angle = phase + t * Mathf.PI * 2f;
+                float reach = Mathf.Min(radius, Vector2.Distance(step.Origin, step.Aim) * .65f);
+                var arc = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * reach;
+                float close = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.76f, 1f, t));
+                var turn = step.Aim + (arc + Vector3.forward * .48f) * (1f - close);
+                return Vector3.Lerp(path, turn, Mathf.SmoothStep(0f, 1f, t / .36f));
             case SwarmBond.Enclose:
                 return path + (ring * radius + Vector3.forward * .65f) * wave + axis * (wave * t * radius);
             case SwarmBond.Train:

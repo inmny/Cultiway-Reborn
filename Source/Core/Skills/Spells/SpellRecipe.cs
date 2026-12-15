@@ -182,12 +182,18 @@ public sealed class SpellRecipe(SpellShape shape)
     internal bool GroundAim;
     /// <summary>交替使用的同阵配方。首位由主术自身承担，子体无需再持有整阵。</summary>
     internal SpellRecipe[] Companions;
+    /// <summary>按真实出手时间排好序的成员索引，零为主术。</summary>
+    internal byte[] CastOrder;
+    /// <summary>成员本来的射程。整阵展示最远可达处，放行时各自检查。</summary>
+    internal float MemberRange;
+    /// <summary>保留原生运动的成员只接收目标，不覆盖自身位置计算。</summary>
+    internal bool NativeMotion;
 
     /// <summary>按稳定阵位取本次使用的形体、接触和效果。</summary>
     internal SpellRecipe MemberAt(int index)
     {
         if (Companions == null) return this;
-        int position = index % (Companions.Length + 1);
+        int position = CastOrder[index];
         return position == 0 ? this : Companions[position - 1];
     }
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
@@ -282,7 +288,11 @@ public sealed class SpellAffix
 /// <summary>合成配方并从最终有效效果收集装饰属性。</summary>
 public static class RecipeComposer
 {
-    public static SpellRecipe Compose(SpellRecipe basis, params SpellAffix[] affixes)
+    public static SpellRecipe Compose(SpellRecipe basis, params SpellAffix[] affixes) =>
+        ComposeGroup(basis, SpellEventKind.None, affixes);
+
+    /// <summary>编排时允许其他成员提供触发事件。成品按成员分派规则，各自的可交付事件保持独立。</summary>
+    internal static SpellRecipe ComposeGroup(SpellRecipe basis, SpellEventKind groupEvents, params SpellAffix[] affixes)
     {
         SpellRecipe result = basis.Copy();
         var replaced = new HashSet<string>();
@@ -317,7 +327,7 @@ public static class RecipeComposer
         added.InsertRange(0, effects);
         result.Effects = added.AsReadOnly();
         result.Traits = traits.AsReadOnly();
-        Validate(result);
+        Validate(result, groupEvents);
         result.PreparedTraits = VisualTraits(result);
         return result;
     }
@@ -356,7 +366,7 @@ public static class RecipeComposer
         if (!replaced.Add(field)) throw new ArgumentException($"两个词条同时替换同一项设置（{field}）");
     }
 
-    private static void Validate(SpellRecipe recipe)
+    private static void Validate(SpellRecipe recipe, SpellEventKind groupEvents)
     {
         if (recipe.Origin == null || recipe.Trajectory == null || recipe.Count < 1 || recipe.Count > 128 ||
             !(recipe.Duration > 0f && recipe.Duration < float.PositiveInfinity) ||
@@ -369,7 +379,7 @@ public static class RecipeComposer
 
         SpellEventKind available = AvailableEvents(recipe);
         CheckEvents(recipe.ContactEvents, available);
-        CheckEvents(recipe.Effects, available);
+        CheckEvents(recipe.Effects, available | groupEvents);
     }
 
     /// <summary>从实际触点和效果逐步计算能出现的结果。</summary>

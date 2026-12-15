@@ -8,7 +8,7 @@ namespace Cultiway.Core.Skills.Spells;
 internal enum SwarmLayout { Ring, Wings, Spiral, Dome, Ranks, Halo, Funnel, Arc }
 
 /// <summary>离阵后的相对位置规则。原有轨迹由各成员独立推进。</summary>
-internal enum SwarmBond { Independent, Converge, Train, Enclose }
+internal enum SwarmBond { Independent, Converge, Train, Enclose, Wheel }
 
 /// <summary>同一群法体的成形、分组和投送数据。阵位数由蓄势窗口与节拍计算。</summary>
 internal sealed class SpellSwarm

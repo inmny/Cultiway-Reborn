@@ -14,8 +14,12 @@ namespace Cultiway.Content.Artifacts.ActiveAbilities;
 /// <summary>
 /// 将每件已装备法器上的主动能力实例分别暴露给统一主动能力系统。
 /// </summary>
-internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider
+internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider, Core.Combat.Tactical.ICombatCounterTiming
 {
+    /// <summary>器物启动至少留出原有起势时间。真正的能力受理、冷却和借用由原物品复核。</summary>
+    float Core.Combat.Tactical.ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target) =>
+        Core.Skills.Spells.SpellRingFormation.FirstRelease;
+
     public const string ProviderId = "content.artifact";
 
     public string Id => ProviderId;

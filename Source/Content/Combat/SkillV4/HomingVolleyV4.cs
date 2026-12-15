@@ -165,6 +165,12 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMoti
         }
         else
         {
+            if (cast.Redirect(part, frame.Position, direction, out var next))
+            {
+                float turn = TurnRate * step;
+                direction = Quaternion.AngleAxis(Mathf.Clamp(Vector2.SignedAngle(direction, next), -turn, turn),
+                    Vector3.forward) * (Vector3)direction;
+            }
             height = Mathf.MoveTowards(height, Mathf.Min(height, .38f), step * .36f);
         }
 

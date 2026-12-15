@@ -156,6 +156,7 @@ public static partial class CombatWorldService
         CombatBatchDispatch.Clear();
         ActorStates.Clear();
         openings = new();
+        threatened = new();
         GroupStates.Clear();
         CombatSpatialAwarenessIndex.Clear();
         nextGlobalCleanupAt = 0d;
@@ -181,6 +182,7 @@ public static partial class CombatWorldService
 
         ActorStates.Clear();
         openings = new();
+        threatened = new();
         GroupStates.Clear();
         CombatSpatialAwarenessIndex.Clear();
         nextGlobalCleanupAt = 0d;
@@ -923,6 +925,7 @@ public static partial class CombatWorldService
         UpdateStance(runtime, plan);
         actor.setAttackTarget(enemy);
         actor.beh_actor_target = enemy;
+        RallyCompanion?.Invoke(actor);
         if (!actor.isTask(TacticalCombatSettings.TacticalTaskId))
         {
             actor.setTask(

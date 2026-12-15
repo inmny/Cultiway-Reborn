@@ -62,6 +62,9 @@ internal static partial class SpellV4Catalog
     /// <summary>只把已经拆出画法和效果的基础术放进四代目录。</summary>
     internal static void Register()
     {
+        Core.Combat.Tactical.CombatWorldService.RallyCompanion = YaoBeasts.SpiritBond.Rally;
+        Core.Combat.Tactical.CombatWorldService.LinkedAlly = (a, b) =>
+            YaoBeasts.SpiritBond.Other(a) == b && !Core.Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(a, b);
         if (bases.Count != 0) return;
         AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball, Material.Fire);
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil, Material.Water);
@@ -385,7 +388,9 @@ internal static partial class SpellV4Catalog
             Channel = original.Channel,
             Mobility = original.Mobility,
             Relation = original.Relation,
-            Ready = recipe.Source?.Kind == SpellSourceKind.Artifact
+            Ready = SpellStation.Mobile(recipe.Source?.Kind)
+                ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellStation.Bind(actor, recipe.Source.Kind) != null
+                : recipe.Source?.Kind == SpellSourceKind.Artifact
                 ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellSourceRuntime.CanBorrow(actor)
                 : original.Ready,
             PrepareTarget = original.PrepareTarget,

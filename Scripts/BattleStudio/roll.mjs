@@ -10,7 +10,13 @@ export const paths = {
   '2,3': '俯冲折返',
   '1,2,3': '绕侧 · 俯冲 · 回收',
 };
+export const hosts = { artifact_release: 'artifact', device_release: 'device', companion_release: 'companion', dharma_release: 'dharma' };
+export const companyNames = { artifact: '本命飞剑', device: '随行傀儡', companion: '契约灵兽', dharma: '战斗法相', ally: '同门' };
 export const sources = {
+  artifact_release: '浮器',
+  companion_release: '借兽',
+  device_release: '借傀',
+  dharma_release: '分念',
   remote_release: '天云',
   array_release: '法阵',
   gate_release: '虚门',
@@ -74,6 +80,10 @@ export const flying = (spell) => spell.groupMode === 'NativeFlight' || ['Flight'
 export const routable = (spell) => flying(spell) && spell.groupMode !== 'NativeFlight';
 export const maxGroups = (spell) => Math.floor(36 / spell.count);
 export const lastDelay = (spell) => (spell.count - 1) * (spell.gap || 0);
+export function prepareTime(spell, design) {
+  const source = design.Affixes.some(k => sources[k]);
+  return Math.max(spell.windup || 0, 150 + design.Swarm.Shift, flying(spell) ? 460 : 0, source ? 640 : 0);
+}
 export function releases(spell, swarm) {
   const times = [];
   for (let group = 0; group < slots(swarm); group++) {
@@ -107,18 +117,17 @@ export function choices(data) {
     return pool.filter((v) => v && v.id !== s.id);
   }
   function triggers(s, companions = []) {
-    const options = [...s.events, 'Released', 'Expired'];
-    if (flying(s) || s.step) options.push('Travelled');
-    return options.filter((key) => events[key] && nextFor(s, key).length &&
-      companions.every((id) => ['Released', 'Expired', 'Travelled'].includes(key) || book.get(id).events.includes(key)));
+    const options = [...new Set([...s.events, ...companions.flatMap(id => book.get(id).events), 'Released', 'Expired'])];
+    if ([s, ...companions.map(id => book.get(id))].some(v => flying(v) || v.step || v.delivery === 'Surface')) options.push('Travelled');
+    return options.filter((key) => events[key] && nextFor(s, key).length);
   }
   return { all, book, combat, step, attack, group, sourcesFor, nextFor, triggers };
 }
 export function swarmFor(spell, realm, rng) {
-  const high = realm === 3;
+  const high = realm >= 3;
   const ground = !flying(spell);
   const Beat = (high ? 78 : 116) + rng(32);
-  const budget = ((high ? 1300 : 670) + rng(high ? 410 : 285)) * (ground ? 0.66 : 1);
+  const budget = ((high ? 1300 : 670) + rng(high ? 410 : 285)) * (ground ? 0.66 : 1) * (realm === 4 ? 1.23 : 1);
   const Window = Math.max(Beat, Math.min((maxGroups(spell) - 1) * Beat, Math.round(budget / Math.sqrt(spell.count))));
   const count = 1 + Math.floor(Window / Beat);
   const mode = rng(4);
@@ -144,7 +153,8 @@ function scaleOf(card) {
 }
 export function setRealm(side, realm, book) {
   if (side.realm === realm) return;
-  const high = realm === 3;
+  const priorRealm = side.realm;
+  const high = realm > priorRealm;
   side.realm = realm;
   for (const card of side.cards) {
     const swarm = card.design.Swarm;
@@ -159,7 +169,7 @@ export function setRealm(side, realm, book) {
     }
     const spell = book.get(card.design.Basis);
     const together = swarm.Wave >= slots(swarm);
-    const factor = high ? 1.48 : 1 / 1.48;
+    const factor = Math.pow(1.35, realm - priorRealm);
     card.size = Math.max(75, Math.min(220, Math.round(card.size * factor)));
     swarm.Extent = Math.max(4, Math.min(40, Math.round(swarm.Extent * factor)));
     swarm.Beat = Math.max(50, Math.min(600, Math.round(swarm.Beat * (high ? 0.75 : 4 / 3))));
@@ -170,36 +180,52 @@ export function setRealm(side, realm, book) {
       swarm.Spacing,
       Math.floor((6000 - lastDelay(spell)) / Math.max(1, Math.floor((slots(swarm) - 1) / swarm.Wave))),
     );
-    priorScale.set(card, { realm: high ? 2 : 3, before, after: JSON.stringify(scaleOf(card)) });
+    priorScale.set(card, { realm: priorRealm, before, after: JSON.stringify(scaleOf(card)) });
   }
 }
-export function rollCard(pool, spell, realm, rng) {
+export function rollCard(pool, spell, realm, rng, company = []) {
   const pick = (list) => list[rng(list.length)];
   const design = { Rules: 3, Basis: spell.id, Affixes: [] };
   const card = { design, size: 100 };
-  const sources = pool.sourcesFor(spell);
+  const sources = pool.sourcesFor(spell).filter(key => !hosts[key] || company.includes(hosts[key]));
   if (spell.group) {
     design.Swarm = swarmFor(spell, realm, rng);
-    card.size = (realm === 3 ? 144 : 96) + rng(22);
-    if (spell.guide && rng(3) === 0) {
+    card.size = (realm === 4 ? 177 : realm === 3 ? 144 : 96) + rng(22);
+    if (spell.join && rng(3) === 0) {
       const swarm = design.Swarm;
-      const partners = pool.attack.filter((v) => v.guide && v.id !== spell.id);
+      const partners = pool.attack.filter((v) => v.join && !v.aimCheck && v.id !== spell.id &&
+        (Math.floor(slots(swarm) / 2) * v.count + Math.ceil(slots(swarm) / 2) * spell.count <= 96));
       if (partners.length) design.Companions = [pick(partners).id];
-      swarm.Path = [];
-      swarm.Bond = 1 + rng(3);
-      swarm.Returns = 1 + rng(realm === 3 ? 2 : 1);
-      swarm.Distribute = swarm.Bond === 3;
-      if (swarm.Bond === 3) design.Affixes.push('intercept_before_release');
+      const other = pool.book.get(design.Companions?.[0]);
+      if (spell.guide || other?.guide) {
+        swarm.Path = [];
+        swarm.Bond = 1 + rng(4);
+        swarm.Returns = 1 + rng(realm >= 3 ? 2 : 1);
+        swarm.Distribute = swarm.Bond === 3;
+        if (swarm.Bond === 3 && spell.traits.includes('intercept_before_release')) design.Affixes.push('intercept_before_release');
+      }
+      if (other) {
+        const common = sources.filter(key => other.traits.includes(key));
+        if (common.length && rng(2)) design.Affixes.push(pick(common));
+        design.Affixes.sort();
+      }
     } else if (sources.length && rng(4)) design.Affixes.push(pick(sources));
   } else {
     const patterns = spell.layout.filter((item) => cadences[item.kind]);
     if (patterns.length && rng(2)) design.Cadence = pick(patterns).value;
     else if (sources.length && rng(2)) design.Affixes.push(pick(sources));
   }
+  if (design.Swarm) {
+    const swarm = design.Swarm;
+    const roster = [spell, ...(design.Companions || []).map(id => pool.book.get(id))];
+    const tail = Math.max(...roster.map(m => lastDelay(m) + prepareTime(m, design) - prepareTime(spell, design)));
+    const batches = Math.floor((slots(swarm) - 1) / swarm.Wave);
+    if (batches) swarm.Spacing = Math.min(swarm.Spacing, Math.floor((6000 - tail) / batches));
+  }
   const hooks = pool
     .triggers(spell, design.Companions)
     .filter((e) => ['Damage', 'Ground', 'Released', 'Arrived', 'StatusApplied'].includes(e));
-  const branches = realm === 3 && rng(3) === 0 ? 2 : 1;
+  const branches = realm >= 3 && rng(3) === 0 ? 2 : 1;
   for (let i = 0; i < branches && hooks.length; i++) {
     const On = hooks.splice(rng(hooks.length), 1)[0];
     const viable = pool
@@ -215,7 +241,7 @@ export function rollCard(pool, spell, realm, rng) {
       );
     if (!viable.length) continue;
     const Spell = pick(viable).id;
-    const Limit = design.Swarm ? 1 + rng(realm === 3 ? 4 : 2) : 1;
+    const Limit = design.Swarm ? 1 + rng(realm >= 3 ? 4 : 2) : 1;
     (design.Stages ??= []).push({ On, Spell, Limit, Delay: 80 * rng(5) });
   }
   return card;
@@ -250,7 +276,7 @@ export function generate(pool, seed, previous, focus = {}) {
       const unused = candidates.filter((s) => !used.has(s.id));
       const spell = pick(unused.length ? unused : candidates.length ? candidates : pool.attack);
       used.add(spell.id);
-      cards.push(rollCard(pool, spell, realm, rng));
+      cards.push(rollCard(pool, spell, realm, rng, name === 'left' ? previous?.company : []));
     }
     // 打散未锁定的招式，避免学习次序总是从同一种投送开始。
     const free = cards.map((card, i) => i).filter((i) => !cards[i].locked);
@@ -270,11 +296,12 @@ export function generate(pool, seed, previous, focus = {}) {
   return {
     version: 1,
     seed,
+    company: [...(previous?.company || [])],
     opponents,
     distance,
     seconds,
     zoom,
-    left: side('left', previous?.left.realm ?? 3),
-    right: side('right', previous?.right.realm ?? 2),
+    left: side('left', previous?.company?.includes('dharma') ? 4 : previous?.left?.realm ?? 3),
+    right: side('right', previous?.right?.realm ?? 2),
   };
 }

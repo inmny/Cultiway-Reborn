@@ -1,0 +1,61 @@
+var hero = Make(65f);
+var foe = Make(70f, "orc");
+var owner = hero.GetExtend();
+owner.GetOrAddComponent<Cultiway.Core.Components.ElementRoot>() = new Cultiway.Core.Components.ElementRoot(new float[] { 2, 0, 0, 0, 0, 0, 0, 0 });
+owner.NewCultisys(Cultisyses.Xian);
+Cultisyses.Xian.GrantToRealm(owner, host == "dharma" ? 4 : 3);
+owner.MarkCultiwayStatsDirty(); hero.setStatsDirty(); hero.updateStats();
+owner.GetCultisys<Xian>().wakan = hero.stats[BaseStatses.MaxWakan.id] * .9f;
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", F);
+learn.Invoke(null, new object[] { owner, "v4.fireball" });
+var handles = new List<ActiveAbilityHandle>();
+var author = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations", true);
+var designType = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design", true);
+var design = Newtonsoft.Json.Linq.JObject.FromObject(new { Rules = 3, Basis = "v4.fireball", Affixes = new[] { host + "_release" },
+    Companions = new[] { "v4.ice_lance" }, Swarm = new { Window = 500, Beat = 100, Wave = 2, Shift = 400, Spacing = 270, Extent = 5, Distribute = false } }).ToObject(designType);
+author.GetMethod("Restore", F).Invoke(null, new[] { design });
+string key = (string)designType.GetMethod("Identity", F).Invoke(design, null);
+Check((bool)learn.Invoke(null, new object[] { owner, key }), "学习混编");
+ActiveAbilityService.Collect(owner, handles);
+var action = handles.Single(h => h.EntryId == key);
+var aim = new ActiveAbilityTarget(null, foe.current_position);
+var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+bool Start()
+{
+    SkillCooldownService.ClearAll(owner);
+    hero.attack_timer = 0;
+    return ActiveAbilityService.TryUse(owner, action, aim, ActiveAbilityUseOrigin.Script);
+}
+Check(!Start(), "缺少实际载体时拒绝");
+Actor pet = null;
+Entity item = default;
+if (host == "artifact") item = EquipBlade(hero, false);
+if (host == "companion") pet = BindBeast(hero);
+if (host == "device") item = Deploy(hero);
+if (host == "dharma")
+{
+    World.world.units.checkContainer();
+    hero.addAggro(foe); foe.addAggro(hero); hero.setAttackTarget(foe);
+    Manifest(hero);
+    hero.startAttackCooldown();
+}
+await Advance(.25f);
+if (host == "dharma")
+    Check(YuanshenAdvancedNodeService.CountRole(owner, YuanshenNodeRole.DharmaForm) == 1, "本人进入攻击冷却后战斗法相仍在");
+hero.addAggro(foe); foe.addAggro(hero);
+Check(Start(), "载体就位后正式出手", ActiveAbilityService.ResolveControlState(owner, action).BlockReason.ToString());
+var cast = active.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Last(c => c.Definition == key);
+await Advance(4.6f);
+var releases = cast.Facts.Where(f => f.Phase.StartsWith("V4 Released")).ToArray();
+Check(releases.Length == 6 && !active.Contains(cast), "六份从真实出口放行后收势", releases.Select(r => $"{r.Point.x:F2},{r.Point.y:F2}").ToArray());
+if (host == "device") Check((int)DeviceField(item, "Released") > 0, "机架自行供能出手");
+Check(Start(), "第二轮启动");
+var next = active.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Last(c => c.Definition == key);
+await Advance(.12f);
+if (host == "artifact") owner.UnequipArtifact(item, true);
+if (host == "companion") bond.GetMethod("Release", F).Invoke(null, new object[] { pet });
+if (host == "device") devices.GetMethod("Recall", F).Invoke(null, new object[] { item });
+if (host == "dharma") Check(ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("content.yuanshen_advanced", owner.E, "return_dharma"), new ActiveAbilityTarget(null, hero.current_position), ActiveAbilityUseOrigin.Script), "召回法相");
+await Advance(4f);
+Check(!next.Facts.Any(f => f.Phase.StartsWith("V4 Released")) && !active.Contains(next), "撤回后无残余放行");
+return new { checks, host, passed = true };

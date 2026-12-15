@@ -205,7 +205,10 @@ internal static class BouncingSeedV4
                 _ => SpellEventKind.Obstacle,
             };
             if (kind == SpellEventKind.Ground)
+            {
+                cast.Redirect(part, point, heading, out heading);
                 Bounce(part, point, Mathf.Lerp(fromAge, next.Age, at), Vector3.Lerp(from, to, at), size.z, heading);
+            }
             float fractionOfFrame = Mathf.InverseLerp(part.Frame.Age, next.Age, Mathf.Lerp(fromAge, next.Age, at));
             results.Add(new SpellContact(fractionOfFrame, new SpellEvent(kind, point, target, direction: heading)));
         }

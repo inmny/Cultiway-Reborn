@@ -176,6 +176,13 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
                         basisX = Vector2.Reflect(basisX, hit.Normal);
                         basisY = Vector2.Reflect(basisY, hit.Normal);
                         Direction = Vector2.Reflect(heading, hit.Normal);
+                        if (world.Redirect(part, knee, Direction, out var steered) && Vector2.Dot(steered, hit.Normal) > .01f)
+                        {
+                            var turn = Quaternion.AngleAxis(Vector2.SignedAngle(Direction, steered), Vector3.forward);
+                            basisX = turn * basisX;
+                            basisY = turn * basisY;
+                            Direction = steered;
+                        }
                         grand?.Turn(knee, hit.Point, hit.Normal, windup + actualAge);
                         results.Add(new SpellContact(fraction, new SpellEvent(SpellEventKind.Reflected, hit.Point,
                             amount: reflections, direction: Direction)));

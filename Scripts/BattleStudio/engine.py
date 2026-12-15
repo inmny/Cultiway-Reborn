@@ -47,6 +47,7 @@ def run_battle(config, directory):
     script = script.replace('__OUTPUT__', json.dumps(str(directory))).replace('__WORLD__', json.dumps(str(fixture)))
     script += '\nvar scene = "studio";\n'
     script += (SCENES / 'actor_action_camera.script').read_text()
+    script += (SCENES / 'actor_action_company.script').read_text()
     script += (SCENES / 'record_staged_combat.script').read_text()
     (directory / 'plan.json').write_text(json.dumps(config))
     entry = directory / 'battle.script'
@@ -74,7 +75,11 @@ def validate(config, data):
             raise ValueError(f'超出 {maximum} 项的限制')
         return items
 
-    fields(config, 'version seed opponents distance seconds zoom left right')
+    fields(config, 'version seed opponents distance seconds zoom left right company')
+    company = sequence(config.get('company', []), 5)
+    for key in company:
+        if key not in ('artifact', 'device', 'companion', 'dharma', 'ally'):
+            raise ValueError('参战者类型无效')
     number(config['version'], 1, 1)
     number(config['seed'], 0, 2147483647)
     number(config['seconds'], 5, 30)
@@ -85,7 +90,7 @@ def validate(config, data):
     spells = {entry['id']: entry for entry in data['spells']}
     for side in (config['left'], config['right']):
         fields(side, 'realm cards steps')
-        number(side['realm'], 2, 3)
+        number(side['realm'], 2, 4)
         for step in sequence(side['steps'], 9):
             if not spells[step]['step']:
                 raise ValueError('身法必须能实际移动人物')
@@ -96,12 +101,15 @@ def validate(config, data):
             if type(card.get('locked', False)) is not bool:
                 raise ValueError('锁定状态无效')
             design = card['design']
-            fields(design, 'Rules Basis Affixes Swarm Stages Cadence Companions')
+            fields(design, 'Rules Basis Affixes Swarm Stages Cadence Companions Weights MemberTraits')
             number(design['Rules'], 3, 3)
             main = spells[design['Basis']]
             if not main['combat']:
                 raise ValueError('主术需要自主战斗入口')
             for affix in sequence(design['Affixes'], 2):
+                station = affix.removesuffix('_deep').removesuffix('_release')
+                if station in ('device', 'artifact', 'companion', 'dharma') and (side is not config['left'] or station not in company):
+                    raise ValueError('施法源需要对应的随行者或器身')
                 if affix not in main['traits']:
                     raise ValueError('这门法术不支持所选词条')
             if 'Swarm' in design and 'Cadence' in design:
@@ -110,6 +118,8 @@ def validate(config, data):
             if 'Companions' in design and (not members or 'Swarm' not in design or not main.get('join') or
                                           len(set(members)) != len(members) or main['id'] in members):
                 raise ValueError('同阵成员需要不同的可编队法体')
+            if not members and ('MemberTraits' in design or 'Weights' in design):
+                raise ValueError('只有同阵成员可以分别指定份额与词条')
             if 'Swarm' in design:
                 swarm = design['Swarm']
                 fields(swarm, 'From To Window Beat Extent Wave Spacing Shift Path Distribute Returns Bond')
@@ -128,17 +138,39 @@ def validate(config, data):
                 if 3 in path[:-1] or path and main['groupMode'] != 'RoutedFlight':
                     raise ValueError('请检查投送方式与折返路径')
                 returns = number(swarm.get('Returns', 0), 0, 3)
-                bond = number(swarm.get('Bond', 0), 0, 3)
+                bond = number(swarm.get('Bond', 0), 0, 4)
                 if members or returns or bond:
-                    if count <= len(members):
-                        raise ValueError('同阵需要足够的阵位并从本人起手')
-                    for key in [main['id'], *members]:
-                        member = spells[key]
-                        if not member.get('join') or (bond or returns) and (not member.get('guide') or 3 in path):
-                            raise ValueError('成员有独立运动，无法共同调遣')
-                        if (path and member['groupMode'] != 'RoutedFlight' or
-                                not set(design['Affixes']).issubset(member.get('formationTraits', []))):
-                            raise ValueError('同阵成员需要能共用出手方式和词条')
+                    roster = [main, *(spells[k] for k in members)]
+                    if count < len(roster) or not all(m.get('join') for m in roster):
+                        raise ValueError('同阵需要足够的阵位和独立投送能力')
+                    if (returns or bond) and (3 in path or not any(m.get('guide') for m in roster)):
+                        raise ValueError('需要至少一组能改道的法体')
+                    weights = sequence(design.get('Weights', [1] * len(roster)), 8)
+                    traits = sequence(design.get('MemberTraits', [''] * len(roster)), 8)
+                    if len(weights) != len(roster) or len(traits) != len(roster):
+                        raise ValueError('每种成员需要对应的份额和词条')
+                    for member, weight, trait in zip(roster, weights, traits):
+                        number(weight, 1, 96)
+                        if trait and trait not in member['formationTraits']:
+                            raise ValueError('成员不能使用该词条')
+                        for key in design['Affixes']:
+                            if key not in main['formationTraits'] and key not in member['traits']:
+                                raise ValueError('施法源无法投送该成员')
+                    def prepare(member):
+                        ring = member['groupMode'] in ('NativeFlight', 'RoutedFlight')
+                        source = any(t.endswith('_release') for t in design['Affixes'])
+                        return max(member['windup'], 150 + swarm['Shift'], 460 if ring else 0, 640 if source else 0)
+
+                    shares = [0] * len(roster)
+                    total = 0
+                    for group in range(count):
+                        index = min(range(len(roster)), key=lambda i: shares[i] / weights[i])
+                        shares[index] += 1
+                        entry = roster[index]
+                        total += entry['count']
+                        tail = max(0, prepare(entry) - prepare(main)) + (entry['count'] - 1) * entry['gap']
+                        if total > 96 or group // swarm['Wave'] * swarm['Spacing'] + tail > 6000:
+                            raise ValueError('原生多发展开后超过 96 份或 6 秒')
             if 'Cadence' in design and not any(design['Cadence'] == item['value'] for item in main['layout']):
                 raise ValueError('请从这门法术现有的编排中选取')
             if number(card['size'], 75, 220) != 100 and 'Swarm' not in design:
@@ -146,25 +178,29 @@ def validate(config, data):
             if 'Stages' in design:
                 seen = set()
                 for stage in sequence(design['Stages'], 3):
-                    fields(stage, 'Spell On Limit Delay Repeat Interval')
-                    if stage['Spell'] not in spells or stage['On'] not in main['events'] + ['Released', 'Expired', 'Travelled']:
-                        raise ValueError('没有该后招或触发结果')
-                    if any(stage['On'] not in spells[k]['events'] + ['Released', 'Expired', 'Travelled'] for k in members):
-                        raise ValueError('同阵成员需要能提供该后招所需的结果')
+                    fields(stage, 'Spell On Limit Delay Repeat Interval Member Gather')
+                    scope = number(stage.get('Member', -1), -1, len(members))
+                    actors = [main, *(spells[k] for k in members)]
+                    if scope >= 0:
+                        actors = [actors[scope]]
+                    if stage['Spell'] not in spells or not any(stage['On'] in actor['events'] +
+                            ['Released', 'Expired', 'Travelled'] for actor in actors):
+                        raise ValueError('所选成员无法触发这门后招')
+                    number(stage.get('Gather', 0), 0, 96)
                     number(stage['Limit'], 1, 8)
                     number(stage['Delay'], 0, 2000)
                     number(stage.get('Repeat', 1), 1, 4)
                     number(stage.get('Interval', 180), 80, 1500)
                     target = spells[stage['Spell']]
                     event = stage['On']
-                    key = (event, stage['Spell'], stage['Delay'])
+                    key = (event, stage['Spell'], stage['Delay'], scope)
                     if key in seen:
                         raise ValueError('同种后招请设置不同的触发条件或延迟')
                     seen.add(key)
                     if event in ('Released', 'Expired', 'Travelled'):
                         if not target['pointFollow']:
                             raise ValueError('这一阶段需要可在点位发动的后招')
-                        if event == 'Travelled' and not (main['step'] or main['groupMode'] in ('NativeFlight', 'RoutedFlight')):
+                        if event == 'Travelled' and not any(a['step'] or a['groupMode'] in ('Surface', 'NativeFlight', 'RoutedFlight') for a in actors):
                             raise ValueError('沿途接续需要移动中的法体')
                     elif stage['Spell'] not in data['follow'].get(event, []):
                         raise ValueError('后招与实际结果不符')
@@ -179,12 +215,16 @@ def export_run(config, result, dest):
     times = [t - record['startWorld'] for t in record['frameTimes']]
     if result['scripted'] or not times or times[-1] < .4 or record.get('error'):
         raise RuntimeError('录像缺失或存在非自主出招')
+    if result['snapshots'] and result['snapshots'][-1]['t'] > times[-1] + 1:
+        raise ValueError('录像时间短于战斗记录，请缩短场次后重录')
     timeline = []
     recipes = result['recipes']
+    allies = {result['hero'], result.get('partner')} | {snapshot.get('beast') for snapshot in result['snapshots']}
+    allies.difference_update({0, None})
     for action in result['orders']:
         key = action['EntryId']
         if key.startswith('v4.'):
-            left = action['actor'] == result['hero']
+            left = action['actor'] in allies
             slots = result['slots'].get('left' if left else 'right', {})
             slot = slots.get(key, -1)
             timeline.append(dict(t=round(action['t'], 2), left=left, slot=slot,
@@ -200,7 +240,7 @@ def export_run(config, result, dest):
             kind = 'follow'
         else:
             kind = marker.split()[1].lower()
-        timeline.append(dict(t=round(event['Time'] - record['startWorld'], 2), left=event['Source'] == result['hero'],
+        timeline.append(dict(t=round(event['Time'] - record['startWorld'], 2), left=event['Source'] in allies,
                              spell=spell, kind=kind, amount=event['Strength'] if kind == 'damage' else 0))
     if not any(event['left'] and event['kind'] == 'order' for event in timeline):
         raise ValueError('本场主角没有成功发动四代术，试试增加近身术、身法或减小起始距离')

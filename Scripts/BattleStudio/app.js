@@ -3,7 +3,8 @@ const pool = choices(state.catalog);
 const video = $('movie');
 const board = $('diagram');
 const title = (id) => pool.book.get(id)?.name || '术式';
-const realmName = (n) => (n === 2 ? '金丹' : '元婴');
+const realmName = (n) => ({ 2: '金丹', 3: '元婴', 4: '化神' })[n];
+const heroRealm = (cfg) => cfg.company?.includes('dharma') ? '化神' : realmName(cfg.left.realm);
 const image = (s) =>
   `<img class="icon" alt="" src="${state.icons[s.icon] || state.icons['artifact_atoms/star_silver']}">`;
 const options = (items, value) =>
@@ -20,10 +21,32 @@ const integer = (label, id, min, max, value) =>
 const note = (text) => ($('notice').textContent = text);
 const modeName = (n) => ({ 1: '双人对决', 3: '三面围攻', 10: '一敌十', 100: '一敌百' })[n];
 const handTitle = (cfg) => [...new Set(cfg.left.cards.map((c) => title(c.design.Basis)))].join(' · ');
+// 原生多发先按组领取份额，组内保留原来的时差。
+let schedules = new WeakMap();
+function schedule(d) {
+  if (schedules.has(d)) return schedules.get(d);
+  const swarm = d.Swarm;
+  const roster = [d.Basis, ...(d.Companions || [])].map(id => pool.book.get(id));
+  const used = roster.map(() => 0);
+  const shots = [];
+  for (let i = 0; i < slots(swarm); i++) {
+    let kind = 0;
+    for (let k = 1; k < used.length; k++)
+      if (used[k] / (d.Weights?.[k] ?? 1) < used[kind] / (d.Weights?.[kind] ?? 1)) kind = k;
+    used[kind]++;
+    const member = roster[kind];
+    const delay = Math.max(0, prepareTime(member, d) - prepareTime(roster[0], d));
+    for (let j = 0; j < member.count; j++)
+      shots.push({ kind, member, time: delay + Math.floor(i / swarm.Wave) * swarm.Spacing + j * (member.gap || 0) });
+  }
+  shots.sort((a, b) => a.time - b.time);
+  schedules.set(d, shots);
+  return shots;
+}
 const spellCount = (card) => {
   const { Swarm: s, Cadence: c, Basis: id } = card.design;
   const count = pool.book.get(id)?.count ?? 1;
-  if (s) return slots(s) * count;
+  if (s) return schedule(card.design).length;
   if (c?.Interval) return (1 + Math.floor(c.Duration / c.Interval)) * count;
   return count;
 };
@@ -68,7 +91,7 @@ function editor() {
     b.disabled = !own && draft.opponents >= 10;
     b.textContent = b.disabled
       ? `军阵 · ${draft.opponents} 人`
-      : `${own ? '我方' : '对手'} · ${realmName(draft[b.dataset.side].realm)}`;
+      : `${own ? '我方' : '对手'} · ${own ? heroRealm(draft) : realmName(draft.right.realm)}`;
   }
   for (const b of document.querySelectorAll('[data-tab]'))
     b.classList.toggle('active', b.dataset.tab === tab);
@@ -91,7 +114,7 @@ function editor() {
     html = `<div class="row"><button data-action="choose" class="grow">${image(main)}${main.name}　▾</button>${makeButton('reroll', '换编排', '保留主术并重新组合')}${makeButton('remove', '移除')}</div>`;
     html +=
       '<div class="grid">' +
-      select('境界', 'realm', { 2: '金丹', 3: '元婴' }, settings().realm) +
+      select('境界', 'realm', side === 'left' && draft.company?.includes('dharma') ? { 4: '化神' } : { 2: '金丹', 3: '元婴', 4: '化神' }, settings().realm) +
       select('投送', 'form', forms, currentForm);
     if (s) {
       html += select('起势', 'From', layouts, s.From) + select('离阵', 'To', layouts, s.To);
@@ -107,30 +130,38 @@ function editor() {
     }
     html += '</div>';
     html += s
-      ? `<p class="hint"><b>${spellCount(card)} 份</b>　${waveSummary(main, s)}　半径 ${s.Extent / 4} 格　${s.Distribute ? '分敌' : '集火'}</p>`
-      : `<p class="hint">${elements[main.element]}系　射程 ${main.range} 格　${main.close ? '实际贴身接触后产生余劲' : main.group ? '选择变阵可以改变数量、尺寸和轨迹' : '按原有法体提供兼容的编排'}</p>`;
+      ? `<p class="hint"><b>${spellCount(card)} 份</b>　${d.Companions ? slots(s) + ' 组' : waveSummary(main, s)}　半径 ${s.Extent / 4} 格　${s.Distribute ? '分敌' : '集火'}</p>`
+      : `<p class="hint">${elements[main.element]}系　射程 ${main.range} 格　${main.formationRole || ''}　${main.close ? '实际贴身接触后产生余劲' : main.group ? '选择变阵可以改变数量、尺寸和轨迹' : '按原有法体提供兼容的编排'}</p>`;
   } else if (tab === 'links') {
     const openings = { '': '本体' };
-    for (const id of d.Companions || s?.Bond || s?.Returns ? [] : pool.sourcesFor(main))
+    for (const id of pool.sourcesFor(main).filter(key => (!hosts[key] || side === 'left') && (d.Companions || []).every(id => pool.book.get(id).traits.includes(key))))
       if (![6, 10].includes(d.Cadence?.Layout)) openings[id] = sources[id];
     html =
       '<div class="grid">' + select('施法源', 'source', openings, d.Affixes.find((k) => sources[k]) || '');
-    if (s && main.join && !d.Affixes.some((key) => sources[key])) {
+    if (s && main.join) {
       const members = d.Companions ?? [];
-      if (main.guide && !s.Path.includes(3) && members.every((id) => pool.book.get(id).guide)) {
-        html += select('阵内协同', 'Bond', { 0: '各自出击', 1: '并锋', 2: '游龙', 3: '合围' }, s.Bond ?? 0);
+      if ((main.guide || members.some(id => pool.book.get(id).guide)) && !s.Path.includes(3)) {
+        html += select('阵内协同', 'Bond', { 0: '各自出击', 1: '并锋', 2: '游龙', 3: '合围', 4: '旋阵' }, s.Bond ?? 0);
         html += integer('归阵再发 / 轮', 'Returns', 0, 3, s.Returns ?? 0);
       }
       for (let i = 0; i < Math.min(7, slots(s) - 1, members.length + 1); i++) {
         const choices = pool.all.filter((v) => v.id !== main.id && v.join &&
-          (v.id === members[i] || !members.includes(v.id)) && (!(s.Bond || s.Returns) || v.guide) &&
-          (!s.Path.length || v.groupMode === 'RoutedFlight') && d.Affixes.every((key) => v.traits.includes(key)) &&
-          (d.Stages || []).every((stage) => pool.triggers(v).includes(stage.On)));
+          (v.id === members[i] || !members.includes(v.id)) &&
+          d.Affixes.every((key) => !sources[key] || v.traits.includes(key)));
         html += select(`同阵法体 ${i + 1}`, `member:${i}`,
           { '': '无', ...Object.fromEntries(choices.map((v) => [v.id, title(v.id)])) }, members[i] || '');
       }
+      if (members.length) {
+        const labels = { intercept_before_release: '待发拦截', pierce_on_damage: '实伤穿行', conduct_through_water: '沿水传导' };
+        [d.Basis, ...members].forEach((id, i) => {
+          const entry = pool.book.get(id);
+          const traits = Object.fromEntries((entry.formationTraits || []).filter(t => labels[t]).map(t => [t, labels[t]]));
+          html += integer(`${title(id)} · 份额`, `weight:${i}`, 1, 96, d.Weights?.[i] ?? 1);
+          html += select(`${entry.count} 发 · ${entry.range} 格`, `local:${i}`, { '': '沿用整阵', ...traits }, d.MemberTraits?.[i] ?? '');
+        });
+      }
     }
-    if (s && routable(main) && (d.Companions || []).every((id) => routable(pool.book.get(id)))) {
+    if (s && routable(main)) {
       const routes = Object.fromEntries(Object.entries(paths).filter(([k]) => !(s.Bond || s.Returns) || !k.includes('3')));
       html += select('飞行轨迹', 'route', routes, s.Path.join(','));
     }
@@ -142,7 +173,6 @@ function editor() {
         select('选敌', 'Distribute', { 1: '分敌', 0: '集火' }, +s.Distribute);
     const traits = main.traits.filter(
       (k) =>
-        (d.Companions || []).every((id) => pool.book.get(id).traits.includes(k)) &&
         (s || k !== 'intercept_before_release') &&
         ['intercept_before_release', 'pierce_on_damage', 'conduct_through_water', 'gather_force', 'gather_force_deep'].includes(k) &&
         (!k.startsWith('gather') || (!s && !d.Cadence)),
@@ -170,6 +200,9 @@ function editor() {
       html +=
         '<div class="grid">' +
         select('触发条件', `On:${i}`, hooks, stage.On) +
+        (d.Companions ? select('触发成员', `Member:${i}`, { '-1': '整阵',
+          ...Object.fromEntries([d.Basis, ...d.Companions].flatMap((id, k) =>
+            pool.triggers(pool.book.get(id)).includes(stage.On) ? [[k, title(id)]] : [])) }, stage.Member ?? -1) : '') +
         integer('最多响应 / 次', `Limit:${i}`, 1, exclusive ? 1 : 8, stage.Limit) +
         integer('延迟 / 毫秒', `Delay:${i}`, 0, 2000, stage.Delay) +
         integer('每次追加 / 份', `Repeat:${i}`, 1, exclusive ? 1 : 4, stage.Repeat ?? 1) +
@@ -192,12 +225,16 @@ function editor() {
       integer('初始间距 / 格', 'distance', 2, 14, draft.distance) +
       integer('镜头视野', 'zoom', 5, 15, draft.zoom) +
       '</div>';
+    html += '<h3>我方协战</h3><div class="grid">' + Object.entries(companyNames).map(([key, name]) =>
+      select(name, `company:${key}`, { 0: '不带', 1: '参战' }, +(draft.company || []).includes(key))).join('') + '</div>';
+    if (draft.company?.includes('dharma')) html += '<p class="hint">战斗法相使用化神修士的真实元神八层节点。</p>';
     html += `<h3>${side === 'left' ? '我方' : '对手'}身法</h3><div class="steps">${pool.step.map((v) => `<button data-step="${v.id}" class="${settings().steps.includes(v.id) ? 'active' : ''}">${v.name}</button>`).join('')}</div><p class="hint">${draft.opponents >= 10 ? '对面为持械士兵。' : draft.opponents === 3 ? '三名对手共用对手侧配置。' : ''}镜头数值越大，可见范围越广。</p>`;
   }
   $('editor').innerHTML = html;
   $('switch').textContent = drawing ? '看实录' : '看阵位';
 }
 function changed(message = '已修改待演配置，开战后生成新录像。') {
+  schedules = new WeakMap();
   dirty = true;
   note(message);
   editor();
@@ -329,15 +366,44 @@ $('editor').onchange = (e) => {
   const card = active(),
     d = card.design,
     s = d.Swarm;
-  if (key === 'member') {
+  if (key === 'company') {
+    if (!+value && draft.left.cards.some(card => card.design.Affixes.some(k => hosts[k] === num))) {
+      editor();
+      return note(`已有术式借用${companyNames[num]}，请先更换施法源。`);
+    }
+    draft.company = (draft.company || []).filter(k => k !== num);
+    if (+value) draft.company.push(num);
+    if (+value && num === 'dharma') draft.left.realm = 4;
+  } else if (key === 'weight' || key === 'local') {
+    const values = key === 'weight' ? (d.Weights ??= Array(d.Companions.length + 1).fill(1)) :
+      (d.MemberTraits ??= Array(d.Companions.length + 1).fill(''));
+    values[+num] = key === 'weight' ? Math.max(1, Math.min(96, Math.round(+value))) : value;
+  } else if (key === 'member') {
     const members = (d.Companions ??= []);
     if (value) members[+num] = value;
     else members.splice(+num, 1);
     if (!members.length) delete d.Companions;
+    for (const [field, standard] of [['Weights', 1], ['MemberTraits', '']]) {
+      if (!d[field]) continue;
+      if (!members.length) delete d[field];
+      else if (value) d[field][+num + 1] = standard;
+      else d[field].splice(+num + 1, 1);
+    }
+    if (!spell().guide && !members.some(id => pool.book.get(id).guide)) {
+      delete s.Bond;
+      delete s.Returns;
+    }
+    d.Stages = d.Stages?.filter(stage => {
+      if (stage.Member === +num + 1) return value && pool.triggers(pool.book.get(value)).includes(stage.On);
+      if (!value && stage.Member > +num + 1) stage.Member--;
+      return pool.triggers(spell(), members).includes(stage.On);
+    });
+    if (!d.Stages?.length) delete d.Stages;
   } else if (num != null) {
     const stage = d.Stages[num];
     stage[key] = key === 'On' ? value : +value;
     if (key === 'On') {
+      delete stage.Member;
       const list = nextOptions(spell(), value, num);
       if (!list.length) {
         stage.On = input.querySelector('option[selected]').value;
@@ -352,17 +418,22 @@ $('editor').onchange = (e) => {
     delete d.Cadence;
     delete d.Swarm;
     delete d.Companions;
+    delete d.Weights;
+    delete d.MemberTraits;
+    for (const stage of d.Stages || []) delete stage.Member;
     card.size = 100;
     d.Affixes = [];
     if (value === 'swarm') {
       d.Swarm = swarmFor(spell(), settings().realm, random(newSeed()));
-      card.size = settings().realm === 3 ? 158 : 105;
+      card.size = settings().realm === 4 ? 190 : settings().realm === 3 ? 158 : 105;
     } else if (value !== 'native') d.Cadence = spell().layout.find((item) => item.kind === value).value;
   } else if (key === 'size') card.size = +value;
   else if (key === 'route') s.Path = value.split(',').filter(Boolean).map(Number);
   else if (key === 'source' || key === 'trait') {
     d.Affixes = d.Affixes.filter((id) => Boolean(sources[id]) !== (key === 'source'));
     if (value) d.Affixes.push(value);
+    if (hosts[value] === 'dharma') draft.left.realm = 4;
+    if (hosts[value] && !(draft.company ??= []).includes(hosts[value])) draft.company.push(hosts[value]);
     d.Affixes.sort();
   } else if (['zoom', 'opponents', 'distance', 'seconds'].includes(key)) {
     draft[key] = +value;
@@ -430,7 +501,7 @@ function showBoard(on) {
     previewStart = performance.now();
   } else {
     $('caption').textContent =
-      `${realmName(current.config.left.realm)} · ${modeName(current.config.opponents)}　实机回放`;
+      `${heroRealm(current.config)} · ${modeName(current.config.opponents)}　实机回放`;
     video.play().catch(() => {});
   }
 }
@@ -442,11 +513,11 @@ function paint(now) {
     s = d.Swarm,
     skill = spell(),
     n = spellCount(card);
-  const times = s ? releases(skill, s) : [];
-  const release = s ? Math.max(0.46, 0.15 + s.Shift / 1000) : 0.75;
-  const duration = s ? release + times[n - 1] / 1000 + 1.5 + (s.Returns || 0) * 1.52 : 2.4;
+  const shots = s ? schedule(d) : [];
+  const release = s ? prepareTime(skill, d) / 1000 : 0.75;
+  const duration = s ? release + shots[n - 1].time / 1000 + 1.5 + (s.Returns || 0) * 1.52 : 2.4;
   const t = ((now - previewStart) / 1000) % duration;
-  const ground = !flying(skill);
+
   const w = board.width,
     h = board.height;
   $('caption').textContent = '待演 · 阵位示意';
@@ -492,14 +563,20 @@ function paint(now) {
   const smooth = Math.min(1, Math.max(0, (t - 0.15) / (release - 0.15)));
   const mix = smooth * smooth * (3 - 2 * smooth);
   for (let i = 0; i < n; i++) {
+    const member = shots[i]?.member || skill;
+    const surface = member.delivery === 'Surface';
+    const ground = !flying(member) && !surface;
+    const returns = member.guide ? s?.Returns || 0 : 0;
+    const bond = member.guide ? s?.Bond : 0;
     const a = s ? point(s.From, i, n, t) : [0, 0, 0];
     const b = s ? point(s.To, i, n, t) : a;
     const [x, y, z] = a.map((v, k) => v + (b[k] - v) * mix);
     const scale = s ? (unit * s.Extent) / 4 : 0;
     let px = (ground ? 550 : cx) + y * scale,
       py = cy - x * scale * 0.73 - (ground ? 0 : z * scale * 0.69);
-    const elapsed = t - release - (s ? times[i] / 1000 : 0);
-    const cycle = Math.min(s?.Returns || 0, Math.max(0, Math.floor(elapsed / 1.52)));
+    if (surface) { px = cx; py = cy + y * scale * .48; }
+    const elapsed = t - release - (s ? shots[i].time / 1000 : 0);
+    const cycle = Math.min(returns, Math.max(0, Math.floor(elapsed / 1.52)));
     const age = elapsed - cycle * 1.52;
     if (!s) {
       px = cx + 64;
@@ -507,9 +584,9 @@ function paint(now) {
     }
     if (age > 0 && !ground) {
       const u = Math.min(1, age / 0.87),
-        path = s?.Path || [];
+        path = routable(member) ? s?.Path || [] : [];
       const returnTrip = path.includes(3);
-      const regroup = cycle < (s?.Returns || 0) && age > .87;
+      const regroup = cycle < returns && age > .87;
       const f = regroup ? 1 - (age - .87) / .65 : returnTrip ? 1 - Math.abs(2 * u - 1) : u;
       const dx = 671 - px,
         dy = cy - py;
@@ -517,7 +594,7 @@ function paint(now) {
       ctx.moveTo(px, py);
       for (let j = 1; j <= 14; j++) {
         let at = (f * j) / 14;
-        if (s?.Bond === 2 && !regroup)
+        if (bond === 2 && !regroup)
           at -= .23 * (i % s.Wave) / Math.max(1, s.Wave - 1) * Math.sin(Math.PI * at);
         let swing = 0;
         if (path.includes(1)) swing += Math.sin(Math.PI * at) * (i % 2 === 0 ? 65 : -65);
@@ -526,14 +603,19 @@ function paint(now) {
         const turn = (i + .5) * 2 * Math.PI / n;
         let x = px + dx * at, y = py + dy * at + swing;
         if (regroup) y += (i % 2 ? 70 : -70) * wave;
-        else if (s?.Bond === 3) {
+        else if (bond === 4) {
+          const angle = turn + at * Math.PI * 2;
+          const radius = scale * Math.min(1, at / .36, (1 - at) / .24);
+          x = px + dx * Math.min(1, at / .36) + Math.cos(angle) * radius;
+          y = py + dy * Math.min(1, at / .36) + Math.sin(angle) * radius * .73;
+        } else if (bond === 3) {
           x += scale * wave * (Math.cos(turn) + at);
           y += scale * wave * Math.sin(turn) * .73;
-        } else if (s?.Bond) {
+        } else if (bond) {
           const merge = Math.min(1, at / .42);
           x += (cx - px) * (1 - at) * merge;
           y += ((cy - py) * (1 - at) - 34 * wave) * merge;
-          if (s.Bond === 2) y -= wave * Math.sin(2 * Math.PI * at) * scale * .68;
+          if (bond === 2) y -= wave * Math.sin(2 * Math.PI * at) * scale * .68;
         }
         ctx.lineTo(x, y);
         if (j === 14) { px = x; py = y; }
@@ -541,9 +623,9 @@ function paint(now) {
       ctx.strokeStyle = color + '55';
       ctx.stroke();
     }
-    ctx.globalAlpha = age > 0 && cycle === (s?.Returns || 0) ? Math.max(0, 1 - Math.max(age - 0.64, 0) * 3) : 0.88;
+    ctx.globalAlpha = age > 0 && cycle === returns ? Math.max(0, 1 - Math.max(age - 0.64, 0) * 3) : 0.88;
     let size = Math.round(((s ? 18 : 32) * card.size) / 100);
-    const img = roster[i % roster.length];
+    const img = roster[shots[i]?.kind ?? 0];
     if (img.naturalWidth)
       ctx.drawImage(img, Math.round(px - size / 2), Math.round(py - size / 2), size, size);
     ctx.globalAlpha = 1;
@@ -567,7 +649,7 @@ function renderShelf() {
   $('shelf').innerHTML = rows
     .map((row, i) => {
       const c = row.config;
-      return `<button data-replay="${i}" class="cover ${current?.id === row.id ? 'current' : ''}"><img loading="lazy" src="${row.id}/cover.jpg" alt=""><em>${row.duration.toFixed(1)}s</em><b>${handTitle(c)}</b><small>${realmName(c.left.realm)} · ${modeName(c.opponents)} · ${c.seed}</small></button>`;
+      return `<button data-replay="${i}" class="cover ${current?.id === row.id ? 'current' : ''}"><img loading="lazy" src="${row.id}/cover.jpg" alt=""><em>${row.duration.toFixed(1)}s</em><b>${handTitle(c)}</b><small>${heroRealm(c)} · ${modeName(c.opponents)} · ${c.seed}</small></button>`;
     })
     .join('');
 }
@@ -735,7 +817,8 @@ $('help').onclick = () =>
   modal(
     '演武台使用说明',
     `<p>随机配招会为双方重选主术、编排和身法。锁定主术可以保留它的完整配置。选择同一主术多次，可以同时带上不同变式，由角色临场选择。</p>
-<h3>比较境界</h3><p>切换金丹或元婴会改变未锁定变阵的凝聚节拍、持续时间、阵势半径和法体尺寸。数量取首份加上窗口内的完整节拍。法体尺寸同步作用于使用该参数的碰撞和绘制。这套境界倍率仅用于演武。</p>
+<h3>比较境界</h3><p>切换金丹、元婴或化神会改变未锁定变阵的凝聚节拍、持续时间、阵势半径和法体尺寸。数量取首份加上窗口内的完整节拍。法体尺寸同步作用于使用该参数的碰撞和绘制。这套境界倍率仅用于演武。</p>
+<h3>同阵与协战</h3><p>在词条页给各类法体分配组数、局部词条和触发成员。原生多发仍按整组投入。选择移动施法源会带上对应的器身或随行者。战斗法相需要化神，投影法相沿用当前境界。</p>
 <h3>回放与接续</h3><p>选择「专修选中术」后，当前一方的未锁定槽位会随机生成同一招的不同变式。切到对手侧可以为对手专修。点击下方记录可定位到我方出手或后招受理。实际释放计入同一阵的每份法体和后招。受理后仍可能被打断。身法在「战场与身法」中调整。多人围攻共用对手配招，军阵里的士兵用原有装备。</p>
 <h3>保存与再演</h3><p>种子复现配招需要相同的目录、境界、槽位和锁定条件。精确保存本次编排请导出配置。实际交锋受脚点、选招和游戏分帧影响，每次可能不同。实机端保留最近 24 场。</p>
 <h3>本机启动</h3><p>在项目根目录运行 <code>python3 Scripts/BattleStudio/studio.py</code>。首次启动独立游戏约需一分钟，闲置四分钟自动回收副本。<a href="${state.address}" target="_blank" rel="noopener">打开实机端 ↗</a></p>`,
@@ -752,6 +835,7 @@ $('export').onclick = () => {
 function importPlan(cfg) {
   const within = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
   if (
+    (cfg.company && (!Array.isArray(cfg.company) || cfg.company.some(k => !Object.hasOwn(companyNames, k)))) ||
     !within(cfg.seconds, 5, 30) ||
     !within(cfg.distance, 2, 14) ||
     !within(cfg.zoom, 5, 15) ||
@@ -766,7 +850,7 @@ function importPlan(cfg) {
     throw Error();
   for (const team of [cfg.left, cfg.right]) {
     if (
-      ![2, 3].includes(team.realm) ||
+      ![2, 3, 4].includes(team.realm) ||
       !Array.isArray(team.cards) ||
       !team.cards.length ||
       team.cards.length > 6 ||
@@ -781,20 +865,25 @@ function importPlan(cfg) {
         main = pool.book.get(d.Basis);
       if (
         (d.Companions && (!Array.isArray(d.Companions) || !main?.join || !swarm ||
-          d.Companions.length > 7 || d.Companions.length >= slots(swarm) ||
+          !d.Companions.length || new Set([d.Basis, ...d.Companions]).size !== d.Companions.length + 1 || d.Companions.length > 7 || d.Companions.length >= slots(swarm) ||
           d.Companions.some((id) => !pool.book.get(id)?.join))) ||
+        (d.Weights && (!d.Companions || !Array.isArray(d.Weights) || d.Weights.length !== d.Companions.length + 1 || d.Weights.some(n => !within(n, 1, 96)))) ||
+        (d.MemberTraits && (!d.Companions || !Array.isArray(d.MemberTraits) || d.MemberTraits.length !== d.Companions.length + 1 ||
+          d.MemberTraits.some((trait, i) => trait && !pool.book.get([d.Basis, ...d.Companions][i]).formationTraits?.includes(trait)))) ||
         !main?.combat ||
         d.Rules !== 3 ||
         !within(card.size, 75, 220) ||
         (!swarm && card.size !== 100) ||
         !Array.isArray(d.Affixes) ||
-        d.Affixes.some((t) => !main.traits.includes(t))
+        d.Affixes.some(t => !main.traits.includes(t) ||
+          (hosts[t] && (team !== cfg.left || !cfg.company?.includes(hosts[t]))) ||
+          (sources[t] && d.Companions?.some(id => !pool.book.get(id).traits.includes(t))))
       )
         throw Error();
       if (
         swarm &&
         (d.Cadence ||
-          !within(swarm.Bond ?? 0, 0, 3) || !within(swarm.Returns ?? 0, 0, 3) ||
+          !within(swarm.Bond ?? 0, 0, 4) || !within(swarm.Returns ?? 0, 0, 3) ||
           !within(swarm.From, 0, 7) ||
           !within(swarm.To, 0, 7) ||
           !within(swarm.Extent, 4, 40) ||
@@ -815,7 +904,9 @@ function importPlan(cfg) {
           swarm.Wave < 1 ||
           slots(swarm) > maxGroups(main) ||
           (swarm.Path.length && !routable(main)) ||
-          releases(main, swarm).at(-1) > 6000)
+          ((swarm.Returns || swarm.Bond) && (swarm.Path.includes(3) ||
+            ![d.Basis, ...(d.Companions || [])].some(id => pool.book.get(id).guide))) ||
+          schedule(d).length > 96 || schedule(d).at(-1).time > 6000)
       )
         throw Error();
       if (d.Cadence && !main.layout.some((x) => JSON.stringify(x.value) === JSON.stringify(d.Cadence)))
@@ -826,6 +917,8 @@ function importPlan(cfg) {
           d.Stages.length > 3 ||
           d.Stages.some(
             (e) =>
+              !within(e.Member ?? -1, -1, d.Companions ? d.Companions.length : -1) ||
+              (e.Member >= 0 && !pool.triggers(pool.book.get([d.Basis, ...d.Companions][e.Member])).includes(e.On)) ||
               !pool.triggers(main, d.Companions).includes(e.On) ||
               !pool.nextFor(main, e.On).some((v) => v.id === e.Spell) ||
               !within(e.Delay, 0, 2000) ||

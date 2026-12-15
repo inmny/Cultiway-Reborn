@@ -55,8 +55,16 @@ def icons(data):
     return result
 
 
+def cached_catalog():
+    if CACHE.is_file():
+        data = json.loads(CACHE.read_text())
+        if data.get('spells') and 'windup' in data['spells'][0]:
+            return data
+    return {'spells': [], 'follow': {}}
+
+
 def page(rows, live, port):
-    data = json.loads(CACHE.read_text()) if CACHE.is_file() else {'spells': [], 'follow': {}}
+    data = cached_catalog()
     payload = dict(catalog=data, icons=icons(data), rows=rows, live=live, address=f'http://127.0.0.1:{port}/')
     source = (HERE / 'index.html').read_text()
     return (source.replace('/*STYLE*/', (HERE / 'style.css').read_text())
@@ -285,7 +293,7 @@ def main():
         server.timeout = 2
         url = 'http://' + server.address + '/'
         print('演武台', url, flush=True)
-        if args.refresh or not CACHE.exists():
+        if args.refresh or not cached_catalog()['spells']:
             studio.submit(None)
         if not args.no_open:
             webbrowser.open(url)

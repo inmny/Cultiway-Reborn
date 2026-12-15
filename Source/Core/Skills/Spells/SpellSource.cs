@@ -6,7 +6,7 @@ namespace Cultiway.Core.Skills.Spells;
 internal enum SpellDelivery { None, Flight, Drop, Directed, Recipient, Overhead, Site, Surface }
 
 /// <summary>出手的空间载体。投送方式由法体决定，同一种载体可以承载多种投送。</summary>
-internal enum SpellSourceKind { Cloud, Array, Gate, Vein, Core, Avatar, Artifact, Imprint, Borrow }
+internal enum SpellSourceKind { Cloud, Array, Gate, Vein, Core, Avatar, Artifact, Imprint, Borrow, Companion, Device, Dharma }
 
 /// <summary>寄在状态上的后招可以另选实际放行时机；默认有周期就等实际生效。</summary>
 internal enum ImprintTiming { Default, Cadence, Hurt, Absorbed, Expired, Purged }

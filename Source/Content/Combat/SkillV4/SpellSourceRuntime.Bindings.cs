@@ -314,19 +314,19 @@ internal sealed partial class SpellSourceRuntime
     {
         var group = port.Owner;
         var host = port.Mark.Actor;
-        if (!group.Binding.FollowFoot || host == null || group.Source.Delivery == SpellDelivery.Recipient ||
+        if (!group.Binding.FollowFoot || host == null || part.Recipe.Source.Delivery == SpellDelivery.Recipient ||
             part.Recipe.SharesEffect || part.Step.Shape is GroundBurstV4.Placed) return;
         Vector3 foot = SpatialActorPose.Foot(host);
         Vector3 shift = (Vector2)(foot - group.Aim.Target);
         Vector3 aim = port.OriginalAim + shift;
-        if (group.Source.DeliversProjectile)
+        if (part.Recipe.Source.DeliversProjectile)
         {
             // 从敌方印记向周围真实敌人转射。无第二目标时仍以原宿主脚点为目标。
             if (port.Victim == null && port.VictimId == 0)
             {
                 port.VictimId = -1;
                 var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
-                float best = Min(7f, group.Source.Reach);
+                float best = Min(7f, part.Recipe.Source.Reach);
                 foreach (Actor candidate in CombatTargeting.EnemiesAround(foot, best, enemies))
                 {
                     float d = Vector2.Distance(foot, candidate.current_position);
@@ -337,11 +337,11 @@ internal sealed partial class SpellSourceRuntime
                 }
             }
             if (port.Victim != null && port.Victim.data?.id == port.VictimId && port.Victim.isAlive() &&
-                Vector2.Distance(foot, port.Victim.current_position) <= group.Source.Reach)
+                Vector2.Distance(foot, port.Victim.current_position) <= part.Recipe.Source.Reach)
                 aim = SpatialActorPose.Foot(port.Victim) + port.OriginalAim - group.Aim.Target;
             part.MoveOrigin(port.Point, part.Step.Forward, aim);
         }
-        else if (group.Source.Delivery == SpellDelivery.Site)
+        else if (part.Recipe.Source.Delivery == SpellDelivery.Site)
         {
             Vector3 placed = port.OriginalOrigin + shift;
             if ((part.Step.Origin - placed).sqrMagnitude < .0001f) return;

@@ -108,6 +108,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     private readonly Actor caster;
     private readonly ActiveAbilityTarget order;
     private readonly SpellRunner runner;
+    /// <summary>按本次世界步读取移动阵心。</summary>
+    internal float FormationTime => elapsed;
     private readonly int reflectionCount;
     private readonly float arrangementRange;
     /// <summary>已经独立生效的时停区域可以让施术者继续用其他招式。</summary>
@@ -288,7 +290,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 order.AttackKingdom, order.RuntimeData, combined);
         }
         var cast = new WorldSpellCast(ability, caster, scopedOrder, reflectionCount, powerLevel, scopeAbility,
-            recipe.Arrangement?.Mode == SpellArrangementMode.Spread ? arrangementRange : 0f);
+            recipe.Companions == null && recipe.Arrangement?.Mode == SpellArrangementMode.Spread ? arrangementRange : 0f);
         Vector3 aim = order.Position;
         if (resolvedPoint.HasValue)
         {
@@ -510,6 +512,12 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
+        if (part.Recipe.MemberRange > 0f && Local == null)
+        {
+            if (!SpellV4Catalog.TryGet(part.Recipe.FollowPermission, out var definition)) return false;
+            var memberAim = new ActiveAbilityTarget(null, part.Step.Aim, worldScope: order.WorldScope);
+            if (definition.Ready?.Invoke(caster) == false || definition.AimRule?.Invoke(caster, memberAim) == false) return false;
+        }
         if (Local != null)
         {
             if (part.Step.Shape is ISceneBody bodyShape && part.Recipe.CloseStrike)

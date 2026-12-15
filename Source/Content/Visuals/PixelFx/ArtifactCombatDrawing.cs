@@ -445,13 +445,22 @@ internal static class ArtifactCombatDrawing
         {
             if (count < 2 || now - trail[(first + count - 1) % trail.Length].At > .27d) return false;
             PixelWorldCanvas canvas = WakeCanvas();
-            for (int i = 1; i < count; i++)
+            // 快速横贯时沿实际刃根轨迹逆向截取，避免一帧的位移就拉出跨屏直线。
+            float length = projection ? 2.6f : 4.2f;
+            float remaining = length;
+            for (int i = count - 1; i > 0 && remaining > 0f; i--)
             {
                 TrailPoint last = trail[(first + i - 1) % trail.Length], current = trail[(first + i) % trail.Length];
-                float strength = 1f - InverseLerp(0f, .26f, (float)(now - last.At));
-                float width = Lerp(.065f, projection ? .16f : .26f, strength);
-                Line(canvas, last.Point, current.Point, width * 1.75f, Steel.Dark, strength * .80f);
-                Line(canvas, last.Point, current.Point, width, Steel.Mid, strength * .72f);
+                float distance = Vector3.Distance(last.Point, current.Point);
+                if (distance < .001f) continue;
+                float age = (float)(now - current.At);
+                float strength = (1f - InverseLerp(0f, .26f, age)) * remaining / length;
+                Vector3 tip = current.Point;
+                Vector3 tail = Vector3.Lerp(tip, last.Point, remaining / distance);
+                float width = Lerp(.045f, projection ? .14f : .26f, strength);
+                Line(canvas, tail, tip, width * 1.55f, Steel.Mid, strength * .55f);
+                Line(canvas, Vector3.Lerp(tail, tip, .16f), tip, width * .62f, Steel.Light, strength * .89f);
+                remaining -= distance;
             }
             return true;
         }

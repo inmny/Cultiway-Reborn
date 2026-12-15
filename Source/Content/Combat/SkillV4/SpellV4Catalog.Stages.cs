@@ -36,6 +36,8 @@ internal sealed class SpellStage
     }
     /// <summary>首发和重复之间的等待，单位为毫秒。</summary>
     public int Delay = 0, Interval = 0;
+    /// <summary>指定能发动本段的成员序号，负一表示任意实际提供该结果的成员。</summary>
+    public int Member = -1;
     /// <summary>整批结束后最低参与数，零表示逐次响应。</summary>
     public int Gather = 0;
     /// <summary>同一组可响应的事件数和每次响应的份数。</summary>
@@ -51,9 +53,9 @@ internal static partial class SpellV4Catalog
     internal static SpellRecipe CompileStages(SpellV4Design design, SpellRecipe recipe, ref float cost)
     {
         if (!CanReference(design)) throw new InvalidDataException("阶段引用缺失、过深或重复引用自身");
-        var available = design.IsKnight ? recipe.ExternalResults : RecipeComposer.AvailableEvents(recipe);
+        var available = design.IsKnight ? recipe.ExternalResults : FormationEvents(design, recipe);
         var added = new List<EffectRule>();
-        var seen = new HashSet<(string, SpellEventKind, int, StageCondition)>();
+        var seen = new HashSet<(string, SpellEventKind, int, StageCondition, int)>();
         foreach (var stage in design.Stages)
         {
             if (stage.Limit is < 1 or > 32 || stage.Repeat is < 1 or > 12 || stage.Delay is < 0 or > 5000 ||
@@ -63,7 +65,8 @@ internal static partial class SpellV4Catalog
                 stage.Condition is StageCondition.Lifted or StageCondition.Grounded or StageCondition.Pushed &&
                     (!design.IsKnight || stage.On != SpellEventKind.Damage) ||
                 stage.Condition is StageCondition.GuardHeld or StageCondition.GuardBroken && stage.On != SpellEventKind.Blocked ||
-                !seen.Add((stage.Spell, stage.On, stage.Delay, stage.Condition)) || !TryGet(stage.Spell, out var next))
+                stage.Member < -1 || stage.Member >= 0 && (design.Companions == null || stage.Member > design.Companions.Length) ||
+                !seen.Add((stage.Spell, stage.On, stage.Delay, stage.Condition, stage.Member)) || !TryGet(stage.Spell, out var next))
                 throw new InvalidDataException("无法按指定节拍或事件发动下一阶段");
             var child = RecipeFor(stage.Spell);
             SpellV4Follow link;
@@ -89,8 +92,7 @@ internal static partial class SpellV4Catalog
                      stage.On is SpellEventKind.Damage or SpellEventKind.Arrived or SpellEventKind.Ground or SpellEventKind.Blocked)
                 link = SpellV4Follow.AtGround(stage.Spell, stage.On);
             else link = ResultFollow(stage.Spell, stage.On);
-            if (stage.On == SpellEventKind.Travelled && (design.IsKnight || !TryGet(design.Basis, out var basis) ||
-                recipe.Shape is not ICombatTravel && GroupFor(basis, recipe) is not (GroupMode.NativeFlight or GroupMode.RoutedFlight)))
+            if (stage.On == SpellEventKind.Travelled && design.IsKnight)
                 throw new InvalidDataException("沿途分支需要实际移动的法体或身法");
             if (link == null || OwnsMotion(next, child) &&
                 (stage.Repeat > 1 || stage.Limit > 1 || design.Stages.Length > 1 || design.Follow != null))
@@ -129,7 +131,7 @@ internal static partial class SpellV4Catalog
                 link.TryCast(context, payload, next, null, payOnSchedule: true);
             }
         }
-        var compiled = RecipeComposer.Compose(recipe, new SpellAffix { AddEffects = added });
+        var compiled = RecipeComposer.ComposeGroup(recipe, available, new SpellAffix { AddEffects = added });
         EstimateParts(compiled);
         return compiled;
     }

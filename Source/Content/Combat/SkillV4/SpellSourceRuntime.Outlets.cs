@@ -17,7 +17,7 @@ internal sealed partial class SpellSourceRuntime
     private void ResolveOutlet(Outlet port, SpellInstance part, float now)
     {
         Group group = port.Owner;
-        SpellSource source = group.Source;
+        SpellSource source = part.Recipe.Source;
         var step = part.Step;
         Vector3 natural = source.Outlet(step);
         if (source.Kind == SpellSourceKind.Cloud || source.Delivery is SpellDelivery.Overhead or SpellDelivery.Drop)
@@ -34,6 +34,12 @@ internal sealed partial class SpellSourceRuntime
         Vector3 point = default;
         switch (source.Kind)
         {
+            case SpellSourceKind.Companion:
+            case SpellSourceKind.Device:
+            case SpellSourceKind.Dharma:
+                if (!group.Station.Sample(now, out point)) group.Invalid = true;
+                else group.Centre = point;
+                break;
             case SpellSourceKind.Borrow:
             case SpellSourceKind.Imprint:
                 point = port.Mark.Point;
@@ -157,6 +163,7 @@ internal sealed partial class SpellSourceRuntime
     internal bool CanRelease(SpellInstance part)
     {
         if (!outlets.TryGetValue(part.Step.Index, out var port) || port.Owner.Invalid || port.Owner.End >= 0f) return false;
+        if (port.Owner.Station != null && Vector2.Distance(port.Point, part.Step.Aim) > part.Recipe.Source.Reach + .001f) return false;
         if (port.Owner.Source.Kind != SpellSourceKind.Vein) return true;
         if (world.Local is { } local)
         {

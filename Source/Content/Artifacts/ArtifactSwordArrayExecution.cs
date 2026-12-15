@@ -436,8 +436,10 @@ internal static class ArtifactSwordArrayExecution
             owner.current_position,
             attackRange,
             targets.Add);
+        Actor opening = Core.Combat.Tactical.CombatWorldService.Opportunity(owner);
         targets.Sort((left, right) =>
         {
+            if (left != right && (left == opening || right == opening)) return left == opening ? -1 : 1;
             float leftDistance = Toolbox.SquaredDistVec2Float(owner.current_position, left.current_position);
             float rightDistance = Toolbox.SquaredDistVec2Float(owner.current_position, right.current_position);
             int comparison = leftDistance.CompareTo(rightDistance);

@@ -82,6 +82,13 @@ internal static class SpiritBond
         if (owner.Base?.data != null && !YaoNirvanaService.CapturePhase(owner).HasValue) Release(owner.Base);
     }
 
+    /// <summary>主人进入交战后，已结契的灵兽沿用原有同行与护主判定。</summary>
+    internal static void Rally(Actor keeper)
+    {
+        if (IsKeeper(keeper) && Other(keeper) is { } companion && !companion.has_attack_target)
+            Visit(companion);
+    }
+
     /// <summary>在妖兽日常选择和城镇轮转时处理。相隔一日再次相遇才可结契。</summary>
     internal static void Visit(Actor beast)
     {
@@ -123,12 +130,28 @@ internal static class SpiritBond
             beast.data.set(Missed, missed);
             if (missed >= 2) { Release(beast); return; }
         }
-        if (beast.has_attack_target || keeper.attack_target is not Actor enemy || enemy == beast ||
+        Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
+        if (beast.has_attack_target || enemy == null || enemy == beast ||
             !enemy.isAlive() || ModClass.I.SubWorldManager.IsAway(enemy) ||
             !SkillTargetRelationResolver.IsHostile(keeper, enemy) || SkillTargetRelationResolver.IsFriendly(beast, enemy)) return;
         beast.addAggro(enemy);
         beast.setAttackTarget(enemy);
         Testing.SimulationLab.Active?.Session.Add("bond.defend");
+    }
+
+    /// <summary>借兽施法从已结契的实体取吻端或躯干表面。宿主受控、解约或涅槃都会终止候发。</summary>
+    internal static bool TryOutlet(Actor keeper, Actor beast, out UnityEngine.Vector3 position)
+    {
+        position = default;
+        if (!IsKeeper(keeper) || Other(keeper) != beast || !Present(keeper) || !Present(beast) ||
+            SkillTargetRelationResolver.HasHostileRelation(keeper, beast) || SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
+        var pet = beast.GetExtend();
+        if (!pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
+            YaoNirvanaService.CapturePhase(pet).HasValue) return false;
+        if (Skills.BodyCastOutlets.TryGet(beast, CreatureCompositions.Libraries.CreatureOrganBodyOutlet.Mouth, out position, out _) ||
+            Skills.BodyCastOutlets.TryGet(beast, CreatureCompositions.Libraries.CreatureOrganBodyOutlet.Torso, out position, out _)) return true;
+        position = SpatialActorPose.Foot(beast) + UnityEngine.Vector3.forward * (SpatialActorPose.Height(beast) * .66f);
+        return true;
     }
 
     private static void Seek(Actor beast)

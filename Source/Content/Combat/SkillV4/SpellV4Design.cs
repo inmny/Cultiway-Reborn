@@ -46,6 +46,12 @@ internal sealed class SpellV4Design
     /// <summary>主术后依次加入阵列的基础术，按顺序循环。未混编时沿用原编号。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string[] Companions;
+    /// <summary>主术与各成员每轮分别占用的组数，省略时轮流各出一组。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int[] Weights;
+    /// <summary>只给指定成员的词条，空字符串表示沿用共用设置。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string[] MemberTraits;
 
     /// <summary>可同时存在的后续阶段，各自引用一份登记好的成品。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -64,6 +70,8 @@ internal sealed class SpellV4Design
         var copy = (SpellV4Design)MemberwiseClone();
         copy.Swarm = Swarm?.Copy();
         copy.Companions = Companions?.ToArray();
+        copy.Weights = Weights?.ToArray();
+        copy.MemberTraits = MemberTraits?.ToArray();
         copy.Stages = Stages?.Select(stage => stage.Copy()).ToArray();
         copy.Affixes = Affixes.ToArray();
         return copy;
@@ -119,10 +127,12 @@ internal sealed class SpellV4Design
             if (swarm.Bond != SwarmBond.Independent) structure += $"|bond:{swarm.Bond}";
             foreach (var leg in swarm.Path ?? []) structure += FormattableString.Invariant($",{(int)leg}");
         }
+        if (Weights != null) structure += "|weights:" + string.Join(",", Weights);
+        if (MemberTraits != null) structure += "|traits:" + string.Join(",", MemberTraits);
         if (Companions != null) structure += "|members:" + string.Join(",", Companions);
         if (Stages != null)
             foreach (var branch in Stages)
-                structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}");
+                structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}") + (branch.Member < 0 ? "" : "@" + branch.Member);
         if (Imprint != ImprintTiming.Default) structure += $"|imprint:{(int)Imprint}";
         if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
@@ -147,6 +157,10 @@ internal sealed class SpellV4Design
         if (Companions != null && (Swarm == null || Companions.Length is 0 or > 7 ||
             Companions.Any(id => !IsToken(id) || id == Basis) || Companions.Distinct().Count() != Companions.Length))
             throw new InvalidDataException("异种编队需要不同的基础术和共同的阵位");
+        if (Weights != null && (Weights.Length != Companions?.Length + 1 || Weights.Any(n => n is < 1 or > 96)) ||
+            MemberTraits != null && (MemberTraits.Length != Companions?.Length + 1 || MemberTraits.Any(t =>
+                t != "" && (!IsToken(t) || !SpellV4Catalog.IsMemberTrait(t)))))
+            throw new InvalidDataException("成员份额和局部词条须逐组对应");
         if (Stages != null && (Stages.Length is 0 or > 6 || Stages.Any(stage => stage == null || !IsToken(stage.Spell))))
             throw new InvalidDataException("阶段需要有效的成品编号");
         bool composed = Arrangement != null || Cadence.HasValue;

@@ -19,7 +19,7 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "autonomous-storm", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed", "staged-cohort", "staged-relay", "staged-assist", "staged-legion", "staged-dragon", "staged-duel", "staged-hundred", "staged-storm", "staged-army", "staged-near", "staged-far", "staged-fields", "staged-crossfire", "staged-siege", "staged-confluence", "staged-surf", "staged-peers", "staged-swords", "staged-core", "staged-water", "staged-learn", "staged-route", "staged-lancer", "staged-blink", "staged-contact", "staged-breakthrough", "close-strikes"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "autonomous-mixed", "autonomous-storm", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "bow-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed", "staged-solo", "staged-company", "staged-retinue", "staged-century", "check-artifact", "check-companion", "check-device", "check-dharma", "staged-cohort", "staged-relay", "staged-assist", "staged-legion", "staged-dragon", "staged-duel", "staged-hundred", "staged-storm", "staged-army", "staged-near", "staged-far", "staged-fields", "staged-crossfire", "staged-siege", "staged-confluence", "staged-surf", "staged-peers", "staged-swords", "staged-core", "staged-water", "staged-learn", "staged-route", "staged-lancer", "staged-blink", "staged-contact", "staged-breakthrough", "close-strikes"))
     parser.add_argument("--weapon", choices=("spear", "sword", "shield", "axe", "hammer", "bow"), default="spear")
     parser.add_argument("--opponents", type=int, choices=(1, 10, 100), default=10, help="完整流派对练、两场混战或一敌百")
     parser.add_argument("--moves", default="", help="逐招片段编号，可用逗号分隔选取补录片段")
@@ -44,6 +44,8 @@ def main():
             scenario = 'record_guard.script'
         elif args.scene in ('autonomous', 'autonomous-basic', 'autonomous-grown', 'autonomous-mixed', 'autonomous-storm'):
             scenario = 'record_autonomous.script'
+        elif args.scene.startswith('check-'):
+            scenario = 'verify_combat_company.script'
         elif args.scene.startswith('staged-'):
             scenario = 'record_staged_combat.script'
         elif args.scene == 'duel':
@@ -60,7 +62,12 @@ def main():
             scenario = 'verify_live_weapon_miss.script'
         else:
             scenario = 'record_actor_actions.script'
-        main_script = (scripts / 'actor_action_camera.script').read_text() + (scripts / scenario).read_text()
+        main_script = (scripts / 'actor_action_camera.script').read_text()
+        if args.scene.startswith(('staged-', 'check-')):
+            main_script += (scripts / 'actor_action_company.script').read_text()
+        if args.scene.startswith('check-'):
+            main_script += f'string host = {json.dumps(args.scene[6:])};\n'
+        main_script += (scripts / scenario).read_text()
         if args.scene == 'live-combos':
             main_script = main_script.replace('__WEAPON__', json.dumps(args.weapon)).replace('__ROUNDS__', '2' if args.opponents == 10 else '1')
             main_script = main_script.replace('__OPPONENTS__', str(args.opponents))

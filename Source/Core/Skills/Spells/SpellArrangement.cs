@@ -83,6 +83,14 @@ internal sealed class SpellArrangement
         Slots = expanded;
     }
 
+    /// <summary>不同成员共用时刻表。每个成员的扇角与分叉仍按本术的组内份数计算。</summary>
+    internal void UseSchedule(SpellSlot[] slots, int[] indices, int count)
+    {
+        Slots = slots;
+        volleyOrder = indices;
+        VolleySize = count;
+    }
+
     /// <summary>原术的组内编号用于读取各份轨迹，阵位编号仍用于接续、绘制和去重。</summary>
     internal int Member(int index) => volleyOrder == null ? 0 : volleyOrder[index] % VolleySize;
 
