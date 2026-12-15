@@ -309,7 +309,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
         {
             Vector2 foot = caster.Base.current_position;
-            var band = SpellActorActions.StraightReach(recipe);
+            var band = SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster));
             float distance = Vector2.Distance(foot, point);
             if (distance < band.Min || distance > band.Max) return false;
             if (recipe.StrikesBehind)
@@ -425,7 +425,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null) return 0f;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-        if (target != null && recipe is { CloseStrike: true }) return SpellActorActions.StraightReach(recipe).Max;
+        if (target != null && (recipe is { CloseStrike: true } || recipe?.Shape is IStrikeReach)) return SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster)).Max;
         if (recipe?.Arrangement is not { Mode: SpellArrangementMode.Spread } arrangement)
             return spell.Range;
         float range = spell.Range;

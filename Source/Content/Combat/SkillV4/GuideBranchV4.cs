@@ -115,8 +115,8 @@ internal static class GuideBranchV4
     {
         private readonly MapBox map = World.world;
         private readonly GuideBranchDrawing drawing = new(root);
-        private readonly GuideBranchGrandDrawing crown = part.Recipe.VisualScale > 1f ? new GuideBranchGrandDrawing(root,
-            new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), part.Step.Index) : null;
+        private readonly GuideBranchGrandDrawing crown = part.Recipe.ArtScale > 1f ? new GuideBranchGrandDrawing(root,
+            new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), part.Step.Index) : null;
         private readonly ConstructionWorldScope scope = cast.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
         private ActorData identity;

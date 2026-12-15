@@ -62,7 +62,7 @@ internal static class PrismBurstV4
             if (result.Kind != SpellEventKind.Expired || brush is not WorldSpellBrush world) return;
             PrismArt art = Art(world, frame.Seed);
             art.Place(result.Point, frame);
-            float duration = frame.Size.z > frame.ContactSize.z ? PrismBurstGrandDrawing.FadeFor : FadeFor;
+            float duration = frame.DetailScale > 1f ? PrismBurstGrandDrawing.FadeFor : FadeFor;
             world.KeepArt(frame.Seed, duration, art.ShowBurst);
         }
 
@@ -144,7 +144,7 @@ internal static class PrismBurstV4
             Vector2 anchor = (Vector2)position + Vector2.up * position.z;
             drawing ??= new PrismBurstDrawing(root, anchor, seed, Open, RayLength(frame.ContactSize));
             drawing.Place(anchor);
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (scale > 1f) grand ??= new PrismBurstGrandDrawing(root, anchor, new SpellAppearance(scale, 0f));
             grand?.Place(anchor);
         }

@@ -22,7 +22,14 @@ internal sealed partial class WorldSpellCast
         ? Clamp(owner.GetCultisys<Xian>().CurrLevel - XianLevels.Jindan + 1, 0, 3) : 0;
 
     /// <summary>给实际波前和演武取景共用的最大展开角与距离。</summary>
-    internal static (float HalfAngle, float Reach) StrikeExtent(ActorActionId motion, int tier) =>
+    internal static (float HalfAngle, float Reach) StrikeExtent(ActorActionId motion, int tier, float scale = 1f)
+    {
+        var (angle, reach) = BaseStrikeExtent(motion, tier);
+        // 原余劲已经包括境界增益，仅把额外聚势的部分折入有效距离。
+        return (angle, reach * Sqrt(scale));
+    }
+
+    private static (float HalfAngle, float Reach) BaseStrikeExtent(ActorActionId motion, int tier) =>
         motion switch
         {
             ActorActionId.Thrust => (.32f, 3.7f + 2.05f * tier),
@@ -90,7 +97,7 @@ internal sealed partial class WorldSpellCast
             // 保留整招的正面。折转、背击等单向出力则沿命中这一段继续传播。
             Vector2 facing = part.Recipe.StrikeDirection(part.Step.Forward);
             axis = motion == ActorActionId.Slash ? facing : result.DirectionOr(facing);
-            (halfAngle, reach) = StrikeExtent(motion, tier);
+            (halfAngle, reach) = StrikeExtent(motion, tier, part.Recipe.Concentration.x);
             // 偶数段保证窄锋在正中有采样点，避免奇数分段削掉尖端。
             int count = 2 * Clamp(CeilToInt(halfAngle * reach * 1.5f), 6, 28);
             front = new Vector3[count + 1];

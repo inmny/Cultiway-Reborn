@@ -24,7 +24,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, ISpellTrave
     public void Bind(WorldSpellCast cast, SpellInstance part)
     {
         cast.Visuals.UseArt(part.Step.Index, root => new Leap(root, cast, part, null, null, false, part.Duration,
-            new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds)));
+            new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds)));
     }
 
     private const SpellEventKind End = SpellEventKind.Interrupted | SpellEventKind.Expired;
@@ -87,7 +87,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, ISpellTrave
         actor.stopMovement();
         actor._jump_time = 0f;
         if (actor.asset.can_flip && Mathf.Abs(direction.x) > .01f) actor.setFlip(direction.x > 0f);
-        var look = new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+        var look = new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
         return cast.Visuals.UseArt(part.Step.Index, root => new Leap(root, cast, part, stance, scope, returning, travel, look));
     }
 

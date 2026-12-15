@@ -139,7 +139,7 @@ internal static class WashCircleV4
             bool landed = frame.LandedAge >= 0f;
             Vector2 point = (Vector2)frame.Position + Vector2.up * frame.Position.z;
             blocks.Clear();
-            if (landed) ReadClosedGround(World.world, point, reach, cast.Order, blocks);
+            if (landed && cast.Local == null) ReadClosedGround(World.world, point, reach, cast.Order, blocks);
             if (drawing == null || Mathf.Abs(lastScale - scale) > .025f)
             {
                 drawing?.Dispose();
@@ -165,7 +165,8 @@ internal static class WashCircleV4
         }
 
         private bool CanFlowTo(Vector2 point) =>
-            CanFlow(centre, point, blocks, cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
+            cast.Local != null ? GroundCoverageV4.Clear(cast, centre, point) :
+                CanFlow(centre, point, blocks, cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
 
         public void Dispose()
         {

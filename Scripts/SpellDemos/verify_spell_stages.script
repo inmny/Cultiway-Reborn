@@ -25,7 +25,7 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 string selection = "__STAGE__";
-if (selection is not ("matrix" or "mixed-surface" or "mixed-volley" or "mixed-native" or "mixed-sites" or "mixed-sources" or "reform-wall" or "net" or "formation-learn" or "reform" or "converge" or "train" or "wheel" or "enclose" or "cohort" or "1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley" or "miss" or "radial"))
+if (selection is not ("matrix" or "mixed-surface" or "mixed-volley" or "mixed-native" or "mixed-sites" or "mixed-sources" or "reform-wall" or "net" or "formation-learn" or "reform" or "converge" or "train" or "wheel" or "enclose" or "cohort" or "1" or "2" or "3" or "4" or "4wall" or "4all" or "5" or "5lift" or "5resist" or "5stop" or "6" or "7" or "8" or "ground" or "trail" or "volley" or "miss" or "radial" or "scale"))
     throw new ArgumentException("未知阶段 " + selection);
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-stages");
@@ -414,6 +414,80 @@ if (selection == "miss")
         results.Add(new { basis, ending, folder });
     }
 }
+if (selection == "scale")
+{
+    Place(caster.Base, aim - Vector2.right * 10f);
+    Place(second, away);
+    var runnerField = V4("WorldSpellCast").GetField("runner", instance);
+    var parts = typeof(SpellRunner).GetProperty("Parts", instance);
+    async System.Threading.Tasks.Task<float> Measure(string key, string id)
+    {
+        float largest = 0f;
+        await Fire(key, id, 2.6f, cast =>
+        {
+            var active = (IReadOnlyList<SpellInstance>)parts.GetValue(runnerField.GetValue(cast));
+            foreach (var part in active) largest = Mathf.Max(largest, part.Frame.Size.x);
+        });
+        Check(largest > 0f, key + " 实际最大横向倍率 " + largest);
+        return largest;
+    }
+    string Variant(string trait) => Register(new { Rules = 3, Basis = "v4.fireball", Affixes = new[] { trait } });
+    float original = await Measure("原术", "v4.fireball");
+    float growing = await Measure("生长", Variant("scale_growth"));
+    float deep = await Measure("深聚势", Variant("gather_force_deep"));
+    Check(original < growing && growing < deep, "按飞行进度生长，原术和深聚势互不污染");
+    // 控制试验区的净灵，分别检查无来源和有来源的同一术式。
+    string intake = Variant("scale_intake");
+    int site = caster.Base.current_tile.data.tile_id;
+    float ambient = WorldWakanService.GetClean(site);
+    try
+    {
+        WorldWakanService.SetClean(site, 0f);
+        float dry = await Measure("无净灵", intake);
+        WorldWakanService.SetClean(site, 100f);
+        float charged = await Measure("有净灵", intake);
+        Check(charged > dry && charged <= original * Mathf.Sqrt(3f) + .001f, "按实际吞纳放大并封顶");
+    }
+    finally { WorldWakanService.SetClean(site, ambient); }
+    // 从屏外向屏心发起两次真实扫掠，第一击挡实，第二击耗尽。
+    Place(caster.Base, aim - Vector2.right * 2.6f);
+    Place(enemy, away);
+    string guard = Register(new { Rules = 3, Basis = "v4.ice_screen", Affixes = new[] { "scale_store" } });
+    float before = 0f, after = 0f;
+    await Fire("蓄能", guard, 5f, cast =>
+    {
+        var active = (SpellRunner)runnerField.GetValue(cast);
+        if (!active.FindBarrier((Vector3)aim + Vector3.right * 4f + Vector3.forward, (Vector3)aim - Vector3.right * 4f + Vector3.forward,
+            .1f, out var barrier, out float fraction)) return;
+        var hit = (Vector3)aim + Vector3.forward + Vector3.right * (4f - 8f * fraction);
+        if (before == 0f)
+        {
+            before = barrier.Frame.Size.x;
+            active.Intercept(barrier, hit, barrier.Barrier * .25f, Vector2.left);
+        }
+        else if (barrier.Frame.Size.x > before && after == 0f)
+        {
+            after = barrier.Frame.Size.x;
+            active.Intercept(barrier, hit, barrier.Barrier, Vector2.left);
+        }
+    });
+    Check(before > 0f && after > before && history.Last().Facts.Count(f => f.Phase.StartsWith("V4 Intercepted")) == 2,
+        $"挡实后屏宽倍率 {before:F2} → {after:F2}，再次受击后破碎");
+    Place(caster.Base, aim - Vector2.right * 10f);
+    Place(enemy, aim);
+    await Fire("分化", Variant("scale_divide"), 2.6f);
+    var facts = history.Last().Facts;
+    Check(facts.Count(f => f.Phase.StartsWith("V4 Split")) == 1 &&
+        facts.Count(f => f.Phase.StartsWith("V4 Released")) >= 4 && facts.Any(f => f.HealthLost > 0),
+        "分化一次，中路实际命中");
+    int wall = Mathf.FloorToInt(caster.Base.current_position.x) + 2;
+    for (int y = 73; y <= 82; y++)
+        World.world.GetTileSimple(wall, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+    await Fire("分化前撞墙", Variant("scale_divide"), 2.6f);
+    var blocked = history.Last().Facts;
+    Check(blocked.Any(f => f.Phase.StartsWith("V4 Obstacle")) && blocked.All(f => !f.Phase.StartsWith("V4 Split") && f.HealthLost == 0),
+        "墙后没有生成子体或扣血");
+}
 if (selection == "radial")
 {
     Place(enemy, away);
@@ -442,13 +516,15 @@ if (selection == "radial")
         }
     }
     Place(caster.Base, aim - Vector2.right * 3f);
-    Surround(aim, 1.35f);
+    // 以本场境界独立验算放大后的内外边界。
+    float reach = Mathf.Sqrt(6.4f);
+    Surround(aim, 1.35f * reach);
     await Fire("普通悬剑圆形落区", "v4.hanging_blade", 2f);
     CheckCircle(history.Last(), false);
     // 把靶子放在刃身侧方，确认来自触地冲击，飞行期间没有直接撞上目标。
-    Place(enemy, aim + Vector2.up * .82f);
-    Place(second, aim - Vector2.up * 1.08f);
-    await Fire("剑气侧方", "v4.spirit_blade", 2f);
+    Place(enemy, aim + Vector2.up * (.82f * reach));
+    Place(second, aim - Vector2.up * (1.08f * reach));
+    await Fire("剑气侧方", "v4.spirit_blade", 3.5f);
     var facts = history.Last().Facts;
     var touch = facts.Single(f => f.Phase.StartsWith("V4 Ground"));
     Check(facts.Count(f => f.Target == enemy.id && f.WorldTime >= touch.WorldTime && f.HealthLost > 0) == 1 &&

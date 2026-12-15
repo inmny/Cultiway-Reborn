@@ -888,7 +888,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         if ((query & SpellEventKind.Obstacle) != 0)
         {
-            float at = FindFlightWall(from, to, first.Half.z, part.Step.FollowPermission);
+            float at = FindFlightWall(from, to, Mathf.Max(first.Half.z, last.Half.z), part.Step.FollowPermission);
             if (at <= 1f)
             {
                 Vector3 point = Vector3.Lerp(from, to, at);
@@ -905,7 +905,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             Action<ConstructedAbilityService.FlightReflection> reflect = reflectionCount < 2 &&
                 part.Step.Shape == SpellV4Content.Fireball.Shape
                 ? hit => ReflectFireball(part, hit, velocity) : null;
-            if (ConstructedAbilityService.FindFlightBarrier(from, to, Mathf.Max(first.Half.x, first.Half.y),
+            if (ConstructedAbilityService.FindFlightBarrier(from, to, Mathf.Max(SpellScale.Horizontal(first.Half), SpellScale.Horizontal(last.Half)),
                     AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
                     out float interceptAt, out Vector3 intercepted, out Action confirm, reflect))
                 results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted, direction: next.Forward), confirm));
@@ -961,7 +961,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             Trajectory = SpellTrajectories.ToAim(seconds),
             Duration = seconds,
             Size = part.Frame.Size,
-            VisualScale = part.Recipe.VisualScale,
+            Allocated = true,
             Contact = part.Recipe.Contact,
             Effects = SpellV4Content.Fireball.Effects,
         };
@@ -990,6 +990,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
 
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
+        ObserveScale(part, result);
         ConfirmWarning(part, result);
         Sources?.Observe(part, result, elapsed);
         if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);

@@ -129,7 +129,7 @@ internal static class CurvedTwigV4
 
     private sealed class TwigArt(Transform root, WorldSpellCast cast, SpellInstance part) : IDisposable
     {
-        private readonly CurvedTwigDrawing drawing = new(root, new SpellAppearance(part.Recipe.VisualScale,
+        private readonly CurvedTwigDrawing drawing = new(root, new SpellAppearance(part.Recipe.ArtScale,
             part.Recipe.GrowthSeconds));
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
@@ -149,7 +149,7 @@ internal static class CurvedTwigV4
             return new BudPose(point, direction, pose);
         }
 
-        internal float SettleTime(End end) => part.Recipe.VisualScale > 1f ? .62f : end == End.Land ? LandTime : BreakTime;
+        internal float SettleTime(End end) => part.Recipe.ArtScale > 1f ? .62f : end == End.Land ? LandTime : BreakTime;
 
         internal void Draw(float age, float progress, End end, float stopped, Vector3 point)
         {

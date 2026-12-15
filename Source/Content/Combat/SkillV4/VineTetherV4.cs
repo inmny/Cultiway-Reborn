@@ -114,8 +114,8 @@ internal static class VineTetherV4
     {
         internal readonly ConstructionWorldScope Scope = cast.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
-        private readonly VineTetherDrawing drawing = new(root, part.Recipe.VisualScale > 1f);
-        private readonly SpellAppearance appearance = new(part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+        private readonly VineTetherDrawing drawing = new(root, part.Recipe.ArtScale > 1f);
+        private readonly SpellAppearance appearance = new(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
         private ActorData identity;
         private AbilityCapsule? previous;
         private Vector3 stop, contact, offset;

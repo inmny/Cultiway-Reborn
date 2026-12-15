@@ -123,7 +123,8 @@ internal sealed partial class WaveStrideDrawing
 
     /// <summary>浪翼只能立在当前仍许可的原版浅水格。</summary>
     /// <param name="point">待铺开的地图坐标。</param>
-    private bool OpenWater(Vector2 point) => WaveStrideCast.TileAt(map, point) is { } tile &&
+    private bool OpenWater(Vector2 point) => local != null ? local.Wet(Vector2Int.FloorToInt(point)) :
+        WaveStrideCast.TileAt(map, point) is { } tile &&
         tile.Type == TileLibrary.shallow_waters && !tile.isOnFire() && scope?.Allows(abilityId, tile) != false;
 
     /// <summary>把水面或抬起后的坐标投到远景画布。</summary>

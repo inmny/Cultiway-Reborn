@@ -148,7 +148,7 @@ internal static class GroundStepV4
                 actor.checkFlipAgainstTargetPosition(goal);
                 actor.updatePos();
             }
-            float size = part.Recipe.VisualScale;
+            float size = part.Recipe.ArtScale;
             cast.Visuals.UseArt(part.Step.Index, root =>
                 new StepArt(root, kind, foot, heading, goal, unchecked((int)cast.Id - part.Step.Index), size,
                     kind == StepKind.Grapple ? SpatialActorPose.Height(actor) : 0f));

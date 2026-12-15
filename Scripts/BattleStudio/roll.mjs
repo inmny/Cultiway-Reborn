@@ -170,7 +170,6 @@ export function setRealm(side, realm, book) {
     const spell = book.get(card.design.Basis);
     const together = swarm.Wave >= slots(swarm);
     const factor = Math.pow(1.35, realm - priorRealm);
-    card.size = Math.max(75, Math.min(220, Math.round(card.size * factor)));
     swarm.Extent = Math.max(4, Math.min(40, Math.round(swarm.Extent * factor)));
     swarm.Beat = Math.max(50, Math.min(600, Math.round(swarm.Beat * (high ? 0.75 : 4 / 3))));
     swarm.Window = Math.max(swarm.Beat, Math.min(3600, (maxGroups(spell) - 1) * swarm.Beat, Math.round(swarm.Window * factor)));
@@ -190,7 +189,7 @@ export function rollCard(pool, spell, realm, rng, company = []) {
   const sources = pool.sourcesFor(spell).filter(key => !hosts[key] || company.includes(hosts[key]));
   if (spell.group) {
     design.Swarm = swarmFor(spell, realm, rng);
-    card.size = (realm === 4 ? 177 : realm === 3 ? 144 : 96) + rng(22);
+
     if (spell.join && rng(3) === 0) {
       const swarm = design.Swarm;
       const partners = pool.attack.filter((v) => v.join && !v.aimCheck && v.id !== spell.id &&
@@ -222,6 +221,13 @@ export function rollCard(pool, spell, realm, rng, company = []) {
     const batches = Math.floor((slots(swarm) - 1) / swarm.Wave);
     if (batches) swarm.Spacing = Math.min(swarm.Spacing, Math.floor((6000 - tail) / batches));
   }
+  const scaling = spell.traits.filter(k => (k === 'gather_force' || (k === 'gather_force_deep' && realm >= 3) || k.startsWith('scale_')) &&
+    (k !== 'scale_divide' || !(design.Swarm?.Bond || design.Swarm?.Returns || design.Swarm?.Path.includes(3))) &&
+    (design.Companions || []).every(id => pool.book.get(id).traits.includes(k)));
+  if (scaling.length && design.Affixes.length < (design.Cadence ? 1 : 2) && rng(3) !== 0) {
+    design.Affixes.push(pick(scaling));
+    design.Affixes.sort();
+  }
   const hooks = pool
     .triggers(spell, design.Companions)
     .filter((e) => ['Damage', 'Ground', 'Released', 'Arrived', 'StatusApplied'].includes(e));
@@ -242,7 +248,13 @@ export function rollCard(pool, spell, realm, rng, company = []) {
     if (!viable.length) continue;
     const Spell = pick(viable).id;
     const Limit = design.Swarm ? 1 + rng(realm >= 3 ? 4 : 2) : 1;
-    (design.Stages ??= []).push({ On, Spell, Limit, Delay: 80 * rng(5) });
+    const stage = { On, Spell, Limit, Delay: 80 * rng(5) };
+    if (design.Swarm && !design.Companions && pool.book.get(Spell).gatherTarget &&
+        ['Damage', 'Ground', 'Arrived'].includes(On) && rng(4) === 0) {
+      stage.Gather = 2 + rng(Math.min(5, slots(design.Swarm) - 1));
+      stage.Limit = 1;
+    }
+    (design.Stages ??= []).push(stage);
   }
   return card;
 }

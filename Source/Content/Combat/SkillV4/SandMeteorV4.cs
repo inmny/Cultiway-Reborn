@@ -152,7 +152,7 @@ internal static class SandMeteorV4
 
         internal void Draw(WorldSpellCast cast, in SpellFrame frame, float clock, float contact = -1f)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

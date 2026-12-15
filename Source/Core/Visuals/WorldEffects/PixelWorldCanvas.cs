@@ -77,6 +77,14 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         if (joinNativeScene) (shared?.Batch ?? independent)?.JoinNativeScene();
     }
 
+    /// <summary>以实际世界尺寸选择画稿采样密度。纹理用细分后的像素，细屑可继续用原始像素。</summary>
+    internal static PixelWorldCanvas ForExtent(Transform root, string name, string layer, int order,
+        int side, int density, float extent, out int detail)
+    {
+        detail = Mathf.Clamp(Mathf.CeilToInt(extent), 1, 8);
+        return new PixelWorldCanvas(root, name, layer, order, side * detail, side * detail, density);
+    }
+
     /// <summary>将画布中心固定在本次实际施放的地图位置。</summary>
     internal void Place(Vector2 center, bool mirror)
     {

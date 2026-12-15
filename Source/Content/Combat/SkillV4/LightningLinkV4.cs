@@ -63,7 +63,7 @@ internal static class LightningLinkV4
             Windup = JumpDelay,
             Duration = .01f,
             AfterTravel = GrandArcTime + .08f,
-            VisualScale = context.Part.Recipe.VisualScale,
+            Allocated = true,
             GrowthSeconds = context.Part.Recipe.GrowthSeconds,
             Contact = Recipe.Contact,
             Effects = [WorldSpellEffects.Damage(BaseDamage * JumpScale, ElementComposition.Static.Lightning)],
@@ -74,7 +74,7 @@ internal static class LightningLinkV4
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
-            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             art.Launch = part.Step.Origin;
             art.Jump = part.IsFollowUp;
         }
@@ -98,7 +98,7 @@ internal static class LightningLinkV4
                 bool released = time >= part.Recipe.Windup;
                 part.MoveOrigin(hand + BodyShift(actor, axis, time, released ? time : -1f), axis, aim);
             }
-            LinkArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            LinkArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             art.Launch = part.Step.Origin;
             art.Jump = part.IsFollowUp;
         }
@@ -110,7 +110,7 @@ internal static class LightningLinkV4
             List<SpellContact> contacts)
         {
             if (next.LandedAge < 0f) return SpellEventKind.None;
-            LinkArt art = Art(cast.Visuals, next.Seed, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            LinkArt art = Art(cast.Visuals, next.Seed, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (art.Spent) return SpellEventKind.None;
             art.Spent = true;
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,

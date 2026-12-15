@@ -101,7 +101,7 @@ internal static class UpdraftV4
             if (result.Kind != SpellEventKind.Ground || brush is not WorldSpellBrush world) return;
             WindArt art = Art(world, frame.Seed);
             Vector2 point = result.Point;
-            float tail = frame.Size.z > frame.ContactSize.z ? .32f : DustTime;
+            float tail = frame.DetailScale > 1f ? .32f : DustTime;
             world.KeepArt(frame.Seed, tail, age => art.Dust(point, age / tail));
         }
 

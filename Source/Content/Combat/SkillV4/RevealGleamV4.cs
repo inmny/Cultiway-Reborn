@@ -40,7 +40,8 @@ internal static class RevealGleamV4
     }
 
     private static bool Exposed(WorldSpellCast cast, Vector2 centre, Vector2 point) =>
-        cast.Allows(point) && IsExposed(World.world, centre, point, cast.Order,
+        cast.Local != null ? GroundCoverageV4.Clear(cast, centre, point) :
+            cast.Allows(point) && IsExposed(World.world, centre, point, cast.Order,
             cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
 
     private sealed class GleamShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts
@@ -153,7 +154,8 @@ internal static class RevealGleamV4
         }
 
         private bool ShinesOn(Vector2 point) => Exposed(cast, centre, point);
-        private bool PassesTile(int column, int row) => Passes(World.world.GetTile(column, row), cast.Order);
+        private bool PassesTile(int column, int row) => cast.Local != null
+            ? !cast.Local.Wall(new Vector2Int(column, row)) : Passes(World.world.GetTile(column, row), cast.Order);
 
         public void Dispose()
         {

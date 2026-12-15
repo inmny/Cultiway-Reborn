@@ -143,7 +143,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
         {
             if (drawing != null) return;
             drawing = new TileScatterDrawing(root, origin, heading, 1, unchecked((int)cast.Id + part.Step.Index),
-                new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), Floor, OnSplash, SplashRadius);
+                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), Floor, OnSplash, SplashRadius);
             float duration = part.Recipe.Trajectory == (TrajectoryRule)Toss ? profile.Duration : part.Duration;
             drawFlights = [new Flight(Release, duration, 0f, 0f, 0f)
             {

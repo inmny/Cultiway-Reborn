@@ -79,7 +79,7 @@ internal static class ShatterFrostV4
             else
             {
                 SpellFrame held = frame;
-                float finish = frame.Size.z > frame.ContactSize.z ? ShatterFrostGrandDrawing.FinishAfter : FinishAfter;
+                float finish = frame.DetailScale > 1f ? ShatterFrostGrandDrawing.FinishAfter : FinishAfter;
                 world.KeepArt(frame.Seed, finish - art.Clock, seconds => art.Draw(held, 1f, seconds));
             }
         }
@@ -178,7 +178,7 @@ internal static class ShatterFrostV4
 
         internal void Draw(in SpellFrame frame, float charge, float after = 0f)
         {
-            float size = frame.Size.z / frame.ContactSize.z;
+            float size = frame.DetailScale;
             if (!Planted)
             {
                 Vector2 anchor = (Vector2)frame.Position + Vector2.up * frame.Position.z;

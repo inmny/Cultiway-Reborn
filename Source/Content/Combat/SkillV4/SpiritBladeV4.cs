@@ -52,23 +52,59 @@ internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, 
         var hilt = frame.Position - axis * .58f;
         var tip = frame.Position + axis * .87f;
         if (collapse > 0f) tip.z = Mathf.Max(0f, tip.z);
+        float thickness = scale * frame.Size.x;
         if (flying)
         {
             var wake = Vector3.ClampMagnitude(frame.Velocity * .18f, 3.8f);
             for (int i = 4; i > 0; i--)
             {
                 var end = hilt - wake * (i * .25f);
-                brush.Line(end, end + wake * .26f, .28f - .045f * i, "#56cbe7", .68f - .14f * i);
-                brush.Line(end, end + wake * .26f, .066f, "#edfff7", .9f - .2f * i);
+                brush.Line(end, end + wake * .26f, (.28f - .045f * i) * thickness, "#56cbe7", .68f - .14f * i);
+                brush.Line(end, end + wake * .26f, .066f * thickness, "#edfff7", .9f - .2f * i);
             }
         }
-        brush.Line(hilt, tip - axis * .25f, .42f * scale, "#6dd6f9", .37f);
-        brush.Line(hilt - axis * .34f, tip - axis * .14f, .23f * scale, "#233452");
-        brush.Line(hilt, tip - axis * .12f, .16f * scale, "#77dae3");
-        brush.Line(hilt + across * .035f, tip, .09f * scale, "#ffffef");
-        brush.Line(hilt - across * .27f, hilt + across * .27f, .13f * scale, "#703f28");
-        brush.Line(hilt - across * .23f, hilt + across * .23f, .08f * scale, "#ffd778");
-        brush.Disc(hilt - axis * .32f, Vector2.one * (.08f * scale), "#ffe8aa");
-        brush.Disc(hilt, Vector2.one * (.07f * scale), "#ffffff");
+        if (thickness > 1.2f)
+        {
+            // 锋尖逐渐收窄，保留暗脊与两侧刃面。护手、握柄和收势使用同一局部坐标。
+            brush.Line(hilt - axis * .34f, hilt, .079f * thickness, "#34253a");
+            brush.Line(hilt - axis * .31f, hilt, .044f * thickness, "#a56743");
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 grip = hilt - axis * (.05f + .052f * i);
+                brush.Line(grip - across * .045f, grip + across * .045f, .019f * thickness, "#ffce7a");
+            }
+            for (int i = 0; i < 14; i++)
+            {
+                float from = i / 14f, to = (i + 1f) / 14f;
+                Vector3 a = Vector3.Lerp(hilt, tip, from), b = Vector3.Lerp(hilt, tip, to);
+                float width = thickness * Mathf.Min(1f, (1f - from) * 3.5f);
+                brush.Line(a, b, .237f * width, "#182944");
+                brush.Line(a, b, .19f * width, "#3477a1");
+                Vector3 offset = across * (.042f * width / thickness);
+                brush.Line(a + offset, b + offset, .089f * width, "#b9ffff");
+                brush.Line(a - offset, b - offset, .055f * width, "#66cbdd");
+            }
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                Vector3 wing = hilt + across * (.21f * sign) + axis * .03f;
+                Vector3 hook = wing + across * (.07f * sign) + axis * .11f;
+                brush.Line(hilt, wing, .112f * thickness, "#4a2f2c");
+                brush.Line(wing, hook, .072f * thickness, "#6b4232");
+                brush.Line(hilt, wing, .065f * thickness, "#e89843");
+                brush.Line(wing, hook, .04f * thickness, "#ffdc7b");
+            }
+            brush.Disc(hilt, Vector2.one * (.104f * thickness), "#ffdf91");
+            brush.Disc(hilt, Vector2.one * (.064f * thickness), "#155279");
+            brush.Disc(hilt, Vector2.one * (.032f * thickness), "#afffff");
+            return;
+        }
+        brush.Line(hilt, tip - axis * .25f, .42f * thickness, "#6dd6f9", .37f);
+        brush.Line(hilt - axis * .34f, tip - axis * .14f, .23f * thickness, "#233452");
+        brush.Line(hilt, tip - axis * .12f, .16f * thickness, "#77dae3");
+        brush.Line(hilt + across * .035f, tip, .09f * thickness, "#ffffef");
+        brush.Line(hilt - across * .27f, hilt + across * .27f, .13f * thickness, "#703f28");
+        brush.Line(hilt - across * .23f, hilt + across * .23f, .08f * thickness, "#ffd778");
+        brush.Disc(hilt - axis * .32f, Vector2.one * (.08f * thickness), "#ffe8aa");
+        brush.Disc(hilt, Vector2.one * (.07f * thickness), "#ffffff");
     }
 }

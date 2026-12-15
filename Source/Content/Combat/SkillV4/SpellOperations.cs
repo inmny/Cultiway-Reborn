@@ -123,7 +123,7 @@ internal static class SpellOperations
     {
         if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
-        float scale = cast.EffectScale * effect.Part.Step.EffectShare;
+        float scale = cast.EffectScale * effect.Part.Recipe.Potency * effect.Part.Step.EffectShare;
         float requested = amount > 0 ? amount * scale : SpringHealCast.RequestRecovery((target.Health, target.Maximum), scale);
         int added = 0;
         if (cast.ConfirmEffect(effect.Part, () => (added = target.Heal(requested, cast.Local.Time)) > 0))
@@ -207,7 +207,8 @@ internal static class SpellOperations
         var volume = part.Volume;
         var step = part.Step;
         var centre = (Vector2)volume.Centre;
-        float radius = Mathf.Max(volume.Reach, part.Recipe.Radius);
+        float reach = part.Frame.ImpactRadius(part.Recipe.Radius);
+        float radius = Mathf.Max(volume.Reach, reach);
         var ground = effect.Result.Ground ?? new SpellGroundFootprint(volume, centre);
         bool friendly = WorldSpellCast.FriendlyTarget(part.Recipe);
         foreach (var actor in cast.LocalTargets(centre, radius + .42f, friendly))
@@ -218,7 +219,7 @@ internal static class SpellOperations
             var point = actor.Foot;
             point.z = Mathf.Clamp(volume.Centre.z, point.z, point.z + 1);
             if (!volume.SweepPoint(point, point, .42f, out _) &&
-                Vector2.Distance(centre, actor.Foot) > part.Recipe.Radius) continue;
+                Vector2.Distance(centre, actor.Foot) > reach) continue;
             effect.Emit(new SpellEvent(SpellEventKind.Actor, point, actor.Id, direction: step.Forward,
                 ground: ground, recipientFoot: actor.Foot));
         }

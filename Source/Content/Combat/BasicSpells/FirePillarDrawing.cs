@@ -24,16 +24,26 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
     private const int Density = 10, GroundSize = 34, AirWidth = 46, AirHeight = 68;
 
     /// <summary>同一个世界脚点在两张画布上的像素坐标，绘图纵轴向下。</summary>
-    private static readonly Vector2 GroundFoot = Vector2.one * (GroundSize * .5f),
-        AirFoot = new(AirWidth * .5f, AirHeight * .5f + 16f);
+    private Vector2 GroundFoot => Vector2.one * (GroundSize * .5f * groundDetail);
+    private static readonly Vector2 AirFoot = new(AirWidth * .5f, AirHeight * .5f + 16f);
 
     /// <summary>柱脚暗缘、火焰明暗面和峰值的一点热白。</summary>
     private const string Ink = "#50201F", Rust = "#9D3024", Red = "#D84021",
         Orange = "#F77522", Gold = "#FFA638", Honey = "#FFD170", Pale = "#FFEC9D";
 
     /// <summary>人物脚下的热度和人物前方的离地火焰各画一层。</summary>
-    private readonly PixelWorldCanvas ground = new(root, "炎柱 · 地火", RenderSortingLayerNames.Objects_4, -105,
-        GroundSize, GroundSize, Density);
+    private PixelWorldCanvas ground;
+    private int groundDetail;
+
+    /// <summary>柱脚在近景仍按真实格子画热纹，固定宽度的小火星不随整张画布放大。</summary>
+    private void BeginGround(Vector2 point, float scale)
+    {
+        ground ??= PixelWorldCanvas.ForExtent(root, "炎柱 · 地火", RenderSortingLayerNames.Objects_4,
+            -105, GroundSize, Density, scale, out groundDetail);
+        ground.Place(point, false);
+        ground.SetWorldScale(scale / groundDetail);
+        ground.Clear();
+    }
     private PixelWorldCanvas air;
 
     /// <summary>本帧各层共用的落点、火纹时钟和峰值状态。</summary>
@@ -47,9 +57,7 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
     /// <param name="progress">预警进度。</param>
     internal void Prepare(Vector2 point, float scale, float progress)
     {
-        ground.Place(point, false);
-        ground.SetWorldScale(scale);
-        ground.Clear();
+        BeginGround(point, scale);
         Warning(progress);
         ground.Publish();
     }
@@ -71,9 +79,7 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
         time = clock;
         peaked = peakAge >= 0f;
         float age = Max(0f, peakAge - hold);
-        ground.Place(point, false);
-        ground.SetWorldScale(scale);
-        ground.Clear();
+        BeginGround(point, scale);
         Hearth(rise, age);
         if (actualSize || appearance.NeedsScaleDrawing)
         {
@@ -99,7 +105,7 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
     /// <summary>回收属于本份炎柱的所有画层。</summary>
     public void Dispose()
     {
-        ground.Dispose();
+        ground?.Dispose();
         air?.Dispose();
         growthAir?.Dispose();
         growthGlow?.Dispose();
@@ -109,7 +115,7 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
     /// <param name="charge">预警进度。</param>
     private void Warning(float charge)
     {
-        float radius = Radius * Density;
+        float radius = Radius * Density * groundDetail;
         ground.SpellInk(PixelSpellInk.PillarWarning,
                 new Rect(GroundFoot - Vector2.one * radius, Vector2.one * (2f * radius)),
                 new Vector4(GroundFoot.x, GroundFoot.y, radius, charge), default);
@@ -129,7 +135,7 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
     private void Hearth(float rise, float age)
     {
         if (age >= .32f) return;
-        float radius = Radius * Density;
+        float radius = Radius * Density * groundDetail;
         float cooling = InverseLerp(.04f, .32f, age);
         float spread = Lerp(.28f, 1f, rise) * (1f - .86f * cooling);
         float bright = rise * (1f - InverseLerp(0f, .19f, age));

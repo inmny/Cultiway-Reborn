@@ -191,6 +191,17 @@ public sealed class SpellInstance
     /// <summary>记录本法体逐次穿行或防守后的实际余力。</summary>
     internal float RemainingForce = 1f;
     internal float RemainingSize = 1f;
+    /// <summary>本次已由真实作用积蓄的面积增量。</summary>
+    internal float StoredArea;
+
+    /// <summary>只增加尚未收取的部分，穿行已损失的份额按比例保留。</summary>
+    internal void Accumulate(float area)
+    {
+        float next = Mathf.Clamp(StoredArea + area, StoredArea, 2f);
+        RemainingSize *= Mathf.Sqrt((1f + next) / (1f + StoredArea));
+        StoredArea = next;
+        Frame = FrameAt(Frame.Position, Frame.Age);
+    }
     internal int PenetrationsLeft;
     internal long PenetrationTarget;
     internal bool AwaitingPenetration => PenetrationTarget != 0;
@@ -213,7 +224,7 @@ public sealed class SpellInstance
         NominalForward = step.Forward;
         Duration = recipe.Duration;
         Frame = FrameAt(step.Origin, 0f);
-        Barrier = recipe.Contact.Barrier;
+        Barrier = recipe.Contact.Barrier * recipe.Stability;
         PenetrationsLeft = recipe.Penetrations;
         Traits = Array.AsReadOnly(traits);
         NextPulse = recipe.PulseInterval;
@@ -229,8 +240,7 @@ public sealed class SpellInstance
 
     internal SpellFrame FrameAt(Vector3 position, float age)
     {
-        float grew = Recipe.GrowthSeconds > 0f ? Mathf.Clamp01(age / Recipe.GrowthSeconds) : 1f;
-        Vector3 size = Vector3.Scale(Recipe.Size, Vector3.LerpUnclamped(Vector3.one, Recipe.Growth, grew)) * RemainingSize;
+        Vector3 size = SpellScale.Sample(Recipe, age, Duration, RemainingSize);
         Vector3 travelled = position - Frame.Position;
         Vector2 forward = Frame.Forward;
         if (((Vector2)travelled).sqrMagnitude > 1e-6f && age > 0f) forward = ((Vector2)travelled).normalized;
@@ -352,9 +362,6 @@ public sealed class SpellInstance
 
     internal void SetCooldown(int rule, float until) => (cooldowns ??= new())[rule] = until;
 
-    private SpellFrame VisualFrame() => new(Frame.Position, Frame.Forward, Frame.Size * Recipe.VisualScale,
-        Frame.Age, Frame.Progress, Frame.Seed, Frame.Velocity, Step.Aim, Frame.LandedAge, Frame.Size);
-
     internal void DrawPreparation(float now, ISpellBrush brush)
     {
         float age = now - PreparationAt;
@@ -369,23 +376,25 @@ public sealed class SpellInstance
         }
         float formTime = Recipe.Source is { LockAhead: > 0f } locked ? locked.LockAhead :
             Recipe.FormsRing ? SpellRingFormation.FormSeconds : Recipe.Preparation;
-        Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size * Recipe.VisualScale,
+        Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size,
             age, Mathf.Clamp01(age / formTime), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
             movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing), brush);
     }
 
     public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
-        Recipe.Shape.DrawFeedback(VisualFrame(), result, brush);
+        Recipe.Shape.DrawFeedback(Frame, result, brush);
 
-    /// <summary>纯视觉倍率在这里应用。实际空间判定取未修改的实例轮廓。</summary>
+    /// <summary>主体和表面装饰使用与实际接触同一帧的姿态和尺寸。</summary>
     public void Draw(ISpellBrush brush, IReadOnlyDictionary<string, SpellDecoration> decorations)
     {
-        SpellFrame visual = VisualFrame();
-        Recipe.Shape.Draw(visual, brush);
-        if (Traits.Count == 0) return;
-        SpellVolume volume = Recipe.Shape.Measure(visual);
+        Recipe.Shape.Draw(Frame, brush);
+        var details = brush as ISpellDetailBrush;
+        bool enlarged = details != null && SpellScale.Horizontal(Frame.Size) > 1.12f;
+        if (!enlarged && Traits.Count == 0) return;
+        SpellVolume volume = Volume;
+        if (enlarged) details.PaintScale(Frame, volume, Recipe);
         foreach (string trait in Traits)
-            if (decorations.TryGetValue(trait, out SpellDecoration decorate)) decorate(visual, volume, brush);
+            if (decorations.TryGetValue(trait, out SpellDecoration decorate)) decorate(Frame, volume, brush);
     }
 }
 
@@ -526,10 +535,11 @@ public sealed class SpellRunner(ISpellWorld world)
     }
 
     internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth, Action<SpellEvent> onReleased = null,
-        SpellEffectContext? trigger = null)
+        SpellEffectContext? trigger = null, FormationGround parentFormation = null)
     {
         if (cancelled || depth > MaxChainDepth) return false;
         if (recipe.PreparedTraits == null) recipe = RecipeComposer.Compose(recipe);
+        if (!recipe.Allocated && World is ISpellScaleSource source) recipe = source.Allocate(recipe, depth);
         SpellArrangement arrangement = recipe.Arrangement;
         int count = arrangement?.GroundPattern == SpellGroundPattern.HitSites ? 1 : recipe.Count;
         if (nextIndex + count > MaxParts) return false;
@@ -540,7 +550,7 @@ public sealed class SpellRunner(ISpellWorld world)
         {
             var sample = new SpellFrame(aim.Source, aim.Forward, recipe.Size, 0f, 0f, nextIndex);
             SpellVolume volume = recipe.Shape.Measure(sample);
-            float radius = Mathf.Max(volume.Half.x, volume.Half.y) * recipe.VisualScale;
+            float radius = SpellScale.Horizontal(volume.Half);
             ringRadius = SpellRingFormation.Radius(count, arrangement.RingRadius, Mathf.Max(.70f, radius * 2f + .22f));
         }
         var targets = recipe.Swarm is { Distribute: true } swarm && World is ISpellGroupTargets query
@@ -570,7 +580,7 @@ public sealed class SpellRunner(ISpellWorld world)
             var step = new CastStep(origin, slot, lane.Forward, cadence.At(delay),
                 nextIndex + index, lane.TargetId, member.Shape, depth != 0, index, leadsWave, aim.Forward,
                 share, member.FollowPermission, World, member.Arrangement?.Member(index) ?? index);
-            Vector3 size = member.GrowthSeconds > 0f ? member.Size : Vector3.Scale(member.Size, member.Growth);
+            Vector3 size = SpellScale.Sample(member, 0f, member.Duration, 1f);
             var frame = new SpellFrame(origin, lane.Forward, size, 0f, 0f, step.Index, aim: slot);
             if (!World.CanPlace(step, member.Shape.Measure(frame))) return false;
             scheduled[index] = step;
@@ -579,8 +589,9 @@ public sealed class SpellRunner(ISpellWorld world)
         // 先锁定可用施法源，再占额度。没有真实宿主或材料时，接续可以退回预付。
         if (recipe.Source != null && World is ISpellWorldOpening opening &&
             !opening.PlanOpening(recipe, scheduled, aim, trigger)) return false;
-        FormationGround formation = null;
-        if (count > 1 && (UsesFormationGround(recipe.Effects) || recipe.Companions != null && Array.Exists(recipe.Companions, m => UsesFormationGround(m.Effects))))
+        FormationGround formation = parentFormation;
+        if (formation != null) formation.Remaining += count;
+        else if (count > 1 && (UsesFormationGround(recipe.Effects) || recipe.Companions != null && Array.Exists(recipe.Companions, m => UsesFormationGround(m.Effects))))
         {
             formation = new FormationGround { Remaining = count };
             (formations ??= new()).Add(formation);
@@ -933,6 +944,8 @@ public sealed class SpellRunner(ISpellWorld world)
                 Dispatch(part, contact.Result);
             }
         }
+        if ((recipe.Changes & ScaleChange.Divide) != 0 && part.Frame.Progress < .4f && next.Progress >= .4f &&
+            next.Progress < 1f && Divide(part, next)) return false;
         part.Sortie?.Record(next.Position);
         part.Frame = next;
         ReportTravel(part, previous);
@@ -949,6 +962,43 @@ public sealed class SpellRunner(ISpellWorld world)
             part.Ended = true;
         }
         return fraction >= 1f && !part.Ended;
+    }
+
+    /// <summary>越过分化时点且前段未被挡住，才用剩余行程和力量排出扇形子阵。</summary>
+    private bool Divide(SpellInstance part, in SpellFrame next)
+    {
+        Vector3 rest = part.Step.Aim - next.Position;
+        if (rest.sqrMagnitude < .25f) return false;
+        var child = part.Recipe.Copy();
+        // 两翼成对分开，中央一份沿原来的瞄点继续飞行。
+        int pairs = Mathf.Clamp(Mathf.CeilToInt(SpellScale.Horizontal(next.Size) * .5f), 1, 3);
+        child.Count = 1 + 2 * pairs;
+        child.Layout = SpellLayout.Fan;
+        child.Spacing = 32f / (child.Count - 1);
+        child.Size = next.Size / Mathf.Sqrt(child.Count);
+        child.Potency *= part.RemainingForce * part.Step.EffectShare / child.Count;
+        child.Changes = ScaleChange.None;
+        child.Growth = Vector3.one;
+        child.GrowthSeconds = child.Windup = child.Interval = 0f;
+        child.Origin = SpellOrigins.AtSource;
+        child.Duration = Mathf.Max(.05f, part.Duration - next.Age);
+        child.Trajectory = SpellTrajectories.ToAim(child.Duration);
+        child.Arrangement = null;
+        child.Swarm = null;
+        child.Companions = null;
+        child.CastOrder = null;
+        child.Source = null;
+        child.Opening = default;
+        child.FlightRoute = SpellFlightRoute.Native;
+        child.GuardsOpening = false;
+        child.Penetrations = part.PenetrationsLeft;
+        child.KeepsCastDamageOrigin = !part.IsFollowUp || child.KeepsCastDamageOrigin;
+        var aim = new CastAim(next.Position, part.Step.Aim, ((Vector2)rest).normalized);
+        if (!Schedule(child, aim, part.Depth + 1, parentFormation: part.Formation)) return false;
+        part.Frame = next;
+        part.Ended = true;
+        Dispatch(part, new SpellEvent(SpellEventKind.Split, next.Position, amount: child.Count, direction: next.Forward));
+        return true;
     }
 
     private void ReportTravel(SpellInstance part, Vector3 previous)

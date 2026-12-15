@@ -68,7 +68,7 @@ internal static class IronHammerV4
         {
             if (brush is not WorldSpellBrush world) return;
             HammerArt art = Art(world, frame.Seed);
-            art.Fit(frame.Position, frame.ContactSize, frame.Size.z / frame.ContactSize.z);
+            art.Fit(frame.Position, frame.ContactSize, frame.DetailScale);
             art.Drawing.Draw(frame.Progress * art.Drawing.ReleaseTime, -1f);
         }
 
@@ -76,7 +76,7 @@ internal static class IronHammerV4
         {
             if (brush is not WorldSpellBrush world) return;
             HammerArt art = Art(world, frame.Seed);
-            if (frame.LandedAge < 0f) art.Fit(frame.Position, frame.ContactSize, frame.Size.z / frame.ContactSize.z);
+            if (frame.LandedAge < 0f) art.Fit(frame.Position, frame.ContactSize, frame.DetailScale);
             art.Drawing.Draw(art.Pose, art.After);
         }
 
@@ -116,7 +116,7 @@ internal static class IronHammerV4
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
                 return;
             }
-            art.Fit(next.Position, next.Size, part.Recipe.VisualScale);
+            art.Fit(next.Position, next.Size, part.Recipe.ArtScale);
             IronHammerDrawing drawing = art.Drawing;
             if (stoppedAt < 0f)
             {

@@ -64,12 +64,17 @@ let log = [],
 const active = () => draft[side].cards[slot];
 const spell = () => pool.book.get(active().design.Basis);
 const settings = () => draft[side];
+const scaleNames = {
+  gather_force: '聚势', gather_force_deep: '深聚势', scale_growth: '生长',
+  scale_intake: '吞纳', scale_store: '蓄能', scale_divide: '分化',
+};
+const scaleParts = { Body: '法体与触点', Guard: '护面与耐力', Surface: '地面覆盖', Strike: '招式与余劲', Attached: '附着与效力' };
 function info(card) {
   const d = card.design,
     s = d.Swarm;
   if (s) return `${d.Companions?.map(title).join("、") || layouts[s.From]} → ${layouts[s.To]}　${spellCount(card)} 份 · ${card.size}%`;
   if (d.Stages) return `接 ${d.Stages.map((e) => title(e.Spell)).join('、')}`;
-  return sources[d.Affixes[0]] || (d.Cadence ? '节拍编排' : '原式');
+  return d.Affixes.map(k => scaleNames[k] || sources[k]).filter(Boolean).join(' · ') || (d.Cadence ? '节拍编排' : '原式');
 }
 function waveSummary(main, swarm) {
   const count = slots(swarm);
@@ -125,17 +130,20 @@ function editor() {
         integer(main.count > 1 ? '每批放行 / 组' : '每批放行 / 份', 'Wave', 1, slots(s), Math.min(s.Wave, slots(s))) +
         integer('批间隔 / 毫秒', 'Spacing', 0, 1000, s.Spacing);
       html +=
-        integer('法体尺寸 / %', 'size', 75, 220, card.size) +
         integer('阵势半径 / ¼ 格', 'Extent', 4, 40, s.Extent);
     }
+    if (s || d.Cadence || d.Affixes.length || d.Stages?.length)
+      html += integer('试验倍率 / %', 'size', 50, 300, card.size);
     html += '</div>';
+    html += `<p class="hint">${scaleParts[main.extent] || '法体'}　${d.Affixes.map(k => scaleNames[k]).filter(Boolean).join(' · ') || '随境界成长'}　${s ? '额外投入按组分摊' : ''}</p>`;
     html += s
       ? `<p class="hint"><b>${spellCount(card)} 份</b>　${d.Companions ? slots(s) + ' 组' : waveSummary(main, s)}　半径 ${s.Extent / 4} 格　${s.Distribute ? '分敌' : '集火'}</p>`
       : `<p class="hint">${elements[main.element]}系　射程 ${main.range} 格　${main.formationRole || ''}　${main.close ? '实际贴身接触后产生余劲' : main.group ? '选择变阵可以改变数量、尺寸和轨迹' : '按原有法体提供兼容的编排'}</p>`;
   } else if (tab === 'links') {
     const openings = { '': '本体' };
+    const chosenSource = d.Affixes.find(k => sources[k]);
     for (const id of pool.sourcesFor(main).filter(key => (!hosts[key] || side === 'left') && (d.Companions || []).every(id => pool.book.get(id).traits.includes(key))))
-      if (![6, 10].includes(d.Cadence?.Layout)) openings[id] = sources[id];
+      if (![6, 10].includes(d.Cadence?.Layout) && (!d.Cadence || !d.Affixes.length || chosenSource)) openings[id] = sources[id];
     html =
       '<div class="grid">' + select('施法源', 'source', openings, d.Affixes.find((k) => sources[k]) || '');
     if (s && main.join) {
@@ -147,7 +155,7 @@ function editor() {
       for (let i = 0; i < Math.min(7, slots(s) - 1, members.length + 1); i++) {
         const choices = pool.all.filter((v) => v.id !== main.id && v.join &&
           (v.id === members[i] || !members.includes(v.id)) &&
-          d.Affixes.every((key) => !sources[key] || v.traits.includes(key)));
+          d.Affixes.every((key) => !(sources[key] || scaleNames[key]) || v.traits.includes(key)));
         html += select(`同阵法体 ${i + 1}`, `member:${i}`,
           { '': '无', ...Object.fromEntries(choices.map((v) => [v.id, title(v.id)])) }, members[i] || '');
       }
@@ -174,16 +182,16 @@ function editor() {
     const traits = main.traits.filter(
       (k) =>
         (s || k !== 'intercept_before_release') &&
-        ['intercept_before_release', 'pierce_on_damage', 'conduct_through_water', 'gather_force', 'gather_force_deep'].includes(k) &&
-        (!k.startsWith('gather') || (!s && !d.Cadence)),
+        (!scaleNames[k] || (d.Companions || []).every(id => pool.book.get(id).traits.includes(k))) &&
+        (['intercept_before_release', 'pierce_on_damage', 'conduct_through_water'].includes(k) || scaleNames[k]) &&
+        (k !== 'scale_divide' || !(s?.Bond || s?.Returns || s?.Path.includes(3))),
     );
-    if (traits.length && !d.Cadence) {
+    if (traits.length && !(d.Cadence && chosenSource)) {
       const titles = {
         intercept_before_release: '待发拦截',
         pierce_on_damage: '实伤穿行',
         conduct_through_water: '沿水传导',
-        gather_force: '聚势',
-        gather_force_deep: '深聚势',
+        ...scaleNames,
       };
       html += select(
         '附加词条',
@@ -203,9 +211,11 @@ function editor() {
         (d.Companions ? select('触发成员', `Member:${i}`, { '-1': '整阵',
           ...Object.fromEntries([d.Basis, ...d.Companions].flatMap((id, k) =>
             pool.triggers(pool.book.get(id)).includes(stage.On) ? [[k, title(id)]] : [])) }, stage.Member ?? -1) : '') +
-        integer('最多响应 / 次', `Limit:${i}`, 1, exclusive ? 1 : 8, stage.Limit) +
+        (s && ['Damage', 'Arrived', 'Ground'].includes(stage.On) && pool.book.get(stage.Spell).gatherTarget
+          ? select('触点汇聚', `Gather:${i}`, { 0: '逐次接续', ...Object.fromEntries(Array.from({ length: slots(s) - 1 }, (_, j) => [j + 2, `至少 ${j + 2} 份`])) }, stage.Gather || 0) : '') +
+        integer('最多响应 / 次', `Limit:${i}`, 1, exclusive || stage.Gather ? 1 : 8, stage.Limit) +
         integer('延迟 / 毫秒', `Delay:${i}`, 0, 2000, stage.Delay) +
-        integer('每次追加 / 份', `Repeat:${i}`, 1, exclusive ? 1 : 4, stage.Repeat ?? 1) +
+        integer('每次追加 / 份', `Repeat:${i}`, 1, exclusive || stage.Gather ? 1 : 4, stage.Repeat ?? 1) +
         '</div></div>';
     }
     if (exclusive) html += '<p class="hint">这门后招需要独占运动，只能接一次。</p>';
@@ -313,7 +323,10 @@ function action(key) {
     );
   if (button === 'add') return pickSpell(pool.combat, addCard);
   if (button === 'child')
-    return pickSpell(nextOptions(main, d.Stages[num].On, num), (v) => (d.Stages[num].Spell = v.id));
+    return pickSpell(nextOptions(main, d.Stages[num].On, num), (v) => {
+      d.Stages[num].Spell = v.id;
+      if (!v.gatherTarget) delete d.Stages[num].Gather;
+    });
   if (button === 'append') {
     const hooks = pool.triggers(main, d.Companions);
     const On = hooks.find((k) => !(d.Stages || []).some((b) => b.On === k)) || hooks[0];
@@ -402,7 +415,9 @@ $('editor').onchange = (e) => {
   } else if (num != null) {
     const stage = d.Stages[num];
     stage[key] = key === 'On' ? value : +value;
+    if (key === 'Gather' && +value) stage.Repeat = stage.Limit = 1;
     if (key === 'On') {
+      delete stage.Gather;
       delete stage.Member;
       const list = nextOptions(spell(), value, num);
       if (!list.length) {
@@ -425,7 +440,6 @@ $('editor').onchange = (e) => {
     d.Affixes = [];
     if (value === 'swarm') {
       d.Swarm = swarmFor(spell(), settings().realm, random(newSeed()));
-      card.size = settings().realm === 4 ? 190 : settings().realm === 3 ? 158 : 105;
     } else if (value !== 'native') d.Cadence = spell().layout.find((item) => item.kind === value).value;
   } else if (key === 'size') card.size = +value;
   else if (key === 'route') s.Path = value.split(',').filter(Boolean).map(Number);
@@ -448,6 +462,13 @@ $('editor').onchange = (e) => {
     s.Window = Math.max(s.Window, s.Beat * (d.Companions?.length || 0));
     if (key !== 'Wave') s.Wave = together ? slots(s) : Math.min(slots(s), s.Wave);
     s.Spacing = Math.min(s.Spacing, Math.floor((6000 - lastDelay(spell())) / Math.max(1, Math.floor((slots(s) - 1) / s.Wave))));
+  }
+  if (!d.Swarm && !d.Cadence && !d.Affixes.length && !d.Stages?.length) card.size = 100;
+  if (d.Swarm?.Bond || d.Swarm?.Returns || d.Swarm?.Path.includes(3))
+    d.Affixes = d.Affixes.filter(k => k !== 'scale_divide');
+  for (const stage of d.Stages || []) {
+    if (!d.Swarm || !pool.book.get(stage.Spell)?.gatherTarget) delete stage.Gather;
+    else if (stage.Gather) stage.Gather = Math.min(stage.Gather, slots(d.Swarm));
   }
   changed();
 };
@@ -771,9 +792,9 @@ video.ontimeupdate = () => {
   for (const own of [true, false]) {
     const last = current.timeline.findLast((e) => e.left === own && e.kind === 'order' && e.t <= t);
     const card = last?.slot >= 0 ? current.config[own ? 'left' : 'right'].cards[last.slot] : null;
-    const summary = card?.design.Swarm
-      ? ` · ${layouts[card.design.Swarm.To]} ${spellCount(card)} 份 · ${card.size}%`
-      : '';
+    const sample = last && current.timeline.findLast(e => e.kind === 'scale' && e.left === own && e.spell === last.spell && e.t >= last.t && e.t <= t);
+    const formation = card?.design.Swarm ? ` · ${layouts[card.design.Swarm.To]} ${spellCount(card)} 份` : '';
+    const summary = formation + (sample ? ` · 实测 ${sample.amount.toFixed(2)} 倍` : '');
     $(own ? 'ours' : 'theirs').textContent =
       last && t - last.t < 1.4 ? `${own ? '我方' : '对手'}　${title(last.spell)}${summary}` : '';
   }
@@ -817,7 +838,7 @@ $('help').onclick = () =>
   modal(
     '演武台使用说明',
     `<p>随机配招会为双方重选主术、编排和身法。锁定主术可以保留它的完整配置。选择同一主术多次，可以同时带上不同变式，由角色临场选择。</p>
-<h3>比较境界</h3><p>切换金丹、元婴或化神会改变未锁定变阵的凝聚节拍、持续时间、阵势半径和法体尺寸。数量取首份加上窗口内的完整节拍。法体尺寸同步作用于使用该参数的碰撞和绘制。这套境界倍率仅用于演武。</p>
+<h3>比较境界</h3><p>切换金丹、元婴或化神会改变未锁定变阵的凝聚节拍、持续时间、阵势半径和法体尺寸。数量取首份加上窗口内的完整节拍。法体尺寸同步作用于使用该参数的碰撞和绘制。实测倍率取实际出手与触点。试验倍率设为 100% 时沿用正式境界和法术投入。</p>
 <h3>同阵与协战</h3><p>在词条页给各类法体分配组数、局部词条和触发成员。原生多发仍按整组投入。选择移动施法源会带上对应的器身或随行者。战斗法相需要化神，投影法相沿用当前境界。</p>
 <h3>回放与接续</h3><p>选择「专修选中术」后，当前一方的未锁定槽位会随机生成同一招的不同变式。切到对手侧可以为对手专修。点击下方记录可定位到我方出手或后招受理。实际释放计入同一阵的每份法体和后招。受理后仍可能被打断。身法在「战场与身法」中调整。多人围攻共用对手配招，军阵里的士兵用原有装备。</p>
 <h3>保存与再演</h3><p>种子复现配招需要相同的目录、境界、槽位和锁定条件。精确保存本次编排请导出配置。实际交锋受脚点、选招和游戏分帧影响，每次可能不同。实机端保留最近 24 场。</p>
@@ -872,12 +893,15 @@ function importPlan(cfg) {
           d.MemberTraits.some((trait, i) => trait && !pool.book.get([d.Basis, ...d.Companions][i]).formationTraits?.includes(trait)))) ||
         !main?.combat ||
         d.Rules !== 3 ||
-        !within(card.size, 75, 220) ||
-        (!swarm && card.size !== 100) ||
+        !within(card.size, 50, 300) ||
+        (!swarm && !d.Cadence && !d.Stages?.length && !d.Affixes?.length && card.size !== 100) ||
         !Array.isArray(d.Affixes) ||
+        d.Affixes.length > (d.Cadence ? 1 : 2) ||
+        (d.Affixes.includes('gather_force') && d.Affixes.includes('gather_force_deep')) ||
+        (d.Affixes.includes('scale_divide') && (swarm?.Returns || swarm?.Bond || swarm?.Path.includes(3))) ||
         d.Affixes.some(t => !main.traits.includes(t) ||
           (hosts[t] && (team !== cfg.left || !cfg.company?.includes(hosts[t]))) ||
-          (sources[t] && d.Companions?.some(id => !pool.book.get(id).traits.includes(t))))
+          ((sources[t] || scaleNames[t]) && d.Companions?.some(id => !pool.book.get(id).traits.includes(t))))
       )
         throw Error();
       if (
@@ -921,6 +945,8 @@ function importPlan(cfg) {
               (e.Member >= 0 && !pool.triggers(pool.book.get([d.Basis, ...d.Companions][e.Member])).includes(e.On)) ||
               !pool.triggers(main, d.Companions).includes(e.On) ||
               !pool.nextFor(main, e.On).some((v) => v.id === e.Spell) ||
+              (e.Gather && (!swarm || !within(e.Gather, 2, slots(swarm)) || !pool.book.get(e.Spell)?.gatherTarget ||
+                !['Damage', 'Ground', 'Arrived'].includes(e.On) || e.Limit !== 1 || (e.Repeat ?? 1) !== 1)) ||
               !within(e.Delay, 0, 2000) ||
               !within(e.Limit, 1, 8) ||
               !within(e.Repeat ?? 1, 1, 4),

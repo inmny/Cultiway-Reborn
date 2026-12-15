@@ -91,7 +91,7 @@ internal static class RollingStoneV4
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world && frame.Size.z > frame.ContactSize.z)
+            if (brush is WorldSpellBrush world && frame.DetailScale > 1f)
                 Art(world, frame.Seed).Draw(frame, frame.Progress * ReleaseAt, false);
         }
 
@@ -161,7 +161,7 @@ internal static class RollingStoneV4
         internal void Draw(in SpellFrame frame, float clock, bool launched, float stopped = -1f,
             Vector3 contact = default, Vector2 normal = default, bool hit = false)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

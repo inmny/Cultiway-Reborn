@@ -80,7 +80,7 @@ internal static class FlameElbowV4
                 result.Kind == SpellEventKind.Interrupted) return;
             ElbowArt art = Art(world, frame.Seed);
             SpellFrame stopped = frame;
-            float keep = frame.Size.z > frame.ContactSize.z ? GrandFall : Fade;
+            float keep = frame.DetailScale > 1f ? GrandFall : Fade;
             world.KeepArt(frame.Seed, keep, age => art.Draw(stopped, ReleaseAt, age));
         }
 
@@ -187,7 +187,7 @@ internal static class FlameElbowV4
         internal void Draw(in SpellFrame frame, float gather, float after = 0f)
         {
             Vector2 anchor = placed ? mouth : (Vector2)frame.Position + Vector2.up * frame.Position.z;
-            drawing ??= new FlameElbowDrawing(root, anchor, seed, new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f),
+            drawing ??= new FlameElbowDrawing(root, anchor, seed, new SpellAppearance(frame.DetailScale, 0f),
                 WorldSpellEffects.GroundScale(frame.ContactSize));
             drawing.Place(anchor);
             if (!placed) drawing.Draw(frame.Position, default, Inbound, Inbound, default, false, default,

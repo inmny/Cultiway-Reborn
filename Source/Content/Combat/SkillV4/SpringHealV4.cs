@@ -43,7 +43,7 @@ internal static class SpringHealV4
         if (!effect.Part.Volume.SweepPoint(foot, head, Mathf.Min(.42f, height * .5f), out _)) return;
 
         var before = SpringHealCast.ReadLife(recipient);
-        float requested = SpringHealCast.RequestRecovery(before, world.EffectScale * step.EffectShare);
+        float requested = SpringHealCast.RequestRecovery(before, world.EffectScale * effect.Part.Recipe.Potency * step.EffectShare);
         if (effect.Part.Recipe.Arrangement?.EvenShares == true &&
             !recipient.GetExtend().HasComponent<YuanshenSoulCarrierState>())
         {

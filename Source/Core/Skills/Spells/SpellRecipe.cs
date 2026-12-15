@@ -237,7 +237,22 @@ public sealed class SpellRecipe(SpellShape shape)
     public Vector3 Size = Vector3.one;
     public Vector3 Growth = Vector3.one;
     public float GrowthSeconds;
-    public float VisualScale = 1f;
+    /// <summary>实际能放大的部分。</summary>
+    internal SpellExtent Extent;
+    /// <summary>编排前一组的原生份数。</summary>
+    internal int NativeCount = 1;
+    /// <summary>本次选择的集中投入，组内分配发生在施放时。</summary>
+    internal Vector3 Concentration = Vector3.one;
+    /// <summary>额外的规模变化规则。</summary>
+    internal ScaleChange Changes;
+    /// <summary>演武台手动试验相对于自然尺寸的倍率。</summary>
+    internal float TrialScale = 1f;
+    /// <summary>已经按当前施术者和阵列分摊的配方副本。</summary>
+    internal bool Allocated;
+    /// <summary>单体作用强度和挡面耐力。</summary>
+    internal float Potency = 1f, Stability = 1f;
+    /// <summary>需要在起势时分配画稿的法体读取成熟尺度。</summary>
+    internal float ArtScale => Mathf.Max(Size.x * Growth.x, Mathf.Max(Size.y * Growth.y, Size.z * Growth.z));
     public ContactRule Contact;
     /// <summary>特殊轮廓产生的真实触点。更换命中效果时仍保留这些触点。</summary>
     public IReadOnlyList<EffectRule> ContactEvents = Array.Empty<EffectRule>();
@@ -279,7 +294,8 @@ public sealed class SpellAffix
     public Vector3? Growth;
     public float? GrowthSeconds;
     public Vector3 SizeMultiplier = Vector3.one;
-    public float VisualMultiplier = 1f;
+    /// <summary>加入本次配方的成长方式。</summary>
+    internal ScaleChange Changes;
     public IReadOnlyList<EffectRule> ReplaceEffects;
     public IReadOnlyList<EffectRule> AddEffects = Array.Empty<EffectRule>();
     public IReadOnlyList<string> Traits = Array.Empty<string>();
@@ -320,7 +336,7 @@ public static class RecipeComposer
             ReplaceValue(ref result.GrowthSeconds, affix.GrowthSeconds, replaced, nameof(affix.GrowthSeconds));
             Replace(ref effects, affix.ReplaceEffects, replaced, nameof(affix.ReplaceEffects));
             result.Size = Vector3.Scale(result.Size, affix.SizeMultiplier);
-            result.VisualScale *= affix.VisualMultiplier;
+            result.Changes |= affix.Changes;
             added.AddRange(affix.AddEffects);
             traits.AddRange(affix.Traits);
         }
@@ -374,7 +390,7 @@ public static class RecipeComposer
             !NonNegative(recipe.GrowthSeconds) || !NonNegative(recipe.PulseInterval) || !NonNegative(recipe.AfterTravel) ||
             !NonNegative(recipe.Contact.Barrier) || !NonNegative(recipe.Contact.Force) ||
             !Positive(recipe.Size) || !Positive(recipe.Growth) ||
-            !(recipe.VisualScale > 0f && recipe.VisualScale < float.PositiveInfinity))
+            !(recipe.TrialScale > 0f && recipe.TrialScale < float.PositiveInfinity))
             throw new ArgumentException("法术配方的数量、尺寸、时间或规则无效");
 
         SpellEventKind available = AvailableEvents(recipe);
@@ -387,6 +403,7 @@ public static class RecipeComposer
     {
         SpellEventKind available = SpellEventKind.Released | SpellEventKind.Expired |
             SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
+        if ((recipe.Changes & ScaleChange.Divide) != 0) available |= SpellEventKind.Split;
         if (recipe.Contact.Barrier > 0f || recipe.GuardsOpening) available |= SpellEventKind.Intercepted;
         if (recipe.PulseInterval > 0f) available |= SpellEventKind.Pulse;
         if (recipe.Source is { Transit: > 0f } or { DeliversProjectile: true })

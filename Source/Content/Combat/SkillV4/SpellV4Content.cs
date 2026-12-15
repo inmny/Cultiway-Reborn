@@ -98,9 +98,10 @@ internal static class SpellV4Content
         }
         var world = (WorldSpellCast)effect.World;
         Vector3 point = effect.Result.Point;
+        float radius = effect.Part.Frame.ImpactRadius(BlastRadius);
         if (world.Local != null)
         {
-            foreach (var actor in world.LocalTargets(point, BlastRadius))
+            foreach (var actor in world.LocalTargets(point, radius))
             {
                 if (effect.Part.HasTouched(actor.Id) && actor.Id != effect.Result.Target) continue;
                 var touch = new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id);
@@ -109,9 +110,9 @@ internal static class SpellV4Content
             return;
         }
         var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
-        var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale * effect.Part.RemainingForce,
+        var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale * effect.Part.Recipe.Potency * effect.Part.RemainingForce,
             ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));
-        foreach (Actor target in CombatTargeting.EnemiesAround(point, BlastRadius, enemies))
+        foreach (Actor target in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
             if (!world.Allows(target.current_position) || effect.Part.HasTouched(target.id) && target.id != effect.Result.Target) continue;
             long id = target.id;
@@ -140,7 +141,7 @@ internal static class SpellV4Content
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world && !world.PenetrationContact)
-                world.NoteFireImpact(frame, result, BlastRadius, Measure(frame).Half.x);
+                world.NoteFireImpact(frame, result, frame.ImpactRadius(BlastRadius), Measure(frame).Half.x);
         }
     }
 

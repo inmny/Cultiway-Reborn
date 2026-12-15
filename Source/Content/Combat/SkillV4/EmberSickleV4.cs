@@ -108,7 +108,7 @@ internal static class EmberSickleV4
                 return;
             ArcArt art = Art(world, frame.Seed);
             SpellFrame stopped = frame;
-            float clock = Clock(frame), duration = frame.Size.z > frame.ContactSize.z * 3f ? .69f : Fade;
+            float clock = Clock(frame), duration = frame.DetailScale > 1f * 3f ? .69f : Fade;
             world.KeepArt(frame.Seed, duration, age => art.Draw(world.Cast, stopped, clock + age, true, duration));
         }
 
@@ -241,7 +241,7 @@ internal static class EmberSickleV4
         internal void Draw(WorldSpellCast cast, in SpellFrame frame, float clock, bool ended, float fade)
         {
             Arc arc = Shape(cast, frame, frame.ContactSize);
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(physical - frame.ContactSize.x) > .025f ||
                 Mathf.Abs(visual - scale) > .025f)
             {

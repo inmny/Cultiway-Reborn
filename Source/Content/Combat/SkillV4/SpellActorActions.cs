@@ -7,11 +7,11 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static class SpellActorActions
 {
     /// <summary>近招沿正前方真正能够首触的距离。点选距离还可以包含拐弯后的路程。</summary>
-    internal static (float Min, float Max) StraightReach(SpellRecipe recipe)
+    internal static (float Min, float Max) StraightReach(SpellRecipe recipe, float capacity = 1f)
     {
-        if (recipe.CloseStrike && recipe.Shape is IStrikeReach strike)
+        if (recipe.Shape is IStrikeReach strike)
         {
-            var band = strike.StraightReach(recipe.Size);
+            var band = strike.StraightReach(UnityEngine.Vector3.Scale(recipe.Size, SpellScale.Plan(recipe, capacity).Body));
             return (band.Min, UnityEngine.Mathf.Min(recipe.Range, band.Max));
         }
         return (0f, recipe.Range);

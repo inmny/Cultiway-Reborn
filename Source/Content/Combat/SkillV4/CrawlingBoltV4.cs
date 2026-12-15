@@ -67,7 +67,7 @@ internal static class CrawlingBoltV4
             if (result.Kind is SpellEventKind.Arrived or SpellEventKind.Obstacle)
             {
                 SpellFrame stopped = frame;
-                float keep = frame.Size.z > frame.ContactSize.z ? CrawlingBoltDrawing.GrandTrailLife : TrailLife;
+                float keep = frame.DetailScale > 1f ? CrawlingBoltDrawing.GrandTrailLife : TrailLife;
                 world.KeepArt(frame.Seed, keep, age => art.Draw(stopped, age));
             }
         }
@@ -154,7 +154,7 @@ internal static class CrawlingBoltV4
         internal void Draw(in SpellFrame frame, float after = 0f)
         {
             drawing ??= new CrawlingBoltDrawing(root, Open, seed, frame.ContactSize.y,
-                new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f));
+                new SpellAppearance(frame.DetailScale, 0f));
             drawing.Draw(path, Placed ? origin : frame.Position, Forward,
                 Placed ? Clock + after : Mathf.Min(frame.Age, ReleaseAt), stopAt, Placed, Flashes,
                 Placed ? 0f : frame.Position.z);

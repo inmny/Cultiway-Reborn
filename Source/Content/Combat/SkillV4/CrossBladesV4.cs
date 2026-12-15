@@ -138,7 +138,7 @@ internal static class CrossBladesV4
         private void Read(in SpellFrame frame, float open)
         {
             float span = WorldSpellEffects.GroundScale(frame.ContactSize);
-            float size = frame.Size.z / frame.ContactSize.z;
+            float size = frame.DetailScale;
             Grand = size > 1f;
             Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             low = OpenBlade(false, Mathf.Lerp(.29f, 1f, open), frame.Position, Forward, span, cast.Local == null ? World.world : null, kingdom,

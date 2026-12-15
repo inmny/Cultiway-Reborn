@@ -165,7 +165,7 @@ internal static class VenomDartV4
             Vector3 point = result.Point, origin = art.Part.Step.Origin, normal = (Vector3)result.Direction;
             Vector2 forward = frame.Forward;
             float scale = frame.ContactSize.x, clock = ReleaseAt + frame.Age;
-            float fade = frame.Size.z > frame.ContactSize.z ? VenomDartDrawing.GrandFade :
+            float fade = frame.DetailScale > 1f ? VenomDartDrawing.GrandFade :
                 end == FlightEnd.Enemy ? CueTime + .06f : end == FlightEnd.Blocked ? ImpactTime : MissTime;
             world.KeepArt(frame.Seed, fade,
                 age => drawing.Draw(clock + age, point, origin, forward, end, clock, normal, true, scale));
@@ -183,7 +183,7 @@ internal static class VenomDartV4
 
         internal VenomDartDrawing Use(in SpellFrame frame)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

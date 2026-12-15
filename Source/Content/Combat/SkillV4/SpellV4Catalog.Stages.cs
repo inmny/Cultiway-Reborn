@@ -123,7 +123,8 @@ internal static partial class SpellV4Catalog
                     payload = child.Copy();
                     payload.Gathering = context.GroundHits();
                     float scale = Mathf.Min(3.6f, Mathf.Sqrt(payload.Gathering.Count));
-                    payload.Size *= scale;
+                    // 有效阵位贡献面积，和后招自身的聚势一起分摊，避免整组重复相乘。
+                    payload.Concentration = SpellScale.Combine(payload.Concentration, scale);
                     payload.Windup = Mathf.Max(.48f, payload.Windup);
                     payload.UpfrontCost *= scale;
                     payload.EffectCost *= scale;

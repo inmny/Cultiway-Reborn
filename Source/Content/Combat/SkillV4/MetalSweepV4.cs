@@ -24,8 +24,11 @@ internal static class MetalSweepV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class EdgeShape : SpellShape, ISceneBody, ISpellPartArt
+    private sealed class EdgeShape : SpellShape, ISceneBody, ISpellPartArt, IStrikeReach
     {
+        public (float Min, float Max) StraightReach(Vector3 size) =>
+            (MetalSweepCast.Range * .25f * WorldSpellEffects.GroundScale(size), MetalSweepCast.Range * WorldSpellEffects.GroundScale(size));
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             cast.Visuals.UseArt(part.Step.Index, root => new EdgeArt(root, cast, part, cast.BodyHeight, 1f));
@@ -95,7 +98,7 @@ internal static class MetalSweepV4
         : IDisposable
     {
         internal float Turn => turn;
-        internal float EndAt => part.Recipe.VisualScale > 1f ? GrandEnd : FinishAt;
+        internal float EndAt => part.Recipe.ArtScale > 1f ? GrandEnd : FinishAt;
         private readonly float size = WorldSpellEffects.GroundScale(part.Frame.ContactSize);
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
@@ -107,7 +110,7 @@ internal static class MetalSweepV4
         internal void Draw(Vector3 point, float age)
         {
             drawing ??= new MetalSweepDrawing(root, cast.Id + part.Step.Index, MetalSweepCast.Range * size, size,
-                new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), cast.Allows);
+                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), cast.Allows);
             drawing.Place(point, point + Vector3.forward * height, part.Step.Forward, turn);
             drawing.Draw(age, sparks);
         }

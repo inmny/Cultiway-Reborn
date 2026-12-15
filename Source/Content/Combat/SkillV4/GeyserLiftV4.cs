@@ -148,7 +148,7 @@ internal static class GeyserLiftV4
                 }
             }
             float time = DrainTime * Mathf.Sqrt(Gain(Spread));
-            if (next.Size.z > next.ContactSize.z) time = Mathf.Max(time, GeyserLiftGrandDrawing.Duration);
+            if (next.DetailScale > 1f) time = Mathf.Max(time, GeyserLiftGrandDrawing.Duration);
             if (actor == null && now - begin >= time)
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Expired, foot)));
         }
@@ -174,7 +174,7 @@ internal static class GeyserLiftV4
 
         private GeyserLiftGrandDrawing Grand(in SpellFrame frame)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             return scale > 1f ? grand ??= new GeyserLiftGrandDrawing(root, new SpellAppearance(scale, 0f), mirror) : null;
         }
 

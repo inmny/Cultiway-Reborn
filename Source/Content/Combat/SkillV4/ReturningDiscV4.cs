@@ -118,7 +118,7 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             active = part;
             Vector2 axis = part.Step.Forward;
             drawing ??= new ReturningDiscDrawing(root, part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f,
-                axis, seed, new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), PointAt, HeadingAt);
+                axis, seed, new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), PointAt, HeadingAt);
         }
 
         private Vector3 PointAt(float time) => Route(active, Mathf.Max(0f, time - ReleaseAt));

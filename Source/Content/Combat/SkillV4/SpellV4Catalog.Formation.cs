@@ -37,7 +37,7 @@ internal static partial class SpellV4Catalog
             GroupMode.NativeFlight or GroupMode.RoutedFlight or GroupMode.Surface);
 
     /// <summary>只让独立的接触与材料词条作用于单种法体。改起手、路径与聚势仍由整阵决定。</summary>
-    internal static bool IsMemberTrait(string id) => id is not (GatherForce or DeepGatherForce) && !IsOpening(id) && !IsFlight(id);
+    internal static bool IsMemberTrait(string id) => id is not (GatherForce or DeepGatherForce or Division) && !IsOpening(id) && !IsFlight(id);
 
     /// <summary>整阵能交付任一成员的真实事件，触发仍在该成员的结算回执上进行。</summary>
     private static SpellEventKind FormationEvents(SpellV4Design design, SpellRecipe root)
@@ -131,6 +131,13 @@ internal static partial class SpellV4Catalog
         root.CastOrder = schedule.Select(s => s.Kind).ToArray();
         root.Companions = members.Skip(1).ToArray();
         root.Range = longestRange;
+        // 同波并锋共用最慢成员的往返时长。原生自导与分批起手仍各自推进。
+        if (swarm.Bond == SwarmBond.Converge)
+        {
+            float duration = members.Where(m => !m.NativeMotion).Select(m => m.Duration).DefaultIfEmpty().Max();
+            foreach (var member in members)
+                if (!member.NativeMotion) member.Duration = duration;
+        }
         float total = 0f;
         for (int i = 0; i < count; i++)
         {

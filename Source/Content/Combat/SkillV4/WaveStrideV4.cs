@@ -148,7 +148,7 @@ internal static class WaveStrideV4
         {
             cast.Visuals.UseArt(part.Step.Index, root => new WavePicture(
                 new WaveStrideDrawing(root, null, part.Step.Origin, part.Step.Aim,
-                    new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), null, cast.WorldAbility,
+                    new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), null, cast.WorldAbility,
                     cast.Visuals.Seed - part.Step.Index, cast.Local), part.Duration));
         }
 
@@ -315,7 +315,7 @@ internal static class WaveStrideV4
                 WavePicture art = brush.FindArt<WavePicture>(part.Step.Index);
                 if (touchedWater)
                 {
-                    var appearance = new SpellAppearance(part.Recipe.VisualScale * part.Recipe.Size.x * part.Recipe.Growth.x,
+                    var appearance = new SpellAppearance(part.Recipe.Size.x * part.Recipe.Growth.x,
                         part.Recipe.GrowthSeconds);
                     art ??= brush.UseArt(part.Step.Index, root => new WavePicture(
                         new WaveStrideDrawing(root, map, part.Step.Origin, part.Step.Aim, appearance, scope, ability,

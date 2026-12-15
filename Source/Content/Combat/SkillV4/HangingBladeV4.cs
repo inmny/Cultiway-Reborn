@@ -53,7 +53,7 @@ internal static class HangingBladeV4
         {
             from = to = part.Step.Aim;
             lead = part.Step.Start + part.PausedSeconds + part.Duration - cast.Visuals.Clock;
-            width = Radius * WorldSpellEffects.GroundScale(part.Frame.ContactSize);
+            width = part.Frame.ImpactRadius(Radius);
             return ((Vector2)to - foot).sqrMagnitude <= width * width && GroundCoverageV4.Clear(cast, to, foot);
         }
 
@@ -146,7 +146,7 @@ internal static class HangingBladeV4
 
         internal void Draw(in SpellFrame frame, float time, float age, Vector3 contact, bool blocked)
         {
-            float radius = ImpactRadius * WorldSpellEffects.GroundScale(frame.ContactSize);
+            float radius = frame.ImpactRadius(ImpactRadius);
             if (age < 0f && (warning is not { } area || (area.Source - (Vector2)frame.Aim).sqrMagnitude > .0001f ||
                 !Mathf.Approximately(radius, area.Volume.Half.x)))
                 warning = WorldSpellEffects.RadialArea(cast, frame.Aim, radius, frame.Forward);

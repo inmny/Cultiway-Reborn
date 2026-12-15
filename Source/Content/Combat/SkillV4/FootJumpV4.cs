@@ -72,7 +72,7 @@ internal static class FootJumpV4
             var control = new JumpControl(cast, part, null, null, thunder, Recovery, peak);
             cast.Visuals.UseArt(part.Step.Index, root => new JumpArt(root, control, thunder, part.Step.Origin,
                 part.Step.Aim, part.Step.Forward, cast.Visuals.Seed - part.Step.Index,
-                ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size), part.Recipe.VisualScale));
+                ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size), part.Recipe.ArtScale));
         }
 
         private float Recovery => thunder ? ThunderStompCast.Recovery : StoneHopCast.Recovery;
@@ -131,7 +131,7 @@ internal static class FootJumpV4
             actor._jump_time = 0f;
             actor.checkFlipAgainstTargetPosition(goal);
             control.Place(origin, 0f);
-            float size = part.Recipe.VisualScale;
+            float size = part.Recipe.ArtScale;
             int seed = unchecked((int)cast.Id - part.Step.Index);
             float radius = ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size);
             cast.Visuals.UseArt(part.Step.Index, root => new JumpArt(root, control, thunder, origin, goal, direction, seed,

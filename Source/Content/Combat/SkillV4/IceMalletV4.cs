@@ -97,7 +97,7 @@ internal static class IceMalletV4
             Vector3 hit = result.Point;
             bool broken = result.Kind == SpellEventKind.Actor || art.HardStop;
             float clock = ReleaseAt + frame.Age;
-            float fade = frame.Size.z > frame.ContactSize.z ? .68f : FinishAfter;
+            float fade = frame.DetailScale > 1f ? .68f : FinishAfter;
             world.KeepArt(frame.Seed, fade, age => art.Draw(stopped, shape, clock + age, age, clock, hit, broken));
         }
 
@@ -181,7 +181,7 @@ internal static class IceMalletV4
         internal void Draw(in SpellFrame frame, in AbilityCapsule shape, float clock, float age = -1f, float stop = -1f,
             Vector3 point = default, bool broken = false)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(visual - scale) > .025f)
             {
                 drawing?.Dispose();

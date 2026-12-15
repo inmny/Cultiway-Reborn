@@ -158,7 +158,7 @@ internal static class RollingCobbleV4
 
         internal void Draw(in SpellFrame frame, float age = -1f, Vector3 contact = default)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

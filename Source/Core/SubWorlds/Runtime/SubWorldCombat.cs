@@ -30,6 +30,8 @@ internal sealed class SubWorldCombat
         internal bool FacingRight;
         internal int Maximum;
         internal float Power;
+        /// <summary>人物演武沿用本人的范围成长，封存物单独取功力。</summary>
+        internal float ScaleCapacity = 1f;
         /// <summary>只随本场参演对象存在。</summary>
         internal readonly CombatBalance Balance = new();
         internal float Resource;
@@ -96,6 +98,21 @@ internal sealed class SubWorldCombat
     private long serial;
     internal long NextCast() => ++serial;
     internal readonly Dictionary<int, string> Materials = new();
+
+    /// <summary>演武场每格初始有八点净灵。多次从同一出口取用时共用余量。</summary>
+    private Dictionary<int, float> remainingWakan;
+
+    /// <summary>只在演武场当前格收取，重播时随场地重建。</summary>
+    internal float WithdrawClean(Vector2 point, float limit)
+    {
+        if (!Contains(point)) return 0f;
+        int site = Site(point);
+        remainingWakan ??= new();
+        if (!remainingWakan.TryGetValue(site, out float available)) available = 8f;
+        float amount = Mathf.Min(limit, available);
+        remainingWakan[site] = available - amount;
+        return amount;
+    }
     internal Fighter Structure;
     internal double FrozenUntil;
     internal int Changes, Purged, Moves, ObjectChanges, UsedItems;

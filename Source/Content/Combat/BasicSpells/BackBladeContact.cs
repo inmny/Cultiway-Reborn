@@ -102,7 +102,7 @@ internal static partial class BackBladeCast
 
     internal static AbilityCapsule ShapeAt(Vector3 root, Vector2 reverse, float breadth, float open)
     {
-        float reach = Range * (1f - .35f * Mathf.Max(0f, breadth - 1f));
+        float reach = Range * Mathf.Sqrt(breadth);
         Vector2 side = new(-reverse.y, reverse.x);
         Vector3 heel = root + (Vector3)reverse * .025f;
         var frame = Matrix4x4.identity;

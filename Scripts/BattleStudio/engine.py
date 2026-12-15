@@ -112,6 +112,8 @@ def validate(config, data):
                     raise ValueError('施法源需要对应的随行者或器身')
                 if affix not in main['traits']:
                     raise ValueError('这门法术不支持所选词条')
+            if 'Cadence' in design and len(design['Affixes']) > 1:
+                raise ValueError('普通编排只能再加一个词条或施法源')
             if 'Swarm' in design and 'Cadence' in design:
                 raise ValueError('变阵与普通编排只能选择一种')
             members = sequence(design.get('Companions', []), 7)
@@ -154,7 +156,7 @@ def validate(config, data):
                         if trait and trait not in member['formationTraits']:
                             raise ValueError('成员不能使用该词条')
                         for key in design['Affixes']:
-                            if key not in main['formationTraits'] and key not in member['traits']:
+                            if (key.startswith('scale_') or key not in main['formationTraits']) and key not in member['traits']:
                                 raise ValueError('施法源无法投送该成员')
                     def prepare(member):
                         ring = member['groupMode'] in ('NativeFlight', 'RoutedFlight')
@@ -173,8 +175,13 @@ def validate(config, data):
                             raise ValueError('原生多发展开后超过 96 份或 6 秒')
             if 'Cadence' in design and not any(design['Cadence'] == item['value'] for item in main['layout']):
                 raise ValueError('请从这门法术现有的编排中选取')
-            if number(card['size'], 75, 220) != 100 and 'Swarm' not in design:
-                raise ValueError('只有变阵成品能调整法体尺寸')
+            if number(card['size'], 50, 300) != 100 and not any(design.get(k) for k in ('Swarm', 'Affixes', 'Stages', 'Cadence')):
+                raise ValueError('请先为原术选择词条或编排，再调整试验尺寸')
+            if {'gather_force', 'gather_force_deep'} <= set(design['Affixes']):
+                raise ValueError('聚势只能指定一个等级')
+            if 'scale_divide' in design['Affixes'] and 'Swarm' in design and (
+                    swarm.get('Returns') or swarm.get('Bond') or 3 in swarm['Path']):
+                raise ValueError('分化与归阵不能并用')
             if 'Stages' in design:
                 seen = set()
                 for stage in sequence(design['Stages'], 3):
@@ -193,6 +200,10 @@ def validate(config, data):
                     number(stage.get('Interval', 180), 80, 1500)
                     target = spells[stage['Spell']]
                     event = stage['On']
+                    if stage.get('Gather') and (not target.get('gatherTarget') or event not in ('Damage', 'Arrived', 'Ground') or
+                            stage['Gather'] < 2 or 'Swarm' not in design or stage['Gather'] > count or
+                            stage['Limit'] != 1 or stage.get('Repeat', 1) != 1):
+                        raise ValueError('汇聚要求足够的阵位、独立落点和一次响应')
                     key = (event, stage['Spell'], stage['Delay'], scope)
                     if key in seen:
                         raise ValueError('同种后招请设置不同的触发条件或延迟')
@@ -231,7 +242,7 @@ def export_run(config, result, dest):
                                  spell=recipes.get(key, {}).get('design', {}).get('Basis', key), kind='order'))
     for event in record['events']:
         marker = event['Marker'] or ''
-        if not marker.startswith(('V4 接续受理 · ', 'V4 Damage · ', 'V4 Released · ', 'V4 Interrupted · ')):
+        if not marker.startswith(('V4 接续受理 · ', 'V4 Damage · ', 'V4 Released · ', 'V4 Interrupted · ', 'V4 Scale · ')):
             continue
         key = event['Ability']
         spell = recipes.get(key, {}).get('design', {}).get('Basis', key)
@@ -241,7 +252,7 @@ def export_run(config, result, dest):
         else:
             kind = marker.split()[1].lower()
         timeline.append(dict(t=round(event['Time'] - record['startWorld'], 2), left=event['Source'] in allies,
-                             spell=spell, kind=kind, amount=event['Strength'] if kind == 'damage' else 0))
+                             spell=spell, kind=kind, amount=event['Strength'] if kind in ('damage', 'scale') else 0))
     if not any(event['left'] and event['kind'] == 'order' for event in timeline):
         raise ValueError('本场主角没有成功发动四代术，试试增加近身术、身法或减小起始距离')
     timeline.sort(key=lambda item: item['t'])

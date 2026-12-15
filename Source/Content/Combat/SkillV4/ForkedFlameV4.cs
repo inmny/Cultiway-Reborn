@@ -117,7 +117,7 @@ internal static class ForkedFlameV4
         {
             foot = frame.Position;
             branches ??= CreateBranches(Axis);
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             drawing ??= new ForkedFlameDrawing(root, foot, Axis, seed, new SpellAppearance(scale, .28f), false,
                 WorldSpellEffects.GroundScale(frame.ContactSize));
             drawing.Place(foot, true);

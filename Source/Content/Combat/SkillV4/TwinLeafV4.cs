@@ -77,7 +77,7 @@ internal static class TwinLeafV4
             if (kind == EffectEventKind.Recovering)
                 end += (Vector3)axis * (HalfLength * WorldSpellEffects.GroundScale(frame.ContactSize));
             var contact = new Meeting(frame.Age, end, kind, result.Target);
-            float linger = contact.Fade + (frame.Size.z > frame.ContactSize.z ? .14f : 0f);
+            float linger = contact.Fade + (frame.DetailScale > 1f ? .14f : 0f);
             SpellFrame stopped = frame;
             world.KeepArt(frame.Seed, linger, age => art.Draw(stopped, contact.Time + age, contact));
         }
@@ -117,7 +117,7 @@ internal static class TwinLeafV4
         {
             Vector2 axis = frame.Forward;
             bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : cast.FacingRight;
-            float visual = frame.Size.z / frame.ContactSize.z;
+            float visual = frame.DetailScale;
             Vector3 launch = Part.Step.Origin;
             Vector3 foot = launch - (Vector3)Part.Step.Forward * LaunchLead;
             drawing ??= new TwinLeafDrawing(root, foot, launch, axis, right,

@@ -93,7 +93,7 @@ internal static class InwardCrystalV4
         {
             if (drawing == null)
             {
-                visualScale = frame.Size.z / frame.ContactSize.z;
+                visualScale = frame.DetailScale;
                 float width = WorldSpellEffects.GroundScale(frame.ContactSize);
                 foreach (Shard shard in shards)
                     for (int corner = 0; corner < shard.Outline.Length; corner++)

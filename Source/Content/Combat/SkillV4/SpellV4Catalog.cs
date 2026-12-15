@@ -366,6 +366,13 @@ internal static partial class SpellV4Catalog
         foreach (var rule in recipe.ContactEvents)
             if (rule.Apply == WorldSpellEffects.TouchGroundAtEnd && recipe.Shape is not IWorldSpellBody)
                 recipe.GroundAim = true;
+        recipe.NativeCount = recipe.Count;
+        recipe.Extent = recipe.WornProtection || recipe.Contact.Barrier > 0f ? SpellExtent.Guard :
+            recipe.Shape is GroundAreaV4.AreaShape ? SpellExtent.Surface :
+            recipe.Shape is IWorldSpellBody || recipe.NeedsMotion ? SpellExtent.Strike :
+            definition.PayOnEffect || recipe.SingleActivation || definition.TargetMode == ActiveAbilityTargetMode.Self ||
+            definition.TargetMode == ActiveAbilityTargetMode.Object && recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still
+                ? SpellExtent.Attached : SpellExtent.Body;
         recipe.Range = definition.Range;
         recipe.Radius = definition.Radius;
         recipe.Relation = definition.Relation;

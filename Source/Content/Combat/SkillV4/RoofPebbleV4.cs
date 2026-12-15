@@ -162,7 +162,7 @@ internal static class RoofPebbleV4
         private static RoofArt Art(WorldSpellBrush world, in SpellFrame frame)
         {
             int index = frame.Seed;
-            float size = frame.Size.z / frame.ContactSize.z;
+            float size = frame.DetailScale;
             return world.UseArt(index, root => new RoofArt(root, unchecked((int)world.Cast.Id - index), size));
         }
     }

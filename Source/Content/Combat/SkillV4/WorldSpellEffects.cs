@@ -21,7 +21,7 @@ internal interface IRadialLanding
 internal static class WorldSpellEffects
 {
     /// <summary>以横纵两轴中较大的一轴缩放圆形范围。</summary>
-    internal static float GroundScale(Vector3 size) => Mathf.Max(size.x, size.y);
+    internal static float GroundScale(Vector3 size) => SpellScale.Horizontal(size);
 
     internal static Actor NativeTarget(in CastStep step) =>
         step.World is WorldSpellCast { Local: not null } ? null : World.world.units.get(step.TargetId);
@@ -83,7 +83,7 @@ internal static class WorldSpellEffects
     {
         if (part.Recipe.Shape is IRadialLanding landing)
         {
-            return RadialArea((WorldSpellCast)part.Step.World, point, landing.Radius * GroundScale(part.Frame.ContactSize),
+            return RadialArea((WorldSpellCast)part.Step.World, point, part.Frame.ImpactRadius(landing.Radius),
                 forward, part.Step.FollowPermission);
         }
         return part.Recipe.Shape is IWorldSpellGroundBurst or GroundBurstV4.Placed
@@ -254,6 +254,7 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         if (!world.Allows(touch.Point)) return;
+        amount *= context.Part.Recipe.Potency;
         if (world.Local != null)
         {
             world.QueueLocal(context, amount, element);

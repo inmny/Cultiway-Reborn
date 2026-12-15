@@ -186,7 +186,7 @@ internal static class VerdantBalmV4
             if (flight == null || flight.Started) return;
             flight.Started = true;
             flight.StartAt = part.Step.Start - part.Recipe.Windup;
-            Vector3 size = Vector3.Scale(part.Recipe.Size, part.Recipe.Growth) * part.Recipe.VisualScale;
+            Vector3 size = Vector3.Scale(part.Recipe.Size, part.Recipe.Growth);
             flight.Appearance = new SpellAppearance(Mathf.Max(size.x, Mathf.Max(size.y, size.z)), part.Recipe.GrowthSeconds);
 
             Vector2 from = part.Step.Origin;

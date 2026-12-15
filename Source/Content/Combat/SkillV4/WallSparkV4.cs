@@ -297,7 +297,7 @@ internal static class WallSparkV4
         private static SpellAppearance AppearanceFor(SpellRecipe recipe)
         {
             Vector3 size = Vector3.Scale(recipe.Size, recipe.Growth);
-            float scale = Mathf.Max(size.x, Mathf.Max(size.y, size.z)) * recipe.VisualScale;
+            float scale = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
             return new SpellAppearance(scale, recipe.GrowthSeconds);
         }
 

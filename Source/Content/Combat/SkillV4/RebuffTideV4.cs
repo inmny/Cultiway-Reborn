@@ -147,7 +147,7 @@ internal static class RebuffTideV4
             for (int index = 0; index < fronts.Length; index++)
                 fronts[index] = !Released && frame.Position.z > .035f ? Far * size :
                     Front(point, axis, size, Mathf.Lerp(-1f, 1f, index / (Lanes - 1f)));
-            float look = frame.Size.z / frame.ContactSize.z;
+            float look = frame.DetailScale;
             Vector2 shown = point + Vector2.up * frame.Position.z;
             Picture ??= new RebuffTideDrawing(root, shown, axis, side, fronts, seed, size, new SpellAppearance(look, 0f));
             Picture.Place(shown, axis, side);

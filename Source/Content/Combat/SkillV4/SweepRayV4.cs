@@ -92,10 +92,10 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         private Edge finalEdge;
         private bool reportedBlock, disposed;
         private float time = ReleaseAt;
-        private float Half => HalfAngle * spread * spread;
+        private float Half => Mathf.Min(85f, HalfAngle * spread * spread);
         private float Reach => SweepRayCast.Range / Mathf.Sqrt(Mathf.Max(1f, spread));
         private float Recover => ReleaseAt + part.Duration;
-        private bool Grand => part.Recipe.VisualScale > 1f;
+        private bool Grand => part.Recipe.ArtScale > 1f;
         private float Finish => Recover + (Grand ? GrandFinish - GrandRecover : FinishAt - RecoverAt);
         private Vector2 Aim => part.Step.Forward;
         private bool SameFoot => stance == null || stance.IsHeld &&
@@ -121,7 +121,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         private Edge EdgeAt(Vector3 pivot, float at)
         {
             Vector2 axis = Axis(Aim, side, Mathf.Lerp(-Half, Half, Mathf.InverseLerp(ReleaseAt, Recover, at)));
-            return new Edge(axis, Clip(pivot, axis, Reach));
+            return new Edge(axis, Clip(pivot, axis, Reach), EdgeRadius * spread);
         }
 
         /// <summary>复用本段裁边和接触半径，遮挡之后没有来袭。</summary>
@@ -143,7 +143,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         }
 
         private SweepRayDrawing Drawing() => drawing ??= new SweepRayDrawing(root, part.Step.Origin, Pivot(part.Step.Origin),
-            Aim, side, Half, Recover, new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds),
+            Aim, side, Half, Recover, new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds),
             map, Allows, Clip, Reach);
 
         internal void Draw(float age)

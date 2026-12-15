@@ -131,9 +131,7 @@ if (studio != null)
                     var catalog = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog", true);
                     object spell = catalog.GetMethod("CompileDesign", F).Invoke(null, new[] { design });
                     var recipe = (Cultiway.Core.Skills.Spells.SpellRecipe)spell.GetType().GetProperty("Recipe", F).GetValue(spell);
-                    recipe.Size *= size * .01f;
-                    if (recipe.GetType().GetField("Companions", F).GetValue(recipe) is Cultiway.Core.Skills.Spells.SpellRecipe[] members)
-                        foreach (var member in members) member.Size *= size * .01f;
+                    recipe.GetType().GetField("TrialScale", F).SetValue(recipe, size * .01f);
                     object[] args = { spell, false };
                     if (!(bool)author.GetMethod("TryRegister", F).Invoke(null, args) || !(bool)args[1])
                         throw new InvalidDataException("演武成品登记冲突，请更换配置");

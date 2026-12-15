@@ -170,6 +170,15 @@ internal static class SpellV4Creations
                 request, random, favorControl: true);
             string basis = SpellV4Catalog.FamilyOf(original);
             SpellV4Design previous = DesignOf(original);
+            if (request.Level >= 4 && previous?.Affixes.Contains(SpellV4Catalog.GatherForce) == true &&
+                explored.Add(original + "/gather"))
+            {
+                // 只升级聚势，保留该成品已有的成员、节拍、来源和接续。
+                var draft = previous.CopyForEdit();
+                draft.Affixes = draft.Affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
+                    .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+                if (Build(draft) is { } upgrade) yield return (upgrade, original);
+            }
             if (previous?.Stages != null || previous?.Swarm != null) continue;
             string[] allowed = SpellV4Catalog.AffixOptions(basis);
             var affixes = new List<string>((previous?.Affixes ?? []).Where(allowed.Contains));
@@ -207,15 +216,6 @@ internal static class SpellV4Creations
 
             bool gathered = affixes.Contains(SpellV4Catalog.GatherForce);
             bool deepGathered = affixes.Contains(SpellV4Catalog.DeepGatherForce);
-            if (gathered && request.Level >= 4 && explored.Add(original + "/gather"))
-            {
-                var upgrade = Build(new SpellV4Design { Rules = cadence.HasValue ? 3 : 2, Basis = basis,
-                    Affixes = affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
-                        .OrderBy(id => id, StringComparer.Ordinal).ToArray(), Cadence = cadence, Follow = follow, On = on,
-                    AutoFollow = autoFollow, DamageFrequency = frequency, Imprint = timing });
-                if (upgrade != null) yield return (upgrade, original);
-            }
-
             if (affixes.FirstOrDefault(SpellV4Catalog.IsSource) is { } sourceId &&
                 SpellV4Catalog.UpgradeSource(sourceId, request.Level) is { } nextSource &&
                 explored.Add(original + "/source"))
@@ -249,11 +249,10 @@ internal static class SpellV4Creations
                 (!SpellV4Catalog.IsSource(id) || cadence?.Layout is not (SpellV4Layout.Ring or SpellV4Layout.Route) &&
                     arrangement?.Mode is not (SpellArrangementMode.Ring or SpellArrangementMode.Route)) &&
                 SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
-                (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
+                (id != SpellV4Catalog.GatherForce || !deepGathered)).ToArray() : [];
             var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
                 affixes.Any(SpellV4Catalog.IsFlight)) ? SpellV4Catalog.ArrangementOptions(basis)
-                .Where(pattern => (!gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo) &&
-                    (pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing))).ToArray() : [];
+                .Where(pattern => pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing)).ToArray() : [];
             var routes = previous != null && previous.Affixes.Length > 0
                 ? SpellV4Catalog.ResultsOf(original).SelectMany(result => request.Known
                     .Where(next => next != basis && SpellV4Catalog.ResultFollow(next, result) != null)
@@ -338,8 +337,7 @@ internal static class SpellV4Creations
             var original = SpellV4Catalog.RecipeFor(draft.Basis);
             var mode = SpellV4Catalog.GroupFor(basis, original);
             bool canGroup = mode != SpellV4Catalog.GroupMode.None && draft.Cadence == null && draft.Arrangement == null &&
-                recipe.Opening.Seconds <= 0 && !draft.Affixes.Contains("sky_fall") &&
-                !draft.Affixes.Contains(SpellV4Catalog.GatherForce) && !draft.Affixes.Contains(SpellV4Catalog.DeepGatherForce);
+                recipe.Opening.Seconds <= 0 && !draft.Affixes.Contains("sky_fall");
             if (canGroup && (random.Next(2) == 0 || pool.Length == 1))
             {
                 int extent = Mathf.Clamp(Mathf.FloorToInt(definition.Range * 1.6f), 4, 28);

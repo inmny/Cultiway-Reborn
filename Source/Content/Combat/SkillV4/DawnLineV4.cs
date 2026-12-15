@@ -195,7 +195,7 @@ internal static class DawnLineV4
             this.part = part;
             this.cast = cast;
             SpellRecipe recipe = part.Recipe;
-            Vector3 size = recipe.Size * recipe.VisualScale;
+            Vector3 size = recipe.Size;
             Grand = CrownExtent(size) > 1f || CrownExtent(Vector3.Scale(size, recipe.Growth)) > 1f;
             if (cast.Local != null)
             {

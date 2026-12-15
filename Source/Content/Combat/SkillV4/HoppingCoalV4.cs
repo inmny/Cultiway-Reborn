@@ -255,8 +255,7 @@ internal static class HoppingCoalV4
         internal bool AtCaster { get; } = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFoot;
 
         /// <summary>预计会放大的炭块沿用原来的巨炭画稿。</summary>
-        internal bool Grand { get; } = part.Recipe.VisualScale *
-            Mathf.Max(MaxSize(part.Recipe.Size), MaxSize(Vector3.Scale(part.Recipe.Size, part.Recipe.Growth))) > 1f;
+        internal bool Grand { get; } = part.Recipe.ArtScale > 1f;
 
         /// <summary>四代正式采纳的首次触点。</summary>
         internal Impact Hit { get; private set; }

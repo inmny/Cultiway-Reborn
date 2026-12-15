@@ -11,8 +11,11 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static partial class SpellV4Catalog
 {
-    /// <summary>聚势由可放大实际柱脚的地面术领悟，也能在原来的词条上精进。</summary>
+    /// <summary>聚势沿用原有的两个词条编号，作用部分由法体决定。</summary>
     internal const string GatherForce = "gather_force", DeepGatherForce = "gather_force_deep";
+
+    /// <summary>成长方式按当前法体和能交付的结果提供。</summary>
+    internal const string Growth = "scale_growth", Intake = "scale_intake", Storage = "scale_store", Division = "scale_divide";
 
     internal const string OrbitRelease = "orbit_release", DeepOrbitRelease = "orbit_release_deep";
     internal const string FlankFlight = "flank_flight", DiveFlight = "dive_flight", ReturnSweep = "return_sweep";
@@ -32,8 +35,12 @@ internal static partial class SpellV4Catalog
         [FlankFlight] = new() { FlightRoute = SpellFlightRoute.Flank },
         [DiveFlight] = new() { FlightRoute = SpellFlightRoute.Dive },
         [ReturnSweep] = new() { FlightRoute = SpellFlightRoute.Return },
-        [GatherForce] = new() { SizeMultiplier = new Vector3(2.8f, 2.8f, 3.1f) },
-        [DeepGatherForce] = new() { SizeMultiplier = new Vector3(4.2f, 4.2f, 4.6f) },
+        [Growth] = new() { Changes = ScaleChange.Grow },
+        [Intake] = new() { Changes = ScaleChange.Absorb },
+        [Storage] = new() { Changes = ScaleChange.Store },
+        [Division] = new() { Changes = ScaleChange.Divide },
+        [GatherForce] = new(),
+        [DeepGatherForce] = new(),
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
         [SpellProjectileOptions.Guard] = new() { GuardsOpening = true },
         [SpellProjectileOptions.Pierce] = new() { Penetrations = 2 },
@@ -142,13 +149,25 @@ internal static partial class SpellV4Catalog
 
     internal static bool IsBasis(string id) => id != null && bases.ContainsKey(id);
 
-    /// <summary>按实际运动与柱脚大小提供可用词条。</summary>
+    /// <summary>按实际运动、受力和作用形态提供可用词条。</summary>
     internal static string[] AffixOptions(string basis)
     {
         if (!bases.TryGetValue(basis, out var entry)) return [];
         var recipe = entry.Recipe;
-        var result = new List<string>();
+        var result = new List<string> { GatherForce, DeepGatherForce };
         SpellDelivery delivery = DeliveryFor(entry.Definition, recipe);
+        if (recipe.Contact.Barrier > 0f) result.Add(Storage);
+        var group = GroupFor(entry.Definition, recipe);
+        if (recipe.TerrainOperation == null && group is GroupMode.NativeFlight or GroupMode.RoutedFlight or GroupMode.Surface)
+        {
+            result.Add(Growth);
+            result.Add(Intake);
+            // 分化要求能从余程重新排位，原生追踪和内置分裂保留原运动。
+            var events = RecipeComposer.AvailableEvents(recipe);
+            if (recipe.Count == 1 && group == GroupMode.RoutedFlight && !recipe.NeedsMotion &&
+                (events & (SpellEventKind.Damage | SpellEventKind.Split)) == SpellEventKind.Damage)
+                result.Add(Division);
+        }
         foreach (var source in sources)
             if (Supports(source.Value, delivery, recipe.Material))
             {
@@ -159,7 +178,6 @@ internal static partial class SpellV4Catalog
             result.Add(SpellProjectileOptions.Guard);
         if (recipe.Count != 1 || recipe.SingleActivation || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition))
             return result.ToArray();
-        if (recipe.Shape is IWorldSpellGroundBurst) result.AddRange([GatherForce, DeepGatherForce]);
         if (recipe.Shape is IWorldSpellReturningProjectile) result.Add(ReturnSweep);
         if (recipe.Shape is IWorldSpellOpeningProjectile) result.AddRange([OrbitRelease, DeepOrbitRelease]);
         bool standardFlight = Launches(recipe) && recipe.DurationByStep == null &&
@@ -221,10 +239,6 @@ internal static partial class SpellV4Catalog
     internal static bool CanAddFlightAffix(IEnumerable<string> known, string next) => known.All(id =>
         !(IsOpening(id) && (IsOpening(next) || next == "sky_fall") ||
           IsOpening(next) && id == "sky_fall" || IsFlight(id) && IsFlight(next)));
-
-    /// <summary>一个主位才能聚势，已有缩短起手的词条仍可并用。</summary>
-    internal static bool CanGather(SpellV4Design design) => design?.Swarm == null && design?.Arrangement == null &&
-        (design?.Cadence == null || design.Cadence.Value.Layout == SpellV4Layout.Tempo);
 
     /// <summary>以基础术实际产生的结果作为接续候选。</summary>
     internal static IEnumerable<SpellEventKind> FollowResults(string basis)
@@ -292,9 +306,7 @@ internal static partial class SpellV4Catalog
             throw new InvalidDataException("主术尚未开放自行变式");
 
         bool gathered = design.Affixes.Contains(GatherForce), deepGathered = design.Affixes.Contains(DeepGatherForce);
-        if ((gathered || deepGathered) && (!CanGather(design) || gathered && deepGathered ||
-            main.Recipe.Shape is not IWorldSpellGroundBurst))
-            throw new InvalidDataException("聚势需要可独立放大的地面主位");
+        if (gathered && deepGathered) throw new InvalidDataException("同一术式只能选择一个聚势等级");
         if (design.Affixes.Any(IsOpening) && design.Affixes.Contains("sky_fall") ||
             design.Affixes.Count(IsOpening) > 1 || design.Affixes.Count(IsFlight) > 1)
             throw new InvalidDataException("每次出手只选一种起手和一种飞行弹道");
@@ -318,6 +330,8 @@ internal static partial class SpellV4Catalog
         }
 
         SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
+        if (gathered || deepGathered)
+            recipe.Concentration = deepGathered ? new Vector3(4.2f, 4.2f, 4.6f) : new Vector3(2.8f, 2.8f, 3.1f);
         if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
         if (design.Cadence is { } cadence) recipe = ApplyCadence(design.Basis, recipe, cadence);
         if (source != null) ApplySource(source, main.Definition, main.Recipe, recipe);
@@ -325,7 +339,7 @@ internal static partial class SpellV4Catalog
         {
             var mode = GroupFor(main.Definition, main.Recipe);
             if (mode == GroupMode.None || recipe.Arrangement != null || recipe.Opening.Seconds > 0 ||
-                gathered || deepGathered || design.Affixes.Contains("sky_fall"))
+                design.Affixes.Contains("sky_fall"))
                 throw new InvalidDataException("本术不能在现有起势上再次布阵");
             if (swarm.Path.Length > 0)
             {
@@ -386,6 +400,9 @@ internal static partial class SpellV4Catalog
             recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
                 contact.Barrier, contact.RepeatContacts, contact.Force);
         }
+        if ((recipe.Changes & ScaleChange.Divide) != 0 && (recipe.Swarm?.Guided == true ||
+            recipe.FlightRoute == SpellFlightRoute.Return || recipe.Swarm?.Path.Contains(SpellFlightRoute.Return) == true))
+            throw new InvalidDataException("分化后的法体不能再占用原来的归阵位置");
         if (recipe.GuardsOpening && !recipe.FormsRing)
             throw new InvalidDataException("待发拦截需要实际成形的环阵");
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))

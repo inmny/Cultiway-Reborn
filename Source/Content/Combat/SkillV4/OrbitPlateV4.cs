@@ -117,7 +117,7 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, ISceneMotion, 
         private OrbitPlateDrawing drawing;
         private Contact? ending;
         private bool caught;
-        internal float Settle => part.Recipe.VisualScale > 1f ? .39f : OrbitPlateDrawing.Fade;
+        internal float Settle => part.Recipe.ArtScale > 1f ? .39f : OrbitPlateDrawing.Fade;
 
         internal AbilityCapsule At(float time)
         {
@@ -191,7 +191,7 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, ISceneMotion, 
         {
             drawing ??= new OrbitPlateDrawing(root, anchor, unchecked((int)cast.Id + part.Step.Index),
                 OrbitRadius * scale, Windup, Orbit, Return, Catch, facing, scale,
-                new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
             drawing.Draw(ending.HasValue ? default : At(time), time, ending, caught, sparks);
         }
 

@@ -42,12 +42,12 @@ internal static class ShadowShearsV4
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds).Axis = part.Step.Forward;
+            Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds).Axis = part.Step.Forward;
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            ShearsArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            ShearsArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (!art.Picked)
             {
                 art.Picked = true;
@@ -75,7 +75,7 @@ internal static class ShadowShearsV4
             List<SpellContact> contacts)
         {
             int seed = next.Seed;
-            var art = Art(cast.Visuals, seed, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            var art = Art(cast.Visuals, seed, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             art.Sweep(cast, part.Frame, next, contacts);
             return SpellEventKind.None;
         }

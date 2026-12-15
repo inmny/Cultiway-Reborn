@@ -165,7 +165,7 @@ internal static class CrossFallV4
 
         internal void Use(in SpellFrame frame, CrossFallFootprint band)
         {
-            Picture ??= new CrossFallDrawing(root, band, seed, new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f), lane);
+            Picture ??= new CrossFallDrawing(root, band, seed, new SpellAppearance(frame.DetailScale, 0f), lane);
             Picture.Place(band);
         }
 

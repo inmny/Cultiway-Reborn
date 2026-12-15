@@ -158,7 +158,7 @@ internal static class SandSpindleV4
             Vector2 forward = frame.Forward;
             Vector2 rebound = result.Kind == SpellEventKind.Obstacle ? result.Direction : Vector2.zero;
             Vector3 point = result.Point;
-            float duration = frame.Size.z > frame.ContactSize.z ? .62f : DebrisTime;
+            float duration = frame.DetailScale > 1f ? .62f : DebrisTime;
             float impact = ReleaseAt + frame.Age;
             world.KeepArt(frame.Seed, duration, age => drawing.Break(pose, point, forward, rebound, age, duration, impact));
         }
@@ -175,7 +175,7 @@ internal static class SandSpindleV4
 
         internal SandSpindleDrawing Use(in SpellFrame frame)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(visual - scale) > .025f)
             {
                 drawing?.Dispose();

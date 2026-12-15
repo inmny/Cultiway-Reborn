@@ -108,7 +108,7 @@ internal static class ThunderPalmV4
                 art.Touch = target is { Alive: true } && target.Friendly != cast.LocalCaster.Friendly &&
                     Vector2.Distance(next.Position, target.Foot) <= ThunderPalmCast.Range &&
                     ContactBody(next.Position, target.Foot, 1f, out point);
-                art.Fire(next.Position, point, brush.Clock, next.Size.z * part.Recipe.VisualScale);
+                art.Fire(next.Position, point, brush.Clock, next.Size.z);
                 if (art.Touch) contacts.Add(new SpellContact(1f,
                     new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: art.Direction)));
                 return;
@@ -131,7 +131,7 @@ internal static class ThunderPalmV4
                 if (delta.sqrMagnitude > .0001f) art.Direction = delta.normalized;
                 art.Touch = TryPalmContact(map, root, actor, kingdom, cast.Caster.id, scope, out touch);
             }
-            art.Fire(root, touch, brush.Clock, next.Size.z * part.Recipe.VisualScale);
+            art.Fire(root, touch, brush.Clock, next.Size.z);
             if (art.Touch)
                 contacts.Add(new SpellContact(1f,
                     new SpellEvent(SpellEventKind.Actor, touch, actor.id, direction: art.Direction)));

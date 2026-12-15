@@ -192,7 +192,7 @@ internal static class RockPalmV4
         internal void Draw(in SpellFrame frame, in AbilityCapsule shape, float clock, float stopped = -1f,
             float after = -1f, Vector3 point = default, bool chipped = false)
         {
-            drawing ??= new RockPalmDrawing(root, seed, new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f));
+            drawing ??= new RockPalmDrawing(root, seed, new SpellAppearance(frame.DetailScale, 0f));
             Vector2 centre = (Vector2)shape.A + Vector2.up * (shape.A.z - .26f);
             drawing.Draw(centre, frame.Forward, shape, point, clock, stopped, after, chipped);
         }

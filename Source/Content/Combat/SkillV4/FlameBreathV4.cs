@@ -29,7 +29,7 @@ internal static class FlameBreathV4
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             cast.Visuals.UseArt(part.Step.Index, root => new BreathArt(root, cast, part.Step.Index, part.Step.Forward,
-                .6f, part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+                .6f, part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
         }
 
         public bool CanSchedule(SpellRecipe recipe) => true;
@@ -47,7 +47,7 @@ internal static class FlameBreathV4
             }
             float elevation = Mathf.Clamp(SpatialActorPose.Height(actor) * .73f, .20f, 1.25f);
             BreathArt art = cast.Visuals.UseArt(part.Step.Index, root => new BreathArt(root, cast, part.Step.Index,
-                part.Step.Forward, elevation, part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+                part.Step.Forward, elevation, part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
             return new BreathControl(cast, part, art, stance, SpatialActorPose.Foot(actor));
         }
 

@@ -38,6 +38,12 @@ internal static class BattleSpellScale
         return scale;
     }
 
+    /// <summary>按原成长的面积份额折算一份法体的线性尺度。</summary>
+    internal static float Capacity(ActorExtend actor) => Mathf.Sqrt(Resolve(actor));
+
+    /// <summary>已封存的法术仅用储存的功力。</summary>
+    internal static float SealedCapacity(float power) => Mathf.Sqrt(Mathf.Lerp(1f, 6.4f, Mathf.Clamp01(power / 8f)));
+
     /// <summary>容器词条与境界共用的唯一范围成长规则。</summary>
     /// <param name="owner">真实支付者。</param><param name="container">实际技能容器。</param>
     private static float ResolveContainerGrowth(ActorExtend owner,Entity container)

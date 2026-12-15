@@ -126,6 +126,7 @@ internal sealed class SpellV4Follow
         FollowPoint aimRule = !foot.HasValue && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
         Vector3 origin = Point(originRule, effect, world, foot, direction, effect.Result.Point);
         Vector3 aim = Point(aimRule, effect, world, foot, direction, origin);
+        recipe = world.Allocate(recipe, effect.Part.Depth + 1);
         string permission = definition.PermissionId ?? definition.Id;
         if ((recipe.Source?.Kind != SpellSourceKind.Imprint || recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites) &&
             originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&

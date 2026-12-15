@@ -45,7 +45,7 @@ internal sealed partial class WorldSpellBrush
         private readonly SpellSourceRuntime.Ink ink = part.Recipe.Material == SpellV4Decorations.Wind
             ? new("#12304c", "#146589", "#1bc7c0", "#70ffdf", "#afffed", "#ffffff")
             : SpellSourceRuntime.Palette(part.Recipe.Material);
-        private readonly float scale = Clamp(1.24f * Sqrt(part.Recipe.VisualScale), 1.24f, 1.85f);
+        private readonly float scale = Clamp(1.24f * Sqrt(part.Recipe.ArtScale), 1.24f, 1.85f);
         /// <summary>画布提交时复制顶点，重复使用同一块轮廓缓冲。</summary>
         private readonly Vector2[] outline = new Vector2[8];
         /// <summary>采样只保留近一段路，包含沿途的真实离地高度。</summary>

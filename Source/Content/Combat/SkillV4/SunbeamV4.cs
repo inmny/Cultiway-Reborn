@@ -46,8 +46,10 @@ internal static class SunbeamV4
         }
     }
 
-    private sealed class BeamShape : SpellShape, IWorldSpellLaunch
+    private sealed class BeamShape : SpellShape, IWorldSpellLaunch, IStrikeReach
     {
+        public (float Min, float Max) StraightReach(Vector3 size) => (StartAt, Reach(WorldSpellEffects.GroundScale(size)));
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtShoulder) return;

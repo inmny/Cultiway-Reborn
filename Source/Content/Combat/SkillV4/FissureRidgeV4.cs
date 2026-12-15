@@ -67,7 +67,7 @@ internal static class FissureRidgeV4
                 return;
             RidgeArt art = Art(world, frame.Seed);
             SpellFrame stopped = frame;
-            float keep = frame.Size.z > frame.ContactSize.z ? .78f : RidgeLife;
+            float keep = frame.DetailScale > 1f ? .78f : RidgeLife;
             world.KeepArt(frame.Seed, keep, age => art.Draw(stopped, age));
         }
 
@@ -158,7 +158,7 @@ internal static class FissureRidgeV4
         internal void Draw(in SpellFrame frame, float after = 0f)
         {
             Vector2 anchor = Placed ? origin : frame.Position;
-            float size = frame.Size.z / frame.ContactSize.z;
+            float size = frame.DetailScale;
             float length = FissureRidgeCast.Range * frame.ContactSize.y, halfWidth = HalfWidth * frame.ContactSize.x;
             if (drawing == null || Mathf.Abs(visual - size) > .025f || Mathf.Abs(reach - length) > .025f ||
                 Mathf.Abs(width - halfWidth) > .025f)

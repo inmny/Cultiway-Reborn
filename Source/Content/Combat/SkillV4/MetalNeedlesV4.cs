@@ -91,8 +91,8 @@ internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, ISceneCont
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly MetalNeedlesDrawing drawing = new(root,
-            new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), cast.Allows);
-        internal float Linger => part.Recipe.VisualScale > 1f ? MetalNeedlesDrawing.GrandHold + MetalNeedlesDrawing.GrandFade : FadeTime;
+            new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), cast.Allows);
+        internal float Linger => part.Recipe.ArtScale > 1f ? MetalNeedlesDrawing.GrandHold + MetalNeedlesDrawing.GrandFade : FadeTime;
 
         internal void Sweep(in SpellFrame next, List<SpellContact> results)
         {

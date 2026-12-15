@@ -82,7 +82,7 @@ internal static class BentVoltV4
                 result.Kind == SpellEventKind.Obstacle ? Ending.Blocked : Ending.Empty;
             Vector3 point = result.Point;
             Vector2 direction = result.DirectionOr(frame.Forward);
-            float fade = frame.Size.z > frame.ContactSize.z ? BentVoltDrawing.GrandFade : Fade;
+            float fade = frame.DetailScale > 1f ? BentVoltDrawing.GrandFade : Fade;
             world.KeepArt(frame.Seed, fade, age =>
                 drawing.Finish(art.Path, art.Distance, point, direction, art.Distance / Speed, age, ending));
         }
@@ -208,7 +208,7 @@ internal static class BentVoltV4
 
         internal BentVoltDrawing Use(in SpellFrame frame)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

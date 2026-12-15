@@ -208,10 +208,10 @@ internal sealed partial class WorldSpellCast
         }
         if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
         if (((query | part.Queries) & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0 &&
-            LocalBarrier(part, from, to, Mathf.Min(first.Half.x, first.Half.y), out var barrier)) contacts.Add(barrier);
+            LocalBarrier(part, from, to, Mathf.Max(SpellScale.Horizontal(first.Half), SpellScale.Horizontal(last.Half)), out var barrier)) contacts.Add(barrier);
         if ((query & SpellEventKind.Obstacle) != 0)
         {
-            float at = FindFlightWall(from, to, first.Half.z, part.Step.FollowPermission);
+            float at = FindFlightWall(from, to, Mathf.Max(first.Half.z, last.Half.z), part.Step.FollowPermission);
             if (at <= 1f) contacts.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle,
                 Vector3.Lerp(from, to, at), direction: next.Forward)));
         }

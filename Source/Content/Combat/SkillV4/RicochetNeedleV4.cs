@@ -121,9 +121,9 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
         {
             windup = part.Recipe.Windup;
             foot = part.Recipe.Origin == (OriginRule)AtHand ? cast.Foot : part.Step.Origin;
-            if (part.Recipe.VisualScale > 1f)
+            if (part.Recipe.ArtScale > 1f)
                 grand ??= new RicochetNeedleGrandDrawing(root,
-                    new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+                    new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
             float start = actualAge, finish = next.Age;
             if (finish <= start) return;
             var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);

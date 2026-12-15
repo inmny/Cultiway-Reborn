@@ -75,6 +75,10 @@ Cultiway.SkillV4.Interaction.orbit_release_deep,环身进阶,Extended orbit
 Cultiway.SkillV4.Interaction.flank_flight,侧袭,Flank
 Cultiway.SkillV4.Interaction.dive_flight,俯冲,Dive
 Cultiway.SkillV4.Interaction.return_sweep,回掠,Return sweep
+Cultiway.SkillV4.Interaction.scale_growth,生长,Growth
+Cultiway.SkillV4.Interaction.scale_intake,吞纳,Draw essence
+Cultiway.SkillV4.Interaction.scale_store,蓄能,Store energy
+Cultiway.SkillV4.Interaction.scale_divide,分化,Divide
 Cultiway.SkillV4.Interaction.gather_force,聚势,Concentrate
 Cultiway.SkillV4.Interaction.gather_force_deep,聚势进阶,Deep concentration
 Cultiway.SkillV4.Interaction.wave_line,直行波,Linear wave

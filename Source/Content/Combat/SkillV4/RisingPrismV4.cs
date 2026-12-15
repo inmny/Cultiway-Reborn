@@ -126,10 +126,10 @@ internal static class RisingPrismV4
         private readonly HashSet<long> excluded = new();
         private readonly List<int> faces = new();
         private readonly RisingPrismDrawing picture = new(root, unchecked((int)cast.Id + part.Step.Index),
-            part.Recipe.VisualScale > 1f);
+            part.Recipe.ArtScale > 1f);
         private readonly float bodyScale = Mathf.Clamp(cast.BodyHeight, .55f, 1.15f);
         private Vector3 rebound;
-        internal float FadeTime => part.Recipe.VisualScale > 1f ? GrandFade : Fade;
+        internal float FadeTime => part.Recipe.ArtScale > 1f ? GrandFade : Fade;
 
         private AbilityCapsule Form(in SpellFrame frame, Vector3 position, float scale)
         {
@@ -142,9 +142,9 @@ internal static class RisingPrismV4
 
         private float DrawScale(float age)
         {
-            if (part.Recipe.VisualScale <= 1f) return 1f;
+            if (part.Recipe.ArtScale <= 1f) return 1f;
             float growth = part.Recipe.GrowthSeconds > 0f ? part.Recipe.GrowthSeconds : part.Duration;
-            return Mathf.Min(GrandLimit, new SpellAppearance(part.Recipe.VisualScale, growth).At(age, growth));
+            return Mathf.Min(GrandLimit, new SpellAppearance(part.Recipe.ArtScale, growth).At(age, growth));
         }
 
         internal void Draw(in SpellFrame frame, bool gathering)

@@ -58,7 +58,7 @@ def icons(data):
 def cached_catalog():
     if CACHE.is_file():
         data = json.loads(CACHE.read_text())
-        if data.get('spells') and 'windup' in data['spells'][0]:
+        if data.get('spells') and 'gatherTarget' in data['spells'][0]:
             return data
     return {'spells': [], 'follow': {}}
 

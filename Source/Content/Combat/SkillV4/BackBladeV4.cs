@@ -77,9 +77,9 @@ internal static class BackBladeV4
                 return;
             BladeArt art = Art(world, frame.Seed);
             if (!art.Ended) return;
-            if (result.Kind == SpellEventKind.Damage && frame.Size.z > frame.ContactSize.z)
+            if (result.Kind == SpellEventKind.Damage && frame.DetailScale > 1f)
             {
-                art.Open(result.Point, frame.Size.z / frame.ContactSize.z);
+                art.Open(result.Point, frame.DetailScale);
                 world.KeepArt(frame.Seed, .70f, art.DrawAfter);
             }
             else if (result.Kind != SpellEventKind.Expired || art.Impact.Target == 0 && art.Impact.Phase == null)
@@ -148,7 +148,7 @@ internal static class BackBladeV4
             float nextOpen = Mathf.Clamp01(next.LandedAge / Travel);
             var from = Steel(foot, breadth, previousOpen);
             var to = Steel(foot, breadth, nextOpen);
-            cast.CaptureBodies(foot, BackBladeCast.Range, excluded, bodies);
+            cast.CaptureBodies(foot, BackBladeCast.Range * Mathf.Sqrt(breadth), excluded, bodies);
             Contact hit = FirstContact(from, to, foot, Reverse, 0f, 1f, cast.Local == null ? World.world : null,
                 cast.AttackKingdom ?? cast.Caster?.kingdom, cast.Caster?.id ?? 0, Allowed, bodies, previous);
             previous.Clear();

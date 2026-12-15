@@ -165,7 +165,7 @@ internal static class IceLanceV4
 
         internal IceLanceDrawing Use(WorldSpellCast cast, in SpellFrame frame)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

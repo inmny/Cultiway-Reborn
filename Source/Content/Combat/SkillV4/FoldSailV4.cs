@@ -140,7 +140,7 @@ internal static class FoldSailV4
         internal SailArt(Transform root, WorldSpellCast cast, SpellInstance part)
         {
             this.cast = cast;
-            appearance = new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            appearance = new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (appearance.Target > 1f) grand = new FoldSailGrandDrawing(root);
             else drawing = new FoldSailDrawing(root);
             size = Mathf.Clamp(cast.BodyHeight, .66f, 1.4f);

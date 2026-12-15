@@ -87,7 +87,7 @@ internal static class ThornPierceV4
             reach = ThornPierceCast.Range * part.Recipe.Size.y;
             drawing = new ThornPierceDrawing(root, axis, side, unchecked((int)cast.Id + part.Step.Index), reach,
                 HalfWidth * size, PointHalfWidth * size);
-            var appearance = new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            var appearance = new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (appearance.NeedsScaleDrawing)
                 grand = new ThornPierceGrandDrawing(root, axis, side, reach, HalfWidth * size, Scatter, appearance);
         }

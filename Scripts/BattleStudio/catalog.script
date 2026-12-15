@@ -32,6 +32,9 @@ foreach (var row in entries)
     bool Implements(string name) => recipe.Shape.GetType().GetInterface(name) != null;
     bool point = (ActiveAbilityTargetMode)Read(definition, "TargetMode") == ActiveAbilityTargetMode.Point;
     spells.Add(new {
+        extent = Read(recipe, "Extent").ToString(),
+        gatherTarget = recipe.Count == 1 && (bool)Call("AllowsSlots", definition) &&
+            !Implements("IWorldSpellBody") && (bool)Call("UsesSlot", recipe),
         id, icon = Read(definition, "Icon"), label = Read(definition, "Label"), role = Read(definition, "Role").ToString(),
         combat = ((ActiveAbilityChannel)Read(definition, "Channel") & ActiveAbilityChannel.Combat) != 0,
         close = Read(recipe, "DirectStrike"), step = Implements("ICombatTravel"),

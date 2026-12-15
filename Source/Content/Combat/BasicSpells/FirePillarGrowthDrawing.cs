@@ -43,7 +43,7 @@ internal sealed partial class FirePillarDrawing
             float crown = Min(height * .34f, 2.3f + Sqrt(size) * 1.30f);
             float spread = width * 1.55f;
             float radius = spread + width * 2.1f + 1f;
-            var bounds = Rect.MinMaxRect(centre.x - radius, centre.y - .12f, centre.x + radius, centre.y + height);
+            var bounds = Rect.MinMaxRect(centre.x - radius, centre.y - width * .44f, centre.x + radius, centre.y + height + crown * .35f);
             growthAir.Paint(bounds, section => PaintGrowingColumn(section, height, width, crown, spread, collapse));
             Vector2 lightExtent = new(lightRadius, lightRadius * .79f);
             growthGlow.Paint(new Rect(centre - lightExtent, lightExtent * 2f),
@@ -78,5 +78,27 @@ internal sealed partial class FirePillarDrawing
         float beat = time * 11.7f + (seed & 31) * .31f;
         section.Canvas.Pillar(new Vector4(at.x, at.y, beat, height),
                 new Vector4(width, crown, spread, collapse), new Vector4(section.Density, growthAir.Detail));
+        // 火柱翻卷处脱离主焰的碎火按世界位置取样，跨画块时仍然连贯。
+        float d = section.Density;
+        float heat = 1f - collapse;
+        int count = Clamp(CeilToInt(width * 6f), 6, 30);
+        for (int i = 0; i < count; i++)
+        {
+            float side = i % 2 == 0 ? -1f : 1f;
+            float offset = PixelMotion.Noise(seed, 59 + i);
+            float flight = Repeat(time * (1.1f + offset) + i * .382f, 1f);
+            float lift = Sin(flight * PI);
+            float x = side * width * (.62f + .68f * offset + .57f * lift);
+            float y = Min(height * .88f, (1.2f + offset * 4.6f) * flight * Sqrt(width));
+            var spark = section.Pixel(centre + new Vector2(x, y));
+            if (flight < .53f && heat > .24f && height > .8f)
+            {
+                float length = Min(height * .38f, (.35f + offset) * Sqrt(width)) * heat * d;
+                var root = section.Pixel(centre + new Vector2(x * .74f, -.22f * width * offset));
+                Tongue(section.Canvas, root, length * .24f, length * (.6f + lift), side * length * .29f, offset > .35f);
+            }
+            float pixel = Max(1f, d * .075f);
+            section.Canvas.Box(spark.x, spark.y, pixel, pixel * (1f + lift), flight < .5f ? Honey : Orange, lift * heat);
+        }
     }
 }

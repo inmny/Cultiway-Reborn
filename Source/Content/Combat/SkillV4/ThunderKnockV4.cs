@@ -90,7 +90,7 @@ internal static class ThunderKnockV4
             Vector3 point = result.Point;
             var ending = result.Kind == SpellEventKind.Actor ? ThunderKnockDrawing.Ending.Contact :
                 result.Kind == SpellEventKind.Obstacle ? ThunderKnockDrawing.Ending.Blocked : ThunderKnockDrawing.Ending.Spent;
-            float duration = frame.Size.z > frame.ContactSize.z ? ThunderKnockGrandDrawing.Fade : ThunderKnockDrawing.Life;
+            float duration = frame.DetailScale > 1f ? ThunderKnockGrandDrawing.Fade : ThunderKnockDrawing.Life;
             world.KeepArt(frame.Seed, duration, age => art.Settle(stopped, point, ending, age, duration));
         }
 
@@ -195,7 +195,7 @@ internal static class ThunderKnockV4
         private void Use(in SpellFrame frame)
         {
             drawing ??= new ThunderKnockDrawing(root, Direction, Visible);
-            float visual = frame.Size.z / frame.ContactSize.z;
+            float visual = frame.DetailScale;
             if (visual > 1f) grand ??= new ThunderKnockGrandDrawing(root, Direction, Visible, new SpellAppearance(visual, 0f));
         }
 

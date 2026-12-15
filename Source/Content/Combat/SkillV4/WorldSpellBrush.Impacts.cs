@@ -118,7 +118,7 @@ internal sealed partial class WorldSpellBrush
         }
         if (kind == SpellEventKind.Arrived && (recipe.Contact.Stop & kind) == 0) return;
         var volume = recipe.Shape.Measure(frame);
-        float sizeFactor = Clamp(Sqrt(volume.Reach * recipe.VisualScale * 1.5f), .68f, 1.65f);
+        float sizeFactor = Clamp(Sqrt(volume.Reach * 1.5f), .68f, 1.65f);
         var finish = ContactArt.Disperse;
         if (result.Point.z <= .08f && velocity.z <= 0f)
         {
@@ -135,7 +135,7 @@ internal sealed partial class WorldSpellBrush
         }
         Vector3 from = result.Point - Vector3.ClampMagnitude(velocity * Min(frame.Age, .155f), 2.45f * sizeFactor);
         AddImpact(new Impact(finish, result.Point, from, axis, elapsed, sizeFactor, frame.Seed, recipe.Material,
-            remnant: recipe.Shape as IFlightRemnant, size: frame.Size * recipe.VisualScale));
+            remnant: recipe.Shape as IFlightRemnant, size: frame.Size));
     }
 
     /// <summary>近邻施放共用地图小区的装饰额度。实伤、预警和法体总是保留。</summary>
@@ -220,7 +220,7 @@ internal sealed partial class WorldSpellBrush
         }
         AddImpact(new Impact(ContactArt.Radial, circle.Source, default, circle.Volume.Forward, elapsed, radius,
             part.Frame.Seed, part.Recipe.Material, remnant: part.Recipe.Shape as IFlightRemnant,
-            size: part.Frame.Size * part.Recipe.VisualScale, cells: circle.Cells as HashSet<Vector2Int>));
+            size: part.Frame.Size, cells: circle.Cells as HashSet<Vector2Int>));
     }
 
     private void PaintRadial(in Impact hit, SpellSourceRuntime.Ink ink, float t)

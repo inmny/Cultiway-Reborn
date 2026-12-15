@@ -117,7 +117,7 @@ internal static class BouncingSeedV4
         private static SeedArt Art(WorldSpellBrush world, int seed) =>
             world.UseArt(seed, root => new SeedArt(root, unchecked((int)world.Cast.Id + seed)));
 
-        private static float VisualSize(in SpellFrame frame) => frame.Size.z / frame.ContactSize.z;
+        private static float VisualSize(in SpellFrame frame) => frame.DetailScale;
     }
 
     private sealed class SeedArt(Transform root, int seed) : IDisposable
