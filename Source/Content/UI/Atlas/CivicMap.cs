@@ -90,6 +90,7 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
         }
         if (city != null)
         {
+            ShowStreets(city);
             int people = 0;
             foreach (var actor in city.units)
                 if (ShowActor(actor) && ++people == 48) break;
@@ -98,7 +99,7 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
     }
 
     /// <summary>观察区与大图光框共用边界，靠近地图边缘时留空，中心仍然对准同一格。</summary>
-    internal void Observe(RectInt area, List<Actor> subjects, Actor selected)
+    internal void Observe(RectInt area, List<Actor> subjects, Actor selected, Core.ActorFiltering.ActorFilterToken[] residents = null)
     {
         Frame(area, null, true);
         occupied.Clear();
@@ -117,6 +118,8 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
                 Place(focus.rectTransform, (point.x - left) * scale - 5, size.y - (point.y - bottom) * scale - 25, 10, 10);
             }
         }
+        if (residents != null)
+            foreach (City city in World.world.cities.list) ShowStreets(city, residents);
         foreach (var actor in subjects)
         {
             var point = Vector2Int.FloorToInt(actor.current_position);
@@ -135,6 +138,19 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
         ink.Begin();
         ink.ProjectLocal(new Vector2(left, bottom), scale);
         if (moved || Time.unscaledTime >= nextTerrain || texture == null) Terrain(farms, terrainOnly);
+    }
+
+    private void ShowStreets(City city, Core.ActorFiltering.ActorFilterToken[] filter = null)
+    {
+        int shown = 0;
+        foreach (var person in Autonomy.PopulationRegister.Visitors(city, filter != null, filter))
+        {
+            var p = person.Point;
+            if (p.x < left || p.x >= left + columns || p.y < bottom || p.y >= bottom + rows || person.Sprite == null) continue;
+            float height = Mathf.Clamp(scale * 1.75f, 6, 24);
+            Stamp(person.Sprite, p.x, p.y, height * person.Sprite.rect.width / person.Sprite.rect.height, height, .12f);
+            if (++shown == 48) break;
+        }
     }
 
     private bool ShowActor(Actor actor, bool mark = false)

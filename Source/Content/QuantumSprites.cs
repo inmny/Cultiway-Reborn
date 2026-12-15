@@ -16,6 +16,10 @@ public class QuantumSprites : ExtendLibrary<QuantumSpriteAsset, QuantumSprites>
     [CloneSource("unit_banners")]
     public static QuantumSpriteAsset SkavenLeaderBanners { get; private set; }
 
+    /// <summary>按可见街区提交的居民整身帧。</summary>
+    [CloneSource("draw_units")]
+    public static QuantumSpriteAsset Residents { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
 
     protected override void OnInit()
@@ -27,6 +31,8 @@ public class QuantumSprites : ExtendLibrary<QuantumSpriteAsset, QuantumSprites>
 			pQSprite.setSharedMat(LibraryMaterials.instance.mat_world_object);
 		};
 
+        Residents.default_amount = 16;
+        Residents.draw_call = Autonomy.PopulationRegister.Draw;
         SpecialItemIcon.draw_call = new QuantumSpriteUpdater(SpecialItemIconVfx.Draw);
         SpecialItemIcon.base_scale = 4f;
 

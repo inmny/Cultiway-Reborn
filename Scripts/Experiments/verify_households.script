@@ -1,0 +1,49 @@
+// 同一初档只改变师长所在位置的净灵，分别核对登记、活动人口和实际入道。
+var observations = new List<object>();
+foreach (int reserve in new[] { 0, 1000 })
+{
+    await Load(initial);
+    DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
+    var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+    var template = city.units.First(a => a.isAlive() && a.subspecies != null);
+    var tutors = city.units.Where(a => a.isAlive() && !a.isBaby() && a.TryGetExtend(out var ext) &&
+        ext.HasCultisys<Xian>()).ToArray();
+    Check(tutors.Length > 0, "样本没有师长");
+    foreach (var tutor in tutors) WorldWakanService.SetClean(tutor.current_tile.tile_id, reserve);
+    var known = new HashSet<long>(World.world.units.getSimpleList().Select(person => person.id));
+    int initialCount = city.units.Count;
+    double now = World.world.getCurWorldTime();
+    long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+    var rows = new JArray();
+    for (int i = 0; i < 24; i++)
+        rows.Add(new JObject
+        {
+            ["Year"] = WorldCalendar.Year(now) - 20 - i,
+            ["Species"] = template.asset.id, ["Subspecies"] = template.subspecies.id,
+            ["People"] = i < 12 ? 188 : 187, ["Rations"] = 30000,
+            ["Adult"] = 15, ["Lifespan"] = 100, ["Home"] = -1000 - i
+        });
+    const string key = "Cultiway.Residents.V1";
+    city.data.set(key, new JObject { ["Month"] = month - 12, ["Residents"] = rows }.ToString());
+    Run("Clear");
+    city.status.housing_total = 100000;
+    for (int i = 0; i < 4; i++)
+    {
+        Run("Tick", city, now);
+        World.world.units.checkContainer();
+    }
+    city.data.get(key, out string value, "");
+    var book = JObject.Parse(value);
+    int born = (int?)book["Born"] ?? 0;
+    int lost = (int?)book["Lost"] ?? 0;
+    int trained = (int?)book["Graduated"] ?? 0;
+    int active = World.world.units.getSimpleList().Count(a => a.city == city);
+    int actual = World.world.units.getSimpleList().Count(a => a.city == city && !known.Contains(a.id) &&
+        a.TryGetExtend(out var ext) && ext.HasCultisys<Xian>());
+    int residents = (int)Run("Residents", city);
+    Check(residents == initialCount + 4500 + born - lost && residents == active + (int)Run("Count", city),
+        "生育、死亡与独立人物交接失衡");
+    Check(reserve == 0 ? trained == 0 : trained > 0 && actual >= trained, "授业与净灵供给不符");
+    observations.Add(new { reserve, teachers = tutors.Length, trained, actual, active, born, lost, residents });
+}
+return observations;

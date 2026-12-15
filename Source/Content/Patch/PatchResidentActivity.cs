@@ -7,7 +7,11 @@ namespace Cultiway.Content.Patch;
 internal static class PatchResidentActivity
 {
     [HarmonyPrefix, HarmonyPatch(typeof(BabyMaker), "newImmediateBabySpawn")]
-    private static bool Immediate(Actor pParent1, Actor pParent2) => !PopulationRegister.TryBirth(pParent1, pParent2);
+    private static bool Immediate(Actor pParent1, Actor pParent2) => !PopulationRegister.TryBirth(pParent1, pParent2, immediate: true);
+
+    [HarmonyPostfix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBaby))]
+    private static void Gift(Actor __result, Actor pParent1, Actor pParent2) =>
+        PopulationRegister.BirthGift(__result, pParent1, pParent2);
 
     /// <summary>保留母亲分娩、营养支出和多胎机会。后续孩子失去资格时回到原版出生。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBabyFromPregnancy))]
@@ -29,13 +33,30 @@ internal static class PatchResidentActivity
     [HarmonyPostfix, HarmonyPatch(typeof(City), "updateCityStatus")]
     private static void Housing(City __instance)
     {
-        int additional = System.Math.Min(__instance.status.housing_free, PopulationRegister.Count(__instance));
+        int added = PopulationRegister.AdditionalBeds(__instance);
+        __instance.status.housing_total += added;
+        __instance.status.housing_free = System.Math.Max(0, __instance.status.housing_total - __instance.status.population);
+        __instance.status.housing_occupied = __instance.status.housing_total - __instance.status.housing_free;
+        int residents = PopulationRegister.Count(__instance);
+        if (residents == 0) return;
+        int adults = PopulationRegister.Adults(__instance);
+        __instance.status.population += residents;
+        __instance.status.population_adults += adults;
+        __instance.status.population_children += residents - adults;
+        int additional = System.Math.Min(__instance.status.housing_free, residents);
         __instance.status.housing_free -= additional;
         __instance.status.housing_occupied += additional;
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(City), nameof(City.destroyCity))]
     private static void Disband(City __instance) => PopulationRegister.Disband(__instance);
+
+    /// <summary>普通火灾也可引起受伤和疏散，多次点燃同一格只登记一份。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(WorldTile), "startFire")]
+    private static void Fire(WorldTile __instance, bool __result)
+    {
+        if (__result) PopulationRegister.WarnFire(__instance);
+    }
 
     /// <summary>在原版修改人物或更换工作前恢复其执行权。</summary>
     [HarmonyPrefix, HarmonyPriority(Priority.First)]

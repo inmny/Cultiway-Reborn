@@ -178,3 +178,5 @@ Cultiway.Atlas.Building_Nature,自然地物,Nature
 Cultiway.Atlas.Building_Mob,巢穴,Mob
 Cultiway.Atlas.Building_Creep,侵蚀物,Creep
 Cultiway.Atlas.Building_Civ,城镇建筑,Civ
+Cultiway.Atlas.Households,街坊 · 成年 {0} · 幼年 {1} · 在岗 {2},Households · {0} adults · {1} young · {2} working
+Cultiway.Atlas.Street,{0} 岁 · 同行 {1} 人,Age {0} · {1} traveling together

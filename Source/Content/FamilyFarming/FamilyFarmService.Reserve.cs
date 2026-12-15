@@ -80,6 +80,7 @@ public static partial class FamilyFarmService
         // 每月先扣需求，下一月再计可能到仓的麦粮。没有可用风车时不抵扣原粮。
         bool mill = !KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) || city.countBuildingsType("type_windmill") > 0;
         double monthly = metabolism * (double)TimeScales.SecPerMonth / NutritionInterval / meal;
+        if (WorldLawLibrary.world_law_hunger.isEnabled()) monthly += Autonomy.PopulationRegister.MonthlyFood(city);
         double deficit = (double)need / meal, peak = deficit;
         for (int i = 0; i < state.Harvest.Length; i++)
         {

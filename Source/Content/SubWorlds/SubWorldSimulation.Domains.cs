@@ -156,10 +156,11 @@ internal sealed partial class SubWorldSimulation
         if (!active || runtime.Clock.IsPaused) return;
         var members = sect.GetLivingMembers();
         if (state.Worksite > 0 && state.WorkDone >= WorkPerBuilding) runtime.CompleteWorksite();
-        int homesNeeded = Math.Max(1, (members.Count + ResidentsPerHome - 1) / ResidentsPerHome);
+        int homesNeeded = Math.Max(1, (members.Count + state.Households + ResidentsPerHome - 1) / ResidentsPerHome);
         if (state.Worksite == 0 && residents.Count > 0) PlanConstruction(runtime, homesNeeded);
 
         bool ready = EssentialBuildingsReady(state);
+        if (ready) Autonomy.PopulationRegister.Domain(runtime, sect.GetHomeCity(), members.Count);
         if (ready) runtime.OpenGateDuty();
         residents.Sort(ResidentOrder);
         double localTime = runtime.Clock.LocalTime;
@@ -204,7 +205,7 @@ internal sealed partial class SubWorldSimulation
         WorldTile point = SubWorldManager.EntranceApproach(gate);
         int inbound = travelling.Values.Count(id => id == runtime.InstanceId);
         int availableBeds = (state.Homes.Count - (state.Homes.Contains(state.Worksite) ? 1 : 0)) * ResidentsPerHome;
-        int seats = ready ? Math.Max(2, availableBeds) : 2;
+        int seats = ready ? Math.Max(2, availableBeds - state.Households) : 2;
         if (point != null && residents.Count + inbound < seats)
         {
             foreach (Actor actor in members.Where(actor => CanTravel(worlds, actor, point) &&

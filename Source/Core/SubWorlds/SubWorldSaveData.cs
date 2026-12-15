@@ -86,6 +86,14 @@ internal sealed class SubWorldSettlement
     public bool Relocated;
     /// <summary>本地灵泉剩余灵气。</summary>
     public float SpringWakan = 120;
+    /// <summary>迁入家户的人数、上次结算月与住户记录。原版访客另有登记。</summary>
+    public int Households;
+    public long ResidentMonth = -1;
+    /// <summary>上次累计住户月份时的当地秒数。调整日长只影响之后的时间。</summary>
+    public double ResidentClock = -1;
+    /// <summary>包含当月小数部分的当地月龄。</summary>
+    public double ResidentMonths;
+    public string Register;
     /// <summary>复制存档时冻结住房列表和当前数据。</summary>
     internal SubWorldSettlement Copy()
     {

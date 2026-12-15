@@ -62,16 +62,20 @@ public sealed partial class ConstructedAbilityService
     /// <summary>在新施放受理和共同步开始、结束时发布；不在预测的临时姿态中调用。</summary>
     private static void PublishBarriers()
     {
-        barriers.Clear(); barrierIndex.Clear();
-        foreach (RunningCast running in casts)
+        // 原版受力会在多个工作线程同时查询，索引的去重标记、候选列表与发布的屏障必须处于同一轮。
+        lock (barrierIndex)
         {
-            if (!running.Cast.Plan.HasBarrier || running.Cast.Finished || running.Replaced) continue;
-            barrierShapes.Clear(); running.Cast.AppendContacts(barrierShapes);
-            foreach (AbilityCapsule shape in barrierShapes)
+            barriers.Clear(); barrierIndex.Clear();
+            foreach (RunningCast running in casts)
             {
-                if (running.Cast.Role(shape.Node) != ConstructionContactRole.Barrier) continue;
-                barriers.Add(new BarrierContact(running, shape));
-                barrierIndex.Add(AbilityContactIndex.Swept(shape, shape));
+                if (!running.Cast.Plan.HasBarrier || running.Cast.Finished || running.Replaced) continue;
+                barrierShapes.Clear(); running.Cast.AppendContacts(barrierShapes);
+                foreach (AbilityCapsule shape in barrierShapes)
+                {
+                    if (running.Cast.Role(shape.Node) != ConstructionContactRole.Barrier) continue;
+                    barriers.Add(new BarrierContact(running, shape));
+                    barrierIndex.Add(AbilityContactIndex.Swept(shape, shape));
+                }
             }
         }
     }
@@ -388,24 +392,28 @@ public sealed partial class ConstructedAbilityService
         bool ground, out BarrierContact wall, out float fraction, out Vector3 point, out Vector3 surface, bool allowWaterVeil = false)
     {
         wall = default; fraction = float.PositiveInfinity; point = default; surface = default;
-        barrierIndex.Query(AbilityContactIndex.Swept(from, to), barrierCandidates);
-        foreach (int candidate in barrierCandidates)
+        // 原版受力会在多个工作线程同时查询，索引的去重标记、候选列表与发布的屏障必须处于同一轮。
+        lock (barrierIndex)
         {
-            BarrierContact b = barriers[candidate];
-            if (!BarrierLive(b) || ground && !b.Running.Cast.Plan.Nodes[b.Shape.Node].BlocksGroundActors) continue;
-            if (!allowWaterVeil && b.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) continue;
-            CastAuthority owner = b.Running.Owner(b.Shape.Node);
-            owner.RefreshRelations();
-            bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.Skills.Usage.SkillUseTargetRelation.Hostile, actor)
-                : owner.IsHostileTo(kingdom, actorId);
-            if (!hostile || !AbilityPairSweep.Find(from, to, b.Shape, b.Shape, out float at,
-                out Vector3 contact, out Vector3 normal)) continue;
-            // 墙出现在身体边缘时仍允许向外离开，不把人永远锁在起点。
-            if (ground && at <= .00001f && Vector3.Dot(to.A - from.A, normal) < -.000001f) continue;
-            if (at >= fraction) continue;
-            wall = b; fraction = at; point = contact; surface = -normal;
+            barrierIndex.Query(AbilityContactIndex.Swept(from, to), barrierCandidates);
+            foreach (int candidate in barrierCandidates)
+            {
+                BarrierContact b = barriers[candidate];
+                if (!BarrierLive(b) || ground && !b.Running.Cast.Plan.Nodes[b.Shape.Node].BlocksGroundActors) continue;
+                if (!allowWaterVeil && b.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) continue;
+                CastAuthority owner = b.Running.Owner(b.Shape.Node);
+                owner.RefreshRelations();
+                bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.Skills.Usage.SkillUseTargetRelation.Hostile, actor)
+                    : owner.IsHostileTo(kingdom, actorId);
+                if (!hostile || !AbilityPairSweep.Find(from, to, b.Shape, b.Shape, out float at,
+                    out Vector3 contact, out Vector3 normal)) continue;
+                // 墙出现在身体边缘时仍允许向外离开，不把人永远锁在起点。
+                if (ground && at <= .00001f && Vector3.Dot(to.A - from.A, normal) < -.000001f) continue;
+                if (at >= fraction) continue;
+                wall = b; fraction = at; point = contact; surface = -normal;
+            }
+            return !float.IsPositiveInfinity(fraction);
         }
-        return !float.IsPositiveInfinity(fraction);
     }
 
     /// <summary>在真实拦截边界消费容量，下一次预测从已消费的状态起步。</summary>

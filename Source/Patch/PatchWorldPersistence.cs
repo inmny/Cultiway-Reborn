@@ -41,6 +41,9 @@ internal static class PatchWorldPersistence
         PatchFramePriorityScheduler.FinishSimulationBeforeSave();
         // 个人授书或生产可能刚增加了原书。原版按列表存书，附加内容按身份存，两边必须取同一批。
         Content.Autonomy.ResidentActivity.ResumeAll();
+        // 月结与选人可能在当前帧刚把居民交给原版。保存前先让原版接收这些人物。
+        World.world.units.checkContainer();
+        Content.Autonomy.PopulationRegister.Flush();
         World.world.books.checkLists();
         World.world.clans.checkLists();
     }

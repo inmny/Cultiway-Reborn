@@ -993,7 +993,13 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         ObserveScale(part, result);
         ConfirmWarning(part, result);
         Sources?.Observe(part, result, elapsed);
-        if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);
+        if (result.Kind == SpellEventKind.Released)
+        {
+            ReleaseOpeningGuard(part);
+            if (Local == null && order.WorldScope == null && part.Step.LeadsWave &&
+                (part.Recipe.Contact.Query & SpellEventKind.Actor) != 0)
+                Autonomy.PopulationRegister.Encounter(caster, part.Step.Aim);
+        }
         if (part.Recipe.Source != null && result.Kind is SpellEventKind.Released or SpellEventKind.Interrupted)
             Sources?.Finish(part.Step.Index, elapsed, result.Kind == SpellEventKind.Released);
         brush.PenetrationContact = part.AwaitingPenetration && result.Kind == SpellEventKind.Actor;

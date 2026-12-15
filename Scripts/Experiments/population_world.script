@@ -1,0 +1,33 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Core;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Utils.Extension;
+using HarmonyLib;
+using Newtonsoft.Json.Linq;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))
+    throw new InvalidOperationException("请在开发副本中运行");
+string initial = Path.Combine(@"__FOLDER__", "world");
+string saved = Path.Combine(@"__FOLDER__", "districts");
+var registry = typeof(ActorJobs).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister", true);
+var engine = registry.Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner", true);
+var simulation = engine.GetProperty("Instance").GetValue(null);
+async Task Load(string folder)
+{
+    Game.Resume();
+    World.world.save_manager.loadWorld(folder);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    Config.paused = true;
+    await Game.WaitUntil(() => (bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation), 3600);
+}
+object Run(string method, params object[] arguments) => AccessTools.Method(registry, method).Invoke(null, arguments);
+void Check(bool success, string explanation)
+{
+    if (!success) throw new InvalidOperationException(explanation);
+}

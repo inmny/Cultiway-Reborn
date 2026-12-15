@@ -54,12 +54,14 @@ public sealed partial class WindowVillageDuties
         BindGrain(villageFlow, city);
         leader.sprite = (city.leader == null ? null : ActorPortraitStage.Frame(city.leader)) ?? UiResources.GetSprite(CivicArt.People);
         int virtualPeople = Autonomy.PopulationRegister.Count(city);
+        int working = Autonomy.PopulationRegister.Adults(city);
+        counts[(int)VillageResidentKind.Worker] += working;
         summary.text = CivicArt.F(virtualPeople == 0 ? "Mayor" : "MayorWithResidents",
-            city.leader?.getName() ?? T("Vacant"), city.getPopulationPeople() + virtualPeople, virtualPeople);
+            city.leader?.getName() ?? T("Vacant"), Autonomy.PopulationRegister.Residents(city), working + city.units.Count(a => !a.isBaby()));
         shortcuts[0].Text.text = F("CurrentMonth", Date.getCurrentMonth(), T(VillageDutyService.IsWorkMonth(city) ? "Work" : "Rest"));
         shortcuts[1].Text.text = CivicArt.F("Garrison", active, data.Policy.Capacity, data.Reserves.Count);
         shortcuts[2].Text.text = CivicArt.F("Citizens", counts[2], counts[3]);
-        shortcuts[3].Text.text = CivicArt.F("Workforce", counts[1], city.units.Count(a => a.citizen_job != null));
+        shortcuts[3].Text.text = CivicArt.F("Workforce", counts[1], Autonomy.PopulationRegister.Jobs(city) + city.units.Count(a => a.citizen_job != null));
         shortcuts[4].Text.text = CivicArt.F("Land", FamilyFarmService.Get(city).Plots.Count, city.countBuildingsType("type_windmill"));
         villageState.text = !organized ? WindowKingdomPolicies.T("NativeArmy") : data.PendingPolicy != null ? T("PendingReorganization") :
             F("StructureSummary", data.Battalions.Count, Label(data.OrganizationNames.BattalionName, "Battalion"),
@@ -214,14 +216,30 @@ public sealed partial class WindowVillageDuties
             residents.Add((actor, kind));
         }
         residents.Sort((a, b) => sortIndex == 0 ? MilitaryMeritService.Compare(a.actor, b.actor) : string.Compare(a.actor.getName(), b.actor.getName(), StringComparison.CurrentCulture));
-        int totalPages = Math.Max(1, (residents.Count + PeoplePerPage - 1) / PeoplePerPage);
+        var streets = Autonomy.PopulationRegister.Visitors(city, indoors: true).Where(p => search.text.Length == 0 &&
+            (filterIndex == 0 || filterIndex == 2 && p.Study == 0 || filterIndex == 4 && p.Study > 0)).OrderBy(p => p.Point.y).ThenBy(p => p.Point.x).ToArray();
+        int listed = residents.Count + streets.Length;
+        int totalPages = Math.Max(1, (listed + PeoplePerPage - 1) / PeoplePerPage);
         peoplePage = Math.Max(0, Math.Min(peoplePage, totalPages - 1));
         previous.interactable = peoplePage > 0; next.interactable = peoplePage + 1 < totalPages;
-        pageText.text = F("Pages", peoplePage + 1, totalPages, residents.Count);
+        pageText.text = F("Pages", peoplePage + 1, totalPages, residents.Count + streets.Sum(s => s.Count));
         string[] filters = { "All", "Kind.Soldier", "Kind.Worker", "Kind.Manager", "Kind.Special", "Reserve", "ActiveMilitary" };
         UiElements.SetButtonLabel(filter, T(filters[filterIndex])); UiElements.SetButtonLabel(sorting, T(sortIndex == 0 ? "SortMerit" : "SortName"));
         peopleRows.ResetToStart(); int count = 0;
-        foreach (var person in residents.Skip(peoplePage * PeoplePerPage).Take(PeoplePerPage))
+        int skip = peoplePage * PeoplePerPage;
+        foreach (var visitor in streets.Skip(skip).Take(PeoplePerPage))
+        {
+            string label = visitor.Wounds > 0 ? "Wounded" : visitor.Study > 0 ? "Studying" : "Neighbourhood";
+            peopleRows.GetNext().Bind(F(label, visitor.Count), F("Street", visitor.Age, (int)visitor.Point.x, (int)visitor.Point.y),
+                T("Inspect"), () => { if (visitor.Open() is { } resident) Inspect(resident); }, T("Locate"), () =>
+                {
+                    GetComponent<ScrollWindow>().clickHide();
+                    WorldAtlas.YieldToMap();
+                    MoveCamera.instance.focusOn(visitor.Point);
+                }, visitor.Sprite);
+            count++;
+        }
+        foreach (var person in residents.Skip(Math.Max(0, skip - streets.Length)).Take(PeoplePerPage - count))
         {
             var actor = person.actor;
             string military = data.Memberships.TryGetValue(actor.id, out var squad) ? SquadName(data, squad) :

@@ -109,7 +109,7 @@ internal static class ResidentActivity
         if (cityCursor >= cities.Count) cityCursor = 0;
         var city = cities[cityCursor++];
         if (city == null || !city.isAlive()) return;
-        PopulationRegister.Tick(city, now);
+        PopulationRegister.Schedule(now);
         if (city.units.Count == 0) return;
         offsets.TryGetValue(city.id, out int index);
         // 家族与契约按连续顺序轮转，不能被劳力批次步长跳过。

@@ -1,0 +1,213 @@
+using System;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+
+namespace Cultiway.Content.Autonomy;
+
+/// <summary>身份、家庭和当前执行者随原户籍移交。城市人口只合计已交接的一侧。</summary>
+internal static partial class PopulationRegister
+{
+    /// <summary>临时居民携带的来源记录，与原版人物一起存读。</summary>
+    private const string RecordKey = "Cultiway.Residents.Record";
+    /// <summary>省略批次未用到的个人字段。</summary>
+    private static readonly JsonSerializerSettings Compact = new() { DefaultValueHandling = DefaultValueHandling.Ignore };
+
+    /// <summary>同一家庭、出生年和经历的成员共享记录。具名成员单占一行。</summary>
+    private sealed partial class Cohort
+    {
+        /// <summary>原家庭、父母和传承氏族的稳定编号。</summary>
+        public long Home, Parent, Other, Clan;
+        /// <summary>具名居民的原籍和个人序号。</summary>
+        public long Origin, Person;
+        /// <summary>已取得原版姓名、外貌的独立居民，按原版存档结构挂起。只允许无外部持有者的完整记录。</summary>
+        public string Identity;
+        /// <summary>不随迁居和人口排序改变的外貌与潜力来源。</summary>
+        public uint Seed;
+        /// <summary>已投入的教育月数、修行实收与伤势。</summary>
+        public int Study, Wounds;
+        /// <summary>地面控制结束时刻、下一笔毒伤和剩余次数。真实时间跨帧、跨存档保留。</summary>
+        public double SlowedUntil, PoisonDue;
+        public int PoisonTicks, PoisonDamage;
+        /// <summary>个人累计吸收的净灵。</summary>
+        public float Wakan;
+        /// <summary>从批末分出份额，同行带走的食物按比例结清。</summary>
+        internal Cohort Take(int count)
+        {
+            if (count <= 0 || count > People) throw new ArgumentOutOfRangeException(nameof(count));
+            var result = (Cohort)MemberwiseClone();
+            result.People = count;
+            result.Rations = Rations * count / People;
+            result.FamineRemainder = (int)((long)FamineRemainder * count / People);
+            FamineRemainder -= result.FamineRemainder;
+            Rations -= result.Rations;
+            People -= count;
+            if (People > 0) result.Seed = Mix(Seed, People, count);
+            return result;
+        }
+    }
+
+    /// <summary>城市人口结算进度和已确认事件。</summary>
+    private sealed partial class Census
+    {
+        /// <summary>已使用的个人序号和原版分娩序号。</summary>
+        public long Serial;
+        public int Births;
+        /// <summary>各次人口变化和生产交割总量。</summary>
+        public long Born, Lost, Fallen, Harvested, Processed, Conscripted, Graduated;
+        /// <summary>按当前城市月份计算的成年人数和低频独立人数。</summary>
+        [JsonIgnore] public int Adults, Named;
+        /// <summary>每户占用名额的右边界，按人口编号二分定位。</summary>
+        [JsonIgnore] public readonly System.Collections.Generic.List<int> Ends = new();
+        /// <summary>尚未被原版批次接收的居民。跟随当前逻辑步，不能作为新的空床。</summary>
+        [JsonIgnore] public readonly System.Collections.Generic.List<Actor> Pending = new();
+        /// <summary>本月真正完成的工位与现有街坊扩建等级。</summary>
+        public int Jobs, Blocks;
+        /// <summary>准备离开本城的人，携带随身口粮。</summary>
+        public long Moved;
+        /// <summary>本月按家庭工时提供的工坊和采集产出。</summary>
+        public long Goods;
+    }
+
+    /// <summary>固定散列，不读取原版随机序列，不随线程和镜头改变。</summary>
+    private static uint Mix(long owner, long time, long index)
+    {
+        unchecked
+        {
+            ulong n = (ulong)owner * 0x9E3779B97F4A7C15UL + (ulong)time * 0xBF58476D1CE4E5B9UL + (ulong)index;
+            n = (n ^ (n >> 30)) * 0xBF58476D1CE4E5B9UL;
+            n = (n ^ (n >> 27)) * 0x94D049BB133111EBUL;
+            return (uint)(n ^ (n >> 31));
+        }
+    }
+
+    /// <summary>补齐旧档缺少的外貌种子并重建计数。</summary>
+    private static void Recount(Census book, long city)
+    {
+        book.Ends.Clear();
+        book.Adults = book.Named = book.Count = 0;
+        int year = (int)(book.Month / 12) + 1;
+        foreach (var row in book.Residents)
+        {
+            if (row.Seed == 0) row.Seed = Mix(city ^ row.Home, row.Year, ++book.Serial) | 1u;
+            book.Count = checked(book.Count + row.People);
+            book.Ends.Add(book.Count);
+            if (year - row.Year >= row.Adult) book.Adults += row.People;
+            if (row.Person != 0) book.Named++;
+        }
+    }
+
+    /// <summary>获得个人编号的居民即便离开原城也沿用同一身份。</summary>
+    private static void Name(Census book, City city, Cohort row)
+    {
+        if (row.Person != 0) return;
+        row.Origin = city.id;
+        row.Person = ++book.Serial;
+    }
+
+    /// <summary>主世界各城按人口分摊常驻活动和独立成长名额。原有绑定与战时需求优先。</summary>
+    internal static (int Active, int Personal) Budget(long people) => people switch
+    {
+        <= 10000 => (200, 300), <= 100000 => (300, 1200), <= 1000000 => (400, 4600),
+        <= 10000000 => (500, 14500), _ => (600, 49400)
+    };
+
+    /// <summary>在调度边界统一分配，避免每次出生遍历所有城市。</summary>
+    private static long registered;
+    private static int townCount;
+    private static int OnRoll(City city)
+    {
+        var book = Local(city);
+        for (int i = book.Pending.Count - 1; i >= 0; i--)
+        {
+            Actor member = book.Pending[i];
+            if (member == null || member.data == null || member.city != city || !member.isAlive() || city.units.Contains(member))
+                book.Pending.RemoveAt(i);
+        }
+        return city.getPopulationPeople() + book.Pending.Count;
+    }
+    internal static int Residents(City city) => OnRoll(city) + Count(city);
+    internal static int Jobs(City city) => Math.Min(Local(city).Jobs, Adults(city));
+    internal static int Adults(City city) => Local(city).Adults;
+    internal static int Independent(City city) => Local(city).Named;
+    private static int Quota(City city, int total) => (int)(total * (.4 / Math.Max(1, townCount) +
+        .6 * Math.Min(1d, Residents(city) / (double)Math.Max(1, registered))));
+    private static int ActiveQuota(City city) => Math.Max(8, Quota(city, Budget(registered).Active));
+    private static int PersonalQuota(City city) => Math.Max(2, Quota(city, Budget(registered).Personal));
+
+    /// <summary>在实际落点恢复一人。父母已有出生统计，恢复亲缘时不再累加。</summary>
+    private static Actor Admit(City city, Census census, Cohort row, WorldTile tile, bool permanent, bool defer = false)
+    {
+        if (row.People <= 0 || tile == null || !tile.Type.ground || tile.Type.block || !city.isAlive() ||
+            !census.Residents.Contains(row) || World.world.subspecies.get(row.Subspecies) == null) return null;
+        var member = CreateResident(row, tile, WorldCalendar.Year(World.world.getCurWorldTime()), city.kingdom);
+        if (member == null) return null;
+        member.joinCity(city);
+        var person = row.Take(1);
+        person.Identity = null;
+        if (permanent) Name(census, city, person);
+        member.data.set(OriginKey, permanent ? 0L : city.id);
+        member.data.set(BirthKey, person.Year);
+        member.data.set(LifeKey, person.Lifespan);
+        member.data.set(TermKey, census.Month + 1);
+        member.data.set(RecordKey, JsonConvert.SerializeObject(person, Compact));
+        census.Pending.Add(member);
+        if (!defer) Store(city, census);
+        RestorePerson(member, person);
+        Testing.SimulationLab.Active?.Session.Add("population.virtual.arrived");
+        return member;
+    }
+
+    /// <summary>撤城或入册使用同一份家庭和修行资料，防止转为流民时丢失关系。</summary>
+    private static void RestorePerson(Actor member, Cohort person)
+    {
+        if (person.Parent > 0 && World.world.units.get(person.Parent) is { } father) member.setParent1(father, false);
+        if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
+        if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);
+        if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
+        if (person.Wounds > 0) member.setHealth(Math.Max(1, member.getMaxHealth() * (100 - person.Wounds) / 100));
+        if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan);
+        else if (person.Seed % 2048 == 0) GrantGift(member, person.Seed);
+    }
+
+    /// <summary>在原版完成出生之后兑现特殊命格。按真实双亲、出生顺序和父母所在的灵气环境判断。</summary>
+    internal static void BirthGift(Actor child, Actor parent, Actor partner)
+    {
+        if (child?.data == null || parent?.data == null || child.city == null || !child.asset.civ) return;
+        uint seed = Mix(parent.id, partner?.id ?? 0, child.id);
+        if (Favoured(parent, seed)) GrantGift(child, seed);
+    }
+
+    private static bool Favoured(Actor parent, uint seed)
+    {
+        var site = parent.current_tile;
+        int odds = 1 + (parent.hasClan() ? 1 : 0) + (site != null && WorldWakanService.GetClean(site.tile_id) > 100 ? 1 : 0);
+        return seed % 2048 < odds;
+    }
+
+    private static void GrantGift(Actor child, uint seed)
+    {
+        child.data.get("Cultiway.Residents.Gift", out bool granted, false);
+        if (granted) return;
+        Initiate(child, seed, 0);
+        child.data.set("Cultiway.Residents.Gift", true);
+    }
+
+    /// <summary>灵根沿用生来确定的元素，已吸收的灵力只转交一次。</summary>
+    private static void Initiate(Actor person, uint seed, float stored)
+    {
+        var owner = person.GetExtend();
+        if (!owner.HasElementRoot())
+        {
+            var affinity = new float[8];
+            affinity[seed % 5] = 1f + (seed >> 8) % 100 * .01f;
+            owner.AddComponent(new ElementRoot(affinity));
+        }
+        if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+        owner.MarkCultiwayStatsDirty();
+        if (stored > 0) CultivationSettlementService.GainWakan(owner, stored);
+    }
+}

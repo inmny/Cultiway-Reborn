@@ -1,0 +1,156 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Core.SubWorlds;
+using Cultiway.Core.SubWorlds.Runtime;
+using Newtonsoft.Json;
+
+namespace Cultiway.Content.Autonomy;
+
+/// <summary>洞天内的住户随洞天一起保存，进出以整个月为边界。迁入时先从人间划出随身粮。</summary>
+internal static partial class PopulationRegister
+{
+    /// <summary>同一洞天在渲染和结算中共用住户名册，换档随运行对象释放。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SubWorldSettlement,Census> domains = new();
+    private static Census DomainBook(SubWorldSettlement state) => domains.GetValue(state, original =>
+        string.IsNullOrEmpty(original.Register) ? new Census { Month = original.ResidentMonth } :
+            JsonConvert.DeserializeObject<Census>(original.Register));
+
+    // 地图或入口变化才重建会堂到住处的可达路径。
+    private sealed class VillageRoutes
+    {
+        internal long Revision = -1;
+        internal int Hall = -1;
+        internal Dictionary<int, int> Previous;
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SubWorldRuntime, VillageRoutes> villageRoutes = new();
+
+    /// <summary>只取真实迁入的人。按原型与当地作息在已交付住房及其道路之间往返。</summary>
+    internal static IEnumerable<(UnityEngine.Vector3 Point, UnityEngine.Sprite Frame, bool Right)> Settlers(SubWorldRuntime runtime)
+    {
+        var state = runtime.Settlement;
+        if (state == null || state.Households == 0 || state.Homes.Count == 0) yield break;
+        var book = DomainBook(state);
+        int drawn = 0;
+        Dictionary<int, int> routes = null;
+        if (runtime.TryGetUseTile(state.Hall, out int hall))
+        {
+            var cached = villageRoutes.GetValue(runtime, _ => new VillageRoutes());
+            if (cached.Revision != runtime.MapRevision || cached.Hall != hall)
+            {
+                cached.Previous = runtime.GroundRoutes(hall).Previous;
+                cached.Revision = runtime.MapRevision;
+                cached.Hall = hall;
+            }
+            routes = cached.Previous;
+        }
+        foreach (var row in book.Residents)
+        {
+            if (row.People == 0) continue;
+            var model = World.world.units.get(state.Founder);
+            if (model?.isAlive() != true || model.asset.id != row.Species)
+                model = World.world.units.getSimpleList().FirstOrDefault(a => a.asset.id == row.Species && a.isAlive() && a.kingdom != null);
+            if (model == null || Frames(model) is not { Length: > 0 } sprites) continue;
+            for (int i = 0; i < row.People; i++)
+            {
+                if (drawn >= 64) yield break;
+                int home = state.Homes[drawn++ % state.Homes.Count];
+                if (home == state.Worksite || !runtime.TryGetUseTile(home, out int tile)) continue;
+                var start = runtime.GetTileCenter(tile);
+                var end = start;
+                if (routes != null && routes.TryGetValue(tile, out int near) && near >= 0)
+                    end = runtime.GetTileCenter(near);
+                double clock = runtime.Clock.LocalTime * 1.4 + (row.Seed % 10) * .1 + i * .75;
+                float phase = (float)(clock % 2);
+                var point = UnityEngine.Vector3.Lerp(start, end, Math.Min(phase, 2f - phase));
+                yield return (point, sprites[(int)(clock * 5) % sprites.Length], end.x > start.x ^ phase > 1);
+            }
+        }
+    }
+
+    /// <summary>原版访客仍在人物目录，只有脱离地面城册的家户才计入此处。</summary>
+    internal static long DomainCount()
+    {
+        long total = 0;
+        if (ModClass.I?.SubWorldManager is not { } manager) return total;
+        foreach (var runtime in manager.Worlds) total += runtime.Settlement?.Households ?? 0;
+        return total;
+    }
+
+    /// <summary>本地年月只取自身时钟。到达日期先结旧户，再用闲置住处接纳愿意迁居的成年户。</summary>
+    internal static void Domain(SubWorldRuntime runtime, City home, int reserved)
+    {
+        var state = runtime.Settlement;
+        if (runtime.Clock.IsPaused) return;
+        double now = runtime.Clock.LocalTime;
+        if (state.ResidentClock < 0)
+            state.ResidentMonths = state.ResidentMonth < 0 ? now / (WorldCalendar.DaySeconds * 30d) : state.ResidentMonth;
+        else
+            state.ResidentMonths += Math.Max(0, now - state.ResidentClock) / (WorldCalendar.DaySeconds * 30d);
+        state.ResidentClock = now;
+        long month = (long)state.ResidentMonths;
+        if (state.ResidentMonth >= month) return;
+        var book = DomainBook(state);
+        if (book.Month < 0) book.Month = month;
+        for (int step = 0; step < 3 && book.Month < month; step++)
+        {
+            book.Month++;
+            // 已置办的洞天住处和库房供家庭自耕，灵泉不足时必须靠原有口粮。
+            foreach (var row in book.Residents)
+            {
+                if (state.Storehouse == 0 || row.Wounds > 50 || row.Adult > book.Month / 12 + 1 - row.Year) continue;
+                float till = (float)Math.Min(4 * Demand(row, World.world.subspecies.get(row.Subspecies)), state.SpringWakan * 8);
+                row.Rations += till;
+                state.SpringWakan -= till * .125f;
+            }
+            AgeAndFeed(null, book);
+        }
+        Recount(book, runtime.InstanceId);
+        int free = (state.Homes.Count - (state.Homes.Contains(state.Worksite) ? 1 : 0)) * 3 - reserved - book.Count;
+        long current = WorldCalendar.MonthIndex(World.world.getCurWorldTime());
+        if (free > 0 && book.Month == month && home?.isAlive() == true && Count(home) > 0 && Local(home).Month == current &&
+            WorldLawLibrary.world_law_civ_migrants.isEnabled() && state.Hall > 0 && state.Storehouse > 0)
+        {
+            var origin = Local(home);
+            var row = origin.Residents.Find(r => r.People > 0 && r.Shortfall == 0 && r.Wounds == 0 && current / 12 + 1 - r.Year >= r.Adult);
+            if (row != null)
+            {
+                int n = Math.Min(3, Math.Min(free, row.People));
+                var species = World.world.subspecies.get(row.Subspecies);
+                var food = species == null ? null : home.getRandomSuitableFood(species);
+                if (food != null && home.getResourcesAmount(food.id) >= n)
+                {
+                    home.takeResource(food.id, n);
+                    var moved = row.Take(n);
+                    moved.Year += (int)(month / 12 - current / 12);
+                    moved.Rations += n * 4;
+                    book.Residents.Add(moved);
+                    book.Count += n;
+                    origin.Moved += n;
+                    Store(home, origin);
+                }
+            }
+        }
+        state.Households = book.Count;
+        state.Register = JsonConvert.SerializeObject(book, Compact);
+        state.ResidentMonth = book.Month;
+    }
+
+    /// <summary>洞天撤销时以原门为落点，交还给流民登记。换档直接丢弃旧运行数据。</summary>
+    internal static void DepartDomain(SubWorldRuntime runtime)
+    {
+        var state = runtime.Settlement;
+        if (state == null || state.Households == 0) return;
+        var book = DomainBook(state);
+        domains.Remove(state);
+        long month = WorldCalendar.MonthIndex(World.world.getCurWorldTime());
+        foreach (var row in book.Residents) row.Year += (int)(month / 12 - book.Month / 12);
+        book.Month = month;
+        book.LastTile = World.world.GetTile(runtime.Anchor.X, runtime.Anchor.Y)?.tile_id ?? -1;
+        Refugees().Add(book);
+        StoreRefugees();
+        state.Register = null;
+        state.Households = 0;
+    }
+}

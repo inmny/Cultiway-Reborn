@@ -1,0 +1,28 @@
+// 择取无外部引用的居民进入低频名册，再从持久化资料复原。
+var chosen = plain.FirstOrDefault(actor =>
+{
+    Ready(actor);
+    actor.current_tile.zone.visible = false;
+    return (bool)Call("PopulationRegister", "TryReturn", actor, now);
+});
+Check(chosen != null, "未选出可保留原身份的普通居民");
+var oldId = chosen.id;
+var original = chosen.getName();
+var sex = chosen.data.sex;
+var age = chosen.getAge();
+Config.paused = false;
+await Game.WaitUntil(() => World.world.units.get(oldId) == null, 800);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 3600);
+Directory.CreateDirectory(save);
+SaveManager.saveWorldToDirectory(save);
+await Load(save);
+city = World.world.cities.get(cityId);
+Check(World.world.units.get(oldId) == null && Count() == 1 &&
+      (int)Call("PopulationRegister", "Independent", city) == 1, "同一人重复在场或丢失");
+Check((bool)Call("PopulationRegister", "Materialize", city), "唤醒失败");
+World.world.units.checkContainer();
+var found = World.world.units.get(oldId);
+Check(found != null && found.getName() == original && found.getAge() == age && found.data.sex == sex &&
+      Count() == 0 && Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, $"归还后身份漂移 {original}/{found?.getName()}，{age}/{found?.getAge()}，{sex}/{found?.data.sex}，余 {Count()}");
+return new { oldId, original, age, sex = sex.ToString() };

@@ -231,7 +231,7 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
     /// </summary>
     internal static void HandleCastCompleted(in SkillCastCompletedEvent evt)
     {
-        if (evt.Caster?.Base == null ||
+        if (evt.Caster?.Base?.data == null ||
             evt.FundingSource != SkillCastFundingSource.CasterResources) return;
         long actorId = evt.Caster.Base.getID();
         PendingCast pending;

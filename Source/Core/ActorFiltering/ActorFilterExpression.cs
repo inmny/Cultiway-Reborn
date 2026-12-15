@@ -206,7 +206,12 @@ public static class ActorFilterExpression
     /// <summary>
     /// 对角色求值。元对象条件直接检查角色；修炼体系条件由调用方提供匹配函数解释。
     /// </summary>
-    public static bool Evaluate(ActorFilterToken[] postfix, Actor actor, Func<string, bool> matchesCultisys)
+    public static bool Evaluate(ActorFilterToken[] postfix, Actor actor, Func<string, bool> matchesCultisys) =>
+        Evaluate(postfix, actor, matchesCultisys, null);
+
+    /// <summary>人口名册与原版人物共用同一套布尔表达式，查询只提供各自掌握的归属。</summary>
+    internal static bool Evaluate(ActorFilterToken[] postfix, Actor actor, Func<string, bool> matchesCultisys,
+        Func<ActorFilterDescriptor, string, bool> matchesMeta)
     {
         if (postfix == null || postfix.Length == 0) return true;
 
@@ -222,7 +227,7 @@ public static class ActorFilterExpression
                     var descriptor = ActorFilterCatalog.Get(token.Predicate.TypeId);
                     values[count++] = descriptor != null && (descriptor.IsCultisys
                         ? matchesCultisys != null && matchesCultisys(token.Predicate.ValueId)
-                        : descriptor.Matches(actor, token.Predicate.ValueId));
+                        : matchesMeta?.Invoke(descriptor, token.Predicate.ValueId) ?? descriptor.Matches(actor, token.Predicate.ValueId));
                     break;
                 }
                 case ActorFilterTokenKind.Not:
