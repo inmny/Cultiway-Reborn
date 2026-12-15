@@ -11,6 +11,10 @@ foreach (var (population, individuals) in new[] { (1000000, 0), (10000000, 0), (
     long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
     int original = World.world.getCivWorldPopulation();
     int entities = city.units.Count;
+    var total = AssetManager.statistics_library.get("world_statistics_population_total");
+    long originalUnits = total.long_action(total);
+    IMetaObject[] groupsToCheck = { city, city.kingdom, person.subspecies, city.culture };
+    var baselines = groupsToCheck.Where(group => group != null).ToDictionary(group => group, group => group.countUnits());
     const int groups = 500;
     var rows = new JArray();
     for (int i = 0; i < groups; i++)
@@ -37,6 +41,10 @@ foreach (var (population, individuals) in new[] { (1000000, 0), (10000000, 0), (
     var book = new JObject { ["Serial"] = individuals, ["Month"] = month - 12, ["Residents"] = rows };
     city.data.set("Cultiway.Residents.V1", book.ToString());
     Run("Clear");
+    Check(total.long_action(total) == originalUnits + population, "世界总人口遗漏了登记居民");
+    foreach (var pair in baselines)
+        Check((int)Run("DisplayedCount", pair.Key) == pair.Value + population && pair.Key.countUnits() == pair.Value,
+            "人口显示与原版实体数混用 " + pair.Key.name);
     city.status.housing_total = entities + population;
     var census = Run("Local", city);
     var serial = (Array)Run("Plan", census, WorldCalendar.Year(now), false);
@@ -58,8 +66,9 @@ foreach (var (population, individuals) in new[] { (1000000, 0), (10000000, 0), (
     city = World.world.cities.get(id);
     int restored = World.world.getCivWorldPopulation();
     int skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count;
-    Check(restored == original + population && (int)Run("Residents", city) == settled && skipped == 0,
-        $"{population} 存读失衡 {restored} 跳过 {skipped}");
+    int listed = (int)Run("Residents", city);
+    Check(restored == original + population && listed == settled && skipped == 0,
+        $"{population} 存读失衡 世界 {restored} 城市 {listed} 跳过 {skipped}");
     observations.Add(new { population, individuals, entities, settlement, saving, bytes, restored, skipped,
         named = Run("Independent", city), budget = Run("Budget", (long)population).ToString() });
 }

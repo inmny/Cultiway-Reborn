@@ -64,6 +64,7 @@ internal static partial class PopulationRegister
     internal static void Clear()
     {
         ResetDistricts();
+        ClearCounts();
         towns = new();
         displaced = null;
         reliefMonth = -1;
@@ -93,6 +94,7 @@ internal static partial class PopulationRegister
         census.Residents.RemoveAll(row => row.People <= 0);
         Recount(census, city.id);
         census.Revision++;
+        countsDirty = true;
         if (census.Count > 0 && city.isAlive() && city.getTile() is { } tile) census.LastTile = tile.data.tile_id;
         census.Dirty = census.Residents.Count >= Dense;
         if (!census.Dirty) city.data.set(Key, Encode(census));

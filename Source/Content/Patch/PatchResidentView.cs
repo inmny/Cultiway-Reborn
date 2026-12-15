@@ -9,45 +9,39 @@ namespace Cultiway.Content.Patch;
 /// <summary>只改展示用计数和确认选择的调用点。原版遍历实体时仍使用真实数组长度。</summary>
 internal static class PatchResidentView
 {
-    [HarmonyTranspiler, HarmonyPatch(typeof(NameplateText), "showTextCity")]
-    [HarmonyPatch(typeof(NameplateText), "showTextKingdom")]
-    [HarmonyPatch(typeof(StatsWindow), "showStatsMetaCity")]
-    [HarmonyPatch(typeof(StatsWindow), "showStatsMetaKingdom")]
-    [HarmonyPatch(typeof(StatsMetaRowsContainer), "showStatsMetaCity")]
-    [HarmonyPatch(typeof(StatsMetaRowsContainer), "showStatsMetaKingdom")]
-    [HarmonyPatch(typeof(CityStatsElement), "showContent", MethodType.Enumerator)]
-    [HarmonyPatch(typeof(KingdomStatsElement), "showContent", MethodType.Enumerator)]
-    private static IEnumerable<CodeInstruction> Display(IEnumerable<CodeInstruction> code)
-    {
-        foreach (var instruction in code)
-        {
-            if (instruction.opcode == OpCodes.Callvirt && instruction.operand is System.Reflection.MethodInfo method &&
-                method.Name == nameof(City.getPopulationPeople))
-            {
-                instruction.opcode = OpCodes.Call;
-                instruction.operand = AccessTools.Method(typeof(PatchResidentView), nameof(DisplayedCount));
-            }
-            yield return instruction;
-        }
-    }
-
     /// <summary>原版世界统计、底栏和年度文明人口共享同一入口。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(MapBox), nameof(MapBox.getCivWorldPopulation))]
     private static void Census(MapBox __instance, ref int __result)
     {
         if (__instance != World.world || __instance.cities == null || __instance.map_stats == null) return;
-        long total = __result + PopulationRegister.DisplacedCount() + PopulationRegister.DomainCount();
-        foreach (var town in __instance.cities.list) if (town.isAlive()) total += PopulationRegister.Count(town);
-        __result = (int)System.Math.Min(int.MaxValue, total);
+        __result = PopulationRegister.WithResidents(__result);
     }
 
-    private static int DisplayedCount(object owner)
+    private const string SavedExtra = "Cultiway.Residents.SavedCount";
+
+    [HarmonyPostfix, HarmonyPatch(typeof(SavedMap), nameof(SavedMap.create))]
+    private static void SavedPopulation(SavedMap __instance)
     {
-        if (owner is City city) return PopulationRegister.Residents(city);
-        var kingdom = (Kingdom)owner;
-        int count = kingdom.getPopulationPeople();
-        foreach (var town in kingdom.cities) count += PopulationRegister.Count(town);
-        return count;
+        int extra = PopulationRegister.WithResidents(0);
+        var stats = __instance.mapStats;
+        stats.custom_data ??= new SaveCustomData();
+        stats.custom_data.set(SavedExtra, extra);
+    }
+
+    /// <summary>旧地图也可能在另一张地图运行时重建缩略信息，只读这份存档自己的数。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(SavedMap), nameof(SavedMap.getMeta))]
+    private static void SavedSummary(MapMetaData __result)
+    {
+        if (__result?.mapStats?.custom_data == null) return;
+        __result.mapStats.custom_data.get(SavedExtra, out int extra, 0);
+        __result.population += extra;
+        __result.units += extra;
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(SelectedKingdom), "showStatsGeneral")]
+    private static void SelectedCountry(SelectedKingdom __instance, Kingdom pKingdom)
+    {
+        __instance.setIconValue("i_population", PopulationRegister.DisplayedCount(pKingdom));
     }
 
     /// <summary>原版每次上传前合入人流，沿用其脏格清除和刷新节奏。</summary>

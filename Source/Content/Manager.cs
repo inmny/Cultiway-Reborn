@@ -78,6 +78,7 @@ internal class Manager
 
         Autonomy.PersonalPlans.Main.Attach();
         new Patch.Manager().Init();
+        Autonomy.PopulationRegister.BindStatistics();
         ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehiclePassengerSystem());
