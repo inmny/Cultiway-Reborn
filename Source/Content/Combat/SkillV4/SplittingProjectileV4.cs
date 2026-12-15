@@ -10,8 +10,14 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
+/// <summary>分裂后的两翼在轴线旁各自飞行，演武布置侧靶时取这一条实际分支。</summary>
+internal interface ISplitFlight
+{
+    float SideOffset(float distance, Vector3 size);
+}
+
 internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.Fragment piece = null)
-    : SpellShape, ISpellPartArt, IWorldSpellLaunch, IWorldSpellContacts
+    : SpellShape, ISpellPartArt, IWorldSpellLaunch, ISceneContacts, ISplitFlight
 {
     private static readonly TrajectoryRule FrostFlight = SpellTrajectories.Advance(SplitFrostCast.LeafSpeed);
     private static readonly TrajectoryRule ChaosFlight = SpellTrajectories.Advance(ChaosSplintersCast.MainSpeed);
@@ -26,18 +32,27 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
     private float Windup => frost ? SplitFrostCast.ReleaseAt : ChaosSplintersCast.ReleaseAt;
     private float Reach => frost ? SplitFrostCast.Range : ChaosSplintersCast.Range;
 
+    private float Spread => frost ? SplitFrostCast.Spread : ChaosSplintersCast.DefaultSpread;
+    private float Fork => frost ? SplitFrostCast.SplitDistance : ChaosSplintersCast.SplitDistance;
+    private Vector2 BranchOrigin(Vector3 size) => new Vector2(-(frost ? .13f : .16f), .22f) * (frost ? FrostScale(size) : 1f);
+
+    public float SideOffset(float distance, Vector3 size)
+    {
+        var offset = BranchOrigin(size);
+        return offset.y + Mathf.Max(0f, distance - Fork - offset.x) * Mathf.Tan(Spread * Mathf.Deg2Rad);
+    }
+
     private static SpellRecipe Create(bool frost)
     {
         var shape = new SplittingProjectileV4(frost);
         float speed = frost ? SplitFrostCast.LeafSpeed : ChaosSplintersCast.MainSpeed;
-        float split = frost ? SplitFrostCast.SplitDistance : ChaosSplintersCast.SplitDistance;
         SpellEventKind stop = SpellEventKind.Obstacle | SpellEventKind.Split | (frost ? SpellEventKind.Actor : SpellEventKind.None);
         return new SpellRecipe(shape)
         {
             Origin = shape.AtHand,
             Trajectory = frost ? FrostFlight : ChaosFlight,
             Windup = shape.Windup,
-            Duration = (split - shape.Lead) / speed,
+            Duration = (shape.Fork - shape.Lead) / speed,
             Contact = new ContactRule(SpellEventKind.Actor | stop, stop),
             ContactEvents = [new(SpellEventKind.Split, shape.Split)],
             Effects = [new(SpellEventKind.Actor, shape.Damage, SpellRepeat.OncePerTarget,
@@ -81,7 +96,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         Vector2 side = new(-forward.y, forward.x);
         var family = Art(cast.Visuals, part).Family;
         Vector3 origin = part.Step.Origin - (Vector3)part.Step.Forward * Lead;
-        float spread = frost ? SplitFrostCast.Spread : ChaosSplintersCast.DefaultSpread;
+        var offset = BranchOrigin(part.Frame.ContactSize);
         float speed = frost ? SplitFrostCast.ShardSpeed : ChaosSplintersCast.ShardSpeed;
         SpellEventKind stop = SpellEventKind.Obstacle | (frost ? SpellEventKind.Actor : SpellEventKind.None);
         SpellEventKind available = stop | SpellEventKind.Actor | SpellEventKind.Released | SpellEventKind.Expired |
@@ -99,13 +114,13 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         for (int lane = 1; lane >= -1; lane--)
         {
             if (lane == 0 && frost) continue;
-            float angle = lane * spread * Mathf.Deg2Rad;
+            float angle = lane * Spread * Mathf.Deg2Rad;
             Vector2 axis = forward * Mathf.Cos(angle) + side * Mathf.Sin(angle);
             float half = frost ? lane > 0 ? .63f : .58f : lane == 0 ? .35f : lane > 0 ? .265f : .29f;
             float radius = frost ? lane > 0 ? .24f : .22f : lane == 0 ? .125f : .105f;
             float scale = frost ? FrostScale(part.Frame.ContactSize) : 1f;
             Vector3 start = split + (Vector3)(lane == 0 ? forward * .17f :
-                (side * (.22f * lane) - forward * (frost ? .13f : .16f)) * scale);
+                side * (offset.y * lane) + forward * offset.x);
             Vector2 tip = (Vector2)(start - origin) + axis * (half * scale);
             float projection = Vector2.Dot(tip, axis);
             float distance = Mathf.Sqrt(Mathf.Max(0f, Reach * Reach - tip.sqrMagnitude + projection * projection)) - projection;
@@ -118,7 +133,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
                 Trajectory = SpellTrajectories.Advance(speed),
                 Duration = distance / speed,
                 Size = part.Frame.ContactSize,
-                VisualScale = part.Recipe.VisualScale,
+                Allocated = true,
                 GrowthSeconds = part.Recipe.GrowthSeconds,
                 KeepsCastDamageOrigin = !part.IsFollowUp || part.Recipe.KeepsCastDamageOrigin,
                 Contact = new ContactRule(SpellEventKind.Actor | stop, stop),
@@ -136,7 +151,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         * (frost ? FrostScale(size) : 1f);
 
     public override SpellVolume Measure(in SpellFrame frame) =>
-        new(frame.Position, new Vector3(Half(frame.Size), Radius(frame.Size), Radius(frame.Size)), frame.Forward, true);
+        new(frame.Position, new Vector3(Radius(frame.Size), Half(frame.Size), Radius(frame.Size)), frame.Forward, true);
 
     private Picture Art(WorldSpellBrush world, SpellInstance part) =>
         world.UseArt(part.Step.Index, root => new Picture(root, world.Cast, part, this));
@@ -144,7 +159,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
     public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next, List<SpellContact> results)
     {
         Art(cast.Visuals, part).Sweep(next, results);
-        return SpellEventKind.None;
+        return part.Queries & SpellEventKind.Blocked;
     }
 
     public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
@@ -202,17 +217,26 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         private float radius => shape.Radius(part.Frame.ContactSize);
         private Vector2 Forward => part.Step.Forward;
         internal float Linger => shape.frost
-            ? (part.Recipe.VisualScale > 1f ? SplitFrostDrawing.GrandBreakLife : SplitFrostDrawing.ShatterLife)
-            : (part.Recipe.VisualScale > 1f ? ChaosSplintersDrawing.GrandWake : ChaosSplintersDrawing.WakeLife);
+            ? (part.Recipe.ArtScale > 1f ? SplitFrostDrawing.GrandBreakLife : SplitFrostDrawing.ShatterLife)
+            : (part.Recipe.ArtScale > 1f ? ChaosSplintersDrawing.GrandWake : ChaosSplintersDrawing.WakeLife);
 
-        private Vector3 At(float time) => part.Recipe.Trajectory(part.Step, Mathf.Clamp(time - release, 0f, part.Duration));
+        private Vector3 At(float time) => part.PlannedAt(Mathf.Clamp(time - release, 0f, part.Duration));
         private bool Allowed(WorldTile tile) => tile != null && cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f));
 
-        private float Block(in AbilityCapsule first, in AbilityCapsule last, Vector2 heading, out Vector3 point, out bool wall) =>
-            shape.frost
+        private float Block(in AbilityCapsule first, in AbilityCapsule last, Vector2 heading, out Vector3 point)
+        {
+            if (cast.Local != null)
+            {
+                var segment = new SpellFlightSegment(first.B, last.B);
+                float at = WorldSpellCast.FindFlightWall(segment, first.Radius, cast, part.Step.FollowPermission);
+                point = at <= 1f ? segment.At(at) : default;
+                return at;
+            }
+            return shape.frost
                 ? SplitFrostCast.FirstBlock(first, last, heading, World.world, Allowed, cast.AttackKingdom ?? cast.Caster.kingdom,
-                    cast.Caster.id, out point, out wall)
-                : ChaosSplintersCast.FirstBlock(first, last, World.world, Allowed, out point, out wall);
+                    cast.Caster.id, out point, out _)
+                : ChaosSplintersCast.FirstBlock(first, last, World.world, Allowed, out point, out _);
+        }
 
         private AbilityCapsule Capsule(Vector3 centre, Vector2 direction)
         {
@@ -226,10 +250,9 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
             forward = forward.sqrMagnitude > .000001f ? forward.normalized : Forward;
             var first = Capsule(part.Frame.Position, forward);
             var last = Capsule(next.Position, forward);
-            float limit = Block(first, last, forward, out Vector3 blocker, out _);
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                cast.Order.Object?.getID() ?? 0L);
-            CombatTargeting.CaptureBodies(next.Position, shape.Reach, enemies, shape.frost ? none : Family.Touched, bodies);
+            float limit = Block(first, last, forward, out Vector3 blocker);
+            cast.CaptureBodies(next.Position, shape.Reach, shape.frost ? none : Family.Touched, bodies,
+                cast.Local == null ? cast.Order.Object?.getID() ?? 0L : part.Step.TargetId);
             float nearest = limit;
             long target = 0L;
             Vector3 hit = default;
@@ -241,7 +264,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
                 Vector3 foot = Vector3.Lerp(before.A, body.Boundary.A, at);
                 foot.z = touch.z;
                 if (Block(new AbilityCapsule(0, touch, touch, 0f, null), new AbilityCapsule(0, foot, foot, 0f, null),
-                        forward, out _, out _) <= 1f) continue;
+                        forward, out _) <= 1f) continue;
                 if (shape.frost)
                 {
                     nearest = at;
@@ -265,7 +288,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         {
             int index = shape.fragment?.Index ?? 0;
             int seed = unchecked((int)cast.Id + part.Step.Index);
-            var look = new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            var look = new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (shape.frost)
             {
                 iceDrawing ??= new SplitFrostDrawing(root, new SpellAppearance(Mathf.Min(look.Target, 8f), look.Seconds), seed);
@@ -305,7 +328,7 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
                 if (kind is not (EffectEventKind.Contact or EffectEventKind.Clash)) return;
                 var meeting = new ChaosSplintersCast.Meeting(crystal, at, result.Point, result.Target, kind);
                 flashes.Add(meeting);
-                if (part.Recipe.VisualScale > 1f && result.Kind == SpellEventKind.Actor && !Family.GrandContact)
+                if (part.Recipe.ArtScale > 1f && result.Kind == SpellEventKind.Actor && !Family.GrandContact)
                 {
                     Family.GrandContact = true;
                     grandContact = meeting;

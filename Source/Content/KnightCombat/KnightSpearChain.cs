@@ -18,7 +18,7 @@ internal static class KnightSpearChain
     /// <summary>同一份范围用于正常受理和自主选择。</summary>
     private static readonly float[] Ranges = [7f, 2.7f, 2.7f, 3.3f, 4f];
     /// <summary>落地震枪的地面影响半径。</summary>
-    internal const float GroundRadius = 2.34f;
+    internal const float GroundRadius = 3.4f;
 
     /// <summary>用骑士的正常学习、斗气和武器入口登记各招。</summary>
     internal static KnightTechniqueActiveUseProfile Create(Move move)

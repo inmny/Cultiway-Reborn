@@ -10,12 +10,11 @@ using UnityEngine;
 namespace Cultiway.Content.Artifacts;
 
 /// <summary>一次普通运器的共用起手。原器身占一个阵位，其余刃影沿同一飞行与接触流程出手。</summary>
-internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool together, float size, float radius, double started, Vector2 forward)
+internal sealed class ArtifactFlightOpeningRing(Entity root, SpellSwarm formation, float size, float radius, double started, Vector2 forward)
 {
     internal Entity Root { get; } = root;
     internal float Size { get; } = size;
-    private readonly List<Entity> projections = new(count - 1);
-    private readonly SpellRingFormation formation = new(count, radius, SpellRingFormation.Phase(forward));
+    private readonly List<Entity> projections = new(formation.Count - 1);
     private readonly SpellReleaseCadence cadence = new(started + SpellRingFormation.FirstRelease);
     private readonly ArtifactSpatialTargeting targeting = new();
     private double searchedAt = double.NegativeInfinity;
@@ -32,10 +31,10 @@ internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool tog
 
     internal float Age(double now) => (float)(now - started);
     internal bool Due(int slot, double now) =>
-        cadence.Due(now, SpellReleaseCadence.SlotDelay(slot, together, SpellRingFormation.MinimumBeat) * .001f);
+        cadence.Due(now, formation.Delay(slot) * .001f);
 
     internal SpellLaunchPose Sample(Vector3 anchor, Vector3 from, float age, int slot) =>
-        formation.Sample(anchor, anchor + from, slot, age);
+        formation.Sample(anchor, anchor + from, forward, slot, age, radius);
 
     internal BaseSimObject Retarget(Actor owner, Vector2 position, Kingdom kingdom,
         in ArtifactSpatialAttackMotion motion, double now)
@@ -59,11 +58,11 @@ internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool tog
     internal static bool TryCreate(Entity root, Actor owner, Entity item, in ArtifactSpatialAttackLaunchRequest request,
         in ArtifactFlightGeometry geometry, Vector3 origin)
     {
-        int count = request.opening_count;
+        int count = request.formation.Count;
         float size = Mathf.Clamp(ArtifactManifestationTools.ResolveActiveWorldSize(item, owner), 1.15f, 1.65f);
         float radius = SpellRingFormation.Radius(count, 2.25f, size * 1.08f);
         var motion = root.GetComponent<ArtifactSpatialAttackMotion>();
-        var ring = new ArtifactFlightOpeningRing(root, count, request.opening_together, size, radius,
+        var ring = new ArtifactFlightOpeningRing(root, request.formation, size, radius,
             World.world.getCurWorldTime(), motion.opening_forward);
         motion.opening_ring = ring;
         root.GetComponent<ArtifactSpatialAttackMotion>() = motion;

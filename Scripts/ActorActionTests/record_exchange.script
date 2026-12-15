@@ -96,6 +96,8 @@ try
     Tooltip.hideTooltipNow();
     Check(ActiveAbilityService.TryUse(attacker, thrust, new ActiveAbilityTarget(defender, defender.GetSimPos()),
         ActiveAbilityUseOrigin.Script), "开场铁枪正式受理");
+    // 无身法对照要测留在原攻击路径内的真实命中，避免普通绕侧先走出接触区。
+    if (!withStep) CombatWorldService.HoldMovementForAction(defender, .52f);
     staminaAfter = fighter.getStamina();
     if (interference) Check(ActiveAbilityService.TryUse(ally.GetExtend(), volley,
         new ActiveAbilityTarget(null, defender.GetSimPos()), ActiveAbilityUseOrigin.Script), "第三人正式发出追星矢");
@@ -164,7 +166,7 @@ Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.Observed) &&
       firstWindow.Any(f => f.Kind == CombatExchangeKind.WindowClosed), "守方实际观察到起手与本段结算");
 Check(withStep ? sideUsed && !openHit && firstWindow.Count(f => f.Kind == CombatExchangeKind.StepStarted) == 1 :
     !sideUsed && contacts.Count(f => f.CastId == opening.CastId && f.TargetId == defender.id) == 1,
-    withStep ? "守方自行施展侧移并避开开场枪" : "开场枪实际命中未学侧步的守方一次",
+    withStep ? "守方自行施展侧移并避开开场枪" : "开场枪实际命中原地未学侧步的守方一次",
     new { openHit, sideUsed, spells = spells.Values.Select(f => f.Definition).ToArray() });
 if (withStep && !interference) Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.CounterStarted),
     "守方在对手实际收势期间，从自己的已学能力中成功受理回手");

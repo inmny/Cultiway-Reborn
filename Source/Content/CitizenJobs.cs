@@ -3,6 +3,7 @@ using strings;
 
 namespace Cultiway.Content;
 
+[Dependency(typeof(ActorJobs))]
 public class CitizenJobs : ExtendLibrary<CitizenJobAsset, CitizenJobs>
 {
     [CloneSource(nameof(S_ActorJob.gatherer_herbs))]
@@ -11,6 +12,7 @@ public class CitizenJobs : ExtendLibrary<CitizenJobAsset, CitizenJobs>
     protected override void OnInit()
     {
         HerbCollector.priority_no_food = 0;
+        HerbCollector.unit_job_default = ActorJobs.HerbCollector.id;
     }
     protected override void PostInit(CitizenJobAsset asset)
     {
@@ -24,7 +26,8 @@ public class CitizenJobs : ExtendLibrary<CitizenJobAsset, CitizenJobs>
             else
                 library.list_priority_normal.Add(asset);
 
-            asset.unit_job_default = asset.id;
+            if (AssetManager.job_actor.get(asset.unit_job_default) == null)
+                ModClass.LogError($"职位 {asset.id} 无法找到工作 {asset.unit_job_default}");
         }
     }
 }

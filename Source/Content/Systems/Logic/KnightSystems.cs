@@ -20,7 +20,6 @@ namespace Cultiway.Content.Systems.Logic;
 public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
 {
     private static readonly List<Actor> _candidates = new();
-    private float _timer = TimeScales.SecPerMonth;
 
     public KnightAcquisitionSystem()
     {
@@ -29,10 +28,13 @@ public sealed class KnightAcquisitionSystem : QuerySystem<ActorBinder>
 
     protected override void OnUpdate()
     {
-        _timer -= Tick.deltaTime;
-        if (_timer > 0f) return;
-        _timer = TimeScales.SecPerMonth;
+        if (Tick.deltaTime <= 0) return;
+        for (int month = 0; month < Cultiway.Core.Performance.SimulationTime.Months; month++) SettleMonth();
+    }
 
+    /// <summary>每跨过一个日历月界，按本月实际资格结算一次。</summary>
+    private void SettleMonth()
+    {
         _candidates.Clear();
         Query.ForEachComponents(([Hotfixable](ref ActorBinder binder) =>
         {

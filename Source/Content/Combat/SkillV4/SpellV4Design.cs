@@ -39,6 +39,24 @@ internal sealed class SpellV4Design
     /// <summary>前一招必须实际产生的结果。</summary>
     public SpellEventKind On;
 
+    /// <summary>由整个阵列共享的变阵和分波参数。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public SpellSwarm Swarm;
+
+    /// <summary>主术后依次加入阵列的基础术，按顺序循环。未混编时沿用原编号。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string[] Companions;
+    /// <summary>主术与各成员每轮分别占用的组数，省略时轮流各出一组。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int[] Weights;
+    /// <summary>只给指定成员的词条，空字符串表示沿用共用设置。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string[] MemberTraits;
+
+    /// <summary>可同时存在的后续阶段，各自引用一份登记好的成品。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public SpellStage[] Stages;
+
     /// <summary>实伤接续的进阶。缺省保持旧成品的编号和触发规则。</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public SpellDamageFrequency DamageFrequency;
@@ -50,6 +68,11 @@ internal sealed class SpellV4Design
     internal SpellV4Design CopyForEdit()
     {
         var copy = (SpellV4Design)MemberwiseClone();
+        copy.Swarm = Swarm?.Copy();
+        copy.Companions = Companions?.ToArray();
+        copy.Weights = Weights?.ToArray();
+        copy.MemberTraits = MemberTraits?.ToArray();
+        copy.Stages = Stages?.Select(stage => stage.Copy()).ToArray();
         copy.Affixes = Affixes.ToArray();
         return copy;
     }
@@ -97,6 +120,19 @@ internal sealed class SpellV4Design
         if (Cadence is { } cadence)
             structure += FormattableString.Invariant(
                 $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
+        if (Swarm is { } swarm)
+        {
+            structure += FormattableString.Invariant($"|swarm:{(int)swarm.From},{(int)swarm.To},{swarm.Beat},{swarm.Window},{swarm.Wave},{swarm.Spacing},{swarm.Shift},{swarm.Extent},{swarm.Distribute}");
+            if (swarm.Returns != 0) structure += FormattableString.Invariant($"|return:{swarm.Returns}");
+            if (swarm.Bond != SwarmBond.Independent) structure += $"|bond:{swarm.Bond}";
+            foreach (var leg in swarm.Path ?? []) structure += FormattableString.Invariant($",{(int)leg}");
+        }
+        if (Weights != null) structure += "|weights:" + string.Join(",", Weights);
+        if (MemberTraits != null) structure += "|traits:" + string.Join(",", MemberTraits);
+        if (Companions != null) structure += "|members:" + string.Join(",", Companions);
+        if (Stages != null)
+            foreach (var branch in Stages)
+                structure += FormattableString.Invariant($"|stage:{branch.Spell},{(int)branch.On},{(int)branch.Condition},{branch.Delay},{branch.Interval},{branch.Repeat},{branch.Limit},{branch.Gather}") + (branch.Member < 0 ? "" : "@" + branch.Member);
         if (Imprint != ImprintTiming.Default) structure += $"|imprint:{(int)Imprint}";
         if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
@@ -116,13 +152,24 @@ internal sealed class SpellV4Design
             throw new InvalidDataException("实伤接续等级需要实际伤害和明确的后招");
         if (AutoFollow && (Follow == null || DirectionalFollow))
             throw new InvalidDataException("按结果接续需要明确的后招");
+        if (Swarm != null && (Swarm.Path == null || Arrangement != null || Cadence.HasValue))
+            throw new InvalidDataException("变阵与固定编排不能同时占用同一批阵位");
+        if (Companions != null && (Swarm == null || Companions.Length is 0 or > 7 ||
+            Companions.Any(id => !IsToken(id) || id == Basis) || Companions.Distinct().Count() != Companions.Length))
+            throw new InvalidDataException("异种编队需要不同的基础术和共同的阵位");
+        if (Weights != null && (Weights.Length != Companions?.Length + 1 || Weights.Any(n => n is < 1 or > 96)) ||
+            MemberTraits != null && (MemberTraits.Length != Companions?.Length + 1 || MemberTraits.Any(t =>
+                t != "" && (!IsToken(t) || !SpellV4Catalog.IsMemberTrait(t)))))
+            throw new InvalidDataException("成员份额和局部词条须逐组对应");
+        if (Stages != null && (Stages.Length is 0 or > 6 || Stages.Any(stage => stage == null || !IsToken(stage.Spell))))
+            throw new InvalidDataException("阶段需要有效的成品编号");
         bool composed = Arrangement != null || Cadence.HasValue;
         if (IsKnight)
         {
-            if (string.IsNullOrEmpty(Basis) || Basis.Length > 128 || !IsToken(WeaponGroup) ||
+            if (Swarm != null || string.IsNullOrEmpty(Basis) || Basis.Length > 128 || !IsToken(WeaponGroup) ||
                 Arrangement != null || Affixes == null || Affixes.Length > 1 ||
                 Affixes.Any(id => id != SpellMaterialEffects.ConductionId) ||
-                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue && Affixes.Length == 0 : !IsToken(Follow)))
+                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue && Affixes.Length == 0 && Stages == null : !IsToken(Follow)))
                 throw new InvalidDataException("骑士创法缺少实际的战技、节拍或接续");
             return;
         }
@@ -133,7 +180,7 @@ internal sealed class SpellV4Design
                   Affixes.Any(SpellV4Catalog.IsFlight))) ||
             Affixes.Any(id => !IsToken(id)) || !Affixes.SequenceEqual(Affixes.Distinct(StringComparer.Ordinal)
                 .OrderBy(id => id, StringComparer.Ordinal)) ||
-            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed : !IsToken(Follow)))
+            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed && Stages == null && Swarm == null : !IsToken(Follow)))
             throw new InvalidDataException("四代自创术的基础术、词条或接续资料无效");
     }
 

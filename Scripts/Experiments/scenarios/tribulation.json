@@ -1,0 +1,7 @@
+{
+  "mode":"prepared", "template":"boring_plains", "speed":"x5", "seconds":180, "sample":2,
+  "detail":2, "focus":"渡劫者", "keep":2, "every":30, "save":true,
+  "tiles":[{"area":[42,54,85,92], "grass":true,"clean":5000}],
+  "people":[{"name":"渡劫者","realm":3,"minor":9,"full":true,"city":"new","x":60,"y":72}],
+  "goal":{"any":[{"event":"transition.Natural.xian.ascend_huashen","actor":"渡劫者"},{"event":"death","actor":"渡劫者"}]}
+}

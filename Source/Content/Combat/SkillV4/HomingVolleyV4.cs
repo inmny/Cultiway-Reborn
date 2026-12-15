@@ -85,7 +85,8 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMoti
         SpellInstance part = context.Part;
         Vector2 start = part.Frame.Position;
         Vector2 centre = cast.Local == null ? cast.Order.Position : part.Step.Aim;
-        bool middle = part.Step.FormationIndex * 2 == part.Recipe.Count - 1;
+        bool middle = part.Recipe.Swarm?.Distribute == true ||
+            part.Step.Member * 2 == (part.Recipe.Arrangement?.VolleySize ?? part.Recipe.Count) - 1;
         float best = float.PositiveInfinity;
         long winner = long.MaxValue;
 
@@ -164,6 +165,12 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMoti
         }
         else
         {
+            if (cast.Redirect(part, frame.Position, direction, out var next))
+            {
+                float turn = TurnRate * step;
+                direction = Quaternion.AngleAxis(Mathf.Clamp(Vector2.SignedAngle(direction, next), -turn, turn),
+                    Vector3.forward) * (Vector3)direction;
+            }
             height = Mathf.MoveTowards(height, Mathf.Min(height, .38f), step * .36f);
         }
 

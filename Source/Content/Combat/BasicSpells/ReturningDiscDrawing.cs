@@ -29,8 +29,8 @@ internal sealed class ReturningDiscDrawing : IDisposable
     /// <summary>固定的地面和空中画布中心，以及人物前后的画层。</summary>
     private Vector2 groundCentre, airCentre;
     private PixelWorldCanvas ground, back, front;
-    private readonly Vector3 origin;
-    private readonly Vector2 forward;
+    private Vector3 origin;
+    private Vector2 forward;
     private readonly int id;
     private readonly SpellAppearance wheelAppearance;
     private readonly Func<float, Vector3> CentreAt;
@@ -47,20 +47,26 @@ internal sealed class ReturningDiscDrawing : IDisposable
     internal ReturningDiscDrawing(Transform root, Vector3 origin, Vector2 forward, int id, SpellAppearance appearance,
         Func<float, Vector3> centreAt, Func<float, Vector2> directionAt)
     {
-        this.origin = origin;
-        this.forward = forward;
         this.id = id;
         wheelAppearance = appearance;
         CentreAt = centreAt;
         DirectionAt = directionAt;
-        groundCentre = (Vector2)origin + forward * (ReturningDiscCast.Range * .45f);
-        airCentre = groundCentre + Vector2.up * origin.z;
         ground = new PixelWorldCanvas(root, "回金轮 · 地面", RenderSortingLayerNames.Objects_4, -108,
             DrawingSize, DrawingSize, Density);
         back = new PixelWorldCanvas(root, "回金轮 · 后层", RenderSortingLayerNames.Objects_4, -62,
             DrawingSize, DrawingSize, Density);
         front = new PixelWorldCanvas(root, "回金轮 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
             DrawingSize, DrawingSize, Density);
+        Place(origin, forward);
+    }
+
+    /// <summary>起手跟随实际器位移动，离阵后固定在最后一次离手的坐标系。</summary>
+    internal void Place(Vector3 point, Vector2 heading)
+    {
+        origin = point;
+        forward = heading;
+        groundCentre = (Vector2)origin + forward * (ReturningDiscCast.Range * .45f);
+        airCentre = groundCentre + Vector2.up * origin.z;
         ground.Place(groundCentre, false);
         back.Place(airCentre, false);
         front.Place(airCentre, false);

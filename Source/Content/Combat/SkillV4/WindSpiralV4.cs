@@ -35,7 +35,9 @@ internal static class WindSpiralV4
         if (context.Result.Kind == SpellEventKind.Expired && point.z <= .01f &&
             (world.Local != null || GroundCoverageV4.OpenGround(GroundCoverageV4.At(point))))
             context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: context.Result.Direction));
-        context.Emit(new SpellEvent(SpellEventKind.Pulse, point, direction: context.Result.Direction));
+        // 接地事件统一交给地表结算，紧随的同拍脉冲只查询受击者。
+        context.Part.NextSurfaceAt = context.Part.Frame.Age + .4f;
+        context.Emit(new SpellEvent(SpellEventKind.Pulse, point, direction: context.Result.Direction, ground: context.Result.Ground));
     }
 
     private sealed class SpiralShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellLaunch

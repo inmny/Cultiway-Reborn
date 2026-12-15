@@ -101,6 +101,7 @@ public class NaturalSurvey
     readonly System.Diagnostics.Process process = System.Diagnostics.Process.GetCurrentProcess();
     readonly Harmony hook = new Harmony("cultiway.survey.natural");
     static NaturalSurvey active;
+    Cultiway.Content.Testing.ExperimentEvents observations;
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     readonly object runner = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner").GetProperty("Instance").GetValue(null);
     static object Property(object value, string name) => value.GetType().GetProperty(name, All)?.GetValue(value);
@@ -171,9 +172,10 @@ public class NaturalSurvey
         Tap("Content.Combat.SkillV4.LearnedSpellV4Abilities","TryLearn");
         Tap("Content.Combat.SkillV4.SpellV4Creations","TryRegister");
         Tap("Content.Skills.ConstructedAbilityService","TryQueueCreation");
-        ProductionLifecycle.RegisterCompleted(e=>Count("made."+e.Process,e.Producer?.Base?.id ?? 0,e.OutputCount));
-        ProgressionLifecycle.RegisterCommitted(e=>Count("advance."+e.Cultisys?.id+"."+e.ToLevel+"."+e.Kind,e.Actor?.Base?.id ?? 0));
-        SkillCastPayment.Committed += (id, rows)=>Count("payment",id);
+        observations = new Cultiway.Content.Testing.ExperimentEvents(
+            e=>Count("made."+e.Process,e.Producer?.Base?.id ?? 0,e.OutputCount),
+            e=>Count("advance."+e.Cultisys?.id+"."+e.ToLevel+"."+e.Kind,e.Actor?.Base?.id ?? 0),
+            (id, rows)=>Count("payment",id));
         active=this;
     }
     void Census(double year)
@@ -349,6 +351,7 @@ public class NaturalSurvey
             {
                 Config.paused=true;
                 active=null;
+                observations.Dispose();
                 hook.UnpatchSelf();
                 yield break;
             }

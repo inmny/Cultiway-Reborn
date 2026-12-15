@@ -14,22 +14,18 @@ internal static class YuanshenSaveVisuals
     internal static void RestoreNode(Entity node)
     {
         YuanshenNodeState state = node.GetComponent<YuanshenNodeState>();
-        Sprite sprite;
-        Color tint;
-        if (state.role == YuanshenNodeRole.Thought)
+        if (state.role != YuanshenNodeRole.Thought)
         {
-            sprite = SpriteTextureLoader.getSprite("cultiway/special_effects/aura/yuanying_indicator") ??
-                     SpriteTextureLoader.getSprite("cultiway/icons/artifact_atoms/spirit_awakening_script");
-            tint = new Color(0.62f, 0.9f, 1f, 0.65f);
-        }
-        else
-        {
+            if (node.HasComponent<YuanshenDharmaAppearance>()) return;
             Actor owner = World.world.units.get(state.owner_actor_id);
             YuanshenAdvancedNodeService.ResolveAppearance(owner.GetExtend().GetComponent<Yuanshen>(),
-                out YuanshenDharmaAppearance appearance, out sprite);
-            tint = appearance.element_color;
-            tint.a = state.role == YuanshenNodeRole.Avatar ? 0.86f : state.role == YuanshenNodeRole.Manifestation ? 0.52f : 0.72f;
+                out YuanshenDharmaAppearance appearance);
+            node.AddComponent(appearance);
+            return;
         }
+        Sprite sprite = SpriteTextureLoader.getSprite("cultiway/special_effects/aura/yuanying_indicator") ??
+                        SpriteTextureLoader.getSprite("cultiway/icons/artifact_atoms/spirit_awakening_script");
+        Color tint = new Color(0.62f, 0.9f, 1f, 0.65f);
         node.AddComponent(new AnimData { frames = [sprite] });
         node.AddComponent(new AnimBindRenderer());
         node.AddComponent(new AnimTint(tint));

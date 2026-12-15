@@ -34,7 +34,12 @@ internal static class SpellAimPreview
                 result.Mark(recipe.Source == null ? step.Origin : part.SourceOutlet, false);
                 if (recipe.Source?.SearchRadius > 0f) result.Mark(slot, false);
             }
-            if (recipe.Shape is GroundAreaV4.AreaShape area)
+            if (recipe is { CloseStrike: true, StrikesBehind: true })
+            {
+                Vector2 edge = foot + recipe.StrikeDirection(step.Forward) * recipe.Range;
+                result.Segments.Add((foot, edge, false));
+            }
+            else if (recipe.Shape is GroundAreaV4.AreaShape area)
             {
                 Vector3 origin = step.Origin;
                 result.ExactArea = true;

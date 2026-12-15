@@ -64,38 +64,4 @@ internal sealed partial class LightningDrawing
             air.Box(pixel.x, pixel.y, 1.1f + energy, energy > .82f ? 2f : 1f, soot, alpha);
         }
     }
-
-    /// <summary>在实际受击的建筑一侧扬起瓦片，粒子多少随真实伤势改变。</summary>
-    /// <param name="hit">原版建筑受击的确认结果。</param>
-    /// <param name="age">收到确认后的世界时间。</param>
-    /// <param name="seed">本次落点固定的种子。</param>
-    private void BuildingImpact(BuildingStrikeResult hit, float age, int seed)
-    {
-        if (age >= .42f) return;
-        Vector2 at = Pixel(Vector2.MoveTowards(hit.Contact, hit.Centre, .72f));
-        Vector2 fromStrike = (at - Pixel(centre)).normalized;
-        int roofSeed = unchecked(seed + (int)hit.Id * 149);
-        float force = Sqrt(Clamp01(hit.Fraction));
-        int count = 5 + RoundToInt(force * 7f);
-        for (int i = 0; i < count; i++)
-        {
-            float duration = Lerp(.19f, .42f, Noise(roofSeed, i + 223));
-            if (age >= duration) continue;
-            float life = age / duration;
-            float speed = Noise(roofSeed, i + 53);
-            float side = Noise(roofSeed, i + 104) * 2f - 1f;
-            Vector2 planar = new(side, Noise(roofSeed, i + 109) * .84f - .42f);
-            Vector2 direction = (planar + fromStrike * .50f).normalized;
-            float slide = life * (39f - 15f * life) * Lerp(.34f, .92f, speed) * Lerp(.71f, 1.24f, force);
-            float height = Lerp(4f, 0f, life) + life * (1f - life) * Lerp(15f, 43f, speed);
-            Vector2 p = at + direction * slide - Vector2.up * height;
-            float turn = Noise(roofSeed, i + 67) * PI + life * (3f + speed * 4f);
-            Vector2 edge = new(Cos(turn), Sin(turn));
-            float length = Lerp(1.5f, 3.8f, speed) * Lerp(.78f, 1.12f, force);
-            float alpha = .96f * (1f - Smooth(.65f, 1f, life));
-            air.Poly(i % 3 == 0 ? "#77756e" : "#51473b", alpha,
-                p - edge * length * .46f, p + edge * length * .58f, p + new Vector2(-edge.y, edge.x) * 1.55f);
-            air.Bar(p - edge * length * .30f, p + edge * length * .35f, .49f, "#b1a58d", alpha * .84f);
-        }
-    }
 }

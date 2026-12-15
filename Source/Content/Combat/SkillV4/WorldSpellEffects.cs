@@ -11,11 +11,17 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
+/// <summary>从真实落点向外传播，冲击半径独立于飞行时的碰撞轮廓。</summary>
+internal interface IRadialLanding
+{
+    float Radius { get; }
+}
+
 /// <summary>基础术可以独立选用的脚点检测与受击结算。</summary>
 internal static class WorldSpellEffects
 {
     /// <summary>以横纵两轴中较大的一轴缩放圆形范围。</summary>
-    internal static float GroundScale(Vector3 size) => Mathf.Max(size.x, size.y);
+    internal static float GroundScale(Vector3 size) => SpellScale.Horizontal(size);
 
     internal static Actor NativeTarget(in CastStep step) =>
         step.World is WorldSpellCast { Local: not null } ? null : World.world.units.get(step.TargetId);
@@ -52,10 +58,50 @@ internal static class WorldSpellEffects
             ground: LandingFootprint(context.Part, point, forward)));
     }
 
-    /// <summary>可落地布阵的形体用自己的真实作用半径交出柱脚或落圈。</summary>
-    internal static SpellGroundFootprint? LandingFootprint(SpellInstance part, Vector2 point, Vector2 forward) =>
-        part.Recipe.Shape is IWorldSpellGroundBurst or GroundBurstV4.Placed
+    /// <summary>只在剑尖向下落到有效地面时确认冲击，折返和水面耗尽仍走飞行收势。</summary>
+    internal static bool LandsAtEnd(WorldSpellCast world, SpellInstance part, Vector3 point)
+    {
+        if (point.z > .01f || part.Frame.Velocity.z >= 0f || Returns(part.Recipe) ||
+            !world.Allows(point, part.Step.FollowPermission)) return false;
+        if (world.Local == null) return HangingBladeContact.IsOpenGround(World.world, point);
+        var cell = Vector2Int.FloorToInt(point);
+        return !world.Local.Wall(cell) && !world.Local.Wet(cell);
+    }
+
+    internal static bool Returns(SpellRecipe recipe) => recipe.Swarm is { Path.Length: > 0 } swarm
+        ? swarm.Path[^1] == SpellFlightRoute.Return : recipe.FlightRoute == SpellFlightRoute.Return;
+
+    /// <summary>离身法体到达目标点后可转为一次落地冲击，飞行中直接命中时不再补打。</summary>
+    internal static void LandProjectile(SpellEffectContext context)
+    {
+        if (LandsAtEnd((WorldSpellCast)context.World, context.Part, context.Result.Point))
+            TouchGroundAtEnd(context);
+    }
+
+    /// <summary>让整阵、后招和脚点查询共享实际可达的圆形落区，空中拦截仍按原器身测量。</summary>
+    internal static SpellGroundFootprint? LandingFootprint(SpellInstance part, Vector2 point, Vector2 forward)
+    {
+        if (part.Recipe.Shape is IRadialLanding landing)
+        {
+            return RadialArea((WorldSpellCast)part.Step.World, point, part.Frame.ImpactRadius(landing.Radius),
+                forward, part.Step.FollowPermission);
+        }
+        return part.Recipe.Shape is IWorldSpellGroundBurst or GroundBurstV4.Placed
             ? SpellGroundFootprint.Circle(point, part.Volume.Half.x, forward) : null;
+    }
+
+    internal static SpellGroundFootprint RadialArea(WorldSpellCast world, Vector2 point, float radius,
+        Vector2 forward, string permission = null)
+    {
+        var circle = SpellGroundFootprint.Circle(point, radius, forward);
+        return GroundCoverageV4.Resolve(world, circle, permission, GroundCoverageV4.Surface.Ground);
+    }
+
+    /// <summary>冲击只沿地表扩散，目标按实际脚点到落点的方向受击。</summary>
+    internal static void RadialImpact(SpellEffectContext context) =>
+        ContactGroundCircle(context, .15f * context.Part.Frame.ContactSize.z,
+            skipSwimming: true, preferSelected: false, accepts: static actor => !actor.isInAir() &&
+                !actor.asset.is_boat && !actor.isInsideSomething());
 
     internal static void TouchCasterAndGround(SpellEffectContext context)
     {
@@ -138,10 +184,17 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         Vector3 point = context.Result.Point;
         if (!world.Allows(point)) return;
-        float radius = context.Part.Volume.Half.x;
         SpellGroundFootprint ground = context.Result.Ground ??
-            SpellGroundFootprint.Circle(point, radius, context.Part.Frame.Forward);
+            SpellGroundFootprint.Circle(point, context.Part.Volume.Half.x, context.Part.Frame.Forward);
+        float radius = ground.Volume.Half.x;
         ground = ConfirmGround(context, ground);
+        // 环流和风暴由持续的实际扫面触地，落击已有独立触地事件。
+        if (context.Result.Kind is SpellEventKind.Pulse or SpellEventKind.Released && point.z <= .01f &&
+            context.Part.Frame.Age >= context.Part.NextSurfaceAt)
+        {
+            WorldInfluence.Contact(context, ground);
+            context.Part.NextSurfaceAt = context.Part.Frame.Age + .4f;
+        }
         if (world.Local != null)
         {
             foreach (var target in world.LocalTargets(point, radius))
@@ -173,19 +226,25 @@ internal static class WorldSpellEffects
     /// <summary>将本次真正生效的地格交给整阵，包括没有人物的阵位。</summary>
     internal static SpellGroundFootprint ConfirmGround(SpellEffectContext effect, in SpellGroundFootprint area)
     {
-        if (!effect.RecordsFormationGround) return area;
-        var field = new GroundCoverageV4.Field((WorldSpellCast)effect.World, area, effect.Part.Step.FollowPermission);
-        field.Refresh();
-        var actual = field.Footprint;
+        var actual = GroundCoverageV4.Resolve((WorldSpellCast)effect.World, area, effect.Part.Step.FollowPermission);
         effect.RecordGround(actual);
         return actual;
     }
 
-    internal static bool IncludesGround(in SpellGroundFootprint area, Vector2 point) => area.Cells switch
+    internal static bool IncludesGround(in SpellGroundFootprint area, Vector2 point)
     {
-        HashSet<Vector2Int> cells => cells.Contains(Vector2Int.FloorToInt(point)),
-        _ => true,
-    };
+        if (area.Pieces != null)
+        {
+            foreach (var piece in area.Pieces)
+                if (IncludesGround(piece, point)) return true;
+            return false;
+        }
+        if (area.Cells == null) return true;
+        var cell = Vector2Int.FloorToInt(point);
+        if (area.Cells is HashSet<Vector2Int> cells) return cells.Contains(cell);
+        foreach (var candidate in area.Cells) if (candidate == cell) return true;
+        return false;
+    }
 
     /// <summary>复用原有抗性、护盾和伤害处理，实际结算后才发出伤害或格挡事件。</summary>
     internal static EffectRule Damage(float amount, ElementComposition element, bool scaleWithShape = false,
@@ -200,6 +259,7 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         if (!world.Allows(touch.Point)) return;
+        amount *= context.Part.Recipe.Potency;
         if (world.Local != null)
         {
             world.QueueLocal(context, amount, element);

@@ -28,7 +28,7 @@ internal static partial class WaveStrideCast
     internal const float Cost = 4f;
 
     /// <summary>相对真实起脚点的距离范围，单位为地块。</summary>
-    internal const float MinRange = 2f, Range = 2.6f;
+    internal const float MinRange = 2f, Range = 5.5f;
 
     /// <summary>收身、滑行和压岸各阶段的世界秒数。</summary>
     internal const float Windup = .085f, Travel = .38f, Recovery = .19f;

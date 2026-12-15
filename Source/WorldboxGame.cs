@@ -100,7 +100,7 @@ public partial class WorldboxGame : AGame<WorldTile, TerraformOptions, BaseSimOb
 
     public override float GetLogicDeltaTime()
     {
-        return World.world.elapsed / Mathf.Max(0.01f, Config.time_scale_asset.multiplier);
+        return Core.Performance.SimulationTime.LogicSeconds;
     }
 
     public override float GetGameTime()

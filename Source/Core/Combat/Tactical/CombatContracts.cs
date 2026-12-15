@@ -361,11 +361,11 @@ public readonly struct CombatActionProfile
     }
 }
 
-/// <summary>记录两次已发动的武技或法术。相近距离先试新招，失败仍可使用原招或普攻。</summary>
+/// <summary>记录近期已发动的武技或法术。相近距离先试新招，失败仍可使用原招或普攻。</summary>
 internal struct CombatTechniqueHistory
 {
-    /// <summary>最近两次真正出手的能力，只保存稳定编号。</summary>
-    private CombatActionKey last, previous;
+    /// <summary>前两次决定换招优先级，较早两次只在评分相近时影响选择。</summary>
+    private CombatActionKey last, previous, third, fourth;
     /// <summary>上一招真正发动后，先留一个换步接招的空当，再允许用普攻补手。</summary>
     internal double BasicAttackAfter { get; private set; }
 
@@ -373,9 +373,15 @@ internal struct CombatTechniqueHistory
     internal void Record(CombatActionKey key, double now)
     {
         BasicAttackAfter = now + 1.1d;
+        fourth = third;
+        third = previous;
         previous = last;
         last = key;
     }
+
+    /// <summary>避免三招按固定顺序循环，保留压制、收割或只剩一招时的选择。</summary>
+    internal float Variety(CombatActionCandidate action) =>
+        action.Key == third ? .69f : action.Key == fourth ? .84f : 1f;
 
     /// <summary>可用招式优先于普攻。相同条件下优先选最近两次没有用过的招式。</summary>
     internal int Priority(CombatActionCandidate action)
@@ -407,6 +413,9 @@ public sealed class CombatActionCandidate
     internal readonly bool AimAtGround;
     /// <summary>靠人物的身体或手中武器实际接触才能生效的战技。</summary>
     internal readonly bool ContactTechnique;
+    /// <summary>只让身体实际可触及的短招影响接敌距离。</summary>
+    internal bool IsCloseAttack => ContactTechnique && IsTechnique && Profile.BaseWeight > 0 &&
+                                   Profile.MaxRange is > 0f and <= 3.5f;
 
     public CombatActionCandidate(
         ICombatActionProvider provider,
@@ -589,6 +598,8 @@ public readonly struct CombatPositionCandidate
     /// <summary>该候选是否代表规划快照中的角色当前格。</summary>
     public readonly bool IsCurrentPosition;
     private readonly ulong clearShotMask;
+    /// <summary>准备快照时按真实法域计算，规划线程只读取数值。</summary>
+    internal readonly float FieldCost;
 
     public CombatPositionCandidate(
         WorldTile tile,
@@ -599,7 +610,7 @@ public readonly struct CombatPositionCandidate
         float crowding,
         ulong clearShotMask,
         long relatedAllyId = 0,
-        bool isCurrentPosition = false)
+        bool isCurrentPosition = false, float fieldCost = 0f)
     {
         Tile = tile;
         Role = role;
@@ -609,6 +620,7 @@ public readonly struct CombatPositionCandidate
         Crowding = Mathf.Max(0f, crowding);
         RelatedAllyId = relatedAllyId;
         IsCurrentPosition = isCurrentPosition;
+        FieldCost = fieldCost;
         this.clearShotMask = clearShotMask;
     }
 
@@ -685,6 +697,16 @@ public sealed class CombatPlanningSnapshot
     public bool HighFidelity;
     /// <summary>达到金丹同等战力且正在与人物交手，可按已学招式选位。</summary>
     internal bool PreferTechniques;
+    /// <summary>已学兵器的常用作战距离，零表示由当前动作决定。</summary>
+    internal float WeaponDistance;
+    /// <summary>上次已经选择近招时，优先转向仍在身边的威胁。</summary>
+    internal float PreviousStrikeRange;
+    /// <summary>观察到的短时移动和上一次选边。只预测可见目标。</summary>
+    internal Vector2 TargetLead;
+    /// <summary>上次绕行方向，超时或更换目标时归零。</summary>
+    internal float Flank;
+    /// <summary>脱手或受击恢复期间保留的交战距离。</summary>
+    internal float ManeuverRange;
     /// <summary>采样时该人物最近真正发动的招式。</summary>
     internal CombatTechniqueHistory Techniques;
     public bool GroupRouted;
@@ -736,6 +758,8 @@ public sealed class CombatPlan
     /// <summary>用于维持职责和距离的动作画像；动作冷却中也会保留。</summary>
     public CombatActionProfile? PositioningProfile;
     public CombatActionKey? PositioningActionKey;
+    /// <summary>本次选位要把短招送入攻击距离。</summary>
+    internal bool ClosingForStrike;
     public CombatPositionCandidate Position;
     public CombatMovementCommand MovementCommand;
     public bool HasEnemy;

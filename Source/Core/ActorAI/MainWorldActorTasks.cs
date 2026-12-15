@@ -56,6 +56,16 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
     /// <summary>正在执行新任务的角色由对应任务决定动作。</summary>
     internal bool Owns(Actor actor) => actor?.data != null && runner.Owns(actor.getID());
 
+    /// <summary>跨界交接发生在原版移动权撤回之后。</summary>
+    internal event Action<long> Departed;
+
+    /// <summary>跨界前撤回本地订单、预留和规划缓存。</summary>
+    internal void Depart(Actor actor)
+    {
+        Cancel(actor);
+        Departed?.Invoke(actor.id);
+    }
+
     /// <summary>取消当前试点任务。原版会在之后的正常更新中重选行为。</summary>
     internal void Cancel(Actor actor)
     {

@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.ActiveAbilities;
-using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
-using Friflo.Engine.ECS;
 using UnityEngine;
 
 namespace Cultiway.Core.Combat.Tactical;
@@ -25,6 +23,12 @@ public static partial class CombatWorldService
         observer.isAllowedToLookForEnemies() && !observer.hasTag("frozen_ai") &&
         IsInsideSightChunks(observer, source) && CanEngageTarget(observer, source);
 
+    /// <summary>远程预警限于直接交锋、已学身法且没有占用上一段回手机会的人物。</summary>
+    internal static bool CanReact(Actor observer, Actor source, double now) =>
+        observer.attack_target == source && ActorStates.TryGetValue(observer.id, out var runtime) &&
+        runtime.NextEvadeAt <= now && (runtime.Exchange == null || runtime.Exchange.Until <= now) &&
+        PrefersTechniques(observer.GetExtend(), source) && ReadRoutes(observer, runtime);
+
     /// <summary>接受新作用段，只写入个人记忆，等下一次战术推进再决定。</summary>
     internal static void ObserveExchange(CombatExchange window, double now)
     {
@@ -41,9 +45,7 @@ public static partial class CombatWorldService
             window.ConsideredStep = true;
             if ((window.Result & CombatExchangeResult.InPath) != 0 && now < window.ActiveFrom)
             {
-                var owner = SkillCasterContextService.Resolve(actor.GetExtend());
-                int index = 0;
-                if (owner.IsValid && FindLearnedStep(owner.Owner.GetLearnedSkillsInOrder(), ref index, out _, out _))
+                if (ReadRoutes(actor, runtime))
                 {
                     window.ConsideredStep = false;
                     window.DecideAt = now + Mathf.Lerp(.09f, .045f, Mathf.Clamp01(actor.stats["skill_combat"]));
@@ -91,6 +93,8 @@ public static partial class CombatWorldService
     /// <summary>只在已经实际扣血后清除守方的当前机会，同一窗口至多发出一次失效通知。</summary>
     private static void OnExchangeHealthLost(Actor victim, BaseSimObject attacker, int lost, Vector3? contact)
     {
+        if (victim != null && attacker is Actor source && lost > 0)
+            OfferOpening(source, victim, "Hit", .58f);
         if (victim == null || attacker is not Actor third || victim == third ||
             !ActorStates.TryGetValue(victim.id, out var runtime) || runtime.Exchange is not { } window ||
             window.Source == third || window.Observer != victim || window.ObserverId != victim.id) return;
@@ -106,7 +110,7 @@ public static partial class CombatWorldService
         if (window == null) return false;
         if (window.Closed && now >= window.Until || actor.id != window.ObserverId || window.Source.data?.id != window.SourceId ||
             !CanObserveExchange(actor, window.Source) || !actor.attack_target.isRekt() && actor.attack_target != window.Source ||
-            actor.is_unconscious || actor.under_forces || actor.stats.hasTag(ActorControlTags.Staggered))
+            CombatControl.Incapacitated(actor) || actor.under_forces)
         {
             runtime.Exchange = null;
             return false;
@@ -114,7 +118,7 @@ public static partial class CombatWorldService
         if ((window.Result & CombatExchangeResult.InPath) == 0 || actor.isImmovable()) return false;
         if (!window.Closed)
         {
-            if (window.Defended) return true;
+            if (window.Defended) return !window.IndependentAttack || ActorActionControl.IsBusy(actor.id);
             if (window.ConsideredStep || now >= window.ActiveFrom) return false;
         }
         if (ActorActionControl.IsBusy(actor.id)) return false;
@@ -129,83 +133,25 @@ public static partial class CombatWorldService
                 return TryCounter(actor, runtime, window, now);
             }
             window.ConsideredStep = true;
-            return TryStep(actor.GetExtend(), window, now);
+            return window.InPath(actor.current_position) && TryBestRoute(actor, runtime, default, now, window);
         }
         finally { runtime.ChoosingExchange = false; }
-    }
-
-    /// <summary>沿既有规划的合法落点尝试已学步法。检查受时间限制，不另作寻路。</summary>
-    private static bool TryMoveWithLearnedStep(Actor actor, CombatActorRuntime runtime, CombatPlan plan, double now)
-    {
-        if (now < runtime.NextFootworkAt || runtime.Exchange is { Closed: false } || actor.is_unconscious ||
-            actor.under_forces || actor.isImmovable() || actor.stats.hasTag(ActorControlTags.Staggered) ||
-            ActorActionControl.IsBusy(actor.id)) return false;
-        Vector2 goal = plan.Position.Position;
-        if ((goal - actor.current_position).sqrMagnitude < 1f) return false;
-        runtime.NextFootworkAt = now + 1d;
-        var caster = actor.GetExtend();
-        var context = SkillCasterContextService.Resolve(caster);
-        if (!context.IsValid) return false;
-        foreach (Entity skill in context.Owner.GetLearnedSkillsInOrder())
-        {
-            if (skill.IsNull || !skill.TryGetComponent(out SpecializedActiveAbility entry)) continue;
-            var handle = new ActiveAbilityHandle(entry.ProviderId, skill, entry.EntryId);
-            if (!ActiveAbilityService.TryResolveProvider(handle, out var provider) || provider is not ICombatStepRoute route ||
-                !route.TryAimMovement(actor, handle, goal, out var aim)) continue;
-            var key = new CombatActionKey(handle.ProviderId, skill.Pid, handle.EntryId);
-            if (!IsActionReady(actor, key) || !ActiveAbilityService.TryUse(caster, handle,
-                new ActiveAbilityTarget(null, aim, attackKingdom: actor.kingdom), ActiveAbilityUseOrigin.Autonomous)) continue;
-            runtime.NextFootworkAt = now + 2d;
-            runtime.LastProgressAt = now;
-            CombatMovementService.Invalidate(runtime, clearBearing: false);
-            return true;
-        }
-        return false;
-    }
-
-    /// <summary>按学习顺序找下一项能侧移的招式。起手时只查资格，实际出手时再查路线和支付。</summary>
-    private static bool FindLearnedStep(IReadOnlyList<Entity> learned, ref int index,
-        out ActiveAbilityHandle handle, out ICombatStepRoute route)
-    {
-        while (index < learned.Count)
-        {
-            var skill = learned[index++];
-            if (skill.IsNull || !skill.TryGetComponent(out SpecializedActiveAbility entry)) continue;
-            handle = new ActiveAbilityHandle(entry.ProviderId, skill, entry.EntryId);
-            if (!ActiveAbilityService.TryResolveProvider(handle, out var provider) ||
-                provider is not ICombatStepRoute step || !step.HasStepRoute(handle)) continue;
-            route = step;
-            return true;
-        }
-        handle = default;
-        route = null;
-        return false;
-    }
-
-    /// <summary>反应时间已到，从当前所有者的已学列表尝试合法的侧步，受理一项即结束。</summary>
-    private static bool TryStep(ActorExtend actor, CombatExchange window, double now)
-    {
-        var context = SkillCasterContextService.Resolve(actor);
-        if (!context.IsValid || !window.InPath(actor.Base.current_position)) return false;
-        var learned = context.Owner.GetLearnedSkillsInOrder();
-        int index = 0;
-        while (FindLearnedStep(learned, ref index, out var handle, out var route))
-        {
-            if (!route.TryAimStep(actor, handle, window, now, out Vector2 aim)) continue;
-            var key = new CombatActionKey(handle.ProviderId, handle.Source.IsNull ? 0 : handle.Source.Pid, handle.EntryId);
-            if (!IsActionReady(actor.Base, key) || !ActiveAbilityService.TryUse(actor, handle,
-                new ActiveAbilityTarget(null, aim, attackKingdom: actor.Base.kingdom), ActiveAbilityUseOrigin.Autonomous)) continue;
-            window.Defended = true;
-            PublishExchange(window, CombatExchangeKind.StepStarted, now, handle.EntryId, aim);
-            return true;
-        }
-        return false;
     }
 
     /// <summary>重新收集当前可用的招式，在真实距离、出手时间和招式权重下择一回手。</summary>
     private static bool TryCounter(Actor actor, CombatActorRuntime runtime, CombatExchange window, double now)
     {
-        Actor enemy = window.Source;
+        if (!TryTimelyAction(actor, runtime, window.Source, now, window.Until, out var ability)) return false;
+        EndExchange(window);
+        PublishExchange(window, CombatExchangeKind.CounterStarted, now, ability, window.Source.GetSimPos());
+        return true;
+    }
+
+    /// <summary>反击和同伴接力按窗口余量共用收招、选择与支付。</summary>
+    private static bool TryTimelyAction(Actor actor, CombatActorRuntime runtime, Actor enemy, double now,
+        double until, out string ability)
+    {
+        ability = null;
         var caster = actor.GetExtend();
         using var candidates = new ListPool<CombatActionCandidate>();
         CombatActionService.Collect(caster, enemy, null, 1f, null, candidates);
@@ -220,7 +166,7 @@ public static partial class CombatWorldService
                 !IsWithinImmediateActionRange(actor, enemy, enemy, candidate) ||
                 !ActiveAbilityService.TryResolveProvider(handle, out var provider) || provider is not ICombatCounterTiming timing) continue;
             float delay = timing.CounterSeconds(handle, enemy);
-            float remaining = (float)(window.Until - now);
+            float remaining = (float)(until - now);
             if (!(delay < remaining)) continue;
             float weight = profile.BaseWeight * (1f + (remaining - delay) / remaining) / (1f + profile.ResourceCost);
             total += weight;
@@ -233,12 +179,12 @@ public static partial class CombatWorldService
         CombatExecutionStatus result = CombatActionService.Execute(selected, context);
         CombatDiagnostics.RecordExecution(result);
         if (result != CombatExecutionStatus.Started) return false;
-        EndExchange(window);
+        ability = selected.Key.EntryId;
+        runtime.SpellLastStartedAt[selected.Key] = now;
         runtime.LastProgressAt = now;
         runtime.ActiveActionUse = use;
         runtime.ActionPresentationUntil = now + TacticalCombatSettings.ActionPresentationDuration;
         ApplyActionMovementConstraint(actor, runtime, selected, now, false);
-        PublishExchange(window, CombatExchangeKind.CounterStarted, now, selected.Key.EntryId, aim);
         return true;
     }
 }

@@ -41,7 +41,7 @@ internal static class SideShadeStepCast {
     internal static bool CanReach(Actor source, in ActiveAbilityTarget target) =>
         TryAim(source, source.current_position, target, out _, out _);
 
-    /// <summary>原版人物按左右朝向站立，取点选在地图纵轴的一侧作为步向。</summary>
+    /// <summary>沿实际点选方向侧移，保留原版人物的左右朝向。</summary>
     /// <param name="source">实际施术者。</param>
     /// <param name="start">检查该步时使用的起点。</param>
     /// <param name="target">玩家选中的地面坐标。</param>
@@ -60,11 +60,11 @@ internal static class SideShadeStepCast {
 
         Vector2 aim = target.Position;
         Vector2 offset = aim - start;
-        if (!(Mathf.Abs(offset.y) > Mathf.Abs(offset.x) && offset.sqrMagnitude <= Range * Range) ||
+        if (!(offset.sqrMagnitude > .0001f && offset.sqrMagnitude <= Range * Range) ||
             TileAt(map, aim) == null)
             return false;
 
-        side = offset.y > 0f ? Vector2.up : Vector2.down;
+        side = offset.normalized;
         if (scope != null)
             ground = new ConstructionWorldScope(scope.IsValid,
                 (id, tile) => AllowsDryGround(id, tile) && scope.Allows(id, tile));

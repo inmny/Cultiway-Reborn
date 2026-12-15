@@ -20,6 +20,11 @@ public static class ArtifactProductionService
     {
         ArtifactProductionStepEvent evt = new(producer, process, recipe, product, duration);
         ArtifactAbilityDispatcher.Dispatch(producer.E, evt);
+        if (Testing.SimulationLab.Active != null)
+        {
+            evt.Duration /= Testing.SimulationLab.Rate("work", producer.Base);
+            Testing.SimulationLab.Active.Session.Record("step." + process, producer.Base.id, product.Pid);
+        }
         return evt;
     }
 

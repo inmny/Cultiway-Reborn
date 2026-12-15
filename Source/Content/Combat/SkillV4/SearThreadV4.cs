@@ -107,7 +107,7 @@ internal static class SearThreadV4
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>
-            new(frame.Position, new Vector3(.035f * frame.Size.y, HalfWidth * frame.Size.x, .035f * frame.Size.z),
+            new(frame.Position, new Vector3(HalfWidth * frame.Size.x, .035f * frame.Size.y, .035f * frame.Size.z),
                 frame.Forward, false);
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)

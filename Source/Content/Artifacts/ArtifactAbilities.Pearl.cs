@@ -23,7 +23,6 @@ public partial class ArtifactAbilities
 {
     private const string PulsesRemaining = "pulses_remaining";
     private const string ResonanceRestore = "resonance_restore";
-    private static readonly SpellOpening PearlOpening = new(.28f, .84f, 215f, lead: .84f);
     private const float PearlInterval = .22f;
     internal const float PearlBaseMultiplier = .32f;
 
@@ -130,7 +129,7 @@ public partial class ArtifactAbilities
         FivePhasePearlStrike.parameter_schema =
         [
             NumberSpec(AttackRange), NumberSpec(DamageMultiplier),
-            IntegerSpec(PulseCount), NumberSpec(EffectDuration), NumberSpec(Cooldown),
+            IntegerSpec(PulseCount), LayoutSpec, NumberSpec(EffectDuration), NumberSpec(Cooldown),
             NumberSpec(ActivationCost),
             // 旧法珠存过圆面半径，读入原件时仍允许这项参数。
             new ArtifactAbilityValueSpec { key = EffectRadius, kind = ArtifactAbilityValueKind.Number, required = false },
@@ -157,6 +156,7 @@ public partial class ArtifactAbilities
                 ArtifactAbilityValue.Number(AttackRange, 9f * context.scales.Range),
                 ArtifactAbilityValue.Number(DamageMultiplier, PearlBaseMultiplier * context.scales.Potency),
                 ArtifactAbilityValue.Integer(PulseCount, pulses),
+                ComposeLayout(context),
                 ArtifactAbilityValue.Number(EffectDuration, pulses * PearlInterval + .15f),
                 ArtifactAbilityValue.Number(Cooldown, ScaledCooldown(context, 9.5f, 2.8f)),
                 ArtifactAbilityValue.Number(ActivationCost, ScaledCost(context, 3.5f)),
@@ -217,13 +217,22 @@ public partial class ArtifactAbilities
 
     /// <summary>沿用基础术的作用和画法，从真实珠面起手。</summary>
     private static SpellRecipe PearlShot(SpellRecipe basis) =>
-        RecipeComposer.Compose(basis, new SpellAffix { Origin = SpellOrigins.AtSource, Windup = 0f, Trajectory = basis.ElevatedTrajectory, Opening = PearlOpening });
+        RecipeComposer.Compose(basis, new SpellAffix { Origin = SpellOrigins.AtSource, Windup = 0f, Trajectory = basis.ElevatedTrajectory });
+
+    /// <summary>从同一珠面展开，最后收在珠身周围。每份仍沿用各自基础术的投送方式。</summary>
+    internal static SpellSwarm PearlFormation(ArtifactAbilityInstance ability)
+    {
+        var formation = SpellSwarm.ForBodies(PearlShotCount(ability), LayoutOf(ability), 1,
+            Mathf.RoundToInt(PearlInterval * 1000f), 310);
+        formation.Extent = 5;
+        return formation;
+    }
 
     /// <summary>旧法珠再次发动时也至少轮转完整一轮。</summary>
     internal static int PearlShotCount(ArtifactAbilityInstance ability) =>
         Mathf.Max(PearlShots.Length, ability.GetInteger(PulseCount));
 
-    /// <summary>这一拍只受理一个基础术。飞行、挡实和受伤都等待该基础术报告。</summary>
+    /// <summary>珠面就绪后一次排好全部候发位。只有确实离阵的法体才报告出手和接触。</summary>
     private static void PulseFivePhasePearlStrike(
         ArtifactAbilityExecutionContext context,
         ArtifactAbilityInstance ability,
@@ -231,7 +240,6 @@ public partial class ArtifactAbilities
         float _)
     {
         int remaining = runtime.GetInteger(PulsesRemaining);
-        var (id, recipe, range) = PearlShots[(PearlShotCount(ability) - remaining) % PearlShots.Length];
         Vector2 target = runtime.activity_position;
         Actor carrier = Controller(context);
         var body = ArtifactAreaDrawing.BeginBody(context, FivePhasePearlStrike, ability.instance_id, target,
@@ -240,27 +248,26 @@ public partial class ArtifactAbilities
         if (body == null || !body.TrySampleOutlet(now, out Vector3 source)) return;
 
         var follow = context.Follow;
-        var original = follow?.Order ?? default;
+        if (follow == null) return;
+        var original = follow.Order;
         var data = original.RuntimeData;
         data.EffectScale = ability.GetNumber(DamageMultiplier) / PearlBaseMultiplier;
         var order = new ActiveAbilityTarget(null, target, attackKingdom: original.AttackKingdom,
             runtimeData: data, worldScope: original.WorldScope);
-        var shot = WorldSpellCast.Project(id, recipe, carrier, source, order, FivePhasePearlStrike.id, () => !body.Closing,
-            () => body.TrySampleOutlet(World.world.getCurWorldTime(), out var outlet) ? outlet : null,
-            openingSide: (PearlShotCount(ability) - remaining) % 2 == 0 ? 1f : -1f, range: range);
-        if (shot != null)
+        var formation = PearlFormation(ability);
+        int first = formation.Count - remaining;
+        for (int index = first; index < formation.Count; index++)
         {
-            follow?.TrackProjectile(shot);
-            shot.OnPrimaryResult = (result, forward) =>
-            {
-                if (result.Kind == SpellEventKind.Released)
-                    body.Pulse(World.world.getCurWorldTime());
-                else if (follow != null && ArtifactSpellFollow.Accepts(result))
-                    follow.Submit(result, forward);
-            };
+            var (id, basis, range) = PearlShots[index % PearlShots.Length];
+            var shot = WorldSpellCast.Project(id, formation.Assign(basis, index), carrier, source, order,
+                FivePhasePearlStrike.id, () => !body.Closing,
+                () => body.TrySampleOutlet(World.world.getCurWorldTime(), out var outlet) ? outlet : null,
+                range: range);
+            if (shot == null) continue;
+            follow.TrackProjectile(shot, () => body.Pulse(World.world.getCurWorldTime()));
         }
-        runtime.SetInteger(PulsesRemaining, remaining - 1);
-        if (remaining == 1) runtime.activity_until = now + PearlOpening.Seconds + .15d;
+        runtime.SetInteger(PulsesRemaining, 0);
+        runtime.activity_until = now + SpellRingFormation.FirstRelease + formation.Delay(formation.Count - 1) * .001d + .15d;
     }
 
     private static void EndFivePhasePearlStrike(

@@ -33,7 +33,7 @@ ActiveAbilityTargetMode.Point)
     internal const string AbilityId = "basic.thunder_stomp";
 
     /// <summary>一次灵力费用、点选距离和以真脚点量取的伤害半径。</summary>
-    internal const float Cost = 5f, MinRange = 1.6f, Range = 2f, Radius = 1f;
+    internal const float Cost = 5f, MinRange = 1.6f, Range = 3.7f, Radius = 1f;
 
     /// <summary>相对地面的跃起最高点和允许触及的敌人脚高，单位为地块。</summary>
     internal const float Peak = .55f;

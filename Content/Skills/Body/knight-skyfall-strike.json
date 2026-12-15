@@ -94,6 +94,7 @@
       },
       {
         "Id": "shock",
+        "Scale": 1.5,
         "Form": "rift_burst",
         "Matter": "earth",
         "Surface": "stone",

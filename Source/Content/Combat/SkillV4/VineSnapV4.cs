@@ -32,8 +32,10 @@ internal static class VineSnapV4
         if (!cast.Allows((Vector2)origin + frame.Forward * RootAt)) return;
         float reach = Reach(frame.Size), width = HalfWidth * frame.Size.x;
         Vector3 tip = origin + (Vector3)(frame.Forward * reach);
-        if (tip.z <= .01f && cast.Allows(tip))
-            context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)tip, direction: frame.Forward));
+        var strip = SpellGroundFootprint.Strip((Vector2)origin + frame.Forward * RootAt, tip, width);
+        var ground = GroundCoverageV4.Resolve(cast, strip, context.Part.Step.FollowPermission);
+        if (tip.z <= .01f && ground.Cells.Count > 0)
+            context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)tip, direction: frame.Forward, ground: ground));
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
         foreach (Actor actor in CombatTargeting.EnemiesAround(origin, Mathf.Sqrt(reach * reach + width * width), enemies))
         {
@@ -41,8 +43,8 @@ internal static class VineSnapV4
             Vector2 offset = point - origin;
             float along = Vector2.Dot(offset, frame.Forward);
             if (along < RootAt || along > reach || Mathf.Abs(Vector2.Dot(offset, frame.Side)) > width ||
-                Mathf.Abs(point.z - origin.z) > ReachHeight * frame.Size.z || !cast.Allows(point)) continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, point, actor.id, direction: frame.Forward));
+                Mathf.Abs(point.z - origin.z) > ReachHeight * frame.Size.z || !WorldSpellEffects.IncludesGround(ground, point)) continue;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, point, actor.id, direction: frame.Forward, ground: ground));
         }
     }
 

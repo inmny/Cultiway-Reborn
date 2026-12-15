@@ -146,6 +146,24 @@ using (var next = Take(false, true))
           "迟到的旧收尾无法归还新动作的控制");
 }
 Check(!HasControl("IsBusy"), "新动作退出后恢复原版控制");
+// 用真实的两次整身动作验证换侧时第一拍继承持物角，驱动进入发力时归还新动作。
+var openAction = actions.GetMethod("Begin", F);
+object BeginAction(string id, Vector2 direction) => openAction.Invoke(null,
+    new object[] { caster, Enum.Parse(actionIds, id), direction });
+var outgoing = BeginAction("StraightPunch", Vector2.right);
+double joinedAt = World.world.getCurWorldTime();
+var type = outgoing.GetType();
+type.GetMethod("ReleaseToRecovery", F).Invoke(outgoing, new object[] { joinedAt, .03f });
+var sample = type.GetMethod("Pose", F);
+object Pose(object action) => sample.Invoke(action, new object[] { joinedAt });
+var lean = sample.ReturnType.GetProperty("Lean", F);
+var preceding = (float)lean.GetValue(Pose(outgoing));
+using (var incoming = (IDisposable)BeginAction("FoldedElbow", Vector2.left))
+{
+    ((IDisposable)outgoing).Dispose();
+    Check(preceding != 0f && (float)lean.GetValue(Pose(incoming)) == -preceding && Find(caster) == incoming,
+        "反向衔接沿用上一拍倾角，旧动作释放不影响新动作");
+}
 Play(caster, "Study", "Activity", Vector2.right);
 Check(Kind(caster) == "Study", "换世界前存在活动动作");
 World.world.save_manager.loadWorld(fixture);

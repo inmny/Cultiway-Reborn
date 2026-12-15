@@ -21,6 +21,12 @@ public readonly struct SpellFrame(Vector3 position, Vector2 forward, Vector3 siz
     internal bool MovingPreparation { get; } = movingPreparation;
     internal bool Behind { get; } = behind;
     internal bool InRing { get; } = inRing;
+    /// <summary>以真实横截面折算落点作用，投射体与爆发可使用不同原始半径。</summary>
+    public float ImpactRadius(float basis) => basis * SpellScale.Horizontal(ContactSize);
+
+    /// <summary>画稿沿实际最大轴选择纹路密度。已经缩小的部分不重复乘原始倍率。</summary>
+    public float DetailScale => Mathf.Max(Size.x, Mathf.Max(Size.y, Size.z));
+
     public Vector2 Side => new(-Forward.y, Forward.x);
 
     /// <summary>将局部的横向、前向和竖向位置放入世界。</summary>
@@ -33,6 +39,13 @@ public interface ISpellBrush
 {
     void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f);
     void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f);
+}
+
+/// <summary>在原有主体上按当前轮廓绘制材质细节。</summary>
+internal interface ISpellDetailBrush
+{
+    /// <summary>共用当前帧的真实姿态、结构和材质。</summary>
+    void PaintScale(in SpellFrame frame, in SpellVolume volume, SpellRecipe recipe);
 }
 
 /// <summary>基础法术只定义空间形状以及各尺寸各阶段的画法。</summary>
@@ -155,6 +168,24 @@ public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, 
                     piece.Cells is HashSet<Vector2Int> cells && area.Cells != null && cells.SetEquals(area.Cells))) return;
             pieces.Add(area);
         }
+    }
+
+    /// <summary>地表实变只传成功格。分片分别取交集，跨片空白不能被总包围框填平。</summary>
+    internal SpellGroundFootprint ChangedCells(HashSet<Vector2Int> cells)
+    {
+        if (Pieces == null) return new(Volume, Source, Inner, Arc, cells);
+        var changed = new List<SpellGroundFootprint>();
+        foreach (var piece in Pieces)
+        {
+            var intersection = new HashSet<Vector2Int>();
+            if (piece.Cells != null)
+            {
+                foreach (var cell in piece.Cells)
+                    if (cells.Contains(cell)) intersection.Add(cell);
+            }
+            if (intersection.Count > 0) changed.Add(piece.ChangedCells(intersection));
+        }
+        return changed.Count > 0 ? Combine(changed) : new(Volume, Source, Inner, Arc, cells);
     }
 
     internal SpellGroundFootprint WithVolume(in SpellVolume next, float hole) => new(next, Source, hole, Arc, Cells);

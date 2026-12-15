@@ -1,0 +1,39 @@
+using System;
+using Cultiway.Const;
+using Cultiway.Content.Components;
+using Cultiway.Core.Components;
+using Friflo.Engine.ECS;
+
+namespace Cultiway.Content.Crafting;
+
+/// <summary>按日历和真实材料给工序定价。后续仍由装备和法器修改时间及进度。</summary>
+internal static class Workload
+{
+    /// <summary>完成作品积累熟练度，收益递减。</summary>
+    internal static float Proficiency(Actor actor, string kind)
+    {
+        actor.data.get("Cultiway.Work.Done." + kind, out int completed, 0);
+        return 1 + Math.Min(1, (float)Math.Log(1 + completed) * .18f);
+    }
+
+    /// <summary>仅正式提交后计入个人经历。</summary>
+    internal static void Complete(Actor actor, string kind)
+    {
+        string key = "Cultiway.Work.Done." + kind;
+        actor.data.get(key, out int count, 0);
+        actor.data.set(key, Math.Min(10000, count + 1));
+    }
+
+    /// <summary>用材料实际品阶和份数计算单步世界秒。第一步承担准备时间。</summary>
+    internal static float Step(Actor actor, Entity item, int progress, bool forging)
+    {
+        var batch = item.GetRelations<CraftOccupyingRelation>();
+        int quality = 0;
+        for (int i = 0; i < batch.Length; i++)
+            if (batch[i].item.TryGetComponent(out ItemLevel level)) quality = Math.Max(quality, level);
+        float days = forging ? 1.4f : .55f;
+        if (progress == 0) days += forging ? 1.6f : .45f;
+        float difficulty = 1 + quality * quality / (forging ? 45f : 38f);
+        return days * difficulty * TimeScales.SecPerDay / Proficiency(actor, forging ? "forge" : "brew");
+    }
+}

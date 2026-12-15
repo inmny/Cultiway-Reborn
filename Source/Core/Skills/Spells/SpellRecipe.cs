@@ -36,10 +36,12 @@ public readonly struct SpellTileChange(long tileId, Vector3 point, string operat
 public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long target = 0, float amount = 0f,
     Vector2 direction = default, SpellSubject subject = SpellSubject.Unspecified, Vector3? from = null,
     IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null, SpellGroundFootprint? ground = null,
-    Vector2? recipientFoot = null)
+    Vector2? recipientFoot = null, Vector3 appliedVelocity = default)
 {
     public SpellEventKind Kind { get; } = kind;
     /// <summary>已结算对象当时的脚点，可能和碰撞发生的位置不同。</summary>
+    /// <summary>受力判定后实际交给目标的速度变化，抵抗时为零。</summary>
+    public Vector3 AppliedVelocity { get; } = appliedVelocity;
     public Vector2? RecipientFoot { get; } = recipientFoot;
     public Vector3 Point { get; } = point;
     public long Target { get; } = target;
@@ -70,7 +72,7 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
     /// <summary>补充落区或状态回执时，保留同一次结算的其余资料。</summary>
     private SpellEvent(in SpellEvent original, SpellGroundFootprint? ground, Combat.StatusReceipt status)
         : this(original.Kind, original.Point, original.Target, original.Amount, original.Direction, original.Subject,
-            original.From, original.Tiles, original.GuardHeld, ground, original.RecipientFoot) => Status = status;
+            original.From, original.Tiles, original.GuardHeld, ground, original.RecipientFoot, original.AppliedVelocity) => Status = status;
 
     /// <summary>附上实际生效或解除的状态实例。</summary>
     internal SpellEvent WithStatus(Combat.StatusReceipt status) => new(this, Ground, status);
@@ -100,6 +102,12 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal bool ConfirmsDirectHit { get; set; }
     /// <summary>生成场景或核对联动条件时沿用正式编排保留的后招资料。</summary>
     internal SpellRecipe Continuation { get; set; }
+    /// <summary>同一轮阵列最多接受几次此阶段，零沿用通常的重复规则。</summary>
+    internal int StageLimit { get; set; }
+    /// <summary>一次受理排入的后续批数，供编译期计算。</summary>
+    internal int StageBatches { get; set; } = 1;
+    /// <summary>汇合时至少需要的独立法体数。</summary>
+    internal int GatherMinimum { get; set; }
     internal bool UsesFormationGround { get; set; }
     internal SpellDamageFrequency DamageFrequency { get; set; }
 }
@@ -146,6 +154,10 @@ public sealed class SpellRecipe(SpellShape shape)
     /// <summary>高处离手时，允许法体提供自带下降和反弹的路线。</summary>
     internal TrajectoryRule ElevatedTrajectory;
     public SpellLayout Layout;
+    /// <summary>可选的动态阵势，实际节拍仍归原阵列。</summary>
+    internal SpellSwarm Swarm;
+    /// <summary>这一轮被收束的真实触点，供预警与余迹使用。</summary>
+    internal IReadOnlyList<Vector2> Gathering;
     public int Count = 1;
     public float Spacing;
     public float Interval;
@@ -166,6 +178,28 @@ public sealed class SpellRecipe(SpellShape shape)
     internal string TerrainOperation;
     /// <summary>需要沿地表运行的法体必须先送到地面。</summary>
     internal bool SurfaceBound;
+    /// <summary>能波及地面的爆炸半径，沿用人物接触的实际尺度。</summary>
+    internal Func<SpellFrame, float> BlastRadius;
+    /// <summary>在分发触点之前一次性确认本拍作用面。派生和接续保留同一份求解规则。</summary>
+    internal Func<SpellInstance, SpellEvent, SpellGroundFootprint?> ResolveGround;
+    /// <summary>人物提供水平位置，实际术式以该位置的地面为终点。起点高度仍由施法源决定。</summary>
+    internal bool GroundAim;
+    /// <summary>交替使用的同阵配方。首位由主术自身承担，子体无需再持有整阵。</summary>
+    internal SpellRecipe[] Companions;
+    /// <summary>按真实出手时间排好序的成员索引，零为主术。</summary>
+    internal byte[] CastOrder;
+    /// <summary>成员本来的射程。整阵展示最远可达处，放行时各自检查。</summary>
+    internal float MemberRange;
+    /// <summary>保留原生运动的成员只接收目标，不覆盖自身位置计算。</summary>
+    internal bool NativeMotion;
+
+    /// <summary>按稳定阵位取本次使用的形体、接触和效果。</summary>
+    internal SpellRecipe MemberAt(int index)
+    {
+        if (Companions == null) return this;
+        int position = CastOrder[index];
+        return position == 0 ? this : Companions[position - 1];
+    }
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
     internal float Preparation => Mathf.Max(Windup, FormsRing ? SpellRingFormation.FirstRelease : Opening.Seconds);
     public bool PoseOncePerFormation;
@@ -189,6 +223,14 @@ public sealed class SpellRecipe(SpellShape shape)
     internal string[] PreparedTraits;
     /// <summary>正式施法提供的整身动作。词条复制时沿用。</summary>
     internal ActorActionId? ActorAction;
+    /// <summary>从原式继承近身接触资格，改从远端投送或异地排阵后失效。</summary>
+    internal bool DirectStrike;
+    /// <summary>背身发力的近招以选点反向作为实际攻击方向。</summary>
+    internal bool StrikesBehind;
+    /// <summary>从人物起势朝向取得实际出刃方向。反推起势时也用这个对称变换。</summary>
+    internal Vector2 StrikeDirection(Vector2 facing) => StrikesBehind ? -facing : facing;
+    internal bool CloseStrike => DirectStrike && Source == null && Count == 1 && Arrangement == null &&
+                                 FlightRoute == SpellFlightRoute.Native && Opening.Seconds <= 0f;
     internal bool KeepsCastDamageOrigin;
     public float Duration = 1f;
     public Func<CastStep, float> DurationByStep;
@@ -199,7 +241,22 @@ public sealed class SpellRecipe(SpellShape shape)
     public Vector3 Size = Vector3.one;
     public Vector3 Growth = Vector3.one;
     public float GrowthSeconds;
-    public float VisualScale = 1f;
+    /// <summary>实际能放大的部分。</summary>
+    internal SpellExtent Extent;
+    /// <summary>编排前一组的原生份数。</summary>
+    internal int NativeCount = 1;
+    /// <summary>本次选择的集中投入，组内分配发生在施放时。</summary>
+    internal Vector3 Concentration = Vector3.one;
+    /// <summary>额外的规模变化规则。</summary>
+    internal ScaleChange Changes;
+    /// <summary>演武台手动试验相对于自然尺寸的倍率。</summary>
+    internal float TrialScale = 1f;
+    /// <summary>已经按当前施术者和阵列分摊的配方副本。</summary>
+    internal bool Allocated;
+    /// <summary>单体作用强度和挡面耐力。</summary>
+    internal float Potency = 1f, Stability = 1f;
+    /// <summary>需要在起势时分配画稿的法体读取成熟尺度。</summary>
+    internal float ArtScale => Mathf.Max(Size.x * Growth.x, Mathf.Max(Size.y * Growth.y, Size.z * Growth.z));
     public ContactRule Contact;
     /// <summary>特殊轮廓产生的真实触点。更换命中效果时仍保留这些触点。</summary>
     public IReadOnlyList<EffectRule> ContactEvents = Array.Empty<EffectRule>();
@@ -241,7 +298,8 @@ public sealed class SpellAffix
     public Vector3? Growth;
     public float? GrowthSeconds;
     public Vector3 SizeMultiplier = Vector3.one;
-    public float VisualMultiplier = 1f;
+    /// <summary>加入本次配方的成长方式。</summary>
+    internal ScaleChange Changes;
     public IReadOnlyList<EffectRule> ReplaceEffects;
     public IReadOnlyList<EffectRule> AddEffects = Array.Empty<EffectRule>();
     public IReadOnlyList<string> Traits = Array.Empty<string>();
@@ -250,7 +308,11 @@ public sealed class SpellAffix
 /// <summary>合成配方并从最终有效效果收集装饰属性。</summary>
 public static class RecipeComposer
 {
-    public static SpellRecipe Compose(SpellRecipe basis, params SpellAffix[] affixes)
+    public static SpellRecipe Compose(SpellRecipe basis, params SpellAffix[] affixes) =>
+        ComposeGroup(basis, SpellEventKind.None, affixes);
+
+    /// <summary>编排时允许其他成员提供触发事件。成品按成员分派规则，各自的可交付事件保持独立。</summary>
+    internal static SpellRecipe ComposeGroup(SpellRecipe basis, SpellEventKind groupEvents, params SpellAffix[] affixes)
     {
         SpellRecipe result = basis.Copy();
         var replaced = new HashSet<string>();
@@ -278,14 +340,14 @@ public static class RecipeComposer
             ReplaceValue(ref result.GrowthSeconds, affix.GrowthSeconds, replaced, nameof(affix.GrowthSeconds));
             Replace(ref effects, affix.ReplaceEffects, replaced, nameof(affix.ReplaceEffects));
             result.Size = Vector3.Scale(result.Size, affix.SizeMultiplier);
-            result.VisualScale *= affix.VisualMultiplier;
+            result.Changes |= affix.Changes;
             added.AddRange(affix.AddEffects);
             traits.AddRange(affix.Traits);
         }
         added.InsertRange(0, effects);
         result.Effects = added.AsReadOnly();
         result.Traits = traits.AsReadOnly();
-        Validate(result);
+        Validate(result, groupEvents);
         result.PreparedTraits = VisualTraits(result);
         return result;
     }
@@ -324,7 +386,7 @@ public static class RecipeComposer
         if (!replaced.Add(field)) throw new ArgumentException($"两个词条同时替换同一项设置（{field}）");
     }
 
-    private static void Validate(SpellRecipe recipe)
+    private static void Validate(SpellRecipe recipe, SpellEventKind groupEvents)
     {
         if (recipe.Origin == null || recipe.Trajectory == null || recipe.Count < 1 || recipe.Count > 128 ||
             !(recipe.Duration > 0f && recipe.Duration < float.PositiveInfinity) ||
@@ -332,12 +394,12 @@ public static class RecipeComposer
             !NonNegative(recipe.GrowthSeconds) || !NonNegative(recipe.PulseInterval) || !NonNegative(recipe.AfterTravel) ||
             !NonNegative(recipe.Contact.Barrier) || !NonNegative(recipe.Contact.Force) ||
             !Positive(recipe.Size) || !Positive(recipe.Growth) ||
-            !(recipe.VisualScale > 0f && recipe.VisualScale < float.PositiveInfinity))
+            !(recipe.TrialScale > 0f && recipe.TrialScale < float.PositiveInfinity))
             throw new ArgumentException("法术配方的数量、尺寸、时间或规则无效");
 
         SpellEventKind available = AvailableEvents(recipe);
         CheckEvents(recipe.ContactEvents, available);
-        CheckEvents(recipe.Effects, available);
+        CheckEvents(recipe.Effects, available | groupEvents);
     }
 
     /// <summary>从实际触点和效果逐步计算能出现的结果。</summary>
@@ -345,6 +407,7 @@ public static class RecipeComposer
     {
         SpellEventKind available = SpellEventKind.Released | SpellEventKind.Expired |
             SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
+        if ((recipe.Changes & ScaleChange.Divide) != 0) available |= SpellEventKind.Split;
         if (recipe.Contact.Barrier > 0f || recipe.GuardsOpening) available |= SpellEventKind.Intercepted;
         if (recipe.PulseInterval > 0f) available |= SpellEventKind.Pulse;
         if (recipe.Source is { Transit: > 0f } or { DeliversProjectile: true })

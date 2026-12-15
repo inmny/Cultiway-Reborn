@@ -1,6 +1,7 @@
 using Cultiway.Content.Combat;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Visuals;
 using Cultiway.Core.EventSystem.Systems;
 using UnityEngine;
 using strings;
@@ -105,6 +106,16 @@ public sealed partial class ConstructedAbilityService
                 Vector2 force = direction.normalized * (2f * contact.EffectScale);
                 Vector3 before = ConstructedActorImpulse.Velocity(target);
                 bool pushed = ApplyLegacyGroundSlide(target, source, force.x, force.y);
+                if (pushed)
+                {
+                    Vector3 point = BodyFoot(target) + Vector3.forward * (.52f * SpatialActorPose.Height(target));
+                    for (int i = -3; i <= 3; i++)
+                    {
+                        Vector3 ray = Quaternion.AngleAxis(i * 14f, Vector3.forward) * (Vector3)force.normalized;
+                        SpatialVisualEffects.Particle(point, ray * (6f - .6f * Mathf.Abs(i)) + Vector3.forward * (i * .58f),
+                            new Color(1f, .8f, .35f), .14f, .22f);
+                    }
+                }
                 return new ConstructedTargetResponse(targetId, ConstructedActorImpulse.Velocity(target) - before,
                     pushed, 0f, 0f, damage: settled);
             case FormationTargetEffect.YinDrain:

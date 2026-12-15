@@ -378,6 +378,7 @@ internal static class CraftSessionService
                 ingredient.AddTag<TagConsumed>();
                 tagged.Add(ingredient);
             }
+            Core.Testing.ExperimentSession.Current?.Record("start." + process, actor.id, craftingItem.Pid);
             return true;
         }
         catch (Exception exception)

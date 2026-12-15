@@ -349,7 +349,7 @@ public partial class ArtifactAbilities
                 runtime,
                 ArtifactVisualChannels.Drain,
                 new Vector3(evt.Victim.current_position.x, evt.Victim.current_position.y, evt.Victim.position_height + .18f),
-                intensity: stored);
+                target: evt.Victim, intensity: stored);
         }
     }
 

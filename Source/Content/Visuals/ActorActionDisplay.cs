@@ -1,3 +1,4 @@
+using Cultiway.Content.KnightCombat;
 using System;
 using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
@@ -39,12 +40,23 @@ internal static class ActorActionDisplay
         ActorActionPose pose = action?.Pose(now) ?? new ActorActionPose(0f, 1f, 1f);
         Vector2 direction = action?.Direction ?? Vector2.zero;
         bool followsAim = action?.Clip.FollowsAim == true;
+        if (action is { Source: ActorActionSource.Ability, Phase: ActorActionPhase.Recover } &&
+            !actor.under_forces && !actor.isInAir() && KnightTechniqueChains.TryFollowDirection(actor, out Vector2 nextDirection))
+        {
+            var stance = ActorActionClips.Ready(WeaponCombatProfile.For(actor.getWeaponAsset()?.group_id).LongGrip);
+            float turn = Mathf.SmoothStep(0f, 1f, action.Progress);
+            pose = new ActorActionPose(Mathf.Lerp(pose.Lean, stance.Lean, turn),
+                Mathf.Lerp(pose.Scale.x, stance.Scale.x, turn), Mathf.Lerp(pose.Scale.y, stance.Scale.y, turn),
+                Mathf.Lerp(pose.Reach, stance.Reach, turn), Mathf.LerpAngle(pose.ItemAngle, stance.ItemAngle, turn), pose.Frame);
+            direction = Vector2.Lerp(direction.normalized, nextDirection, turn);
+            followsAim = true;
+        }
         bool ready = pose.AtRest && action?.Source != ActorActionSource.Activity && actor.has_attack_target &&
                      actor.attack_target?.isAlive() == true && actor.isAlive() && !actor.is_unconscious &&
                      !actor.under_forces && !actor.isInAir() && !actor.isInMagnet();
         if (ready)
         {
-            pose = ActorActionClips.Ready(actor.hasWeapon() && actor.getWeaponAsset()?.group_id is "spear" or "staff");
+            pose = ActorActionClips.Ready(actor.hasWeapon() && WeaponCombatProfile.For(actor.getWeaponAsset()?.group_id).LongGrip);
             direction = actor.attack_target.current_position - actor.current_position;
             followsAim = true;
         }

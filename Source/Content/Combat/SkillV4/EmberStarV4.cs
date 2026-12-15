@@ -342,7 +342,7 @@ internal static class EmberStarV4
             BurstAt = frame.Age;
             ActorExtend.HealthLossConfirmed -= OnHealthLost;
 
-            float visual = part.Recipe.VisualScale;
+            float visual = part.Recipe.ArtScale;
             float scale = GroundScale(frame.Size) * visual;
             float growth = frame.Size.z * visual;
             float burstAge = part.Frame.Age - BurstAt;

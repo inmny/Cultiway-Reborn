@@ -57,8 +57,8 @@ public sealed class YuanshenNodeMovementSystem
                 ref state.tether_interference_seconds,
                 ref state.tether_last_interference_at,
                 deltaTime);
-            if ((owner.isJustAttacked() ||
-                 !YuanshenAnchorNetworkService.IsNodeWithinTether(actor, node, position.v2)) &&
+            // 原版在本人开始攻击冷却时写入时间戳。协战节点随牵引、任务与消耗归返。
+            if (!YuanshenAnchorNetworkService.IsNodeWithinTether(actor, node, position.v2) &&
                 state.tether_condition != YuanshenTetherCondition.Severed)
                 state.action = YuanshenNodeAction.Returning;
 

@@ -12,8 +12,8 @@ public sealed partial class OfficialEffects
     private enum Shape
     {
         Shard, Blade, Sword, Palm, Flame, Vapor, Wave, Wall, Shield, Growth, Lightning, Seal, Field, Whale,
-        Colossus, Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark, Binding, Frost, Bell, Dragon, SectVein,
-        Veil, FoldedWard, Wake
+        Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark, Binding, Frost, Bell, SectVein,
+        Veil, FoldedWard, Wake, Slate
     }
 
     /// <summary>同种运动复用绘制结果，只为实际用到的阶段生成贴片。</summary>
@@ -30,13 +30,15 @@ public sealed partial class OfficialEffects
         }
 
         registry.Add("cultiway:contact", input => new ContactEffect(input, Get(Shape.Shard, 0), Get(Shape.Seal, 0)));
+        registry.AddPainter(SpreadPainter, DrawSpread);
         RegisterSkillPainters(registry);
         RegisterFormationPainters(registry);
         RegisterArtifactPainters(registry);
     }
 
-    /// <summary>正式形体按登记取画法，未登记的草稿使用基础碎片。</summary>
-    public static string ShapeFor(string form) => Key(PublishedShape(form) ?? Shape.Shard);
+    /// <summary>只有明确登记的形体才转为像素画，其他形体保留自身模型。</summary>
+    public static string ShapeFor(string form) =>
+        form == "contact_volume" ? SpreadPainter : PublishedShape(form) is { } shape ? Key(shape) : null;
 
     /// <summary>按用途选取色阶主色，已有显式染色时可被覆盖。</summary>
     public static Rgba32 ColorFor(string form)
@@ -45,7 +47,7 @@ public sealed partial class OfficialEffects
         if (Has(form, "ice", "frost")) return new Rgba32(171, 233, 255);
         if (Has(form, "water", "wave", "steam")) return new Rgba32(115, 212, 226);
         if (Has(form, "fire", "flame", "furnace", "fox_breath", "solar", "yang")) return new Rgba32(255, 165, 70);
-        if (Has(form, "lightning", "thunder", "colossus")) return new Rgba32(151, 215, 255);
+        if (Has(form, "lightning", "thunder")) return new Rgba32(151, 215, 255);
         if (Has(form, "wood", "leaf", "tree", "vine", "root", "healing", "rejuvenation")) return new Rgba32(136, 225, 120);
         if (Has(form, "poison")) return new Rgba32(144, 189, 82);
         if (Has(form, "earth", "stone", "rock", "mountain", "palm", "fracture")) return new Rgba32(231, 176, 114);
@@ -133,7 +135,7 @@ public sealed partial class OfficialEffects
     private PixelImage Get(Shape shape, int phase, string material = null)
     {
         if (material != "fire" && shape is Shape.Sword or Shape.Blade or Shape.Shard or Shape.Seal or Shape.Wall or
-                Shape.Ring or Shape.Spark or Shape.Binding or Shape.Frost or Shape.Bell or Shape.Dragon or Shape.SectVein or
+                Shape.Ring or Shape.Spark or Shape.Binding or Shape.Frost or Shape.Bell or Shape.SectVein or
                 Shape.Veil or Shape.FoldedWard or Shape.Wake)
             phase = 0;
         var key = (shape, phase, material);
@@ -150,9 +152,8 @@ public sealed partial class OfficialEffects
             case Shape.Wake:
                 PaintArtifactSilhouette(shape, surface);
                 break;
-            case Shape.Dragon:
             case Shape.SectVein:
-                PaintFormationSilhouette(shape, surface);
+                PaintSectVein(surface);
                 break;
             case Shape.Binding:
             case Shape.Frost:
@@ -188,9 +189,6 @@ public sealed partial class OfficialEffects
                 break;
             case Shape.Whale:
                 Whale(surface, phase);
-                break;
-            case Shape.Colossus:
-                Colossus(surface, phase);
                 break;
             case Shape.Wall:
                 for (int i = 0; i < 6; i++)
@@ -299,6 +297,14 @@ public sealed partial class OfficialEffects
             float noise = PixelMotion.Noise(91 + phase / 3, y * 79 + x);
             switch (shape)
             {
+                case Shape.Slate:
+                    double edge = Math.Max(Math.Abs(u) * .96, Math.Abs(v) * .76 + Math.Abs(u) * .51);
+                    if (edge > .94 || v < -.88) return null;
+                    if (edge > .84 || v > .91) return Gray(62);
+                    if (edge > .74 || v < -.70) return Gray(u + v < 0 ? 255 : 119);
+                    if (Math.Abs(u) + Math.Abs(v) * .72 < .29) return Gray(255);
+                    if (Math.Abs(v + .23 * u + .28) < .065) return Gray(105);
+                    return Gray(u < .02 ? v < -.33 ? 236 : 195 : 147);
                 case Shape.Flame:
                     double core = Math.Sqrt(Math.Pow((u - .24) * 1.24, 2) + v * v * 1.2);
                     double tail = Math.Abs(v + Math.Sin(u * 16 - age * 6) * .16) * (1.3 + Math.Max(0, -u));
@@ -358,21 +364,6 @@ public sealed partial class OfficialEffects
         surface.Polygon(Gray(231), new(4, 14), new(12, 15), new(21, 13), new(30, 15), new(24, 11), new(13, 9), new(5, 11));
         surface.Polygon(Gray(87), new(15, 15), new(23, 16), new(33, 7), new(29, 4), new(24, 5));
         surface.Fill(new PixelRect(8, 18, 2, 2), Gray(40));
-    }
-
-    /// <summary>用灰阶和色块画出脚掌、石甲和头部。</summary>
-    private static void Colossus(PixelSurface surface, int phase)
-    {
-        float sway = (phase % 5) * .4f;
-        surface.Polygon(Gray(45), new(3, 0), new(20, 0), new(24, 12), new(34, 0), new(45, 0), new(35, 17),
-            new(41, 23), new(33, 26), new(28, 23), new(28, 29), new(21, 31), new(16, 28), new(15, 23),
-            new(9, 24), new(5, 18), new(13, 13));
-        surface.Polygon(Gray(135), new(12, 18), new(18, 24), new(28, 24), new(34, 18), new(25, 11), new(19, 12));
-        surface.Polygon(Gray(191), new(9, 23), new(13, 24), new(19, 19), new(14, 16), new(7, 17));
-        surface.Polygon(Gray(165), new(28, 22), new(34, 25), new(41 + sway, 22), new(40, 17), new(33, 16));
-        surface.Fill(new PixelRect(19, 27, 7, 2), Gray(247));
-        surface.Polygon(Gray(114), new(7, 2), new(15, 14), new(20, 11), new(17, 2));
-        surface.Polygon(Gray(88), new(31, 10), new(35, 12), new(42, 1), new(35, 2));
     }
 
     /// <summary>像素明暗同一个色阶，材质颜色最后在实例染色。</summary>

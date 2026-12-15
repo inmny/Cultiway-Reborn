@@ -52,11 +52,13 @@ internal static partial class SweepRayCast
     /// <summary>某一时刻的光刃方向和裁短后的终点距离。</summary>
     /// <param name="direction">这一拍的刃向。</param>
     /// <param name="reach">脚下到刃尖的距离。</param>
-    internal readonly struct Edge(Vector2 direction, float reach)
+    internal readonly struct Edge(Vector2 direction, float reach, float width = EdgeRadius)
     {
         /// <summary>刃向及从脚下算起的实际长度。</summary>
         internal readonly Vector2 Direction = direction;
         internal readonly float Reach = reach;
+        /// <summary>光刃在本次实际扫掠中的半宽。</summary>
+        internal readonly float Width = width;
     }
 
     internal static bool TryContact(long id, in AbilityCapsule body, float at, Vector3 pivot, Edge edge,

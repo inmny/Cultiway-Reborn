@@ -47,5 +47,5 @@ internal static partial class KindleSparkCast
     internal static bool CanReceiveSpark(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { burnable: true, liquid: false, explodable: false } surface &&
         !surface.IsType("fireworks") && tile.building?.isBurnable() != true &&
-        !tile.isOnFire() && scope?.Allows(AbilityId, tile) != false;
+        !tile.isOnFire() && !SkillV4.WorldInfluence.Burning(tile) && SkillV4.WorldInfluence.Allows(SkillV4.WorldImpact.Fire | SkillV4.WorldImpact.Surface) && scope?.Allows(AbilityId, tile) != false;
 }

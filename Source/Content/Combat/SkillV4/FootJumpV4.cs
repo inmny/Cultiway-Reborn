@@ -57,15 +57,22 @@ internal static class FootJumpV4
             accepts: actor => !actor.isInAir() && jump.RouteIsOpen(effect.Result.Point, actor.current_position));
     }
 
-    private sealed class JumpShape(bool thunder) : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt
+    private sealed class JumpShape(bool thunder) : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWorldSpellMotion, ISpellPartArt, ICombatTravel
     {
+        /// <summary>使用本形态的身法画法。</summary>
+        public StepKind Step => thunder ? StepKind.Thunder : StepKind.Stone;
+
+        /// <summary>踏击优先落在敌人附近，普通跳跃按落脚位置选用。</summary>
+        public CombatTravel Travel => thunder ? new(Minimum: ThunderStompCast.MinRange, Strikes: true) :
+            new(Minimum: StoneHopCast.MinRange);
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             float peak = part.Recipe.Trajectory(part.Step, part.Duration * .5f).z;
             var control = new JumpControl(cast, part, null, null, thunder, Recovery, peak);
             cast.Visuals.UseArt(part.Step.Index, root => new JumpArt(root, control, thunder, part.Step.Origin,
                 part.Step.Aim, part.Step.Forward, cast.Visuals.Seed - part.Step.Index,
-                ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size), part.Recipe.VisualScale));
+                ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size), part.Recipe.ArtScale));
         }
 
         private float Recovery => thunder ? ThunderStompCast.Recovery : StoneHopCast.Recovery;
@@ -124,7 +131,7 @@ internal static class FootJumpV4
             actor._jump_time = 0f;
             actor.checkFlipAgainstTargetPosition(goal);
             control.Place(origin, 0f);
-            float size = part.Recipe.VisualScale;
+            float size = part.Recipe.ArtScale;
             int seed = unchecked((int)cast.Id - part.Step.Index);
             float radius = ThunderStompCast.Radius * WorldSpellEffects.GroundScale(part.Recipe.Size);
             cast.Visuals.UseArt(part.Step.Index, root => new JumpArt(root, control, thunder, origin, goal, direction, seed,

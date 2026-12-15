@@ -1,0 +1,93 @@
+using System;
+using Cultiway.Const;
+using Cultiway.Content.KingdomPolicies;
+
+namespace Cultiway.Content.FamilyFarming;
+
+public static partial class FamilyFarmService
+{
+    /// <summary>每月四次基础消耗，短日历至多维持原版衰减速度。战斗、生育和每次代谢量照旧。</summary>
+    internal static float NutritionInterval => Math.Max(SimGlobals.m.interval_nutrition_decay, TimeScales.SecPerMonth / 4);
+
+    /// <summary>当前可食库存与下次收割前的需要。原粮、运途和作物只影响生产，不算进现粮。</summary>
+    internal readonly struct FoodReserve
+    {
+        /// <summary>可直接食用的仓储份数。</summary>
+        internal readonly int Food;
+        /// <summary>需要周转的口粮，含补充营养和收割后的加工余量。</summary>
+        internal readonly int Required;
+        /// <summary>居民正运送的原粮和麦粮。</summary>
+        internal readonly int InTransit;
+        /// <summary>预计一年内可采收的麦株。</summary>
+        internal readonly int Crops;
+        /// <summary>提前备粮，尤其关注无库存时的原粮加工。</summary>
+        internal bool Shortage => Food < Required;
+
+        /// <summary>只保存用来决定本轮劳动优先级的数量。</summary>
+        internal FoodReserve(int food, int required, int inTransit, int crops)
+        {
+            Food = food;
+            Required = required;
+            InTransit = inTransit;
+            Crops = crops;
+        }
+    }
+
+    /// <summary>人口、在田作物与背包按村庄轮换复查，派工和磨粮共用同一份估计。</summary>
+    internal static FoodReserve Reserve(City city)
+    {
+        var state = State(city);
+        double now = World.world.getCurWorldTime();
+        if (now >= state.NextEstimate || state.DayLength != TimeScales.SecPerDay)
+        {
+            state.DayLength = TimeScales.SecPerDay;
+            state.NextEstimate = now + Math.Min(15, TimeScales.SecPerMonth / 4);
+            EstimateDemand(city, state);
+        }
+        return new FoodReserve(city.getTotalFood(), state.RequiredFood,
+            state.InTransit, state.StandingCrops);
+    }
+
+    /// <summary>结合真实代谢、幼儿储备及每批麦子的最早收获月。按一份麦粮的营养折算缺口。</summary>
+    private static void EstimateDemand(City city, FarmState state)
+    {
+        int transit = 0, need = 0, population = 0, metabolism = 0;
+        int meal = Math.Max(1, ResourceLibrary.wheat.restore_nutrition);
+        foreach (Actor actor in city.units)
+        {
+            if (actor.city != city || !actor.isAlive()) continue;
+            transit += actor.inventory.getResource(RawGrainId) + actor.inventory.getResource("wheat");
+            if (!actor.needsFood() || actor.isEgg()) continue;
+            population++;
+            metabolism += actor.subspecies.getMetabolicRate();
+            int reserve = actor.isBaby() ? SimGlobals.m.nutrition_start_level_baby : SimGlobals.m.nutrition_cost_new_baby;
+            need += Math.Max(0, reserve - actor.getNutrition());
+        }
+        // 下次只有少数麦子能收时，仍需为后续月份存粮。每个地块只计一株。
+        Array.Clear(state.Harvest, 0, state.Harvest.Length);
+        bool seasonal = KingdomPolicyService.Has(city, KingdomPolicyCard.SeasonalFarming);
+        int month = Date.getCurrentMonth();
+        state.StandingCrops = 0;
+        foreach (var zone in city.zones)
+        foreach (var building in zone.buildings_all)
+        {
+            if (!building.asset.wheat || building.current_tile.zone != zone || !building.isUsable()) continue;
+            int wait = FamilyCropCalendar.MonthsToHarvest(building, seasonal, month);
+            if (wait >= state.Harvest.Length) continue;
+            state.Harvest[wait]++;
+            state.StandingCrops++;
+        }
+        // 每月先扣需求，下一月再计可能到仓的麦粮。没有可用风车时不抵扣原粮。
+        bool mill = !KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) || city.countBuildingsType("type_windmill") > 0;
+        double monthly = metabolism * (double)TimeScales.SecPerMonth / NutritionInterval / meal;
+        double deficit = (double)need / meal, peak = deficit;
+        for (int i = 0; i < state.Harvest.Length; i++)
+        {
+            deficit += monthly;
+            peak = Math.Max(peak, deficit);
+            if (mill) deficit -= state.Harvest[i];
+        }
+        state.RequiredFood = Math.Max(1, population + (int)Math.Ceiling(peak));
+        state.InTransit = transit;
+    }
+}

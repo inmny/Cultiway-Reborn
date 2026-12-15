@@ -27,9 +27,8 @@ internal static class KindleSparkV4
         var world = (WorldSpellCast)context.World;
         SpellInstance part = context.Part;
         CastStep step = part.Step;
-        TrajectoryRule trajectory = part.Recipe.Trajectory;
         int seed = unchecked((int)world.Id - step.Index);
-        world.Visuals.UseArt(step.Index, root => new SparkArt(root, seed, part.Duration, age => trajectory(step, age)));
+        world.Visuals.UseArt(step.Index, root => new SparkArt(root, seed, part.Duration, part.PlannedAt));
     }
 
     private static Vector3 Origin(in CastAim aim, Vector3 slot)
@@ -67,6 +66,16 @@ internal static class KindleSparkV4
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.07f, .07f, .07f), frame.Forward, false);
+
+        /// <summary>候发点直接画在阵位上，点燃地块仍只在真实落地回执后显示。</summary>
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        {
+            if (!frame.MovingPreparation) return;
+            Vector2 size = new Vector2(.14f, .18f) * frame.Size.x * frame.Progress;
+            brush.Disc(frame.Position, size, "#74291d");
+            brush.Disc(frame.Position, size * .74f, "#ff8b35");
+            brush.Disc(frame.Position, size * .43f, "#fff3b0");
+        }
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {

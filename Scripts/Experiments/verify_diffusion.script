@@ -1,0 +1,104 @@
+// 在暂停的独立游戏中验证双场守恒、时步分割、月内读回和范围实扣，结束时恢复原图。
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Libraries;
+using Newtonsoft.Json;
+using HarmonyLib;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("需要独立副本");
+Config.paused = true;
+await Game.NextFrame();
+var service = typeof(WorldWakanService);
+var persistence = service.Assembly.GetType("Cultiway.Content.Persistence.WorldEnvironmentSaveService", true);
+var capture = AccessTools.Method(persistence, "CaptureWakan");
+var restore = AccessTools.Method(persistence, "RestoreWakan");
+var validate = AccessTools.Method(persistence, "ValidateWakan");
+var diffuse = (Action<float,bool>)AccessTools.Method(service, "Diffuse").CreateDelegate(typeof(Action<float,bool>));
+object Snapshot() => capture.Invoke(null, new object[] { World.world });
+void Load(object save) => restore.Invoke(null, new object[] { World.world, save });
+var original = Snapshot();
+if (original == null) throw new Exception("需先载入世界");
+try
+{
+    int width = MapBox.width, height = MapBox.height;
+    int center = 8 * width + 8;
+    double Total(bool dirty) => Enumerable.Range(0, width * height).Sum(i =>
+        (double)(dirty ? WorldWakanService.GetDirty(i) : WorldWakanService.GetClean(i)));
+    void Init()
+    {
+        WorldWakanService.InitializeWorld(width, height, 0);
+        WorldWakanService.AddClean(center, 200);
+        WorldWakanService.AddDirty(center, 75);
+    }
+    var field = AccessTools.Field(service,"cleanField");
+    var pending = AccessTools.Field(field.FieldType, "pending");
+    var dirtyField = AccessTools.Field(service,"dirtyField");
+    bool InFlight() => (bool)pending.GetValue(field.GetValue(null)) || (bool)pending.GetValue(dirtyField.GetValue(null));
+    async Task<int> Finish(bool clean)
+    {
+        int frames = 0;
+        while (InFlight())
+        {
+            if (frames++ > 150) throw new Exception("后台计算未交回结果");
+            await Game.NextFrame();
+            diffuse(0,clean);
+        }
+        return frames;
+    }
+    Init();
+    diffuse(10.24f, false);
+    await Finish(false);
+    if (WorldWakanService.GetClean(center) != 200 || WorldWakanService.GetDirty(center) >= 75)
+        throw new Exception("开关影响了另一张图");
+    diffuse(10.24f, true);
+    if (!InFlight() || WorldWakanService.GetClean(center) != 200) throw new Exception("未保留可用的前台库存");
+    WorldWakanService.WithdrawClean(center, 3);
+    WorldWakanService.AddClean(0, 17);
+    WorldWakanService.SetClean(width-1, 5);
+    object sample = Snapshot();
+    string json = JsonConvert.SerializeObject(sample);
+    object copy = JsonConvert.DeserializeObject(json, sample.GetType());
+    validate.Invoke(null, new object[]{copy});
+    int frames = await Finish(true);
+    bool gpu = (bool)AccessTools.Field(field.FieldType,"gpu").GetValue(field.GetValue(null));
+    foreach (int id in new[]{center-1,center+1,center-width,center+width})
+        if (WorldWakanService.GetClean(id) <= 0) throw new Exception("邻格未收到库存");
+    if (WorldWakanService.GetClean(0) != 17 || WorldWakanService.GetClean(width-1) != 5)
+        throw new Exception("旧场覆盖补给或设值");
+    var local = new CultivationResourceContext(null, 7, 7);
+    var area = new CultivationResourceContext(null, 7, 7, 4);
+    double before = Total(false);
+    float available = CultivationResources.WorldWakan.GetAvailable(in area);
+    float paid = CultivationResources.WorldWakan.WithdrawUpTo(in area, 300);
+    double loss = before - Total(false);
+    if (Math.Abs(before - 219) > .001 || Math.Abs(Total(true) - 75) > .001 ||
+        Math.Abs(loss - paid) > .001 || paid <= 0 || Math.Abs(available - paid) > .001 ||
+        CultivationResources.WorldWakan.GetAvailable(in local) > .0001) throw new Exception("实扣或守恒失配");
+    diffuse(10.24f, true);
+    Load(copy);
+    if (JsonConvert.SerializeObject(Snapshot()) != json) throw new Exception("月内记录读回不符");
+    diffuse(0,true);
+    await Finish(true);
+    if (Math.Abs(Total(false)-219) > .001) throw new Exception("旧回读写入新场");
+    Init();
+    for(int i=0;i<120;i++) diffuse(.8f,true);
+    await Finish(true);
+    var fast = Enumerable.Range(0,width*height).Select(i=>WorldWakanService.GetClean(i)).ToArray();
+    Init();
+    for(int i=0;i<4800;i++) diffuse(.02f,true);
+    await Finish(true);
+    float maxDifference = fast.Select((v,i)=>Math.Abs(v-WorldWakanService.GetClean(i))).Max();
+    if (maxDifference > .0001) throw new Exception("步长改变了扩散结果 " + maxDifference);
+    // 小尺寸强制进入后台 CPU，覆盖奇数行列以及右上边界。
+    WorldWakanService.InitializeWorld(17,13,0);
+    WorldWakanService.SetClean(220,100);
+    diffuse(10.24f,true);
+    await Finish(true);
+    double cpu = Enumerable.Range(0,221).Sum(i=>(double)WorldWakanService.GetClean(i));
+    if (Math.Abs(cpu-100) > .001 || WorldWakanService.GetClean(219) <= 0 || WorldWakanService.GetClean(203) <= 0)
+        throw new Exception("后台 CPU 丢失边界");
+    return new {width,height,device=UnityEngine.SystemInfo.graphicsDeviceName,gpu,frames,before,available,paid,loss,maxDifference,cpu};
+}
+finally { Load(original); }

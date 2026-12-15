@@ -121,6 +121,7 @@ internal static class StoneAndCharmV4
         Actor target = ReadTarget(world, hit.Target, charm);
         if (target == null) return;
 
+        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, target, world.CasterPower);
         string id = charm ? CharmId : StoneId;
         float duration = charm ? CharmTime : StoneTime;
         if (!target.addStatusEffect(id, duration, false) || ActiveStatus(target, id) is not { } status) return;

@@ -491,6 +491,9 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
             if (ground && aiWeight <= 0) continue;
             BaseSimObject aimObject = ground ? null : prepareTarget;
             bool ready = ActiveAbilityService.CanPrepare(caster, handle, aimObject);
+            // 选位可跨过上一招的短暂收势，实际出手仍逐次检查冷却、控制和目标。
+            bool close = descriptor.CloseStrike && (ready || ActiveAbilityService.ResolveControlState(caster, handle).BlockReason ==
+                ActiveAbilityControlBlockReason.Unavailable);
 
             var abilityTarget = new ActiveAbilityTarget(
                 aimObject,
@@ -537,7 +540,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
                 handle,
                 isReady: ready,
                 preferredTargetId: preferredTargetId, aimAtGround: ground,
-                contactTechnique: descriptor.Plan?.Body?.ControlsStance == true));
+                contactTechnique: close || descriptor.Plan?.Body?.ControlsStance == true));
         }
     }
 

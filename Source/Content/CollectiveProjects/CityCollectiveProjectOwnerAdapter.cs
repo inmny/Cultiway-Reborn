@@ -68,14 +68,24 @@ internal sealed class CityCollectiveProjectOwnerAdapter : ICollectiveProjectOwne
         ICollection<WorldTile> output)
     {
         if (city == null || output == null) return false;
-        var seen = new HashSet<int>();
-        AddZones(city.zones, city, output, seen);
-        if (includeAdjacent) AddZones(city.neighbour_zones, city, output, seen);
-        return seen.Count > 0;
+        return CollectIds(city, includeAdjacent, output).Count > 0;
     }
 
+    /// <summary>去重时同时交付合法编号与可选的地块顺序，执行复查不借用规划缓存。</summary>
+    internal static HashSet<int> CollectIds(City city, bool includeAdjacent, ICollection<WorldTile> output = null)
+    {
+        var seen = new HashSet<int>();
+        if (city == null) return seen;
+        AddZones(city.zones, city, output, seen);
+        if (includeAdjacent) AddZones(city.neighbour_zones, city, output, seen);
+        return seen;
+    }
+
+    /// <summary>自有区和无主邻区可用于工程。</summary>
+    internal static bool Allows(City city, TileZone zone) => zone != null && (zone.city == null || zone.city == city);
+
     /// <summary>把合法区域中的地块去重写入调用方集合。</summary>
-    private static void AddZones(
+    internal static void AddZones(
         IEnumerable<TileZone> zones,
         City owner,
         ICollection<WorldTile> output,
@@ -83,12 +93,12 @@ internal sealed class CityCollectiveProjectOwnerAdapter : ICollectiveProjectOwne
     {
         foreach (TileZone zone in zones)
         {
-            if (zone == null || zone.city != null && zone.city != owner) continue;
+            if (!Allows(owner, zone)) continue;
             WorldTile[] tiles = zone.tiles;
             for (int i = 0; i < tiles.Length; i++)
             {
                 WorldTile tile = tiles[i];
-                if (tile != null && seen.Add(tile.tile_id)) output.Add(tile);
+                if (tile != null && seen.Add(tile.tile_id)) output?.Add(tile);
             }
         }
     }

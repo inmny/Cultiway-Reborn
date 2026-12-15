@@ -11,8 +11,11 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static class TileWorkV4
 {
     /// <summary>按原净壤的格心与焦表条件翻土。</summary>
-    internal static SpellRecipe CleanEarth { get; } = Build(
-        CleanEarthCast.GatherTime, TileOperationV4.Clean,
+    internal static SpellRecipe CleanEarth { get; } = TurnSoil(TileOperationV4.Clean);
+    internal static SpellRecipe Restore { get; } = TurnSoil(TileOperationV4.Restore);
+
+    private static SpellRecipe TurnSoil(TileOperationV4 operation) => Build(
+        CleanEarthCast.GatherTime, operation,
         new TileShape<CleanEarthDrawing>(
             static (root, seed, _) => new CleanEarthDrawing(root, Vector2.zero, seed, default, default),
             static (art, point, size) => art.Place(point, size),

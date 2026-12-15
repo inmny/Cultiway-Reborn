@@ -20,6 +20,9 @@ internal static partial class SpellV4Catalog
         ["avatar_release"] = SpellSourceKind.Avatar,
         ["artifact_release"] = SpellSourceKind.Artifact,
         ["imprint_release"] = SpellSourceKind.Imprint,
+        ["companion_release"] = SpellSourceKind.Companion,
+        ["device_release"] = SpellSourceKind.Device,
+        ["dharma_release"] = SpellSourceKind.Dharma,
         ["borrow_release"] = SpellSourceKind.Borrow,
     };
 
@@ -34,6 +37,19 @@ internal static partial class SpellV4Catalog
             return id.Substring(0, id.Length - 5);
         return id is "imprint_release_master" or "borrow_release_master" ? id.Substring(0, id.Length - 7) : null;
     }
+
+    /// <summary>在游戏线程冻结需授权的来源，后台推演只读取当时可用的类别。</summary>
+    internal static string[] CaptureStations(Actor owner)
+    {
+        var found = new List<string>();
+        foreach (var pair in sources)
+            if (SpellStation.Mobile(pair.Value) && SpellStation.Bind(owner, pair.Value) != null ||
+                pair.Value == SpellSourceKind.Artifact && SpellSourceRuntime.CanBorrow(owner)) found.Add(pair.Key);
+        return found.ToArray();
+    }
+
+    internal static bool RequiresStation(string id) => SourceKey(id) is { } key &&
+        (SpellStation.Mobile(sources[key]) || sources[key] == SpellSourceKind.Artifact);
 
     internal static bool IsExpanded(string id) => SourceKey(id) is { } key && key != id;
     internal static bool IsSource(string id) => SourceKey(id) != null;
@@ -52,6 +68,7 @@ internal static partial class SpellV4Catalog
     private static bool Supports(SpellSourceKind kind, SpellDelivery delivery, string material) => delivery switch
     {
         SpellDelivery.None => false,
+        _ when SpellStation.Mobile(kind) => delivery is SpellDelivery.Flight or SpellDelivery.Directed or SpellDelivery.Site,
         SpellDelivery.Drop or SpellDelivery.Overhead => kind is SpellSourceKind.Cloud or SpellSourceKind.Array or SpellSourceKind.Gate,
         _ when kind == SpellSourceKind.Borrow => SpellFieldIndex.Supports(material) || BorrowedMatter.Supports(material),
         _ => true,

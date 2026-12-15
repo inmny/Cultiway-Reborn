@@ -17,7 +17,8 @@ public sealed class YaoAwakeningSystem : QuerySystem<YaoAwakeningPotential, Acto
 
     private readonly List<Entity> expired = new();
     private readonly List<Actor> awakeningCandidates = new();
-    private float timer;
+    /// <summary>跟随世界时间的批次间隔。</summary>
+    private Core.Performance.SimulationPeriod period;
     /// <summary>下批从上批之后继续，避免永远只处理查询开头的八只动物。</summary>
     private int scanOffset;
 
@@ -30,10 +31,14 @@ public sealed class YaoAwakeningSystem : QuerySystem<YaoAwakeningPotential, Acto
     /// <summary>先收集要移除的积累与满足条件的候选，查询结束后再提交结构变化。</summary>
     protected override void OnUpdate()
     {
-        timer -= Tick.deltaTime;
-        if (timer > 0f) return;
-        timer = YaoSetting.AwakeningEvaluationInterval;
+        if (period.ChangedWorld) scanOffset = 0;
+        int batches = period.Take(Tick.deltaTime, YaoSetting.AwakeningEvaluationInterval);
+        for (int i = 0; i < batches; i++) ProcessBatch();
+    }
 
+    /// <summary>在一次有界查询后提交到期的结果。</summary>
+    private void ProcessBatch()
+    {
         expired.Clear();
         awakeningCandidates.Clear();
         int processed = 0;

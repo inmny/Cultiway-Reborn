@@ -26,6 +26,8 @@ public class CityDistributeItemsSystem : QuerySystem<CityBinder>
                 var ce = cities[i].CE;
                 if (ce.Base == null || !ce.Base.isAlive()) continue;
                 var items = ce.GetItems();
+                var market = Autonomy.FinishedGoods.In(ce.Base);
+                bool ready = market.Refresh(ce.Base, items, Core.Performance.SimulationTime.DiagnosticTime);
                 using var pool = new ListPool<Entity>();
                 foreach (var item in items)
                 {
@@ -33,6 +35,12 @@ public class CityDistributeItemsSystem : QuerySystem<CityBinder>
                     
                     var data = item.Data;
                     if (data.Tags.HasAny(Tags.Get<TagOccupied, TagConsumed, TagUncompleted, TagRecycle>())) continue;
+                    if (Autonomy.SupplyOrders.Reserved(item)) continue;
+                    if (Autonomy.FinishedGoods.Kind(item) != Autonomy.Goods.Count)
+                    {
+                        if (ready) market.Match(ce.Base, item);
+                        continue;
+                    }
                     if (data.TryGet(out AliveTimeLimit limit))
                     {
                         var left_years = limit.value - data.Get<AliveTimer>().value;
@@ -41,7 +49,7 @@ public class CityDistributeItemsSystem : QuerySystem<CityBinder>
                             continue;
                         }
                     }
-                    pool.Add(item);
+                    if (!Autonomy.SupplyOrders.OfferStock(ce.Base, item)) pool.Add(item);
                 }
 
                 var units = ce.Base.units;

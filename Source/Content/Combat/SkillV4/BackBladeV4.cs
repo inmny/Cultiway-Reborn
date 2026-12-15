@@ -16,6 +16,7 @@ internal static class BackBladeV4
     internal static SpellRecipe Recipe { get; } = new(new BladeShape())
     {
         Origin = SpellOrigins.AtSource,
+        StrikesBehind = true,
         Windup = ReleaseAt,
         Duration = .01f,
         AfterTravel = Travel + Recovery + .025f,
@@ -23,11 +24,11 @@ internal static class BackBladeV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class BladeShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class BladeShape : SpellShape, ISceneBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index).Reverse = -part.Step.Forward;
+            Art(cast.Visuals, part.Step.Index).Reverse = part.Recipe.StrikeDirection(part.Step.Forward);
         }
 
         public bool CanSchedule(SpellRecipe recipe) => true;
@@ -36,10 +37,10 @@ internal static class BackBladeV4
         {
             BladeArt art = Art(cast.Visuals, part.Step.Index);
             Actor actor = cast.Caster;
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            art.Reverse = -part.Step.Forward;
+            Vector3 foot = cast.Foot;
+            art.Reverse = part.Recipe.StrikeDirection(part.Step.Forward);
             ActorActionControl stance = null;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
             {
                 if (!CanStart(actor)) return null;
                 stance = ActorActionControl.TryStart(actor.id);
@@ -76,9 +77,9 @@ internal static class BackBladeV4
                 return;
             BladeArt art = Art(world, frame.Seed);
             if (!art.Ended) return;
-            if (result.Kind == SpellEventKind.Damage && frame.Size.z > frame.ContactSize.z)
+            if (result.Kind == SpellEventKind.Damage && frame.DetailScale > 1f)
             {
-                art.Open(result.Point, frame.Size.z / frame.ContactSize.z);
+                art.Open(result.Point, frame.DetailScale);
                 world.KeepArt(frame.Seed, .70f, art.DrawAfter);
             }
             else if (result.Kind != SpellEventKind.Expired || art.Impact.Target == 0 && art.Impact.Phase == null)
@@ -147,11 +148,9 @@ internal static class BackBladeV4
             float nextOpen = Mathf.Clamp01(next.LandedAge / Travel);
             var from = Steel(foot, breadth, previousOpen);
             var to = Steel(foot, breadth, nextOpen);
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            CombatTargeting.CaptureBodies(foot, BackBladeCast.Range, new CombatTargeting.CastEnemies(cast.Caster.id, kingdom),
-                excluded, bodies);
-            Contact hit = FirstContact(from, to, foot, Reverse, 0f, 1f, World.world, kingdom,
-                cast.Caster.id, Allowed, bodies, previous);
+            cast.CaptureBodies(foot, BackBladeCast.Range * Mathf.Sqrt(breadth), excluded, bodies);
+            Contact hit = FirstContact(from, to, foot, Reverse, 0f, 1f, cast.Local == null ? World.world : null,
+                cast.AttackKingdom ?? cast.Caster?.kingdom, cast.Caster?.id ?? 0, Allowed, bodies, previous);
             previous.Clear();
             foreach (var body in bodies) previous[body.Id] = body.Boundary;
             if (hit.Fraction <= 1f)

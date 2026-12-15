@@ -28,7 +28,8 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>正式施放对应的可持续运行的作者效果。</summary>
     private static readonly Dictionary<long, long> effects = new();
     /// <summary>自主画法从本次受理时点开始推进。</summary>
-    private static readonly Dictionary<long, double> castStarts = new();
+    private static readonly Dictionary<long, ConstructedCastStarted> castStarts = new();
+    private static readonly Dictionary<long, ActorProjection.Pose> afterimages = new();
     /// <summary>同一次世界推进合并邻近地块的视觉余势。</summary>
     private static readonly HashSet<(long, int, int, int)> worldBursts = new();
     /// <summary>与当前共同画面配对的世界地表。</summary>
@@ -83,6 +84,8 @@ public sealed partial class PixelFxPresentation : ICanInit
         CityArtCast.Register();
         PixelFxCreationDraw.Init(CreationAlgorithms);
         new OfficialEffects().Register(runtime.Registry);
+        FormationField.Register(runtime.Registry);
+        FormationInk.Register(runtime.Registry);
         runtime.Error += error => UnityEngine.Debug.LogException(error);
         ConstructedAbilityService.CastStarted += Started;
         ConstructedAbilityService.ActionConfirmed += Action;
@@ -122,8 +125,9 @@ public sealed partial class PixelFxPresentation : ICanInit
             instance.Resource.Meshes.Length != 0) return false;
         string id = instance.Resource.Description.Id;
 
-        string appearance = instance.SurfaceFor(0) ?? instance.Matter?.Id ?? id;
-        Rgba32 palette = OfficialEffects.ColorFor(appearance);
+        string surface = instance.Resource.PartCount == 0 ? instance.Surface : instance.SurfaceFor(0);
+        string appearance = surface ?? instance.Matter?.Id ?? id;
+        Rgba32 palette = OfficialEffects.ColorFor(FormResource.MaterialFamily(appearance));
         if ((instance.Dye ?? instance.Tint) is Color explicitTint)
         {
             Color32 color = explicitTint;
@@ -146,17 +150,46 @@ public sealed partial class PixelFxPresentation : ICanInit
             instance.Terrain == null && instance.Geometry == null, appearance);
 
         string chosen = instance.PixelPainter ?? id;
-        double age = castStarts.TryGetValue(instance.CastId, out double started) ? time - started : time;
-        if (PixelFxCreationDraw.Draw(CreationAlgorithms, chosen, age, in pose, output)) return true;
-        if (TryDraw(chosen, in pose, output)) return true;
-        if (instance.Layer != null)
+        double age = castStarts.TryGetValue(instance.CastId, out var cast) ? time - cast.WorldTime : time;
+        string painter = chosen;
+        bool fallback = false;
+        int first = output.Count;
+        if (chosen == ActorProjection.Afterimage)
         {
-            PixelFxGroundLayers.Append(instance.Layer, palette, output);
-            return true;
+            if (!afterimages.TryGetValue(instance.CastId, out var frame))
+            {
+                frame = ActorProjection.Read(World.world.units.get(cast.SourceId));
+                if (instance.CastId != 0) afterimages[instance.CastId] = frame;
+            }
+            Vector3 point = transform.GetColumn(3);
+            float height = Mathf.Clamp(transform.lossyScale.x * 6f, .01f, 2.5f);
+            ActorProjection.Paint(output, frame, point + Vector3.forward * (height * .5f), height,
+                new Color32(193, 146, 255, (byte)(195 * pose.Build)), relativeHeight: pose.RelativeHeight);
         }
-
-        if (!shapeKeys.TryGetValue(id, out string key)) shapeKeys.Add(id, key = OfficialEffects.ShapeFor(id));
-        if (key != chosen) TryDraw(key, in pose, output);
+        else if (!PixelFxCreationDraw.Draw(CreationAlgorithms, chosen, age, in pose, output) &&
+            !TryDraw(chosen, in pose, output))
+        {
+            fallback = instance.PixelPainter != null;
+            if (instance.Layer != null)
+            {
+                PixelFxGroundLayers.Append(instance.Layer, palette, output);
+                painter = "ground";
+            }
+            else
+            {
+                if (!shapeKeys.TryGetValue(id, out string key)) shapeKeys.Add(id, key = OfficialEffects.ShapeFor(id));
+                if (key == null || key == chosen || !TryDraw(key, in pose, output))
+                {
+                    if (PixelFxExport.Recording)
+                        PixelFxExport.Drawn(cast.SourceId, instance.CastId, cast.AbilityId, id, "model",
+                            transform.MultiplyPoint3x4(bounds.center), size, fallback || key != null);
+                    return false;
+                }
+                painter = key;
+            }
+        }
+        if (PixelFxExport.Recording)
+            PixelFxExport.Pixels(cast.SourceId, instance.CastId, cast.AbilityId, id, painter, output, first, fallback);
         return true;
     }
 
@@ -172,7 +205,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>支持与正式能力编号绑定的作者工厂。</summary>
     private static void Started(ConstructedCastStarted value)
     {
-        castStarts[value.CastId] = value.WorldTime;
+        castStarts[value.CastId] = value;
         string key = "cast:" + value.AbilityId;
         Actor source = World.world.units.get(value.SourceId);
         Vector3 point = source == null ? default : Combat.SpatialActorPose.Foot(source);
@@ -259,6 +292,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static void Ended(ConstructedCastEnded value)
     {
         castStarts.Remove(value.CastId);
+        afterimages.Remove(value.CastId);
         var input = new EffectEvent(EffectEventKind.Ended, value.WorldTime, default, default, value.Cancelled ? 0 : 1);
         PixelFxExport.Note(value.AbilityId, value.CastId, in input);
         if (!effects.TryGetValue(value.CastId, out long effect)) return;
@@ -299,6 +333,8 @@ public sealed partial class PixelFxPresentation : ICanInit
         retained.Clear();
         effects.Clear();
         castStarts.Clear();
+        afterimages.Clear();
+        ActorProjection.Clear();
         worldBursts.Clear();
         failed.Clear();
         failedPainters.Clear();

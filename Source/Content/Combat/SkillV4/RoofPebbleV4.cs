@@ -97,7 +97,7 @@ internal static class RoofPebbleV4
             for (float start = elapsed; start < end;)
             {
                 float stop = Mathf.Min(end, start + Step);
-                Vector3 to = stop == end ? next.Position : part.Recipe.Trajectory(part.Step, stop);
+                Vector3 to = stop == end ? next.Position : part.PlannedAt(stop);
                 bool descending = to.z < from.z && (part.Recipe.Trajectory != (TrajectoryRule)Throw ||
                     start / part.Duration >= .64f);
                 float first = Mathf.InverseLerp(elapsed, end, start), last = Mathf.InverseLerp(elapsed, end, stop);
@@ -162,7 +162,7 @@ internal static class RoofPebbleV4
         private static RoofArt Art(WorldSpellBrush world, in SpellFrame frame)
         {
             int index = frame.Seed;
-            float size = frame.Size.z / frame.ContactSize.z;
+            float size = frame.DetailScale;
             return world.UseArt(index, root => new RoofArt(root, unchecked((int)world.Cast.Id - index), size));
         }
     }

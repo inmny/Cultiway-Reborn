@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -10,18 +11,21 @@ using Cultiway.Utils.Extension;
 using UnityEngine;
 
 using Friflo.Engine.ECS;
+using PixelFx.Cultiway;
 
 namespace Cultiway.Content.Skills;
 
 /// <summary>修炼反应在原事件点名的人物身边显形，由共用接触结算状态和伤害。</summary>
 internal static class FormationTargetConstruction
 {
+    private static readonly string[] phaseMaterials = ["iron", "wood", "water", "fire", "earth"];
+
     internal static bool Supports(Entity skill) => ShapeFor(skill).Family != null;
 
     private static (string Family, string form, string matter, FormationTargetEffect contact) ShapeFor(Entity skill) => skill switch
     {
         var entry when entry == CoreFormationSkills.FivePhaseStrike =>
-            (CoreFormationEffectFamilies.FivePhase, "earth_burst", "earth", FormationTargetEffect.None),
+            (CoreFormationEffectFamilies.FivePhase, "pivot", "earth", FormationTargetEffect.None),
         var entry when entry == CoreFormationSkills.ChaosEcho =>
             (CoreFormationEffectFamilies.Chaos, "chaos_orb_impact", "entropy", FormationTargetEffect.None),
         var entry when entry == CoreFormationSkills.ChaosRebirthEcho =>
@@ -87,16 +91,13 @@ internal static class FormationTargetConstruction
 
         var asset = skill.GetComponent<SkillContainer>().Asset;
         var element = emission.RuntimeData.ResolveElement(asset.Element);
+        string painter = null;
         if (skill == CoreFormationSkills.FivePhaseStrike)
         {
-            (form, matter) = element switch
-            {
-                var phase when phase[ElementIndex.Iron] > 0f => ("sword_qi", "iron"),
-                var phase when phase[ElementIndex.Wood] > 0f => ("wood_burst", "wood"),
-                var phase when phase[ElementIndex.Water] > 0f => ("water_orb_2", "water"),
-                var phase when phase[ElementIndex.Fire] > 0f => ("fire_burst", "fire"),
-                _ => ("earth_burst", "earth")
-            };
+            int current = ElementIndex.Iron;
+            while (current < ElementIndex.Earth && element[current] <= 0f) current++;
+            painter = FormationInk.Strike(current);
+            matter = phaseMaterials[current];
         }
 
         float radius = SkillEffectRadius.ResolveForCaster(caster, skill, asset.ImpactProfile.CollisionRadius);
@@ -107,7 +108,7 @@ internal static class FormationTargetConstruction
         var definition = formation.TracksTarget
             ? FormationProjectileMotion.Motion(emission, "formation_area_sphere", radius, false, duration,
                 0f, 1f, out forward, effect.Definition.GetName())
-            : Manifestation(asset.id, effect.Definition.GetName(), duration, radius, form, matter);
+            : Manifestation(asset.id, effect.Definition.GetName(), duration, radius, form, matter, painter);
         if (definition == null) return SkillEmissionResult.Rejected;
 
         definition.Use = new ConstructionUse
@@ -130,6 +131,7 @@ internal static class FormationTargetConstruction
             {
                 new ConstructionNode
                 {
+                    PixelPainter = contact == FormationTargetEffect.SwordChase ? FormationInk.BladeFlight : null,
                     Id = "body", Form = form, Matter = matter, Scale = Mathf.Min(1.3f, 1.75f / radius),
                     Volume = 0f, ContactRole = ConstructionContactRole.Decoration
                 }
@@ -168,8 +170,9 @@ internal static class FormationTargetConstruction
     /// <param name="id">原技能编号。</param><param name="name">当前修炼效果名。</param>
     /// <param name="duration">原实际寿命。</param><param name="radius">真实接触半径。</param>
     /// <param name="form">对应外观。</param><param name="matter">实际材料。</param>
-    private static AbilityDefinition Manifestation(string id, string name, float duration, float radius, string form, string matter) =>
-        new AbilityDefinition
+    /// <param name="painter">明确指定的像素主体，缺省时按形体和材料选择。</param>
+    private static AbilityDefinition Manifestation(string id, string name, float duration, float radius,
+        string form, string matter, string painter) => new()
         {
             Id = id, Name = name, Resource = "none", Cost = 0f, Cooldown = 0f,
             Lifetime = duration, TargetRange = 10000f,
@@ -181,6 +184,12 @@ internal static class FormationTargetConstruction
                 {
                     new ConstructionNode
                     {
+                        PixelPainter = painter ?? matter switch
+                        {
+                            "earth" => OfficialEffects.StoneBurst,
+                            "fire" => OfficialEffects.EmberBurst,
+                            _ => null
+                        },
                         Id = "burst", Form = form, Matter = matter, Scale = Mathf.Min(1.5f, 1f / radius), Volume = 0f,
                         ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .52f,
                         Operations = new[]

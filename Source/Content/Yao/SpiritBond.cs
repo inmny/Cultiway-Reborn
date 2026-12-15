@@ -1,0 +1,179 @@
+using System;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content.YaoBeasts;
+
+/// <summary>一兽一主，双方各保存对方的原版身份。只有同处主世界才可以供养、同行或护主。</summary>
+internal static class SpiritBond
+{
+    private const string Partner = "Cultiway.Bond.Partner";
+    private const string Keeper = "Cultiway.Bond.Keeper";
+    private const string Month = "Cultiway.Bond.Month";
+    private const string Missed = "Cultiway.Bond.Missed";
+    private const string Candidate = "Cultiway.Bond.Candidate";
+    private const string Encounter = "Cultiway.Bond.Encounter";
+
+    private static long Id(Actor actor)
+    {
+        actor.data.get(Partner, out long id, 0);
+        return id;
+    }
+
+    /// <summary>双方记录必须互指，避免单侧残留被误认成新契约。</summary>
+    internal static Actor Other(Actor actor)
+    {
+        if (actor?.data == null) return null;
+        long id = Id(actor);
+        var other = id > 0 ? World.world.units.get(id) : null;
+        return other?.data != null && other.isAlive() && Id(other) == actor.id ? other : null;
+    }
+
+    internal static bool IsKeeper(Actor actor)
+    {
+        actor.data.get(Keeper, out bool keeper, false);
+        return keeper;
+    }
+
+    /// <summary>处于渡劫、涅槃或被玩家操纵期间暂停自动行为。</summary>
+    private static bool Present(Actor actor) => actor?.data != null && actor.isAlive() && actor.current_tile != null &&
+        !actor.isInMagnet() && !actor.isInsideSomething() && !actor.is_unconscious && !actor.isBaby() &&
+        !ControllableUnit.isControllingUnit(actor) && !ModClass.I.SubWorldManager.IsAway(actor);
+
+    /// <summary>首次供养支付成功后建立双向关系。保留妖兽种族和原有形体。</summary>
+    internal static bool TryBind(Actor keeper, Actor beast)
+    {
+        if (keeper == beast || !Present(keeper) || !Present(beast) || beast.isSapient() || beast.city != null ||
+            !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Other(keeper) != null ||
+            Other(beast) != null || (keeper.current_position - beast.current_position).sqrMagnitude > 36 ||
+            SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
+            SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
+        var source = keeper.GetExtend();
+        var pet = beast.GetExtend();
+        if (!source.HasCultisys<Xian>() || !pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
+            YaoNirvanaService.CapturePhase(pet).HasValue || source.GetPowerLevel() < pet.GetPowerLevel() ||
+            !WakanResourceService.TrySpend(source, 3f)) return false;
+        YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 3f);
+        keeper.data.set(Partner, beast.id);
+        keeper.data.set(Keeper, true);
+        beast.data.set(Partner, keeper.id);
+        beast.data.set(Keeper, false);
+        beast.data.set(Month, WorldCalendar.MonthIndex(World.world.getCurWorldTime()));
+        beast.data.set(Missed, 0);
+        beast.data.set(Candidate, 0L);
+        Testing.SimulationLab.Active?.Session.Add("bond.signed");
+        return true;
+    }
+
+    /// <summary>关系解除只移除这对身份，双方保留财物和已学能力。</summary>
+    internal static void Release(Actor actor)
+    {
+        if (actor?.data == null || Id(actor) == 0) return;
+        var other = World.world.units.get(Id(actor));
+        if (other?.data != null && Id(other) == actor.id) other.data.set(Partner, 0L);
+        actor.data.set(Partner, 0L);
+    }
+
+    internal static void OnDeath(ActorExtend owner)
+    {
+        if (owner.Base?.data != null && !YaoNirvanaService.CapturePhase(owner).HasValue) Release(owner.Base);
+    }
+
+    /// <summary>主人进入交战后，已结契的灵兽沿用原有同行与护主判定。</summary>
+    internal static void Rally(Actor keeper)
+    {
+        if (IsKeeper(keeper) && Other(keeper) is { } companion && !companion.has_attack_target)
+            Visit(companion);
+    }
+
+    /// <summary>在妖兽日常选择和城镇轮转时处理。相隔一日再次相遇才可结契。</summary>
+    internal static void Visit(Actor beast)
+    {
+        if (!Present(beast) || !beast.TryGetExtend(out var pet) || !pet.HasCultisys<Yao>() ||
+            pet.HasComponent<YaoTribulation>() || YaoNirvanaService.CapturePhase(pet).HasValue) return;
+        Actor keeper = Other(beast);
+        if (keeper == null)
+        {
+            if (beast.has_attack_target || beast.isSapient() || beast.city != null) return;
+            Seek(beast);
+            return;
+        }
+        if (IsKeeper(beast) || !Present(keeper)) return;
+        if (SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
+            SkillTargetRelationResolver.HasHostileRelation(beast, keeper) || !keeper.GetExtend().HasCultisys<Xian>())
+        {
+            Release(beast);
+            return;
+        }
+        float gap = (keeper.current_position - beast.current_position).sqrMagnitude;
+        if (gap > 36)
+        {
+            if (!beast.is_moving && !beast.has_attack_target && beast.current_tile.isSameIsland(keeper.current_tile))
+                beast.goTo(keeper.current_tile);
+            return;
+        }
+        long month = WorldCalendar.MonthIndex(World.world.getCurWorldTime());
+        beast.data.get(Month, out long last, month);
+        if (last < month)
+        {
+            beast.data.set(Month, month);
+            beast.data.get(Missed, out int missed, 0);
+            if (WakanResourceService.TrySpend(keeper.GetExtend(), 2f))
+            {
+                YaoResourceService.Gain(pet, ref pet.GetCultisys<Yao>(), 2f);
+                missed = 0;
+            }
+            else missed++;
+            beast.data.set(Missed, missed);
+            if (missed >= 2) { Release(beast); return; }
+        }
+        Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
+        if (beast.has_attack_target || enemy == null || enemy == beast ||
+            !enemy.isAlive() || ModClass.I.SubWorldManager.IsAway(enemy) ||
+            !SkillTargetRelationResolver.IsHostile(keeper, enemy) || SkillTargetRelationResolver.IsFriendly(beast, enemy)) return;
+        beast.addAggro(enemy);
+        beast.setAttackTarget(enemy);
+        Testing.SimulationLab.Active?.Session.Add("bond.defend");
+    }
+
+    /// <summary>借兽施法从已结契的实体取吻端或躯干表面。宿主受控、解约或涅槃都会终止候发。</summary>
+    internal static bool TryOutlet(Actor keeper, Actor beast, out UnityEngine.Vector3 position)
+    {
+        position = default;
+        if (!IsKeeper(keeper) || Other(keeper) != beast || !Present(keeper) || !Present(beast) ||
+            SkillTargetRelationResolver.HasHostileRelation(keeper, beast) || SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
+        var pet = beast.GetExtend();
+        if (!pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||
+            YaoNirvanaService.CapturePhase(pet).HasValue) return false;
+        if (Skills.BodyCastOutlets.TryGet(beast, CreatureCompositions.Libraries.CreatureOrganBodyOutlet.Mouth, out position, out _) ||
+            Skills.BodyCastOutlets.TryGet(beast, CreatureCompositions.Libraries.CreatureOrganBodyOutlet.Torso, out position, out _)) return true;
+        position = SpatialActorPose.Foot(beast) + UnityEngine.Vector3.forward * (SpatialActorPose.Height(beast) * .66f);
+        return true;
+    }
+
+    private static void Seek(Actor beast)
+    {
+        double now = World.world.getCurWorldTime();
+        beast.data.get(Encounter, out float time, -1f);
+        if (time >= 0 && WorldCalendar.MonthsSince(time) < 1d / 30) return;
+        beast.data.get(Candidate, out long last, 0);
+        beast.data.set(Encounter, (float)now);
+        Actor nearest = null;
+        float best = 36.01f;
+        CombatTargeting.ForEachActor(beast, beast.current_position, 6, CombatTargeting.TargetDisposition.Any, actor =>
+        {
+            if (actor == beast || !Present(actor) || !actor.isSapient() || actor.has_attack_target || Other(actor) != null ||
+                !actor.TryGetExtend(out var owner) || !owner.HasCultisys<Xian>() ||
+                SkillTargetRelationResolver.HasHostileRelation(actor, beast)) return;
+            float distance = (actor.current_position - beast.current_position).sqrMagnitude;
+            if (distance >= best) return;
+            best = distance;
+            nearest = actor;
+        });
+        beast.data.set(Candidate, nearest?.id ?? 0L);
+        if (nearest != null && nearest.id == last && WorldCalendar.MonthsSince(time) <= 1) TryBind(nearest, beast);
+    }
+}

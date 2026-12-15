@@ -65,15 +65,25 @@ internal static class DuneFanV4
         float reach = footprint.Reach(frame.Forward);
         bool blocked = !float.IsPositiveInfinity(reach);
         Vector2 front = origin + frame.Forward * (blocked ? reach : Range * FanScale(frame));
-        effect.Emit(new SpellEvent(blocked ? SpellEventKind.Obstacle : SpellEventKind.Ground, front));
+        float scale = FanScale(frame);
+        var sector = new SpellGroundFootprint(SpellGroundFootprint.Sector(origin, Range * scale, frame.Forward,
+            HalfAngle * 2f).Volume, origin, InnerRange * scale, HalfAngle * 2f);
+        var ground = GroundCoverageV4.Resolve(world, sector, effect.Part.Step.FollowPermission, GroundCoverageV4.Surface.Ground,
+            point => footprint.Reach((point - origin).normalized) > (point - origin).magnitude);
+        if (blocked)
+        {
+            effect.Emit(new SpellEvent(SpellEventKind.Obstacle, front));
+            WorldInfluence.Contact(effect, ground);
+        }
+        else effect.Emit(new SpellEvent(SpellEventKind.Ground, front, ground: ground));
 
         Actor caster = world.Caster;
         var enemies = new CombatTargeting.CastEnemies(caster.id, world.Order.AttackKingdom ?? caster.kingdom,
             effect.Part.Step.TargetId);
         var seen = new HashSet<long>();
         foreach (var (target, point, _, stopped) in footprint.Contacts(frame.Forward, enemies))
-            if (seen.Add(target))
-                effect.Emit(new SpellEvent(stopped ? SpellEventKind.Obstacle : SpellEventKind.Actor, point, target));
+            if (seen.Add(target) && (stopped || WorldSpellEffects.IncludesGround(ground, point)))
+                effect.Emit(new SpellEvent(stopped ? SpellEventKind.Obstacle : SpellEventKind.Actor, point, target, ground: stopped ? null : ground));
     }
 
     /// <summary>按真实脚点请求土伤，收到标准结算后才报告扣血或护盾吸收。</summary>
@@ -88,11 +98,7 @@ internal static class DuneFanV4
         if (!(damage.Damage > 0f)) return;
 
         effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
-            result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
+            result => confirmed(WorldSpellEffects.DamageResult(contact, effect.Part.Frame.Forward, result, contact.Point))));
     }
 
     /// <summary>沿四代的轨迹更新原砂扇画法，结算后让余砂在最后的位置散尽。</summary>

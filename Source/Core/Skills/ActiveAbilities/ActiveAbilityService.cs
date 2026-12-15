@@ -116,7 +116,9 @@ public static class ActiveAbilityService
             !TryResolveProvider(handle, out IActiveAbilityProvider provider)) return false;
         using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(caster);
         if (!provider.CanUse(context.Owner, handle, target)) return false;
-        return provider.TryUse(context.Owner, handle, target, origin);
+        bool accepted = provider.TryUse(context.Owner, handle, target, origin);
+        if (accepted) Testing.ExperimentSession.Current?.Record("cast." + origin, context.Owner.Base?.id ?? 0);
+        return accepted;
     }
 
     public static float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null)
@@ -379,7 +381,7 @@ public static class ActiveAbilityService
     /// <summary>归属者或实际施放载体被封术时，主动能力不能出手。</summary>
     internal static bool IsSilenced(in SkillCasterContext context)
     {
-        return context.Owner.Base.stats.hasTag(ActorControlTags.Silenced) ||
-               context.Carrier.Base.stats.hasTag(ActorControlTags.Silenced);
+        return Combat.CombatControl.BlocksCast(context.Owner.Base) ||
+               context.Owner != context.Carrier && Combat.CombatControl.BlocksCast(context.Carrier.Base);
     }
 }

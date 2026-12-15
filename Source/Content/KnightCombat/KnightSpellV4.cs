@@ -27,7 +27,10 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
     internal ActiveAbilityTacticalProfile FollowTactics { get; } = followTactics;
 
     /// <summary>从真实伤害窗口、盾面、地面接触和离手物推导前招能报告的结果。</summary>
-    internal static SpellEventKind Results(KnightTechniqueAsset technique, AbilityDefinition motion)
+    internal static SpellEventKind Results(KnightTechniqueAsset technique, AbilityDefinition motion) =>
+        Results(technique, motion, out _);
+
+    internal static SpellEventKind Results(KnightTechniqueAsset technique, AbilityDefinition motion, out bool lifts)
     {
         var plan = AbilityCompiler.Compile(motion);
         var body = plan.Body;
@@ -37,6 +40,8 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
             ? body.Stages.Where(stage => stage.Attacks).Select(stage => stage.Impact ?? plan.Impact)
             : Enumerable.Empty<CompiledConstructionImpact>();
         var impacts = strikes.Concat(attacks).ToArray();
+        lifts = impacts.Any(impact => impact.DamageScale > 0f && (impact.Impulse?.z > .04f ||
+            (impact.Launch || impact.Force != 0f) && impact.SlideSeconds == 0f && impact.Lift > .04f));
         SpellEventKind result = SpellEventKind.None;
         if (body.Guard.Enabled) result |= SpellEventKind.Blocked;
         if (body.WeaponGround) result |= SpellEventKind.Ground | SpellEventKind.Obstacle;
@@ -139,6 +144,17 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
             cost += Mathf.Ceil(technique.VigorCost * .15f);
         }
 
+        if (design.Stages != null)
+        {
+            var available = Results(technique, source, out bool lifts);
+            if (!lifts && design.Stages.Any(stage => stage.Condition is StageCondition.Lifted or StageCondition.Grounded))
+                throw new InvalidDataException("该战技没有能挑飞目标的实伤动作");
+            recipe ??= ExternalSpellFollow.FromResults(available, SkillCastResources.Vigor.id);
+            recipe.ExternalResults = available;
+            recipe.PaymentResource = SkillCastResources.Vigor.id;
+            float estimate = 0f;
+            recipe = SpellV4Catalog.CompileStages(design, recipe, ref estimate);
+        }
         AbilityDefinition motion = source;
         if (design.Cadence is { } cadence)
         {
@@ -198,6 +214,8 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         decorations = recipe?.PreparedTraits;
         if (recipe == null) return null;
         SpellEventKind triggers = spell.Design.On;
+        if (spell.Design.Stages != null)
+            foreach (var stage in spell.Design.Stages) triggers |= stage.On;
         if (spell.Design.Affixes.Contains(SpellMaterialEffects.ConductionId)) triggers |= SpellEventKind.Ground;
         var follow = new ExternalSpellFollow(spell.Id, caster, order, recipe, triggers,
             spell.Design.Basis, spell.Design.Follow);

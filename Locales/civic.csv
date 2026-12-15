@@ -32,6 +32,7 @@ Cultiway.Civic.WorkCalendar.Steps,居民|工作月历|作息,Residents|Calendar|
 Cultiway.Civic.OccupationPlanning.Steps,劳力|分配岗位|生产,Workers|Assign|Produce
 Cultiway.Civic.ArmyOrganization.Steps,士兵|编队|操练,Soldiers|Form units|Train
 Cultiway.Civic.VillageScope,本村 · {0},Village · {0}
+Cultiway.Civic.MayorWithResidents,村长 {0} · 人口 {1}（群体 {2}）,Leader {0} · Pop. {1} ({2} grouped)
 Cultiway.Civic.Mayor,村长 {0} · 人口 {1},Leader {0} · Pop. {1}
 Cultiway.Civic.Garrison,驻军 {0} / {1} · 后备 {2},Garrison {0} / {1} · Reserve {2}
 Cultiway.Civic.Citizens,管理 {0} · 特殊 {1},Managers {0} · Special {1}

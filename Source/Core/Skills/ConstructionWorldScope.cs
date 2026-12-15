@@ -11,6 +11,15 @@ public sealed class ConstructionWorldScope
     /// <summary>某项原理此刻能否作用于这块地，不额外产生作用范围。</summary>
     internal readonly Func<string, WorldTile, bool> Allows;
 
+    /// <summary>飞行和画面可经过本城其他合法格，实际改地还要命中本次冻结的原理与格子。</summary>
+    internal Func<string, WorldTile, bool> AllowsChange { get; set; }
+
+    /// <summary>地块工作由术式回传实际变化，由发起者按任务和足迹确认。</summary>
+    internal Action<Spells.SpellTileChange> TileChanged { get; set; }
+
+    /// <summary>完整施放收尾，包括取消、被挡与正常结束。</summary>
+    internal Action Finished { get; set; }
+
     /// <summary>本人为完成出行任务跨门时，核对实际原人物与落点；保留原任务继续步行。</summary>
     internal Func<Actor, UnityEngine.Vector3, bool> AllowsTravelArrival { get; }
 

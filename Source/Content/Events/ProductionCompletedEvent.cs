@@ -44,6 +44,9 @@ public static class ProductionLifecycle
         completedHandlers.Add(handler);
     }
 
+    /// <summary>实验结束后移除临时观察者。</summary>
+    public static void UnregisterCompleted(Action<ProductionCompletedEvent> handler) => completedHandlers.Remove(handler);
+
     internal static void PublishCompleted(ProductionCompletedEvent evt)
     {
         for (var i = 0; i < completedHandlers.Count; i++)

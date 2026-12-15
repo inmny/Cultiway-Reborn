@@ -36,7 +36,7 @@ internal static class ReturnMirrorV4
         {
             if (next.LandedAge < 0f) return SpellEventKind.None;
             MirrorArt art = Art(cast.Visuals, next);
-            if (!art.Raised && !art.Raise(next, part.Step.Forward, part.Recipe.VisualScale, part.Recipe.GrowthSeconds))
+            if (!art.Raised && !art.Raise(next, part.Step.Forward, part.Recipe.ArtScale, part.Recipe.GrowthSeconds))
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
             art.Deliver(contacts);
             return SpellEventKind.None;
@@ -133,7 +133,7 @@ internal static class ReturnMirrorV4
             {
                 Vector2 seen = (Vector2)frame.Position + Vector2.up * frame.Position.z;
                 picture ??= new ReturnMirrorDrawing(root, seen, frame.Forward, unchecked((int)cast.Id + seed),
-                    size, RiseTime(size), new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f));
+                    size, RiseTime(size), new SpellAppearance(frame.DetailScale, 0f));
                 picture.Place(seen, frame.Forward);
                 picture.Draw(cast.Local == null ? Mathf.Lerp(.014f, .068f, frame.Progress) : frame.Age, -1f, reflected);
                 return;

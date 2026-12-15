@@ -1,0 +1,120 @@
+# 运行模拟实验
+
+[设计、指标和实测记录](../../Doc/开发指南/模拟实验.md) · [准备独立游戏](../../Doc/开发指南/实机验证.md)
+
+以下命令从仓库根目录执行。单场、流程检查和测量使用当前工作树的独立游戏。先用 `develop` 的 `setup`、`doctor`、`start` 准备好一份，运行时会验证游戏进程、存档目录和源码快照。单场实验会换图，结束后停在实验地图。要继续测别的场景可复用进程。改了游戏源码或运行报错后按 `develop` 的流程重启。完成后把需要的样本留在外部输出目录，再运行 `clean`。
+
+## 从一次生产开始
+
+下面的目录名用于示例。每次选择新的输出目录，工具会拒绝覆盖。输入为已有世界目录时，目录里须有 `map.wbox`，运行时使用副本。
+
+```sh
+python3 Scripts/Experiments/run.py Scripts/Experiments/scenarios/workshop.json /tmp/cw-forge
+python3 Scripts/Experiments/catalog.py /tmp/cw-forge --origin execute --min members=2
+python3 Scripts/Experiments/run.py Scripts/Experiments/scenarios/reload.json /tmp/cw-read --save /tmp/cw-forge/sample-0
+```
+
+要检验冷启动，在筛选与读回之间停止并重新启动独立游戏。第一场通过真实命令申请建宗、炼丹、炼器，第二场检验读回后的成员数量和重复建宗。若想验证自主行为，换用 `community.json`，看 `job.*`、`start.*`、`step.*`、`made.*`、`output.*` 和 `blocked.*` 的差别。
+
+|场景|校验内容|
+|---|---|
+|[宗门工坊](scenarios/workshop.json)|弟子不能立宗，师父立宗。每份成品都要按自己的编号经过工序和完成，原料消耗，接收方持有实物|
+|[存档读回](scenarios/reload.json)|成员至少两人持续两个模拟秒，观察中没有新的建宗回执|
+|[自主村落](scenarios/community.json)|预备师徒、城镇、各五名具备境界的丹器候选人及原料，等待自主建宗和两类成品|
+|[材料与方术](scenarios/materials.json)|同一人依次加工矿材、发现丹方、制符|
+|[煞风劫](scenarios/tribulation.json)|从元婴九重开始，观察到化神、死亡或到期。每 30 个模拟秒保存并轮换，保留最后两份|
+|[修炼](scenarios/cultivation.json) 与 [对照组](scenarios/groups.json)|从一个已有世界运行固定长度的六组对照|
+
+## 分组、开销与回归
+
+`compare.py` 独立准备并回收临时通道。首次使用先完成本机 `develop` 默认环境配置。命令中的 `/path/to/world` 为同一份输入，`--software` 使用软件渲染。对比性能时固定并行数、游戏速度和渲染方式。`benchmark.py` 使用已经启动的独立游戏，在空闲机器上单独运行。
+
+```sh
+python3 Scripts/Experiments/compare.py Scripts/Experiments/scenarios/cultivation.json Scripts/Experiments/scenarios/groups.json /path/to/world /tmp/cw-groups --jobs 2 --software --seeds 82417 91657
+python3 Scripts/Experiments/benchmark.py /path/to/world /tmp/cw-times.json
+python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_session.script --timeout 120
+python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_window.script --timeout 120
+python3 .agents/skills/develop/scripts/dev.py run Scripts/Experiments/verify_rates.script --timeout 170
+```
+
+`summary.json` 先看 `complete` 和 `sameInput`。核对地图摘要、源码资源快照、初始世界秒、日长、速度和首份普查，再看各组 `<组名>-<种子>/result.json`。同一随机种子也会受到帧切分、对象调度和随机源的影响。组内 `time` 表示达到观察时限。有目标的单场到期会保留数据并返回非零退出码。并行跑批把到期作为一种观察结果，执行异常和输入不一致会使整批失败。
+
+## 新建实验
+
+- `mode` 可选 `natural` 自然观察、`accelerated` 干预、`prepared` 预备场景、`execute` 主动请求。前两种禁用人物、地块及准备命令，只有最后一种接受 `execute` 数组。`natural` 禁用倍率。由人工样本开始时检查 `source.origin` 和 `source.history`。
+- 输入二选一，指定 `template` 生成标准大小的地图，或用 `--save` 给存档。`seed` 默认 82417。`speed` 支持 `slow_mo`、`x1`、`x2`、`x3`、`x4`、`x5`、`x10`、`x15`、`x20`、`x40`、`max`，最后一种在 40 倍档上解除渲染限帧。默认沿用游戏调度设置。`"fixedStep":true` 以 0.02 秒固定步推进，`"largeStep":true` 使用协作调度的原版大步。两者互斥。结果中的 `scheduler`、`largeStep` 是实际设置，脚本退出时恢复。`seconds`、`sample`、`every` 用模拟秒，`timeout` 用现实秒。`save` 在结束时额外保存，`keep` 默认 3，允许 1 到 50。`detail` 取 0、1、2，`focus` 可指定本场别名或存档人物编号。
+- `tiles` 以 `area` 给出含两端的矩形 `[x1,y1,x2,y2]`，支持 `clean`、`dirty`、`grass`、`fire`。`people` 可给 `name`、`count`、`species`、坐标、`city`、`traits`、八项 `root` 权重、`realm`、`minor`、`full`、`book`、`spells`。多人别名从 1 开始追加编号。城市可填 `new`、`existing` 或已创建的人物名。
+- `prepare` 与 `execute` 共用 [场景操作](../../Source/Content/Testing/ExperimentScene.cs)。每条给 `actor` 和 `action`，可用 `expect:false` 表达预期拒绝。已有 `stock`、`process`、`discover`、`alchemy`、`refine`、`talisman`、`recruit`、`found`、`join`、`advance` 和 `spell`。材料批号仅在本次构造中有效。
+- `rates` 每项指定 `kind` 和 `value`，作用范围见[倍率表](../../Doc/开发指南/模拟实验.md#倍率与作用范围)。`goal` 使用一个条件树。所有目标在完整模拟步后判断。`event` 数事件，`min`、`max` 查普查值，`absent` 查从开始至指定秒数一直未出现，`sequence` 允许中间有别的事件。`same` 取 `item`、`actor` 或 `world`，默认同一人。`actor` 只筛选事件、缺席或序列。`value` 默认 1。`seconds` 要求持续成立。`all` 和 `any` 可以嵌套。
+
+例如，已有至少一宗，并有同一件丹药经过炼制和服用才停下。
+
+```json
+{
+  "mode": "natural",
+  "seconds": 2160,
+  "sample": 10,
+  "goal": {"all": [
+    {"min": "sects", "value": 1},
+    {"sequence": ["made.alchemy", "elixir.consumed"], "same": "item"}
+  ]}
+}
+```
+
+`result.json` 保存输入来源、计划、准备动作、稳定编号、基线提交 `version` 及游戏实际运行的源码资源摘要 `snapshot`。`run.goal` 给出每个子条件开始满足的时间、命中数和最终结果。`run.samples` 是离散普查，`run.counters` 是全程累计，`run.recent` 是详细模式下有上限的事件记录。`sample-N/sample.json` 存放样本索引，旁边是游戏完整存档。摘要校验覆盖 `map.wbox`。天机阁保存的手动样本也可用 `catalog.py --origin manual` 查找。
+
+
+## 计时与地图场回归
+
+[双场开销](benchmark_diffusion.script)在独立游戏暂停时运行。分别测量自动选择与后台 CPU，报告实际设备、发起和轮询发布耗时、等待帧数。
+
+在独立游戏已载入世界后，用 `dev.py run` 分别运行 [verify_clock.script](verify_clock.script) 与 [verify_diffusion.script](verify_diffusion.script)。前者切换十档速度和两种日长，核对暂停与实际跨月。后者检查后台计算、在途支出、读档、换图、边缘和小图。用 `spread.gpu`、`spread.cpu` 判断实际执行设备，按已交回的层数平均 `spread.latency`，单位为世界秒。`spread.clamped` 汇总合并时截断的绝对量。`resident.gained` 含各类居民吐纳，`resident.clean` 只含居民净灵。`vein.covered` 逐月累计当期实际获供地格数。
+
+## 同档验证人物自主决策
+
+[自主决策入口](autonomy.py)复用当前目录的 `run.py`。先在独立游戏准备一次村庄，之后 `observe` 都使用同一个 `sample-0`。`verify` 会重载副本，主动改变师徒关系和物品持有者，独立于长跑。它检查采药工作绑定、到期合并、读档、长期意愿、筹备、撤单、材料交接、分级和批次计算。
+
+```bash
+python3 Scripts/Experiments/autonomy.py prepare /tmp/ai-initial
+python3 Scripts/Experiments/autonomy.py observe /tmp/ai-initial/sample-0 /tmp/ai-before
+```
+
+切换要测的源码并重启私有游戏。开发工具在代码变化时拒绝使用旧快照。在两个版本上都使用同一套脚本，较早的提交缺少 `autonomy.py` 时可将它复制到对应工作树的 `Scripts/Experiments/`。完成比较后回收副本和无须保留的输出。
+
+```bash
+python3 Scripts/Experiments/autonomy.py verify /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py observe /tmp/ai-initial/sample-0 /tmp/ai-after
+python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-after
+```
+
+指定开发副本时将 `--name 名称` 放在子命令前。`observe` 默认 21,600 世界秒，使用 `--seconds` 和 `--seed` 调整。日长为六秒时十个游戏年共跨 120 个月。两组都从具备前提的人工存档开始，观察期无强制工作。比较会拒绝初档、首轮普查、执行参数、观察时长不匹配的结果。首个有宗门的普查给出时间上界，误差在采样间隔加一步内。`job` 是派出工作，`made` 是完成工序，`output` 才是交付数量。记录 `ai.blocked` 时尚未派工，不能与 `blocked` 的开工失败直接相加。`ai.group`、`ai.deferred` 计换工时的决策次数，同一个人可以被计多次。
+
+### 成长和成品使用
+
+```bash
+python3 Scripts/Experiments/autonomy.py growth /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py observe /tmp/ai-initial/sample-0 /tmp/ai-growth --seconds 21600 --seed 82417
+python3 Scripts/Experiments/autonomy.py compare /tmp/ai-before /tmp/ai-growth
+```
+
+[growth 的独立验收](verify_growth.script)从居民中寻找零级、精神力为零的成年法师。两次载入同档，各执行 24 世界秒冥想，比较净增量，允许 5% 的采样误差。再检查同城预留、离城撤单、失败保留药丸和成功消耗。使用带有丹师、对应原料和零级法师的 `community` 样本。该验收主动指定任务，与自然观察分开执行。
+
+诊断模式的 `result.json` 包含 `outcomes`。其中 `growth` 以人物为键，`products` 的 `Number` 是本次实验的完工序号。`Created`、`Received`、`Used` 按开场后的游戏日记录，负数代表未观察到该事件。`Recipient` 是首位个人持有人，可能是制作者本人。`State` 只表示期末归属。`Active`、`Passive`、`Stats` 分别记录主动使用、响应事件和属性贡献，同一件可以落在多列。纸张在首发消费时记使用，举起又收回不计。
+
+`compare` 把新的 `magic.adult` 和 `magic.child` 普查项作为旧报告的可选字段。旧档没有成品明细时，只比较两边都能观察的总量。满一年使用率只取完工后至少又观察了 360 日的丹药。成年魔法师人年按相邻普查之间的时长乘前一次成年人数估计。`magic.seconds` 包括幼年启蒙，分龄时使用 `magic.adult.seconds` 和 `magic.child.seconds`。长期运行中帧间隔按末段窗口统计，样本量见 `frameWindow`。
+
+## 人口、关系与自主交锋
+
+在已启动的独立环境上使用 `prepare` 得到的 `sample-0`。`population` 构造有空屋的密集城镇，在副本检查重复移交、真实出生、读回、成年补员、两批人缺粮和撤城。`bonds` 取样本里的师父与弟子，授业、保存原书、读回、换任并检查启灵妖兽的契约、护主和供养。脚本只在临时副本中改变出生年、住房、存粮和到期时间。命令中的 `continuity` 换成正在运行的环境名。
+
+```sh
+python3 Scripts/Experiments/autonomy.py --name continuity population /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py --name continuity million /tmp/ai-initial/sample-0
+python3 Scripts/Experiments/autonomy.py --name continuity bonds /tmp/ai-initial/sample-0
+python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 240 -- python3 Scripts/ActorActionTests/record_actor_actions.py live-combos --weapon spear --opponents 100
+python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 180 -- python3 Scripts/ActorActionTests/record_actor_actions.py autonomous-mixed
+```
+
+`live-combos` 的 `--opponents` 支持 1、10、100。十人场让同一人连续面对两种站位，百人场一次性放出所有敌人。`--weapon` 可选 `spear`、`sword`、`shield`、`axe`、`hammer`、`bow`。录像目录里的 `live-combo-*.json` 记录双方出手、主人公的动作与位置、敌人血量和离场时刻。按 `record.json` 中的 `Source` 过滤主角，`KnightIntent` 表示收招预选，`KnightLink` 表示获准发动的接续，`KnightOpening` 给出真实战果。另见[结果和口径](../../Doc/规划/化神阶段/人物自主决策.md#自主交锋验收)。
+
+`population` 和 `million` 共同使用 [出生样本](population_sample.script)。`million` 将实机出生的分组按测试用途放大到一百万，预置房位、年龄和一年余粮。输出 `yearMs` 仅限群体的十二个月结算，`saveMs` 为整份地图保存时间。村务管理截图在副本截图目录的 `million-village.png`。战斗命令使用 `autonomous-storm` 可让两名金丹人物分别补学火龙卷和滚石后自主交战。百人场的 `audits` 每约四分之一世界秒记录存活、敌意、职业、目标和行动约束。

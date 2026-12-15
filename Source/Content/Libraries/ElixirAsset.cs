@@ -19,7 +19,7 @@ namespace Cultiway.Content.Libraries;
 
 public delegate void ElixirCraftDelegate(ActorExtend ae, Entity elixirEntity, Entity[] ingredients);
 
-public delegate void ElixirEffectDelegate(ActorExtend ae, Entity elixirEntity, ref Elixir elixir);
+public delegate bool ElixirEffectDelegate(ActorExtend ae, Entity elixirEntity, ref Elixir elixir);
 
 public delegate bool ElixirCheckDelegate(ActorExtend ae, Entity elixirEntity, ref Elixir elixir);
 
@@ -29,6 +29,8 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     public ElixirCraftDelegate craft_action;
     public ElixirEffectDelegate effect_action;
     public ElixirEffectType effect_type;
+    /// <summary>状态丹在生成时解析一次主要药性，供城库判断急需的受益人。</summary>
+    internal bool ExtendsLife;
     public ElixirIngredientRequirement[] ingredients = [];
     public ElixirRecipeContext recipe_context;
     public int composition_seed;
@@ -119,7 +121,8 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
 
             try
             {
-                ArtifactProductionService.AddOutputs(receiver, craftingElixir, outputCount);
+                ArtifactProductionService.AddOutputs(receiver, craftingElixir, outputCount,
+                    clone => Testing.SimulationLab.Active?.Finished(clone, ae.Base, "pill." + effect_type));
             }
             catch (Exception exception)
             {
@@ -182,11 +185,15 @@ public class ElixirAsset : Asset, IDeleteWhenUnknown
     }
 
     public bool QueryInventoryForIngredients(IHasInventory inventory, out Entity[] matchingIngredients)
+        => MatchIngredients(inventory.GetItems(), out matchingIngredients);
+
+    /// <summary>从明确给出的库存和待交付物试算，正式开炉仍检查个人库存。</summary>
+    internal bool MatchIngredients(IEnumerable<Entity> stock, out Entity[] matchingIngredients)
     {
         matchingIngredients = null;
         if (ingredients == null || ingredients.Length == 0) return false;
 
-        var candidates = inventory.GetItems()
+        var candidates = stock
             .Where(Crafting.MaterialWorkshop.Available)
             .OrderBy(item => item.Id)
             .Select(item => new Candidate(item, IngredientSemanticService.Build(item)))

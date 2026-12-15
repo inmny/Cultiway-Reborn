@@ -6,6 +6,29 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>招式按实际用途选择起手。词条和派生配方继承基础动作。</summary>
 internal static class SpellActorActions
 {
+    /// <summary>近招沿正前方真正能够首触的距离。点选距离还可以包含拐弯后的路程。</summary>
+    internal static (float Min, float Max) StraightReach(SpellRecipe recipe, float capacity = 1f)
+    {
+        if (recipe.Shape is IStrikeReach strike)
+        {
+            var band = strike.StraightReach(UnityEngine.Vector3.Scale(recipe.Size, SpellScale.Plan(recipe, capacity).Body));
+            return (band.Min, UnityEngine.Mathf.Min(recipe.Range, band.Max));
+        }
+        return (0f, recipe.Range);
+    }
+
+    /// <summary>按原式的身体动作、距离、出手与实伤规则认定贴身攻击。</summary>
+    internal static bool IsDirectStrike(SpellRecipe recipe)
+    {
+        if (recipe.SelfTarget || recipe.Range is <= 0f or > 3.5f || recipe.HasEffectPayment ||
+            recipe.Shape is not (IWorldSpellBody or IWorldSpellLaunch) || recipe.Shape is ISpellTravel ||
+            recipe.ActorAction is not (ActorActionId.Thrust or ActorActionId.Slash or ActorActionId.PalmPush or
+                ActorActionId.FoldedElbow or ActorActionId.Unarmed or ActorActionId.Heavy)) return false;
+        foreach (var rule in recipe.Effects)
+            if (rule.ConfirmsDirectHit && rule.Repeat == SpellRepeat.OncePerTarget) return true;
+        return false;
+    }
+
     /// <summary>登记缺省动作，允许有特殊画面的配方明确指定自己的动作。</summary>
     internal static ActorActionId Resolve(string id, SpellRecipe recipe) => recipe.ActorAction ?? (id switch
     {
@@ -36,4 +59,11 @@ internal static class SpellActorActions
             "v4.metal_needles" or "v4.homing_volley" or "v4.twin_leaf" or "v4.heavy_nail" => ActorActionId.Shoot,
         _ => ActorActionId.Cast
     });
+}
+
+/// <summary>有固定落点或中途转向的形体声明自身能直接够到的区间。</summary>
+internal interface IStrikeReach
+{
+    /// <summary>从本人脚下量到第一段可接触的近端和远端。</summary>
+    (float Min, float Max) StraightReach(UnityEngine.Vector3 size);
 }

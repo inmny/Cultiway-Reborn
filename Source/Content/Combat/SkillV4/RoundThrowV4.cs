@@ -103,6 +103,7 @@ internal static class RoundThrowV4
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
+        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, actor, world.CasterPower);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(touch.Point) || !DroppedBellCast.TryStun(actor)) return;
         context.EmitStatus(CombatStatusEffects.NativeApplication(actor, WorldboxGame.StatusEffects.Stunned.id));
     }
@@ -121,8 +122,7 @@ internal static class RoundThrowV4
         SpellInstance part = context.Part;
         var shape = (RoundShape)part.Recipe.Shape;
         FlightArt art = shape.GetArt(world.Visuals, part.Frame.Seed);
-        art.Step = part.Step;
-        art.Route = part.Recipe.Trajectory;
+        art.Part = part;
     }
 
     private static void Slow(SpellEffectContext context)
@@ -138,10 +138,9 @@ internal static class RoundThrowV4
 
     private abstract class FlightArt : IDisposable
     {
-        internal CastStep Step;
-        internal TrajectoryRule Route;
+        internal SpellInstance Part;
         internal Vector3 Normal;
-        internal Vector3 At(float age) => Route(Step, age);
+        internal Vector3 At(float age) => Part.PlannedAt(age);
 
         internal abstract void Flight(in SpellFrame frame, float form);
         internal abstract void Break(in SpellFrame frame, Vector3 touch, bool landed, float age);

@@ -180,7 +180,7 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody, ISpellPartArt
         internal void Draw(float at)
         {
             drawing ??= new WingSweepDrawing(root, pivot, Aim, half, reaches,
-                new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), unchecked((int)cast.Id + part.Step.Index));
+                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), unchecked((int)cast.Id + part.Step.Index));
             if (cast.Local != null)
             {
                 swept = Mathf.SmoothStep(0f, 2f * half, part.Frame.Progress);

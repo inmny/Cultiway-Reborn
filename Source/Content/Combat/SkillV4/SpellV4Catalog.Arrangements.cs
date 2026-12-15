@@ -28,6 +28,11 @@ internal static partial class SpellV4Catalog
         recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still &&
         (recipe.Contact.Stop & (SpellEventKind.Actor | SpellEventKind.Ground | SpellEventKind.Obstacle)) != 0;
 
+    /// <summary>可在移动中完成起手的离身法体，依赖人物持续操作或本体碰撞的动作保留原有限制。</summary>
+    internal static bool CanMoveDuringCast(SpellRecipe recipe) => recipe != null && !recipe.NeedsMotion &&
+        !recipe.SelfTarget && !recipe.WornProtection && recipe.Contact.Barrier <= 0f && recipe.Shape is not IWorldSpellBody &&
+        (Launches(recipe) || recipe.Shape is ISpellOverheadStrike or GroundAreaV4.AreaShape || recipe.Source?.DeliversProjectile == true);
+
     /// <summary>正式受理预检编排出的分段路线，行进开始后再从实际脚点核对。</summary>
     private static bool CanPlanRoute(Actor caster, ActiveAbilityTarget target, SpellRecipe recipe, string ability)
     {

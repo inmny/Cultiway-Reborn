@@ -36,7 +36,7 @@ internal static class ThunderKnockV4
         SpellEvent touch = context.Result;
         Actor target = World.world.units.get(touch.Target);
         if (target?.data == null || !cast.Allows(touch.Point)) return;
-        var applied = ApplyStagger(target, cast.Caster, cast.Caster.GetExtend().GetPowerLevel(), out bool interrupted);
+        var applied = ApplyStagger(target, cast.Caster, cast.CasterPower, out bool interrupted);
         context.EmitStatus(applied);
         if (interrupted)
             context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, target.id, applied.Remaining, touch.Direction));
@@ -90,7 +90,7 @@ internal static class ThunderKnockV4
             Vector3 point = result.Point;
             var ending = result.Kind == SpellEventKind.Actor ? ThunderKnockDrawing.Ending.Contact :
                 result.Kind == SpellEventKind.Obstacle ? ThunderKnockDrawing.Ending.Blocked : ThunderKnockDrawing.Ending.Spent;
-            float duration = frame.Size.z > frame.ContactSize.z ? ThunderKnockGrandDrawing.Fade : ThunderKnockDrawing.Life;
+            float duration = frame.DetailScale > 1f ? ThunderKnockGrandDrawing.Fade : ThunderKnockDrawing.Life;
             world.KeepArt(frame.Seed, duration, age => art.Settle(stopped, point, ending, age, duration));
         }
 
@@ -195,7 +195,7 @@ internal static class ThunderKnockV4
         private void Use(in SpellFrame frame)
         {
             drawing ??= new ThunderKnockDrawing(root, Direction, Visible);
-            float visual = frame.Size.z / frame.ContactSize.z;
+            float visual = frame.DetailScale;
             if (visual > 1f) grand ??= new ThunderKnockGrandDrawing(root, Direction, Visible, new SpellAppearance(visual, 0f));
         }
 

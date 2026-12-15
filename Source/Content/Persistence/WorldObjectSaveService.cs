@@ -302,7 +302,11 @@ internal static partial class WorldObjectSaveService
             if (actor.Actor == null || !actor.Actor.isAlive() || actor.Actor.asset.skip_save) return null;
             id = "actor:" + actor.ID;
         }
-        else if (entity.TryGetComponent(out BookBinder book)) id = "book:" + book.ID;
+        else if (entity.TryGetComponent(out BookBinder book))
+        {
+            if (World.world.books.get(book.ID)?.isAlive() != true) return null;
+            id = "book:" + book.ID;
+        }
         else if (entity.TryGetComponent(out CityBinder city)) id = "city:" + city.ID;
         else if (entity.TryGetComponent(out SectInventoryBinder sect)) id = "sect:" + sect.ID;
         else

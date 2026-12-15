@@ -20,7 +20,7 @@ namespace Cultiway.Content.Artifacts;
 /// </summary>
 internal static class ArtifactSwordArrayExecution
 {
-    internal const int MaxBladeCount = 96;
+    internal const int MaxBladeCount = SpellSwarm.MaxParts;
 
     private const int MaxLaunchesPerUpdate = 4;
     private const float InFlightRatio = 0.5f;
@@ -38,14 +38,14 @@ internal static class ArtifactSwordArrayExecution
         Entity execution,
         Actor owner,
         Entity artifact,
-        int bladeCount,
+        SpellSwarm formation,
         float attackRange,
         float duration)
     {
         if (!ArtifactAppearanceRenderer.TryGetProjectionGeometry(artifact, out var geometry)) return false;
-        int count = Mathf.Clamp(bladeCount, 8, MaxBladeCount);
+        int count = formation.Count;
         float resolvedDuration = Mathf.Max(3f, duration);
-        float formationDuration = Mathf.Min(.78f, resolvedDuration * .12f);
+        float formationDuration = .15f + formation.Shift * .001f;
         float now = (float)World.world.getCurWorldTime();
         float worldSize = ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner);
         float bladeSize = Mathf.Max(worldSize * BladeSizeRatio, Mathf.Min(3f, BattleSpellScale.Resolve(owner.GetExtend()) * .3f));
@@ -89,6 +89,7 @@ internal static class ArtifactSwordArrayExecution
             started_at = now,
             duration = resolvedDuration,
             formation_duration = formationDuration,
+            formation = formation,
             collapse_duration = Mathf.Min(.5f, resolvedDuration * .08f),
             cadence = new SpellReleaseCadence(now + formationDuration),
             attack_range = attackRange,
@@ -119,7 +120,7 @@ internal static class ArtifactSwordArrayExecution
     /// <summary>推进阵体及剑影，并说明本轮是否留下可接触的刃面。</summary>
     /// <param name="execution">原法宝已经受理的剑阵。</param>
     /// <param name="deltaTime">本轮消耗的世界秒数。</param>
-    internal static bool Advance(Entity execution, float deltaTime)
+    internal static bool Advance(Entity execution, float deltaTime, float now)
     {
         if (ModClass.I.Game.IsPaused()) return false;
         ref SkillContext context = ref execution.GetComponent<SkillContext>();
@@ -140,8 +141,8 @@ internal static class ArtifactSwordArrayExecution
             return false;
         }
 
-        float now = (float)World.world.getCurWorldTime();
         float elapsed = now - state.started_at;
+        if (elapsed < 0f) return false;
         execution.GetComponent<Position>().value = SpatialActorPose.Foot(owner);
         if (elapsed >= state.duration)
         {
@@ -175,8 +176,8 @@ internal static class ArtifactSwordArrayExecution
             if (blade.phase == ArtifactSwordArrayBladePhase.Forming)
             {
                 var formation = Ring(ref state, state.blades.Length, actorScale);
-                blade.position = formation.Sample(anchor, blade.phase_origin, blade.slot_index, elapsed,
-                    state.formation_duration, i % 8 * .012f).Position;
+                blade.position = state.formation.Join(anchor, blade.phase_origin, blade.slot_index, elapsed,
+                    ResolveRingRadius(actorScale, state.blades.Length), formation.Slot(anchor, blade.slot_index));
                 if (elapsed < state.formation_duration) continue;
                 blade.phase = ArtifactSwordArrayBladePhase.Arrayed;
                 blade.phase_started_at = now;
@@ -435,8 +436,10 @@ internal static class ArtifactSwordArrayExecution
             owner.current_position,
             attackRange,
             targets.Add);
+        Actor opening = Core.Combat.Tactical.CombatWorldService.Opportunity(owner);
         targets.Sort((left, right) =>
         {
+            if (left != right && (left == opening || right == opening)) return left == opening ? -1 : 1;
             float leftDistance = Toolbox.SquaredDistVec2Float(owner.current_position, left.current_position);
             float rightDistance = Toolbox.SquaredDistVec2Float(owner.current_position, right.current_position);
             int comparison = leftDistance.CompareTo(rightDistance);

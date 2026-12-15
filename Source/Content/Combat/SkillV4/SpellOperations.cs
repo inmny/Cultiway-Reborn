@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Core.Combat;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
@@ -122,7 +123,7 @@ internal static class SpellOperations
     {
         if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
-        float scale = cast.EffectScale * effect.Part.Step.EffectShare;
+        float scale = cast.EffectScale * effect.Part.Recipe.Potency * effect.Part.Step.EffectShare;
         float requested = amount > 0 ? amount * scale : SpringHealCast.RequestRecovery((target.Health, target.Maximum), scale);
         int added = 0;
         if (cast.ConfirmEffect(effect.Part, () => (added = target.Heal(requested, cast.Local.Time)) > 0))
@@ -141,8 +142,11 @@ internal static class SpellOperations
         if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
         double now = cast.Local.Time;
-        if (target.Status(key)?.Until >= now + seconds) return;
+        var group = target.Friendly == cast.LocalCaster.Friendly ? ControlGroup.None : CombatControl.NativeGroup(key);
+        seconds = CombatControl.Duration(target.Balance, group, seconds, target.Power - cast.CasterPower, now);
+        if (seconds <= 0f || target.Status(key)?.Until >= now + seconds) return;
         if (!cast.ConfirmEffect(effect.Part, () => target.Apply(key, now, seconds, damage) != null)) return;
+        if (group != ControlGroup.None) target.Balance.Confirm(group, now, seconds);
         var hit = effect.Result;
         effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, target.Id, seconds,
             effect.Part.Frame.Forward, ground: hit.Ground, recipientFoot: target.Foot)
@@ -164,6 +168,12 @@ internal static class SpellOperations
         var cast = Cast(effect);
         if (Target(effect) is not { Alive: true } target) return;
         Vector3 from = target.Foot;
+        if (target.Friendly != cast.LocalCaster.Friendly)
+        {
+            float ratio = CombatControl.Multiplier(target.Power - cast.CasterPower, ControlGroup.Motion);
+            distance *= ratio;
+            lift *= ratio;
+        }
         Vector2 axis = distance < 0 ? ((Vector2)(from - cast.Foot)).normalized : effect.Result.DirectionOr(effect.Part.Frame.Forward);
         float travel = distance < 0 ? -Mathf.Min(-distance, Mathf.Max(0f, Vector2.Distance(from, cast.Foot) - .65f)) : distance;
         Vector3 end = from;
@@ -197,7 +207,8 @@ internal static class SpellOperations
         var volume = part.Volume;
         var step = part.Step;
         var centre = (Vector2)volume.Centre;
-        float radius = Mathf.Max(volume.Reach, part.Recipe.Radius);
+        float reach = part.Frame.ImpactRadius(part.Recipe.Radius);
+        float radius = Mathf.Max(volume.Reach, reach);
         var ground = effect.Result.Ground ?? new SpellGroundFootprint(volume, centre);
         bool friendly = WorldSpellCast.FriendlyTarget(part.Recipe);
         foreach (var actor in cast.LocalTargets(centre, radius + .42f, friendly))
@@ -208,7 +219,7 @@ internal static class SpellOperations
             var point = actor.Foot;
             point.z = Mathf.Clamp(volume.Centre.z, point.z, point.z + 1);
             if (!volume.SweepPoint(point, point, .42f, out _) &&
-                Vector2.Distance(centre, actor.Foot) > part.Recipe.Radius) continue;
+                Vector2.Distance(centre, actor.Foot) > reach) continue;
             effect.Emit(new SpellEvent(SpellEventKind.Actor, point, actor.Id, direction: step.Forward,
                 ground: ground, recipientFoot: actor.Foot));
         }

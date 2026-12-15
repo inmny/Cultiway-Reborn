@@ -56,6 +56,14 @@ public enum StatusSpatialForm
     Confusion,
     /// <summary>涅槃过程的火羽与重生。</summary>
     Nirvana,
+    /// <summary>从持有者本人及装备取样的护身投影。</summary>
+    BodyProjection,
+    /// <summary>灵台上的本人元婴。</summary>
+    SoulProjection,
+    /// <summary>已凝成的剑胎。</summary>
+    BladeProjection,
+    /// <summary>按实际元素相位运转的法球。</summary>
+    PhaseProjection,
 }
 
 /// <summary>状态的空间形式、颜色和相对体型。</summary>

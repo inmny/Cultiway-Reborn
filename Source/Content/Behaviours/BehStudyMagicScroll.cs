@@ -44,7 +44,7 @@ public sealed class BehStudyMagicScroll : BehaviourActionActor
         }
 
         var intelligence = Mathf.Max(0f, pObject.stats[S.intelligence]);
-        state.Progress += intelligence * candidate.Affinity * TickInterval / TimeScales.SecPerYear;
+        state.Progress += intelligence * candidate.Affinity * TickInterval / TimeScales.SecPerYear * Testing.SimulationLab.Rate("study", pObject);
         state.SessionRemaining -= TickInterval;
         if (state.Progress >= candidate.Difficulty)
         {

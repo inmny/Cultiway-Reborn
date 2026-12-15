@@ -31,6 +31,10 @@ internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAb
         RecipeComposer.Compose(new SpellRecipe(new ResultShape()) { ExternalResults = result },
             new SpellAffix { AddEffects = [new(result, select)] });
 
+    /// <summary>有多种后续时，外部动作只提供真实结果和扣费种类。</summary>
+    internal static SpellRecipe FromResults(SpellEventKind results, string resource) =>
+        new(new ResultShape()) { ExternalResults = results, PaymentResource = resource };
+
     internal static SpellRecipe WithConduction(SpellRecipe source)
     {
         var recipe = source?.Copy() ?? new SpellRecipe(new ResultShape());

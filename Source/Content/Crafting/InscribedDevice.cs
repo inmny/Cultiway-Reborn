@@ -327,7 +327,20 @@ internal static partial class InscribedDevices
         {
             if (body.kingdom != actor.kingdom) body.joinKingdom(actor.kingdom);
             bool working = device.Maintain && Service(ref device, actor, body);
-            if (!working && (device.Work is DeviceWork.Cast or DeviceWork.Repair) && (body.current_position - actor.current_position).sqrMagnitude > 64) body.goTo(actor.current_tile);
+            if (!working && !body.is_moving && device.Work is DeviceWork.Cast or DeviceWork.Repair)
+            {
+                if ((body.current_position - actor.current_position).sqrMagnitude > 64f) body.goTo(actor.current_tile);
+                else if (device.Work == DeviceWork.Cast && actor.attack_target is Actor foe && !foe.isRekt() &&
+                    SkillTargetRelationResolver.IsHostile(actor, foe))
+                {
+                    Vector2 axis = (foe.current_position - actor.current_position).normalized;
+                    Vector2 side = Vector2.Perpendicular(axis);
+                    if (Vector2.Dot(body.current_position - actor.current_position, side) < 0f) side = -side;
+                    Vector2 flank = actor.current_position + axis * 2f + side * 2f;
+                    if ((body.current_position - flank).sqrMagnitude > 4f && GroundCoverageV4.At(flank) is { } tile &&
+                        !tile.Type.block && !tile.hasBuilding() && tile.isSameIsland(body.current_tile)) body.goTo(tile);
+                }
+            }
             device.Nodes[0] = new InscribedNode(body.current_tile.x, body.current_tile.y);
         }
         device.Parents ??= new int[device.Nodes.Length];
@@ -348,6 +361,7 @@ internal static partial class InscribedDevices
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         bool support = spell.Role is BasicSpellRole.Support or BasicSpellRole.Guard;
         var events = RecipeComposer.AvailableEvents(recipe);
+        var opening = support ? null : Core.Combat.Tactical.CombatWorldService.Opportunity(actor);
         bool terrain = spell.TargetMode == ActiveAbilityTargetMode.Point && spell.AimRule != null &&
             (support && spell.PayOnEffect || (events & (SpellEventKind.Grown | SpellEventKind.Repaired | SpellEventKind.Extinguished)) != 0);
         Vector2 aim = default;
@@ -381,6 +395,7 @@ internal static partial class InscribedDevices
         }
         if (device.Charge < spell.Cost || !Cultiway.Const.GeneralSettings.EnableSkillSystems ||
             device.Cargo != null || spell.Ready?.Invoke(actor) == false) return;
+        float maximum = best;
         for (int step = 0; step < device.Nodes.Length; step++)
         {
             int i = device.Work == DeviceWork.Cycle ? (device.Outlet + 1 + step) % device.Nodes.Length : step;
@@ -393,7 +408,7 @@ internal static partial class InscribedDevices
                 source = point;
                 break;
             }
-            foreach (var candidate in Finder.getUnitsFromChunk(GroundCoverageV4.At(point), 1, Mathf.Sqrt(best)))
+            foreach (var candidate in Finder.getUnitsFromChunk(GroundCoverageV4.At(point), 1, Mathf.Sqrt(opening != null ? maximum : best)))
             {
                 if (!support && (candidate == actor || candidate == body) || !candidate.isAlive() ||
                     ModClass.I.SubWorldManager?.TryGetVisitor(candidate.id, out _, out _) == true) continue;
@@ -402,7 +417,9 @@ internal static partial class InscribedDevices
                 bool accepts = support ? (spell.PayOnEffect || spell.Role == BasicSpellRole.Guard
                     ? candidate == actor || SkillTargetRelationResolver.IsFriendly(actor, candidate)
                     : NeedsAid(actor, candidate, events)) : SkillTargetRelationResolver.IsHostile(actor, candidate);
-                if (distance >= best || !accepts ||
+                if (distance >= maximum || !accepts) continue;
+                if (target != null && candidate != opening && (target == opening || distance >= best)) continue;
+                if (target != null && candidate == target && distance >= best ||
                     spell.TargetMode != ActiveAbilityTargetMode.Point && !spell.CanPrepareTarget(actor, candidate)) continue;
                 if (spell.AimRule?.Invoke(actor, Order(candidate)) == false) continue;
                 outletIndex = i;

@@ -38,6 +38,7 @@ internal static partial class RecipientSpellV4
         if (actor?.data == null || !world.Allows(hit.Point)) return;
         var request = new ActiveAbilityTarget(actor, actor.current_position, attackKingdom: world.AttackKingdom,
             worldScope: world.Order.WorldScope);
+        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, actor, world.CasterPower);
         if (!DazeShadeCast.CanTarget(world.Caster, request) || !DazeShadeCast.Confuse(actor)) return;
         context.EmitStatus(CombatStatusEffects.NativeApplication(actor, DazeShadeCast.ConfusedId));
     }

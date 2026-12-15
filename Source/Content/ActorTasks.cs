@@ -32,6 +32,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
     public static BehaviourTaskActor StudyMagicWeb             { get; private set; }
     public static BehaviourTaskActor StudyMagicScroll          { get; private set; }
     public static BehaviourTaskActor ImproveMagicSpell         { get; private set; }
+    /// <summary>运送或领取一批实际材料。</summary>
+    public static BehaviourTaskActor DeliverMaterials { get; private set; }
     public static BehaviourTaskActor LookForHerbs { get; private set; }
     public static BehaviourTaskActor CraftElixir  { get; private set; }
     public static BehaviourTaskActor FindNewElixir { get; private set; }
@@ -94,12 +96,10 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         ControlledMoveToTile.addBeh(new BehGoToTileTarget());
         ControlledMoveToTile.setIcon("ui/icons/iconArrowDestination");
 
-        DailyXianCultivate.addBeh(new BehBuildingTargetHome());
-        DailyXianCultivate.addBeh(new BehGetTargetBuildingMainTile());
-        DailyXianCultivate.addBeh(new BehGoToTileTarget());
-        DailyXianCultivate.addBeh(new BehStayInBuildingTarget());
+        DailyXianCultivate.addBeh(new BehFindMeditationSite());
+        DailyXianCultivate.addBeh(new BehMeditationShelter(true));
         DailyXianCultivate.addBeh(new BehXianCultivate());
-        DailyXianCultivate.addBeh(new BehExitBuilding());
+        DailyXianCultivate.addBeh(new BehMeditationShelter(false));
         DailyXianCultivate.setIcon("cultiway/icons/iconCultivation");
 
         DailyMagicMeditate.addBeh(new BehMagicMeditate());
@@ -170,49 +170,47 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         DailyEnvironmentalCultivate.addBeh(new BehEnvironmentalCultivate());
         DailyEnvironmentalCultivate.setIcon("cultiway/icons/iconCultivation");
 
+        DeliverMaterials.addBeh(new Autonomy.DeliverMaterials());
         LookForHerbs.addBeh(new BehFindTargetForCollector());
         LookForHerbs.addBeh(new BehGoToActorTarget());
         LookForHerbs.addBeh(new BehHarvestHerb());
 
         // TODO: 设置图标
-        CraftElixir.addBeh(new BehBuildingTargetHome());
-        CraftElixir.addBeh(new BehGetTargetBuildingMainTile());
+        CraftElixir.addBeh(new Autonomy.Workshop());
         CraftElixir.addBeh(new BehGoToTileTarget());
-        CraftElixir.addBeh(new BehStayInBuildingTarget());
+        CraftElixir.addBeh(new Autonomy.WorkshopArrival());
         CraftElixir.addBeh(new BehFindElixirToCraft());
         CraftElixir.addBeh(new BehCraftElixir());
         CraftElixir.addBeh(new BehExitBuilding());
         CraftElixir.setIcon("cultiway/icons/iconElixirCauldron");
         
-        FindNewElixir.addBeh(new BehBuildingTargetHome());
-        FindNewElixir.addBeh(new BehGetTargetBuildingMainTile());
+        FindNewElixir.addBeh(new Autonomy.Workshop());
         FindNewElixir.addBeh(new BehGoToTileTarget());
-        FindNewElixir.addBeh(new BehStayInBuildingTarget());
+        FindNewElixir.addBeh(new Autonomy.WorkshopArrival());
+        FindNewElixir.addBeh(new Autonomy.WorkshopTime("research", 6, Core.Visuals.ActorActions.ActorActionId.Study));
         FindNewElixir.addBeh(new BehFindNewElixir());
         FindNewElixir.addBeh(new BehExitBuilding());
         FindNewElixir.setIcon("cultiway/icons/iconElixirCauldron");
         
-        CreateCultibook.addBeh(new BehBuildingTargetHome());
-        CreateCultibook.addBeh(new BehGetTargetBuildingMainTile());
+        CreateCultibook.addBeh(new Autonomy.Workshop());
         CreateCultibook.addBeh(new BehGoToTileTarget());
-        CreateCultibook.addBeh(new BehStayInBuildingTarget());
+        CreateCultibook.addBeh(new Autonomy.WorkshopArrival());
         CreateCultibook.addBeh(new BehPrepareCreateCultibook());
         CreateCultibook.addBeh(new BehCreateCultibook());
         CreateCultibook.addBeh(new BehExitBuilding());
         
         BuildSect.addBeh(new BehBuildSect());
         
-        CraftTalisman.addBeh(new BehRandomWait(3 * TimeScales.SecPerMonth, 12 * TimeScales.SecPerMonth));
+        CraftTalisman.addBeh(new Autonomy.WorkshopTime("seal", 1));
         CraftTalisman.addBeh(new BehCraftTalisman());
 
-        CraftMagicScroll.addBeh(new BehRandomWait(3 * TimeScales.SecPerMonth, 12 * TimeScales.SecPerMonth));
+        CraftMagicScroll.addBeh(new Autonomy.WorkshopTime("scroll", 2));
         CraftMagicScroll.addBeh(new BehCraftMagicScroll());
         CraftMagicScroll.setIcon("cultiway/icons/iconCraftMagicScroll");
 
-        CraftArtifact.addBeh(new BehBuildingTargetHome());
-        CraftArtifact.addBeh(new BehGetTargetBuildingMainTile());
+        CraftArtifact.addBeh(new Autonomy.Workshop());
         CraftArtifact.addBeh(new BehGoToTileTarget());
-        CraftArtifact.addBeh(new BehStayInBuildingTarget());
+        CraftArtifact.addBeh(new Autonomy.WorkshopArrival());
         CraftArtifact.addBeh(new BehFindArtifactToCraft());
         CraftArtifact.addBeh(new BehCraftArtifact());
         CraftArtifact.addBeh(new BehExitBuilding());
@@ -240,6 +238,7 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         WriteSkillbook.addBeh(new BehGetTargetBuildingMainTile());
         WriteSkillbook.addBeh(new BehGoToTileTarget());
         WriteSkillbook.addBeh(new BehStayInBuildingTarget());
+        WriteSkillbook.addBeh(new Autonomy.WorkshopTime("book", 12, Core.Visuals.ActorActions.ActorActionId.Study));
         WriteSkillbook.addBeh(new BehWriteSkillbook());
         WriteSkillbook.addBeh(new BehExitBuilding());
         WriteSkillbook.addBeh(new BehEndJob());

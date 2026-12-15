@@ -87,12 +87,15 @@ public class BehCraftArtifact : BehCityActor
                     if (clone.HasComponent<CraftSession>()) clone.RemoveComponent<CraftSession>();
                     spawned.Add(clone);
                     extend.AddSpecialItem(clone);
+                    Testing.SimulationLab.Active?.Finished(clone, actor, "artifact");
                 }
-                extend.EquipArtifact(craftingItem);
+                Autonomy.FinishedGoods.DeliverArtifact(extend, craftingItem, craftingItem.GetComponent<CraftSession>().customer_id);
 
                 // 成品已完成装备和副产物转移，此处之后只允许记录事件，不能再回滚成品。
                 if (craftingItem.HasComponent<CraftSession>()) craftingItem.RemoveComponent<CraftSession>();
                 committed = true;
+                Visuals.SpecialItemIconVfx.QueueGain(actor, craftingItem);
+                Workload.Complete(actor, "forge");
                 ControlledTaskOrderService.MarkExecutionCompleted(actor);
                 ItemLevel finalLevel = craftingItem.GetComponent<ItemLevel>();
                 try
@@ -138,7 +141,7 @@ public class BehCraftArtifact : BehCityActor
             ArtifactProductionProcesses.ArtifactRefining,
             materialData,
             craftingItem,
-            Randy.randomFloat(1f, 3f));
+            Workload.Step(actor, craftingItem, crafting.progress, forging: true));
         crafting.progress += Math.Max(1, step.ProgressGain);
         actor.timer_action = Mathf.Max(0.15f, step.Duration);
         ActorActions.Play(actor, ActorActionId.Work, ActorActionSource.Activity, duration: actor.timer_action);

@@ -14,39 +14,6 @@ public class ElixirLibrary : DynamicAssetLibrary<ElixirAsset>
 {
     private readonly HashSet<string> _unusedRecipes = new(StringComparer.Ordinal);
 
-    /// <summary>初始化空丹方库，并注册角色按需自动服用属性状态类丹药的钩子。</summary>
-    public override void init()
-    {
-        base.init();
-        ActorExtend.RegisterActionOnGetStats((actor, statId) =>
-        {
-            var items = actor.GetItems().Where(item =>
-                item.HasComponent<Elixir>() && item.Tags.Has<TagElixirStatusGain>());
-            Entity elixirEntity = default;
-            foreach (var item in items)
-            {
-                if (item.HasComponent<StatusOverwriteStats>())
-                {
-                    if (item.GetComponent<StatusOverwriteStats>().stats[statId] > 0f)
-                    {
-                        elixirEntity = item;
-                        break;
-                    }
-                }
-                else if (item.HasComponent<StatusComponent>() &&
-                         item.GetComponent<StatusComponent>().Type.stats[statId] > 0f)
-                {
-                    elixirEntity = item;
-                    break;
-                }
-            }
-
-            if (elixirEntity.IsNull || !actor.TryConsumeElixir(elixirEntity)) return;
-            actor.Base.setStatsDirty();
-            actor.Base.updateStats();
-        });
-    }
-
     /// <summary>提交已验证的丹方定义；同签名丹方复用现有动态资产。</summary>
     public ElixirAsset GetOrAddDefinition(ElixirRecipeDefinition definition, out bool created)
     {

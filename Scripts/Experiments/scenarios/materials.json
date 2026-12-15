@@ -1,0 +1,15 @@
+{
+  "mode":"execute", "template":"boring_plains", "seconds":15, "sample":1, "detail":2,
+  "tiles":[{"area":[45,55,80,85],"grass":true,"clean":5000}],
+  "people":[{"name":"方士","realm":2,"city":"new","x":60,"y":72,"full":true,"spells":["v4.fireball"]}],
+  "prepare":[
+    {"action":"stock","actor":"方士","batch":"药","shapes":["Herb","Root"]},
+    {"action":"stock","actor":"方士","batch":"矿","shapes":["Crystal"]}
+  ],
+  "execute":[
+    {"action":"process","actor":"方士","batch":"矿","form":"Ingot"},
+    {"action":"discover","actor":"方士","batch":"药"},
+    {"action":"talisman","actor":"方士"}
+  ],
+  "goal":{"sequence":["processed.Ingot","formula.discovered","made.talisman"],"same":"actor"}
+}

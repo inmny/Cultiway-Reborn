@@ -17,6 +17,17 @@ internal static class GroundCoverageV4
 
     internal enum Surface { Ground, OpenAir, ThroughWalls }
 
+    /// <summary>瞬时作用先裁出有效地格，伤害、地表反应和继承都使用同一份快照。</summary>
+    internal static SpellGroundFootprint Resolve(WorldSpellCast world, in SpellGroundFootprint area,
+        string permission = null, Surface surface = Surface.OpenAir, Predicate<Vector2> accepts = null)
+    {
+        if (area.Cells != null || area.Pieces != null) return area;
+        var field = new Field(area, tile => world.Allows(tile, permission), surface, world.Local,
+            includeRim: true, accepts: accepts);
+        field.Refresh();
+        return field.Footprint;
+    }
+
     /// <summary>短命地面术共用的一份覆盖。只在准备和逻辑拍读地形，画面和脚点直接查询当前结果。</summary>
     internal sealed class Field
     {
@@ -85,7 +96,8 @@ internal static class GroundCoverageV4
         internal Field(WorldSpellCast world, in SpellGroundFootprint footprint, string permission = null)
             : this(footprint, tile => world.Allows(tile, permission), Surface.Ground, world.Local) { }
 
-        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface, SubWorldCombat local = null)
+        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface, SubWorldCombat local = null,
+            bool includeRim = false, Predicate<Vector2> accepts = null)
         {
             this.local = local;
             this.allows = allows;
@@ -94,7 +106,7 @@ internal static class GroundCoverageV4
             if (footprint.Pieces is { } pieces)
             {
                 var fields = new List<Field>(pieces.Count);
-                foreach (var piece in pieces) fields.Add(new Field(piece, allows, surface, local));
+                foreach (var piece in pieces) fields.Add(new Field(piece, allows, surface, local, includeRim, accepts));
                 Pieces = fields;
                 return;
             }
@@ -112,15 +124,69 @@ internal static class GroundCoverageV4
                 Vector2Int cell = new(column, row);
                 if (inheritedCells != null && !inheritedCells.Contains(cell)) continue;
                 Vector2 point = (Vector2)cell + Vector2.one * .5f;
-                if (surface != Surface.Ground && footprint.Arc < 360f && !Inside(point))
+                if (!Inside(point))
                 {
-                    if (!SampleSector(area, cell, ref point)) continue;
+                    if (footprint.Arc < 360f && (includeRim || surface != Surface.Ground))
+                    {
+                        if (!SampleSector(area, cell, ref point)) continue;
+                    }
+                    else if (includeRim)
+                    {
+                        if (!SampleRim(area, cell, ref point)) continue;
+                    }
+                    else if (!narrow || !BandSample(area, cell, ref point) || !Inside(point)) continue;
                 }
-                else if (!WithinArc(point)) continue;
-                if (Inner > 0f && (point - centre).sqrMagnitude < Inner * Inner) continue;
-                if (Contains(area, point, Inner) || narrow && BandSample(area, cell, ref point) && Contains(area, point, Inner))
-                    sites.Add(new Site(cell, point));
+                if (accepts != null && !accepts(point) && !SampleContour(cell, accepts, ref point)) continue;
+                sites.Add(new Site(cell, point));
             }
+        }
+
+        /// <summary>格心在外侧时把格边变到作用面的局部坐标。长条按两轴裁边，椭圆取归一化后离中心最近的点。</summary>
+        private bool SampleRim(in SpellVolume area, Vector2Int cell, ref Vector2 point)
+        {
+            var low = (Vector2)cell + Vector2.one * .0001f;
+            var high = (Vector2)cell + Vector2.one * .9999f;
+            Vector2 centre = area.Centre;
+            point = new Vector2(Mathf.Clamp(centre.x, low.x, high.x), Mathf.Clamp(centre.y, low.y, high.y));
+            if (Inside(point)) return true;
+            if (area.Round && area.Half.x == area.Half.y && Inner <= 0) return false;
+            var side = Vector2.Perpendicular(area.Forward);
+            for (int edge = 0; edge < 4; edge++)
+            {
+                Vector2 a = edge switch { 0 => low, 1 => new(high.x, low.y), 2 => high, _ => new(low.x, high.y) };
+                Vector2 step = edge switch { 0 => Vector2.right, 1 => Vector2.up, 2 => Vector2.left, _ => Vector2.down } * .9998f;
+                if (!area.Round)
+                {
+                    Vector3 start3 = new(a.x, a.y, area.Centre.z);
+                    if (area.SweepPoint(start3, start3 + (Vector3)step, 0f, out float at))
+                    {
+                        point = a + step * at;
+                        return true;
+                    }
+                    continue;
+                }
+                var start = new Vector2(Vector2.Dot(a - centre, side) / area.Half.x,
+                    Vector2.Dot(a - centre, area.Forward) / area.Half.y);
+                var offset = new Vector2(Vector2.Dot(step, side) / area.Half.x,
+                    Vector2.Dot(step, area.Forward) / area.Half.y);
+                point = a + step * Mathf.Clamp01(-Vector2.Dot(start, offset) / offset.sqrMagnitude);
+                if (Inside(point)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>弯月、折扇等曲边可与格心错开，按原形体的包含判断核对格内采样点。</summary>
+        private bool SampleContour(Vector2Int cell, Predicate<Vector2> accepts, ref Vector2 point)
+        {
+            for (int y = 0; y <= 4; y++)
+            for (int x = 0; x <= 4; x++)
+            {
+                Vector2 sample = (Vector2)cell + new Vector2(.001f + .2495f * x, .001f + .2495f * y);
+                if (!Inside(sample) || !accepts(sample)) continue;
+                point = sample;
+                return true;
+            }
+            return false;
         }
 
         private bool Inside(Vector2 point) => WithinArc(point) && Contains(footprint.Volume, point, Inner);
@@ -143,11 +209,11 @@ internal static class GroundCoverageV4
             for (int side = -1; side <= 1; side++)
             {
                 Vector2 span = Quaternion.AngleAxis(side * footprint.Arc * .4999f, Vector3.forward) * area.Forward * area.Reach;
-                float from = 0f, to = 1f;
+                float from = Inner / area.Reach, to = area.Half.x / area.Reach;
                 if (!Clip(origin.x, span.x, cell.x, ref from, ref to) ||
                     !Clip(origin.y, span.y, cell.y, ref from, ref to)) continue;
                 point = origin + span * ((from + to) * .5f);
-                return true;
+                if (Inside(point)) return true;
             }
             return false;
         }
@@ -370,7 +436,7 @@ internal static class GroundCoverageV4
             if (local != null)
             {
                 wall = local.Wall(cell) ? cell : null;
-                return !wall.HasValue && !local.Wet(cell);
+                return (surface == Surface.ThroughWalls || !wall.HasValue) && (surface != Surface.Ground || !local.Wet(cell));
             }
             if (fresh || !accessibility.TryGetValue(cell, out byte pass))
             {

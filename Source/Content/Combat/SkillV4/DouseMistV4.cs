@@ -49,7 +49,7 @@ internal static class DouseMistV4
             var point = new Vector2(column + .5f, row + .5f);
             if ((point - centre).sqrMagnitude > radius * radius || !world.Allows(point)) continue;
             WorldTile tile = World.world.GetTileSimple(column, row);
-            if (!tile.isOnFire()) continue;
+            if (!tile.isOnFire() && !WorldInfluence.Burning(tile)) continue;
             context.Emit(new SpellEvent(SpellEventKind.TileContact, point, tile.tile_id));
         }
     }
@@ -61,7 +61,7 @@ internal static class DouseMistV4
         Vector2 point = context.Result.Point;
         if (!world.Allows(point)) return;
         WorldTile tile = World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        if (!tile.isOnFire()) return;
+        if (!WorldInfluence.Quench(tile) && !tile.isOnFire()) return;
         tile.stopFire();
         if (!tile.isOnFire())
             context.Emit(new SpellEvent(SpellEventKind.Extinguished, point, tile.tile_id, 1f, context.Part.Frame.Forward));

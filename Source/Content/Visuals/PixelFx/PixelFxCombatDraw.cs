@@ -19,6 +19,7 @@ internal static class PixelFxCombatDraw
         var pose = new EffectPose(PixelFxMeshView.Shared(point), PixelFxMeshView.Shared(forward),
             PixelFxMeshView.Shared(size), new Rgba32(color.r, color.g, color.b, color.a), build, time, true);
         if (!PixelFxPresentation.TryPaint(key, in pose, pixels)) return false;
+        PixelFxExport.Pixels(actor?.data?.id ?? 0, 0, null, key, key, pixels);
         int first = output.Count;
         PixelFxMeshView.Append(pixels, null, output, anchor, actor, key);
         return output.Count > first;

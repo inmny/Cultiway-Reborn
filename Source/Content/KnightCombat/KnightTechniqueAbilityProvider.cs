@@ -68,10 +68,14 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
+        => Readiness(caster, handle, false);
+
+    /// <summary>在自己的收势中允许预看下一招。实际起手仍需通过完整的行动检查。</summary>
+    internal static ActiveAbilityControlState Readiness(ActorExtend caster, ActiveAbilityHandle handle, bool anticipating)
     {
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !KnightTechniqueAccessService.TryResolveCurrentWeapon(caster, technique, out _, out _) ||
-            !KnightTechniqueRuntimeService.CanAct(caster))
+            !KnightTechniqueRuntimeService.CanAct(caster, anticipating))
         {
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         }
@@ -296,6 +300,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
                 // 有实际震波的武技在结算入口交出完整范围，兵器触地点仍供原动作使用。
                 groundImpact(context, result.Point, forward, (hit, heading) =>
                 {
+                    if (hit.Kind == SpellEventKind.Ground && hit.Ground is { } area)
+                        WorldInfluence.Apply(area, SpellV4Decorations.Earth, Mathf.Max(1f, area.Volume.Reach), context.Caster.Base);
                     if (observedCast > 0 && hit.Kind == SpellEventKind.Damage)
                         KnightTechniqueChains.GroundDamage(context.Caster.Base, observedCast, hit);
                     follows?.Invoke(hit, heading);
@@ -321,7 +327,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
     private static Entity CooldownContainer(ActorExtend caster, ActiveAbilityHandle handle, KnightTechniqueAsset technique,
         Entity container) => Variant(handle) != null ? KnightTechniqueSkills.LearnedBaseContainer(caster, technique.id) : container;
 
-    private bool TryResolveHandle(
+    private static bool TryResolveHandle(
         ActorExtend caster,
         ActiveAbilityHandle handle,
         out KnightTechniqueAsset technique,
@@ -329,12 +335,12 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
     {
         technique = null;
         container = default;
-        if (handle.ProviderId != Id || handle.Source.IsNull ||
+        if (handle.ProviderId != ProviderId || handle.Source.IsNull ||
             !caster.OwnsLearnedSkill(handle.Source) ||
             !handle.Source.HasComponent<SkillContainer>() ||
             !handle.Source.HasComponent<SpecializedActiveAbility>()) return false;
         SpecializedActiveAbility specialized = handle.Source.GetComponent<SpecializedActiveAbility>();
-        if (specialized.ProviderId != Id || specialized.EntryId != handle.EntryId) return false;
+        if (specialized.ProviderId != ProviderId || specialized.EntryId != handle.EntryId) return false;
         container = handle.Source;
         if (Variant(handle) is { } variant)
         {

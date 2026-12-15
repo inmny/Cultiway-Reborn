@@ -37,8 +37,7 @@ internal static class FrostAwlV4
     private static float Lean(in SpellFrame frame, SpellInstance part)
     {
         if (frame.Velocity.z < -.001f) return Pitch(Vector3.zero, frame.Velocity);
-        CastStep step = part.Step;
-        return Pitch(step.Origin, part.Recipe.Trajectory(step, part.Duration));
+        return Pitch(part.Step.Origin, part.PlannedAt(part.Duration));
     }
 
     private static AbilityCapsule Solid(in SpellFrame frame, float lean) =>
@@ -167,7 +166,7 @@ internal static class FrostAwlV4
             float lean = Lean(frame, art.Part);
             Vector2 forward = frame.Forward;
             bool wall = result.Kind == SpellEventKind.Obstacle;
-            float fade = frame.Size.z > frame.ContactSize.z ? 1.06f : ShatterTime;
+            float fade = frame.DetailScale > 1f ? 1.06f : ShatterTime;
             world.KeepArt(frame.Seed, fade, age => drawing.Break(tip, point, forward, lean, wall, age));
         }
 
@@ -183,7 +182,7 @@ internal static class FrostAwlV4
 
         internal FrostAwlDrawing Use(in SpellFrame frame)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

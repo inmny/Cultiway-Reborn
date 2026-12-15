@@ -205,13 +205,13 @@ namespace Cultiway
                 else if (!Config.paused && !Game.IsPaused())
                 {
                     using var observation = FrameWorkTrace.Measure("world", "mod.logic");
-                    float logicDeltaTime = Game.GetLogicDeltaTime();
                     SimulationTime.SynchronizeFromWorld(World.world);
                     UpdateSubWorldStories();
-                    var logicUpdateTick = new UpdateTick(logicDeltaTime, SimulationTime.NowFloat);
+                    var logicUpdateTick = SimulationTime.BeginLogic();
                     GeneralLogicSystems.Update(logicUpdateTick);
                     TileLogicSystems.Update(logicUpdateTick);
                     Geo.UpdateLogic(logicUpdateTick);
+                    Core.Testing.ExperimentSession.Current?.Step();
                 }
 
                 if (PerformanceSettings.EnableSchedulerDiagnostics)

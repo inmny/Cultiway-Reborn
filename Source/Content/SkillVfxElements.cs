@@ -1,3 +1,5 @@
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Abstract;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
@@ -40,53 +42,53 @@ public class SkillVfxElements : ExtendLibrary<SkillVfxElementAsset, SkillVfxElem
             .SetGrantDrop(WorldboxGame.Drops.WanfaMetal)
             .SetImpactSound("event:/SFX/HIT/HitSwordSword")
             .MatchAny(10, ElementSemantic.Iron, ThemeSemantic.Metal)
-            .SetGroundImpact(ApplyMetalImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Metal));
         Wood.SetVisualSemantic(ElementSemantic.Wood, 0.42f, 0.78f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaWood)
             .SetImpactSound("event:/SFX/HIT/HitWood")
             .MatchAny(10, ElementSemantic.Wood)
-            .SetGroundImpact(ApplyWoodImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Wood));
         Water.SetVisualSemantic(ElementSemantic.Water, 0.45f, 0.78f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaWater)
             .SetImpactSound("event:/SFX/DROPS/DropWaterBomb")
             .MatchAny(10, ElementSemantic.Water)
-            .SetGroundFlyOver(ApplyWaterFlyOver)
-            .SetGroundImpact(ApplyWaterImpact);
+            .SetGroundFlyOver(tile => Pass(tile, SpellV4Decorations.Water))
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Water));
         Ice.SetVisualSemantic(ElementSemantic.Ice, 0.55f, 0.82f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaIce)
             .SetImpactSound("event:/SFX/WEAPONS/WeaponFreezeOrbLand")
             .MatchAny(80, ElementSemantic.Ice, EffectSemantic.Freeze)
-            .SetGroundFlyOver(ApplyIceFlyOver)
-            .SetGroundImpact(ApplyIceImpact);
+            .SetGroundFlyOver(tile => Pass(tile, SpellV4Decorations.Ice))
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Ice));
         Fire.SetVisualSemantic(ElementSemantic.Fire, 0.42f, 0.8f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaFire)
             .SetImpactSound("event:/SFX/WEAPONS/WeaponFireballLand")
             .MatchAny(20, ElementSemantic.Fire, EffectSemantic.Burn)
-            .SetGroundFlyOver(ApplyFireFlyOver)
-            .SetGroundImpact(ApplyFireImpact);
+            .SetGroundFlyOver(tile => Pass(tile, SpellV4Decorations.Fire))
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Fire));
         Earth.SetVisualSemantic(ElementSemantic.Earth, 0.4f, 0.78f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaEarth)
             .SetImpactSound("event:/SFX/WEAPONS/WeaponRockLand")
             .MatchAny(10, ElementSemantic.Earth)
-            .SetGroundImpact(ApplyEarthImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Earth));
         Neg.SetVisualSemantic(ElementSemantic.Neg, 0.48f, 0.8f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaNeg)
             .MatchAny(10, ElementSemantic.Neg)
-            .SetGroundImpact(ApplyNegImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Yin));
         Pos.SetVisualSemantic(ElementSemantic.Pos, 0.45f, 0.8f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaPos)
             .MatchAny(10, ElementSemantic.Pos)
-            .SetGroundImpact(ApplyPosImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Yang));
         Entropy.SetVisualSemantic(ElementSemantic.Entropy, 0.5f, 0.82f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaEntropy)
             .MatchAny(68, ElementSemantic.Entropy, EffectSemantic.Random)
-            .SetGroundImpact(ApplyEntropyImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Chaos));
         Wind.SetVisualSemantic(ElementSemantic.Wind, 0.35f, 0.72f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaWind)
             .SetImpactSound("event:/SFX/HIT/HitGeneric")
             .MatchAny(30, ElementSemantic.Wind)
             .MatchAll(28, ElementSemantic.Water, ElementSemantic.Wood)
-            .SetGroundFlyOver(ApplyWindFlyOver)
+            .SetGroundFlyOver(tile => Pass(tile, SpellV4Decorations.Wind))
             .SetGroundImpact((tile, rad, isArea, source) => ApplyWindImpact(tile, rad, isArea, source, false),
                 (tile, rad, isArea, source) => ApplyWindImpact(tile, rad, isArea, source, true));
         Lightning.SetVisualSemantic(ElementSemantic.Lightning, 0.55f, 0.86f)
@@ -94,24 +96,24 @@ public class SkillVfxElements : ExtendLibrary<SkillVfxElementAsset, SkillVfxElem
             .SetImpactSound("event:/SFX/WEAPONS/WeaponPlasmaBallLand")
             .MatchAny(30, ElementSemantic.Lightning)
             .MatchAll(28, ElementSemantic.Water, ElementSemantic.Fire)
-            .SetGroundImpact(ApplyLightningImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Lightning));
         Poison.SetVisualSemantic(ElementSemantic.Poison, 0.52f, 0.82f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaPoison)
             .SetImpactSound("event:/SFX/WEAPONS/WeaponGreenOrbLand")
             .MatchAny(70, ElementSemantic.Poison)
-            .SetGroundFlyOver(ApplyPoisonFlyOver)
-            .SetGroundImpact(ApplyPoisonImpact);
+            .SetGroundFlyOver(tile => Pass(tile, SpellV4Decorations.Poison))
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Poison));
         Explosion.SetVisualSemantic(EffectSemantic.Blast, 0.55f, 0.86f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaExplosion)
             .SetImpactSound("event:/SFX/WEAPONS/WeaponFireballLand")
             .MatchAny(60, EffectSemantic.Blast)
-            .SetGroundImpact(ApplyExplosionImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Chaos));
         Burnout.SetVisualSemantic(EffectSemantic.Burn, 0.62f, 0.9f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaBurnout)
             .SetImpactSound("event:/SFX/WEAPONS/WeaponFireballLand")
             .MatchAll(75, EffectSemantic.Burn, EffectSemantic.Power)
-            .SetGroundFlyOver(ApplyBurnoutFlyOver)
-            .SetGroundImpact(ApplyBurnoutImpact);
+            .SetGroundFlyOver(tile => Pass(tile, SpellV4Decorations.Fire))
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Fire));
         Gravity.SetVisualSemantic(EffectSemantic.Pull, 0.52f, 0.82f)
             .SetGrantDrop(WorldboxGame.Drops.WanfaGravity)
             .MatchAny(65, EffectSemantic.Pull)
@@ -120,7 +122,7 @@ public class SkillVfxElements : ExtendLibrary<SkillVfxElementAsset, SkillVfxElem
             .SetGrantDrop(WorldboxGame.Drops.WanfaCurse)
             .SetImpactSound("event:/SFX/DROPS/DropCurse")
             .MatchAny(76, EffectSemantic.Curse, EffectSemantic.Execute)
-            .SetGroundImpact(ApplyCurseImpact);
+            .SetGroundImpact((tile, radius, area, source) => Strike(tile, radius, area, source, SpellV4Decorations.Yin));
 
         // 性质采用稳定编号；复合性质的伤害组成和表现分别明确登记。
         Cultiway.Core.Skills.Settings.SkillNatureCatalog.Natures["metal"] = new Cultiway.Core.Skills.Settings.SkillNatureDefinition { Id="metal", NameKey="Cultiway.SkillSettings.Nature.Metal", Element=Cultiway.Core.ElementComposition.Static.Iron, Visual=Metal, CanConduct=false };
@@ -137,233 +139,29 @@ public class SkillVfxElements : ExtendLibrary<SkillVfxElementAsset, SkillVfxElem
         Cultiway.Core.Skills.Settings.SkillNatureCatalog.Natures["poison"] = new Cultiway.Core.Skills.Settings.SkillNatureDefinition { Id="poison", NameKey="Cultiway.SkillSettings.Nature.Poison", Element=Cultiway.Core.ElementComposition.Static.Poison, Visual=Poison, CanConduct=false };
     }
 
-    private static void ApplyArea(WorldTile tile, int rad, bool isArea, System.Action<WorldTile> action)
+    /// <summary>既有作用仍按原接触位置进入地表规则。人物风力和引力由各自原有入口执行。</summary>
+    private static void Strike(WorldTile tile, int radius, bool area, BaseSimObject source, string material)
     {
-        if (isArea && rad > 0)
-        {
-            SkillGroundFx.ForEachTileInRadius(tile, rad, action);
-            return;
-        }
-
-        action(tile);
+        float width = area ? Mathf.Max(.1f, radius) : .1f;
+        var footprint = SpellGroundFootprint.Circle(GroundCoverageV4.Centre(tile), width, Vector2.right);
+        WorldInfluence.Apply(footprint, material, Mathf.Sqrt(Mathf.Max(1, width)), source as Actor);
     }
 
-    private static void ApplyWaterFlyOver(WorldTile tile)
-    {
-        if (tile.isOnFire() || tile.burned_stages > 0 || tile.isTemporaryFrozen() || tile.Type.lava)
-        {
-            ApplyWaterToTile(tile);
-        }
-    }
-
-    private static void ApplyWaterImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, ApplyWaterToTile);
-    }
-
-    private static void ApplyWaterToTile(WorldTile tile)
-    {
-        MapAction.terraformTile(tile, tile.main_type, tile.top_type, TerraformLibrary.water_fill, pSkipTerraform: true);
-        tile.removeBurn();
-        if (tile.Type.lava)
-        {
-            LavaHelper.putOut(tile);
-        }
-
-        if (tile.Type.can_be_filled_with_ocean)
-        {
-            MapAction.setOcean(tile);
-        }
-    }
-
-    private static void ApplyIceFlyOver(WorldTile tile)
-    {
-        tile.freeze(1);
-    }
-
-    private static void ApplyIceImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, t => t.freeze(3));
-    }
-
-    private static void ApplyFireImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        if (isArea && rad > 0)
-        {
-            MapAction.damageWorld(tile, rad, WorldboxGame.Terraforms.HitGround);
-            return;
-        }
-
-        tile.startFire(true);
-        tile.setBurned();
-    }
-
-    private static void ApplyFireFlyOver(WorldTile tile)
-    {
-        tile.setBurned();
-    }
-
-    private static void ApplyEarthImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, ApplyEarthToTile);
-    }
-
-    private static void ApplyMetalImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, ClearTopTile);
-    }
-
-    private static void ApplyWoodImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, GrowVegetationOnly);
-    }
-
-    private static void ApplyWindFlyOver(WorldTile tile)
-    {
-        ApplyWindToTile(tile);
-    }
+    private static void Pass(WorldTile tile, string material) =>
+        WorldInfluence.Apply(SpellGroundFootprint.Circle(GroundCoverageV4.Centre(tile), .1f, Vector2.right), material, .32f, null);
 
     private static void ApplyWindImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj, bool groundMotion)
     {
-        var forceRad = isArea && rad > 0 ? rad : 2;
-        ApplyWindForce(tile, forceRad, 2f, sourceObj, groundMotion);
-        SkillGroundFx.ForEachTileInRadius(tile, forceRad, ApplyWindToTile);
-    }
-
-    private static void ApplyLightningImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        SkillGroundFx.ForEachTileInRadius(tile, 3, ApplyLightningToTile);
-    }
-
-    private static void ApplyNegImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, LowerTerrain);
-    }
-
-    private static void ApplyPosImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, RaiseTerrain);
-    }
-
-    private static void ApplyEntropyImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, ApplyEntropyToTile);
-    }
-
-    private static void ApplyPoisonFlyOver(WorldTile tile)
-    {
-        if (!tile.Type.liquid)
-        {
-            tile.setBurnedStage(Mathf.Max(tile.burned_stages, 3));
-        }
-    }
-
-    private static void ApplyPoisonImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, MapAction.checkAcidTerraform);
-    }
-
-    private static void ApplyExplosionImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        var range = isArea && rad > 0 ? Mathf.Max(1, rad) : 2;
-        var terraform = range >= 3 ? "bomb" : "grenade";
-        MapAction.damageWorld(tile, range, AssetManager.terraform.get(terraform));
-    }
-
-    private static void ApplyBurnoutFlyOver(WorldTile tile)
-    {
-        if (tile.Type.liquid) return;
-
-        tile.startFire(true);
-        tile.setBurnedStage(15);
-    }
-
-    private static void ApplyBurnoutImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        if (isArea && rad > 0)
-        {
-            MapAction.damageWorld(tile, Mathf.Max(1, rad), AssetManager.terraform.get("dragon_attack"));
-            return;
-        }
-
-        tile.startFire(true);
-        tile.setBurnedStage(15);
+        int radius = isArea && rad > 0 ? rad : 2;
+        ApplyWindForce(tile, radius, 2f, sourceObj, groundMotion);
+        Strike(tile, radius, true, sourceObj, SpellV4Decorations.Wind);
     }
 
     private static void ApplyGravityImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
     {
-        var forceRad = isArea && rad > 0 ? Mathf.Max(1, rad) : 3;
-        World.world.applyForceOnTile(tile, forceRad, 3f, pForceOut: false);
-        if (!isArea || rad <= 0)
-        {
-            MapAction.decreaseTile(tile, true);
-        }
-    }
-
-    private static void ApplyCurseImpact(WorldTile tile, int rad, bool isArea, BaseSimObject sourceObj)
-    {
-        ApplyArea(tile, rad, isArea, ApplyCurseToTile);
-    }
-
-    private static void ClearTopTile(WorldTile tile)
-    {
-        if (tile.top_type == null) return;
-
-        tile.setTopTileType(null);
-    }
-
-    private static void GrowVegetationOnly(WorldTile tile)
-    {
-        var biome = tile.getBiome();
-        if (biome != null && biome.grow_vegetation_auto)
-        {
-            ActionLibrary.growRandomVegetation(tile, biome);
-        }
-    }
-
-    private static void ApplyEarthToTile(WorldTile tile)
-    {
-        if (tile.Type.ocean)
-        {
-            MapAction.terraformMain(tile, TileLibrary.sand, TerraformLibrary.flash);
-            return;
-        }
-
-        if (tile.Type == TileLibrary.sand)
-        {
-            MapAction.terraformMain(tile, TileLibrary.soil_low, TerraformLibrary.flash);
-            return;
-        }
-
-        if (tile.Type == TileLibrary.soil_low)
-        {
-            MapAction.terraformMain(tile, TileLibrary.soil_high, TerraformLibrary.flash);
-        }
-    }
-
-    private static void LowerTerrain(WorldTile tile)
-    {
-        if (tile.Type.decrease_to == null) return;
-
-        MapAction.terraformMain(tile, tile.Type.decrease_to, TerraformLibrary.flash);
-    }
-
-    private static void RaiseTerrain(WorldTile tile)
-    {
-        if (tile.Type.increase_to == null) return;
-
-        MapAction.terraformMain(tile, tile.Type.increase_to, TerraformLibrary.flash);
-    }
-
-    private static void ApplyEntropyToTile(WorldTile tile)
-    {
-        if (Randy.randomBool())
-        {
-            LowerTerrain(tile);
-            return;
-        }
-
-        RaiseTerrain(tile);
+        int radius = isArea && rad > 0 ? rad : 3;
+        World.world.applyForceOnTile(tile, radius, 3f, pForceOut: false);
+        Strike(tile, radius, true, sourceObj, SpellV4Decorations.Space);
     }
 
     private static void ApplyWindForce(WorldTile tile, int radius, float strength, BaseSimObject sourceObj, bool groundMotion)
@@ -393,65 +191,4 @@ public class SkillVfxElements : ExtendLibrary<SkillVfxElementAsset, SkillVfxElem
         }
     }
 
-    private static void ApplyWindToTile(WorldTile tile)
-    {
-        ClearTopTile(tile);
-        if (!tile.Type.liquid) return;
-
-        TrySpawnLiquidDrop(tile, 1f);
-        ClearLiquid(tile);
-    }
-
-    private static void ApplyLightningToTile(WorldTile tile)
-    {
-        if (tile.Type.liquid)
-        {
-            TrySpawnLiquidDrop(tile, 1f);
-            return;
-        }
-
-        tile.setBurned();
-    }
-
-    private static void TrySpawnLiquidDrop(WorldTile tile, float scale)
-    {
-        var dropId = GetLiquidDropId(tile);
-        if (dropId.Length == 0) return;
-        if (AssetManager.drops.get(dropId) == null) return;
-        if (World.world.drop_manager.getActiveIndex() > 3000) return;
-
-        World.world.drop_manager.spawnParabolicDrop(tile, dropId, 0f, 0.62f, 104f * scale, 0.7f, 23.5f * scale);
-    }
-
-    private static string GetLiquidDropId(WorldTile tile)
-    {
-        if (tile.Type.lava) return "lava";
-        if (tile.Type.liquid) return "rain";
-
-        return string.Empty;
-    }
-
-    private static void ClearLiquid(WorldTile tile)
-    {
-        if (tile.Type.lava)
-        {
-            LavaHelper.removeLava(tile);
-            return;
-        }
-
-        if (tile.Type.liquid)
-        {
-            MapAction.removeLiquid(tile);
-        }
-    }
-
-    private static void ApplyCurseToTile(WorldTile tile)
-    {
-        tile.setBurnedStage(15);
-        if (tile.top_type == null && tile.Type.ground)
-        {
-            var wasteland = tile.Height > 1 ? TopTileLibrary.wasteland_high : TopTileLibrary.wasteland_low;
-            tile.setTopTileType(wasteland);
-        }
-    }
 }

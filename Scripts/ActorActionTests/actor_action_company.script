@@ -1,0 +1,81 @@
+// 布景共用已有的炼器、制符、设备、契约与法相入口。战斗开始以后只读记录。
+var devices = assembly.GetType("Cultiway.Content.Crafting.InscribedDevices", true);
+var bond = assembly.GetType("Cultiway.Content.YaoBeasts.SpiritBond", true);
+var deviceType = assembly.GetType("Cultiway.Content.Crafting.InscribedDevice", true);
+var deviceRead = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(deviceType);
+object DeviceField(Entity item, string name)
+{
+    object[] args = { null };
+    return !item.IsNull && (bool)deviceRead.Invoke(item, args) ? Field(args[0], name) : null;
+}
+Entity EquipBlade(Actor actor, bool array)
+{
+    var owner = actor.GetExtend();
+    var blueprint = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = ItemShapes.Sword,
+        Atoms = array ? new[] { ArtifactAtoms.SwordSwarm, ArtifactAtoms.Iron, ArtifactAtoms.VoidSilk,
+            ArtifactAtoms.SpatialFold, ArtifactAtoms.ResonanceRings, ArtifactAtoms.LayeredRealmMark }
+            : new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+        Level = new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 }, Name = "演武飞剑"
+    }));
+    var item = ArtifactBlueprintCodec.Materialize(blueprint, actor.getName());
+    owner.AddSpecialItem(item);
+    Check(owner.EquipArtifact(item, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "正式装备法剑");
+    ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+    typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", F).Invoke(null, new object[] { item });
+    return item;
+}
+Actor BindBeast(Actor actor)
+{
+    var pet = Make(actor.current_position.x - 1, "rabbit");
+    Place(pet, actor.current_position.x + .6f, actor.current_position.y - 2.6f);
+    World.world.units.checkContainer();
+    Check(Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(pet.GetExtend()), "灵兽启灵");
+    pet.finishScale(); pet.updateStats(); pet.clearAttackTarget(); actor.clearAttackTarget();
+    Check((bool)bond.GetMethod("TryBind", F).Invoke(null, new object[] { actor, pet }), "正式结契");
+    return pet;
+}
+Entity Deploy(Actor actor)
+{
+    var owner = actor.GetExtend();
+    var workshop = assembly.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
+    var materials = assembly.GetType("Cultiway.Content.Semantics.MaterialFacts");
+    var lot = (MaterialLot)materials.GetMethod("Harvest", F).Invoke(null, new object[] { ItemShapes.Crystal, "演武", null });
+    Entity stock = Cultiway.Utils.SpecialItemUtils.StartBuild(ItemShapes.Crystal, World.world.getCurWorldTime(), actor.getName())
+        .AddTag<TagIngredient>().AddComponent(lot).AddComponent(Cultiway.Core.Components.ItemLevel.FromValue(21))
+        .AddComponent(new Friflo.Engine.ECS.EntityName("导灵晶")).Build();
+    owner.AddSpecialItem(stock);
+    foreach (string form in new[] { "Ingot", "Tempered" })
+    {
+        object[] args = { actor, stock, form, null };
+        Check((bool)workshop.GetMethod("TryProcess", F).Invoke(null, args), "加工 " + form);
+        stock = (Entity)args[3];
+    }
+    for (int n = 0; n < 10; n++)
+    {
+        new Cultiway.Content.Behaviours.BehCraftTalisman().execute(actor);
+        foreach (var paper in owner.GetItems().Where(x => x.HasComponent<Talisman>()).ToArray())
+        {
+            var spell = devices.GetMethod("Spell", F).Invoke(null, new object[] { paper });
+            if (spell == null || Field(spell, "Ready") != null || Field(spell, "Role").ToString() != "Attack") continue;
+            if (!(bool)devices.GetMethod("Place", F).Invoke(null, new object[] { owner, paper, stock, true })) continue;
+            Actor body = World.world.units.get((long)DeviceField(paper, "Carrier"));
+            Place(body, actor.current_position.x + .8f, actor.current_position.y + 2.6f);
+            for (int x = -5; x <= 6; x++)
+            for (int y = -5; y <= 6; y++)
+                WorldWakanService.SetClean(WorldWakanService.GetTileId(actor.current_tile.x + x, actor.current_tile.y + y), 80);
+            return paper;
+        }
+    }
+    throw new InvalidOperationException("没有能由机架独立投送的封存术");
+}
+void Manifest(Actor actor)
+{
+    var owner = actor.GetExtend();
+    owner.GetComponent<Yuanshen>().stage = 8;
+    owner.MarkCultiwayStatsDirty(); actor.setStatsDirty(); actor.updateStats();
+    var handle = new ActiveAbilityHandle("content.yuanshen_advanced", owner.E, "dharma");
+    Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, actor.current_position + new Vector2(2f, 2.4f)),
+        ActiveAbilityUseOrigin.Script), "正式创建战斗法相");
+}

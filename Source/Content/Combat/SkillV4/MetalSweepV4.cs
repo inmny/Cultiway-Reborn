@@ -24,8 +24,11 @@ internal static class MetalSweepV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class EdgeShape : SpellShape, IWorldSpellBody, ISpellPartArt
+    private sealed class EdgeShape : SpellShape, ISceneBody, ISpellPartArt, IStrikeReach
     {
+        public (float Min, float Max) StraightReach(Vector3 size) =>
+            (MetalSweepCast.Range * .25f * WorldSpellEffects.GroundScale(size), MetalSweepCast.Range * WorldSpellEffects.GroundScale(size));
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             cast.Visuals.UseArt(part.Step.Index, root => new EdgeArt(root, cast, part, cast.BodyHeight, 1f));
@@ -36,18 +39,18 @@ internal static class MetalSweepV4
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             Actor actor = cast.Caster;
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = cast.Foot;
             bool local = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
-            bool right = Mathf.Abs(part.Step.Forward.x) > .01f ? part.Step.Forward.x > 0f : actor.flip;
+            bool right = Mathf.Abs(part.Step.Forward.x) > .01f ? part.Step.Forward.x > 0f : cast.FacingRight;
             ActorActionControl stance = null;
-            if (local && part.Recipe.Count == 1)
+            if (cast.Local == null && local && part.Recipe.Count == 1)
             {
                 stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
                 part.MoveOrigin(foot, part.Step.Forward);
             }
-            float height = Mathf.Clamp(SpatialActorPose.Height(actor) * .48f, .42f, .67f);
+            float height = Mathf.Clamp(cast.BodyHeight * .48f, .42f, .67f);
             var art = cast.Visuals.UseArt(part.Step.Index, root => new EdgeArt(root, cast, part,
                 height, right ? 1f : -1f));
             return new EdgeControl(cast, part, art, stance, foot);
@@ -95,7 +98,7 @@ internal static class MetalSweepV4
         : IDisposable
     {
         internal float Turn => turn;
-        internal float EndAt => part.Recipe.VisualScale > 1f ? GrandEnd : FinishAt;
+        internal float EndAt => part.Recipe.ArtScale > 1f ? GrandEnd : FinishAt;
         private readonly float size = WorldSpellEffects.GroundScale(part.Frame.ContactSize);
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
@@ -107,7 +110,7 @@ internal static class MetalSweepV4
         internal void Draw(Vector3 point, float age)
         {
             drawing ??= new MetalSweepDrawing(root, cast.Id + part.Step.Index, MetalSweepCast.Range * size, size,
-                new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), cast.Allows);
+                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), cast.Allows);
             drawing.Place(point, point + Vector3.forward * height, part.Step.Forward, turn);
             drawing.Draw(age, sparks);
         }
@@ -118,8 +121,7 @@ internal static class MetalSweepV4
             float reach = MetalSweepCast.Range * size;
             Vector3 pivot = frame.Position + Vector3.forward * height;
             Vector2 axis = part.Step.Forward;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            CombatTargeting.CaptureBodies(frame.Position, reach, enemies, touched, bodies);
+            cast.CaptureBodies(frame.Position, reach, touched, bodies);
             for (int index = 1; index < SweepMotion.Length; index++)
             {
                 float start = Mathf.Max(time, SweepMotion[index - 1].Time);

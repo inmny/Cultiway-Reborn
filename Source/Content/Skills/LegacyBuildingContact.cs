@@ -305,7 +305,7 @@ public sealed partial class ConstructedAbilityService
                 ConfirmLegacyGroundContact(running.GroundContact, foot, owner, generation);
             if (generation != worldGeneration) return;
             float damage = running.Cast.DamageForce(node) * running.Cast.Impact(node).DamageScale;
-            if (rule.DealsBaseDamage && damage > 0f && !building.isRekt())
+            if (rule.DealsBaseDamage && damage > 0f && !building.isRekt() && Combat.SkillV4.WorldInfluence.CanDamage(building, owner.Actor, true))
             {
                 int before = building.getHealth();
                 building.getHit(damage, pAttacker: owner.IsLive ? owner.Actor : null);
@@ -333,7 +333,7 @@ public sealed partial class ConstructedAbilityService
         float strength = node < 0 ? running.BodyStrikeScale(running.Cast.BodyStage) :
             running.Cast.ContactAttenuation(node, hit.Left.To.Shape);
         long generation = worldGeneration;
-        bool damaged = actor.canAttackTarget(building) && impact.DamageScale > 0f &&
+        bool damaged = Combat.SkillV4.WorldInfluence.CanDamage(building, actor, true) && actor.canAttackTarget(building) && impact.DamageScale > 0f &&
                        KnightWeaponStrikeResolver.StrikeBorrowed(actor.GetExtend(), running.Body.Weapon, building,
                            running.Power * impact.DamageScale * strength).state == ApplyAttackState.Hit;
         if (generation != worldGeneration) return;

@@ -56,7 +56,8 @@ internal static class FirePillarV4
         SpellVolume volume = effect.Part.Volume;
         float radius = volume.Half.x;
         if (effect.Part.Step.Shape is GroundBurstV4.Placed burst && !burst.Fits(centre, radius)) return;
-        var ground = WorldSpellEffects.ConfirmGround(effect, SpellGroundFootprint.Circle(centre, radius, effect.Part.Frame.Forward));
+        var ground = WorldSpellEffects.ConfirmGround(effect, effect.Result.Ground ??
+            SpellGroundFootprint.Circle(centre, radius, effect.Part.Frame.Forward));
         float top = volume.Centre.z + volume.Half.z;
         foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies)
                      .Distinct().OrderBy(actor => actor.id))
@@ -128,8 +129,7 @@ internal static class FirePillarV4
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world)
-                Art(world, frame).Draw(World.world.camera, PaintPoint(frame.Position), GroundScale(frame.Size),
-                    frame.Size.z, WarningTime + frame.Age, Mathf.Clamp01(frame.Progress), frame.Age);
+                Art(world, frame).Draw(PaintPoint(frame.Position), GroundScale(frame.Size), frame.Size.z, RiseTime * frame.Progress);
         }
 
         /// <summary>喷发后把原来的断焰和余烬留在轨迹的真实终点。</summary>
@@ -142,11 +142,9 @@ internal static class FirePillarV4
                 world.Cast?.Allows(result.Point) == false) return;
 
             FirePillarDrawing art = Art(world, frame);
-            Camera camera = World.world.camera;
             Vector2 point = PaintPoint(result.Point);
-            float scale = GroundScale(frame.Size), height = frame.Size.z, releaseAge = frame.Age;
-            world.KeepArt(frame.Seed, FinishAfter, age => art.Draw(camera, point, scale, height,
-                WarningTime + releaseAge + age, 1f, releaseAge + age, age));
+            float scale = GroundScale(frame.Size), height = frame.Size.z;
+            world.KeepArt(frame.Seed, FinishAfter, age => art.Draw(point, scale, height, RiseTime + age));
         }
 
         /// <summary>离地阵位采用四代画笔现有的高度投影。</summary>
@@ -159,9 +157,7 @@ internal static class FirePillarV4
         private static FirePillarDrawing Art(WorldSpellBrush world, in SpellFrame frame)
         {
             int seed = frame.Seed, castSeed = unchecked(world.Seed - seed);
-            bool enlarged = GroundScale(frame.ContactSize) > 1.10f;
-            return world.UseArt(seed, root => new FirePillarDrawing(root, castSeed, new SpellAppearance(1f, 0f),
-                actualSize: enlarged));
+            return world.UseArt(seed, root => new FirePillarDrawing(root, castSeed));
         }
     }
 }

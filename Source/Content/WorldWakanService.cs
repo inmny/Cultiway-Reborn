@@ -25,7 +25,7 @@ public readonly struct WorldWakanStatistics
 /// 统一管理当前世界的洁净灵气和浊气。
 /// 运行中的数值只由这里修改，地图绘制读取单独公布的显示副本。
 /// </summary>
-public static class WorldWakanService
+public static partial class WorldWakanService
 {
     public static float DefaultCleanBackground { get; private set; }
     public static float MaximumValue { get; private set; }
@@ -77,6 +77,7 @@ public static class WorldWakanService
             return;
         }
 
+        ResetDiffusion(mapWidth, mapHeight);
         width = mapWidth;
         HasSavedDistribution = false;
         height = mapHeight;
@@ -98,6 +99,7 @@ public static class WorldWakanService
     /// <summary>清空当前世界的两张资源图。</summary>
     public static void ClearWorld()
     {
+        ResetDiffusion(0, 0);
         cleanValues = null;
         HasSavedDistribution = false;
         dirtyValues = null;
@@ -166,6 +168,7 @@ public static class WorldWakanService
         float next = ClampValue(value);
         if (Mathf.Approximately(cleanValues[tileId], next)) return;
         cleanValues[tileId] = next;
+        cleanField.Changed(tileId, null);
         displayPending = true;
     }
 
@@ -176,6 +179,7 @@ public static class WorldWakanService
         float next = ClampValue(value);
         if (Mathf.Approximately(dirtyValues[tileId], next)) return;
         dirtyValues[tileId] = next;
+        dirtyField.Changed(tileId, null);
         displayPending = true;
     }
 
@@ -186,6 +190,7 @@ public static class WorldWakanService
         float actual = Mathf.Min(amount, MaximumValue - current);
         if (actual <= 0f) return 0f;
         cleanValues[tileId] = current + actual;
+        cleanField.Changed(tileId, actual);
         displayPending = true;
         return actual;
     }
@@ -197,6 +202,7 @@ public static class WorldWakanService
         float actual = Mathf.Min(amount, MaximumValue - current);
         if (actual <= 0f) return 0f;
         dirtyValues[tileId] = current + actual;
+        dirtyField.Changed(tileId, actual);
         displayPending = true;
         return actual;
     }
@@ -208,6 +214,8 @@ public static class WorldWakanService
         float actual = Mathf.Min(current, amount);
         if (actual <= 0f) return 0f;
         cleanValues[tileId] = current - actual;
+        consumption[tileId] = RecentConsumption(tileId) + actual;
+        cleanField.Changed(tileId, -actual);
         displayPending = true;
         return actual;
     }
@@ -219,6 +227,7 @@ public static class WorldWakanService
         float actual = Mathf.Min(current, amount);
         if (actual <= 0f) return 0f;
         dirtyValues[tileId] = current - actual;
+        dirtyField.Changed(tileId, -actual);
         displayPending = true;
         return actual;
     }
@@ -231,6 +240,7 @@ public static class WorldWakanService
         if (!Mathf.Approximately(before, after))
         {
             cleanValues[tileId] = after;
+            cleanField.Changed(tileId, after - before);
             displayPending = true;
         }
 
@@ -251,6 +261,8 @@ public static class WorldWakanService
         if (actual <= 0f) return 0f;
         cleanValues[sourceTileId] = source - actual;
         cleanValues[targetTileId] = target + actual;
+        cleanField.Changed(sourceTileId, -actual);
+        cleanField.Changed(targetTileId, actual);
         displayPending = true;
         return actual;
     }
@@ -269,6 +281,8 @@ public static class WorldWakanService
         if (actual <= 0f) return 0f;
         dirtyValues[sourceTileId] = source - actual;
         dirtyValues[targetTileId] = target + actual;
+        dirtyField.Changed(sourceTileId, -actual);
+        dirtyField.Changed(targetTileId, actual);
         displayPending = true;
         return actual;
     }

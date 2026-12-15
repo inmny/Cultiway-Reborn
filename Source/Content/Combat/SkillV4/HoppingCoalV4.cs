@@ -229,17 +229,12 @@ internal static class HoppingCoalV4
             if (hit.Event.Kind != result.Kind) return;
             HoppingCoalDrawing art = world.FindArt<HoppingCoalDrawing>(frame.Seed) ?? hop.Art(world);
             float fade = hop.Grand ? GrandFade : Fade;
-            float glow = hop.Grand && result.Kind == SpellEventKind.Ground ? HoppingCoalAfterglow.Lifetime : 0f;
             float offset = Mathf.Max(0f, world.Clock - hop.Part.Step.Start - frame.Age);
             float size = VisualSize(frame), travel = Mathf.Clamp01(frame.Progress);
             Vector2 forward = frame.Forward;
             Vector3 point = result.Point;
-            world.KeepArt(frame.Seed, fade + glow - offset, age =>
-            {
-                age += offset;
-                if (age < fade) art.Break(hit.Centre, point, hit.Away, forward, travel, age, hit.Quenched, size);
-                else art.Afterglow(point, forward, size, age - fade);
-            });
+            world.KeepArt(frame.Seed, fade - offset, age =>
+                art.Break(hit.Centre, point, hit.Away, forward, travel, age + offset, hit.Quenched, size));
         }
     }
 
@@ -255,8 +250,7 @@ internal static class HoppingCoalV4
         internal bool AtCaster { get; } = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtFoot;
 
         /// <summary>预计会放大的炭块沿用原来的巨炭画稿。</summary>
-        internal bool Grand { get; } = part.Recipe.VisualScale *
-            Mathf.Max(MaxSize(part.Recipe.Size), MaxSize(Vector3.Scale(part.Recipe.Size, part.Recipe.Growth))) > 1f;
+        internal bool Grand { get; } = part.Recipe.ArtScale > 1f;
 
         /// <summary>四代正式采纳的首次触点。</summary>
         internal Impact Hit { get; private set; }
@@ -349,7 +343,7 @@ internal static class HoppingCoalV4
 
         /// <summary>从本份配方的实际轨迹取样。</summary>
         /// <param name="age">离手后经过的时间。</param>
-        internal Vector3 PointAt(float age) => Part.Recipe.Trajectory(Part.Step, age);
+        internal Vector3 PointAt(float age) => Part.PlannedAt(age);
 
         /// <summary>同一阵位的炭块、影子和碎屑共用一套画稿。</summary>
         /// <param name="brush">持有本次施放画稿的四代画笔。</param>

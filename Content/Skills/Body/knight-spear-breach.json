@@ -32,7 +32,7 @@
     "Stages": [
       {"Id": "advance", "From": 0.096, "Until": 0.588}
     ],
-    "Contact": {"Mode": "Once", "MaximumTotal": 3},
+    "Contact": {"Mode": "Once", "MaximumTotal": 10},
     "Construction": {
       "Parts": [
         {"Id": "hand.right", "Part": "hand.right"},

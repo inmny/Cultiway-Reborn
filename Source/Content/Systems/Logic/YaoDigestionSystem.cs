@@ -16,7 +16,10 @@ public sealed class YaoDigestionSystem : QuerySystem<ActorBinder, YaoDigestion>
     private const float Interval = 1f;
 
     private readonly List<(Actor actor, Entity entity)> batch = new();
-    private float timer;
+    /// <summary>跟随世界时间的批次间隔。</summary>
+    private Core.Performance.SimulationPeriod period;
+    /// <summary>上次扫描到的位置，轮转到队尾后再从头开始。</summary>
+    private int cursor;
 
     /// <summary>只统计未回收的活动实体。</summary>
     public YaoDigestionSystem()
@@ -27,19 +30,25 @@ public sealed class YaoDigestionSystem : QuerySystem<ActorBinder, YaoDigestion>
     /// <summary>攒够间隔后每批推进有限数量的消化队列。</summary>
     protected override void OnUpdate()
     {
-        timer -= Tick.deltaTime;
-        if (timer > 0f) return;
-        timer = Interval;
+        if (period.ChangedWorld) cursor = 0;
+        int batches = period.Take(Tick.deltaTime, Interval);
+        for (int i = 0; i < batches; i++) ProcessBatch();
+    }
 
+    /// <summary>在一次有界查询后提交到期的结果。</summary>
+    private void ProcessBatch()
+    {
         batch.Clear();
+        int visited = 0;
         Query.ForEachEntity((ref ActorBinder binder, ref YaoDigestion _, Entity entity) =>
         {
-            if (batch.Count >= ActorsPerBatch) return;
             Actor actor = binder.Actor;
             if (actor == null || actor.isRekt()) return;
+            if (visited++ < cursor || batch.Count >= ActorsPerBatch) return;
             batch.Add((actor, entity));
         });
 
+        cursor = cursor + ActorsPerBatch < visited ? cursor + ActorsPerBatch : 0;
         foreach ((Actor actor, Entity entity) in batch)
         {
             ActorExtend extend = actor.GetExtend();

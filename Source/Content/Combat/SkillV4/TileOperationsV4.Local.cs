@@ -10,7 +10,7 @@ internal sealed partial class TileOperationV4
 {
     internal void Prepare(SubWorldCombat local, int index)
     {
-        var type = this == Loam ? TileLibrary.sand : this == Level ? TileLibrary.mountains :
+        var type = this == Loam || this == Restore ? TileLibrary.sand : this == Level ? TileLibrary.mountains :
             this == Dry ? TileLibrary.shallow_waters : this == CoolLava ? TileLibrary.lava1 : TileLibrary.soil_low;
         local.Grid.SetTile(index, new SubWorldTile(type.id));
         if (this == Thaw) local.Frozen.Add(index);
@@ -22,7 +22,7 @@ internal sealed partial class TileOperationV4
     {
         var main = local.Grid.GetMainType(index);
         if (this == Level) return main == TileLibrary.mountains;
-        if (this == Loam) return main == TileLibrary.sand;
+        if (this == Loam || this == Restore) return main == TileLibrary.sand;
         if (this == Dry) return main == TileLibrary.shallow_waters;
         if (this == CoolLava) return main.lava;
         if (this == Extinguish) return local.Burning.Contains(index);

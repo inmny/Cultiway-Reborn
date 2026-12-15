@@ -38,6 +38,7 @@ public static partial class FamilyFarmService
     public static void PolicyChanged(City city, KingdomPolicyData previous, KingdomPolicyData next)
     {
         var state = State(city);
+        state.NextEstimate = 0;
         bool becamePrivate = !previous.Has(KingdomPolicyCard.PrivateFarms) && next.Has(KingdomPolicyCard.PrivateFarms);
         if (!next.Has(KingdomPolicyCard.PrivateFarms)) foreach (var plot in state.Data.Plots) plot.Owner = 0;
         if (becamePrivate || previous.Has(KingdomPolicyCard.SeasonalFarming) != next.Has(KingdomPolicyCard.SeasonalFarming))

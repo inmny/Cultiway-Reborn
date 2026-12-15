@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
-using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Utils;
-using Cultiway.Patch;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -21,11 +19,10 @@ internal static class BattleSpellScale
     /// <summary>为阵法启用随境界扩大的作用范围。</summary>
     internal static void RegisterGrowth(SkillEntityAsset asset) => scaledSkills.Add(asset.id);
 
-    /// <summary>接入正式范围成长和换世界时的法相清理。</summary>
+    /// <summary>接入正式范围成长。</summary>
     internal static void Initialize()
     {
         SkillEffectRadius.CasterGrowth = ResolveContainerGrowth;
-        PatchMapBox.RegisterActionOnClearWorld(BattleSpellVisualRuntime.Clear);
     }
 
     /// <summary>按实际体系境界分段成长，最高层再允许有限的战力差异。</summary>
@@ -40,6 +37,12 @@ internal static class BattleSpellScale
         if(scale>3f)scale*=1f+Mathf.Clamp01((actor.GetPowerLevel()-8f)/16f)*.2f;
         return scale;
     }
+
+    /// <summary>按原成长的面积份额折算一份法体的线性尺度。</summary>
+    internal static float Capacity(ActorExtend actor) => Mathf.Sqrt(Resolve(actor));
+
+    /// <summary>已封存的法术仅用储存的功力。</summary>
+    internal static float SealedCapacity(float power) => Mathf.Sqrt(Mathf.Lerp(1f, 6.4f, Mathf.Clamp01(power / 8f)));
 
     /// <summary>容器词条与境界共用的唯一范围成长规则。</summary>
     /// <param name="owner">真实支付者。</param><param name="container">实际技能容器。</param>

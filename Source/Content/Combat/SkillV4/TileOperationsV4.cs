@@ -15,20 +15,41 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
     internal readonly Func<WorldSpellCast, WorldTile, bool> Accepts = accepts;
     internal readonly Func<WorldTile, bool> Change = change;
 
+    /// <summary>只报告本操作能消除的危险，火焰和焦痕在同一格也分别计算。</summary>
+    internal Func<WorldTile, float> Relief { get; private set; }
+
+    /// <summary>工程要求能完整预估作用区。混合后招、额外作用和多落点需另有足迹预估才可受理。</summary>
+    internal static TileOperationV4 ProjectFor(string id)
+    {
+        var recipe = SpellV4Catalog.RecipeFor(id);
+        if (recipe?.TerrainOperation == null || recipe.Count != 1 || recipe.Arrangement != null ||
+            recipe.Source != null || recipe.Effects.Count != 1 || recipe.PublicDecorations.Count != 0 ||
+            !string.IsNullOrEmpty(SpellV4Creations.DesignOf(id)?.Follow)) return null;
+        return TryProjectOperation(recipe.TerrainOperation, out var operation) ? operation : null;
+    }
+
+    /// <summary>规划和存档恢复共用相同的地块操作资格。</summary>
+    internal static bool TryProjectOperation(string id, out TileOperationV4 operation) =>
+        All.TryGetValue(id, out operation) && operation.Relief != null;
+
+    internal static readonly TileOperationV4 Restore = new("restore", SpellEventKind.TileChanged,
+        (world, tile) => WorldInfluence.CanRepair(tile), WorldInfluence.Repair)
+        { Relief = static tile => WorldInfluence.CanRepair(tile) ? 6f : 0f };
     internal static readonly TileOperationV4 Clean = new("clean", SpellEventKind.TileChanged,
         (world, tile) => CleanEarthCast.CanCleanTile(tile, world.Order.WorldScope), tile =>
         {
             tile.removeBurn();
             return tile.burned_stages == 0;
-        });
+        }) { Relief = static tile => CleanEarthCast.CanCleanTile(tile, null) ? 3f : 0f };
     internal static readonly TileOperationV4 Extinguish = new("extinguish", SpellEventKind.Extinguished,
         (world, tile) => SmotherTileCast.CanExtinguishTile(tile, world.Order.WorldScope), tile =>
         {
             int originalScorch = tile.burned_stages;
+            WorldInfluence.Quench(tile);
             tile.stopFire();
             if (tile.burned_stages != originalScorch) tile.setBurnedStage(originalScorch);
             return !tile.isOnFire() && tile.burned_stages == originalScorch;
-        });
+        }) { Relief = static tile => SmotherTileCast.CanExtinguishTile(tile, null) ? 8f : 0f };
     internal static readonly TileOperationV4 Loam = new("loam", SpellEventKind.TileChanged,
         (world, tile) => LoamPressCast.CanPress(tile, world.Order.WorldScope), tile =>
         {
@@ -44,7 +65,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
         });
     internal static readonly TileOperationV4 Ignite = new("ignite", SpellEventKind.Ignited,
         (world, tile) => KindleSparkCast.CanReceiveSpark(tile, world.Order.WorldScope),
-        tile => tile.startFire(pForce: false) && tile.isOnFire());
+        tile => WorldInfluence.Ignite(tile, World.world.getCurWorldTime()));
     internal static readonly TileOperationV4 Frost = new("frost", SpellEventKind.TileChanged,
         (world, tile) => FrostSoilCast.CanFreezeTile(tile, world.Order.WorldScope), tile =>
         {
@@ -61,7 +82,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
             tile.unfreeze(tile.health);
             return !tile.isFrozen() && tile.main_type == main && tile.top_type == top &&
                 tile.Type == (top ?? (TileTypeBase)main);
-        });
+        }) { Relief = static tile => ThawTileCast.CanThawTile(tile, null) && tile.isTemporaryFrozen() ? 2f : 0f };
     internal static readonly TileOperationV4 CoolLava = new("cool_lava", SpellEventKind.TileChanged,
         (world, tile) => ChillLavaCast.CanCoolTile(tile, world.Order.WorldScope), tile =>
         {
@@ -88,7 +109,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
 
     private static readonly Dictionary<string, TileOperationV4> All = new(StringComparer.Ordinal)
     {
-        [Clean.Name] = Clean, [Extinguish.Name] = Extinguish, [Loam.Name] = Loam, [Grass.Name] = Grass,
+        [Restore.Name] = Restore, [Clean.Name] = Clean, [Extinguish.Name] = Extinguish, [Loam.Name] = Loam, [Grass.Name] = Grass,
         [Ignite.Name] = Ignite, [Frost.Name] = Frost, [Thaw.Name] = Thaw, [CoolLava.Name] = CoolLava,
         [Level.Name] = Level, [Dry.Name] = Dry, [Wet.Name] = Wet,
     };
@@ -100,6 +121,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
     {
         changed = default;
         if (tile == null || !world.Allows(GroundCoverageV4.Centre(tile)) || !Accepts(world, tile)) return false;
+        if (world.Order.WorldScope?.AllowsChange?.Invoke(Name, tile) == false) return false;
         string before = Name == "wet" ? "dry" : Snapshot(tile);
         if (!Change(tile)) return false;
         string after = Name == "wet" ? "wet" : Snapshot(tile);
@@ -110,7 +132,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
     }
 
     private static string Snapshot(WorldTile tile) =>
-        $"{tile.main_type?.id}/{tile.top_type?.id}/{tile.Type?.id}/{tile.isOnFire()}/{tile.burned_stages}/{tile.isFrozen()}";
+        $"{tile.main_type?.id}/{tile.top_type?.id}/{tile.Type?.id}/{tile.isOnFire() || WorldInfluence.Burning(tile)}/{tile.burned_stages}/{tile.isFrozen()}";
 }
 
 internal static class WetSurface
@@ -131,13 +153,18 @@ internal static class WetSurface
         var surface = surfaces.GetOrCreateValue(map);
         double now = map.getCurWorldTime();
         while (surface.Expirations.Count > 0 && surface.Expirations.Peek().At <= now)
-            surface.Until.Remove(surface.Expirations.Dequeue().Id);
+        {
+            var expired = surface.Expirations.Dequeue();
+            if (surface.Until.TryGetValue(expired.Id, out double time) && time == expired.At) surface.Until.Remove(expired.Id);
+        }
         if (surface.Until.ContainsKey(tile.tile_id)) return false;
         double expires = now + Duration;
         surface.Until.Add(tile.tile_id, expires);
         surface.Expirations.Enqueue((tile.tile_id, expires));
         return true;
     }
+
+    internal static bool Remove(MapBox map, WorldTile tile) => surfaces.TryGetValue(map, out var surface) && surface.Until.Remove(tile.tile_id);
 
     internal static bool Contains(MapBox map, WorldTile tile) => tile != null &&
         surfaces.TryGetValue(map, out MapSurface surface) && surface.Until.TryGetValue(tile.tile_id, out double until) &&

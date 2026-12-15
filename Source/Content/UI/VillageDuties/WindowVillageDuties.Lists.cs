@@ -53,7 +53,9 @@ public sealed partial class WindowVillageDuties
         villageMap.Bind(city, city.getTile(), 39);
         BindGrain(villageFlow, city);
         leader.sprite = (city.leader == null ? null : ActorPortraitStage.Frame(city.leader)) ?? UiResources.GetSprite(CivicArt.People);
-        summary.text = CivicArt.F("Mayor", city.leader?.getName() ?? T("Vacant"), city.getPopulationPeople());
+        int virtualPeople = Autonomy.PopulationRegister.Count(city);
+        summary.text = CivicArt.F(virtualPeople == 0 ? "Mayor" : "MayorWithResidents",
+            city.leader?.getName() ?? T("Vacant"), city.getPopulationPeople() + virtualPeople, virtualPeople);
         shortcuts[0].Text.text = F("CurrentMonth", Date.getCurrentMonth(), T(VillageDutyService.IsWorkMonth(city) ? "Work" : "Rest"));
         shortcuts[1].Text.text = CivicArt.F("Garrison", active, data.Policy.Capacity, data.Reserves.Count);
         shortcuts[2].Text.text = CivicArt.F("Citizens", counts[2], counts[3]);

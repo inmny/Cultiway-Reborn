@@ -1,0 +1,97 @@
+// 按月功法和魔网研究分别验证同级覆盖、按人覆盖、预付排除和结束后的恢复。
+using System;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Testing;
+using Cultiway.Core;
+using Cultiway.Const;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json.Linq;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("需要独立副本");
+var size = Config.customMapSize;
+var template = Config.current_map_template;
+try
+{
+    Game.Resume();
+    Config.customMapSize = "standard";
+    Config.current_map_template = "boring_plains";
+    World.world.generateNewMap();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    Game.Resume();
+    await Game.WaitUntil(() => Cultiway.WorldboxGame.I.SpiritVeins.IsReady, 3600);
+    Config.paused = true;
+    await Game.NextFrame();
+}
+finally
+{
+    Config.customMapSize = size;
+    Config.current_map_template = template;
+}
+var scene = new ExperimentScene();
+scene.Populate(JArray.Parse(@"[{name:'定时',realm:2,city:'new',x:60,y:72},{name:'学者',city:'定时'}]"));
+World.world.units.checkContainer();
+var owner = scene.Resolve("定时").GetExtend();
+var book = CultibookRuleComposer.CreateDraft(owner);
+book.CultivateMethodId = CultivateMethods.KillAbsorb.id;
+Cultiway.Content.Libraries.Manager.CultibookLibrary.AddDynamic(book);
+owner.SetMainCultibook(book);
+owner.AddMainCultibookMastery(100);
+owner.Master(book, 100);
+if (!owner.GetMainCultibook().GetCultivateMethod().Handles(CultivationTriggerKind.TimedTick))
+    throw new Exception("按月功法准备失败");
+var mage = scene.Resolve("学者").GetExtend();
+mage.NewCultisys(Cultisyses.Magic);
+mage.GetCultisys<Magic>().level = Cultiway.Content.Const.MagicSetting.LevelNumber - 1;
+var abilities = typeof(SimulationLab).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
+var recipe = abilities.GetMethod("CreateMagicRecipe", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+var spell = (Entity)recipe.Invoke(null, new object[] { "v4.fireball", mage.Base });
+var published = MagicWebManager.Instance.TryPublish(spell, mage);
+if (!published.Success || MagicWebManager.Instance.Learn(mage, published.Container) != SkillOwnershipResult.Added)
+    throw new Exception("无法准备魔网样本");
+var learned = mage.E.GetRelations<SkillMasterRelation>()[0].SkillContainer;
+void Study(SkillCastFundingSource source) => MagicSpellProgressionService.RecordCompletedCast(mage, learned, 1, source);
+double Progress() => mage.E.GetRelation<MagicSpellKnowledgeRelation, Entity>(learned).ImprovementProgress;
+Study(SkillCastFundingSource.CasterResources);
+double before = Progress();
+var plan = JObject.Parse(@"{seconds:450,sample:30,rates:[{kind:'study',value:2},{kind:'study',value:3},
+    {kind:'period',value:2},{kind:'period',value:5}],goal:{event:'practice.TimedTick',value:2}}");
+plan["rates"][2]["actor"] = owner.Base.id;
+plan["goal"]["actor"] = owner.Base.id;
+plan["focus"] = owner.Base.id;
+using var session = SimulationLab.Begin(plan).Session;
+Study(SkillCastFundingSource.Prepaid);
+Study(SkillCastFundingSource.CasterResources);
+if (Progress() != before + 3) throw new Exception("研究覆盖或预付判断异常");
+string previous = Config.time_scale_asset.id;
+bool oldScheduler = PerformanceSettings.EnableFramePriorityScheduler;
+bool oldLarge = PerformanceSettings.EnableVanillaLargeSimulationStep;
+try
+{
+    PerformanceSettings.SwitchVanillaLargeSimulationStep(false);
+    PerformanceSettings.SwitchFramePriorityScheduler(true);
+    Config.setWorldSpeed("x40", false);
+    Game.Resume();
+    Config.paused = false;
+    await Game.WaitUntil(() => session.Result != null || Config.paused, 24000);
+}
+finally
+{
+    Config.setWorldSpeed(previous, false);
+    PerformanceSettings.SwitchFramePriorityScheduler(oldScheduler);
+    PerformanceSettings.SwitchVanillaLargeSimulationStep(oldLarge);
+}
+var counters = JObject.FromObject(session.Report())["counters"];
+if (session.Result != "goal" || (int)counters["focus.practice.TimedTick"] != 2)
+    throw new Exception($"按月功法的指定人物倍率未生效 {session.Result} {session.Elapsed} " +
+        $"{counters["rate.period"]} {counters["focus.practice.TimedTick"]} {counters["focus.death"]} {owner.GetMainCultibook()?.id}");
+double after = Progress();
+Study(SkillCastFundingSource.CasterResources);
+if (Progress() != after + 1) throw new Exception("倍率在停止后仍生效");
+return new { session.Elapsed, period = (int)counters["focus.practice.TimedTick"], study = 3, restored = Progress() - after };

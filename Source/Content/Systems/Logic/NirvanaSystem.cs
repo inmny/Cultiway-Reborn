@@ -15,7 +15,10 @@ public sealed class NirvanaSystem : QuerySystem<ActorBinder, Nirvana>
     private const int ActorsPerBatch = 4;
 
     private readonly List<Actor> batch = new();
-    private float timer;
+    /// <summary>跟随世界时间的批次间隔。</summary>
+    private Core.Performance.SimulationPeriod period;
+    /// <summary>上次扫描到的位置，轮转到队尾后再从头开始。</summary>
+    private int cursor;
 
     /// <summary>只统计未回收的活动实体。</summary>
     public NirvanaSystem()
@@ -26,19 +29,25 @@ public sealed class NirvanaSystem : QuerySystem<ActorBinder, Nirvana>
     /// <summary>每秒推进有限数量的涅槃过程。</summary>
     protected override void OnUpdate()
     {
-        timer -= Tick.deltaTime;
-        if (timer > 0f) return;
-        timer = 1f;
+        if (period.ChangedWorld) cursor = 0;
+        int batches = period.Take(Tick.deltaTime, 1f);
+        for (int i = 0; i < batches; i++) ProcessBatch();
+    }
 
+    /// <summary>在一次有界查询后提交到期的结果。</summary>
+    private void ProcessBatch()
+    {
         batch.Clear();
+        int visited = 0;
         Query.ForEachEntity((ref ActorBinder binder, ref Nirvana _, Entity entity) =>
         {
-            if (batch.Count >= ActorsPerBatch) return;
             Actor actor = binder.Actor;
             if (actor == null || actor.isRekt()) return;
+            if (visited++ < cursor || batch.Count >= ActorsPerBatch) return;
             batch.Add(actor);
         });
 
+        cursor = cursor + ActorsPerBatch < visited ? cursor + ActorsPerBatch : 0;
         foreach (Actor actor in batch)
         {
             ActorExtend extend = actor.GetExtend();

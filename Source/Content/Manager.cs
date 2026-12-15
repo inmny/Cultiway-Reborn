@@ -76,6 +76,7 @@ internal class Manager
         YuanshenNodeLockService.Initialize();
         Cultiway.Patch.PatchMapBox.RegisterActionOnClearWorld(TerritoryService.Clear);
 
+        Autonomy.PersonalPlans.Main.Attach();
         new Patch.Manager().Init();
         ModClass.I.GeneralLogicSystems.Add(new FlyCancelSystem());
         ModClass.I.GeneralLogicSystems.Add(new ArtifactVehicleFlightSystem());
@@ -85,7 +86,6 @@ internal class Manager
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new RestoreMagicResourceSystem());
         ModClass.I.LogicRestoreStatusSystemGroup.Add(new KnightAcquisitionSystem());
         ModClass.I.GeneralLogicSystems.Add(new WakanSpreadSystem());
-        ModClass.I.GeneralLogicSystems.Add(new DirtyWakanSpreadSystem());
         ModClass.I.GeneralLogicSystems.Add(new WorldWakanDisplaySystem());
         ModClass.I.GeneralLogicSystems.Add(new OfficialRoadSystem());
         ModClass.I.GeneralLogicSystems.Add(new TrainTrackRepairSystem());
@@ -137,6 +137,7 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new BalefulWindTribulationSystem());
         ModClass.I.GeneralLogicSystems.Add(new YuanyingSoulLifetimeSystem());
         ModClass.I.GeneralLogicSystems.Add(new SectConstructionSystem());
+        ActorExtend.RegisterActionOnDeath(YaoBeasts.SpiritBond.OnDeath);
         ActorExtend.RegisterActionOnDeath(Crafting.InscribedDevices.ReleaseOnDeath);
         ActorExtend.RegisterActionOnDeath(SectTreasureService.ReturnBorrowedOnDeath);
         ArtifactAbilityRuntimeBridge.Init();
@@ -172,11 +173,12 @@ internal class Manager
         ModClass.I.LogicEventProcessSystemGroup.Add(new CultivationDamageResolvedEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatIgnitionSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundHazardSystem());
-        ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatSurfaceStrikeSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundPullSystem());
         ModClass.I.WorldSaves.WorldCleared += Combat.CombatGroundHazards.Clear;
         ModClass.I.WorldSaves.WorldCleared += Combat.SkillV4.WetSurface.Clear;
         Combat.CombatScorches.Initialize();
+        Combat.SkillV4.WorldInfluence.Initialize();
+        ModClass.I.GeneralLogicSystems.Add(new Combat.SkillV4.SurfaceSystem());
         
         CultivateMethodTriggers.Init();
         SkavenEvolution.Init();

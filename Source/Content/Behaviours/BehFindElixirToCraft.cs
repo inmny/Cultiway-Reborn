@@ -1,8 +1,5 @@
-using System;
-using System.Linq;
 using ai.behaviours;
 using Cultiway.Content.Crafting;
-using Cultiway.Content.Libraries;
 using Cultiway.Core.ControlledTasks;
 using Cultiway.Utils.Extension;
 
@@ -32,22 +29,10 @@ public class BehFindElixirToCraft : BehCityActor
             return BehResult.Continue;
         }
 
-        var recipes = actor.GetExtend().GetAllMaster<ElixirAsset>()
-            .Select(entry => entry.Item1)
-            .Where(asset => asset != null)
-            .OrderBy(asset => asset.id, StringComparer.Ordinal)
-            .ToArray();
-        if (recipes.Length == 0) return BehResult.Stop;
-
-        int startIndex = Randy.randomInt(0, recipes.Length);
-        for (int offset = 0; offset < recipes.Length; offset++)
-        {
-            ElixirAsset recipe = recipes[(startIndex + offset) % recipes.Length];
-            if (!recipe.QueryInventoryForIngredients(actor.GetExtend(), out _)) continue;
-            return CraftSessionService.TryBeginElixir(actor, recipe.id, 0, out _, out _)
-                ? BehResult.Continue
-                : BehResult.Stop;
-        }
-        return BehResult.Stop;
+        var recipe = Autonomy.FinishedGoods.Order(actor.GetExtend());
+        if (recipe == null) return BehResult.Stop;
+        if (!CraftSessionService.TryBeginElixir(actor, recipe.id, 0, out var product, out _)) return BehResult.Stop;
+        Autonomy.FinishedGoods.In(actor.city).Started(product, 0);
+        return BehResult.Continue;
     }
 }

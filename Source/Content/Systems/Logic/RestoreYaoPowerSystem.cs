@@ -15,7 +15,6 @@ namespace Cultiway.Content.Systems.Logic;
 /// <summary>妖兽每月按世界环境自然恢复妖力。</summary>
 public class RestoreYaoPowerSystem : QuerySystem<Yao, ActorBinder>
 {
-    private float _restore_timer = TimeScales.SecPerMonth;
 
     /// <summary>只统计未回收的活动实体。</summary>
     public RestoreYaoPowerSystem()
@@ -27,10 +26,13 @@ public class RestoreYaoPowerSystem : QuerySystem<Yao, ActorBinder>
     [Hotfixable]
     protected override void OnUpdate()
     {
-        _restore_timer -= Tick.deltaTime;
-        if (_restore_timer > 0) return;
-        _restore_timer = TimeScales.SecPerMonth;
+        if (Tick.deltaTime <= 0) return;
+        for (int month = 0; month < Cultiway.Core.Performance.SimulationTime.Months; month++) SettleMonth();
+    }
 
+    /// <summary>每跨过一个日历月界，按本月实际资格结算一次。</summary>
+    private void SettleMonth()
+    {
         Query.ForEachComponents(([Hotfixable](ref Yao yao, ref ActorBinder binder) =>
         {
             Actor actor = binder.Actor;

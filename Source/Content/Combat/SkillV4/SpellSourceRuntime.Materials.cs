@@ -11,7 +11,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class SpellSourceRuntime
 {
     /// <summary>同一种材质同时决定云腹、受光面和真实出手时的云口。</summary>
-    private static Ink Palette(string material) => material switch
+    internal static Ink Palette(string material) => material switch
     {
         Fire => new("#581e32", "#a43327", "#eb5721", "#ff9f31", "#ffda5f", "#fff9db"),
         Water => new("#123955", "#156592", "#229fc2", "#5cd9de", "#9bfff2", "#efffff"),
@@ -65,7 +65,7 @@ internal sealed partial class SpellSourceRuntime
             float noise = PixelMotion.Noise(seed, index + 71);
             float phase = Mathf.Repeat(roll * (.36f + noise * .19f) + index * .618f, 1f);
             float alpha = opacity * Mathf.Sin(phase * Mathf.PI);
-            float across = ((index + .5f) / count - .5f) * 1.64f;
+            float across = ((index + .31f + .38f * noise) / count - .5f) * 1.64f;
             float wave = Mathf.Sin(roll + index * 2.4f);
             Vector2 point = centre + new Vector2(across * size.x, size.y * (.08f + wave * .16f));
             float unit = density * (.75f + .4f * noise);
@@ -79,11 +79,17 @@ internal sealed partial class SpellSourceRuntime
                     canvas.Disc(point + Vector2.up * unit * .12f, unit * .06f, unit * .10f, ink.Flash, alpha);
                     break;
                 case Lightning:
-                    Vector2 bend = point + new Vector2(-.12f, -.21f) * unit;
-                    Vector2 corner = point + new Vector2(.08f, -.12f) * unit;
-                    canvas.Bar(point + new Vector2(-.51f, .08f) * unit, bend, .72f, ink.Wisp, alpha);
-                    canvas.Bar(bend, corner, .91f, ink.Flash, alpha);
-                    canvas.Bar(corner, point + new Vector2(.44f, -.32f) * unit, .64f, ink.Wisp, alpha);
+                    float charge = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.60f, 1f, alpha));
+                    if (charge < .02f) break;
+                    point.y += (.14f + wave * .25f) * unit;
+                    float side = (index & 1) == 0 ? 1f : -1f;
+                    Vector2 bend = point + new Vector2(.095f * side, -.14f) * unit;
+                    Vector2 corner = point + new Vector2(-.16f * side, -.18f) * unit;
+                    Vector2 end = point + new Vector2(side * (.16f + noise * .41f), .14f + .12f * wave) * unit;
+                    canvas.Disc(point, unit * .54f, unit * .27f, ink.Ridge, charge * .33f);
+                    canvas.Bar(point + new Vector2(-.52f * side, -.54f) * unit, bend, .65f, ink.Wisp, charge);
+                    canvas.Bar(bend, corner, .81f, ink.Flash, charge);
+                    canvas.Bar(corner, end, .64f, ink.Wisp, charge);
                     break;
                 case Water:
                 case Wind:

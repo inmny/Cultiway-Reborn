@@ -136,13 +136,19 @@ internal static class WaveStrideV4
     }
 
     /// <summary>踏浪浪头在脚下，画法使用运行中已确认的水面。</summary>
-    private sealed class WaveShape : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWaterRoute, ISpellPartArt
+    private sealed class WaveShape : SpellShape, IWorldSpellPlacement, ISpellTravel, IWorldSpellBody, IWaterRoute, ISpellPartArt, ICombatTravel
     {
+        /// <summary>使用本形态的身法画法。</summary>
+        public StepKind Step => StepKind.Wave;
+
+        /// <summary>踏浪目的地必须能上岸。</summary>
+        CombatTravel ICombatTravel.Travel => new(Minimum: MinRange);
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             cast.Visuals.UseArt(part.Step.Index, root => new WavePicture(
                 new WaveStrideDrawing(root, null, part.Step.Origin, part.Step.Aim,
-                    new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), null, cast.WorldAbility,
+                    new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), null, cast.WorldAbility,
                     cast.Visuals.Seed - part.Step.Index, cast.Local), part.Duration));
         }
 
@@ -309,7 +315,7 @@ internal static class WaveStrideV4
                 WavePicture art = brush.FindArt<WavePicture>(part.Step.Index);
                 if (touchedWater)
                 {
-                    var appearance = new SpellAppearance(part.Recipe.VisualScale * part.Recipe.Size.x * part.Recipe.Growth.x,
+                    var appearance = new SpellAppearance(part.Recipe.Size.x * part.Recipe.Growth.x,
                         part.Recipe.GrowthSeconds);
                     art ??= brush.UseArt(part.Step.Index, root => new WavePicture(
                         new WaveStrideDrawing(root, map, part.Step.Origin, part.Step.Aim, appearance, scope, ability,

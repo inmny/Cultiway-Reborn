@@ -384,6 +384,8 @@ public sealed partial class ConstructedAbilityService
         applied = false;
         actual = Vector3.zero;
         if (target.isImmovable() || !target.asset.can_be_moved_by_powers) return Vector3.zero;
+        if (!CombatControl.AcceptImpulse(target, owner.IsLive ? owner.Actor : null, requested.magnitude,
+                owner.Damage.AttackerPowerLevel)) return Vector3.zero;
         Vector3 change = requested * target.GetExtend()
             .ForceResponseScale(owner.IsLive ? owner.Actor : null, owner.Damage.AttackerPowerLevel);
         if (change == Vector3.zero) return Vector3.zero;

@@ -143,6 +143,8 @@ internal sealed class PixelPreviewTerrain
     // 月下卷册的边缘隐入远山，地块中心保留可辨认的地表纹理和本场留下的痕迹。
     private void Shade(int width)
     {
+        // 隔离演武只借用原版烧焦层配色，以中等烧焦阶段显示待清理的地块。
+        var burn = World.world?.burned_layer?.color ?? Color.black;
         for (int index = 0; index < pixels.Length; index++)
         {
             int x = index % width + bounds.x * Density;
@@ -167,7 +169,7 @@ internal sealed class PixelPreviewTerrain
                 (byte)((color.b * .68f + 26) * light), 255);
             if (scene.Grid.GetMainType(cell).liquid && !scene.Frozen.Contains(cell))
                 tint = Color32.Lerp(tint, new Color32(6, 78, 103, 255), .28f);
-            if (scene.Scorched.Contains(cell)) tint = Color32.Lerp(tint, new Color32(37, 24, 29, 255), .74f);
+            if (scene.Scorched.Contains(cell)) tint = Color32.Lerp(tint, burn, 7f / 30f);
             if (scene.Burning.Contains(cell))
                 tint = Color32.Lerp(tint, new Color32(255, 84, 12, 255), (x + y * 3) % 5 == 0 ? .95f : .45f);
             tint.a = (byte)(255 * fade);

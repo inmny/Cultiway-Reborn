@@ -37,7 +37,7 @@ public sealed class YuanshenNodeTaskSystem
         {
             task.update_elapsed += deltaTime;
             if (task.update_elapsed < UpdateInterval) return;
-            task.update_elapsed = 0f;
+            task.update_elapsed %= UpdateInterval;
             Actor ownerBase = World.world?.units?.get(state.owner_actor_id);
             if (ownerBase == null || ownerBase.isRekt()) return;
             ActorExtend owner = ownerBase.GetExtend();

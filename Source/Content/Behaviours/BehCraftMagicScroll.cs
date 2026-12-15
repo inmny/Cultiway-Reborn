@@ -24,9 +24,12 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         var actor = pObject.GetExtend();
         if (!actor.HasCultisys<Magic>()) return BehResult.Stop;
 
+        string prepared = pObject.ai.task == ActorTasks.CraftMagicScroll
+            ? Autonomy.WorkshopTime.PreparedSpell(pObject, "scroll") : "";
         using var candidates = new ListPool<Entity>();
         foreach (var skill in actor.GetLearnedSkillsInOrder())
         {
+            if (!string.IsNullOrEmpty(prepared) && skill.GetComponent<SkillContainer>().SkillEntityAssetID != prepared) continue;
             if (CanCraftFromSkill(actor, skill)) candidates.Add(skill);
         }
         if (!candidates.Any()) return BehResult.Stop;
@@ -72,6 +75,9 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         {
             actor.AddSpecialItem(scroll);
         }
+        Testing.SimulationLab.Active?.Finished(scroll, pObject, "scroll");
+        Testing.SimulationLab.Active?.Session.Record("made.scroll", pObject.id, scroll.Pid);
+        Crafting.Workload.Complete(pObject, "scroll");
         return BehResult.Continue;
     }
 
@@ -88,7 +94,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
         return false;
     }
 
-    private static bool CanCraftFromSkill(ActorExtend actor, Entity skill)
+    internal static bool CanCraftFromSkill(ActorExtend actor, Entity skill)
     {
         if (!ConsumableSpellSnapshot.Supports(skill, mana: true)) return false;
         if (!SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)) return false;

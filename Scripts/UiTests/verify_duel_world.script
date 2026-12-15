@@ -7,8 +7,11 @@ using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
-Config.paused = true;
 Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
 var module = typeof(ActorExtend).Assembly;
 const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 Type Find(string name) => module.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
@@ -17,7 +20,10 @@ var api = Find("SpellRehearsal");
 var list = (IEnumerable)catalog.GetProperty("Recipes", all).GetValue(null);
 var observed = new List<object>();
 
-var saved = World.world.units.getSimpleList().Where(unit=>unit?.data!=null).Select(unit => (unit,h:unit.getHealth())).ToArray();
+// 先等上一次世界清场，随后检查同一批对象和同一时钟。
+var startTime = World.world.getCurWorldTime();
+var saved = World.world.units.getSimpleList().Where(unit => unit?.data != null)
+    .Select(unit => (unit, data: unit.data, h: unit.getHealth())).ToArray();
 var live = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", all).GetValue(null);
 int started = live.Count;
 foreach(object pair in list)
@@ -41,6 +47,13 @@ foreach(object pair in list)
         int lost=Stat("HealthLost"), blocks=Stat("Intercepts");
         float absorbed=(float)scene.GetType().GetField("Absorbed",all).GetValue(scene);
         if(id=="v4.fireball" && (variant==0 ? lost==0 : lost!=0 || (variant==1 ? blocks==0 : absorbed<=0))) throw new Exception($"火球 {variant} 扣血 {lost} 拦截 {blocks} 吸收 {absorbed}");
+        if (id == "v4.split_frost")
+        {
+            var targets = ((IEnumerable)scene.GetType().GetProperty("Fighters", all).GetValue(scene)).Cast<object>().ToArray();
+            int Loss(object target) => (int)target.GetType().GetField("Maximum", all).GetValue(target) -
+                (int)target.GetType().GetField("Health", all).GetValue(target);
+            if (Loss(targets[1]) != 0 || Loss(targets[2]) <= 0) throw new Exception("分裂后的中缝应保留，侧靶应受击");
+        }
         if (id == "v4.poison_pool" && (lost != 9 || Stat("Applications") != 1)) throw new Exception("毒沼周期异常");
         if (id == "v4.spring_well" && Stat("HealthRestored") != 20) throw new Exception("春泉回复异常");
         if (id == "v4.cleanse_poison" && Stat("Purged") != 1) throw new Exception("净化未回报");
@@ -56,5 +69,7 @@ foreach(object pair in list)
     }
 }
 if (observed.Count == 0) throw new Exception("基础术目录为空");
-if (live.Count != started || saved.Any(entry => entry.unit.getHealth()!=entry.h)) throw new Exception("主世界有变动");
+if (World.world.getCurWorldTime() != startTime) throw new Exception("演武期间主世界时钟有推进");
+if (live.Count != started || saved.Any(entry => entry.unit.data != entry.data || entry.unit.getHealth() != entry.h))
+    throw new Exception("演武期间主世界人物或施法有变动");
 return new { observed };

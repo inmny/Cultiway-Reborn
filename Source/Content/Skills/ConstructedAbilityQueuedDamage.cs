@@ -98,7 +98,8 @@ public sealed partial class ConstructedAbilityService
             if (health.HasValue && target.isAlive() && !applied)
                 ActorActions.ConfirmQueuedDamage(target, observation, damage, normal, World.world.getCurWorldTime());
             if (source == running.SourceId && damage.HealthLost > 0)
-                PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Damage, point, targetId, damage.HealthLost);
+                PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Damage, point, targetId, damage.HealthLost,
+                    velocity: applied ? velocity : default);
             running.ConfirmTargetLift(targetId, applied, velocity);
             QueuedDamageConfirmed?.Invoke(new ConstructedQueuedDamage(running.Id, running.Cast.Plan.Id, source, targetId, node, number,
                 time, World.world.getCurWorldTime(), damage, health, stage, reflections, point, normal, applied, velocity));

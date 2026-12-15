@@ -115,6 +115,7 @@ public sealed partial class ConstructedAbilityService
                     point.z = building.getHeight() + (simulation.terrain?.Sample(point.x, point.y) ?? 0f);
                     if ((spread.GroundPlane ? ((Vector2)(point - center)).sqrMagnitude : (point - center).sqrMagnitude) >
                         spread.Radius * spread.Radius) continue;
+                    if (!Combat.SkillV4.WorldInfluence.CanDamage(building, owner.Actor, false)) continue;
                     long buildingId = building.data.id;
                     using (DamageResolutionContext.Enter(DamageOrigin.Reaction, owner.Damage.SourceScopeId))
                         building.getHit(damage, pAttacker: owner.IsLive ? owner.Actor : null);
@@ -148,7 +149,7 @@ public sealed partial class ConstructedAbilityService
         }
     }
 
-    /// <summary>作用球尺寸保持实际半径，结束只淡出，绘制端不推进或扩大作用。</summary>
+    /// <summary>固定真实半径，向绘制端传递这次范围反馈的归一化时间。</summary>
     /// <param name="now">共同完成的世界时间。</param>
     private void AppendContactVolumes(double now)
     {
@@ -157,8 +158,10 @@ public sealed partial class ConstructedAbilityService
             var volume = contactVolumes[i];
             float age = (float)(now - volume.At);
             if (age >= volume.Seconds) { contactVolumes.RemoveAt(i); continue; }
+            float progress = Mathf.Clamp01(age / volume.Seconds);
             visuals.Add(new FormVisualInstance(volume.Resource, Matrix4x4.TRS(volume.Center, Quaternion.identity, volume.Scale),
-                surface: volume.Surface, tint: new Color(1f, 1f, 1f, .45f * (1f - Mathf.Clamp01(age / volume.Seconds))), terrain: terrain));
+                surface: volume.Surface, tint: new Color(1f, 1f, 1f, .45f * (1f - progress)), terrain: terrain,
+                buildProgress: progress));
         }
     }
 

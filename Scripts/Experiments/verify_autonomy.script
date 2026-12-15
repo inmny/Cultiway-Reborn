@@ -1,0 +1,207 @@
+// 独立副本中验证实际派工、计划读回、失效撤销和同城交付。每个场景重新加载同一初档。
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Linq;
+using Cultiway.Content;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Testing;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using HarmonyLib;
+using Newtonsoft.Json.Linq;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))
+    throw new InvalidOperationException("请在独立开发环境运行");
+string folder = @"__FOLDER__";
+string initial = Path.Combine(folder, "world");
+var names = JObject.Parse(File.ReadAllText(Path.Combine(initial, "sample.json")))["People"];
+Actor Person(string name) => World.world.units.get((long)names[name]);
+var assembly = typeof(ActorJobs).Assembly;
+Type Rules(string type) => assembly.GetType("Cultiway.Content.Autonomy." + type, true);
+void Check(bool result, string message)
+{
+    if (!result) throw new InvalidOperationException(message);
+}
+var simulation = assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var runner = simulation.GetProperty("Instance").GetValue(null);
+async Task Load(string path)
+{
+    Game.Resume();
+    World.world.save_manager.loadWorld(path);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    Config.paused = true;
+    await Game.WaitUntil(() => (bool)simulation.GetProperty("IsAtCycleBoundary").GetValue(runner), 3600);
+    Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, "读回跳过了存档数据");
+}
+await Load(initial);
+var collector = Person("居民1");
+var role = Cultiway.Content.CitizenJobs.HerbCollector;
+collector.setCitizenJob(role);
+Check(collector.ai.job == ActorJobs.HerbCollector, "采药职位没有执行工作");
+var plans = Rules("PersonalPlans");
+var main = AccessTools.Field(plans, "Main").GetValue(null);
+var space = AccessTools.Field(plans, "Space").GetValue(main);
+var kind = space.GetType();
+int Generation() => (int)AccessTools.Property(kind, "Generation").GetValue(space);
+int old = Generation();
+var schedule = AccessTools.Method(kind, "Schedule");
+var take = AccessTools.Method(kind, "Take");
+schedule.Invoke(space, new object[]{-90L, -3d});
+schedule.Invoke(space, new object[]{-90L, -5d});
+object[] due = {-4d, 0L};
+Check((bool)take.Invoke(space, due) && (long)due[1] == -90L, "提前唤醒失败");
+object[] overdue = {-1d, 0L};
+Check(!(bool)take.Invoke(space, overdue), "重复唤醒");
+schedule.Invoke(space, new object[]{-91L, -5d});
+string Phase()
+{
+    var plan = AccessTools.Method(plans, "Get").Invoke(main, new object[]{Person("师父").GetExtend()});
+    return AccessTools.Field(plan.GetType(), "Founding").GetValue(plan).ToString();
+}
+Check(Phase() == "Found", "建宗前提未满足");
+string saved = Path.Combine(folder, "restored");
+SimulationLab.SaveSample(saved, new JObject());
+await Load(saved);
+var master = Person("师父");
+master.data.get("Cultiway.AI.FoundSect", out bool desire, false);
+Check(desire && Generation() != old && !(bool)take.Invoke(space, overdue), "旧世界待办泄漏或意愿丢失");
+var student = Person("弟子").GetExtend();
+student.E.RemoveRelation<MasterApprenticeRelation>(master.GetExtend().E);
+Check(Phase() == "Recruit", "缺少弟子时未重新筹备");
+for (int i = 0; i < 20 && !master.GetExtend().TryRecruit(student); i++) { }
+Check(Phase() == "Found", "恢复师徒关系后未重新计划");
+// 附体期间，普通换工不能替玩家下达建宗指令，也不能增加让出机会。
+var choose = AccessTools.Method(Rules("DailyWork"), "Select");
+object[] held = {master, "original"};
+try
+{
+    ControllableUnit.setControllableCreature(master);
+    Check(ControllableUnit.isControllingUnit(master), "附体失败");
+    choose.Invoke(null, held);
+    Check((string)held[1] == "original", "人物正在被玩家控制时被改派");
+}
+finally { ControllableUnit.clear(false); }
+int turns = 0;
+bool chosen = false;
+while (!chosen && turns < 3)
+{
+    turns++;
+    chosen = Actor.nextJobActor(master) == ActorJobs.SectBuilder.id;
+}
+Check(chosen, "连续让出建宗机会");
+
+await Load(initial);
+var orders = Rules("SupplyOrders");
+object Supply(string method, params object[] values) => AccessTools.Method(orders, method).Invoke(null, values);
+var buyer = Person("丹师1");
+var supplier = Person("居民1");
+var owner = buyer.GetExtend();
+Check(!buyer.hasHouse() && CultivateMethods.Standard.GetBehaviourJobId(owner) == ActorJobs.XianCultivator.id,
+    "无住宅的城镇修士误入灵植净化流程");
+var item = owner.GetItems().First();
+var ready = AccessTools.Method(Rules("DailyWork"), "ReadyRecipe");
+bool CanMake() => ready.Invoke(null, new object[]{owner}) != null;
+Check(CanMake(), "初始材料不齐");
+buyer.city.GetExtend().AddSpecialItem(item);
+Check(!CanMake(), "原物出库后仍能开炉");
+Supply("Request", owner, true, false);
+Check((bool)Supply("OfferStock", buyer.city, item) && Supply("Destination", buyer) != null, "未派取件任务");
+supplier.GetExtend().AddSpecialItem(item);
+Check(Supply("Destination", buyer) == null && !CanMake(), "失效任务未撤销");
+supplier.setCitizenJob(role);
+Supply("Request", owner, true, false);
+Supply("Offer", supplier, item);
+Check(Supply("Destination", supplier) != null, "采药转交未派出");
+var result = Supply("Receive", supplier);
+try
+{
+    Game.Resume();
+    Config.paused = false;
+    for (int i = 0; i < 600 && result.ToString() == "RepeatStep"; i++)
+    {
+        await Game.NextFrame();
+        result = Supply("Receive", supplier);
+    }
+}
+finally { Config.paused = true; }
+Check(CanMake() && owner.GetItems().Contains(item) && !supplier.GetExtend().GetItems().Contains(item) &&
+    Supply("Destination", supplier) == null, "交接未完成或重复持有");
+
+await Load(initial);
+var group = Rules("LabourGroup");
+var cohort = Activator.CreateInstance(group);
+var add = AccessTools.Method(group, "Add");
+var detail = AccessTools.Method(group, "Detail");
+int count = 0;
+foreach (var entry in ((JObject)names).Properties().Where(p => p.Name.StartsWith("居民")))
+{
+    var actor = Person(entry.Name);
+    bool seen = actor.is_visible;
+    try
+    {
+        actor.is_visible = false;
+        add.Invoke(cohort, new object[]{actor});
+        count++;
+    }
+    finally { actor.is_visible = seen; }
+}
+int total = (int)AccessTools.Property(group, "Total").GetValue(cohort);
+int available = (int)AccessTools.Field(group, "Group").GetValue(cohort);
+int target = (int)AccessTools.Method(group, "Gatherers").Invoke(cohort, new object[]{8, 1});
+var person = Person("丹师1");
+bool visible = person.is_visible;
+try
+{
+    person.is_visible = false;
+    Check(detail.Invoke(null, new object[]{person, true}).ToString() == "Scheduled", "离屏未降频");
+    person.is_visible = true;
+    Check(detail.Invoke(null, new object[]{person, true}).ToString() == "Individual", "观察时未升档");
+}
+finally { person.is_visible = visible; }
+Check(count > 0 && total == count && target == Math.Max(1, available / 8), "群体重复记账或超额分配");
+var batchType = assembly.GetType("Cultiway.Core.ActorAI.WorkBatch");
+object batch = Activator.CreateInstance(batchType, 128);
+var inputs = (Array)AccessTools.Field(batchType, "Inputs").GetValue(batch);
+var results = (Array)AccessTools.Field(batchType, "Results").GetValue(batch);
+var evaluate = AccessTools.Method(batchType, "Evaluate");
+for (int i = 0; i < inputs.Length; i++)
+    inputs.SetValue(Activator.CreateInstance(inputs.GetType().GetElementType(),
+        new object[]{(long)i, i / 128f, i % 3 == 0, i % 5 == 0, i % 7 == 0, i % 4}), i);
+evaluate.Invoke(batch, new object[]{128, false});
+var first = results.Cast<object>().ToArray();
+bool dispatched = (bool)evaluate.Invoke(batch, new object[]{128, true});
+Check(dispatched && results.Cast<object>().SequenceEqual(first), "两种计算路径结果不一致");
+// 额外在独立地图同拍唤醒一大批真实人物，确认正常逻辑轮确实使用上述计算路径。
+var crowd = new ExperimentScene();
+crowd.Populate(JArray.Parse(@"[{'city':'existing','realm':1,'name':'同门','count':128}]"));
+World.world.units.checkContainer();
+await Game.NextFrame();
+var observe = AccessTools.Method(plans, "Get");
+foreach (long id in crowd.People.Values)
+{
+    var actor = World.world.units.get(id);
+    observe.Invoke(main, new object[]{actor.GetExtend()});
+    schedule.Invoke(space, new object[]{id, 0d});
+}
+var lab = SimulationLab.Begin(new JObject { ["seconds"] = 8, ["detail"] = 1 });
+var session = lab.Session;
+string originalSpeed = Config.time_scale_asset.id;
+try
+{
+    Config.setWorldSpeed("x40", false);
+    Game.Resume();
+    Config.paused = false;
+    await Game.WaitUntil(() => session.Result != null, 1800);
+}
+finally
+{
+    Config.paused = true;
+    Config.setWorldSpeed(originalSpeed, false);
+    session.Dispose();
+}
+var facts = JObject.FromObject(session.Report());
+var processed = (int?)facts["counters"]["ai.parallel"] ?? 0;
+Check(processed >= 128, "同拍唤醒没有经过批次规划");
+return new { role = role.id, desire, turns, received = result.ToString(), total, available, target, equal = first.Length, processed };

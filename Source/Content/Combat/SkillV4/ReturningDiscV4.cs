@@ -39,6 +39,7 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
 
     private static Vector3 Route(SpellInstance part, float age)
     {
+        if (part.Recipe.Swarm is { Path.Length: > 0 }) return part.PlannedAt(age);
         if (part.Recipe.FlightRoute == SpellFlightRoute.Return)
         {
             Vector3 aim = part.Step.Aim;
@@ -46,10 +47,20 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             return SpellFlight.At(SpellFlightRoute.Return, part.Step.Origin, aim, default,
                 part.Step.Forward, age, part.Duration, (part.Step.FormationIndex & 1) == 0 ? 1f : -1f);
         }
-        if (part.Recipe.Trajectory != (TrajectoryRule)Oval) return part.Recipe.Trajectory(part.Step, age);
+        if (part.Recipe.Trajectory != (TrajectoryRule)Oval || part.Recipe.FlightRoute != SpellFlightRoute.Native)
+            return part.PlannedAt(age);
         Vector2 axis = part.Step.Forward;
         Vector3 anchor = part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f;
-        return CentreAt(anchor, axis, WorldSpellEffects.GroundScale(part.Frame.ContactSize), Mathf.Clamp01(age / part.Duration));
+        float progress = Mathf.Clamp01(age / part.Duration);
+        Vector3 point = CentreAt(anchor, axis, WorldSpellEffects.GroundScale(part.Frame.ContactSize), progress);
+        if (part.Recipe.FormsRing)
+        {
+            // 离阵的轮从阵位降至目标身高，再沿原弧线返回该阵位。
+            float reach = Mathf.Max(.1f, Vector2.Distance(part.Step.Origin, part.Step.Aim));
+            float travel = Vector2.Distance(part.Step.Origin, point);
+            point.z = Mathf.Lerp(part.Step.Origin.z, part.Step.Aim.z + .48f, travel / reach);
+        }
+        return point;
     }
 
     public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) =>
@@ -107,7 +118,7 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             active = part;
             Vector2 axis = part.Step.Forward;
             drawing ??= new ReturningDiscDrawing(root, part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f,
-                axis, seed, new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), PointAt, HeadingAt);
+                axis, seed, new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), PointAt, HeadingAt);
         }
 
         private Vector3 PointAt(float time) => Route(active, Mathf.Max(0f, time - ReleaseAt));
@@ -118,10 +129,19 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
             return step.sqrMagnitude > .000001f ? step.normalized : active.Step.Forward;
         }
 
-        internal void DrawPreparation(in SpellFrame frame) =>
+        internal void DrawPreparation(in SpellFrame frame)
+        {
+            if (active?.Recipe.FormsRing == true)
+                drawing?.Place(frame.Position - (Vector3)frame.Forward * HandLead - Vector3.forward * .63f, frame.Forward);
             drawing?.Draw(frame.Progress * ReleaseAt, false, -1f, default, false, sparks);
+        }
 
-        internal void Draw(float time) => drawing?.Draw(time, true, end, endPoint, caught, sparks);
+        internal void Draw(float time)
+        {
+            if (active?.Recipe.FormsRing == true)
+                drawing?.Place(active.Step.Origin - (Vector3)active.Step.Forward * HandLead - Vector3.forward * .63f, active.Step.Forward);
+            drawing?.Draw(time, true, end, endPoint, caught, sparks);
+        }
 
         internal void Close(in SpellEvent result, float at)
         {

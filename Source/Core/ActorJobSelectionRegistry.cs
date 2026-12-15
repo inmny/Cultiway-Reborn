@@ -15,6 +15,27 @@ public static class ActorJobSelectionRegistry
     /// <summary>按优先级降序保存选择器；相同委托只允许注册一次。</summary>
     private static readonly List<Entry> _entries = new();
 
+    /// <summary>可选工作把查询与认领分开。低优先级邀请只能在获选后写入实际归属。</summary>
+    private static readonly List<(string Id, int Value, System.Func<Actor, bool> Ready, ActorJobSelector Accept)> offers = new();
+
+    /// <summary>为可比较的组织工作登记无副作用查询及一次性认领。</summary>
+    internal static void RegisterOffer(string id, int value, System.Func<Actor, bool> ready, ActorJobSelector accept)
+    {
+        offers.RemoveAll(entry => entry.Id == id);
+        offers.Add((id, value, ready, accept));
+    }
+
+    /// <summary>暂存原本可行的工作，认领遇到竞争时可回到原选择。</summary>
+    internal static bool TryAcceptOffer(Actor actor, ActorAI.WorkChoice choice, ref string jobId)
+    {
+        if (choice.Tier > ActorAI.WorkTier.Routine) return false;
+        foreach (var entry in offers)
+            if (entry.Ready(actor)) choice.Offer(entry.Id, entry.Value);
+        foreach (var entry in offers)
+            if (entry.Id == choice.Selected) return entry.Accept(actor, ref jobId);
+        return false;
+    }
+
     /// <summary>
     ///     注册一个主动工作选择器。priority 越大越先执行；重复注册同一委托不会改变原有优先级。
     /// </summary>

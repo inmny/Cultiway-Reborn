@@ -24,6 +24,38 @@ public sealed partial class OfficialEffects
         registry.AddPainter(BellImpact, DrawBellImpact);
     }
 
+    /// <summary>范围分送的半径只限定落点，单片亮痕和余烬按地块尺寸封顶。</summary>
+    private const string SpreadPainter = "cultiway:impact/spread";
+
+    private void DrawSpread(in EffectPose pose, List<PixelDraw> output)
+    {
+        float radius = Math.Min(pose.Size.X, pose.Size.Y) * .5f;
+        float age = PixelMotion.Clamp01(pose.Build);
+        if (radius <= 0f || age >= 1f || pose.Tint.A == 0) return;
+
+        bool fire = pose.Material != null && Has(pose.Material, "fire", "flame", "ember", "meteor_heat");
+        var color = fire ? new Rgba32(255, 98, 26) : ColorFor(pose.Material);
+        var light = Rgba32.Mix(color, new Rgba32(255, 251, 180), .76f);
+        float reach = 1f - (1f - age) * (1f - age);
+        float scale = Math.Min(.6f, radius * .36f);
+        int count = Math.Min(24, 6 + (int)(radius * 4));
+        int frame = Frame(pose.Time);
+        for (int i = 0; i < count; i++)
+        {
+            float variation = Fraction(i * .618034f + .17f);
+            Vector3 ray = Heading(i * 2.399963f);
+            float travel = (.4f + .6f * reach) * (.68f + .32f * variation);
+            float length = scale * (.5f + variation * .5f) * (1f - age);
+            float height = Math.Min(pose.Size.Z * .44f, radius * .6f) * (4f * age * (1f - age));
+            var tip = pose.Center + ray * (radius * travel) + Vector3.UnitZ * (height * variation);
+            var across = new Vector3(-ray.Y, ray.X, 0);
+            byte alpha = (byte)(255 * (1f - age * age));
+            Panel(fire ? Shape.Flame : Shape.Beam, frame, in pose, output, tip - ray * (length * .5f),
+                ray * length, across * (.32f * length), color.WithAlpha(alpha));
+            Sprite(Shape.Spark, frame, in pose, output, tip, .32f * length, .5f * length, light.WithAlpha(alpha));
+        }
+    }
+
     /// <summary>三颗凝实的灵珠绕持有者运动。</summary>
     private void DrawReserve(in EffectPose pose, List<PixelDraw> output)
     {

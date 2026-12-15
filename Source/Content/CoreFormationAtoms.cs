@@ -4,6 +4,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Semantics;
 using Friflo.Engine.ECS;
@@ -428,6 +429,11 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CooldownSkill = cooldownSkill.IsNull ? triggerSkill : cooldownSkill,
             Handle = handler,
         };
+        // 预览继承授予者的真实图标。触发技不需要把动画目录名冒充形体编号。
+        if (!triggerSkill.IsNull)
+            triggerSkill.GetComponent<SkillContainer>().Asset.Icon ??= SpriteTextureLoader.getSprite(atom.icon_path);
+        if (active != null)
+            active.SkillContainer.GetComponent<SkillContainer>().Asset.Icon ??= SpriteTextureLoader.getSprite(active.icon_path);
         if (hasState)
             definition.StateStatus = CoreFormationStatusFactory.Build(key, definition, statusVisualScale);
         return definition;

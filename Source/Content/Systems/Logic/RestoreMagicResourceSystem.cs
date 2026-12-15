@@ -14,7 +14,6 @@ namespace Cultiway.Content.Systems.Logic;
 /// </summary>
 public sealed class RestoreMagicResourceSystem : QuerySystem<Magic, ActorBinder>
 {
-    private float _restoreTimer = TimeScales.SecPerMonth;
 
     public RestoreMagicResourceSystem()
     {
@@ -26,10 +25,13 @@ public sealed class RestoreMagicResourceSystem : QuerySystem<Magic, ActorBinder>
     {
         if (!GeneralSettings.EnableNaturalMagicRestore) return;
 
-        _restoreTimer -= Tick.deltaTime;
-        if (_restoreTimer > 0f) return;
-        _restoreTimer = TimeScales.SecPerMonth;
+        if (Tick.deltaTime <= 0) return;
+        for (int month = 0; month < Cultiway.Core.Performance.SimulationTime.Months; month++) SettleMonth();
+    }
 
+    /// <summary>每跨过一个日历月界，按本月实际资格结算一次。</summary>
+    private void SettleMonth()
+    {
         Query.ForEachComponents(([Hotfixable](ref Magic magic, ref ActorBinder binder) =>
         {
             var actor = binder.Actor;

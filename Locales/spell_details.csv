@@ -7,6 +7,23 @@ Cultiway.SpellDetails.mana_cost,制卷法力,Mana cost
 Cultiway.SpellDetails.affixes,词条,Traits
 Cultiway.SpellDetails.follow,接续,Follow-up
 Cultiway.SpellDetails.together,齐发,Simultaneous
+Cultiway.SpellDetails.swarm.Ring,环阵,Ring
+Cultiway.SpellDetails.swarm.Wings,双翼,Wings
+Cultiway.SpellDetails.swarm.Spiral,螺旋,Spiral
+Cultiway.SpellDetails.swarm.Dome,穹顶,Dome
+Cultiway.SpellDetails.swarm.Ranks,方阵,Ranks
+Cultiway.SpellDetails.swarm.Halo,背轮,Halo
+Cultiway.SpellDetails.swarm.Funnel,漏斗,Funnel
+Cultiway.SpellDetails.swarm.Arc,弧阵,Arc
+Cultiway.SpellDetails.on.Released,出手,Release
+Cultiway.SpellDetails.on.Travelled,沿途,In flight
+Cultiway.SpellDetails.on.Expired,消散,Expiry
+Cultiway.SpellDetails.gather,收束,Gather
+Cultiway.SpellDetails.Lifted,挑飞,Launched
+Cultiway.SpellDetails.Grounded,未挑起,Grounded
+Cultiway.SpellDetails.Pushed,击退,Pushed
+Cultiway.SpellDetails.GuardHeld,守住,Held
+Cultiway.SpellDetails.GuardBroken,破防,Broken
 Cultiway.SpellDetails.layout.Tempo,连发,Sequence
 Cultiway.SpellDetails.layout.Spread,展开,Spread
 Cultiway.SpellDetails.layout.Fan,扇面,Fan
@@ -58,9 +75,18 @@ Cultiway.SkillV4.Interaction.orbit_release_deep,环身进阶,Extended orbit
 Cultiway.SkillV4.Interaction.flank_flight,侧袭,Flank
 Cultiway.SkillV4.Interaction.dive_flight,俯冲,Dive
 Cultiway.SkillV4.Interaction.return_sweep,回掠,Return sweep
+Cultiway.SkillV4.Interaction.scale_growth,生长,Growth
+Cultiway.SkillV4.Interaction.scale_intake,吞纳,Draw essence
+Cultiway.SkillV4.Interaction.scale_store,蓄能,Store energy
+Cultiway.SkillV4.Interaction.scale_divide,分化,Divide
 Cultiway.SkillV4.Interaction.gather_force,聚势,Concentrate
 Cultiway.SkillV4.Interaction.gather_force_deep,聚势进阶,Deep concentration
 Cultiway.SkillV4.Interaction.wave_line,直行波,Linear wave
 Cultiway.SpellDetails.range,射程,Range
 Cultiway.SpellDetails.cost,施法消耗,Cost
 Cultiway.SpellDetails.effect_cost,生效时消耗,Cost on effect
+Cultiway.SpellDetails.returns,归阵再发,Regroup
+Cultiway.SpellDetails.Converge,并锋,Convergence
+Cultiway.SpellDetails.Train,游龙,Serpentine flight
+Cultiway.SpellDetails.Enclose,合围,Encirclement
+Cultiway.SpellDetails.Wheel,旋阵,Wheel

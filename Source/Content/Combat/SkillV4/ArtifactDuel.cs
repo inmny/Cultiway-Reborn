@@ -34,6 +34,7 @@ internal sealed class ArtifactDuel : IDisposable
     private readonly Vector3 start = new(27, 32, 0);
     private Vector3 target = new(35, 32, 0);
     private readonly SpellRingFormation ring;
+    private readonly SpellSwarm formation;
     private readonly Vector3[] blades;
     private readonly float[] departure;
     private readonly bool[] arrived;
@@ -85,6 +86,7 @@ internal sealed class ArtifactDuel : IDisposable
         damage = SkillContext.DefaultStrength * Value("damage_multiplier");
         interval = asset.lifecycle.tick_interval > 0f ? asset.lifecycle.tick_interval : 1f;
         count = pearl ? ArtifactAbilities.PearlShotCount(instance) : 1;
+        if (projectile) formation = pearl ? ArtifactAbilities.PearlFormation(instance) : ArtifactAbilities.FlightFormation(instance);
         if (Flight)
         {
             count = ArtifactAbilities.FlightOpeningCount(instance);
@@ -94,10 +96,9 @@ internal sealed class ArtifactDuel : IDisposable
                 departure = new float[count];
                 arrived = new bool[count];
                 ringRadius = SpellRingFormation.Radius(count, 2.25f, 1.45f * 1.08f);
-                ring = new SpellRingFormation(count, ringRadius, 0);
-                bool together = ArtifactAbilities.FlightOpeningTogether(instance);
+                formation = ArtifactAbilities.FlightFormation(instance);
                 for (int i = 0; i < count; i++)
-                    departure[i] = SpellRingFormation.FirstRelease + SpellReleaseCadence.SlotDelay(i, together, SpellRingFormation.MinimumBeat) * .001f;
+                    departure[i] = SpellRingFormation.FirstRelease + formation.Delay(i) * .001f;
             }
         }
         if (chime)
@@ -108,7 +109,8 @@ internal sealed class ArtifactDuel : IDisposable
         }
         if (array)
         {
-            count = Clamp(instance.GetInteger("effect_count"), 1, ArtifactSwordArrayExecution.MaxBladeCount);
+            formation = ArtifactAbilities.ArrayFormation(instance);
+            count = formation.Count;
             blades = new Vector3[count];
             departure = new float[count];
             ring = new SpellRingFormation(count, ArtifactSwordArrayExecution.ResolveRingRadius(1, count), 0,
@@ -116,7 +118,7 @@ internal sealed class ArtifactDuel : IDisposable
         }
         lifetime = Max(.48f, Value("effect_duration", .6f));
         if (chime || pearl) lifetime = Max(lifetime, (count - 1) * interval + .8f);
-        Preparation = Volley ? SpellRingFormation.FirstRelease : impact > 0 ? impact : asset.area_body?.Motion?.ReadyTime ?? .38f;
+        Preparation = array ? .15f + formation.Shift * .001f : Volley ? SpellRingFormation.FirstRelease : impact > 0 ? impact : asset.area_body?.Motion?.ReadyTime ?? .38f;
         var anchor = asset.area_body?.Outlet ?? (Flight ? ArtifactBodyAnchorRef.ForwardTip : ArtifactBodyAnchorRef.Center);
         if (!model.Load(appearance, anchor)) return;
         if (!array && asset.area_look is { } look && radius > 0 && !Protects)
@@ -199,20 +201,20 @@ internal sealed class ArtifactDuel : IDisposable
         else if (array) StepBlades(scene, barrier, time, report);
         else if (projectile && launched < count && time >= next)
         {
-            var row = pearl ? ArtifactAbilities.PearlShots[launched % ArtifactAbilities.PearlShots.Length] :
-                (Id: SpellV4Content.FireballId, Recipe: SpellV4Content.ProjectedFireball, Range: 0f);
             Vector3 source = BodyPose(time, false);
-            var shot = WorldSpellCast.StartLocal(scene, scene.Fighters[0], root, row.Recipe,
-                new CastAim(source, target, Vector2.right, scene.Fighters[1].Id), row.Id, fields);
-            if (shot != null)
+            for (; launched < count; launched++)
             {
+                var row = pearl ? ArtifactAbilities.PearlShots[launched % ArtifactAbilities.PearlShots.Length] :
+                    (Id: SpellV4Content.FireballId, Recipe: SpellV4Content.ProjectedFireball, Range: 0f);
+                var recipe = formation?.Assign(row.Recipe, pearl ? launched : null) ?? row.Recipe;
+                var shot = WorldSpellCast.StartLocal(scene, scene.Fighters[0], root, recipe,
+                    new CastAim(source, target, Vector2.right, scene.Fighters[1].Id), row.Id, fields);
+                if (shot == null) continue;
                 shot.Opponent = barrier;
-                shot.LocalEffectScale = pearl ? Value("damage_multiplier") / ArtifactAbilities.PearlBaseMultiplier : 1;
+                shot.LocalEffectScale = Value("damage_multiplier") / (pearl ? ArtifactAbilities.PearlBaseMultiplier : recipe.Count);
                 shot.OnPrimaryResult = (result, _) => { if (ArtifactSpellFollow.Accepts(result)) report(result); };
                 shots.Add(shot);
             }
-            launched++;
-            next = Preparation + interval * launched;
         }
         else if (Flight && !returning && time >= Preparation)
         {
@@ -327,7 +329,7 @@ internal sealed class ArtifactDuel : IDisposable
             if (arrived[i]) continue;
             if (now < departure[i])
             {
-                blades[i] = ring.Sample(position, position, i, now).Position;
+                blades[i] = formation.Sample(position, position, Vector2.right, i, now, ringRadius).Position;
                 moving = true;
                 continue;
             }
@@ -364,7 +366,9 @@ internal sealed class ArtifactDuel : IDisposable
         }
         for (int i = 0; i < count; i++)
         {
-            Vector3 resting = ring.Sample(anchor, anchor, i, now).Position;
+            Vector3 station = ring.Slot(anchor, i, Max(0f, now - Preparation));
+            Vector3 resting = now >= Preparation ? station : formation.Join(anchor, anchor, i, now,
+                ArtifactSwordArrayExecution.ResolveRingRadius(1, count), station);
             float age = now - departure[i];
             float fraction = Clamp01(age / crossing);
             Vector3 before = blades[i];

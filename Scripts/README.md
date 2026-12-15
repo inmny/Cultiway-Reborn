@@ -13,6 +13,7 @@
 | 妖兽器官资源生成 | [organ_gen/README.md](organ_gen/README.md) |
 | 像素图逐像素编辑 | `pixel_text.py` |
 | 角色演武与造物窗口 | [UiTests](UiTests/) |
+| 模拟实验、成长诊断、宗门工坊和同档对照 | [场景与命令](Experiments/README.md) · [设计与实测](../Doc/开发指南/模拟实验.md) |
 | 六世界自主调查与性能统计 | [启动](AutonomySurvey/launch.py)、[汇总](AutonomySurvey/report.py)、[观察原则](../Doc/规划/化神阶段/第1阶段-世界长跑.md) |
 | Worldfall 建模 | [约定](Worldfall/建模约定.md) |
 

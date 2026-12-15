@@ -184,7 +184,7 @@ internal sealed partial class SubWorldManager
     /// <summary>把原人物从所有原版生物更新批次移到独立暂存批次。</summary>
     private void Suspend(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
     {
-        MainWorldActorTasks.Instance.Cancel(actor);
+        MainWorldActorTasks.Instance.Depart(actor);
         if (ControllableUnit.isControllingUnit(actor)) ControllableUnit.clear(false);
         actor.cancelAllBeh();
         PathFinder.Instance.Cancel(actor);

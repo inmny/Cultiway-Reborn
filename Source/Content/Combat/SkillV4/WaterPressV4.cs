@@ -215,7 +215,7 @@ internal static class WaterPressV4
         {
             int seed = part.Step.Index;
             int castSeed = unchecked((int)world.Cast.Id - seed);
-            return world.UseArt(seed, root => new PressArt(root, castSeed, part.Recipe.VisualScale > 1f));
+            return world.UseArt(seed, root => new PressArt(root, castSeed, part.Recipe.ArtScale > 1f));
         }
     }
 

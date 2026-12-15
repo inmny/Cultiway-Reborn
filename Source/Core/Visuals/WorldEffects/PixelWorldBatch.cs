@@ -12,8 +12,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
 {
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
-        Lightning = 9, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune, SunGround, SunVolume, Scorch,
-        Storm, WaterCurrent, SpellInk, GroundHazard, Image = 24, Landscape = 25 }
+        Lightning = 9, LightningTrace, DistrictFront, PillarGlow = 13, Copper, Dune, SunGround, SunVolume,
+        Storm = 19, WaterCurrent, SpellInk, GroundHazard, Image = 24, Landscape = 25 }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -329,12 +329,6 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
             centre + extent, anchor, state, default);
     }
 
-    internal void Scorch(Vector4 anchor, Vector4 state)
-    {
-        Vector2 start = new(anchor.x, anchor.y);
-        Add(Mark.Scorch, start, start + Vector2.one * anchor.z, anchor, state, default);
-    }
-
     internal void Storm(Vector4 anchor, Vector4 state, Vector2[] outlets, float[] lights, int width, int height, float density)
     {
         float halfHeight = Mathf.Min(height * .5f, 8.5f * density);
@@ -386,15 +380,6 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     {
         Vector2 start = new(anchor.x, anchor.y);
         Add(Mark.DistrictFront, start, start + Vector2.one * detail.z, anchor, state, default, detail);
-    }
-
-    /// <summary>一整根巨相炎柱只提交外框和连续生长参数。</summary>
-    internal void Pillar(Vector4 anchor, Vector4 state, Vector4 detail)
-    {
-        Vector2 foot = new(anchor.x, anchor.y);
-        float reach = (state.x * 2.1f + state.z + 1f) * detail.x;
-        Add(Mark.Pillar, foot - new Vector2(reach, anchor.w * detail.x), foot + new Vector2(reach, 0f),
-            anchor, state, default, detail);
     }
 
     /// <summary>柱脚余热保留原来的椭圆受光范围。</summary>

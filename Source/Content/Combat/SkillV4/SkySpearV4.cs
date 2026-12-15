@@ -133,7 +133,7 @@ internal static class SkySpearV4
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
         private readonly HashSet<long> excluded = new();
-        private readonly SkySpearDrawing drawing = new(root, new SpellAppearance(part.Recipe.VisualScale,
+        private readonly SkySpearDrawing drawing = new(root, new SpellAppearance(part.Recipe.ArtScale,
             part.Recipe.GrowthSeconds));
 
         private Vector3 Axis(in SpellFrame frame) => frame.Velocity.sqrMagnitude > .0001f ? frame.Velocity.normalized :

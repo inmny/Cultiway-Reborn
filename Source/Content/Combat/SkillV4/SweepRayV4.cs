@@ -10,8 +10,18 @@ using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt
+internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISpellPartArt, ISpellSweepWarning
 {
+    /// <summary>从已经显形的光束询问目标方向是否会被扫到。</summary>
+    public bool TryRead(WorldSpellCast cast, SpellInstance part, Vector2 foot, out Vector3 from,
+        out Vector3 to, out float lead, out float width)
+    {
+        from = to = default;
+        lead = width = 0f;
+        return part.Released && cast.Visuals.FindArt<Ray>(part.Step.Index) is { } ray &&
+            ray.Warn(foot, out from, out to, out lead, out width);
+    }
+
     public void SweepLocal(WorldSpellCast cast, SpellInstance part, in SpellFrame frame, List<SpellContact> contacts) =>
         cast.Visuals.FindArt<Ray>(part.Step.Index)?.CollectContacts(frame, contacts, cast.Visuals);
 
@@ -82,10 +92,10 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         private Edge finalEdge;
         private bool reportedBlock, disposed;
         private float time = ReleaseAt;
-        private float Half => HalfAngle * spread * spread;
+        private float Half => Mathf.Min(85f, HalfAngle * spread * spread);
         private float Reach => SweepRayCast.Range / Mathf.Sqrt(Mathf.Max(1f, spread));
         private float Recover => ReleaseAt + part.Duration;
-        private bool Grand => part.Recipe.VisualScale > 1f;
+        private bool Grand => part.Recipe.ArtScale > 1f;
         private float Finish => Recover + (Grand ? GrandFinish - GrandRecover : FinishAt - RecoverAt);
         private Vector2 Aim => part.Step.Forward;
         private bool SameFoot => stance == null || stance.IsHeld &&
@@ -94,7 +104,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin);
 
         private Vector3 Path(float at) =>
-            part.Recipe.Trajectory(part.Step, Mathf.Clamp(at - ReleaseAt, 0f, part.Duration));
+            part.PlannedAt(at - ReleaseAt);
 
         private Vector3 Pivot(Vector3 point) =>
             new(point.x, point.y, point.z + .22f - (local ? foot.z : 0f));
@@ -111,11 +121,29 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         private Edge EdgeAt(Vector3 pivot, float at)
         {
             Vector2 axis = Axis(Aim, side, Mathf.Lerp(-Half, Half, Mathf.InverseLerp(ReleaseAt, Recover, at)));
-            return new Edge(axis, Clip(pivot, axis, Reach));
+            return new Edge(axis, Clip(pivot, axis, Reach), EdgeRadius * spread);
+        }
+
+        /// <summary>复用本段裁边和接触半径，遮挡之后没有来袭。</summary>
+        internal bool Warn(Vector2 target, out Vector3 from, out Vector3 to, out float lead, out float width)
+        {
+            from = to = Pivot(Path(time));
+            lead = width = 0f;
+            Vector2 gap = target - (Vector2)from;
+            float angle = Vector2.SignedAngle(Aim, gap) * side;
+            if (Mathf.Abs(angle) > Half || gap.magnitude > Reach) return false;
+            float crossing = Mathf.Lerp(ReleaseAt, Recover, Mathf.InverseLerp(-Half, Half, angle));
+            lead = crossing - time;
+            if (lead <= 0f) return false;
+            AbilityCapsule beam = Boundary(from, EdgeAt(from, crossing));
+            from = beam.A;
+            to = beam.B;
+            width = beam.Radius;
+            return true;
         }
 
         private SweepRayDrawing Drawing() => drawing ??= new SweepRayDrawing(root, part.Step.Origin, Pivot(part.Step.Origin),
-            Aim, side, Half, Recover, new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds),
+            Aim, side, Half, Recover, new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds),
             map, Allows, Clip, Reach);
 
         internal void Draw(float age)

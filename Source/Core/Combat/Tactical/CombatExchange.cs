@@ -100,6 +100,8 @@ internal sealed class CombatExchange(long castId, int stage, Actor source, Actor
     internal double DecideAt;
     /// <summary>这一段实际收束、防守已付费或守方已评估过侧移。</summary>
     internal bool Closed, Defended, ConsideredStep;
+    /// <summary>独立飞行的来招不会让攻击者保持近战收势。近战则等实际动作窗口结束再回手。</summary>
+    internal bool IndependentAttack;
     /// <summary>只由正式时点和实际接触追加的结果。</summary>
     internal CombatExchangeResult Result;
 }
@@ -154,11 +156,9 @@ internal interface ICombatStepRoute
     /// <summary>只读已学招式的配方，不检查资源或脚点。</summary>
     bool HasStepRoute(ActiveAbilityHandle handle);
 
-    /// <summary>这一步能否朝战术计划已选中的落点推进，并给出本术实际接受的选点。</summary>
-    bool TryAimMovement(Actor actor, ActiveAbilityHandle handle, Vector2 goal, out Vector2 aim);
-
-    /// <summary>从当前脚点判断可避开这次来向的合法选点。</summary>
-    bool TryAimStep(ActorExtend actor, ActiveAbilityHandle handle, CombatExchange window, double now, out Vector2 aim);
+    /// <summary>按战术站位和可见来招取得实际点选、预计落脚和时点。</summary>
+    bool TryPlanStep(Actor actor, ActiveAbilityHandle handle, Vector2 goal, CombatExchange window,
+        double now, out CombatStep step);
 }
 
 /// <summary>仅对能估计实际出手时间的招式参加短暂的收势回手选择。</summary>

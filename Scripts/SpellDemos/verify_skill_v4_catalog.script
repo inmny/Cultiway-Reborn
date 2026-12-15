@@ -785,6 +785,8 @@ try
         }
         if (tideWall) fanWall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
         if (emberFan) shapeWitness = Make(source + new Vector2(1.65f, 2.22f), Actors.Gui.id);
+        // 本场四级施法者会放大锤面。在原版半宽之外和放大的锤面之外各设一个旁靶。
+        if (sample.check == "ironHammer") shapeWitness = Make(targetStart + Vector2.up * 2.10f, Actors.Gui.id);
         Actor rangeWitness = emberFan && sample.parts == 1
             ? Make(source + Vector2.right * 4.54f, Actors.Gui.id) :
             fissureRidge && sample.parts == 1 ? Make(targetStart + Vector2.up * .56f, Actors.Gui.id) :
@@ -2736,7 +2738,16 @@ try
                     expired.HealthLost == 6 && expired.ShieldAbsorbed == 0f) &&
                 followedWard == (clayGuard && sample.parts > 1 ? sample.parts : 0) &&
                 followedGround == (shatterGuard ? sample.parts : 0),
-            "ironHammer" or "ironHammerReach" or "ironHammerPillar" =>
+            // 主锤在落地时打中两个脚点。外靶只在后续重击余劲抵达时受伤，三人各结算一次。
+            "ironHammer" => grounds.Length == 1 && grounds[0].Phase == "V4 Ground · 0" &&
+                cast.Facts.Any(hit => hit.Phase == "V4 Scale · 0" && .72f * hit.Strength is >= .88f and < 2.10f) &&
+                rootActorContacts.Length == 3 && rootDamage.Length == 3 &&
+                new[] { target, rangeWitness, shapeWitness }.All(actor => rootDamage.Count(hit => hit.Target == actor.id) == 1) &&
+                new[] { target, rangeWitness }.All(actor => rootActorContacts.Any(hit => hit.Target == actor.id &&
+                    hit.Height <= .31f && hit.WorldTime == grounds[0].WorldTime)) &&
+                rootActorContacts.Any(hit => hit.Target == shapeWitness.id && hit.Height >= .32f &&
+                    hit.WorldTime > grounds[0].WorldTime) && followedActualContact == 0,
+            "ironHammerReach" or "ironHammerPillar" =>
                 rootDamage.Any(hit => hit.Target == target.id) &&
                 rootDamage.Select(hit => hit.Target).Distinct().Count() == sample.parts +
                     (sample.check == "ironHammerReach" ? 1 : 0) &&

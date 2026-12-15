@@ -11,7 +11,7 @@ using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward }
+internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward, ParentAim }
 internal enum FollowDirection { Result, Reverse, ToAim, PreviousForward }
 internal enum FollowTarget { None, ResultObject, OriginalTarget, Caster, NearestFriend, NearestEnemy }
 
@@ -126,6 +126,7 @@ internal sealed class SpellV4Follow
         FollowPoint aimRule = !foot.HasValue && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
         Vector3 origin = Point(originRule, effect, world, foot, direction, effect.Result.Point);
         Vector3 aim = Point(aimRule, effect, world, foot, direction, origin);
+        recipe = world.Allocate(recipe, effect.Part.Depth + 1);
         string permission = definition.PermissionId ?? definition.Id;
         if ((recipe.Source?.Kind != SpellSourceKind.Imprint || recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites) &&
             originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&
@@ -220,6 +221,7 @@ internal sealed class SpellV4Follow
         FollowPoint.Ground => (Vector2)effect.Result.Point,
         FollowPoint.Caster => world.Foot,
         FollowPoint.OriginalAim => world.OrderedPoint,
+        FollowPoint.ParentAim => effect.Part.Step.Aim,
         FollowPoint.Target when foot.HasValue => foot.Value,
         FollowPoint.Forward => origin + (Vector3)(direction * Distance),
         _ => effect.Result.Point,

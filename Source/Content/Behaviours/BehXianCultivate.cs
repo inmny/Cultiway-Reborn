@@ -26,24 +26,26 @@ public class BehXianCultivate : BehCityActor
 
         if (time > 0)
         {
-            time -= TickInterval;
+            float elapsed = System.Math.Min(time, Autonomy.WorkClock.Take(pObject, this) * Testing.SimulationLab.Rate("wait", pObject));
+            time -= elapsed;
 
             var context = new Libraries.CultivationTriggerContext(
                 actor_extend,
                 Libraries.CultivationTriggerKind.ActiveTick,
                 Libraries.CultivationActivityKind.Meditation,
-                TickInterval, remainingActivitySeconds: time);
-            CultivateMethods.TryDispatch(in context);
+                elapsed, remainingActivitySeconds: time);
+            if (elapsed > 0) CultivateMethods.TryDispatch(in context);
             if (xian.wakan < pObject.stats[BaseStatses.MaxWakan.id] && time > 0f)
             {
                 pObject.data.set(ContentActorDataKeys.CultivateTime_float, time);
-                pObject.timer_action = TickInterval;
+                pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, TickInterval / Testing.SimulationLab.Rate("wait", pObject));
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
             }
         }
 
         pObject.data.set(ContentActorDataKeys.CultivateTime_float, -TimeScales.SecPerMonth);
+        Autonomy.WorkClock.End(pObject);
         ActorActions.EndActivity(pObject, ActorActionId.Meditate);
         return BehResult.Continue;
     }

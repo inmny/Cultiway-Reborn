@@ -1,0 +1,49 @@
+// 在同一张图连续切换速度、暂停和更改日长。直接以日历读数核对世界秒与跨月结算。
+using System;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Const;
+using Cultiway.Core.Testing;
+using Newtonsoft.Json.Linq;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception("需要独立副本");
+Config.paused = true;
+await Game.NextFrame();
+string previous = Config.time_scale_asset.id;
+float day = WorldCalendar.DaySeconds;
+var observations = new List<object>();
+int Month(double time) => WorldCalendar.Year(time) * 12 + WorldCalendar.Month(time);
+try
+{
+    foreach (string speed in new[]{"slow_mo","x1","x2","x3","x4","x5","x10","x15","x20","x40"})
+    {
+        double start = World.world.getCurWorldTime();
+        int month = Month(start);
+        float length = observations.Count % 2 == 0 ? .1f : .15f;
+        if (!WorldCalendar.SetDaySeconds(length) || Month(start) != month) throw new Exception("调整日长改变了当前月份");
+        Config.setWorldSpeed(speed, false);
+        if (Config.time_scale_asset.id != speed) throw new Exception("速度未切换 " + speed);
+        using var session = new ExperimentSession(JObject.Parse(@"{seconds:6.2,sample:2}"));
+        session.Start();
+        Game.Resume();
+        Config.paused = false;
+        await Game.WaitUntil(() => session.Result != null, 3600);
+        double end = World.world.getCurWorldTime();
+        var counters = JObject.FromObject(session.Report())["counters"];
+        double logic = (double)counters["clock.seconds"];
+        int months = (int?)counters["clock.months"] ?? 0;
+        if (session.Result != "time" || Math.Abs(end - start - logic) > .0001 || months != Month(end) - month)
+            throw new Exception($"{speed} 世界 {end-start} 逻辑 {logic} 月份 {Month(end)-month}/{months}");
+        observations.Add(new {speed,length,world=end-start,logic,months});
+        await Game.NextFrame();
+        await Game.NextFrame();
+        if (World.world.getCurWorldTime() != end) throw new Exception("暂停推进了世界");
+    }
+    return observations;
+}
+finally
+{
+    Config.paused = true;
+    Config.setWorldSpeed(previous,false);
+    WorldCalendar.SetDaySeconds(day);
+}

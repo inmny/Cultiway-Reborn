@@ -136,6 +136,10 @@ internal sealed partial class SubWorldSimulation
         }.add();
     }
 
+    /// <summary>按本地身份稳定定位迁居席位。</summary>
+    private static readonly IComparer<(Actor Actor, long Local)> ResidentOrder =
+        Comparer<(Actor Actor, long Local)>.Create((a, b) => a.Local.CompareTo(b.Local));
+
     /// <summary>处理离宗、施工、日常和分批迁驻。</summary>
     private void UpdateDomain(SubWorldManager worlds, SubWorldRuntime runtime, Sect sect)
     {
@@ -157,23 +161,42 @@ internal sealed partial class SubWorldSimulation
 
         bool ready = EssentialBuildingsReady(state);
         if (ready) runtime.OpenGateDuty();
-        residents.Sort((left, right) => left.Local.CompareTo(right.Local));
-        for (int index = 0; index < residents.Count; index++)
+        residents.Sort(ResidentOrder);
+        double localTime = runtime.Clock.LocalTime;
+        for (int i = 0; i < residents.Count; i++)
+            runtime.Decisions.Enroll(residents[i].Local, localTime);
+        while (runtime.Decisions.Take(localTime, out long local))
         {
-            (Actor actor, long local) = residents[index];
+            int index = residents.BinarySearch((null, local), ResidentOrder);
+            if (index < 0) continue;
+            Actor actor = residents[index].Actor;
+            runtime.Decisions.Schedule(local, localTime + 1);
             if (runtime.Tasks.Owns(local)) continue;
+            var choice = new WorkChoice(local, (int)localTime);
+            int home = 0;
             if (ready && !state.MovedIn.Contains(local))
             {
-                int home = state.Homes[Math.Min(index / ResidentsPerHome, state.Homes.Count - 1)];
-                if (home != state.Worksite && runtime.Tasks.TryStart(ActorTaskPlan.MoveIn, local, home)) continue;
+                home = state.Homes[Math.Min(index / ResidentsPerHome, state.Homes.Count - 1)];
+                if (home != state.Worksite) choice.Offer(ActorTaskPlan.MoveIn.Id, 80, WorkTier.Commitment);
             }
-            if (state.Worksite > 0 && actor.CanBuildSectBuilding(sect) &&
-                runtime.Tasks.TryStart(ActorTaskPlan.Build, local, state.Worksite, reserve: true)) continue;
-            ActorExtend member = actor.GetExtend();
-            if (ready && state.SpringWakan >= 8 && member.HasCultisys<Xian>() &&
-                member.GetCultisys<Xian>().wakan < WakanResourceService.ResolveMaximum(member) * 0.75f &&
-                runtime.Tasks.TryStart(ActorTaskPlan.Cultivate, local, SubWorldRuntime.SpringWork, reserve: true))
-                continue;
+            var member = actor.GetExtend();
+            // 只使用已经随本人入界的药品。洞天内的工作由本地时钟唤醒。
+            if (ready && member.HasItem<Elixir>() && Autonomy.Medicine.TryUse(member))
+                Testing.SimulationLab.Active?.Session.Add("goods.domain.consumed");
+            float reserve = member.HasCultisys<Xian>()
+                ? member.GetCultisys<Xian>().wakan / Math.Max(1, WakanResourceService.ResolveMaximum(member)) : 1;
+            var needs = new WorkNeeds(local, reserve, actor.hasTrait(ActorTraits.Cultivator.id),
+                actor.data.health < actor.getMaxHealth() * .5f, false, 0).Evaluate();
+            if (state.Worksite > 0 && runtime.Tasks.GetClaimOwner(state.Worksite) == 0 && actor.CanBuildSectBuilding(sect))
+                choice.Offer(ActorTaskPlan.Build.Id, needs.Service, ready ? WorkTier.Routine : WorkTier.Goal);
+            if (ready && state.SpringWakan >= 8 && reserve < .75f && runtime.Tasks.GetClaimOwner(SubWorldRuntime.SpringWork) == 0)
+                choice.Offer(ActorTaskPlan.Cultivate.Id, needs.Train);
+            if (choice.Selected != null)
+            {
+                var plan = ActorTaskPlan.Find(choice.Selected);
+                long target = plan == ActorTaskPlan.MoveIn ? home : plan == ActorTaskPlan.Build ? state.Worksite : SubWorldRuntime.SpringWork;
+                if (runtime.Tasks.TryStart(plan, local, target, choice.Score, plan != ActorTaskPlan.MoveIn)) continue;
+            }
             if (ready) runtime.EnrollDuty(local);
         }
 

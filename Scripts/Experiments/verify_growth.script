@@ -1,0 +1,103 @@
+// 在同一份初档上验收连续冥想、离城撤单、无效用药和正常消耗。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Testing;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using HarmonyLib;
+using Newtonsoft.Json.Linq;
+using Magic = Cultiway.Content.Components.Magic;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))
+    throw new InvalidOperationException("请在独立开发环境运行");
+string folder = @"__FOLDER__";
+string initial = Path.Combine(folder, "world");
+var names = JObject.Parse(File.ReadAllText(Path.Combine(initial, "sample.json")))["People"];
+Actor Person(string name) => World.world.units.get((long)names[name]);
+var assembly = typeof(ActorJobs).Assembly;
+Type Rules(string type) => assembly.GetType("Cultiway.Content.Autonomy." + type, true);
+void Check(bool result, string message)
+{
+    if (!result) throw new InvalidOperationException(message);
+}
+var simulation = assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
+var runner = simulation.GetProperty("Instance").GetValue(null);
+async Task Load(string path)
+{
+    Game.Resume();
+    World.world.save_manager.loadWorld(path);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    Config.paused = true;
+    await Game.WaitUntil(() => (bool)simulation.GetProperty("IsAtCycleBoundary").GetValue(runner), 3600);
+    Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, "读回跳过了存档数据");
+}
+await Load(initial);
+
+// 服从原档天赋分布，挑同一名零级成年居民，比较净收益。
+var student = ((JObject)names).Properties().Where(p => p.Name.StartsWith("居民"))
+    .Select(p => Person(p.Name)).FirstOrDefault(a => a != null && !a.isBaby() &&
+        a.GetExtend().TryGetComponent(out Magic magic) && magic.CurrLevel == 0 && magic.spirit == 0);
+Check(student != null, "请使用至少有一名零级魔法居民的村庄初档");
+long studentId = student.id;
+var energies = new List<float>();
+foreach (string speed in new[] { "x1", "x40" })
+{
+    await Load(initial);
+    Config.setWorldSpeed(speed, false);
+    var actor = World.world.units.get(studentId);
+    float before = actor.GetExtend().GetCultisys<Magic>().spirit;
+    actor.setTask(ActorTasks.DailyMagicMeditate.id, pForceAction: true);
+    var lab = SimulationLab.Begin(JObject.Parse("{mode:'execute', seconds:24, detail:2, sample:6}"));
+    try
+    {
+        Game.Resume();
+        Config.paused = false;
+        await Game.WaitUntil(() => lab.Session.Result != null, 12000);
+        energies.Add(actor.GetExtend().GetCultisys<Magic>().spirit - before);
+    }
+    finally { lab.Session.Dispose(); }
+}
+Check(energies.Min() > 0 && energies.Max() / energies.Min() < 1.05f, "连续在岗时两档有效收益差异过大");
+await Load(initial);
+var alchemist = Person("丹师1");
+var owner = alchemist.GetExtend();
+var recipe = owner.GetAllMaster<ElixirAsset>().First().Item1;
+var town = alchemist.city.GetExtend();
+var session = assembly.GetType("Cultiway.Content.Crafting.CraftSessionService");
+object[] inputs = { alchemist, recipe.id, 0L, null, null };
+alchemist.setTask(ActorTasks.CraftElixir.id, pForceAction: true);
+Check((bool)AccessTools.Method(session, "TryBeginElixir").Invoke(null, inputs), "未能投料");
+var product = (Entity)inputs[3];
+var brew = new BehCraftElixir();
+for (int i = 0; i <= recipe.ingredients.Length; i++) brew.execute(alchemist);
+Check(product.HasComponent<Elixir>() && town.GetItems().Contains(product), "丹药未完成入库");
+var recipient = Person("居民7");
+var orders = Rules("SupplyOrders");
+object Supply(string method, params object[] values) => AccessTools.Method(orders, method).Invoke(null, values);
+Supply("Collect", recipient, product);
+Check((bool)Supply("Reserved", product), "失去领用预留");
+recipient.joinCity(null);
+Check(Supply("Destination", recipient) == null && !(bool)Supply("Reserved", product) && town.GetItems().Contains(product),
+    "离城后错误交付或留有预留");
+recipient.joinCity(alchemist.city);
+var buyer = recipient.GetExtend();
+buyer.AddSpecialItem(product);
+var effect = recipe.effect_action;
+try
+{
+    recipe.effect_action = (ActorExtend target, Entity item, ref Elixir dose) => false;
+    Check(!buyer.TryConsumeElixir(product) && product.IsAvailable(), "无疗效时消耗药品");
+}
+finally { recipe.effect_action = effect; }
+Check(buyer.TryConsumeElixir(product) && product.IsNull, "有效服用未扣除成品");
+return new { studentId, energies, cancelled = true, consumed = true };

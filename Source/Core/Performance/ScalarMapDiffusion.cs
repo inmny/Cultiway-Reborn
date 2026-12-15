@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using Cultiway.Core.Testing;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Cultiway.Core.Performance;
+
+/// <summary>一张标量场只有一批在途。计算只接触快照，玩法线程在下一次更新时换入结果。</summary>
+internal sealed class ScalarMapDiffusion : IDisposable
+{
+    internal const double Interval = 10.24;
+    private readonly int width, height;
+    private readonly Dictionary<int, float?> changes = new();
+    private float[] back;
+    private ComputeBuffer buffer;
+    private static ComputeShader shader;
+    private static bool unavailable;
+    private bool gpu, disposed, pending;
+    private volatile bool ready;
+    private Exception failure;
+    private double sentAt;
+    internal double Elapsed;
+
+    internal ScalarMapDiffusion(int width, int height)
+    {
+        this.width = width;
+        this.height = height;
+    }
+
+    /// <summary>发出快照后的所有游戏收支只在这里记差额，付款无需等候计算。</summary>
+    internal void Changed(int tile, float? delta)
+    {
+        if (!pending) return;
+        // 直接设值优先于旧快照，后续加减也从这个新值出发。
+        changes[tile] = changes.TryGetValue(tile, out var previous) ? previous + delta : delta;
+    }
+
+    internal bool Advance(ref float[] front, float seconds, float maximum)
+    {
+        Elapsed += seconds;
+        if (pending && !ready) return false;
+        bool published = false;
+        if (pending)
+        {
+            pending = false;
+            if (failure != null)
+            {
+                if (gpu) DisableGpu(failure);
+                else ModClass.LogWarningConcurrent("后台扩散失败，将重试 " + failure.Message);
+                failure = null;
+            }
+            else
+            {
+                double correction = 0;
+                foreach (var change in changes)
+                {
+                    float next = change.Value.HasValue ? back[change.Key] + change.Value.Value : front[change.Key];
+                    back[change.Key] = Mathf.Clamp(next, 0, maximum);
+                    correction += Math.Abs(back[change.Key] - next);
+                }
+                (front, back) = (back, front);
+                published = true;
+                Elapsed -= Interval;
+                var session = ExperimentSession.Current;
+                session?.Add(gpu ? "spread.gpu" : "spread.cpu");
+                session?.Add("spread.clamped", correction);
+                session?.Add("spread.merged", changes.Count);
+                session?.Add("spread.latency", Elapsed + Interval - sentAt);
+            }
+            changes.Clear();
+        }
+        if (Elapsed + 1e-6 < Interval) return published;
+        Elapsed = Math.Max(Elapsed, Interval);
+        back ??= new float[front.Length];
+        sentAt = Elapsed;
+        ready = false;
+        pending = true;
+        if (front.Length >= 65536 && width > 1 && !unavailable)
+        {
+            try
+            {
+                if (TryDispatch(front)) return published;
+            }
+            catch (Exception error) { DisableGpu(error); }
+        }
+        gpu = false;
+        Array.Copy(front, back, front.Length);
+        Task.Run(Calculate);
+        return published;
+    }
+
+    private bool TryDispatch(float[] front)
+    {
+        if (shader == null)
+        {
+            string platform = Application.platform switch
+            {
+                RuntimePlatform.WindowsPlayer => "windows",
+                RuntimePlatform.LinuxPlayer => "linux",
+                RuntimePlatform.OSXPlayer => "osx",
+                _ => null
+            };
+            if (platform == null || !SystemInfo.supportsComputeShaders || !SystemInfo.supportsAsyncGPUReadback ||
+                SystemInfo.graphicsDeviceName.Contains("llvmpipe"))
+            {
+                unavailable = true;
+                return false;
+            }
+            string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "AssetBundles", "cultiway_fields_" + platform);
+            var bundle = AssetBundle.LoadFromFile(path);
+            if (bundle == null) throw new InvalidDataException(path);
+            try { shader = bundle.LoadAsset<ComputeShader>("Assets/Cultiway/Shaders/Diffuse.compute"); }
+            finally { bundle.Unload(false); }
+            if (shader == null || !shader.HasKernel("Diffuse")) throw new InvalidDataException("缺少扩散内核");
+        }
+        int kernel = shader.FindKernel("Diffuse");
+        buffer ??= new ComputeBuffer(front.Length, sizeof(float));
+        buffer.SetData(front);
+        shader.SetBuffer(kernel, "_Values", buffer);
+        shader.SetInt("_Width", width);
+        shader.SetInt("_Height", height);
+        for (int axis = 0; axis < 2; axis++)
+        {
+            shader.SetInt("_Stride", axis == 0 ? 1 : width);
+            int columns = axis == 0 ? (width + 31) / 32 : (width + 15) / 16;
+            int rows = axis == 0 ? (height + 15) / 16 : (height + 31) / 32;
+            for (int offset = 0; offset < 2; offset++)
+            {
+                shader.SetInt("_Offset", offset);
+                shader.Dispatch(kernel, columns, rows, 1);
+            }
+        }
+        gpu = true;
+        AsyncGPUReadback.Request(buffer, Receive);
+        return true;
+    }
+
+    private void Receive(AsyncGPUReadbackRequest request)
+    {
+        if (disposed)
+        {
+            buffer.Release();
+            return;
+        }
+        try
+        {
+            if (request.hasError) throw new InvalidOperationException("地图回读失败");
+            request.GetData<float>().CopyTo(back);
+        }
+        catch (Exception error) { failure = error; }
+        finally { ready = true; }
+    }
+
+    private void DisableGpu(Exception error)
+    {
+        unavailable = true;
+        buffer?.Release();
+        buffer = null;
+        ModClass.LogWarningConcurrent("地图扩散转入后台 CPU " + error.Message);
+    }
+
+    /// <summary>后台 CPU 用与计算着色器相同的横纵奇偶顺序。线程只持有本场自己的数组。</summary>
+    private void Calculate()
+    {
+        try
+        {
+            for (int offset = 0; offset < 2; offset++)
+            for (int row = 0; row < back.Length; row += width)
+            for (int i = row + offset; i < row + width - 1; i += 2) Exchange(i, i + 1);
+            for (int offset = 0; offset < 2; offset++)
+            for (int row = offset * width; row < back.Length - width; row += 2 * width)
+            for (int i = row; i < row + width; i++) Exchange(i, i + width);
+        }
+        catch (Exception error) { failure = error; }
+        finally { ready = true; }
+    }
+
+    private void Exchange(int a, int b)
+    {
+        float flow = (back[a] - back[b]) * .3f;
+        back[a] -= flow;
+        back[b] += flow;
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        // 在途回读由回调释放，旧世界的结果没有途径访问新数组。
+        if (!pending || ready || !gpu) buffer?.Release();
+    }
+}

@@ -216,8 +216,12 @@ public partial class Cultisyses
         var known = new HashSet<string>(LearnedSpellV4Abilities.KnownRecipes(actor, false)
             .Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
         string id = null;
+        // 在觉醒的对敌名额里补一种贴身打法，沿用本人的元素、语义和命名。
+        if (!known.Any(LearnedSpellV4Abilities.IsCloseStrike) &&
+            (formation.realm == CoreFormationRealm.Yuanying || known.Any(key => LearnedSpellV4Abilities.AttackShape(key) != null)))
+            id = CoreFormationComposer.ResolveRepresentativeSkill(formation, known, LearnedSpellV4Abilities.IsCloseStrike);
         // 已有配方的角色在下次觉醒时优先补足两种不同的对敌手段，仍按个人元素与用途选术。
-        if (known.Count > 0)
+        if (id == null && known.Count > 0)
         {
             var attacks = new HashSet<SpellShape>();
             foreach (string learned in known)
@@ -226,6 +230,8 @@ public partial class Cultisyses
                 id = CoreFormationComposer.ResolveRepresentativeSkill(formation, known,
                     candidate => LearnedSpellV4Abilities.AttackShape(candidate) is { } shape && !attacks.Contains(shape));
         }
+        if (id == null && known.Count > 0 && !known.Any(LearnedSpellV4Abilities.HasRoute))
+            id = CoreFormationComposer.ResolveRepresentativeSkill(formation, known, LearnedSpellV4Abilities.HasRoute);
         id ??= CoreFormationComposer.ResolveRepresentativeSkill(formation, known);
         if (id == null || !LearnedSpellV4Abilities.TryLearn(actor, id)) return false;
 

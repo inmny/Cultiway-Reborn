@@ -16,7 +16,7 @@ internal interface IWorldSpellSurface : IDisposable
 }
 
 /// <summary>把四代的世界坐标和真实触点交给现有画法，装饰走独立的共用画层。</summary>
-internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
+internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, IDisposable
 {
     /// <summary>原版法体画层把一格高度投到地图纵轴上的距离。</summary>
     internal const float HeightProjection = .83f;
@@ -25,6 +25,32 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private readonly Transform root;
     private readonly Rect worldArea;
     private readonly PixelWorldCanvas canvas;
+    private BodyBrush behind;
+
+    /// <summary>让持续法体与地面读招在人物背后展开。只在首次使用时加入共用画层。</summary>
+    internal ISpellBrush BehindActors => behind ??= new BodyBrush(this);
+    internal PixelWorldCanvas RearSurface => (behind ??= new BodyBrush(this)).Surface;
+
+    private sealed class BodyBrush : ISpellBrush
+    {
+        private readonly WorldSpellBrush owner;
+        internal readonly PixelWorldCanvas Surface;
+
+        internal BodyBrush(WorldSpellBrush owner)
+        {
+            this.owner = owner;
+            Rect area = owner.worldArea;
+            Surface = new PixelWorldCanvas(owner.root, "四代法术 · 人物后方", RenderSortingLayerNames.Objects_4, -90,
+                Mathf.CeilToInt(area.width * Density), Mathf.CeilToInt(area.height * Density), Density);
+            Surface.Place(area.center, false);
+        }
+
+        public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f) =>
+            Surface.Disc(owner.Pixel(centre), radius.x * Density, radius.y * Density, color, alpha);
+
+        public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f) =>
+            Surface.Bar(owner.Pixel(from), owner.Pixel(to), width * Density * .5f, color, alpha);
+    }
     private readonly Dictionary<int, VeilPicture> veils = new();
     private readonly Dictionary<int, PartPicture> pictures = new();
     private readonly List<int> retired = new();
@@ -105,8 +131,8 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         canvas.Place(worldArea.center, false);
     }
 
-    internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
-        interactions.Count != 0 || Cast?.Sources?.Active == true;
+    internal bool HasAftermath => traces is { Count: > 0 } || bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
+        Cast?.StrikeVisible == true || impacts.Count != 0 || interactions.Count != 0 || Cast?.Sources?.Active == true;
     internal bool HasLiveSurface
     {
         get
@@ -153,6 +179,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     {
         elapsed = time;
         canvas.Clear();
+        behind?.Surface.Clear();
         fire?.Begin();
     }
 
@@ -161,6 +188,41 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     private static bool DescendsSteeply(in SpellFrame frame) =>
         frame.Velocity.z < -((Vector2)frame.Velocity).magnitude && frame.Velocity.z < -.1f;
+
+    void ISpellGroupBrush.DrawRemnant(Vector2 point, string material, int seed, Vector3? destination, float progress)
+    {
+        var tone = material switch
+        {
+            SpellV4Decorations.Fire => "#ff8638",
+            SpellV4Decorations.Lightning => "#c89aff",
+            SpellV4Decorations.Wood or SpellV4Decorations.Poison => "#8ada71",
+            SpellV4Decorations.Earth => "#eca255",
+            _ => "#79dfff"
+        };
+        float angle = seed * 2.399963f;
+        Vector3 tilt = new(.18f * Mathf.Cos(angle), .12f * Mathf.Sin(angle), 1f);
+        Vector3 foot = point;
+        float fade = 1f - progress;
+        var layer = BehindActors;
+        layer.Disc(foot, new Vector2(.43f, .18f), "#182438", .76f * fade);
+        layer.Line(foot - Vector3.right * .38f, foot + Vector3.right * .38f, .07f, tone, fade);
+        if (material == SpellV4Decorations.Metal)
+        {
+            layer.Line(foot, foot + tilt * 1.24f, .21f, "#183452", fade);
+            layer.Line(foot, foot + tilt, .14f, tone, fade);
+            layer.Line(foot, foot + tilt, .065f, "#fffce7", fade);
+            var guard = foot + tilt * .92f;
+            layer.Line(guard - Vector3.right * .26f, guard + Vector3.right * .26f, .11f, "#ffd774", fade);
+        }
+        else layer.Disc(foot + tilt * .18f, Vector2.one * .23f, tone, fade);
+        if (destination is not { } target) return;
+        Vector3 Flight(float t) => Vector3.Lerp(foot, target, t * t) + tilt * (Mathf.Sin(t * Mathf.PI) * 1.5f);
+        Vector3 head = Flight(progress);
+        Vector3 tail = Flight(Mathf.Max(0, progress - .22f));
+        layer.Line(tail, head, .17f, tone, .57f);
+        layer.Line(tail, head, .062f, "#fff5d8", .9f);
+        layer.Disc(head, Vector2.one * .105f, "#fffbed");
+    }
 
     internal void PaintGather(in SpellFrame frame, float radius)
     {
@@ -230,6 +292,9 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     {
         Cast?.Sources?.Draw(canvas, Pixel, Density, Seed, elapsed);
         DrawInteractions();
+        DrawTravel();
+        Cast?.DrawStrike();
+        DrawImpacts();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
             var surface = wet[index];
@@ -303,6 +368,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         }
         foreach (int seed in retired) pictures.Remove(seed);
         retired.Clear();
+        behind?.Surface.Publish();
         canvas.Publish();
     }
 
@@ -321,6 +387,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         foreach (PartPicture picture in pictures.Values) picture.Art.Dispose();
         foreach (GroundSurfaceV4 surface in ground.Values) surface.Dispose();
         fire?.Dispose();
+        behind?.Surface.Dispose();
         canvas.Dispose();
     }
 

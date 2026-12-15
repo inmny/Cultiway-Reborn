@@ -143,7 +143,7 @@ internal static class FeatherBrakeV4
         {
             float age = now - started;
             bool hit = braked > 0f;
-            float fade = hit ? frame.Size.z > frame.ContactSize.z ? GrandFeatherTime : FeatherTime : EmptyTime;
+            float fade = hit ? frame.DetailScale > 1f ? GrandFeatherTime : FeatherTime : EmptyTime;
             if (hit && landed < 0f && StillHere && age <= LandingWatch)
             {
                 point = SpatialActorPose.Foot(Recipient);
@@ -161,7 +161,7 @@ internal static class FeatherBrakeV4
 
         internal void Draw(in SpellFrame frame, float load, float now)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (scale > 1f) grand ??= new FeatherBrakeGrandDrawing(root, new SpellAppearance(scale, 0f));
             if (!Resolved)
             {

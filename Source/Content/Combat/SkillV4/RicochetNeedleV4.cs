@@ -58,7 +58,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
     }
 
     public override SpellVolume Measure(in SpellFrame frame) =>
-        new(frame.Position, Vector3.Scale(new Vector3(Length * .5f, Radius, Radius), frame.Size), frame.Forward, true);
+        new(frame.Position, Vector3.Scale(new Vector3(Radius, Length * .5f, Radius), frame.Size), frame.Forward, true);
 
     public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
     {
@@ -121,9 +121,9 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
         {
             windup = part.Recipe.Windup;
             foot = part.Recipe.Origin == (OriginRule)AtHand ? cast.Foot : part.Step.Origin;
-            if (part.Recipe.VisualScale > 1f)
+            if (part.Recipe.ArtScale > 1f)
                 grand ??= new RicochetNeedleGrandDrawing(root,
-                    new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+                    new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
             float start = actualAge, finish = next.Age;
             if (finish <= start) return;
             var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
@@ -171,11 +171,18 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
                     {
                         reflections++;
                         knee = Confirmed;
-                        nominalKnee = part.Recipe.Trajectory(part.Step, actualAge);
+                        nominalKnee = part.PlannedAt(actualAge);
                         turnedAt = actualAge;
                         basisX = Vector2.Reflect(basisX, hit.Normal);
                         basisY = Vector2.Reflect(basisY, hit.Normal);
                         Direction = Vector2.Reflect(heading, hit.Normal);
+                        if (world.Redirect(part, knee, Direction, out var steered) && Vector2.Dot(steered, hit.Normal) > .01f)
+                        {
+                            var turn = Quaternion.AngleAxis(Vector2.SignedAngle(Direction, steered), Vector3.forward);
+                            basisX = turn * basisX;
+                            basisY = turn * basisY;
+                            Direction = steered;
+                        }
                         grand?.Turn(knee, hit.Point, hit.Normal, windup + actualAge);
                         results.Add(new SpellContact(fraction, new SpellEvent(SpellEventKind.Reflected, hit.Point,
                             amount: reflections, direction: Direction)));

@@ -69,7 +69,6 @@ internal sealed class CooperativeSimulationRunner
     private WorldTimeScaleAsset cycleTimeScale;
     private SimulationStage stage;
     private float cycleElapsed;
-    private float logicCycleElapsed;
     private bool cyclePaused;
     private bool cycleUsesVanillaLargeStep;
     private int simulationPassesRemaining;
@@ -241,13 +240,11 @@ internal sealed class CooperativeSimulationRunner
         {
             cycleElapsed = PerformanceSettings.FixedSimulationStepSeconds *
                            Math.Max(0f, cycleTimeScale.multiplier);
-            logicCycleElapsed = PerformanceSettings.FixedSimulationStepSeconds;
             simulationPassesRemaining = Math.Max(1, cycleTimeScale.ticks);
         }
         else
         {
             cycleElapsed = PerformanceSettings.FixedSimulationStepSeconds;
-            logicCycleElapsed = cycleElapsed;
             simulationPassesRemaining = 1;
         }
 
@@ -574,8 +571,7 @@ internal sealed class CooperativeSimulationRunner
                 break;
             case SimulationStage.CultiwayStart:
                 CultiwayLogicScheduler logicScheduler = ModClass.I.LogicScheduler;
-                logicScheduler.StartCycle(
-                    new Friflo.Engine.ECS.UpdateTick(logicCycleElapsed, SimulationTime.NowFloat));
+                logicScheduler.StartCycle(SimulationTime.BeginLogic());
                 ownsCultiwayCycle = logicScheduler.Active;
                 Advance(ownsCultiwayCycle
                     ? SimulationStage.Cultiway
@@ -638,6 +634,7 @@ internal sealed class CooperativeSimulationRunner
         cycleUsesVanillaLargeStep = false;
         FramePriorityGovernor.SetPhase(SimulationDomain.Vanilla, "idle");
         FramePriorityGovernor.SetPhase(SimulationDomain.Cultiway, "idle");
+        Testing.ExperimentSession.Current?.Step();
     }
 
     private void Advance(SimulationStage nextStage)

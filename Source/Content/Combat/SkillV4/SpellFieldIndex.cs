@@ -9,6 +9,22 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed class SpellFieldIndex
 {
     internal static readonly SpellFieldIndex Main = new();
+
+    /// <summary>只访问当前分区，重叠阵位取最危险的一片。实际命中仍由各自的地面节拍决定。</summary>
+    internal float CostAt(Actor actor, Vector2 foot)
+    {
+        if (blocks.Count == 0 || !blocks.TryGetValue(new Vector2Int(Mathf.FloorToInt(foot.x / BlockSize),
+                Mathf.FloorToInt(foot.y / BlockSize)), out var nearby)) return 0f;
+        float cost = 0f;
+        foreach (var entry in nearby)
+        {
+            if (!entry.Active || !entry.Field.HasCellAt(foot)) continue;
+            float value = entry.CostFor(actor);
+            if (value > 0f) return value;
+            cost = Mathf.Min(cost, value);
+        }
+        return cost;
+    }
     /// <summary>每八格共用一个查询区。</summary>
     private const int BlockSize = 8;
     /// <summary>按地块查找可能覆盖该处的法域。</summary>
@@ -45,6 +61,19 @@ internal sealed class SpellFieldIndex
         internal bool Active => !Removed && !cast.Ended && !Part.Ended && cast.Ground(Part.Step.Index) == Field &&
                                 cast.Order.WorldScope?.IsValid() != false;
 
+        /// <summary>危险区域和有益区域沿用实际施法阵营。</summary>
+        internal float CostFor(Actor actor)
+        {
+            if (Part.Step.Shape is not GroundAreaV4.AreaShape area) return 0f;
+            if (area.Friendly)
+                return actor.getHealth() < actor.getMaxHealth() && cast.Caster.data?.id == owner &&
+                    SkillTargetRelationResolver.IsFriendly(cast.Caster, actor, kingdom) ? -2.5f : 0f;
+            if (OwnedBy(actor)) return 0f;
+            return new CombatTargeting.CastEnemies(owner, kingdom).Matches(actor) ? 8f : 0f;
+        }
+
+        internal bool OwnedBy(Actor actor) => cast.Caster == actor && owner == actor.id;
+
         /// <summary>本人前招可用。人物离场后按落地时的阵营判断，避免把回收后的人物当作原主。</summary>
         /// <param name="world">寻找法域的施放。</param>
         internal bool Friendly(WorldSpellCast world)
@@ -75,6 +104,16 @@ internal sealed class SpellFieldIndex
         internal readonly string Material = material;
         /// <summary>原域有效且这一格仍能从原分片起点到达。</summary>
         internal bool Active => entry != null && entry.Active && entry.Field.StillCovers(Point);
+    }
+
+    /// <summary>只查本人已经铺下且仍实际覆盖目标脚点的同类地面。</summary>
+    internal bool Covers(Actor caster, SpellShape shape, Vector2 point)
+    {
+        var key = Vector2Int.FloorToInt(point / BlockSize);
+        if (!blocks.TryGetValue(key, out var nearby)) return false;
+        foreach (var entry in nearby)
+            if (entry.OwnedBy(caster) && entry.Part.Step.Shape == shape && entry.Active && entry.Field.HasCellAt(point)) return true;
+        return false;
     }
 
     /// <summary>创法只需确认这种材质有地面作用提供。</summary>

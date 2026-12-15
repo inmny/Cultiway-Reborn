@@ -1,0 +1,195 @@
+// 以正式授术、支付和地块回读比较同一落区。__FIXTURE__ 指向 world-format-1 样本目录。
+using Cultiway.Content.Combat.SkillV4;
+using System;
+using System.Collections.Generic;
+
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+var frozen = new BaseStats();
+frozen.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SkillV4.GroundFilm") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SkillV4.GroundFilm").SetStats(frozen).SetDuration(10000).Build();
+var source = new Vector2(65.5f, 77.5f);
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor actor = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    return actor;
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+Config.setWorldSpeed("x1", false);
+foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(12.5f, 12.5f));
+
+var aim = source + Vector2.right * 3;
+var caster = Make(source, "human");
+var owner = caster.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000f;
+const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+var learn = typeof(CombatDamageEffects).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities")
+    .GetMethod("TryLearn", flags, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+void Cast(string id, Vector2 at)
+{
+    learn.Invoke(null, new object[] { owner, id });
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    var handle = handles.Single(value => value.EntryId == id);
+    if (!ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, at), ActiveAbilityUseOrigin.Script))
+        throw new InvalidOperationException(id);
+}
+
+async System.Threading.Tasks.Task Wait(float seconds)
+{
+    double stop = World.world.getCurWorldTime() + seconds;
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= stop, 1800);
+    Config.paused = true;
+    await Game.NextFrame();
+}
+
+var plots = new List<WorldTile>();
+for (int x = 54; x < 85; x++)
+for (int y = 68; y < 89; y++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.stopFire();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    tile.removeBurn();
+    plots.Add(tile);
+}
+await Wait(.24f);
+WorldInfluence.Select(0);
+var centre = Tile(aim);
+var track = plots.Where(t => (aim - (Vector2)t.pos - Vector2.one * .5f).sqrMagnitude <= 18).ToArray();
+int Scorches() => plots.Count(tile => tile.burned_stages > 0);
+Cast("v4.fire_pillar", aim);
+await Wait(1.3f);
+int safe = WorldInfluence.Contacts;
+if (safe == 0 || WorldInfluence.Changed != 0 || Scorches() != 0)
+    throw new InvalidOperationException("安宁设置应有接触而无地图战损");
+WorldInfluence.Select(2);
+WorldInfluence.Rules.Allowed &= ~WorldImpact.Recover;
+Cast("v4.fireball", aim);
+await Wait(1.6f);
+int hot = Scorches();
+if (hot == 0) throw new InvalidOperationException("范围火体没有留下焦痕");
+Cast("v4.spring_well", aim);
+await Wait(4.5f);
+if (WorldInfluence.Flames != 0 || centre.burned_stages > 0)
+    throw new InvalidOperationException("泉眼未灭火清焦");
+foreach (var tile in track)
+{
+    tile.removeBurn();
+    tile.setTileTypes(TileLibrary.hills, null);
+}
+WorldInfluence.Rules.Threshold = 1.1f;
+Cast("v4.hanging_blade", aim);
+await Wait(1.6f);
+int broken = WorldInfluence.Pending;
+if (broken < 2 || !WorldInfluence.CanRepair(centre)) throw new InvalidOperationException("落击没有留下可修的地形");
+var altered = track.First(t => t != centre && WorldInfluence.CanRepair(t));
+altered.setTileTypes(TileLibrary.sand, null);
+Cast("v4.restore_land", aim);
+await Wait(1.2f);
+if (centre.main_type != TileLibrary.hills || WorldInfluence.CanRepair(centre) ||
+    altered.main_type != TileLibrary.sand || WorldInfluence.CanRepair(altered))
+    throw new InvalidOperationException("回填没有恢复原地势或错误覆盖了后来的改造");
+int repaired = WorldInfluence.Repaired, pending = WorldInfluence.Pending;
+foreach (var tile in plots)
+{
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+    tile.stopFire();
+    tile.removeBurn();
+}
+await Wait(.32f);
+// 除去随机蔓延和恢复，用同一组内外侧靶核对伤害、地面焦痕和被墙截掉的部分。
+WorldInfluence.Select(2);
+WorldInfluence.Rules.Allowed &= ~(WorldImpact.Recover | WorldImpact.Fire);
+var positions = new[] { aim, aim + Vector2.up * 2, aim + Vector2.right * 3, aim + Vector2.right * 7 };
+var targets = positions.Select(position => Make(position, "wolf")).ToArray();
+foreach (var target in targets)
+{
+    target.addAggro(caster);
+    caster.addAggro(target);
+}
+await Wait(.2f);
+var readings = new List<object>();
+async System.Threading.Tasks.Task Check(string id, bool wall)
+{
+    foreach (var tile in plots) tile.removeBurn();
+    int[] hp = targets.Select(w => w.getHealth()).ToArray();
+    int before = WorldInfluence.Contacts;
+    Cast(id, aim);
+    await Wait(1.65f);
+    var burned = plots.Where(t => t.burned_stages > 0).ToArray();
+    int[] damage = targets.Select((w, i) => hp[i] - w.getHealth()).ToArray();
+    bool[] expected = { true, true, !wall && id != "v4.flare_crack", false };
+    for (int i = 0; i < positions.Length; i++)
+        if ((damage[i] > 0) != expected[i] || (Tile(positions[i]).burned_stages > 0) != expected[i])
+            throw new InvalidOperationException($"{id} 墙={wall} 靶{i} 扣血{damage[i]} 焦痕{Tile(positions[i]).burned_stages}");
+    if (wall && burned.Any(t => t.x >= 70)) throw new InvalidOperationException(id + " 穿墙改地");
+    if (id == "v4.flare_crack" && burned.Any(t => Math.Abs(t.x - 68) > 1))
+        throw new InvalidOperationException("横缝横向宽度超出三格");
+    if (id == "v4.fan_ember" && burned.Any(t => t.x < 65))
+        throw new InvalidOperationException("火扇烧到了身后");
+    readings.Add(new { id, wall, damage, contacts = WorldInfluence.Contacts - before, scorched = burned.Length });
+}
+await Check("v4.lightning", false);
+await Check("v4.flare_crack", false);
+await Check("v4.fan_ember", false);
+for (int y = 68; y < 89; y++)
+    World.world.GetTileSimple(70, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+await Check("v4.lightning", true);
+await Check("v4.fire_pillar", true);
+await Check("v4.fan_ember", true);
+// 验证已确认的大落区不会再被等间距抽掉一部分。以安宁预设单独计接触，避免后续火势影响读数。
+WorldInfluence.Select(0);
+for (int y = 68; y < 89; y++)
+    World.world.GetTileSimple(70, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+var cells = new HashSet<Vector2Int>(plots.Select(tile => tile.pos));
+var volume = new Cultiway.Core.Skills.Spells.SpellVolume(aim, new Vector3(12, 18, .04f), Vector2.right, false);
+var area = new Cultiway.Core.Skills.Spells.SpellGroundFootprint(volume, aim, cells: cells);
+int startCount = WorldInfluence.Contacts;
+typeof(WorldInfluence).GetMethod("Apply", flags).Invoke(null, new object[] { area, "fire", 1f, caster, null, null });
+int large = WorldInfluence.Contacts - startCount;
+if (cells.Count <= 640 || large != cells.Count) throw new InvalidOperationException($"大落区只处理了 {large}/{cells.Count} 格");
+return new { safe, hot, broken, Repaired = repaired, Pending = pending, readings, large };

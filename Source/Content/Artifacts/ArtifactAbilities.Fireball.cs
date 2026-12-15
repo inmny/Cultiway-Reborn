@@ -4,6 +4,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -25,12 +26,13 @@ public partial class ArtifactAbilities
         FireballProjection.thread_cost = 1;
         FireballProjection.parameter_schema =
         [
-            NumberSpec(AttackRange), NumberSpec(DamageMultiplier), NumberSpec(ActivationCost), NumberSpec(Cooldown)
+            .. FlightSpecs, NumberSpec(AttackRange), NumberSpec(DamageMultiplier), NumberSpec(ActivationCost), NumberSpec(Cooldown)
         ];
         FireballProjection.ScoreRecipe = context =>
             context.GetTrait(ArtifactMaterialTraits.Fire) * context.GetTrait(ArtifactMaterialTraits.Projection);
         FireballProjection.ComposeParameters = context =>
         [
+            .. ComposeFlight(context),
             ArtifactAbilityValue.Number(AttackRange, 9f),
             ArtifactAbilityValue.Number(DamageMultiplier, Mathf.Clamp(context.scales.Potency, .55f, 2.2f)),
             ArtifactAbilityValue.Number(ActivationCost, ScaledCost(context, 4f)),
@@ -41,7 +43,8 @@ public partial class ArtifactAbilities
             active_minimum_state = ArtifactControlState.Operating,
             sustain_minimum_state = ArtifactControlState.Operating,
             ResolveCooldown = (_, ability) => ability.GetNumber(Cooldown),
-            ResolveDuration = (_, _) => 1.2f,
+            ResolveDuration = (_, ability) => FlightOpeningTogether(ability) ? 1.2f :
+                1.2f + (FlightOpeningCount(ability) - 1) * SpellRingFormation.MinimumBeat * .001f,
             ResolveActivationCost = (_, ability) => ability.GetNumber(ActivationCost),
             Resource = SkillCastResources.Wakan
         });
@@ -63,12 +66,20 @@ public partial class ArtifactAbilities
         Vector3 position = ControllerPosition(context);
         Vector2 aim = TargetPosition(target);
         Vector2 direction = (aim - (Vector2)position).normalized;
-        Vector3 mouth = position + (Vector3)(direction * .65f) + Vector3.forward * .46f;
+        var formation = FlightFormation(ability);
+        SpellRecipe recipe = formation?.Assign(SpellV4Content.ProjectedFireball) ?? SpellV4Content.ProjectedFireball;
+        Vector3? Outlet() => ArtifactManifestationTools.TryResolveSpatialBodyAnchor(context.artifact,
+            ArtifactBodyAnchorRef.ForwardTip, out var tip) ? tip :
+            ControllerPosition(context) + (Vector3)(direction * .65f) + Vector3.forward * .46f;
         var runtimeData = target.RuntimeData;
-        runtimeData.EffectScale = ability.GetNumber(DamageMultiplier);
+        runtimeData.EffectScale = ability.GetNumber(DamageMultiplier) / recipe.Count;
         var order = new ActiveAbilityTarget(target.Object, aim, attackKingdom: target.AttackKingdom,
             runtimeData: runtimeData, worldScope: target.WorldScope);
-        if (SpellV4Content.ProjectFireball(Controller(context), mouth, order) == null) return false;
+        var follow = context.Follow;
+        var shot = WorldSpellCast.Project(SpellV4Content.FireballId, recipe, Controller(context), Outlet().Value,
+            order, ability.ability_id, follow.CanRelease, Outlet, range: ability.GetNumber(AttackRange));
+        if (shot == null) return false;
+        follow.TrackProjectile(shot);
         ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, position, direction);
         return true;
     }

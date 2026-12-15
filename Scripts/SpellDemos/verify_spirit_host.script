@@ -140,7 +140,7 @@ try
             .Select(entry => (ArtifactAbilityVisualContext)Field(entry, "Context"))
             .Where(value => value.artifact == banner && value.channel == "drain").ToArray();
         object ImageOfSoul() => meshes.Cast<object>().SingleOrDefault(item => (bool)Field(item, "PixelFx") &&
-            (string)Field(item, "EffectId") == "cultiway:formation/body" && Field(item, "GroundActor") == null);
+            (string)Field(item, "EffectId") == "artifact:soul" && Field(item, "GroundActor") == null);
 
         Place(witness, 67.5f);
         source.addAggro(witness);

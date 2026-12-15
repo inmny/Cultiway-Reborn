@@ -1,0 +1,4 @@
+{
+  "mode":"natural", "seconds":10,"sample":1,
+  "goal":{"all":[{"min":"members","value":2,"seconds":2},{"absent":"sect.founded","seconds":2}]}
+}

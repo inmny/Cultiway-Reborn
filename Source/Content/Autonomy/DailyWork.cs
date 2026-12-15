@@ -1,0 +1,198 @@
+using System;
+using Cultiway.Const;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.Behaviours.Conditions;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Sects;
+using Cultiway.Core;
+using Cultiway.Core.ActorAI;
+using Cultiway.Core.ControlledTasks;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content.Autonomy;
+
+/// <summary>只在人物自然换工时仲裁。移动、付费、合作与产出继续由实际工作负责。</summary>
+internal static partial class DailyWork
+{
+    /// <summary>先挡住直接控制和已在执行的旅程，再处理承诺和可自由选择的活动。</summary>
+    internal static void Select(Actor actor, ref string job)
+    {
+        if (actor?.data == null || !actor.isAlive() || !actor.isSapient() ||
+            ControllableUnit.isControllingUnit(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
+            MainWorldActorTasks.Instance.Owns(actor) || ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return;
+        var session = Testing.SimulationLab.Active?.Session;
+        session?.Record("ai.request", actor.id);
+        if (actor.TryGetExtend(out var user) && !actor.isBaby() &&
+            (actor.getHealth() < actor.getMaxHealth() || actor.has_attack_target)) Medicine.TryUse(user);
+        if (actor.city == null || actor.isProfession(UnitProfession.Warrior) &&
+            (actor.city.hasAttackZoneOrder() || actor.city.isInDanger()))
+        {
+            Core.Coordination.CoordinatedActivityService.TryContinueAssignedJob(actor, ref job);
+            return;
+        }
+        if (ActorJobSelectionRegistry.TrySelect(actor, ref job))
+        {
+            if (job == ActorJobs.CultivationProgression.id) Medicine.TryUse(actor.GetExtend(), job);
+            session?.Record("ai.assigned." + job, actor.id);
+            return;
+        }
+        if (actor.isStarving() || actor.has_attack_target && actor.isEnemyTargetAlive()) return;
+        if (actor.isBaby())
+        {
+            // 启蒙不承担成人的生产与运送。其余时间保留原版童年活动。
+            if (actor.TryGetExtend(out var child) && child.TryGetComponent(out Magic beginner) &&
+                beginner.CurrLevel == 0 && beginner.spirit < actor.stats[BaseStatses.MaxSpirit.id] * .8f &&
+                Randy.randomChance(.06f))
+            {
+                job = ActorJobs.MagicCultivator.id;
+                session?.Record("job." + job, actor.id);
+                session?.Add("growth.child.lesson");
+            }
+            return;
+        }
+        if (SupplyOrders.Destination(actor) != null)
+        {
+            job = ActorJobs.DeliverMaterials.id;
+            session?.Record("job." + job, actor.id);
+            return;
+        }
+        var owner = actor.GetExtend();
+        bool cultivator = owner.TryGetComponent(out Xian xian);
+        bool magic = owner.HasCultisys<Magic>();
+        bool knight = owner.HasCultisys<Knight>() || Skills.ConstructedAbilityService.HasPracticeConstruction(owner);
+        bool personal = cultivator || magic || knight;
+        var detail = LabourGroup.Detail(actor, personal);
+        if (!personal)
+        {
+            Medicine.TryUse(owner);
+            if (detail == DecisionDetail.Group) session?.Add("ai.group");
+            ActorJobSelectionRegistry.TryAcceptOffer(actor, new WorkChoice(actor.id, 0), ref job);
+            return;
+        }
+        if (detail == DecisionDetail.Scheduled && PersonalPlans.Main.Deferred(actor))
+        {
+            session?.Add("ai.deferred");
+            ActorJobSelectionRegistry.TryAcceptOffer(actor, new WorkChoice(actor.id, 0), ref job);
+            return;
+        }
+        var plan = PersonalPlans.Main.Get(owner);
+        if (detail == DecisionDetail.Scheduled)
+            plan.Reconsider = Core.Performance.SimulationTime.DiagnosticTime + 5 + actor.id % 7;
+        int turn = ++plan.Turn;
+        var choice = new WorkChoice(actor.id, turn, plan.RecentJob, plan.Repeats * 5);
+        bool reserved = turn % 5 is 0 or 2;
+        if (cultivator)
+        {
+            session?.Record("choice.opportunity", actor.id);
+            if (plan.Founding == FoundingStep.Found)
+            {
+                session?.Record("ai.founding.viable", actor.id);
+                choice.Offer(ActorJobs.SectBuilder.id, plan.Priorities.Succession,
+                    plan.Passed >= 2 ? WorkTier.Goal : WorkTier.Routine);
+            }
+            if (owner.HasItem<CraftingElixir>()) choice.Offer(ActorJobs.ElixirCrafter.id, 100, WorkTier.Commitment);
+            if (owner.HasItem<CraftingArtifact>()) choice.Offer(ActorJobs.ArtifactCrafter.id, 100, WorkTier.Commitment);
+        }
+        bool research = false;
+        if (!reserved && choice.Tier == WorkTier.Routine)
+        {
+            float chance = actor.hasTrait(ActorTraits.Cultivator.id) ? .8f : .2f;
+            if (cultivator) chance = Math.Min(1, chance * Testing.SimulationLab.Rate("opportunity", actor));
+            bool train = Randy.randomChance(chance);
+            if (knight && new CondHasKnightTrainingDummy().check(actor))
+            {
+                float vigor = owner.TryGetComponent(out Knight fighter)
+                    ? fighter.vigor / Math.Max(1, actor.stats[BaseStatses.MaxVigor.id]) : 0;
+                plan.OfferTraining(ref choice, GrowthPath.Knight, ActorJobs.KnightCultivator.id, vigor, 51, train);
+            }
+            if (magic)
+            {
+                ref var mage = ref owner.GetCultisys<Magic>();
+                float maximum = actor.stats[BaseStatses.MaxSpirit.id];
+                if (mage.spirit < maximum - .1f && mage.CurrLevel < Cultisyses.Magic.MaxUnlockedLevel)
+                    plan.OfferTraining(ref choice, GrowthPath.Magic, ActorJobs.MagicCultivator.id,
+                        mage.spirit / maximum, 51, train);
+                MagicWork(owner, ref choice);
+            }
+            if (cultivator)
+            {
+                var method = owner.GetMainCultibook()?.GetCultivateMethod() ?? CultivateMethods.Standard;
+                float maximum = actor.stats[BaseStatses.MaxWakan.id];
+                if (xian.wakan < maximum - .1f && (method.CanCultivate?.Invoke(owner) ?? true))
+                    plan.OfferTraining(ref choice, GrowthPath.Xian, method.GetBehaviourJobId?.Invoke(owner),
+                        xian.wakan / maximum, plan.Priorities.Train, train);
+                Cultivation(owner, xian, plan, ref choice, out research);
+            }
+        }
+        plan.FinishRound(actor, research);
+        if (ActorJobSelectionRegistry.TryAcceptOffer(actor, choice, ref job))
+        {
+            if (plan.Founding == FoundingStep.Found) plan.SetPassed(actor, Math.Min(3, plan.Passed + 1));
+            session?.Record("ai.assigned." + job, actor.id);
+            return;
+        }
+        if (plan.Founding == FoundingStep.Found && choice.Tier != WorkTier.Commitment &&
+            (choice.Selected != ActorJobs.SectBuilder.id || reserved && choice.Tier == WorkTier.Routine))
+            plan.SetPassed(actor, Math.Min(3, plan.Passed + 1));
+        if (reserved && choice.Tier == WorkTier.Routine || choice.Selected == null)
+        {
+            Medicine.TryUse(owner);
+            session?.Record("ai.native", actor.id);
+            return;
+        }
+        plan.Repeats = plan.RecentJob == choice.Selected ? Math.Min(4, plan.Repeats + 1) : 0;
+        plan.RecentJob = choice.Selected;
+        job = choice.Selected;
+        Medicine.TryUse(owner, job);
+        session?.Record("job." + job, actor.id);
+        session?.Add("ai.candidates", choice.Count);
+        if (session?.Focus == actor.id) session.Record("ai.score." + choice.Tier, actor.id, amount: choice.Score);
+    }
+
+    /// <summary>魔网学习和卷轴共用实际研究与封存资格。</summary>
+    private static void MagicWork(ActorExtend owner, ref WorkChoice choice)
+    {
+        if (MagicScrollStudyService.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicScrollStudent.id, 48);
+        if (MagicWebStudyPlanner.ShouldStudy(owner)) choice.Offer(ActorJobs.MagicWebResearcher.id, 48);
+        if (MagicSpellProgressionService.ShouldImprove(owner)) choice.Offer(ActorJobs.MagicSpellResearcher.id, 47);
+        if (FinishedGoods.In(owner.Base.city).Shortage(Goods.Scroll) > 0 && BehCraftMagicScroll.CanCraft(owner)) choice.Offer(ActorJobs.MagicScrollCrafter.id, 32);
+    }
+
+    /// <summary>选择能做的前置步骤。传承受阻时继续其他活动，等人物关系、地点或功法改变。</summary>
+    private static void Cultivation(ActorExtend owner, Xian xian, PersonalPlan plan, ref WorkChoice choice, out bool research)
+    {
+        var actor = owner.Base;
+        bool senior = xian.CurrLevel >= XianLevels.Yuanying;
+        bool home = actor.hasHouse();
+        if (GeneralSettings.EnableAMSystems)
+        {
+            if (senior && (owner.CanRecruit() || new CondApprenticeNeedTeaching().check(actor)))
+                choice.Offer(ActorJobs.MasterDuty.id, plan.Founding == FoundingStep.Recruit ? 58 : 42);
+            if (new CondNeedMaster().check(actor) || new CondMasterCultivating().check(actor))
+                choice.Offer(ActorJobs.ApprenticeDuty.id, 37);
+        }
+        if (senior && GeneralSettings.EnableCultibookSystems && (home || !owner.HasCultibook() && Workshop.Site(actor, out _) != null) &&
+            (!owner.HasCultibook() || new CondCanImproveCultibook().check(actor)))
+            choice.Offer(ActorJobs.CultibookResearcher.id, plan.Founding == FoundingStep.Study ? 57 : 42);
+        if (home && (owner.HasCultibook() || new CondHasSkill().check(actor) || owner.HasMaster<Libraries.ElixirAsset>()))
+            choice.Offer(ActorJobs.BookWriter.id, actor.hasTrait(ActorTraits.OpenSource) ? 46 : 28);
+        if (GeneralSettings.EnableTalismanSystems && FinishedGoods.In(actor.city).Shortage(Goods.Seal) > 0 && owner.HasComponent<XianBase>() &&
+            new CondHasEnoughWakan().check(actor) && BehCraftTalisman.CanCraft(owner))
+            choice.Offer(ActorJobs.TalismanCrafter.id, 31);
+        Production(owner, xian.CurrLevel, plan, ref choice, out research);
+        var sect = owner.sect;
+        if (sect == null) return;
+        if (GeneralSettings.EnableCultibookSystems)
+        {
+            if (SectPersonnelEvaluator.CanManageSectPersonnel(actor)) choice.Offer(ActorJobs.SectDuty.id, 43);
+            if (Randy.randomChance(SectTraitRules.GetSectStudyJobChance(sect)) && SectScriptureStudyPlanner.CanPlan(actor))
+                choice.Offer(ActorJobs.SectStudy.id, 52);
+            if (Randy.randomChance(SectTraitRules.GetSectAffairJobChance(sect)) && SectAffairExecutionPolicy.CanExecuteAny(actor))
+                choice.Offer(ActorJobs.SectAffair.id, plan.Priorities.Service + 4);
+        }
+        if (Randy.randomChance(SectConst.SectTreasureJobChance) && SectTreasurePlanner.CanPlanAny(actor))
+            choice.Offer(ActorJobs.SectTreasure.id, 51);
+    }
+}

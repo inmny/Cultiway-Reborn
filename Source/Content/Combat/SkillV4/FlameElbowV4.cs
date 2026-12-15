@@ -31,8 +31,14 @@ internal static class FlameElbowV4
     private static Vector3 AtMouth(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)(aim.Forward * Lead) + Vector3.forward * Lift;
 
-    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IStrikeReach
     {
+        public (float Min, float Max) StraightReach(Vector3 size)
+        {
+            float scale = WorldSpellEffects.GroundScale(size);
+            return (0f, Lead + InboundReach * ScaleRoute(scale) + ScaleRadius(scale));
+        }
+
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Inbound = part.Step.Forward;
@@ -74,7 +80,7 @@ internal static class FlameElbowV4
                 result.Kind == SpellEventKind.Interrupted) return;
             ElbowArt art = Art(world, frame.Seed);
             SpellFrame stopped = frame;
-            float keep = frame.Size.z > frame.ContactSize.z ? GrandFall : Fade;
+            float keep = frame.DetailScale > 1f ? GrandFall : Fade;
             world.KeepArt(frame.Seed, keep, age => art.Draw(stopped, ReleaseAt, age));
         }
 
@@ -120,9 +126,7 @@ internal static class FlameElbowV4
             float scale = WorldSpellEffects.GroundScale(frame.Size);
             if (!placed) Place(frame.Position, scale);
             float until = Mathf.Min(ReachAt, ReleaseAt + frame.LandedAge);
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            CombatTargeting.CaptureBodies(mouth, FlameElbowCast.Range * Mathf.Max(1f, ScaleRoute(scale)), enemies,
-                noExclusions, bodies);
+            cast.CaptureBodies(mouth, FlameElbowCast.Range * Mathf.Max(1f, ScaleRoute(scale)), noExclusions, bodies);
             float from = clock;
             while (from < until && float.IsPositiveInfinity(stoppedAt))
             {
@@ -134,8 +138,9 @@ internal static class FlameElbowV4
                 {
                     stoppedAt = at;
                     stop = new FlameContact(1f, end, default, FlameEnd.Range);
-                    WorldTile tile = World.world.GetTile(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.y));
-                    if (end.z <= .76f && cast.Allows(end) && tile.Type is { liquid: false, lava: false })
+                    bool dry = cast.Local is { } scene ? !scene.Wet(Vector2Int.FloorToInt(end)) :
+                        World.world.GetTile(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.y))?.Type is { liquid: false, lava: false };
+                    if (end.z <= .76f && cast.Allows(end) && dry)
                         contacts.Add(new SpellContact(1f,
                             new SpellEvent(SpellEventKind.Ground, (Vector2)end, direction: outbound)));
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Expired, end, direction: outbound)));
@@ -153,9 +158,10 @@ internal static class FlameElbowV4
         {
             AbilityCapsule from = Sample(start), to = Sample(finish);
             Bounds bounds = AbilityContactIndex.Swept(from, to);
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            FlameContact hit = FirstObstruction(World.world, scope, kingdom, cast.Caster.id, from, to, bounds);
-            if (WorldSpellCast.FindBarrier(cast.Caster, cast.Caster.id, kingdom, from.A, to.A, to.Radius, out var barrier) &&
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
+            FlameContact hit = cast.Local == null ? FirstObstruction(World.world, scope, kingdom, cast.Caster.id, from, to, bounds)
+                : new FlameContact(float.PositiveInfinity, default, default, FlameEnd.Open);
+            if (cast.Local == null && WorldSpellCast.FindBarrier(cast.Caster, cast.Caster.id, kingdom, from.A, to.A, to.Radius, out var barrier) &&
                 barrier.Fraction < hit.Fraction)
                 hit = new FlameContact(barrier.Fraction, barrier.Point, to.A - from.A, FlameEnd.Barrier);
             float begin = Mathf.InverseLerp(clock, until, start), end = Mathf.InverseLerp(clock, until, finish);
@@ -181,7 +187,7 @@ internal static class FlameElbowV4
         internal void Draw(in SpellFrame frame, float gather, float after = 0f)
         {
             Vector2 anchor = placed ? mouth : (Vector2)frame.Position + Vector2.up * frame.Position.z;
-            drawing ??= new FlameElbowDrawing(root, anchor, seed, new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f),
+            drawing ??= new FlameElbowDrawing(root, anchor, seed, new SpellAppearance(frame.DetailScale, 0f),
                 WorldSpellEffects.GroundScale(frame.ContactSize));
             drawing.Place(anchor);
             if (!placed) drawing.Draw(frame.Position, default, Inbound, Inbound, default, false, default,

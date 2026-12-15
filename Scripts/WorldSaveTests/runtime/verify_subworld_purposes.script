@@ -251,12 +251,12 @@ for (int i = 0; i < 18; i++)
         !(bool)Call(station, "ToggleDutyMember", (long)lookup[2]))
         throw new InvalidOperationException("无法准备同批轮值弟子");
 }
-var parallel = (System.Threading.Tasks.ParallelOptions)Field(Tasks(station), "parallel");
-int defaultThreads = parallel.MaxDegreeOfParallelism;
+var threshold = Tasks(station).GetType().GetProperty("ParallelThreshold", flags);
+int originalThreshold = (int)threshold.GetValue(Tasks(station));
 double stationTime = (double)Get(Get(station, "Clock"), "LocalTime");
-(long Owner, double Ms) Assign(int threads)
+(long Owner, double Ms) Assign(bool usePool)
 {
-    parallel.MaxDegreeOfParallelism = threads;
+    threshold.SetValue(Tasks(station), usePool ? 1 : int.MaxValue);
     foreach (long actor in roster.Keys.Cast<long>().ToArray()) roster[actor] = stationTime;
     var timer = System.Diagnostics.Stopwatch.StartNew();
     Call(station, "AssignDuty", stationTime);
@@ -265,12 +265,12 @@ double stationTime = (double)Get(Get(station, "Clock"), "LocalTime");
     Call(station, "CancelTask", owner);
     return (owner, timer.Elapsed.TotalMilliseconds);
 }
-var singleThread = Assign(1);
-var fourThreads = Assign(4);
-parallel.MaxDegreeOfParallelism = defaultThreads;
-Check(singleThread.Owner > 0 && singleThread.Owner == fourThreads.Owner, "18 名弟子同批选岗，单线程和四线程的占位结果相同");
+var singleThread = Assign(false);
+var workerPool = Assign(true);
+threshold.SetValue(Tasks(station), originalThreshold);
+Check(singleThread.Owner > 0 && singleThread.Owner == workerPool.Owner, "18 名弟子同批选岗，单线程和共用线程池的占位结果相同");
 return new
 {
     stationId, ruinId, ecoId, purposesImage, ruinsImage, ecologyImage, resources = loadedResources.Count,
-    singleThread = new { singleThread.Owner, singleThread.Ms }, fourThreads = new { fourThreads.Owner, fourThreads.Ms }
+    singleThread = new { singleThread.Owner, singleThread.Ms }, workerPool = new { workerPool.Owner, workerPool.Ms }
 };

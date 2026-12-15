@@ -45,16 +45,20 @@ internal static class MoonCrescentV4
         float scale = WorldSpellEffects.GroundScale(frame.Size);
         MoonCrescentShape band = Band(frame, scale);
         Vector2 spine = band.Edge(0f, 0f);
+        var circle = SpellGroundFootprint.Circle(centre, MoonCrescentShape.Reach * scale, band.Forward);
+        var ground = GroundCoverageV4.Resolve(cast, circle, context.Part.Step.FollowPermission, GroundCoverageV4.Surface.Ground,
+            point => band.TrySample(point, out _, out _) && Exposed(cast, centre, point));
         if (Exposed(cast, centre, spine))
             context.Emit(new SpellEvent(SpellEventKind.Ground, spine, TileAt(World.world, spine).tile_id,
-                direction: band.Forward));
+                direction: band.Forward, ground: ground));
+        else WorldInfluence.Contact(context, ground);
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, EnemiesOf(cast));
         foreach (Actor actor in CombatTargeting.EnemiesAround(centre, MoonCrescentShape.Reach * scale, enemies))
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
             if (foot.z <= GroundReach && !actor.isInAir() && band.TrySample(foot, out _, out _) &&
-                Exposed(cast, centre, foot))
-                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: band.Forward));
+                Exposed(cast, centre, foot) && WorldSpellEffects.IncludesGround(ground, foot))
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: band.Forward, ground: ground));
         }
     }
 

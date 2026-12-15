@@ -24,6 +24,7 @@ internal static class WaterOrbV4
     internal static SpellRecipe Recipe { get; } = new(new OrbShape())
     {
         Origin = Origin,
+        BlastRadius = static _ => WaterOrbCast.Radius,
         Count = 1,
         Windup = WaterOrbCast.GatherTime,
         Duration = WaterOrbCast.FlightTime,
@@ -113,7 +114,7 @@ internal static class WaterOrbV4
         while (start < next.Age)
         {
             float end = Mathf.Min(start + WaterOrbCast.FlightTime * WaterOrbCast.FlightStep, next.Age);
-            Vector3 to = end == next.Age ? next.Position : part.Recipe.Trajectory(part.Step, end);
+            Vector3 to = end == next.Age ? next.Position : part.PlannedAt(end);
             float first = WaterOrbCast.FirstTileStop(World.world, allows, from, to, radius,
                 out bool outside, out Vector3 point);
             SpellEventKind kind = outside ? SpellEventKind.Obstacle : SpellEventKind.Blocked;
@@ -148,12 +149,15 @@ internal static class WaterOrbV4
         if (!launches.TryGetValue(effect.Part, out Launch launch) || !world.Allows(effect.Result.Point)) return;
 
         Vector2 centre = effect.Result.Point;
-        foreach (Actor target in CombatTargeting.EnemiesAround(centre, WaterOrbCast.Radius, launch.Enemies).Distinct())
+        float radius = effect.Result.Ground?.Volume.Half.x ?? WaterOrbCast.Radius;
+        foreach (Actor target in CombatTargeting.EnemiesAround(centre, radius, launch.Enemies).Distinct())
         {
             Vector2 foot = target.current_position;
             float height = target.position_height;
-            if (height <= WaterOrbCast.GroundReach && !target.isInAir() && world.Allows(foot))
-                effect.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), target.id));
+            if (height <= WaterOrbCast.GroundReach && !target.isInAir() && world.Allows(foot) &&
+                (effect.Result.Ground is not { } area || WorldSpellEffects.IncludesGround(area, foot)))
+                effect.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), target.id,
+                    ground: effect.Result.Ground));
         }
         WorldTile tile = World.world.GetTile(Mathf.FloorToInt(centre.x), Mathf.FloorToInt(centre.y));
         if (WaterOrbCast.ReachesShallowWater(tile))
@@ -168,7 +172,7 @@ internal static class WaterOrbV4
         SpellEvent contact = effect.Result;
         effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(launch.Damage, contact.Target,
             contact.Point, 1f, result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
+                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost, ground: contact.Ground)
                 : default)));
     }
 
@@ -251,7 +255,7 @@ internal static class WaterOrbV4
                     break;
                 case SpellEventKind.Ground:
                     WaterOrbDrawing splash = Art(frame, world);
-                    splash.PlaceSplash(point);
+                    splash.PlaceSplash(point, result.Ground);
                     float elapsed = frame.Age + WaterOrbCast.GatherTime;
                     world.KeepArt(frame.Seed, WaterOrbCast.SplashTime,
                         age => splash.Landed(age, direction, elapsed + age));

@@ -36,9 +36,8 @@ internal static class SandMeteorV4
     private static Vector3 Tail(SpellInstance part, float age, float scale)
     {
         CastStep step = part.Step;
-        TrajectoryRule route = part.Recipe.Trajectory;
-        Vector3 from = route(step, Mathf.Max(0f, age - .015f));
-        Vector3 to = route(step, Mathf.Min(part.Duration, age + .015f));
+        Vector3 from = part.PlannedAt(age - .015f);
+        Vector3 to = part.PlannedAt(age + .015f);
         Vector3 back = from - to;
         if (back.sqrMagnitude < 1e-8f) back = step.Origin - step.Aim;
         return (back.sqrMagnitude > 1e-8f ? back.normalized : Vector3.forward) * (BodyLength * scale);
@@ -55,9 +54,10 @@ internal static class SandMeteorV4
             Vector2 foot = actor.current_position;
             float height = actor.position_height;
             if (height > GroundReach || actor.isInAir() || actor.under_forces || actor.isAffectedByLiquid() ||
+                context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot) ||
                 !OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, terrain, surface, foot)) continue;
             context.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), actor.id,
-                direction: (foot - (Vector2)surface).normalized));
+                direction: (foot - (Vector2)surface).normalized, ground: context.Result.Ground));
         }
     }
 
@@ -104,9 +104,13 @@ internal static class SandMeteorV4
                 _ => SpellEventKind.Obstacle,
             };
             MeteorArt art = Art(cast.Visuals, part.Step.Index);
+            float radius = Reach(next.Size);
+            var area = SpellGroundFootprint.Circle(hit.Point, radius, next.Forward);
             contacts.Add(new SpellContact(hit.Fraction,
-                new SpellEvent(kind, hit.Point, amount: kind == SpellEventKind.Ground ? Reach(next.Size) : 0f,
-                    direction: next.Forward), () => art.Impact = hit));
+                new SpellEvent(kind, hit.Point, amount: kind == SpellEventKind.Ground ? radius : 0f,
+                    direction: next.Forward, ground: kind == SpellEventKind.Ground ? GroundCoverageV4.Resolve(cast, area,
+                        part.Step.FollowPermission, GroundCoverageV4.Surface.Ground,
+                        point => OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, ConstructedAbilityService.BodyTerrain, hit.Point, point)) : null), () => art.Impact = hit));
             return SpellEventKind.None;
         }
 
@@ -144,15 +148,16 @@ internal static class SandMeteorV4
         private SandMeteorDrawing drawing;
         private float visual;
 
-        private float ProgressAt(float clock) => Part.Recipe.Trajectory == (TrajectoryRule)Descend
+        private float ProgressAt(float clock) => Part.Recipe.Swarm is not { Path.Length: > 0 } &&
+            Part.Recipe.FlightRoute == SpellFlightRoute.Native && Part.Recipe.Trajectory == (TrajectoryRule)Descend
             ? TravelAt(clock) : Mathf.Clamp01((clock - FallAt) / Part.Duration);
 
         private Vector3 FrontAt(float clock) =>
-            Part.Recipe.Trajectory(Part.Step, Mathf.Clamp(clock - FallAt, 0f, Part.Duration));
+            Part.PlannedAt(Mathf.Clamp(clock - FallAt, 0f, Part.Duration));
 
         internal void Draw(WorldSpellCast cast, in SpellFrame frame, float clock, float contact = -1f)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (drawing == null || Mathf.Abs(scale - visual) > .025f)
             {
                 drawing?.Dispose();

@@ -43,6 +43,7 @@ Cultiway.SkillV4.HailFall,雹落
 Cultiway.SkillV4.SparkMine,鸣珠
 Cultiway.SkillV4.WindPrune,裁枝
 Cultiway.SkillV4.DouseMist,息火
+Cultiway.SkillV4.RestoreLand,复地
 Cultiway.SkillV4.CleanEarth,净壤
 Cultiway.SkillV4.SmotherTile,压熄
 Cultiway.SkillV4.LoamPress,培土
@@ -102,6 +103,7 @@ Cultiway.SkillV4.VeilSelf,藏影
 Cultiway.SkillV4.VineSnap,伏藤
 Cultiway.SkillV4.IceLock,冰封
 Cultiway.SkillV4.HangingBlade,悬剑
+Cultiway.SkillV4.SpiritBlade,凝锋剑气
 Cultiway.SkillV4.StoneSkin,石肤
 Cultiway.SkillV4.DroppedBell,落铎
 Cultiway.SkillV4.DawnChime,晓声
@@ -237,3 +239,9 @@ Cultiway.SkillV4.Interaction.borrow_release,借势
 Cultiway.SkillV4.Interaction.borrow_release_deep,汇势
 Cultiway.SkillV4.Interaction.borrow_release_master,易势
 Cultiway.SkillV4.Interaction.conduct_through_water,渡雷
+Cultiway.SkillV4.Interaction.companion_release,借兽
+Cultiway.SkillV4.Interaction.companion_release_deep,兽契共鸣
+Cultiway.SkillV4.Interaction.device_release,借傀
+Cultiway.SkillV4.Interaction.device_release_deep,机枢共鸣
+Cultiway.SkillV4.Interaction.dharma_release,分念
+Cultiway.SkillV4.Interaction.dharma_release_deep,法身共鸣

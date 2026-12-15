@@ -29,11 +29,21 @@ public class BaseStatses : ExtendLibrary<BaseStatAsset, BaseStatses>
     [AssetId(S.knockback_reduction)] public static BaseStatAsset KnockbackReduction { get; private set; }
     /// <summary>凝神构造对主动吐纳每次吸收量的加成。</summary>
     [AssetId(nameof(MeditationFocus))] public static BaseStatAsset MeditationFocus { get; private set; }
+    /// <summary>装备、功法和长期状态提供的额外韧性。</summary>
+    [AssetId(nameof(Poise))] public static BaseStatAsset Poise { get; private set; }
+    /// <summary>每世界秒额外恢复的韧性。</summary>
+    [AssetId(nameof(PoiseRecovery))] public static BaseStatAsset PoiseRecovery { get; private set; }
+    /// <summary>护体状态提供的暂时抗打断能力。</summary>
+    [AssetId(nameof(Stability))] public static BaseStatAsset Stability { get; private set; }
     private static StringBuilder all_stats_ids = new();
     internal static string AllStatsIds => all_stats_ids.ToString();
     protected override bool AutoRegisterAssets() => true;
     protected override void OnInit()
     {
+        Stability.hidden = Poise.hidden = PoiseRecovery.hidden = true;
+        Stability.translation_key = Stability.id;
+        Poise.translation_key = Poise.id;
+        PoiseRecovery.translation_key = PoiseRecovery.id;
         MeditationFocus.hidden = true;
         MeditationFocus.translation_key = MeditationFocus.id;
         KnockbackReduction.hidden = true;

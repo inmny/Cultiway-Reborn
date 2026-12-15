@@ -55,7 +55,7 @@ internal static class SandJawsV4
             if (brush is not WorldSpellBrush world || result.Kind != SpellEventKind.Expired) return;
             JawsArt art = Art(world, frame.Seed, frame.ContactSize.x);
             SpellFrame closed = frame;
-            float fade = frame.Size.z > frame.ContactSize.z ? GrandCrumble : Crumble;
+            float fade = frame.DetailScale > 1f ? GrandCrumble : Crumble;
             world.KeepArt(frame.Seed, fade, age => art.Draw(closed, age));
         }
 
@@ -151,7 +151,7 @@ internal static class SandJawsV4
 
         internal void Draw(in SpellFrame frame, float after)
         {
-            float scale = frame.Size.z / frame.ContactSize.z;
+            float scale = frame.DetailScale;
             if (!Rooted) Place(frame.Position);
             if (drawing == null || Mathf.Abs(visual - scale) > .025f)
             {

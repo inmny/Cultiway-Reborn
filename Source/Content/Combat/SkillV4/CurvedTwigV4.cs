@@ -129,7 +129,7 @@ internal static class CurvedTwigV4
 
     private sealed class TwigArt(Transform root, WorldSpellCast cast, SpellInstance part) : IDisposable
     {
-        private readonly CurvedTwigDrawing drawing = new(root, new SpellAppearance(part.Recipe.VisualScale,
+        private readonly CurvedTwigDrawing drawing = new(root, new SpellAppearance(part.Recipe.ArtScale,
             part.Recipe.GrowthSeconds));
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> previous = new();
@@ -142,16 +142,14 @@ internal static class CurvedTwigV4
         internal BudPose At(float progress)
         {
             float at = progress * part.Duration;
-            TrajectoryRule travel = part.Recipe.Trajectory;
-            Vector3 point = travel(part.Step, at);
-            Vector2 delta = travel(part.Step, Mathf.Min(part.Duration, at + .002f)) -
-                travel(part.Step, Mathf.Max(0f, at - .002f));
+            Vector3 point = part.PlannedAt(at);
+            Vector2 delta = part.PlannedAt(at + .002f) - part.PlannedAt(at - .002f);
             Vector2 direction = delta.sqrMagnitude > .00000001f ? delta.normalized : part.Step.Forward;
             Matrix4x4 pose = FrameAt(point, direction, part.Step.Forward.x < 0f ? -1f : 1f, part.Frame.ContactSize);
             return new BudPose(point, direction, pose);
         }
 
-        internal float SettleTime(End end) => part.Recipe.VisualScale > 1f ? .62f : end == End.Land ? LandTime : BreakTime;
+        internal float SettleTime(End end) => part.Recipe.ArtScale > 1f ? .62f : end == End.Land ? LandTime : BreakTime;
 
         internal void Draw(float age, float progress, End end, float stopped, Vector3 point)
         {

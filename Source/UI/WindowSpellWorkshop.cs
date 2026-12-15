@@ -177,7 +177,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
 
     /// <summary>不带词条的原术直接读取基础目录，其余组合通过正式编译决定是否合法。</summary>
     private static CompiledSpellV4 Compile(SpellV4Design design) =>
-        design.Affixes.Length == 0 && design.Cadence == null && design.Arrangement == null && design.Follow == null
+        design.Swarm == null && design.Stages == null && design.Affixes.Length == 0 && design.Cadence == null && design.Arrangement == null && design.Follow == null
             ? null : SpellV4Catalog.CompileDesign(design);
 
     private void Change(Action<SpellV4Design> edit)

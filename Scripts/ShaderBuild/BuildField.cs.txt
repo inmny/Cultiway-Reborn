@@ -1,0 +1,40 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>地图计算独立打包，避免加载地图时连带加载全部绘制材质。</summary>
+public static class BuildField
+{
+    private const string Source = "Assets/Cultiway/Shaders/Diffuse.compute";
+
+    public static void Build()
+    {
+        BuildFor(BuildTarget.StandaloneLinux64, "linux");
+        BuildFor(BuildTarget.StandaloneWindows64, "windows");
+        BuildFor(BuildTarget.StandaloneOSX, "osx");
+    }
+
+    private static void BuildFor(BuildTarget target, string platform)
+    {
+        string folder = "Build/" + target;
+        Directory.CreateDirectory(folder);
+        var build = new AssetBundleBuild
+        {
+            assetBundleName = "cultiway_fields_" + platform,
+            assetNames = new[] { Source }
+        };
+        const BuildAssetBundleOptions flags = BuildAssetBundleOptions.ChunkBasedCompression |
+            BuildAssetBundleOptions.StrictMode | BuildAssetBundleOptions.ForceRebuildAssetBundle;
+        if (BuildPipeline.BuildAssetBundles(folder, new[] { build }, flags, target) == null)
+            throw new InvalidOperationException("构建失败 " + target);
+        if (target != EditorUserBuildSettings.activeBuildTarget) return;
+        var bundle = AssetBundle.LoadFromFile(Path.GetFullPath(Path.Combine(folder, build.assetBundleName)));
+        if (bundle == null) throw new InvalidDataException("无法读回地图计算资源，请确认资源工程启用了 AssetBundle 模块");
+        try
+        {
+            if (bundle.LoadAsset<ComputeShader>(Source) == null) throw new InvalidDataException(Source);
+        }
+        finally { bundle.Unload(true); }
+    }
+}

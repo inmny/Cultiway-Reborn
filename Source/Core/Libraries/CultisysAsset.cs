@@ -341,7 +341,9 @@ public class CultisysAsset<T> : BaseCultisysAsset where T : struct, ICultisysCom
 
     public override ProgressionResult TryAdvanceNaturally(ActorExtend actor)
     {
-        return ProgressionService.TryAdvanceNaturally(this, actor);
+        var result = ProgressionService.TryAdvanceNaturally(this, actor);
+        Testing.ExperimentSession.Current?.Record("attempt." + result.Code, actor.Base.id);
+        return result;
     }
 
     /// <summary>无视自然条件，授予下一个小境界，但不改变主等级。</summary>

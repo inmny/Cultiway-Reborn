@@ -201,7 +201,7 @@ async System.Threading.Tasks.Task Record(string key, string name, ActiveAbilityH
     }
     if (key == "blade")
         Check(Facts(spell, "Ground").Length == 1 && Facts(spell, "Damage").Any(fact => fact.Target == enemy.id && fact.HealthLost > 0),
-            "悬剑真实落地，刃线内敌人实际扣血");
+            "悬剑真实落地，冲击圈内敌人实际扣血");
     if (key == "blocked")
     {
         var hits = Facts(screen, "Intercepted");

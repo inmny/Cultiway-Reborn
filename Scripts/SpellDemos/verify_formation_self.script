@@ -61,17 +61,12 @@ Entity Status(Cultiway.Content.Libraries.CoreFormationResolvedEffect effect) =>
         ? status : default;
 float Balance() => owner.GetCultisys<Xian>().wakan;
 var visualField = service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem").GetField("Meshes", F);
-var swordTint = new Color32(115, 194, 255, 179);
-var spiritTint = new Color32(128, 191, 255, 166);
-var bodyTint = new Color32(255, 166, 66, 92);
-var metalTint = new Color32(192, 215, 239, 180);
-var woodTint = new Color32(121, 191, 98, 180);
-bool HasAura(Color32 expected) => ((IEnumerable)visualField.GetValue(null)).Cast<object>().Any(draw =>
-{
-    var tint = (Color32)(Color)Field(draw, "Tint");
-    return (bool)Field(draw, "PixelFx") && ReferenceEquals(Field(draw, "GroundActor"), ownerActor) && tint.Equals(expected);
-});
-bool AnyAura() => new[] { swordTint, spiritTint, bodyTint, metalTint, woodTint }.Any(HasAura);
+bool HasAura(string id) => ((IEnumerable)visualField.GetValue(null)).Cast<object>().Any(draw =>
+    (bool)Field(draw, "PixelFx") && ReferenceEquals(Field(draw, "GroundActor"), ownerActor) &&
+    (string)Field(draw, "EffectId") == id);
+bool AnyAura() => ((IEnumerable)visualField.GetValue(null)).Cast<object>().Any(draw =>
+    ReferenceEquals(Field(draw, "GroundActor"), ownerActor) &&
+    ((string)Field(draw, "EffectId"))?.StartsWith("formation:") == true);
 
 int StrikeOwner()
 {
@@ -170,24 +165,24 @@ try
         Check(Mathf.Abs(duration - effect.Definition.active.duration) < .01f,
             id + "实际状态保有原时长", duration);
         if (id.EndsWith(".SwordEmbryoAura"))
-            Check(HasAura(swordTint), "剑胎正式生效后在实际持有者位置显示像素剑");
+            Check(HasAura("formation:blade"), "剑胎正式生效后在实际持有者位置显示像素剑");
         if (id.EndsWith(".SpiritPlatform"))
         {
             int echoes = state.GetComponent<CoreFormationEchoes>().Remaining;
-            Check(echoes == 4 && HasAura(spiritTint), "灵台显神保有四次回响并提交像素法相", echoes);
+            Check(echoes == 4 && HasAura("formation:soul"), "灵台显神保有四次回响并提交像素法相", echoes);
         }
         if (id.EndsWith(".PrimalBody"))
         {
             int capped = StrikeOwner();
-            Check(HasAura(bodyTint) && capped > 0 && capped <= Mathf.CeilToInt(ownerActor.getMaxHealth() * .15f) &&
+            Check(HasAura("formation:body") && capped > 0 && capped <= Mathf.CeilToInt(ownerActor.getMaxHealth() * .15f) &&
                 capped < baselineDamage, "真身镇劫实际压低扣血", new { baselineDamage, capped });
         }
         if (id.EndsWith(".FivePhase"))
         {
-            Check(state.GetComponent<CoreFormationPhase>().Element == 0 && HasAura(metalTint) && !HasAura(woodTint), "五相轮转从金相像素剑开始");
+            Check(state.GetComponent<CoreFormationPhase>().Element == 0 && HasAura("formation:metal") && !HasAura("formation:wood"), "五相轮转从金相法球开始");
             await Advance(2.15f);
-            Check(Status(effect).GetComponent<CoreFormationPhase>().Element == 1 && HasAura(woodTint) && !HasAura(metalTint),
-                "真实相位进入木相后切到根蔓画面，金相退出主体");
+            Check(Status(effect).GetComponent<CoreFormationPhase>().Element == 1 && HasAura("formation:wood") && !HasAura("formation:metal"),
+                "真实相位进入木相后切到木相法球，金相退出主体");
         }
         outcomes.Add(new { id, fee, cast = cast.CastId, activeAt = active[0].Fact.Age, duration });
     }
@@ -207,11 +202,13 @@ try
     await Game.WaitUntil(Boundary, 1800);
     Check(Use(sword), "冷却及状态结束后可以从原入口再次施展");
     await Advance(.23f);
-    Check(HasAura(swordTint) && !Status(effects.Single(effect => effect.Definition.active?.SkillContainer == sword.Source)).IsNull,
+    Check(HasAura("formation:blade") && !Status(effects.Single(effect => effect.Definition.active?.SkillContainer == sword.Source)).IsNull,
         "再次施放真实恢复剑胎法相");
     owner.E.RemoveComponent<Yuanying>();
     await Advance(.19f);
-    Check(effects.All(effect => Status(effect).IsNull) && !AnyAura() && !Use(sword), "失去修炼来源后清除状态与画面并拒绝原入口");
+    Check(effects.All(effect => Status(effect).IsNull) && !Use(sword), "失去修炼来源后清除状态并拒绝原入口");
+    await Advance(.31f);
+    Check(!AnyAura(), "显化的退场结束后清除画面");
     return new { passed = true, outcomes, baselineDamage, checks };
 }
 finally

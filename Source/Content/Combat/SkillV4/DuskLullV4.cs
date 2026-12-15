@@ -38,6 +38,7 @@ internal static class DuskLullV4
     {
         var world = (WorldSpellCast)context.World;
         Target target = Find(world, context.Part.Step.Index);
+        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, target?.Actor, world.CasterPower);
         if (target?.CanTarget(world) != true || !world.Allows(context.Result.Point) ||
             !DuskLullCast.TrySleep(target.Actor)) return;
         context.EmitStatus(CombatStatusEffects.NativeApplication(target.Actor, "sleeping"), SpatialActorPose.Foot(target.Actor));

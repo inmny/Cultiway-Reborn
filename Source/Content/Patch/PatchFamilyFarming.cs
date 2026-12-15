@@ -10,6 +10,11 @@ namespace Cultiway.Content.Patch;
 /// <summary>替换原版风车半径农田入口，并在保存和作物生长时应用家庭田地规则。</summary>
 internal static class PatchFamilyFarming
 {
+    /// <summary>只调整基础代谢计时，保留原版全员分批结算、世界法则和剩余倒计时。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.updateTimerNutrition))]
+    private static void NutritionClock(ref float pElapsed) =>
+        pElapsed *= SimGlobals.m.interval_nutrition_decay / FamilyFarmService.NutritionInterval;
+
     /// <summary>全村缓存来自家庭田块，不再执行围绕风车的原版扫描。</summary>
     /// <param name="pCity">准备刷新农业缓存的村庄。</param>
     [HarmonyPrefix, HarmonyPatch(typeof(CityBehCheckFarms), nameof(CityBehCheckFarms.check))]
@@ -68,7 +73,11 @@ internal static class PatchFamilyFarming
     [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.calcPossibleBuildings))]
     private static void PrioritizeMill(City pCity)
     {
-        if (pCity.getResourcesAmount(FamilyFarmService.RawGrainId) == 0 || pCity.countBuildingsType("type_windmill", false) > 0) return;
+        if (pCity.countBuildingsType("type_windmill", false) > 0) return;
+        var reserve = FamilyFarmService.Reserve(pCity);
+        bool incomingHarvest = reserve.Shortage && reserve.Crops > 0 &&
+            KingdomPolicies.KingdomPolicyService.Has(pCity, KingdomPolicies.KingdomPolicyCard.GrainMilling);
+        if (!incomingHarvest && reserve.InTransit == 0 && pCity.getResourcesAmount(FamilyFarmService.RawGrainId) == 0) return;
         var mill = CityBehBuild._possible_buildings.FirstOrDefault(o => !o.upgrade && o.getBuildingAsset(pCity).type == "type_windmill");
         if (mill == null) return;
         CityBehBuild._possible_buildings.Clear(); CityBehBuild._possible_buildings.Add(mill);

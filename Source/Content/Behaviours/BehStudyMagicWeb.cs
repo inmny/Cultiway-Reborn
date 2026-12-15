@@ -51,7 +51,7 @@ public sealed class BehStudyMagicWeb : BehCityActor
         }
 
         var intelligence = Mathf.Max(0f, pObject.stats[S.intelligence]);
-        state.Progress += intelligence * affinity * TickInterval / TimeScales.SecPerYear;
+        state.Progress += intelligence * affinity * TickInterval / TimeScales.SecPerYear * Testing.SimulationLab.Rate("study", pObject);
         state.SessionRemaining -= TickInterval;
         if (state.Progress >= difficulty)
         {

@@ -214,6 +214,7 @@ public static partial class ArtifactAbilityLifecycle
         ArtifactAbilityInstance ability,
         ref ArtifactAbilityRuntimeEntry runtime)
     {
+        Testing.SimulationLab.Active?.Used(context.artifact, "passive");
         if (asset.lifecycle.event_consumes_trigger)
         {
             CommitTrigger(
@@ -231,6 +232,7 @@ public static partial class ArtifactAbilityLifecycle
         ArtifactAbilityInstance ability,
         ref ArtifactAbilityRuntimeEntry runtime)
     {
+        Testing.SimulationLab.Active?.Used(context.artifact, "active");
         CommitTrigger(asset, context, ability, ref runtime, true);
     }
 
@@ -400,6 +402,7 @@ public static partial class ArtifactAbilityLifecycle
                     relation.state,
                     in runtime.abilities[j]);
                 profile.ContributeStats(context, ability, runtime.abilities[j], stats);
+                Testing.SimulationLab.Active?.Used(artifact, "stats");
             }
         }
     }

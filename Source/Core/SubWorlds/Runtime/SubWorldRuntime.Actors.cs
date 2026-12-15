@@ -18,6 +18,8 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
 
     /// <summary>小世界按自己的逻辑时间推进角色任务。</summary>
     internal ActorTaskRunner Tasks { get; }
+    /// <summary>仅接收本地编号和本地逻辑秒。</summary>
+    internal DecisionSpace Decisions { get; } = new();
 
     /// <summary>在本地创建角色，读档继续使用原编号。</summary>
     internal Entity AddActor(string asset, Vector3 position, SubWorldVisual visual, SubWorldMovement movement,
@@ -51,6 +53,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     internal void RemoveActor(Entity entity)
     {
         long id = entity.GetComponent<SubWorldActor>().LocalId;
+        Decisions.Remove(id);
         CancelTask(id);
         DutyRoster.Remove(id);
         Settlement?.MovedIn.Remove(id);

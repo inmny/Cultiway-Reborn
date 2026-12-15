@@ -35,12 +35,14 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClea
             {
                 Actor a = actor_binder.Actor;
                 if (a == null || !a.isAlive()) return;
-                if (!a.is_visible || a.isInsideSomething() || !a.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
+                if (!a.is_visible || a.isInsideSomething()) return;
+                bool battle = Combat.CombatFlight.Active(a);
+                if (!battle && !a.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
                 float scale = GetFlyVisualScale(a);
                 Vector2 position = a.cur_transform_position;
                 float sideDirection = a.flip ? 1f : -1f;
                 float phase = time * 2.4f + (a.data.id & 31) * .51f;
-                bool ridingCloud = a.GetExtend().GetCultisys<Xian>().CurrLevel >= XianSetting.CloudFlyLevel || !a.hasWeapon();
+                bool ridingCloud = !a.hasWeapon() || !battle && xian.CurrLevel >= XianSetting.CloudFlyLevel;
                 DrawWake(position, scale, phase, sideDirection, ridingCloud);
                 if (ridingCloud)
                 {
@@ -57,7 +59,7 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClea
                 float offset = horizontal ? .5f * weapon.rect.width - weapon.pivot.x :
                     .5f * weapon.rect.height - weapon.pivot.y;
                 position.x += offset * scale * side;
-                drawing.Add(weapon, position, scale, Color.white, flip, horizontal ? 0f : 90f * side);
+                drawing.Add(weapon, position, battle ? scale * 1.7f : scale, Color.white, flip, horizontal ? 0f : 90f * side);
             });
         }
 

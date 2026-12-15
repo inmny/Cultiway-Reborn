@@ -36,10 +36,18 @@ public class BehFindArtifactToCraft : BehCityActor
         List<Entity> available = actor.GetExtend().GetItems()
             .Where(ArtifactCraftCommandConfigurator.IsValidMaterial)
             .ToList();
-        if (available.Count == 0) return BehResult.Stop;
-        Entity[] ingredients = ArtifactIngredientPlanner.Select(actor, available);
-        return CraftSessionService.TryBeginArtifact(actor, ingredients, 0, out _, out _)
-            ? BehResult.Continue
-            : BehResult.Stop;
+        if (available.Count == 0)
+        {
+            Testing.SimulationLab.Active?.Session.Record("blocked.refine.material", actor.id);
+            return BehResult.Stop;
+        }
+        var customer = actor.city == null ? actor : Autonomy.FinishedGoods.In(actor.city).Commission(actor);
+        if (customer == null) return BehResult.Stop;
+        Entity[] ingredients = ArtifactIngredientPlanner.Select(actor, available, customer);
+        if (!CraftSessionService.TryBeginArtifact(actor, ingredients, 0, out var item, out _)) return BehResult.Stop;
+        item.GetComponent<Components.CraftSession>().customer_id = customer.id;
+        if (actor.city != null) Autonomy.FinishedGoods.In(actor.city).Started(item, customer.id);
+        if (customer != actor) Testing.SimulationLab.Active?.Session.Record("goods.commission", actor.id, item.Pid);
+        return BehResult.Continue;
     }
 }

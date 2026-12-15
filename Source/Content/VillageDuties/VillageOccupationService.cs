@@ -34,14 +34,15 @@ public static partial class VillageOccupationService
     {
         EnsureWorld();
         if (!KingdomPolicyService.Has(city, KingdomPolicyCard.OccupationPlanning)) { plans.Remove(city.id); return; }
-        int workers = 0;
+        var workers = new Autonomy.LabourGroup();
         var voluntary = new Dictionary<CitizenJobAsset, int>();
         var temporary = new Dictionary<CitizenJobAsset, int>();
         city.jobs.occupied.Clear();
         foreach (var actor in city.units)
         {
+            if (ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) continue;
             bool worker = IsWorker(actor);
-            if (worker) workers++;
+            if (worker) workers.Add(actor);
             if (actor.citizen_job == null) continue;
             city.jobs.takeJob(actor.citizen_job);
             if (worker && supports.TryGetValue(actor.id, out string support) && actor.citizen_job.id == support)

@@ -1,0 +1,54 @@
+// 从当前独立游戏取出正式目录、投送资格和后招要求，网页不维护第二张兼容表。
+using System;
+using System.Linq;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Skills.ActiveAbilities;
+const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var catalog = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog", true);
+object Call(string name, params object[] args) => catalog.GetMethod(name, F).Invoke(null, args);
+object Read(object target, string name) => target.GetType().GetField(name, F).GetValue(target);
+var entries = ((IEnumerable)catalog.GetProperty("Recipes", F).GetValue(null)).Cast<object>().ToArray();
+var spells = new List<object>();
+var events = new HashSet<SpellEventKind>();
+foreach (var row in entries)
+{
+    var definition = Read(row, "Item1");
+    var recipe = (SpellRecipe)Read(row, "Item2");
+    var id = (string)Read(definition, "Id");
+    var outcomes = ((IEnumerable<SpellEventKind>)Call("ResultsOf", id)).ToArray();
+    foreach (var item in outcomes) events.Add(item);
+    var traits = (string[])Call("AffixOptions", id);
+    // 混编共用本人起手和阵列路径。允许沿用的词条由四代目录给出。
+    var formationTraits = traits.Where(key => (bool)Call("IsMemberTrait", key)).ToArray();
+    var delivery = Call("DeliveryFor", definition, recipe).ToString();
+    var groupMode = Call("GroupFor", definition, recipe).ToString();
+    var layout = ((IEnumerable)Call("ArrangementOptions", id)).Cast<object>().Select(option => new {
+        kind = Read(option, "Layout").ToString(), value = option
+    }).ToArray();
+    bool Implements(string name) => recipe.Shape.GetType().GetInterface(name) != null;
+    bool point = (ActiveAbilityTargetMode)Read(definition, "TargetMode") == ActiveAbilityTargetMode.Point;
+    spells.Add(new {
+        extent = Read(recipe, "Extent").ToString(),
+        gatherTarget = recipe.Count == 1 && (bool)Call("AllowsSlots", definition) &&
+            !Implements("IWorldSpellBody") && (bool)Call("UsesSlot", recipe),
+        id, icon = Read(definition, "Icon"), label = Read(definition, "Label"), role = Read(definition, "Role").ToString(),
+        combat = ((ActiveAbilityChannel)Read(definition, "Channel") & ActiveAbilityChannel.Combat) != 0,
+        close = Read(recipe, "DirectStrike"), step = Implements("ICombatTravel"),
+        motion = Call("OwnsMotion", definition, recipe),
+        pointFollow = point && Read(definition, "PrepareTarget") == null && !(bool)Read(definition, "PrepareWithAim") &&
+            !Implements("IWorldSpellBody") && !Implements("IWorldSpellResolvedAim"),
+        formationRole = Call("FormationRole", id), aimCheck = Read(definition, "AimRule") != null,
+        group = groupMode != "None", groupMode, guide = (bool)Call("CanGuide", id), join = (bool)Call("CanJoin", id), delivery, element = Read(recipe, "Material"),
+        count = recipe.Count, windup = UnityEngine.Mathf.RoundToInt((float)recipe.GetType().GetProperty("Preparation", F).GetValue(recipe) * 1000f), gap = UnityEngine.Mathf.RoundToInt(recipe.Interval * 1000f), range = Read(definition, "Range"), cost = Read(definition, "Cost"),
+        events = outcomes.Select(item => item.ToString()).ToArray(), traits, formationTraits, layout
+    });
+}
+var follow = new Dictionary<string, string[]>();
+foreach (var item in events)
+    follow[item.ToString()] = entries.Select(row => (string)Read(Read(row, "Item1"), "Id"))
+        .Where(id => Call("ResultFollow", id, item) != null).ToArray();
+return Newtonsoft.Json.JsonConvert.SerializeObject(new { spells, follow });

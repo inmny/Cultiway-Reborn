@@ -7,11 +7,12 @@ namespace Cultiway.Content.Libraries;
 public readonly struct CultivationResourceContext
 {
     /// <summary>创建一次修炼资源访问上下文。</summary>
-    public CultivationResourceContext(ActorExtend actor, int tileX = -1, int tileY = -1)
+    public CultivationResourceContext(ActorExtend actor, int tileX = -1, int tileY = -1, int radius = 0)
     {
         Actor = actor;
         TileX = tileX;
         TileY = tileY;
+        Radius = radius;
     }
 
     /// <summary>支付修炼消耗的角色。</summary>
@@ -22,6 +23,9 @@ public readonly struct CultivationResourceContext
 
     /// <summary>指定来源地块纵坐标；负数表示使用角色当前地块。</summary>
     public int TileY { get; }
+
+    /// <summary>主动吐纳可达半径。零表示只操作指定格。</summary>
+    public int Radius { get; }
 }
 
 /// <summary>从一项修炼资源中原子地扣除不超过请求值的数量。</summary>

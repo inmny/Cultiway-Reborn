@@ -86,6 +86,7 @@ internal static partial class RoofPebbleCast {
     internal static int HitRoof(Building house, Actor source, int damage)
     {
         int before = house.getHealth();
+        if (!SkillV4.WorldInfluence.CanDamage(house, source, true)) return 0;
         damage = Mathf.Min(before - 1, damage);
         if (damage > 0)
             house.getHit(damage, pFlash: false, pAttackType: AttackType.Other, pAttacker: source,

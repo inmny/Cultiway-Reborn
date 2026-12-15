@@ -25,7 +25,7 @@ internal static class CrossBladesV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class CrossShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class CrossShape : SpellShape, ISceneBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -38,10 +38,10 @@ internal static class CrossBladesV4
         {
             CrossArt art = Art(cast.Visuals, part.Step.Index);
             Actor actor = cast.Caster;
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = cast.Foot;
             art.Forward = part.Step.Forward;
             ActorActionControl stance = null;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
             {
                 stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
@@ -138,7 +138,7 @@ internal static class CrossBladesV4
         private void Read(in SpellFrame frame, float open)
         {
             float span = WorldSpellEffects.GroundScale(frame.ContactSize);
-            float size = frame.Size.z / frame.ContactSize.z;
+            float size = frame.DetailScale;
             Grand = size > 1f;
             Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             low = OpenBlade(false, Mathf.Lerp(.29f, 1f, open), frame.Position, Forward, span, cast.Local == null ? World.world : null, kingdom,
@@ -157,13 +157,13 @@ internal static class CrossBladesV4
                 direction: low.Axis)));
             if (high.Block != null) contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Obstacle, high.Stop,
                 direction: high.Axis)));
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            CombatTargeting.CaptureBodies(frame.Position, CrossBladesCast.Range *
-                WorldSpellEffects.GroundScale(frame.ContactSize), enemies, excluded, bodies);
+            var map = cast.Local == null ? World.world : null;
+            cast.CaptureBodies(frame.Position, CrossBladesCast.Range *
+                WorldSpellEffects.GroundScale(frame.ContactSize), excluded, bodies);
             foreach (var body in bodies)
                 if (cast.Allows(body.Boundary.A) &&
-                    (Contact(low, body.Boundary, World.world, Allowed, out BladeContact hit) ||
-                     Contact(high, body.Boundary, World.world, Allowed, out hit)))
+                    (Contact(low, body.Boundary, map, Allowed, out BladeContact hit) ||
+                     Contact(high, body.Boundary, map, Allowed, out hit)))
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, hit.Point, body.Id, direction: hit.Axis)));
         }
 

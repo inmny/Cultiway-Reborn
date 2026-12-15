@@ -17,7 +17,7 @@ internal sealed partial class SpellSourceRuntime
     private void ResolveOutlet(Outlet port, SpellInstance part, float now)
     {
         Group group = port.Owner;
-        SpellSource source = group.Source;
+        SpellSource source = part.Recipe.Source;
         var step = part.Step;
         Vector3 natural = source.Outlet(step);
         if (source.Kind == SpellSourceKind.Cloud || source.Delivery is SpellDelivery.Overhead or SpellDelivery.Drop)
@@ -34,6 +34,12 @@ internal sealed partial class SpellSourceRuntime
         Vector3 point = default;
         switch (source.Kind)
         {
+            case SpellSourceKind.Companion:
+            case SpellSourceKind.Device:
+            case SpellSourceKind.Dharma:
+                if (!group.Station.Sample(now, out point)) group.Invalid = true;
+                else group.Centre = point;
+                break;
             case SpellSourceKind.Borrow:
             case SpellSourceKind.Imprint:
                 point = port.Mark.Point;
@@ -49,7 +55,12 @@ internal sealed partial class SpellSourceRuntime
                 break;
             case SpellSourceKind.Gate:
                 // 各门轮流承接阵位。门数有上限，弹数由配方决定。
-                point = group.Gates[port.Slot % group.Gates.Length];
+                if (part.Recipe.Swarm is { } swarm)
+                {
+                    Vector3 centre = world.LocalCaster?.Foot ?? SpatialActorPose.Foot(world.Caster);
+                    point = centre + up * 1.55f + swarm.Offset(port.Slot, age, group.Aim.Forward);
+                }
+                else point = group.Gates[port.Slot % group.Gates.Length];
                 break;
             case SpellSourceKind.Vein:
                 point = step.Origin;
@@ -152,6 +163,7 @@ internal sealed partial class SpellSourceRuntime
     internal bool CanRelease(SpellInstance part)
     {
         if (!outlets.TryGetValue(part.Step.Index, out var port) || port.Owner.Invalid || port.Owner.End >= 0f) return false;
+        if (port.Owner.Station != null && Vector2.Distance(port.Point, part.Step.Aim) > part.Recipe.Source.Reach + .001f) return false;
         if (port.Owner.Source.Kind != SpellSourceKind.Vein) return true;
         if (world.Local is { } local)
         {
@@ -178,13 +190,6 @@ internal sealed partial class SpellSourceRuntime
         foreach (Group group in groups)
         {
             if (group.End < 0f) Retire(group, 0f);
-            RemoveFigure(group);
         }
-    }
-
-    /// <summary>借用原版整身帧，退场时只销毁显示对象。</summary>
-    private static void RemoveFigure(Group group)
-    {
-        if (group.Figure != null) Object.Destroy(group.Figure.gameObject);
     }
 }

@@ -17,6 +17,8 @@ internal sealed class LocalSpellModels
 {
     internal readonly List<PixelDraw> Draws = new();
     internal Sprite Actor;
+    /// <summary>只在读取修士本人时记录近招的境界。</summary>
+    internal int StrikeTier;
     private PixelImage body;
     private Vector2 outlet;
     private ArtifactBodyProfile profile;
@@ -27,10 +29,9 @@ internal sealed class LocalSpellModels
     internal void Figure(Vector3 centre, float height, bool right, string tint, float opacity)
     {
         if (Actor == null) return;
-        var art = PixelFxMeshView.SpriteImage(Actor);
         ColorUtility.TryParseHtmlString(tint, out Color color);
-        float width = height * art.Width / art.Height;
-        Add(art, centre, Vector3.right * (right ? -width : width), Vector3.forward * height, color, opacity);
+        color.a = opacity;
+        ActorProjection.Paint(Draws, new ActorProjection.Pose(Actor, right), centre, height, color);
     }
 
     /// <summary>入场时把原物品投影成局部画稿。重播复用像素和出手点，场内没有操作原物品的入口。</summary>

@@ -27,6 +27,14 @@ internal sealed class FamilyFarmContent : ICanInit
         crop.resources_given.Clear(); crop.addResource(FamilyFarmService.RawGrainId, 1);
         // 城市建设沿用原版占地检查，农田地表不再阻挡房屋和公共建筑。
         TopTileLibrary.field.can_build_on = true;
+        // 饥饿依然扣血。只有原版即将因无粮而清空工作时，才让已认领的农活继续。
+        StatusAsset starving = AssetManager.status.get("starving");
+        WorldAction seekFood = starving.action;
+        starving.action = (target, tile) =>
+        {
+            if (target is Actor actor && FamilyFarmService.KeepWorkingForFood(actor)) return false;
+            return seekFood(target, tile);
+        };
         var farmer = AssetManager.job_actor.get("farmer");
         var publicTasks = farmer.tasks.ToArray();
         farmer.tasks.Clear(); farmer.addTask(ActorTasks.FamilyFarmWork.id); farmer.addCondition(new CondFamilyFarmPolicy());

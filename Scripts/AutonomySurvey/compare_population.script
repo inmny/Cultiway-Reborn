@@ -1,0 +1,107 @@
+// 用独立游戏读同一份副本。每个用例结束后解除探针并暂停，绝不覆盖输入存档。
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Content.FamilyFarming;
+using Cultiway.Core.CollectiveProjects;
+using HarmonyLib;
+using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
+
+var duration = double.Parse("__SECONDS__", System.Globalization.CultureInfo.InvariantCulture);
+var speed = "__SPEED__";
+var weather = "__ERA__";
+var assembly = typeof(CollectiveProjectService).Assembly;
+foreach (var boost in new[] {DebugOption.FastCultures, DebugOption.CityInfiniteResources,
+    DebugOption.CityFastConstruction, DebugOption.CityFastUpgrades}) DebugConfig.setOption(boost, false);
+Config.isEditor = false;
+AccessTools.Field(typeof(Cultiway.ModClass), "autoCreateDeveloperSubWorld").SetValue(Cultiway.ModClass.I, false);
+Application.runInBackground = true;
+UnityEngine.Screen.SetResolution(800, 450, false);
+QualitySettings.vSyncCount = 0;
+Application.targetFrameRate = 240;
+Game.Resume();
+Config.setWorldSpeed("x1", false);
+const string save = @"__SAVE__";
+if (!System.IO.File.Exists(System.IO.Path.Combine(save,"map.wbox"))) throw new Exception("缺少输入世界");
+World.world.save_manager.loadWorld(save);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+if (Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup) throw new Exception("存档恢复异常");
+var map = World.world;
+if (weather == "second") ((WorldAgeManager)AccessTools.Field(typeof(MapBox),"era_manager").GetValue(map)).setCurrentSlotIndex(1, 0f);
+var hook = new Harmony("cultiway.survey.population.compare");
+var frames = new List<double>();
+var samples = new List<object>();
+var identity = map.map_stats;
+var start = map.getCurWorldTime();
+void Sample()
+{
+    var people = map.units.getSimpleList().Where(a => a.isAlive() && a.asset.civ).ToList();
+    samples.Add(new { t = map.getCurWorldTime()-start, n = people.Count, kids = people.Count(a => a.isBaby()),
+        hungry = people.Count(a => a.needsFood() && a.isStarving()), food = map.cities.list.Sum(c=>c.countFoodTotal()),
+        eligible = people.Count(a => a.isAdult() && a.haveNutritionForNewBaby()), cities = map.cities.list.Count });
+}
+try
+{
+    HarmonyMethod Probe(string name) => new HarmonyMethod(typeof(RecoverySample), name);
+    foreach (var planner in assembly.GetTypes().Where(t => !t.IsAbstract && typeof(ICollectiveProjectPlanner).IsAssignableFrom(t)))
+        hook.Patch(planner.GetMethod("CollectProposals"), prefix:Probe("Begin"), postfix:Probe("End"));
+    hook.Patch(AccessTools.Method(typeof(Actor),"countDeath"),prefix:Probe("Death"));
+    hook.Patch(AccessTools.Method(typeof(FamilyFarmService),"Complete"),prefix:Probe("Work"),postfix:Probe("Completed"));
+    hook.Patch(AccessTools.Method(typeof(DisasterLibrary),"getRandomAssetFromPool"),prefix:Probe("Draw"));
+    Sample();
+    Randy.resetSeed(82417);
+    Config.setWorldSpeed(speed, false);
+    Config.time_scale_asset.render_skip = speed == "x40";
+    var clock = Stopwatch.StartNew();
+    double next = 180, previous = 0;
+    var gc = GC.CollectionCount(0);
+    Game.Resume();
+    Config.paused = false;
+    while (map.getCurWorldTime()-start < duration)
+    {
+        await Game.NextFrame();
+        double now = clock.Elapsed.TotalMilliseconds;
+        frames.Add(now-previous);
+        previous = now;
+        if (!ReferenceEquals(identity,map.map_stats) || now > 460000) throw new Exception("换图或超时");
+        if (map.getCurWorldTime()-start >= next && next < duration) { Sample(); next += 180; }
+    }
+    Config.paused = true;
+    clock.Stop();
+    Sample();
+    frames.Sort();
+    return new { speed, start, duration, seconds=clock.Elapsed.TotalSeconds, samples, frames=frames.Count,
+        p50=frames[frames.Count/2], p95=frames[(int)(frames.Count*.95)], gc=GC.CollectionCount(0)-gc,
+        RecoverySample.planningMs, RecoverySample.calls, RecoverySample.proposals, RecoverySample.counts,
+        WorldCalendar.DaySeconds, identity.world_age_id };
+}
+finally { Config.paused = true; hook.UnpatchSelf(); }
+
+public static class RecoverySample
+{
+    public static double planningMs;
+    public static int calls, proposals;
+    public static Dictionary<string,int> counts = new Dictionary<string,int>();
+    static void Count(string key) { counts.TryGetValue(key,out var current); counts[key] = current + 1; }
+    public static void Draw() => Count("disaster");
+    public static void Begin(out long __state) => __state = Stopwatch.GetTimestamp();
+    public static void End(long __state, ICollection<CollectiveProjectProposal> __1)
+    {
+        planningMs += (Stopwatch.GetTimestamp()-__state)*1000d/Stopwatch.Frequency;
+        calls++;
+        proposals += __1.Count;
+    }
+    public static void Work(Actor __0, out string __state) => __state = FamilyFarmService.CurrentAction(__0.id);
+    public static void Completed(string __state, bool __result) { if (__result) Count("work."+__state); }
+    public static void Death(Actor __instance, AttackType pType)
+    {
+        if (!__instance.asset.civ) return;
+        Count("death."+pType);
+        if (pType==AttackType.Starvation && __instance.isBaby()) Count("childHunger");
+        if (pType==AttackType.Gravity && !__instance.inMapBorder()) Count("outside");
+    }
+}

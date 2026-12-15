@@ -13,6 +13,29 @@ internal sealed class ActorActionControl(long actor, bool movement, bool height)
     private readonly bool controlsMovement = movement;
     private readonly bool controlsHeight = height;
 
+    /// <summary>当前动作的抗打断强度，随整人动作一同归还。</summary>
+    private float stability;
+
+    /// <summary>执行者承诺可以被打断，收势和纯粹的移动占用不产生打断。</summary>
+    internal bool Interruptible;
+    /// <summary>控制命中后撤销本次行动，净化不会重新发出已经取消的待发招式。</summary>
+    internal bool Interrupted { get; private set; }
+
+    internal static bool Interrupt(long id)
+    {
+        if (!active.TryGetValue(id, out var action) || !action.Interruptible || action.Interrupted) return false;
+        action.Interrupted = true;
+        action.stability = 0f;
+        return true;
+    }
+
+    /// <summary>执行者报告实际阶段。冲刺和承力动作发力时更稳，收势立即让出空隙。</summary>
+    internal void SetStability(bool exerting, bool braced) =>
+        stability = exerting ? braced || controlsHeight ? 36f : 9f : 0f;
+
+    /// <summary>受击只读当前有效的控制者。</summary>
+    internal static float Stability(long actor) => active.TryGetValue(actor, out var action) ? action.stability : 0f;
+
     /// <summary>检查这次行动本身仍在运行，供外力、收尾和接触复查。</summary>
     internal bool IsHeld => active.TryGetValue(actorId, out ActorActionControl owner) && owner == this;
 

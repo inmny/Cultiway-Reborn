@@ -102,7 +102,7 @@ internal sealed partial class FireballDrawing : IDisposable
         float compact = Smooth(.50f, 1f, progress);
         float r = Max(1f, radius * density * Lerp(.22f, 1f + (visualScale - 1f) * .46f, compact));
         float opacity = Clamp01(progress * 2f);
-        if (IsSun)
+        if (IsSun || radius >= 1.25f)
             SunCore(front, centrePixel, facing, r, time, 3557, Lerp(.72f, .59f, compact), 1f, opacity);
         else
             PaintFireCore(front, centrePixel, facing, r, time, 3557, Lerp(.90f, .74f, compact), 0f, opacity);
@@ -125,7 +125,7 @@ internal sealed partial class FireballDrawing : IDisposable
         float roll = Min(1f, age * 9f);
         float stretch = path == FireballPath.Orbit ? .94f : Lerp(.70f, 1.18f, roll);
         Vector2 p = Air(at);
-        if (!IsSun)
+        if (!IsSun && radius < 1.25f)
         {
             if (path is FireballPath.Orbit or FireballPath.Rain)
                 PaintFireCore(canvas, p, axis, r, age, seed, stretch,
@@ -195,7 +195,7 @@ internal sealed partial class FireballDrawing : IDisposable
             OtherImpact(p, foot, forward, r, age, seed, kind);
             return;
         }
-        if (IsSun)
+        if (IsSun || limit >= 5.8f && at.z < 1.5f)
         {
             CrimsonSunFire.Draw(ground, front, foot, r, limit * density, age, hot, seed);
             return;

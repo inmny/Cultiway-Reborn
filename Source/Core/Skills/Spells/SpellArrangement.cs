@@ -49,6 +49,51 @@ internal sealed class SpellArrangement
     public SpellArrangementMode Mode;
     /// <summary>同拍的阵位相邻，第一拍的时点是零。</summary>
     public SpellSlot[] Slots = [];
+    /// <summary>混合法体各保留自己的施放与结果，按同一批里的实际序号取位。</summary>
+    internal int FirstSlot;
+    /// <summary>按出手时间排序后的原始序号。原术每组只有一份时省略。</summary>
+    private int[] volleyOrder;
+    /// <summary>原术一组的份数。组内时差、扇角和纵深单独保留。</summary>
+    internal int VolleySize { get; private set; } = 1;
+
+    /// <summary>外层决定哪几组一起出手。组内沿用原术的时差，交错时按先后再按原序排定。</summary>
+    internal void ExpandVolleys(SpellRecipe basis)
+    {
+        if (basis.Count == 1) return;
+        if (basis.Count > SpellSwarm.MaxParts / Slots.Length)
+            throw new System.IO.InvalidDataException("展开原术后法体数量超过整阵上限");
+        VolleySize = basis.Count;
+        int gap = Mathf.RoundToInt(basis.Interval * 1000f);
+        int count = Slots.Length * VolleySize;
+        volleyOrder = new int[count];
+        for (int i = 0; i < count; i++) volleyOrder[i] = i;
+        int Time(int i) => Slots[i / VolleySize].Delay + i % VolleySize * gap;
+        System.Array.Sort(volleyOrder, (left, right) =>
+        {
+            int order = Time(left).CompareTo(Time(right));
+            return order != 0 ? order : left.CompareTo(right);
+        });
+        var expanded = new SpellSlot[count];
+        for (int i = 0; i < count; i++)
+        {
+            int at = Time(volleyOrder[i]);
+            if (at > 6000) throw new System.IO.InvalidDataException("原术最后一发超过放行时限");
+            expanded[i] = new SpellSlot(0, 0, 0, at);
+        }
+        Slots = expanded;
+    }
+
+    /// <summary>不同成员共用时刻表。每个成员的扇角与分叉仍按本术的组内份数计算。</summary>
+    internal void UseSchedule(SpellSlot[] slots, int[] indices, int count)
+    {
+        Slots = slots;
+        volleyOrder = indices;
+        VolleySize = count;
+    }
+
+    /// <summary>原术的组内编号用于读取各份轨迹，阵位编号仍用于接续、绘制和去重。</summary>
+    internal int Member(int index) => volleyOrder == null ? 0 : volleyOrder[index] % VolleySize;
+
     /// <summary>单次术的准备时间调整，以毫秒计。</summary>
     public int Preparation = 0;
     /// <summary>法术脱手后可自行布置后续阵位。</summary>

@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat.BasicSpells;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -29,6 +30,9 @@ internal sealed class SpellV4CreationRequest
     public ConstructionInspiration Inspiration;
     /// <summary>受理时按稳定顺序记录的已学术式编号。</summary>
     public string[] Known;
+    /// <summary>发起创法时已具备的契约、机架、器身或元神出口。</summary>
+    public string[] Stations = [];
+    internal bool CanUse(string id) => !SpellV4Catalog.RequiresStation(id) || Stations?.Contains(id) == true;
     /// <summary>骑士本次真正练过的原招。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string KnightBasis;
@@ -79,6 +83,8 @@ internal static class SpellV4Creations
         {
             if (id == null || !visited.Add(id) || !designs.TryGetValue(id, out var entry)) return;
             Visit(entry.Design.Follow);
+            if (entry.Design.Stages != null)
+                foreach (var stage in entry.Design.Stages) Visit(stage.Spell);
             ordered.Add(entry.Design);
         }
     }
@@ -96,6 +102,7 @@ internal static class SpellV4Creations
     internal static SpellV4CreationRequest Capture(ActorExtend actor, int level, bool mana = false) => new()
     {
         Level = level,
+        Stations = SpellV4Catalog.CaptureStations(actor.Base),
         Inspiration = ConstructedAbilityService.ReadSpellInspiration(actor),
         Known = LearnedSpellV4Abilities.KnownRecipes(actor, mana).OrderBy(id => id, StringComparer.Ordinal).Take(128).ToArray(),
     };
@@ -135,6 +142,11 @@ internal static class SpellV4Creations
                 if (Build(draft) is { } spell) yield return (spell, request.PracticedVariant ?? request.KnightBasis);
             yield break;
         }
+        if (source != null || request.Level >= 2 && random.Next(3) != 0)
+        {
+            foreach (var (draft, parent) in StageDrafts(request, random, source))
+                if (Build(draft) is { } spell) yield return (spell, parent);
+        }
         var pairs = new Dictionary<string, (string Spell, SpellEventKind Result)[]>(StringComparer.Ordinal);
         foreach (string basis in request.Known.Select(SpellV4Catalog.FamilyOf).Distinct(StringComparer.Ordinal))
             pairs[basis] = SpellV4Catalog.ResultsOf(basis).SelectMany(result => request.Known
@@ -158,6 +170,16 @@ internal static class SpellV4Creations
                 request, random, favorControl: true);
             string basis = SpellV4Catalog.FamilyOf(original);
             SpellV4Design previous = DesignOf(original);
+            if (request.Level >= 4 && previous?.Affixes.Contains(SpellV4Catalog.GatherForce) == true &&
+                explored.Add(original + "/gather"))
+            {
+                // 只升级聚势，保留该成品已有的成员、节拍、来源和接续。
+                var draft = previous.CopyForEdit();
+                draft.Affixes = draft.Affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
+                    .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+                if (Build(draft) is { } upgrade) yield return (upgrade, original);
+            }
+            if (previous?.Stages != null || previous?.Swarm != null) continue;
             string[] allowed = SpellV4Catalog.AffixOptions(basis);
             var affixes = new List<string>((previous?.Affixes ?? []).Where(allowed.Contains));
             SpellArrangement arrangement = previous?.Arrangement;
@@ -194,15 +216,6 @@ internal static class SpellV4Creations
 
             bool gathered = affixes.Contains(SpellV4Catalog.GatherForce);
             bool deepGathered = affixes.Contains(SpellV4Catalog.DeepGatherForce);
-            if (gathered && request.Level >= 4 && explored.Add(original + "/gather"))
-            {
-                var upgrade = Build(new SpellV4Design { Rules = cadence.HasValue ? 3 : 2, Basis = basis,
-                    Affixes = affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
-                        .OrderBy(id => id, StringComparer.Ordinal).ToArray(), Cadence = cadence, Follow = follow, On = on,
-                    AutoFollow = autoFollow, DamageFrequency = frequency, Imprint = timing });
-                if (upgrade != null) yield return (upgrade, original);
-            }
-
             if (affixes.FirstOrDefault(SpellV4Catalog.IsSource) is { } sourceId &&
                 SpellV4Catalog.UpgradeSource(sourceId, request.Level) is { } nextSource &&
                 explored.Add(original + "/source"))
@@ -230,17 +243,16 @@ internal static class SpellV4Creations
                 affixes.Any(id => SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id));
             bool hasRoom = affixes.Count + (hasPattern ? 1 : 0) < capacity;
             string[] options = hasRoom || canCompleteFlight && cadence.HasValue && affixes.Count == 1
-                ? allowed.Where(id => !SpellV4Catalog.IsExpanded(id) && !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
+                ? allowed.Where(id => request.CanUse(id) && !SpellV4Catalog.IsExpanded(id) && !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
                 (cadence?.Layout != SpellV4Layout.Ring || !SpellV4Catalog.ConflictsWithRing(id)) &&
                 (id != SpellProjectileOptions.Guard || cadence?.Layout == SpellV4Layout.Ring) &&
                 (!SpellV4Catalog.IsSource(id) || cadence?.Layout is not (SpellV4Layout.Ring or SpellV4Layout.Route) &&
                     arrangement?.Mode is not (SpellArrangementMode.Ring or SpellArrangementMode.Route)) &&
                 SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
-                (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
+                (id != SpellV4Catalog.GatherForce || !deepGathered)).ToArray() : [];
             var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
                 affixes.Any(SpellV4Catalog.IsFlight)) ? SpellV4Catalog.ArrangementOptions(basis)
-                .Where(pattern => (!gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo) &&
-                    (pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing))).ToArray() : [];
+                .Where(pattern => pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing)).ToArray() : [];
             var routes = previous != null && previous.Affixes.Length > 0
                 ? SpellV4Catalog.ResultsOf(original).SelectMany(result => request.Known
                     .Where(next => next != basis && SpellV4Catalog.ResultFollow(next, result) != null)
@@ -287,6 +299,156 @@ internal static class SpellV4Creations
         }
     }
 
+    /// <summary>从已学成品继续推演，保留原来每项约束。阵形、运动与结果分别取样。</summary>
+    private static IEnumerable<(SpellV4Design Draft, string Parent)> StageDrafts(SpellV4CreationRequest request,
+        System.Random random, string source)
+    {
+        if (request.Level < 2 || request.Known.Length == 0) yield break;
+        if (source != null && !request.Known.Contains(source)) yield break;
+        var pool = request.Known.Where(id => SpellV4Catalog.RecipeFor(id) != null).ToArray();
+        if (pool.Length == 0) yield break;
+        // 先从已经掌握的独立飞行术里找互补的同伴，避免反复抽到地面或身体动作。
+        if (request.Level >= 3 && random.Next(2) == 0)
+        {
+            string[] pilots = pool.Where(id => SpellV4Catalog.CanGuide(id)).ToArray();
+            if (pilots.Length > 1 && (source == null || pilots.Contains(source)))
+            {
+                string lead = source ?? PickSpell(pilots, request, random, true);
+                var formation = new SpellSwarm
+                {
+                    From = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1),
+                    To = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1),
+                    Beat = random.Next(85, 155), Window = random.Next(480, 420 + 220 * Mathf.Min(request.Level, 6)),
+                    Extent = random.Next(7, 18), Shift = random.Next(300, 711)
+                };
+                formation.Wave = random.Next(1, formation.Count + 1);
+                var draft = new SpellV4Design { Rules = 3, Basis = lead, Swarm = formation };
+                DevelopFormation(draft, formation, request, random, SpellV4Catalog.GroupMode.RoutedFlight);
+                if (draft.Companions != null) yield return (draft, lead);
+            }
+        }
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            var parent = source ?? PickSpell(pool, request, random, true);
+            var recipe = SpellV4Catalog.RecipeFor(parent);
+            if (recipe == null || !SpellV4Catalog.TryGet(parent, out var definition)) continue;
+            var draft = DesignOf(parent)?.CopyForEdit() ?? new SpellV4Design { Basis = parent, Rules = 3 };
+            if (!SpellV4Catalog.TryGet(draft.Basis, out var basis)) continue;
+            var original = SpellV4Catalog.RecipeFor(draft.Basis);
+            var mode = SpellV4Catalog.GroupFor(basis, original);
+            bool canGroup = mode != SpellV4Catalog.GroupMode.None && draft.Cadence == null && draft.Arrangement == null &&
+                recipe.Opening.Seconds <= 0 && !draft.Affixes.Contains("sky_fall");
+            if (canGroup && (random.Next(2) == 0 || pool.Length == 1))
+            {
+                int extent = Mathf.Clamp(Mathf.FloorToInt(definition.Range * 1.6f), 4, 28);
+                var swarm = draft.Swarm ?? new SpellSwarm
+                {
+                    From = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1),
+                    Extent = random.Next(4, extent + 1), Beat = random.Next(80, 171),
+                    Window = random.Next(460, 460 + 240 * Mathf.Min(6, request.Level)),
+                    Distribute = random.Next(2) == 0
+                };
+                swarm.Window = Math.Min(swarm.Window, (SpellSwarm.MaxParts / original.Count - 1) * swarm.Beat);
+                swarm.To = (SwarmLayout)random.Next((int)SwarmLayout.Arc + 1);
+                swarm.Wave = random.Next(1, swarm.Count + 1);
+                swarm.Spacing = random.Next(90, 251);
+                if (mode == SpellV4Catalog.GroupMode.RoutedFlight && request.Level >= 3 && !draft.Affixes.Any(SpellV4Catalog.IsFlight))
+                {
+                    var path = new List<SpellFlightRoute> { (SpellFlightRoute)random.Next(1, 3) };
+                    if (random.Next(2) == 0) path.Add((SpellFlightRoute)random.Next(1, 3));
+                    if (random.Next(2) == 0) path.Add(SpellFlightRoute.Return);
+                    swarm.Path = path.ToArray();
+                }
+                if (request.Level >= 3 && SpellV4Catalog.CanJoin(draft.Basis) && recipe.Source == null)
+                    DevelopFormation(draft, swarm, request, random, mode);
+                draft.Swarm = swarm;
+                yield return (draft, parent);
+                continue;
+            }
+            if (draft.Stages?.Length >= Mathf.Min(request.Level, 6)) continue;
+            int scope = -1;
+            string provider = parent;
+            if (draft.Companions != null && random.Next(2) == 0)
+            {
+                scope = random.Next(draft.Companions.Length + 1);
+                provider = scope == 0 ? draft.Basis : draft.Companions[scope - 1];
+            }
+            var events = SpellV4Catalog.ResultsOf(provider).Append(SpellEventKind.Released).ToArray();
+            bool trail = SpellV4Catalog.Travels(SpellV4Catalog.FamilyOf(provider)) && random.Next(3) == 0;
+            var trigger = trail ? SpellEventKind.Travelled : events[random.Next(events.Length)];
+            var child = PickSpell(pool, request, random, false);
+            if (child == parent || child == draft.Follow) continue;
+            var stage = new SpellStage { Spell = child, On = trigger, Member = scope };
+            if (trail)
+                stage.Limit = Mathf.Clamp(Mathf.CeilToInt(recipe.Duration / .16f) * recipe.Count, 1, 6);
+            else if (scope < 0 && recipe.Count > 1 && trigger is SpellEventKind.Ground or SpellEventKind.Damage or SpellEventKind.Arrived &&
+                random.Next(2) == 0)
+                stage.Gather = random.Next(2, recipe.Count + 1);
+            else if (request.Level >= 3)
+            {
+                stage.Delay = random.Next(0, 5) * 80;
+                stage.Repeat = random.Next(1, Mathf.Min(4, request.Level));
+                if (stage.Repeat > 1) stage.Interval = random.Next(140, 390);
+            }
+            draft.Stages = [.. draft.Stages ?? [], stage];
+            yield return (draft, parent);
+        }
+    }
+
+    /// <summary>按已学的不同形体、投送资格和成长层次推演编队。最终仍由正常编译检查词条。</summary>
+    private static void DevelopFormation(SpellV4Design draft, SpellSwarm swarm, SpellV4CreationRequest request,
+        System.Random random, SpellV4Catalog.GroupMode mode)
+    {
+        bool routed = mode == SpellV4Catalog.GroupMode.RoutedFlight && SpellV4Catalog.CanGuide(draft.Basis) &&
+            !draft.Affixes.Any(SpellV4Catalog.IsFlight);
+        if (routed && random.Next(4) != 0)
+        {
+            swarm.Bond = (SwarmBond)random.Next(1, (int)SwarmBond.Wheel + 1);
+            swarm.Returns = random.Next(1, Mathf.Clamp(request.Level - 1, 2, 4));
+            swarm.Path = [];
+            swarm.Distribute = swarm.Bond == SwarmBond.Enclose;
+            if (swarm.Bond == SwarmBond.Enclose && draft.Affixes.Length == 0 && random.Next(2) == 0)
+                draft.Affixes = [SpellProjectileOptions.Guard];
+            if (swarm.Bond == SwarmBond.Train)
+            {
+                swarm.Wave = Mathf.Max(1, swarm.Count / 6);
+                swarm.Spacing = random.Next(75, 141);
+            }
+        }
+        if (draft.Companions != null || random.Next(4) == 0) return;
+        var candidates = request.Known.Select(SpellV4Catalog.FamilyOf).Distinct().Where(id =>
+            id != draft.Basis && SpellV4Catalog.CanJoin(id) &&
+            (swarm.Path.Length == 0 || SpellV4Catalog.CanGuide(id)) &&
+            SpellV4Catalog.TryGet(id, out var candidate) && candidate.Channel.HasFlag(Core.Skills.ActiveAbilities.ActiveAbilityChannel.Combat) &&
+            candidate.Role is BasicSpellRole.Attack or BasicSpellRole.Control)
+            .ToArray();
+        if (candidates.Length == 0) return;
+        string first = PickSpell(candidates, request, random, true);
+        draft.Companions = [first];
+        if (request.Level >= 4 && candidates.Length > 1 && swarm.Count >= 3 && random.Next(2) == 0)
+            draft.Companions = [first, PickSpell(candidates.Where(id => id != first).ToArray(), request, random, false)];
+        if (random.Next(2) == 0)
+            draft.Weights = Enumerable.Range(0, 1 + draft.Companions.Length).Select(_ => random.Next(1, 4)).ToArray();
+        if (random.Next(2) == 0)
+        {
+            int index = random.Next(draft.Companions.Length);
+            var local = SpellV4Catalog.AffixOptions(draft.Companions[index])
+                .Where(t => SpellV4Catalog.IsMemberTrait(t) && !draft.Affixes.Contains(t)).ToArray();
+            if (local.Length != 0)
+            {
+                draft.MemberTraits = Enumerable.Repeat("", draft.Companions.Length + 1).ToArray();
+                draft.MemberTraits[index + 1] = local[random.Next(local.Length)];
+            }
+        }
+        if (draft.Affixes.Length == 0 && random.Next(2) == 0)
+        {
+            var options = SpellV4Catalog.AffixOptions(draft.Basis).Where(SpellV4Catalog.IsSource)
+                .Where(k => request.CanUse(k) && !SpellV4Catalog.IsExpanded(k) && draft.Companions.All(id => SpellV4Catalog.AffixOptions(id).Contains(k)))
+                .ToArray();
+            if (options.Length != 0) draft.Affixes = [options[random.Next(options.Length)]];
+        }
+    }
+
     /// <summary>在已练招式的动作窗口内选择词条，并从共用基础术中尝试实际可接的后招。</summary>
     private static IEnumerable<SpellV4Design> KnightDrafts(SpellV4CreationRequest request, System.Random random)
     {
@@ -297,7 +459,7 @@ internal static class SpellV4Creations
         if (request.PracticedVariant != null && (previous?.IsKnight != true ||
             previous.Basis != request.KnightBasis || previous.WeaponGroup != request.WeaponGroup)) yield break;
         if (previous?.RefineDamage(request.Level) is { } refined) yield return refined;
-        SpellEventKind emitted = KnightSpellV4.Results(technique, motion);
+        SpellEventKind emitted = KnightSpellV4.Results(technique, motion, out bool lifts);
         var results = SpellV4Catalog.IndividualResults(emitted).ToArray();
         var compatible = request.Known.Concat(SpellV4Catalog.Recipes.Select(entry => entry.Definition.Id)
                 .Where(SpellV4Catalog.IsBasis)).Distinct(StringComparer.Ordinal)
@@ -310,6 +472,28 @@ internal static class SpellV4Creations
             ? DesignOf(id).Follow : SpellV4Catalog.FamilyOf(id)), StringComparer.Ordinal);
         string[] preferred = pool.Where(familiar.Contains).ToArray();
         SpellV4Cadence? cadence = previous?.Cadence;
+        // 高阶练招只从实际动作能产生的结果分流，后招仍取同一批合法候选。
+        if (request.Level >= 5 && previous?.Stages == null && random.Next(3) == 0)
+        {
+            bool guard = (emitted & SpellEventKind.Blocked) != 0;
+            var trigger = guard ? SpellEventKind.Blocked : SpellEventKind.Damage;
+            if ((guard || lifts) && previous?.On != trigger)
+            {
+                var candidates = pool.Where(id => compatible[id].Contains(trigger) && id != previous?.Follow)
+                    .OrderBy(_ => random.Next()).Take(2).ToArray();
+                if (candidates.Length == 2)
+                {
+                    var variant = previous?.CopyForEdit() ?? Draft(null, null, SpellEventKind.None, false, false);
+                    variant.Stages = [
+                        new SpellStage { On = trigger, Spell = candidates[0],
+                            Condition = guard ? StageCondition.GuardHeld : StageCondition.Lifted },
+                        new SpellStage { On = trigger, Spell = candidates[1],
+                            Condition = guard ? StageCondition.GuardBroken : StageCondition.Grounded }
+                    ];
+                    yield return variant;
+                }
+            }
+        }
         var patterns = KnightSpellV4.Cadences(technique, motion, cadence).OrderBy(_ => random.Next()).ToArray();
         if (cadence.HasValue)
         {
@@ -353,7 +537,7 @@ internal static class SpellV4Creations
         {
             Rules = 4, Basis = request.KnightBasis, WeaponGroup = request.WeaponGroup,
             Cadence = cadence, Follow = next, On = on, DirectionalFollow = directional, AutoFollow = autoFollow,
-            Affixes = previous?.Affixes ?? [], DamageFrequency = frequency,
+            Affixes = previous?.Affixes ?? [], DamageFrequency = frequency, Stages = previous?.Stages,
         };
     }
 

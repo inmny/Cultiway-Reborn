@@ -54,7 +54,7 @@ internal static class ShadowSiphonV4
                     Mathf.Clamp01(age / seconds)),
             Windup = CondenseTime,
             Duration = seconds,
-            VisualScale = context.Part.Recipe.VisualScale,
+            Allocated = true,
             GrowthSeconds = context.Part.Recipe.GrowthSeconds,
             Effects = [new(SpellEventKind.Expired, effect =>
             {
@@ -72,14 +72,14 @@ internal static class ShadowSiphonV4
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
-            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            var art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             art.Launch = part.Step.Origin;
             art.Axis = part.Step.Forward;
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            ShadowArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            ShadowArt art = Art(cast.Visuals, part.Step.Index, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (!returning && !part.IsFollowUp && part.Recipe.Origin == (OriginRule)NearFoot)
             {
                 Vector2 delta = (Vector2)part.Step.Aim - cast.Caster.current_position;
@@ -104,7 +104,7 @@ internal static class ShadowSiphonV4
             List<SpellContact> contacts)
         {
             if (returning || next.LandedAge < 0f) return SpellEventKind.None;
-            ShadowArt art = Art(cast.Visuals, next.Seed, part.Recipe.VisualScale, part.Recipe.GrowthSeconds);
+            ShadowArt art = Art(cast.Visuals, next.Seed, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (art.Spent) return SpellEventKind.None;
             art.Spent = true;
             Actor target = part.Recipe.Count == 1 && part.Recipe.Trajectory == (TrajectoryRule)Reach

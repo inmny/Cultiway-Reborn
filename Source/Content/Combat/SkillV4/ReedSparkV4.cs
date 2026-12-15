@@ -43,9 +43,8 @@ internal static class ReedSparkV4
         var world = (WorldSpellCast)context.World;
         SpellInstance part = context.Part;
         CastStep step = part.Step;
-        TrajectoryRule trajectory = part.Recipe.Trajectory;
         world.Visuals.UseArt(step.Index,
-            root => new SparkArt(new ReedSparkDrawing(root), progress => trajectory(step, progress * part.Duration)));
+            root => new SparkArt(new ReedSparkDrawing(root), progress => part.PlannedAt(progress * part.Duration)));
     }
 
     private static void Ignite(SpellEffectContext context)

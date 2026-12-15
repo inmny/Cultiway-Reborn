@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using Friflo.Engine.ECS;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
 using Newtonsoft.Json;
 using UnityEngine;
 using Cultiway.Core;

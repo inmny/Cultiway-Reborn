@@ -37,6 +37,13 @@ public static class StatusEffectSuppression
             sourcePowerLevel = source.a.GetExtend().GetPowerLevel();
         if (!sourcePowerLevel.HasValue) return true;
 
+        ControlGroup group = CombatControl.Group(effect);
+        if (group != ControlGroup.None)
+        {
+            resolvedDuration = CombatControl.Duration(target, group, resolvedDuration, sourcePowerLevel.Value);
+            return resolvedDuration > 0f;
+        }
+
         float levelGap = target.GetPowerLevel() - sourcePowerLevel.Value;
         if (levelGap <= 0f) return true;
 

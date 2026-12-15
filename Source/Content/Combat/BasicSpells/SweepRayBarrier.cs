@@ -50,7 +50,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         internal static AbilityCapsule Boundary(Vector3 pivot, Edge edge)
         {
-            float radius = Mathf.Clamp((edge.Reach - StartAt) * .5f, 0f, EdgeRadius);
+            float radius = Mathf.Clamp((edge.Reach - StartAt) * .5f, 0f, edge.Width);
             var pose = new AbilitySweepPose(pivot, Quaternion.AngleAxis(
                 Mathf.Atan2(edge.Direction.y, edge.Direction.x) * Mathf.Rad2Deg, Vector3.forward));
             return new AbilityCapsule(0, pivot + (Vector3)edge.Direction * StartAt,

@@ -62,6 +62,9 @@ internal static partial class SpellV4Catalog
     /// <summary>只把已经拆出画法和效果的基础术放进四代目录。</summary>
     internal static void Register()
     {
+        Core.Combat.Tactical.CombatWorldService.RallyCompanion = YaoBeasts.SpiritBond.Rally;
+        Core.Combat.Tactical.CombatWorldService.LinkedAlly = (a, b) =>
+            YaoBeasts.SpiritBond.Other(a) == b && !Core.Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(a, b);
         if (bases.Count != 0) return;
         AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball, Material.Fire);
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil, Material.Water);
@@ -83,6 +86,8 @@ internal static partial class SpellV4Catalog
         AddPrepared(StoneAndCharmV4.CharmDefinition, StoneAndCharmV4.CharmRecipe, Material.Yin);
         AddPrepared(SummonAndPortalV4.SummonDefinition, SummonAndPortalV4.SummonRecipe, Material.Yang);
         AddPrepared(SummonAndPortalV4.PortalDefinition, SummonAndPortalV4.PortalRecipe, Material.Space);
+        AddBasis("v4.spirit_blade", Material.Metal, SpellV4Content.Register("v4.spirit_blade", "SpiritBlade", "iron",
+            SpiritBladeV4.Recipe, 5f, hostileGround: true), SpiritBladeV4.Recipe, "Cultiway.SkillV4.SpiritBlade");
         AddPrepared(HomingVolleyV4.Definition, HomingVolleyV4.Recipe, Material.Metal);
 
     }
@@ -119,6 +124,12 @@ internal static partial class SpellV4Catalog
         AddBasis("v4.spark_mine", Material.Lightning, SparkMineCast.Registration, SparkMineV4.Recipe, "Cultiway.SkillV4.SparkMine");
         AddBasis("v4.wind_prune", Material.Wind, WindPruneCast.Registration, WindPruneV4.Recipe, "Cultiway.SkillV4.WindPrune");
         AddBasis("v4.douse_mist", Material.Water, DouseMistCast.Registration, DouseMistV4.Recipe, "Cultiway.SkillV4.DouseMist");
+        AddBasis("v4.restore_land", Material.Earth, new BasicSpellDefinition("v4.restore_land", "Cultiway.SkillV4.RestoreLand",
+            "element_root/earth", 5f, 8f, 0f, ActiveAbilityTargetMode.Point)
+        {
+            AimRule = (actor, order) => order.Object == null && WorldInfluence.CanRepair(GroundCoverageV4.At(order.Position)) &&
+                (actor.current_position - (Vector2)order.Position).sqrMagnitude <= 64f
+        }, TileWorkV4.Restore, "Cultiway.SkillV4.RestoreLand");
         AddBasis("v4.clean_earth", Material.Earth, CleanEarthCast.Registration, TileWorkV4.CleanEarth, "Cultiway.SkillV4.CleanEarth");
         AddBasis("v4.smother_tile", Material.Earth, SmotherTileCast.Registration, TileWorkV4.SmotherTile, "Cultiway.SkillV4.SmotherTile");
         AddBasis("v4.loam_press", Material.Earth, LoamPressCast.Registration, TileWorkV4.LoamPress, "Cultiway.SkillV4.LoamPress");
@@ -342,12 +353,32 @@ internal static partial class SpellV4Catalog
         SpellMaterialEffects.Assign(recipe, material);
         SetPayment(original, recipe);
         recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
+        recipe.DirectStrike = SpellActorActions.IsDirectStrike(recipe);
+        // 点地投射仍可手动瞄准，具有实际伤害的攻击法体也可由战斗选招。
+        bool damagingFlight = original.Role == BasicSpellRole.Attack && original.TargetMode == ActiveAbilityTargetMode.Point &&
+            AllowsSlots(original) && !original.PayOnEffect && !recipe.NeedsMotion && !recipe.SingleActivation &&
+            recipe.Shape is IWorldSpellLaunch and not (IWorldSpellBody or IWorldSpellResolvedAim) &&
+            recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still &&
+            (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Damage) != 0;
+        if (recipe.DirectStrike || damagingFlight) original.Channel |= ActiveAbilityChannel.Combat;
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
     }
 
     private static void SetPayment(BasicSpellDefinition definition, SpellRecipe recipe)
     {
+        // 一次登记，预览、正式出手、阵位分敌和接续均在排位后投地。离地运动与落地判定仍由法体负责。
+        recipe.GroundAim = recipe.Shape is IWorldSpellGroundBurst or GroundAreaV4.AreaShape;
+        foreach (var rule in recipe.ContactEvents)
+            if (rule.Apply == WorldSpellEffects.TouchGroundAtEnd && recipe.Shape is not IWorldSpellBody)
+                recipe.GroundAim = true;
+        recipe.NativeCount = recipe.Count;
+        recipe.Extent = recipe.WornProtection || recipe.Contact.Barrier > 0f ? SpellExtent.Guard :
+            recipe.Shape is GroundAreaV4.AreaShape ? SpellExtent.Surface :
+            recipe.Shape is IWorldSpellBody || recipe.NeedsMotion ? SpellExtent.Strike :
+            definition.PayOnEffect || recipe.SingleActivation || definition.TargetMode == ActiveAbilityTargetMode.Self ||
+            definition.TargetMode == ActiveAbilityTargetMode.Object && recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still
+                ? SpellExtent.Attached : SpellExtent.Body;
         recipe.Range = definition.Range;
         recipe.Radius = definition.Radius;
         recipe.Relation = definition.Relation;
@@ -355,13 +386,15 @@ internal static partial class SpellV4Catalog
         recipe.UpfrontCost = definition.PayOnEffect ? 0f : definition.Cost;
         recipe.EffectCost = definition.PayOnEffect ? definition.Cost : 0f;
         recipe.HasEffectPayment = definition.PayOnEffect;
+        WorldInfluence.Bind(recipe);
         if (definition.PayOnEffect) recipe.SingleActivation = true;
     }
 
     /// <summary>沿用主术的目标、支付和行动规则，组合术使用自己的消耗与实际编排。</summary>
     private static BasicSpellDefinition WithRecipe(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
         bool allowAutonomous = false, float? cost = null, string basisId = null, string follow = null) =>
-        new(id, label, original.Icon, cost ?? original.Cost, original.Range, basisId == null || recipe.Count == 1 ? original.Radius : 0f,
+        new(id, label, original.Icon, cost ?? original.Cost, recipe.Companions == null ? original.Range : recipe.Range,
+            basisId == null || recipe.Count == 1 ? original.Radius : 0f,
             (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim, input.Target,
                 powerLevel: input.PowerLevel, scopeAbility: basisId, scopeFollow: follow,
                 arrangementRange: original.Range), original.TargetMode)
@@ -369,7 +402,9 @@ internal static partial class SpellV4Catalog
             Channel = original.Channel,
             Mobility = original.Mobility,
             Relation = original.Relation,
-            Ready = recipe.Source?.Kind == SpellSourceKind.Artifact
+            Ready = SpellStation.Mobile(recipe.Source?.Kind)
+                ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellStation.Bind(actor, recipe.Source.Kind) != null
+                : recipe.Source?.Kind == SpellSourceKind.Artifact
                 ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellSourceRuntime.CanBorrow(actor)
                 : original.Ready,
             PrepareTarget = original.PrepareTarget,

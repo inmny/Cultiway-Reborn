@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Skills;
 using UnityEngine;
 using Cultiway.Content.Components;
@@ -29,7 +30,7 @@ internal readonly struct MagicUtilitySpellOption
         ActorExtend caster,
         ActiveAbilityHandle ability,
         float radius,
-        float demand, CompiledAbility construction = null, ConstructedWorldPreview preview = null, string action = null)
+        float demand, CompiledAbility construction = null, ConstructedWorldPreview preview = null, string action = null, TileOperationV4 tileWork = null)
     {
         Caster = caster;
         Ability = ability;
@@ -38,7 +39,11 @@ internal readonly struct MagicUtilitySpellOption
         Construction = construction;
         Preview = preview;
         Action = action;
+        TileWork = tileWork;
     }
+
+    /// <summary>单格原理直接读写指定的格子，半径为零。</summary>
+    internal TileOperationV4 TileWork { get; }
 
     /// <summary>已学构造的共享计划，旧法术为空。</summary>
     internal CompiledAbility Construction { get; }
@@ -55,6 +60,7 @@ internal readonly struct MagicUtilitySpellOption
     /// <summary>身体工作在原地图地块中心测方向，其他已接入能力沿用其原瞄点约定。</summary>
     /// <param name="tile">实际落点。</param>
     internal Vector3 TargetPoint(WorldTile tile) =>
+        TileWork != null ? GroundCoverageV4.Centre(tile) :
         Construction is { Body: null } ? tile.posV3 + new Vector3(.5f, .5f, 0) : tile.posV3;
 
     /// <summary>固定一次落点预估，其他候选不会改写已经选中的足迹。</summary>
@@ -95,7 +101,11 @@ internal static class MagicUtilitySpellResolver
     private static readonly Dictionary<(long Actor, CityMagicUtilityProjectGoal Goal), int> AbilityCursors = new();
 
     /// <summary>换世界后不沿用人物的旧搜索位置。</summary>
-    internal static void Clear() => AbilityCursors.Clear();
+    internal static void Clear()
+    {
+        AbilityCursors.Clear();
+        ProjectAbilityIndex.Clear();
+    }
     /// <summary>先检查城市是否有符合工程要求的法师，避免无人可执行时仍扫描全部地块。</summary>
     /// <param name="city">需要规划工程的城市。</param>
     /// <param name="allowWarriors">是否允许士兵参与。</param>
@@ -104,7 +114,7 @@ internal static class MagicUtilitySpellResolver
     {
         foreach (Actor actor in city.units)
         {
-            if (IsEligibleCaster(actor, city, allowWarriors)) return true;
+            if (IsEligibleCaster(actor, city, allowWarriors) && ProjectAbilityIndex.MayWork(actor.GetExtend())) return true;
         }
         return false;
     }
@@ -117,20 +127,28 @@ internal static class MagicUtilitySpellResolver
         ICollection<MagicUtilitySpellOption> output)
     {
         if (city == null || requiredEffect == null || output == null) return;
-        var seenContainers = new HashSet<(string, long)>();
+        var choices = new CityProjectOptions();
+        choices.Request(requiredEffect);
+        CollectRequested(city, allowWarriors, choices);
+        foreach (var option in choices.For(requiredEffect)) output.Add(option);
+    }
+
+    /// <summary>每名成员只向主动能力入口查询一次，按当前需要的作用分别筛选。</summary>
+    internal static void CollectRequested(City city, bool allowWarriors, CityProjectOptions choices)
+    {
+        using var abilities = new ListPool<ActiveAbilityHandle>();
         for (int i = 0; i < city.units.Count; i++)
         {
             Actor actor = city.units[i];
             if (!IsEligibleCaster(actor, city, allowWarriors)) continue;
-            ActorExtend actorExtend = actor.GetExtend();
-            using var abilities = new ListPool<ActiveAbilityHandle>();
-            ActiveAbilityService.Collect(actorExtend, abilities);
-            for (int abilityIndex = 0; abilityIndex < abilities.Count; abilityIndex++)
+            ActorExtend member = actor.GetExtend();
+            if (!ProjectAbilityIndex.MayWork(member)) continue;
+            ActiveAbilityService.Collect(member, abilities);
+            foreach (var effect in choices.Requested)
             {
-                ActiveAbilityHandle ability = abilities[abilityIndex];
-                if (!TryCreateOption(actorExtend, ability, requiredEffect, out MagicUtilitySpellOption option) ||
-                    !seenContainers.Add((option.Key, option.Construction == null ? 0 : actor.id))) continue;
-                output.Add(option);
+                for (int index = 0; index < abilities.Count; index++)
+                    if (TryCreateOption(member, abilities[index], effect, out var option))
+                        choices.Add(effect, option);
             }
         }
     }
@@ -192,6 +210,16 @@ internal static class MagicUtilitySpellResolver
         ISet<int> futureFarmTiles = null)
     {
         if (target == null || payload == null) return 0f;
+        if (option.TileWork != null)
+        {
+            if (option.TileWork == TileOperationV4.Restore && !WorldInfluence.Allows(WorldImpact.Cities))
+            {
+                var sect = option.Caster.sect;
+                if (!WorldInfluence.Allows(WorldImpact.Sects) || sect == null || sect.isRekt() ||
+                    sect.GetHomeCity() != option.Caster.Base.city) return 0f;
+            }
+            return allowed.Contains(target.tile_id) ? option.TileWork.Relief(target) : 0f;
+        }
         if (option.Construction != null)
         {
             Vector3 point = option.TargetPoint(target);
@@ -289,6 +317,18 @@ internal static class MagicUtilitySpellResolver
             string action = CityMagicUtilityProjectRules.ActionFor(requiredEffect);
             if (!CityMagicUtilityProjectRules.AcceptsConstruction(plan, action)) return false;
             option = new MagicUtilitySpellOption(caster, ability, 0, cost, plan, action: action);
+            return true;
+        }
+
+        if (ability.ProviderId == LearnedSpellV4Abilities.Provider)
+        {
+            if (requiredEffect != SkillSemantics.Effect.Cleanse ||
+                TileOperationV4.ProjectFor(ability.EntryId) is not { } operation ||
+                (ActiveAbilityService.GetChannels(caster, ability) & ActiveAbilityChannel.World) == 0 ||
+                !ActiveAbilityService.CanPrepare(caster, ability, null)) return false;
+            var recipe = SpellV4Catalog.RecipeFor(ability.EntryId);
+            option = new MagicUtilitySpellOption(caster, ability, 0, recipe.UpfrontCost + recipe.EffectCost,
+                action: operation.Name, tileWork: operation);
             return true;
         }
 

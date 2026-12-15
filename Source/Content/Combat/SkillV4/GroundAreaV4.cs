@@ -23,7 +23,10 @@ internal static class GroundAreaV4
     {
         if (recipe.Shape is not AreaShape area || source.Volume.Half.x <= .001f || source.Volume.Half.y <= .001f)
             return null;
-        return recipe.Copy(area.WithFootprint(Limit(source)));
+        var fitted = recipe.Copy(area.WithFootprint(Limit(source)));
+        // 已传入实际生效的分片。保留生长时序，但成熟时只填充原片。
+        fitted.Size = new Vector3(1f / recipe.Growth.x, 1f / recipe.Growth.y, recipe.Size.z);
+        return fitted;
     }
 
     /// <summary>同一上限用于继承覆盖和按落区布阵。</summary>
@@ -191,8 +194,8 @@ internal static class GroundAreaV4
 
         internal void RefreshCoverage(SpellInstance part, GroundCoverageV4.Field field, float at)
         {
-            float scale = part.Recipe.GrowthSeconds > 0f
-                ? Mathf.Lerp(FrostStartingScale, 1f, at / part.Recipe.GrowthSeconds) : 1f;
+            var actual = SpellScale.Sample(part.Recipe, at, part.Duration, part.RemainingSize);
+            float scale = actual.x / (part.Recipe.Size.x * part.Recipe.Growth.x);
             field.Refresh(scale, collectWalls: Lightning);
         }
 

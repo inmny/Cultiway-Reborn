@@ -56,7 +56,8 @@ internal static class CrossFallV4
             Vector2 foot = actor.current_position;
             float distance = (foot - (Vector2)contact).sqrMagnitude;
             if (distance > squared || distance == squared && nearest != null && nearest.id <= actor.id ||
-                !footprint.Contains(foot) || !WallSparkContact.IsGrounded(World.world, actor) ||
+                !footprint.Contains(foot) || context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot) ||
+                !WallSparkContact.IsGrounded(World.world, actor) ||
                 actor.move_jump_offset.y > 0f || actor.isAffectedByLiquid() || !cast.Allows(foot) ||
                 !GroundLineOpen(World.world, start, foot)) continue;
             squared = distance;
@@ -64,7 +65,7 @@ internal static class CrossFallV4
         }
         if (nearest != null)
             context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(nearest), nearest.id,
-                direction: footprint.Forward));
+                direction: footprint.Forward, ground: context.Result.Ground));
     }
 
     private sealed class FallShape : SpellShape, IWorldSpellContacts, IWorldSpellPlacement, IWorldSpellLaunch
@@ -111,8 +112,18 @@ internal static class CrossFallV4
             Vector2 foot = wall?.Point ?? centre;
             art.TouchBand = wall.HasValue ? band : Band(centre, art.Direction, next.Size);
             art.TouchHeight = wall is { } hit ? CrossFallDrawing.WallRoofHeight(World.world, hit.Tile, hit.Point) : 0f;
+            SpellGroundFootprint? ground = null;
+            if (wall == null)
+            {
+                var cells = new HashSet<Vector2Int>();
+                Vector2 start = part.Recipe.Origin == (OriginRule)AboveBand ? cast.Caster.current_position : (Vector2)part.Step.Origin;
+                foreach (var (tile, point) in art.TouchBand.Capture(World.world))
+                    if (CanReceive(tile) && cast.Allows(point) && GroundLineOpen(World.world, start, point)) cells.Add(tile.pos);
+                var shape = new SpellVolume(centre, new Vector3(.75f, HalfDepth + .08f, .04f) * band.Scale, band.Forward, false);
+                ground = new SpellGroundFootprint(shape, centre, cells: cells);
+            }
             contacts.Add(new SpellContact(at, new SpellEvent(wall.HasValue ? SpellEventKind.Obstacle : SpellEventKind.Ground,
-                new Vector3(foot.x, foot.y, surface), direction: art.Direction)));
+                new Vector3(foot.x, foot.y, surface), direction: art.Direction, ground: ground)));
             return SpellEventKind.None;
         }
 
@@ -165,7 +176,7 @@ internal static class CrossFallV4
 
         internal void Use(in SpellFrame frame, CrossFallFootprint band)
         {
-            Picture ??= new CrossFallDrawing(root, band, seed, new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f), lane);
+            Picture ??= new CrossFallDrawing(root, band, seed, new SpellAppearance(frame.DetailScale, 0f), lane);
             Picture.Place(band);
         }
 

@@ -1193,6 +1193,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         internal FormationAreaContact? FormationArea;
         /// <summary>法宝在真正到达作用边界后产生的原有结果。</summary>
         internal ArtifactAreaContact? ArtifactArea;
+        /// <summary>整片法器的真实冲击仅结算一次。</summary>
+        internal bool AppliedGround;
         /// <summary>仅在本轮已有实际接触时安排一次合计返还。</summary>
         internal Action CompleteArtifactPulse;
 

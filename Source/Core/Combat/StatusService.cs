@@ -25,8 +25,9 @@ internal enum StatusChangeKind
 /// <param name="Removed">实际解除的层数。</param>
 /// <param name="kind">实际变化或解除原因。</param><param name="Amount">周期实际扣血或恢复量。</param>
 /// <param name="serial">周期确认时的序号，允许已入队的受击晚于实体回收。</param>
+/// <param name="interrupted">本次控制是否已撤销执行者的可打断动作。</param>
 internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id, float Remaining, int Removed = 0,
-    StatusChangeKind? kind = null, float Amount = 0f, long? serial = null)
+    StatusChangeKind? kind = null, float Amount = 0f, long? serial = null, bool interrupted = false)
 {
     /// <summary>实际持有者。</summary>
     internal Actor Target { get; } = Target;
@@ -46,6 +47,8 @@ internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id,
     /// <summary>变化发生时该实例已经确认的周期次数。</summary>
     internal long PulseSerial { get; } = serial ?? StatusService.PulseSerial(Instance);
 
+    /// <summary>本次控制已经撤销执行中的正式动作。</summary>
+    internal bool Interrupted { get; } = interrupted;
     /// <summary>状态确实发生变化。</summary>
     internal bool Changed => this.Target != null && (this.Remaining > 0f || this.Removed > 0 || this.Amount > 0f);
 }
@@ -225,6 +228,8 @@ internal static class StatusService
         else status = FindMergeTarget(owner, effect, source, merge, limit);
 
         bool created = status.IsNull;
+        ControlGroup group = CombatControl.Group(effect);
+        if (!created && group != ControlGroup.None && Remaining(status) >= duration) return default;
         if (created) status = effect.NewEntity();
         else if (keepLonger) duration = Mathf.Max(duration, Remaining(status));
         if (float.IsPositiveInfinity(duration)) status.RemoveComponent<AliveTimeLimit>();
@@ -249,16 +254,17 @@ internal static class StatusService
         }
         if (created) Attach(owner, status);
         else target.setStatsDirty();
-        return ConfirmApplication(target, status, effect, created);
+        bool interrupted = CombatControl.Confirm(target, source as Actor, effect.id, group, Remaining(status));
+        return ConfirmApplication(target, status, effect, created, interrupted);
     }
 
     /// <summary>挂载和刷新都在持有关系生效后回报。</summary>
     /// <param name="target">实际持有者。</param><param name="status">已挂载的状态。</param>
     /// <param name="effect">状态定义。</param><param name="created">是否首次挂载。</param>
-    private static StatusReceipt ConfirmApplication(Actor target, Entity status, StatusEffectAsset effect, bool created)
+    private static StatusReceipt ConfirmApplication(Actor target, Entity status, StatusEffectAsset effect, bool created, bool interrupted = false)
     {
         var receipt = Confirm(new StatusReceipt(target, status, effect.id, Remaining(status),
-            kind: created ? StatusChangeKind.Applied : StatusChangeKind.Refreshed));
+            kind: created ? StatusChangeKind.Applied : StatusChangeKind.Refreshed, interrupted: interrupted));
         PublishVisual(new StatusVisualChange(receipt, effect.SpatialSettings, StatusVisualPhase.Applied));
         return receipt;
     }
@@ -301,7 +307,12 @@ internal static class StatusService
 
         bool created = !owner.E.TryGetRelation<StatusRelation, Entity>(status, out _);
         Attach(owner, status);
-        if (IsActive(status)) ConfirmApplication(owner.Base, status, data.Type, created);
+        if (IsActive(status))
+        {
+            bool interrupted = CombatControl.Confirm(owner.Base, data.Source as Actor, data.Type.id,
+                CombatControl.Group(data.Type), Remaining(status));
+            ConfirmApplication(owner.Base, status, data.Type, created, interrupted);
+        }
         return true;
     }
 

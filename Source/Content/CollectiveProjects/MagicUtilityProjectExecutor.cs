@@ -97,10 +97,12 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
         payload.SetPlan(option);
         if (!ActiveAbilityService.CanUse(actor, prepared.Ability, in validationTarget) ||
             !CityMagicUtilityProjectRules.CaptureExecutionBaseline(project, option.Radius,
+                option.TileWork != null ? new[] { target.tile_id } :
                 option.Construction == null ? null : payload.PlannedActionTileIds)) return false;
 
         payload.ExpectedUtility = utility;
-        double settleDelay = option.Construction == null
+        bool learnedSkill = option.Construction == null && option.TileWork == null;
+        double settleDelay = learnedSkill
             ? ResolveVerificationDelay(option.Skill)
             : VerificationSettleMargin;
         double timeout = Math.Max(MinimumExecutionTimeout,
@@ -112,7 +114,6 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
                 out long executionToken)) return false;
 
         long actorId = actor.Base.getID();
-        bool learnedSkill = option.Construction == null;
         payload.ConfirmedWorldChange = false;
         var pending = new PendingCast(
             project.ProjectId,
@@ -129,16 +130,28 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
 
         long projectId = project.ProjectId;
         City city = actor.Base.city;
-        HashSet<int> footprint = learnedSkill ? pending.Footprint : new HashSet<int>(payload.PlannedFootprintTileIds);
+        HashSet<int> footprint = option.Construction == null ? pending.Footprint : new HashSet<int>(payload.PlannedFootprintTileIds);
         ConstructionWorldScope cityScope = CityConstructionWorldScope.Create(city.id,
             () => actor.Base.id == actorId && actor.Base.isAlive() && actor.Base.city == city &&
                   (payload.Districts == null || payload.Districts.IsConnected(city, target)) &&
                   CollectiveProjectService.TryGetProject(projectId, out var current) &&
                   current.State == CollectiveProjectState.Executing &&
                   PendingByActor.TryGetValue(actorId, out var active) && ReferenceEquals(active, pending));
-        var worldScope = new ConstructionWorldScope(cityScope.IsValid,
+        var worldScope = option.TileWork != null ? cityScope : new ConstructionWorldScope(cityScope.IsValid,
             (action, tile) => footprint.Contains(tile.tile_id) &&
                 (payload.Districts == null || tile.zone == target.zone) && cityScope.Allows(action, tile));
+
+        if (option.TileWork != null)
+        {
+            worldScope.AllowsChange = (operation, tile) => operation == pending.Action &&
+                footprint.Contains(tile.tile_id) && cityScope.IsValid() && cityScope.Allows(operation, tile);
+            worldScope.TileChanged = change =>
+            {
+                if (change.Operation == pending.Action && change.TileId == target.tile_id && change.Before != change.After)
+                    payload.ConfirmedWorldChange = true;
+            };
+            worldScope.Finished = () => TryCompleteCast(actorId, pending);
+        }
 
         var executionTarget = new ActiveAbilityTarget(
             null,
@@ -209,6 +222,7 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
             PendingByActor.Clear();
             CityMagicUtilityProjectPlannerSearch.Clear();
             MagicUtilitySpellResolver.Clear();
+            CityProjectLand.Clear();
         }
     }
 
@@ -272,7 +286,7 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
             if (!PendingByActor.TryGetValue(actorId, out var current) || !ReferenceEquals(current, pending)) return;
             PendingByActor.Remove(actorId);
         }
-        bool usedCommonExecution = pending.RunningCasts != null;
+        bool usedCommonExecution = pending.RunningCasts != null || pending.Payload.TileWork != null;
         if (!usedCommonExecution) pending.Payload.ConfirmedWorldChange = null;
         if (pending.Payload.ConfirmedWorldChange == false)
             CollectiveProjectService.TryFailExecution(pending.ProjectId, pending.ExecutionToken, true);
@@ -319,8 +333,9 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
         float range = ActiveAbilityService.ResolveRange(option.Caster, option.Ability, null);
         float usableRange = Math.Max(0f, range - CastRangeMargin);
         float maxDistanceSquared = usableRange * usableRange;
+        Vector2 aim = option.TileWork != null ? option.TargetPoint(target) : target.posV;
         if (IsStandTile(actor, actor.current_tile) &&
-            (actor.current_tile.posV - target.posV).sqrMagnitude <= maxDistanceSquared)
+            (option.TileWork != null ? actor.current_position - aim : (Vector2)actor.current_tile.posV - aim).sqrMagnitude <= maxDistanceSquared)
         {
             selected = actor.current_tile;
             return true;
@@ -332,8 +347,8 @@ internal sealed class MagicUtilityProjectExecutor : ICollectiveProjectExecutor
         for (int i = 0; i < scope.Count; i++)
         {
             WorldTile tile = scope[i];
-            if (!IsStandTile(actor, tile) ||
-                (tile.posV - target.posV).sqrMagnitude > maxDistanceSquared) continue;
+            Vector2 stand = option.TileWork != null ? tile.posV3 : tile.posV;
+            if (!IsStandTile(actor, tile) || (stand - aim).sqrMagnitude > maxDistanceSquared) continue;
             Vector2 tilePosition = tile.posV;
             Vector2 actorPosition = actor.current_position;
             float actorDistanceSquared = (tilePosition - actorPosition).sqrMagnitude;

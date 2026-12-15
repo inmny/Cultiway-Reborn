@@ -77,7 +77,7 @@ internal static class ChaosRingV4
             radius = Radius * size;
             slowRadius = SlowRadius * Mathf.Min(size, 1f);
             drawing = new ChaosRingDrawing(root, unchecked((int)cast.Id + part.Step.Index), radius,
-                new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds), cast.Allows);
+                new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds), cast.Allows);
         }
 
         private float Front(float at) => FrontAt(at, radius, slowRadius, BaseSweepEnd);

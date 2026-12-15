@@ -58,7 +58,7 @@ internal static class ArtifactSpatialVisualRuntime
                 case ArtifactSectorVisualCue cue: Sector(entry.Context, cue, age, progress, fade, meshes, ref details); break;
                 case ArtifactProjectionVisualCue cue: Projection(entry.Context, cue, age, progress, fade, meshes); break;
                 case ArtifactOrbitProjectionVisualCue cue: Orbit(entry.Context, cue, age, fade, meshes, ref details); break;
-                case ArtifactLocalVisualCue cue: Local(entry.Context, cue, age, progress, fade, meshes); break;
+                case ArtifactLocalVisualCue cue: Local(entry, cue, age, progress, fade, meshes); break;
                 default: throw new InvalidOperationException("尚未接入空间显示的法宝部件：" + entry.Cue.GetType().Name);
             }
             if (entry.Context.asset.visual?.TryGetSignal(entry.Context.channel, out var signal) == true && signal.spatial_only)
@@ -392,15 +392,16 @@ internal static class ArtifactSpatialVisualRuntime
     }
 
     /// <summary>在真实部位绘制火舌、根蔓、护持弧和强化纹，局部形式各不相同。</summary>
-    /// <param name="context">实际能力快照。</param>
+    /// <param name="entry">实际能力快照。</param>
     /// <param name="cue">已配置的显示部件。</param>
     /// <param name="age">经过的世界秒数。</param>
     /// <param name="progress">原管理器持续阶段的进度。</param>
     /// <param name="fade">短暂收尾的剩余比例。</param>
     /// <param name="meshes">本帧共用快照。</param>
-    private static void Local(ArtifactAbilityVisualContext context, ArtifactLocalVisualCue cue, float age, float progress,
+    private static void Local(Lease entry, ArtifactLocalVisualCue cue, float age, float progress,
         float fade, List<SpatialVisualMeshInstance> meshes)
     {
+        var context = entry.Context;
         if (!Resolve(context, cue.anchor, cue.offset, cue.match_actor_scale, out Vector3 point)) return;
         float size = cue.scale * 8f * Scale(context, cue.match_actor_scale) * (1f + Mathf.Sin(age * cue.scale_pulse_speed) * cue.scale_pulse_amplitude);
         Color color = ColorOf(context, cue.color_role, cue.alpha * fade * (cue.loop ? .65f : 1f - progress));
@@ -476,15 +477,25 @@ internal static class ArtifactSpatialVisualRuntime
                 Vector3 spirit = Vector3.Lerp(point, banner, drawn) +
                     Vector3.forward * (Mathf.Sin(drawn * Mathf.PI) * size * .48f);
                 float remnant = size * Mathf.Lerp(1f, .18f, drawn);
-                Paint(meshes, OfficialEffects.BodyAura, spirit - Vector3.forward * remnant * .5f, Vector3.zero,
-                    new Vector3(remnant * .7f, remnant * .55f, remnant), color, age, spirit);
+                ActorProjection.Append(meshes, entry.Soul, spirit, remnant, color, "artifact:soul",
+                    entry.ControllerId, context.asset.id);
                 break;
             case ArtifactLocalVisualKind.SpiritSilhouette:
                 float rise = cue.loop ? .34f + Mathf.Sin(age * 2.6f) * .05f : Mathf.SmoothStep(0f, 1f, progress);
                 float silhouette = size * Mathf.Lerp(.42f, 1f, rise);
                 Vector3 lifted = point + Vector3.forward * (size * rise * .84f);
-                Paint(meshes, OfficialEffects.BodyAura, lifted - Vector3.forward * silhouette * .5f, Vector3.zero,
-                    new Vector3(silhouette * .72f, silhouette * .66f, silhouette), color, age, point);
+                var relations = context.artifact.GetRelations<ArtifactSpiritAvatarRelation>();
+                ActorProjection.Pose view = default;
+                for (int i = 0; i < relations.Length; i++)
+                {
+                    var avatar = relations[i].avatar;
+                    if (!avatar.IsAvailable() || !avatar.TryGetComponent(out ActorBinder binder) || binder.Actor.isRekt()) continue;
+                    view = ActorProjection.Read(binder.Actor);
+                    break;
+                }
+                if (view.Body == null) view = new ActorProjection.Pose(ArtifactAppearanceRenderer.GetActiveWorldSprite(context.artifact), false);
+                ActorProjection.Append(meshes, view, lifted, Mathf.Min(4f, silhouette), color, "artifact:spirit",
+                    entry.ControllerId, context.asset.id);
                 break;
             default:
                 Paint(meshes, SparkShape, point, Vector3.right, Vector3.one * size, color, age);
@@ -510,6 +521,9 @@ internal static class ArtifactSpatialVisualRuntime
         internal readonly List<(Vector3 position, double time)> Points = new();
         /// <summary>载具当前的模型尺寸，降落收尾期间保留最后一次飞行尺寸。</summary>
         internal float VehicleSpan;
+        internal ActorProjection.Pose Soul;
+        internal long ControllerId => PixelFxExport.Recording && !Context.controller.IsNull &&
+            Context.controller.TryGetComponent(out ActorBinder binder) ? binder.ID : 0;
         /// <summary>租约是否仍由已有管理器持有。</summary>
         public bool IsAlive => Closing < 0d;
         /// <summary>选择实际部件。</summary><param name="cue">部件。</param>
@@ -517,7 +531,15 @@ internal static class ArtifactSpatialVisualRuntime
         /// <summary>同一信号刷新不另造施法过程。</summary>
         /// <param name="context">快照。</param><param name="now">世界时间。</param><param name="duration">时长。</param>
         public void Refresh(ArtifactAbilityVisualContext context, double now, float duration)
-        { Started = now; Duration = duration; Closing = -1d; Points.Clear(); Update(context, now); }
+        {
+            Started = now;
+            Duration = duration;
+            Closing = -1d;
+            Points.Clear();
+            if (Cue is ArtifactLocalVisualCue { kind: ArtifactLocalVisualKind.SoulGathering } && context.target is Actor victim)
+                Soul = ActorProjection.Read(victim);
+            Update(context, now);
+        }
         /// <summary>同步实际载体，拖尾只记录真实位置。</summary>
         /// <param name="context">快照。</param><param name="now">世界时间。</param>
         public void Update(ArtifactAbilityVisualContext context, double now)

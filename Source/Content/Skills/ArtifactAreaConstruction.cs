@@ -111,13 +111,13 @@ internal static class ArtifactAreaConstruction
             };
         }
         var hit = CombatDamageEffects.PrepareEffect(owner.Base, damage, element);
-        contact = contact.WithDamage(hit.Damage, drawing, beat);
         // 圆面只依赖实际接触，无伤净化也会抵达实际目标。
         hit.Damage = Mathf.Max(1f, hit.Damage);
         Vector3? sourcePosition = selectedTargetOnly ? null : reach?.Mouth ?? (Vector3)center;
         Vector3? direction = reach != null ? (Vector3)reach.Direction : null;
         SpellGroundFootprint? circle = selectedTargetOnly || reach != null ? null :
             SpellGroundFootprint.Circle(center, radius, center - owner.Base.current_position);
+        contact = contact.WithDamage(hit.Damage, drawing, beat, contact.Daze > 0 && contact.Force > 0 ? circle : null);
         var follow = context.Follow is { IsOpen: true } open ? open : null;
         if (waves != null && follow != null)
             foreach (var wave in waves.Fronts) wave.ConnectFollow(follow);
@@ -172,6 +172,8 @@ internal readonly struct ArtifactAreaContact
     internal readonly ArtifactSectorWaves Waves;
     /// <summary>由实际作用确认后再推进的像素反馈。</summary>
     internal readonly ArtifactCombatDrawing.Motion Drawing;
+    /// <summary>在起手时冻结的地面冲击范围，脱离绘制与可见性。</summary>
+    internal readonly SpellGroundFootprint? Impact;
     /// <summary>本次是否净化。</summary>
     internal bool Purifies => CleanseCount.HasValue;
 
@@ -208,9 +210,10 @@ internal readonly struct ArtifactAreaContact
         Action<Actor, Actor> applyEffect, CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
         bool revealsConcealment = false, ArtifactSectorWaves waves = null, Action afterPulse = null,
         ArtifactCombatDrawing.Motion drawing = null, Func<Actor, Actor, StatusReceipt> applyStatus = null,
-        Action<Actor, Actor, ArtifactResultWriter> applyConfirmed = null, ArtifactAreaDrawing.Beat beat = null) =>
-        (CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, Drawing, ApplyStatus, ApplyConfirmed, Beat) =
-        (count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, waves, afterPulse, drawing, applyStatus, applyConfirmed, beat);
+        Action<Actor, Actor, ArtifactResultWriter> applyConfirmed = null, ArtifactAreaDrawing.Beat beat = null,
+        SpellGroundFootprint? impact = null) =>
+        (Impact, CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, Drawing, ApplyStatus, ApplyConfirmed, Beat) =
+        (impact, count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, waves, afterPulse, drawing, applyStatus, applyConfirmed, beat);
 
     /// <summary>保留本击实际作用，在人物中心的定时接触上增加扇角。</summary>
     internal ArtifactAreaContact WithSector(ArtifactAreaSector sector) => WithWaves(new ArtifactSectorWaves([sector]));
@@ -223,6 +226,6 @@ internal readonly struct ArtifactAreaContact
     /// <summary>保存按原施法来源折算的本击伤害。</summary>
     /// <param name="damage">已准备的伤害。</param>
     /// <param name="drawing">同一次器身的画法。</param>
-    internal ArtifactAreaContact WithDamage(float damage, ArtifactCombatDrawing.Motion drawing, ArtifactAreaDrawing.Beat beat) =>
-        new(CleanseCount, Daze, Force, damage / (Waves?.Count ?? 1), DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, drawing, ApplyStatus, ApplyConfirmed, beat);
+    internal ArtifactAreaContact WithDamage(float damage, ArtifactCombatDrawing.Motion drawing, ArtifactAreaDrawing.Beat beat, SpellGroundFootprint? impact) =>
+        new(CleanseCount, Daze, Force, damage / (Waves?.Count ?? 1), DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, drawing, ApplyStatus, ApplyConfirmed, beat, impact);
 }

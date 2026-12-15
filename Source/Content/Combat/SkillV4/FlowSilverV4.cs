@@ -80,7 +80,7 @@ internal static class FlowSilverV4
             SpellFrame stop = frame;
             Vector3 point = result.Point;
             float time = frame.Age;
-            float fade = frame.Size.z > frame.ContactSize.z ? FlowSilverDrawing.GrandFade :
+            float fade = frame.DetailScale > 1f ? FlowSilverDrawing.GrandFade :
                 result.Kind == SpellEventKind.Obstacle ? ObstacleFade : FoldFade;
             world.KeepArt(frame.Seed, fade, age => art.Draw(stop, time + age, time, point));
         }
@@ -98,7 +98,7 @@ internal static class FlowSilverV4
         private readonly Dictionary<long, AbilityCapsule> sampled = new();
         private readonly HashSet<long> excluded = new();
         private readonly FlowSilverDrawing picture = new(root, unchecked((int)cast.Id + part.Step.Index),
-            new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds));
+            new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
 
         internal bool Dry(WorldTile tile) => IsDry(tile, cast.Order.WorldScope, cast.WorldAbility);
 

@@ -5,6 +5,7 @@ using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -85,8 +86,8 @@ internal sealed partial class KnightDuel : IDisposable
         action = NewAction();
         if (!self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent());
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
-        stroke = new KnightWeaponStroke(0, group, use.Motion);
-        stroke.OpenLocal(root, start);
+        stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
+        stroke.OpenLocal(root, start, scene);
         float width = Mathf.Max(9f, distance + 6f, body.Construction.FootworkTravel + 5f);
         width = Mathf.Max(width, (enemy.Foot - (start + aim) * .5f).magnitude * 2f + 5f);
         Vector2 span = new(width, width / 1.2f);
@@ -236,7 +237,7 @@ internal sealed partial class KnightDuel : IDisposable
                 Vector2 centre = action.ContactOrigin(node);
                 if (scene.Wall(Vector2Int.FloorToInt(centre))) continue;
                 area = SpellGroundFootprint.Circle(centre, shape.Radius, Vector2.right);
-                stroke.CaptureGroundImpact(centre, Vector2.right, action.Age, scene);
+                stroke.CaptureGroundImpact(centre, Vector2.right, action.Age);
                 report?.Invoke(new SpellEvent(SpellEventKind.Ground, centre, direction: Vector2.right, ground: area));
             }
             var settled = WorldSpellCast.ResolveLocal(scene, actor, Strength * plan.Power * impact.DamageScale,
@@ -269,14 +270,14 @@ internal sealed partial class KnightDuel : IDisposable
             point.z = 0;
             float radius = stroke.GroundRadius;
             var ground = SpellGroundFootprint.Circle(point, radius, Vector2.right);
-            stroke.CaptureGroundImpact(point, Vector2.right, action.Age, scene);
+            stroke.CaptureGroundImpact(point, Vector2.right, action.Age);
             report?.Invoke(new SpellEvent(SpellEventKind.Ground, point, direction: Vector2.right, ground: ground));
             Vector2 gap = enemy.Foot - point;
             if (gap.magnitude > radius || enemy.Foot.z > .09f || technique.ActiveUse.GroundImpact == null) return;
-            if (group == "shield" && gap.normalized.x < Mathf.Cos(KnightShieldImpact.HalfAngle * Mathf.Deg2Rad)) return;
-            float scale = group == "hammer" ? technique.ActiveUse.Maneuver.Motion == KnightManeuver.Skyfall ? .64f : .40f
+            if (WeaponCombatProfile.For(group).Intercept && gap.normalized.x < Mathf.Cos(KnightShieldImpact.HalfAngle * Mathf.Deg2Rad)) return;
+            float scale = WeaponCombatProfile.For(group).Impact ? technique.ActiveUse.Maneuver.Motion == KnightManeuver.Skyfall ? .64f : .40f
                 : technique.AiDamageMultiplier;
-            float force = Strength * scale * (1f - (group == "shield" ? .27f : .35f) * gap.magnitude / radius);
+            float force = Strength * scale * (1f - (WeaponCombatProfile.For(group).Intercept ? .27f : .35f) * gap.magnitude / radius);
             var settled = WorldSpellCast.ResolveLocal(scene, enemy, force, ElementComposition.Static.Earth);
             var hit = new SpellEvent(SpellEventKind.Actor, enemy.Foot, enemy.Id, direction: gap.normalized, ground: ground);
             report?.Invoke(WorldSpellEffects.DamageResult(hit, Vector2.right, settled, enemy.Foot));
@@ -297,7 +298,7 @@ internal sealed partial class KnightDuel : IDisposable
             incoming = next;
             var guard = plan.Body.Guard;
             if (action.Phase == AbilityCastPhase.Active && action.BodyPose is { } pose &&
-                (group != "shield" || Vector3.Dot(binding.GuardNormal(pose), Vector3.right) >= guard.MinimumDot))
+                (!WeaponCombatProfile.For(group).Intercept || Vector3.Dot(binding.GuardNormal(pose), Vector3.right) >= guard.MinimumDot))
             {
                 foreach (var shape in after)
                 {
@@ -332,13 +333,18 @@ internal sealed partial class KnightDuel : IDisposable
             struck.Add((enemy.Id, stage));
             var impact = action.Impact(-1);
             var result = WorldSpellCast.ResolveLocal(scene, enemy, Strength * plan.Power * impact.DamageScale,
-                ElementComposition.Static.Iron);
+                ElementComposition.Static.Iron, caster.Power);
+            float gap = enemy.Power - caster.Power;
+            float stagger = CombatControl.Duration(enemy.Balance, ControlGroup.Balance, impact.StaggerSeconds, gap, scene.Time);
+            if (stagger > 0 && enemy.Apply("stagger", scene.Time, stagger) != null)
+                enemy.Balance.Confirm(ControlGroup.Balance, scene.Time, stagger);
             if ((result.HealthLost > 0 || !impact.ForceAfterDamage) && impact.Knockback is { HasEffect: true } push)
             {
                 knockedAt = action.Age;
                 knockedFrom = enemy.Foot;
-                knockedTo = (Vector2)knockedFrom + ((Vector2)(knockedFrom - caster.Foot)).normalized * push.Distance;
-                lift = push.Height;
+                float scale = CombatControl.Multiplier(gap, ControlGroup.Motion);
+                knockedTo = (Vector2)knockedFrom + ((Vector2)(knockedFrom - caster.Foot)).normalized * (push.Distance * scale);
+                lift = push.Height * scale;
             }
             bool blocked = result.HealthLost == 0 && result.ShieldAbsorbed > 0;
             stroke.HitLocal(point, action.Age, stage, blocked);

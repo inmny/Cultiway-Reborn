@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>万法演武台 · 修士交锋</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img id="logo" alt="" />
+        <h1>万法演武台</h1>
+        <span id="mode"></span>
+      </div>
+      <nav>
+        <button id="import">导入配置</button><input hidden type="file" id="upload" accept=".json" /><button
+          id="export"
+        >
+          导出配置</button
+        ><button id="help">使用说明</button>
+      </nav>
+    </header>
+    <main>
+      <section class="watch">
+        <div class="player panel" id="player">
+          <video playsinline muted loop id="movie" preload="auto"></video>
+          <canvas id="diagram" hidden width="840" height="470"></canvas>
+          <div class="topline"><span id="caption"></span><button id="switch"></button></div>
+          <div class="subtitles"><span id="ours"></span><span id="theirs"></span></div>
+          <div class="controls">
+            <button id="play" aria-label="播放或暂停">▶</button><span id="time"></span
+            ><input aria-label="回放进度" id="seek" type="range" min="0" max="1000" value="0" /><select
+              aria-label="播放速度"
+              id="speed"
+            >
+              <option>0.25×</option>
+              <option>0.5×</option>
+              <option selected>1×</option>
+              <option>1.5×</option></select
+            ><button title="全屏" aria-label="全屏" id="full">⛶</button>
+          </div>
+        </div>
+        <section id="result" class="panel">
+          <div class="row">
+            <h2>实战记录</h2>
+            <span id="totals"></span><button id="compare" hidden></button><button id="reuse">载入此局</button>
+          </div>
+          <div id="timeline"></div>
+        </section>
+        <section class="library">
+          <div class="row">
+            <h2>演武留影</h2>
+            <span class="muted" id="historyCount"></span><a id="download" download="演武.mp4">保存录像 ↓</a>
+          </div>
+          <div id="shelf"></div>
+        </section>
+      </section>
+      <aside class="panel">
+        <div class="row setup">
+          <h2>布置演武</h2>
+          <label>种子 <input id="seed" type="number" min="0" max="2147483647" aria-label="场景种子" /></label
+          ><button id="repeat">按种子配招</button>
+        </div>
+        <div class="sides"><button data-side="left">我方</button><button data-side="right">对手</button></div>
+        <div id="hand"></div>
+        <div class="tabs">
+          <button data-tab="forms">招式与阵形</button><button data-tab="links">词条与后招</button
+          ><button data-tab="scene">战场与身法</button>
+        </div>
+        <div id="editor"></div>
+        <div class="footer">
+          <div id="notice" role="status"></div>
+          <div class="commands">
+            <select id="focus" aria-label="当前一方随机范围" title="当前一方随机范围">
+              <option value="mixed">混合招式</option>
+              <option value="same">专修选中术</option>
+              <option value="group">只抽变阵</option>
+              <option value="near">近身主攻</option></select
+            ><button id="roll">⟳ 随机配招</button><button class="main" id="start">开始实战</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+    <dialog id="dialog">
+      <div class="row">
+        <h2 id="dialogTitle"></h2>
+        <button id="close">关闭 ×</button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <script type="module">
+      const state = /*STATE*/;
+      /*ROLL*/
+      /*APP*/
+    </script>
+  </body>
+</html>

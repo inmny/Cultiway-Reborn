@@ -71,7 +71,7 @@ internal static class CrossBladesCast
         var shape = blade.Shape;
         if (shape.Prism == null || !shape.Prism.Pose.Bounds().Intersects(AbilityContactIndex.Swept(body, body)) ||
             !AbilityPairSweep.Find(shape, shape, body, body, out _, out Vector3 point, out _) ||
-            !allows(TileAt(map, point))) return false;
+            map != null && !allows(TileAt(map, point))) return false;
         touch = new BladeContact(point, blade.Axis);
         return true;
     }

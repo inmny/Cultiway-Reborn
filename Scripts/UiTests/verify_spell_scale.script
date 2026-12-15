@@ -1,0 +1,79 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
+var module = typeof(ActorExtend).Assembly;
+const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+Type Find(string name) => module.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var catalog = Find("SpellV4Catalog");
+var api = Find("SpellRehearsal");
+var list = (IEnumerable)catalog.GetProperty("Recipes", all).GetValue(null);
+var observed = new List<object>();
+
+// 先等上一次世界清场，随后检查同一批对象和同一时钟。
+var startTime = World.world.getCurWorldTime();
+// 暂停后原版仍会归还已死对象，检查全部存活人物的身份、数量和生命。
+bool Living(Actor unit) => unit?.data != null && unit.isAlive();
+var saved = World.world.units.getSimpleList().Where(Living)
+    .Select(unit => (unit, data: unit.data, h: unit.getHealth())).ToArray();
+var live = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", all).GetValue(null);
+int started = live.Count;
+var compile = catalog.GetMethod("CompileDesign", all);
+var create = api.GetMethod("TryCreate", all);
+var advance = api.GetMethod("Advance", all);
+var finished = api.GetProperty("Finished", all);
+var options = catalog.GetMethod("AffixOptions", all);
+foreach (object pair in list.Cast<object>().ToArray())
+{
+    var def = pair.GetType().GetField("Item1").GetValue(pair);
+    string id = (string)(def.GetType().GetProperty("Id", all)?.GetValue(def) ?? def.GetType().GetField("Id", all).GetValue(def));
+    var traits = (string[])options.Invoke(null, new object[] { id });
+    if (!traits.Contains("gather_force_deep")) throw new Exception(id + " 缺少深聚势");
+    foreach (string trait in traits.Where(k => k == "gather_force_deep" || k.StartsWith("scale_")))
+    {
+        var design = Newtonsoft.Json.Linq.JObject.FromObject(new { Rules = 3, Basis = id, Affixes = new[] { trait } })
+            .ToObject(Find("SpellV4Design"));
+        var compiled = compile.Invoke(null, new[] { design });
+        var recipe = (SpellRecipe)compiled.GetType().GetProperty("Recipe", all).GetValue(compiled);
+        using var session = (IDisposable)create.Invoke(null, new object[] { recipe });
+        if (session == null) throw new Exception(id + " " + trait + " 未受理");
+        var scene = api.GetProperty("Scene", all).GetValue(session);
+        int Stat(string key) => (int)scene.GetType().GetField(key, all).GetValue(scene);
+        float Amount(string key) => (float)scene.GetType().GetField(key, all).GetValue(scene);
+        for (int i = 0; i < 500 && !(bool)finished.GetValue(session); i++)
+        {
+            advance.Invoke(session, new object[] { .034f });
+            if (i % 45 == 0) await Game.NextFrame();
+        }
+        int released = Stat("Released");
+        float effect = Stat("HealthLost") + Stat("Intercepts") + Amount("Absorbed") + Stat("Moves") +
+            Stat("ObjectChanges") + Stat("Changes") + Stat("Purged") + Amount("Recovered") + Amount("Drained") +
+            Stat("HealthRestored") + Stat("Applications");
+        if (!(bool)finished.GetValue(session) || !(bool)api.GetProperty("Painted", all).GetValue(session) || released < 1)
+            throw new Exception(id + " " + trait + " 未完成出手、绘制和收势");
+        if (effect <= 0f) throw new Exception(id + " " + trait + " 标准靶场未产生实际作用");
+        if (trait == "scale_divide" && released < 4) throw new Exception(id + " 分化未交付中路和两翼");
+        observed.Add(new { id, trait, released, effect });
+    }
+}
+if (observed.Count == 0) throw new Exception("基础术目录为空");
+if (World.world.getCurWorldTime() != startTime) throw new Exception("演武期间主世界时钟有推进");
+if (live.Count != started) throw new Exception($"演武期间主世界施法从 {started} 变为 {live.Count}");
+if (World.world.units.getSimpleList().Count(Living) != saved.Length) throw new Exception("演武期间主世界存活人数有变动");
+foreach (var entry in saved)
+{
+    if (!Living(entry.unit) || entry.unit.data != entry.data) throw new Exception($"演武期间主世界人物 {entry.data.id} 被替换");
+    if (entry.unit.getHealth() != entry.h)
+        throw new Exception($"演武期间主世界人物 {entry.data.id} 生命从 {entry.h} 变为 {entry.unit.getHealth()}");
+}
+return Newtonsoft.Json.JsonConvert.SerializeObject(observed);

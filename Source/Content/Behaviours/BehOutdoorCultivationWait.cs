@@ -38,12 +38,12 @@ public class BehOutdoorCultivationWait : BehaviourActionActor
                 return BehResult.Continue;
             }
 
-            endTime = now + Randy.randomFloat(_minDuration, _maxDuration);
+            endTime = now + Randy.randomFloat(_minDuration, _maxDuration) / Testing.SimulationLab.Rate("wait", pActor);
             pActor.data.set(ContentActorDataKeys.OutdoorCultivationEndTime_float, endTime);
         }
 
         TrySpawnVisibleCultivationEffect(pActor, now);
-        pActor.timer_action = TickInterval;
+        pActor.timer_action = TickInterval / Testing.SimulationLab.Rate("wait", pActor);
         return BehResult.RepeatStep;
     }
 

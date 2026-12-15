@@ -43,17 +43,13 @@ internal sealed partial class TileScatterDrawing : IDisposable
         OnSplash = onSplash;
         this.radius = radius;
         shadows = new SpriteRenderer[count];
-        Vector2 centre = origin + forward * 1.8f + Vector2.up * .45f;
-        canvasCentre = new(Mathf.Round(centre.x * Density) / Density, Mathf.Round(centre.y * Density) / Density);
         ground = new PixelWorldCanvas(root, "瓦雨 · 地碎", RenderSortingLayerNames.Objects_4, -107,
             Size, Size, Density);
         back = new PixelWorldCanvas(root, "瓦雨 · 身后", RenderSortingLayerNames.Objects_4, -62,
             Size, Size, Density);
         front = new PixelWorldCanvas(root, "瓦雨 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
             Size, Size, Density);
-        ground.Place(canvasCentre, false);
-        back.Place(canvasCentre, false);
-        front.Place(canvasCentre, false);
+        Place(origin + forward * 1.8f + Vector2.up * .45f);
         if (appearance.Target > 1f) CreateGrandDrawing(root);
 
         var prefab = Resources.Load<GameObject>("civ/p_shadow");
@@ -66,6 +62,15 @@ internal sealed partial class TileScatterDrawing : IDisposable
             shadow.enabled = false;
             shadows[index] = shadow;
         }
+    }
+
+    /// <summary>使用实际瓦片位置移动原画布，保留触地碎片和阴影的相对坐标。</summary>
+    internal void Place(Vector2 centre)
+    {
+        canvasCentre = new(Mathf.Round(centre.x * Density) / Density, Mathf.Round(centre.y * Density) / Density);
+        ground.Place(canvasCentre, false);
+        back.Place(canvasCentre, false);
+        front.Place(canvasCentre, false);
     }
 
     /// <summary>从收肩到三拍送腕再回正的同一份偏移，人物与瓦片挂点共用。</summary>

@@ -5,6 +5,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.Status;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Effects;
@@ -268,9 +269,16 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind == CoreFormationEffectEventKind.FinalDamageIncoming)
         {
-            if (effect.Definition.rank >= 2 &&
-                !CoreFormationStateService.Find(owner, effect).IsNull)
-                evt.Damage = Mathf.Min(evt.Damage, owner.Base.stats[S.health] * 0.15f);
+            float limit = owner.Base.stats[S.health] * .15f;
+            if (effect.Definition.rank < 2 || evt.Damage <= limit) return;
+            Entity state = CoreFormationStateService.Find(owner, effect);
+            if (state.IsNull) return;
+            evt.Damage = limit;
+            if (!state.HasComponent<StatusAnimationState>()) return;
+            ref var view = ref state.GetComponent<StatusAnimationState>();
+            view.PulseTime = World.world.getCurWorldTime();
+            view.ContactDirection = TryGetActor(evt.Other, out Actor source)
+                ? (source.current_position - owner.Base.current_position).normalized : Vector2.zero;
             return;
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageTaken || evt.IsReaction ||

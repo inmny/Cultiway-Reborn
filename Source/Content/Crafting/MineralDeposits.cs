@@ -106,6 +106,7 @@ internal static class MineralDeposits
             .AddComponent(new EntityName(form.Name + " · " + form.PartName(true))).Build();
         IngredientColorService.Apply(piece);
         actor.GetExtend().AddSpecialItem(piece);
+        Autonomy.SupplyOrders.Offer(actor, piece);
     }
 
     /// <summary>雷击只改变当时存在的矿体和植株。</summary>
@@ -116,14 +117,21 @@ internal static class MineralDeposits
         {
             if (x * x + y * y > radius * radius) continue;
             var tile = World.world.GetTile(center.x + x, center.y + y);
-            if (tile == null || !CanMine(tile.building)) continue;
+            if (tile != null) ChargeCell(tile);
+        }
+    }
+
+    /// <summary>已有有效落区时逐格访问，不再为每个格子扫描周围区块。</summary>
+    internal static void ChargeCell(WorldTile tile)
+    {
+        if (CanMine(tile.building))
+        {
             var form = Read(tile.building);
             if (form.Valid && form.Latest != 2) tile.building.data.set(NaturalForm.Key, form.Evolve(2).Code);
         }
-        var origin = World.world.GetTile(center.x, center.y);
-        if (origin == null) return;
-        foreach (var plant in Finder.getUnitsFromChunk(origin, 1, radius + 1))
-            if (plant.asset == Actors.Plant && plant.isAlive() && (plant.current_tile.pos - center).sqrMagnitude <= radius * radius)
-                plant.data.set("cultiway.charged", true);
+        tile.doUnits(static plant =>
+        {
+            if (plant.asset == Actors.Plant && plant.isAlive()) plant.data.set("cultiway.charged", true);
+        });
     }
 }

@@ -37,7 +37,7 @@ internal static class StoneWallV4
         {
             if (next.LandedAge < 0f) return SpellEventKind.None;
             WallArt art = Art(cast.Visuals, next);
-            if (!art.Raised && !art.Raise(next, part.Step.Forward, part.Recipe.VisualScale, part.Recipe.GrowthSeconds))
+            if (!art.Raised && !art.Raise(next, part.Step.Forward, part.Recipe.ArtScale, part.Recipe.GrowthSeconds))
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
             art.Deliver(contacts);
             return SpellEventKind.None;

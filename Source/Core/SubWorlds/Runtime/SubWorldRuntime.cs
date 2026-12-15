@@ -255,6 +255,7 @@ internal sealed partial class SubWorldRuntime
         if (State == SubWorldRuntimeState.Collapsed) return;
         PathFinder.Instance.CancelWorld(Navigation.WorldKey, PathFailureReason.ClearWorld);
         Tasks.Clear();
+        Decisions.Clear();
         actors.Clear();
         taskMoves.Clear();
         Buildings.Clear();

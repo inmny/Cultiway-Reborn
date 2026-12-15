@@ -1496,6 +1496,7 @@ public sealed partial class AbilityCast
     /// <summary>空支点只在自己还负责指定送达时有独立作用。</summary>
     /// <param name="node">实际编译部位。</param>
     private bool HasOwnWork(int node) => Plan.Nodes[node].Resource.PartCount != 0 ||
+                                         !string.IsNullOrEmpty(Plan.Nodes[node].PixelPainter) ||
                                          Plan.Nodes[node].LandscapeSlice != null ||
                                          Plan.Nodes[node].MaterialVortex != null ||
                                          Plan.Nodes[node].WeaponChamber != null ||
@@ -1637,6 +1638,18 @@ public sealed partial class AbilityCast
             if (Plan.Nodes[i].RadialMotion is { ChannelLength: > 0f }) AppendWindChannel(i, output);
             if (Plan.Nodes[i].WeaponChamber != null) AppendWeaponChamber(i, output);
             if (Plan.Nodes[i].AbsorbedForceOutlet >= 0) AppendSolarReservoir(i, output);
+            // 纯像素主体以支点的局部单位盒为画幅。作用期后淡出，不影响子节点接触和退场时点。
+            var part = Plan.Nodes[i];
+            if (nodes[i].Visible && part.Resource.PartCount == 0 && !string.IsNullOrEmpty(part.PixelPainter))
+            {
+                float age = NodeAge(i);
+                float fade = age <= part.Active.y ? 1f : Mathf.InverseLerp(part.Presence.y, part.Active.y, age);
+                if (age < part.Presence.y)
+                    output.Add(new FormVisualInstance(part.Resource, nodes[i].Transform,
+                        poseBounds: new Bounds(Vector3.zero, Vector3.one), matter: nodes[i].Matter, terrain: terrain,
+                        dye: part.Dye, buildProgress: fade, pixelPainter: part.PixelPainter));
+                continue;
+            }
             if (nodes[i].Visible && (!Plan.Nodes[i].HasRay || nodes[i].Ray != null) && NodeAge(i) < Plan.Nodes[i].Presence.y && Plan.Nodes[i].Resource.PartCount > 0)
             {
                 if (propagations?[i] is AbilityPropagation wave)

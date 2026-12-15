@@ -36,6 +36,8 @@ public static class CraftFailureService
         for (int i = 0; i < ingredients.Length; i++) inputs[i] = ingredients[i];
         // 已完成的步骤才算投入。预留中的余料解除占用后仍归原持有人。
         int committed = inputs.Length;
+        if (craftingItem.TryGetComponent(out CraftSession current))
+            Core.Testing.ExperimentSession.Current?.Record($"failed.{process}.{reason}", current.actor_id, craftingItem.Pid);
         if (reason == CraftFailureReason.Interrupted && craftingItem.HasComponent<CraftSession>())
         {
             if (craftingItem.TryGetComponent(out CraftingElixir pill)) committed = pill.progress;
