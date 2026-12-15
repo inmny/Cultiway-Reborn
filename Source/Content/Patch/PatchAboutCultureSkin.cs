@@ -97,6 +97,16 @@ namespace Cultiway.Content.Patch
         [HarmonyPrefix, HarmonyPatch(typeof(ActorTextureSubAsset), nameof(ActorTextureSubAsset.getTextureSkinBasedOnSex))]
         private static bool getTextureSkinBasedOnSex_prefix(ActorTextureSubAsset __instance, Actor pActor, ref string __result)
         {
+            pActor.data.get(Autonomy.PopulationRegister.ClothingKey, out int outfit, -1);
+            if (outfit >= 0 && pActor.subspecies?.has_mutation_reskin != true)
+            {
+                var skins = pActor.isSexFemale() ? pActor.asset.skin_citizen_female : pActor.asset.skin_citizen_male;
+                if (outfit < skins.Length)
+                {
+                    __result = __instance.texture_path_base + skins[outfit];
+                    return false;
+                }
+            }
             var skinID = GetCultureSkinID(pActor);
             if (skinID == -1) return true;
 

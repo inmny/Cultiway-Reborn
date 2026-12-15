@@ -92,9 +92,10 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>同一次作用先冻结暴露量，再统一交割，避免前一个地块的损失改变后一个地块。</summary>
-    internal sealed class Incident(Actor source, bool healing, bool natural = false, GroundSurfaceStyle? style = null)
+    internal sealed class Incident(Actor source, bool healing, bool natural = false, GroundSurfaceStyle? style = null, bool fire = false)
     {
         private readonly Dictionary<City, Dictionary<Cohort, (int Count, float Intensity)>> exposed = new();
+        private readonly Dictionary<Cohort, List<Walk>> affected = new();
         private readonly double time = World.world.getCurWorldTime();
 
         /// <summary>只处理当前有效地格。建筑内部的居民留在掩体内，单条路线不超过实际登记。</summary>
@@ -123,6 +124,8 @@ internal static partial class PopulationRegister
                     if (healing && row.Wounds == 0) continue;
                     int count = Math.Min(end, book.Ends[at]) - Math.Max(start, walk.First);
                     if (count <= 0) continue;
+                    if (!affected.TryGetValue(row, out var witnesses)) affected[row] = witnesses = new();
+                    witnesses.Add(walk);
                     groups.TryGetValue(row, out var hit);
                     groups[row] = (hit.Count + count, hit.Intensity + count * power);
                 }
@@ -146,6 +149,7 @@ internal static partial class PopulationRegister
                     int harm = Mathf.Clamp(Mathf.RoundToInt(style.HasValue ? strength : strength * 35f), 1, 120);
                     var injured = row.People == count ? row : row.Take(count);
                     if (injured != row) book.Residents.Add(injured);
+                    int prior = injured.People;
                     switch (style)
                     {
                         case GroundSurfaceStyle.Mud:
@@ -163,6 +167,18 @@ internal static partial class PopulationRegister
                             if (healing) injured.Wounds = Math.Max(0, injured.Wounds - harm);
                             else Injure(book, injured, harm);
                             break;
+                    }
+                    int losses = prior - injured.People;
+                    foreach (var walk in affected[row])
+                    {
+                        if (healing) walk.HealUntil = time + .65;
+                        else if (style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud) walk.SlowUntil = injured.SlowedUntil;
+                        else if (style == GroundSurfaceStyle.Poison) walk.PoisonUntil = injured.PoisonDue + injured.PoisonTicks - 1;
+                        else
+                        {
+                            Respond(walk, time, fire || natural || style == GroundSurfaceStyle.Ember, losses > 0);
+                            losses -= walk.People;
+                        }
                     }
                 }
                 Store(city, book);

@@ -173,7 +173,7 @@ public static partial class WorldInfluence
                 float variation = PixelFx.PixelMotion.Noise(cell.x * 79 + cell.y * 31, 75);
                 float intensity = power * (1f - .38f * distance * distance) * (.94f + .12f * variation);
                 if (affectResidents && source != null && tile.zone?.city != null && (healing || Allows(WorldImpact.Collateral | WorldImpact.Cities)))
-                    (incident ??= new(source, healing)).Touch(tile, intensity);
+                    (incident ??= new(source, healing, fire: material == Fire)).Touch(tile, intensity);
                 var before = new SurfaceSnapshot(tile);
                 string result = React(tile, material, intensity, delta, axis, source);
                 if (result == null) return;
