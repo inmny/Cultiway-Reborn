@@ -51,6 +51,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         internal int Cursor, Pending;
         internal float End = -1f, LastDraw = -1f;
         internal Rect Body;
+        internal Vector2 CloudCentre;
+        internal float CloudWidth;
         /// <summary>整阵的原始施放意图及这一轮借用的模型。</summary>
         internal CastAim Aim;
         internal ArtifactBodyDrawing.Body Borrowed;
@@ -80,19 +82,20 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     }
 
     /// <summary>单个出口保存位置与回执。</summary>
-    private sealed class Outlet(Group group, Beat beat, in CastStep step, SpellSource source)
+    private sealed class Outlet(Group group, Beat beat, in CastStep step, SpellRecipe member)
     {
         internal readonly Group Owner = group;
         internal readonly Beat Beat = beat;
         internal readonly int Index = step.Index;
         internal readonly int Slot = step.FormationIndex;
+        internal readonly string Material = member.Material;
         internal readonly Vector3 OriginalAim = step.Aim, OriginalOrigin = step.Origin;
         internal BindingMark Mark;
         internal Actor Victim;
         internal long VictimId;
 
-        internal Vector3 Point = source.Outlet(step);
-        internal readonly bool Vertical = source.Delivery is SpellDelivery.Drop or SpellDelivery.Overhead;
+        internal Vector3 Point = member.Source.Outlet(step);
+        internal readonly bool Vertical = member.Source.Delivery is SpellDelivery.Drop or SpellDelivery.Overhead;
         internal float Near, End = -1f;
         internal bool Released;
         internal bool Prepared;
@@ -137,7 +140,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
                 beat = new Beat(step.Start);
                 group.Beats.Add(beat);
             }
-            var outlet = new Outlet(group, beat, step, recipe.MemberAt(step.FormationIndex).Source);
+            var outlet = new Outlet(group, beat, step, recipe.MemberAt(step.FormationIndex));
             outlets.Add(step.Index, outlet);
             beat.Ports.Add(outlet);
             beat.Pending++;
@@ -227,9 +230,10 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
                 DrawSource(layer, project, density, group, now, rise, fade);
                 continue;
             }
-            DrawBank(canvas, group, now, density, rise, fade, seed);
+            var sky = world.Visuals.RearSurface;
+            DrawBank(sky, group, now, density, rise, fade, seed);
             foreach (Beat beat in group.Beats)
-                foreach (Outlet outlet in beat.Ports) DrawBreach(canvas, project, outlet, now, density, seed, rise * (1f - fade));
+                foreach (Outlet outlet in beat.Ports) DrawBreach(sky, project, outlet, now, density, seed, rise * (1f - fade));
         }
     }
 
@@ -239,14 +243,36 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         while (group.Cursor + 1 < group.Beats.Count && group.Beats[group.Cursor].Pending == 0)
             group.Cursor++;
         Beat next = group.Beats[group.Cursor];
-        Rect destination = Bounds(next, project);
+        Rect destination = Envelope(group, group.Cursor, project);
         if (group.Cursor == 0) return destination;
         Beat previous = group.Beats[group.Cursor - 1];
         float progress = Mathf.InverseLerp(previous.FinishedAt, Mathf.Max(next.Due, previous.FinishedAt + .12f), now);
-        return Blend(Bounds(previous, project), destination, progress);
+        return Blend(Envelope(group, group.Cursor - 1, project), destination, progress);
     }
 
-    /// <summary>只在齐发时拓宽主体，逐发时主体宽度保持稳定。</summary>
+    /// <summary>相隔很近的几拍共用云冠，较远的下一拍仍按出手回执引导整团云移动。</summary>
+    private static Rect Envelope(Group group, int index, Func<Vector3, Vector2> project)
+    {
+        Beat current = group.Beats[index];
+        Rect anchor = Bounds(current, project);
+        if (group.Source.Kind != SpellSourceKind.Cloud) return anchor;
+        Vector2 low = anchor.min, high = anchor.max;
+        for (int direction = -1; direction <= 1; direction += 2)
+        {
+            for (int i = index + direction; i >= 0 && i < group.Beats.Count; i += direction)
+            {
+                Beat neighbour = group.Beats[i];
+                float gap = Mathf.Abs(neighbour.Due - current.Due);
+                if (gap >= .55f) break;
+                float weight = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(.16f, .55f, gap));
+                Rect bounds = Bounds(neighbour, project);
+                low = Vector2.Min(low, Vector2.Lerp(anchor.min, bounds.min, weight));
+                high = Vector2.Max(high, Vector2.Lerp(anchor.max, bounds.max, weight));
+            }
+        }
+        return new Rect(low, high - low);
+    }
+
     private static Rect Bounds(Beat beat, Func<Vector3, Vector2> project)
     {
         Vector2 low = project(beat.Ports[0].Point), high = low;
@@ -263,65 +289,88 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     private static Rect Blend(Rect first, Rect second, float progress) =>
         new(Vector2.Lerp(first.position, second.position, progress), Vector2.Lerp(first.size, second.size, progress));
 
-    /// <summary>云口在云腹，向上堆积云冠。宽阵向两侧增生云峰，保留每朵卷云的自然弧度。</summary>
+    /// <summary>云冠沿横向长出，前后排之间的距离只影响云底位置。远端云口用流雾连接。</summary>
     private void DrawBank(PixelWorldCanvas canvas, Group group, float now, float density, float rise, float fade, int seed)
     {
         float roll = (now - group.Begins) * 1.55f;
         float opacity = rise * (1f - fade);
         float unit = density * (group.Source.Expanded ? 1.35f : 1f);
-        float breadth = (unit * 2.72f + group.Body.width * .54f) * Mathf.Lerp(.53f, 1f, rise);
-        float depth = group.Body.height * .5f;
-        float lift = unit * Mathf.Lerp(.40f, 1f, rise);
+        float breadth = (unit * 2.52f + group.Body.width * .5f) * Mathf.Lerp(.53f, 1f, rise);
+        float scale = unit * Mathf.Lerp(.44f, 1.13f, rise) * (1f - fade * .34f);
         Vector2 centre = group.Body.center + new Vector2(.13f * Mathf.Sin(roll) + fade * .67f,
-            -.59f - fade * .44f + .07f * Mathf.Cos(roll)) * lift;
+            -.46f - fade * .44f + .06f * Mathf.Cos(roll)) * scale;
+        centre.y -= group.Body.height * .27f;
+        group.CloudCentre = centre;
+        group.CloudWidth = breadth;
         Ink ink = group.Colors;
         float pulse = group.Pulse < 0f ? 0f : Mathf.Clamp01(1f - (now - group.Pulse) / .24f);
-        // 用连续的厚度连接前后排出口。退场时云絮散开，避免把整个轮廓压扁。
-        float scale = lift * (1f - fade * .36f);
-        canvas.Disc(centre, breadth * .86f, depth + scale * .71f, ink.Deep, opacity);
-        float spacing = Mathf.Max(unit * 1.12f, breadth / 9f);
-        int half = Mathf.Min(9, Mathf.CeilToInt(breadth / spacing));
-        for (int row = 0; row < 2; row++)
+        // 叠画连续的暗沿、背光面、受光面。三层取同一条起伏曲线，避免退场时只剩一圈亮点。
+        CloudBand(canvas, centre, breadth, scale, roll, ink.Deep, .82f * opacity, 0f);
+        CloudBand(canvas, centre, breadth, scale, roll, ink.Belly, opacity, .14f);
+        CloudBand(canvas, centre, breadth, scale, roll, ink.Face, opacity, .43f);
+        // 从中心向外添云峰。云层变宽时，原来的峰保留各自的相位和形状。
+        float span = Mathf.Max(1.27f * unit, breadth / 10f);
+        int half = Mathf.CeilToInt(breadth / span);
+        for (int i = -half; i <= half; i++)
         {
-            for (int i = -half; i <= half; i++)
-            {
-                float x = i * spacing + (row == 0 ? -.23f : .26f) * unit;
-                float rim = Mathf.Clamp01((breadth - Mathf.Abs(x)) / unit);
-                if (rim < .03f) continue;
-                float across = x / breadth;
-                float dome = 1f - across * across;
-                float noise = PixelMotion.Noise(seed, i + 29 + row * 53);
-                float phase = roll + noise * 4.7f + i * 1.9f;
-                float curl = Mathf.Sin(phase);
-                float radius = scale * Mathf.Sqrt(rim) * (.86f + noise * .35f);
-                float height = row == 0 ? .59f + dome * (.47f + .22f * curl) : .47f + .12f * curl;
-                Vector2 p = centre + new Vector2(x * (1f + fade * .25f) + scale * .12f * Mathf.Cos(phase),
-                    (row == 0 ? -.56f * dome : .27f) * scale + (row == 0 ? -depth : depth) * dome);
-                float h = radius * height;
-                radius *= spacing / (unit * 1.12f);
-                canvas.Disc(p, radius, h, ink.Deep, opacity);
-                var lit = p - new Vector2(radius * .055f, h * .14f);
-                canvas.Disc(lit, radius * .93f, h * .83f, ink.Belly, opacity);
-                var crown = lit - new Vector2(radius * .12f, h * .25f);
-                canvas.Disc(crown, radius * .77f, h * .61f, ink.Face, opacity * (row == 0 ? 1f : .52f));
-                Paint(canvas, Curl, crown, radius * .73f, h * .69f, ink.Ridge,
-                    opacity * (row == 0 ? .89f : .35f + pulse * .45f), phase);
-                // 成对的卷边打破等距的外轮廓，暗部仍然连续。
-                var rimPoint = lit + new Vector2(radius * -.63f, h * (.03f + curl * .19f));
-                canvas.Disc(rimPoint, radius * .43f, h * .42f, ink.Face, opacity * .91f);
-                Paint(canvas, Curl, rimPoint, radius * .39f, h * .41f, ink.Ridge, opacity * .84f, phase);
-            }
+            float noise = PixelMotion.Noise(seed, i + 29);
+            float phase = roll + noise * 4.7f + i * 1.9f;
+            float x = (i + .14f * Mathf.Cos(phase)) * span;
+            float rim = Mathf.SmoothStep(0f, 1f, (breadth - Mathf.Abs(x)) / span);
+            if (rim < .01f) continue;
+            float dome = Mathf.Sqrt(Mathf.Clamp01(1f - x * x / (breadth * breadth)));
+            float radius = span * rim * (.64f + .34f * noise);
+            float height = scale * dome * rim * (.71f + .58f * noise + .12f * Mathf.Sin(phase));
+            Vector2 crown = centre + new Vector2(x, -scale * dome * (.49f + .52f * noise));
+            CloudFold(canvas, crown, radius, height, ink, opacity, phase, pulse);
+            Vector2 shoulder = crown + new Vector2(-.57f * radius, height * (.25f + .28f * noise));
+            CloudFold(canvas, shoulder, radius * .63f, height * .53f, ink, opacity, phase + 1f, pulse);
         }
         for (int i = 0; i < 5; i++)
         {
             float t = Mathf.Repeat(roll * .23f + i * .39f, 1f);
             float side = i % 2 == 0 ? 1f : -1f;
             Vector2 wisp = centre + new Vector2(side * (breadth * .73f + unit * (t + fade)),
-                scale * (.42f + .17f * i - .55f * t) + depth * .45f);
+                scale * (.42f + .12f * i - .55f * t));
             Paint(canvas, Curl, wisp, unit * (.38f + .67f * t), scale * .23f,
                 ink.Ridge, opacity * Mathf.Sin(t * Mathf.PI) * .77f, roll + i);
         }
-        DrawMaterial(canvas, group, centre, new Vector2(breadth, scale + depth), density, opacity, roll, seed);
+        DrawMaterial(canvas, group, centre, new Vector2(breadth, scale), density, opacity, roll, seed);
+    }
+
+    /// <summary>亮沿只铺在迎光的半边，另一半留给后面的云峰。</summary>
+    private void CloudFold(PixelWorldCanvas canvas, Vector2 point, float radius, float height,
+        Ink ink, float opacity, float phase, float pulse)
+    {
+        canvas.Disc(point, radius, height, ink.Belly, opacity);
+        Vector2 light = point - new Vector2(radius * .065f, height * .17f);
+        canvas.Disc(light, radius * .94f, height * .85f, ink.Face, opacity);
+        Vector2 lip = light - new Vector2(radius * .07f, height * .16f);
+        canvas.Disc(lip, radius * .81f, height * .70f, ink.Ridge, opacity * .86f);
+        canvas.Disc(light + new Vector2(radius * .06f, height * .11f),
+            radius * .85f, height * .64f, ink.Face, opacity);
+        Vector2 curl = lip - new Vector2(.24f * radius, .29f * height);
+        Paint(canvas, Curl, curl, radius * .52f, height * .35f, ink.Wisp, opacity * (.46f + .38f * pulse), phase);
+    }
+
+    private readonly Vector2[] bank = new Vector2[50];
+    private readonly Vector2[] mistBand = new Vector2[18];
+
+    /// <summary>沿同一云层的上下沿闭合轮廓。受光面在云腹留下随风起伏的阴影。</summary>
+    private void CloudBand(PixelWorldCanvas canvas, Vector2 centre, float width, float height, float roll,
+        string color, float opacity, float inset)
+    {
+        int samples = bank.Length / 2;
+        for (int i = 0; i < samples; i++)
+        {
+            float t = 2f * i / (samples - 1) - 1f;
+            float dome = Mathf.Sqrt(1f - t * t);
+            float x = t * (width - inset * height);
+            float wave = Mathf.Sin(roll + t * 9f) * .12f + Mathf.Sin(t * 19f - roll) * .08f;
+            bank[i] = centre + new Vector2(x, height * dome * (-1.21f + wave + inset * .31f));
+            bank[bank.Length - 1 - i] = centre + new Vector2(x, height * dome * (.70f + wave - inset * 1.54f));
+        }
+        canvas.Poly(color, opacity, bank);
     }
 
     /// <summary>把出手的光限制在当拍云口。卷开的暗面比闪光保留得更久。</summary>
@@ -334,10 +383,30 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         if (opening <= .01f) return;
 
         Vector2 point = project(outlet.Point);
-        Ink color = outlet.Owner.Colors;
+        Ink color = Palette(outlet.Material);
+        Group group = outlet.Owner;
+        Vector2 start = group.CloudCentre;
+        start.x += Mathf.Clamp(point.x - start.x, -group.CloudWidth * .8f, group.CloudWidth * .8f);
+        float length = Vector2.Distance(point, start) / density;
+        if (length > .85f)
+        {
+            // 远端云口引出逐渐收细的雾带，端点始终落在实际出口。
+            float phase = now * 4f + outlet.Index;
+            Vector2 side = Vector2.Perpendicular(point - start).normalized;
+            for (int i = 0; i < mistBand.Length / 2; i++)
+            {
+                float t = (float)i / (mistBand.Length / 2 - 1);
+                float curl = Mathf.Sin(t * 6f + phase) * Mathf.Sin(t * Mathf.PI);
+                Vector2 mist = Vector2.Lerp(start, point, t) + side * (density * .39f * curl);
+                Vector2 edge = side * (density * (.09f + .54f * (1f - t) * (1f - t)));
+                mistBand[i] = mist - edge;
+                mistBand[mistBand.Length - 1 - i] = mist + edge;
+            }
+            canvas.Poly(color.Face, opacity * opening * .32f, mistBand);
+        }
         float width = density * (.35f + opening * .55f + after * age * 2.9f);
         float depth = density * (.10f + opening * .35f);
-        Paint(canvas, Mouth, point, width, depth, color.Deep, opacity * opening * .96f);
+        Paint(canvas, Mouth, point, width, depth, color.Belly, opacity * opening * .64f);
         Paint(canvas, Curl, point, width * .70f, depth * .60f, color.Wisp, opacity * after * .82f);
         float shine = after * Mathf.Clamp01(1f - age / .12f);
         Paint(canvas, Curl, point, width * .40f, depth * .32f, color.Flash, opacity * shine * .68f);
