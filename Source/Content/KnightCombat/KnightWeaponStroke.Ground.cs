@@ -1,6 +1,7 @@
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
+using Cultiway.Core.Skills.Spells;
 using Ink = Cultiway.Content.Combat.SkillV4.SpellSourceRuntime.Ink;
 using UnityEngine;
 
@@ -21,12 +22,13 @@ internal sealed partial class KnightWeaponStroke
         internal readonly Ink Color = color;
     }
     /// <summary>只在落点确认时采集地形，后续余势沿当时可达的范围展开。</summary>
-    private sealed class GroundImpact(Vector2 point, Vector2 forward, double at, Ink color, GroundRay[] rays)
+    private sealed class GroundImpact(Vector2 point, Vector2 forward, double at, Ink color, GroundRay[] rays, GroundFractures fractures)
     {
         internal readonly Vector2 Point = point, Forward = forward;
         internal readonly double At = at;
         internal readonly Ink Color = color;
         internal readonly GroundRay[] Rays = rays;
+        internal readonly GroundFractures Fractures = fractures;
     }
     /// <summary>从已经确认的一次兵器触地读取，不随人物移动。</summary>
     private GroundImpact impactSurface;
@@ -48,43 +50,46 @@ internal sealed partial class KnightWeaponStroke
 
     internal float GroundRadius => RadiusFor(weapon, maneuver == KnightManeuver.Skyfall);
 
+    private float ReachTime => weapon == "shield" ? .22f : maneuver == KnightManeuver.Skyfall ? .15f : .28f;
+
     internal void CaptureGroundImpact(Vector2 point, Vector2 forward, double time, bool hasWorldFootprint = false)
     {
         if (impactSurface != null) return;
         bool shield = weapon == "shield";
         float radius = GroundRadius;
         forward = forward.sqrMagnitude > .01f ? forward.normalized : Vector2.right;
+        var area = shield ? SpellGroundFootprint.Sector(point, radius, forward, KnightShieldImpact.HalfAngle * 2f)
+            : SpellGroundFootprint.Circle(point, radius, forward);
+        var surface = new GroundCoverageV4.Field(area, static tile => !tile.Type.damage_units,
+            GroundCoverageV4.Surface.Ground, scene);
+        bool Within(Vector2 offset) => surface.CanReachFront(point + offset);
         int count = shield ? 10 : 14;
-        float halfAngle = shield ? KnightShieldImpact.HalfAngle * Mathf.Deg2Rad : Mathf.PI;
+        float halfAngle = area.Arc * .5f * Mathf.Deg2Rad;
         float heading = Mathf.Atan2(forward.y, forward.x);
         var rays = new GroundRay[count];
+        var fractures = new GroundFractures((int)castId, CanvasDensity);
+        int samples = Mathf.CeilToInt(radius / .16f);
         for (int index = 0; index < count; index++)
         {
             float angle = heading + halfAngle * (2f * (index + .3f + Grain(index) * .4f) / count - 1f);
             Vector2 outward = new(Mathf.Cos(angle), Mathf.Sin(angle));
-            float wanted = radius * Mathf.Lerp(.65f, 1f, Grain(index + 23));
             float reach = 0f;
-            if (scene != null)
-            {
-                for (float step = .2f; step <= wanted; step += .2f)
-                {
-                    if (scene.Wall(Vector2Int.FloorToInt(point + outward * step))) break;
-                    reach = step;
-                }
-                rays[index] = new GroundRay(outward, reach, SurfaceAftermath.Soil(false));
-                continue;
-            }
-            WorldTile tile = GroundCoverageV4.At(point);
-            int samples = Mathf.CeilToInt(wanted / .20f);
             for (int step = 1; step <= samples; step++)
             {
-                float distance = wanted * step / samples;
-                var next = GroundCoverageV4.At(point + outward * distance);
-                if (!GroundCoverageV4.OpenGround(next) || next.Type.damage_units) break;
+                float distance = radius * .999f * step / samples;
+                if (!Within(outward * distance)) break;
                 reach = distance;
-                tile = next;
             }
-            rays[index] = new GroundRay(outward, reach, GroundColorAt(tile));
+            var ink = local ? SurfaceAftermath.Soil(false) : GroundColorAt(GroundCoverageV4.At(point + outward * reach));
+            rays[index] = new GroundRay(outward, reach, ink);
+            if (reach < .16f || index % 3 == 1) continue;
+            // 主裂缝接近有效边界，支裂缝在相邻断面间穿插，所有折点按同一片地面裁剪。
+            float length = Mathf.Lerp(.91f, .99f, Grain(index + 23));
+            float start = Mathf.Lerp(.05f, .17f, Grain(index + 27));
+            float weight = CanvasDensity * Mathf.Lerp(.092f, .136f, Grain(index + 81));
+            Vector2 across = Vector2.Perpendicular(outward) * (reach * Mathf.Sin(halfAngle / count));
+            fractures.Add(outward * reach, across, start, length, .009f * (index % 4), ReachTime,
+                weight, 200 + index * 19, ink.Deep, ink.Belly, ink.Ridge, Within);
         }
         // 共用落区由世界结算提交余势，构造动作和演武沿可达波面补足视觉触点。
         if (!hasWorldFootprint)
@@ -97,7 +102,7 @@ internal sealed partial class KnightWeaponStroke
                 Disturb(point + ray.Direction * distance, ray.Direction, Mathf.Max(1f, radius - distance * .5f));
             }
         }
-        impactSurface = new GroundImpact(point, forward, time, local ? SurfaceAftermath.Soil(false) : GroundColorAt(GroundCoverageV4.At(point)), rays);
+        impactSurface = new GroundImpact(point, forward, time, local ? SurfaceAftermath.Soil(false) : GroundColorAt(GroundCoverageV4.At(point)), rays, fractures);
     }
 
     /// <summary>兵器层保留触地闪光、破口与向外展开的波前。</summary>
@@ -110,7 +115,6 @@ internal sealed partial class KnightWeaponStroke
         bool marks = local || WorldInfluence.Allows(WorldImpact.Marks);
         float fade = marks ? 1f - SmoothRange(.46f, ImpactLife, age) : 0f;
         float flash = 1f - SmoothRange(.025f, .18f, age);
-        float reachTime = shield ? .22f : plunge ? .15f : .28f;
         Vector2 heading = CanvasDirection(impact.Forward);
         Vector2 center = Pixel(impact.Point);
         Vector2 cross = new(-heading.y, heading.x);
@@ -122,32 +126,18 @@ internal sealed partial class KnightWeaponStroke
             ground.Bar(center - cross * width * .64f, center + cross * width * .72f, 1.3f + flash * 1.7f,
                 shield || spear ? colors.Light : impact.Color.Ridge, flash);
 
+        impact.Fractures.Draw(ground, center, age, fade);
         for (int i = 0; i < impact.Rays.Length; i++)
         {
             var ray = impact.Rays[i];
             if (ray.Reach <= .06f) continue;
             float delay = .009f * (i % 4);
             if (age < delay) continue;
-            float progress = PixelMotion.EaseOut((age - delay) / reachTime);
+            float progress = PixelMotion.EaseOut((age - delay) / ReachTime);
             float reach = ray.Reach * CanvasDensity;
             Vector2 outward = CanvasDirection(ray.Direction);
             Vector2 side = new(-outward.y, outward.x);
             Vector2 end = center + outward * (reach * progress);
-            if (fade > 0f && i % 3 != 1 && progress > .19f)
-            {
-                // 只在落点周围掀起错开的短裂口。波前可以抵达远处，裂口不跟着拉成放射线。
-                float edge = Mathf.Min(reach * progress, CanvasDensity * (.28f + Grain(i + 95) * .54f));
-                float bend = (Grain(i + 81) - .5f) * edge * .58f;
-                Vector2 near = center + outward * edge * .19f;
-                Vector2 fold = center + outward * edge * .62f + side * bend;
-                Vector2 tip = center + outward * edge - side * bend * .24f;
-                float weight = 1.1f + Grain(i + 27) * .84f;
-                ground.Bar(near, fold, weight, ray.Color.Deep, fade * .72f);
-                ground.Bar(fold, tip, weight * .6f, ray.Color.Deep, fade * .58f);
-                GroundTriangle(near, fold, Vector2.Lerp(near, fold, .5f) + side * weight, ray.Color.Belly, fade * .65f);
-                ground.Bar(fold + side, Vector2.Lerp(fold, tip, .68f) + side, .86f, ray.Color.Ridge, fade * .62f);
-            }
-
             float wave = 1f - SmoothRange(.07f, shield ? .32f : .39f, age - delay);
             if (wave > 0f)
             {

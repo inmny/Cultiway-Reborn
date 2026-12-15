@@ -230,7 +230,10 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             if ((next - foot).sqrMagnitude > .016f)
             {
                 if (!airborne && Height < .12f && (next - foot).sqrMagnitude < 1.45f)
-                    Disturb(foot, foot - next, .48f, dustOnly: true);
+                {
+                    float stride = Mathf.Clamp01((next - foot).magnitude / .62f);
+                    Disturb(foot, foot - next, .54f + stride * .54f, dustOnly: true);
+                }
                 foot = next;
             }
             airborne = Height >= .12f;

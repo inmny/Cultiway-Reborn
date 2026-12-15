@@ -209,6 +209,18 @@ internal static class SurfaceAftermath
         float fade = Clamp01((1f - age) * 1.7f) * Min(1f, force);
         float drift = PixelMotion.EaseOut(age);
         var basePoint = origin + axis * (drift * 4f * force);
+        if (mark.Kind == Motion.Dust)
+        {
+            // 脚下压出短暂暗面，两缕浮尘向行进反方向散开，踏步越大拖尾越长。
+            float trail = (3f + drift * 6f) * mark.Strength;
+            var tail = origin + axis * trail;
+            canvas.Bar(origin, tail, 2.8f * force, ink.Deep, fade * (1f - drift) * .65f);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var offset = side * (i * (1.1f + drift * 2.8f) * force);
+                canvas.Bar(basePoint + offset, tail + offset * 1.38f, 1.34f * force, ink.Flash, fade * .60f);
+            }
+        }
         if (mark.Kind is Motion.Steam or Motion.Chip or Motion.Ember or Motion.Dust)
         {
             bool steam = mark.Kind == Motion.Steam;

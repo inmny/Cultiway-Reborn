@@ -45,18 +45,6 @@ internal sealed class GroundImpactDrawing : EffectInstance
         internal readonly Surface Material = material;
     }
 
-    /// <summary>事先固定的一段裂口，按离落点的时间次序露出来。</summary>
-    private readonly struct Fissure(Vector2 start, Vector2 end, float at, float until, float width, float rim,
-        Surface material)
-    {
-        /// <summary>画布上的两个固定折点。</summary>
-        internal readonly Vector2 Start = start, End = end;
-        /// <summary>开始与结束显露的时间、宽度及断面朝向。</summary>
-        internal readonly float At = at, Until = until, Width = width, Rim = rim;
-        /// <summary>这段裂口的地表配色。</summary>
-        internal readonly Surface Material = material;
-    }
-
     private readonly PixelWorldCanvas ground, air;
     private readonly Vector2 groundOrigin, airOrigin;
     private readonly GroundImpactMarks marks;
@@ -66,7 +54,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
     /// <summary>按足下方向从远画到近，让近处土尘覆盖远处余势。</summary>
     private readonly int[] airOrder = new int[Spokes];
     /// <summary>裂口先确定走向，播放时只把画到的位置向外推。</summary>
-    private readonly List<Fissure> fissures;
+    private readonly GroundFractures fissures;
     private readonly float span;
     private float age;
 
@@ -150,7 +138,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
         ground.Clear();
         air.Clear();
         if (Has(GroundImpactMarks.Wave) && age < .42f) DrawWave();
-        if (fissures != null) DrawFissures();
+        fissures?.Draw(ground, groundOrigin, age, 1f - InverseLerp(.52f, Duration, age));
         DrawAirDetails();
         ground.Publish();
         air.Publish();
@@ -186,9 +174,9 @@ internal sealed class GroundImpactDrawing : EffectInstance
     }
 
     /// <summary>铺出长短错开的几条裂口。每条有自己的折点和断面，外侧留出未破开的地面。</summary>
-    private List<Fissure> BuildFissures()
+    private GroundFractures BuildFissures()
     {
-        List<Fissure> pieces = new(60);
+        var pieces = new GroundFractures(seed, Density);
         for (int order = 0; order < 8; order++)
         {
             int index = ((seed & 15) + order * Spokes / 8 + (int)(Grain(23 + order) * 3f)) % Spokes;
@@ -201,54 +189,10 @@ internal sealed class GroundImpactDrawing : EffectInstance
             float delay = Lerp(0f, .064f, Grain(noise + 2));
             float width = Lerp(1.04f, 2.23f, InverseLerp(.5f, 5.5f, span)) * Lerp(.74f, 1.36f, Grain(noise + 3));
             Vector2 across = (right.Edge - left.Edge) * room * .43f;
-            Vector2 from = Bed(ray.Edge * start);
-            float at = delay;
-            for (int step = 1; step <= 7; step++)
-            {
-                float portion = (step - .78f + Grain(noise + 3 + step) * .58f) / 7f;
-                float distance = Lerp(start, length, portion);
-                float turn = Lerp(-.68f, .68f, Grain(noise + 10 + step)) * portion;
-                Vector2 to = Bed(ray.Edge * distance + across * turn);
-                float until = delay + portion * Lerp(.15f, .27f, length);
-                float shoulder = step is 2 or 4 ? (Grain(noise + step) > .48f ? 1f : -1f) : 0f;
-                pieces.Add(new Fissure(from, to, at, until, width * Lerp(1f, .29f, portion), shoulder, ray.Material));
-                if (step == 3 && length > .43f)
-                {
-                    float side = turn > 0f ? 1f : -1f;
-                    Vector2 fork = Bed(ray.Edge * (distance + length * .16f) + across * side * .55f);
-                    Vector2 tip = Bed(ray.Edge * (distance + length * .29f) + across * side * .91f);
-                    pieces.Add(new Fissure(to, fork, until, until + .054f, width * .38f, 0f, ray.Material));
-                    pieces.Add(new Fissure(fork, tip, until + .054f, until + .091f, width * .23f, 0f, ray.Material));
-                }
-                from = to;
-                at = until;
-            }
+            pieces.Add(ray.Edge, across, start, length, delay, Lerp(.15f, .27f, length), width, noise,
+                ray.Material.Dark, ray.Material.Face, ray.Material.Rim);
         }
         return pieces;
-    }
-
-    /// <summary>裂口从内向外揭开，较宽的几处露出一小段被顶起的断面。</summary>
-    private void DrawFissures()
-    {
-        float remain = 1f - InverseLerp(.52f, Duration, age);
-        foreach (Fissure piece in fissures)
-        {
-            if (age <= piece.At) continue;
-            float reveal = InverseLerp(piece.At, piece.Until, age);
-            Vector2 end = Vector2.Lerp(piece.Start, piece.End, reveal);
-            float width = piece.Width * Lerp(1f, .84f, InverseLerp(.38f, .86f, age));
-            Vector2 tangent = (piece.End - piece.Start).normalized;
-            Vector2 side = Vector2.Perpendicular(tangent);
-            Vector2 root = piece.Start - tangent * width * .52f;
-            ground.Poly(piece.Material.Dark, remain * .88f, root - side * width * .59f,
-                root + side * width * .79f, end + side * width * .57f, end - side * width * .40f);
-            if (piece.Rim == 0f || reveal < .25f) continue;
-            side *= piece.Rim * width;
-            Vector2 heel = Vector2.Lerp(piece.Start, end, .24f), lip = Vector2.Lerp(piece.Start, end, .68f);
-            ground.Poly(piece.Material.Face, remain * .89f, piece.Start + side * .40f,
-                heel + side * 1.51f, lip + side * 2.10f, end, lip + side * .39f);
-            ground.Bar(heel + side * 1.52f, lip + side * 1.94f, .43f, piece.Material.Rim, remain * .63f);
-        }
     }
 
     /// <summary>先由贴地的尘筋传力，再把深浅几片尘皮朝外翻散。</summary>
