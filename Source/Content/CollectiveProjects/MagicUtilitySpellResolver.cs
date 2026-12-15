@@ -211,7 +211,15 @@ internal static class MagicUtilitySpellResolver
     {
         if (target == null || payload == null) return 0f;
         if (option.TileWork != null)
+        {
+            if (option.TileWork == TileOperationV4.Restore && !WorldInfluence.Allows(WorldImpact.Cities))
+            {
+                var sect = option.Caster.sect;
+                if (!WorldInfluence.Allows(WorldImpact.Sects) || sect == null || sect.isRekt() ||
+                    sect.GetHomeCity() != option.Caster.Base.city) return 0f;
+            }
             return allowed.Contains(target.tile_id) ? option.TileWork.Relief(target) : 0f;
+        }
         if (option.Construction != null)
         {
             Vector3 point = option.TargetPoint(target);

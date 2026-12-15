@@ -1,0 +1,40 @@
+key,cz
+Cultiway.UI.WorldImpact Title,术法与世界
+Cultiway.UI.WorldImpact Title Description,调整本世界的战斗影响、地貌保护与战后修复
+Cultiway.UI.WorldImpact.Switch0,地表反馈
+Cultiway.UI.WorldImpact.Switch1,临时地表
+Cultiway.UI.WorldImpact.Switch2,地表起火
+Cultiway.UI.WorldImpact.Switch3,火势蔓延
+Cultiway.UI.WorldImpact.Switch4,原版冻结
+Cultiway.UI.WorldImpact.Switch5,潮湿积水
+Cultiway.UI.WorldImpact.Switch6,污染侵蚀
+Cultiway.UI.WorldImpact.Switch7,草木损伤
+Cultiway.UI.WorldImpact.Switch8,灵植受损
+Cultiway.UI.WorldImpact.Switch9,农田受损
+Cultiway.UI.WorldImpact.Switch10,矿体充能
+Cultiway.UI.WorldImpact.Switch11,灵气扰动
+Cultiway.UI.WorldImpact.Switch12,主动攻城
+Cultiway.UI.WorldImpact.Switch13,范围波及
+Cultiway.UI.WorldImpact.Switch14,友方波及
+Cultiway.UI.WorldImpact.Switch15,道路铁路
+Cultiway.UI.WorldImpact.Switch16,阵器受损
+Cultiway.UI.WorldImpact.Switch17,地形升降
+Cultiway.UI.WorldImpact.Switch18,山体破坏
+Cultiway.UI.WorldImpact.Switch19,陆地入水
+Cultiway.UI.WorldImpact.Switch20,自然恢复
+Cultiway.UI.WorldImpact.Switch21,城市修复
+Cultiway.UI.WorldImpact.Switch22,宗门修复
+Cultiway.UI.WorldImpact.Switch23,群系破坏
+Cultiway.UI.WorldImpact.Switch24,熔岩生成
+Cultiway.UI.WorldImpact.Switch25,水域填平
+Cultiway.UI.WorldImpact.Switch26,术法降雨
+Cultiway.UI.WorldImpact.Mode0,安宁
+Cultiway.UI.WorldImpact.Mode1,轻度
+Cultiway.UI.WorldImpact.Mode2,自然
+Cultiway.UI.WorldImpact.Mode3,浩劫
+Cultiway.UI.WorldImpact.Param0,威力
+Cultiway.UI.WorldImpact.Param1,范围
+Cultiway.UI.WorldImpact.Param2,层数
+Cultiway.UI.WorldImpact.Param3,门槛
+Cultiway.UI.WorldImpact.Param4,恢复
+Cultiway.UI.WorldImpact.Note,当前世界 · 点选即生效　原版蔓延仅在放开连带破坏时启用

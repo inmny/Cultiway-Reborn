@@ -115,6 +115,7 @@ public sealed partial class ConstructedAbilityService
                     point.z = building.getHeight() + (simulation.terrain?.Sample(point.x, point.y) ?? 0f);
                     if ((spread.GroundPlane ? ((Vector2)(point - center)).sqrMagnitude : (point - center).sqrMagnitude) >
                         spread.Radius * spread.Radius) continue;
+                    if (!Combat.SkillV4.WorldInfluence.CanDamage(building, owner.Actor, false)) continue;
                     long buildingId = building.data.id;
                     using (DamageResolutionContext.Enter(DamageOrigin.Reaction, owner.Damage.SourceScopeId))
                         building.getHit(damage, pAttacker: owner.IsLive ? owner.Actor : null);

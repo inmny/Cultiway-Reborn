@@ -32,6 +32,9 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
     internal static bool TryProjectOperation(string id, out TileOperationV4 operation) =>
         All.TryGetValue(id, out operation) && operation.Relief != null;
 
+    internal static readonly TileOperationV4 Restore = new("restore", SpellEventKind.TileChanged,
+        (world, tile) => WorldInfluence.CanRepair(tile), WorldInfluence.Repair)
+        { Relief = static tile => WorldInfluence.CanRepair(tile) ? 6f : 0f };
     internal static readonly TileOperationV4 Clean = new("clean", SpellEventKind.TileChanged,
         (world, tile) => CleanEarthCast.CanCleanTile(tile, world.Order.WorldScope), tile =>
         {
@@ -42,6 +45,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
         (world, tile) => SmotherTileCast.CanExtinguishTile(tile, world.Order.WorldScope), tile =>
         {
             int originalScorch = tile.burned_stages;
+            WorldInfluence.Quench(tile);
             tile.stopFire();
             if (tile.burned_stages != originalScorch) tile.setBurnedStage(originalScorch);
             return !tile.isOnFire() && tile.burned_stages == originalScorch;
@@ -61,7 +65,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
         });
     internal static readonly TileOperationV4 Ignite = new("ignite", SpellEventKind.Ignited,
         (world, tile) => KindleSparkCast.CanReceiveSpark(tile, world.Order.WorldScope),
-        tile => tile.startFire(pForce: false) && tile.isOnFire());
+        tile => WorldInfluence.Ignite(tile, World.world.getCurWorldTime()));
     internal static readonly TileOperationV4 Frost = new("frost", SpellEventKind.TileChanged,
         (world, tile) => FrostSoilCast.CanFreezeTile(tile, world.Order.WorldScope), tile =>
         {
@@ -105,7 +109,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
 
     private static readonly Dictionary<string, TileOperationV4> All = new(StringComparer.Ordinal)
     {
-        [Clean.Name] = Clean, [Extinguish.Name] = Extinguish, [Loam.Name] = Loam, [Grass.Name] = Grass,
+        [Restore.Name] = Restore, [Clean.Name] = Clean, [Extinguish.Name] = Extinguish, [Loam.Name] = Loam, [Grass.Name] = Grass,
         [Ignite.Name] = Ignite, [Frost.Name] = Frost, [Thaw.Name] = Thaw, [CoolLava.Name] = CoolLava,
         [Level.Name] = Level, [Dry.Name] = Dry, [Wet.Name] = Wet,
     };
@@ -128,7 +132,7 @@ internal sealed partial class TileOperationV4(string name, SpellEventKind result
     }
 
     private static string Snapshot(WorldTile tile) =>
-        $"{tile.main_type?.id}/{tile.top_type?.id}/{tile.Type?.id}/{tile.isOnFire()}/{tile.burned_stages}/{tile.isFrozen()}";
+        $"{tile.main_type?.id}/{tile.top_type?.id}/{tile.Type?.id}/{tile.isOnFire() || WorldInfluence.Burning(tile)}/{tile.burned_stages}/{tile.isFrozen()}";
 }
 
 internal static class WetSurface
@@ -149,13 +153,18 @@ internal static class WetSurface
         var surface = surfaces.GetOrCreateValue(map);
         double now = map.getCurWorldTime();
         while (surface.Expirations.Count > 0 && surface.Expirations.Peek().At <= now)
-            surface.Until.Remove(surface.Expirations.Dequeue().Id);
+        {
+            var expired = surface.Expirations.Dequeue();
+            if (surface.Until.TryGetValue(expired.Id, out double time) && time == expired.At) surface.Until.Remove(expired.Id);
+        }
         if (surface.Until.ContainsKey(tile.tile_id)) return false;
         double expires = now + Duration;
         surface.Until.Add(tile.tile_id, expires);
         surface.Expirations.Enqueue((tile.tile_id, expires));
         return true;
     }
+
+    internal static bool Remove(MapBox map, WorldTile tile) => surfaces.TryGetValue(map, out var surface) && surface.Until.Remove(tile.tile_id);
 
     internal static bool Contains(MapBox map, WorldTile tile) => tile != null &&
         surfaces.TryGetValue(map, out MapSurface surface) && surface.Until.TryGetValue(tile.tile_id, out double until) &&

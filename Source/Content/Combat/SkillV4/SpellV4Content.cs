@@ -23,6 +23,7 @@ internal static class SpellV4Content
 
     internal static readonly SpellRecipe Fireball = new(new FireballShape())
     {
+        BlastReach = BlastRadius,
         Origin = SpellOrigins.AboveSource(1.05f),
         Trajectory = SpellTrajectories.ArcToAim(.8f, 1.65f),
         Windup = .12f,
@@ -38,7 +39,7 @@ internal static class SpellV4Content
     };
 
     /// <summary>已指定法宝或符箓的出手点时，直接使用该点。</summary>
-    internal static readonly SpellRecipe ProjectedFireball = RecipeComposer.Compose(Fireball,
+    internal static SpellRecipe ProjectedFireball => RecipeComposer.Compose(Fireball,
         new SpellAffix { Origin = SpellOrigins.AtSource });
 
     internal static readonly SpellRecipe WaterVeil = new(new WaterVeilShape())

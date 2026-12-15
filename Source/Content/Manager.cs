@@ -178,6 +178,8 @@ internal class Manager
         ModClass.I.WorldSaves.WorldCleared += Combat.CombatGroundHazards.Clear;
         ModClass.I.WorldSaves.WorldCleared += Combat.SkillV4.WetSurface.Clear;
         Combat.CombatScorches.Initialize();
+        Combat.SkillV4.WorldInfluence.Initialize();
+        ModClass.I.GeneralLogicSystems.Add(new Combat.SkillV4.SurfaceSystem());
         
         CultivateMethodTriggers.Init();
         SkavenEvolution.Init();

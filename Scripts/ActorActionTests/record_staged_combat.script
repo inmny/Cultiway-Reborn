@@ -26,13 +26,69 @@ if (studio != null) separation = (float)studio["distance"];
 var recipes = new Dictionary<string, object>();
 var syllabus = new Dictionary<long, string[]>();
 const float x0 = 68f, y0 = 73f;
-for (int x = 36; x <= 105; x++)
-for (int y = 49; y <= 94; y++)
+int landscape = (int?)studio?["landscape"] ?? 0;
+if (studio != null) Cultiway.Content.Combat.SkillV4.WorldInfluence.Select((int?)studio["impact"] ?? 1);
+var terrainSeed = new System.Random((int?)studio?["seed"] ?? 82491);
+for (int x = studio == null ? 36 : 17; x <= (studio == null ? 105 : Math.Min(137, MapBox.width - 3)); x++)
+for (int y = studio == null ? 49 : 28; y <= (studio == null ? 94 : Math.Min(120, MapBox.height - 3)); y++)
 {
     var tile = World.world.GetTileSimple(x, y);
     tile.building?.removeBuildingFinal();
     tile.Height = 140;
     tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    if (studio == null) continue;
+    tile.stopFire();
+    tile.removeBurn();
+    float bank = y - y0 - Mathf.Sin((x - x0) * .38f) * 2.7f;
+    bool clear = Mathf.Abs(y - y0) < 1.3f || Mathf.Abs(x - x0) < 1f || Mathf.Abs(x - x0 - separation) < 1f;
+    switch (landscape)
+    {
+        case 1: tile.setTileTypes(TileLibrary.soil_high, TopTileLibrary.grass_high); break;
+        case 2: tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.permafrost_low); break;
+        case 3:
+            if (bank > 2.2f && bank < 6.5f && Mathf.Abs(y - y0) > 1) tile.setTileTypes(TileLibrary.shallow_waters, null);
+            else if (bank > 1.7f && bank < 7.1f) tile.setTileTypes(TileLibrary.sand, null);
+            break;
+        case 4:
+            if (Mathf.Abs(bank) + Mathf.PerlinNoise(x * .19f, y * .21f) * 4 > 7.5f) tile.setTileTypes(TileLibrary.mountains, null);
+            else tile.setTileTypes(TileLibrary.hills, null);
+            break;
+        case 5:
+            if (!clear && x % 6 != 0 && y % 4 != 0) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.field);
+            break;
+        case 6: tile.setTileTypes(Mathf.Abs(bank) > 3f ? TileLibrary.hills : TileLibrary.sand, null); break;
+        case 7:
+            WorldWakanService.AddClean(tile.data.tile_id, 120f / (1f + Mathf.Abs(bank)));
+            if (!clear && Mathf.Abs(x - x0) < 18 && Mathf.Abs(y - y0) < 13 && terrainSeed.Next(100) < 5)
+                World.world.units.createNewUnit(Actors.Plant.id, tile);
+            break;
+    }
+}
+if (landscape == 8)
+{
+    for (int x = 48; x <= 100; x += 6)
+    for (int y = 60; y <= 87; y += 9)
+    {
+        var plot = World.world.GetTileSimple(x, y);
+        World.world.buildings.addBuilding(x % 18 == 0 ? "windmill_human_0" : "house_human_3", plot, pCheckForBuild: false);
+    }
+}
+if (landscape == 9)
+{
+    var halls = new[] { Cultiway.Content.Buildings.SectScripturePavilion, Cultiway.Content.Buildings.SectHall, Cultiway.Content.Buildings.SectTreasurePavilion };
+    for (int i = 0; i < halls.Length; i++)
+        World.world.buildings.addBuilding(halls[i].id, World.world.GetTileSimple(58 + i * 14, 81), pCheckForBuild: false);
+}
+if (landscape == 1)
+{
+    await Advance(.2f);
+    for (int y = 32; y < Math.Min(115, MapBox.height - 3); y++)
+    for (int x = 22; x < Math.Min(130, MapBox.width - 3); x++)
+    {
+        if (Mathf.Abs(y - y0) < 1.5f || terrainSeed.Next(100) >= 16) continue;
+        var plot = World.world.GetTileSimple(x, y);
+        if (!plot.hasBuilding()) BuildingActions.tryGrowVegetationRandom(plot, VegetationType.Trees, pCheckRandom:false);
+    }
 }
 var hero = Make(x0);
 Place(hero, x0, y0);
@@ -531,7 +587,14 @@ finally
     await Finish();
 }
 var facts = spells.Values.SelectMany(s => s.Facts.Select(f => new { s.Id, s.Definition, f.Point.x, f.Point.y, f.Height, t = f.WorldTime - begin, f.Phase, f.Target, f.HealthLost })).ToArray();
-var report = new { company, syllabus, slots, relays, availability, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
+var environment = new {
+    Cultiway.Content.Combat.SkillV4.WorldInfluence.Contacts,
+    Cultiway.Content.Combat.SkillV4.WorldInfluence.Changed,
+    Cultiway.Content.Combat.SkillV4.WorldInfluence.Broken,
+    Cultiway.Content.Combat.SkillV4.WorldInfluence.Repaired,
+    Cultiway.Content.Combat.SkillV4.WorldInfluence.Pending
+};
+var report = new { environment, company, syllabus, slots, relays, availability, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
 File.WriteAllText(Path.Combine(folder, "combat.json"), JsonConvert.SerializeObject(report));
 Check(scripted == 0, "自主施法", orders);
 if (studio == null)

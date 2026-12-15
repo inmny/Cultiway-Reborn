@@ -39,6 +39,8 @@ internal static class CombatScorches
     /// <returns>实际新增的焦痕等级。</returns>
     internal static int Mark(WorldTile tile, int stage = 5, bool lightning = false)
     {
+        if (!SkillV4.WorldInfluence.Allows(SkillV4.WorldImpact.Surface) || SkillV4.WorldInfluence.Protected(tile) ||
+            tile.Type.road && !SkillV4.WorldInfluence.Allows(SkillV4.WorldImpact.Roads)) return 0;
         int before = tile.burned_stages;
         if (before <= 0) Lightning.Remove(tile);
         Tiles.Add(tile);

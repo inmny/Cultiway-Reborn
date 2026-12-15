@@ -517,7 +517,8 @@ public sealed partial class ConstructedAbilityService
     /// <param name="rule">实际原理。</param>
     /// <param name="tile">当前地块。</param>
     private static bool WorldOperationAllowed(RunningCast running, int node, int shape, CompiledConstructionWorldEffect rule, WorldTile tile)
-        => running.Cast.CanUseWorldMaterial(node, shape, rule.MaterialVolume) &&
+        => (rule.Action.Id != "weather.rain" || Combat.SkillV4.WorldInfluence.Allows(Combat.SkillV4.WorldImpact.Rain)) &&
+           running.Cast.CanUseWorldMaterial(node, shape, rule.MaterialVolume) &&
            (running.WorldScope == null ? !rule.RequireScope :
                running.WorldScope.IsValid() && running.WorldScope.Allows(rule.Action.Id, tile));
 }

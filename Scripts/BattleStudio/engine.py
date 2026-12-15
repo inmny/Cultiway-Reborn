@@ -75,7 +75,9 @@ def validate(config, data):
             raise ValueError(f'超出 {maximum} 项的限制')
         return items
 
-    fields(config, 'version seed opponents distance seconds zoom left right company')
+    fields(config, 'version seed opponents distance seconds zoom left right company landscape impact')
+    number(config.get('landscape', 0), 0, 9)
+    number(config.get('impact', 1), 0, 3)
     company = sequence(config.get('company', []), 5)
     for key in company:
         if key not in ('artifact', 'device', 'companion', 'dharma', 'ally'):
@@ -272,7 +274,7 @@ def export_run(config, result, dest):
     start = next((e['t'] for e in timeline if e['kind'] == 'damage'), times[-1] / 3)
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-ss', str(max(0, start - .24)), '-i', str(dest / 'battle.mp4'),
                     '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3', str(dest / 'cover.jpg')], check=True)
-    info = dict(config=config, timeline=timeline, alive=result['alive'], duration=round(times[-1], 2))
+    info = dict(config=config, environment=result.get('environment'), timeline=timeline, alive=result['alive'], duration=round(times[-1], 2))
     (dest / 'info.json').write_text(json.dumps(info, separators=(',', ':')))
 
 

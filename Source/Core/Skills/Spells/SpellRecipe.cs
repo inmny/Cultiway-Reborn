@@ -178,6 +178,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal string TerrainOperation;
     /// <summary>需要沿地表运行的法体必须先送到地面。</summary>
     internal bool SurfaceBound;
+    /// <summary>能波及地面的爆炸半径，沿用人物接触的实际尺度。</summary>
+    internal float BlastReach;
     /// <summary>人物提供水平位置，实际术式以该位置的地面为终点。起点高度仍由施法源决定。</summary>
     internal bool GroundAim;
     /// <summary>交替使用的同阵配方。首位由主术自身承担，子体无需再持有整阵。</summary>

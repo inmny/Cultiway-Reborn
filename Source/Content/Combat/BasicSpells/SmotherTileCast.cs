@@ -57,8 +57,8 @@ internal static class SmotherTileCast
     /// <param name="tile">当前地图里的点选格。</param>
     /// <param name="scope">这次地块作用的许可。</param>
     internal static bool CanPress(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
-        CanReach(source, tile, scope) && tile.isOnFire();
+        CanReach(source, tile, scope) && (tile.isOnFire() || SkillV4.WorldInfluence.Burning(tile));
 
     internal static bool CanExtinguishTile(WorldTile tile, ConstructionWorldScope scope) =>
-        CanReachTile(tile, scope) && tile.isOnFire();
+        CanReachTile(tile, scope) && (tile.isOnFire() || SkillV4.WorldInfluence.Burning(tile));
 }

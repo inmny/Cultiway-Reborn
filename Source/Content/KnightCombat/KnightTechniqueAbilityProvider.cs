@@ -300,6 +300,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
                 // 有实际震波的武技在结算入口交出完整范围，兵器触地点仍供原动作使用。
                 groundImpact(context, result.Point, forward, (hit, heading) =>
                 {
+                    if (hit.Kind == SpellEventKind.Ground && hit.Ground is { } area)
+                        WorldInfluence.Apply(area, SpellV4Decorations.Earth, Mathf.Max(1f, area.Volume.Reach), context.Caster.Base);
                     if (observedCast > 0 && hit.Kind == SpellEventKind.Damage)
                         KnightTechniqueChains.GroundDamage(context.Caster.Base, observedCast, hit);
                     follows?.Invoke(hit, heading);

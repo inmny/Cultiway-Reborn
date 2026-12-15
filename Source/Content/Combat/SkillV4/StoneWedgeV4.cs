@@ -54,7 +54,7 @@ internal static class StoneWedgeV4
     {
         var cast = (WorldSpellCast)context.World;
         Site site = Bound(cast, context.Part.Step.Index).Site;
-        if (!StillThere(cast, site) || site.Id != context.Result.Target) return;
+        if (!StillThere(cast, site) || site.Id != context.Result.Target || !WorldInfluence.CanDamage(site.Building, cast.Caster, true)) return;
         int before = site.Building.getHealth();
         site.Building.getHit(Mathf.Max(1f, Damage * cast.EffectScale), pAttackType: AttackType.Other, pAttacker: cast.Caster);
         int lost = before - site.Building.getHealth();

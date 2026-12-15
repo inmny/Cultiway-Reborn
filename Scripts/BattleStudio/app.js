@@ -4,6 +4,8 @@ const video = $('movie');
 const board = $('diagram');
 const title = (id) => pool.book.get(id)?.name || '术式';
 const realmName = (n) => ({ 2: '金丹', 3: '元婴', 4: '化神' })[n];
+const landscapes = ['草原', '山林', '雪地', '河流', '山谷', '田野', '石滩', '灵地', '城镇', '山门'];
+const impacts = ['安宁', '轻度', '自然', '浩劫'];
 const heroRealm = (cfg) => cfg.company?.includes('dharma') ? '化神' : realmName(cfg.left.realm);
 const image = (s) =>
   `<img class="icon" alt="" src="${state.icons[s.icon] || state.icons['artifact_atoms/star_silver']}">`;
@@ -231,6 +233,8 @@ function editor() {
         { 1: '双人对决', 3: '三面围攻', 10: '一敌十', 100: '一敌百' },
         draft.opponents,
       ) +
+      select('环境', 'landscape', landscapes, draft.landscape ?? 0) +
+      select('世界影响', 'impact', impacts, draft.impact ?? 1) +
       integer('时长 / 秒', 'seconds', 5, 30, draft.seconds) +
       integer('初始间距 / 格', 'distance', 2, 14, draft.distance) +
       integer('镜头视野', 'zoom', 5, 15, draft.zoom) +
@@ -449,7 +453,7 @@ $('editor').onchange = (e) => {
     if (hosts[value] === 'dharma') draft.left.realm = 4;
     if (hosts[value] && !(draft.company ??= []).includes(hosts[value])) draft.company.push(hosts[value]);
     d.Affixes.sort();
-  } else if (['zoom', 'opponents', 'distance', 'seconds'].includes(key)) {
+  } else if (['zoom', 'opponents', 'distance', 'seconds', 'landscape', 'impact'].includes(key)) {
     draft[key] = +value;
     if (draft.opponents >= 10) {
       side = 'left';
@@ -522,7 +526,7 @@ function showBoard(on) {
     previewStart = performance.now();
   } else {
     $('caption').textContent =
-      `${heroRealm(current.config)} · ${modeName(current.config.opponents)}　实机回放`;
+      `${heroRealm(current.config)} · ${landscapes[current.config.landscape ?? 0]} · ${impacts[current.config.impact ?? 1]}${current.environment ? `　改地 ${current.environment.Broken} 次 · 修复 ${current.environment.Repaired} 格` : '　实机回放'}`;
     video.play().catch(() => {});
   }
 }
@@ -670,7 +674,7 @@ function renderShelf() {
   $('shelf').innerHTML = rows
     .map((row, i) => {
       const c = row.config;
-      return `<button data-replay="${i}" class="cover ${current?.id === row.id ? 'current' : ''}"><img loading="lazy" src="${row.id}/cover.jpg" alt=""><em>${row.duration.toFixed(1)}s</em><b>${handTitle(c)}</b><small>${heroRealm(c)} · ${modeName(c.opponents)} · ${c.seed}</small></button>`;
+      return `<button data-replay="${i}" class="cover ${current?.id === row.id ? 'current' : ''}"><img loading="lazy" src="${row.id}/cover.jpg" alt=""><em>${row.duration.toFixed(1)}s</em><b>${handTitle(c)}</b><small>${heroRealm(c)} · ${modeName(c.opponents)} · ${landscapes[c.landscape ?? 0]} · ${impacts[c.impact ?? 1]} · ${c.seed}</small></button>`;
     })
     .join('');
 }
@@ -714,6 +718,8 @@ function view(row, restore = false) {
     (other) =>
       other.config.seed === row.config.seed &&
       other.config.opponents === row.config.opponents &&
+      (other.config.landscape ?? 0) === (row.config.landscape ?? 0) &&
+      (other.config.impact ?? 1) === (row.config.impact ?? 1) &&
       other.config.left.realm !== row.config.left.realm &&
       other.config.distance === row.config.distance &&
       JSON.stringify(other.config.right) === JSON.stringify(row.config.right) &&
@@ -857,6 +863,8 @@ function importPlan(cfg) {
   const within = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
   if (
     (cfg.company && (!Array.isArray(cfg.company) || cfg.company.some(k => !Object.hasOwn(companyNames, k)))) ||
+    !Number.isInteger(cfg.landscape ?? 0) || !landscapes[cfg.landscape ?? 0] ||
+    !Number.isInteger(cfg.impact ?? 1) || !impacts[cfg.impact ?? 1] ||
     !within(cfg.seconds, 5, 30) ||
     !within(cfg.distance, 2, 14) ||
     !within(cfg.zoom, 5, 15) ||

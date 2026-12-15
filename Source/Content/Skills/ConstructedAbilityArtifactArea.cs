@@ -192,10 +192,14 @@ public sealed partial class ConstructedAbilityService
     /// <summary>到达真实作用窗口时，地面先收到一次压实结果。空地也会确认。</summary>
     private static void ConfirmArtifactGround(RunningCast running)
     {
-        if (running.ArtifactArea?.Drawing is not { Grounded: false } drawing || running.Replaced ||
+        if (running.ArtifactArea is not { } area || running.AppliedGround || running.Replaced ||
             running.Cast.Phase == AbilityCastPhase.Interrupted ||
             running.Cast.Age < running.Cast.Plan.Nodes[0].Active.x) return;
-        drawing.Ground(drawing.Foot);
+        running.AppliedGround = true;
+        if (area.Impact is { } impact && running.WorldScope == null && running.Owner(0).IsLive)
+            Combat.SkillV4.WorldInfluence.Apply(impact, Combat.SkillV4.SpellV4Decorations.Earth,
+                Mathf.Sqrt(impact.Volume.Half.x), running.Owner(0).Actor);
+        if (area.Drawing is { Grounded: false } drawing) drawing.Ground(drawing.Foot);
     }
 
     /// <summary>按原力度和境界判断，让已经受理的水平力真正沿地移动。</summary>

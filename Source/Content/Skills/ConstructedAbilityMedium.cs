@@ -130,6 +130,7 @@ public sealed partial class ConstructedAbilityService
             }
             else
             {
+                if (!Combat.SkillV4.WorldInfluence.CanDamage(recipient.Building, owner.Actor, false)) continue;
                 float damage = (node < 0 ? running.Power : running.Cast.RemainingForce(node)) * strength * spread.BuildingDamagePerForce;
                 using (DamageResolutionContext.Enter(DamageOrigin.Reaction, owner.Damage.SourceScopeId))
                     recipient.Building.getHit(damage, pAttacker: owner.IsLive ? owner.Actor : null);

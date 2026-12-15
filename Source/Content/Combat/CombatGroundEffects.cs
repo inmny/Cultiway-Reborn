@@ -54,7 +54,14 @@ internal sealed class CombatIgnitionSystem : GenericEventSystem<CombatIgnition>
             if (inhabited && (!house.isBurnable() || request.Kingdom?.isEnemy(house.kingdom) != true)) continue;
             if (!tile.Type.burnable && !(inhabited && house.isBurnable())) continue;
             request.History.Tiles.Add(tile.pos);
-            if (!tile.startFire(true)) continue;
+            if (!SkillV4.WorldInfluence.NativeFire ||
+                inhabited && !SkillV4.WorldInfluence.Allows(SkillV4.WorldImpact.Collateral))
+            {
+                if (!inhabited && SkillV4.WorldInfluence.Ignite(tile, World.world.getCurWorldTime())) count++;
+                else if (!inhabited) CombatScorches.Mark(tile);
+                continue;
+            }
+            if (tile.isOnFire() || !tile.startFire(true)) continue;
             CombatScorches.Mark(tile);
             count++;
             if (inhabited && request.BuildingDamage > 0f && request.History.Buildings.Add(house.id))

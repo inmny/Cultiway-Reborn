@@ -71,7 +71,7 @@ internal sealed class CombatSurfaceStrikeSystem : GenericEventSystem<CombatSurfa
             Building house = tile.building;
             if (house?.isAlive() == true)
             {
-                if (request.BuildingDamage > 0f && request.Kingdom?.isEnemy(house.kingdom) == true && visited.Add(house.id))
+                if (SkillV4.WorldInfluence.Allows(SkillV4.WorldImpact.Collateral) && request.BuildingDamage > 0f && request.Kingdom?.isEnemy(house.kingdom) == true && visited.Add(house.id))
                     DamageBuilding(request, source, house, cell);
                 continue;
             }

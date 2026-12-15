@@ -124,6 +124,12 @@ internal static partial class SpellV4Catalog
         AddBasis("v4.spark_mine", Material.Lightning, SparkMineCast.Registration, SparkMineV4.Recipe, "Cultiway.SkillV4.SparkMine");
         AddBasis("v4.wind_prune", Material.Wind, WindPruneCast.Registration, WindPruneV4.Recipe, "Cultiway.SkillV4.WindPrune");
         AddBasis("v4.douse_mist", Material.Water, DouseMistCast.Registration, DouseMistV4.Recipe, "Cultiway.SkillV4.DouseMist");
+        AddBasis("v4.restore_land", Material.Earth, new BasicSpellDefinition("v4.restore_land", "Cultiway.SkillV4.RestoreLand",
+            "element_root/earth", 5f, 8f, 0f, ActiveAbilityTargetMode.Point)
+        {
+            AimRule = (actor, order) => order.Object == null && WorldInfluence.CanRepair(GroundCoverageV4.At(order.Position)) &&
+                (actor.current_position - (Vector2)order.Position).sqrMagnitude <= 64f
+        }, TileWorkV4.Restore, "Cultiway.SkillV4.RestoreLand");
         AddBasis("v4.clean_earth", Material.Earth, CleanEarthCast.Registration, TileWorkV4.CleanEarth, "Cultiway.SkillV4.CleanEarth");
         AddBasis("v4.smother_tile", Material.Earth, SmotherTileCast.Registration, TileWorkV4.SmotherTile, "Cultiway.SkillV4.SmotherTile");
         AddBasis("v4.loam_press", Material.Earth, LoamPressCast.Registration, TileWorkV4.LoamPress, "Cultiway.SkillV4.LoamPress");
@@ -380,6 +386,7 @@ internal static partial class SpellV4Catalog
         recipe.UpfrontCost = definition.PayOnEffect ? 0f : definition.Cost;
         recipe.EffectCost = definition.PayOnEffect ? definition.Cost : 0f;
         recipe.HasEffectPayment = definition.PayOnEffect;
+        WorldInfluence.Bind(recipe);
         if (definition.PayOnEffect) recipe.SingleActivation = true;
     }
 

@@ -141,6 +141,9 @@ public sealed class SpellInstance
     internal readonly int Depth;
     internal bool Started, Released, Ended;
     internal readonly bool TracksTravel;
+    /// <summary>本片上次贴地位置与下次持续接触时点。</summary>
+    internal Vector2Int? LastSurface;
+    internal float NextSurfaceAt;
     internal float NextPulse;
     internal float TransitAge;
     /// <summary>阵位与出手点分离时，投送从实际离手时的出口开始，离手后不再跟随。</summary>

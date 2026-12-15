@@ -64,7 +64,7 @@ internal static class SpellMaterialEffects
     /// <summary>雷术实际落地才给触点的矿体和节环充电。演武中的虚拟地格不能改变主世界。</summary>
     private static readonly EffectRule Polarize = new(SpellEventKind.Ground, effect =>
     {
-        if (effect.World is WorldSpellCast { Local: null } cast && GroundCoverageV4.At(effect.Result.Point) is { } tile && cast.Allows(tile))
+        if (WorldInfluence.Allows(WorldImpact.Minerals) && effect.World is WorldSpellCast { Local: null } cast && GroundCoverageV4.At(effect.Result.Point) is { } tile && cast.Allows(tile))
             Crafting.MineralDeposits.Charge(tile.pos, 0);
     }, SpellRepeat.OncePerPart);
 
@@ -87,6 +87,7 @@ internal static class SpellMaterialEffects
             return;
         }
         WorldTile tile = GroundCoverageV4.At(point);
+        if (!WorldInfluence.Allows(WorldImpact.Surface)) return;
         double heat = effect.Part.ContactForce * world.EffectScale;
         if (heat <= 0 || !world.Allows(tile, effect.Part.Step.FollowPermission)) return;
 

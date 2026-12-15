@@ -191,6 +191,13 @@ internal static class WorldSpellEffects
             SpellGroundFootprint.Circle(point, context.Part.Volume.Half.x, context.Part.Frame.Forward);
         float radius = context.Part.Recipe.Shape is IRadialLanding ? ground.Volume.Half.x : context.Part.Volume.Half.x;
         ground = ConfirmGround(context, ground);
+        // 环流和风暴由持续的实际扫面触地，落击已有独立触地事件。
+        if (context.Result.Kind is SpellEventKind.Pulse or SpellEventKind.Released &&
+            context.Part.Frame.Age >= context.Part.NextSurfaceAt)
+        {
+            WorldInfluence.Contact(context, ground);
+            context.Part.NextSurfaceAt = context.Part.Frame.Age + .4f;
+        }
         if (world.Local != null)
         {
             foreach (var target in world.LocalTargets(point, radius))

@@ -820,6 +820,10 @@ public class Manager
                 SpriteTextureLoader.getSprite("cultiway/icons/iconCultivation")
             )
         );
+        WindowWorldImpact.CreateAndInit(WindowWorldImpact.Id, new Vector2(600f, 360f));
+        AddButton(TabButtonType.INFO, PowerTabSections.InfoMain, 310, WindowWorldImpact.Id,
+            PowerButtonCreator.CreateWindowButton($"{WindowWorldImpact.Id} Title", WindowWorldImpact.Id,
+                SpriteTextureLoader.getSprite("cultiway/icons/iconCultivation")));
         WindowSourcelessDamageLevelConfig.CreateAndInit(WindowSourcelessDamageLevelConfig.Id);
         AddButton(TabButtonType.INFO, PowerTabSections.InfoMain, 300, WindowSourcelessDamageLevelConfig.Id,
             PowerButtonCreator.CreateWindowButton(

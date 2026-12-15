@@ -328,9 +328,10 @@ internal static partial class CityMagicUtilityProjectRules
     /// <summary>按火焰、热量、烧焦、冻结和荒地权重计算一个地块的净化收益。</summary>
     public static float EvaluateHazard(WorldTile tile)
     {
-        if (tile == null || tile.Type.lava) return 0f;
-        float utility = 0f;
-        if (tile.isOnFire()) utility += 8f;
+        if (tile == null) return 0f;
+        float utility = Combat.SkillV4.WorldInfluence.CanRepair(tile) ? 6f : 0f;
+        if (tile.Type.lava) return utility;
+        if (tile.isOnFire() || Combat.SkillV4.WorldInfluence.Burning(tile)) utility += 8f;
         if (tile.heat > 0) utility += 4f;
         if (tile.burned_stages > 0) utility += 3f;
         if (tile.isTemporaryFrozen()) utility += 2f;
