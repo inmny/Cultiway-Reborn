@@ -85,7 +85,8 @@ internal static partial class PopulationRegister
             {
                 // 先结算刚起火时原地的人，再让下一次人流避开失火地块。
                 incident.Touch(tile, 1.35f);
-                if (tile.zone?.city is { } city && streets.TryGetValue(city.data, out var district)) district.Until = 0;
+                if (tile.zone?.city is { } city && streets.TryGetValue(city.data, out var district))
+                    district.Until = Math.Min(district.Until, World.world.getCurWorldTime() + 1);
             }
         fires.Clear();
         incident.Commit();
@@ -94,8 +95,14 @@ internal static partial class PopulationRegister
     /// <summary>同一次作用先冻结暴露量，再统一交割，避免前一个地块的损失改变后一个地块。</summary>
     internal sealed class Incident(Actor source, bool healing, bool natural = false, GroundSurfaceStyle? style = null, bool fire = false)
     {
-        private readonly Dictionary<City, Dictionary<Cohort, (int Count, float Intensity)>> exposed = new();
-        private readonly Dictionary<Cohort, List<Walk>> affected = new();
+        /// <summary>同户同强度才可一起结算。可见者和街区份额各占自己的额度。</summary>
+        private sealed class Exposure
+        {
+            internal int Count;
+            internal readonly List<Walk> People = new();
+        }
+        private readonly Dictionary<City, Dictionary<(Cohort Row, int Harm, bool Active), Exposure>> exposed = new();
+        private readonly HashSet<WorldTile> visited = new();
         private readonly double time = World.world.getCurWorldTime();
 
         /// <summary>只处理当前有效地格。建筑内部的居民留在掩体内，单条路线不超过实际登记。</summary>
@@ -105,30 +112,24 @@ internal static partial class PopulationRegister
             if (city == null || !city.isAlive() || Count(city) == 0 || power <= 0 && style is not (GroundSurfaceStyle.Mud or GroundSurfaceStyle.Frost)) return;
             bool hostile = source?.kingdom?.isEnemy(city.kingdom) == true;
             if (!natural && (healing ? hostile : !hostile && !WorldInfluence.Allows(WorldImpact.Allies))) return;
+            if (natural && !healing) alarm[city.id] = time + 8;
             var district = Locate(city, time);
-            if (!district.At.TryGetValue(tile.tile_id, out var routes)) return;
-            foreach (var walk in routes)
+            if (!visited.Add(tile)) return;
+            if (district.At.TryGetValue(tile.tile_id, out var routes))
+                foreach (var walk in routes)
+                    if (!walk.Inside) Add(walk.Row, 1, walk);
+            if (district.Background.TryGetValue(tile.tile_id, out var block) && !block.Inside)
+                foreach (var (row, count) in block.Families) Add(row, count, null);
+
+            void Add(Cohort row, int count, Walk walk)
             {
-                if (walk.Inside || walk.Row.People == 0) continue;
+                if (row.People <= 0 || healing && row.Wounds == 0) return;
                 if (!exposed.TryGetValue(city, out var groups)) exposed.Add(city, groups = new());
-                // 一条人流可能跨过多户。按交集分割，不能把整条街的伤害都扣在第一户。
-                var book = Local(city);
-                int at = book.Ends.BinarySearch(walk.First + 1);
-                if (at < 0) at = ~at;
-                int end = walk.First + walk.People;
-                for (; at < book.Ends.Count; at++)
-                {
-                    var row = book.Residents[at];
-                    int start = book.Ends[at] - row.People;
-                    if (start >= end) break;
-                    if (healing && row.Wounds == 0) continue;
-                    int count = Math.Min(end, book.Ends[at]) - Math.Max(start, walk.First);
-                    if (count <= 0) continue;
-                    if (!affected.TryGetValue(row, out var witnesses)) affected[row] = witnesses = new();
-                    witnesses.Add(walk);
-                    groups.TryGetValue(row, out var hit);
-                    groups[row] = (hit.Count + count, hit.Intensity + count * power);
-                }
+                int harm = Mathf.Clamp(Mathf.RoundToInt(style.HasValue ? power : power * 35f), 1, 120);
+                var key = (row, harm, walk != null);
+                if (!groups.TryGetValue(key, out var hit)) groups.Add(key, hit = new());
+                hit.Count += count;
+                if (walk != null) hit.People.Add(walk);
             }
         }
 
@@ -142,11 +143,9 @@ internal static partial class PopulationRegister
                 if (!healing) alarm[city.id] = time + 8;
                 foreach (var entry in pair.Value)
                 {
-                    var row = entry.Key;
+                    var (row, harm, _) = entry.Key;
                     int count = Math.Min(row.People, entry.Value.Count);
                     if (count == 0) continue;
-                    float strength = entry.Value.Intensity / entry.Value.Count;
-                    int harm = Mathf.Clamp(Mathf.RoundToInt(style.HasValue ? strength : strength * 35f), 1, 120);
                     var injured = row.People == count ? row : row.Take(count);
                     if (injured != row) book.Residents.Add(injured);
                     int prior = injured.People;
@@ -169,20 +168,27 @@ internal static partial class PopulationRegister
                             break;
                     }
                     int losses = prior - injured.People;
-                    foreach (var walk in affected[row])
+                    foreach (var walk in entry.Value.People)
                     {
+                        walk.Row = injured;
                         if (healing) walk.HealUntil = time + .65;
                         else if (style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud) walk.SlowUntil = injured.SlowedUntil;
                         else if (style == GroundSurfaceStyle.Poison) walk.PoisonUntil = injured.PoisonDue + injured.PoisonTicks - 1;
                         else
                         {
                             Respond(walk, time, fire || natural || style == GroundSurfaceStyle.Ember, losses > 0);
-                            losses -= walk.People;
+                            if (losses > 0 && streets.TryGetValue(city.data, out var district))
+                            {
+                                walk.Retired = true;
+                                district.Routes.Remove(walk);
+                                losses--;
+                            }
                         }
                     }
                 }
                 Store(city, book);
             }
+            exposed.Clear();
         }
     }
 
@@ -221,7 +227,7 @@ internal static partial class PopulationRegister
         }
         if (nearest == null) return;
         district.NextCall = now + .4;
-        Admit(city, Local(city), nearest.Row, nearest.Tile, false);
+        Reveal(city, nearest, nearest.Row, permanent: false);
     }
 
     /// <summary>仅在正式征召已许可且缺少候选人时补员，沿用原军队选拔、军费和军籍。</summary>

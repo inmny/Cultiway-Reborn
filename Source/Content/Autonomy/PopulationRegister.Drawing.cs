@@ -9,11 +9,14 @@ namespace Cultiway.Content.Autonomy;
 internal static partial class PopulationRegister
 {
     internal const string ClothingKey = "Cultiway.Residents.Clothes";
+    /// <summary>保存原版色板主色，读档不用临时色板序号。</summary>
+    internal const string DyeKey = "Cultiway.Residents.Dye";
     private sealed class Appearance
     {
         internal Sprite[] Moving, Idle;
         internal Vector2[] Hands, Resting;
         internal int Clothing;
+        internal string Dye;
     }
 
     private static readonly Dictionary<(long Actor, uint Variant, bool Young, int Color), Appearance> appearances = new();
@@ -55,7 +58,7 @@ internal static partial class PopulationRegister
         var animation = DynamicActorSpriteCreatorUI.getContainerForUI(data.asset, data.is_adult, texture,
             data.mutation_skin_asset, pTexturePath: path);
         if (animation?.walking?.frames is not { Length: > 0 } frames) return null;
-        var look = new Appearance { Clothing = clothing };
+        var look = new Appearance { Clothing = clothing, Dye = dye.color_main };
         (look.Moving, look.Hands) = ColorFrames(frames);
         (look.Idle, look.Resting) = animation.idle?.frames is { Length: > 0 } rest ? ColorFrames(rest) : (look.Moving, look.Hands);
         if (appearances.Count >= 2048) appearances.Clear();
@@ -73,8 +76,6 @@ internal static partial class PopulationRegister
             return (pictures, grips);
         }
     }
-
-    private static Sprite[] Frames(Actor actor) => Look(actor, (uint)actor.id, false)?.Moving;
 
     private static void Part(QuantumSpriteAsset asset, Sprite frame, Vector3 pos, float x, float y, float angle, Color color)
     {
@@ -114,7 +115,14 @@ internal static partial class PopulationRegister
             Part(asset, body.Frame, pos, -body.Size * body.Facing, body.Size, -86 * body.Facing * fall,
                 new Color(.86f, .52f, .45f, Mathf.Clamp01((1.5f - age) * 2)));
         }
+        // 留出屏幕边缘的缓冲带，先复用正在显示的名额，再让新进镜的行人补进来。
+        var camera = World.world.camera;
+        Vector2 centre = camera.transform.position;
+        float height = camera.orthographicSize;
+        float width = height * camera.aspect;
         int drawn = 0;
+        int frame = Time.frameCount;
+        for (int pass = 0; pass < 2; pass++)
         foreach (City city in World.world.cities.list)
         {
             if (!city.isAlive() || Count(city) == 0 || city.units.Count == 0 || !city.zones.Any(z => z.visible)) continue;
@@ -122,9 +130,16 @@ internal static partial class PopulationRegister
             foreach (var walk in district.Routes)
             {
                 if (walk.Inside || !walk.Tile.zone.visible || walk.Row.People <= 0) continue;
+                Vector2 delta = walk.Position - centre;
+                if (Mathf.Abs(delta.x) > width + 2 || Mathf.Abs(delta.y) > height + 2) continue;
+                if (walk.LastDraw == frame || (walk.LastDraw >= frame - 1) != (pass == 0)) continue;
+                if (Mathf.Abs(delta.x) < width * .4f && Mathf.Abs(delta.y) < height * .4f)
+                    walk.ProtectedUntil = Math.Max(walk.ProtectedUntil, now + 2);
                 bool young = year - walk.Row.Year < walk.Row.Adult;
                 var look = Look(walk.Model, walk.Seed, young);
                 if (look == null) continue;
+                walk.LastDraw = frame;
+                walk.Size = young ? .08f : .1f;
                 DrawWalker(asset, walk, look, young, district.Danger, now);
                 if (++drawn >= 800) return;
             }
@@ -136,7 +151,12 @@ internal static partial class PopulationRegister
         var frames = walk.Walking ? look.Moving : look.Idle;
         int frame = (int)(now * (walk.Walking ? danger ? 12 : 7 : 3) + walk.Seed % 31) % frames.Length;
         var pos = new Vector3(walk.Position.x, walk.Position.y, -walk.Position.y * .001f);
-        float size = young ? .08f : .1f;
+        float size = walk.Size;
+        float doorway = walk.Phase == Journey.Enter ? Mathf.Clamp01((float)(walk.RestUntil - now) / .32f) :
+            Mathf.Clamp01((float)(now - walk.DoorTime) / .28f);
+        // 入口处先从建筑下沿露出，再走到脚点，返回时按相反顺序进入。
+        pos.y += .34f * (1 - doorway);
+        size *= .68f + .32f * doorway;
         float side = walk.Facing;
         float hit = Mathf.Clamp01(1 - (float)(now - walk.HitAt) * 2.7f);
         bool burning = walk.BurnUntil > now;
@@ -144,12 +164,13 @@ internal static partial class PopulationRegister
         bool labour = task is Errand.Tend or Errand.Mine or Errand.Build;
         float stroke = labour ? Mathf.Pow(.5f + .5f * Mathf.Sin((float)(now % 100) * 8 + walk.Seed % 17), 2f) : 0;
         var shadow = walk.Model.asset.texture_asset.shadow_sprite;
-        Part(asset, shadow, pos + Vector3.down * .04f, size, size, 0, new Color(0, 0, 0, .34f));
+        Part(asset, shadow, pos + Vector3.down * .04f, size, size, 0, new Color(0, 0, 0, .34f * doorway));
         pos.y += Mathf.Sin(hit * Mathf.PI) * .24f - stroke * .09f;
         pos.x -= side * hit * .13f;
         Color tint = walk.HealUntil > now ? new Color(.64f, 1f, .87f) : walk.PoisonUntil > now || walk.Row.PoisonTicks > 0 ?
             new Color(.56f, 1f, .46f) : walk.SlowUntil > now ? new Color(.62f, .84f, 1f) :
             walk.Row.Wounds > 0 ? new Color(1f, .68f, .63f) : Color.white;
+        tint.a = doorway;
         float tilt = side * (hit * 26 - stroke * 17 - (danger ? 8 : 0));
         Part(asset, frames[frame], pos, -side * size, size, tilt, Color.Lerp(tint, new Color(1, .16f, .08f), hit));
         if (burning)

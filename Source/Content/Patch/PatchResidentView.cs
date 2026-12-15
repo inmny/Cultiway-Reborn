@@ -65,6 +65,8 @@ internal static class PatchResidentView
     /// <summary>原版选人、检查神力走同一套优先级。只查鼠标位置的工具不会产生人物。</summary>
     [HarmonyTranspiler, HarmonyPatch(typeof(PlayerControl), "checkClickTouchInspectSelect")]
     [HarmonyPatch(typeof(ActionLibrary), nameof(ActionLibrary.inspectUnit))]
+    [HarmonyPatch(typeof(PlayerControl), "getActorTargetNearCursor")]
+    [HarmonyPatch(typeof(PowerLibrary), "fingerFlick")]
     private static IEnumerable<CodeInstruction> Inspect(IEnumerable<CodeInstruction> code)
     {
         foreach (var instruction in code)
@@ -79,4 +81,107 @@ internal static class PatchResidentView
     }
 
     private static Actor AtCursor(MapBox world) => PopulationRegister.Select(world.getMousePos(), world.getActorNearCursor());
+
+    /// <summary>沿用原版的神力、界面、附体与地图条件。只接管最终脚点，原版继续推进动画。</summary>
+    private static bool marker;
+    private static Vector2 foot;
+    private static float size;
+
+    [HarmonyPrefix, HarmonyPatch(typeof(UnitSelectionEffect), nameof(UnitSelectionEffect.visibleCheck))]
+    private static void ResetMarker()
+    {
+        marker = false;
+        queried = false;
+    }
+
+    private static bool queried;
+
+    [HarmonyPostfix, HarmonyPatch(typeof(UnitSelectionEffect), nameof(UnitSelectionEffect.visibleCheck))]
+    private static void LeaveMarker()
+    {
+        if (!queried) PopulationRegister.LeaveCursor();
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(CursorTooltipHelper), "updateGameplayTooltip")]
+    private static void Describe(ref bool __result)
+    {
+        if (!__result && UnitSelectionEffect.last_actor == null) __result = PopulationRegister.DescribeResident();
+    }
+
+    /// <summary>聚焦与附体只在原版快捷键真正请求目标时接手。</summary>
+    internal static void BindSelection(HotkeyAsset key)
+    {
+        var action = key?.just_pressed_action;
+        if (action == null) return;
+        key.just_pressed_action = hotkey =>
+        {
+            choosing = true;
+            try { action(hotkey); }
+            finally { choosing = false; }
+        };
+    }
+
+    private static bool choosing;
+
+    [HarmonyPostfix, HarmonyPatch(typeof(MapBox), nameof(MapBox.getActorNearCursor))]
+    private static void ChooseResident(MapBox __instance, ref Actor __result)
+    {
+        if (choosing) __result = PopulationRegister.Select(__instance.getMousePos(), __result);
+    }
+
+    /// <summary>刷子扫过的个人直接交给原版磁铁，单步限制新实体数。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Magnet), "pickupUnits")]
+    private static void Carry(Magnet __instance, WorldTile pTile, HashSet<Actor> ____magnet_units,
+        ref bool ____has_units, ref float ____picked_up_multiplier)
+    {
+        if (!MapBox.isRenderGameplay()) return;
+        int remaining = 8;
+        foreach (var offset in Config.current_brush_data.pos)
+        {
+            var tile = World.world.GetTile(pTile.x + offset.x, pTile.y + offset.y);
+            var actor = PopulationRegister.Lift(tile);
+            if (actor == null || !____magnet_units.Add(actor)) continue;
+            actor.cancelAllBeh();
+            __instance.magnet_units.Add(actor);
+            actor.is_in_magnet = true;
+            ____has_units = true;
+            ____picked_up_multiplier = 2f;
+            if (--remaining == 0) break;
+        }
+    }
+
+    [HarmonyTranspiler, HarmonyPatch(typeof(UnitSelectionEffect), nameof(UnitSelectionEffect.visibleCheck))]
+    private static IEnumerable<CodeInstruction> Hover(IEnumerable<CodeInstruction> code)
+    {
+        foreach (var instruction in code)
+        {
+            if (instruction.Calls(AccessTools.Method(typeof(MapBox), nameof(MapBox.getActorNearCursor))))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = AccessTools.Method(typeof(PatchResidentView), nameof(Observe));
+            }
+            yield return instruction;
+        }
+    }
+
+    private static Actor Observe(MapBox world)
+    {
+        var actor = world.getActorNearCursor();
+        queried = !ControllableUnit.isControllingUnit();
+        marker = queried && PopulationRegister.Observe(world.getMousePos(), actor, out foot, out size);
+        return marker ? null : actor;
+    }
+
+    /// <summary>同一个原版光圈在两类人物间交替时，始终只画一次。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(UnitSelectionEffect), nameof(UnitSelectionEffect.setVisible))]
+    private static bool PositionMarker(UnitSelectionEffect __instance, bool pVisible, ref bool ____is_visible)
+    {
+        if (!marker || pVisible) return true;
+        marker = false;
+        if (!____is_visible) __instance.gameObject.SetActive(true);
+        ____is_visible = true;
+        __instance.transform.position = foot;
+        __instance.transform.localScale = new Vector3(size, size, 1);
+        return false;
+    }
 }

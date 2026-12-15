@@ -94,6 +94,23 @@ namespace Cultiway.Content.Patch
             
             return pActor.asset.skin_warrior[skinID % pActor.asset.skin_warrior.Length];
         }
+        /// <summary>街坊平民的衣料在地图与人物肖像上取同一块原版色板。军服、王服仍按所属国家着色。</summary>
+        private static ColorAsset ResidentDye(Actor actor, ColorAsset original)
+        {
+            if (actor?.data == null) return original;
+            actor.data.get(Autonomy.PopulationRegister.DyeKey, out string dye);
+            if (string.IsNullOrEmpty(dye) || actor.isWarrior() || actor.isKing()) return original;
+            return ColorAsset.getExistingColorAsset(dye) ?? original;
+        }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(DynamicSpriteCreator), nameof(DynamicSpriteCreator.getSpriteUnit))]
+        private static void Outfit(Actor pActor, ref ColorAsset pKingdomColor) =>
+            pKingdomColor = ResidentDye(pActor, pKingdomColor);
+
+        [HarmonyPostfix, HarmonyPatch(typeof(ActorAvatarData), nameof(ActorAvatarData.setData), typeof(Actor))]
+        private static void Portrait(ActorAvatarData __instance, Actor pActor) =>
+            __instance.kingdom_color = ResidentDye(pActor, __instance.kingdom_color);
+
         [HarmonyPrefix, HarmonyPatch(typeof(ActorTextureSubAsset), nameof(ActorTextureSubAsset.getTextureSkinBasedOnSex))]
         private static bool getTextureSkinBasedOnSex_prefix(ActorTextureSubAsset __instance, Actor pActor, ref string __result)
         {

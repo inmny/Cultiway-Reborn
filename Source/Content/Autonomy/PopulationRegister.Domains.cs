@@ -23,6 +23,17 @@ internal static partial class PopulationRegister
         internal long Revision = -1;
         internal int Hall = -1;
         internal Dictionary<int, int> Previous;
+        /// <summary>按住处复用通往会堂的整条可达路线。</summary>
+        internal readonly Dictionary<int, List<int>> Paths = new();
+
+        internal List<int> Journey(int start)
+        {
+            if (Paths.TryGetValue(start, out var cached)) return cached;
+            var steps = new List<int> { start };
+            while (Previous.TryGetValue(steps[steps.Count - 1], out int next) && next >= 0) steps.Add(next);
+            Paths.Add(start, steps);
+            return steps;
+        }
     }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SubWorldRuntime, VillageRoutes> villageRoutes = new();
 
@@ -33,17 +44,18 @@ internal static partial class PopulationRegister
         if (state == null || state.Households == 0 || state.Homes.Count == 0) yield break;
         var book = DomainBook(state);
         int drawn = 0;
-        Dictionary<int, int> routes = null;
+        VillageRoutes routes = null;
         if (runtime.TryGetUseTile(state.Hall, out int hall))
         {
             var cached = villageRoutes.GetValue(runtime, _ => new VillageRoutes());
             if (cached.Revision != runtime.MapRevision || cached.Hall != hall)
             {
+                cached.Paths.Clear();
                 cached.Previous = runtime.GroundRoutes(hall).Previous;
                 cached.Revision = runtime.MapRevision;
                 cached.Hall = hall;
             }
-            routes = cached.Previous;
+            routes = cached;
         }
         foreach (var row in book.Residents)
         {
@@ -51,20 +63,28 @@ internal static partial class PopulationRegister
             var model = World.world.units.get(state.Founder);
             if (model?.isAlive() != true || model.asset.id != row.Species)
                 model = World.world.units.getSimpleList().FirstOrDefault(a => a.asset.id == row.Species && a.isAlive() && a.kingdom != null);
-            if (model == null || Frames(model) is not { Length: > 0 } sprites) continue;
+            if (model == null) continue;
             for (int i = 0; i < row.People; i++)
             {
                 if (drawn >= 64) yield break;
                 int home = state.Homes[drawn++ % state.Homes.Count];
                 if (home == state.Worksite || !runtime.TryGetUseTile(home, out int tile)) continue;
-                var start = runtime.GetTileCenter(tile);
-                var end = start;
-                if (routes != null && routes.TryGetValue(tile, out int near) && near >= 0)
-                    end = runtime.GetTileCenter(near);
-                double clock = runtime.Clock.LocalTime * 1.4 + (row.Seed % 10) * .1 + i * .75;
-                float phase = (float)(clock % 2);
-                var point = UnityEngine.Vector3.Lerp(start, end, Math.Min(phase, 2f - phase));
-                yield return (point, sprites[(int)(clock * 5) % sprites.Length], end.x > start.x ^ phase > 1);
+                var path = routes?.Journey(tile);
+                if (path == null || path.Count < 2) continue;
+                int distance = path.Count - 1;
+                double clock = runtime.Clock.LocalTime * 1.4 + (row.Seed % 97) * .1 + i * 2.75;
+                double phase = clock % (distance * 2 + 6);
+                if (phase >= distance * 2 + 3) continue;
+                bool returning = phase >= distance + 3;
+                double travel = returning ? distance * 2 + 3 - phase : Math.Min(distance, phase);
+                int at = Math.Min(distance - 1, (int)travel);
+                var start = runtime.GetTileCenter(path[at]);
+                var end = runtime.GetTileCenter(path[at + 1]);
+                var point = UnityEngine.Vector3.Lerp(start, end, (float)(travel - at));
+                var look = Look(model, Mix(row.Seed, i, home), book.Month / 12 + 1 - row.Year < row.Adult);
+                if (look == null) continue;
+                var frames = phase >= distance && !returning ? look.Idle : look.Moving;
+                yield return (point, frames[(int)(clock * 5 % frames.Length)], end.x > start.x ^ returning);
             }
         }
     }

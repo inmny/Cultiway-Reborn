@@ -11,13 +11,29 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>活动地点属于城市。大地图、人物帧、受灾和点选共享同一条路和同一份人数。</summary>
 internal static partial class PopulationRegister
 {
+    /// <summary>出门、到岗、送货和避险只持有一条通勤记录。</summary>
+    private enum Journey { Rest, Out, Travel, Work, Deliver, Return, Enter, Flee }
     private enum Errand { Walk, Carry, Tend, Build, Mine, Read }
 
-    /// <summary>一条人流保留脚点、朝向与步程。登记变动只重算代表的区间。</summary>
+    /// <summary>每一名短程活动者只占来源行的一人，保留自己的位置和步程。</summary>
     private sealed class Walk
     {
+        /// <summary>当前路程与本次出发、受关注的时刻。</summary>
+        internal Journey Phase;
+        internal Destination Goal;
+        internal int Trips;
+        /// <summary>沿田埂分开到岗，避免所有农人都挤在田边的第一个格子。</summary>
+        internal int FieldSteps;
+        /// <summary>最近一次实际离开的门和沿途经过的地块。返家时原路返回，封路才就近安置。</summary>
+        internal readonly List<WorldTile> WayBack = new();
+        internal double DoorTime = -100, ProtectedUntil;
+        /// <summary>最近一次实际出现在近景的帧，用于排除看不见的人。</summary>
+        internal int LastDraw = -100;
+        internal float Size;
+        internal bool Retired;
+        internal string Name;
         internal uint Seed;
-        internal int People, First, Steps;
+        internal int Steps;
         internal bool Inside, Walking;
         internal Vector2 Position, Offset;
         internal WorldTile Tile, From, To, Previous;
@@ -31,8 +47,18 @@ internal static partial class PopulationRegister
     private sealed class District
     {
         internal readonly List<Walk> Routes = new();
+        /// <summary>未展开的登记居民及分配时复用的计数。</summary>
+        internal readonly Dictionary<int, Block> Background = new();
+        internal readonly Dictionary<Cohort, int> Free = new();
+        internal readonly List<WorldTile> Sites = new();
         internal readonly Dictionary<int, List<Walk>> At = new();
         internal readonly Stack<List<Walk>> Spare = new();
+        /// <summary>每座城独立的通路、放行时钟和活动目标。</summary>
+        internal StreetNetwork Network;
+        internal readonly Dictionary<int, double> Departures = new();
+        internal int Target, Outside, Desired;
+        internal long Serial;
+        internal bool WorkMonth;
         internal double NextCall, Until, Updated = -1;
         internal int Population = -1;
         internal long Revision;
@@ -43,6 +69,7 @@ internal static partial class PopulationRegister
     private static readonly Dictionary<long, double> alarm = new();
     private static void ResetDistricts()
     {
+        watched = null;
         streets = new();
         appearances.Clear();
         fallen.Clear();
@@ -60,101 +87,220 @@ internal static partial class PopulationRegister
     private static bool Open(City city, WorldTile tile) => tile?.zone?.city == city && tile.Type.ground &&
         !tile.Type.block && !tile.Type.liquid && !tile.isOnFire() && (!tile.hasBuilding() || tile.building.asset.wheat);
 
-    /// <summary>布置新住户时取用街道与真正的工作地点。重查时保留已有路线，遇险也沿当前脚点离开。</summary>
+    /// <summary>首次进入重建在途居民。此后新增行程一律从入口出发，暂时少人也不剪掉街上的行人。</summary>
     private static void Layout(City city, Census book, District district, double now)
     {
-        var roads = new List<WorldTile>();
-        var yards = new List<WorldTile>();
-        var farms = new List<WorldTile>();
-        var homes = new List<WorldTile>();
-        foreach (var zone in city.zones)
-        foreach (var tile in zone.tiles)
+        var network = district.Network;
+        if (network == null || now >= district.Until)
         {
-            if (tile?.zone?.city != city) continue;
-            if (tile.building?.asset.housing_slots > 0 && tile.building.isUsable()) homes.Add(tile);
-            if (!Open(city, tile)) continue;
-            if (tile.Type.road) roads.Add(tile);
-            else if (tile.Type.farm_field) farms.Add(tile);
-            else yards.Add(tile);
+            network = district.Network = new StreetNetwork(city);
+            district.Until = now + 10 + city.id % 5;
+            district.Sites.Clear();
+            district.Sites.AddRange(network.Doors.Values.Distinct().Take(192));
+            int streets = Math.Max(16, district.Sites.Count / 3);
+            int stride = Math.Max(1, network.Tiles.Count / streets);
+            for (int i = 0; i < network.Tiles.Count && i / stride < streets; i += stride)
+                if (!district.Sites.Contains(network.Tiles[i])) district.Sites.Add(network.Tiles[i]);
+            if (district.Sites.Count == 0 && city.getTile() is { } fallback) district.Sites.Add(fallback);
+            foreach (int gate in district.Departures.Where(entry => entry.Value <= now).Select(entry => entry.Key).ToArray())
+                district.Departures.Remove(gate);
         }
-        var access = roads.Count > 0 ? roads : yards.Count > 0 ? yards : farms;
-        district.Until = now + 10;
-        int slots = RouteCount(book.Count);
-        if (access.Count == 0 && homes.Count == 0) slots = 0;
-        if (slots < district.Routes.Count) district.Routes.RemoveRange(slots, district.Routes.Count - slots);
-        for (int i = 0; i < slots; i++)
+        var available = district.Free;
+        available.Clear();
+        foreach (var row in book.Residents) available.Add(row, row.People);
+        // 人口减少时先保留被观察和在外活动的人，失去来源者离场，不在原位置套新身份。
+        foreach (var walk in district.Routes.OrderByDescending(w => w.ProtectedUntil > now).ThenBy(w => w.Inside))
         {
-            if (i < district.Routes.Count)
-            {
-                var old = district.Routes[i];
-                // 建房和道路变化会封住脚下的格。让人从原位置走出，不能重抽全城起点。
-                if (old.Tile.zone?.city == city && (!old.Inside || old.Tile.building?.asset.housing_slots > 0)) continue;
-            }
-            uint seed = Mix(city.id, 73, i);
-            bool inside = access.Count == 0 || homes.Count > 0 && seed % 10 < 3;
-            var sites = inside ? homes : seed % 4 == 1 && farms.Count > 0 ? farms :
-                seed % 5 == 2 && yards.Count > 0 ? yards : access;
-            var tile = sites[(int)((seed >> 4) % sites.Count)];
+            if (walk.Tile.zone?.city != city || !available.TryGetValue(walk.Row, out int left) || left <= 0) walk.Retired = true;
+            else available[walk.Row] = left - 1;
+        }
+        district.Routes.RemoveAll(w => w.Retired);
+        int slots = RouteCount(book.Count);
+        district.Target = slots;
+        for (int i = district.Routes.Count - 1; i >= 0 && district.Routes.Count > slots; i--)
+            if (district.Routes[i].Inside && district.Routes[i].ProtectedUntil <= now) district.Routes.RemoveAt(i);
+        if (network.Homes.Count == 0) return;
+        bool first = district.Population < 0;
+        while (district.Routes.Count < slots)
+        {
+            uint seed = Mix(city.id, 73, ++district.Serial);
+            bool inside = !first || seed % 10 < 5;
+            var pool = inside ? network.Homes : network.Tiles;
+            var tile = pool[(int)((seed >> 4) % pool.Count)];
             var offset = new Vector2(.18f + seed % 7 * .1f, .12f + (seed >> 8) % 7 * .1f);
             var walk = new Walk { Seed = seed, Inside = inside, From = tile, Tile = tile,
                 Position = (Vector2)tile.pos + offset, Offset = offset, Facing = seed % 2 == 0 ? 1 : -1,
-                RestUntil = now + (seed % 23) * .041 };
-            if (i == district.Routes.Count) district.Routes.Add(walk);
-            else district.Routes[i] = walk;
+                RestUntil = now + (seed % 83) * .041, Phase = inside ? Journey.Rest : Journey.Out };
+            district.Routes.Add(walk);
         }
     }
 
-    private static void Assign(City city, Census book, District district)
+    /// <summary>在当地有对应工位时接入通勤，交货与生产仍由城册结算。</summary>
+    private static Destination ChooseWork(Walk walk, District district, int year)
     {
-        district.Population = book.Count;
-        district.Revision = book.Revision;
-        int remaining = book.Count, at = 0;
-        var models = city.units.Where(a => a.isAlive() && a.isAdult() && !a.isKing() && !a.asset.has_override_sprite)
-            .OrderBy(a => a.id).Take(64).ToArray();
-        for (int i = 0; i < district.Routes.Count; i++)
+        if (walk.Row.Study > 0 || !district.WorkMonth || year - walk.Row.Year < walk.Row.Adult || walk.Row.Wounds >= 50)
+            return Destination.Square;
+        uint job = Mix(walk.Seed, walk.Trips, 7) % 10;
+        var choice = job switch
         {
-            var walk = district.Routes[i];
-            walk.People = remaining / (district.Routes.Count - i);
-            walk.First = book.Count - remaining;
-            while (at < book.Ends.Count - 1 && walk.First >= book.Ends[at]) at++;
-            walk.Row = book.Residents[at];
-            remaining -= walk.People;
-            if (walk.Model?.data != null && walk.Model.isAlive() && walk.Model.city == city &&
-                walk.Model.asset.id == walk.Row.Species) continue;
-            walk.Model = null;
-            for (int j = 0; j < models.Length; j++)
+            < 4 => Destination.Field,
+            < 6 => Destination.Mine,
+            < 8 => Destination.Site,
+            8 => Destination.Store,
+            _ => Destination.Square
+        };
+        if (district.Network.Next(walk.From, choice) != null) return choice;
+        if (district.Network.Next(walk.From, Destination.Site) != null) return Destination.Site;
+        return job < 7 ? Destination.Field : Destination.Square;
+    }
+
+    /// <summary>室内出发与返程错峰，同门每次只放行一人。危房优先疏散。</summary>
+    private static bool LeaveHouse(Walk walk, District district, double now)
+    {
+        int gate = walk.Tile.tile_id;
+        var network = district.Network;
+        bool homeless = !network.Doors.TryGetValue(gate, out var home);
+        bool unsafeHome = homeless || home.isOnFire() || walk.Tile.isOnFire() ||
+            home != walk.Tile && home.building?.asset.housing_slots is not > 0;
+        if (!unsafeHome && (now < walk.RestUntil || district.Danger || district.Outside >= district.Desired)) return false;
+        if (district.Departures.TryGetValue(gate, out double next) && now < next) return false;
+        district.Departures[gate] = now + (unsafeHome ? .14 : .55 + walk.Seed % 7 * .08);
+        district.Outside++;
+        walk.Inside = false;
+        walk.DoorTime = now;
+        walk.Phase = Journey.Out;
+        walk.WayBack.Clear();
+        walk.Trips++;
+        walk.RestUntil = now + .12;
+        return true;
+    }
+
+    /// <summary>躲开火源，绕开刚被施工截断的路。未连通地块优先回到街网。</summary>
+    private static WorldTile Detour(City city, Walk walk, District district, bool flee)
+    {
+        WorldTile best = null;
+        uint highest = 0;
+        foreach (var next in walk.From.neighboursAll)
+        {
+            if (next.x != walk.From.x && next.y != walk.From.y || !Open(city, next)) continue;
+            uint score = (Mix(walk.Seed, walk.Steps, next.tile_id) >> 4) | 1;
+            if (next != walk.Previous) score |= 1u << 30;
+            if (next.Type.road) score |= 1u << 29;
+            if (flee && !next.neighboursAll.Any(t => t.isOnFire())) score |= 1u << 31;
+            if (!flee && district.Network.Next(next, Destination.Home) != null) score |= 1u << 31;
+            if (score <= highest) continue;
+            highest = score;
+            best = next;
+        }
+        return best;
+    }
+
+    /// <summary>在路口作决定。到达真实工位才能开始对应动作，回到门口才能退入室内。</summary>
+    private static WorldTile NextStep(City city, Walk walk, District district, int year, double now, bool flee)
+    {
+        var network = district.Network;
+        if (flee)
+        {
+            walk.WayBack.Clear();
+            walk.Phase = Journey.Flee;
+            walk.Task = Errand.Walk;
+            var refuge = network.Next(walk.From, Destination.Home);
+            if (walk.BurnUntil > now || refuge == null || refuge.isOnFire()) return Detour(city, walk, district, true);
+            if (refuge != walk.From) return refuge;
+            if (network.Doors[refuge.tile_id].isOnFire()) return Detour(city, walk, district, true);
+            walk.Phase = Journey.Return;
+        }
+        else if (walk.Phase == Journey.Flee) walk.Phase = Journey.Out;
+        if (walk.Phase == Journey.Out)
+        {
+            walk.Goal = ChooseWork(walk, district, year);
+            walk.FieldSteps = (int)(walk.Seed % 5);
+            walk.Phase = Journey.Travel;
+        }
+        if (walk.Phase == Journey.Work)
+        {
+            bool deliver = walk.Task is Errand.Tend or Errand.Mine && network.Next(walk.From, Destination.Store) != null;
+            walk.Phase = deliver ? Journey.Deliver : Journey.Return;
+            walk.Goal = deliver ? Destination.Store : Destination.Home;
+        }
+        if (walk.Phase == Journey.Return) walk.Goal = Destination.Home;
+        walk.Task = walk.Phase == Journey.Deliver ? Errand.Carry : Errand.Walk;
+        if (walk.Phase == Journey.Return && walk.WayBack.Count > 0)
+        {
+            var back = walk.WayBack[walk.WayBack.Count - 1];
+            if (Open(city, back) && Math.Abs(walk.From.x - back.x) + Math.Abs(walk.From.y - back.y) == 1)
+                return back;
+            walk.WayBack.Clear();
+        }
+        var target = network.Next(walk.From, walk.Goal);
+        if (target == null && walk.Phase != Journey.Return)
+        {
+            walk.Phase = Journey.Return;
+            walk.Goal = Destination.Home;
+            target = network.Next(walk.From, walk.Goal);
+        }
+        if (target == null || !Open(city, target)) return Detour(city, walk, district, flee);
+        if (target != walk.From) return target;
+        if (walk.Goal == Destination.Field && walk.FieldSteps > 0)
+        {
+            walk.FieldSteps--;
+            WorldTile field = null;
+            uint priority = 0;
+            foreach (var next in walk.From.neighbours)
             {
-                var candidate = models[(int)((walk.Seed + j) % models.Length)];
-                if (candidate.asset.id != walk.Row.Species) continue;
-                walk.Model = candidate;
-                if (candidate.subspecies?.id == walk.Row.Subspecies) break;
+                if (next == walk.Previous || !Open(city, next) || !next.Type.farm_field) continue;
+                uint score = Mix(walk.Seed, walk.Steps, next.tile_id);
+                if (score <= priority) continue;
+                field = next;
+                priority = score;
+            }
+            if (field != null) return field;
+        }
+        walk.Walking = false;
+        if (walk.Phase == Journey.Return)
+        {
+            walk.Phase = Journey.Enter;
+            walk.DoorTime = now;
+            walk.RestUntil = now + .32;
+            return null;
+        }
+        walk.Task = walk.Goal switch
+        {
+            Destination.Field => Errand.Tend,
+            Destination.Mine => Errand.Mine,
+            Destination.Site => Errand.Build,
+            Destination.Store => Errand.Carry,
+            _ => walk.Row.Study > 0 ? Errand.Read : Errand.Walk
+        };
+        walk.Phase = walk.Phase == Journey.Deliver ? Journey.Return : Journey.Work;
+        walk.RestUntil = now + (walk.Phase == Journey.Work ? 1.6 + walk.Seed % 17 * .12 : .65);
+        return null;
+    }
+
+    /// <summary>按世界时间推进相邻两格之间的真实步程，远处街段限制补算量。</summary>
+    private static void Step(City city, Walk walk, District district, double now, double elapsed, int year)
+    {
+        if (elapsed <= 0) return;
+        if (walk.Inside)
+        {
+            LeaveHouse(walk, district, now);
+            return;
+        }
+        bool flee = district.Danger || walk.From.isOnFire() || walk.BurnUntil > now;
+        if (walk.Phase == Journey.Enter)
+        {
+            if (walk.From.isOnFire() || !district.Network.Doors.TryGetValue(walk.From.tile_id, out var house) || house.isOnFire())
+                walk.Phase = Journey.Out;
+            else
+            {
+                if (now < walk.RestUntil) return;
+                walk.Inside = true;
+                district.Outside--;
+                walk.Phase = Journey.Rest;
+                walk.RestUntil = now + 1.4 + Mix(walk.Seed, walk.Trips, 49) % 47 * .1;
+                return;
             }
         }
-    }
-
-    /// <summary>在田边停下翻土，在工地和矿旁使用工具，其余时候提篮、读书或继续走。</summary>
-    private static Errand AtWork(Walk walk)
-    {
-        if (walk.Row.Study > 0) return Errand.Read;
-        if (walk.From.Type.farm_field || walk.From.building?.asset.wheat == true) return Errand.Tend;
-        foreach (var tile in walk.From.neighboursAll)
-        {
-            if (tile.zone?.city != walk.From.zone?.city) continue;
-            var building = tile.building;
-            if (building == null && !tile.Type.farm_field) continue;
-            Errand job = tile.Type.farm_field ? Errand.Tend : building.asset.building_type == BuildingType.Building_Mineral ?
-                Errand.Mine : building.isUnderConstruction() ? Errand.Build : Errand.Walk;
-            if (job == Errand.Walk) continue;
-            if (tile.x != walk.From.x) walk.Facing = Math.Sign(tile.x - walk.From.x);
-            return job;
-        }
-        return walk.Seed % 5 == 0 ? Errand.Carry : Errand.Walk;
-    }
-
-    private static void Step(City city, Walk walk, double now, double elapsed, bool danger, int year)
-    {
-        if (walk.Inside) return;
-        bool flee = danger || walk.From.isOnFire() || walk.BurnUntil > now;
         float speed = flee ? 3.3f : 1.15f + walk.Seed % 13 * .055f;
         if (now < Math.Max(walk.SlowUntil, walk.Row.SlowedUntil)) speed *= .45f;
         if (now < walk.HitAt + .16) speed = 0;
@@ -165,26 +311,11 @@ internal static partial class PopulationRegister
         {
             if (walk.To != null && !Open(city, walk.To))
             {
-                // 前方刚起火或被封路时沿同一条边退回，脚点仍在原处。
                 (walk.From, walk.To) = (walk.To, walk.From);
                 walk.Progress = 1 - walk.Progress;
             }
-            if (walk.To == null)
-            {
-                uint highest = 0;
-                foreach (var next in walk.From.neighboursAll)
-                {
-                    if (next.x != walk.From.x && next.y != walk.From.y || !Open(city, next)) continue;
-                    uint score = (Mix(walk.Seed, walk.Steps, next.tile_id) >> 2) | 1;
-                    if (next != walk.Previous) score |= 1u << 31;
-                    if (next.Type.road || !flee && walk.Task == Errand.Tend && next.Type.farm_field) score |= 1u << 30;
-                    if (score <= highest) continue;
-                    highest = score;
-                    walk.To = next;
-                }
-                if (walk.To == null) break;
-                walk.Task = !flee && walk.Seed % 5 == 0 ? Errand.Carry : Errand.Walk;
-            }
+            walk.To ??= NextStep(city, walk, district, year, now, flee);
+            if (walk.To == null) break;
             float advance = Mathf.Min((float)travel, 1 - walk.Progress);
             walk.Progress += advance;
             travel -= advance;
@@ -193,21 +324,17 @@ internal static partial class PopulationRegister
             walk.Position = Vector2.Lerp(walk.From.pos, walk.To.pos, walk.Progress) + walk.Offset;
             walk.Tile = walk.Progress >= .5f ? walk.To : walk.From;
             if (walk.Progress < 1) break;
+            if (walk.Trips > 0 && walk.Phase is Journey.Travel or Journey.Deliver or Journey.Return)
+            {
+                int count = walk.WayBack.Count;
+                if (count > 0 && walk.WayBack[count - 1] == walk.To) walk.WayBack.RemoveAt(count - 1);
+                else if (walk.Phase != Journey.Return && count < 128) walk.WayBack.Add(walk.From);
+            }
             walk.Previous = walk.From;
             walk.From = walk.To;
             walk.To = null;
             walk.Progress = 0;
             walk.Steps++;
-            if (flee || year - walk.Row.Year < walk.Row.Adult) continue;
-            var job = AtWork(walk);
-            uint pause = Mix(walk.Seed, walk.Steps, 19);
-            if (job is Errand.Tend or Errand.Mine or Errand.Build or Errand.Read || pause % 7 == 0)
-            {
-                walk.Task = job;
-                walk.Walking = false;
-                walk.RestUntil = now + .65 + pause % 19 * .08;
-                break;
-            }
         }
     }
 
@@ -215,12 +342,18 @@ internal static partial class PopulationRegister
     {
         var book = Local(city);
         var district = streets.GetOrCreateValue(city.data);
-        bool layout = now >= district.Until || district.Population < 0 ||
-            book.Count != district.Population && RouteCount(book.Count) != district.Routes.Count;
-        if (!layout && district.Revision == book.Revision && now == district.Updated) return district;
+        bool layout = now >= district.Until || district.Population < 0 || district.Revision != book.Revision;
+        if (!layout && now == district.Updated) return district;
         district.Danger = city.isInDanger() || alarm.TryGetValue(city.id, out double until) && until > now;
-        if (layout) Layout(city, book, district, now);
-        if (layout || district.Revision != book.Revision) Assign(city, book, district);
+        if (layout)
+        {
+            Layout(city, book, district, now);
+            Assign(city, book, district);
+            district.Outside = district.Routes.Count(w => !w.Inside);
+        }
+        district.WorkMonth = VillageDuties.VillageDutyService.IsWorkMonth(city);
+        int demand = district.WorkMonth ? 65 : 45;
+        district.Desired = Math.Min(district.Target, (district.Target * demand + 99) / 100 + Math.Min(64, Jobs(city)));
         foreach (var value in district.At.Values) { value.Clear(); district.Spare.Push(value); }
         district.At.Clear();
         double elapsed = district.Updated < 0 ? 0 : now - district.Updated;
@@ -228,7 +361,7 @@ internal static partial class PopulationRegister
         int year = WorldCalendar.Year(now);
         foreach (var walk in district.Routes)
         {
-            Step(city, walk, now, elapsed, district.Danger, year);
+            Step(city, walk, district, now, elapsed, year);
             int tile = walk.Tile.tile_id;
             if (!district.At.TryGetValue(tile, out var list))
                 district.At[tile] = list = district.Spare.Count > 0 ? district.Spare.Pop() : new List<Walk>();
@@ -246,8 +379,11 @@ internal static partial class PopulationRegister
         {
             if (!city.isAlive() || Count(city) == 0) continue;
             long inRegion = 0;
-            foreach (var route in Locate(city, World.world.getCurWorldTime()).Routes)
-                if (WorldboxGame.I.GeoRegions.TileHasRegion(route.Tile.tile_id, region)) inRegion += route.People;
+            var district = Locate(city, World.world.getCurWorldTime());
+            foreach (var route in district.Routes)
+                if (WorldboxGame.I.GeoRegions.TileHasRegion(route.Tile.tile_id, region)) inRegion++;
+            foreach (var block in district.Background.Values)
+                if (WorldboxGame.I.GeoRegions.TileHasRegion(block.Tile.tile_id, region)) inRegion += block.People;
             int adults = (int)(inRegion * Adults(city) / Count(city));
             count += adult == null ? (int)inRegion : adult.Value ? adults : (int)inRegion - adults;
         }
@@ -282,26 +418,34 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>点选后沿用人物当时的脚点、朝向和原版表型，姓名交给当前世界的命名规则。</summary>
-    private static Actor Reveal(City city, Walk person, Cohort row)
+    private static Actor Reveal(City city, Walk person, Cohort row, bool permanent = true)
     {
-        if (!city.isAlive() || person.Tile.zone?.city != city || !Local(city).Residents.Contains(row)) return null;
+        if (person.Retired || !city.isAlive() || person.Tile.zone?.city != city || !streets.TryGetValue(city.data, out var district) ||
+            person.Row != row || !district.Routes.Contains(person) || !Local(city).Residents.Contains(row)) return null;
         var tile = person.Inside ? person.Tile.neighboursAll.FirstOrDefault(t => Open(city, t)) ?? city.getTile() : person.Tile;
-        var actor = Admit(city, Local(city), row, tile, true);
+        var actor = Admit(city, Local(city), row, tile, permanent);
         if (actor == null) return null;
+        person.Retired = true;
+        if (watched == person) watched = null;
+        district.Routes.Remove(person);
         if (row.Identity == null && person.Model is { } model && model.isAlive() && actor.subspecies == model.subspecies)
         {
             actor.data.sex = model.data.sex;
             actor.data.head = model.data.head;
             actor.data.phenotype_index = model.data.phenotype_index;
             actor.data.phenotype_shade = model.data.phenotype_shade;
-            if (Look(model, person.Seed, !actor.isAdult()) is { Clothing: >= 0 } outfit)
-                actor.data.set(ClothingKey, outfit.Clothing);
+            if (Look(model, person.Seed, !actor.isAdult()) is { } outfit)
+            {
+                if (outfit.Clothing >= 0) actor.data.set(ClothingKey, outfit.Clothing);
+                if (!string.IsNullOrEmpty(outfit.Dye)) actor.data.set(DyeKey, outfit.Dye);
+            }
             actor.clearLastColorCache();
             actor.dirty_sprite_head = actor.dirty_sprite_main = true;
         }
         if (!person.Inside) actor.current_position = person.Position;
         actor.flip = person.Facing > 0;
         actor.updatePos();
+        ContinueJourney(actor, person);
         return actor;
     }
 
@@ -336,43 +480,37 @@ internal static partial class PopulationRegister
         if (city == null || !city.isAlive() || Count(city) == 0) yield break;
         double now = World.world.getCurWorldTime();
         int year = WorldCalendar.Year(now);
-        foreach (var route in Locate(city, now).Routes)
+        var district = Locate(city, now);
+        foreach (var route in district.Routes)
         {
-            if (!indoors && route.Inside) continue;
-            var book = Local(city);
-            int at = book.Ends.BinarySearch(route.First + 1);
-            if (at < 0) at = ~at;
-            int end = route.First + route.People;
-            for (; at < book.Ends.Count; at++)
+            var row = route.Row;
+            if (!indoors && route.Inside || !Matches(city, row, route.Tile, filter)) continue;
+            Sprite sprite = Look(route.Model, route.Seed, year - row.Year < row.Adult)?.Idle[0];
+            yield return (route.Position, sprite, 1, year - row.Year, row.Study, row.Wounds, () => Reveal(city, route, row));
+        }
+        var models = new Dictionary<string, Actor>();
+        foreach (var walk in district.Routes)
+            if (walk.Model != null) models[walk.Row.Species] = walk.Model;
+        foreach (var block in district.Background.Values)
+        {
+            if (block.Inside && !indoors) continue;
+            foreach (var (row, count) in block.Families)
             {
-                var row = book.Residents[at];
-                int start = book.Ends[at] - row.People;
-                if (start >= end) break;
-                if (!Matches(city, row, route.Tile, filter)) continue;
-                int count = Math.Min(end, book.Ends[at]) - Math.Max(start, route.First);
-                if (count <= 0) continue;
-                Sprite sprite = Look(route.Model, route.Seed, year - row.Year < row.Adult)?.Idle[0];
-                yield return (route.Position, sprite, count, year - row.Year,
-                    row.Study, row.Wounds, () => Reveal(city, route, row));
+                if (!Matches(city, row, block.Tile, filter)) continue;
+                models.TryGetValue(row.Species, out var model);
+                Sprite sprite = Look(model, row.Seed, year - row.Year < row.Adult)?.Idle[0];
+                long revision = district.Revision;
+                yield return ((Vector2)block.Tile.pos + Vector2.one * .5f, sprite, count, year - row.Year,
+                    row.Study, row.Wounds, () =>
+                    {
+                        if (!city.isAlive() || !streets.TryGetValue(city.data, out var current) || current != district ||
+                            Local(city).Revision != revision || !district.Background.TryGetValue(block.Tile.tile_id, out var owner) ||
+                            owner != block) return null;
+                        var spot = block.Inside ? block.Tile.neighboursAll.FirstOrDefault(t => Open(city, t)) : block.Tile;
+                        return Admit(city, Local(city), row, spot, true);
+                    });
             }
         }
     }
 
-    /// <summary>仅在确认查看或选择时交接，悬停不创建人物。</summary>
-    internal static Actor Select(Vector2 point, Actor original)
-    {
-        var tile = World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        var city = tile?.zone?.city;
-        if (city == null || !city.isAlive() || Count(city) == 0) return original;
-        float best = original == null ? 1f : Math.Min(1f, (original.current_position - point).sqrMagnitude);
-        Walk selected = null;
-        foreach (var walk in Locate(city, World.world.getCurWorldTime()).Routes)
-        {
-            float d = (walk.Position - point).sqrMagnitude;
-            if (walk.Inside || d >= best || walk.Row.People == 0) continue;
-            selected = walk;
-            best = d;
-        }
-        return selected == null ? original : Reveal(city, selected, selected.Row) ?? original;
-    }
 }

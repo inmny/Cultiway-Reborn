@@ -168,9 +168,22 @@ internal static partial class PopulationRegister
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
         if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);
         if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
-        if (person.Wounds > 0) member.setHealth(Math.Max(1, member.getMaxHealth() * (100 - person.Wounds) / 100));
         if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan);
         else if (person.Seed % 2048 == 0) GrantGift(member, person.Seed);
+        // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
+        // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。
+        member.setStatsDirty();
+        member.updateStats();
+        if (member.isAdult())
+        {
+            member.batch.c_events_become_adult.Remove(member);
+            member.batch.c_events_hatched.Remove(member);
+        }
+        if (person.Wounds > 0)
+        {
+            int health = Math.Max(1, (int)((long)member.getMaxHealth() * (100 - person.Wounds) / 100));
+            member.setHealth(Math.Min(member.getHealth(), health));
+        }
     }
 
     /// <summary>在原版完成出生之后兑现特殊命格。按真实双亲、出生顺序和父母所在的灵气环境判断。</summary>

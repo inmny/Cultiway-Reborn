@@ -125,5 +125,6 @@ python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 1
 |`prodigy`|找出双亲的特殊出生序号，用原版分娩和重载检查双亲、灵根、入道与出生计数|
 |`households`|同一初档装入 4,500 名住户，对照零净灵和充足净灵。核对生死总账、入道人数和实际出现的修士|
 |`districts`|从 500 批分别放大为百万、千万、亿人。额外一档从亿人中划出 49,400 个身份。比较串并行计划、十二次月结、同月幂等、地图存读和跳过数|
+|`streets`|有住房和开放街道的村庄。预置工作月和 24,000 名居民，验收重排、同门错峰、通勤、重复命中和带伤交接。|
 
 `population` 和 `million` 共同使用 [出生样本](population_sample.script)。`million` 将实机出生的分组按测试用途放大到一百万，预置房位、年龄和一年余粮。输出 `yearMs` 仅限群体的十二个月结算，`saveMs` 为整份地图保存时间。村务管理截图在副本截图目录的 `million-village.png`。战斗命令使用 `autonomous-storm` 可让两名金丹人物分别补学火龙卷和滚石后自主交战。百人场的 `audits` 每约四分之一世界秒记录存活、敌意、职业、目标和行动约束。

@@ -47,6 +47,13 @@ foreach (var (population, individuals) in new[] { (1000000, 0), (10000000, 0), (
             "人口显示与原版实体数混用 " + pair.Key.name);
     city.status.housing_total = entities + population;
     var census = Run("Local", city);
+    // 行人已经包含在城册里，检查户外活动与其他住户恰好分完整本册。
+    var district = Run("Locate", city, now);
+    object Field(object value, string key) => AccessTools.Field(value.GetType(), key).GetValue(value);
+    int active = ((System.Collections.IList)Field(district, "Routes")).Count;
+    var blocks = (System.Collections.IDictionary)Field(district, "Background");
+    int background = blocks.Values.Cast<object>().Sum(b => (int)Field(b, "People"));
+    Check(active > 0 && active <= 768 && active + background == population, "活动份额分配失衡");
     var serial = (Array)Run("Plan", census, WorldCalendar.Year(now), false);
     var parallel = (Array)Run("Plan", census, WorldCalendar.Year(now), true);
     Check(serial.Cast<object>().SequenceEqual(parallel.Cast<object>()), "并行调度改变了家庭计划");
@@ -69,7 +76,7 @@ foreach (var (population, individuals) in new[] { (1000000, 0), (10000000, 0), (
     int listed = (int)Run("Residents", city);
     Check(restored == original + population && listed == settled && skipped == 0,
         $"{population} 存读失衡 世界 {restored} 城市 {listed} 跳过 {skipped}");
-    observations.Add(new { population, individuals, entities, settlement, saving, bytes, restored, skipped,
+    observations.Add(new { population, individuals, active, background, entities, settlement, saving, bytes, restored, skipped,
         named = Run("Independent", city), budget = Run("Budget", (long)population).ToString() });
 }
 return observations;

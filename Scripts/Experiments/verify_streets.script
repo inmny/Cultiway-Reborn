@@ -1,0 +1,94 @@
+// 在同一城内分配个人、重排名册、逐步通勤，再于实际脚点结算两次独立事件。
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+int original = city.units.Count;
+double now = World.world.getCurWorldTime();
+var rows = new JArray();
+for (int i = 0; i < 24; i++)
+    rows.Add(new JObject
+    {
+        ["Species"] = model.asset.id, ["Subspecies"] = model.subspecies.id,
+        ["Year"] = WorldCalendar.Year(now) - 19 - i, ["Adult"] = 15, ["Lifespan"] = 110,
+        ["Home"] = -1000 - i, ["People"] = 1000, ["Rations"] = 24000
+    });
+var book = new JObject { ["Residents"] = rows, ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now }) };
+city.data.set("Cultiway.Residents.V1", book.ToString());
+Run("Clear");
+Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city).Policy.WorkMonths = 4095;
+object Field(object value, string key) => AccessTools.Field(value.GetType(), key).GetValue(value);
+var census = Run("Local", city);
+var district = Run("Locate", city, now);
+var network = Field(district, "Network");
+var doors = (System.Collections.IDictionary)Field(network, "Doors");
+Check(doors.Count > 0, "无可达入口");
+var walks = ((System.Collections.IList)Field(district, "Routes")).Cast<object>().ToArray();
+var sources = walks.ToDictionary(w => w, w => Field(w, "Row"));
+var list = (System.Collections.IList)Field(census, "Residents");
+object first = list[0];
+list.RemoveAt(0);
+list.Add(first);
+Run("Store", city, census);
+Run("Locate", city, now);
+Check(walks.All(w => Field(w, "Row") == sources[w]), "重排序时改变来源");
+var points = walks.ToDictionary(w => w, w => (UnityEngine.Vector2)Field(w, "Position"));
+var inside = walks.ToDictionary(w => w, w => (bool)Field(w, "Inside"));
+var last = new Dictionary<int, double>();
+var work = new HashSet<object>();
+var returned = new HashSet<object>();
+int departures = 0, deliveries = 0;
+for (int step = 1; step <= 320; step++)
+{
+    double time = now + step * .2;
+    Run("Locate", city, time);
+    foreach (var person in walks)
+    {
+        var point = (UnityEngine.Vector2)Field(person, "Position");
+        Check((points[person] - point).magnitude <= .665f, "路人跳位");
+        points[person] = point;
+        bool indoors = (bool)Field(person, "Inside");
+        if (inside[person] && !indoors)
+        {
+            int gate = ((WorldTile)Field(person, "Tile")).tile_id;
+            Check(!last.TryGetValue(gate, out double previous) || time - previous >= .51, "同门拥堵");
+            last[gate] = time;
+            departures++;
+        }
+        inside[person] = indoors;
+        var phase = Field(person, "Phase").ToString();
+        if (phase == "Work") work.Add(person);
+        if (phase == "Deliver") deliveries++;
+        if (indoors && work.Contains(person)) returned.Add(person);
+    }
+}
+Check(departures > 0 && returned.Count > 0 && (int)Run("Jobs", city) == 0, "缺少回家过程或重复结算工位");
+// 重新装载街区，伤害按游戏当前时钟提交。只选一人独占且无额外背景人口的格子。
+Run("Clear");
+district = Run("Locate", city, now);
+var blocks = (System.Collections.IDictionary)Field(district, "Background");
+var isolated = ((System.Collections.IList)Field(district, "Routes")).Cast<object>()
+    .Where(w => !(bool)Field(w, "Inside")).GroupBy(w => (WorldTile)Field(w, "Tile"))
+    .Where(g => g.Count() == 1 && !blocks.Contains(g.Key.tile_id)).Select(g => g.First()).Take(2).ToList();
+Check(isolated.Count == 2, "需要两个只有一人站立的露天地块");
+void Strike(object person, float power)
+{
+    var attack = AccessTools.Inner(registry, "Incident");
+    var action = attack.GetConstructors(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance |
+        System.Reflection.BindingFlags.Public).Single().Invoke(new object[] { null, false, true, null, true });
+    for (int i = 0; i < 2; i++) AccessTools.Method(attack, "Touch").Invoke(action, new[] { Field(person, "Tile"), power });
+    for (int i = 0; i < 2; i++) AccessTools.Method(attack, "Commit").Invoke(action, null);
+}
+Strike(isolated[0], .88f);
+Strike(isolated[1], 3.8f);
+Check((int)Run("Count", city) == 23999 && (bool)Field(isolated[1], "Retired"), "死亡重复或遗漏");
+var injured = Field(isolated[0], "Row");
+var actor = (Actor)Run("Reveal", city, isolated[0], injured, true);
+Check(actor != null, "受伤居民未能显化");
+for (int frame = 0; frame < 8; frame++) await Game.NextFrame();
+actor.setStatsDirty();
+actor.updateStats();
+Check(actor.getHealth() < actor.getMaxHealth() && (int)Field(injured, "Wounds") == 31, "伤势交接失败");
+Check(Run("Reveal", city, isolated[0], injured, true) == null && (int)Run("Residents", city) == original + 23999,
+    "重复交割");
+return new { doors = doors.Count, routes = walks.Length, departures, workers = work.Count, returned = returned.Count,
+    deliverySamples = deliveries, health = actor.getHealth(), maximum = actor.getMaxHealth(), residents = Run("Residents", city) };
