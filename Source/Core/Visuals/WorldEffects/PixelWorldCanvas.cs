@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Core.Visuals.WorldEffects;
@@ -8,7 +9,7 @@ namespace Cultiway.Core.Visuals.WorldEffects;
 internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 {
     internal const int Width = 224, Height = 128;
-    private enum Mark { Box, Disc, Polygon, Lightning, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune,
+    private enum Mark { Box, Disc, Polygon, Lightning, LightningTrace, DistrictFront, PillarGlow, Copper, Dune,
         FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Scorch, Storm, WaterCurrent, SpellInk, Landscape }
     private readonly struct Stroke(Mark kind, Vector4 shape, string color, float alpha, Vector4 state = default,
         Vector4 detail = default, Rect bounds = default, int dataStart = 0, int dataCount = 0)
@@ -34,6 +35,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private readonly List<Vector2> points = new();
     private readonly List<Vector2> cutData = new();
     private Vector2 centre, scale = Vector2.one;
+    private PixelImage background;
     private bool mirror, visible;
     private Vector4 sandAxis;
     private Vector2 sandOrigin;
@@ -110,6 +112,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     /// <summary>开始一帧，清空形状与裁边。</summary>
     internal void Clear()
     {
+        background = null;
         strokes.Clear();
         points.Clear();
         sandDensity = 0f;
@@ -117,6 +120,13 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         walls = null;
         cutData.Clear();
         cutThrough = -1;
+    }
+
+    /// <summary>整张画布共用一幅像素底稿，前景仍可追加实时绘制的形状。</summary>
+    internal void Clear(PixelImage image)
+    {
+        Clear();
+        background = image;
     }
 
     /// <summary>提交这一帧的画面。</summary>
@@ -157,6 +167,9 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         Vector2 pixels = new(width, height);
         Vector2 span = Vector2.Scale(pixels, scale) / density;
         if (!batch.SetCanvas(new Rect(origin - span * .5f, span), pixels, mirror, view)) return;
+        if (background != null)
+            batch.Image(background, origin, Vector3.right * (mirror ? -span.x : span.x), Vector3.up * span.y,
+                Color.white, false);
         batch.SetSandTint(sandAxis, sandOrigin, sandDensity);
         batch.SetCut(cut, wallOrigin, walls, cutData, wallOffset);
         for (int index = 0; index < strokes.Count; index++)
@@ -181,9 +194,6 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
                     break;
                 case Mark.DistrictFront:
                     batch.DistrictFront(shape, stroke.State, stroke.Detail);
-                    break;
-                case Mark.Pillar:
-                    batch.Pillar(shape, stroke.State, stroke.Detail);
                     break;
                 case Mark.PillarGlow:
                     batch.PillarGlow(shape, stroke.Alpha, stroke.State.x);
@@ -404,12 +414,6 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     internal void DistrictFront(Vector4 anchor, Vector4 state, Vector4 detail)
     {
         strokes.Add(new Stroke(Mark.DistrictFront, anchor, null, 1f, state, detail));
-    }
-
-    /// <summary>炎柱的外沿和火纹使用同一段增长时钟。</summary>
-    internal void Pillar(Vector4 anchor, Vector4 state, Vector4 detail)
-    {
-        strokes.Add(new Stroke(Mark.Pillar, anchor, null, 1f, state, detail));
     }
 
     /// <summary>炎柱照亮的是实际画面投影范围。</summary>
