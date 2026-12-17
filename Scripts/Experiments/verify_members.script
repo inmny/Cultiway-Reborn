@@ -1,0 +1,61 @@
+// 旧档分段、个人资料、统计重建、低频调度和指定身份交接。
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null && a.isAdult());
+double now = World.world.getCurWorldTime();
+int year = WorldCalendar.Year(now);
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+var data = new JObject
+{
+    ["Species"] = model.asset.id,
+    ["Subspecies"] = model.subspecies.id,
+    ["People"] = 1000,
+    ["Year"] = year - 32,
+    ["Rations"] = 7000,
+    ["Lifespan"] = 110,
+    ["Adult"] = 15
+};
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = new JArray(data), ["Month"] = month }.ToString());
+Run("Clear");
+object Field(object o, string key) => AccessTools.Field(o.GetType(), key).GetValue(o);
+object Call(object o, string key, params object[] args) => AccessTools.Method(o.GetType(), key).Invoke(o, args);
+long first = World.world.map_stats.id_unit;
+var book = Run("Local", city);
+var rows = (System.Collections.IList)Field(book, "Residents");
+var row = rows[0];
+long id = (long)Call(row, "IdAt", 374);
+uint seed = (uint)Call(row, "PersonalSeed", id);
+var middle = Call(row, "TakePerson", id);
+rows.Add(middle);
+Check(first + 374 == id && !(bool)Call(row, "Contains", id) && (long)Call(row, "IdAt", 374) == id + 1 &&
+    (uint)Call(middle, "PersonalSeed", id) == seed && World.world.map_stats.id_unit == first + 1000, "拆分后编号或种子改变");
+int before = World.world.units.getSimpleList().Count;
+ActorData Profile() => (ActorData)Run("Describe", middle, id, model, year, city, model.current_tile);
+var face = Profile();
+var copy = Profile();
+Check(face.id == id && face.name == copy.name && face.getAge() == 32 && face.sex == copy.sex && face.head == copy.head &&
+    face.saved_traits.SequenceEqual(copy.saved_traits) && World.world.units.getSimpleList().Count == before, $"展开前后 {face.name} {copy.name} {face.getAge()} 特质 {face.saved_traits.Count} {copy.saved_traits.Count} 单位 {before} {World.world.units.getSimpleList().Count}");
+AccessTools.Field(book.GetType(), "Count").SetValue(book, 0);
+AccessTools.Field(row.GetType(), "People").SetValue(row, 5);
+Run("Store", city, book);
+Check((int)Run("Count", city) == 1000 && (int)Run("Adults", city) == 1000 && (double)Field(row, "Rations") == 6993 &&
+    (double)Field(middle, "Rations") == 7, "不能重建户籍统计或分粮丢失");
+var labour = registry.Assembly.GetType("Cultiway.Content.Autonomy.LabourGroup");
+string Detail(Actor actor) => AccessTools.Method(labour, "Detail").Invoke(null, new object[] { actor, true }).ToString();
+var worker = city.units.First(a => a.isAlive() && Detail(a) == "Scheduled");
+var original = Field(worker, "data");
+var forces = AccessTools.Field(typeof(Actor), "under_forces");
+bool force = (bool)forces.GetValue(worker);
+try
+{
+    forces.SetValue(worker, true);
+    Check(Detail(worker) == "Individual" && Field(worker, "data") == original, "受力时未唤醒");
+}
+finally { forces.SetValue(worker, force); }
+Check(Detail(worker) == "Scheduled", "未回到低频决策");
+var permanent = Enum.Parse(AccessTools.Inner(registry, "Activation"), "Interaction");
+var gate = city.getTile();
+Actor Admit() => (Actor)Run("Admit", city, book, middle, gate, permanent, false, null, id);
+var resident = Admit();
+Check(resident != null && resident.id == id && resident.getName() == face.name && Admit() == null && (int)Run("Count", city) == 999, "激活身份不符");
+return new { first, id, seed, face.name, traits = face.saved_traits.Count, worker = worker.id, rolled = Run("Count", city) };

@@ -98,7 +98,7 @@ internal static partial class PopulationRegister
         /// <summary>同户同强度才可一起结算。可见者和街区份额各占自己的额度。</summary>
         private sealed class Exposure
         {
-            internal int Count;
+            internal readonly List<Members> Targets = new();
             internal readonly List<Walk> People = new();
         }
         private readonly Dictionary<City, Dictionary<(Cohort Row, int Harm, bool Active), Exposure>> exposed = new();
@@ -117,18 +117,18 @@ internal static partial class PopulationRegister
             if (!visited.Add(tile)) return;
             if (district.At.TryGetValue(tile.tile_id, out var routes))
                 foreach (var walk in routes)
-                    if (!walk.Inside) Add(walk.Row, 1, walk);
+                    if (!walk.Inside) Add(walk.Row, new Members(walk.Id, 1), walk);
             if (district.Background.TryGetValue(tile.tile_id, out var block) && !block.Inside)
-                foreach (var (row, count) in block.Families) Add(row, count, null);
+                foreach (var (row, range) in block.Families) Add(row, range, null);
 
-            void Add(Cohort row, int count, Walk walk)
+            void Add(Cohort row, Members range, Walk walk)
             {
                 if (row.People <= 0 || healing && row.Wounds == 0) return;
                 if (!exposed.TryGetValue(city, out var groups)) exposed.Add(city, groups = new());
                 int harm = Mathf.Clamp(Mathf.RoundToInt(style.HasValue ? power : power * 35f), 1, 120);
                 var key = (row, harm, walk != null);
                 if (!groups.TryGetValue(key, out var hit)) groups.Add(key, hit = new());
-                hit.Count += count;
+                hit.Targets.Add(range);
                 if (walk != null) hit.People.Add(walk);
             }
         }
@@ -144,11 +144,13 @@ internal static partial class PopulationRegister
                 foreach (var entry in pair.Value)
                 {
                     var (row, harm, _) = entry.Key;
-                    int count = Math.Min(row.People, entry.Value.Count);
-                    if (count == 0) continue;
-                    var injured = row.People == count ? row : row.Take(count);
-                    if (injured != row) book.Residents.Add(injured);
-                    int prior = injured.People;
+                    if (row.People == 0) continue;
+                    var targets = entry.Value.Targets;
+                    targets.Sort((a, b) => a.First.CompareTo(b.First));
+                    // 同一批次里的其他作用可能已拆走一个区间，不能只按相同人数认领整户。
+                    var injured = row.Extract(targets);
+                    book.Residents.Add(injured);
+
                     switch (style)
                     {
                         case GroundSurfaceStyle.Mud:
@@ -167,7 +169,7 @@ internal static partial class PopulationRegister
                             else Injure(book, injured, harm);
                             break;
                     }
-                    int losses = prior - injured.People;
+
                     foreach (var walk in entry.Value.People)
                     {
                         walk.Row = injured;
@@ -176,12 +178,13 @@ internal static partial class PopulationRegister
                         else if (style == GroundSurfaceStyle.Poison) walk.PoisonUntil = injured.PoisonDue + injured.PoisonTicks - 1;
                         else
                         {
-                            Respond(walk, time, fire || natural || style == GroundSurfaceStyle.Ember, losses > 0);
-                            if (losses > 0 && streets.TryGetValue(city.data, out var district))
+                            bool died = !injured.Contains(walk.Id);
+                            Respond(walk, time, fire || natural || style == GroundSurfaceStyle.Ember, died);
+                            if (died && streets.TryGetValue(city.data, out var district))
                             {
                                 walk.Retired = true;
                                 district.Routes.Remove(walk);
-                                losses--;
+
                             }
                         }
                     }
@@ -204,7 +207,7 @@ internal static partial class PopulationRegister
         book.Fallen += deaths;
         World.world.map_stats.deaths += deaths;
         World.world.game_stats.data.creaturesDied += deaths;
-        injured.People -= deaths;
+        injured.Lose(deaths);
         Testing.SimulationLab.Active?.Session.Add("population.fallen", deaths);
     }
 

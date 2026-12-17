@@ -73,50 +73,11 @@ internal static partial class PopulationRegister
         if (!string.IsNullOrEmpty(walk.Row.Identity))
             walk.Name = JsonConvert.DeserializeObject<ActorData>(walk.Row.Identity, JsonHelper.read_settings)?.name;
         if (string.IsNullOrEmpty(walk.Name))
-            walk.Name = Patch.PatchNameGenerator.ResidentName(walk.Model, walk.Seed) ??
-                walk.Model.generateName(MetaType.Unit, walk.Seed, walk.Model.data.sex);
-        return walk.Name;
-    }
-
-    /// <summary>沿原版读回入口还原已出生的个人，不生成装备、出生事件或成就。</summary>
-    private static Actor RestoreWalker(City city, Walk walk, WorldTile tile, int year)
-    {
-        var model = walk.Model;
-        if (model?.data == null || !model.isAlive()) return null;
-        var data = new ActorData
         {
-            id = World.world.map_stats.getNextId("unit"), asset_id = walk.Row.Species,
-            x = tile.x, y = tile.y, created_time = World.world.getCurWorldTime(),
-            age_overgrowth = Math.Max(0, year - walk.Row.Year), name = ResidentName(walk),
-            saved_traits = World.world.subspecies.get(walk.Row.Subspecies).getActorBirthTraits().getTraitsAsStrings(),
-            subspecies = walk.Row.Subspecies, civ_kingdom_id = city.kingdom.id,
-            culture = city.culture?.id ?? -1, religion = city.religion?.id ?? -1, language = city.language?.id ?? -1,
-            sex = model.data.sex, head = model.data.head, phenotype_index = model.data.phenotype_index,
-            phenotype_shade = model.data.phenotype_shade, health = 1
-        };
-        var actor = World.world.units.loadObject(data);
-        if (actor == null) return null;
-        // 沿用原版出生和成年特质池，只使用本人种子选择，重复显化沿用个人存档。
-        uint seed = walk.Seed;
-        void Develop(List<ActorTrait> pool, int count)
-        {
-            for (int i = 0; i < count && pool.Count > 0; i++)
-            {
-                seed = Mix(seed, walk.Row.Year, i);
-                var trait = pool[(int)(seed % pool.Count)];
-                if (actor.asset.traits_ignore?.Contains(trait.id) == true || trait.acquire_grow_up_sapient_only && !actor.isSapient()) continue;
-                actor.addTrait(trait);
-            }
+            var form = walk.Row.AppearanceFor(walk.Id);
+            walk.Name = ProfileName(form, walk.Seed, form?.Sex ?? walk.Model.data.sex, walk.Model, walk.Id);
         }
-        Develop(AssetManager.traits.pot_traits_birth, actor.subspecies.getAmountOfRandomMutationsActorTraits());
-        if (actor.isAdult()) Develop(AssetManager.traits.pot_traits_growup, (int)(seed % 3));
-        actor.updateStats();
-        actor.setHealth(actor.getMaxHealth());
-        actor.setStamina(actor.getMaxStamina());
-        actor.setMana(actor.getMaxMana());
-        actor.setNutrition(Math.Max(0, actor.getMaxNutrition() - walk.Row.Shortfall));
-        actor.timer_action = 0;
-        return actor;
+        return walk.Name;
     }
 
     /// <summary>只有原版实际请求人物信息时才交接。暂停和播放都交给同一个人物提示。</summary>

@@ -7,6 +7,8 @@ const int groups = 50, each = 20000, population = groups * each;
 for (int i = 0; i < groups; i++)
 {
     var cohort = prototype.DeepClone();
+    // 人工扩户按旧格式重新领号，不能复用原孩子的身份。
+    ((JObject)cohort).Remove("Units");
     cohort["People"] = each;
     cohort["Year"] = (int)prototype["Year"] - i;
     cohort["Lifespan"] = 90;

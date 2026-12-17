@@ -14,8 +14,13 @@ internal static partial class PopulationRegister
     /// <summary>同一洞天在渲染和结算中共用住户名册，换档随运行对象释放。</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SubWorldSettlement,Census> domains = new();
     private static Census DomainBook(SubWorldSettlement state) => domains.GetValue(state, original =>
-        string.IsNullOrEmpty(original.Register) ? new Census { Month = original.ResidentMonth } :
-            JsonConvert.DeserializeObject<Census>(original.Register));
+    {
+        var book = string.IsNullOrEmpty(original.Register) ? new Census { Month = original.ResidentMonth } : Decode(original.Register);
+        Recount(book, original.Founder);
+        if (book.Dirty) original.Register = Encode(book);
+        original.Households = book.Count;
+        return book;
+    });
 
     // 地图或入口变化才重建会堂到住处的可达路径。
     private sealed class VillageRoutes
@@ -81,7 +86,8 @@ internal static partial class PopulationRegister
                 var start = runtime.GetTileCenter(path[at]);
                 var end = runtime.GetTileCenter(path[at + 1]);
                 var point = UnityEngine.Vector3.Lerp(start, end, (float)(travel - at));
-                var look = Look(model, Mix(row.Seed, i, home), book.Month / 12 + 1 - row.Year < row.Adult);
+                long id = row.IdAt(i);
+                var look = Look(model, row.PersonalSeed(id), book.Month / 12 + 1 - row.Year < row.Adult, row.AppearanceFor(id), id);
                 if (look == null) continue;
                 var frames = phase >= distance && !returning ? look.Idle : look.Moving;
                 yield return (point, frames[(int)(clock * 5 % frames.Length)], end.x > start.x ^ returning);
@@ -94,7 +100,7 @@ internal static partial class PopulationRegister
     {
         long total = 0;
         if (ModClass.I?.SubWorldManager is not { } manager) return total;
-        foreach (var runtime in manager.Worlds) total += runtime.Settlement?.Households ?? 0;
+        foreach (var runtime in manager.Worlds) if (runtime.Settlement is { } state) total += DomainBook(state).Count;
         return total;
     }
 
@@ -152,8 +158,9 @@ internal static partial class PopulationRegister
                 }
             }
         }
+        book.InvalidateMembers();
         state.Households = book.Count;
-        state.Register = JsonConvert.SerializeObject(book, Compact);
+        state.Register = Encode(book);
         state.ResidentMonth = book.Month;
     }
 

@@ -1,0 +1,36 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var a = city.units.First(c => c.isAlive() && c.subspecies != null);
+double now = World.world.getCurWorldTime();
+var rows = new JArray();
+for (int i = 0; i < 20; i++) rows.Add(new JObject { ["People"] = 5000000, ["Year"] = WorldCalendar.Year(now) - 20 - i, ["Lifespan"] = 110, ["Adult"] = 15, ["Species"] = a.asset.id, ["Subspecies"] = a.subspecies.id });
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = rows, ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now }) }.ToString());
+Run("Clear");
+var first = World.world.map_stats.id_unit;
+var last = first + 99999999;
+var count = World.world.units.getSimpleList().Count;
+var sw = System.Diagnostics.Stopwatch.StartNew();
+var member = (ActorData)Run("ReadMember", city, last);
+var elders = ((IEnumerable<ActorData>)Run("Elders", city, 20)).ToArray();
+Check(elders.Length == 20 && elders.SequenceEqual(elders.OrderByDescending(p => p.getAge()).ThenBy(p => p.id)), "排行错序");
+Check(member.id == last && member.getAge() == 39 && World.world.units.getSimpleList().Count == count, "查人产生实体");
+var search = AccessTools.Inner(registry, "Search");
+object Find(string query, int wanted)
+{
+    var cursor = Activator.CreateInstance(search, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, new object[] { city, query, 0 }, null);
+    var list = (System.Collections.IList)AccessTools.Field(search, "Results").GetValue(cursor);
+    for (int i = 0; i < 60 && list.Count < wanted; i++) AccessTools.Method(search, "Advance").Invoke(cursor, new object[] { wanted });
+    Check(list.Count >= wanted, "未找到" + query);
+    return list[0];
+}
+var match = Find(last.ToString(), 1);
+var district = Run("Locate", city, now);
+var walks = (System.Collections.IList)AccessTools.Field(district.GetType(), "Routes").GetValue(district);
+string name = (string)Run("ResidentName", walks[0]);
+var named = Find(name, 1);
+Check((string)AccessTools.Field(named.GetType(), "Name").GetValue(named) == name, "姓名不符");
+int population = World.world.getCivWorldPopulation();
+var actor = (Actor)AccessTools.Method(match.GetType(), "Open").Invoke(match, null);
+Check(actor != null && actor.id == last && actor.getName() == member.name && Run("ReadMember", city, last) == null, "点开错人");
+Check(World.world.getCivWorldPopulation() == population, "点选当帧人口失衡");
+return new { first, last, member.name, matchName = name, elders = elders.Select(p => p.id).ToArray(), ms = sw.Elapsed.TotalMilliseconds };

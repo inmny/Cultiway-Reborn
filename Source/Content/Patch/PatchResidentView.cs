@@ -14,7 +14,7 @@ internal static class PatchResidentView
     private static void Census(MapBox __instance, ref int __result)
     {
         if (__instance != World.world || __instance.cities == null || __instance.map_stats == null) return;
-        __result = PopulationRegister.WithResidents(__result);
+        __result = PopulationRegister.WithResidents(__result + PopulationRegister.PendingChange(true));
     }
 
     private const string SavedExtra = "Cultiway.Residents.SavedCount";

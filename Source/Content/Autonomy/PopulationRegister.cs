@@ -59,7 +59,18 @@ internal static partial class PopulationRegister
         return census;
     }
 
-    private static Census Local(City city) => towns.GetValue(city.data, Read);
+    private static Census Local(City city)
+    {
+        if (towns.TryGetValue(city.data, out var book)) return book;
+        book = towns.GetValue(city.data, Read);
+        PrepareForms(book, city);
+        if (book.Dirty && book.Residents.Count < Dense)
+        {
+            city.data.set(Key, Encode(book));
+            book.Dirty = false;
+        }
+        return book;
+    }
     internal static int Count(City city) => Local(city).Count;
     internal static void Clear()
     {
@@ -76,6 +87,7 @@ internal static partial class PopulationRegister
         string json = null;
         World.world.map_stats.custom_data?.get(RefugeKey, out json, "");
         displaced = string.IsNullOrEmpty(json) ? new List<Census>() : JsonConvert.DeserializeObject<List<Census>>(json);
+        foreach (var group in displaced) Recount(group, group.Country);
         return displaced;
     }
 
@@ -93,6 +105,7 @@ internal static partial class PopulationRegister
     {
         census.Residents.RemoveAll(row => row.People <= 0);
         Recount(census, city.id);
+        PrepareForms(census, city);
         census.Revision++;
         countsDirty = true;
         if (census.Count > 0 && city.isAlive() && city.getTile() is { } tile) census.LastTile = tile.data.tile_id;
@@ -152,7 +165,7 @@ internal static partial class PopulationRegister
             if (individual) Name(census, city, row);
             census.Residents.Add(row);
         }
-        row.People++;
+        row.Grow(1);
         city.status.housing_free--;
         Store(city, census);
         BabyHelper.countMakeChild(parent, partner);
@@ -187,8 +200,10 @@ internal static partial class PopulationRegister
     {
         if (!WorldLawLibrary.world_law_hunger.isEnabled()) return;
         double wheat = Math.Max(1, ResourceLibrary.wheat.restore_nutrition);
-        foreach (var row in census.Residents)
+        int families = census.Residents.Count;
+        for (int index = 0; index < families; index++)
         {
+            var row = census.Residents[index];
             if (row.People <= 0) continue;
             var species = World.world.subspecies.get(row.Subspecies);
             double demand = 4 * Demand(row, species);
@@ -206,6 +221,20 @@ internal static partial class PopulationRegister
                 row.Rations += value * taken;
             }
             double missing = demand - row.Rations;
+            if (missing > 1e-7 && row.Rations > 0 && row.People > 1)
+            {
+                // 确定哪些人真正分到整份。余下的零头由尚未吃足的成员分摊。
+                double perHead = demand / row.People;
+                int served = Math.Min(row.People - 1, (int)Math.Floor(row.Rations / perHead));
+                if (served > 0)
+                {
+                    var fed = row.Take(served);
+                    fed.Rations = fed.Hunger = 0;
+                    fed.FamineRemainder = fed.Shortfall = 0;
+                    census.Residents.Add(fed);
+                    demand = perHead * row.People;
+                }
+            }
             row.Rations = Math.Max(0, -missing);
             if (missing <= 1e-7)
             {
@@ -223,7 +252,7 @@ internal static partial class PopulationRegister
             int exposure = row.People + row.FamineRemainder;
             int deaths = (exposure + 5) / 10;
             row.FamineRemainder = exposure - deaths * 10;
-            row.People -= deaths;
+            row.Lose(deaths);
         }
     }
 
@@ -274,9 +303,10 @@ internal static partial class PopulationRegister
         {
             while (budget > 0 && row.People > 0)
             {
-                var member = CreateResident(row, tile, year, city.kingdom);
+                var member = CreateResident(row, tile, year, city.kingdom, city);
                 if (member == null) break;
                 var person = row.Take(1);
+                handoffs.Add((member, member.data, true));
                 Name(census, city, person);
                 person.Identity = null;
                 member.data.set(RecordKey, JsonConvert.SerializeObject(person, Compact));
@@ -349,30 +379,6 @@ internal static partial class PopulationRegister
         }
     }
 
-    private static Actor CreateResident(Cohort row, WorldTile tile, int year, Kingdom kingdom)
-    {
-        int age = Math.Max(0, year - row.Year);
-        if (!string.IsNullOrEmpty(row.Identity))
-        {
-            var data = JsonConvert.DeserializeObject<ActorData>(row.Identity, JsonHelper.read_settings);
-            if (World.world.units.get(data.id) != null) return null;
-            data.x = tile.x;
-            data.y = tile.y;
-            data.homeBuildingID = -1;
-            data.cityID = -1;
-            data.civ_kingdom_id = kingdom?.id ?? -1;
-            data.age_overgrowth = age - Date.getYearsSince(data.created_time);
-            return World.world.units.loadObject(data);
-        }
-        var species = World.world.subspecies.get(row.Subspecies);
-        Actor member = World.world.units.createNewUnit(row.Species, tile, pSubspecies: species,
-            pSpawnWithItems: false, pAdultAge: age >= row.Adult);
-        if (member == null) return null;
-        member.data.age_overgrowth = age;
-        if (kingdom != null && kingdom.isAlive()) member.setKingdom(kingdom);
-        return member;
-    }
-
     /// <summary>成员首次取得个人身份。创建成功后才扣减原组。</summary>
     internal static bool Materialize(City city)
     {
@@ -432,42 +438,34 @@ internal static partial class PopulationRegister
             Year = year, Lifespan = life, Adult = Math.Max(1, (int)Math.Ceiling(actor.subspecies.age_adult)) } :
             JsonConvert.DeserializeObject<Cohort>(ticket);
         row.Rations = 0;
-        return ReturnResident(actor, city, census, row, month, original == 0 || row.Person > 0);
+        return ReturnResident(actor, city, census, row, month);
     }
 
     /// <summary>主线程一次交还一个名额。先收好独立人物快照，再撤出城内实体。</summary>
-    private static bool ReturnResident(Actor actor, City city, Census census, Cohort row, long month, bool remember)
+    private static bool ReturnResident(Actor actor, City city, Census census, Cohort row, long month)
     {
-        row.People = 1;
-        if (remember)
-        {
-            // 普通原居民也可以低频推进，先冻结独立身份。过去保存的回执不能递归嵌入新快照。
-            if (actor.current_children_count > 0 || actor.hasPlot() ||
-                actor.data.parent_id_1 > 0 || actor.data.parent_id_2 > 0) return false;
-            // 原版延迟命名。第一次交出身份前固定姓名，让关注与存读的先后次序无关。
-            actor.getName();
-            actor.prepareForSave();
-            actor.data.get(RecordKey, out string ticket, "");
-            actor.data.set(RecordKey, "");
-            try { row.Identity = JsonConvert.SerializeObject(actor.data, Compact); }
-            finally { actor.data.set(RecordKey, ticket); }
-            Name(census, city, row);
-        }
-        var old = row.Person == 0 ? census.Residents.Find(r => r.Person == 0 && r.Home == row.Home && r.Year == row.Year &&
-            r.Subspecies == row.Subspecies && r.Parent == row.Parent && r.Other == row.Other && r.Shortfall == row.Shortfall &&
-            r.Wounds == row.Wounds && r.Lifespan == row.Lifespan && r.Wakan == 0) : null;
-        if (old == null) census.Residents.Add(row);
-        else
-        {
-            old.People++;
-            old.Rations += row.Rations;
-            old.FamineRemainder += row.FamineRemainder;
-        }
+        if (actor.current_children_count > 0 || actor.hasPlot() ||
+            actor.data.parent_id_1 > 0 && actor.data.parent_id_1 != row.Parent ||
+            actor.data.parent_id_2 > 0 && actor.data.parent_id_2 != row.Other) return false;
+        // 保留完整的个人快照。过去的交接记录不能递归嵌入新快照。
+        row.Bind(actor.id);
+        row.Forms = new[] { Form.From(actor) };
+        actor.getName();
+        actor.prepareForSave();
+        actor.data.get(RecordKey, out string ticket, "");
+        actor.data.set(RecordKey, "");
+        // 原版自定义字典转换器会把显式 null 恢复成缺少存储的容器，沿用原版省略空字段的规则。
+        try { row.Identity = JsonConvert.SerializeObject(actor.data, Compact); }
+        finally { actor.data.set(RecordKey, ticket); }
+        Name(census, city, row);
+        census.Residents.Add(row);
         actor.data.set(OriginKey, 0L);
         actor.cancelAllBeh();
         actor.clearHomeBuilding();
         Core.ActorAI.MainWorldActorTasks.Instance.Depart(actor);
         actor.joinCity(null);
+        census.Leaving.Add(actor);
+        handoffs.Add((actor, actor.data, false));
         actor.setAlive(false);
         World.world.units.scheduleDestroyOnPlay(actor);
         census.Month = month;

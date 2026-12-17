@@ -2,6 +2,8 @@
 var chosen = plain.FirstOrDefault(actor =>
 {
     Ready(actor);
+    actor.GetExtend().E.AddComponent(new Cultiway.Core.Components.Qiyun { Value = 17, MaxValue = 37 });
+    actor.data.set("Cultiway.Lod.Sample", 1234);
     actor.current_tile.zone.visible = false;
     return (bool)Call("PopulationRegister", "TryReturn", actor, now);
 });
@@ -20,9 +22,14 @@ await Load(save);
 city = World.world.cities.get(cityId);
 Check(World.world.units.get(oldId) == null && Count() == 1 &&
       (int)Call("PopulationRegister", "Independent", city) == 1, "同一人重复在场或丢失");
+var raw = (ActorData)Call("PopulationRegister", "ReadMember", city, oldId);
+raw.get("Cultiway.Lod.Sample", out int sample, 0);
+raw.get("cultiway.actor", out string sheet, "");
+Check(sample == 1234 && sheet.Contains("Qiyun"), "资料丢失" + sheet);
 Check((bool)Call("PopulationRegister", "Materialize", city), "唤醒失败");
 World.world.units.checkContainer();
 var found = World.world.units.get(oldId);
 Check(found != null && found.getName() == original && found.getAge() == age && found.data.sex == sex &&
       Count() == 0 && Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, $"归还后身份漂移 {original}/{found?.getName()}，{age}/{found?.getAge()}，{sex}/{found?.data.sex}，余 {Count()}");
-return new { oldId, original, age, sex = sex.ToString() };
+Check(found.GetExtend().TryGetComponent(out Cultiway.Core.Components.Qiyun luck) && luck.Value == 17 && luck.MaxValue == 37, "组件改变");
+return new { luck.Value, luck.MaxValue, oldId, original, age, sex = sex.ToString() };

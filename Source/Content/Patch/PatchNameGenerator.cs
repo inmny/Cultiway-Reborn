@@ -22,10 +22,12 @@ internal static class PatchNameGenerator
     private const string DefaultStyleKey = "1";
 
     /// <summary>人流首次取得姓名时用行程种子取词，避免每次悬停推进全局取名序列。</summary>
-    internal static string ResidentName(Actor model, uint seed)
+    internal static string ResidentStyle(Actor model) => TryResolveStyleKey(model, out var key) ? key : null;
+
+    internal static string ResidentName(string key, ActorSex sex, uint seed)
     {
-        if (!TryResolveStyleKey(model, out var key) || !EasternHumanNameLibrary.TryGet(key, out var data)) return null;
-        return EasternHumanNameComposer.ComposeUnit(data, model.data.sex, new System.Random(unchecked((int)seed)));
+        if (key == null || !EasternHumanNameLibrary.TryGet(key, out var data)) return null;
+        return EasternHumanNameComposer.ComposeUnit(data, sex, new System.Random(unchecked((int)seed)));
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(NameGenerator), nameof(NameGenerator.generateName))]

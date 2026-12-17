@@ -12,7 +12,7 @@ internal static partial class PopulationRegister
     {
         internal readonly WorldTile Tile = site;
         internal readonly bool Inside = sheltered;
-        internal readonly List<(Cohort Row, int Count)> Families = new();
+        internal readonly List<(Cohort Row, Members Range)> Families = new();
         internal int People;
     }
 
@@ -25,6 +25,9 @@ internal static partial class PopulationRegister
         // Layout 已按身份和保护次序扣过已有名额，此处只分配新增行程。
         var models = city.units.Where(a => a.isAlive() && a.isAdult() && !a.isKing() && !a.asset.has_override_sprite)
             .OrderBy(a => a.id).Take(64).ToArray();
+        var occupied = new HashSet<long>();
+        foreach (var walk in district.Routes)
+            if (walk.Id != 0) occupied.Add(walk.Id);
         int cursor = 0;
         foreach (var walk in district.Routes)
         {
@@ -39,6 +42,13 @@ internal static partial class PopulationRegister
                 }
                 walk.Row = book.Residents[index];
                 free[walk.Row]--;
+                int start = (int)(walk.Seed % walk.Row.People);
+                do
+                {
+                    walk.Id = walk.Row.IdAt(start);
+                    start = (start + 1) % walk.Row.People;
+                } while (!occupied.Add(walk.Id));
+                walk.Seed = walk.Row.PersonalSeed(walk.Id);
                 walk.Model = null;
             }
             if (walk.Model?.data != null && walk.Model.isAlive() && walk.Model.city == city &&
@@ -54,24 +64,43 @@ internal static partial class PopulationRegister
         }
         int remaining = book.Count - district.Routes.Count;
         district.Background.Clear();
-        if (remaining <= 0) { free.Clear(); return; }
+        if (remaining <= 0 || district.Sites.Count == 0) { free.Clear(); return; }
         int slots = Math.Min(remaining, district.Sites.Count);
-        int at = 0;
-        for (int i = 0; i < slots; i++)
+        int slot = 0;
+        Block block = null;
+        int need = 0;
+        // 每户按原编号分配。先从连续区间剔除真实行人，背景格保留可反查的范围。
+        var reserved = district.Routes.GroupBy(w => w.Row).ToDictionary(g => g.Key, g => g.Select(w => w.Id).OrderBy(id => id).ToArray());
+        foreach (var row in book.Residents)
         {
-            var site = district.Sites[i];
-            var block = new Block(site, site.building?.asset.housing_slots > 0) { People = remaining / (slots - i) };
-            district.Background.Add(site.tile_id, block);
-            remaining -= block.People;
-            int need = block.People;
-            while (need > 0)
+            reserved.TryGetValue(row, out var walking);
+            int cursorId = 0;
+            foreach (var run in row.Units)
             {
-                var row = book.Residents[at];
-                int count = Math.Min(need, free[row]);
-                if (count > 0) block.Families.Add((row, count));
-                need -= count;
-                free[row] -= count;
-                if (free[row] == 0) at++;
+                long start = run.First;
+                while (start < run.End)
+                {
+                    long stop = walking != null && cursorId < walking.Length ? Math.Min(run.End, walking[cursorId]) : run.End;
+                    if (stop == start)
+                    {
+                        cursorId++;
+                        start++;
+                        continue;
+                    }
+                    if (need == 0)
+                    {
+                        var site = district.Sites[slot];
+                        need = remaining / (slots - slot);
+                        slot++;
+                        remaining -= need;
+                        block = new Block(site, site.building?.asset.housing_slots > 0) { People = need };
+                        district.Background.Add(site.tile_id, block);
+                    }
+                    int size = (int)Math.Min(stop - start, need);
+                    block.Families.Add((row, new Members(start, size)));
+                    start += size;
+                    need -= size;
+                }
             }
         }
         free.Clear();

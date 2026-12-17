@@ -209,37 +209,51 @@ public sealed partial class WindowVillageDuties
         var residents = new List<(Actor actor, VillageResidentKind kind)>();
         foreach (var actor in city.units)
         {
-            if (!VillageDutyService.IsResident(actor) || search.text.Length > 0 && actor.getName().IndexOf(search.text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            if (!VillageDutyService.IsResident(actor) || search.text.Length > 0 && search.text != actor.id.ToString() && actor.getName().IndexOf(search.text, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var kind = VillageDutyService.Classify(actor);
             if (filterIndex is >= 1 and <= 4 && (int)kind != filterIndex - 1 ||
                 filterIndex == 5 && !data.Reserves.Contains(actor.id) || filterIndex == 6 && !actor.isWarrior()) continue;
             residents.Add((actor, kind));
         }
         residents.Sort((a, b) => sortIndex == 0 ? MilitaryMeritService.Compare(a.actor, b.actor) : string.Compare(a.actor.getName(), b.actor.getName(), StringComparison.CurrentCulture));
-        var streets = Autonomy.PopulationRegister.Visitors(city, indoors: true).Where(p => search.text.Length == 0 &&
-            (filterIndex == 0 || filterIndex == 2 && p.Study == 0 || filterIndex == 4 && p.Study > 0)).OrderBy(p => p.Point.y).ThenBy(p => p.Point.x).ToArray();
-        int listed = residents.Count + streets.Length;
+        bool include = filterIndex is 0 or 2 or 4;
+        if (!include || search.text.Length == 0) memberSearch = null;
+        else if (memberSearch?.Applies(city, search.text, filterIndex) != true)
+        {
+            memberSearch = new Autonomy.PopulationRegister.Search(city, search.text, filterIndex);
+            memberSearch.Advance(PeoplePerPage + 1);
+        }
+        var streets = new List<Autonomy.PopulationRegister.Match>(PeoplePerPage);
+        int skip = peoplePage * PeoplePerPage;
+        int registered = 0;
+        if (memberSearch != null)
+        {
+            registered = memberSearch.Results.Count;
+            streets.AddRange(memberSearch.Results.Skip(skip).Take(PeoplePerPage));
+        }
+        else if (include)
+            registered = Autonomy.PopulationRegister.MemberPage(city, filterIndex, skip, PeoplePerPage, streets);
+        int listed = residents.Count + registered;
         int totalPages = Math.Max(1, (listed + PeoplePerPage - 1) / PeoplePerPage);
         peoplePage = Math.Max(0, Math.Min(peoplePage, totalPages - 1));
         previous.interactable = peoplePage > 0; next.interactable = peoplePage + 1 < totalPages;
-        pageText.text = F("Pages", peoplePage + 1, totalPages, residents.Count + streets.Sum(s => s.Count));
+        pageText.text = F("Pages", peoplePage + 1, totalPages, listed);
         string[] filters = { "All", "Kind.Soldier", "Kind.Worker", "Kind.Manager", "Kind.Special", "Reserve", "ActiveMilitary" };
         UiElements.SetButtonLabel(filter, T(filters[filterIndex])); UiElements.SetButtonLabel(sorting, T(sortIndex == 0 ? "SortMerit" : "SortName"));
         peopleRows.ResetToStart(); int count = 0;
-        int skip = peoplePage * PeoplePerPage;
-        foreach (var visitor in streets.Skip(skip).Take(PeoplePerPage))
+        foreach (var visitor in streets)
         {
-            string label = visitor.Wounds > 0 ? "Wounded" : visitor.Study > 0 ? "Studying" : "Neighbourhood";
-            peopleRows.GetNext().Bind(F(label, visitor.Count), F("Street", visitor.Age, (int)visitor.Point.x, (int)visitor.Point.y),
+            string detail = F("ResidentDetail", visitor.Age, visitor.Id, (int)visitor.Point.x, (int)visitor.Point.y);
+            peopleRows.GetNext().Bind(visitor.Name, detail,
                 T("Inspect"), () => { if (visitor.Open() is { } resident) Inspect(resident); }, T("Locate"), () =>
                 {
                     GetComponent<ScrollWindow>().clickHide();
                     WorldAtlas.YieldToMap();
                     MoveCamera.instance.focusOn(visitor.Point);
-                }, visitor.Sprite);
+                }, visitor.Portrait);
             count++;
         }
-        foreach (var person in residents.Skip(Math.Max(0, skip - streets.Length)).Take(PeoplePerPage - count))
+        foreach (var person in residents.Skip(Math.Max(0, skip - registered)).Take(PeoplePerPage - count))
         {
             var actor = person.actor;
             string military = data.Memberships.TryGetValue(actor.id, out var squad) ? SquadName(data, squad) :
@@ -249,7 +263,12 @@ public sealed partial class WindowVillageDuties
             peopleRows.GetNext().Bind(actor.getName(), detail + "\n" + TaskText(actor), T("Inspect"), () => Inspect(actor),
                 T("Locate"), () => Locate(actor), ActorPortraitStage.Frame(actor)); count++;
         }
-        if (count == 0) { peopleRows.GetNext().Bind(T("NoPeople"), T("NoPeopleHint")); count = 1; }
+        if (memberSearch is { Finished: false }) pageText.text += " …";
+        if (count == 0)
+        {
+            peopleRows.GetNext().Bind(memberSearch is { Finished: false } ? T("Searching") : T("NoPeople"), T("NoPeopleHint"));
+            count = 1;
+        }
         peopleRows.ClearUnsed();
         UiLayout.SetSize(peopleList, 500, count * 56);
         UiLayout.SetSize(pages[3].transform, 500, 60 + count * 56);

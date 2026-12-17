@@ -106,6 +106,20 @@ public sealed class SaveSectionRegistry<TContext>
             JObject data = section.Capture(context);
             if (data != null) payload.Add(section.Id, new JObject { ["version"] = section.Version, ["data"] = data });
         }
+        return Pack(payload, modVersion);
+    }
+
+    /// <summary>离线人物用同一份注册信息封装已经确定的组件，无须先向活动世界分配实体。</summary>
+    internal string PackSection<TData>(string id, TData data, string modVersion) where TData : class
+    {
+        var section = (SaveSection<TContext, TData>)sections[id];
+        var payload = new JObject { [id] = new JObject { ["version"] = section.Version, ["data"] = JObject.FromObject(data) } };
+        return Pack(payload, modVersion);
+    }
+
+    /// <summary>活动对象和独立档案使用相同的外层格式。</summary>
+    private static string Pack(JObject payload, string modVersion)
+    {
         return new JObject
         {
             ["formatVersion"] = FormatVersion, ["modVersion"] = modVersion, ["sections"] = payload

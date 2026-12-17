@@ -19,12 +19,12 @@ internal static partial class PopulationRegister
         internal string Dye;
     }
 
-    private static readonly Dictionary<(long Actor, uint Variant, bool Young, int Color), Appearance> appearances = new();
+    private static readonly Dictionary<(long Actor, uint Variant, bool Young, int Color, ActorSex Sex, int Skin, int Shade, long Id), Appearance> appearances = new();
     private static Sprite[] flameFrames;
     private static readonly List<(Vector2 Point, Sprite Frame, float Size, float Facing, double Time)> fallen = new();
 
     /// <summary>从种族已有的平民服饰中取样。同一人流的衣身、性别、头型和手部挂点一起缓存。</summary>
-    private static Appearance Look(Actor actor, uint seed, bool young)
+    private static Appearance Look(Actor actor, uint seed, bool young, Form form, long id)
     {
         if (actor?.data == null || !actor.isAlive() || actor.kingdom == null || actor.asset.has_override_sprite || actor.asset.is_boat) return null;
         // 衣料沿用当地现成色板，地图上的势力颜色仍由原版决定。
@@ -35,20 +35,25 @@ internal static partial class PopulationRegister
             3 => actor.language?.getColor(),
             _ => actor.kingdom.getColor()
         } ?? actor.kingdom.getColor();
-        var key = (actor.id, seed % 12, young, dye.index_id);
+        var key = (actor.id, seed % 12, young, dye.index_id, form?.Sex ?? actor.data.sex,
+            form?.Skin ?? actor.data.phenotype_index, form?.Shade ?? actor.data.phenotype_shade, id);
         if (appearances.TryGetValue(key, out var cached)) return cached;
         var data = new ActorAvatarData();
         data.setData(actor);
+        data.sex = key.Item5;
+        data.phenotype_index = key.Item6;
+        data.phenotype_skin_shade = key.Item7;
         data.kingdom_color = dye;
         data.is_adult = !young;
         data.is_king = data.is_warrior = data.is_egg = false;
-        data.head_id = -1;
+        data.head_id = form?.Head ?? -1;
+        data.actor_id = id;
         var texture = data.getTextureAsset();
         string path = null;
         int clothing = -1;
         if (!young && texture.has_advanced_textures && data.mutation_skin_asset == null)
         {
-            var styles = actor.isSexFemale() ? data.asset.skin_citizen_female : data.asset.skin_citizen_male;
+            var styles = data.sex == ActorSex.Female ? data.asset.skin_citizen_female : data.asset.skin_citizen_male;
             if (styles is { Length: > 0 })
             {
                 clothing = (int)(key.Item2 % styles.Length);
@@ -94,7 +99,7 @@ internal static partial class PopulationRegister
         if (burn) walk.BurnUntil = now + 1.55;
         if (!died || walk.Tile.zone?.visible != true || !MapBox.isRenderGameplay() || fallen.Count >= 120) return;
         bool young = WorldCalendar.Year(now) - walk.Row.Year < walk.Row.Adult;
-        var look = Look(walk.Model, walk.Seed, young);
+        var look = Look(walk.Model, walk.Seed, young, walk.Row.AppearanceFor(walk.Id), walk.Id);
         if (look != null) fallen.Add((walk.Position, look.Idle[0], young ? .08f : .1f, walk.Facing, now));
     }
 
@@ -136,7 +141,7 @@ internal static partial class PopulationRegister
                 if (Mathf.Abs(delta.x) < width * .4f && Mathf.Abs(delta.y) < height * .4f)
                     walk.ProtectedUntil = Math.Max(walk.ProtectedUntil, now + 2);
                 bool young = year - walk.Row.Year < walk.Row.Adult;
-                var look = Look(walk.Model, walk.Seed, young);
+                var look = Look(walk.Model, walk.Seed, young, walk.Row.AppearanceFor(walk.Id), walk.Id);
                 if (look == null) continue;
                 walk.LastDraw = frame;
                 walk.Size = young ? .08f : .1f;

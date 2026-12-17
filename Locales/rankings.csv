@@ -13,6 +13,8 @@ inmny.godtools.ranking.cultiway.apprentices,徒弟数量,Apprentices
 inmny.godtools.ranking.cultiway.grade,品阶,Grade
 inmny.godtools.ranking.cultiway.learners,修炼人数,Practitioners
 inmny.godtools.ranking.cultiway.spells,可领悟法术数,Learnable spells
+inmny.godtools.ranking.cultiway.elders,城中寿星百人榜,Oldest 100 townsfolk
+inmny.godtools.ranking.cultiway.age,年龄,Age
 inmny.godtools.ranking.cultiway.books,功法榜,Cultivation manuals
 inmny.godtools.ranking.cultiway.name,名称,Name
 inmny.godtools.ranking.cultiway.spell_board,魔网法术榜,Magic Web Spells

@@ -32,6 +32,7 @@ internal static partial class PopulationRegister
         internal float Size;
         internal bool Retired;
         internal string Name;
+        internal long Id;
         internal uint Seed;
         internal int Steps;
         internal bool Inside, Walking;
@@ -114,7 +115,10 @@ internal static partial class PopulationRegister
         // 人口减少时先保留被观察和在外活动的人，失去来源者离场，不在原位置套新身份。
         foreach (var walk in district.Routes.OrderByDescending(w => w.ProtectedUntil > now).ThenBy(w => w.Inside))
         {
-            if (walk.Tile.zone?.city != city || !available.TryGetValue(walk.Row, out int left) || left <= 0) walk.Retired = true;
+            // 领粮、受伤和拜师都能拆户。成员仍在本城时保留脚下的行程。
+            if (!walk.Row.Contains(walk.Id)) walk.Row = book.Find(walk.Id);
+            if (walk.Row == null || walk.Tile.zone?.city != city || !available.TryGetValue(walk.Row, out int left) || left <= 0)
+                walk.Retired = true;
             else available[walk.Row] = left - 1;
         }
         district.Routes.RemoveAll(w => w.Retired);
@@ -381,14 +385,17 @@ internal static partial class PopulationRegister
         foreach (var city in World.world.cities.list)
         {
             if (!city.isAlive() || Count(city) == 0) continue;
-            long inRegion = 0;
             var district = Locate(city, World.world.getCurWorldTime());
+            int year = (int)(Local(city).Month / 12) + 1;
+            bool Include(Cohort row) => !adult.HasValue || adult.Value == (year - row.Year >= row.Adult);
             foreach (var route in district.Routes)
-                if (WorldboxGame.I.GeoRegions.TileHasRegion(route.Tile.tile_id, region)) inRegion++;
+                if (Include(route.Row) && WorldboxGame.I.GeoRegions.TileHasRegion(route.Tile.tile_id, region)) count++;
             foreach (var block in district.Background.Values)
-                if (WorldboxGame.I.GeoRegions.TileHasRegion(block.Tile.tile_id, region)) inRegion += block.People;
-            int adults = (int)(inRegion * Adults(city) / Count(city));
-            count += adult == null ? (int)inRegion : adult.Value ? adults : (int)inRegion - adults;
+            {
+                if (!WorldboxGame.I.GeoRegions.TileHasRegion(block.Tile.tile_id, region)) continue;
+                foreach (var family in block.Families)
+                    if (Include(family.Row)) count += family.Range.Length;
+            }
         }
         return count;
     }
@@ -405,7 +412,11 @@ internal static partial class PopulationRegister
             if (Zones.showCultureZones() && city.culture != null) paint = city.culture.getColor().getColorUnit32();
             if (Zones.showAllianceZones() && World.world.alliances.get(city.kingdom.data.allianceID) is { } alliance)
                 paint = alliance.getColor().getColorUnit32();
-            foreach (var route in Locate(city, now).Routes)
+            // 远景只按地块变化的尺度重采样，同一批人物回到近景时仍从上一脚点接着走。
+            var district = streets.GetOrCreateValue(city.data);
+            if (district.Population < 0 || district.Revision != Local(city).Revision || now - district.Updated >= .24)
+                district = Locate(city, now);
+            foreach (var route in district.Routes)
             {
                 if (route.Inside || pixels[route.Tile.tile_id].a != 0) continue;
                 var color = paint;
@@ -431,20 +442,6 @@ internal static partial class PopulationRegister
         person.Retired = true;
         if (watched == person) watched = null;
         district.Routes.Remove(person);
-        if (row.Identity == null && person.Model is { } model && model.isAlive() && actor.subspecies == model.subspecies)
-        {
-            actor.data.sex = model.data.sex;
-            actor.data.head = model.data.head;
-            actor.data.phenotype_index = model.data.phenotype_index;
-            actor.data.phenotype_shade = model.data.phenotype_shade;
-            if (Look(model, person.Seed, !actor.isAdult()) is { } outfit)
-            {
-                if (outfit.Clothing >= 0) actor.data.set(ClothingKey, outfit.Clothing);
-                if (!string.IsNullOrEmpty(outfit.Dye)) actor.data.set(DyeKey, outfit.Dye);
-            }
-            actor.clearLastColorCache();
-            actor.dirty_sprite_head = actor.dirty_sprite_main = true;
-        }
         if (!person.Inside) actor.current_position = person.Position;
         actor.flip = person.Facing > 0;
         actor.updatePos();
@@ -490,7 +487,7 @@ internal static partial class PopulationRegister
         {
             var row = route.Row;
             if (!indoors && route.Inside || !Matches(city, row, route.Tile, filter)) continue;
-            Sprite sprite = Look(route.Model, route.Seed, year - row.Year < row.Adult)?.Idle[0];
+            Sprite sprite = Look(route.Model, route.Seed, year - row.Year < row.Adult, row.AppearanceFor(route.Id), route.Id)?.Idle[0];
             yield return (route.Position, sprite, 1, year - row.Year, row.Study, row.Wounds, () => Reveal(city, route, row));
         }
         var models = new Dictionary<string, Actor>();
@@ -499,20 +496,20 @@ internal static partial class PopulationRegister
         foreach (var block in district.Background.Values)
         {
             if (block.Inside && !indoors) continue;
-            foreach (var (row, count) in block.Families)
+            foreach (var (row, range) in block.Families)
             {
                 if (!Matches(city, row, block.Tile, filter)) continue;
                 models.TryGetValue(row.Species, out var model);
-                Sprite sprite = Look(model, row.Seed, year - row.Year < row.Adult)?.Idle[0];
+                Sprite sprite = Look(model, row.PersonalSeed(range.First), year - row.Year < row.Adult, row.AppearanceFor(range.First), range.First)?.Idle[0];
                 long revision = district.Revision;
-                yield return ((Vector2)block.Tile.pos + Vector2.one * .5f, sprite, count, year - row.Year,
+                yield return ((Vector2)block.Tile.pos + Vector2.one * .5f, sprite, range.Length, year - row.Year,
                     row.Study, row.Wounds, () =>
                     {
                         if (!city.isAlive() || !streets.TryGetValue(city.data, out var current) || current != district ||
                             Local(city).Revision != revision || !district.Background.TryGetValue(block.Tile.tile_id, out var owner) ||
                             owner != block) return null;
                         var spot = block.Inside ? block.Tile.neighboursAll.FirstOrDefault(t => Open(city, t)) : block.Tile;
-                        return Admit(city, Local(city), row, spot, Activation.Permanent);
+                        return Admit(city, Local(city), row, spot, Activation.Permanent, requested: range.First);
                     });
             }
         }

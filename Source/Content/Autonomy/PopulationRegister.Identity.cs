@@ -37,20 +37,7 @@ internal static partial class PopulationRegister
         public int PoisonTicks, PoisonDamage;
         /// <summary>个人累计吸收的净灵。</summary>
         public float Wakan;
-        /// <summary>从批末分出份额，同行带走的食物按比例结清。</summary>
-        internal Cohort Take(int count)
-        {
-            if (count <= 0 || count > People) throw new ArgumentOutOfRangeException(nameof(count));
-            var result = (Cohort)MemberwiseClone();
-            result.People = count;
-            result.Rations = Rations * count / People;
-            result.FamineRemainder = (int)((long)FamineRemainder * count / People);
-            FamineRemainder -= result.FamineRemainder;
-            Rations -= result.Rations;
-            People -= count;
-            if (People > 0) result.Seed = Mix(Seed, People, count);
-            return result;
-        }
+
     }
 
     /// <summary>城市人口结算进度和已确认事件。</summary>
@@ -67,6 +54,8 @@ internal static partial class PopulationRegister
         [JsonIgnore] public readonly System.Collections.Generic.List<int> Ends = new();
         /// <summary>尚未被原版批次接收的居民。跟随当前逻辑步，不能作为新的空床。</summary>
         [JsonIgnore] public readonly System.Collections.Generic.List<Actor> Pending = new();
+        /// <summary>已回册但原版城镇列表仍未移除的人，防止进门当帧重复计数。</summary>
+        [JsonIgnore] public readonly System.Collections.Generic.List<Actor> Leaving = new();
         /// <summary>本月真正完成的工位与现有街坊扩建等级。</summary>
         public int Jobs, Blocks;
         /// <summary>准备离开本城的人，携带随身口粮。</summary>
@@ -91,10 +80,12 @@ internal static partial class PopulationRegister
     private static void Recount(Census book, long city)
     {
         book.Ends.Clear();
+        book.InvalidateMembers();
         book.Adults = book.Named = book.Count = 0;
         int year = (int)(book.Month / 12) + 1;
         foreach (var row in book.Residents)
         {
+            if (row.IndexMembers()) book.Dirty = true;
             if (row.Seed == 0) row.Seed = Mix(city ^ row.Home, row.Year, ++book.Serial) | 1u;
             book.Count = checked(book.Count + row.People);
             book.Ends.Add(book.Count);
@@ -107,6 +98,7 @@ internal static partial class PopulationRegister
     private static void Name(Census book, City city, Cohort row)
     {
         if (row.Person != 0) return;
+        if (row.Units != null && row.People == 1) row.Seed = row.PersonalSeed(row.IdAt(0));
         row.Origin = city.id;
         row.Person = ++book.Serial;
     }
@@ -130,7 +122,12 @@ internal static partial class PopulationRegister
             if (member == null || member.data == null || member.city != city || !member.isAlive() || city.units.Contains(member))
                 book.Pending.RemoveAt(i);
         }
-        return city.getPopulationPeople() + book.Pending.Count;
+        for (int i = book.Leaving.Count - 1; i >= 0; i--)
+        {
+            var actor = book.Leaving[i];
+            if (actor.data == null || actor.isAlive() || !city.units.Contains(actor)) book.Leaving.RemoveAt(i);
+        }
+        return city.getPopulationPeople() + book.Pending.Count - book.Leaving.Count;
     }
     internal static int Residents(City city) => OnRoll(city) + Count(city);
     internal static int Jobs(City city) => Math.Min(Local(city).Jobs, Adults(city));
@@ -142,27 +139,27 @@ internal static partial class PopulationRegister
     private static int PersonalQuota(City city) => Math.Max(2, Quota(city, Budget(registered).Personal));
 
     /// <summary>在实际落点恢复一人。父母已有出生统计，恢复亲缘时不再累加。</summary>
-    private static Actor Admit(City city, Census census, Cohort row, WorldTile tile, Activation reason, bool defer = false, Walk walk = null)
+    private static Actor Admit(City city, Census census, Cohort row, WorldTile tile, Activation reason, bool defer = false, Walk walk = null, long requested = 0)
     {
         if (row.People <= 0 || tile == null || !tile.Type.ground || tile.Type.block || !city.isAlive() ||
             !census.Residents.Contains(row) || World.world.subspecies.get(row.Subspecies) == null) return null;
         bool permanent = reason is Activation.Permanent or Activation.Interaction;
         int year = WorldCalendar.Year(World.world.getCurWorldTime());
-        var member = walk?.Model?.data == null || row.Identity != null
-            ? CreateResident(row, tile, year, city.kingdom)
-            : RestoreWalker(city, walk, tile, year);
+        long id = walk?.Id ?? (requested > 0 ? requested : row.IdAt(row.People - 1));
+        if (!row.Contains(id)) return null;
+        var member = CreateResident(row, tile, year, city.kingdom, city, id, walk?.Model);
         if (member == null) return null;
         member.joinCity(city);
-        var person = row.Take(1);
+        var person = row.TakePerson(id);
         person.Identity = null;
-        if (walk != null && row.Person == 0) person.Seed = walk.Seed;
-        if (permanent) Name(census, city, person);
+        Name(census, city, person);
         member.data.set(OriginKey, permanent ? 0L : city.id);
         member.data.set(BirthKey, person.Year);
         member.data.set(LifeKey, person.Lifespan);
         member.data.set(TermKey, census.Month + 1);
         member.data.set(RecordKey, JsonConvert.SerializeObject(person, Compact));
         census.Pending.Add(member);
+        handoffs.Add((member, member.data, true));
         if (!defer) Store(city, census);
         RestorePerson(member, person);
         Testing.SimulationLab.Active?.Session.Add("population.virtual.arrived");
@@ -218,15 +215,18 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>灵根沿用生来确定的元素，已吸收的灵力只转交一次。</summary>
+    private static float[] Affinity(uint seed)
+    {
+        var affinity = new float[8];
+        affinity[seed % 5] = 1f + (seed >> 8) % 100 * .01f;
+        return affinity;
+    }
+
+    /// <summary>只在有执行者接手后正式入道，已付净灵只转交一次。</summary>
     private static void Initiate(Actor person, uint seed, float stored)
     {
         var owner = person.GetExtend();
-        if (!owner.HasElementRoot())
-        {
-            var affinity = new float[8];
-            affinity[seed % 5] = 1f + (seed >> 8) % 100 * .01f;
-            owner.AddComponent(new ElementRoot(affinity));
-        }
+        if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(Affinity(seed)));
         if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
         owner.MarkCultiwayStatsDirty();
         if (stored > 0) CultivationSettlementService.GainWakan(owner, stored);

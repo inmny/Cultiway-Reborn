@@ -24,6 +24,7 @@ internal static partial class PopulationRegister
     {
         if (now < nextSurvey) return;
         nextSurvey = now + 0.25;
+        if (handoffs.Count > 0) PendingChange(true);
         SettleFires();
         SettlePoison(now);
         long month = WorldCalendar.MonthIndex(now);
@@ -135,7 +136,7 @@ internal static partial class PopulationRegister
                         Seed = Mix(city.id, book.Month, row.Seed) | 1u };
                     babies.Add(family, child);
                 }
-                child.People += born;
+                child.Grow(born);
                 book.Born += born;
                 World.world.map_stats.creaturesBorn += born;
                 World.world.game_stats.data.creaturesBorn += born;
@@ -180,15 +181,18 @@ internal static partial class PopulationRegister
             for (int n = 0; n < admitted; n++)
             {
                 var infant = child.Take(1);
-                if (n < chosen) infant.Seed = (infant.Seed & ~2047u) | 2048u;
                 Name(book, city, infant);
+                if (n < chosen) infant.Seed = (infant.Seed & ~2047u) | 2048u;
                 book.Residents.Add(infant);
                 pendingAdmissions.Add((infant, null));
                 places = Math.Max(0, places - 1);
             }
             if (child.People <= 0) continue;
             if (newborns.TryGetValue((child.Subspecies, child.Home, child.Clan), out var earlier))
+            {
+                earlier.Units.AddRange(child.Units);
                 earlier.People += child.People;
+            }
             else book.Residents.Add(child);
         }
     }

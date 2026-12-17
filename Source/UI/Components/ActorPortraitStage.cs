@@ -87,7 +87,9 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         }
         avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
         avatar.avatarSize = 3.55f;
-        if (actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
+        // 带个人衣料的居民需要由原版人物读取本人的贴图路径，通用姿态重载只会取第一套衣服。
+        actor.data.get(Content.Autonomy.PopulationRegister.ClothingKey, out int clothing, -1);
+        if (clothing < 0 && actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
             !actor.asset.is_boat && !actor.isHovering() && !actor.isTouchingLiquid() && !actor.isLying() &&
             !(actor.getStatusesDict()?.Count > 0))
         {

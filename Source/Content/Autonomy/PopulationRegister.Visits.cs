@@ -126,10 +126,11 @@ internal static partial class PopulationRegister
             walk.Goal = visit.Goal;
             walk.RestUntil = visit.Until;
             walk.Row = row;
+            walk.Id = actor.id;
             walk.Retired = false;
             walk.ProtectedUntil = now + 4;
             EndVisit(actor);
-            ReturnResident(actor, city, census, row, WorldCalendar.MonthIndex(now), true);
+            ReturnResident(actor, city, census, row, WorldCalendar.MonthIndex(now));
             district.Routes.Add(walk);
             return true;
         }
@@ -333,7 +334,7 @@ internal static partial class PopulationRegister
                 row.PoisonTicks = row.PoisonDamage = 0;
                 row.SlowedUntil = row.PoisonDue = 0;
                 EndVisit(actor);
-                ReturnResident(actor, city, census, row, month, row.Person != 0 || census.Named < PersonalQuota(city));
+                ReturnResident(actor, city, census, row, month);
                 continue;
             }
             if (visit.Phase != Journey.Enter && !actor.isStarving() && !actor.isInsideSomething() && !actor.isTask(ActorTasks.ResidentErrand.id) && !actor.is_moving)

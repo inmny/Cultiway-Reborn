@@ -18,7 +18,7 @@ promoted.data.favorite = false;
 // 另一名居民只临时进城，模拟服役到期。在真正离开原版名单后核对存读。
 Check((bool)Call("PopulationRegister", "Materialize", city), "临时补员失败");
 Config.paused = false;
-await Game.WaitUntil(() => city.units.Count == before + 2, 300);
+await Game.WaitUntil(() => city.units.Count == total - 10, 300);
 Config.paused = true;
 await Game.WaitUntil(Boundary, 3600);
 var temp = city.units.First(actor => !namesBefore.Contains(actor.id) && actor.id != kept);
@@ -46,7 +46,12 @@ int remaining = Count();
 var people = city.units.Count;
 json = Read();
 var rows = (JArray)json["Residents"];
-var second = rows[0].DeepClone();
+// 断粮对照独立布置两个家庭。旧的个人编号和快照属于前一组交接样本。
+var family = (JObject)rows[0].DeepClone();
+foreach (string field in new[] { "Units", "Person", "Origin", "Identity", "Seed" }) family.Remove(field);
+rows.Clear();
+rows.Add(family);
+var second = family.DeepClone();
 rows[0]["People"] = 4;
 rows[0]["Rations"] = 4;
 second["People"] = 7;
@@ -56,6 +61,7 @@ rows.Add(second);
 json["Month"] = (long)json["Month"] - 1;
 Write(json);
 city.status.housing_total = total + 10;
+DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
 while (city.getRandomSuitableFood(World.world.units.get(id).subspecies) is { } food)
 {
     int quantity = city.getResourcesAmount(food.id);

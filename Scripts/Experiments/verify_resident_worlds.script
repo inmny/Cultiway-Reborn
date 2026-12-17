@@ -1,0 +1,64 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+var m = AccessTools.Field(typeof(Cultiway.ModClass), "SubWorldManager")?.GetValue(Cultiway.ModClass.I)
+    ?? AccessTools.Property(typeof(Cultiway.ModClass), "SubWorldManager").GetValue(Cultiway.ModClass.I);
+var create = AccessTools.Method(m.GetType(), "Create");
+var pars = create.GetParameters();
+object New(int seed)
+{
+    var args = pars.Select(p => p.DefaultValue).ToArray();
+    args[0] = AccessTools.Field(m.GetType(), "TestSubWorldTemplateId").GetRawConstantValue();
+    args[1] = Activator.CreateInstance(pars[1].ParameterType, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, new object[] { 20, 21 }, null);
+    args[2] = seed;
+    var id = create.Invoke(m, args);
+    return AccessTools.Method(m.GetType(), "Get").Invoke(m, new[] { id });
+}
+var left = New(761);
+var right = New(762);
+var prop = AccessTools.Property(left.GetType(), "Settlement");
+object Settlement(object world)
+{
+    var settlement = Activator.CreateInstance(prop.PropertyType, true);
+    prop.SetValue(world, settlement);
+    return settlement;
+}
+// 预置可用建筑号，迁居仍由正式入口核对主城食物、居民年龄、住房和本地钟。
+var one = Settlement(left);
+var two = Settlement(right);
+var row = new JObject { ["People"] = 12, ["Species"] = model.asset.id, ["Subspecies"] = model.subspecies.id, ["Year"] = -22, ["Rations"] = 720, ["Adult"] = 15, ["Lifespan"] = 120 };
+city.data.set("Cultiway.Residents.V1", new JObject { ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { World.world.getCurWorldTime() }), ["Residents"] = new JArray(row) }.ToString());
+Run("Clear");
+Run("Local", city);
+var species = model.subspecies;
+var food = city.getRandomSuitableFood(species);
+if (food == null || city.getResourcesAmount(food.id) < 6)
+{
+    city.addResourcesToRandomStockpile("wheat", 60);
+    food = city.getRandomSuitableFood(species);
+}
+Check(food != null, "样本无可领取口粮");
+foreach (var runtime in new[] { left, right })
+{
+    var settlement = prop.GetValue(runtime);
+    AccessTools.Field(prop.PropertyType,"Hall").SetValue(settlement, 2);
+    AccessTools.Field(prop.PropertyType,"Storehouse").SetValue(settlement, 3);
+    AccessTools.Field(prop.PropertyType,"Founder").SetValue(settlement, model.id);
+    ((List<int>)AccessTools.Field(prop.PropertyType,"Homes").GetValue(settlement)).Add(4);
+    Run("Domain", runtime, city, 0);
+}
+var book = Run("DomainBook", one);
+var other = Run("DomainBook", two);
+object F(object o, string k) => AccessTools.Field(o.GetType(), k).GetValue(o);
+long Last(object census)
+{
+    var family = ((System.Collections.IList)F(census, "Residents"))[0];
+    return (long)AccessTools.Method(family.GetType(), "IdAt").Invoke(family, new object[] { 2 });
+}
+long x = Last(book), y = Last(other);
+Check(x != y && (int)Run("Count", city) == 6 && (int)F(book, "Count") == 3 && (int)F(other, "Count") == 3, "跨界成员重复");
+Check(Run("ReadMember", city, x) == null && Run("ReadMember", city, y) == null, "原世界仍持有迁出者");
+var prior = (long)Run("DisplacedCount");
+Run("DepartDomain", left);
+Check((long)Run("DisplacedCount") == prior + 3 && Last(other) == y, "洞天撤销影响另一界");
+return new { x, y, town = Run("Count", city), displaced = Run("DisplacedCount"), other = F(other, "Count") };

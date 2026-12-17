@@ -11,16 +11,40 @@ internal static partial class PopulationRegister
     private static bool countsDirty;
     private static int countsFrame = -1;
 
+    /// <summary>原版编号表即时改变，枚举表在下一次批处理才更新。只对正在交接的人修正这个时间差。</summary>
+    private static readonly List<(Actor Actor, ActorData Data, bool Enter)> handoffs = new();
+
+    /// <summary>世界人数按原版实际枚举集合补差，统计窗口按原版编号表补差。</summary>
+    internal static int PendingChange(bool enumerated)
+    {
+        int delta = 0;
+        for (int i = handoffs.Count - 1; i >= 0; i--)
+        {
+            var (actor, data, enter) = handoffs[i];
+            bool same = actor.data == data;
+            bool registered = same && World.world.units.get(data.id) == actor;
+            bool listed = same && World.world.units.getSimpleList().Contains(actor);
+            if (!same || enter && !registered || listed == enter && registered == enter)
+            {
+                handoffs.RemoveAt(i);
+                continue;
+            }
+            if ((enumerated ? listed : registered) != enter) delta += enter ? 1 : -1;
+        }
+        return delta;
+    }
+
     internal static void BindStatistics()
     {
         var total = AssetManager.statistics_library.get("world_statistics_population_total");
         var readUnits = total.long_action;
-        total.long_action = asset => readUnits(asset) + WithResidents(0);
+        total.long_action = asset => readUnits(asset) + WithResidents(0) + PendingChange(false);
     }
 
     private static void ClearCounts()
     {
         residentsByOwner.Clear();
+        handoffs.Clear();
         countsFrame = -1;
         countsDirty = true;
     }

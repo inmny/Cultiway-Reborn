@@ -1,0 +1,57 @@
+// 在亿人旧档中取一批独立的原版人物数据，写入个人变化后与压缩成员同档恢复。
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+long town = city.id;
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+double now = World.world.getCurWorldTime();
+const int count = 100000000;
+const int snapshots = 1024;
+long first = World.world.map_stats.id_unit;
+var family = new JObject
+{
+    ["People"] = count, ["Rations"] = 1600000000L, ["Species"] = model.asset.id,
+    ["Subspecies"] = model.subspecies.id, ["Year"] = WorldCalendar.Year(now) - 24,
+    ["Lifespan"] = 110, ["Adult"] = 15
+};
+var input = new JObject
+{
+    ["Residents"] = new JArray(family),
+    ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now })
+};
+city.data.set("Cultiway.Residents.V1", input.ToString());
+Run("Clear");
+var book = Run("Local", city);
+var rows = (System.Collections.IList)AccessTools.Field(book.GetType(), "Residents").GetValue(book);
+var source = rows[0];
+var take = AccessTools.Method(source.GetType(), "TakePerson");
+var identity = AccessTools.Field(source.GetType(), "Identity");
+var names = new List<string>();
+long Last(int i) => first + count - i - 1;
+int entities = World.world.units.Count;
+var records = Enumerable.Range(0, snapshots).Select(i => (ActorData)Run("ReadMember", city, Last(i))).ToArray();
+for (int i = 0; i < snapshots; i++)
+{
+    var actor = records[i];
+    actor.money = 5000 + i;
+    actor.set("Cultiway.Sample", i + 10);
+    names.Add(actor.name);
+    var record = take.Invoke(source, new object[] { actor.id });
+    Run("Name", book, city, record);
+    identity.SetValue(record, Newtonsoft.Json.JsonConvert.SerializeObject(actor, JsonHelper.read_settings));
+    rows.Add(record);
+}
+Run("Store", city, book);
+Check(World.world.units.Count == entities && (int)Run("Count", city) == count, "取个人档案改变了世界人口");
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+await Load(saved);
+city = World.world.cities.get(town);
+Check((int)Run("Count", city) == count && (int)Run("Independent", city) == snapshots, "读回人数不一致");
+for (int i = 0; i < snapshots; i++)
+{
+    var data = (ActorData)Run("ReadMember", city, Last(i));
+    data.get("Cultiway.Sample", out int sample, 0);
+    Check(data.id == Last(i) && data.name == names[i] && data.money == 5000 + i && sample == i + 10, "读回错人或丢失个人差量");
+}
+Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, "人物存档跳过资料");
+return new { count, snapshots, first, last = Last(0), size = new FileInfo(Path.Combine(saved, "map.wbox")).Length };

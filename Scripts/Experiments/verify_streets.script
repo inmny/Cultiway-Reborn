@@ -78,13 +78,17 @@ void Strike(object person, float power)
     for (int i = 0; i < 2; i++) AccessTools.Method(attack, "Touch").Invoke(action, new[] { Field(person, "Tile"), power });
     for (int i = 0; i < 2; i++) AccessTools.Method(attack, "Commit").Invoke(action, null);
 }
+long injuredId = (long)Field(isolated[0], "Id");
+long lostId = (long)Field(isolated[1], "Id");
 Strike(isolated[0], .88f);
 Strike(isolated[1], 3.8f);
 Check((int)Run("Count", city) == 23999 && (bool)Field(isolated[1], "Retired"), "死亡重复或遗漏");
+Check(Run("ReadMember", city, lostId) == null && Run("ReadMember", city, injuredId) != null,
+    "死亡与受伤的身份发生串换");
 var injured = Field(isolated[0], "Row");
 var reason = Enum.Parse(AccessTools.Inner(registry, "Activation"), "Interaction");
 var actor = (Actor)Run("Reveal", city, isolated[0], injured, reason);
-Check(actor != null, "受伤居民未能显化");
+Check(actor != null && actor.id == injuredId, "受伤居民未能以原编号显化");
 for (int frame = 0; frame < 8; frame++) await Game.NextFrame();
 actor.setStatsDirty();
 actor.updateStats();

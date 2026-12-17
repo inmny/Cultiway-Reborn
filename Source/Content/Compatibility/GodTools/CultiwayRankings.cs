@@ -68,6 +68,7 @@ internal static partial class CultiwayRankings
     {
         api.Group(Group, "Cultiway", 600);
         RegisterActorFields(api);
+        RegisterElders(api);
         RegisterBooks(api);
         RegisterSpells(api);
         RegisterRegions(api);
@@ -105,6 +106,33 @@ internal static partial class CultiwayRankings
             return api.Choice(Key(realm.CurrLevel), realm.Asset.GetLevelName(realm.CurrLevel), extend.GetCultisysLevelForSort<T>());
         });
     }
+
+    /// <summary>分城取前百再归并，完整演员和城册居民参加同一长寿榜。点击才挂载。</summary>
+    private static void RegisterElders(GodToolsRankingApi api)
+    {
+        const string source = "cultiway:elders";
+        api.Source<ActorData>(source, OldestResidents, row => Key(row.id), row => row.name,
+            _ => SpriteTextureLoader.getSprite(RegionIcon), key =>
+            {
+                if (!ParseKey(key, out long id)) return;
+                var member = World.world.units.get(id);
+                if (member == null)
+                    foreach (var city in World.world.cities.list)
+                        if (city.isAlive() && (member = Autonomy.PopulationRegister.OpenMember(city, id)) != null) break;
+                if (member == null || !member.isAlive()) return;
+                SelectedUnit.clear();
+                SelectedUnit.select(member);
+                Cultiway.UI.WindowNewCreatureInfo.Show();
+            });
+        api.Field<ActorData>(source, "age", Locale + "age", "Number", row => api.Number(row.getAge()));
+        api.Field<ActorData>(source, "name", Locale + "name", "Text", row => api.Text(row.name));
+        api.Board(source, Locale + "elders", Group, 95, RegionIcon, "age", "name");
+    }
+
+    /// <summary>每城前百包含全图前百的所有候选，年龄相同按原版编号决定顺序。</summary>
+    private static IEnumerable<ActorData> OldestResidents() => World.world.cities.list.Where(city => city.isAlive())
+        .SelectMany(city => Autonomy.PopulationRegister.Elders(city, 100))
+        .OrderByDescending(row => row.getAge()).ThenBy(row => row.id).Take(100);
 
     private static void RegisterBooks(GodToolsRankingApi api)
     {

@@ -35,7 +35,7 @@ def verify(sample, name, checks='verify_autonomy.script'):
             source = read(HERE / 'population_sample.script') + '\n' + source
         if checks in ('verify_million.script', 'verify_population.script', 'verify_identity.script', 'verify_prodigy.script'):
             source = read(HERE / 'population_town.script') + '\n' + source
-        if checks in ('verify_districts.script', 'verify_households.script', 'verify_streets.script', 'verify_visits.script'):
+        if checks in ('verify_districts.script', 'verify_households.script', 'verify_streets.script', 'verify_visits.script', 'verify_members.script', 'verify_resident_index.script', 'verify_resident_worlds.script', 'verify_resident_archive.script'):
             source = read(HERE / 'population_world.script') + '\n' + source
         script.write_text(source.replace(
             '__FOLDER__', str(folder).replace('"', '""')), encoding='utf-8')
@@ -135,7 +135,7 @@ def main():
     modes = cli.add_subparsers(dest='mode', required=True)
     modes.add_parser('prepare').add_argument('output', type=Path)
     modes.add_parser('verify').add_argument('sample', type=Path)
-    for experiment in ('growth', 'population', 'bonds', 'million', 'districts', 'identity', 'prodigy', 'households', 'streets', 'visits'):
+    for experiment in ('growth', 'population', 'bonds', 'million', 'districts', 'identity', 'prodigy', 'households', 'streets', 'visits', 'members', 'resident_index', 'resident_worlds', 'resident_archive'):
         modes.add_parser(experiment).add_argument('sample', type=Path)
     observe_cli = modes.add_parser('observe')
     observe_cli.add_argument('sample', type=Path)
@@ -152,7 +152,7 @@ def main():
         return
     if args.mode == 'verify':
         result = verify(args.sample, args.name)
-    elif args.mode in ('growth', 'population', 'bonds', 'million', 'districts', 'identity', 'prodigy', 'households', 'streets', 'visits'):
+    elif args.mode in ('growth', 'population', 'bonds', 'million', 'districts', 'identity', 'prodigy', 'households', 'streets', 'visits', 'members', 'resident_index', 'resident_worlds', 'resident_archive'):
         result = verify(args.sample, args.name, f'verify_{args.mode}.script')
     elif args.mode == 'observe':
         result = metrics(observe(args.sample, args.output, args.name, args.seconds, args.seed))

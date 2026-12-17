@@ -196,7 +196,9 @@ internal sealed partial class PersonalPlans : BaseSystem
         if (!records.TryGetValue(id, out var plan)) records[id] = plan = new PersonalPlan(owner.Base);
         double now = SimulationTime.DiagnosticTime;
         plan.Consider(owner, now);
-        Space.Schedule(id, now + 60 + id % 31);
+        // 在途工作和受击由原版照常更新。离屏只降低下轮长期目标评估频率。
+        double interval = LabourGroup.Detail(owner.Base, true) == DecisionDetail.Scheduled ? 120 : 60;
+        Space.Schedule(id, now + interval + id % 31);
         return plan;
     }
 
