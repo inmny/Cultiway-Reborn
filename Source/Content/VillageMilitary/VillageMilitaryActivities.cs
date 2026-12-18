@@ -29,10 +29,13 @@ public static partial class VillageMilitaryActivities
     {
         CoordinatedActivityService.RegisterGroupProvider(new Provider());
         routine = Definition("Cultiway.Village.Routine", 250);
+        routine.AssemblyTimeoutSeconds = 90;
+        routine.MinimumReadyRatio = .5f;
         military = Definition("Cultiway.Village.Military", 8000);
         CoordinatedActivityService.RegisterDefinition(routine);
         CoordinatedActivityService.RegisterDefinition(military);
         RegisterAttackAssembly();
+        RegisterMarchChecks();
     }
 
     /// <summary>运行中的原版军令仍由同一个 Army 执行，另存下协调移动需要的目标。</summary>
@@ -52,7 +55,12 @@ public static partial class VillageMilitaryActivities
     /// <summary>国家归属变化后不沿用原国家的持续战术命令。</summary>
     /// <param name="city">变更归属的村庄。</param>
     public static void ClearOrders(City city)
-    { if (city?.army != null) orders.Remove(city.army.id); VillageMilitaryService.InvalidateOrders(city); }
+    {
+        if (city?.army != null) orders.Remove(city.army.id);
+        if (city != null && VillageMilitaryService.FindCachedState(city.id) is { } data)
+            BattleDeployment.Release(data, data.Squads);
+        VillageMilitaryService.InvalidateOrders(city);
+    }
 
     /// <summary>显式撤退和驻守优先于旧出征目标；进攻仍使用原版指定的区域。</summary>
     /// <param name="city">正在执行军令的村庄。</param>
@@ -112,9 +120,8 @@ public static partial class VillageMilitaryActivities
     /// <param name="data">该村现有编制。</param>
     public static void Update(City city, VillageMilitaryData data)
     {
-        bool ordered = IsOrdered(city);
-        double now = World.world.getCurWorldTime();
-        var destinationTile = ordered ? MilitaryTarget(city) : null;
+        bool nationalOrder = IsOrdered(city);
+        var destinationTile = nationalOrder ? MilitaryTarget(city) : null;
         int target = destinationTile?.tile_id ?? -1;
         if (target != data.MilitaryTarget)
         {
@@ -122,24 +129,26 @@ public static partial class VillageMilitaryActivities
             data.OrderRevision++;
             CancelAttackAssembly(data);
         }
-        if (WaitForAttackAssembly(city, data, destinationTile)) return;
+        bool assembling = WaitForAttackAssembly(city, data, destinationTile);
 
         foreach (var squad in data.Squads)
         {
-            var members = squad.Members.Keys.Select(id => World.world.units.get(id)).Where(a => Eligible(a, city, ordered)).ToList();
+            bool manual = squad.Battle.Manual;
+            if (assembling && !manual) continue;
+            bool ordered = manual || nationalOrder;
+            var members = squad.Members.Keys.Select(id => World.world.units.get(id)).Where(a => Available(a, city, squad, ordered)).ToList();
             var leader = members.FirstOrDefault(a => a.id == squad.Commander);
             if (leader == null) { members.Sort(MilitaryMeritService.Compare); leader = members.FirstOrDefault(); }
             if (leader == null) { VillageMilitaryService.Cancel(squad); continue; }
             if (squad.ActivityId > 0 && squad.Ordered == ordered && squad.OrderRevision == data.OrderRevision && squad.DutyLeader == leader.id &&
                 CoordinatedActivityService.TryGetActivityId((ordered ? military : routine).id,
-                    new CoordinationGroupKey(ProviderId, city.id, squad.Id), out long current) && current == squad.ActivityId &&
-                (ordered || now < squad.NextRoutine)) continue;
+                    new CoordinationGroupKey(ProviderId, city.id, squad.Id), out long current) && current == squad.ActivityId) continue;
             VillageMilitaryService.Cancel(squad);
             squad.Ordered = ordered; squad.DutyLeader = leader.id; squad.OrderRevision = data.OrderRevision;
-            if (!ordered) { squad.Routine = (squad.Routine + 1) % 3; squad.NextRoutine = now + (squad.Routine == 0 ? 30 : 10); }
-            var destination = SelectTarget(city, squad, leader, ordered);
-            if (!ordered && squad.Routine == 0 && destination == null)
-            { squad.Routine = 2; squad.NextRoutine = now + 10; destination = SelectTarget(city, squad, leader, false); }
+            squad.NextRoutine = 0;
+            if (!ordered && squad.Routine < 0) squad.Routine = (int)((squad.Id + city.id) % 3);
+            var destination = manual ? World.world.tiles_list[squad.Battle.Positions[leader.id][0]] :
+                ordered ? destinationTile : data.DutySites.Select(city, squad, leader);
             squad.TargetTile = destination?.tile_id ?? leader.current_tile.tile_id;
             var initial = members.Select(a => new CoordinationInitialParticipant(a, MemberRole)).ToArray();
             if (CoordinatedActivityService.TryStart(ordered ? military : routine,
@@ -151,6 +160,14 @@ public static partial class VillageMilitaryActivities
         }
     }
 
+    /// <summary>手令按个人目标检查所在岛屿，避免受国家进攻目标干扰。</summary>
+    private static bool Available(Actor actor, City city, VillageSquad squad, bool ordered)
+    {
+        if (!squad.Battle.Manual) return Eligible(actor, city, ordered);
+        return actor != null && squad.Battle.Positions.TryGetValue(actor.id, out var cells) &&
+               Eligible(actor, city, true, World.world.tiles_list[cells[0]]);
+    }
+
     /// <summary>安全结束旧工作后切换到已经分配的协调席位，避免自然工作长时间不结束。</summary>
     /// <param name="actor">已经取得小队活动席位的人物。</param>
     private static void Activate(Actor actor)
@@ -159,36 +176,6 @@ public static partial class VillageMilitaryActivities
         string job = null;
         if (!CoordinatedActivityService.TryContinueAssignedJob(actor, ref job)) return;
         actor.cancelAllBeh(); actor.ai.setJob(job);
-    }
-
-    /// <summary>选择同岛安全点，固定尝试次数而不为每次巡逻扫描全村。</summary>
-    /// <param name="city">巡逻和驻守所属村庄。</param>
-    /// <param name="squad">当前勤务轮次所属小队。</param>
-    /// <param name="leader">实际带队人物。</param>
-    /// <param name="ordered">是否应使用军令目标。</param>
-    private static WorldTile SelectTarget(City city, VillageSquad squad, Actor leader, bool ordered)
-    {
-        if (ordered)
-        {
-            return MilitaryTarget(city);
-        }
-        var center = city.getTile();
-        if (squad.Routine == 0)
-        {
-            var barracks = city.buildings.Where(b => b.asset.type == "type_barracks" && b.isUsable() &&
-                !b.isUnderConstruction() && !b.isAbandoned() && b.current_tile.isSameIsland(leader.current_tile))
-                .OrderBy(b => Toolbox.SquaredDistTile(leader.current_tile, b.current_tile)).FirstOrDefault();
-            if (barracks == null) return null;
-            center = barracks.current_tile;
-        }
-        int radius = !ordered && squad.Routine == 1 ? 18 : 8;
-        for (int i = 0; i < 16; i++)
-        {
-            var tile = World.world.GetTile(center.x + Randy.randomInt(-radius, radius + 1), center.y + Randy.randomInt(-radius, radius + 1));
-            if (tile != null && tile.zone?.city == city && RailTrackRoutePlanner.IsSafeGround(tile) &&
-                (tile.building == null || tile.building.asset.flora) && tile.isSameIsland(leader.current_tile)) return tile;
-        }
-        return squad.Routine == 0 ? null : leader.current_tile;
     }
 
     /// <summary>把稳定村庄小队适配为已有协调行动群组。</summary>
@@ -235,6 +222,12 @@ public static partial class VillageMilitaryActivities
         private double nextPractice;
         /// <summary>动作按画面时间留出间隔，高倍速下也能看清挥击。</summary>
         private float nextDrillAnimation;
+        /// <summary>只在赶路期间生效，到岗后不扣减本次勤务时间。</summary>
+        private readonly double travelUntil = World.world.getCurWorldTime() + 90;
+        /// <summary>本班实际到过的巡逻点，换班时随行动一起释放。</summary>
+        private List<WorldTile> patrolStops;
+        /// <summary>队长到达当前岗点的模拟时刻，途中为负数。</summary>
+        private double patrolArrival = -1;
         /// <summary>建立一份不持有永久游戏对象引用的会话。</summary>
         /// <param name="cityId">所属村庄编号。</param>
         /// <param name="squadId">本次行动的小队编号。</param>
@@ -244,21 +237,27 @@ public static partial class VillageMilitaryActivities
         {
             if (!Resolve(cityId, squadId, out var city, out var squad)) return;
             foreach (long id in squad.Members.Keys)
-                if (World.world.units.get(id) is { } a && Eligible(a, city, squad.Ordered)) output.Add(new CoordinationCandidate(a, 0));
+                if (World.world.units.get(id) is { } a && Available(a, city, squad, squad.Ordered)) output.Add(new CoordinationCandidate(a, 0));
         }
         /// <inheritdoc />
         public bool IsParticipantValid(in CoordinatedActivityView activity, in CoordinationParticipantView participant, Actor actor)
-            => Resolve(cityId, squadId, out var city, out var squad) && squad.Members.ContainsKey(actor.id) && Eligible(actor, city, squad.Ordered);
+            => Resolve(cityId, squadId, out var city, out var squad) && squad.Members.ContainsKey(actor.id) && Available(actor, city, squad, squad.Ordered);
         /// <inheritdoc />
         public void OnStageChanged(in CoordinationUpdateContext context) => Refresh(context.Controller);
         /// <inheritdoc />
         public CoordinationSessionResult Update(in CoordinationUpdateContext context)
         {
-            if (!Resolve(cityId, squadId, out var city, out var squad) || squad.Ordered != IsOrdered(city) ||
+            if (!Resolve(cityId, squadId, out var city, out var squad) || squad.Ordered != (squad.Battle.Manual || IsOrdered(city)) ||
                 squad.OrderRevision != VillageMilitaryService.Get(city).OrderRevision ||
-                !squad.Ordered && (!VillageDutyService.IsWorkMonth(city) || context.Now >= squad.NextRoutine)) return CoordinationSessionResult.Complete;
+                !squad.Ordered && !VillageDutyService.IsWorkMonth(city)) return CoordinationSessionResult.Complete;
+            if (squad.Battle.Contact is { } contact && !contact.Active(city, context.Now))
+                squad.Battle.Contact = null;
+            if (squad.Battle.Contact != null) patrolArrival = -1;
+            if (!squad.Ordered && squad.Battle.Contact == null && ShiftEnded(city, squad, context))
+                return CoordinationSessionResult.Complete;
+            squad.Battle.Sample(squad, context.Controller);
             Refresh(context.Controller);
-            if (!squad.Ordered && squad.Routine == 0 && context.Controller.View.Stage == CoordinatedActivityStage.Running)
+            if (!squad.Ordered && squad.Battle.Contact == null && squad.Routine == 0 && squad.NextRoutine > 0)
             {
                 bool experience = context.Now >= nextPractice;
                 bool animate = Time.unscaledTime >= nextDrillAnimation;
@@ -275,6 +274,46 @@ public static partial class VillageMilitaryActivities
             }
             return CoordinationSessionResult.Continue;
         }
+
+        /// <summary>队长抵达且至少半队就位才开始计时，巡逻只在分配的区域内换点。</summary>
+        /// <param name="city">本队所在村庄。</param>
+        /// <param name="squad">执行日常勤务的小队。</param>
+        /// <param name="context">当前时刻及到场情况。</param>
+        private bool ShiftEnded(City city, VillageSquad squad, in CoordinationUpdateContext context)
+        {
+            var leader = World.world.units.get(squad.DutyLeader);
+            var target = World.world.tiles_list[squad.TargetTile];
+            bool arrived = leader?.current_tile != null && (squad.Routine == 1
+                ? Toolbox.SquaredDistVec2Float(leader.current_position, target.posV3) <= 1.25f * 1.25f
+                : Toolbox.SquaredDistTile(leader.current_tile, target) <= 4);
+            if (squad.NextRoutine == 0)
+            {
+                if (!arrived || context.Controller.View.Stage != CoordinatedActivityStage.Running ||
+                    !context.Controller.MeetsReadinessRequirements) return context.Now >= travelUntil;
+                // 相邻小队即使同时到岗也会错开换班。
+                squad.NextRoutine = context.Now + (squad.Routine == 0 ? 30 : 24) + squad.Id * 7L % 11;
+            }
+            if (context.Now >= squad.NextRoutine) return true;
+            if (squad.Routine != 1) return false;
+            if (!arrived || leader.isFighting() || squad.Battle.Routed)
+            {
+                patrolArrival = -1;
+                return false;
+            }
+
+            // 每站至少停两秒，半队未归位时等到六秒。无路可走则守住当前岗点直到换班。
+            if (patrolStops != null && patrolStops[patrolStops.Count - 1] == target) return false;
+            if (patrolArrival < 0) patrolArrival = context.Now;
+            double waited = context.Now - patrolArrival;
+            if (waited < 2 || waited < 6 && !context.Controller.MeetsReadinessRequirements) return false;
+            patrolStops ??= new List<WorldTile>();
+            patrolStops.Add(target);
+            var next = VillageMilitaryService.Get(city).DutySites.NextPatrol(city, leader.current_tile, patrolStops);
+            if (next != null) squad.TargetTile = next.tile_id;
+            patrolArrival = -1;
+            return false;
+        }
+
         /// <inheritdoc />
         public CoordinationParticipantResult TickParticipant(in CoordinationParticipantContext context) => CoordinationParticipantResult.Continue;
         /// <inheritdoc />
@@ -284,7 +323,10 @@ public static partial class VillageMilitaryActivities
         public void OnEnded(in CoordinatedActivityResult result)
         {
             var squad = VillageMilitaryService.FindCachedSquad(cityId, squadId);
-            if (squad != null && squad.ActivityId == result.ActivityId) squad.ActivityId = 0;
+            if (squad == null || squad.ActivityId != result.ActivityId) return;
+            squad.ActivityId = 0;
+            if (!squad.Ordered && result.Reason is CoordinatedActivityEndReason.Completed or CoordinatedActivityEndReason.AssemblyTimedOut)
+                squad.Routine = (squad.Routine + 1) % 3;
         }
 
         /// <summary>更新已有成员的位置指令，整军行动投影到同一个实际统领。</summary>
@@ -296,10 +338,10 @@ public static partial class VillageMilitaryActivities
             if (leader == null || !leader.isAlive()) return;
             var data = VillageMilitaryService.Get(city);
             var armyLeader = squad.Ordered ? city.army?.getCaptain() : null;
+            if (armyLeader != null && data.Memberships.TryGetValue(armyLeader.id, out var owner) && owner.Battle.Manual)
+                armyLeader = null;
             var anchor = armyLeader != null && Eligible(armyLeader, city, true) ? armyLeader : leader;
             var target = World.world.tiles_list[squad.TargetTile];
-            if (!squad.Ordered && squad.Routine == 1 && Toolbox.SquaredDistTile(leader.current_tile, target) < 4)
-            { squad.TargetTile = SelectTarget(city, squad, leader, false).tile_id; target = World.world.tiles_list[squad.TargetTile]; }
             Vector2 direction = (Vector2)target.posV3 - anchor.current_position;
             if (direction.sqrMagnitude > 2)
             {
@@ -307,27 +349,68 @@ public static partial class VillageMilitaryActivities
             }
             Vector2 heading = squad.Ordered ? data.ArmyHeading : squad.Heading;
             int leaderSlot = squad.Members.TryGetValue(leader.id, out int value) ? value : 0;
-            var occupied = new HashSet<int>();
+            var occupied = new HashSet<int> { anchor.current_tile.tile_id };
             foreach (var p in controller.View.Participants)
             {
                 var actor = World.world.units.get(p.ActorId);
                 if (actor == null) continue;
                 Activate(actor);
+                if (squad.Battle.Routed && city.getTile() is { } home && home.isSameIsland(actor.current_tile))
+                {
+                    controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(home.tile_id, default, 2f,
+                        holdPosition: true, suspendWhileInCombat: true));
+                    continue;
+                }
+                if (squad.Battle.Manual)
+                {
+                    if (!squad.Battle.Positions.TryGetValue(actor.id, out var cells)) continue;
+                    bool clear = true;
+                    foreach (int cell in cells)
+                        if (!BattleDeployment.Open(World.world.tiles_list[cell], actor.current_tile)) { clear = false; break; }
+                    controller.SetDomainReady(actor.id, clear);
+                    controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(clear ? cells[0] : actor.current_tile.tile_id,
+                        default, .5f, holdPosition: true, suspendWhileInCombat: true));
+                    continue;
+                }
+                if (squad.Battle.Contact?.Slot(actor, World.world.getCurWorldTime()) is { } slotTile &&
+                    HoldsSlot(data, squad, actor.id))
+                {
+                    controller.SetDomainReady(actor.id, true);
+                    controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(slotTile.tile_id, default, .55f,
+                        holdPosition: true, suspendWhileInCombat: true));
+                    continue;
+                }
+                if (squad.Ordered && data.TowerParty is { } party && TowerTarget(actor) != null)
+                {
+                    var offset = SafeOffset(party.Approach, Vector2Int.zero, occupied);
+                    controller.SetDomainReady(actor.id, true);
+                    controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(party.Approach.tile_id, offset, 1f));
+                    continue;
+                }
                 if (actor == anchor)
                 {
                     controller.SetDomainReady(actor.id, true);
                     controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(target.tile_id, default, 1.25f,
-                        holdPosition: squad.Ordered || squad.Routine != 1, suspendWhileInCombat: true));
+                        holdPosition: true, suspendWhileInCombat: true));
                 }
                 else
                 {
                     var offset = squad.Ordered && anchor == armyLeader
-                        ? VillageRectangularFormationPlanner.ArmyOffset(data, squad, actor, anchor.id)
+                        ? BattleDeployment.Offset(data, actor.id, anchor.id)
                         : actor == leader ? Vector2Int.zero : VillageRectangularFormationPlanner.MemberOffset(data.Policy, squad.Members[actor.id], leaderSlot);
                     offset = VillageRectangularFormationPlanner.Orient(offset, heading);
+                    if (squad.Ordered && !HoldsSlot(data, squad, actor.id))
+                    {
+                        // 低士气时队尾只跟随本队，不强制返回精确格位。
+                        controller.SetDomainReady(actor.id, true);
+                        controller.SetPlacement(actor.id, CoordinationPlacementOrder.FollowActor(leader.id,
+                            Vector2Int.zero, 3f, 2f, true));
+                        continue;
+                    }
                     offset = SafeOffset(anchor.current_tile, offset, occupied);
                     controller.SetDomainReady(actor.id, true);
-                    controller.SetPlacement(actor.id, CoordinationPlacementOrder.FollowActor(anchor.id, offset, 1f, 1.5f, true));
+                    controller.SetPlacement(actor.id, CoordinationPlacementOrder.FollowActor(anchor.id, offset,
+                        squad.Ordered ? .55f : 1f, 1.5f, true));
                 }
             }
         }

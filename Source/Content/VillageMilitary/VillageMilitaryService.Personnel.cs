@@ -30,7 +30,7 @@ public static partial class VillageMilitaryService
     {
         if (state.Memberships.TryGetValue(actor.id, out var squad))
         {
-            squad.Members.Remove(actor.id); state.Memberships.Remove(actor.id);
+            squad.Members.Remove(actor.id); squad.Battle.Positions.Remove(actor.id); state.Memberships.Remove(actor.id);
             if (squad.Commander == actor.id) squad.Commander = 0;
         }
         actor.stopBeingWarrior();
@@ -39,18 +39,25 @@ public static partial class VillageMilitaryService
     }
 
     /// <summary>有真实空缺时优先征召后备，每轮仅录用一人并遵守原版征兵间隔。</summary>
+    /// <param name="city">需要补员的村庄。</param>
+    /// <param name="state">当前编制。</param>
+    /// <param name="active">本轮现役人员，成功后同步加入。</param>
     /// <param name="city">有编制空缺的村庄。</param>
     /// <param name="state">本村编制与后备名单。</param>
-    private static void TryRecruit(City city, VillageMilitaryData state)
+    private static void TryRecruit(City city, VillageMilitaryData state, List<Actor> active)
     {
         if (city.status.warriors_current >= state.Policy.Capacity || city.isArmyFull() || city._timer_warrior > 0 ||
             !WorldLawLibrary.world_law_civ_army.isEnabled() || !city.hasEnoughFoodForArmy() ||
             city.getResourcesAmount("gold") <= 10 || city.isGettingCaptured() ||
             !VillageDutyService.IsWorkMonth(city) && !VillageDutyService.HasEmergency(city)) return;
+        var demand = FormationStaffing.Vacancies(state, active.Count);
+        if (demand != null && demand.Count == 0) return;
         var candidates = city.units.Where(a => VillageDutyService.IsResident(a) && !a.isWarrior() &&
             !a.isKing() && !a.isCityLeader() && a.isAdult() && VillageDutyService.CanChangeAssignment(a)).ToList();
+        var scores = demand == null ? null : candidates.ToDictionary(a => a.id, a => FormationStaffing.Priority(a, demand));
         candidates.Sort((a, b) =>
         {
+            if (scores != null && scores[a.id] != scores[b.id]) return scores[b.id].CompareTo(scores[a.id]);
             int reserve = state.Reserves.Contains(b.id).CompareTo(state.Reserves.Contains(a.id));
             return reserve != 0 ? reserve : MilitaryMeritService.Compare(a, b);
         });
@@ -75,6 +82,7 @@ public static partial class VillageMilitaryService
                 squad.Members[actor.id] = slot; state.Memberships[actor.id] = squad;
             }
             state.RecruitCursor = 0; state.AppointmentsDirty = true; state.FormationDirty = true;
+            active.Add(actor);
             return;
         }
     }

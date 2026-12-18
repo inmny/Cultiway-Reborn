@@ -65,7 +65,7 @@ public sealed partial class WindowVillageDuties
     /// <summary>营的默认显示名称。</summary>
     /// <param name="data">提供层级称呼与顺序的编制。</param>
     /// <param name="battalion">需要显示的营。</param>
-    private static string BattalionName(VillageMilitaryData data, VillageBattalion battalion) => string.IsNullOrEmpty(battalion.Name)
+    internal static string BattalionName(VillageMilitaryData data, VillageBattalion battalion) => string.IsNullOrEmpty(battalion.Name)
         ? Label(data.OrganizationNames.BattalionName, "Battalion") + " " + (data.Battalions.IndexOf(battalion) + 1) : battalion.Name;
 
     /// <summary>失效人物用明确空缺文字显示。</summary>
@@ -112,15 +112,18 @@ public sealed partial class WindowVillageDuties
             foreach (var squad in squads)
             {
                 string state = squad.ActivityId > 0 ? T("Task." + (squad.Ordered ? "Orders" : squad.Routine.ToString())) : T("Free");
+                if (squad.Battle.Manual) state = T("Manual");
+                if (squad.Battle.Routed) state = T("Routed");
+                state += " · " + F("Morale", Mathf.RoundToInt(squad.Battle.Morale * 100), Mathf.RoundToInt(squad.Battle.Cohesion * 100));
                 if (squad.DutyLeader > 0 && squad.DutyLeader != squad.Commander) state += " · " + F("Acting", ActorName(squad.DutyLeader));
-                AddArmyRow("    " + SquadName(data, squad) + " · " + F("Members", squad.Members.Count, data.Policy.SquadSize),
+                AddArmyRow("    " + SquadName(data, squad) + " · " + T("Duty." + squad.Duty) + " · " + F("Members", squad.Members.Count, data.Policy.SquadSize),
                     CommanderText(Label(names.SquadLeaderTitle, "SquadLeader"), squad.Commander) + "\n" + state,
                     T("Formation"), () => { previewLevel = 0; previewUnit = squad.Id; Refresh(); }, () => RenameUnit(squad.Id, squad.Name)); count++;
             }
         }
         armyRows.ClearUnsed();
         UiLayout.SetSize(armyList, 500, count * 56);
-        UiLayout.SetSize(pages[2].transform, 500, 450 + count * 56);
+        UiLayout.SetSize(pages[2].transform, 500, 484 + count * 56);
         armyName.interactable = army != null;
     }
 
@@ -189,6 +192,7 @@ public sealed partial class WindowVillageDuties
             string military = data.Memberships.TryGetValue(actor.id, out var squad) ? SquadName(data, squad) :
                 data.Reserves.Contains(actor.id) ? T("ReserveFree") : T("None");
             string detail = T("Kind." + person.kind) + " · " + F("MeritValue", MilitaryMeritService.Get(actor)) + " · " + military;
+            if (MilitaryRoster.Post(actor) is { } post) detail += " · " + T("Branch." + post.Branch);
             if (data.Occupations.TryGetValue(actor.id, out string occupation)) detail += " · " + OccupationName(occupation);
             peopleRows.GetNext().Bind(actor.getName(), detail + "\n" + TaskText(actor), T("Inspect"), () => Inspect(actor),
                 T("Locate"), () => Locate(actor)); count++;

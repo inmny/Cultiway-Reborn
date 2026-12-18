@@ -19,6 +19,9 @@ namespace Cultiway.Content
 
         private static Dictionary<string, Sprite[]> _runtimeTileSpritesByAssetId;
 
+        /// <summary>道口单独选图，不混进普通轨道的十六种连接方向。</summary>
+        internal static readonly TileSprites CrossingSprites = new();
+
         protected override bool AutoRegisterAssets()
         {
             return true;
@@ -26,6 +29,14 @@ namespace Cultiway.Content
 
         [CloneSource("road")]
         public static TopTileType TrainTrack { get; private set; }
+
+        /// <summary>东西向木桥，桥下保留航道。</summary>
+        [CloneSource("road")]
+        public static TopTileType BridgeHorizontal { get; private set; }
+
+        /// <summary>南北向木桥。</summary>
+        [CloneSource("road")]
+        public static TopTileType BridgeVertical { get; private set; }
 
         /// <summary>铺在三级主路和四级支路上的砖石。</summary>
         [CloneSource("road")]
@@ -102,6 +113,14 @@ namespace Cultiway.Content
             TrainTrack.setDrawLayer(TileZIndexes.nothing);
 
             RoadTravelSpeed.Register(TopTileLibrary.road, RoadTravelSpeed.Dirt);
+            foreach (var bridge in new[] { BridgeHorizontal, BridgeVertical })
+            {
+                RoadTravelSpeed.RegisterBridge(bridge);
+                bridge.color_hex = "#B58650";
+                bridge.can_build_on = false;
+                bridge.can_be_set_on_fire = false;
+                bridge.setDrawLayer(TileZIndexes.road);
+            }
             foreach (var brick in new[] { BrickRoad, BrickRoadShoulder })
             {
                 RoadTravelSpeed.Register(brick, RoadTravelSpeed.Brick);
@@ -222,6 +241,11 @@ namespace Cultiway.Content
                 asset.sprites = new TileSprites();
                 foreach (Sprite tSprite in tSpritesArr)
                 {
+                    if (asset == TrainTrack && tSprite.name.StartsWith("crossing_", StringComparison.Ordinal))
+                    {
+                        CrossingSprites.addVariation(tSprite, "TrainTrack_" + tSprite.name);
+                        continue;
+                    }
                     asset.sprites.addVariation(tSprite, asset == TrainTrack ? "TrainTrack_" + tSprite.name : asset.id);
                 }
 
@@ -348,7 +372,59 @@ namespace Cultiway.Content
                 }
             }
 
+            sources.Add(CrossingTile(false));
+            sources.Add(CrossingTile(true));
+            sources.Add(BridgeTile(true));
+            sources.Add(BridgeTile(false));
             return sources;
+        }
+
+        /// <summary>木桥与道路一样每格四像素，两侧为木梁和桩头，中间交替铺设深浅木板。</summary>
+        private static TileSpriteSource BridgeTile(bool horizontal)
+        {
+            const int size = (int)TileCellWidth;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int rgb = y switch
+                {
+                    0 => x == 0 ? 0xa37343 : 0x68412a,
+                    size - 1 => x == 0 ? 0xd6a362 : 0x865830,
+                    _ => x % 2 == 0 ? 0xd9ab72 : 0xb7824e
+                };
+                pixels[horizontal ? y * size + x : x * size + y] =
+                    new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+            }
+            return new TileSpriteSource { AssetId = horizontal ? BridgeHorizontal.id : BridgeVertical.id,
+                Name = "planks", Width = size, Height = size, Pixels = pixels };
+        }
+
+        /// <summary>在图集里绘制木板道口。钢轨中心与原六像素直轨对齐，两侧刷黄黑警示条。</summary>
+        /// <param name="horizontal">钢轨是否横向通过。</param>
+        private static TileSpriteSource CrossingTile(bool horizontal)
+        {
+            const int size = 12;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int rgb = x switch
+                {
+                    2 or 8 => 0xd4d5cc,
+                    3 or 9 => 0x949894,
+                    4 or 7 => 0x563f33,
+                    0 or 11 when y is < 3 or > 8 => y % 2 == 0 ? 0xffcc56 : 0x49382b,
+                    _ => y % 3 == 0 ? 0x79523c : y % 3 == 1 ? 0xb68c62 : 0xd5ae7a
+                };
+                int index = horizontal ? x * size + y : y * size + x;
+                pixels[index] = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+            }
+            return new TileSpriteSource
+            {
+                AssetId = TrainTrack.id, Name = horizontal ? "crossing_horizontal" : "crossing_vertical",
+                Width = size, Height = size, Pixels = pixels
+            };
         }
 
         /// <summary>去掉八像素轨道的外边，将向下的钢轨延伸到底边，和下一格接齐。</summary>

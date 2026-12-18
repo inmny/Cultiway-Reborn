@@ -26,9 +26,13 @@ Cultiway.FireTreants Description,烈焰焚枝，燃尽入侵之敌。
 Cultiway.BloodBeast,嗜血野兽
 Cultiway.BloodBeast Description,獠牙沾血，狩猎永不终止。
 Cultiway.Bloodsucker,鲜血贵族
-Cultiway.Bloodsucker Description,优雅举杯，盛满敌人之血。
+Cultiway.Bloodsucker Description,日照下会自燃，脱离战斗后可封棺避光。受伤或日照结束时苏醒。
 Cultiway.Bloodthirsty,渴血者
-Cultiway.Bloodthirsty Description,血色瞳孔，追逐鲜活脉搏。
+Cultiway.Bloodthirsty Description,追逐鲜活脉搏的血仆。日照下会自燃，脱离战斗后可封棺避光。
+status_title_vampire_coffin,封棺休眠
+status_title_vampire_sunburn,日灼自燃
+status_description_vampire_sunburn,阳光灼烧血族，点燃时损失最大生命值的10%。火焰熄灭后，脱战的血族可封棺避光。
+status_description_vampire_coffin,封闭棺盖躲避阳光，停止行动和进食。日照结束、受到伤害或被玩家接管时醒来。
 Cultiway.DestroyRobot,毁灭机器人
 Cultiway.DestroyRobot Description,钢铁铁蹄，踏平一切防线。
 Cultiway.FortRobot,堡垒机器人

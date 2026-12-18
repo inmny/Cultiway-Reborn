@@ -108,6 +108,8 @@ internal static class UiResources
 /// <summary>跨功能复用的动作图标；领域图标继续由所属功能声明。</summary>
 internal static class UiIcons
 {
+    /// <summary>水上交通工具。</summary>
+    public const string Boat = "ui/icons/iconBoat";
     public const string Search = "ui/icons/iconBrowse";
     public const string Favorite = "ui/icons/iconFavoriteStar";
     public const string Equipped = "ui/icons/iconFavoriteWeapon";

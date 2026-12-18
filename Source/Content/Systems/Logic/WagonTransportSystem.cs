@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Content.Exploration;
 using Cultiway.Content.KingdomPolicies;
 using Cultiway.Content.Railways;
 using Cultiway.Core.Pathfinding;
@@ -60,6 +61,8 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         public bool Outbound = true;
         /// <summary>车辆已出发，读档后继续这一趟。</summary>
         public bool InTransit;
+        /// <summary>靠边让行时记录来车，原路线位置仍指向回到路心的格子。</summary>
+        public long YieldTo;
         /// <summary>已经走完全线，常态无需求时可以停靠。</summary>
         public bool Opened;
         /// <summary>记录发起城市编号，城市销毁后仍可清理这条商路。</summary>
@@ -120,6 +123,8 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         planning = null;
         map = null;
         routes.Clear();
+        traffic.Clear();
+        approaches.Clear();
         failedPairs.Clear();
         maintainedRoads.Clear();
         publishedStops.Clear();
@@ -146,6 +151,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         if (map != World.world.map_stats) LoadRoutes();
         double now = SimulationTime.Now;
         if (now >= nextRefresh) RefreshRoutes(now);
+        IndexTraffic();
         foreach (var route in routes.Values)
         {
             if (route.InTransit && !route.NeedsRepair && route.Wagon is { } wagon && wagon.isAlive() && !wagon.is_moving)
@@ -236,7 +242,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
                 connectionsDirty = true;
             }
             if (serving && !route.InTransit && now >= route.ReadyAt)
-                TryDepart(route, wagon, other, waiting, now);
+                TryDepart(route, wagon, other, waiting);
         }
         if (removedRoute) RefreshMaintainedRoads();
         if (connectionsDirty) PublishStops();
@@ -264,13 +270,14 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             if (routes.ContainsKey(from.id) || !CanUseCity(from) || !from.hasEnoughResourcesFor(VehicleCost)) continue;
             var start = StopTile(Stop(from));
             if (start?.region?.island == null) continue;
-            var target = cities.Where(city => city != from && CanOperate(from, city) &&
+            var target = cities.Where(city => city != from && SightSystem.CanStartTrade(from.kingdom, city.kingdom) &&
+                    CanOperate(from, city) &&
                     !failedPairs.Contains(Pair(from, city)) && FindRoute(from, city) == null &&
-                    StopTile(Stop(city)) is { } point && start.isSameIsland(point) && !HasRailService(from, city))
+                    StopTile(Stop(city))?.region?.island != null && !HasRailService(from, city))
                 .OrderBy(city => Toolbox.SquaredDistTile(start, StopTile(Stop(city)))).ThenBy(city => city.id)
                 .FirstOrDefault();
             if (target != null)
-                planning = PlanRoute(new Route { Origin = from.id, Destination = target.id }, now);
+                planning = PlanRoute(new Route { Origin = from.id, Destination = target.id }, now, newRoute: true);
             return;
         }
     }
@@ -278,11 +285,13 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     /// <summary>先确定两端停靠点，再分帧寻找陆路。修复时从车辆实际所在地接回路线。</summary>
     /// <param name="route">新建或等待修复的商路。</param>
     /// <param name="now">本轮开始时刻。</param>
-    private IEnumerator PlanRoute(Route route, double now)
+    /// <param name="newRoute">新建时检查目的国，既有商路修复不重新要求探索。</param>
+    private IEnumerator PlanRoute(Route route, double now, bool newRoute = false)
     {
         var home = route.Home;
         var other = route.Other;
-        if (home?.isAlive() != true || other?.isAlive() != true) yield break;
+        if (home?.isAlive() != true || other?.isAlive() != true ||
+            newRoute && !SightSystem.CanStartTrade(home.kingdom, other.kingdom)) yield break;
         var fromStop = Stop(home);
         var toStop = Stop(other);
         var start = StopTile(fromStop);
@@ -293,7 +302,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         var owner = home.kingdom;
         var ownerData = owner?.data;
         if (ownerData == null || !owner.isAlive() ||
-            start?.region?.island == null || target == null || !start.isSameIsland(target))
+            start?.region?.island == null || target?.region?.island == null)
         {
             ReleasePassengers(wagon);
             yield break;
@@ -301,7 +310,9 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         var middle = wagon?.isAlive() == true ? wagon.current_tile : null;
         var path = new List<WorldTile>();
         bool HasRouteOwner() => home.kingdom == owner && owner.isAlive() && owner.data == ownerData;
-        bool Allowed(WorldTile tile) => HasRouteOwner() && CanTraverse(tile, owner) &&
+        bool Allowed(WorldTile tile) => HasRouteOwner() && (CanTraverse(tile, owner) ||
+            RoadBridge.CanSpan(tile) && (tile.zone?.city?.kingdom is not { } landlord ||
+                RailTrackRoutePlanner.HasPermission(owner, landlord))) &&
             !RoadConstruction.CoversDestination(tile, fromStop) && !RoadConstruction.CoversDestination(tile, toStop);
         bool repairFromRoad = middle != null && middle != start && middle != target;
         int wagonIndex = 0;
@@ -331,8 +342,10 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         // 分帧期间城市可能被销毁并被原版复用，先按原编号确认两端仍在。
         if (path.Count < 2 || route.Home != home || route.Other != other ||
             !home.isAlive() || !other.isAlive() || !HasRouteOwner() ||
+            newRoute && !SightSystem.CanStartTrade(owner, other.kingdom) ||
             (route.InTransit ? !RailTrackRoutePlanner.HasPermission(owner, other.kingdom) : !CanOperate(home, other)) ||
-            start != StopTile(Stop(home)) || target != StopTile(Stop(other)) || !path.All(Allowed))
+            start != StopTile(Stop(home)) || target != StopTile(Stop(other)) || !path.All(Allowed) ||
+            !RoadBridge.BuildRoute(path))
         {
             ReleasePassengers(route.Wagon);
             yield break;
@@ -340,6 +353,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
 
         route.Tiles = path.Select(tile => tile.tile_id).ToArray();
         route.Position = wagonIndex;
+        route.YieldTo = 0;
         if (!route.InTransit) route.Outbound = wagonIndex != path.Count - 1;
         route.NeedsRepair = false;
         route.ReadyAt = 0;
@@ -367,6 +381,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         wagon.setHomeBuilding(Stop(route.Home));
         route.Home.spendResourcesForBuildingAsset(VehicleCost);
         route.Vehicle = wagon.id;
+        route.YieldTo = 0;
         route.Outbound = true;
         route.Position = 0;
         return wagon;
@@ -377,8 +392,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     /// <param name="wagon">实际车辆。</param>
     /// <param name="other">目标端城市。</param>
     /// <param name="waiting">本轮已登记的候车需求。</param>
-    /// <param name="now">当前模拟时刻。</param>
-    private static void TryDepart(Route route, Actor wagon, City other, List<PortalRequest> waiting, double now)
+    private static void TryDepart(Route route, Actor wagon, City other, List<PortalRequest> waiting)
     {
         var from = route.Outbound ? route.Home : other;
         var to = route.Outbound ? other : route.Home;
@@ -399,15 +413,15 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         if (route.Opened && !carryingPassengers && !wagon.inventory.hasResources() &&
             !HasWaiting(to, from, waiting) && !HasCargo(to, from)) return;
 
+        // 等本轮所有发车决定完成后，统一登记占位并推进第一格。
         route.InTransit = true;
-        Advance(route, wagon, now);
     }
 
     /// <summary>按保存的顺序单格移动，经过后才逐段铺路。</summary>
     /// <param name="route">正在执行的商路。</param>
     /// <param name="wagon">已经走完当前一格的车辆。</param>
     /// <param name="now">当前模拟时刻。</param>
-    private static void Advance(Route route, Actor wagon, double now)
+    private void Advance(Route route, Actor wagon, double now)
     {
         var home = route.Home;
         var other = route.Other;
@@ -420,6 +434,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         var owner = home.kingdom;
         int end = route.Outbound ? route.Tiles.Length - 1 : 0;
         int direction = route.Outbound ? 1 : -1;
+        if (route.YieldTo != 0 && ResumeAfterPassing(route, wagon, owner, now)) return;
         if (!CanTraverse(here, owner))
         {
             DelayForRepair(route, wagon, now);
@@ -450,14 +465,28 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         }
 
         var next = GetTile(route, route.Position + direction);
-        if (!CanTraverse(next, owner) || !here.neighbours.Contains(next))
+        if (!CanTraverse(next, owner) || !here.neighbours.Contains(next) || !RoadBridge.CanStep(here, next))
         {
             DelayForRepair(route, wagon, now);
             return;
         }
+        // 进入前先确认另一侧能驶出，已在轨道上的车优先离开。
+        if (next.top_type == TopTileTypes.TrainTrack)
+        {
+            int exitIndex = route.Position + 2 * direction;
+            var exit = exitIndex >= 0 && exitIndex < route.Tiles.Length ? GetTile(route, exitIndex) : null;
+            if (exit == null || exit.x + here.x != 2 * next.x || exit.y + here.y != 2 * next.y ||
+                !CanTraverse(exit, owner) || exit.top_type == TopTileTypes.TrainTrack)
+            {
+                DelayForRepair(route, wagon, now);
+                return;
+            }
+            if (TrainTransportSystem.CrossingClosed(next)) return;
+        }
+        if (here.top_type != TopTileTypes.TrainTrack && WaitForWagon(route, wagon, next, direction)) return;
         // 先清理挡路的墙和建筑，车辆才有路可以驶入。
         if (next.Type.wall || next.building != null) Pave(next);
-        wagon.moveTo(next);
+        Move(route, wagon, next);
     }
 
     /// <summary>从车辆所在位置尝试绕行，遇到危险或失去通行权时先就地疏散。</summary>
@@ -478,7 +507,8 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     /// <param name="tile">车辆刚走完的一格。</param>
     private static void Pave(WorldTile tile)
     {
-        if (!RoadConstruction.IsRoad(tile) || tile.building != null) MapAction.createRoadTile(tile);
+        if (tile.top_type != TopTileTypes.TrainTrack && (!RoadConstruction.IsRoad(tile) || tile.building != null))
+            MapAction.createRoadTile(tile);
     }
 
     /// <summary>读取保存路线中的一格。</summary>
@@ -490,12 +520,13 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     /// <param name="tile">待通行的地块。</param>
     /// <param name="country">实际发车国家。</param>
     private static bool CanTraverse(WorldTile tile, Kingdom country) =>
-        OfficialRoadSystem.CanTraverse(tile, country) &&
+        (RailwayCrossing.IsDeck(tile) ? RailTrackRoutePlanner.IsSafeGround(tile) : OfficialRoadSystem.CanTraverse(tile, country)) &&
         (tile.zone?.city?.kingdom is not { } owner || RailTrackRoutePlanner.HasPermission(country, owner));
 
     /// <summary>停车与普通通行共用陆地安全条件。</summary>
     /// <param name="tile">准备检查的地块。</param>
     private static bool IsOpenGround(WorldTile tile) => RailTrackRoutePlanner.IsSafeGround(tile) &&
+        tile.top_type != TopTileTypes.TrainTrack &&
         tile.top_type?.wall != true && tile.top_type?.farm_field != true && (tile.building == null || tile.building.asset.flora);
 
     /// <summary>取已完工的篝火作为早期城市的停靠标记。</summary>

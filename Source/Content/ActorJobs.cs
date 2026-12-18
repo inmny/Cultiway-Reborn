@@ -27,6 +27,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
     public static ActorJob CollectiveProject { get; private set; }
     /// <summary>角色接受自愿邀请后持续执行的通用协调行动工作。</summary>
     public static ActorJob CoordinatedActivity { get; private set; }
+    /// <summary>前往国家尚未探明的边界。</summary>
+    public static ActorJob Survey { get; private set; }
     public static ActorJob MagicWebResearcher  { get; private set; }
     public static ActorJob MagicScrollStudent  { get; private set; }
     public static ActorJob MagicSpellResearcher { get; private set; }
@@ -119,6 +121,8 @@ public partial class ActorJobs : ExtendLibrary<ActorJob, ActorJobs>
         CollectiveProject.addTask(ActorTasks.EndJob.id);
         ActorJobSelectionRegistry.Register(TrySelectCollectiveProjectJob, 500);
 
+        Survey.addTask(ActorTasks.Survey.id);
+        Survey.addTask(ActorTasks.EndJob.id);
         CoordinatedActivity.addTask(ActorTasks.CoordinatedActivity.id);
         CoordinatedActivity.addTask(ActorTasks.EndJob.id);
         CoordinatedActivityService.ConfigureRoutineJob(

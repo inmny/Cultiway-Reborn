@@ -41,6 +41,17 @@ Cultiway.Railways.BuildBlocked.PlotBusy,世界中已有建站谋划进行中,A s
 Cultiway.Railways.BuildBlocked.NoSite,城内缺少可用的10×5陆地及连通站口,No usable 10×5 site with a connected entrance in this city
 Cultiway.Railways.BuildBlocked.NoPartner,没有符合建站条件的友好邻城,No friendly neighbouring city has a station or meets station requirements
 Cultiway.Railways.BuildReady,当前条件满足，可以发起建站,Current conditions allow a station proposal
+Cultiway.Railways.TrackLeader,请由城主发起铁路连接,Select a city leader to propose a rail link
+Cultiway.Railways.TrackBusy,城主正在谋划或对方城主暂不可用,A leader is busy or unavailable
+Cultiway.Railways.TrackNeighbour,邻城没有已建成的车站,No neighbouring city has a completed station
+Cultiway.Railways.TrackExists,已有通路或在建工程，缺料工程补齐后会自动继续,Already linked or under construction. Work resumes when supplies arrive.
+Cultiway.Railways.TrackLost,城主变更或退出，铁路谋划已取消,Rail proposal cancelled after a leader changed or withdrew
+Cultiway.Railways.TrackReady,发起时检查路线。每新铺8格消耗木材、石材、普通金属各1份。同国两城共同出资，缺料自动等候。,Routes are checked on proposal. Each 8 new tiles cost 1 wood + 1 stone + 1 metal. Domestic cities share costs. Work waits for supplies.
+Cultiway.Railways.TrackPlanning,{0} ↔ {1} 正在谋划，可在铁路详情查看进度,{0} ↔ {1} proposed. See railway details for progress.
+Cultiway.Railways.TrackStarted,铁路已立项，施工进度见城市铁路详情,Rail project registered. See city railway details for progress.
+Cultiway.Railways.TrackProgress,铁路谋划,Rail proposal
+Cultiway.Railways.TrackPercent,进度 {0}% · 完成后分段铺轨,{0}% · Construction follows planning
+Cultiway.Railways.TrackWork,已检查 {0}/{1} 格 · 已付 {2}/{3} 份 · {4},Checked {0}/{1} tiles · Paid {2}/{3} units · {4}
 Cultiway.Railways.BuildPopulation,城市人口：{0}/{1},City population: {0}/{1}
 Cultiway.Railways.BuildResources,城市库存：木材{0}/{1}；石头{2}/{3}；普通金属{4}/{5}；金币{6}/{7},City stock: wood {0}/{1}; stone {2}/{3}; common metals {4}/{5}; gold {6}/{7}
 Cultiway.Railways.BuildSiteRule,需要10×5安全陆地和可步行到达的站口；草地可用，建筑与农田避让。邻城需已有站或也能建站。,Requires 10×5 safe land and a walkable entrance. Grass is allowed. Buildings and farms are avoided. A neighbouring city needs a station or an eligible station site.
@@ -86,7 +97,7 @@ Cultiway.Railways.NextOccupied,等待下一段区间放行,Waiting for the next 
 Cultiway.Railways.Repairing,列车维修中,Train under repair
 Cultiway.Railways.NoPermission,无通行许可,No passage permission
 Cultiway.Railways.TerrainBlocked,地形或建筑阻挡,Blocked by terrain or buildings
-Cultiway.Railways.NoResources,建设资源不足,Insufficient construction resources
+Cultiway.Railways.NoResources,缺料等待补给，到货自动续建,Awaiting supplies · Resumes automatically
 Cultiway.Railways.StationGone,端点车站已失效,Endpoint station unavailable
 Cultiway.Railways.Revoked,工程已撤销,Construction revoked
 Cultiway.Railways.NoIssue,无故障,No fault

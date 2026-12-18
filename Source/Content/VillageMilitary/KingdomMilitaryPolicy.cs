@@ -27,6 +27,10 @@ public class KingdomMilitaryPolicy
     public int BattalionsPerArmy = 10;
     /// <summary>矩形阵列每行成员数，零为按编制自动计算。</summary>
     public int FormationColumns;
+    /// <summary>国家整军和地图布阵采用的默认阵型。</summary>
+    public BattleShape Shape;
+    /// <summary>已应用的阵图快照，空值沿用内置阵型。</summary>
+    public FormationTemplate CustomFormation;
 
     /// <summary>每村军队最多容纳的实际人数。</summary>
     [JsonIgnore] public long Capacity => (long)SquadSize * SquadsPerBattalion * BattalionsPerArmy;
@@ -48,6 +52,8 @@ public class KingdomMilitaryPolicy
         ArmyLeaderTitle = source.ArmyLeaderTitle; SquadSize = source.SquadSize;
         SquadsPerBattalion = source.SquadsPerBattalion; BattalionsPerArmy = source.BattalionsPerArmy;
         FormationColumns = source.FormationColumns;
+        Shape = source.Shape;
+        CustomFormation = source.CustomFormation?.Copy();
     }
 
     /// <summary>只有人数或列数变化才需要等待安全时机重编。</summary>
@@ -59,7 +65,8 @@ public class KingdomMilitaryPolicy
     /// <summary>仅在用户提交和存档读入边界检查配置。</summary>
     public virtual bool IsValid()
     {
-        if (SquadSize < 1 || SquadsPerBattalion < 1 || BattalionsPerArmy < 1 ||
+        if (CustomFormation != null && !CustomFormation.Valid() ||
+            (uint)Shape > (uint)BattleShape.Column || SquadSize < 1 || SquadsPerBattalion < 1 || BattalionsPerArmy < 1 ||
             FormationColumns < 0 || FormationColumns > SquadSize) return false;
         // 原版人数使用整数；先限制前两项乘积，避免第三项乘入时溢出。
         long lower = (long)SquadSize * SquadsPerBattalion;

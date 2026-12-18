@@ -130,7 +130,7 @@ internal sealed class UiOptionMenu
             UiElements.SetButtonIcon(button,
                 option.Selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
             UiStateStyle.SetSelected(button, option.Selected);
-            Text label = button.GetComponentInChildren<Text>();
+            Text label = button.GetComponentInChildren<Text>(true);
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 5;
             label.resizeTextMaxSize = 7;

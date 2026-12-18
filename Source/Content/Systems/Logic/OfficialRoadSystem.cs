@@ -164,7 +164,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
             foreach (VillageNode target in connected)
             {
                 if (candidate.Country != target.Country || candidate.Anchor.region?.island == null
-                    || candidate.Anchor.region.island != target.Anchor.region?.island
+                    || target.Anchor.region?.island == null
                     || failedPairs.Contains(Pair(candidate.City, target.City))) continue;
                 int distance = Toolbox.SquaredDistTile(candidate.Anchor, target.Anchor);
                 if (distance >= bestDistance) continue;
@@ -182,7 +182,8 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
         var endBuilding = from.Anchor.building;
         var start = startBuilding == null ? to.Anchor : RoadConstruction.Entrance(startBuilding, from.Anchor, endBuilding);
         var endTile = endBuilding == null ? from.Anchor : RoadConstruction.Entrance(endBuilding, to.Anchor, startBuilding);
-        bool CanBuild(WorldTile tile) => CanTraverse(tile, from.Country) &&
+        bool CanBuild(WorldTile tile) => (CanTraverse(tile, from.Country) || RoadBridge.CanSpan(tile) &&
+            CanCrossTerritory(tile, from.Country)) &&
             !RoadConstruction.CoversDestination(tile, startBuilding) && !RoadConstruction.CoversDestination(tile, endBuilding);
         if (start != null && endTile != null)
         {
@@ -192,7 +193,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
                 yield return null;
             }
         }
-        if (path.Count == 0)
+        if (path.Count == 0 || !path.TrueForAll(CanBuild) || !RoadBridge.BuildRoute(path))
         {
             failedPairs.Add(Pair(from.City, to.City));
             yield break;
@@ -206,7 +207,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
             for (; i < end; i++)
             {
                 WorldTile tile = path[i];
-                if (!CanBuild(tile)) yield break;
+                if (!CanBuild(tile) || tile.Type.liquid) yield break;
                 if (!RoadConstruction.IsRoad(tile) || tile.building != null) MapAction.createRoadTile(tile);
             }
             yield return null;
@@ -272,7 +273,7 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
     /// <param name="country">修路的国家。</param>
     /// <returns>该格允许施工时为真。</returns>
     internal static bool CanTraverse(WorldTile tile, Kingdom country) =>
-        RoadConstruction.CanLay(tile) && CanCrossTerritory(tile, country);
+        (RoadConstruction.CanLay(tile) || RoadBridge.IsDeck(tile) && !tile.isOnFire()) && CanCrossTerritory(tile, country);
 
     /// <summary>按地格归属判断能否经过，外国领地只允许使用普通空地和可让路的植被。</summary>
     /// <param name="tile">已通过地形检查的地格。</param>

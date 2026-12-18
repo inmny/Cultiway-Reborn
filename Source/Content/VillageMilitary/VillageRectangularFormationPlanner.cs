@@ -97,7 +97,7 @@ public static class VillageRectangularFormationPlanner
     public static Vector2Int Orient(Vector2Int offset, Vector2 heading)
     {
         if (Math.Abs(heading.x) > Math.Abs(heading.y))
-            return heading.x >= 0 ? new Vector2Int(-offset.y, offset.x) : new Vector2Int(offset.y, -offset.x);
+            return heading.x >= 0 ? new Vector2Int(offset.y, -offset.x) : new Vector2Int(-offset.y, offset.x);
         return heading.y >= 0 ? offset : -offset;
     }
 }

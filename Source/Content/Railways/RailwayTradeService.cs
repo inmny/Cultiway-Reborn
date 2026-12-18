@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Content.Exploration;
 using Cultiway.Content.KingdomPolicies;
 using Cultiway.Core.BuildingComponents;
 using Cultiway.Core.Pathfinding;
@@ -85,6 +86,7 @@ internal static class RailwayTradeService
     private static IEnumerable<Building> Targets(Building home, long country, float length)
         => World.world.buildings.getSimpleList().Where(b => b.asset == Buildings.TrainStation && b.isNormal() &&
             b.city != null && b.city != home.city && KingdomPolicyService.AllowsLogistics(b.kingdom) &&
+            SightSystem.CanStartTrade(home.kingdom, b.kingdom) &&
             RailTrackRoutePlanner.HasPermission(home.kingdom, b.kingdom) &&
             RailwayRouteService.Find(home.id, b.id, country, false, length) != null &&
             RailwayRouteService.Find(b.id, home.id, country, false, length) != null);

@@ -1,0 +1,19 @@
+key,cz,en
+cultiway_war_fog_layer,战争迷雾,Fog of War
+cultiway_war_fog_layer_description,点击国名或领土切换视角。黑云遮住未知区域，灰云表示已探索但当前不可见。视野外仅显示本国单位。,Click a country name or territory. Dark clouds hide unexplored land. Grey clouds mark explored land out of sight. Only your own units remain visible there.
+cultiway_war_fog_view,{0} · 已探索 {1}%,{0} · {1}% explored
+cultiway_war_fog_pick,点击国名或领土查看该国视野,Click a country's name or territory to see its view
+Cultiway.Village.WarMap,战争地图,War map
+Cultiway.Village.Sight.Status,{0}　已探索 {1}%\n探索者 · {2}\n{3},{0}   Explored {1}%\nScout · {2}\n{3}
+Cultiway.Village.Sight.Wait,等待派遣,Waiting
+Cultiway.Village.Sight.Toward,优先探索区域（{0}，{1}）,Explore toward ({0} · {1})
+Cultiway.Village.Sight.Legend,点击黑色区域指定方向。暗色为地形记忆。\n白色城镇　黄色探索者或目标　青色己军\n红色敌军　橙色其他国家部队,Click the fog to scout. Dim terrain is remembered.\nWhite towns · Yellow scout or goal · Cyan troops\nRed enemies · Orange other forces
+Cultiway.Village.Sight.Known,已接触 {0} 国　{1} / {2},Contacts {0}   {1} / {2}
+Cultiway.Village.Sight.Explored,此处已探明，请选择黑色区域。,Already surveyed. Select a dark area.
+Cultiway.Village.Sight.Auto,自动探索,Auto survey
+Cultiway.Village.Sight.Back,上一页,Prev
+Cultiway.Village.Sight.More,下一页,Next
+cultiway_build_bridge,架设木桥,Build bridge
+cultiway_build_bridge_description,点击两岸间一至四格的水面。桥上行人行车，桥下通船。,Click a span of 1 to 4 water tiles. People and carts cross above boats.
+cultiway_remove_bridge,拆除木桥,Remove bridge
+cultiway_remove_bridge_description,点击桥面拆除整跨木桥，保留水面。,Click a bridge to remove its deck and keep the water.

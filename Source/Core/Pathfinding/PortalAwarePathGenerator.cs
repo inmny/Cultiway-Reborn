@@ -131,6 +131,12 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             maxNodes = config.MaxNodesLong;
             heuristicWeight = config.LongRangeHeuristicWeight;
             ResolveLongRangeSearch(request, grid, objectiveTileId, out searchTarget, out corridor);
+            // 桥面归属陆地区块，区块中心可能在岸上，船不能把它作为中途停靠点。
+            if (profile.IsBoat && (!grid.TryGetTile(searchTarget, out var waypoint) || !waypoint.Navigable))
+            {
+                searchTarget = objectiveTileId;
+                corridor = null;
+            }
             generationKind = corridor == null ? PathGenerationKind.Search : PathGenerationKind.RegionCorridor;
         }
 
@@ -488,7 +494,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
     {
         if (!tile.Exists || !tile.HasType) return false;
         if (request.SearchRules.HardBlockTerrain && tile.Block) return false;
-        if (profile.IsBoat) return tile.Ocean && !tile.Lava && !tile.Block;
+        if (profile.IsBoat) return tile.Navigable && !tile.Lava && !tile.Block;
         if (tile.Block && !profile.IgnoreBlocks && !profile.IsFlying) return false;
         if (tile.Lava && !profile.AllowLava) return false;
         if (tile.IsOnFire && !profile.IsFireImmune) return false;
@@ -583,7 +589,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
     private static bool CanSearchTile(PathTileSnapshot tile, MovementProfile profile, PathRequest request)
     {
         if (!tile.Exists || !tile.HasType) return false;
-        return !request.SearchRules.HardBlockTerrain || IsFastTileSafe(tile, profile, request);
+        // 船不能借低速陆地抄近路，否则执行移动时会在桥头取消整条路径。
+        return !profile.IsBoat && !request.SearchRules.HardBlockTerrain || IsFastTileSafe(tile, profile, request);
     }
 
     private static TraversalEstimate EstimateTraversal(PathTileSnapshot to, bool diagonal,
@@ -1379,7 +1386,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 speed *= Config.ExhaustedSwimSpeedScale;
             }
 
-            if (IsBoat && tile.HasType && !tile.Ocean) speed *= 0.05f;
+            if (IsBoat && tile.HasType && !tile.Navigable) speed *= 0.05f;
             return Mathf.Max(speed, 0.01f);
         }
 

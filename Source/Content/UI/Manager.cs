@@ -31,7 +31,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.UI;
 
-[Dependency(typeof(GodPowers), typeof(BaseStatses))]
+[Dependency(typeof(GodPowers), typeof(BaseStatses), typeof(MapModes))]
 public class Manager : ICanInit
 {
     private const string WanfaPavilionIcon = "cultiway/icons/world_tools/iconWanfaPavilion";
@@ -59,6 +59,7 @@ public class Manager : ICanInit
     public void Init()
     {
         Instance = this;
+        Cultiway.UI.Manager.InsertMapLayerButton(MapModes.WarFog, "kingdom_layer");
         WindowRegionName.CreateAndInit(WindowRegionName.Id, WindowRegionName.WindowSize);
         TerritoryNameLayer.Initialize();
         PatchMapBox.RegisterActionOnClearWorld(WindowRegionName.ClearWorldState);

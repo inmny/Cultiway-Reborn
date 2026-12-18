@@ -13,6 +13,8 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
     public static CustomMapModeAsset Wakan { get; private set; }
     public static CustomMapModeAsset DirtyWakan { get; private set; }
     public static CustomMapModeAsset StrategicKingdom { get; private set; }
+    /// <summary>从原版图层栏打开，点击国家切换观察视角。</summary>
+    public static CustomMapModeAsset WarFog { get; private set; }
     public static CustomMapModeAsset SpiritVein { get; private set; }
     /// <summary>选中车站的铁路运营显示。</summary>
     public static CustomMapModeAsset Railway { get; private set; }
@@ -75,6 +77,15 @@ public class MapModes : ExtendLibrary<CustomMapModeAsset, MapModes>
                 "Cultiway.SpiritVein.MapMode.Wakan",
                 "Cultiway.SpiritVein.MapMode.Overlay"
             }
+        });
+        WarFog = Add(new CustomMapModeAsset
+        {
+            id = nameof(WarFog),
+            icon_path = "ui/icons/actor_traits/iconEagleEye",
+            toggle_name = "cultiway_war_fog_layer",
+            uses_meta_layer_button = true,
+            redirect_map_mode = MetaTypeExtend.Kingdom,
+            renderer_factory = _ => new WarFogRenderer()
         });
         StrategicKingdom = Add(new CustomMapModeAsset
         {

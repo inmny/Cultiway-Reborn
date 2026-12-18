@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Content.VillageDuties;
@@ -6,6 +7,7 @@ using Cultiway.Content.VillageMilitary;
 using Cultiway.Content.KingdomPolicies;
 using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.UI;
+using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -84,17 +86,71 @@ public sealed partial class WindowVillageDuties
         var columnLabel = UiElements.CreateText(columns.transform, "Label", T("Columns"), 180, 28, 7);
         translated.Add((columnLabel, "Columns"));
         fields[9] = Input(columns.transform, "Columns", 64, "Columns", true);
+        shapeButton = UiElements.CreateButton(columns.transform, "Shape", "", 218, UiTheme.Current.Metrics.ControlMedium,
+            ShowFormationChoices);
         var nameRow = UiLayout.Create(pages[2].transform, "ArmyName", true, 500, 28, UiTheme.Current.Metrics.SpacingSm);
         var nameLabel = UiElements.CreateText(nameRow.transform, "Label", T("ArmyInstanceName"), 140, 28, 7);
         translated.Add((nameLabel, "ArmyInstanceName"));
         armyName = Input(nameRow.transform, "Name", 350, "ArmyInstanceName");
         armyName.onValueChanged.AddListener(_ => { if (!binding) armyNameChanged = true; });
         var actions = UiLayout.Create(pages[2].transform, "MilitaryActions", true, 500, 24, UiTheme.Current.Metrics.SpacingSm);
-        Button(actions.transform, "Reappoint", 244, PreviewAppointments);
-        Button(actions.transform, "ArmyFormation", 244, () => { previewLevel = 2; previewUnit = 0; Refresh(); });
+        Button(actions.transform, "Reappoint", 158, PreviewAppointments);
+        Button(actions.transform, "ArmyFormation", 158, () => { previewLevel = 2; previewUnit = 0; Refresh(); });
+        Button(actions.transform, "Custom.Editor", 158, () =>
+        {
+            if (City != null && City.kingdom?.id == draftKingdomId)
+                formationEditor.Show(City, previewLevel, previewUnit, draft.CustomFormation);
+        });
         formation = VillageFormationPreview.Create(pages[2].transform);
+        var control = UiLayout.Create(pages[2].transform, "BattleControl", true, 500, 26, UiTheme.Current.Metrics.SpacingSm);
+        Button(control.transform, "Deploy", 158, () => BattleMapControl.Begin(City, previewLevel, previewUnit, draft.CustomFormation, draft.Shape));
+        Button(control.transform, "ReturnAI", 158, () =>
+        {
+            var data = VillageMilitaryService.Get(City);
+            BattleDeployment.Release(data, BattleDeployment.Select(data, previewLevel, previewUnit));
+            Refresh();
+        });
+        Button(control.transform, "GridMode", 158, () => { formation.Toggle(); RefreshPreview(); });
         armyList = UiLayout.Create(pages[2].transform, "ArmyTree", false, 500, 0, 4).transform;
         armyRows = new MonoObjPool<VillageInfoRow>(VillageInfoRow.Prefab, armyList, deactive_action: r => r.Unbind());
+    }
+
+    /// <summary>内置阵型和本国阵图共用一个菜单。切换只改草稿，点应用后才更改国家设置。</summary>
+    private void ShowFormationChoices()
+    {
+        var kingdom = City?.kingdom;
+        if (kingdom == null || kingdom.id != draftKingdomId || draft == null) return;
+        var bound = draft;
+        var choices = new List<UiOptionMenuOption>();
+        void Choose(BattleShape shape, FormationTemplate template)
+        {
+            if (draft != bound || City?.kingdom != kingdom) return;
+            draft.Shape = shape;
+            draft.CustomFormation = template?.Copy();
+            formation.ShowGrid();
+            RefreshPreview();
+        }
+
+        foreach (BattleShape shape in Enum.GetValues(typeof(BattleShape)))
+            choices.Add(new UiOptionMenuOption { Label = T("Shape." + shape),
+                Selected = bound.CustomFormation == null && bound.Shape == shape, Select = () => Choose(shape, null) });
+
+        // 同名阵图可能已有新版，保留已应用和未另存的版本，避免试选后丢失修改。
+        var saved = VillageMilitaryService.Templates(kingdom);
+        var applied = VillageMilitaryService.GetKingdomPolicy(kingdom).CustomFormation;
+        bool Same(FormationTemplate a, FormationTemplate b) => a != null && b != null && a.Name == b.Name &&
+            a.Rank == b.Rank && (ReferenceEquals(a, b) || JsonConvert.SerializeObject(a) == JsonConvert.SerializeObject(b));
+        void Add(FormationTemplate t, string suffix)
+        {
+            string tier = T(t.Rank == 2 ? "Army" : t.Rank == 1 ? "Battalion" : "Squad");
+            choices.Add(new UiOptionMenuOption { Label = tier + " · " + t.Name + suffix,
+                Selected = Same(t, bound.CustomFormation), Select = () => Choose(bound.Shape, t) });
+        }
+        if (editorChoice != null && !Same(editorChoice, applied) && !saved.Any(t => Same(t, editorChoice)))
+            Add(editorChoice, T("ShapeDraft"));
+        if (applied != null && !saved.Any(t => Same(t, applied))) Add(applied, T("ShapeApplied"));
+        foreach (var t in saved.OrderByDescending(t => t.Rank)) Add(t, "");
+        options.Show(T("ShapeMenu"), choices, true);
     }
 
     /// <summary>创建输入框并只在编辑后刷新预览。</summary>
@@ -152,7 +208,11 @@ public sealed partial class WindowVillageDuties
             4 => KingdomPolicyCard.OccupationPlanning, 5 => KingdomPolicyCard.PrivateFarms, _ => (KingdomPolicyCard)0 };
         if (required != 0 && !KingdomPolicyService.Has(City, required))
         { feedback.color = UiTheme.Current.Palette.Warning; feedback.text = WindowKingdomPolicies.T("InactiveSettings"); }
-        if (page == 2) formation.Bind(City, data, proposed, previewUnit, previewLevel);
+        if (page == 2)
+        {
+            UiElements.SetButtonLabel(shapeButton, F("ShapeLabel", proposed.CustomFormation?.Name ?? T("Shape." + proposed.Shape)));
+            formation.Bind(City, data, proposed, previewUnit, previewLevel);
+        }
     }
 
     /// <summary>提交给领域服务，不直接改写军队列表或人员数据。</summary>

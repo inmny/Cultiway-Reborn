@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Systems.Logic;
+using Cultiway.Content.Railways;
 using Cultiway.Utils;
 using Newtonsoft.Json;
 
@@ -95,7 +96,7 @@ internal static class IntercityRoads
     {
         result.Clear();
         if (start == null || end == null || !allowed(start) || !allowed(end) ||
-            start.region?.island == null || start.region.island != end.region?.island) yield break;
+            start.region?.island == null || end.region?.island == null) yield break;
         Bind();
         var reuse = new List<WorldTile>();
         bool anyRoad = TopTileLibrary.road.hashset.Count != 0 || TopTileTypes.BrickRoad.hashset.Count != 0 ||
@@ -109,19 +110,24 @@ internal static class IntercityRoads
             if (reuse.Count > 0) { result.AddRange(reuse); yield break; }
         }
 
-        foreach (var step in ElevationRoutePlanner.Plan(start, end, result, allowed, 3, splitAcrossFrames: true, smoothSegments: true)) yield return step;
+        foreach (var step in ElevationRoutePlanner.Plan(start, end, result, allowed, 3, splitAcrossFrames: true,
+                     canStep: RoadBridge.CanStep, smoothSegments: true)) yield return step;
         if (!anyRoad) yield break;
-        int missing = result.Count(t => t != start && t != end && !RoadConstruction.IsRoad(t));
+        int missing = result.Count(t => t != start && t != end && !ExistingLane(t));
         if (missing == 0 && result.Count > 0) yield break;
         foreach (var step in FindReuse(start, end, reuse, allowed, result.Count == 0 ? int.MaxValue : missing)) yield return step;
         if (reuse.Count != 0 && (result.Count == 0 || reuse.Any(RoadConstruction.IsRoad) &&
-            (reuse.Count(t => t != start && t != end && !RoadConstruction.IsRoad(t)) < missing ||
+            (reuse.Count(t => t != start && t != end && !ExistingLane(t)) < missing ||
              reuse.Count(t => marked.Contains(t.tile_id)) > result.Count(t => marked.Contains(t.tile_id)))))
         {
             result.Clear();
             result.AddRange(reuse);
         }
     }
+
+    /// <summary>道口无需补路。能否实际通行仍由各自的选线条件决定。</summary>
+    /// <param name="tile">候选路段。</param>
+    private static bool ExistingLane(WorldTile tile) => RoadConstruction.IsRoad(tile) || RailwayCrossing.IsDeck(tile);
 
     /// <summary>按新铺格数、偏离已登记官道的格数、行驶距离排序；地形和通行权始终逐格检查。</summary>
     /// <param name="start">路线起点。</param>
@@ -154,12 +160,13 @@ internal static class IntercityRoads
             {
                 for (var t = end; t != null; t = best[t].prev) result.Add(t);
                 result.Reverse();
-                if (!result.All(allowed) || result.Count(t => t != start && t != end && !RoadConstruction.IsRoad(t)) > maxMissing) result.Clear();
+                if (!result.All(allowed) || result.Count(t => t != start && t != end && !ExistingLane(t)) > maxMissing) result.Clear();
                 yield break;
             }
             foreach (var next in p.tile.neighbours)
             {
-                bool road = RoadConstruction.IsRoad(next);
+                if (!RoadBridge.CanStep(p.tile, next)) continue;
+                bool road = ExistingLane(next);
                 int fresh = p.fresh + (road || next == end ? 0 : 1);
                 if (fresh > maxMissing) continue;
                 int local = p.local + (marked.Count != 0 && !marked.Contains(next.tile_id) ? 1 : 0);

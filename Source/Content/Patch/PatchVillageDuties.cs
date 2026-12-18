@@ -93,28 +93,6 @@ internal static class PatchVillageDuties
     private static void RecordArmyOrder(Army army, CombatDirective directive, float durationSeconds)
     { if (army != null) VillageMilitaryActivities.RecordOrder(army, directive, durationSeconds); }
 
-    /// <summary>例行训练和跟队服从同一作息规则，运输收尾和即时战斗沿用原版。</summary>
-    /// <param name="__instance">原版正在检查的决策。</param>
-    /// <param name="pActor">准备采取行动的人物。</param>
-    /// <param name="__result">当前决策是否允许启动。</param>
-    [HarmonyPrefix, HarmonyPatch(typeof(DecisionAsset), nameof(DecisionAsset.isPossible), typeof(Actor))]
-    private static bool CheckRoutineDecision(DecisionAsset __instance, Actor pActor, ref bool __result)
-    {
-        if ((__instance.id is "warrior_army_leader_move_to_attack_target" or "warrior_army_follow_leader" or
-             "check_warrior_transport") && VillageMilitaryActivities.MustWaitForAttackAssembly(pActor))
-        {
-            __result = false;
-            return false;
-        }
-
-        bool routine = __instance.id is "warrior_train_with_dummy" or "warrior_army_captain_idle_walking_city" or
-            "warrior_army_captain_waiting" or "warrior_army_leader_move_random" or "warrior_army_follow_leader" or
-            "warrior_army_leader_move_to_attack_target";
-        if (!routine || !VillageDutyService.IsResident(pActor) ||
-            VillageDutyService.CanPerformMilitaryDuty(pActor, VillageMilitaryActivities.IsOrdered(pActor.city))) return true;
-        __result = false; return false;
-    }
-
     /// <summary>人物归属变化前保存旧村庄。</summary>
     /// <param name="__instance">即将迁移的人物。</param>
     /// <param name="__state">迁移前的村庄。</param>

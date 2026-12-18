@@ -11,12 +11,12 @@ internal static class RoadConstruction
     /// <summary>泥土路、石板路、柏油路及其路肩都属于道路占地。</summary>
     /// <param name="tile">待检查的地格。</param>
     internal static bool IsRoad(WorldTile tile) => tile?.top_type != null &&
-        (tile.top_type == TopTileLibrary.road || CitySurfaceSystem.IsBrick(tile.top_type) ||
+        (RoadBridge.IsDeck(tile) || tile.top_type == TopTileLibrary.road || CitySurfaceSystem.IsBrick(tile.top_type) ||
          CitySurfaceSystem.IsAsphalt(tile.top_type));
 
     /// <summary>判断道路地皮是否仍在地面上，暂时起火不会抹去这段路的登记。</summary>
     /// <param name="tile">有可能已经被破坏的格子。</param>
-    internal static bool HasRoadBed(WorldTile tile) => IsRoad(tile) && tile.main_type?.ground == true &&
+    internal static bool HasRoadBed(WorldTile tile) => RoadBridge.IsDeck(tile) || IsRoad(tile) && tile.main_type?.ground == true &&
         !tile.main_type.liquid && !tile.main_type.block && tile.Type?.road == true;
 
     /// <summary>选线和铺路都避开大厅与篝火的占地。</summary>

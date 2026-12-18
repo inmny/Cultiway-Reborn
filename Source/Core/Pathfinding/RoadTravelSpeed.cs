@@ -13,6 +13,27 @@ internal static class RoadTravelSpeed
     internal const float Asphalt = 1.8f;
     /// <summary>资产初始化时登记可用于步行的路面，寻路线程只读取地格快照。</summary>
     private static readonly HashSet<TileTypeBase> surfaces = new();
+    /// <summary>同时具有桥下航道的路面，供港口连通计算枚举。</summary>
+    private static readonly HashSet<TopTileType> bridges = new();
+
+    /// <summary>登记可供船只从下方通过的道路。</summary>
+    internal static void RegisterBridge(TopTileType surface)
+    {
+        Register(surface, Dirt);
+        bridges.Add(surface);
+    }
+
+    /// <summary>必须仍有真实水面，普通道路不能通船。</summary>
+    internal static bool Underpass(WorldTile tile) => tile?.top_type?.road == true &&
+        tile.main_type?.ocean == true && bridges.Contains(tile.top_type);
+
+    /// <summary>只遍历桥面，不逐格扫描整个世界。</summary>
+    internal static IEnumerable<WorldTile> Underpasses()
+    {
+        foreach (var bridge in bridges)
+        foreach (var tile in bridge.hashset)
+            if (Underpass(tile)) yield return tile;
+    }
 
     /// <summary>登记道路并把同一个速度写入地表资产。</summary>
     /// <param name="surface">地表资产。</param>

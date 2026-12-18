@@ -14,6 +14,12 @@ public partial class GodPowers
     /// <summary>玩家明确拆除轨道，不破坏地面和建筑。</summary>
     [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
     public static GodPower EraseRailway { get; private set; }
+    /// <summary>点击短水道建桥。</summary>
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower BuildBridge { get; private set; }
+    /// <summary>整跨拆桥，保留水道。</summary>
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower RemoveBridge { get; private set; }
     /// <summary>复用底栏真实神力按钮来选择绘制工具。</summary>
     private static PowerButton railwayPaintButton;
     /// <summary>复用底栏真实神力按钮来选择擦除工具。</summary>
@@ -30,6 +36,13 @@ public partial class GodPowers
             SpriteTextureLoader.getSprite(UiIcons.Delete));
         Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1800,
             "world.railway.paint", paint, erase);
+        ConfigureRailwayPower(BuildBridge, "cultiway_build_bridge", "iconBoat", RoadBridge.Paint);
+        ConfigureRailwayPower(RemoveBridge, "cultiway_remove_bridge", "iconDemolish", RoadBridge.Erase);
+        BuildBridge.draw_lines = RemoveBridge.draw_lines = false;
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1810,
+            "world.bridge", PowerButtonCreator.CreateGodPowerButton(BuildBridge.id,
+                SpriteTextureLoader.getSprite(UiIcons.Boat)),
+            PowerButtonCreator.CreateGodPowerButton(RemoveBridge.id, SpriteTextureLoader.getSprite(UiIcons.Delete)));
     }
 
     /// <summary>详情页入口沿用原版神力的选择、光标和取消行为。</summary>

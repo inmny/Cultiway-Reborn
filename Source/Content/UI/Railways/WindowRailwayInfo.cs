@@ -249,6 +249,18 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         int waiting = PortalManager.SnapshotRequests().Where(r => !r.IsCompleted() && r.PortalType == Portals.TrainStation)
             .SelectMany(r => r.Portals.Where(p => p.PortalBuilding == station).SelectMany(p => p.ToLoad)).Distinct().Count();
         var links = TrainTrackRepairSystem.InspectLines().Where(l => l.StationA == station.id || l.StationB == station.id).ToArray();
+        var proposal = station.city?.leader?.plot;
+        if (page is 0 or 3 && proposal?.getAsset() == Plots.BuildTrainTrack && proposal.isActive())
+            Add(T("TrackProgress"), F("TrackPercent", proposal.getProgressPercentage()));
+        if (page is 0 or 3)
+            foreach (var line in links.Where(l => l.State is RailwayLinkState.Construction or
+                         RailwayLinkState.Repairing or RailwayLinkState.Paused))
+            {
+                var other = World.world.buildings.get(line.StationA == station.id ? line.StationB : line.StationA);
+                Add(StationName(other), F("TrackWork", line.Cursor, line.Tiles.Length, line.Paid, line.Budget,
+                    line.State == RailwayLinkState.Paused ? Reason(line.Reason) : T("Line." + line.State)),
+                    state: line.State == RailwayLinkState.Paused ? UiControlState.Warning : UiControlState.Normal);
+            }
         string reason = !station.isNormal() ? "Incomplete" : tile == null ? "NoEntrance" :
             links.All(l => l.State != RailwayLinkState.Normal) ? "NoLine" : fleet.Length == 0 ? "NoVehicle" :
             fleet.All(v => v.Mode == RailwayVehicleMode.Repairing) ? "Repairing" : "Ready";

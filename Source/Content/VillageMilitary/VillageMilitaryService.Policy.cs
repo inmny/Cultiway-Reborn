@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Cultiway.Content.VillageDuties;
 using Newtonsoft.Json;
 
@@ -10,6 +11,26 @@ public static partial class VillageMilitaryService
 {
     /// <summary>随原版国家数据保存的唯一编制设置。</summary>
     public const string KingdomPolicySaveKey = "cw.kingdom.military.policy";
+    /// <summary>阵图库随国家保存，独立于正在使用的军制。</summary>
+    private const string LibraryKey = "cw.kingdom.military.formations";
+
+    /// <summary>只有打开阵图库或保存时才读取。</summary>
+    internal static List<FormationTemplate> Templates(Kingdom kingdom)
+    {
+        kingdom.data.get(LibraryKey, out string json, "[]");
+        return JsonConvert.DeserializeObject<List<FormationTemplate>>(json)
+            .Where(t => t != null && t.Valid()).OrderBy(t => t.Name).ToList();
+    }
+
+    /// <summary>保存同名阵图时更新副本，不改变当前军令。</summary>
+    internal static void SaveTemplate(Kingdom kingdom, FormationTemplate template)
+    {
+        if (!template.Valid()) return;
+        var templates = Templates(kingdom);
+        templates.RemoveAll(t => t.Rank == template.Rank && t.Name == template.Name);
+        templates.Add(template);
+        kingdom.data.set(LibraryKey, JsonConvert.SerializeObject(templates));
+    }
     /// <summary>当前世界每个国家唯一的设置对象，替换对象表示玩家提交了新设置。</summary>
     private static readonly Dictionary<long, KingdomMilitaryPolicy> kingdomPolicies = new();
 
@@ -72,8 +93,10 @@ public static partial class VillageMilitaryService
         if (ReferenceEquals(state.PolicySource, shared)) return;
         var target = state.Policy.Copy();
         target.CopyOrganizationFrom(shared);
+        state.DutyPending = true;
         if (state.Policy.HasSameStructure(shared))
         {
+            state.BattleOffsets.Clear();
             state.Policy = target;
             state.PendingPolicy = null;
         }

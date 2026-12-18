@@ -29,6 +29,48 @@ public static partial class VillageMilitaryActivities
         CoordinatedActivityService.RegisterDefinition(attackAssembly);
     }
 
+    /// <summary>原版筛选任务时用的是批量检查，只有启动条件能同时取得决策和人物。</summary>
+    private static void RegisterMarchChecks()
+    {
+        Register(true, "warrior_army_follow_leader", "warrior_army_captain_idle_walking_city",
+            "warrior_army_captain_waiting", "warrior_army_leader_move_random", "warrior_random_move",
+            "warrior_train_with_dummy");
+        Register(false, "warrior_army_leader_move_to_attack_target", "check_warrior_transport",
+            "check_if_stuck_on_small_land", "city_walking_to_danger_zone");
+
+        static void Register(bool routineMovement, params string[] ids)
+        {
+            foreach (string id in ids)
+            {
+                var decision = AssetManager.decisions_library.get(id);
+                var original = decision.action_check_launch;
+                decision.action_check_launch = actor =>
+                    (original == null || original(actor)) && AllowMovement(actor, id, routineMovement);
+            }
+        }
+    }
+
+    /// <summary>保护已分配的阵位和勤务，平时只拦下会抢走队伍的原版闲逛、跟队和操练。</summary>
+    /// <param name="actor">准备领取原版任务的人物。</param>
+    /// <param name="id">原版任务编号。</param>
+    /// <param name="routineMovement">是否为可由小队日常勤务替代的自主行动。</param>
+    private static bool AllowMovement(Actor actor, string id, bool routineMovement)
+    {
+        var city = actor.city;
+        if (city == null || !actor.isWarrior()) return true;
+        var data = VillageMilitaryService.FindCachedState(city.id);
+        if (actor.army != null && actor.army == city.army && data != null &&
+            data.Memberships.TryGetValue(actor.id, out var squad) &&
+            (CoordinatedActivityService.IsAssignedTo(actor.id, data.AttackAssemblyId) ||
+             (squad.Ordered || routineMovement) && CoordinatedActivityService.IsAssignedTo(actor.id, squad.ActivityId))) return false;
+
+        if (id is "check_if_stuck_on_small_land" or "city_walking_to_danger_zone") return true;
+        if (id is "warrior_army_leader_move_to_attack_target" or "warrior_army_follow_leader" or "check_warrior_transport")
+            if (MustWaitForAttackAssembly(actor)) return false;
+        return id == "check_warrior_transport" || !VillageDutyService.IsResident(actor) ||
+               VillageDutyService.CanPerformMilitaryDuty(actor, IsOrdered(city));
+    }
+
     /// <summary>主动进攻才需要集合。明确的撤退、驻守等指令优先于原版出征目标。</summary>
     /// <param name="city">准备执行军令的村庄。</param>
     private static bool IsAttackOrder(City city)
@@ -39,13 +81,14 @@ public static partial class VillageMilitaryActivities
 
     /// <summary>集结完成前拦下原版的主动进军和搭船出征。</summary>
     /// <param name="actor">准备从原版入口出征的人物。</param>
-    internal static bool MustWaitForAttackAssembly(Actor actor)
+    private static bool MustWaitForAttackAssembly(Actor actor)
     {
         var city = actor?.city;
         if (city == null || actor.army == null || actor.army != city.army || !IsAttackOrder(city) ||
             !KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization)) return false;
 
         var state = VillageMilitaryService.FindCachedState(city.id);
+        if (state != null && state.Memberships.TryGetValue(actor.id, out var team) && team.Battle.Manual) return false;
         return state == null || state.AssembledOrderRevision != state.OrderRevision ||
                state.MilitaryTarget != MilitaryTarget(city)?.tile_id;
     }
@@ -74,13 +117,14 @@ public static partial class VillageMilitaryActivities
         if (data.AssembledOrderRevision == data.OrderRevision) return false;
         if (data.AttackAssemblyId > 0) return true;
 
-        foreach (var squad in data.Squads) VillageMilitaryService.Cancel(squad);
+        if (data.Squads.All(s => s.Members.Count == 0 || s.Battle.Manual)) return false;
+        foreach (var squad in data.Squads) if (!squad.Battle.Manual) VillageMilitaryService.Cancel(squad);
         var captain = city.army.getCaptain();
         var captainTile = captain != null && VillageDutyService.CanChangeAssignment(captain) ? captain.current_tile : null;
         var point = FindAttackAssemblyPoint(city, captainTile);
         if (point == null) return true;
 
-        var leaders = data.Memberships.Keys.Select(World.world.units.get)
+        var leaders = data.Memberships.Keys.Where(id => !data.Memberships[id].Battle.Manual).Select(World.world.units.get)
             .Where(actor => Eligible(actor, city, true, point) && VillageDutyService.CanChangeAssignment(actor)).ToList();
         var leader = leaders.FirstOrDefault(actor => actor == captain);
         if (leader == null)
@@ -177,7 +221,7 @@ public static partial class VillageMilitaryActivities
             foreach (long id in data.Memberships.Keys)
             {
                 var actor = World.world.units.get(id);
-                if (Eligible(actor, city, true, point)) output.Add(new CoordinationCandidate(actor, 0));
+                if (!data.Memberships[id].Battle.Manual && Eligible(actor, city, true, point)) output.Add(new CoordinationCandidate(actor, 0));
             }
         }
 
@@ -210,11 +254,10 @@ public static partial class VillageMilitaryActivities
             foreach (var participant in view.Participants)
             {
                 var actor = World.world.units.get(participant.ActorId);
-                var squad = data.Memberships[participant.ActorId];
                 var offset = actor.id == leaderId ? Vector2Int.zero : SafeOffset(point,
                     VillageRectangularFormationPlanner.Orient(
-                        VillageRectangularFormationPlanner.ArmyOffset(data, squad, actor, leaderId), heading), occupied);
-                context.Controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(point.tile_id, offset, 1.25f));
+                        BattleDeployment.Offset(data, actor.id, leaderId), heading), occupied);
+                context.Controller.SetPlacement(actor.id, CoordinationPlacementOrder.AtTile(point.tile_id, offset, .55f));
                 Activate(actor);
             }
             return CoordinationSessionResult.Continue;

@@ -28,14 +28,16 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private static bool bindRequested;
     /// <summary>本村月份与国家统一编制的本地草稿。</summary>
     private VillageDutyPolicy draft;
+    /// <summary>本轮编辑器交回的阵图，试选其他阵型后还能切回。</summary>
+    private FormationTemplate editorChoice;
     /// <summary>草稿所属国家，村庄易主后重新绑定，避免向新国家误提交旧设置。</summary>
     private long draftKingdomId;
     /// <summary>当前页签。</summary>
     private int page;
     /// <summary>每页固定容器。</summary>
-    private readonly GameObject[] pages = new GameObject[6];
+    private readonly GameObject[] pages = new GameObject[7];
     /// <summary>页签按钮。</summary>
-    private readonly Button[] tabButtons = new Button[6];
+    private readonly Button[] tabButtons = new Button[7];
     /// <summary>互斥页签状态。</summary>
     private UiSegmentedTabs tabs;
     /// <summary>页面共享的原版滚动区域。</summary>
@@ -78,6 +80,10 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private readonly HashSet<int> expanded = new();
     /// <summary>复用的阵列预览。</summary>
     private VillageFormationPreview formation;
+    /// <summary>自定义战阵弹窗。</summary>
+    private FormationEditor formationEditor;
+    /// <summary>切换国家战阵草稿，提交后才应用。</summary>
+    private Button shapeButton;
     /// <summary>预览层级，零为小队、一为营、二为原版军队。</summary>
     private int previewLevel;
     /// <summary>被预览的营或队。</summary>
@@ -152,7 +158,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
             () => { var city = City; if (city != null) WindowKingdomPolicies.Open(city.kingdom, city); });
         var bar = UiLayout.Create(root.transform, "Tabs", true, 560, m.ControlSmall, m.SpacingSm);
         tabs = new UiSegmentedTabs();
-        string[] keys = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms" };
+        string[] keys = { "Overview", "Calendar", "Organization", "People", "Occupations", "Farms", "WarMap" };
         for (int i = 0; i < keys.Length; i++)
         {
             int index = i;
@@ -165,14 +171,21 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         scroll = pane.ScrollRect;
         for (int i = 0; i < pages.Length; i++) pages[i] = UiLayout.Create(pane.Content, "Page" + i, false, 500, 200, m.SpacingSm);
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();
+        BuildWarMap();
         var footer = UiLayout.Create(root.transform, "Actions", true, 560, m.ControlMedium, m.SpacingSm);
         apply = Button(footer.transform, "Apply", 92, ApplyDraft);
         Button(footer.transform, "Cancel", 92, ReloadDraft);
         feedback = UiElements.CreateText(footer.transform, "Feedback", "", 368, m.ControlMedium, 7, TextAnchor.MiddleLeft);
         options = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig {
             PanelWidth = 300, ColumnCount = 2, CloseText = T("Close"), CloseTooltipTitle = "Cultiway.Village.Close",
-            CloseTooltipDescription = "Cultiway.Village.Close", SearchPlaceholder = T("Search"), EmptyText = T("None") });
+            CloseTooltipDescription = "Cultiway.Village.Close", SearchPlaceholder = T("Custom.Search"), EmptyText = T("None") });
         BuildModal();
+        formationEditor = new FormationEditor(BackgroundTransform, owner, context.ScrollbarTemplate, template =>
+        {
+            editorChoice = draft.CustomFormation = template;
+            formation.ShowGrid();
+            RefreshPreview();
+        });
     }
 
     /// <summary>创建统一的本地化按钮。</summary>
@@ -210,7 +223,11 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>取消未提交修改，重新绑定当前村庄设置。</summary>
     private void ReloadDraft()
     {
+        options?.Hide();
+        editorChoice = null;
+        formationEditor?.Hide();
         bindRequested = false;
+        previewLevel = 2; previewUnit = 0;
         var city = City;
         if (city == null || !city.isAlive()) return;
         var data = VillageMilitaryService.Get(city);
@@ -238,12 +255,20 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         nextRefresh = Time.unscaledTime + 1;
         if (bindRequested || draft == null) { ReloadDraft(); return; }
         var city = City;
-        if (city == null || !city.isAlive()) { heading.text = T("InvalidCity"); apply.interactable = false; return; }
+        if (city == null || !city.isAlive()) { formationEditor?.Hide(); heading.text = T("InvalidCity"); apply.interactable = false; return; }
         if (city.kingdom.id != draftKingdomId) { ReloadDraft(); return; }
+        formationEditor?.ShowCounts();
         foreach (var item in translated) item.text.text = T(item.key);
         heading.text = city.name + " · " + T("Title"); tabs.SetSelected(page);
         policies.GetComponentInChildren<Text>().text = WindowKingdomPolicies.T("Title");
         for (int i = 0; i < pages.Length; i++) pages[i].SetActive(i == page);
+        apply.transform.parent.gameObject.SetActive(page != 6);
+        if (page == 6)
+        {
+            RefreshWarMap(city.kingdom);
+            LayoutRebuilder.MarkLayoutForRebuild(scroll.content);
+            return;
+        }
         var data = VillageMilitaryService.Get(city);
         if (page == 0) RefreshOverview(city, data);
         if (page == 1) RefreshMonths();
@@ -258,16 +283,18 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <summary>换世界时丢弃旧对象绑定和池化回调。</summary>
     public static void ClearWorldState()
     {
+        BattleMapControl.Clear();
         cityId = 0; bindRequested = false;
         if (instance == null) return;
-        instance.draft = null; instance.expanded.Clear(); instance.modal?.Hide();
+        instance.draft = null; instance.editorChoice = null; instance.expanded.Clear(); instance.modal?.Hide();
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
         instance.farmRows?.Clear(); instance.farmFamily = long.MinValue;
+        instance.chart?.Release();
         if (instance.gameObject.activeInHierarchy) instance.GetComponent<ScrollWindow>().clickHide();
     }
 
     /// <summary>关闭时解除模态锁，回收界面持有的领域引用。</summary>
-    private void OnDisable() { modal?.Hide(); options?.Hide(); }
+    private void OnDisable() { formationEditor?.Hide(); modal?.Hide(); options?.Hide(); }
 
     /// <summary>窗口销毁时解除静态绑定。</summary>
     private void OnDestroy() { if (instance == this) instance = null; }

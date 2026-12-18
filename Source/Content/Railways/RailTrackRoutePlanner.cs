@@ -73,7 +73,9 @@ internal static class RailTrackRoutePlanner
         {
             if (x == 0 && y == 0) continue;
             var building = World.world.GetTile(tile.x + x, tile.y + y)?.building;
-            if (building == null || building == a || building == b || building.asset.flora) continue;
+            // 邻格的矿石和树木不占建筑间距。只有实际压在轨道上的自然物才会被清除。
+            if (building == null || building == a || building == b || building.asset.flora ||
+                building.asset.type is "type_mineral" or "type_tree") continue;
             if (building == tile.building && CanClearBuilding(building)) continue;
             if (building.asset == Buildings.TrainStation && building.isNormal() &&
                 tile.y == RailwayStationService.TrackAnchor(building).y) continue;

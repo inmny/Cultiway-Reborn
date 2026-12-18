@@ -53,7 +53,7 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
         internal long A;
         /// <summary>有序路径的终站。</summary>
         internal long B;
-        /// <summary>承担轨道费用的城市。</summary>
+        /// <summary>发起建设的城市，同国线路另由对端共同出资。</summary>
         internal long Payer;
         /// <summary>包含站内端点的完整路径。</summary>
         internal List<WorldTile> Tiles;
@@ -92,33 +92,33 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
     /// <param name="b">另一端车站编号。</param>
     private static (long, long) Key(long a, long b) => a <= b ? (a, b) : (b, a);
 
-    /// <summary>新线先检查路线和预算；中断的旧线允许重新申请，沿用补轨或绕行流程。</summary>
+    /// <summary>确定工程路线和预算。每批按实际新铺格数收费，缺料时保留工程。</summary>
     /// <param name="a">提议建设的起站。</param>
     /// <param name="b">目标车站。</param>
-    /// <param name="payer">仅此城市承担轨道费用。</param>
-    internal static bool StartConstruction(Building a, Building b, City payer)
+    /// <param name="payer">发起城市，同国时由另一端共同承担费用。</param>
+    internal static string StartConstruction(Building a, Building b, City payer)
     {
-        if (!IsStationValid(a) || !IsStationValid(b) || payer == null || payer != a.city || a == b ||
-            !RailTrackRoutePlanner.HasPermission(a.kingdom, b.kingdom) || HasProjectOrConnection(a.id, b.id)) return false;
+        if (!IsStationValid(a) || !IsStationValid(b) || payer == null || payer != a.city || a == b) return "StationGone";
+        if (!RailTrackRoutePlanner.HasPermission(a.kingdom, b.kingdom)) return "NoPermission";
+        if (HasProjectOrConnection(a.id, b.id)) return "TrackExists";
         if (links.TryGetValue(Key(a.id, b.id), out var previous) && previous.State != RailwayLinkState.Revoked)
         {
             previous.Payer = payer.id;
             previous.PlayerDrawn = false;
             Damage(previous);
             previous.NextRepair = SimulationTime.Now;
-            return true;
+            return null;
         }
         var path = RailTrackRoutePlanner.BuildPath(a, b);
-        if (path.Count < 2) return false;
+        if (path.Count < 2) return "TerrainBlocked";
         int budget = Units(CountMissing(path));
-        if (!payer.hasEnoughResourcesFor(Cost(budget))) return false;
         var link = new LinkInfo
         {
             A = a.id, B = b.id, Payer = payer.id, Tiles = path,
             State = RailwayLinkState.Construction, Budget = budget
         };
         ReplaceLink(link);
-        return true;
+        return null;
     }
 
     /// <summary>正在施工的工程和实际可运营通路阻止重复立项，受损或暂停的线路允许重试。</summary>
@@ -127,7 +127,8 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
     internal static bool HasProjectOrConnection(long a, long b)
     {
         if (links.TryGetValue(Key(a, b), out var project) &&
-            project.State is RailwayLinkState.Construction or RailwayLinkState.Repairing) return true;
+            (project.State is RailwayLinkState.Construction or RailwayLinkState.Repairing ||
+             project.State == RailwayLinkState.Paused && project.Reason == "建设资源不足")) return true;
         var visited = new HashSet<long> { a };
         var queue = new Queue<long>();
         queue.Enqueue(a);
@@ -376,6 +377,7 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
             else if (link.State == RailwayLinkState.Paused && link.Reason == "通行许可")
             {
                 link.State = link.ResumeState;
+                link.Reason = "";
                 dirtyConnectivity = true;
             }
         }
@@ -386,17 +388,17 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
             RailwayManualTrackService.Tick();
             var projects = links.Values.Where(l => l.State != RailwayLinkState.Normal &&
                 l.State != RailwayLinkState.Revoked).ToArray();
-            int handled = 0;
-            for (int i = 0; i < projects.Length && handled < ProjectsPerTick; i++)
+            int handled = 0, scanned = 0;
+            for (; scanned < projects.Length && handled < ProjectsPerTick; scanned++)
             {
-                var link = projects[(workCursor + i) % projects.Length];
+                var link = projects[(workCursor + scanned) % projects.Length];
                 if (link.State == RailwayLinkState.Paused)
                 {
-                    var payer = World.world.cities.get(link.Payer);
-                    if (link.Reason != "建设资源不足" || payer == null ||
-                        !payer.hasEnoughResourcesFor(Cost(Math.Max(0, Units(link.Laid + CountMissing(link.Tiles)) - link.Paid))))
-                        continue;
-                    link.State = link.ResumeState;
+                    if (link.Reason != "建设资源不足") continue;
+                    // 从停工位置重新试铺，其他线路新铺的共用轨道可以免费通过。
+                    BuildBatch(link);
+                    handled++;
+                    continue;
                 }
                 if (link.State == RailwayLinkState.Damaged)
                 {
@@ -408,7 +410,7 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
                     BuildBatch(link);
                 handled++;
             }
-            if (projects.Length > 0) workCursor = (workCursor + Math.Max(1, handled)) % projects.Length;
+            if (projects.Length > 0) workCursor = (workCursor + scanned) % projects.Length;
             foreach (var link in links.Values.Where(l => l.State == RailwayLinkState.Normal))
                 if (!IsOperational(link)) Damage(link);
         }
@@ -448,33 +450,65 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
         link.Reason = "";
     }
 
-    /// <summary>一批先校验和检查余额，成功铺轨后只扣累计新增的费用。</summary>
+    /// <summary>按剩余库存选择本轮能支付的最长一段，校验占地后只为新轨道扣费。</summary>
     /// <param name="link">正在施工或维修的工程。</param>
     private static void BuildBatch(LinkInfo link)
     {
         var a = World.world.buildings.get(link.A);
         var b = World.world.buildings.get(link.B);
-        var payer = World.world.cities.get(link.Payer);
-        int end = Math.Min(link.Tiles.Count, link.Cursor + TilesPerBatch);
-        var batch = link.Tiles.Skip(link.Cursor).Take(end - link.Cursor).ToArray();
-        if (batch.Any(t => !RailTrackRoutePlanner.CanBuildWithClearance(t, a, b)))
+        // 只允许当前端点城市出资，避免站点易主后仍从原城市扣款。
+        var payer = b.city?.id == link.Payer ? b.city : a.city;
+        var partner = payer == a.city ? b.city : a.city;
+        if (partner == payer || partner?.kingdom != payer?.kingdom) partner = null;
+        int limit = Math.Min(link.Tiles.Count, link.Cursor + TilesPerBatch);
+        int end = link.Cursor, missing = 0, due = 0;
+        ConstructionCost first = null, second = null;
+        for (; end < limit; end++)
         {
-            Damage(link);
+            var tile = link.Tiles[end];
+            if (!NeedsTrack(tile)) continue;
+            int next = Units(link.Laid + missing + 1) - link.Paid;
+            if (next > due)
+            {
+                if (!RailwayFunding.TrySplit(payer, partner, next, out var x, out var y)) break;
+                first = x;
+                second = y;
+                due = next;
+            }
+            missing++;
+        }
+        if (end == link.Cursor && end < limit)
+        {
+            if (link.State != RailwayLinkState.Paused) Pause(link, "建设资源不足");
             return;
         }
-        var missing = batch.Where(NeedsTrack).ToArray();
-        int due = Units(link.Laid + missing.Length) - link.Paid;
-        if (payer == null || !payer.hasEnoughResourcesFor(Cost(due)))
+        if (link.State == RailwayLinkState.Paused)
         {
-            Pause(link, "建设资源不足");
-            return;
+            link.State = link.ResumeState;
+            link.Reason = "";
         }
-        foreach (var tile in batch) RailTrackRoutePlanner.ClearForTrack(tile);
-        foreach (var tile in missing) tile.setTopTileType(TopTileTypes.TrainTrack);
-        link.Laid += missing.Length;
-        if (due > 0) payer.spendResourcesForBuildingAsset(Cost(due));
+        for (int i = link.Cursor; i < end; i++)
+            if (!RailTrackRoutePlanner.CanBuildWithClearance(link.Tiles[i], a, b))
+            {
+                Damage(link);
+                return;
+            }
+        for (int i = link.Cursor; i < end; i++)
+        {
+            var tile = link.Tiles[i];
+            if (!NeedsTrack(tile)) continue;
+            RailTrackRoutePlanner.ClearForTrack(tile);
+            tile.setTopTileType(TopTileTypes.TrainTrack);
+        }
+        if (due > 0)
+        {
+            payer.spendResourcesForBuildingAsset(first);
+            if (second != null) partner.spendResourcesForBuildingAsset(second);
+        }
+        link.Laid += missing;
         link.Paid += due;
         link.Cursor = end;
+        if (end < limit) Pause(link, "建设资源不足");
         if (end < link.Tiles.Count) return;
         if (IsOperational(link))
         {
@@ -501,9 +535,6 @@ public sealed class TrainTrackRepairSystem : BaseSystem, IWorldStateClearable
     /// <summary>每八格向上取整，不为站内空间和共用轨道付费。</summary>
     /// <param name="tiles">新铺格数。</param>
     private static int Units(int tiles) => (tiles + 7) / 8;
-    /// <summary>每份轨道需要木、石、普通金属各一。</summary>
-    /// <param name="units">费用份数。</param>
-    private static ConstructionCost Cost(int units) => new(units, units, units);
     /// <summary>车站内部使用专用路径，不改写建筑下面的地形。</summary>
     /// <param name="tile">候选轨道格。</param>
     private static bool NeedsTrack(WorldTile tile)

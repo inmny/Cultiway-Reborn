@@ -90,6 +90,8 @@ namespace Cultiway.Content.Patch
         private static string tryLoadCultureWarriorSkin(Actor pActor, string defaultSkin)
         {
             var skinID = GetCultureSkinID(pActor);
+            if (pActor.asset == Actors.EasternHuman && VillageMilitary.MilitaryRoster.Post(pActor) is { } post)
+                return post.Skin;
             if (skinID == -1) return defaultSkin;
             
             return pActor.asset.skin_warrior[skinID % pActor.asset.skin_warrior.Length];

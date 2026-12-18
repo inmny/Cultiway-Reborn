@@ -113,10 +113,11 @@ namespace Cultiway.Content.Patch
             {
                 TrainTrackRepairSystem.MarkTileDamaged(__instance);
                 // 读档先恢复地表、后恢复地形；加载结束后原版会统一绘制地图。
-                if (!SmoothLoader.isLoading() &&
-                    (__state == TopTileTypes.TrainTrack || __instance.top_type == TopTileTypes.TrainTrack))
+                if (!SmoothLoader.isLoading() && (__state?.road == true || __instance.top_type?.road == true))
                 {
-                    World.world.redrawRenderedTile(__instance);
+                    if (__state == TopTileTypes.TrainTrack || __instance.top_type == TopTileTypes.TrainTrack)
+                        World.world.redrawRenderedTile(__instance);
+                    // 道路新建、升级或拆除时，相邻直轨也要重新判断是否显示道口。
                     foreach (WorldTile neighbour in __instance.neighbours)
                         if (neighbour.top_type == TopTileTypes.TrainTrack)
                             World.world.redrawRenderedTile(neighbour);
@@ -183,18 +184,10 @@ namespace Cultiway.Content.Patch
         private static bool WorldTilemap_getVariation(WorldTile pTile, ref Tile __result)
         {
             if (pTile.top_type != TopTileTypes.TrainTrack || pTile.top_type.sprites._tiles.Count != 16) return true;
-            // 根据相邻四格是否是铁轨来确定编号，顺序为 上下左右
-            byte connection = 0;
-            if (Railways.RailwayStationService.ConnectsTrack(pTile, pTile.tile_up))
-                connection |= 0b1000;
-            if (Railways.RailwayStationService.ConnectsTrack(pTile, pTile.tile_down))
-                connection |= 0b0100;
-            if (Railways.RailwayStationService.ConnectsTrack(pTile, pTile.tile_left))
-                connection |= 0b0010;
-            if (Railways.RailwayStationService.ConnectsTrack(pTile, pTile.tile_right))
-                connection |= 0b0001;
-
-            __result = pTile.top_type.sprites.getVariation(connection);
+            int connection = Railways.RailwayCrossing.Connections(pTile);
+            __result = Railways.RailwayCrossing.IsDeck(pTile, connection)
+                ? TopTileTypes.CrossingSprites.getVariation(connection == 12 ? 0 : 1)
+                : pTile.top_type.sprites.getVariation(connection);
             return false;
         }
     }

@@ -152,6 +152,7 @@ internal class Manager
         SkavenEvolution.Init();
         ChaosWarbandService.Init();
         VillageMilitary.VillageMilitaryService.Init();
+        ModClass.I.GeneralLogicSystems.Add(new Exploration.SightSystem());
         KnightCombatTriggers.Init();
         KnightBloodline.Init();
         KnightForge.Init();

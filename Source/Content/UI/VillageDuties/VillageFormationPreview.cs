@@ -22,6 +22,29 @@ internal sealed class VillageFormationPreview : MonoBehaviour
     private Texture2D texture;
     /// <summary>标题和图例。</summary>
     private Text heading;
+    /// <summary>切换真实兵种与原编制槽位。</summary>
+    private bool showGrid = true;
+    /// <summary>按个人兵种排列的像素颜色。</summary>
+    internal static readonly Color32[] Colors =
+    [
+        new(177,185,187,255), new(96,210,204,255), new(241,210,110,255),
+        new(255,163,117,255), new(255,128,148,255), new(163,187,255,255),
+        new(204,154,255,255), new(105,191,255,255), new(162,218,120,255),
+        new(255,184,64,255), new(244,110,215,255), new(110,212,228,255)
+    ];
+
+    /// <summary>只改变显示方式，不修改实际队伍。</summary>
+    internal void Toggle() => showGrid = !showGrid;
+
+    /// <summary>从编辑器返回时展示实际展开结果。</summary>
+    internal void ShowGrid() => showGrid = true;
+
+    /// <summary>编辑画笔与预览共用图例。</summary>
+    internal static string KindName(int kind) => WindowVillageDuties.T(kind switch
+    {
+        FormationSlot.Horse => "Custom.Horse", FormationSlot.Cart => "Custom.Cart",
+        _ => "Branch." + (SoldierBranch)kind
+    });
 
     /// <summary>在所属页面建立一次预览。</summary>
     /// <param name="parent">编制页面容器。</param>
@@ -47,6 +70,11 @@ internal sealed class VillageFormationPreview : MonoBehaviour
     /// <param name="level">小队、营、整军的预览层级。</param>
     internal void Bind(City city, VillageMilitaryData data, VillageDutyPolicy draft, int unitId, int level)
     {
+        if (showGrid)
+        {
+            DrawGrid(data, draft, unitId, level);
+            return;
+        }
         var points = new List<(Vector2 position, int kind)>();
         if (level == 0)
         {
@@ -105,6 +133,52 @@ internal sealed class VillageFormationPreview : MonoBehaviour
             }
         }
         texture.SetPixels32(pixels); texture.Apply(false, false);
+    }
+
+    /// <summary>同一名士兵的格子连成一块，主格亮边表示朝向。</summary>
+    private void DrawGrid(VillageMilitaryData data, VillageDutyPolicy draft, int unitId, int level)
+    {
+        Array.Clear(pixels, 0, pixels.Length);
+        var teams = BattleDeployment.Select(data, level, unitId).ToList();
+        var members = BattleDeployment.Members(data, teams).ToArray();
+        var grid = new Dictionary<long, (int x, int y)[]>();
+        int total = members.Sum(p => p.cells);
+        int width = BattleGrid.Width(total, draft.Shape);
+        string scope = level == 2 ? WindowVillageDuties.T("Army") :
+            level == 1 ? WindowVillageDuties.T("Battalion") : WindowVillageDuties.T("Squad");
+        if (teams.Count > 0 && level == 0) scope = WindowVillageDuties.SquadName(data, teams[0]);
+        if (teams.Count > 0 && level == 1) scope = WindowVillageDuties.BattalionName(data,
+            data.Battalions.First(b => b.Id == unitId));
+        heading.text = scope + " · " + WindowVillageDuties.F("GridLegend", members.Length, total,
+            members.Count(p => data.Posts.TryGetValue(p.id, out var post) && post.WaitingSince >= 0));
+        if (draft.CustomFormation != null
+            ? CustomBattleGrid.Pack(data, teams, draft.CustomFormation, level, grid)
+            : BattleGrid.Pack(members, 0, 0, width - 1, 0, grid, draft.Shape))
+        {
+            int depth = 1 - grid.Values.Min(a => a[a.Length - 1].y);
+            int span = 1 + grid.Values.Max(a => a[a.Length - 1].x);
+            float step = Mathf.Min(16, (Width - 8f) / span, (Height - 8f) / depth);
+            var counts = new int[Colors.Length];
+            foreach (var pair in grid)
+            {
+                data.Posts.TryGetValue(pair.Key, out var post);
+                int index = FormationSlot.TypeOf(post);
+                counts[index]++;
+                var first = pair.Value[0];
+                var last = pair.Value[pair.Value.Length - 1];
+                int x = (int)((Width - span * step) / 2 + first.x * step);
+                int top = (int)((Height + depth * step) / 2 + first.y * step);
+                int w = Math.Max(1, (int)((last.x - first.x + 1) * step) - 1);
+                int h = Math.Max(1, (int)((first.y - last.y + 1) * step) - 1);
+                for (int dy = 0; dy < h; dy++)
+                for (int dx = 0; dx < w; dx++)
+                    pixels[(top - dy) * Width + x + dx] = dy == 0 && h >= 5 ? new Color32(255,255,255,255) : Colors[index];
+            }
+            heading.text += "\n" + string.Join("  ", Enumerable.Range(0, counts.Length).Where(i => counts[i] > 0)
+                .Select(i => "<color=#" + ColorUtility.ToHtmlStringRGB(Colors[i]) + ">" + KindName(i) + " " + counts[i] + "</color>"));
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
     }
 
     /// <summary>窗口销毁时释放运行期图像。</summary>

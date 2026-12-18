@@ -36,6 +36,7 @@ public sealed class VillageDutyPolicy : KingdomMilitaryPolicy
     public new VillageDutyPolicy Copy()
     {
         var copy = (VillageDutyPolicy)MemberwiseClone();
+        copy.CustomFormation = CustomFormation?.Copy();
         copy.OccupationTargets = new Dictionary<string, int>(OccupationTargets);
         return copy;
     }

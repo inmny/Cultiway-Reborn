@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using HarmonyLib;
+using Cultiway.Content.VillageMilitary;
 
 namespace Cultiway.Content.Patch;
 
@@ -40,8 +41,7 @@ internal static class PatchEquipmentValue
         int expectedCount, string patchedMethod)
     {
         var getValue = AccessTools.Method(typeof(Item), nameof(Item.getValue));
-        var resolveValue = AccessTools.Method(typeof(EquipmentValueService),
-            nameof(EquipmentValueService.ResolveItemValue));
+        var resolveValue = AccessTools.Method(typeof(PatchEquipmentValue), nameof(LootValue));
         var replaced = 0;
 
         foreach (var instruction in instructions)
@@ -68,15 +68,27 @@ internal static class PatchEquipmentValue
                 $"{patchedMethod} 中预期替换 {expectedCount} 个 Item.getValue 调用，实际为 {replaced} 个");
     }
 
+    /// <summary>只在战利品比较时让不匹配主兵种的装备排在已适配物品之后。</summary>
+    private static int LootValue(Item item, Actor actor)
+    {
+        var asset = item.getAsset();
+        if (asset.equipment_type == EquipmentType.Weapon && MilitaryRoster.Post(actor) is { } post &&
+            !MilitaryRoster.Matches(actor, post, asset)) return int.MinValue;
+        return EquipmentValueService.ResolveItemValue(item, actor);
+    }
+
     private static bool GiveBestItem(Actor actor, List<long> items, City city)
     {
         if (items.Count == 0 || !actor.understandsHowToUseItems()) return false;
+        var post = MilitaryRoster.Post(actor);
+        bool assigned = post != null && items == city.getEquipmentList(EquipmentType.Weapon);
 
         using var bestIndices = new ListPool<int>();
         int bestValue = int.MinValue;
         for (var i = 0; i < items.Count; i++)
         {
             Item candidate = World.world.items.get(items[i]);
+            if (candidate == null || assigned && !MilitaryRoster.Matches(actor, post, candidate.getAsset())) continue;
             int value = EquipmentValueService.ResolveItemValue(candidate, actor);
             if (value < bestValue) continue;
             if (value > bestValue)
@@ -87,10 +99,12 @@ internal static class PatchEquipmentValue
             bestIndices.Add(i);
         }
 
+        if (bestIndices.Count == 0) return false;
         int selectedIndex = bestIndices.GetRandom();
         Item selected = World.world.items.get(items[selectedIndex]);
         ActorEquipmentSlot slot = actor.equipment.getSlot(selected.getAsset().equipment_type);
-        if (!slot.isEmpty() &&
+        if (slot.getItem()?.isCursed() == true) return false;
+        if (!slot.isEmpty() && (!assigned || MilitaryRoster.Matches(actor, post, slot.getItem().getAsset())) &&
             bestValue <= EquipmentValueService.ResolveItemValue(slot.getItem(), actor)) return false;
 
         Item replaced = slot.getItem();
@@ -101,6 +115,7 @@ internal static class PatchEquipmentValue
         if (replaced != null) city.data.equipment.addItem(city, replaced, items);
         ref int storageVersion = ref StorageVersionRef(city);
         storageVersion++;
+        if (assigned) post.WaitingSince = -1;
         return true;
     }
 
@@ -125,6 +140,7 @@ internal static class PatchEquipmentValue
             city.tryToPutItem(current);
         }
         slot.setItem(crafted, actor);
+        if (type == EquipmentType.Weapon && MilitaryRoster.Post(actor) is { } post) post.WaitingSince = -1;
         actor.spendMoney(selected.get_total_cost);
         if (selected.cost_resource_id_1 != "none")
             city.takeResource(selected.cost_resource_id_1, selected.cost_resource_1);
@@ -140,6 +156,7 @@ internal static class PatchEquipmentValue
         Item current)
     {
         var candidates = new HashSet<EquipmentAsset>();
+        var post = type == EquipmentType.Weapon ? MilitaryRoster.Post(actor) : null;
         string subtype;
         if (type == EquipmentType.Weapon)
         {
@@ -150,7 +167,8 @@ internal static class PatchEquipmentValue
 
             foreach (EquipmentAsset asset in AssetManager.items.pot_weapon_assets_all)
             {
-                if (EquipmentValueService.ResolvePreferenceBonus(asset, actor) > 0) candidates.Add(asset);
+                if (post != null ? MilitaryRoster.Matches(actor, post, asset) :
+                    EquipmentValueService.ResolvePreferenceBonus(asset, actor) > 0) candidates.Add(asset);
             }
         }
         else
@@ -161,9 +179,10 @@ internal static class PatchEquipmentValue
 
         int currentValue = EquipmentValueService.ResolveItemValue(current, actor);
         using var bestAssets = new ListPool<EquipmentAsset>();
-        int bestValue = currentValue;
+        int bestValue = post != null && !MilitaryRoster.Matches(actor, post, current?.getAsset()) ? int.MinValue : currentValue;
         foreach (EquipmentAsset candidate in candidates)
         {
+            if (post != null && !MilitaryRoster.Matches(actor, post, candidate)) continue;
             if (candidate.isTemplateAsset() || !CanAfford(actor, candidate, city)) continue;
             int value = EquipmentValueService.ResolveAssetValue(candidate, actor);
             if (value <= bestValue) continue;

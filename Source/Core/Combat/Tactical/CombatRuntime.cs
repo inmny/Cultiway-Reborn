@@ -263,6 +263,8 @@ internal sealed class CombatMovementOrder
 internal enum CombatMovementKind
 {
     None,
+    /// <summary>按军队共同确定的接敌阵位移动。</summary>
+    Formation,
     Advance,
     Reposition,
     Regroup,

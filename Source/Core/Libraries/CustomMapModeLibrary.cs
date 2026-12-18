@@ -186,16 +186,18 @@ public class CustomMapModeLibrary : AssetLibrary<CustomMapModeAsset>
         return asset;
     }
 
-    private static PowerButton CreateMapModeButton(CustomMapModeAsset asset)
+    /// <summary>原版图层栏和模组页签共用同一套按钮初始化。</summary>
+    internal static PowerButton CreateMapModeButton(CustomMapModeAsset asset, Transform parent = null)
     {
-        PowerButton prefab = ResourcesFinder.FindResource<PowerButton>(GetMapModeButtonPrefabName(asset));
+        string name = GetMapModeButtonPrefabName(asset);
+        PowerButton prefab = parent?.Find(name)?.GetComponent<PowerButton>() ?? ResourcesFinder.FindResource<PowerButton>(name);
         bool wasActive = prefab.gameObject.activeSelf;
         if (wasActive)
         {
             prefab.gameObject.SetActive(false);
         }
 
-        PowerButton button = UnityEngine.Object.Instantiate(prefab);
+        PowerButton button = UnityEngine.Object.Instantiate(prefab, parent, false);
         if (wasActive)
         {
             prefab.gameObject.SetActive(true);
@@ -212,7 +214,7 @@ public class CustomMapModeLibrary : AssetLibrary<CustomMapModeAsset>
         tip.textOnClick = asset.toggle_name;
         tip.textOnClickDescription = asset.toggle_name + "_description";
         tip.text_description_2 = "hotkey_tip_zone_switch";
-        tip.type = "normal";
+        tip.type = asset.uses_meta_layer_button && asset.max_value > 0 ? "tip_zone_mode" : "normal";
         tip.showOnClick = false;
         button.gameObject.SetActive(true);
         button.checkToggleIcon();
@@ -265,7 +267,7 @@ public class CustomMapModeLibrary : AssetLibrary<CustomMapModeAsset>
         PlayerOptionData data = option.data;
         if (data.boolVal)
         {
-            DisableAllOtherMapModes(power.id);
+            PowerLibrary.disableAllOtherMapModes(power.id);
             string title = power.getTranslatedName();
             if (showOption)
             {
@@ -284,16 +286,6 @@ public class CustomMapModeLibrary : AssetLibrary<CustomMapModeAsset>
         if (asset.redirect_map_mode == MetaTypeExtend.Sect)
         {
             ZoneMetaDataVisualizer.clearAll();
-        }
-    }
-
-    private static void DisableAllOtherMapModes(string activePowerId)
-    {
-        for (int i = 0; i < AssetManager.powers.list.Count; i++)
-        {
-            GodPower power = AssetManager.powers.list[i];
-            if (!power.map_modes_switch || power.id == activePowerId) continue;
-            PlayerConfig.dict[power.toggle_name].boolVal = false;
         }
     }
 

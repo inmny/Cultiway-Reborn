@@ -30,7 +30,7 @@ namespace Cultiway.Patch
         private const PathTileFlags RuntimeTileFlags = PathTileFlags.HasType | PathTileFlags.Block |
                                                        PathTileFlags.Lava | PathTileFlags.Ocean |
                                                        PathTileFlags.Liquid | PathTileFlags.DamageUnits |
-                                                       PathTileFlags.Fire;
+                                                       PathTileFlags.Fire | PathTileFlags.Underpass;
         private static readonly ConcurrentDictionary<long, CalibrationState> CalibrationStates = new();
 
         /**寻路调整方案
@@ -1032,7 +1032,7 @@ namespace Cultiway.Patch
                 return PathProcessResult.Abort(PathFailureReason.StepBlocked);
             }
 
-            if (isBoat && !tile.isGoodForBoat())
+            if (isBoat && !tile.isGoodForBoat() && !RoadTravelSpeed.Underpass(tile))
             {
                 actor.callbacks_cancel_path_movement?.Invoke(actor);
                 return PathProcessResult.Abort(PathFailureReason.StepBlocked);

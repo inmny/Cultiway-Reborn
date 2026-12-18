@@ -92,6 +92,157 @@ Cultiway.Village.Vacant,空缺,Vacant
 Cultiway.Village.Expand,展开,Expand
 Cultiway.Village.Collapse,收起,Collapse
 Cultiway.Village.Formation,阵列,Formation
+Cultiway.Village.Deploy,地图布阵,Deploy on map
+Cultiway.Village.ReturnAI,交还指挥,Give back control
+Cultiway.Village.GridMode,兵种／编制,Troops / roster
+Cultiway.Village.ShapeLabel,国家阵型 · {0}（点击选择）,Formation · {0} (choose)
+Cultiway.Village.ShapeMenu,选择国家阵型,Choose national formation
+Cultiway.Village.ShapeDraft,（编辑草稿）, (draft)
+Cultiway.Village.ShapeApplied,（已应用）, (applied)
+Cultiway.Village.Shape.Line,一字阵,Line
+Cultiway.Village.Shape.Wings,雁行阵,Wings
+Cultiway.Village.Shape.Square,方阵,Square
+Cultiway.Village.Shape.Column,纵队,Column
+Cultiway.Village.Custom.Editor,自定义战阵编辑器,Formation editor
+Cultiway.Village.Custom.Level0,小队 · 排士兵,Squad · Soldiers
+Cultiway.Village.Custom.Level1,营 · 排小队,Battalion · Squads
+Cultiway.Village.Custom.Level2,团 · 排营,Regiment · Battalions
+Cultiway.Village.Custom.Horse,骑兵,Cavalry
+Cultiway.Village.Custom.Cart,战车,Chariot
+Cultiway.Village.Custom.Name,阵图名称,Formation name
+Cultiway.Village.Custom.Search,搜索阵图,Search formations
+Cultiway.Village.Custom.Library,载入阵图,Load formation
+Cultiway.Village.Custom.Load,切换 · {0},Load · {0}
+Cultiway.Village.Custom.Save,保存阵图,Save
+Cultiway.Village.Custom.New,新建,New
+Cultiway.Village.Custom.Less,−,−
+Cultiway.Village.Custom.More,+,+
+Cultiway.Village.Custom.Columns,列 {0},Cols {0}
+Cultiway.Village.Custom.Rows,行 {0},Rows {0}
+Cultiway.Village.Custom.Gap,间距 {0},Gap {0}
+Cultiway.Village.Custom.Select,框选,Select
+Cultiway.Village.Custom.Paint,绘制,Paint
+Cultiway.Village.Custom.Move,移动,Move
+Cultiway.Village.Custom.Copy,复制,Copy
+Cultiway.Village.Custom.Mirror,左右镜像,Mirror
+Cultiway.Village.Custom.Rotate,旋转 90°,Turn 90°
+Cultiway.Village.Custom.Undo,撤销,Undo
+Cultiway.Village.Custom.Clear,清空本层,Clear tier
+Cultiway.Village.Custom.Draft,用于军制草稿（返回后点应用）,Use in draft · Apply on return
+Cultiway.Village.Custom.Deploy,临时布阵,Deploy once
+Cultiway.Village.Custom.Close,关闭,Close
+Cultiway.Village.Custom.Default,自定义阵,Custom
+Cultiway.Village.Custom.Invalid,请输入 1 至 24 字的名称，不能包含尖括号。,Enter a name of 1–24 characters without angle brackets.
+Cultiway.Village.Custom.Saved,已保存到本国阵图库。国家默认阵型未变。,Saved in this kingdom. The default formation is unchanged.
+Cultiway.Village.Custom.Unavailable,请启用三级战团并选择有兵员的队伍。,Enable army organization and select a staffed unit.
+Cultiway.Village.Custom.Bounds,行列范围 1–24，间距 0–4。缩小时请先移走边缘阵位。,Rows and columns 1–24 · Gap 0–4. Move edge pieces before shrinking.
+Cultiway.Village.Custom.Collision,位置重叠或超出边界，原阵图已保留。,Overlap or out of bounds. The layout is unchanged.
+Cultiway.Village.Custom.NeedSelection,请先框选要操作的阵位。,Select pieces first.
+Cultiway.Village.Custom.Place,点击目标区域左上角放置。点绘制可取消。,Click the destination’s top left corner. Choose Paint to cancel.
+Cultiway.Village.Custom.Selecting,按住左键框选，再点移动、复制、镜像或旋转。选中一格即可操作整块。,Drag to select whole pieces. Then move / copy / mirror / rotate.
+Cultiway.Village.Custom.Brush,画笔 · {0} {1}　每格放一名士兵,Brush · {0} {1} · One soldier per piece
+Cultiway.Village.Custom.Group1,每格一支小队，双击色块编辑该队。,One squad per cell. Double-click to edit that squad.
+Cultiway.Village.Custom.Group2,每格一个营，双击色块编辑该营。,One battalion per cell. Double-click to edit that battalion.
+Cultiway.Village.Custom.Choose,选择阵图,Choose formation
+Cultiway.Village.Custom.Pick1,选择小队,Choose squad
+Cultiway.Village.Custom.Pick2,选择营,Choose battalion
+Cultiway.Village.Custom.Shared,通用格（沿用下层）,Shared layout
+Cultiway.Village.Custom.Back,完成返回,Done
+Cultiway.Village.Custom.Discard,放弃并返回,Discard edits
+Cultiway.Village.Custom.Incomplete,请为本级阵图命名并至少放置一个色块。,Name this layout and place at least one piece on this tier.
+Cultiway.Village.Custom.Double,双击这个色块编辑它的内部阵型。,Double-click this piece to edit its layout.
+Cultiway.Village.Custom.Nested,完成返回只改当前色块。保存阵图会另行写入本国阵图库。,Done changes this piece only. Save also writes to the kingdom library.
+Cultiway.Village.Custom.UnitsHelp,先选已保存的下级阵图再绘制。右键擦除，双击编辑单格。颜色代表人数最多的兵种。,Pick a saved unit and paint. Right-click erases. Double-click edits one unit. Color shows the largest branch.
+Cultiway.Village.Custom.Demand,每份需 {0} 人 · {1},Per layout · {0} people · {1}
+Cultiway.Village.Custom.People,需 {0} 人 · 缺 {1} 人 · 已选 {2} 队　负数为缺员,Need {0} · Short {1} · {2} squads · Minus = missing
+Cultiway.Village.Custom.Groups,需 {0} 支 · 实有 {1} 支 · 缺 {2} 支,Need {0} units · Have {1} · Short {2}
+Cultiway.Village.Custom.Help,左键绘制，右键擦除。保存小队阵图后可在营层选用。同级同名保存会覆盖原图。,Left to paint · Right to erase. Save a squad to use in a battalion. Same name and tier replaces the original.
+Cultiway.Village.RotateFormation,{0} · 旋转 90° [R],{0} · Turn 90° [R]
+Cultiway.Village.Facing.0,朝北,North
+Cultiway.Village.Facing.1,朝东,East
+Cultiway.Village.Facing.2,朝南,South
+Cultiway.Village.Facing.3,朝西,West
+Cultiway.Village.Manual,手动布阵,Manual
+Cultiway.Village.Routed,溃退,Routing
+Cultiway.Village.Morale,士气 {0}% · 凝聚 {1}%,Morale {0}% · Cohesion {1}%
+Cultiway.Village.GridLegend,{0} 人 · {1} 格 · 缺装 {2} 人 · 徒步 1 / 骑兵 2 / 战车 4,{0} soldiers · {1} cells · {2} waiting · Foot 1 / Rider 2 / Chariot 4
+Cultiway.Village.NoTroops,选区没有可调动的队伍,No available squads
+Cultiway.Village.Blocked,地块受阻或无法到达，保留原令,Blocked or unreachable · Previous orders kept
+Cultiway.Village.DrawHint,{0} · {1} 队 · 左键放置，右键退出,{0} · {1} squads · Left click to place · Right click to exit
+Cultiway.Village.EndMap,关闭面板,Close panel
+Cultiway.Village.Deployed,已下令 · 关闭面板后仍保持阵位,Deployed · Close to keep orders
+Cultiway.Village.Equipped,装备已匹配,Equipment matched
+Cultiway.Village.PendingGear,待村庄补发装备,Awaiting equipment
+Cultiway.Village.ChooseBranch,切换 · {0},Cycle · {0}
+Cultiway.Village.AssignBranch,确定调任,Assign
+Cultiway.Village.BranchBusy,当前无法调任，请在安全时重试,Reassign when available
+Cultiway.Village.Cells.1,徒步 · 1 格,Foot · 1 cell
+Cultiway.Village.Cells.2,骑兵 · 2 格,Rider · 2 cells
+Cultiway.Village.Cells.4,战车 · 4 格,Chariot · 4 cells
+Cultiway.Village.Branch.Militia,民兵（后备）,Militia (reserve)
+Cultiway.Village.Branch.Infantry,步兵,Infantry
+Cultiway.Village.Branch.Archer,弓兵,Archer
+Cultiway.Village.Branch.Blade,刀兵,Swordsman
+Cultiway.Village.Branch.Barbarian,蛮兵,Axeman
+Cultiway.Village.Branch.Breaker,破甲军,Breaker
+Cultiway.Village.Branch.Cultivator,方士,Cultivator
+Cultiway.Village.Branch.Mage,法师团,Mage
+Cultiway.Village.Branch.Knight,骑士团,Knight
+Cultiway.Village.Duty.Line,阵列,Line
+Cultiway.Village.Duty.Ranged,远程,Ranged
+Cultiway.Village.Duty.Mobile,机动,Mobile
+Cultiway.Village.Duty.Support,支援,Support
+Cultiway.Village.Duty.Special,特种,Special
+Cultiway.Village.Culture.1.Line,乡勇,Local Line
+Cultiway.Village.Culture.1.Ranged,猎手,Local Ranged
+Cultiway.Village.Culture.1.Mobile,轻卒,Local Mobile
+Cultiway.Village.Culture.1.Support,乡卫,Local Support
+Cultiway.Village.Culture.1.Special,乡术队,Local Special
+Cultiway.Village.Culture.chunqiu.Line,国人甲士,Chunqiu Line
+Cultiway.Village.Culture.chunqiu.Ranged,射士,Chunqiu Ranged
+Cultiway.Village.Culture.chunqiu.Mobile,战车队,Chunqiu Chariots
+Cultiway.Village.Culture.chunqiu.Support,旌旗卫,Chunqiu Support
+Cultiway.Village.Culture.chunqiu.Special,巫祝,Chunqiu Special
+Cultiway.Village.Culture.tang.Line,府兵,Tang Line
+Cultiway.Village.Culture.tang.Ranged,羽林射士,Tang Ranged
+Cultiway.Village.Culture.tang.Mobile,骁卫,Tang Mobile
+Cultiway.Village.Culture.tang.Support,千牛卫,Tang Support
+Cultiway.Village.Culture.tang.Special,玄门道士,Tang Special
+Cultiway.Village.Culture.song.Line,禁军,Song Line
+Cultiway.Village.Culture.song.Ranged,神臂军,Song Ranged
+Cultiway.Village.Culture.song.Mobile,骁捷军,Song Mobile
+Cultiway.Village.Culture.song.Support,厢军,Song Support
+Cultiway.Village.Culture.song.Special,司天术士,Song Special
+Cultiway.Village.Culture.yuan.Line,宿卫,Yuan Line
+Cultiway.Village.Culture.yuan.Ranged,游射手,Yuan Ranged
+Cultiway.Village.Culture.yuan.Mobile,怯薛骑兵,Yuan Keshig
+Cultiway.Village.Culture.yuan.Support,随营卫,Yuan Support
+Cultiway.Village.Culture.yuan.Special,萨满,Yuan Special
+Cultiway.Village.Culture.ming.Line,营兵,Ming Line
+Cultiway.Village.Culture.ming.Ranged,神机营军士,Ming Ranged
+Cultiway.Village.Culture.ming.Mobile,游骑,Ming Cavalry
+Cultiway.Village.Culture.ming.Support,旗军,Ming Support
+Cultiway.Village.Culture.ming.Special,道录法师,Ming Special
+Cultiway.Village.Culture.qing.Line,旗兵,Qing Line
+Cultiway.Village.Culture.qing.Ranged,前锋射手,Qing Ranged
+Cultiway.Village.Culture.qing.Mobile,骁骑营,Qing Cavalry
+Cultiway.Village.Culture.qing.Support,护军,Qing Support
+Cultiway.Village.Culture.qing.Special,祭司,Qing Special
+Cultiway.Village.Culture.modern.Line,步卒,Modern Line
+Cultiway.Village.Culture.modern.Ranged,远程班员,Modern Ranged
+Cultiway.Village.Culture.modern.Mobile,侦察兵,Modern Mobile
+Cultiway.Village.Culture.modern.Support,勤务兵,Modern Support
+Cultiway.Village.Culture.modern.Special,异能干员,Modern Special
+Cultiway.Village.Culture.fusang.Line,足轻,Fusang Line
+Cultiway.Village.Culture.fusang.Ranged,弓取,Fusang Ranged
+Cultiway.Village.Culture.fusang.Mobile,武者,Fusang Mobile
+Cultiway.Village.Culture.fusang.Support,旗本,Fusang Support
+Cultiway.Village.Culture.fusang.Special,阴阳师,Fusang Special
+Cultiway.Village.Culture.chaoxian.Line,正军,Joseon Line
+Cultiway.Village.Culture.chaoxian.Ranged,射手,Joseon Ranged
+Cultiway.Village.Culture.chaoxian.Mobile,斥候,Joseon Mobile
+Cultiway.Village.Culture.chaoxian.Support,别卫,Joseon Support
+Cultiway.Village.Culture.chaoxian.Special,道士,Joseon Special
 Cultiway.Village.Acting,日常代理：{0},Routine acting captain: {0}
 Cultiway.Village.Free,自由活动,Free activity
 Cultiway.Village.Task.0,列队操练,Formation training

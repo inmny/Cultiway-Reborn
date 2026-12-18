@@ -292,7 +292,7 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
     /// <summary>土路、石板中心格和柏油中心格用来决定道路走向。</summary>
     /// <param name="tile">相邻的道路格。</param>
     internal static bool IsCenter(WorldTile tile) => tile?.top_type != null &&
-        (tile.top_type == TopTileLibrary.road || tile.top_type == TopTileTypes.BrickRoad ||
+        (RoadBridge.IsDeck(tile) || tile.top_type == TopTileLibrary.road || tile.top_type == TopTileTypes.BrickRoad ||
          tile.top_type == TopTileTypes.AsphaltRoadHorizontal ||
          tile.top_type == TopTileTypes.AsphaltRoadVertical || tile.top_type == TopTileTypes.AsphaltRoadJunction);
 

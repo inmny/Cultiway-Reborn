@@ -156,6 +156,13 @@ public static class CoordinatedActivityService
                Activities.ContainsKey(activityId);
     }
 
+    /// <summary>判断人物当前是否实际占有指定行动的席位。</summary>
+    /// <param name="actorId">人物编号。</param>
+    /// <param name="activityId">需要核对的行动编号。</param>
+    internal static bool IsAssignedTo(long actorId, long activityId) =>
+        activityId > 0 && ActorAssignments.TryGetValue(actorId, out var assignment) &&
+        assignment.ActivityId == activityId;
+
     /// <summary>显式取消一个活动实例。</summary>
     public static bool Cancel(long activityId)
     {

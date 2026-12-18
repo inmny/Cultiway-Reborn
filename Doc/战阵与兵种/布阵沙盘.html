@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>东人军制 · 百人布阵沙盘</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2efe7;color:#1a3536;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{max-width:1390px;margin:auto;padding:26px 3vw}header,.bar,.pair,.tools,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.pair{justify-content:space-between}h1{font:700 32px/1.3 SimSun,serif;margin:5px 0 12px}h2{font-size:16px;margin:0}small,.note{font-size:13px;color:#546762}
+.kicker{letter-spacing:3px;font-weight:bold;color:#965129;font-size:13px}button,select{font:inherit;border:1px solid #bac3b9;background:#fffef9;color:inherit;border-radius:6px;padding:6px 11px;cursor:pointer}
+button:hover,select:hover{border-color:#0f7263}button[aria-pressed=true],.dark{background:#155751;color:white;border-color:#155751}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:18px;margin-top:13px}
+.map{background:#162f32;color:#f7f0dc;border-radius:10px;overflow:hidden;align-self:start}
+.bar,.legend{padding:12px 16px;gap:14px;font-size:13px}.bar{justify-content:space-between}.legend{border-top:1px solid #375052;color:#e1e6da}
+canvas{display:block;width:100%;touch-action:none;cursor:crosshair}.map .note{color:#c5d3c6;padding:0 16px 13px}
+aside{background:#fffef8;border:1px solid #d9d9cc;padding:17px;border-radius:10px}section+section{border-top:1px solid #ddddd3;margin-top:14px;padding-top:14px}
+input{width:100%;accent-color:#167065}p{margin:6px 0}strong{font-variant-numeric:tabular-nums}
+#status{color:#9c452b;font-size:15px;font-weight:bold}#details{font-size:13px;min-height:41px}
+#roster{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:8px 0 0}
+#roster button{padding:7px 4px;font-size:13px;background:#fffef8;border-top:4px solid var(--tone)}#roster button[aria-pressed=true]{background:#155751}
+#banner{color:#ffdc91}i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media(max-width:970px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:15px}section+section{margin:0;padding:0;border:0}}
+@media(max-width:620px){main{padding:12px}h1{font-size:25px}button,select{font-size:13px;padding:5px 8px}aside{display:block}section+section{margin-top:10px}#roster{grid-template-columns:repeat(3,1fr)}.legend,.bar{gap:7px;padding:8px}}
+#sample{image-rendering:pixelated;object-fit:contain;width:88px;height:68px;background:#eeeade;border-radius:6px}
+#special{display:flex;gap:10px;align-items:center;margin:10px 0}#details{min-height:0}
+#supply{margin-top:12px;background:#fffef8;border:1px solid #d9d9cc;border-radius:9px;padding:12px 16px}
+#supply .tools{margin-top:8px}#supply p{margin-bottom:0}#waiting{color:#995225}button:disabled{opacity:.5;cursor:default}
+</style>
+<main>
+<header><div><div class="kicker">东人军制　/　战阵规划</div><h1>百人布阵沙盘</h1></div>
+<div class="tools"><label>文化 <select id="style"></select></label><button id="reset">重置沙盘</button></div></header>
+<div class="tools" id="tools"><select id="shape" aria-label="阵型"><option>一字阵</option><option>雁行阵</option><option>方阵</option><option>纵队</option></select>
+<button id="drag">拖线布阵</button><button id="edit">移动单兵</button><button id="rock">标记障碍</button><button id="turn">右转 90°</button><button id="back">撤销</button><button id="color">按体型着色</button><button id="byBranch">按兵种着色</button></div>
+<div class="layout">
+<div>
+<div class="map">
+<div class="bar"><strong id="headline"></strong><span id="banner" role="status"></span></div>
+<canvas id="grid" width="1440" height="840" aria-label="72 列 42 行阵图"></canvas>
+<div class="legend" id="legend"></div><div class="note" id="hint"></div>
+</div>
+<div id="roster"></div>
+<div id="supply">
+<div class="pair"><h2>村庄配装 · <span id="who"></span></h2><small id="waiting" role="status"></small></div>
+<div class="tools">
+<label>成员 <select id="member"></select></label>
+<label>兵种 <select id="branch"></select></label>
+<button id="delivery" class="dark">模拟到货 +1</button>
+</div>
+<p id="outcome" role="status"></p>
+<p class="note" id="eligibility"></p>
+</div>
+</div>
+<aside>
+<section><div class="pair"><h2 id="doctrine"></h2><button id="all">全军</button></div><p class="note" id="feature"></p>
+<div id="special"><img id="sample" alt=""><div><strong id="kindLabel"></strong><div class="note" id="sampleInfo"></div></div></div>
+<p id="details"></p><div class="note">徒步 1×1　骑兵 1×2　战车 2×2<br>亮边指向阵前，叉号表示障碍。</div></section>
+<section>
+<div class="pair"><h2 id="unit">一队</h2><strong id="status"></strong></div>
+<label class="pair">小队士气 <strong id="mv"></strong><input id="morale" type="range" min="0" max="100" value="90"></label>
+<label class="pair">实际到位 <strong id="pv"></strong><input id="present" type="range" min="0" max="10" value="10"></label>
+<div class="pair">凝聚度 <strong id="cv"></strong></div>
+<p class="note" id="reason"></p>
+<div class="pair"><button id="pressure" class="dark">受压 1 秒</button><button id="safe">安全 5 秒</button></div>
+<p class="note">选阵图下方的队卡可单独调整。虚线标出无法稳定保持的阵位，人数保持不变。</p>
+</section>
+</aside>
+</div>
+<p class="note">离线设计演示 · 假定机动队为文化特色队，其他成员徒步。点选阵中士兵可试换兵种，模拟到货按缺装顺序发放。切换文化恢复该文化的百人示例。阵型菜单重新排布全军，拖线只调动所选范围。此页不读取或修改游戏。</p>
+</main>
+<script>
+"use strict";
+const cultures=[["通用 1","乡勇","猎手","轻卒","乡卫","乡术队","40/20/20/10/10","均衡横阵，留一队补缺，单翼人数较少"],["春秋 chunqiu","国人甲士","射士","战车队","旌旗卫","巫祝","50/20/10/10/10","方阵围绕主旗整队，转向时等待相邻小队"],["唐 tang","府兵","羽林射士","骁卫","千牛卫","玄门道士","40/20/20/10/10","甲士稳住中军后骁卫才前出，整队不足时等待"],["宋 song","禁军","神臂军","骁捷军","厢军","司天术士","40/30/10/10/10","分两列轮换疲弱队伍，展开需要较大纵深"],["元 yuan","宿卫","游射手","怯薛骑兵","随营卫","萨满","20/20/40/10/10","疏阵，机动队分组离合，狭地收队后失去展开空间"],["明 ming","营兵","神机营军士","游骑","旗军","道录法师","40/20/10/20/10","两个小队结对互援，一队失序时另一队减少前移"],["清 qing","旗兵","前锋射手","骁骑营","护军","祭司","30/20/30/10/10","分旗保留机动预备队，主阵初始宽度较小"],["现代 modern","步卒","远程班员","侦察兵","勤务兵","异能干员","30/30/20/10/10","分散小队各自就近重整，主旗附近互援较少"],["扶桑 fusang","足轻","弓取","武者","旗本","阴阳师","40/20/20/10/10","围绕各队旗分区行动，队长缺位时先选代理"],["朝鲜 chaoxian","正军","射手","斥候","别卫","道士","40/30/10/10/10","优先选择守备阵，待援队到位再扩展正面"]];
+const el=id=>document.getElementById(id),canvas=el('grid'),ctx=canvas.getContext('2d');
+const tones=['#60d2cc','#f1d26e','#f19b61','#8bce80','#c0a1f9'],roles=['阵列','远程','机动','支援','特种'],kinds=['徒步','骑兵','战车'],arrows=['↑','→','↓','←'];
+const W=72,H=42,U=20;
+let army=[],groups=[],selection=-1,mode='drag',obstacles=new Set(),history=[],byKind=false,byBranch=false,down=null,hover=null,msg='';
+const key=(x,y)=>x+y*W;
+const at=(x,y)=>army.find(p=>cells(p).some(c=>c[0]==x&&c[1]==y));
+const turn=([x,y],d)=>[[x,y],[-y,x],[-x,-y],[y,-x]][d];
+function cells(p){
+ const shape=[[[0,0]],[[0,0],[0,1]],[[0,0],[1,0],[0,1],[1,1]]][p.k];
+ return shape.map(c=>{const [x,y]=turn(c,p.d);return [x+p.x,y+p.y]});
+}
+function check(a){
+ const used=new Set();
+ for(const p of a)for(const [x,y] of cells(p)){
+  if(x<0||y<0||x>=W||y>=H)return '超出边界';
+  if(obstacles.has(key(x,y)))return '压到障碍';
+  if(used.has(key(x,y)))return '阵位重叠';
+  used.add(key(x,y));
+ }
+ return '';
+}
+function remember(){history.push([army,[...obstacles]]);if(history.length>30)history.shift()}
+function commit(a){
+ const problem=check(a);if(problem){msg=problem+'，保留原阵';return}
+ remember();army=a;msg='已部署';
+}
+// 每队保留稳定编号，每一乘车仅有一个主格。
+function layout(style){
+ const cols=[6,6,4,2][style],step=style===3?6:7;
+ const idx=r=>groups.flatMap((g,i)=>g.r===r?[i]:[]);
+ const wings=idx(2),half=Math.ceil(wings.length/2);
+ const lines=[[...wings.slice(0,half),...idx(0),...wings.slice(half)],idx(1),idx(4),idx(3)].filter(l=>l.length);
+ return army.map(p=>{
+ if(style<2){
+  const r=lines.findIndex(l=>l.includes(p.g)),count=lines[r].length,col=lines[r].indexOf(p.g);
+  const x=Math.round(35.5+(col-(count-1)/2)*Math.min(10,Math.floor(68/count)));
+  const y=8+8*r+(style===1?Math.min(3,Math.round(Math.abs(col-(count-1)/2))):0);
+  return placed(p,x,y,0);
+ }
+ const row=Math.floor(p.g/cols),count=Math.min(cols,10-row*cols),col=p.g%cols;
+ const x=Math.round(35.5+(col-(count-1)/2)*10),y=style===3?5+step*row:11+step*row+(style===1?Math.round(Math.abs(col-(count-1)/2)*2):0);
+ return placed(p,x,y,0);
+ });
+}
+function placed(p,x,y,d){
+ const a=(p.i%5-2)*(p.k===2?2:1),b=Math.floor(p.i/5)*(p.k?2:1);
+ const [dx,dy]=turn([a,b],d);return {...p,x:x+dx,y:y+dy,d};
+}
+// 配装记录独立于阵位，移动、撤销、到货均不改变军籍和占格。
+const branches=['民兵','步兵','弓兵','刀兵','蛮兵','破甲军','方士','法师团','骑士团'];
+const gear=['村庄余装','矛','弓','剑','斧','锤','修仙适配装备','法师适配装备','骑士适配装备'];
+const branchColors=['#b1b9bb','#60d2cc','#f1d26e','#ffa375','#ff8094','#a3bbff','#cc9aff','#69bfff','#a2da78'];
+let members=[],stock=[],ticket=0;
+for(let i=1;i<=10;i++)el('member').add(new Option(i+' 号'));
+el('member').add(new Option('编外村民'));
+branches.forEach(name=>el('branch').add(new Option(name)));
+function resetSupply(){
+ el('member').selectedIndex=0;
+ stock=branches.map(()=>0);ticket=0;
+ members=army.map(p=>{
+  const branch=[[1,3,4,5][(p.g+p.i)%4],2,3,1,6+p.i%3][p.r];
+  return {branch,equipped:branch,qualification:branch>=6?branch:0,order:0};
+ });
+ members.push({branch:0,equipped:null,qualification:0,order:0});
+}
+function currentIndex(){
+ const n=el('member').selectedIndex;
+ return n===10?100:Math.max(0,selection)*10+n
+}
+function distribute(){
+ // 一件入库只发一次。换下的装备回库后，下一位合适的申请者也能领取。
+ const queue=members.filter(m=>m.order).sort((a,b)=>a.order-b.order);
+ let changed;
+ do{
+  changed=false;
+  for(const m of queue)if(m.order&&stock[m.branch]>0){
+   stock[m.branch]--;stock[m.equipped]++;m.equipped=m.branch;m.order=0;changed=true
+  }
+ }while(changed)
+}
+function syncSupply(){
+ const id=currentIndex(),m=members[id],reserve=id===100;
+ el('who').textContent=reserve?'编外村民':(1+Math.floor(id/10))+' 队 '+(1+id%10)+' 号 · '+kinds[army[id].k];
+ el('branch').selectedIndex=m.branch;
+ [...el('branch').options].forEach((o,i)=>o.disabled=reserve?i!==0:i===0||i>=6&&m.qualification!==i);
+ el('branch').disabled=el('delivery').disabled=reserve;
+ el('waiting').textContent='全村待补 '+members.filter(s=>s.order).length+' 人';
+ const pos=members.filter(s=>s.branch===m.branch&&s.order&&s.order<=m.order).length;
+ el('outcome').textContent=reserve?'民兵只在临时征召时领取余装，不计入这 100 名常备兵。':
+  '现有 '+gear[m.equipped]+'　·　需要 '+gear[m.branch]+'　·　库存 '+stock[m.branch]+'　·　'+(m.order?'保留原装，排第 '+pos+' 位':'已配齐');
+ el('eligibility').textContent=reserve?'解除征召后归还借用物品。':(m.qualification?'具备'+['修仙','魔法','骑士'][m.qualification-6]+'资格。':'无特殊职业资格。')+'选定兵种后优先配发，缺货时按申请顺序等待。到货只模拟当前所需类别。';
+}
+el('member').onchange=syncSupply;
+el('branch').onchange=()=>{
+ const m=members[currentIndex()],n=el('branch').selectedIndex;
+ if(n<1||el('branch').options[n].disabled||m.branch===n){syncSupply();return}
+ m.branch=n;m.order=m.equipped===n?0:++ticket;distribute();syncSupply();draw();
+};
+el('delivery').onclick=()=>{const m=members[currentIndex()];if(m.branch){stock[m.branch]++;distribute();syncSupply()}};
+function reset(){
+ const c=cultures[el('style').selectedIndex],ratios=c[6].split('/').map(Number);
+ const styleKey=c[0].split(' ')[1],specialKind=styleKey==='chunqiu'?2:['yuan','ming','qing'].includes(styleKey)?1:0;
+ const sample=el('sample');
+ sample.hidden=false;
+ sample.onerror=()=>{sample.hidden=true;el('sampleInfo').textContent='缺少贴图，请保留项目资源目录'};
+ sample.alt=c[0].split(' ')[0]+kinds[specialKind];
+ sample.src='../../GameResources/actors/species/civs/Cultiway.EasternHuman/warrior_'+styleKey+'/walk_0.png';
+ el('kindLabel').textContent=c[3]+' · '+kinds[specialKind];
+ el('sampleInfo').textContent='特色队 '+ratios[2]+' 人，每人 '+[1,2,4][specialKind]+' 格';
+ const order=[0,2,1,4,3];army=[];groups=[];selection=-1;obstacles.clear();history=[];down=null;hover=null;
+ for(const r of order)for(let j=0;j<ratios[r]/10;j++){
+ const g=groups.length;
+ groups.push({name:c[r+1],r,m:100,p:10,stress:0,routed:false,regroup:false});
+ for(let i=0;i<10;i++)army.push({g,i,r,k:r===2?specialKind:0});
+ }
+ resetSupply();
+ el('shape').selectedIndex=0;army=layout(0);el('feature').textContent=c[7];el('doctrine').textContent=c[0].split(' ')[0]+' · 推荐编制';msg='请选择队伍或拖线';setMode('drag');sync();
+}
+function placeLine(a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],hor=Math.abs(dx)>=Math.abs(dy),d=hor?(dx>=0?0:2):(dy>=0?1:3);
+ const hasCart=army.some(p=>p.k===2&&(selection<0||p.g===selection));
+ const len=1+Math.max(Math.abs(dx),Math.abs(dy)),cols=Math.max(1,Math.floor(hasCart?len/10:(len+1)/7)),num=selection<0?10:1;
+ return army.map(p=>{
+ if(selection>=0&&p.g!==selection)return p;
+ const idx=num===1?0:p.g,row=Math.floor(idx/cols),count=Math.min(cols,num-row*cols);
+ const gap=Math.min(11,Math.floor(len/count)),[x,y]=turn([Math.round((idx%cols-(count-1)/2)*gap),row*5],d);
+ return placed(p,Math.round((a[0]+b[0])/2)+x,Math.round((a[1]+b[1])/2)+y,d);
+ });
+}
+function rotate(){
+ const part=army.filter(p=>selection<0||p.g===selection),cs=part.flatMap(cells);
+ const xs=cs.map(c=>c[0]),ys=cs.map(c=>c[1]),x=Math.min(...xs),y=Math.min(...ys);
+ const w=Math.max(...xs)-x+1,h=Math.max(...ys)-y+1;
+ // 奇偶边长互换时用对称取整，保证转四次仍回到原位。
+ const shift=Math.trunc((w-h)/2);
+ if(selection<0 && w>H){
+  msg='全军转向超界，请先收窄或选单队';draw();return
+ }
+ commit(army.map(p=>part.includes(p)?{...p,x:x+shift+h-1-(p.y-y),y:y-shift+p.x-x,d:(p.d+1)%4}:p));draw();
+}
+function active(){return groups[Math.max(0,selection)]}
+function cohesion(g){return Math.min(g.p*10,20+0.8*g.m)}
+function status(g){return g.routed?'溃退':g.regroup?'重整':cohesion(g)<65?'动摇':cohesion(g)<80?'松动':'稳固'}
+function updateState(g){if(cohesion(g)<42)g.regroup=true;else if(cohesion(g)>=65&&!g.routed)g.regroup=false}
+function sync(){
+ const g=active();el('morale').value=g.m;el('present').value=g.p;
+ el('unit').textContent=selection<0?'一队试算':(selection+1)+' 队 · '+g.name;
+ el('mv').textContent=g.m+' / 100';el('pv').textContent=g.p+' / 10 人';el('cv').textContent=+cohesion(g).toFixed(1)+'%';
+ el('status').textContent=status(g);
+ el('reason').textContent='士气上限 '+ +(20+.8*g.m).toFixed(1)+'% · 溃退压力 '+Math.round(100*g.stress)+'%。'+(g.routed?'士气恢复到 60 后，连续安全 5 秒可重整。':g.regroup?'凝聚度恢复到 65% 后归队。':g.m>=40?'当前士气可抵抗局部溃退。':'持续受压时可能溃退。');
+ const roster=el('roster');roster.replaceChildren();
+ groups.forEach((o,i)=>{const b=document.createElement('button');b.style.setProperty('--tone',tones[o.r]);b.setAttribute('aria-pressed',selection===i);
+ b.textContent=(i+1)+' · '+o.name+'　'+status(o);b.onclick=()=>{selection=selection===i?-1:i;el('member').selectedIndex=0;msg='';sync()};roster.append(b)});
+ const counts=kinds.map((s,k)=>s+' '+army.filter(p=>p.k===k).length);el('details').textContent=counts.join('　');
+ el('legend').innerHTML=(byBranch?branches:byKind?kinds:roles).map((a,i)=>'<span><i style="background:'+(byBranch?branchColors:tones)[i]+'"></i>'+a+'</span>').join('');
+ syncSupply();
+ el('byBranch').setAttribute('aria-pressed',byBranch);
+ el('byBranch').textContent=byBranch?'按职责着色':'按兵种着色';
+ el('color').setAttribute('aria-pressed',byKind);
+ el('color').textContent=byKind?'按职责着色':'按体型着色';el('all').setAttribute('aria-pressed',selection<0);draw();
+}
+function draw(){
+ const preview=down&&hover&&mode==='drag'?placeLine(down,hover):down&&hover&&mode==='edit'?moveOne(down,hover):null;
+ const shown=preview||army,issue=preview?check(preview):'';
+ el('headline').textContent=(selection<0?'全军':(selection+1)+' 队')+'　·　全图 '+army.length+' 人 / '+army.reduce((s,p)=>s+cells(p).length,0)+' 格';
+ el('banner').textContent=preview?issue||'松手部署':msg;
+ ctx.fillStyle='#183638';ctx.fillRect(0,0,W*U,H*U);
+ for(let x=0;x<W;x++)for(let y=0;y<H;y++){
+ ctx.fillStyle=x%5===0?'#395556':'#254344';ctx.fillRect(x*U,y*U,1,U);
+ ctx.fillStyle=y%5===0?'#395556':'#254344';ctx.fillRect(x*U,y*U,U,1);
+ if(obstacles.has(key(x,y))){ctx.fillStyle='#a75345';ctx.fillRect(x*U,y*U,U,U);ctx.fillStyle='#ffedda';ctx.font='18px sans-serif';ctx.fillText('×',x*U+4,y*U+16)}
+ }
+ groups.forEach((g,i)=>{
+ const pack=shown.filter(p=>p.g===i),cs=pack.flatMap(cells),xs=cs.map(c=>c[0]),ys=cs.map(c=>c[1]);
+ const x=Math.min(...xs)*U,y=Math.min(...ys)*U,w=(Math.max(...xs)+1)*U-x,h=(Math.max(...ys)+1)*U-y;
+ const selected=selection<0||selection===i;
+ ctx.globalAlpha=selected?1:.44;
+ ctx.strokeStyle=g.routed?'#ff8877':selection===i?'#fffbe7':'#85a2a3';ctx.lineWidth=selection===i?3:1;ctx.strokeRect(x-4,y-4,w+8,h+8);
+ ctx.font='bold 19px sans-serif';ctx.fillStyle=g.routed?'#ff8877':'#e7f4ea';
+ ctx.fillText((i+1)+' '+arrows[pack[0].d]+' '+(g.routed?'退':g.name),x-3,y-10,Math.max(w+8,100));
+ for(const p of pack){
+ const c=cells(p),px=Math.min(...c.map(a=>a[0]))*U+2,py=Math.min(...c.map(a=>a[1]))*U+2;
+ const pw=U*(p.k===2||p.k===1&&p.d%2?2:1)-4,ph=U*(p.k===2||p.k===1&&!(p.d%2)?2:1)-4;
+ const tone=issue&&selected?'#ff8476':byBranch?branchColors[members[p.g*10+p.i].branch]:tones[byKind?p.k:p.r];
+ if(g.routed||p.i>=Math.round(cohesion(g)/10)){ctx.strokeStyle=tone;ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.strokeRect(px,py,pw,ph);ctx.setLineDash([]);continue}
+ ctx.fillStyle=tone;ctx.fillRect(px,py,pw,ph);
+ ctx.fillStyle='#fcffe8';ctx.fillRect(px+(p.d===1?pw-3:0),py+(p.d===2?ph-3:0),p.d%2?3:pw,p.d%2?ph:3);
+ if(p.k!==0){ctx.fillStyle='#243d41';ctx.fillRect(p.x*U+7,p.y*U+7,6,6)}
+ }
+ ctx.globalAlpha=1;
+ });
+ if(down&&hover&&mode==='drag'){ctx.strokeStyle=issue?'#ff6d6d':'#fff6b0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(down[0]*U+10,down[1]*U+10);ctx.lineTo(hover[0]*U+10,hover[1]*U+10);ctx.stroke()}
+}
+function moveOne(a,b){
+ const unit=at(...a);return army.map(p=>p===unit?{...p,x:p.x+b[0]-a[0],y:p.y+b[1]-a[1]}:p)
+}
+function setMode(m){
+ mode=m;for(const id of ['drag','edit','rock'])el(id).setAttribute('aria-pressed',m===id);
+ el('hint').textContent={drag:'在网格上拖线，长线展开，短线折行。向右拖时面朝北，反向拖动可翻面。点队卡只调一队。',edit:'从任一占格拖动整名士兵。无法放下时保留原位。单击查看身份。',rock:'点空格标记或取消障碍。试着让骑兵尾格落在障碍上。'}[m];
+}
+function point(e){const r=canvas.getBoundingClientRect();return [Math.floor((e.clientX-r.left)*W/r.width),Math.floor((e.clientY-r.top)*H/r.height)]}
+canvas.onpointerdown=e=>{
+ const a=point(e),p=at(...a);
+ if(mode==='rock'){if(p)msg='该格已有士兵';else{remember();const k=key(...a);if(!obstacles.delete(k))obstacles.add(k);msg='地形已更新'}draw();return}
+ if(mode==='edit'&&!p)return;
+ canvas.setPointerCapture(e.pointerId);down=a;
+};
+canvas.onpointermove=e=>{if(down){hover=point(e);draw()}};
+canvas.onpointerup=e=>{
+ if(!down)return;const a=down,b=point(e);down=hover=null;
+ if(a[0]===b[0]&&a[1]===b[1]){const p=at(...b);if(p){selection=p.g;el("member").selectedIndex=p.i;msg=groups[p.g].name+' · '+(p.i+1)+' 号 · '+kinds[p.k]+' · '+cells(p).length+' 格'}else{selection=-1;msg='全军已选'}}else commit(mode==='drag'?placeLine(a,b):moveOne(a,b));sync()
+};
+canvas.onpointercancel=()=>{down=hover=null;draw()};
+for(const id of ['drag','edit','rock'])el(id).onclick=()=>setMode(id);
+el('all').onclick=()=>{selection=-1;msg='';sync()};
+el('back').onclick=()=>{if(history.length){const [a,o]=history.pop();army=a;obstacles=new Set(o);msg='已撤销上次布阵或地形调整';sync()}};
+el('turn').onclick=rotate;el('color').onclick=()=>{byKind=!byKind;byBranch=false;sync()};
+el('byBranch').onclick=()=>{byBranch=!byBranch;byKind=false;sync()};
+el('shape').onchange=()=>{selection=-1;commit(layout(el('shape').selectedIndex));sync()};
+el('morale').oninput=el('present').oninput=()=>{const g=active();g.m=+el('morale').value;g.p=+el('present').value;updateState(g);sync()};
+el('pressure').onclick=()=>{const g=active();if(!g.routed){g.stress=Math.min(1,Math.max(0,g.stress+(g.m>=40||cohesion(g)>=42?-.5:g.m<10?1:g.m<25?.5:.25)));if(g.stress>=1)g.routed=true}updateState(g);sync()};
+el('safe').onclick=()=>{const g=active();if(g.m>=60)g.routed=false;if(!g.routed)g.stress=0;updateState(g);sync()};
+cultures.forEach(c=>el('style').add(new Option(c[0].split(' ')[0])));
+el('style').onchange=el('reset').onclick=reset;reset();
+</script>
+</html>

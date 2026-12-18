@@ -50,3 +50,5 @@ Cultiway.Policies.HomelessRelief.Description,允许无住房的本国居民到�
 Cultiway.Policies.Education.Description,适龄孩童空闲时进入本村图书馆阅读城市藏书。童工任务优先；书籍和功法沿用原有学习效果与资格。默认关闭。,Eligible children read town books inside a local library when idle. Work comes first. Books and cultivation manuals keep their existing effects and requirements. Disabled by default.
 Cultiway.Policies.CityLogistics.Name,城市物流,City logistics
 Cultiway.Policies.CityLogistics.Description,开放马车与铁路客货运输。关闭后停止接单，已出发行程继续收尾。,"Enables passenger and freight service by wagon and rail. Trips already underway finish when the policy is disabled."
+Cultiway.Policies.OpenBorders.Name,开放边境,Open borders
+Cultiway.Policies.OpenBorders.Description,向盟友和已接触且相互友好的国家共享本国实时视野，不转发他国视野。交战或关闭后停止共享，保留已探索的地形。,Share direct sight with allies and known friendly nations. No relaying. War or closure ends sharing but explored land stays known.

@@ -71,7 +71,8 @@ internal static class UiElements
         float width, float height, UnityAction action)
     {
         Button button = CreateButton(parent, name, label, width, height, action);
-        Text text = button.GetComponentInChildren<Text>();
+        // 选项菜单会在面板显示之前创建图文按钮。
+        Text text = button.GetComponentInChildren<Text>(true);
         text.rectTransform.offsetMin = new Vector2(18f, 0f);
 
         GameObject icon = new("Icon", typeof(RectTransform), typeof(Image));

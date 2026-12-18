@@ -401,42 +401,38 @@ public class Manager
         tip_button.textOnClickDescription = inserted_list_button.name + "_description";
         tip_button.type = WorldboxGame.Tooltips.GetMetaListTooltipAsset(meta_type).id;
 
-        var bottom_container_transform = CanvasMain.instance.canvas_ui.transform.Find("CanvasBottom/BottomElements/BottomElementsMover/CanvasScrollView/Scroll View/Viewport/Content/Power Tabs/noosphere");
+        var bottom_container_transform = MapLayerTab;
         var anchor_obj = bottom_container_transform.Find("_line (4)");
         inserted_list_button = Object.Instantiate(inserted_list_button, bottom_container_transform);
         inserted_list_button.name = meta_type.ToString().Underscore() + "s_list";
         inserted_list_button.transform.SetSiblingIndex(anchor_obj.GetSiblingIndex());
         var custom_map_mode = ModClass.L.CustomMapModeLibrary.get(meta_type.ToString().Underscore());
-        prefab = bottom_container_transform.Find(CustomMapModeLibrary.GetMapModeButtonPrefabName(custom_map_mode)).gameObject;
-        bool was_prefab_active = prefab.activeSelf;
-        if (was_prefab_active)
+        InsertMapLayerButton(custom_map_mode);
+    }
+
+    /// <summary>原版国家、村镇等图层所在的底栏。</summary>
+    private static Transform MapLayerTab => CanvasMain.instance.canvas_ui.transform.Find(
+        "CanvasBottom/BottomElements/BottomElementsMover/CanvasScrollView/Scroll View/Viewport/Content/Power Tabs/noosphere");
+
+    /// <summary>复用原版图层按钮和排列规则，独立图层无需创建对象列表。</summary>
+    /// <param name="custom_map_mode">已经注册的地图模式。</param>
+    /// <param name="afterLayer">独立图层跟随的原版图层，成对插入时留空。</param>
+    internal static void InsertMapLayerButton(CustomMapModeAsset custom_map_mode, string afterLayer = null)
+    {
+        var bottom_container_transform = MapLayerTab;
+        if (bottom_container_transform.Find(custom_map_mode.toggle_name) != null) return;
+        int index = bottom_container_transform.Find("_line (4)").GetSiblingIndex();
+        if (afterLayer != null)
         {
-            prefab.SetActive(false);
+            // 原版每列先排上方列表，再排下方图层。空出列表位，保持后续按钮成对。
+            var previous = bottom_container_transform.Find(afterLayer);
+            if (previous != null) index = previous.GetSiblingIndex() + 1;
+            var space = new GameObject("_space_" + custom_map_mode.toggle_name, typeof(RectTransform));
+            space.transform.SetParent(bottom_container_transform, false);
+            space.transform.SetSiblingIndex(index++);
         }
-
-        var inserted_layer_button = Object.Instantiate(prefab, bottom_container_transform);
-        if (was_prefab_active)
-        {
-            prefab.SetActive(true);
-        }
-
-        inserted_layer_button.name = meta_type.ToString().Underscore() + "_layer";
-        inserted_layer_button.transform.SetSiblingIndex(anchor_obj.GetSiblingIndex());
-
-        image = inserted_layer_button.transform.Find("Icon").GetComponent<Image>();
-        button = inserted_layer_button.GetComponent<Button>();
-        tip_button = inserted_layer_button.GetComponent<TipButton>() ?? inserted_layer_button.AddComponent<TipButton>();
-        var layer_power_button = inserted_layer_button.GetComponent<PowerButton>();
-        Sprite layer_icon = SpriteTextureLoader.getSprite(custom_map_mode.icon_path);
-        image.sprite = layer_icon;
-        image.overrideSprite = layer_icon;
-        tip_button.textOnClick = custom_map_mode.toggle_name;
-        tip_button.textOnClickDescription = custom_map_mode.toggle_name + "_description";
-        tip_button.text_description_2 = "hotkey_tip_zone_switch";
-        tip_button.type = "tip_zone_mode";
-        tip_button.showOnClick = false;
-        inserted_layer_button.SetActive(true);
-        layer_power_button.checkToggleIcon();
+        var inserted_layer_button = CustomMapModeLibrary.CreateMapModeButton(custom_map_mode, bottom_container_transform);
+        inserted_layer_button.transform.SetSiblingIndex(index);
     }
 
     public static void InsertWallButton(GodPower power, string icon_path)

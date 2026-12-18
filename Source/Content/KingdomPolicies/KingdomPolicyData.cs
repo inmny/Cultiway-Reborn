@@ -33,13 +33,15 @@ public enum KingdomPolicyCard
     /// <summary>无住房居民可以在本城空房临时过夜。</summary>
     HomelessRelief = 2048,
     /// <summary>允许城市使用马车和铁路办理客运与货运。</summary>
-    CityLogistics = 4096
+    CityLogistics = 4096,
+    /// <summary>把本国当前直接看到的区域分享给已接触的友好国家。</summary>
+    OpenBorders = 8192
 }
 
 /// <summary>随国家保存的一套政策，不重复保存村庄的具体定员与田块。</summary>
 public sealed class KingdomPolicyData
 {
-    /// <summary>现有制度默认启用，童工、教育与流浪救助由玩家主动开启。</summary>
+    /// <summary>童工、教育、流浪救助与开放边境由玩家主动开启。</summary>
     public KingdomPolicyCard Cards = KingdomPolicyCard.PrivateFarms | KingdomPolicyCard.WorkCalendar |
         KingdomPolicyCard.OccupationPlanning | KingdomPolicyCard.ArmyOrganization | KingdomPolicyCard.SeasonalFarming |
         KingdomPolicyCard.GrainMilling | KingdomPolicyCard.FertilizerYield | KingdomPolicyCard.ConstructionPriority |
@@ -92,7 +94,7 @@ public sealed class KingdomPolicyData
     }
 
     /// <summary>输入边界只允许已定义卡片和一种产权。</summary>
-    public bool IsValid() => ((int)Cards & ~8191) == 0 && SchoolAdmissionAge is >= 1 and <= 100 &&
+    public bool IsValid() => ((int)Cards & ~16383) == 0 && SchoolAdmissionAge is >= 1 and <= 100 &&
         Has(KingdomPolicyCard.PublicFarms) != Has(KingdomPolicyCard.PrivateFarms);
 
     /// <summary>创建独立编辑草稿。</summary>

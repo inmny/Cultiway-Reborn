@@ -461,7 +461,7 @@ public class PathFinder
             return false;
         }
 
-        if (actor.asset.is_boat && !target.isGoodForBoat())
+        if (actor.asset.is_boat && !target.isGoodForBoat() && !RoadTravelSpeed.Underpass(target))
         {
             failureReason = PathFailureReason.InvalidTarget;
             return false;

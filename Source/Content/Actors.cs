@@ -40,6 +40,7 @@ public partial class Actors : ExtendLibrary<ActorAsset, Actors>
         SetupMing();
         SetupConstraintSpirit();
         SetupFantasyCreatures();
+        VampireSunlight.Init();
         SetupYuanyingSoul();
         SetupBodilessYuanshen();
         ConfigureSourceSemantics();

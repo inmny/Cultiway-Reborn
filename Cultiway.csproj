@@ -22,6 +22,8 @@
         <DefineConstants>$(DefineConstants);S3COND2_WORLDFALL</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
+        <!-- 临时分析与测试代码不参与模组编译。 -->
+        <Compile Remove="tmp/**/*.cs"/>
         <Content Include="mod.json"/>
     </ItemGroup>
     <ItemGroup>

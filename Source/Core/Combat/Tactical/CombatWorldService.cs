@@ -23,6 +23,19 @@ namespace Cultiway.Core.Combat.Tactical;
 /// </summary>
 public static class CombatWorldService
 {
+    /// <summary>由玩法层提供小队凝聚度和溃退状态，空值沿用原有判断。</summary>
+    public static Func<Actor, (float cohesion, bool routed)?> FormationStatus;
+    /// <summary>主线程提交战斗计划时，向编制系统查询本人的接敌阵位。空值表示按个人计划移动。</summary>
+    public static Func<Actor, Actor, WorldTile> EncounterPosition;
+    /// <summary>由军队指定需要优先处理的建筑，仍需通过正常交战和寻路检查。</summary>
+    internal static Func<Actor, Building> PriorityBuilding;
+
+    /// <summary>取得个人士气，无个人记录时使用现有战团士气。</summary>
+    public static float ReadMorale(Actor actor, out float group)
+    {
+        group = TryGetExistingGroupState(actor, out var army) ? army.Morale : 1f;
+        return ActorStates.TryGetValue(actor.id, out var state) ? state.Morale : group;
+    }
     private static readonly Dictionary<long, CombatActorRuntime> ActorStates = new();
     private static readonly Dictionary<CombatGroupKey, CombatGroupRuntime> GroupStates = new();
     private static readonly List<CombatGroupProviderEntry> GroupProviders = new();
@@ -476,10 +489,14 @@ public static class CombatWorldService
         if (active && runtime != null && !runtime.ExternalTargetDirty && now < runtime.NextPlanAt)
             return null;
 
+        if (!active && actor._timeout_targets > 0f) return null;
+        Building building = actor.army != null ? PriorityBuilding?.Invoke(actor) : null;
+        if (building != null && (!CanEngageTarget(actor, building) || actor.shouldIgnoreTarget(building) ||
+            runtime != null && runtime.IgnoreCurrentTargetUntil > now && runtime.IgnoredTargetId == building.getID()))
+            building = null;
         List<BaseSimObject> primaryCandidates = null;
         if (!active)
         {
-            if (actor._timeout_targets > 0f) return null;
             actor._timeout_targets = ResolveDormantProbeInterval(actor);
 
             long probeStartedAt = StartPlanningMeasurement();
@@ -493,7 +510,7 @@ public static class CombatWorldService
                 "b3_findEnemyTarget.dormant_probe",
                 probeStartedAt,
                 primaryCandidates.Count);
-            if (!nearbyThreat &&
+            if (building == null && !nearbyThreat &&
                 primaryCandidates.Count == 0 &&
                 actor._aggression_targets.Count == 0)
                 return null;
@@ -508,7 +525,8 @@ public static class CombatWorldService
             actor,
             runtime,
             now,
-            primaryCandidates);
+            primaryCandidates,
+            building);
         return new CombatPlanningWorkItem(actor, snapshot);
     }
 
@@ -865,7 +883,10 @@ public static class CombatWorldService
             return;
         }
 
-        CombatMovementService.Apply(actor, runtime, snapshot, plan, now);
+        var slot = !snapshot.GroupRouted && snapshot.Directive != CombatDirective.Retreat &&
+                   plan.Intent != CombatIntent.Disengage && enemy.isActor()
+            ? EncounterPosition?.Invoke(actor, enemy.a) : null;
+        CombatMovementService.Apply(actor, runtime, snapshot, plan, now, slot);
     }
 
     private static bool CanReachAirborneTarget(Actor actor)
@@ -890,11 +911,33 @@ public static class CombatWorldService
         return false;
     }
 
+    /// <summary>近处有守军时沿用遭遇战。否则为指定建筑留一个候选位置，不扩大选敌上限。</summary>
+    /// <param name="actor">受命处理建筑的角色。</param>
+    /// <param name="building">军队确认可交战的建筑。</param>
+    /// <param name="enemies">本次已发现的敌对目标。</param>
+    /// <param name="cap">候选数量上限。</param>
+    private static int IncludePriorityBuilding(Actor actor, Building building, List<BaseSimObject> enemies, int cap)
+    {
+        int index = -1;
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            var enemy = enemies[i];
+            if (enemy == building) index = i;
+            if (enemy.isActor() && enemy.a.profession_asset != null && enemy.a.isWarrior() &&
+                actor.distanceToObjectTarget(enemy) <= 12f) return -1;
+        }
+        if (index >= 0) return index;
+        if (enemies.Count == cap) enemies.RemoveAt(cap - 1);
+        enemies.Add(building);
+        return enemies.Count - 1;
+    }
+
     private static CombatPlanningSnapshot BuildSnapshot(
         Actor actor,
         CombatActorRuntime runtime,
         double now,
-        IReadOnlyList<BaseSimObject> primaryCandidates)
+        IReadOnlyList<BaseSimObject> primaryCandidates,
+        Building building)
     {
         bool highFidelity = IsHighFidelity(actor);
         int enemyCap = highFidelity ? 12 : 6;
@@ -962,13 +1005,18 @@ public static class CombatWorldService
             "b3_findEnemyTarget.snapshot_enemies",
             enemyStartedAt,
             scannedEnemies);
-        if (enemyObjects.Count == 0) return snapshot;
+        if (enemyObjects.Count == 0 && building == null) return snapshot;
 
         long allyGroupStartedAt = StartPlanningMeasurement();
         armyRuntime = ResolveGroupState(actor, now);
         directive = ResolveDirective(actor, armyRuntime, now);
         snapshot.GroupRouted = armyRuntime?.Routed ?? false;
         snapshot.Directive = directive;
+        int priorityIndex = building != null && directive == CombatDirective.Attack && !snapshot.GroupRouted
+            ? IncludePriorityBuilding(actor, building, enemyObjects, enemyCap) : -1;
+        // 远处的固定建筑只作为本人的军令目标，不把它当作全队刚刚看见的敌人。
+        if (priorityIndex >= 0 && IsInsideSightChunks(actor, building)) visibleEnemyIds.Add(building.getID());
+        if (enemyObjects.Count == 0) return snapshot;
         long preferredThreatenedAllyId = ResolvePreferredThreatenedAllyId(
             threatContexts,
             actor.getID());
@@ -985,6 +1033,11 @@ public static class CombatWorldService
         }
         CombatantSnapshot[] allies = BuildAllySnapshots(actor, nearbyAllies);
         snapshot.FormationCohesion = ResolveFormationCohesion(snapshot.Position, allies);
+        if (FormationStatus?.Invoke(actor) is { } formation)
+        {
+            snapshot.FormationCohesion = formation.cohesion;
+            snapshot.GroupRouted |= formation.routed;
+        }
         RecordPlanningMeasurement(
             "b3_findEnemyTarget.snapshot_allies_army",
             allyGroupStartedAt,
@@ -1009,9 +1062,10 @@ public static class CombatWorldService
         for (int i = 0; i < enemies.Length; i++) hostilePower += enemies[i].EstimatedPower;
         float threatRatio = hostilePower / Mathf.Max(0.01f, selfPower);
         int actionCap = highFidelity ? 16 : 8;
-        if (!CombatPlanner.TrySelectPrimaryEnemy(
-                snapshot,
-                out CombatantSnapshot committedEnemy))
+        CombatantSnapshot committedEnemy;
+        if (priorityIndex >= 0 && !snapshot.GroupRouted)
+            committedEnemy = enemies[priorityIndex];
+        else if (!CombatPlanner.TrySelectPrimaryEnemy(snapshot, out committedEnemy))
             return snapshot;
 
         Actor committedAlly = ResolvePreferredAlly(

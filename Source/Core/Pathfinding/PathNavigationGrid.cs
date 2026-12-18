@@ -17,7 +17,8 @@ internal enum PathTileFlags : ushort
     Liquid = 1 << 5,
     DamageUnits = 1 << 6,
     Fire = 1 << 7,
-    Road = 1 << 8
+    Road = 1 << 8,
+    Underpass = 1 << 9
 }
 
 /// <summary>
@@ -42,6 +43,8 @@ internal readonly struct PathTileSnapshot
     internal bool Block => (Flags & PathTileFlags.Block) != 0;
     internal bool Lava => (Flags & PathTileFlags.Lava) != 0;
     internal bool Ocean => (Flags & PathTileFlags.Ocean) != 0;
+    /// <summary>桥下水道仅供船只选路，行人仍在干燥的桥面上行走。</summary>
+    internal bool Navigable => (Flags & (PathTileFlags.Ocean | PathTileFlags.Underpass)) != 0;
     internal bool Liquid => (Flags & PathTileFlags.Liquid) != 0;
     internal bool DamageUnits => (Flags & PathTileFlags.DamageUnits) != 0;
     internal bool IsOnFire => (Flags & PathTileFlags.Fire) != 0;
@@ -85,6 +88,7 @@ internal readonly struct PathTileSnapshot
             if (type.liquid) flags |= PathTileFlags.Liquid;
             if (type.damage_units) flags |= PathTileFlags.DamageUnits;
             if (RoadTravelSpeed.IsRoad(type)) flags |= PathTileFlags.Road;
+            if (RoadTravelSpeed.Underpass(tile)) flags |= PathTileFlags.Underpass;
         }
 
         try

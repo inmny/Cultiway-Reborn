@@ -26,6 +26,18 @@ public sealed class VillageMilitaryData
     public List<VillageSquad> Squads = new();
     /// <summary>平时没有军籍的补缺候选人物编号。</summary>
     public HashSet<long> Reserves = new();
+    /// <summary>在册士兵的主兵种和首次缺装时间。</summary>
+    public Dictionary<long, SoldierPost> Posts = new();
+    /// <summary>下一次轮查装备和职业资格的名册位置。</summary>
+    [JsonIgnore] internal int SupplyCursor;
+    /// <summary>上次安全编队时的文化。</summary>
+    [JsonIgnore] internal string LastStyle;
+    /// <summary>上次安全编队时的小队数。</summary>
+    [JsonIgnore] internal int LastSquadCount;
+    /// <summary>等待下一次安全编队。</summary>
+    [JsonIgnore] internal bool DutyPending = true;
+    /// <summary>可在村内领取物资的缺装成员，按申请先后排列。</summary>
+    [JsonIgnore] internal readonly List<long> Waiting = new();
     /// <summary>普通工人自动或手动分配的职业归属，休息月保留。</summary>
     public Dictionary<long, string> Occupations = new();
     /// <summary>上次检查岗位时，普通工人是否足以覆盖本村用工。</summary>
@@ -36,6 +48,12 @@ public sealed class VillageMilitaryData
     [JsonIgnore] public bool AppointmentsDirty = true;
     /// <summary>下一轮人员与勤务检查。</summary>
     [JsonIgnore] public double NextUpdate;
+    /// <summary>仅在起火期间保留本村的救火名单。</summary>
+    [JsonIgnore] internal VillageFireResponse FireResponse;
+    /// <summary>进城后临时分出的清塔人员，换城或撤军后释放。</summary>
+    [JsonIgnore] internal VillageMilitaryActivities.TowerParty TowerParty;
+    /// <summary>本村各小队共用的勤务地点。</summary>
+    [JsonIgnore] internal readonly DutySites DutySites = new();
     /// <summary>轮流检查补缺候选，避免不符合征兵条件的人堵住名单。</summary>
     [JsonIgnore] public int RecruitCursor;
     /// <summary>本轮允许进入原版征兵入口的人物。</summary>
@@ -50,6 +68,10 @@ public sealed class VillageMilitaryData
     [JsonIgnore] public long FormationLeader;
     /// <summary>预先计算的每人整军点位，不在心跳中重复遍历全部营队。</summary>
     [JsonIgnore] public readonly Dictionary<long, Vector2Int> FormationOffsets = new();
+    /// <summary>按真实体型紧凑排布的整军点，独立于编制示意图。</summary>
+    [JsonIgnore] internal readonly Dictionary<long, Vector2Int> BattleOffsets = new();
+    /// <summary>当前整军图的参照人物。</summary>
+    [JsonIgnore] internal long BattleLeader;
     /// <summary>整军到达目标后保留最后朝向，避免原地翻转队形。</summary>
     [JsonIgnore] public Vector2 ArmyHeading = Vector2.up;
     /// <summary>明确军令或原版出征目标发生变化时递增。</summary>
@@ -78,6 +100,10 @@ public sealed class VillageBattalion
 [Serializable]
 public sealed class VillageSquad
 {
+    /// <summary>小队的常设战场职责。</summary>
+    public SquadDuty Duty;
+    /// <summary>与存档分离的本次布阵和士气。</summary>
+    [JsonIgnore] internal readonly SquadBattle Battle = new();
     /// <summary>稳定编号。</summary>
     public int Id;
     /// <summary>所属营编号。</summary>
@@ -90,10 +116,10 @@ public sealed class VillageSquad
     public Dictionary<long, int> Members = new();
     /// <summary>当前协调行动编号，不进入存档。</summary>
     [JsonIgnore] public long ActivityId;
-    /// <summary>下次勤务变化时间。</summary>
+    /// <summary>到岗后的换班时间，赶路期间为零。</summary>
     [JsonIgnore] public double NextRoutine;
     /// <summary>操练、巡逻、驻守的轮换序号。</summary>
-    [JsonIgnore] public int Routine;
+    [JsonIgnore] public int Routine = -1;
     /// <summary>当前任务的实际带队者，可能是日常代理。</summary>
     [JsonIgnore] public long DutyLeader;
     /// <summary>当前行动是否为明确军令。</summary>

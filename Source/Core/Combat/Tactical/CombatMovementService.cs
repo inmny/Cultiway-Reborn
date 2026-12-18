@@ -49,11 +49,17 @@ internal static class CombatMovementService
         CombatActorRuntime runtime,
         CombatPlanningSnapshot snapshot,
         CombatPlan plan,
-        double now)
+        double now,
+        WorldTile formation)
     {
         CombatMovementOrder movement = runtime.Movement;
-        if (plan.MovementCommand == CombatMovementCommand.NoChange)
+        if (formation == null && plan.MovementCommand == CombatMovementCommand.NoChange)
         {
+            if (movement.Kind == CombatMovementKind.Formation)
+            {
+                RequestSmoothStop(actor, runtime);
+                return;
+            }
             movement.PendingStop = false;
             if (movement.GoalTile != null)
             {
@@ -64,16 +70,16 @@ internal static class CombatMovementService
             }
             return;
         }
-        if (plan.MovementCommand == CombatMovementCommand.HoldPosition)
+        if (formation == null && plan.MovementCommand == CombatMovementCommand.HoldPosition)
         {
             RequestSmoothStop(actor, runtime);
             return;
         }
-        if (plan.Position.Tile == null) return;
-
-        CombatMovementKind kind = ResolveMovementKind(plan);
-        long targetId = plan.PrimaryEnemy.Id;
-        WorldTile desired = plan.Position.Tile;
+        // 共用原有寻路和停步逻辑，阵位不随个人切换目标而重发。
+        WorldTile desired = formation ?? plan.Position.Tile;
+        if (desired == null) return;
+        CombatMovementKind kind = formation != null ? CombatMovementKind.Formation : ResolveMovementKind(plan);
+        long targetId = formation != null ? 0 : plan.PrimaryEnemy.Id;
         movement.PendingStop = false;
 
         if (desired == actor.current_tile)
@@ -92,7 +98,7 @@ internal static class CombatMovementService
             CombatDiagnostics.RecordMovementRetained(actor.getID(), desired, movement.GoalTile);
             return;
         }
-        if (!force && ShouldRetainOrder(actor, movement, snapshot, plan, desired, kind, now))
+        if (!force && formation == null && ShouldRetainOrder(actor, movement, snapshot, plan, desired, kind, now))
         {
             CombatDiagnostics.RecordMovementRetained(actor.getID(), desired, movement.GoalTile);
             return;

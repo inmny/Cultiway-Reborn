@@ -38,7 +38,7 @@ public static class EquipmentValueService
         return bonus;
     }
 
-    private static bool MatchesMasteredKnightStyle(ActorExtend actor, EquipmentAsset asset)
+    internal static bool MatchesMasteredKnightStyle(ActorExtend actor, EquipmentAsset asset)
     {
         if (!actor.TryGetComponent(out KnightStyleMastery mastery)) return false;
 

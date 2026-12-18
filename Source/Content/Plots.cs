@@ -150,32 +150,11 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         BuildTrainTrack.can_be_done_by_king = false;
         BuildTrainTrack.can_be_done_by_leader = true;
         BuildTrainTrack.requires_diplomacy = false;
-        BuildTrainTrack.check_is_possible = a => a.hasCity() &&
-            !World.world.plots.isPlotTypeAlreadyRunning(a, BuildTrainTrack) && GetTrainTrackTargets(a.city).Count > 0;
+        BuildTrainTrack.check_is_possible = a => Railways.RailwayProposal.Find(a, false, out _) == null;
         BuildTrainTrack.check_can_be_forced = BuildTrainTrack.check_is_possible;
-        BuildTrainTrack.try_to_start_advanced = (a, asset, force) =>
-        {
-            var target = GetTrainTrackTargets(a.city).FirstOrDefault();
-            if (target == null || target.leader.isRekt()) return false;
-            var plot = World.world.plots.newPlot(a, asset, force);
-            if (plot == null || !plot.checkInitiatorAndTargets()) return false;
-            target.leader.setPlot(plot);
-            return true;
-        };
-        BuildTrainTrack.check_should_continue = a => a.hasCity() &&
-            a.plot.units.All(p => p.hasCity() && p == p.city.leader &&
-                p.city.hasBuildingType(Buildings.TrainStation.type) &&
-                Railways.RailTrackRoutePlanner.HasPermission(a.kingdom, p.kingdom));
-        BuildTrainTrack.action = a =>
-        {
-            var participants = a.plot.units.ToArray();
-            var target = participants.FirstOrDefault(p => p != a)?.city;
-            var source = a.city;
-            foreach (var participant in participants) participant.leavePlot();
-            return target != null && TrainTrackRepairSystem.StartConstruction(
-                source.getBuildingOfType(Buildings.TrainStation.type),
-                target.getBuildingOfType(Buildings.TrainStation.type), source);
-        };
+        BuildTrainTrack.try_to_start_advanced = Railways.RailwayProposal.Start;
+        BuildTrainTrack.check_should_continue = Railways.RailwayProposal.CanContinue;
+        BuildTrainTrack.action = Railways.RailwayProposal.Finish;
 
         // 召唤恶魔：单位依据自身特质，有几率召唤对应的混沌魔塔、扭转纪元，化身为对应大魔，并把同村凡人(无灵根)化为该系列随机恶魔
         SetupDemonSummonPlot(SummonKhorne,   "cultiway/icons/Khorne",
@@ -208,24 +187,6 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
         if (!IsDemonRitual(plot)) plot.pot_rate *= AutonomousPlotWeightMultiplier;
         var candidates = AssetManager.plots_library.basic_plots;
         if (!candidates.Contains(plot)) candidates.Add(plot);
-    }
-
-    /// <summary>仅选择尚无工程或运营通路的最近许可邻站。</summary>
-    /// <param name="city">提出铺轨的城市。</param>
-    private static List<City> GetTrainTrackTargets(City city)
-    {
-        var source = city.getBuildingOfType(Buildings.TrainStation.type);
-        if (source == null || !source.isNormal()) return new List<City>();
-        var interrupted = new HashSet<long>(TrainTrackRepairSystem.InterruptedNeighbours(source.id));
-        return city.neighbours_cities.Concat(interrupted.Select(id => World.world.buildings.get(id)?.city)
-                .Where(c => c != null)).Distinct().Where(c =>
-                Railways.RailTrackRoutePlanner.HasPermission(city.kingdom, c.kingdom) &&
-                c.getBuildingOfType(Buildings.TrainStation.type) is { } station && station.isNormal() &&
-                !TrainTrackRepairSystem.HasProjectOrConnection(source.id, station.id))
-            .OrderBy(c => !interrupted.Contains(c.getBuildingOfType(Buildings.TrainStation.type).id))
-            .ThenBy(c => Toolbox.SquaredDistTile(source.current_tile,
-                c.getBuildingOfType(Buildings.TrainStation.type).current_tile))
-            .ThenBy(c => c.id).Take(1).ToList();
     }
 
     /// <summary>判断谋划是否为四种升魔仪式之一。</summary>
@@ -881,7 +842,7 @@ public class Plots : ExtendLibrary<PlotAsset, Plots>
 
     /// <summary>读取这座城市上一次施工记录的墙格。</summary>
     /// <param name="city">墙体所属的城市。</param>
-    private static HashSet<int> GetWallFootprint(City city)
+    internal static HashSet<int> GetWallFootprint(City city)
     {
         BindWallFootprints();
         if (!wallFootprints.TryGetValue(city.id, out var ids))

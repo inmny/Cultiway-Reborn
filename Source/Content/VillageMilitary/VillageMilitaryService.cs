@@ -33,6 +33,10 @@ public static partial class VillageMilitaryService
         if (initialized) return;
         initialized = true;
         VillageMilitaryActivities.Init();
+        VillageFireResponse.Init();
+        Core.Combat.Tactical.CombatWorldService.FormationStatus = SquadBattle.Status;
+        Core.Combat.Tactical.CombatWorldService.EncounterPosition = VillageMilitaryActivities.EncounterPosition;
+        Core.Combat.Tactical.CombatWorldService.PriorityBuilding = VillageMilitaryActivities.TowerTarget;
         ModClass.I.GeneralLogicSystems.Add(new UpdateSystem());
     }
 
@@ -162,12 +166,15 @@ public static partial class VillageMilitaryService
         state.NextUpdate = World.world.getCurWorldTime() + 1d;
         if (!KingdomPolicyService.Has(city, KingdomPolicyCard.ArmyOrganization))
         {
-            if (state.Memberships.Count > 0)
+            if (state.Memberships.Count > 0 || state.Posts.Count > 0)
             {
                 foreach (var squad in state.Squads) { Cancel(squad); squad.Members.Clear(); squad.Commander = 0; }
                 state.Memberships.Clear(); state.FormationDirty = true; state.AppointmentsDirty = true;
+                state.Posts.Clear(); state.Waiting.Clear();
+                state.DutyPending = true;
                 VillageMilitaryActivities.ClearOrders(city);
             }
+            VillageMilitaryActivities.UpdateTowerParty(city, state);
             VillageOccupationService.Reconcile(city, state); UpdateCivilianDuty(city, state); return;
         }
         int changes = 0;
@@ -184,16 +191,18 @@ public static partial class VillageMilitaryService
             }
         }
         var active = city.units.Where(a => a.city == city && a.isAlive() && a.isWarrior() && !a.isKing() && !a.isCityLeader()).ToList();
-        if (state.PendingPolicy != null && active.All(VillageDutyService.CanChangeAssignment))
+        if (state.PendingPolicy != null && !state.Squads.Any(s => s.Battle.Manual) && active.All(VillageDutyService.CanChangeAssignment))
         {
             state.Policy = state.PendingPolicy; state.PendingPolicy = null; state.Reorganize = true;
+            state.DutyPending = true;
+            state.BattleOffsets.Clear();
         }
         // 名册只保留本村仍有真实军籍的人，保留空槽以供后续补员。
         var activeIds = new HashSet<long>(active.Select(a => a.id));
         foreach (var squad in state.Squads)
         {
             foreach (long id in squad.Members.Keys.Where(id => !activeIds.Contains(id)).ToArray())
-            { squad.Members.Remove(id); state.Memberships.Remove(id); state.AppointmentsDirty = true; state.FormationDirty = true; }
+            { squad.Members.Remove(id); squad.Battle.Positions.Remove(id); state.Memberships.Remove(id); state.AppointmentsDirty = true; state.FormationDirty = true; }
         }
         state.Reserves.RemoveWhere(id => World.world.units.get(id) is not { } a || !a.isAlive() || a.city != city || a.isWarrior());
         if (state.Reorganize && active.All(VillageDutyService.CanChangeAssignment)) RebuildLayout(state);
@@ -231,18 +240,20 @@ public static partial class VillageMilitaryService
             state.Reserves.Remove(actor.id); state.AppointmentsDirty = true; state.FormationDirty = true;
             changes++;
         }
-        if (changes < PersonnelBudget) TryRecruit(city, state);
+        if (changes < PersonnelBudget) TryRecruit(city, state, active);
+        MilitaryRoster.Update(city, state, active);
         if (state.AppointmentsDirty) ElectCommanders(city, state, false);
         VillageOccupationService.Reconcile(city, state);
         UpdateCivilianDuty(city, state);
         VillageMilitaryActivities.Update(city, state);
+        VillageMilitaryActivities.UpdateTowerParty(city, state);
     }
 
     /// <summary>正式重编保留命名记录，清理旧槽位并在本轮重新填入实际兵员。</summary>
     /// <param name="state">已经提交新编制设置的村庄记录。</param>
     private static void RebuildLayout(VillageMilitaryData state)
     {
-        foreach (var squad in state.Squads) { Cancel(squad); squad.Members.Clear(); squad.Commander = 0; }
+        foreach (var squad in state.Squads) { Cancel(squad); squad.Battle.Release(); squad.Members.Clear(); squad.Commander = 0; }
         state.Memberships.Clear();
         state.Battalions = state.Battalions.Take(state.Policy.BattalionsPerArmy).ToList();
         state.Squads = state.Squads.Take((int)((long)state.Policy.BattalionsPerArmy * state.Policy.SquadsPerBattalion)).ToList();
@@ -287,7 +298,12 @@ public static partial class VillageMilitaryService
             {
                 if (cityCursor >= cities.Count) cityCursor = 0;
                 var city = cities[cityCursor++];
-                if (city.isAlive() && World.world.getCurWorldTime() >= Get(city).NextUpdate) Reconcile(city);
+                if (!city.isAlive()) continue;
+                var state = Get(city);
+                double now = World.world.getCurWorldTime();
+                if (city.isCityUnderDangerFire() || state.FireResponse != null)
+                    VillageFireResponse.Update(city, state, now);
+                if (now >= state.NextUpdate) Reconcile(city);
             }
         }
     }
