@@ -133,6 +133,8 @@ internal static partial class PopulationRegister
 
         void AddChildren(Cohort man, long father, Cohort woman, long mother, int count)
         {
+            if (WorldLawLibrary.world_law_hunger.isEnabled())
+                woman.BirthCost += count * (double)SimGlobals.m.nutrition_cost_new_baby / woman.People;
             int sons = (int)((count + (Mix(father, mother, book.Month) & 1)) / 2);
             Deliver(man, father, mother, sons, true);
             Deliver(woman, father + sons, mother + sons, count - sons, false);
@@ -148,6 +150,7 @@ internal static partial class PopulationRegister
             var form = lineage.AppearanceFor(source);
             var child = new Cohort
             {
+                Nutrition = SimGlobals.m.nutrition_start_level_baby,
                 Year = year, Adult = lineage.Adult, Lifespan = lineage.Lifespan, Species = lineage.Species,
                 Subspecies = lineage.Subspecies, Clan = lineage.Clan, Home = lineage.Home > 0 ? lineage.Home : 0,
                 Forms = form == null ? null : new[] { form }, Seed = Mix(father, mother, book.Month) | 1u

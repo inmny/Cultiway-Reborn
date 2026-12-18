@@ -62,6 +62,22 @@ def compare(before, after):
         complete = all(m in rows for m in range(1, month + 1))
         risk = 1000 * totals['hungry'] / exposure if exposure and complete else None
         largest_two = sorted((t['active'] + t['registered'] for t in towns), reverse=True)[:2]
+        initial_towns = {c['id'] for c in window[0]['towns']}
+        settled = [t for t in towns if t['id'] not in initial_towns]
+        # 保留撤城前最后一次记录。城市编号只在同一局内追踪，不把不同局的同号城市强行配对。
+        founded = [t for key, t in observed.items() if key not in initial_towns]
+        mills = {t['id'] for row in window for t in row['towns'] if t.get('mills')}
+        milling_data = any(t.get('mills') is not None for t in observed.values())
+        small = [t for t in towns if t['zones'] <= 9]
+        result.update(newTowns=len(founded), survivingNewTowns=sum(t['active'] + t['registered'] > 0 for t in settled),
+                      newTownHunger=sum(t['hungry'] for t in founded),
+                      newTownMills=sum(t['id'] in mills for t in founded) if milling_data else None,
+                      smallTowns=len(small), smallResidents=sum(t['active'] + t['registered'] for t in small),
+                      newTownResidents=sum(t['active'] + t['registered'] for t in settled),
+                      flourGround=sum(t['milled'] for t in observed.values()),
+                      handGround=sum(t.get('hand') or 0 for t in observed.values()) if towns and 'hand' in towns[0] else None,
+                      hungryTowns=sum(t['hungry'] > 0 for t in observed.values()),
+                      occupiedTowns=sum(t['active'] + t['registered'] > 0 for t in towns))
         result.update(observedTowns=len(observed), lastObserved=totals,
                       registeredMonths=exposure if complete else None, hungerPerThousandMonths=risk,
                       topTwoShare=sum(largest_two) / max(1, last['total']),
@@ -72,6 +88,18 @@ def compare(before, after):
                       wall=last['wall'], peakRssMiB=max(r['rss'] for r in window) / 2**20,
                       tailP50=statistics.median(r['p50'] for r in tail), tailP95=statistics.median(r['p95'] for r in tail),
                       over=max(0, result['active'] - result['quota']), execution=last.get('execution'))
+        # 相同总人口档仍可能对应不同城市数、领土和战争，另记活动人口帮助判断负载。
+        bands = {}
+        for lower, upper in ((0, 500), (500, 1000), (1000, 2000), (2000, 4000), (4000, 10000)):
+            group = [row for row in window if lower <= row['total'] < upper]
+            if not group:
+                continue
+            bands[f'{lower}-{upper}'] = dict(
+                months=len(group), towns=statistics.median(len(row['towns']) for row in group),
+                active=statistics.median(sum(t['active'] for t in row['towns']) for row in group),
+                p50=statistics.median(row['p50'] for row in group),
+                p95=statistics.median(row['p95'] for row in group))
+        result['populationBands'] = bands
         return result
 
     control, treatment = (json.loads(read(d / 'input.json')) for d in (before, after))
@@ -164,7 +192,7 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--compare', nargs=2, type=Path, help='输入两份同档同日历的运行目录')
-    group.add_argument('--review', choices=['transition', 'restore', 'calendar', 'journey', 'rail', 'sea', 'archive', 'simulation', 'orders'])
+    group.add_argument('--review', choices=['meal', 'production', 'economy', 'transition', 'restore', 'calendar', 'journey', 'rail', 'sea', 'archive', 'simulation', 'orders'])
     parser.add_argument('--checkpoint', type=Path, help='实机检查所需的城镇存档')
     group.add_argument('--initial', type=Path, help='从玩家放置后保存的世界重放')
     group.add_argument('--founders', action='store_true', help='只创建初始世界')

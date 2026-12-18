@@ -6,6 +6,7 @@ var register = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Auto
 var local = AccessTools.Method(register, "Local");
 var onRoll = AccessTools.Method(register, "OnRoll");
 var quota = AccessTools.Method(register, "ActiveQuota");
+var timersOnly = AccessTools.Method(register,"TimersOnly");
 var counters = AccessTools.Method(register, "ExecutionCounts");
 var monthIndex = AccessTools.Method(typeof(WorldCalendar), "MonthIndex");
 long Month() => (long)monthIndex.Invoke(null, new object[] { map.getCurWorldTime() });
@@ -38,6 +39,11 @@ void Sample(long month)
             registered = (int)Read("Count"), quota = (int)quota.Invoke(null, args), adults = Read("Adults"),
             housing = c.status.housing_total, c.status.housing_free, food = c.getTotalFood(), fields = Read("Fields"),
             danger = c.isInDanger(), zones = c.zones.Count, stores = c.storages.Count,
+            mills = c.countBuildingsType("type_windmill"), raw = c.getResourcesAmount("Cultiway.RawGrain"),
+            wood = c.getResourcesAmount("wood"), gold = c.getResourcesAmount("gold"),
+            hand = AccessTools.Field(book.GetType(), "HandGround")?.GetValue(book),
+            gap = AccessTools.Field(book.GetType(), "Deficit")?.GetValue(book),
+            aid = AccessTools.Field(book.GetType(), "Aid")?.GetValue(book),
             workMonth = Cultiway.Content.VillageDuties.VillageDutyService.IsWorkMonth(c),
             spring = Read("SpringArea"), winter = Read("WinterArea"), irrigation = Read("Irrigation"), silos = Read("Silos"),
             wards = Read("WardBeds"), flour = Read("Flour"), need = Read("Need"), reaped = Read("Reaped"),
@@ -51,8 +57,27 @@ void Sample(long month)
     peak = Math.Max(peak, total);
     frames.Sort();
     double Ms(double q) => frames.Count == 0 ? 0 : frames[(int)((frames.Count - 1) * q)];
+    // 仅在年度边界观察超额城的在场状态。读档会重建临时状态，不能用期末存档代替现场采样。
+    Dictionary<string,int> effects = null;
+    if (month % 12 == 0)
+    {
+        effects = new Dictionary<string,int>();
+        foreach (var town in towns.Where(t=>t.active>t.quota))
+        foreach (var actor in map.cities.get(town.id).units)
+        {
+            if (!actor.isAlive() || !actor.hasAnyStatusEffect() || timersOnly == null ||
+                (bool)timersOnly.Invoke(null, new object[] { actor })) continue;
+            foreach (var status in actor.getStatuses())
+            {
+                var asset = status.asset;
+                if (asset == null) continue;
+                effects.TryGetValue(asset.id,out int prior);
+                effects[asset.id]=prior+1;
+            }
+        }
+    }
     process.Refresh();
-    var sample = new { month, execution = counters?.Invoke(null, null), currentDay = WorldCalendar.DaySeconds, kingdoms = map.kingdoms.list.Count,
+    var sample = new { month, effects, execution = counters?.Invoke(null, null), currentDay = WorldCalendar.DaySeconds, kingdoms = map.kingdoms.list.Count,
         houses = map.map_stats.housesBuilt, wars = map.map_stats.warsStarted,  seconds = map.getCurWorldTime() - start, wall = clock.Elapsed.TotalSeconds,
         total, largest, towns, world = map.getCivWorldPopulation(), bornAll = map.map_stats.creaturesBorn - born,
         diedAll = map.map_stats.deaths - deaths, units = map.units.Count, frameCount = frames.Count,
@@ -82,6 +107,8 @@ while (clock.Elapsed.TotalSeconds < __WALL__)
     }
     advancedAt = clock.Elapsed.TotalSeconds;
     Sample(month);
+    if (!resumed && month >= 24 && peak == 0 && map.map_stats.housesBuilt == 0 && map.units.Count == founders)
+        throw new InvalidOperationException("两年内没有建房、人物变化或城市活动，请检查游戏日志");
     if (!resumed && next <= 12 && month >= 12 && WorldCalendar.DaySeconds != day && !WorldCalendar.SetDaySeconds(day))
         throw new InvalidOperationException("日长切换失败");
     next = month + 1;

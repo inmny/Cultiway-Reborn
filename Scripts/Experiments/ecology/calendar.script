@@ -9,6 +9,7 @@ var original = WorldCalendar.DaySeconds;
 object Read(object b,string key) => AccessTools.Field(b.GetType(),key).GetValue(b);
 void Set(object b,string key,object v) => AccessTools.Field(b.GetType(),key).SetValue(b,v);
 var results = new List<object>();
+double? firstMeal = null;
 var start = World.world.getCurWorldTime();
 var required = (double)Run("MonthlyFood",city);
 try
@@ -20,17 +21,19 @@ try
         var estate = Activator.CreateInstance(book.GetType(),true);
         var period = (float)interval.GetValue(null);
         Check(Math.Abs(30*day/period-4)<.001 && Math.Abs(need-required)<.0001,"月代谢漂移");
-        Run("TendFields",estate,100,40,4,1,false,false);
-        Check((double)Read(estate,"Reaped")==0,"提前收获");
-        Run("TendFields",estate,100,40,4,1,true,false);
-        Check((double)Read(estate,"Reaped")==160,"产量变化");
+        var limit = (long)Run("Capacity",estate,4);
         Set(estate,"WardBeds",100000);
-        Run("TendFields",estate,100,40,4,1,true,false);
-        Check((double)Read(estate,"Reaped")==320,"增建住宅影响耕地");
-        Set(estate,"Flour",512d);
-        Run("TendFields",estate,100,40,4,1,true,false);
-        Check((double)Read(estate,"Reaped")==320,"满仓仍生产");
-        results.Add(new{day,period,need,people});
+        Set(estate,"Irrigation",20);
+        Check(limit==512 && (long)Run("Capacity",estate,4)==limit,"水利或住宅凭空增加仓容");
+        var test = Run("Decode",Run("Encode",book));
+        double meal = (double)Run("MonthlyFood",city);
+        Set(test,"Flour",meal+100000d);
+        Run("Feed",null,test);
+        double consumed = (double)Read(test,"Eaten") - (double)Read(book,"Eaten");
+        Check(consumed>=0 && Math.Abs((double)Read(test,"Flour")+consumed-meal-100000d)<1e-5,"供餐损益错误");
+        firstMeal ??= consumed;
+        Check(Math.Abs(consumed-firstMeal.Value)<1e-6,"同一名册不同日长实收不一致");
+        results.Add(new{day,period,need,people,consumed});
     }
 }
 finally {WorldCalendar.SetDaySeconds(original);}
@@ -39,7 +42,7 @@ city.status.housing_total+=100;
 Check((int)Run("HousingPressure",city,book)==pressure-100,"扩建未反映");
 city.status.housing_total-=100;
 Check(start==World.world.getCurWorldTime() && people>0,"样本时间变化");
-// 原版遇险范围按街区限工，直接复用本档农田与仓库。只在试算账本上分配一名工人。
+// 原版遇险范围按街区限工，直接复用本档农田与仓库。不向试算账本派发工时。
 var town = World.world.cities.list.First(c => c.isAlive() && !c.isInDanger() && c.storages.Any(b=>b.isUsable()) &&
     c.zones.Count > 2 && c.zones.Any(z => z.tiles.Any(t=>t.Type.farm_field && !t.isOnFire())));
 var hazard = (HashSet<TileZone>)AccessTools.Field(typeof(City),"danger_zones").GetValue(town);
@@ -49,7 +52,7 @@ var alternate = town.zones.First(z=>z!=field.zone && z!=storage.current_tile.zon
 int Farms()
 {
     var trial = Activator.CreateInstance(book.GetType(),true);
-    Run("FarmEstate",town,trial,1);
+    Run("FarmEstate",town,trial,0);
     return (int)Read(trial,"Fields");
 }
 int normal = Farms();

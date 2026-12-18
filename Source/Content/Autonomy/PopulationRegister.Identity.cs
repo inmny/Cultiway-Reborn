@@ -193,6 +193,9 @@ internal static partial class PopulationRegister
         member.joinCity(city);
         var person = row.TakePerson(id);
         Pages.Detach(id);
+        // 随行口粮在入城时只交还一次，避免连同旧票据再次归档。
+        census.Flour += person.Rations / 4;
+        person.Rations = 0;
         bool restored = person.Identity != null;
         person.Identity = person.Sections = null;
         Name(census, city, person);

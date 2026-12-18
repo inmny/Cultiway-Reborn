@@ -123,12 +123,23 @@ internal static partial class PopulationRegister
         {
             book.Month++;
             // 已置办的洞天住处和库房供家庭自耕，灵泉不足时必须靠原有口粮。
+            book.Jobs = 0;
+            book.Need = 0;
+            book.Workers = 0;
             foreach (var row in book.Residents)
             {
-                if (state.Storehouse == 0 || row.Wounds > 50 || row.Adult > book.Month / 12 + 1 - row.Year) continue;
-                float till = (float)Math.Min(4 * Demand(row, World.world.subspecies.get(row.Subspecies)), state.SpringWakan * 8);
-                row.Rations += till;
-                state.SpringWakan -= till * .125f;
+                book.Need += Demand(row, World.world.subspecies.get(row.Subspecies));
+                if (!row.HasDeadline && !row.Invalid && row.Wounds < 50 && row.PoisonTicks == 0 &&
+                    row.Adult <= book.Month / 12 + 1 - row.Year) book.Workers += row.People;
+            }
+            if (state.Storehouse > 0 && book.Workers > 0 && state.SpringWakan > 0)
+            {
+                double requested = Math.Min(Math.Max(0, 3 * book.Need - book.Flour), state.SpringWakan * 2d);
+                double amount = Math.Min(requested, Math.Min(Crafting.Workload.Throughput(int.MaxValue, book.Workers, 1), state.Homes.Count * 3d));
+                state.SpringWakan -= (float)(amount * .5);
+                book.Flour += amount;
+                book.Reaped += amount;
+                book.Jobs = (int)Math.Ceiling(amount / ShiftsPerMonth);
             }
             AgeAndFeed(null, book);
         }
@@ -150,7 +161,7 @@ internal static partial class PopulationRegister
                     var moved = row.Take(n);
                     moved.MoveClock(runtime.Clock);
                     moved.Year += (int)(month / 12 - current / 12);
-                    moved.Rations += n * 4;
+                    moved.Rations += n * 4d * food.restore_nutrition / WheatValue;
                     book.Residents.Add(moved);
                     book.Count += n;
                     origin.Moved += n;

@@ -314,7 +314,8 @@ internal static partial class PopulationRegister
             if (key.StartsWith("actor.", StringComparison.Ordinal))
             {
                 if (!PersonRecords.Fields.ContainsKey(key)) return PersonMissing.Unknown;
-                if (data != null) return Scalar(PersonRecords.Native(data, key.Substring(6)));
+                if (key == "actor.nutrition" && row?.Nutrition != null) return row.Level;
+            if (data != null) return Scalar(PersonRecords.Native(data, key.Substring(6)));
                 return key switch
                 {
                     "actor.asset_id" => row.Species, "actor.subspecies" => row.Subspecies,
@@ -324,7 +325,7 @@ internal static partial class PopulationRegister
                     "actor.culture" => city?.culture?.id ?? -1L, "actor.language" => city?.language?.id ?? -1L,
                     "actor.religion" => city?.religion?.id ?? -1L, "actor.civ_kingdom_id" => city?.kingdom?.id ?? -1L,
                     "actor.sex" or "actor.head" or "actor.phenotype_index" or "actor.phenotype_shade" => null,
-                    "actor.health" => Math.Max(1,100-row.Wounds), "actor.nutrition" => Math.Max(0,100-row.Shortfall),
+                    "actor.health" => Math.Max(1,100-row.Wounds), "actor.nutrition" => row.Level,
                     "actor.age_overgrowth" => age, "actor.saved_traits" or "actor.x" or "actor.y" => PersonMissing.Unknown,
                     _ => Scalar(PersonRecords.Native(defaults, key.Substring(6)))
                 };

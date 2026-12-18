@@ -74,11 +74,15 @@ public static partial class FamilyFarmService
             if (!building.asset.wheat || building.current_tile.zone != zone || !building.isUsable()) continue;
             int wait = FamilyCropCalendar.MonthsToHarvest(building, seasonal, month);
             if (wait >= state.Harvest.Length) continue;
-            state.Harvest[wait]++;
+            state.Harvest[wait] += Yield(building);
             state.StandingCrops++;
         }
-        // 每月先扣需求，下一月再计可能到仓的麦粮。没有可用风车时不抵扣原粮。
-        bool mill = !KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) || city.countBuildingsType("type_windmill") > 0;
+        // 每月先扣需求，下一月再计可能到仓的麦粮。加工受实际工位和在途工作限制。
+        bool milling = KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling);
+        int throughput = 0;
+        foreach (var store in city.storages)
+            if (store.isUsable() && !store.isUnderConstruction()) throughput += OpenMillPlaces(store) * MillingRate(store);
+        double pending = city.getResourcesAmount(RawGrainId) + Autonomy.PopulationRegister.StoredGrain(city);
         double monthly = metabolism * (double)TimeScales.SecPerMonth / NutritionInterval / meal;
         if (WorldLawLibrary.world_law_hunger.isEnabled()) monthly += Autonomy.PopulationRegister.MonthlyFood(city);
         // 已入田庄库的成粮只抵扣名册本地需求。实体仓库仍需保留周转粮。
@@ -88,9 +92,13 @@ public static partial class FamilyFarmService
         {
             deficit += monthly;
             peak = Math.Max(peak, deficit);
-            if (mill) deficit -= state.Harvest[i];
+            if (milling) pending += state.Harvest[i];
+            else deficit -= state.Harvest[i];
+            double processed = Math.Min(pending, throughput * Autonomy.PopulationRegister.ShiftsPerMonth);
+            deficit -= processed;
+            pending -= processed;
         }
-        state.RequiredFood = Math.Max(1, population + (int)Math.Ceiling(peak));
+        state.RequiredFood = (int)Math.Min(int.MaxValue, Math.Max(1, population + Math.Ceiling(peak)));
         state.InTransit = transit;
     }
 }

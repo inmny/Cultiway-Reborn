@@ -179,8 +179,6 @@ internal static partial class PopulationRegister
                 Ancestry = null;
             }
             result.Rations = Rations * count / People;
-            result.FamineRemainder = (int)((long)FamineRemainder * count / People);
-            FamineRemainder -= result.FamineRemainder;
             Rations -= result.Rations;
             Units = rest;
             People -= count;
@@ -240,11 +238,9 @@ internal static partial class PopulationRegister
             }
             if (hits == null) return 0;
             double supply = Rations;
-            int remainder = FamineRemainder;
             var lost = Extract(hits);
             lost.ReleaseOwners();
             Rations = supply;
-            FamineRemainder = remainder;
             return lost.People;
         }
 
@@ -253,10 +249,8 @@ internal static partial class PopulationRegister
         {
             if (count <= 0) return;
             double supply = Rations;
-            int remainder = FamineRemainder;
             Take(count).ReleaseOwners();
             Rations = supply;
-            FamineRemainder = remainder;
         }
     }
 }

@@ -36,25 +36,16 @@ internal static partial class PopulationRegister
         {
             if (capacity == 0) return;
             if (tile?.zone?.city != city || !tile.isSameIsland(city.getTile()) || tile.isTargeted() || tile.isOnFire()) continue;
-            if (tile.Type.farm_field && !tile.hasBuilding() && !FamilyFarmService.IsReserved(tile) &&
-                (!KingdomPolicyService.Has(city, KingdomPolicyCard.SeasonalFarming) || FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) != 0))
-            {
-                var wheat = World.world.buildings.addBuilding("wheat", tile);
-                if (wheat == null) continue;
-                FamilyCropCalendar.Register(wheat);
-            }
-            else
-            {
-                var mine = tile.building;
-                if (mine?.asset.building_type != BuildingType.Building_Mineral || !mine.isUsable() ||
-                    mine.current_tile != tile || mine.asset.resources_given is not { Count: 1 } yieldList) continue;
-                var material = yieldList[0];
-                if (!RailwayFreightService.Resources.Contains(material.id) || material.amount <= 0) continue;
-                int supply = RailwayFreightService.Deposit(city, material.id, material.amount);
-                if (supply == 0) continue;
-                mine.extractResources(null);
-                book.Goods += supply;
-            }
+            var mine = tile.building;
+            if (mine?.asset.building_type != BuildingType.Building_Mineral || !mine.isUsable() ||
+                mine.current_tile != tile || mine.asset.resources_given is not { Count: 1 } yieldList) continue;
+            var material = yieldList[0];
+            if (!RailwayFreightService.Resources.Contains(material.id) || material.amount <= 0 ||
+                !SettlementStock.CanDeposit(city, material.id, material.amount)) continue;
+            int supply = RailwayFreightService.Deposit(city, material.id, material.amount);
+            if (supply <= 0) continue;
+            mine.extractResources(null);
+            book.Goods += supply;
             book.Jobs++;
             capacity--;
         }

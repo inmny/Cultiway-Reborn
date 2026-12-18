@@ -39,7 +39,7 @@ internal static partial class PopulationRegister
                 if (town == null || !town.isAlive()) continue;
                 registered += Residents(town);
                 townCount++;
-                if (Count(town) != 0) dueTowns.Enqueue(town);
+                dueTowns.Enqueue(town);
                 if (Local(town).Residents.Exists(r => r.PoisonTicks > 0)) afflicted.Add(town);
             }
             DistributeSeats();
@@ -65,12 +65,15 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>计算只读取本批冻结的编号和数值，成员区间在提交阶段才允许改变。</summary>
-    private readonly struct Household(Cohort row, int year)
+    private readonly struct Household(Cohort row, int year, int workAge)
     {
         internal readonly int Age = year - row.Year, Adult = row.Adult, Life = row.Lifespan;
         internal readonly int People = row.People, Wounds = row.Wounds;
         internal readonly bool Fed = row.Shortfall == 0;
-        internal readonly bool Occupied = row.HasDeadline;
+        internal readonly bool CanProvide = !WorldLawLibrary.world_law_hunger.isEnabled() ||
+            row.Level >= SimGlobals.m.nutrition_cost_new_baby || World.world.subspecies.get(row.Subspecies)?.needs_food != true;
+        internal readonly bool Occupied = row.HasDeadline || row.Invalid || row.PoisonTicks > 0;
+        internal readonly bool Eligible = year - row.Year >= Math.Min(row.Adult, workAge);
         internal readonly long Species = row.Subspecies;
         internal readonly List<Members> Runs = row.Units;
     }
@@ -84,8 +87,8 @@ internal static partial class PopulationRegister
         internal Work(Household row, long month)
         {
             if (row.Occupied) return;
-            Labour = row.Age >= row.Adult && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
-            Fertile = row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
+            Labour = row.Eligible && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
+            Fertile = row.CanProvide && row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
             int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;
             var births = new MemberSample(interval, Mix(row.Species, month, 1));
             var study = School(row.Species, month);
@@ -107,10 +110,15 @@ internal static partial class PopulationRegister
     /// <summary>按原始顺序取回结果，资源申请留在主线程。</summary>
     private static Work[] PlanRanges(Census book, int year, int lanes)
     {
+        return Allocate(book, year, lanes, int.MaxValue);
+    }
+
+    private static Work[] Allocate(Census book, int year, int lanes, int workAge)
+    {
         var input = new Household[book.Residents.Count];
         var output = new Work[input.Length];
         long month = book.Month;
-        for (int i = 0; i < input.Length; i++) input[i] = new Household(book.Residents[i], year);
+        for (int i = 0; i < input.Length; i++) input[i] = new Household(book.Residents[i], year, workAge);
         PersonBatch.Compute(input.Length, 128, lanes, (start, end) =>
         {
             for (int i = start; i < end; i++) output[i] = new Work(input[i], month);
@@ -125,7 +133,7 @@ internal static partial class PopulationRegister
         for (int i = 0; i < tasks.Length; i++)
         {
             var row = book.Residents[i];
-            if (row.Wounds > 0 && row.Shortfall == 0) row.Wounds = Math.Max(0, row.Wounds - 15);
+            if (row.Wounds > 0 && row.Shortfall == 0 && row.Level > 0) row.Wounds = Math.Max(0, row.Wounds - 15);
             if (students <= 0 || row.HasDeadline || row.Shortfall > 0 || row.Wounds > 0 || row.Identity != null) continue;
             if (row.Study > 0 || row.Wakan > 0)
             {
@@ -173,7 +181,7 @@ internal static partial class PopulationRegister
     private static void AdvanceTown(City city, Census book, int year)
     {
         Recount(book, city.id);
-        var tasks = Plan(book, year, true);
+        var tasks = Allocate(book, year, Environment.ProcessorCount, KingdomPolicies.KingdomPolicyService.WorkAge(city));
         pendingAdmissions.Clear();
         int labour = 0;
         foreach (var task in tasks) labour += task.Labour;
@@ -181,16 +189,25 @@ internal static partial class PopulationRegister
         book.Jobs = 0;
         book.Need = MonthlyFood(city);
         int month = (int)(book.Month % 12) + 1;
-        if (labour > 0 && VillageDutyService.AllowsWork(city, month))
+        book.Workers = VillageDutyService.AllowsWork(city, month) ? labour : 0;
+        if (book.Workers > 0 && safe && book.Fields < Math.Max(2, book.Need * 3) && FamilyFarmService.IsPrivate(city))
         {
-            // 优先收割田庄已播作物，剩余劳力进入原版麦田，避免重复分派。
-            FarmEstate(city, book, labour);
-            WorkFields(city, book, labour - book.Jobs);
-            if (safe)
+            var state = FamilyFarmService.State(city);
+            for (int n = 0; n < tasks.Length; n++)
             {
-                if (labour - book.Jobs >= 4) AssistOutpost(city, book);
-                Produce(city, book, labour - book.Jobs);
+                int index = (int)((book.Month + n) % tasks.Length);
+                if (tasks[index].Labour == 0) continue;
+                var family = book.Residents[index];
+                long owner = family.Home != 0 ? family.Home : -family.IdAt(0);
+                FamilyFarmService.EnsureLand(state, owner, tasks[index].Labour, city.getTile());
+                break;
             }
+        }
+        FarmEstate(city, book, book.Workers);
+        if (safe && book.Workers > book.Jobs)
+        {
+            if (book.Workers - book.Jobs >= 4) AssistOutpost(city, book);
+            Produce(city, book, book.Workers - book.Jobs);
         }
         if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, book);
         int beds = Beds(city);
@@ -214,6 +231,7 @@ internal static partial class PopulationRegister
         var newborns = new Dictionary<(long Species, long Home, long Clan, int Life, ActorSex Sex), Cohort>();
         foreach (var resident in book.Residents)
             if (resident.Year == year && resident.Ancestry != null && resident.Sections == null && resident.Person == 0 &&
+                resident.Nutrition == SimGlobals.m.nutrition_start_level_baby && resident.Rations == 0 &&
                 resident.Shortfall == 0 && resident.Wounds == 0 && resident.PoisonTicks == 0 && resident.Forms?.Length == 1)
                 newborns[(resident.Subspecies, resident.Home, resident.Clan, resident.Lifespan, resident.Forms[0].Sex)] = resident;
         var additions = new Dictionary<Cohort, List<Descent>>();
@@ -269,44 +287,5 @@ internal static partial class PopulationRegister
             book.Graduated++;
         }
         pendingAdmissions.Clear();
-    }
-
-    /// <summary>只领取无人认领的成熟麦田，按真实仓位收粮。风车磨粮前再次检查输入和输出。</summary>
-    private static void WorkFields(City city, Census book, int labour)
-    {
-        foreach (var stock in city.storages)
-        {
-            if (labour <= 0) break;
-            if (stock == null || !stock.isUsable() || stock.isUnderConstruction() || stock.asset.type != "type_windmill") continue;
-            if (!VillageDutyService.SafeWorkSite(city, stock.current_tile) || FamilyFarmService.OpenMillPlaces(stock) <= 0) continue;
-            int amount = FamilyFarmService.MillGrain(stock, Math.Min(4, labour));
-            if (amount <= 0) continue;
-            city._storage_version++;
-            book.Processed += amount;
-            book.Jobs += amount;
-            labour -= amount;
-        }
-        if (labour <= 0) return;
-        string grain = FamilyFarmService.HarvestResource(city);
-        var resource = AssetManager.resources.get(grain);
-        int capacity = Math.Min(32, labour);
-        foreach (var crop in city.zones.SelectMany(z => z.buildings_all).Where(b => b.asset.wheat && b.current_tile.zone?.city == city).Distinct().ToArray())
-        {
-            if (capacity == 0) break;
-            if (!VillageDutyService.SafeWorkSite(city, crop.current_tile) || !crop.isUsable() || !crop.component_wheat.isMaxLevel() || crop.current_tile.isTargeted() ||
-                !FamilyCropCalendar.Ready(crop)) continue;
-            var store = city.storages.FirstOrDefault(b => b.isUsable() && !b.isUnderConstruction() &&
-                VillageDutyService.SafeWorkSite(city, b.current_tile) && b.current_tile.isSameIsland(crop.current_tile) && b.hasSpaceForResource(resource) &&
-                (grain == "wheat" || !b.asset.storage_only_food || b.asset.type == "type_windmill"));
-            if (store == null) continue;
-            int amount = FamilyFarmService.Yield(crop);
-            if (amount <= 0 || resource.storage_max - store.getResourcesAmount(grain) < amount) continue;
-            crop.extractResources(null);
-            store.addResources(grain, amount);
-            city._storage_version++;
-            book.Harvested += amount;
-            book.Jobs++;
-            capacity--;
-        }
     }
 }

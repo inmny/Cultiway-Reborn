@@ -97,7 +97,7 @@ internal static partial class PopulationRegister
             a.Study != 0 || b.Study != 0 || a.Wakan != 0 || b.Wakan != 0 || a.Year != b.Year || a.Adult != b.Adult ||
             a.Lifespan != b.Lifespan || a.Immortal != b.Immortal || a.Home != b.Home || a.Parent != b.Parent ||
             a.Other != b.Other || a.Clan != b.Clan || a.Species != b.Species || a.Subspecies != b.Subspecies ||
-            a.Edition != b.Edition || a.Shortfall != b.Shortfall || a.Hunger != b.Hunger ||
+            a.Nutrition != b.Nutrition || a.BirthCost != b.BirthCost || a.Edition != b.Edition || a.Shortfall != b.Shortfall || a.Hunger != b.Hunger ||
             a.Rations / a.People != b.Rations / b.People) return false;
         if (a.Forms == b.Forms) return true;
         if (a.Forms == null || b.Forms == null || a.Forms.Length != b.Forms.Length) return false;
@@ -131,7 +131,6 @@ internal static partial class PopulationRegister
             previous.People = checked(previous.People + next.People);
             previous.Units[0] = new Members(previous.Units[0].First, previous.People);
             previous.Rations += next.Rations;
-            previous.FamineRemainder += next.FamineRemainder;
         }
         rows.RemoveRange(kept, rows.Count - kept);
         book.InvalidateMembers();

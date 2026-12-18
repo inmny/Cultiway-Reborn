@@ -11,12 +11,20 @@ namespace Cultiway.Content.Crafting;
 /// <summary>按日历和真实材料给工序定价。后续仍由装备和法器修改时间及进度。</summary>
 internal static class Workload
 {
+    /// <summary>按一月可投入的完整工次核算工人和工位。实际行动包含在途时间。</summary>
+    internal const int MonthlyShifts = 8;
+
+    internal static int Throughput(int shifts, int places, int rate) =>
+        (int)Math.Min(int.MaxValue, Math.Min((long)shifts, (long)places * MonthlyShifts) * rate);
+
+    internal static float WaitSeconds(double due) => (float)(Math.Max(0, due - WorldCalendar.Today) * TimeScales.SecPerDay);
+
     /// <summary>工序交给制作会话，行动计时器只负责下次检查。</summary>
     internal static void BeginWait(Actor actor, Entity item, float seconds)
     {
         actor.timer_action = Math.Max(.15f, seconds);
         if (item.HasComponent<CraftSession>())
-            item.GetComponent<CraftSession>().ready_day = WorldCalendar.Today + actor.timer_action / TimeScales.SecPerDay;
+            item.GetComponent<CraftSession>().ready_day = WorldCalendar.Today + Math.Max(0, seconds) / TimeScales.SecPerDay;
     }
 
     /// <summary>活动人物和归档共用截止日。使用物件上已有的制作记录。</summary>
@@ -34,7 +42,7 @@ internal static class Workload
         if (!item.TryGetComponent(out CraftSession session) || session.ready_day <= 0) return false;
         double remaining = session.ready_day - WorldCalendar.Today;
         if (remaining <= .000001) return false;
-        actor.timer_action = (float)(remaining * TimeScales.SecPerDay);
+        actor.timer_action = WaitSeconds(session.ready_day);
         return true;
     }
 

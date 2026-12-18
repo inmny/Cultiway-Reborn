@@ -41,6 +41,19 @@ internal static class SettlementStock
         return store.getResourcesAmount(resource) - before;
     }
 
+    /// <summary>矿体等一次性来源必须有足够的真实货位才能动工。</summary>
+    internal static bool CanDeposit(City city, string resource, int wanted)
+    {
+        int limit = AssetManager.resources.get(resource).maximum;
+        foreach (var store in city.stockpiles)
+        {
+            if (!store.isUsable()) continue;
+            wanted -= Math.Max(0, limit - store.getResourcesAmount(resource));
+            if (wanted <= 0) return true;
+        }
+        return false;
+    }
+
     /// <summary>多个货仓共享一个申请，满仓保留余货。</summary>
     internal static int Deposit(City city, string resource, int wanted)
     {

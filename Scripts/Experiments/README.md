@@ -236,3 +236,25 @@ python3 Scripts/Experiments/verify_lives.py 原档 个人高差异 individual in
 ```
 
 `--launch` 要求本工作区独立副本已准备且停止。启动时带临时的酿酒技艺测试组件，结束后移除。两个试验分别生成自己的世界文件，亿级个人档需额外磁盘空间。`integrity` 的 `failed` 为真表示故意损坏的页已遭拒绝。
+
+### 城市生产与供养复验
+
+[统一生产与消费](../../Doc/规划/化神阶段/统一生产与消费.md)的验收使用 `ecology.py` 原有的自然长跑、复核和对照入口。每次复核都把输入存档复制到新目录。`--review economy` 需要有九区无风车小城、库存积压以及其他已建风车的真实存档。`production` 需要有仓房和空闲农田，`rail` 需要同国两个具备货仓的城市。正式长跑和人为布置分别保存。
+
+```bash
+python3 Scripts/Experiments/ecology.py 选址 --review economy --checkpoint 旧小城档
+python3 Scripts/Experiments/ecology.py 田契 --review production --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 救济 --review meal --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 工位 --review orders --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 分段 --review simulation --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 农时 --review calendar --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 陆路 --review journey --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 铁路 --review rail --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 海运 --review sea --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 人口.json --sample 村庄样本
+python3 Scripts/Experiments/ecology.py 四城.json --pressure 多城档
+python3 Scripts/Experiments/ecology.py 新长跑 --initial 创始档 --day 0.1 --years 200 --template boring_plains --seed 91657 --checkpoint-at-end
+python3 Scripts/Experiments/ecology.py 对照.json --compare 原长跑 新长跑
+```
+
+`newTowns` 按第一次采样后首次出现的城市编号计，`survivingNewTowns` 只计期末仍有人的新城，`newTownResidents` 是其总人口。旧档没有月度风车或手磨记录时相应汇总为空。`populationBands` 以城内总人数的左闭右开区间分组，记录月份数、城数、活动人数、月内帧间隔中位数和 P95 的中位数。比较时仍要核对实际模拟天数、战争及同机负载。逐月记录中 `hand` 为累计手磨份数，`gap` 为本月未领足的麦粮当量，`aid` 只包括同岛邻城实收援助，`store` 和 `raw` 分别表示扩建仓与原版建筑中的原粮。

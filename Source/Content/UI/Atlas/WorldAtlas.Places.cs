@@ -482,7 +482,7 @@ internal sealed partial class WorldAtlas
             var level = RailwayFreightService.GetTarget(city);
             foreach (string resource in RailwayFreightService.Resources)
                 Add(WindowRailwayInfo.ResourceName(resource), F("Cargo", city.getResourcesAmount(resource),
-                    RailwayFreightService.TargetAmount(level, resource), RailwayFreightService.Reserved(city.id, resource)), choose: openDetail);
+                    RailwayFreightService.TargetAmount(level, resource, city), RailwayFreightService.Reserved(city.id, resource)), choose: openDetail);
         }
     }
 

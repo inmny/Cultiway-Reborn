@@ -1,4 +1,3 @@
-using System.Linq;
 using Cultiway.Content.KingdomPolicies;
 
 namespace Cultiway.Content.FamilyFarming;
@@ -32,6 +31,14 @@ public static class FamilyCropFertilizer
         return true;
     }
 
+    /// <summary>托管家庭把同一株的肥料增产交到共用仓。只在收完最后一批时领一次。</summary>
+    internal static int CollectBonus(Building crop)
+    {
+        if (!IsFertilized(crop)) return 0;
+        crop.data.set(FertilizedKey, false);
+        return FamilyFarmService.Bundle(crop);
+    }
+
     /// <summary>所有真实收割入口共用一次增产结算，基础收成仍由原有流程发放。</summary>
     /// <param name="crop">即将被收割移除的成熟小麦。</param>
     /// <param name="actor">实际获得收成的人物。</param>
@@ -39,8 +46,7 @@ public static class FamilyCropFertilizer
     {
         if (actor == null || crop.asset.wheat != true || !crop.isUsable() ||
             !crop.component_wheat.isMaxLevel() || !IsFertilized(crop)) return;
-        crop.data.set(FertilizedKey, false);
-        int extra = crop.asset.resources_given.Where(r => r.id == FamilyFarmService.RawGrainId || r.id == "wheat").Sum(r => r.amount);
+        int extra = CollectBonus(crop);
         actor.addToInventory(FamilyFarmService.HarvestResource(actor.city), extra);
     }
 }

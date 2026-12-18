@@ -64,6 +64,7 @@ internal static partial class PopulationRegister
         {
             data = JsonConvert.DeserializeObject<ActorData>(row.Identity, JsonHelper.read_settings);
             if (data.id != id) return null;
+            if (row.Nutrition.HasValue) data.nutrition = row.Level;
             data.lover = row.Spouse > 0 ? row.Spouse : -1;
             data.set("Cultiway.Bond.Partner", row.Partner);
             if (row.CurrentSections() is { } current && !ReferenceEquals(row.Contents(), current))
@@ -89,7 +90,7 @@ internal static partial class PopulationRegister
                 culture = city?.culture?.id ?? -1, religion = city?.religion?.id ?? -1, language = city?.language?.id ?? -1,
                 parent_id_1 = parents.Father > 0 ? parents.Father : -1, parent_id_2 = parents.Mother > 0 ? parents.Mother : -1,
                 clan = row.Clan > 0 ? row.Clan : -1, family = row.Home > 0 ? row.Home : -1,
-                health = Math.Max(1, 100 - row.Wounds), nutrition = Math.Max(0, 100 - row.Shortfall)
+                health = Math.Max(1, 100 - row.Wounds), nutrition = row.Level
             };
             string basis = row.Sections;
             if (row.CurrentSections() is { } timed && !ReferenceEquals(row.Contents(), timed))
@@ -168,7 +169,7 @@ internal static partial class PopulationRegister
         actor.setHealth(actor.getMaxHealth());
         actor.setStamina(actor.getMaxStamina());
         actor.setMana(actor.getMaxMana());
-        actor.setNutrition(Math.Max(0, actor.getMaxNutrition() - row.Shortfall));
+        actor.setNutrition(row.Level);
         actor.timer_action = 0;
         return actor;
     }

@@ -34,10 +34,12 @@ internal static partial class PopulationRegister
         /// <summary>保留原版永生和无寿限状态。空值表示尚未检查旧档的个人快照。</summary>
         public bool? Immortal;
         public int Shortfall;
+        /// <summary>人均营养和用餐余量。旧档第一次结算时从原有个人资料读取。</summary>
+        public double? Nutrition;
+        public double BirthCost;
+        internal int Level => (int)Math.Max(0, Math.Floor(Nutrition ?? 100 - Shortfall));
         /// <summary>随身口粮和不足一个代谢周期的欠量。</summary>
         public double Rations, Hunger;
-        /// <summary>饥荒减员的小数部分以十分之一人为单位跨月累计。</summary>
-        public int FamineRemainder;
     }
 
     /// <summary>随城市原版存读。个人口粮、田庄余粮和已入库物资分别记账。</summary>
@@ -175,10 +177,12 @@ internal static partial class PopulationRegister
         }
         bool individual = roll % 16 == 2;
         var row = individual ? null : census.Residents.Find(r => r.Person == 0 && r.Sections == null && r.Year == year &&
+            r.Shortfall == 0 && r.Nutrition == SimGlobals.m.nutrition_start_level_baby && r.Rations == 0 &&
             r.Subspecies == species && r.Species == parent.asset.id && r.Home == home && r.Parent == parent.id && r.Other == partner.id);
         if (row == null)
         {
             row = new Cohort { Species = parent.asset.id, Subspecies = species, Year = year,
+                Nutrition = SimGlobals.m.nutrition_start_level_baby,
                 Adult = Math.Max(1, (int)Math.Ceiling(parent.subspecies.age_adult)),
                 Lifespan = Math.Max(1, (int)parent.stats[strings.S.lifespan]), Home = home, Parent = parent.id, Other = partner.id };
             if (individual) Name(census, city, row);
@@ -201,7 +205,8 @@ internal static partial class PopulationRegister
     /// <summary>每个本地月代谢四次，使用同一份小麦营养单位。</summary>
     private static double Demand(Cohort row, Subspecies species)
     {
-        int rate = species?.getMetabolicRate() ?? 1;
+        if (species?.needs_food != true) return 0;
+        int rate = species.getMetabolicRate();
         return row.People * (double)Math.Max(0, rate) * 4 / Math.Max(1, ResourceLibrary.wheat.restore_nutrition);
     }
 
@@ -213,67 +218,51 @@ internal static partial class PopulationRegister
         return units;
     }
 
-    /// <summary>沿用旧档的四分之一份计量。小家庭保留小数，只有实际取出的食物才能抵扣。</summary>
+    /// <summary>供餐、路粮和洞天共用一个扣减入口。按人均数值结转，批量计算不创建人物。</summary>
     private static void Feed(City city, Census census)
     {
         if (!WorldLawLibrary.world_law_hunger.isEnabled()) return;
-        double wheat = Math.Max(1, ResourceLibrary.wheat.restore_nutrition);
-        int families = census.Residents.Count;
-        for (int index = 0; index < families; index++)
+        foreach (var row in census.Residents)
         {
-            var row = census.Residents[index];
             if (row.People <= 0) continue;
             var species = World.world.subspecies.get(row.Subspecies);
-            double demand = 4 * Demand(row, species);
-            if (city != null && species != null && census.Flour > 0 && row.Rations < demand)
-            {
-                double serving = Math.Min(census.Flour, (demand - row.Rations) / 4);
-                census.Flour -= serving;
-                census.Eaten += serving;
-                row.Rations += serving * 4;
-            }
-            while (city != null && species != null && row.Rations + 1e-7 < demand)
-            {
-                ResourceAsset food = city.getRandomSuitableFood(species);
-                if (food == null || food.restore_nutrition <= 0) break;
-                double value = food.restore_nutrition * 4d / wheat;
-                int quantity = (int)Math.Min(int.MaxValue, Math.Ceiling((demand - row.Rations) / value));
-                int taken = SettlementStock.Withdraw(city, food.id, quantity);
-                if (taken <= 0) break;
-                row.Rations += value * taken;
-            }
-            double missing = demand - row.Rations;
-            if (missing > 1e-7 && row.Rations > 0 && row.People > 1)
-            {
-                // 确定哪些人真正分到整份。余下的零头由尚未吃足的成员分摊。
-                double perHead = demand / row.People;
-                int served = Math.Min(row.People - 1, (int)Math.Floor(row.Rations / perHead));
-                if (served > 0)
-                {
-                    var fed = row.Take(served);
-                    fed.Rations = fed.Hunger = 0;
-                    fed.FamineRemainder = fed.Shortfall = 0;
-                    census.Residents.Add(fed);
-                    demand = perHead * row.People;
-                }
-            }
-            row.Rations = Math.Max(0, -missing);
+            if (species?.needs_food != true) continue;
+            int rate = Math.Max(0, species.getMetabolicRate());
+            double full = Math.Max(1, (int)((AssetManager.actor_library.get(row.Species)?.nutrition_max ?? 100) +
+                species.base_stats_meta["max_nutrition"]));
+            if (!row.Nutrition.HasValue && row.Identity != null)
+                row.Nutrition = Newtonsoft.Json.Linq.JObject.Parse(row.Identity).Value<int?>("nutrition");
+            double start = Math.Clamp(row.Nutrition ?? full - row.Shortfall * 4d * rate, 0, full);
+            double spent = row.BirthCost;
+            row.BirthCost = 0;
+            double cost = rate * 4d + spent;
+            // 先补当月消耗。饥饿或生育后的家庭每月可额外补回一份口粮。
+            double refill = Math.Min(full - start, WheatValue);
+            double demand = row.People * (cost + refill) / WheatValue;
+            double issued = Serve(city, census, species, demand - row.Rations / 4);
+            census.Eaten += issued;
+            row.Rations += issued * 4;
+            double eaten = Math.Min(demand, row.Rations / 4);
+            row.Rations = Math.Max(0, row.Rations - eaten * 4);
+            double balance = start + eaten * WheatValue / row.People - spent;
+            row.Nutrition = Math.Clamp(balance - 4 * rate, 0, full);
+            double missing = cost * row.People / WheatValue - eaten;
             if (missing <= 1e-7)
             {
-                row.Shortfall = row.FamineRemainder = 0;
                 row.Hunger = 0;
-                continue;
+                row.Shortfall = 0;
             }
-            // 按缺失的营养推进饥饿。拆为单人后也保留余数，不让每个小家庭每次都向上取整死亡。
-            row.Hunger += Math.Min(1, missing / demand);
-            if (row.Hunger + 1e-7 < 1) continue;
-            row.Hunger = Math.Max(0, row.Hunger - 1);
-            row.Shortfall++;
-            if (row.Shortfall < 3) continue;
-            int exposure = row.People + row.FamineRemainder;
-            int deaths = (exposure + 5) / 10;
-            row.FamineRemainder = exposure - deaths * 10;
-            row.Lose(deaths);
+            else
+            {
+                census.Deficit += missing;
+                row.Hunger += missing * WheatValue / row.People;
+                row.Shortfall++;
+            }
+            if (row.Nutrition > 0 || rate == 0) continue;
+            // 同原版每次营养扣至零时受到一次最大生命比例的饥饿伤害。
+            int hits = Math.Clamp(5 - (int)Math.Ceiling(balance / rate), 1, 4);
+            row.Wounds += hits * Math.Max(1, (int)Math.Round(100 * SimGlobals.m.starvation_damage_multiplier));
+            if (row.Wounds >= 100) row.Lose(row.People);
         }
     }
 
@@ -302,15 +291,16 @@ internal static partial class PopulationRegister
             int free = Beds(other) - settled;
             bool pioneer = expanding && settled * 4L < present;
             if (!crowded && !shortage && !pioneer) continue;
-            if (free < 4 && settled * 4L < present && (sponsor == null || settled < Residents(sponsor)) &&
+            if (target.LastShortage + 3 <= target.Month && free < 4 && settled * 4L < present && (sponsor == null || settled < Residents(sponsor)) &&
                 Connection(city, other, out _) != Passage.None) sponsor = other;
+            free = ReceivingRoom(other, target, free);
             if (free <= 0 || overflow <= 0 && free <= Math.Max(1, target.Adults / 16)) continue;
             double supply = other.getTotalFood() + target.Flour;
             if (!pioneer && WorldLawLibrary.world_law_hunger.isEnabled() && supply < Math.Max(1, target.Need)) continue;
             // 拥挤程度接近时优先填补有田地、缺劳力和短途可达的村庄。
             double vacancy = (double)free / Math.Max(1, Beds(other));
             double jobs = Math.Min(1d, (double)target.Fields / Math.Max(1, target.Adults));
-            double score = 4 * vacancy + jobs + Math.Min(1, supply / Math.Max(1, 6 * target.Need));
+            double score = vacancy + jobs + 2 * Math.Min(1, supply / Math.Max(1, 6 * LocalNeed(other, target)));
             if (city.neighbours_cities_kingdom.Contains(other)) score += .5;
             if (score <= best || Connection(city, other, out _) == Passage.None) continue;
             best = score;
@@ -321,6 +311,7 @@ internal static partial class PopulationRegister
         int limit = Math.Max(overflow, Math.Max(4, present / 50));
         // 普通迁移不能把原城最后一批成年劳力送空。
         limit = Math.Min(limit, Math.Max(0, census.Adults - 4));
+        limit = ReceivingRoom(destination, Local(destination), limit);
         if (limit > 0 && Depart(city, census, destination, limit)) Store(city, census);
     }
 
@@ -440,7 +431,9 @@ internal static partial class PopulationRegister
             AdmitPupils(city, census);
         }
         int before = census.Residents.Sum(row => row.People);
+        census.Deficit = 0;
         Feed(city, census);
+        if (census.Deficit > 1e-7) census.LastShortage = census.Month;
         census.Residents.RemoveAll(row => row.People <= 0);
         int naturalLoss = aged + before - census.Residents.Sum(row => row.People);
         if (naturalLoss > 0)
@@ -503,6 +496,8 @@ internal static partial class PopulationRegister
             !TimersOnly(actor) || !actor.inventory.isEmpty() || actor.isFighting() || actor.under_forces) return false;
         // 保留完整的个人快照。过去的交接记录不能递归嵌入新快照。
         if (!actor.TryGetExtend(out var extension) || WorldObjectSaveService.BlockedBy(extension) != null) return false;
+        row.Nutrition = actor.getNutrition();
+        row.Shortfall = actor.isStarving() ? Math.Max(1, row.Shortfall) : 0;
         CaptureLinks(actor, row);
         SaveTimers(actor, row);
         row.Immortal = actor.hasTrait("immortal") || actor.stats[strings.S.lifespan] <= 0;
@@ -550,8 +545,18 @@ internal static partial class PopulationRegister
     internal static void Tick(City city, double now)
     {
         var census = Local(city);
-        if (census.Count == 0) return;
         long month = WorldCalendar.MonthIndex(now);
+        if (census.Count == 0)
+        {
+            if (census.Month == month) return;
+            census.Month = month;
+            census.Jobs = census.Workers = 0;
+            census.Need = census.Deficit = 0;
+            FarmEstate(city, census, 0);
+            if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, census);
+            census.Dirty = true;
+            return;
+        }
         if (month <= census.Month) return;
         for (int n = 0; n < 3 && census.Month < month; n++)
         {
@@ -561,6 +566,8 @@ internal static partial class PopulationRegister
         Store(city, census);
         // 安家中的居民先完成第一季生产。补员不能抽空低频家庭的全部劳动力。
         if (census.Month != month || census.Month < census.SettlingUntil || census.Adults <= 4 || city.isInDanger()) return;
+        // 正在依靠手磨和抢收周转的城镇应先保有足够劳力，再抽人去长期岗位。
+        if (census.Workers <= census.Jobs + 2 && census.Flour < LocalNeed(city, census) * 3) return;
         if (ReviewCandidate(city, census)) return;
         if (OnRoll(city) < Math.Min(24, ActiveQuota(city))) Materialize(city);
     }

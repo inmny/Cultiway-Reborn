@@ -16,23 +16,56 @@ public static partial class FamilyFarmService
     /// <summary>家庭农务总是使用新任务，公有制只借该任务完成原粮运输与加工。</summary>
     /// <param name="actor">原版农民。</param>
     public static bool NeedsFamilyTask(Actor actor) => actor.city != null && (IsPrivate(actor.city) ||
-        actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0 || actor.city.getResourcesAmount(RawGrainId) > 0);
+        actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0 || actor.city.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(actor.city));
 
     /// <summary>关闭原粮制度后直接获得麦粮；已存在的原粮仍能按原流程加工。</summary>
     /// <param name="city">实际采收人物的村庄。</param>
     public static string HarvestResource(City city) => KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) ? RawGrainId : "wheat";
 
-    /// <summary>现场与离屏作业从同一株作物取产量。</summary>
-    internal static int Yield(Building crop) => crop.asset.resources_given
-        .Where(r => r.id == RawGrainId || r.id == "wheat").Sum(r => r.amount);
+    /// <summary>复种面积写在原版作物上，建筑损毁、被收割或被占领时跟随同一株作物。</summary>
+    private const string StandsKey = "cw.farm.stands";
 
-    /// <summary>两种制度共用真实作物移除与基础收成发放，加成由共同采收入口结算。</summary>
-    /// <param name="actor">实际采收人物。</param>
-    /// <param name="crop">已经通过归属和农时检查的作物。</param>
+    internal static bool Sow(WorldTile tile, int units, int season = 0, int age = 0)
+    {
+        if (units <= 0 || !tile.Type.farm_field || tile.hasBuilding() || tile.isOnFire()) return false;
+        var crop = World.world.buildings.addBuilding("wheat", tile);
+        if (crop == null) return false;
+        FamilyCropCalendar.Register(crop, season, age);
+        if (units > 1) crop.data.set(StandsKey, checked(units * Bundle(crop)));
+        return true;
+    }
+
+    /// <summary>现场与离屏作业从同一株作物取剩余产量。</summary>
+    internal static int Yield(Building crop)
+    {
+        crop.data.get(StandsKey, out int amount, -1);
+        if (amount >= 0) return amount;
+        return Bundle(crop);
+    }
+
+    internal static int Bundle(Building crop)
+    {
+        int total = 0;
+        foreach (var resource in crop.asset.resources_given)
+            if (resource.id is RawGrainId or "wheat") total += resource.amount;
+        return total;
+    }
+
+    internal static void Cut(Building crop, int amount, Actor actor)
+    {
+        int remaining = Yield(crop) - amount;
+        if (amount <= 0 || remaining < 0) throw new InvalidOperationException("收割量超出剩余产量");
+        crop.data.set(StandsKey, remaining);
+        if (remaining == 0) crop.extractResources(actor);
+    }
+
+    /// <summary>单次收割占一个工次，未收完的部分继续随地块保存。</summary>
     internal static void HarvestGrain(Actor actor, Building crop)
     {
-        int amount = Yield(crop);
-        crop.extractResources(actor); actor.addToInventory(HarvestResource(actor.city), amount);
+        int amount = Math.Min(Bundle(crop), Yield(crop));
+        if (amount <= 0) return;
+        Cut(crop, amount, actor);
+        actor.addToInventory(HarvestResource(actor.city), amount);
     }
 
     /// <summary>产权切换保留在田作物，停止季节制时从当前外观继续原版生长。</summary>

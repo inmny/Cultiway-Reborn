@@ -69,6 +69,8 @@ Entity Begin(MethodInfo method, object recipe, string task)
         "半成品持有真实工序和材料关系");
     return work;
 }
+float StepSeconds(Entity item, int progress, bool forge) => (float)service.Assembly.GetType("Cultiway.Content.Crafting.Workload")
+    .GetMethod("Step", F).Invoke(null, new object[]{producer, item, progress, forge});
 var elixirAction = new BehCraftElixir();
 var refiningAction = new BehCraftArtifact();
 var completed = new List<ProductionCompletedEvent>();
@@ -123,7 +125,7 @@ try
         elixirAction.execute(producer);
         float waitingStep = producer.timer_action;
         await Advance(.08f);
-        Check(aborted.GetComponent<CraftingElixir>().progress == 1 && waitingStep >= 1f && waitingStep <= 3f &&
+        Check(aborted.GetComponent<CraftingElixir>().progress == 1 && NearAmount(waitingStep, Mathf.Max(.15f, StepSeconds(aborted,0,false))) &&
               !StepVisible() && !ResultVisible() && costs.Count == 0,
             "待命仍能按原进度炼丹，无炉火及额外真元费", new { waitingStep });
         await Advance(waitingStep);
@@ -131,7 +133,7 @@ try
         elixirAction.execute(producer);
         float accelerated = producer.timer_action;
         Check(aborted.GetComponent<CraftingElixir>().progress == 1 + assistProgress &&
-              accelerated >= Mathf.Max(.15f, durationScale) - .002f && accelerated <= 3f * durationScale + .003f,
+              NearAmount(accelerated, Mathf.Max(.15f, StepSeconds(aborted,1,false) * durationScale)),
             "两种能力的实际加成已写入半成品", new { assistProgress, durationScale, accelerated });
         await CheckFlame(accelerated, "实际加速的炼丹");
         producer.setTask(ActorTasks.CraftArtifact.id, pForceAction: true);
@@ -185,7 +187,7 @@ try
         float duration = producer.timer_action;
         float efficiency = furnace.GetNumber("duration_multiplier");
         Check(forged.GetComponent<CraftingArtifact>().progress == 1 + furnace.GetInteger("progress_bonus") &&
-              duration >= Mathf.Max(.15f, efficiency) - .002f && duration <= 3f * efficiency + .003f,
+              NearAmount(duration, Mathf.Max(.15f, StepSeconds(forged,0,true) * efficiency)),
             "炼器工序仅有炉心加成", new { duration, efficiency });
         await CheckFlame(duration, "炼器原工序");
         await Advance(Mathf.Max(.15f, duration - .04f));
@@ -205,8 +207,13 @@ try
 
     if (section is "all" or "talisman")
     {
-        var skill = new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-        owner.LearnSkill(skill);
+        var learned = service.Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+        learned.GetMethod("TryLearn", F, null, new[]{typeof(ActorExtend),typeof(string)}, null)
+            .Invoke(null,new object[]{owner,"v4.fireball"});
+        var known = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
+        var skill = known.First(x => x.GetComponent<SkillContainer>().SkillEntityAssetID == "v4.fireball");
+        var sealedRecipe = learned.GetMethod("PrepaidRecipe", F).Invoke(null, new object[]{skill, false});
+        float price = Convert.ToSingle(Field(sealedRecipe, "Cost"));
         producer.updateStats();
         var former = new HashSet<Entity>(owner.GetItems().Concat(warehouse.GetItems()));
         float max = producer.stats[BaseStatses.MaxWakan.id];
@@ -216,7 +223,7 @@ try
         await Game.NextFrame();
         var talismans = owner.GetItems().Concat(warehouse.GetItems()).Where(item => !former.Contains(item) &&
             item.HasComponent<Talisman>()).ToArray();
-        Check(costs.Count == 1 && NearAmount(costs.Single(), max * .01f) && ValidCount(talismans.Length) &&
+        Check(costs.Count > 0 && NearAmount(costs.Sum(), price * talismans.Length) && ValidCount(talismans.Length) &&
               talismans.All(item => item.TryGetComponent(out ItemLevel grade) && (int)grade == furnaceGrade) &&
               ResultVisible() && !StepVisible(),
             "制符只扣原真元费，实际成品具有炉心加成", new { costs = costs.ToArray(), count = talismans.Length, furnaceGrade });

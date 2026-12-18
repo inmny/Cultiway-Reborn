@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Cultiway.Content.FamilyFarming;
 
-/// <summary>以原版家庭为经营单位维护农田，粮食只保存在人物背包和原版仓库。</summary>
+/// <summary>以原版家庭为经营单位维护农田，与城内共用库存交割。</summary>
 public static partial class FamilyFarmService
 {
     /// <summary>村庄存档内唯一的家庭农田记录。</summary>
     public const string SaveKey = "cw.family.farms";
-    /// <summary>必须经过风车加工的不可食用原粮。</summary>
+    /// <summary>必须经过加工的不可食用原粮。</summary>
     public const string RawGrainId = "Cultiway.RawGrain";
     /// <summary>本世界已访问的村庄。</summary>
     private static readonly Dictionary<long, FarmState> states = new();
@@ -170,7 +170,8 @@ public static partial class FamilyFarmService
     {
         var data = Get(city);
         int upkeep = (data.Plots.Sum(p => p.Area) + data.Width * data.Height - 1) / (data.Width * data.Height);
-        int milling = city.getResourcesAmount(RawGrainId) > 0 ? city.countBuildingsType("type_windmill") * 2 : 0;
+        int milling = city.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(city)
+            ? Math.Max(1, city.countBuildingsType("type_windmill") * 2) : 0;
         return Math.Min(workers, Math.Max(Math.Max(1, workers / 3), upkeep + milling));
     }
 
@@ -203,6 +204,12 @@ public static partial class FamilyFarmService
             if (!farmers.TryGetValue(owner, out var members)) farmers.Add(owner, members = new List<Actor>());
             members.Add(actor);
         }
+        if (state.Data.Plots.Count > 0) Autonomy.PopulationRegister.IncludeOwners(city, present);
+        if (state.NextExpansion.Count > 128)
+        {
+            double now = World.world.getCurWorldTime();
+            foreach (var pair in state.NextExpansion.Where(p => p.Value <= now).ToArray()) state.NextExpansion.Remove(pair.Key);
+        }
         state.Farmers = farmers;
         foreach (var plot in state.Data.Plots) if (plot.Owner != 0 && !present.Contains(plot.Owner)) plot.Owner = 0;
         foreach (long owner in state.Reasons.Keys.Where(o => !present.Contains(o)).ToArray()) state.Reasons.Remove(owner);
@@ -218,7 +225,7 @@ public static partial class FamilyFarmService
         {
             var pair = groups[state.OwnerCursor++ % groups.Length];
             if (!VillageDutyService.CanTakeCivilianJob(pair.Value[0])) continue;
-            EnsureLand(state, pair.Key, pair.Value);
+            EnsureLand(state, pair.Key, pair.Value.Count, pair.Value[0].current_tile);
         }
     }
 

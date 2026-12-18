@@ -37,6 +37,8 @@ public static partial class FamilyFarmService
     /// <summary>人物已经认领的一次动作和目标。</summary>
     internal sealed class FarmWork
     {
+        /// <summary>从出发起算的日历工时。</summary>
+        internal double Started;
         /// <summary>领取时的村庄，防止搬迁后向旧村庄结算。</summary>
         internal long CityId;
         /// <summary>领取时的目标家庭，收割帮工不会改变土地归属。</summary>
@@ -185,7 +187,7 @@ public static partial class FamilyFarmService
             b.hasSpaceForResource(ResourceLibrary.wheat)).OrderBy(b => Toolbox.SquaredDistTile(actor.current_tile, b.current_tile));
         foreach (var mill in mills)
         {
-            if (mill.getResourcesAmount(RawGrainId) > 0 && OpenMillPlaces(mill) > 0)
+            if ((mill.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(actor.city)) && OpenMillPlaces(mill) > 0)
                 return Claim(actor, mill.current_tile, FarmAction.Mill, mill);
             if (!mill.hasSpaceForResource(FamilyFarmContent.RawGrain)) continue;
             if (works.Values.Count(w => w.CityId == actor.city.id && w.Action == FarmAction.CollectGrain) >= 2) continue;
@@ -194,6 +196,11 @@ public static partial class FamilyFarmService
                 .OrderBy(b => Toolbox.SquaredDistTile(actor.current_tile, b.current_tile)).FirstOrDefault();
             if (source != null) return Claim(actor, source.current_tile, FarmAction.CollectGrain, source);
         }
+        foreach (var store in actor.city.storages)
+            if (UsableStorage(store, actor) && store.asset.type != "type_windmill" && OpenMillPlaces(store) > 0 &&
+                (store.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(actor.city)) &&
+                store.hasSpaceForResource(ResourceLibrary.wheat))
+                return Claim(actor, store.current_tile, FarmAction.Mill, store);
         return false;
     }
 
@@ -206,7 +213,7 @@ public static partial class FamilyFarmService
     {
         var state = State(actor.city);
         long owner = action == FarmAction.Harvest && state.Land.TryGetValue(Cell(tile), out var plot) ? plot.Owner : OwnerOf(actor);
-        works.Add(actor.id, new FarmWork { CityId = actor.city.id, Owner = owner, Action = action,
+        works.Add(actor.id, new FarmWork { Started = Core.WorldCalendar.Today, CityId = actor.city.id, Owner = owner, Action = action,
             Cell = Cell(tile), BuildingId = building?.id ?? 0 });
         actor.beh_tile_target = tile; actor.beh_building_target = building;
         if (action is FarmAction.Clear or FarmAction.Till or FarmAction.Plant or FarmAction.Harvest or FarmAction.Fertilize)
@@ -218,6 +225,14 @@ public static partial class FamilyFarmService
     /// <param name="actor">未能到达目标的人物。</param>
     public static void CannotReach(Actor actor)
     { if (actor.hasCity()) State(actor.city).Reasons[OwnerOf(actor)] = "NoPath"; Release(actor); }
+
+    /// <summary>收获、播种和磨粮的同一工次包含路上时间。行动帧只承担余下的等待。</summary>
+    internal static float RemainingWork(long id)
+    {
+        if (!works.TryGetValue(id, out var work)) return 0;
+        if (work.Action is not (FarmAction.Plant or FarmAction.Harvest or FarmAction.Mill)) return 1;
+        return Math.Max(.15f, Crafting.Workload.WaitSeconds(work.Started + 30d / Crafting.Workload.MonthlyShifts));
+    }
 
     /// <summary>动作结束后一次性结算；先移除本轮认领，重复回调不能再次产粮。</summary>
     /// <param name="actor">已经实际走到目标并完成劳动动作的人物。</param>
@@ -249,7 +264,8 @@ public static partial class FamilyFarmService
             case FarmAction.Plant:
                 if (tile.hasBuilding() || !tile.Type.farm_field || KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming) &&
                     FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) == 0) return false;
-                FamilyCropCalendar.Register(World.world.buildings.addBuilding("wheat", tile)); actor.addLoot(SimGlobals.m.coins_for_planting); break;
+                if (!Sow(tile, 1)) return false;
+                actor.addLoot(SimGlobals.m.coins_for_planting); break;
             case FarmAction.Harvest:
                 if (building?.asset.wheat != true || !building.component_wheat.isMaxLevel()) return false;
                 bool retired = state.Data.Retiring.TryGetValue(work.Cell, out long finalCrop);
@@ -277,25 +293,24 @@ public static partial class FamilyFarmService
                 if (carried <= 0) return false;
                 actor.takeFromInventory(delivered, carried); break;
             case FarmAction.Mill:
-                if (!UsableStorage(building, actor) || building.asset.type != "type_windmill") return false;
-                if (MillGrain(building, 4) <= 0) return false;
+                if (!UsableStorage(building, actor)) return false;
+                if (MillGrain(building, MillingRate(building)) <= 0) return false;
                 break;
         }
         actor.city._storage_version++; return true;
     }
 
-    /// <summary>名册与现场都使用同一风车。预约中的工位留给已经在路上的农户。</summary>
-    internal static int OpenMillPlaces(Building mill) => Math.Max(0, 2 - works.Values.Count(work =>
-        work.Action == FarmAction.Mill && work.BuildingId == mill.id));
+    /// <summary>仓内手磨每次一份，风车每次四份。两种执行方式按相同的单次产能和工位换算。</summary>
+    internal static int MillingRate(Building stock) => stock.asset.type == "type_windmill" ? 4 : 1;
 
-    /// <summary>同一个仓房内磨粮，以实际入库为准核销原粮。</summary>
+    internal static int OpenMillPlaces(Building stock) => Math.Max(0, (MillingRate(stock) == 4 ? 2 : 1) -
+        works.Values.Count(work => work.Action == FarmAction.Mill && work.BuildingId == stock.id));
+
+    /// <summary>现场与托管工人都先交成粮再核销实际领用的原粮，未交付的原粮留在原仓。</summary>
     internal static int MillGrain(Building mill, int requested)
     {
-        if (mill?.city == null || mill.asset.type != "type_windmill" || !mill.isUsable() || mill.isUnderConstruction()) return 0;
-        int available = Math.Min(mill.getResourcesAmount(RawGrainId), Autonomy.SettlementStock.Available(mill.city, RawGrainId));
-        int accepted = Autonomy.SettlementStock.Deliver(mill, "wheat", Math.Min(available, requested), ResourceLibrary.wheat.storage_max);
-        if (accepted > 0) mill.takeResource(RawGrainId, accepted);
-        return accepted;
+        if (requested <= 0 || mill?.city == null || !mill.asset.storage || !mill.isUsable() || mill.isUnderConstruction()) return 0;
+        return Autonomy.PopulationRegister.ProcessGrain(mill, requested);
     }
 
     /// <summary>向界面提供实际任务，未领取农活时显示空状态。</summary>
@@ -343,8 +358,8 @@ public static partial class FamilyFarmService
 
     /// <summary>存在可处理的原粮和空闲风车时优先回农业，不把加工人员全部借走。</summary>
     /// <param name="actor">准备支援其他工作的农民。</param>
-    private static bool MillingAvailable(Actor actor) => actor.city.getResourcesAmount(RawGrainId) > 0 &&
-        actor.city.storages.Any(b => UsableStorage(b, actor) && b.asset.type == "type_windmill" &&
+    private static bool MillingAvailable(Actor actor) => (actor.city.getResourcesAmount(RawGrainId) > 0 || Autonomy.PopulationRegister.HasGrain(actor.city)) &&
+        actor.city.storages.Any(b => UsableStorage(b, actor) &&
             b.hasSpaceForResource(ResourceLibrary.wheat) && OpenMillPlaces(b) > 0);
 
     /// <summary>原版直接调用农活动作时也要服从家庭归属、作息和内城限制。</summary>

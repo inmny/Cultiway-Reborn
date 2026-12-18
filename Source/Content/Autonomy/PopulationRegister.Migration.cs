@@ -93,7 +93,7 @@ internal static partial class PopulationRegister
         if (source == null || target == null || !WorldLawLibrary.world_law_civ_migrants.isEnabled() ||
             Connection(source, target, out _) == Passage.None) return;
         var book = Local(source);
-        double supply = Math.Min(32, Math.Floor(book.Flour - 3 * book.Need));
+        double supply = Math.Min(32, Math.Floor(book.Flour - 3 * LocalNeed(source, book)));
         if (supply <= 0) return;
         var town = Local(target);
         if (town.Count == 0) town.Month = book.Month;
@@ -120,23 +120,25 @@ internal static partial class PopulationRegister
             var target = Local(city);
             if (target.Assisted == book.Month) continue;
             bool housing = Beds(city) - Residents(city) < 4;
+            bool processing = target.Grain + city.getResourcesAmount(FamilyFarming.FamilyFarmService.RawGrainId) > 0 &&
+                city.countBuildingsType("type_windmill", false) == 0;
             var site = city.under_construction_building;
             if (site == null || !site.isAlive() || !site.isUnderConstruction())
             {
-                if (!housing && city.storages.Count > 0) continue;
+                if (!housing && !processing && city.storages.Count > 0) continue;
                 var orders = AssetManager.city_build_orders.get(city.getActorAsset().build_order_template_id);
                 if (orders == null) continue;
                 foreach (var order in orders.list)
                 {
                     if (order.upgrade) continue;
                     var asset = order.getBuildingAsset(city);
-                    if (asset == null || asset.docks || (housing ? asset.housing_slots <= 0 : !asset.storage) ||
+                    if (asset == null || asset.docks || (processing ? !asset.needs_farms_ground : housing ? asset.housing_slots <= 0 : !asset.storage) ||
                         !CityBehBuild.canUseBuildAsset(order,city) || !source.hasEnoughResourcesFor(asset.cost)) continue;
                     var zones = new List<TileZone>();
                     CityBehBuild.fillPossibleZones(asset, city, zones);
                     if (zones.Count == 0) continue;
                     var tile = CityBehBuild.tryToBuildInZones(zones, asset, city);
-                    if (tile == null) continue;
+                    if (tile == null || asset.needs_farms_ground && !CityBehBuild.checkFarmGround(tile, asset, city)) continue;
                     site = World.world.buildings.addBuilding(asset, tile);
                     if (site == null) continue;
                     site.setUnderConstruction();
@@ -260,9 +262,9 @@ internal static partial class PopulationRegister
             _ => city.neighbours_cities_kingdom.Contains(destination) ? 0 : 2
         };
         // 稳定供养的母城预付首个生产年度。随身口粮在家庭拆分、途中和到站后只消耗一次。
-        bool settle = book.Flour > book.Need * 6 && (target.Count < 30 || target.Flour < target.Need * 3);
+        bool settle = book.Flour > LocalNeed(city, book) * 6 && (target.Count < 30 || target.Flour < target.Need * 3);
         int months = duration + (settle ? 12 : 0);
-        double food = Math.Max(0, book.Flour - (settle ? book.Need * 3 : 0));
+        double food = Math.Max(0, book.Flour - (settle ? LocalNeed(city, book) * 3 : 0));
         if (months > 0 && WorldLawLibrary.world_law_hunger.isEnabled())
         {
             double ration = book.Residents.Max(row => Demand(row, World.world.subspecies.get(row.Subspecies)) / Math.Max(1, row.People)) * months;
