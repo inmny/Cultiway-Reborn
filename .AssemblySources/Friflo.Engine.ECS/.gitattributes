@@ -1,0 +1,2 @@
+# 保留与原始调试符号逐文件核对过的字节和上游空白风格。
+src/ECS/**/*.cs -text whitespace=-trailing-space,-space-before-tab,cr-at-eol

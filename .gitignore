@@ -428,6 +428,7 @@ Scripts/*.png
 Scripts/**/*.jpg
 Scripts/**/*.png
 .*
+!/.AssemblySources/
 #!.GameSource
 # Doc
 !.geminiignore
