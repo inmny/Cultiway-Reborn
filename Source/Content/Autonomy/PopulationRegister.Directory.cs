@@ -137,13 +137,39 @@ internal static partial class PopulationRegister
         return entry.Town == null || row == null ? null : OpenMember(entry.Town, id);
     }
 
-    internal static PersonSnapshot Publish(City city, string[] fields)
+    internal static PersonSnapshot Publish(City city, string[] fields, long first = 0, int count = 0)
     {
         var keys = fields.Distinct(StringComparer.Ordinal).ToArray();
         var entries = new List<PersonSnapshot.Partition>();
         var pageFields = Pages.Keys.Where(field => keys.Any(key => key == field ||
             field.StartsWith("person.", StringComparison.Ordinal) && (key.StartsWith(field + ".", StringComparison.Ordinal) ||
             field.StartsWith(key + ".", StringComparison.Ordinal)))).OrderBy(key => key.Length).ToArray();
+        // 已复核的连续在册区间只访问覆盖该区间的行和差异页，跳过其他城市与活动人物。
+        if (count > 0)
+        {
+            var book = Local(city);
+            int year = WorldCalendar.Year(World.world.getCurWorldTime());
+            long end = first + count;
+            for (long at = first; at < end;)
+            {
+                var row = book.Find(at);
+                var run = row.Units.First(r => r.First <= at && at < r.End);
+                var slice = new Members(at, (int)(Math.Min(run.End, end) - at));
+                AddResident(row, city, year, 0, slice);
+                at = slice.End;
+            }
+            return new PersonSnapshot(keys, entries, lifetime.Token);
+        }
+        void AddResident(Cohort row, City town, int year, long space, Members? slice)
+        {
+            var source = new Record(row.Original(), null, row, town, year - row.Year, space);
+            var values = keys.Select(source.Field).ToArray();
+            var individual = values.Contains(null) ? Individual(row, keys, values) : null;
+            if (slice.HasValue)
+                PublishPages(entries, slice.Value, keys, values, individual, pageFields);
+            else foreach (var run in row.Units)
+                PublishPages(entries, run, keys, values, individual, pageFields);
+        }
         var seen = new HashSet<long>();
         var away = new Dictionary<long,long>();
         if (ModClass.I.SubWorldManager is { } manager)
@@ -163,11 +189,7 @@ internal static partial class PopulationRegister
             foreach (var row in entry.Book.Residents)
             {
                 if (row.People == 0) continue;
-                var source = new Record(row.Original(), null, row, entry.Town, entry.Year - row.Year, entry.Space);
-                var values = keys.Select(source.Field).ToArray();
-                var individual = values.Contains(null) ? Individual(row, keys, values) : null;
-                foreach (var run in row.Units)
-                    PublishPages(entries, run, keys, values, individual, pageFields);
+                AddResident(row, entry.Town, entry.Year, entry.Space, null);
             }
         }
         if (city == null)

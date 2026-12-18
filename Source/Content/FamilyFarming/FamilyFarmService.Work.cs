@@ -137,7 +137,7 @@ public static partial class FamilyFarmService
         foreach (int cell in cells)
         {
             var tile = Tile(cell);
-            if (!tile.isSameIsland(actor.current_tile) || tile.isTargeted() && !tile.isTargetedBy(actor)) continue;
+            if (!VillageDutyService.SafeWorkSite(actor.city, tile) || !tile.isSameIsland(actor.current_tile) || tile.isTargeted() && !tile.isTargetedBy(actor)) continue;
             bool retired = state.Data.Retiring.TryGetValue(cell, out long finalCrop);
             var crop = tile.building;
             bool ripe = crop?.asset.wheat == true && crop.isUsable() && crop.component_wheat.isMaxLevel();
@@ -163,7 +163,7 @@ public static partial class FamilyFarmService
     /// <param name="actor">实际搬运的人物。</param>
     private static bool UsableStorage(Building building, Actor actor) => building != null && building.isUsable() &&
         !building.isUnderConstruction() && building.asset.storage && building.city == actor.city &&
-        building.current_tile.isSameIsland(actor.current_tile);
+        VillageDutyService.SafeWorkSite(actor.city, building.current_tile) && building.current_tile.isSameIsland(actor.current_tile);
 
     /// <summary>原粮优先送有空间的风车，没有风车时存进普通待加工仓位。</summary>
     /// <param name="actor">背包中持有原粮的人物。</param>
@@ -185,7 +185,7 @@ public static partial class FamilyFarmService
             b.hasSpaceForResource(ResourceLibrary.wheat)).OrderBy(b => Toolbox.SquaredDistTile(actor.current_tile, b.current_tile));
         foreach (var mill in mills)
         {
-            if (mill.getResourcesAmount(RawGrainId) > 0 && works.Values.Count(w => w.Action == FarmAction.Mill && w.BuildingId == mill.id) < 2)
+            if (mill.getResourcesAmount(RawGrainId) > 0 && OpenMillPlaces(mill) > 0)
                 return Claim(actor, mill.current_tile, FarmAction.Mill, mill);
             if (!mill.hasSpaceForResource(FamilyFarmContent.RawGrain)) continue;
             if (works.Values.Count(w => w.CityId == actor.city.id && w.Action == FarmAction.CollectGrain) >= 2) continue;
@@ -228,7 +228,7 @@ public static partial class FamilyFarmService
         Release(actor);
         if (actor.city?.id != work.CityId || !actor.isAlive() || !VillageDutyService.CanChangeAssignment(actor)) return false;
         var tile = Tile(work.Cell); var state = State(actor.city);
-        if (tile.zone?.city != actor.city || Toolbox.SquaredDistTile(actor.current_tile, tile) > 4) return false;
+        if (!VillageDutyService.SafeWorkSite(actor.city, tile) || Toolbox.SquaredDistTile(actor.current_tile, tile) > 4) return false;
         bool finishing = work.Action is FarmAction.Mill or FarmAction.Deliver;
         if (!finishing && !VillageDutyService.CanTakeCivilianJob(actor) &&
             (!KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming) || work.Action is not (FarmAction.Plant or FarmAction.Harvest))) return false;
@@ -272,16 +272,30 @@ public static partial class FamilyFarmService
             case FarmAction.Deliver:
                 string delivered = actor.inventory.getResource(RawGrainId) > 0 ? RawGrainId : "wheat";
                 if (!UsableStorage(building, actor) || delivered == RawGrainId && building.asset.storage_only_food && building.asset.type != "type_windmill") return false;
-                int carried = Math.Min(actor.inventory.getResource(delivered), AssetManager.resources.get(delivered).storage_max - building.getResourcesAmount(delivered));
+                int carried = Autonomy.SettlementStock.Deliver(building, delivered, actor.inventory.getResource(delivered),
+                    AssetManager.resources.get(delivered).storage_max);
                 if (carried <= 0) return false;
-                building.addResources(delivered, carried); actor.takeFromInventory(delivered, carried); break;
+                actor.takeFromInventory(delivered, carried); break;
             case FarmAction.Mill:
                 if (!UsableStorage(building, actor) || building.asset.type != "type_windmill") return false;
-                int batch = Math.Min(4, Math.Min(building.getResourcesAmount(RawGrainId), ResourceLibrary.wheat.storage_max - building.getResourcesAmount("wheat")));
-                if (batch <= 0) return false;
-                building.takeResource(RawGrainId, batch); building.addResources("wheat", batch); break;
+                if (MillGrain(building, 4) <= 0) return false;
+                break;
         }
         actor.city._storage_version++; return true;
+    }
+
+    /// <summary>名册与现场都使用同一风车。预约中的工位留给已经在路上的农户。</summary>
+    internal static int OpenMillPlaces(Building mill) => Math.Max(0, 2 - works.Values.Count(work =>
+        work.Action == FarmAction.Mill && work.BuildingId == mill.id));
+
+    /// <summary>同一个仓房内磨粮，以实际入库为准核销原粮。</summary>
+    internal static int MillGrain(Building mill, int requested)
+    {
+        if (mill?.city == null || mill.asset.type != "type_windmill" || !mill.isUsable() || mill.isUnderConstruction()) return 0;
+        int available = Math.Min(mill.getResourcesAmount(RawGrainId), Autonomy.SettlementStock.Available(mill.city, RawGrainId));
+        int accepted = Autonomy.SettlementStock.Deliver(mill, "wheat", Math.Min(available, requested), ResourceLibrary.wheat.storage_max);
+        if (accepted > 0) mill.takeResource(RawGrainId, accepted);
+        return accepted;
     }
 
     /// <summary>向界面提供实际任务，未领取农活时显示空状态。</summary>
@@ -331,7 +345,7 @@ public static partial class FamilyFarmService
     /// <param name="actor">准备支援其他工作的农民。</param>
     private static bool MillingAvailable(Actor actor) => actor.city.getResourcesAmount(RawGrainId) > 0 &&
         actor.city.storages.Any(b => UsableStorage(b, actor) && b.asset.type == "type_windmill" &&
-            b.hasSpaceForResource(ResourceLibrary.wheat) && works.Values.Count(w => w.Action == FarmAction.Mill && w.BuildingId == b.id) < 2);
+            b.hasSpaceForResource(ResourceLibrary.wheat) && OpenMillPlaces(b) > 0);
 
     /// <summary>原版直接调用农活动作时也要服从家庭归属、作息和内城限制。</summary>
     /// <param name="actor">执行原版农活的人物。</param>
@@ -339,7 +353,7 @@ public static partial class FamilyFarmService
     /// <param name="harvest">是否允许收取退耕成熟作物。</param>
     internal static bool CanUseTarget(Actor actor, WorldTile tile, bool harvest = false)
     {
-        if (!VillageDutyService.IsResident(actor) || tile == null || tile.zone?.city != actor.city ||
+        if (!VillageDutyService.IsResident(actor) || !VillageDutyService.SafeWorkSite(actor.city, tile) ||
             !VillageDutyService.CanTakeCivilianJob(actor) && !CanSeasonalWork(actor)) return false;
         var state = State(actor.city); int cell = Cell(tile);
         if (harvest && state.Data.Retiring.TryGetValue(cell, out long crop)) return tile.building?.id == crop && tile.building.component_wheat.isMaxLevel();

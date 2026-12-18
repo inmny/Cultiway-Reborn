@@ -12,6 +12,8 @@ namespace Cultiway.Core.Persistence;
 internal sealed class PersonPages : IDisposable
 {
     internal const int Width = 4096;
+    /// <summary>提交完整一代后推进。旧模拟结果不得覆盖后写入的个人差异。</summary>
+    internal long Revision { get; private set; }
     private const string Key = "Cultiway.People.Pages.1";
     private readonly Dictionary<string, Dictionary<long, Piece[]>> columns = new(StringComparer.Ordinal);
     private readonly HashSet<long> dirty = new();
@@ -160,6 +162,7 @@ internal sealed class PersonPages : IDisposable
             else pages[change.Page] = change.Parts;
             dirty.Add(change.Page / BlockPages);
         }
+        Revision++;
     }
 
     /// <summary>仅访问与查询区间相交的页。长区间上的罕见资料从已有页开始找。</summary>

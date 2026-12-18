@@ -53,7 +53,20 @@ def compare(before, after):
                   for row in window]
         result = {key: sum(t[key] for t in towns) for key in (
             'active', 'registered', 'quota', 'housing', 'flour', 'reaped', 'need', 'eaten', 'moved', 'hungry', 'aged')}
-        result.update(total=last['total'], towns=len(towns), largest=last['largest'],
+        # 城市解体后仍要保留最后一次可观察到的流水。现存城市计数另留给旧报告。
+        observed = {town['id']: town for row in window for town in row['towns']}
+        totals = {key: sum(t[key] for t in observed.values())
+                  for key in ('hungry', 'reaped', 'eaten', 'moved', 'aged')}
+        # 使用相同的逐月采样口径比较不同规模的登记人口，撤城前未观测的变动仍可能丢失。
+        exposure = sum(t['registered'] for row in window for t in row['towns'])
+        complete = all(m in rows for m in range(1, month + 1))
+        risk = 1000 * totals['hungry'] / exposure if exposure and complete else None
+        largest_two = sorted((t['active'] + t['registered'] for t in towns), reverse=True)[:2]
+        result.update(observedTowns=len(observed), lastObserved=totals,
+                      registeredMonths=exposure if complete else None, hungerPerThousandMonths=risk,
+                      topTwoShare=sum(largest_two) / max(1, last['total']),
+                      peakWorld=max(row['world'] for row in window),
+                      total=last['total'], towns=len(towns), largest=last['largest'],
                       largestShare=last['largest'] / max(1, last['total']),
                       world=last['world'], sampledMonths=len(window), above110Months=sum(excess),
                       wall=last['wall'], peakRssMiB=max(r['rss'] for r in window) / 2**20,
@@ -151,7 +164,7 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--compare', nargs=2, type=Path, help='输入两份同档同日历的运行目录')
-    group.add_argument('--review', choices=['transition', 'restore', 'calendar', 'journey', 'rail', 'sea', 'archive'])
+    group.add_argument('--review', choices=['transition', 'restore', 'calendar', 'journey', 'rail', 'sea', 'archive', 'simulation', 'orders'])
     parser.add_argument('--checkpoint', type=Path, help='实机检查所需的城镇存档')
     group.add_argument('--initial', type=Path, help='从玩家放置后保存的世界重放')
     group.add_argument('--founders', action='store_true', help='只创建初始世界')

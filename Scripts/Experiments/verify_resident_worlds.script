@@ -1,4 +1,5 @@
 await Load(initial);
+DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
 var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
 var model = city.units.First(a => a.isAlive() && a.subspecies != null);
 var m = AccessTools.Field(typeof(Cultiway.ModClass), "SubWorldManager")?.GetValue(Cultiway.ModClass.I)
@@ -40,6 +41,10 @@ var contacts = Enumerable.Range(0,12).Select(i => (int)origin + (i ^ 1)).ToArray
 Check(Cultiway.Content.Autonomy.People.SetNumbers(city, origin, "actor.money", cash) &&
     Cultiway.Content.Autonomy.People.Pair(city, origin, "traveller", contacts) &&
     Cultiway.Content.Autonomy.People.Record(city, origin, "迁居", cash), "迁居前登记");
+// 工作线程只持有出发前的数值副本。人物分属洞天后拒收整批，留城成员也不能部分写入。
+var pendingPay = Cultiway.Content.Autonomy.People.PrepareNumbers(city, origin, cash.Length, "actor.money");
+Check(pendingPay != null, "出发前未取得人物区间");
+var calculating = Task.Run(() => pendingPay.Evaluate((id, value) => value + 100));
 var species = model.subspecies;
 var food = city.getRandomSuitableFood(species);
 if (food == null || city.getResourcesAmount(food.id) < 6)
@@ -62,13 +67,18 @@ var other = Run("DomainBook", two);
 object F(object o, string k) => AccessTools.Field(o.GetType(), k).GetValue(o);
 long Last(object census)
 {
+    Check((int)F(census,"Count") == 3, "洞天未收到三位旅客，实际 " + F(census,"Count") + " 余粮 " + city.getTotalFood());
     var family = ((System.Collections.IList)F(census, "Residents"))[0];
     return (long)AccessTools.Method(family.GetType(), "IdAt").Invoke(family, new object[] { 2 });
 }
 long x = Last(book), y = Last(other);
 Check(x != y && (int)Run("Count", city) == 6 && (int)F(book, "Count") == 3 && (int)F(other, "Count") == 3, "跨界成员重复");
 Check(Run("ReadMember", city, x) == null && Run("ReadMember", city, y) == null, "原世界仍持有迁出者");
-var cross = Cultiway.Content.Autonomy.People.Snapshot("age", "space");
+await calculating;
+Check(!pendingPay.Commit(), "原城接受了已迁出成员的旧结算");
+var cross = Cultiway.Content.Autonomy.People.Snapshot("age", "space", "actor.money");
+for (int i = 0; i < cash.Length; i++)
+    Check(Convert.ToInt32(cross.Read(origin+i,"actor.money")) == cash[i], "跨界拒收后出现部分写入");
 Check(cross.Read(x, "space") is long leftSpace && cross.Read(y, "space") is long rightSpace && leftSpace != rightSpace &&
     Cultiway.Content.Autonomy.People.Read(x)?.id == x && Cultiway.Content.Autonomy.People.Read(y)?.id == y,
     "跨界身份或空间索引不符");

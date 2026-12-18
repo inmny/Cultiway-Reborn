@@ -145,7 +145,11 @@ Check(cancelled.IsNull && ores.All(x => x.IsAvailable()), "尚未投入的材料
 var weapon = Start(ores);
 var refining = new BehCraftArtifact();
 for (int i = 0; i < 5 && weapon.HasComponent<CraftingArtifact>(); i++)
+{
+    // 模型验证在暂停世界逐步推进已投入工序，时间推进另由疗程场景验证。
+    weapon.GetComponent<Cultiway.Content.Components.CraftSession>().ready_day = 0;
     refining.execute(actor);
+}
 Check(weapon.HasComponent<Artifact>() && ores.All(x => x.IsNull), "正式定型失败");
 string Guard() => string.Join(",", weapon.GetComponent<ArtifactAppearance>().parts.Select(p => p.variant));
 var guard = Guard();
@@ -213,13 +217,20 @@ foreach (var pair in new[]
     await Snap(pair.Item2);
     if (pair.Item1 == weapon)
         continue;
+    // 实时构造在原纹理上重绘，旧图集通过 UV 切换。分别核对实际旋转和分层。
+    var modelView = Read("creation");
+    bool procedural = modelView.GetType().GetField("natural", bf).GetValue(modelView) != null;
+    var orbit = modelView.GetType().GetField("camera", bf).GetValue(modelView);
+    float Yaw() => (float)orbit.GetType().GetProperty("Yaw", bf).GetValue(orbit);
     Do("Control", 0);
     await Frames();
-    Check(picture.uvRect.x > .85f, "转向帧错误");
+    Check(procedural ? Yaw() == 337.5f && picture.uvRect.width == 1 : picture.uvRect.x > .85f,
+        pair.Item2 + " 转向帧错误");
     Do("Control", 1);
     Do("Control", 2);
     await Frames();
-    Check(picture.uvRect.y == 0, "分层方向错误");
+    Check(procedural ? Yaw() == 0 && (bool)orbit.GetType().GetField("Opened", bf).GetValue(orbit) : picture.uvRect.y == 0,
+        pair.Item2 + " 分层方向错误");
     if (pair.Item1 == pill)
         await Snap("inside");
     if (pair.Item1 == seal)
@@ -233,7 +244,7 @@ foreach (var pair in new[]
                 await Snap("rehearse");
             Do("Control", 2);
             await Frames(3);
-            Check(Read("spell") == null && picture.uvRect.width < 1, "未返回实物");
+            Check(Read("spell") == null && picture.texture != null && (procedural ? picture.uvRect.width == 1 : picture.uvRect.width < 1), "未返回实物");
         }
     }
 }

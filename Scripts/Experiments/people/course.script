@@ -11,6 +11,10 @@ Check((bool)AccessTools.Method(session,"TryBeginElixir").Invoke(null, inputs),"�
 Entity product = (Entity)inputs[3];
 var brew = new Cultiway.Content.Behaviours.BehCraftElixir();
 brew.execute(person);
+int progress = product.GetComponent<CraftingElixir>().progress;
+double due = product.GetComponent<CraftSession>().ready_day;
+brew.execute(person);
+Check(due > 0 && product.GetComponent<CraftingElixir>().progress == progress, "提前回调重复投入");
 var doseType = registry.Assembly.GetType("Cultiway.Content.Crafting.ElixirCourse");
 var dose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] = 2, ["Remaining"] = 16, ["Potency"] = 1,
     ["NextAt"] = World.world.getCurWorldTime()+1 }.ToObject(doseType);
@@ -35,7 +39,14 @@ await Game.WaitUntil(() => World.world.getCurWorldTime() > start+4,1800);
 Config.paused = true;
 var current = World.world.units.get(id);
 Check(current != null && current.getHealth() > hp && !current.GetExtend().E.GetComponentTypes().Contains(doseType),"未按期结算 " + current?.getHealth() + " / " + hp);
-if (product.HasComponent<CraftingElixir>())
-    for (int i = 0; i <= recipe.ingredients.Length && product.HasComponent<CraftingElixir>(); i++) brew.execute(current);
+for (int i = 0; i <= recipe.ingredients.Length && product.HasComponent<CraftingElixir>(); i++)
+{
+    double day = product.GetComponent<CraftSession>().ready_day;
+    Config.paused = false;
+    await Game.WaitUntil(() => !product.HasComponent<CraftingElixir>() ||
+        WorldCalendar.CalendarTime(World.world.getCurWorldTime()) / WorldCalendar.DaySeconds >= day, 3600);
+    Config.paused = true;
+    if (product.HasComponent<CraftingElixir>()) brew.execute(current);
+}
 Check(product.HasComponent<Elixir>() && city.GetExtend().GetItems().Contains(product),"未入库");
-return new { id, hp, after = current.getHealth(), recipe = recipe.id, product = product.Id };
+return new { id, hp, progress, due, after = current.getHealth(), recipe = recipe.id, product = product.Id };

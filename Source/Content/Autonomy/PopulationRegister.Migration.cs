@@ -16,6 +16,8 @@ internal static partial class PopulationRegister
         public long Departure, DestinationCity, ArrivalMonth;
         /// <summary>从村庄出发的运输方式。</summary>
         public Passage Transport;
+        /// <summary>运力跟随在途批次存读。旧档零值保留通路复查。</summary>
+        public long Carrier;
         /// <summary>同月只接受一支施工队。</summary>
         public long Assisted;
         /// <summary>首批家庭安家期间不立即反向外迁。</summary>
@@ -25,10 +27,24 @@ internal static partial class PopulationRegister
     /// <summary>有陆路时允许步行，长程优先使用有余座的运营线路。</summary>
     internal enum Passage { None, Road, Rail, Sea }
 
-    /// <summary>两个完工港口须连接同一水域，只有运输船可以接人。</summary>
-    private static bool SeaLink(City source, City target)
+    /// <summary>直接由在途成员推导，途中死亡、抵达、撤销或换档均不需要额外释放计数。</summary>
+    internal static int ReservedSeats(long carrier)
     {
-        if (!source.hasTransportBoats()) return false;
+        if (carrier <= 0) return 0;
+        int reserved = 0;
+        foreach (var group in Refugees())
+            if (group.Carrier == carrier && group.DestinationCity != 0)
+                foreach (var row in group.Residents) reserved += row.People;
+        return reserved;
+    }
+
+    /// <summary>两个完工港口须连接同一水域，只有运输船可以接人。</summary>
+    private static bool SeaLink(City source, City target) => SeaCarrier(source, target, 0) != 0;
+
+    /// <summary>批次整船包用，排除已有渡运任务、乘客和不同水域的船。返回长期保存的原版编号。</summary>
+    private static long SeaCarrier(City source, City target, long booked)
+    {
+        if (!source.hasTransportBoats()) return 0;
         foreach (var port in source.buildings)
         {
             if (!port.asset.docks || !port.isUsable() || port.component_docks?.tiles_ocean == null) continue;
@@ -37,10 +53,20 @@ internal static partial class PopulationRegister
                 if (!pier.asset.docks || !pier.isUsable() || pier.component_docks?.tiles_ocean == null) continue;
                 foreach (var a in port.component_docks.tiles_ocean)
                 foreach (var b in pier.component_docks.tiles_ocean)
-                    if (a.region?.island != null && b.region?.island == a.region.island && a.Type.ocean && b.Type.ocean) return true;
+                {
+                    if (a.region?.island == null || b.region?.island != a.region.island || !a.Type.ocean || !b.Type.ocean) continue;
+                    foreach (var ship in source._boats)
+                    {
+                        if (!ship.isAlive() || !ship.asset.is_boat_transport || ship.city != source ||
+                            ship.current_tile?.region?.island != a.region.island ||
+                            (booked > 0 ? ship.id != booked : ReservedSeats(ship.id) > 0)) continue;
+                        var boat = ship.getSimpleComponent<Boat>();
+                        if (boat != null && boat.taxi_request == null && !boat.hasPassengers()) return ship.id;
+                    }
+                }
             }
         }
-        return false;
+        return 0;
     }
 
     /// <summary>本月可用民用运力。相同起点一次只派出一队，途中再次检查通路。</summary>
@@ -142,9 +168,16 @@ internal static partial class PopulationRegister
         var source = World.world.cities.get(group.Departure);
         var target = World.world.cities.get(group.DestinationCity);
         int size = group.Residents.Sum(r => r.People);
+        bool Connected() => group.Transport switch
+        {
+            Passage.Rail when group.Carrier > 0 => RailwayRouteService.FindSeats(source, target, group.Carrier, out _) >= size,
+            Passage.Sea when group.Carrier > 0 => SeaCarrier(source, target, group.Carrier) == group.Carrier,
+            Passage.Road => source.getTile() is { } a && target.getTile() is { } b && a.isSameIsland(b) && a.reachableFrom(b),
+            _ => Connection(source, target, out _) == group.Transport
+        };
         bool delivered = source?.isAlive() == true && target?.isAlive() == true && source.kingdom?.id == group.Country &&
             !target.isInDanger() && WorldLawLibrary.world_law_civ_migrants.isEnabled() &&
-            Connection(source, target, out _) == group.Transport && Beds(target) - Residents(target) >= size;
+            Beds(target) - Residents(target) >= size && Connected();
         var home = delivered ? target : source;
         if (home?.isAlive() != true || home.kingdom?.id != group.Country || home.isInDanger())
         {
@@ -167,7 +200,7 @@ internal static partial class PopulationRegister
     {
         int remaining = room;
         int year = (int)(from.Month / 12 + 1);
-        bool Eligible(Cohort row) => row.People > 0 && row.WakeAt <= 0 && row.SectId <= 0 && row.Partner <= 0 && row.PoisonTicks == 0;
+        bool Eligible(Cohort row) => row.People > 0 && !row.HasDeadline && row.SectId <= 0 && row.Partner <= 0 && row.PoisonTicks == 0;
         bool Worker(Cohort row) => year - row.Year >= row.Adult && year - row.Year < row.Lifespan * .85 && row.Wounds < 50;
         var bound = new HashSet<long>();
         if (from.Residents.Any(r => r.Spouse > 0))
@@ -201,6 +234,17 @@ internal static partial class PopulationRegister
     {
         var route = Connection(city, destination, out int seats);
         if (route == Passage.None) return false;
+        long carrier = 0;
+        if (route == Passage.Rail)
+        {
+            seats = RailwayRouteService.FindSeats(city, destination, 0, out carrier);
+            if (seats <= 0) return false;
+        }
+        if (route == Passage.Sea)
+        {
+            carrier = SeaCarrier(city, destination, 0);
+            if (carrier == 0) return false;
+        }
         if (book.Residents.Count == 0 || !WorldLawLibrary.world_law_civ_migrants.isEnabled() || destination.isInDanger()) return false;
         var target = Local(destination);
         if (target.Count > 0 && target.Month != book.Month) return false;
@@ -226,7 +270,7 @@ internal static partial class PopulationRegister
         }
         if (room <= 0) return false;
         var group = new Census { Departure = city.id, DestinationCity = destination.id, Month = book.Month,
-            Country = city.kingdom.id, LastTile = city.getTile().tile_id, Transport = route, ArrivalMonth = book.Month + duration };
+            Country = city.kingdom.id, LastTile = city.getTile().tile_id, Transport = route, Carrier = carrier, ArrivalMonth = book.Month + duration };
         int taken = TakeTravellers(book, group, room);
         if (taken == 0) return false;
         if (WorldLawLibrary.world_law_hunger.isEnabled() && months > 0)

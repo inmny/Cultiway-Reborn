@@ -6,6 +6,10 @@ namespace Cultiway.Content.Patch;
 /// <summary>只从明确允许省去实体返回值的自然出生入口分流。手动创造、神迹和具名出生保持原行为。</summary>
 internal static class PatchResidentActivity
 {
+    /// <summary>已有整船在途乘客时，原版调度继续寻找其他空船。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(life.taxi.TaxiManager), nameof(life.taxi.TaxiManager.getNewRequestForBoat))]
+    private static bool FreeBoat(Actor pBoatActor) => PopulationRegister.ReservedSeats(pBoatActor.id) == 0;
+
     /// <summary>入屋和交工产生候选，统一在下一次模拟边界检查。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.stayInBuilding))]
     [HarmonyPatch(typeof(Actor), nameof(Actor.endJob))]

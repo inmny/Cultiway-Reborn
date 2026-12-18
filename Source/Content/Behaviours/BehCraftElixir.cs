@@ -48,6 +48,7 @@ public class BehCraftElixir : BehCityActor
             return BehResult.Continue;
         }
 
+        if (Workload.Waiting(actor, craftingItem)) return BehResult.RepeatStep;
         if (crafting.progress >= requiredIngredientCount)
         {
             var ingredientArray = new Entity[ingredients.Length];
@@ -85,7 +86,7 @@ public class BehCraftElixir : BehCityActor
         };
         ArtifactAbilityDispatcher.Dispatch(extend.E, step);
         crafting.progress += Math.Max(1, step.ProgressGain);
-        actor.timer_action = Math.Max(0.15f, step.Duration);
+        Workload.BeginWait(actor, craftingItem, step.Duration);
         Core.Visuals.ActorActions.ActorActions.Play(actor, Core.Visuals.ActorActions.ActorActionId.Work,
             Core.Visuals.ActorActions.ActorActionSource.Activity, duration: actor.timer_action);
         productionStep.Feedback.Publish(ArtifactVisualChannels.CraftStep, actor.timer_action, craftingItem);

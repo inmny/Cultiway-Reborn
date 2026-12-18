@@ -138,6 +138,9 @@ public static class WorldCalendar
     /// <param name="timestamp">原始世界时间戳。</param>
     public static double CalendarTime(double timestamp) { Load(); return DaysAt(timestamp) * DaySeconds; }
 
+    /// <summary>从日长历史取得连续日期，供可跨日长与读档的工序排期。</summary>
+    internal static double Today => CalendarTime(World.world.getCurWorldTime()) / DaySeconds;
+
     /// <summary>跨越日长调整的连续月份编号，按存档时间直接恢复月结相位。</summary>
     internal static long MonthIndex(double timestamp)
     {

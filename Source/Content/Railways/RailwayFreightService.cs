@@ -194,9 +194,7 @@ internal static class RailwayFreightService
         foreach (string resource in data.Amounts.Keys.ToArray())
         {
             int amount = quantities.TryGetValue(resource, out int possible) ? Math.Min(data.Amounts[resource], possible) : 0;
-            int before = station.city.getResourcesAmount(resource);
-            if (amount > 0) station.city.takeResource(resource, amount);
-            int taken = before - station.city.getResourcesAmount(resource);
+            int taken = Autonomy.SettlementStock.Withdraw(station.city, resource, amount, vehicle);
             if (taken > 0) { vehicle.Actor.addToInventory(resource, taken); data.Amounts[resource] = taken; loaded += taken; }
             else data.Amounts.Remove(resource);
         }
@@ -290,20 +288,7 @@ internal static class RailwayFreightService
     /// <param name="amount">背包中可交付的数量。</param>
     internal static int Deposit(City city, string resource, int amount)
     {
-        int received = 0;
-        int limit = AssetManager.resources.get(resource).maximum;
-        foreach (var stock in city.stockpiles)
-        {
-            if (!stock.isUsable()) continue;
-            int before = stock.getResourcesAmount(resource);
-            int batch = Math.Min(amount - received, Math.Max(0, limit - before));
-            if (batch <= 0) continue;
-            stock.addResources(resource, batch);
-            received += stock.getResourcesAmount(resource) - before;
-            if (received == amount) break;
-        }
-        if (received > 0) city._storage_version++;
-        return received;
+        return Autonomy.SettlementStock.Deposit(city, resource, amount);
     }
 
     /// <summary>客运改派不能占住不再顺路的空预留，已经装车的材料保留在车上。</summary>

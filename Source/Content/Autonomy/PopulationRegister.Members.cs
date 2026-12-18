@@ -198,6 +198,56 @@ internal static partial class PopulationRegister
             foreach (var run in Units) Persistence.WorldObjectSaveService.Retire(run.First, run.End);
         }
 
+        /// <summary>按永久编号所在的固定小区间确定伤亡。一次只交割连续段，避免逐人为大城创建对象。</summary>
+        internal int ApplyRisk(double probability, long month, long cause)
+        {
+            if (People == 0 || !(probability > 0)) return 0;
+            if (probability >= 1)
+            {
+                int all = People;
+                Lose(all);
+                return all;
+            }
+            // 固定区间内随机截取一段。跨页时使用相同起点、相同长度，重排存储不会重抽。
+            const int width = 256;
+            double expected = probability * width;
+            List<Members> hits = null;
+            foreach (var run in Units)
+            {
+                long first = run.First;
+                while (first < run.End)
+                {
+                    long block = first / width;
+                    int offset = (int)(first % width);
+                    int length = (int)Math.Min(run.End - first, width - offset);
+                    int amount = (int)(expected + Mix(block, month, cause) / 4294967296d);
+                    if (amount > 0)
+                    {
+                        int start = (int)(Mix(block, month, cause + 1) % width);
+                        // 环绕到区间开头的部分先写，保持 Extract 所需的递增次序。
+                        if (start + amount > width) Add(0, start + amount - width);
+                        Add(start, Math.Min(width, start + amount));
+                    }
+                    first += length;
+
+                    void Add(int left, int right)
+                    {
+                        int at = Math.Max(offset, left);
+                        int size = Math.Min(offset + length, right) - at;
+                        if (size > 0) (hits ??= new()).Add(new Members(first + (at - offset), size));
+                    }
+                }
+            }
+            if (hits == null) return 0;
+            double supply = Rations;
+            int remainder = FamineRemainder;
+            var lost = Extract(hits);
+            lost.ReleaseOwners();
+            Rations = supply;
+            FamineRemainder = remainder;
+            return lost.People;
+        }
+
         /// <summary>死亡只除名。原本剩余的全户粮食留给幸存者。</summary>
         internal void Lose(int count)
         {

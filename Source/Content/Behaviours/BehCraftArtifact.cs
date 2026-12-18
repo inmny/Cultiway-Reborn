@@ -51,6 +51,7 @@ public class BehCraftArtifact : BehCityActor
             return BehResult.Continue;
         }
 
+        if (Workload.Waiting(actor, craftingItem)) return BehResult.RepeatStep;
         if (crafting.progress >= materialData.ingredient_count)
         {
             var spawned = new System.Collections.Generic.List<Entity>();
@@ -143,7 +144,7 @@ public class BehCraftArtifact : BehCityActor
             craftingItem,
             Workload.Step(actor, craftingItem, crafting.progress, forging: true));
         crafting.progress += Math.Max(1, step.ProgressGain);
-        actor.timer_action = Mathf.Max(0.15f, step.Duration);
+        Workload.BeginWait(actor, craftingItem, step.Duration);
         ActorActions.Play(actor, ActorActionId.Work, ActorActionSource.Activity, duration: actor.timer_action);
         step.Feedback.Publish(ArtifactVisualChannels.CraftStep, actor.timer_action, craftingItem);
         return BehResult.RepeatStep;

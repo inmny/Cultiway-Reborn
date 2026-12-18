@@ -31,10 +31,7 @@ internal static partial class PopulationRegister
             if (row.People == 0 || row.Original()?.saved_traits?.Contains("immune") == true ||
                 World.world.subspecies.get(row.Subspecies)?.getActorBirthTraits()?.getTraitsAsStrings()?.Contains("immune") == true) continue;
             int risk = book.Exposure * (row.Shortfall > 0 ? 3 : 1);
-            int loss = (int)(((long)row.People * risk + Mix(row.Seed, book.Month, 29) % 10000) / 10000);
-            if (loss == 0) continue;
-            row.Lose(loss);
-            deaths += loss;
+            deaths += row.ApplyRisk(risk / 10000d, book.Month, 29);
         }
         if (deaths == 0) return;
         book.Residents.RemoveAll(row => row.People == 0);
@@ -58,7 +55,7 @@ internal static partial class PopulationRegister
         World.world.game_stats.data.creaturesDied += count;
     }
 
-    /// <summary>采用原版超龄风险曲线，按月折算存活概率。批次只对人数的零头抽签。</summary>
+    /// <summary>采用原版超龄风险曲线，按月折算存活概率。选中具体永久编号后交割。</summary>
     private static int OldAgeLoss(Cohort row, int year, long month)
     {
         int over = year - row.Year - row.Lifespan;
@@ -67,7 +64,6 @@ internal static partial class PopulationRegister
             World.world.subspecies.get(row.Subspecies)?.getActorBirthTraits()?.getTraitsAsStrings()?.Contains("immortal") == true;
         if (row.Immortal.Value) return 0;
         double annual = Math.Min(.9, 1 / (1 + Math.Exp(-5 * (over / (double)row.Lifespan - .5))));
-        double expected = row.People * (1 - Math.Pow(1 - annual, 1d / 12));
-        return (int)(expected + Mix(row.Seed, month, row.IdAt(0)) / 4294967296d);
+        return row.ApplyRisk(1 - Math.Pow(1 - annual, 1d / 12), month, 33);
     }
 }

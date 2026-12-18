@@ -39,7 +39,7 @@ internal static class TrainPassengerService
     {
         if (passenger.is_inside_boat || passenger.isFighting() || ControllableUnit.isControllingUnit(passenger) ||
             !RailwayPassengerRules.IsCommandCurrent(passenger) || passenger.kingdom != train.Head.kingdom ||
-            train.Carrier.countPassengers() >= train.PassengerCapacity) return false;
+            train.Carrier.countPassengers() + Autonomy.PopulationRegister.ReservedSeats(train.Head.id) >= train.PassengerCapacity) return false;
         var used = new HashSet<int>(train.Carrier.getPassengers().Select(p =>
         {
             p.data.get(SeatKey, out int seat, -1);

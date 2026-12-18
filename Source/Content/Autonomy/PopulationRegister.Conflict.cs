@@ -204,11 +204,10 @@ internal static partial class PopulationRegister
         if (injured.Wounds < 40) return;
         int lethality = Math.Min(100, injured.Wounds);
         long risk = (long)(lethality - 40) * (lethality - 40);
-        int deaths = (int)((risk * injured.People + Mix(injured.Seed, book.Month, injured.Wounds) % 3600) / 3600);
+        int deaths = injured.ApplyRisk(risk / 3600d, book.Month, 100 + injured.Wounds * 2L);
         if (deaths == 0) return;
         book.Fallen += deaths;
         RecordDeaths(deaths);
-        injured.Lose(deaths);
         Testing.SimulationLab.Active?.Session.Add("population.fallen", deaths);
     }
 

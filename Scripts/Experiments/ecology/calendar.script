@@ -39,4 +39,30 @@ city.status.housing_total+=100;
 Check((int)Run("HousingPressure",city,book)==pressure-100,"扩建未反映");
 city.status.housing_total-=100;
 Check(start==World.world.getCurWorldTime() && people>0,"样本时间变化");
-return new {results,pressure,city.id,flour=Run("AvailableFlour",city)};
+// 原版遇险范围按街区限工，直接复用本档农田与仓库。只在试算账本上分配一名工人。
+var town = World.world.cities.list.First(c => c.isAlive() && !c.isInDanger() && c.storages.Any(b=>b.isUsable()) &&
+    c.zones.Count > 2 && c.zones.Any(z => z.tiles.Any(t=>t.Type.farm_field && !t.isOnFire())));
+var hazard = (HashSet<TileZone>)AccessTools.Field(typeof(City),"danger_zones").GetValue(town);
+var field = town.zones.SelectMany(z=>z.tiles).First(t=>t.Type.farm_field && !t.isOnFire());
+var storage = town.storages.First(b=>b.isUsable() && !b.isUnderConstruction());
+var alternate = town.zones.First(z=>z!=field.zone && z!=storage.current_tile.zone);
+int Farms()
+{
+    var trial = Activator.CreateInstance(book.GetType(),true);
+    Run("FarmEstate",town,trial,1);
+    return (int)Read(trial,"Fields");
+}
+int normal = Farms();
+int partial, closed;
+try
+{
+    hazard.Add(alternate);
+    partial=Farms();
+    Check(town.isInDanger() && partial > 0 && partial <= normal,"局部警戒误停整座城市");
+    foreach (var zone in town.zones) hazard.Add(zone);
+    closed=Farms();
+    Check(closed==0,"遇险地块仍可开工");
+}
+finally { hazard.Clear(); }
+Check(Farms()==normal,"解除警戒未恢复田地");
+return new {results,pressure,city.id,flour=Run("AvailableFlour",city),normal,partial,closed};

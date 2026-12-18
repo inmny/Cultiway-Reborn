@@ -171,15 +171,7 @@ internal sealed class ActorTaskRunner
     /// <summary>共用同一组线程额度和分块方式计算独立角色的建议。</summary>
     internal void ComputeRanges(int count, Action<int, int> evaluate)
     {
-        if (count >= ParallelThreshold && !SimulationWorkerPool.Instance.Busy)
-        {
-            SimulationWorkerPool.Instance.RunIndexed(0, (count + ChunkSize - 1) / ChunkSize, chunk =>
-            {
-                int start = chunk * ChunkSize;
-                evaluate(start, Math.Min(start + ChunkSize, count));
-            });
-        }
-        else evaluate(0, count);
+        PersonBatch.Compute(count, ChunkSize, count >= ParallelThreshold ? Environment.ProcessorCount : 1, evaluate);
     }
 
     /// <summary>保存角色当前进度及剩余的值守时间。</summary>
@@ -197,7 +189,8 @@ internal sealed class ActorTaskRunner
     /// <summary>先恢复原占用者，再恢复其它已排队任务。</summary>
     internal void Restore(long actor, ActorTaskSave data, double time)
     {
-        if (data == null || !world.TryGetActorTile(actor, out _)) return;
+        if (data == null || orders.ContainsKey(actor) || !(data.Remaining >= 0) || double.IsInfinity(data.Remaining) ||
+            !world.TryGetActorTile(actor, out _)) return;
         ActorTaskPlan plan = ActorTaskPlan.Find(data.Plan);
         if (plan == null || !plan.Contains(data.Step)) return;
         now = time;

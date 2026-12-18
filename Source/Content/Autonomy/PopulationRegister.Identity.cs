@@ -217,9 +217,11 @@ internal static partial class PopulationRegister
         {
             ResumeTimers(member, person);
             BindLinks(member, person);
-            if (person.WakeAt > 0) deadlines.Remove((person.WakeAt, member.id));
+            CancelDeadlines(member.id);
             if (Crafting.CraftSessionService.HasActiveCraft(member))
                 member.setTask(member.GetExtend().HasItem<CraftingElixir>() ? ActorTasks.CraftElixir.id : ActorTasks.CraftArtifact.id, true, false, false);
+            else if (person.Progress != null && person.WorkDay > WorldCalendar.Today)
+                member.setTask(person.Progress.Task, true, false, false);
         }
         if (person.Parent > 0 && World.world.units.get(person.Parent) is { } father) member.setParent1(father, false);
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);

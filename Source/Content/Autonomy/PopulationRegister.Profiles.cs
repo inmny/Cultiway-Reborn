@@ -68,6 +68,7 @@ internal static partial class PopulationRegister
             data.set("Cultiway.Bond.Partner", row.Partner);
             if (row.CurrentSections() is { } current && !ReferenceEquals(row.Contents(), current))
                 data.set(WorldSaveCoordinator.ActorDataKey, SaveSectionRegistry<ActorExtend>.Pack(current, ModClass.I.GetDeclaration().Version));
+            row.Progress?.Restore(data, WorldCalendar.Today, WorldCalendar.DaySeconds);
             data.age_overgrowth = year - row.Year - Date.getYearsSince(data.created_time);
         }
         else

@@ -40,12 +40,16 @@ internal static partial class PopulationRegister
         return true;
     }
 
+    /// <summary>仅允许数字列和非系统自定义整数进入通用写回入口。</summary>
+    private static bool NumericField(string field) => !string.IsNullOrEmpty(field) &&
+        (field == "actor.money" || PersonRecords.IntegerColumn(field) ||
+         field.StartsWith("custom.int.", StringComparison.Ordinal) && field.Length > 11 &&
+         !field.StartsWith("custom.int.Cultiway.", StringComparison.Ordinal));
+
     /// <summary>原版财富和自定义数字使用相同的紧凑个人列，系统保留键不可从外部覆盖。</summary>
     internal static bool ChangeNumbers(City city, long first, string field, int[] values)
     {
-        if (string.IsNullOrEmpty(field) || values == null || !Registered(city, first, values.Length)) return false;
-        if (field != "actor.money" && !PersonRecords.IntegerColumn(field) && (!field.StartsWith("custom.int.", StringComparison.Ordinal) || field.Length == 11 ||
-            field.StartsWith("custom.int.Cultiway.", StringComparison.Ordinal))) return false;
+        if (values == null || !NumericField(field) || !Registered(city, first, values.Length)) return false;
         Pages.Write(field, first, values.Length, numbers: values);
         return true;
     }

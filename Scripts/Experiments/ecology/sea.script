@@ -31,6 +31,14 @@ Config.paused=false;
 await Game.WaitUntil(()=>a.hasTransportBoats(),300);
 Config.paused=true;
 Check((bool)Run("SeaLink",a,b),$"运输船未提供水路 {a.hasTransportBoats()} {first.isUsable()} {second.isUsable()} {first.city?.id}/{second.city?.id} {first.component_docks.tiles_ocean.Count}/{second.component_docks.tiles_ocean.Count}");
+var traffic = (System.Collections.IList)Run("Refugees");
+var group = new JObject { ["DestinationCity"]=b.id, ["Carrier"]=ship.id,
+    ["Residents"]=new JArray(new JObject { ["People"]=7 }) }.ToObject(AccessTools.Inner(registry,"Census"));
+traffic.Add(group);
+Check(!(bool)Run("SeaLink",a,b), "同一艘船被重复租用");
+Check((long)Run("SeaCarrier",a,b,ship.id)==ship.id, "在途乘客失去原船");
+traffic.Remove(group);
+Check((bool)Run("SeaLink",a,b), "船已归还仍被占用");
 ship.joinCity(null);
 Config.paused=false;
 await Game.WaitUntil(()=>!a.hasTransportBoats(),300);

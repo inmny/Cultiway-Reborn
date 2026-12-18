@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Core.ActorAI;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core;
@@ -16,6 +17,9 @@ internal static partial class PopulationRegister
         public long Spouse, Partner;
         public int Children;
         public double WakeAt;
+        /// <summary>慢速工序以日历日计期，药效仍按模拟秒到期。</summary>
+        public double WorkDay;
+        [Newtonsoft.Json.JsonIgnore] internal bool HasDeadline => WakeAt > 0 || WorkDay > 0;
     }
 
     /// <summary>处理主图和洞天的联系人。只展开确实需要访问的一个身份。</summary>
@@ -168,7 +172,7 @@ internal static partial class PopulationRegister
         equipmentOwners.Clear();
         sectMembers.Clear();
         spouses.Clear();
-        deadlines.Clear();
+        ClearDeadlines();
         foreach (var entry in Books())
             foreach (var row in entry.Book.Residents)
             {
@@ -182,7 +186,7 @@ internal static partial class PopulationRegister
                     spouses[id] = row.Spouse;
                     spouses[row.Spouse] = id;
                 }
-                if (row.WakeAt > 0 && entry.Town != null) deadlines.Add((row.WakeAt, id));
+                if (entry.Town != null) QueueDeadlines(id, row);
             }
     }
 
@@ -197,29 +201,53 @@ internal static partial class PopulationRegister
         CommitResident(entry);
     }
 
-    /// <summary>到期按编号唤醒，沿用真实药效、炼制和相关回执。旧指令在本人已接管时自动失效。</summary>
-    private static readonly SortedSet<(double Time, long Id)> deadlines = new();
+    /// <summary>两种计时都按编号排期。较早的一项唤醒本人，另一项随原会话恢复。</summary>
+    private static readonly DecisionSpace deadlines = new(), workDays = new();
+
+    private static void ClearDeadlines()
+    {
+        deadlines.Clear();
+        workDays.Clear();
+    }
+
+    private static void CancelDeadlines(long id)
+    {
+        deadlines.Remove(id);
+        workDays.Remove(id);
+    }
+
+    private static void QueueDeadlines(long id, Cohort row)
+    {
+        if (row.WakeAt > 0) deadlines.Schedule(id, row.WakeAt);
+        if (row.WorkDay > 0) workDays.Schedule(id, row.WorkDay);
+    }
+
+    /// <summary>原版当前等待只在确定已开工时交出。切换任务后沿用制作会话保存的截止日。</summary>
     private static void ScheduleReturn(Actor actor, Cohort row)
     {
         row.WakeAt = 0;
+        row.Progress = WorkClock.Capture(actor);
+        row.WorkDay = row.Progress == null ? 0 : row.Progress.Since + row.Progress.Days;
         if (actor.GetExtend().E.TryGetComponent(out Crafting.ElixirCourse course)) row.WakeAt = course.NextAt;
         if (Crafting.CraftSessionService.HasActiveCraft(actor))
         {
-            double finish = World.world.getCurWorldTime() + Math.Max(.15, actor.timer_action);
-            row.WakeAt = row.WakeAt > 0 ? Math.Min(row.WakeAt, finish) : finish;
+            row.Progress = null;
+            double today = WorldCalendar.Today;
+            row.WorkDay = Math.Max(today + .15 / WorldCalendar.DaySeconds, Crafting.Workload.Due(actor));
         }
-        if (row.WakeAt > 0) deadlines.Add((row.WakeAt, actor.id));
+        QueueDeadlines(actor.id, row);
     }
 
+    /// <summary>每轮限定现场接管量，暂停和读档时不重复领取。</summary>
     private static void WakeDue(double now)
     {
-        for (int i = 0; i < 16 && deadlines.Count > 0 && deadlines.Min.Time <= now; i++)
+        double today = WorldCalendar.Today;
+        for (int i = 0; i < 16; i++)
         {
-            var next = deadlines.Min;
-            deadlines.Remove(next);
-            var (entry, row) = FindPerson(next.Id);
-            if (row == null || row.WakeAt <= 0 || entry.Space != 0) continue;
-            if (entry.Town == null || OpenMember(entry.Town, next.Id) == null) deadlines.Add((now + 1, next.Id));
+            if (!deadlines.Take(now, out long id) && !workDays.Take(today, out id)) break;
+            var (entry, row) = FindPerson(id);
+            if (row == null || !row.HasDeadline || entry.Space != 0) continue;
+            if (entry.Town == null || OpenMember(entry.Town, id) == null) deadlines.Schedule(id, now + 1);
         }
     }
 }

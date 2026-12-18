@@ -2,7 +2,7 @@ using Cultiway.Content.Extensions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
+using Cultiway.Core.ActorAI;
 using Cultiway.Content.Components;
 using Cultiway.Content.FamilyFarming;
 using Cultiway.Content.VillageDuties;
@@ -64,51 +64,109 @@ internal static partial class PopulationRegister
         }
     }
 
-    /// <summary>一行独立数值输入。按年月和来源分散生育与培养机会。</summary>
-    private readonly struct Household(int age, int adult, int life, int people, int wounds, bool fed, uint seed)
+    /// <summary>计算只读取本批冻结的编号和数值，成员区间在提交阶段才允许改变。</summary>
+    private readonly struct Household(Cohort row, int year)
     {
-        internal readonly int Age = age, Adult = adult, Life = life, People = people, Wounds = wounds;
-        internal readonly bool Fed = fed;
-        internal readonly uint Seed = seed;
+        internal readonly int Age = year - row.Year, Adult = row.Adult, Life = row.Lifespan;
+        internal readonly int People = row.People, Wounds = row.Wounds;
+        internal readonly bool Fed = row.Shortfall == 0;
+        internal readonly bool Occupied = row.HasDeadline;
+        internal readonly long Species = row.Subspecies;
+        internal readonly List<Members> Runs = row.Units;
     }
 
-    /// <summary>月结申请按原始行序兑现。每一行只写自己的结果，随机余数由家庭固定散列决定。</summary>
-    private readonly struct Work(Household row, long month)
+    /// <summary>每个编号在同一日历月的机会固定，区间拆分只改变计数过程。</summary>
+    private readonly struct Work
     {
-        internal readonly int Labour = row.Age >= row.Adult && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
-        internal readonly bool Fertile = CanConceive(row);
-        /// <summary>平均每对适龄居民四年一胎，接近育龄末尾时逐步减半。</summary>
-        internal readonly int Births = Children(row, month);
+        internal readonly int Labour, Births, Students;
+        internal readonly bool Fertile;
 
-        private static int Children(Household row, long month)
+        internal Work(Household row, long month)
         {
-            if (!CanConceive(row)) return 0;
+            if (row.Occupied) return;
+            Labour = row.Age >= row.Adult && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
+            Fertile = row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
             int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;
-            return (int)(((long)row.People + Mix(row.Seed, month, 1) % interval) / interval);
+            var births = new MemberSample(interval, Mix(row.Species, month, 1));
+            var study = School(row.Species, month);
+            bool eligible = row.Fed && row.Age >= Math.Max(5, row.Adult / 2) && row.Wounds == 0;
+            foreach (var run in row.Runs)
+            {
+                if (Fertile) Births += births.Count(run.First, run.Length);
+                if (eligible) Students += study.Count(run.First, run.Length);
+            }
         }
-        private static bool CanConceive(Household row) => row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
-        internal readonly bool Study = row.Fed && row.Age >= Math.Max(5, row.Adult / 2) && row.Wounds == 0 &&
-            Mix(row.Seed, month, 2) % 128 < Math.Min(row.People, 128);
     }
 
-    private static Work[] Plan(Census book, int year, bool parallel)
+    /// <summary>教师筛选与实际领取名额共用同一个相位。</summary>
+    private static MemberSample School(long species, long month) => new(128, Mix(species, month, 2));
+
+    private static Work[] Plan(Census book, int year, bool parallel) =>
+        PlanRanges(book, year, parallel ? Environment.ProcessorCount : 1);
+
+    /// <summary>按原始顺序取回结果，资源申请留在主线程。</summary>
+    private static Work[] PlanRanges(Census book, int year, int lanes)
     {
         var input = new Household[book.Residents.Count];
         var output = new Work[input.Length];
         long month = book.Month;
-        for (int i = 0; i < input.Length; i++)
+        for (int i = 0; i < input.Length; i++) input[i] = new Household(book.Residents[i], year);
+        PersonBatch.Compute(input.Length, 128, lanes, (start, end) =>
+        {
+            for (int i = start; i < end; i++) output[i] = new Work(input[i], month);
+        });
+        return output;
+    }
+
+    /// <summary>已入学者优先。按编号归并候选，只保留每个成员段下一人，不为全城创建个人计划。</summary>
+    private static void Teach(City city, Census book, Work[] tasks, Actor tutor, int students, ref int available, ref int places)
+    {
+        var candidates = new SortedSet<(bool Starting, long Id, int Row, long End)>();
+        for (int i = 0; i < tasks.Length; i++)
         {
             var row = book.Residents[i];
-            input[i] = new Household(year - row.Year, row.Adult, row.Lifespan, row.People, row.Wounds, row.Shortfall == 0, row.Seed);
-        }
-        if (parallel && input.Length >= 256)
-            Parallel.For(0, (input.Length + 127) / 128, block =>
+            if (row.Wounds > 0 && row.Shortfall == 0) row.Wounds = Math.Max(0, row.Wounds - 15);
+            if (students <= 0 || row.HasDeadline || row.Shortfall > 0 || row.Wounds > 0 || row.Identity != null) continue;
+            if (row.Study > 0 || row.Wakan > 0)
             {
-                int end = Math.Min(input.Length, (block + 1) * 128);
-                for (int i = block * 128; i < end; i++) output[i] = new Work(input[i], month);
-            });
-        else for (int i = 0; i < input.Length; i++) output[i] = new Work(input[i], month);
-        return output;
+                candidates.Add((false, row.IdAt(0), i, 0));
+                continue;
+            }
+            if (available <= 0 || tasks[i].Students == 0) continue;
+            var sample = School(row.Subspecies, book.Month);
+            foreach (var run in row.Units)
+            {
+                int offset = sample.Offset(run.First);
+                if (offset < run.Length) candidates.Add((true, run.First + offset, i, run.End));
+            }
+        }
+        while (students > 0 && candidates.Count > 0)
+        {
+            var candidate = candidates.Min;
+            if (candidate.Starting && available <= 0) break;
+            candidates.Remove(candidate);
+            var row = book.Residents[candidate.Row];
+            float paid = WorldWakanService.WithdrawClean(tutor.current_tile.tile_id, 1f);
+            if (paid <= 0) break;
+            if (row.People > 1)
+            {
+                row = row.TakePerson(candidate.Id);
+                book.Residents.Add(row);
+            }
+            Name(book, city, row);
+            if (candidate.Starting)
+            {
+                available--;
+                if (candidate.End - candidate.Id > 128)
+                    candidates.Add((true, candidate.Id + 128, candidate.Row, candidate.End));
+            }
+            students--;
+            row.Study++;
+            row.Wakan += paid;
+            if (row.Study < 6 || row.Wakan < 4 || places <= 0) continue;
+            pendingAdmissions.Add((row, tutor));
+            places--;
+        }
     }
 
     /// <summary>劳力先服役、疗伤，再投入已有农田和磨坊。无实物就没有产量。</summary>
@@ -122,13 +180,17 @@ internal static partial class PopulationRegister
         bool safe = !city.isInDanger();
         book.Jobs = 0;
         book.Need = MonthlyFood(city);
-        if (labour > 0 && safe && VillageDutyService.IsWorkMonth(city))
+        int month = (int)(book.Month % 12) + 1;
+        if (labour > 0 && VillageDutyService.AllowsWork(city, month))
         {
             // 优先收割田庄已播作物，剩余劳力进入原版麦田，避免重复分派。
             FarmEstate(city, book, labour);
             WorkFields(city, book, labour - book.Jobs);
-            if (labour - book.Jobs >= 4) AssistOutpost(city, book);
-            Produce(city, book, labour - book.Jobs);
+            if (safe)
+            {
+                if (labour - book.Jobs >= 4) AssistOutpost(city, book);
+                Produce(city, book, labour - book.Jobs);
+            }
         }
         if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, book);
         int beds = Beds(city);
@@ -146,32 +208,7 @@ internal static partial class PopulationRegister
         int available = Math.Max(0, PersonalQuota(city) - book.Studying);
         int places = Math.Min(2, Math.Max(0, ActiveQuota(city) - OnRoll(city)));
         var babies = Families(book, tasks, room, year);
-        for (int i = 0; i < tasks.Length; i++)
-        {
-            var row = book.Residents[i];
-            if (row.Wounds > 0 && row.Shortfall == 0) row.Wounds = Math.Max(0, row.Wounds - 15);
-            if (!safe || students <= 0 || !(tasks[i].Study || row.Wakan > 0) || row.Shortfall > 0 || row.Wounds > 0) continue;
-            bool beginning = row.Study == 0 && row.Wakan == 0;
-            if (beginning && available <= 0) continue;
-            float paid = WorldWakanService.WithdrawClean(tutor.current_tile.tile_id, 1f);
-            if (paid <= 0) continue;
-            if (row.Person == 0)
-            {
-                if (row.People > 1)
-                {
-                    row = row.Take(1);
-                    book.Residents.Add(row);
-                }
-                Name(book, city, row);
-            }
-            if (beginning) available--;
-            students--;
-            row.Study++;
-            row.Wakan += paid;
-            if (row.Study < 6 || row.Wakan < 4 || places <= 0) continue;
-            pendingAdmissions.Add((row, tutor));
-            places--;
-        }
+        Teach(city, book, tasks, tutor, safe ? students : 0, ref available, ref places);
         if (babies.Count == 0) return;
         // 同年同源合并生活条件。父母编号按出生段保留，已分出的个人不再并回。
         var newborns = new Dictionary<(long Species, long Home, long Clan, int Life, ActorSex Sex), Cohort>();
@@ -184,27 +221,18 @@ internal static partial class PopulationRegister
         int rarePlaces = Math.Min(2, Math.Max(0, ActiveQuota(city) + 2 - OnRoll(city) - pendingAdmissions.Count));
         foreach (var child in babies)
         {
-            // 每次分娩先判命格，独立成长的名额不挤掉罕见新生儿。
-            int chosen = (int)(((long)child.People + Mix(child.Seed, book.Month, 7) % 2048) / 2048);
-            int ordinary = Math.Min(places, (child.People - chosen + (int)(child.Seed % 16)) / 16);
-            if (chosen > rarePlaces && available > 0)
+            // 新生儿已有永久编号，显化沿用人物查询的先天资料。未轮到的天赋随编号保留。
+            var ordinary = new MemberSample(16, Mix(child.Subspecies, book.Month, 7));
+            var newborn = child.Units[0];
+            for (long id = newborn.First; id < newborn.End && (rarePlaces > 0 || places > 0); id++)
             {
-                var gifted = child.Take(1);
-                Name(book, city, gifted);
-                gifted.Seed = (gifted.Seed & ~2047u) | 2048u;
-                book.Residents.Add(gifted);
-                available--;
-            }
-            chosen = Math.Min(chosen, rarePlaces);
-            rarePlaces -= chosen;
-            int admitted = chosen + ordinary;
-            for (int n = 0; n < admitted; n++)
-            {
-                var infant = child.Take(1);
+                bool gifted = child.PersonalSeed(id) % 2048 == 0;
+                if (gifted ? rarePlaces == 0 : places == 0 || ordinary.Offset(id) != 0) continue;
+                var infant = child.TakePerson(id);
                 Name(book, city, infant);
-                if (n < chosen) infant.Seed = (infant.Seed & ~2047u) | 2048u;
                 book.Residents.Add(infant);
                 pendingAdmissions.Add((infant, null));
+                if (gifted) rarePlaces--;
                 places = Math.Max(0, places - 1);
             }
             if (child.People <= 0) continue;
@@ -250,11 +278,9 @@ internal static partial class PopulationRegister
         {
             if (labour <= 0) break;
             if (stock == null || !stock.isUsable() || stock.isUnderConstruction() || stock.asset.type != "type_windmill") continue;
-            int amount = Math.Min(Math.Min(4, labour), Math.Min(stock.getResourcesAmount(FamilyFarmService.RawGrainId),
-                ResourceLibrary.wheat.storage_max - stock.getResourcesAmount("wheat")));
+            if (!VillageDutyService.SafeWorkSite(city, stock.current_tile) || FamilyFarmService.OpenMillPlaces(stock) <= 0) continue;
+            int amount = FamilyFarmService.MillGrain(stock, Math.Min(4, labour));
             if (amount <= 0) continue;
-            stock.takeResource(FamilyFarmService.RawGrainId, amount);
-            stock.addResources("wheat", amount);
             city._storage_version++;
             book.Processed += amount;
             book.Jobs += amount;
@@ -267,13 +293,13 @@ internal static partial class PopulationRegister
         foreach (var crop in city.zones.SelectMany(z => z.buildings_all).Where(b => b.asset.wheat && b.current_tile.zone?.city == city).Distinct().ToArray())
         {
             if (capacity == 0) break;
-            if (!crop.isUsable() || !crop.component_wheat.isMaxLevel() || crop.current_tile.isTargeted() ||
+            if (!VillageDutyService.SafeWorkSite(city, crop.current_tile) || !crop.isUsable() || !crop.component_wheat.isMaxLevel() || crop.current_tile.isTargeted() ||
                 !FamilyCropCalendar.Ready(crop)) continue;
             var store = city.storages.FirstOrDefault(b => b.isUsable() && !b.isUnderConstruction() &&
-                b.current_tile.isSameIsland(crop.current_tile) && b.hasSpaceForResource(resource) &&
+                VillageDutyService.SafeWorkSite(city, b.current_tile) && b.current_tile.isSameIsland(crop.current_tile) && b.hasSpaceForResource(resource) &&
                 (grain == "wheat" || !b.asset.storage_only_food || b.asset.type == "type_windmill"));
             if (store == null) continue;
-            int amount = crop.asset.resources_given.Where(r => r.id == "wheat" || r.id == FamilyFarmService.RawGrainId).Sum(r => r.amount);
+            int amount = FamilyFarmService.Yield(crop);
             if (amount <= 0 || resource.storage_max - store.getResourcesAmount(grain) < amount) continue;
             crop.extractResources(null);
             store.addResources(grain, amount);

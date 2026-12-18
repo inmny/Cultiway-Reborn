@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Core;
+using Cultiway.Core.ActorAI;
 using Cultiway.Core.Visuals.ActorActions;
 
 namespace Cultiway.Content.Autonomy;
@@ -24,7 +25,35 @@ internal sealed class WorkClock
     private WorkClock(Actor actor) => actor.ai.subscribeToTaskSwitch(Reset);
 
     /// <summary>不修改已经保存的剩余工作。</summary>
-    private void Reset() => action = null;
+    private ActivityProgress progress;
+
+    private void Reset()
+    {
+        action = null;
+        progress = null;
+    }
+
+    /// <summary>已开始的匀速工作在最后一次实际收益之后才能托管。换任务自动撤销本次输入。</summary>
+    internal static void Track(Actor actor, string section, string component, string field, string remainingKey,
+        float seconds, float daily, float maximum)
+    {
+        if (!clocks.TryGetValue(actor, out var clock) || clock.action == null || actor.ai.task == null) return;
+        var work = clock.progress ??= new ActivityProgress();
+        work.Section = section;
+        work.Component = component;
+        work.Field = field;
+        work.Task = actor.ai.task.id;
+        work.RemainingKey = remainingKey;
+        work.Since = WorldCalendar.Today;
+        work.Days = seconds / TimeScales.SecPerDay;
+        work.Daily = daily;
+        work.Maximum = maximum;
+    }
+
+    /// <summary>同一地图、人物和在岗任务才有权把进度交给档案。</summary>
+    internal static ActivityProgress Capture(Actor actor) => clocks.TryGetValue(actor, out var clock) &&
+        clock.identity == actor.id && clock.generation == Core.Performance.SimulationTime.Generation && actor.ai.task?.id == clock.progress?.Task
+        ? clock.progress?.Snapshot() : null;
 
     /// <summary>按日历变更历史换算有效时长，再用当前日长交给已有收益公式。</summary>
     internal static float Take(Actor actor, object step)
@@ -34,6 +63,7 @@ internal sealed class WorkClock
         int map = Core.Performance.SimulationTime.Generation;
         float elapsed = clock.identity == actor.id && clock.action == step && clock.generation == map && now > clock.last
             ? (float)(WorldCalendar.MonthsSince(clock.last) * TimeScales.SecPerMonth) : 0;
+        if (clock.identity != actor.id || clock.generation != map || clock.action != step) clock.progress = null;
         clock.identity = actor.id;
         clock.action = step;
         clock.generation = map;

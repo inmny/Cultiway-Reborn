@@ -93,7 +93,7 @@ public sealed class Train : BaseActorComponent
     /// <param name="composition">不包含火车头的车厢。</param>
     public void SetCars(IEnumerable<TrainCarKind> composition)
     {
-        if (Carrier.hasPassengers() || !RailwayFleetService.CanConfigure(actor))
+        if (Carrier.hasPassengers() || Autonomy.PopulationRegister.ReservedSeats(actor.id) > 0 || !RailwayFleetService.CanConfigure(actor))
             throw new InvalidOperationException("只有归属站内空载空闲的列车可以调整车厢");
         var requested = composition.ToArray();
         if (requested.Any(c => c != TrainCarKind.Passenger && c != TrainCarKind.Cargo))

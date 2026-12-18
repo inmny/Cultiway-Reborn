@@ -30,7 +30,13 @@ temp.current_tile.zone.visible = false;
 now = World.world.getCurWorldTime();
 Check(!(bool)Call("PopulationRegister", "TryReturn", temp, now), "提前归还");
 temp.data.set("Cultiway.Residents.Term", -1L);
-Check((bool)Call("PopulationRegister", "TryReturn", temp, now), "普通临时居民无法归还");
+var previous = (System.Collections.Generic.Dictionary<string,long>)Call("PopulationRegister", "ExecutionCounts");
+if (!(bool)Call("PopulationRegister", "TryReturn", temp, now))
+{
+    var current = (System.Collections.Generic.Dictionary<string,long>)Call("PopulationRegister", "ExecutionCounts");
+    var reasons = current.Where(pair => pair.Key != "Checks" && pair.Value > previous[pair.Key]);
+    throw new InvalidOperationException("普通临时居民无法归还 " + string.Join(", ", reasons.Select(pair => pair.Key)));
+}
 Check(!(bool)Call("PopulationRegister", "TryReturn", temp, now), "居民重复归还");
 Config.paused = false;
 await Game.WaitUntil(() => World.world.units.get(returned) == null && city.units.Count + Count() == total, 600);

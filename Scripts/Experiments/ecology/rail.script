@@ -40,9 +40,18 @@ try
     int Seats()=>(int)AccessTools.Method(routes,"SeatsBetween").Invoke(null,new object[]{origin,target});
     int available=Seats();
     Check(available>0,"正常列车未提供空座");
+    var vehicle = (Actor)AccessTools.Field(locomotive.GetType(),"Actor").GetValue(locomotive);
+    var traffic = (System.Collections.IList)Run("Refugees");
+    var group = new JObject { ["DestinationCity"]=target.id, ["Carrier"]=vehicle.id,
+        ["Residents"]=new JArray(new JObject { ["People"]=7 }) }.ToObject(AccessTools.Inner(registry,"Census"));
+    traffic.Add(group);
+    int partial = Seats();
+    Check(partial == available-7, "已交给在途成员的座位仍可出售");
+    traffic.Remove(group);
+    Check(Seats()==available,"撤销后没有归还座位");
     track[track.Count/2].setTileTypes("soil_low",null);
     AccessTools.Method(typeof(TrainTrackRepairSystem),"MarkTileDamaged").Invoke(null,new object[]{track[track.Count/2]});
     Check(Seats()==0,"断轨仍可用");
-    return new {source=origin.id,target=target.id,available,broken=Seats(),length=track.Count};
+    return new {source=origin.id,target=target.id,available,partial,broken=Seats(),length=track.Count};
 }
 finally {DebugConfig.setOption(DebugOption.CityInfiniteResources,flag);}

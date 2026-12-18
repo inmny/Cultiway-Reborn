@@ -28,8 +28,14 @@ internal static partial class PopulationRegister
         public double? ArchivedAt;
         [JsonIgnore] internal Core.SubWorlds.Runtime.SubWorldClock Clock;
         internal double LocalTime => Clock?.LocalTime ?? World.world.getCurWorldTime();
-        internal JObject CurrentSections() => ArchivedAt.HasValue ?
-            PersonRecords.Advance(Contents(), LocalTime - ArchivedAt.Value) : Contents();
+        /// <summary>只有已开工且能完全数值化的一段任务才带离现场。</summary>
+        public Core.ActorAI.ActivityProgress Progress;
+        internal JObject CurrentSections()
+        {
+            var data = Contents();
+            if (ArchivedAt.HasValue) data = PersonRecords.Advance(data, LocalTime - ArchivedAt.Value);
+            return Progress == null ? data : Progress.Project(data, Core.WorldCalendar.Today);
+        }
 
         /// <summary>把当前空间已过的时间带到下一处，保留暂停和不同流速造成的差异。</summary>
         internal void MoveClock(Core.SubWorlds.Runtime.SubWorldClock next)

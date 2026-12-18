@@ -211,3 +211,28 @@ python3 Scripts/Experiments/ecology.py 创法 --review archive --checkpoint 交�
 专项在隔离副本中控制劳力、日长、空床、抵达时间、交通条件或移民法则。铁路用真实车站、手铺线路和实车验证断轨，海面用两个原版港口与运输船查通路。自然运行不执行这些布置。`--pressure` 仍单列预置四城亿人验证。
 
 `--review archive` 在样本中登记一个实伤引出炎柱的阶段，保存再加载，对照全部自创术定义和世界恢复报告，并复查普通居民没有启灵潜力时的处理。`--compare` 输出的 `total` 是城内活动与登记人口之和，`world` 还包含在途人口。`above110Months` 是活动人数超过各城预算总和 110% 的采样月份数，分母取 `sampledMonths`。续跑头部单列 `resumed` 和 `startingWorldPopulation`，读入的在场人物不计为创始人。实测口径与边界见[人口执行与聚落发展](../../Doc/规划/化神阶段/人口执行与聚落发展.md)。
+
+## 统一人物模拟验收
+
+[统一人物模拟](../../Doc/规划/化神阶段/统一人物模拟.md)的分组、工序和共用资源检查使用已有的暂停世界及人物样本。每次 `--review` 用一个新的输出目录。下面的 `交接/districts` 来自上节实际城镇，`原档` 取 `autonomy.py prepare` 产生的 `sample-0`。
+
+```bash
+python3 Scripts/Experiments/ecology.py 分组 --review simulation --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 交割 --review orders --checkpoint 交接/districts
+python3 Scripts/Experiments/verify_lives.py 原档 在岗 practice worlds course
+python3 Scripts/Experiments/ecology.py 四城.json --pressure 交接/districts
+```
+
+- `simulation` 按倒序装入 1、10、1000 行相同成员，分别请求 1、4、8 路分片。实际工作线程受游戏预算限制。检查生育与学习候选、劳动人数、受同一次风险后的完整存活编号集合。再用跨页整数列验证过期结果、重复提交、读档隔离。
+- `orders` 用真实人物和建筑检查认领、取消、保存恢复、重复恢复和释放。仓库部分交付、满仓和实扣采用同一个样本。
+- `practice` 在真实冥想开始后交给名册，经过一段世界时间，核对实际数值、反复读详情和显化结果。`course` 检查第一次投入后的重复回调、药效先到和成丹入库。
+- `pressure` 在原有四城存读之后选取最多四个有露天居民的街区位置，重复派送同一次火场接触和提交。`total` 是受击前人口。`killed` 是本次实扣，`incidentMs` 包括接触与提交，排除了街区建立和读档时间。这里施加的是受控的致命作用，不代表普通着火每次都会产生同等伤亡。
+- `calendar` 对照五种日长，复查未成熟、仓满、住宅扩建、单区和全城封锁。仅在暂停副本中给原版地块设置警戒，退出后复原。
+- `--compare` 以 `peakWorld` 记录包括在途人口的峰值，`lastObserved` 保留每个城市最后一次观测的死亡和生产累积量，避免撤城造成的漏计。旧键仍只合计期末存续城市。`topTwoShare` 统计最大的两座城所占城内人口比例，`hungerPerThousandMonths` 用逐月登记人口之和作分母，月度采样残缺时留空。`natural` 同步记录采样时的警戒、作息、仓库数、在田面积、水利和扩仓级数。
+
+```bash
+python3 Scripts/Experiments/verify_lives.py 原档 复杂人物 complex resume repeat --launch
+python3 Scripts/Experiments/verify_lives.py 原档 个人高差异 individual integrity year --launch --count 100000000 --events 5 --save
+```
+
+`--launch` 要求本工作区独立副本已准备且停止。启动时带临时的酿酒技艺测试组件，结束后移除。两个试验分别生成自己的世界文件，亿级个人档需额外磁盘空间。`integrity` 的 `failed` 为真表示故意损坏的页已遭拒绝。

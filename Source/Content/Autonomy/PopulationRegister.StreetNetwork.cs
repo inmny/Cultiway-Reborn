@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
+using Cultiway.Core.ActorAI;
 
 namespace Cultiway.Content.Autonomy;
 
@@ -62,8 +62,10 @@ internal static partial class PopulationRegister
             }
             // 工作者只读整型邻接表与入口编号，独占各自结果。同步完成后才发布到街区。
             void Fill(int i) => directions[i] = Paths(edges, stops[i]);
-            if (Tiles.Count >= 512) Parallel.For(0, stops.Length, Fill);
-            else for (int i = 0; i < stops.Length; i++) Fill(i);
+            PersonBatch.Compute(stops.Length, 1, Tiles.Count >= 512 ? stops.Length : 1, (start, end) =>
+            {
+                for (int i = start; i < end; i++) Fill(i);
+            });
         }
 
         /// <summary>每栋建筑只取一个靠近正门的可用入口，住房和仓储可以共用。</summary>

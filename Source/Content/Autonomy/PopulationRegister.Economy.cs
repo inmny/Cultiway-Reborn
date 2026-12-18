@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Cultiway.Content.FamilyFarming;
 using Cultiway.Content.KingdomPolicies;
+using Cultiway.Content.VillageDuties;
 
 namespace Cultiway.Content.Autonomy;
 
@@ -39,11 +40,11 @@ internal static partial class PopulationRegister
         var meal = city.getRandomSuitableFood(actor.subspecies);
         if (meal != null && meal.restore_nutrition > 0)
         {
-            int before = city.getResourcesAmount(meal.id);
-            if (before <= 0) return;
-            city.takeResource(meal.id, 1);
-            if (city.getResourcesAmount(meal.id) < before) actor.addNutritionFromEating(meal.restore_nutrition);
-            return;
+            if (SettlementStock.Withdraw(city, meal.id, 1) == 1)
+            {
+                actor.addNutritionFromEating(meal.restore_nutrition);
+                return;
+            }
         }
         var book = Local(city);
         if (book.Flour < 1) return;
@@ -72,19 +73,17 @@ internal static partial class PopulationRegister
         int season = seasonal ? FarmSeasonRules.SowingSeason(month) : FarmSeasonRules.Spring;
         int jobs = 0;
         double target = Math.Max(16, book.Need * 15 + OnRoll(city));
-        if (fields > 0 && labour >= 8 && book.Irrigation < 20 && book.Need * 6 > (long)fields * FarmScale(book) * 4 &&
-            city.getResourcesAmount("wood") >= 14 && city.getResourcesAmount("stone") >= 12)
+        if (!city.isInDanger() && fields > 0 && labour >= 8 && book.Irrigation < 20 && book.Need * 6 > (long)fields * FarmScale(book) * 4 &&
+            SettlementStock.Available(city, "wood") >= 14 && SettlementStock.Available(city, "stone") >= 12 &&
+            SettlementStock.Build(city, 4, 2))
         {
-            city.takeResource("wood", 4);
-            city.takeResource("stone", 2);
             book.Irrigation++;
             jobs = 4;
         }
-        if (labour - jobs >= 4 && book.Silos < 20 && Capacity(book, stores) < target &&
-            city.getResourcesAmount("wood") >= 8 && city.getResourcesAmount("stone") >= 4)
+        if (!city.isInDanger() && labour - jobs >= 4 && book.Silos < 20 && Capacity(book, stores) < target &&
+            SettlementStock.Available(city, "wood") >= 8 && SettlementStock.Available(city, "stone") >= 4 &&
+            SettlementStock.Build(city, 4, 2))
         {
-            city.takeResource("wood", 4);
-            city.takeResource("stone", 2);
             book.Silos++;
             jobs += 4;
         }
@@ -141,23 +140,25 @@ internal static partial class PopulationRegister
     {
         if (workers < 4 || WorldLawLibrary.world_law_civ_limit_population_100.isEnabled() ||
             HousingPressure(city, book) < 0 ||
-            city.getResourcesAmount("wood") < 14 || city.getResourcesAmount("stone") < 12) return 0;
+            SettlementStock.Available(city, "wood") < 14 || SettlementStock.Available(city, "stone") < 12) return 0;
         int homes = city.buildings.Count(b => b.asset.housing_slots > 0 && b.isUsable() && !b.isUnderConstruction());
         Housing(book, homes);
         if (homes == 0) return 0;
         int work = 4;
-        if (book.Blocks < homes) book.Blocks++;
+        if (book.Blocks < homes)
+        {
+            if (!SettlementStock.Build(city, 4, 2)) return 0;
+            book.Blocks++;
+        }
         else
         {
             if (book.Fields == 0 || book.Flour < book.Need || city.storages.Count == 0) return 0;
             long limit = Math.Min(200000000L, Math.Min(200000L * homes, 500000L * city.zones.Count));
             work = Math.Min(workers, 4 + book.WardBeds / 128);
             int extra = (int)Math.Min(limit - book.WardBeds, 8L * work);
-            if (extra <= 0) return 0;
+            if (extra <= 0 || !SettlementStock.Build(city, 4, 2)) return 0;
             book.WardBeds += extra;
         }
-        city.takeResource("wood", 4);
-        city.takeResource("stone", 2);
         city.setStatusDirty();
         return work;
     }
@@ -168,21 +169,21 @@ internal static partial class PopulationRegister
         int fields = 0, mills = 0, stores = 0;
         foreach (var zone in city.zones)
         foreach (var tile in zone.tiles)
-            if (tile.zone == zone && tile.Type.farm_field && !tile.isOnFire() && !tile.Type.block) fields++;
+            if (tile.zone == zone && tile.Type.farm_field && !tile.Type.block && VillageDutyService.SafeWorkSite(city, tile)) fields++;
         foreach (var stock in city.storages)
         {
-            if (!stock.isUsable() || stock.isUnderConstruction()) continue;
+            if (!stock.isUsable() || stock.isUnderConstruction() || !VillageDutyService.SafeWorkSite(city, stock.current_tile)) continue;
             stores++;
-            if (stock.asset.type == "type_windmill") mills++;
+            if (stock.asset.type == "type_windmill" && FamilyFarmService.OpenMillPlaces(stock) > 0) mills++;
         }
         book.Fields = fields;
         if (stores == 0) return;
         int work = EstateCycle(city, book, labour, fields, stores, mills);
         book.Jobs += work;
         // 一次只向实际粮仓交付有空位的成粮，剩下的留作本地供养。
-        if (book.Flour <= book.Need * 9 + 1 || city.getTotalFood() >= OnRoll(city)) return;
+        if (city.isInDanger() || book.Flour <= book.Need * 9 + 1 || city.getTotalFood() >= OnRoll(city)) return;
         int spare = (int)Math.Min(64, book.Flour - book.Need * 9);
-        int stored = Railways.RailwayFreightService.Deposit(city, "wheat", spare);
+        int stored = SettlementStock.Deposit(city, "wheat", spare);
         book.Flour -= stored;
         book.Shipped += stored;
     }
@@ -210,8 +211,8 @@ internal static partial class PopulationRegister
     {
         if (WorldLawLibrary.world_law_civ_limit_population_100.isEnabled() ||
             !WorldLawLibrary.world_law_kingdom_expansion.isEnabled() || source.Adults - source.Jobs < 8 ||
-            source.Flour < source.Need * 3 + 32 || city.getResourcesAmount("wood") < 14 ||
-            city.getResourcesAmount("stone") < 12 || other.storages.Count == 0 || other.zones.Count == 0) return false;
+            source.Flour < source.Need * 3 + 32 || SettlementStock.Available(city, "wood") < 14 ||
+            SettlementStock.Available(city, "stone") < 12 || other.storages.Count == 0 || other.zones.Count == 0) return false;
         int homes = other.buildings.Count(b => b.asset.housing_slots > 0 && b.isUsable() && !b.isUnderConstruction());
         if (homes == 0) return false;
         int work = Math.Min(1024, Math.Min(source.Adults - source.Jobs, 8 + target.WardBeds / 64));
@@ -219,8 +220,7 @@ internal static partial class PopulationRegister
         int beds = (int)Math.Min(work * 4, limit - target.WardBeds);
         if (beds <= 0 || Beds(other) + beds <= Residents(other)) return false;
         double grant = Math.Min(source.Flour - source.Need * 3, beds);
-        city.takeResource("wood", 4);
-        city.takeResource("stone", 2);
+        if (!SettlementStock.Build(city, 4, 2)) return false;
         source.Jobs += work;
         source.Flour -= grant;
         source.Shipped += grant;

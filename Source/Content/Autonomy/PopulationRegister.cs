@@ -40,7 +40,7 @@ internal static partial class PopulationRegister
         public int FamineRemainder;
     }
 
-    /// <summary>随城市原版存读。物资全部留在真实仓库，群体只记进食进度。</summary>
+    /// <summary>随城市原版存读。个人口粮、田庄余粮和已入库物资分别记账。</summary>
     private sealed partial class Census
     {
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Include)]
@@ -92,7 +92,7 @@ internal static partial class PopulationRegister
         equipmentOwners.Clear();
         sectMembers.Clear();
         spouses.Clear();
-        deadlines.Clear();
+        ClearDeadlines();
         towns = new();
         displaced = null;
         reliefMonth = -1;
@@ -237,11 +237,8 @@ internal static partial class PopulationRegister
                 ResourceAsset food = city.getRandomSuitableFood(species);
                 if (food == null || food.restore_nutrition <= 0) break;
                 double value = food.restore_nutrition * 4d / wheat;
-                int before = city.getResourcesAmount(food.id);
-                int quantity = (int)Math.Min(before, Math.Ceiling((demand - row.Rations) / value));
-                if (quantity <= 0) break;
-                city.takeResource(food.id, quantity);
-                int taken = before - city.getResourcesAmount(food.id);
+                int quantity = (int)Math.Min(int.MaxValue, Math.Ceiling((demand - row.Rations) / value));
+                int taken = SettlementStock.Withdraw(city, food.id, quantity);
                 if (taken <= 0) break;
                 row.Rations += value * taken;
             }
@@ -427,15 +424,13 @@ internal static partial class PopulationRegister
     {
         int year = (int)(census.Month / 12) + 1;
         int aged = 0;
+        OrderMembers(census);
         Epidemic(city, census);
         if (WorldLawLibrary.world_law_old_age.isEnabled())
         {
             foreach (var row in census.Residents)
             {
-                int losses = OldAgeLoss(row, year, census.Month);
-                if (losses == 0) continue;
-                row.Lose(losses);
-                aged += losses;
+                aged += OldAgeLoss(row, year, census.Month);
             }
             if (aged > 0) census.Residents.RemoveAll(row => row.People == 0);
         }
@@ -528,7 +523,7 @@ internal static partial class PopulationRegister
         try { WorldObjectSaveService.Suspend(extension); }
         catch
         {
-            deadlines.Remove((row.WakeAt, actor.id));
+            CancelDeadlines(actor.id);
             throw;
         }
         UnbindLinks(actor, row);
@@ -565,7 +560,8 @@ internal static partial class PopulationRegister
         }
         Store(city, census);
         // 安家中的居民先完成第一季生产。补员不能抽空低频家庭的全部劳动力。
-        if (census.Month == month && census.Month >= census.SettlingUntil && census.Adults > 4 &&
-            OnRoll(city) < Math.Min(24, ActiveQuota(city)) && !city.isInDanger()) Materialize(city);
+        if (census.Month != month || census.Month < census.SettlingUntil || census.Adults <= 4 || city.isInDanger()) return;
+        if (ReviewCandidate(city, census)) return;
+        if (OnRoll(city) < Math.Min(24, ActiveQuota(city))) Materialize(city);
     }
 }

@@ -99,6 +99,35 @@ internal static partial class PopulationRegister
             if (pair.Value > now) actor.addStatusEffect(pair.Key, (float)(pair.Value - now), false);
     }
 
+    private sealed partial class Census
+    {
+        /// <summary>上次轮到的独立人物。读档继续轮转，避免有技能的人永远排在同一批之后。</summary>
+        public long ReviewCursor;
+    }
+
+    /// <summary>共享原版和模组的正式选岗。只在有空额时给独立人物工作机会，复杂资格在人物实际接管后判断。</summary>
+    private static bool ReviewCandidate(City city, Census book)
+    {
+        if (city.isInDanger() || book.Named == 0 || OnRoll(city) >= ActiveQuota(city)) return false;
+        Cohort next = null;
+        long distance = long.MaxValue;
+        int year = (int)(book.Month / 12 + 1);
+        foreach (var row in book.Residents)
+        {
+            if (row.Identity == null || row.HasDeadline || row.People != 1 || row.Invalid || row.Shortfall != 0 ||
+                row.PoisonTicks > 0 || row.Wounds > 0 || year - row.Year < row.Adult) continue;
+            long id = row.IdAt(0);
+            long wait = id > book.ReviewCursor ? id - book.ReviewCursor : long.MaxValue - book.ReviewCursor + id;
+            if (wait >= distance) continue;
+            distance = wait;
+            next = row;
+        }
+        if (next == null) return false;
+        book.ReviewCursor = next.IdAt(0);
+        book.Dirty = true;
+        return Admit(city, book, next, city.getTile(), Activation.Employment) != null;
+    }
+
     /// <summary>真实工作、玩家命令与战斗优先。空闲时间的长度仅用于短休，归档通过任务边界判断。</summary>
     private static Hold Handoff(Actor actor, double now)
     {

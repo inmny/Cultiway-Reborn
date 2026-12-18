@@ -72,5 +72,27 @@ for (int i = 0; i < ids.Length; i++)
     Check((int)Run("Residents", town) == expected[i] && profile.parent_id_1 == people[3*i+1] &&
         profile.parent_id_2 == people[3*i+2], "分城存读不符");
 }
-return new {mode = "prepared", details, total = expected.Sum(), settlementMs, saveMs, loadMs,
+// 在读回的一亿人世界，选取有背景居民的真实地块。重复送达同一触点和提交，不得二次扣人。
+var affected = World.world.cities.get(ids[0]);
+var district = Run("Locate", affected, World.world.getCurWorldTime());
+var spots = (System.Collections.IDictionary)Read(district, "Background");
+var tiles = spots.Keys.Cast<int>().Where(id => !(bool)Read(spots[id],"Inside")).OrderBy(i => i).Take(4).Select(i => World.world.tiles_list[i]).ToArray();
+Check(tiles.Length > 0, "没有可承受作用的背景居民");
+var type = AccessTools.Inner(registry,"Incident");
+var incident = type.GetConstructors(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance |
+    System.Reflection.BindingFlags.Public).Single().Invoke(new object[]{null,false,true,null,true});
+var contact = AccessTools.Method(type,"Touch");
+var finish = AccessTools.Method(type,"Commit");
+var originalFallen = (long)Read(Run("Local",affected),"Fallen");
+clock.Restart();
+foreach (var tile in tiles)
+    for(int i=0;i<2;i++) contact.Invoke(incident,new object[]{tile,3.8f});
+finish.Invoke(incident,null);
+int killed = expected[0] - (int)Run("Residents",affected);
+finish.Invoke(incident,null);
+double incidentMs = clock.Elapsed.TotalMilliseconds;
+Check(killed>0 && killed == (long)Read(Run("Local",affected),"Fallen")-originalFallen &&
+    expected[0]-killed == (int)Run("Residents",affected),"区域伤亡不守恒");
+for (int i=1;i<ids.Length;i++) Check((int)Run("Residents",World.world.cities.get(ids[i]))==expected[i],"伤害跨城");
+return new {mode = "prepared", details, total = expected.Sum(), settlementMs, saveMs, loadMs, killed, incidentMs, tiles = tiles.Length,
     skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()};

@@ -22,12 +22,16 @@ public static partial class FamilyFarmService
     /// <param name="city">实际采收人物的村庄。</param>
     public static string HarvestResource(City city) => KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) ? RawGrainId : "wheat";
 
+    /// <summary>现场与离屏作业从同一株作物取产量。</summary>
+    internal static int Yield(Building crop) => crop.asset.resources_given
+        .Where(r => r.id == RawGrainId || r.id == "wheat").Sum(r => r.amount);
+
     /// <summary>两种制度共用真实作物移除与基础收成发放，加成由共同采收入口结算。</summary>
     /// <param name="actor">实际采收人物。</param>
     /// <param name="crop">已经通过归属和农时检查的作物。</param>
     internal static void HarvestGrain(Actor actor, Building crop)
     {
-        int amount = crop.asset.resources_given.Where(r => r.id == RawGrainId || r.id == "wheat").Sum(r => r.amount);
+        int amount = Yield(crop);
         crop.extractResources(actor); actor.addToInventory(HarvestResource(actor.city), amount);
     }
 

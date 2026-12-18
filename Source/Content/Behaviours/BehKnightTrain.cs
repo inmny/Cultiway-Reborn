@@ -31,7 +31,7 @@ public class BehKnightTrain : BehCityActor
 
         var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth;
         float before = knight.vigor;
-        knight.vigor = Mathf.Min(before + monthly_gain, maxVigor);
+        knight.vigor += Core.ActorAI.ActivityProgress.Gain(before, maxVigor, monthly_gain / 30f, 30);
         if (knight.vigor > before)
         {
             Autonomy.PersonalPlans.Main.Advanced(pObject, Autonomy.GrowthPath.Knight);

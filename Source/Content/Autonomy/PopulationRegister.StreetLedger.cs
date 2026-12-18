@@ -66,6 +66,11 @@ internal static partial class PopulationRegister
         district.Background.Clear();
         if (remaining <= 0 || district.Sites.Count == 0) { free.Clear(); return; }
         int slots = Math.Min(remaining, district.Sites.Count);
+        int homes = district.Sites.Take(slots).Count(t => t.building?.asset.housing_slots > 0);
+        // 增加采样格不能增加暴露总人数。已有床位先容纳居家者，拥挤时剩余人口在室外。
+        int sheltered = homes == slots ? remaining : Math.Min(Math.Max(0, Beds(city) - OnRoll(city)),
+            (int)(remaining * 3L / 4));
+        if (homes == 0) sheltered = 0;
         int slot = 0;
         Block block = null;
         int need = 0;
@@ -90,10 +95,18 @@ internal static partial class PopulationRegister
                     if (need == 0)
                     {
                         var site = district.Sites[slot];
-                        need = remaining / (slots - slot);
+                        bool inside = site.building?.asset.housing_slots > 0;
+                        if (inside)
+                        {
+                            need = sheltered / homes;
+                            sheltered -= need;
+                            homes--;
+                        }
+                        else need = (remaining - sheltered) / (slots - slot - homes);
                         slot++;
                         remaining -= need;
-                        block = new Block(site, site.building?.asset.housing_slots > 0) { People = need };
+                        if (need == 0) continue;
+                        block = new Block(site, inside) { People = need };
                         district.Background.Add(site.tile_id, block);
                     }
                     int size = (int)Math.Min(stop - start, need);

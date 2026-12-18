@@ -102,11 +102,16 @@ internal static partial class PopulationRegister
             network = district.Network = new StreetNetwork(city);
             district.Until = now + 10 + city.id % 5;
             district.Sites.Clear();
-            district.Sites.AddRange(network.Doors.Values.Distinct().Take(192));
-            int streets = Math.Max(16, district.Sites.Count / 3);
-            int stride = Math.Max(1, network.Tiles.Count / streets);
-            for (int i = 0; i < network.Tiles.Count && i / stride < streets; i += stride)
-                if (!district.Sites.Contains(network.Tiles[i])) district.Sites.Add(network.Tiles[i]);
+            district.Sites.AddRange(network.Doors.Values.Distinct());
+            // 高密度城按真实道路扩展采样，不能把整座城的露天人口挤到十几个格子上。
+            int streets = Math.Min(network.Tiles.Count, Math.Max(16, Math.Max(district.Sites.Count / 3,
+                (int)Math.Sqrt(book.Count))));
+            var used = new HashSet<WorldTile>(district.Sites);
+            for (int i = 0; i < streets; i++)
+            {
+                var tile = network.Tiles[(int)((long)i * network.Tiles.Count / streets)];
+                if (used.Add(tile)) district.Sites.Add(tile);
+            }
             if (district.Sites.Count == 0 && city.getTile() is { } fallback) district.Sites.Add(fallback);
             foreach (int gate in district.Departures.Where(entry => entry.Value <= now).Select(entry => entry.Key).ToArray())
                 district.Departures.Remove(gate);
