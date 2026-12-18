@@ -12,6 +12,7 @@ using System.Linq;
 using System.Collections.Generic;
 class WorldTile {
     public int x,y,tile_id;
+    public (float x,float y) posV3 => (x,y);
     public TileZone zone;
     public Surface top_type;
     public Building building;
@@ -44,6 +45,8 @@ class Actor {
     public City city;
     public long id;
     public WorldTile current_tile;
+    public (float x,float y) current_position => current_tile.posV3;
+    public bool isFighting()=>false;
     public Actor ai=>this;
     public Asset job,task,citizen_job;
     public int timer_action;
@@ -66,24 +69,30 @@ class World {
     public WorldTile GetTile(int x,int y)=>tiles_list[x];
     public double getCurWorldTime()=>10;
 }
-class Toolbox { public static int SquaredDistTile(WorldTile a, WorldTile b)=>(a.x-b.x)*(a.x-b.x); }
+class Toolbox {
+    public static int SquaredDistTile(WorldTile a, WorldTile b)=>(a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y);
+    public static float SquaredDistVec2Float((float x,float y) a,(float x,float y) b)=>
+        (a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y);
+}
 class WorldBehaviourActionFire { public static int countFires(TileZone z)=>z.fires; }
 class Plots { public static int[] GetWallFootprint(City c)=>new[]{65}; }
 class CitySurfaceSystem { public static bool IsCenter(WorldTile t)=>t.x==66; }
 class RailTrackRoutePlanner { public static bool IsSafeGround(WorldTile t)=>true; }
 class Randy { public static int randomInt(int a,int b)=>0; }
 class VillageMilitaryData {
+    public DutySites DutySites = new();
     public VillageFireResponse FireResponse;
     public Dictionary<long,VillageSquad> Memberships = new();
 }
 class VillageSquad {
     public VillageSquad Battle=>this;
-    public bool Manual;
+    public bool Manual,Routed;
     public int ActivityId,Id,Routine,TargetTile,DutyLeader;
     public double NextRoutine;
 }
 class VillageMilitaryService {
     public static VillageMilitaryData data = new();
+    public static VillageMilitaryData Get(City city)=>data;
     public static VillageMilitaryData FindCachedState(long id)=>data;
 }
 class VillageDutyService {
@@ -108,7 +117,8 @@ class CoordinationUpdateContext {
 }
 public class DispatchChecks {
     private double travelUntil=90;
-    private WorldTile patrolCenter;
+    private List<WorldTile> patrolStops;
+    private double patrolArrival = -1;
 '@
 $checks = @'
     public static int Run(){
@@ -177,6 +187,19 @@ $checks = @'
         }
         leader.current_tile=tiles[10]; squad.NextRoutine=0;ctx.Now=90;
         Check(Done(),"不可达时超时");
+        timing=new DispatchChecks();
+        for(int i=40;i<=47;i++) tiles[i].neighbours=new[]{tiles[i+1]};
+        leader.current_tile=tiles[40]; squad.Routine=1; squad.NextRoutine=0;
+        squad.TargetTile=40; ctx.Now=50;
+        Check(!Done() && squad.TargetTile==40,"到岗先停留");
+        ctx.Now=52;
+        Check(!Done() && squad.TargetTile==40,"没有下一处边防岗时原地留守");
+        timing=new DispatchChecks();
+        city.border_zones.Add(zone);
+        ctx.Now=53;
+        Check(!Done() && squad.TargetTile==40,"边防岗不可跳过停留");
+        ctx.Now=55;
+        Check(!Done() && squad.TargetTile==48,"沿可达边界选择下一岗");
         return passed;
     }
 }
