@@ -1,0 +1,400 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace Cultiway.Core.Persistence;
+
+/// <summary>编号固定的个人列。写入只替换受影响的页，已经发布给查询线程的片段保持只读。</summary>
+internal sealed class PersonPages : IDisposable
+{
+    internal const int Width = 4096;
+    private const string Key = "Cultiway.People.Pages.1";
+    private readonly Dictionary<string, Dictionary<long, Piece[]>> columns = new(StringComparer.Ordinal);
+    private readonly HashSet<long> dirty = new();
+    private readonly HashSet<long> saved = new();
+    private readonly Dictionary<long, string> blocks = new();
+    private const int BlockPages = 32;
+    internal IEnumerable<string> Keys => columns.Keys;
+
+    /// <summary>只追加的历史超过预算后写入当前进程临时文件。查询线程各自只保留最近读取的一个片段。</summary>
+    internal sealed class Backing : IDisposable
+    {
+        private readonly FileStream file = new(Path.Combine(Path.GetTempPath(), "cultiway-" + Guid.NewGuid().ToString("N") + ".pages"),
+            FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose);
+        [ThreadStatic] private static byte[] buffer;
+        [ThreadStatic] private static WeakReference<Piece> recent;
+        private bool closed;
+
+        internal void Add(Piece piece)
+        {
+            lock (file)
+            {
+                piece.Offset = file.Seek(0, SeekOrigin.End);
+                file.Write(piece.Small, 0, piece.Count);
+                piece.Disk = this;
+                piece.Small = null;
+            }
+        }
+
+        internal byte[] Read(Piece piece)
+        {
+            if (recent != null && recent.TryGetTarget(out var previous) && previous == piece) return buffer;
+            buffer ??= new byte[Width];
+            lock (file)
+            {
+                if (closed) throw new OperationCanceledException("世界已经切换");
+                file.Position = piece.Offset;
+                int read = 0;
+                while (read < piece.Count)
+                {
+                    int count = file.Read(buffer, read, piece.Count - read);
+                    if (count == 0) throw new EndOfStreamException();
+                    read += count;
+                }
+            }
+            if (recent == null) recent = new WeakReference<Piece>(piece);
+            else recent.SetTarget(piece);
+            return buffer;
+        }
+
+        public void Dispose()
+        {
+            lock (file)
+            {
+                closed = true;
+                file.Dispose();
+            }
+        }
+    }
+
+    private Backing backing;
+    private long historyBytes;
+    public void Dispose() => backing?.Dispose();
+
+    private Piece Retain(string key, Piece part)
+    {
+        if (part.Small == null || !key.StartsWith("history.", StringComparison.Ordinal)) return part;
+        historyBytes += part.Count;
+        if (historyBytes > 256L * 1024 * 1024) (backing ??= new Backing()).Add(part);
+        return part;
+    }
+
+    /// <summary>一段相同的组件资料，或按编号连续存放的数值。空组件是明确的移除记录。</summary>
+    internal sealed class Piece
+    {
+        public long First;
+        public int Count;
+        public JObject Value;
+        public int[] Numbers;
+        public byte[] Small;
+        internal Backing Disk;
+        internal long Offset;
+        internal bool Numeric => Numbers != null || Small != null || Disk != null;
+        internal int Number(long id) => Numbers != null ? Numbers[id - First] : (Small ?? Disk.Read(this))[id - First];
+        /// <summary>先筛再排。只在整段参加排行时缓存统计，写入产生新片段，旧快照仍能读取旧统计。</summary>
+        internal sealed class Bounds(long sum, int minimum, int maximum)
+        {
+            internal readonly long Sum = sum;
+            internal readonly int Minimum = minimum, Maximum = maximum;
+        }
+        internal volatile Bounds Summary;
+        internal long End => First + Count;
+        internal Piece Slice(long first, long end)
+        {
+            int count = checked((int)(end - first));
+            var slice = new Piece { First = first, Count = count, Value = Value };
+            if (!Numeric) return slice;
+            for (long id = first; id < end; id++)
+                if ((uint)Number(id) > byte.MaxValue)
+                {
+                    slice.Numbers = new int[count];
+                    Array.Copy(Numbers, first - First, slice.Numbers, 0, count);
+                    return slice;
+                }
+            slice.Small = new byte[count];
+            for (int i = 0; i < count; i++) slice.Small[i] = (byte)Number(first + i);
+            return slice;
+        }
+    }
+
+    /// <summary>覆盖连续人物。先分好页并复制外部数组，调用者后续修改数组不会污染人物。</summary>
+    internal void Write(string key, long first, int count, JObject data = null, int[] numbers = null, bool erase = false)
+    {
+        if (first <= 0 || count < 1 || first > long.MaxValue - count || numbers != null && numbers.Length != count)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        if (!columns.TryGetValue(key, out var pages))
+        {
+            if (erase) return;
+            columns.Add(key, pages = new());
+        }
+        var input = new Piece { First = first, Count = count, Value = data, Numbers = numbers };
+        // 先完成跨页切片和可能失败的临时写入。整批准备好后才替换，读者始终看到完整的一代。
+        var changes = new List<(long Page, Piece[] Parts)>();
+        for (long at = first; at < input.End;)
+        {
+            long page = at / Width;
+            long end = at + Math.Min(input.End - at, Width - at % Width);
+            var result = new List<Piece>();
+            if (pages.TryGetValue(page, out var previous))
+                foreach (var part in previous)
+                {
+                    if (part.End <= at || part.First >= end) result.Add(part);
+                    else
+                    {
+                        if (part.First < at) result.Add(part.Slice(part.First, at));
+                        if (part.End > end) result.Add(part.Slice(end, part.End));
+                    }
+                }
+            if (!erase) result.Add(Retain(key, input.Slice(at, end)));
+            result.Sort((a,b) => a.First.CompareTo(b.First));
+            changes.Add((page, result.ToArray()));
+            at = end;
+        }
+        foreach (var change in changes)
+        {
+            if (change.Parts.Length == 0) pages.Remove(change.Page);
+            else pages[change.Page] = change.Parts;
+            dirty.Add(change.Page / BlockPages);
+        }
+    }
+
+    /// <summary>仅访问与查询区间相交的页。长区间上的罕见资料从已有页开始找。</summary>
+    internal IEnumerable<Piece> Range(string key, long first, long end)
+    {
+        if (!columns.TryGetValue(key, out var pages) || end <= first) yield break;
+        long start = first / Width, last = (end - 1) / Width;
+        if (last - start > pages.Count * 2L)
+        {
+            foreach (var pair in pages)
+                if (pair.Key >= start && pair.Key <= last)
+                    foreach (var piece in pair.Value)
+                        if (piece.End > first && piece.First < end) yield return piece;
+            yield break;
+        }
+        for (long page = start; page <= last; page++)
+            if (pages.TryGetValue(page, out var pieces))
+                foreach (var piece in pieces)
+                    if (piece.End > first && piece.First < end) yield return piece;
+    }
+
+    /// <summary>完整组件覆盖旧的字段增量，只删除相交的槽位。</summary>
+    internal void ResetFields(string component, long first, int count)
+    {
+        foreach (var key in columns.Keys)
+            if (key.StartsWith(component + ".", StringComparison.Ordinal) && Range(key, first, first + count).Any())
+                Write(key, first, count, erase: true);
+    }
+
+    internal Piece At(string key, long id)
+    {
+        if (!columns.TryGetValue(key, out var pages) || !pages.TryGetValue(id / Width, out var pieces)) return null;
+        int lo = 0, hi = pieces.Length - 1;
+        while (lo <= hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            var piece = pieces[mid];
+            if (id < piece.First) hi = mid - 1;
+            else if (id >= piece.End) lo = mid + 1;
+            else return piece;
+        }
+        return null;
+    }
+
+    /// <summary>已经移交演员的原版字段和组件只由演员写回。经历与长期关系保留在原页。</summary>
+    internal void Detach(long id)
+    {
+        foreach (string key in columns.Keys)
+            if ((key.StartsWith("person.", StringComparison.Ordinal) || key.StartsWith("actor.", StringComparison.Ordinal) ||
+                key.StartsWith("custom.", StringComparison.Ordinal)) && At(key,id) != null)
+                Write(key, id, 1, erase: true);
+    }
+
+    /// <summary>小档嵌入原版自定义数据。大档直接追加到同一个临时地图文件，沿用原版的替换时点。</summary>
+    private const string Tail = "pages-v1/";
+    private const long Signature = 0x3147505743594c43;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SaveCustomData,PersonPages> incoming = new();
+    [ThreadStatic] internal static bool SavingFile;
+
+    private byte[] Encode(long block)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        var raw = new byte[Width * sizeof(int)];
+        foreach (var column in columns)
+            for (long page = block * BlockPages; page < (block + 1) * BlockPages; page++)
+            {
+                if (!column.Value.TryGetValue(page, out var pieces)) continue;
+                foreach (var part in pieces)
+                {
+                    writer.Write(column.Key);
+                    writer.Write(part.First);
+                    writer.Write(part.Count);
+                    if (part.Small != null || part.Disk != null)
+                    {
+                        writer.Write((byte)2);
+                        writer.Write(part.Small ?? part.Disk.Read(part), 0, part.Count);
+                    }
+                    else if (part.Numbers != null)
+                    {
+                        writer.Write((byte)1);
+                        int length = part.Count * sizeof(int);
+                        Buffer.BlockCopy(part.Numbers, 0, raw, 0, length);
+                        writer.Write(raw, 0, length);
+                    }
+                    else
+                    {
+                        writer.Write((byte)0);
+                        writer.Write(part.Value?.ToString(Formatting.None) ?? "");
+                    }
+                }
+            }
+        return stream.ToArray();
+    }
+
+    internal void Save(SaveCustomData target)
+    {
+        saved.UnionWith(dirty);
+        if (SavingFile && saved.Count >= 4)
+        {
+            foreach (long block in blocks.Keys) target.set(Key + "." + block, "");
+            blocks.Clear();
+            target.set(Key, Tail + saved.Count);
+            return;
+        }
+        using var hash = SHA256.Create();
+        foreach (long block in saved)
+        {
+            if (dirty.Contains(block) || !blocks.TryGetValue(block, out string encoded))
+            {
+                var bytes = Encode(block);
+                encoded = Convert.ToBase64String(hash.ComputeHash(bytes)) + Convert.ToBase64String(bytes);
+                blocks[block] = encoded;
+            }
+            target.set(Key + "." + block, encoded);
+        }
+        target.set(Key, JsonConvert.SerializeObject(saved.OrderBy(x => x)));
+        dirty.Clear();
+    }
+
+    /// <summary>写完所有页和尾标才允许原版提交。文件读写与资料发布均在存档边界。</summary>
+    internal void Append(string file)
+    {
+        if (!SavingFile || saved.Count < 4) return;
+        using var output = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.None);
+        using var writer = new BinaryWriter(output);
+        using var hash = SHA256.Create();
+        long start = output.Position;
+        foreach (long block in saved.OrderBy(x => x))
+        {
+            byte[] data = Encode(block);
+            writer.Write(block);
+            writer.Write(data.Length);
+            writer.Write(hash.ComputeHash(data));
+            writer.Write(data);
+        }
+        writer.Write(start);
+        writer.Write(Signature);
+    }
+
+    /// <summary>在旧世界清场前核对附加页。单独复制 map.wbox 仍然带有完整的个人记录。</summary>
+    internal static void Prepare(SaveCustomData source, string folder)
+    {
+        if (source == null) return;
+        source.get(Key, out string index, "");
+        if (string.IsNullOrEmpty(index) || !index.StartsWith(Tail, StringComparison.Ordinal)) return;
+        if (string.IsNullOrEmpty(folder)) throw new InvalidDataException("请从完整的地图文件加载人物资料");
+        using var input = File.OpenRead(Path.Combine(folder, "map.wbox"));
+        using var reader = new BinaryReader(input);
+        using var hash = SHA256.Create();
+        input.Seek(-16, SeekOrigin.End);
+        long start = reader.ReadInt64();
+        if (reader.ReadInt64() != Signature || start <= 0 || start >= input.Length - 16) throw new InvalidDataException("缺少人物资料尾标");
+        input.Position = start;
+        var store = new PersonPages();
+        int count = int.Parse(index.Substring(Tail.Length));
+        for (int i = 0; i < count; i++)
+        {
+            long block = reader.ReadInt64();
+            int length = reader.ReadInt32();
+            if (length < 0 || length > input.Length - input.Position - 48 || !store.saved.Add(block)) throw new InvalidDataException("人物资料块损坏");
+            var check = reader.ReadBytes(32);
+            var data = reader.ReadBytes(length);
+            if (!hash.ComputeHash(data).SequenceEqual(check)) throw new InvalidDataException("人物资料校验失败 " + block);
+            store.Decode(block, data);
+        }
+        if (input.Position != input.Length - 16) throw new InvalidDataException("人物块计数不符");
+        incoming.Remove(source);
+        incoming.Add(source, store);
+    }
+
+    internal static PersonPages Load(SaveCustomData source)
+    {
+        var store = new PersonPages();
+        if (source == null) return store;
+        if (incoming.TryGetValue(source, out var loaded))
+        {
+            incoming.Remove(source);
+            return loaded;
+        }
+        source.get(Key, out string index, "");
+        if (string.IsNullOrEmpty(index)) return store;
+        using var hash = SHA256.Create();
+        foreach (long block in JsonConvert.DeserializeObject<long[]>(index))
+        {
+            source.get(Key + "." + block, out string encoded, "");
+            if (encoded.Length < 44 || !store.saved.Add(block)) throw new InvalidDataException("人物资料块丢失或重复 " + block);
+            var bytes = Convert.FromBase64String(encoded.Substring(44));
+            if (Convert.ToBase64String(hash.ComputeHash(bytes)) != encoded.Substring(0, 44))
+                throw new InvalidDataException("人物资料校验失败 " + block);
+            store.blocks[block] = encoded;
+            store.Decode(block, bytes);
+        }
+        return store;
+    }
+
+    private void Decode(long block, byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes);
+        using var reader = new BinaryReader(stream);
+        while (stream.Position < stream.Length)
+        {
+            string field = reader.ReadString();
+            long first = reader.ReadInt64();
+            int count = reader.ReadInt32();
+            long page = first / Width;
+            if (first <= 0 || page / BlockPages != block || count <= 0 || count > Width - first % Width)
+                throw new InvalidDataException("人物页越界");
+            var part = new Piece { First = first, Count = count };
+            switch (reader.ReadByte())
+            {
+                case 0:
+                    string json = reader.ReadString();
+                    if (json.Length > 0) part.Value = JObject.Parse(json);
+                    break;
+                case 1:
+                    part.Numbers = new int[count];
+                    Buffer.BlockCopy(reader.ReadBytes(count * sizeof(int)), 0, part.Numbers, 0, count * sizeof(int));
+                    break;
+                case 2:
+                    part.Small = reader.ReadBytes(count);
+                    if (part.Small.Length != count) throw new EndOfStreamException();
+                    break;
+                default: throw new InvalidDataException("未知人物列格式");
+            }
+            Retain(field, part);
+            if (!columns.TryGetValue(field, out var pages)) columns.Add(field, pages = new());
+            if (!pages.TryGetValue(page, out var previous)) pages.Add(page, new[] { part });
+            else
+            {
+                if (previous[previous.Length-1].End > first) throw new InvalidDataException("重复的个人记录");
+                Array.Resize(ref previous, previous.Length + 1);
+                previous[previous.Length-1] = part;
+                pages[page] = previous;
+            }
+        }
+    }
+}

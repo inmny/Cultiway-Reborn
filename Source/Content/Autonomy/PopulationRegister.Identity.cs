@@ -146,11 +146,22 @@ internal static partial class PopulationRegister
         bool permanent = reason is Activation.Permanent or Activation.Interaction;
         int year = WorldCalendar.Year(World.world.getCurWorldTime());
         long id = walk?.Id ?? (requested > 0 ? requested : row.IdAt(row.People - 1));
-        if (!row.Contains(id)) return null;
+        if (!row.Contains(id) || !changing.Add(id)) return null;
+        try { return AdmitReserved(city, census, row, tile, defer, walk, permanent, year, id); }
+        finally { changing.Remove(id); }
+    }
+
+    private static readonly System.Collections.Generic.HashSet<long> changing = new();
+
+    /// <summary>先保留来源编号。原版校验失败时原户和个人列均未动。</summary>
+    private static Actor AdmitReserved(City city, Census census, Cohort row, WorldTile tile, bool defer, Walk walk,
+        bool permanent, int year, long id)
+    {
         var member = CreateResident(row, tile, year, city.kingdom, city, id, walk?.Model);
         if (member == null) return null;
         member.joinCity(city);
         var person = row.TakePerson(id);
+        Pages.Detach(id);
         bool restored = person.Identity != null;
         person.Identity = person.Sections = null;
         Name(census, city, person);
@@ -170,6 +181,13 @@ internal static partial class PopulationRegister
     /// <summary>撤城或入册使用同一份家庭和修行资料，防止转为流民时丢失关系。</summary>
     private static void RestorePerson(Actor member, Cohort person, bool restored)
     {
+        if (restored)
+        {
+            BindLinks(member, person);
+            if (person.WakeAt > 0) deadlines.Remove((person.WakeAt, member.id));
+            if (Crafting.CraftSessionService.HasActiveCraft(member))
+                member.setTask(member.GetExtend().HasItem<CraftingElixir>() ? ActorTasks.CraftElixir.id : ActorTasks.CraftArtifact.id, true, false, false);
+        }
         if (person.Parent > 0 && World.world.units.get(person.Parent) is { } father) member.setParent1(father, false);
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
         if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);

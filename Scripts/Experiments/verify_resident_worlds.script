@@ -27,9 +27,19 @@ object Settlement(object world)
 var one = Settlement(left);
 var two = Settlement(right);
 var row = new JObject { ["People"] = 12, ["Species"] = model.asset.id, ["Subspecies"] = model.subspecies.id, ["Year"] = -22, ["Rations"] = 720, ["Adult"] = 15, ["Lifespan"] = 120 };
+row["ArchivedAt"] = World.world.getCurWorldTime();
+row["Sections"] = new JObject { ["formatVersion"] = 1, ["sections"] = new JObject {
+    ["fireball_study"] = new JObject { ["version"] = 1, ["data"] = new JObject { ["Remaining"] = 60f } }
+} }.ToString();
 city.data.set("Cultiway.Residents.V1", new JObject { ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { World.world.getCurWorldTime() }), ["Residents"] = new JArray(row) }.ToString());
 Run("Clear");
+long origin = World.world.map_stats.id_unit;
 Run("Local", city);
+var cash = Enumerable.Range(1,12).Select(i => 13*i).ToArray();
+var contacts = Enumerable.Range(0,12).Select(i => (int)origin + (i ^ 1)).ToArray();
+Check(Cultiway.Content.Autonomy.People.SetNumbers(city, origin, "actor.money", cash) &&
+    Cultiway.Content.Autonomy.People.Pair(city, origin, "traveller", contacts) &&
+    Cultiway.Content.Autonomy.People.Record(city, origin, "迁居", cash), "迁居前登记");
 var species = model.subspecies;
 var food = city.getRandomSuitableFood(species);
 if (food == null || city.getResourcesAmount(food.id) < 6)
@@ -62,10 +72,32 @@ var cross = Cultiway.Content.Autonomy.People.Snapshot("age", "space");
 Check(cross.Read(x, "space") is long leftSpace && cross.Read(y, "space") is long rightSpace && leftSpace != rightSpace &&
     Cultiway.Content.Autonomy.People.Read(x)?.id == x && Cultiway.Content.Autonomy.People.Read(y)?.id == y,
     "跨界身份或空间索引不符");
+var clock = AccessTools.Property(left.GetType(), "Clock").GetValue(left);
+var type = clock.GetType();
+AccessTools.Method(type, "Accumulate").Invoke(clock, new object[] { 3f, false });
+while ((bool)AccessTools.Property(type, "HasPendingTick").GetValue(clock))
+    AccessTools.Method(type, "CompleteTick").Invoke(clock, null);
+const string timer = "fireball_study.Remaining";
+var clockFields = Cultiway.Content.Autonomy.People.Snapshot(timer);
+double elapsed = (double)AccessTools.Property(type,"LocalTime").GetValue(clock);
+double local = Convert.ToDouble(clockFields.Read(x,timer));
+Check(elapsed > 0 && Math.Abs(60-local-elapsed) < .001 && Convert.ToDouble(clockFields.Read(y,timer)) == 60, "洞天时钟互相影响");
+var card = Cultiway.Content.Autonomy.People.Read(x);
+card.get(Cultiway.Core.Persistence.WorldSaveCoordinator.ActorDataKey, out string packed, "");
+Check(Math.Abs((double)JObject.Parse(packed)["sections"]["fireball_study"]["data"]["Remaining"]-local)<.001, "人物与天榜的剩余时间不同");
 var prior = (long)Run("DisplacedCount");
 Run("DepartDomain", left);
 Check((long)Run("DisplacedCount") == prior + 3 && Last(other) == y, "洞天撤销影响另一界");
 var moved = Cultiway.Content.Autonomy.People.Snapshot("space");
 Check(moved.Population == cross.Population && (long)moved.Read(x,"space") == 0 &&
     Equals(moved.Read(y,"space"), cross.Read(y,"space")), "撤界后快照重复或漏人");
-return new { x, y, town = Run("Count", city), displaced = Run("DisplacedCount"), other = F(other, "Count") };
+var check = Cultiway.Content.Autonomy.People.Snapshot("relation.traveller", "history.迁居", "actor.money");
+foreach (long who in new [] { x, y })
+{
+    long otherId = Convert.ToInt64(check.Read(who, "relation.traveller"));
+    Check(Convert.ToInt64(check.Read(otherId, "relation.traveller")) == who &&
+        Cultiway.Content.Autonomy.People.Read(who).money == cash[who-origin] &&
+        (int)check.Read(who, "history.迁居") == cash[who-origin], "跨域记录不一致");
+}
+Check(Math.Abs(Convert.ToDouble(Cultiway.Content.Autonomy.People.Snapshot(timer).Read(x,timer))-local)<.001, "撤界重复结算");
+return new { x, y, local, elapsed, town = Run("Count", city), displaced = Run("DisplacedCount"), other = F(other, "Count") };

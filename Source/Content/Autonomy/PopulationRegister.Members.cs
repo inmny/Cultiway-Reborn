@@ -177,7 +177,12 @@ internal static partial class PopulationRegister
 
         internal void ReleaseOwners()
         {
+            foreach (var run in Units) EndLinks(run.First, run.End);
             if (Identity == null) return;
+            ReleaseEquipment(IdAt(0), this);
+            LeaveSeat(IdAt(0), this);
+            if (Spouse > 0) ForgetPartner(IdAt(0));
+            if (Partner > 0 && World.world.units.get(Partner) is { } partner) YaoBeasts.SpiritBond.Release(partner);
             foreach (var run in Units) Persistence.WorldObjectSaveService.Retire(run.First, run.End);
         }
 

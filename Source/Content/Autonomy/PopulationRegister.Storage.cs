@@ -9,6 +9,7 @@ namespace Cultiway.Content.Autonomy;
 /// <summary>少量住户沿用可直接查询的城市资料。密集聚落在保存边界一次性写入整本名册。</summary>
 internal static partial class PopulationRegister
 {
+    internal static void AppendPages(string file) => pages?.Append(file);
     private const string Compressed = "deflate1.";
     private const int Dense = 2048;
 
@@ -39,6 +40,12 @@ internal static partial class PopulationRegister
     internal static void Flush()
     {
         if (World.world?.cities == null) return;
+        if (occasions != null)
+        {
+            World.world.map_stats.custom_data ??= new SaveCustomData();
+            World.world.map_stats.custom_data.set(EventsKey, JsonConvert.SerializeObject(occasions));
+        }
+        Pages.Save(World.world.map_stats.custom_data ??= new SaveCustomData());
         foreach (var city in World.world.cities.list)
         {
             if (city?.data == null || !towns.TryGetValue(city.data, out var book) || !book.Dirty) continue;

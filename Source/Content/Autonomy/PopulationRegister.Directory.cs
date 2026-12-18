@@ -18,14 +18,17 @@ using Newtonsoft.Json.Linq;
 namespace Cultiway.Content.Autonomy;
 
 /// <summary>建立快照和接管人物在主线程执行，快照本身可以发往工作线程。</summary>
-public static class People
+public static partial class People
 {
     public static PersonSnapshot Snapshot(params string[] fields) => PopulationRegister.Publish(null, fields);
     public static PersonSnapshot Town(City city, params string[] fields) => PopulationRegister.Publish(city ?? throw new ArgumentNullException(nameof(city)), fields);
     public static IEnumerable<string> Fields => PersonRecords.Fields.Keys.Concat(new[]
     {
         "id", "age", "space", "city", "name", "study", "merit", "duty", "sect", "items", "skills", "pupils", "master", "talent"
-    });
+    }).Concat(PopulationRegister.AdditionalFields());
+    /// <summary>按编号写入普通组件的整数、财富或自定义整数，数组中的每个位置对应一位在册居民。</summary>
+    public static bool SetNumbers(City city, long first, string field, int[] values) =>
+        PopulationRegister.ChangeNumbers(city, first, field, values);
     public static ActorData Read(long id) => PopulationRegister.ReadPerson(id);
     public static Actor Activate(long id) => PopulationRegister.Activate(id);
     public static bool Set<T>(City city, long first, int count, T data) where T : struct, IComponent =>
@@ -138,6 +141,9 @@ internal static partial class PopulationRegister
     {
         var keys = fields.Distinct(StringComparer.Ordinal).ToArray();
         var entries = new List<PersonSnapshot.Partition>();
+        var pageFields = Pages.Keys.Where(field => keys.Any(key => key == field ||
+            field.StartsWith("person.", StringComparison.Ordinal) && (key.StartsWith(field + ".", StringComparison.Ordinal) ||
+            field.StartsWith(key + ".", StringComparison.Ordinal)))).OrderBy(key => key.Length).ToArray();
         var seen = new HashSet<long>();
         var away = new Dictionary<long,long>();
         if (ModClass.I.SubWorldManager is { } manager)
@@ -149,7 +155,7 @@ internal static partial class PopulationRegister
             actor.TryGetExtend(out var owner);
             away.TryGetValue(actor.id, out long space);
             var source = new Record(actor.data, owner, null, actor.city, actor.getAge(), space);
-            entries.Add(new PersonSnapshot.Partition { First = actor.id, Length = 1, Columns = keys.Select(source.Field).ToArray() });
+            PublishPages(entries, new Members(actor.id, 1), keys, keys.Select(source.Field).ToArray(), null, pageFields);
         }
         foreach (var entry in Books(city))
         {
@@ -161,8 +167,7 @@ internal static partial class PopulationRegister
                 var values = keys.Select(source.Field).ToArray();
                 var individual = values.Contains(null) ? Individual(row, keys, values) : null;
                 foreach (var run in row.Units)
-                    entries.Add(new PersonSnapshot.Partition { First = run.First, Length = run.Length, Columns = values,
-                        Individual = individual?.Read, Sparse = individual?.Sparse, NameIndex = individual?.Names });
+                    PublishPages(entries, run, keys, values, individual, pageFields);
             }
         }
         if (city == null)
@@ -241,6 +246,7 @@ internal static partial class PopulationRegister
         private Entity Entity => owner?.E ?? (data == null ? default : WorldObjectSaveService.Holder(data.id));
         internal object Field(string key)
         {
+            if (key.StartsWith("history.", StringComparison.Ordinal) || key.StartsWith("relation.", StringComparison.Ordinal)) return PersonMissing.Absent;
             switch (key)
             {
                 case "id": case "actor.id": return 0L;
@@ -261,7 +267,10 @@ internal static partial class PopulationRegister
                     if (data == null) return 0L;
                     data.get(VillageDuties.MilitaryMeritService.SaveKey, out long merit, -1L);
                     return merit < 0 ? (long)Math.Max(0, data.kills) : merit;
-                case "sect": return owner?.sect?.id ?? -1;
+                case "sect": return owner?.sect?.id ?? row?.SectId ?? -1;
+                case "actor.lover":
+                    long partner = owner?.Base.lover?.id ?? (owner != null ? SpouseOf(owner.Base.id) : row?.Spouse ?? 0L);
+                    return partner > 0 ? partner : -1L;
                 case "items": return Entity.IsNull ? 0 : Entity.GetRelations<InventoryRelation>().Length;
                 case "skills":
                     int learned = Entity.IsNull ? 0 : Entity.GetRelations<SkillMasterRelation>().Length;
@@ -319,7 +328,7 @@ internal static partial class PopulationRegister
             return FieldValue(token, key.Substring(dot+1).Split('.'), 0, PersonRecords.Fields.ContainsKey(key));
         }
 
-        private static object FieldValue(JToken token, string[] parts, int position, bool known)
+        internal static object FieldValue(JToken token, string[] parts, int position, bool known)
         {
             if (token == null || token.Type == JTokenType.Null) return known ? PersonMissing.Absent : PersonMissing.Unknown;
             if (position == parts.Length)

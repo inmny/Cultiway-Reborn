@@ -479,7 +479,7 @@ internal static partial class PopulationRegister
                 MetaType.Kingdom => city.kingdom?.id == id,
                 MetaType.Alliance => city.kingdom?.getAlliance()?.id == id,
                 MetaType.Army => row.Original()?.army == id,
-                _ => descriptor.MetaType == MetaTypeExtend.Sect.Back() ? false : null
+                _ => descriptor.MetaType == MetaTypeExtend.Sect.Back() ? row.SectId == id : null
             };
         });
     }

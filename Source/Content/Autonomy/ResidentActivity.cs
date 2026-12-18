@@ -41,7 +41,8 @@ internal static class ResidentActivity
         !actor.has_attack_target && !actor.isFighting() && !actor.under_forces && !actor.isInAir() &&
         !actor.hasAnyStatusEffect() && !MoveCamera.isCameraFollowingUnit(actor) && !actor.isInsideSomething() && !actor.is_moving && !actor.isHungry() && !actor.isWarrior() &&
         !actor.isBaby() && !actor.isCarryingResources() && !actor.current_tile.isOnFire() &&
-        actor.getHealth() == actor.getMaxHealth() && !SupplyOrders.Assigned(actor.id) &&
+        (actor.getHealth() == actor.getMaxHealth() || actor.GetExtend().E.HasComponent<Crafting.ElixirCourse>()) &&
+        !SupplyOrders.Assigned(actor.id) &&
         !MainWorldActorTasks.Instance.Owns(actor) && !ActorActionControl.IsBusy(actor.id) &&
         ModClass.I.SubWorldManager?.IsAway(actor) != true;
 
@@ -53,8 +54,8 @@ internal static class ResidentActivity
         if (actor?.batch == null || PopulationRegister.Visiting(actor) || actor.timer_action < .65f || resting.ContainsKey(actor.id) || !Safe(actor) ||
             Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
             !actor.TryGetExtend(out var owner) || !archive && (owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
-            owner.HasCultisys<Knight>()) || owner.HasCultisys<Yao>() || owner.sect != null ||
-            Crafting.CraftSessionService.HasActiveCraft(actor)) return false;
+            owner.HasCultisys<Knight>()) || owner.HasCultisys<Yao>() || !archive && (owner.sect != null ||
+            Crafting.CraftSessionService.HasActiveCraft(actor))) return false;
         var jobs = World.world.units.getJobManager();
         var rest = new Rest(actor, now);
         jobs.removeObject(actor, actor.batch);

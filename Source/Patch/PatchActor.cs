@@ -583,6 +583,8 @@ internal static class PatchActor
         if (__instance.isAlive() || pDestroy)
         {
             var ae = __instance.GetExtend();
+            Content.Autonomy.PopulationRegister.ForgetPartner(ae.Base.id);
+            Content.Autonomy.PopulationRegister.EndLinks(ae.Base.id, ae.Base.id + 1);
             ae.OnDeath();
         }
     }

@@ -9,6 +9,21 @@ namespace Cultiway.Content.Patch;
 /// <summary>只改展示用计数和确认选择的调用点。原版遍历实体时仍使用真实数组长度。</summary>
 internal static class PatchResidentView
 {
+    /// <summary>城外或室内休息期间，装备随所属人物保存。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Item), nameof(Item.isReadyForRemoval))]
+    private static void ProtectEquipment(Item __instance, ref bool __result)
+    {
+        if (__result && __instance.data != null && PopulationRegister.HeldEquipment(__instance.id)) __result = false;
+    }
+
+    /// <summary>配偶暂时离场时仍保有婚姻关系，避免原版把空指针当作可以另结新欢。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.canFallInLoveWith))]
+    private static void RespectSpouse(Actor __instance, Actor pTarget, ref bool __result)
+    {
+        if (__result && (Autonomy.PopulationRegister.SpouseOf(__instance.id) > 0 || Autonomy.PopulationRegister.SpouseOf(pTarget.id) > 0))
+            __result = false;
+    }
+
     /// <summary>原版世界统计、底栏和年度文明人口共享同一入口。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(MapBox), nameof(MapBox.getCivWorldPopulation))]
     private static void Census(MapBox __instance, ref int __result)

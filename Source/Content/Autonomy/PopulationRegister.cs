@@ -82,6 +82,13 @@ internal static partial class PopulationRegister
         lifetime.Dispose();
         lifetime = new();
         words = null;
+        pages?.Dispose();
+        pages = null;
+        occasions = null;
+        equipmentOwners.Clear();
+        sectMembers.Clear();
+        spouses.Clear();
+        deadlines.Clear();
         towns = new();
         displaced = null;
         reliefMonth = -1;
@@ -314,6 +321,7 @@ internal static partial class PopulationRegister
                 var member = CreateResident(row, tile, year, city.kingdom, city);
                 if (member == null) break;
                 var person = row.Take(1);
+                Pages.Detach(member.id);
                 handoffs.Add((member, member.data, true));
                 Name(census, city, person);
                 bool restored = person.Identity != null;
@@ -409,20 +417,20 @@ internal static partial class PopulationRegister
     private static bool Retain(Actor actor)
     {
         var owner = actor.GetExtend();
-        return actor.hasFamily() || actor.hasLover() || actor.hasClan() || actor.isFavorite() || actor.data.custom_name ||
-            actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() || actor.hasEquipment() && actor.equipment.hasItems() ||
-            owner.sect != null || WorldObjectSaveService.BlockedBy(owner) != null || owner.HasCultisys<Yao>() || YaoBeasts.SpiritBond.Other(actor) != null;
+        return actor.isFavorite() || actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() ||
+            actor.hasFamily() && actor.family.units.Count <= 1 || actor.hasClan() && (actor.clan.units.Count <= 1 || actor.clan.getChief() == actor) ||
+            WorldObjectSaveService.BlockedBy(owner) != null || owner.HasCultisys<Yao>();
     }
 
     /// <summary>临时补员可以归组，独立居民只在没有外部关系和工作时保存原身份。</summary>
     internal static bool TryReturn(Actor actor, double now)
     {
         if (actor?.data == null || !actor.isAlive() || Visiting(actor) || actor.city == null || actor.city.units.Count <= ActiveQuota(actor.city) ||
-            actor.hasAnyStatusEffect() || !actor.inventory.isEmpty() || actor.data.health < actor.getMaxHealth()) return false;
+            actor.hasAnyStatusEffect() || !actor.inventory.isEmpty() ||
+            actor.data.health < actor.getMaxHealth() && !actor.GetExtend().E.HasComponent<Crafting.ElixirCourse>()) return false;
         actor.data.get(OriginKey, out long original, 0);
         if (original == 0 && (Local(actor.city).Named >= PersonalQuota(actor.city) || actor.hasPlot() ||
-            actor.citizen_job != null || actor.data.parent_id_1 > 0 || actor.data.parent_id_2 > 0 ||
-            actor.current_children_count != 0 || actor.subspecies == null)) return false;
+            actor.citizen_job != null || actor.subspecies == null)) return false;
         var city = actor.city;
         if (original != 0 && city.id != original || Retain(actor))
         {
@@ -455,11 +463,20 @@ internal static partial class PopulationRegister
     /// <summary>主线程一次交还一个名额。先收好独立人物快照，再撤出城内实体。</summary>
     private static bool ReturnResident(Actor actor, City city, Census census, Cohort row, long month)
     {
-        if (actor.current_children_count > 0 || actor.hasPlot() ||
-            actor.data.parent_id_1 > 0 && actor.data.parent_id_1 != row.Parent ||
-            actor.data.parent_id_2 > 0 && actor.data.parent_id_2 != row.Other) return false;
+        if (actor?.data == null || !changing.Add(actor.id)) return false;
+        long id = actor.id;
+        try { return ReturnReserved(actor, city, census, row, month); }
+        finally { changing.Remove(id); }
+    }
+
+    private static bool ReturnReserved(Actor actor, City city, Census census, Cohort row, long month)
+    {
+        if (!actor.isAlive() || actor.city != city || !city.isAlive() || actor.hasPlot() ||
+            Local(city) != census || census.Find(actor.id) != null || !WorldObjectSaveService.Holder(actor.id).IsNull ||
+            actor.hasAnyStatusEffect() || !actor.inventory.isEmpty() || actor.isFighting() || actor.under_forces) return false;
         // 保留完整的个人快照。过去的交接记录不能递归嵌入新快照。
         if (!actor.TryGetExtend(out var extension) || WorldObjectSaveService.BlockedBy(extension) != null) return false;
+        CaptureLinks(actor, row);
         row.Bind(actor.id);
         row.Forms = new[] { Form.From(actor) };
         actor.getName();
@@ -472,7 +489,16 @@ internal static partial class PopulationRegister
         row.Sections = null;
         row.Wakan = 0;
         row.ArchivedAt = World.world.getCurWorldTime();
-        WorldObjectSaveService.Suspend(extension);
+        ScheduleReturn(actor, row);
+        try { WorldObjectSaveService.Suspend(extension); }
+        catch
+        {
+            deadlines.Remove((row.WakeAt, actor.id));
+            throw;
+        }
+        UnbindLinks(actor, row);
+        if (actor.hasEquipment())
+            foreach (ActorEquipmentSlot slot in actor.equipment) slot.takeAwayItem();
         Name(census, city, row);
         census.Residents.Add(row);
         actor.data.set(OriginKey, 0L);

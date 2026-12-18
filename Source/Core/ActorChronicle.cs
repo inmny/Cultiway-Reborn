@@ -8,7 +8,6 @@ namespace Cultiway.Core;
 internal static class ActorChronicle
 {
     private const string Key = "cw.biography.v1";
-    private const int Limit = 48;
 
     /// <summary>记录稳定编号和当时的称呼。人物离世、术式失传后仍能读到旧事。</summary>
     internal sealed class Moment
@@ -44,7 +43,6 @@ internal static class ActorChronicle
             entries.RemoveAll(x => x.Kind == kind && x.Subject == subject && x.Rank == rank && x.Person == (person?.id ?? 0));
         entries.Add(new Moment { Time = World.world.getCurWorldTime(), Kind = kind, Subject = subject,
             Name = name ?? person?.getName(), Rank = rank, Person = person?.id ?? 0 });
-        if (entries.Count > Limit) entries.RemoveRange(0, entries.Count - Limit);
         actor.data.set(Key, JsonConvert.SerializeObject(entries, Formatting.None));
     }
 

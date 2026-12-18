@@ -23,6 +23,8 @@ public sealed class RemainingSecondsAttribute : Attribute { }
 /// <summary>人物的稳定字段目录。复杂玩法继续拥有自己的分段和恢复顺序。</summary>
 public static class PersonRecords
 {
+    // 缺少扩展或版本过高时保留无法解释的原始段，换演员后由新档再次持有。
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ActorData,JObject> retained = new();
     private static readonly List<(string Section, string Field)> timers = new();
     private static readonly Dictionary<string, (int Version, ISaveMigration[] Steps)> formats = new();
     private static readonly Dictionary<Type, string> keys = new();
@@ -159,6 +161,16 @@ public static class PersonRecords
         return member is FieldInfo field ? field.GetValue(data) : ((PropertyInfo)member).GetValue(data);
     }
 
+    /// <summary>可直接写入的普通整数列。自定义构造、版本迁移和嵌套结构仍由完整组件处理。</summary>
+    internal static bool IntegerColumn(string field)
+    {
+        if (!field.StartsWith("person.", StringComparison.Ordinal) || !fields.TryGetValue(field, out var kind) || kind != typeof(int)) return false;
+        var names = field.Split('.');
+        return names.Length == 3 && records.TryGetValue(names[1], out var type) && formats[names[1]].Version == 1 &&
+            type.GetFields(BindingFlags.Instance | BindingFlags.Public).Any(f => f.FieldType == typeof(int) &&
+                (f.GetCustomAttribute<JsonPropertyAttribute>()?.PropertyName ?? f.Name) == names[2]);
+    }
+
     internal static JObject Write(IComponent value)
     {
         var result = JObject.FromObject(value, JsonSerializer.Create(StableSaveJson.Settings));
@@ -182,11 +194,10 @@ public static class PersonRecords
 
     internal static JObject Capture(ActorExtend actor)
     {
-        if (keys.Count == 0) return null;
-        JObject result = null;
+        JObject result = retained.TryGetValue(actor.Base.data, out var raw) ? (JObject)raw.DeepClone() : null;
         foreach (Type type in actor.E.GetComponentTypes())
             if (keys.TryGetValue(type, out string key))
-                (result ??= new JObject()).Add(key, Write((IComponent)actor.E.GetComponent(type)));
+                (result ??= new JObject())[key] = Write((IComponent)actor.E.GetComponent(type));
         return result;
     }
 
@@ -204,6 +215,7 @@ public static class PersonRecords
             }
             catch (Exception error) when (error is InvalidDataException or JsonException or FormatException or OverflowException or SaveVersionTooNewException)
             {
+                retained.GetOrCreateValue(actor.Base.data)[pair.Key] = pair.Value.DeepClone();
                 ModClass.I.WorldSaves.LastReport.Skip("人物 " + actor.Base.id, pair.Key, error.Message);
             }
         }

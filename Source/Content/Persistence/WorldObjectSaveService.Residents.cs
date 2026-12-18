@@ -49,9 +49,28 @@ internal static partial class WorldObjectSaveService
         }
     }
 
+    /// <summary>托管期间只保存装备选择。主动能力和渲染只能从真实驾驭者取得在场装备关系。</summary>
+    private struct StoredEquipment : ILinkRelation
+    {
+        public EquippedArtifactRelation Selection;
+        public Entity GetRelationKey() => Selection.artifact;
+    }
+
     private static void Transfer(Entity from, Entity to)
     {
+        while (from.GetRelations<EquippedArtifactRelation>().Length > 0)
+        {
+            var equipped = from.GetRelations<EquippedArtifactRelation>()[0];
+            to.AddRelation(new StoredEquipment { Selection = equipped });
+            from.RemoveRelation<EquippedArtifactRelation>(equipped.artifact);
+        }
         MoveLinks<InventoryRelation>(from, to);
+        while (from.GetRelations<StoredEquipment>().Length > 0)
+        {
+            var equipped = from.GetRelations<StoredEquipment>()[0].Selection;
+            if (to.TryGetRelation<InventoryRelation, Entity>(equipped.artifact, out _)) to.AddRelation(equipped);
+            from.RemoveRelation<StoredEquipment>(equipped.artifact);
+        }
         MoveLinks<MagicSpellKnowledgeRelation>(from, to);
         MoveLinks<MasterApprenticeRelation>(from, to);
         foreach (var student in from.GetIncomingLinks<MasterApprenticeRelation>().Entities.ToArray())
@@ -69,7 +88,8 @@ internal static partial class WorldObjectSaveService
     // 只开放没有活动句柄的世界记录。新增纯人物组件由人物段处理，无需添加到此处。
     private static readonly HashSet<Type> transferable = new()
     {
-        typeof(MasterApprenticeState), typeof(ActorCultibookState), typeof(SkillCooldownRuntime)
+        typeof(MasterApprenticeState), typeof(ActorCultibookState), typeof(SkillCooldownRuntime),
+        typeof(CultivationBreakthroughState), typeof(MagicStudyState), typeof(MagicScrollStudyState)
     };
     private static readonly HashSet<Type> personal = new(typeof(CultivationSaveData).GetFields()
         .Select(f => Nullable.GetUnderlyingType(f.FieldType) ?? f.FieldType))
@@ -87,15 +107,17 @@ internal static partial class WorldObjectSaveService
         if (entity.TryGetComponent(out ConstructedCreationState request) && request.Pending) return "待处理的创法请求";
         foreach (var type in entity.GetComponentTypes())
         {
-            if (type == typeof(CultivationBreakthroughState) && entity.GetComponent<CultivationBreakthroughState>().Cues is not { Count: > 0 }) continue;
+            if (type == typeof(SectJobState) && entity.GetComponent<SectJobState>().Job == null) continue;
+            if (type == typeof(Crafting.ElixirCourse) && entity.GetComponent<Crafting.ElixirCourse>().Portions is 1 or 2) continue;
             if (!personal.Contains(type) && !transferable.Contains(type) && !PersonRecords.Contains(type)) return type.FullName;
         }
         foreach (var tag in entity.Tags) if (tag.Type != typeof(TimedCultivationTag)) return tag.Type.FullName;
-        if (entity.GetRelations<StatusRelation>().Length > 0 || entity.GetRelations<EquippedArtifactRelation>().Length > 0 ||
+        if (entity.GetRelations<StatusRelation>().Length > 0 ||
             entity.GetRelations<ArtifactVehiclePassengerRelation>().Length > 0) return "活动关系";
         foreach (var item in actor.GetItems())
-            if (!IsLive(item) || item.Tags.Has<TagOccupied>() || item.HasComponent<ArtifactDeployment>() ||
-                item.HasComponent<SectTreasureLoan>() || item.HasComponent<ArtifactManifestation>()) return "使用中的物件";
+            if (item.TryGetComponent(out CraftSession task) && (task.order_id > 0 || task.actor_id != actor.Base.id) ||
+                !IsLive(item) || item.Tags.Has<TagOccupied>() || item.HasComponent<ArtifactDeployment>() ||
+                item.TryGetComponent(out SectTreasureLoan loan) && loan.BorrowerActorId != actor.Base.id || item.HasComponent<ArtifactManifestation>()) return "使用中的物件";
         return null;
     }
 
@@ -110,8 +132,25 @@ internal static partial class WorldObjectSaveService
             entity.GetIncomingLinks<MasterApprenticeRelation>().Count == 0 && entity.GetRelations<MagicSpellKnowledgeRelation>().Length == 0) return;
         var holder = Reserve(actor.Base.id, knowledge, World.world.getCurWorldTime());
         holder.GetComponent<Custodian>().Skills = skills;
-        MoveLinks<SkillMasterRelation>(entity, holder);
-        Transfer(entity, holder);
+        try
+        {
+            MoveLinks<SkillMasterRelation>(entity, holder);
+            Transfer(entity, holder);
+        }
+        catch
+        {
+            Transfer(holder, entity);
+            MoveLinks<SkillMasterRelation>(holder, entity);
+            dormant.Remove(actor.Base.id);
+            holder.DeleteEntity();
+            throw;
+        }
+    }
+
+    /// <summary>技能冷却使用与人物档案相同的时钟基准。</summary>
+    internal static void MoveClock(long id, double delta)
+    {
+        if (dormant.TryGetValue(id, out var holder)) holder.GetComponent<Custodian>().Since += delta;
     }
 
     internal static void Resume(ActorExtend actor)
@@ -140,7 +179,19 @@ internal static partial class WorldObjectSaveService
             var holder = dormant[id];
             dormant.Remove(id);
             var items = holder.GetRelations<InventoryRelation>();
-            for (int i = 0; i < items.Length; i++) items[i].item.AddTag<TagRecycle>();
+            for (int i = items.Length - 1; i >= 0; i--)
+            {
+                var item = items[i].item;
+                if (item.TryGetComponent(out SectTreasureLoan loan) && WorldboxGame.I.Sects.get(loan.SectId) is { } sect &&
+                    sect.isAlive() && sect.Treasures.Owns(item))
+                {
+                    holder.RemoveRelation<StoredEquipment>(item);
+                    holder.RemoveRelation<InventoryRelation>(item);
+                    item.RemoveComponent<SectTreasureLoan>();
+                    sect.Treasures.Add(item);
+                }
+                else item.AddTag<TagRecycle>();
+            }
             holder.DeleteEntity();
         }
     }

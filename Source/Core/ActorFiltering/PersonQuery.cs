@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Core.Persistence;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -40,6 +41,8 @@ public sealed class PersonCondition
 
     internal static int Compare(object a, object b)
     {
+        if (a is int left && b is int right) return left.CompareTo(right);
+        if (a is long first && b is long second) return first.CompareTo(second);
         if (a is string || b is string) return StringComparer.OrdinalIgnoreCase.Compare(a?.ToString(), b?.ToString());
         return Convert.ToDecimal(a, CultureInfo.InvariantCulture).CompareTo(Convert.ToDecimal(b, CultureInfo.InvariantCulture));
     }
@@ -120,6 +123,7 @@ public sealed class PersonSnapshot
     {
         if (key is "id" or "actor.id") return id;
         if (!columns.TryGetValue(key, out int at)) return PersonMissing.Unknown;
+        if (part.Columns[at] is PersonPages.Piece piece) return piece.Number(id);
         return part.Columns[at] ?? part.Individual(id, at);
     }
 
@@ -225,7 +229,8 @@ public sealed class PersonSnapshot
             long id = block.First, end = id + block.Length;
             object ReadAt(string key) => Value(block, id, key);
             Func<string,object> read = ReadAt;
-            bool dynamic = needed.Contains("id") || needed.Contains("actor.id") || indices.Any(at => block.Columns[at] == null);
+            bool hasNumbers = indices.Any(at => block.Columns[at] is PersonPages.Piece);
+            bool dynamic = hasNumbers || needed.Contains("id") || needed.Contains("actor.id") || indices.Any(at => block.Columns[at] == null);
             if (where?.ExactId is long target)
             {
                 if (target < id || target >= end) continue;
@@ -234,7 +239,7 @@ public sealed class PersonSnapshot
                 continue;
             }
             var nameMatch = where?.NameFilter != null ? block.NameIndex?.Invoke(where.NameFilter) : null;
-            bool sparse = dynamic && !needed.Contains("id") && !needed.Contains("actor.id") && block.Sparse != null;
+            bool sparse = !hasNumbers && dynamic && !needed.Contains("id") && !needed.Contains("actor.id") && block.Sparse != null;
             if (sparse)
             {
                 var offsets = Volatile.Read(ref block.Holders);
@@ -265,6 +270,55 @@ public sealed class PersonSnapshot
                 continue;
             }
             if (!dynamic) { Collect(block.Length); continue; }
+            bool Constant(string key) => key != "id" && key != "actor.id" && columns.TryGetValue(key, out int at) &&
+                block.Columns[at] is not (null or PersonPages.Piece);
+            if (hasNumbers && (where == null || where.Fields.All(Constant)) && (group == null || Constant(group)) &&
+                after == null && sort != "id" && block.Columns[columns[sort]] is PersonPages.Piece numbers)
+            {
+                bool? match = where == null ? true : where.Match(read);
+                if (!match.HasValue) page.Unknown += block.Length;
+                if (match != true) continue;
+                if (group != null)
+                {
+                    object category = ReadAt(group);
+                    page.Groups.TryGetValue(category, out long n);
+                    page.Groups[category] = n + block.Length;
+                }
+                long sum = 0;
+                int boundary = descending ? int.MinValue : int.MaxValue;
+                if (take > 0 && best.Count == take) boundary = Convert.ToInt32(best.Max.Value);
+                bool full = id == numbers.First && end == numbers.End;
+                var summary = numbers.Summary;
+                if (full && summary != null && (take == 0 || best.Count == take &&
+                    (descending ? summary.Maximum <= boundary : summary.Minimum >= boundary)))
+                {
+                    page.Numeric += block.Length;
+                    page.Matched += block.Length;
+                    page.Sum += summary.Sum;
+                    continue;
+                }
+                int minimum = int.MaxValue, maximum = int.MinValue;
+                // 每个片段只读取一次文件，避免逐人访问线程缓存和弱引用。
+                var large = numbers.Numbers;
+                var small = numbers.Small ?? numbers.Disk?.Read(numbers);
+                for (; id < end; id++)
+                {
+                    long offset = id - numbers.First;
+                    int number = large != null ? large[offset] : small[offset];
+                    sum += number;
+                    if (number < minimum) minimum = number;
+                    if (number > maximum) maximum = number;
+                    if (take == 0 || best.Count == take && (descending ? number <= boundary : number >= boundary)) continue;
+                    best.Add(new PersonHit(id, number));
+                    if (best.Count > take) best.Remove(best.Max);
+                    if (best.Count == take) boundary = Convert.ToInt32(best.Max.Value);
+                }
+                if (full && summary == null) numbers.Summary = new PersonPages.Piece.Bounds(sum, minimum, maximum);
+                page.Numeric += block.Length;
+                page.Matched += block.Length;
+                page.Sum += sum;
+                continue;
+            }
             for (; id < end; id++)
             {
                 if ((id & 4095) == 0) Check();

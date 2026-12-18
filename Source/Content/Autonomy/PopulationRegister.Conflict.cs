@@ -198,6 +198,8 @@ internal static partial class PopulationRegister
     /// <summary>以群体健康分布分出重伤死亡者，损失只计算一次，幸存者保留累计伤势。</summary>
     private static void Injure(Census book, Cohort injured, int harm)
     {
+        if (injured.Wounds < 40 && injured.Wounds + harm >= 40)
+            RecordInjury(injured, injured.Wounds + harm, World.world.getCurWorldTime());
         injured.Wounds += harm;
         if (injured.Wounds < 40) return;
         int lethality = Math.Min(100, injured.Wounds);

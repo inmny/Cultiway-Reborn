@@ -64,6 +64,8 @@ internal static partial class PopulationRegister
         {
             data = JsonConvert.DeserializeObject<ActorData>(row.Identity, JsonHelper.read_settings);
             if (data.id != id) return null;
+            data.lover = row.Spouse > 0 ? row.Spouse : -1;
+            data.set("Cultiway.Bond.Partner", row.Partner);
             if (row.CurrentSections() is { } current && !ReferenceEquals(row.Contents(), current))
                 data.set(WorldSaveCoordinator.ActorDataKey, SaveSectionRegistry<ActorExtend>.Pack(current, ModClass.I.GetDeclaration().Version));
             data.age_overgrowth = year - row.Year - Date.getYearsSince(data.created_time);
@@ -87,14 +89,17 @@ internal static partial class PopulationRegister
                 clan = row.Clan > 0 ? row.Clan : -1, family = row.Home > 0 ? row.Home : -1,
                 health = Math.Max(1, 100 - row.Wounds), nutrition = Math.Max(0, 100 - row.Shortfall)
             };
-            if (row.Sections != null) data.set(WorldSaveCoordinator.ActorDataKey, row.Sections);
+            string basis = row.Sections;
+            if (row.CurrentSections() is { } timed && !ReferenceEquals(row.Contents(), timed))
+                basis = SaveSectionRegistry<ActorExtend>.Pack(timed, ModClass.I.GetDeclaration().Version);
+            if (basis != null) data.set(WorldSaveCoordinator.ActorDataKey, basis);
             if (row.Wakan > 0 || seed % 2048 == 0)
             {
                 var talent = new CharacterSaveData { ElementRoot = Affinity(seed) };
                 var packed = ModClass.I.WorldSaves.Actors.PackSection("character", talent, ModClass.I.GetDeclaration().Version);
-                if (row.Sections != null)
+                if (basis != null)
                 {
-                    var sections = Newtonsoft.Json.Linq.JObject.Parse(row.Sections);
+                    var sections = Newtonsoft.Json.Linq.JObject.Parse(basis);
                     sections["sections"]["character"] ??= Newtonsoft.Json.Linq.JObject.Parse(packed)["sections"]["character"];
                     packed = sections.ToString(Formatting.None);
                 }
@@ -117,6 +122,7 @@ internal static partial class PopulationRegister
                 }
             }
         }
+        Overlay(data);
         data.set(BirthKey, row.Year);
         data.set(LifeKey, row.Lifespan);
         data.cityID = city?.id ?? -1;
@@ -137,6 +143,8 @@ internal static partial class PopulationRegister
         model ??= ModelFor(city, row);
         var data = Describe(row, id, model, year, city, tile);
         if (data == null) return null;
+        if (data.saved_items?.Any(item => World.world.items.get(item) is not { shouldbe_removed: false } current ||
+            current.hasCity() || current.hasActor() || !equipmentOwners.TryGetValue(item, out long held) || held != id) == true) return null;
         data.cityID = data.homeBuildingID = -1;
         data.civ_kingdom_id = kingdom?.id ?? -1;
         // 父母、家庭和氏族交给 RestorePerson 双向登记。

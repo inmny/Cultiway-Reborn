@@ -144,3 +144,23 @@ python3 Scripts/Experiments/verify_people.py /保存位置/sample-0 --stress
 ```
 
 [联验脚本](verify_people.py)仅在本次编译时放入[酿酒测试结构](people/BrewingMastery.test)，退出时检查内容并移除。所有存读在临时副本进行。`qualitytest` 故意装入未知组件验证跳过一条的情况。`owner` 和 `restore` 之间重启游戏，检查收起的两把飞剑、师徒关系和技能容器冷却。`metrics` 使用一亿登记居民、二十万名修士与酿酒样例，`high` 追加一万份金丹与百份元神，`check_edge` 检查零值、缺失、取消与个人标识，`check_map` 验证地图正反选，`names` 完整核对姓名片段。`year` 和 `frames` 的帧间隔来自 `Game.NextFrame()`，进程工作集与托管堆分别采样。真实环境和结果见[统一人物数据与查询](../../Doc/规划/化神阶段/统一人物数据与查询.md)。
+
+### 逐人资料、交接和独立结果
+
+在已经 `setup` 并停止的开发副本中运行[人物交接实验](verify_lives.py)。输入沿用自主决策实验村庄，`sample.json` 要包含丹师和原版编号。输出目录使用独立空目录。`--launch` 只在该次启动放入酿酒样例，结束后停止副本并删除样例源码。省略时需已运行带同一测试结构的副本。
+
+```bash
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 dependencies qualitytest pages links worlds streets complex --launch
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 resume repeat course --launch
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual integrity year --count 100000000 --events 5 --save --launch
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual --count 100000000 --events 100 --save --launch
+```
+
+- `complex` 从名册接回一位掌门，创建真实师承、家属、契约、借剑和装备。`resume` 读取同目录的 `complex-world`，`repeat` 在暂停时每帧交接一次。`course` 预置两段剩余药效，沿实际投料、制药步骤和到期唤醒检查同一半成品与入库。
+- `pages` 检查组件增删、旧快照、个人财富和跨页。`links` 检查关系、技艺、经历交集和活动接管。`worlds` 验证两座小世界和流民，`streets` 用真实街区脚点检查受伤、死亡和记录。`qualitytest` 故意注入一项未登记内容，要求报告后保留原值。
+- `individual` 可取 100 万、1000 万、一亿人和 1、5、20、50、100 场事件。每十万人独立洗牌，两两建立好友。每人有互不相同的财富、独立写入的技艺等级和每次事件的个人结果。结果为 0 至 255 的随机整数，允许同值。参与者编号贯穿世界，统计与查询读取同一批具体成员。名册和数据由试验预置，只有运行部分按正常游戏时钟推进。
+- `--save` 额外测试写入和同进程重新加载。`integrity` 需要前一项已生成大档，会在单独目录验证坏块和并发改值。`year` 从最近保存的 `districts` 推进一年。大档需要给临时页、原档、新档和重新载入的页同时留出空间。计时含设备差异。`times` 按财富、好友编号、首场结果、技艺排序，早期三列基线缺少技艺。`peak` 只采集一般速度观测窗，`bytes` 为回收后托管堆增量，存在前场回收干扰。
+
+复查大档的条件排行与整年推进可在同一份 `individual --save` 输出目录再次运行 `ranking year --launch`。`ranking` 需包含技艺列的新版样本。`complex` 使用独立的 `complex-world`，`pages` 和 `individual` 会重写本次实验目录内的 `districts`，重跑不同规模时使用不同目录保留基线。百亿项结果的实验请留足磁盘空间，实测单份地图约 11 GB，每个同时存活的世界还需要约 10 GB 临时页。输入快照保持只读。
+
+`journal` 在 `complex` 之后读取同一位掌门，从配偶的关系页检查离场人物，再查看本人的守城经历。截图由 DebugToolbox 写入本次开发副本。`repeat` 只在暂停时验证一千轮交接，另用 `course` 验证计时。`year` 采用原版世界日长和 40 倍，每月同步查技艺前十，记录超过 300 毫秒的帧。

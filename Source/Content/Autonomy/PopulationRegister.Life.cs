@@ -25,6 +25,7 @@ internal static partial class PopulationRegister
         if (now < nextSurvey) return;
         nextSurvey = now + 0.25;
         if (handoffs.Count > 0) PendingChange(true);
+        WakeDue(now);
         SettleFires();
         SettlePoison(now);
         long month = WorldCalendar.MonthIndex(now);

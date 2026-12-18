@@ -1,0 +1,40 @@
+await Load(saved);
+var keys = JObject.Parse(File.ReadAllText(Path.Combine(saved, "test.json")));
+long id = (long)keys["id"];
+var city = World.world.cities.get((long)keys["town"]);
+var book = Run("Local", city);
+var rowType = AccessTools.Inner(registry, "Cohort");
+var svc = registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+var snapshot = People.Town(city, "actor.money");
+var seen = new HashSet<Entity>();
+var stop = System.Diagnostics.Stopwatch.StartNew();
+int passes = 0;
+var round = AccessTools.Method(typeof(WorldCalendar), "MonthIndex");
+int births = (int)World.world.map_stats.creaturesBorn;
+for (int i = 0; i < 1000; i++)
+{
+    var person = People.Activate(id);
+    Check(person != null, "未能接回 " + i);
+    var owner = person.GetExtend();
+    Check(person.family?.id == (long)keys["family"] && person.clan?.id == (long)keys["clan"] && person.data.parent_id_1 == (long)keys["parent"], "家庭变化 " + i);
+    Check(person.equipment.Any(slot=>slot.getItem()?.id == (long)keys["weapon"]), "长枪变化 " + i);
+    person.data.get("Cultiway.Bond.Partner",out long pet,0L);
+    Check(pet == (long)keys["pet"], "契约变化 " + i);
+    Check(owner.E.GetComponent<Jindan>().stage == 7 && owner.E.GetComponent<Yuanying>().stage == 9 &&
+        owner.E.GetComponent<Yuanshen>().formation.signature.ToString() == keys["signature"].ToString(), "修行变化 " + i);
+    var blades = owner.GetItems().Where(x => x.HasComponent<Artifact>()).ToArray();
+    if (i == 0) seen.UnionWith(blades);
+    Check(seen.Count == 2 && blades.Length == 2 && blades.All(x => seen.Contains(x) && owner.IsArtifactEquipped(x)), "物件变化 " + i);
+    Check(owner.sect?.id == (long)keys["sect"] && person.lover?.lover == person && person.lover.id == (long)keys["spouse"], "关系变化 " + i);
+    Check(owner.E.GetIncomingLinks<Cultiway.Core.Components.MasterApprenticeRelation>().Count == 3 && owner.E.GetComponent<Cultiway.Content.PersonData.BrewingMastery>().Level == 7 && person.data.money == 4527, "个人信息变化 " + i);
+    person.data.get("Cultiway.Residents.Record", out string ticket, "");
+    object row = Newtonsoft.Json.JsonConvert.DeserializeObject(ticket, rowType);
+    long month = (long)round.Invoke(null, new object[] { World.world.getCurWorldTime() });
+    if (!(bool)Run("ReturnResident", person, city, book, row, month))
+        throw new Exception("交还失败 " + i + " " + AccessTools.Method(svc,"BlockedBy").Invoke(null,new object[]{owner}));
+    World.world.units.checkContainer();
+    Check(People.Town(city, "age").Population == snapshot.Population && World.world.map_stats.creaturesBorn == births, "人口变化 " + i);
+    passes++;
+    await Game.NextFrame();
+}
+return new { passes, elapsed = stop.Elapsed.TotalMilliseconds, seen.Count, id, snapshot.Population, births };

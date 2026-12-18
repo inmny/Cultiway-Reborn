@@ -33,6 +33,8 @@ var before = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count;
 Cultiway.ModClass.I.WorldSaves.Actors.Restore(owner, card.ToString(), Cultiway.ModClass.I.WorldSaves.LastReport, "fixture");
 var delta = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count - before;
 Check(delta == 1 && owner.E.GetComponent<Cultiway.Content.PersonData.BrewingMastery>().KnownRecipes.Length == 0, "未知段干扰正常组件");
+var roundTrip = JObject.Parse(Cultiway.ModClass.I.WorldSaves.Actors.Capture(owner, "roundTrip"));
+Check(roundTrip["sections"]["person"]["data"]["unknown"] != null, "未登记组件丢失");
 var timers = new JObject
 {
     ["fireball_study"] = new JObject

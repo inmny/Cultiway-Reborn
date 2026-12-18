@@ -1,4 +1,5 @@
 using Cultiway.Utils.Extension;
+using Cultiway.Core.Persistence;
 using HarmonyLib;
 
 namespace Cultiway.Patch;
@@ -6,6 +7,19 @@ namespace Cultiway.Patch;
 /// <summary>在原版手动、自动保存与导入世界的共同入口接入模组资料。</summary>
 internal static class PatchWorldPersistence
 {
+    /// <summary>只有原版文件写入支持附加块，内存导出仍走内嵌格式。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(SaveManager), nameof(SaveManager.saveMapData))]
+    private static void BeginFile(bool pCompress) => PersonPages.SavingFile = pCompress;
+
+    [HarmonyFinalizer, HarmonyPatch(typeof(SaveManager), nameof(SaveManager.saveMapData))]
+    private static void EndFile() => PersonPages.SavingFile = false;
+
+    [HarmonyPostfix, HarmonyPatch(typeof(SavedMap), nameof(SavedMap.toZip), typeof(string))]
+    private static void AppendPages(string pFilePath) => Content.Autonomy.PopulationRegister.AppendPages(pFilePath);
+
+    [HarmonyPrefix, HarmonyPatch(typeof(SaveManager), nameof(SaveManager.loadData))]
+    private static void ReadPages(SavedMap pData, string pPath) => PersonPages.Prepare(pData?.mapStats?.custom_data, pPath);
+
     /// <summary>清理本次世界的报告，保留应用级的数据部分登记。</summary>
     public static void SpecialPatch()
         => PatchMapBox.RegisterActionOnClearWorld(() => ModClass.I.WorldSaves.ClearWorldState());

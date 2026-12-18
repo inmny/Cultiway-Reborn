@@ -139,7 +139,7 @@ internal static partial class PopulationRegister
             WorldLawLibrary.world_law_civ_migrants.isEnabled() && state.Hall > 0 && state.Storehouse > 0)
         {
             var origin = Local(home);
-            var row = origin.Residents.Find(r => r.People > 0 && r.Shortfall == 0 && r.Wounds == 0 && current / 12 + 1 - r.Year >= r.Adult);
+            var row = origin.Residents.Find(r => r.People > 0 && r.WakeAt <= 0 && r.PoisonTicks == 0 && r.Shortfall == 0 && r.Wounds == 0 && current / 12 + 1 - r.Year >= r.Adult);
             if (row != null)
             {
                 int n = Math.Min(3, Math.Min(free, row.People));
@@ -149,6 +149,7 @@ internal static partial class PopulationRegister
                 {
                     home.takeResource(food.id, n);
                     var moved = row.Take(n);
+                    moved.MoveClock(runtime.Clock);
                     moved.Year += (int)(month / 12 - current / 12);
                     moved.Rations += n * 4;
                     book.Residents.Add(moved);
@@ -173,7 +174,12 @@ internal static partial class PopulationRegister
         var book = DomainBook(state);
         domains.Remove(state);
         long month = WorldCalendar.MonthIndex(World.world.getCurWorldTime());
-        foreach (var row in book.Residents) row.Year += (int)(month / 12 - book.Month / 12);
+        foreach (var row in book.Residents)
+        {
+            row.Clock = runtime.Clock;
+            row.MoveClock(null);
+            row.Year += (int)(month / 12 - book.Month / 12);
+        }
         book.Month = month;
         book.LastTile = World.world.GetTile(runtime.Anchor.X, runtime.Anchor.Y)?.tile_id ?? -1;
         Refugees().Add(book);

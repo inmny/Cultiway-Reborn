@@ -32,6 +32,8 @@ internal static class SpiritBond
         return other?.data != null && other.isAlive() && Id(other) == actor.id ? other : null;
     }
 
+    internal static bool Bound(Actor actor) => Other(actor) != null || Autonomy.PopulationRegister.Contract(Id(actor)) == actor.id;
+
     internal static bool IsKeeper(Actor actor)
     {
         actor.data.get(Keeper, out bool keeper, false);
@@ -47,8 +49,8 @@ internal static class SpiritBond
     internal static bool TryBind(Actor keeper, Actor beast)
     {
         if (keeper == beast || !Present(keeper) || !Present(beast) || beast.isSapient() || beast.city != null ||
-            !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Other(keeper) != null ||
-            Other(beast) != null || (keeper.current_position - beast.current_position).sqrMagnitude > 36 ||
+            !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Bound(keeper) ||
+            Bound(beast) || (keeper.current_position - beast.current_position).sqrMagnitude > 36 ||
             SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var source = keeper.GetExtend();
@@ -74,6 +76,7 @@ internal static class SpiritBond
         if (actor?.data == null || Id(actor) == 0) return;
         var other = World.world.units.get(Id(actor));
         if (other?.data != null && Id(other) == actor.id) other.data.set(Partner, 0L);
+        if (other == null) Autonomy.PopulationRegister.ReleaseContract(Id(actor), actor.id);
         actor.data.set(Partner, 0L);
     }
 
@@ -97,7 +100,7 @@ internal static class SpiritBond
         Actor keeper = Other(beast);
         if (keeper == null)
         {
-            if (beast.has_attack_target || beast.isSapient() || beast.city != null) return;
+            if (Bound(beast) || beast.has_attack_target || beast.isSapient() || beast.city != null) return;
             Seek(beast);
             return;
         }
