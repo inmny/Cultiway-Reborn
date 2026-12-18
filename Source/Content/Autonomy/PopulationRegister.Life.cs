@@ -29,7 +29,7 @@ internal static partial class PopulationRegister
         SettleFires();
         SettlePoison(now);
         long month = WorldCalendar.MonthIndex(now);
-        if (lastSurvey != month && dueTowns.Count == 0)
+        if (lastSurvey != month && dueTowns.Count == 0 && arrivals.Count == 0)
         {
             lastSurvey = month;
             registered = 0;
@@ -49,7 +49,16 @@ internal static partial class PopulationRegister
             var city = dueTowns.Dequeue();
             if (city == null || !city.isAlive()) continue;
             Tick(city, now);
-            if (Count(city) > 0 && Local(city).Month < month) dueTowns.Enqueue(city);
+            if (Count(city) == 0) continue;
+            if (Local(city).Month < month) dueTowns.Enqueue(city);
+            else arrivals.Enqueue(city);
+        }
+        if (dueTowns.Count != 0) return;
+        int transfers = Math.Min(8, arrivals.Count);
+        for (int i = 0; i < transfers; i++)
+        {
+            var city = arrivals.Dequeue();
+            if (city != null && city.isAlive() && Count(city) > 0) Migrate(city, Local(city));
         }
     }
 
@@ -65,8 +74,17 @@ internal static partial class PopulationRegister
     private readonly struct Work(Household row, long month)
     {
         internal readonly int Labour = row.Age >= row.Adult && row.Age < row.Life * .85 && row.Wounds < 50 ? row.People : 0;
-        internal readonly int Births = row.Fed && row.Age >= row.Adult && row.Age <= row.Life * .55 && row.Wounds == 0 ?
-            (int)(((long)row.People + Mix(row.Seed, month, 1) % 240) / 240) : 0;
+        internal readonly bool Fertile = CanConceive(row);
+        /// <summary>平均每对适龄居民四年一胎，接近育龄末尾时逐步减半。</summary>
+        internal readonly int Births = Children(row, month);
+
+        private static int Children(Household row, long month)
+        {
+            if (!CanConceive(row)) return 0;
+            int interval = row.Age * 5L <= row.Life * 2L ? 96 : 192;
+            return (int)(((long)row.People + Mix(row.Seed, month, 1) % interval) / interval);
+        }
+        private static bool CanConceive(Household row) => row.Fed && row.Age >= row.Adult && row.Age <= Math.Min(row.Adult + 38, row.Life * .55) && row.Wounds == 0;
         internal readonly bool Study = row.Fed && row.Age >= Math.Max(5, row.Adult / 2) && row.Wounds == 0 &&
             Mix(row.Seed, month, 2) % 128 < Math.Min(row.People, 128);
     }
@@ -101,12 +119,15 @@ internal static partial class PopulationRegister
         foreach (var task in tasks) labour += task.Labour;
         bool safe = !city.isInDanger();
         book.Jobs = 0;
+        book.Need = MonthlyFood(city);
         if (labour > 0 && safe && VillageDutyService.IsWorkMonth(city))
         {
             WorkFields(city, book, labour);
+            FarmEstate(city, book, labour - book.Jobs);
             Produce(city, book, labour - book.Jobs);
         }
-        int beds = WorldLawLibrary.world_law_civ_limit_population_100.isEnabled() ? Math.Min(100, city.status.housing_total) : city.status.housing_total;
+        if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, book);
+        int beds = Beds(city);
         int room = safe && WorldLawLibrary.world_law_civ_babies.isEnabled() && labour >= 2 ?
             Math.Min(beds - OnRoll(city) - book.Count, labour / 2) : 0;
         int students = 0;
@@ -120,28 +141,11 @@ internal static partial class PopulationRegister
             }
         int available = Math.Max(0, PersonalQuota(city) - book.Named);
         int places = Math.Min(2, Math.Max(0, ActiveQuota(city) - OnRoll(city)));
-        var babies = new Dictionary<(long Species, long Home, long Clan), Cohort>();
+        var babies = Families(book, tasks, room, year);
         for (int i = 0; i < tasks.Length; i++)
         {
             var row = book.Residents[i];
             if (row.Wounds > 0 && row.Shortfall == 0) row.Wounds = Math.Max(0, row.Wounds - 15);
-            if (room > 0 && tasks[i].Births > 0)
-            {
-                int born = Math.Min(room, tasks[i].Births);
-                room -= born;
-                var family = (row.Subspecies, row.Home, row.Clan);
-                if (!babies.TryGetValue(family, out var child))
-                {
-                    child = new Cohort { Species = row.Species, Subspecies = row.Subspecies, Adult = row.Adult,
-                        Lifespan = row.Lifespan, Year = year, Home = row.Home, Clan = row.Clan,
-                        Seed = Mix(city.id, book.Month, row.Seed) | 1u };
-                    babies.Add(family, child);
-                }
-                child.Grow(born);
-                book.Born += born;
-                World.world.map_stats.creaturesBorn += born;
-                World.world.game_stats.data.creaturesBorn += born;
-            }
             if (!safe || students <= 0 || !(tasks[i].Study || row.Wakan > 0) || row.Shortfall > 0 || row.Wounds > 0) continue;
             if (row.Person == 0 && available <= 0) continue;
             float paid = WorldWakanService.WithdrawClean(tutor.current_tile.tile_id, 1f);
@@ -164,14 +168,15 @@ internal static partial class PopulationRegister
             places--;
         }
         if (babies.Count == 0) return;
-        // 一次索引当年同户新生儿，避免大城生育时为每户重扫全部独立身份。
-        var newborns = new Dictionary<(long Species, long Home, long Clan), Cohort>();
+        // 同年同源合并生活条件。父母编号按出生段保留，已分出的个人不再并回。
+        var newborns = new Dictionary<(long Species, long Home, long Clan, int Life, ActorSex Sex), Cohort>();
         foreach (var resident in book.Residents)
-            if (resident.Year == year && resident.Sections == null && resident.Parent == 0 && resident.Person == 0 &&
-                resident.Shortfall == 0 && resident.Wounds == 0 && resident.PoisonTicks == 0)
-                newborns[(resident.Subspecies, resident.Home, resident.Clan)] = resident;
+            if (resident.Year == year && resident.Ancestry != null && resident.Sections == null && resident.Person == 0 &&
+                resident.Shortfall == 0 && resident.Wounds == 0 && resident.PoisonTicks == 0 && resident.Forms?.Length == 1)
+                newborns[(resident.Subspecies, resident.Home, resident.Clan, resident.Lifespan, resident.Forms[0].Sex)] = resident;
+        var additions = new Dictionary<Cohort, List<Descent>>();
         int rarePlaces = 2;
-        foreach (var child in babies.Values)
+        foreach (var child in babies)
         {
             // 每次分娩先判命格，独立成长的名额不挤掉罕见新生儿。
             int chosen = (int)(((long)child.People + Mix(child.Seed, book.Month, 7) % 2048) / 2048);
@@ -189,13 +194,25 @@ internal static partial class PopulationRegister
                 places = Math.Max(0, places - 1);
             }
             if (child.People <= 0) continue;
-            if (newborns.TryGetValue((child.Subspecies, child.Home, child.Clan), out var earlier))
+            if (child.Ancestry == null || child.Forms == null)
             {
-                earlier.Units.AddRange(child.Units);
-                earlier.People += child.People;
+                book.Residents.Add(child);
+                continue;
             }
-            else book.Residents.Add(child);
+            var key = (child.Subspecies, child.Home, child.Clan, child.Lifespan, child.Forms[0].Sex);
+            if (!newborns.TryGetValue(key, out var earlier))
+            {
+                book.Residents.Add(child);
+                newborns[key] = child;
+                continue;
+            }
+            if (!additions.TryGetValue(earlier, out var spans))
+                additions.Add(earlier, spans = new List<Descent>(earlier.Ancestry));
+            spans.AddRange(child.Ancestry);
+            earlier.Units.AddRange(child.Units);
+            earlier.People += child.People;
         }
+        foreach (var pair in additions) pair.Key.Ancestry = pair.Value.ToArray();
     }
 
     /// <summary>当月行遍历完成后才将人交还原版，避免删行使后续家庭错位。</summary>

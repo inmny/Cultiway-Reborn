@@ -14,30 +14,20 @@ internal static partial class PopulationRegister
     internal static int AdditionalBeds(City city)
     {
         var book = Local(city);
-        if (book.Blocks == 0) return 0;
+        if (book.Blocks == 0 && book.WardBeds == 0) return 0;
         int homes = 0;
         foreach (var building in city.buildings)
             if (building.asset.housing_slots > 0 && building.isUsable() && !building.isUnderConstruction()) homes++;
-        book.Blocks = Math.Min(book.Blocks, homes);
-        return book.Blocks * 8;
+        return Housing(book, homes);
     }
 
     /// <summary>按领地和空闲劳力取用附近未被个人认领的资源，每个矿体仅交付一次。</summary>
     private static void Produce(City city, Census book, int workers)
     {
         if (workers <= 0) return;
-        if (workers >= 4 && Residents(city) + 4 >= city.status.housing_total &&
-            !WorldLawLibrary.world_law_civ_limit_population_100.isEnabled() &&
-            city.getResourcesAmount("wood") >= 14 && city.getResourcesAmount("stone") >= 12 &&
-            book.Blocks < city.buildings.Count(b => b.asset.housing_slots > 0 && b.isUsable() && !b.isUnderConstruction()))
-        {
-            city.takeResource("wood", 4);
-            city.takeResource("stone", 2);
-            book.Blocks++;
-            book.Jobs += 4;
-            workers -= 4;
-            city.setStatusDirty();
-        }
+        int builders = BuildWard(city, book, workers);
+        book.Jobs += builders;
+        workers -= builders;
         if (workers <= 0 || city.zones.Count == 0) return;
         int start = (int)(Math.Abs(book.Month) % city.zones.Count);
         int capacity = Math.Min(16, workers);

@@ -31,6 +31,8 @@ internal static partial class PopulationRegister
         public string Species;
         public long Subspecies;
         public int Year, Adult, Lifespan, People;
+        /// <summary>保留原版永生和无寿限状态。空值表示尚未检查旧档的个人快照。</summary>
+        public bool? Immortal;
         public int Shortfall;
         /// <summary>随身口粮和不足一个代谢周期的欠量。</summary>
         public double Rations, Hunger;
@@ -76,6 +78,7 @@ internal static partial class PopulationRegister
     internal static void Clear()
     {
         ResetDistricts();
+        arrivals.Clear();
         ClearCounts();
         ResetDirectory();
         lifetime.Cancel();
@@ -139,7 +142,7 @@ internal static partial class PopulationRegister
     internal static bool TryBirth(Actor parent, Actor partner, bool immediate = false)
     {
         var city = parent?.city;
-        if (city == null || !city.isAlive() || OnRoll(city) < ActiveQuota(city) || city.isInDanger() ||
+        if (!WorldLawLibrary.world_law_civ_babies.isEnabled() || city == null || !city.isAlive() || OnRoll(city) < ActiveQuota(city) || city.isInDanger() ||
             city.status.housing_free <= 0 || !Ordinary(parent) || !Ordinary(partner) || partner.city != city ||
             parent.subspecies == null || parent.subspecies != partner.subspecies || partner.asset != parent.asset ||
             WorldLawLibrary.world_law_civ_limit_population_100.isEnabled()) return false;
@@ -184,8 +187,7 @@ internal static partial class PopulationRegister
         city.status.housing_free--;
         Store(city, census);
         BabyHelper.countMakeChild(parent, partner);
-        World.world.game_stats.data.creaturesBorn++;
-        World.world.map_stats.creaturesBorn++;
+        RecordBirths(1);
         city.increaseBirths();
         city.kingdom?.increaseBirths();
         parent.subspecies.increaseBirths();
@@ -222,6 +224,13 @@ internal static partial class PopulationRegister
             if (row.People <= 0) continue;
             var species = World.world.subspecies.get(row.Subspecies);
             double demand = 4 * Demand(row, species);
+            if (city != null && species != null && census.Flour > 0 && row.Rations < demand)
+            {
+                double serving = Math.Min(census.Flour, (demand - row.Rations) / 4);
+                census.Flour -= serving;
+                census.Eaten += serving;
+                row.Rations += serving * 4;
+            }
             while (city != null && species != null && row.Rations + 1e-7 < demand)
             {
                 ResourceAsset food = city.getRandomSuitableFood(species);
@@ -271,32 +280,78 @@ internal static partial class PopulationRegister
         }
     }
 
-    /// <summary>只移动同国相邻、有空屋的真实份额，保留出生年和亚种。</summary>
+    /// <summary>等本期所有城完成供养再择地，避免总由列表最后的城市迁出。</summary>
+    private static readonly Queue<City> arrivals = new();
+
+    /// <summary>优先迁入邻城。规模悬殊时也考虑同国陆路可达的远城。</summary>
     private static void Migrate(City city, Census census)
     {
-        int overflow = OnRoll(city) - city.status.housing_total;
-        foreach (var row in census.Residents) overflow += row.People;
-        if (!WorldLawLibrary.world_law_civ_migrants.isEnabled() || overflow <= 0) return;
-        foreach (var other in city.neighbours_cities_kingdom)
+        if (!WorldLawLibrary.world_law_civ_migrants.isEnabled() || city.kingdom == null || city.getTile() == null) return;
+        int present = OnRoll(city) + census.Residents.Sum(row => row.People);
+        int overflow = present - Beds(city);
+        bool shortage = census.Need > 0 && census.Flour < census.Need && census.Residents.Any(row => row.Shortfall > 0);
+        if (overflow <= 0 && !shortage && present < Beds(city) * .95) return;
+        City destination = null;
+        int best = 0;
+        bool crowded = present >= 1000;
+        IEnumerable<City> choices = crowded ? city.kingdom.getCities() : city.neighbours_cities_kingdom;
+        foreach (var other in choices)
         {
-            if (other == city || !other.isAlive() || other.kingdom != city.kingdom || other.isInDanger()) continue;
-            if (Transfer(census, other, overflow)) return;
+            if (other == city || !other.isAlive() || other.kingdom != city.kingdom || other.isInDanger() ||
+                other.getTile() is not { } tile || !city.getTile().isSameIsland(tile)) continue;
+            var target = Local(other);
+            if (target.Count > 0 && target.Month != census.Month) continue;
+            int free = Beds(other) - Residents(other);
+            if (crowded && best == 0 && Residents(other) * 4L < present && free < 4 &&
+                city.getTile().reachableFrom(tile) && Sponsor(city, census, other, target))
+            {
+                destination = other;
+                break;
+            }
+            if (free <= 0 || overflow <= 0 && free < Math.Max(4, Beds(other) / 5)) continue;
+            if (WorldLawLibrary.world_law_hunger.isEnabled() && target.Flour <= target.Need && other.getTotalFood() == 0) continue;
+            if (free <= best) continue;
+            best = free;
+            destination = other;
         }
+        if (destination != null && Transfer(census, destination, Math.Max(overflow, Math.Max(1, present / 50))))
+            Store(city, census);
+    }
+
+    /// <summary>沿用国王原有的选址与移民任务，在有拥挤聚落时提高尝试机会。</summary>
+    internal static bool Crowded(Kingdom kingdom)
+    {
+        if (kingdom == null || !WorldLawLibrary.world_law_civ_migrants.isEnabled() ||
+            !WorldLawLibrary.world_law_kingdom_expansion.isEnabled()) return false;
+        foreach (var city in kingdom.getCities())
+            if (city.isAlive() && !city.isInDanger() && Count(city) > 0 && city.status.population_adults >= 30 &&
+                Residents(city) >= Beds(city) * .95) return true;
+        return false;
     }
 
     /// <summary>批量搬迁。原批的余粮按实际迁出比例跟随，目标城市只写一次档。</summary>
     private static bool Transfer(Census census, City other, int limit)
     {
         var target = Local(other);
-        int room = Math.Min(limit, other.status.housing_total - OnRoll(other) - target.Count);
+        if (target == census || !other.isAlive() || other.isInDanger() ||
+            !WorldLawLibrary.world_law_civ_migrants.isEnabled()) return false;
+        int room = Math.Min(limit, Beds(other) - OnRoll(other) - target.Count);
         if (room <= 0 || target.Count > 0 && target.Month != census.Month) return false;
         bool changed = false;
+        int year = (int)(census.Month / 12 + 1);
+        // 新聚落先接收能耕作的成年人，余下名额再接收被赡养者。
+        for (int pass = 0; pass < 2 && room > 0; pass++)
         foreach (var row in census.Residents)
         {
+            if (row.People == 0 || row.WakeAt > 0 || row.Spouse > 0 || row.SectId > 0 || row.Partner > 0) continue;
+            bool works = year - row.Year >= row.Adult && year - row.Year < row.Lifespan * .85 && row.Wounds < 50;
+            if (works != (pass == 0)) continue;
             int moved = Math.Min(room, row.People);
             if (moved <= 0) continue;
             target.Month = census.Month;
             target.Residents.Add(row.Take(moved));
+            census.Moved += moved;
+            target.Arrived += moved;
             room -= moved;
             changed = true;
             if (room == 0) break;
@@ -357,7 +412,7 @@ internal static partial class PopulationRegister
                 group.Month++;
                 AgeAndFeed(null, group);
             }
-            if (group.Month != month || (uint)group.LastTile >= (uint)World.world.tiles_list.Length) continue;
+            if (!WorldLawLibrary.world_law_civ_migrants.isEnabled() || group.Month != month || (uint)group.LastTile >= (uint)World.world.tiles_list.Length) continue;
             var home = World.world.tiles_list[group.LastTile];
             var country = World.world.kingdoms.get(group.Country);
             foreach (var town in World.world.cities.list)
@@ -375,12 +430,18 @@ internal static partial class PopulationRegister
     {
         int year = (int)(census.Month / 12) + 1;
         int aged = 0;
-        foreach (var row in census.Residents) if (year - row.Year >= row.Lifespan)
+        Epidemic(city, census);
+        if (WorldLawLibrary.world_law_old_age.isEnabled())
         {
-            aged += row.People;
-            row.ReleaseOwners();
+            foreach (var row in census.Residents)
+            {
+                int losses = OldAgeLoss(row, year, census.Month);
+                if (losses == 0) continue;
+                row.Lose(losses);
+                aged += losses;
+            }
+            if (aged > 0) census.Residents.RemoveAll(row => row.People == 0);
         }
-        if (aged > 0) census.Residents.RemoveAll(row => year - row.Year >= row.Lifespan);
         if (city != null)
         {
             AdvanceTown(city, census, year);
@@ -395,8 +456,9 @@ internal static partial class PopulationRegister
             census.Lost += naturalLoss;
             World.world.map_stats.deaths_age += aged;
             World.world.map_stats.deaths_hunger += naturalLoss - aged;
-            World.world.map_stats.deaths += naturalLoss;
-            World.world.game_stats.data.creaturesDied += naturalLoss;
+            census.Aged += aged;
+            census.Starved += naturalLoss - aged;
+            RecordDeaths(naturalLoss);
         }
     }
 
@@ -449,7 +511,8 @@ internal static partial class PopulationRegister
         {
             life = Math.Max(1, (int)actor.stats[strings.S.lifespan]);
             year = WorldCalendar.Year(now) - actor.getAge();
-            if (actor.getAge() >= life) return false;
+            if (actor.getAge() >= life && actor.stats[strings.S.lifespan] > 0 && !actor.hasTrait("immortal") &&
+                WorldLawLibrary.world_law_old_age.isEnabled()) return false;
         }
         if (life <= 0 || actor.subspecies == null) return false;
         actor.data.get(RecordKey, out string ticket, "");
@@ -477,6 +540,8 @@ internal static partial class PopulationRegister
         // 保留完整的个人快照。过去的交接记录不能递归嵌入新快照。
         if (!actor.TryGetExtend(out var extension) || WorldObjectSaveService.BlockedBy(extension) != null) return false;
         CaptureLinks(actor, row);
+        row.Immortal = actor.hasTrait("immortal") || actor.stats[strings.S.lifespan] <= 0;
+        row.Lifespan = Math.Max(1, (int)actor.stats[strings.S.lifespan]);
         row.Bind(actor.id);
         row.Forms = new[] { Form.From(actor) };
         actor.getName();
@@ -527,7 +592,6 @@ internal static partial class PopulationRegister
         {
             census.Month++;
             AgeAndFeed(city, census);
-            Migrate(city, census);
         }
         Store(city, census);
         if (census.Month == month && OnRoll(city) < Math.Min(24, ActiveQuota(city)) && !city.isInDanger()) Materialize(city);

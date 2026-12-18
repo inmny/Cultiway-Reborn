@@ -71,7 +71,14 @@ internal static partial class PopulationRegister
 
     private static void CommitResident(Register entry)
     {
-        if (entry.Town != null) Store(entry.Town, entry.Book);
+        // 解除配偶或契约可能来自同册中的死亡。这里只发布关系变化，
+        // 让外层月结统一除名，异城由正常保存边界写回。
+        if (entry.Town != null)
+        {
+            entry.Book.Dirty = true;
+            entry.Book.Revision++;
+            countsDirty = true;
+        }
         else if (entry.Space == 0) StoreRefugees();
         else ModClass.I.SubWorldManager.Get(entry.Space).Settlement.Register = Encode(entry.Book);
     }
@@ -124,6 +131,11 @@ internal static partial class PopulationRegister
                 actor.setLover(null);
             }
         }
+        // 先让原版在本帧的名册重建时撤下关联。对象回收后才标脏会让年表读到空壳。
+        if (actor.language != null) actor.setLanguage(null);
+        if (actor.religion != null) actor.setReligion(null);
+        if (actor.culture != null) actor.setCulture(null);
+        if (actor.subspecies != null) World.world.subspecies.setDirtyUnits(actor.subspecies);
         if (actor.family != null) actor.setFamily(null);
         if (actor.clan != null) actor.setClan(null);
         KeepEquipment(actor.id, actor.data);

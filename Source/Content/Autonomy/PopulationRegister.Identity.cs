@@ -136,6 +136,14 @@ internal static partial class PopulationRegister
     private static int Quota(City city, int total) => (int)(total * (.4 / Math.Max(1, townCount) +
         .6 * Math.Min(1d, Residents(city) / (double)Math.Max(1, registered))));
     private static int ActiveQuota(City city) => Math.Max(8, Quota(city, Budget(registered).Active));
+    /// <summary>超额时多抽查几位，每步至多安全交还一人，仍保留任务与玩家关注保护。</summary>
+    internal static int ReturnChecks(City city)
+    {
+        int budget = ActiveQuota(city);
+        int excess = OnRoll(city) - budget;
+        if (excess <= 0) return 0;
+        return Math.Min(12, 1 + (excess - 1) / Math.Max(4, budget / 8));
+    }
     private static int PersonalQuota(City city) => Math.Max(2, Quota(city, Budget(registered).Personal));
 
     /// <summary>在实际落点恢复一人。父母已有出生统计，恢复亲缘时不再累加。</summary>

@@ -1,16 +1,17 @@
 city.status.housing_total = before + 60;
 city.status.housing_free = 60;
 var born = World.world.map_stats.creaturesBorn;
+int originalCount = Count();
 var birth = AccessTools.Method(typeof(BabyMaker), "newImmediateBabySpawn");
 for (int n = 0; n < 12; n++) birth.Invoke(null, new object[] { parent, other });
-Check(city.units.Count == before && Count() == 12 && World.world.map_stats.creaturesBorn == born + 12, "出生分流失败");
+Check(city.units.Count == before && Count() == 12 && World.world.map_stats.creaturesBorn == born + 12, $"出生分流失败，名册 {originalCount} → {Count()}，在场 {before} → {city.units.Count}，出生 {World.world.map_stats.creaturesBorn - born}，允许生育 {WorldLawLibrary.world_law_civ_babies.isEnabled()}");
 Check(!(bool)Call("PopulationRegister", "Materialize", city), "幼儿提前成人");
 Check((bool)Call("ResidentActivity", "TryRest", parent, now), "保存前挂起");
 Directory.CreateDirectory(save);
 SaveManager.saveWorldToDirectory(save);
 await Load(save);
 city = World.world.cities.get(cityId);
-Check(Count() == 12 && World.world.units.get(id)?.city == city, "读回丢失居民");
+Check(Count() == 12 && World.world.units.get(id)?.city == city, $"读回丢失居民，名册 {Count()}，在场 {city.units.Count}，父母所在城 {World.world.units.get(id)?.city?.id}");
 var skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray();
 Check(skipped.Length == 0, "存档跳过资料 " + string.Join(", ", skipped));
 

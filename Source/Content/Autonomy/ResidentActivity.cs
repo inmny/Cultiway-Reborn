@@ -123,7 +123,12 @@ internal static class ResidentActivity
         visitors[city.id] = visit + 1;
         if (!city.isInDanger())
         {
-            if (PopulationRegister.TryReturn(member, now)) return;
+            int attempts = PopulationRegister.ReturnChecks(city);
+            for (int i = 0; i < attempts && i < city.units.Count; i++)
+            {
+                var candidate = city.units[(visit + i) % city.units.Count];
+                if (PopulationRegister.TryReturn(candidate, now)) return;
+            }
             ClanLineage.Visit(member);
         }
         if (member?.data != null && YaoBeasts.SpiritBond.Other(member) is { } beast && YaoBeasts.SpiritBond.IsKeeper(member))

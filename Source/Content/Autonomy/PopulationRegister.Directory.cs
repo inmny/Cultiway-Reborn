@@ -190,6 +190,7 @@ internal static partial class PopulationRegister
     {
         long species = row.Subspecies;
         int edition = row.Edition;
+        var ancestry = row.Ancestry;
         uint fixedSeed = row.People == 1 && row.Person != 0 ? row.Seed : 0;
         bool all = row.Wakan > 0;
         var forms = row.Forms ?? Array.Empty<Form>();
@@ -225,6 +226,8 @@ internal static partial class PopulationRegister
                 switch (fields[column])
                 {
                     case "name": case "actor.name": return index < 0 || banks[index] == null ? PersonMissing.Unknown : banks[index].Name(seed, form.Sex);
+                    case "actor.parent_id_1": return FindParents(ancestry, id).Father;
+                    case "actor.parent_id_2": return FindParents(ancestry, id).Mother;
                     case "actor.sex": return form?.Sex.ToString() ?? (seed % 2 == 0 ? "Female" : "Male");
                     case "actor.head": return form?.Head ?? -1;
                     case "actor.phenotype_index": return form?.Skin ?? 0;
@@ -294,6 +297,7 @@ internal static partial class PopulationRegister
                 {
                     "actor.asset_id" => row.Species, "actor.subspecies" => row.Subspecies,
                     "actor.family" => row.Home > 0 ? row.Home : -1L, "actor.clan" => row.Clan > 0 ? row.Clan : -1L,
+                    "actor.parent_id_1" or "actor.parent_id_2" when row.Ancestry != null => null,
                     "actor.parent_id_1" => row.Parent > 0 ? row.Parent : -1L, "actor.parent_id_2" => row.Other > 0 ? row.Other : -1L,
                     "actor.culture" => city?.culture?.id ?? -1L, "actor.language" => city?.language?.id ?? -1L,
                     "actor.religion" => city?.religion?.id ?? -1L, "actor.civ_kingdom_id" => city?.kingdom?.id ?? -1L,

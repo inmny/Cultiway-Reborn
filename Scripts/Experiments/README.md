@@ -164,3 +164,21 @@ python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual --cou
 复查大档的条件排行与整年推进可在同一份 `individual --save` 输出目录再次运行 `ranking year --launch`。`ranking` 需包含技艺列的新版样本。`complex` 使用独立的 `complex-world`，`pages` 和 `individual` 会重写本次实验目录内的 `districts`，重跑不同规模时使用不同目录保留基线。百亿项结果的实验请留足磁盘空间，实测单份地图约 11 GB，每个同时存活的世界还需要约 10 GB 临时页。输入快照保持只读。
 
 `journal` 在 `complex` 之后读取同一位掌门，从配偶的关系页检查离场人物，再查看本人的守城经历。截图由 DebugToolbox 写入本次开发副本。`repeat` 只在暂停时验证一千轮交接，另用 `course` 验证计时。`year` 采用原版世界日长和 40 倍，每月同步查技艺前十，记录超过 300 毫秒的帧。
+
+## 人口生态验收
+
+先用当前工作树的独立游戏启动。功能检查复制已有的村庄样本，临时布置有明确年龄和亲缘的居民。自然调查直接开新地图，在四处调用玩家放人入口，每处 16 人，随后由游戏运行。输出目录每次新建。每个并行游戏需要自己的 `--name` 和输出目录。
+
+```bash
+python3 Scripts/Experiments/ecology.py /tmp/eco-checks.json --sample /tmp/community/sample-0
+python3 Scripts/Experiments/ecology.py /tmp/eco-continent --years 6 --wall 420
+python3 Scripts/Experiments/ecology.py /tmp/eco-islands --name delta --template islands --people mixed --seed 48163 --day 0.1 --years 350 --wall 350
+python3 Scripts/Experiments/ecology.py /tmp/eco-plains --name ridge --template boring_plains --seed 91657 --day 0.1 --years 350 --wall 415
+python3 Scripts/Experiments/ecology.py /tmp/eco-plains --summarize
+```
+
+`--day` 是第一年结束后的日长（秒），默认 6。`--wall` 是开局后实际运行的秒数上限。加速组缩短日长，会改变单位走路、建造与收获季的相对频率。`--years` 与实际时限先到者结束。`summary.json` 记录结束原因，`goal` 表示至少一亿且最大城不足一半，`extinct` 表示文明消亡，`stalled` 表示长时间没有月进度。`months.jsonl` 保留每月各城实数，`metrics.json` 汇总人口峰值、期末、最大城占比和最后至多 120 个月的帧间隔。`--summarize` 可在停机后就地重算汇总。脚本在月界采样，少数城市尚在追月，`ended` 为实际已结月份。按城累计的计数在撤城后不再出现在当前城列表里。
+
+四城受控压力组可运行 `python3 Scripts/Experiments/ecology.py /tmp/eco-pressure.json --pressure /tmp/eastern/world-100`。使用含四座安全城市和文明人物的样本，脚本在临时副本中每城准备 500 组共 2,500 万名居民、额外住房及口粮，执行一次正式月结，核对每城收支，存读后按编号复查孩子与双亲。普通功能检查使用 `--sample` 指定 `autonomy.py prepare` 生成的村庄目录。
+
+单城亿人受控压力测试沿用 `autonomy.py districts`。它给定已有的居民、住房和口粮，用于检查编号、供养、显示、并行一致性、月结与存读。自然开局和压力组采用各自的验收口径，参见[人口生态与多城繁衍](../../Doc/规划/化神阶段/人口生态与多城繁衍.md)。

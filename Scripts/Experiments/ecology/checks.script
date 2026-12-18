@@ -1,0 +1,162 @@
+await Load(initial);
+DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+var now = World.world.getCurWorldTime();
+int year = WorldCalendar.Year(now);
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+object Read(object obj, string name) => AccessTools.Field(obj.GetType(), name).GetValue(obj);
+void Set(object obj, string name, object value) => AccessTools.Field(obj.GetType(), name).SetValue(obj, value);
+JObject Family(int size, int age) => new JObject
+{
+    ["Year"] = year - age, ["People"] = size, ["Species"] = model.asset.id,
+    ["Subspecies"] = model.subspecies.id, ["Adult"] = 16, ["Lifespan"] = 80, ["Rations"] = size * 100d
+};
+object Prepare(params JObject[] rows)
+{
+    city.data.set("Cultiway.Residents.V1", new JObject { ["Month"] = month - 1, ["Residents"] = new JArray(rows) }.ToString());
+    Run("Clear");
+    return Run("Local", city);
+}
+var report = new List<object>();
+var law = WorldLawLibrary.world_law_old_age;
+bool previous = law.isEnabled();
+try
+{
+    foreach (bool enabled in new[] { false, true })
+    {
+        law.toggle(enabled);
+        var eternal = Family(500, 160);
+        eternal["Immortal"] = true;
+        var book = Prepare(Family(1000, 160), eternal, Family(100, 80));
+        long before = World.world.map_stats.deaths_age;
+        Run("Tick", city, now);
+        int remaining = (int)Run("Count", city);
+        long losses = (long)Read(book, "Aged");
+        Check(enabled ? losses > 0 && losses < 1000 : losses == 0, "老死法则或概率错误");
+        Check(remaining == 1600 - losses && World.world.map_stats.deaths_age - before == losses, "死亡记账错误");
+        var survivors = ((System.Collections.IList)Read(book, "Residents")).Cast<object>();
+        int eternalCount = survivors.Where(r => Equals(Read(r, "Immortal"), true)).Sum(r => (int)Read(r, "People"));
+        int atLimit = survivors.Where(r => (int)Read(r, "Year") == year - 80).Sum(r => (int)Read(r, "People"));
+        Check(eternalCount == 500 && atLimit == 100, $"永生或寿限当天误死 {eternalCount} {atLimit}");
+        Run("Tick", city, now);
+        Check(remaining == (int)Run("Count", city), "重复扣减");
+        report.Add(new { stage = 1, enabled, remaining, losses });
+    }
+}
+finally { law.toggle(previous); }
+
+// 将世系验证放在真实地图上，刻意准备同龄的父母池，使一次抽样一定能覆盖批量出生。
+JObject Adult(int size, string sex, int home)
+{
+    var row = Family(size, 25);
+    row["Home"] = home;
+    row["Forms"] = new JArray(new JObject { ["Sex"] = sex });
+    return row;
+}
+object Call(object obj, string method, params object[] values) => AccessTools.Method(obj.GetType(), method).Invoke(obj, values);
+object[] Rows(object book) => ((System.Collections.IList)Read(book, "Residents")).Cast<object>().ToArray();
+var parents = Prepare(Adult(4800, "Male", -10), Adult(4800, "Female", -20));
+var first = Rows(parents);
+var plan = (Array)Run("Plan", parents, year, true);
+var children = ((System.Collections.IList)Run("Families", parents, plan, 500, year)).Cast<object>().ToArray();
+int childrenCount = children.Sum(child => (int)Read(child, "People"));
+Check(childrenCount == 100, "配对数错误 " + childrenCount);
+var batch = children.First();
+long childId = (long)Call(batch, "IdAt", 10);
+var couple = ((long, long))Call(batch, "Parents", childId);
+Check((bool)Call(first[0], "Contains", couple.Item1) && (bool)Call(first[1], "Contains", couple.Item2), "父母编号缺失");
+var chosen = Call(batch, "TakePerson", childId);
+Check((long)Read(chosen, "Parent") == couple.Item1 && (long)Read(chosen, "Other") == couple.Item2, "拆户改变父母");
+foreach (var row in children.Append(chosen)) ((System.Collections.IList)Read(parents, "Residents")).Add(row);
+Run("Store", city, parents);
+var unseparated = children.First();
+long sharedId = (long)Call(unseparated, "IdAt", 1);
+var pair = ((long, long))Call(unseparated, "Parents", sharedId);
+var familySnapshot = Cultiway.Content.Autonomy.People.Town(city, "actor.parent_id_1", "actor.parent_id_2");
+Check(Convert.ToInt64(familySnapshot.Read(sharedId, "actor.parent_id_1")) == pair.Item1 &&
+    Convert.ToInt64(familySnapshot.Read(sharedId, "actor.parent_id_2")) == pair.Item2, "查询结果与父母编号不同");
+var loaded = Run("Decode", Run("Encode", parents));
+var savedChild = Rows(loaded).Single(r => (bool)Call(r, "Contains", childId));
+Check(((long,long))Call(savedChild, "Parents", childId) == couple, "世系读回改变");
+var siblings = Prepare(Adult(4800, "Male", -5), Adult(4800, "Female", -5));
+Check(((System.Collections.IList)Run("Families", siblings, Run("Plan", siblings, year, false), 100, year)).Count == 0, "同户配对");
+report.Add(new {stage = 2, childrenCount, childId, father = couple.Item1, mother = couple.Item2});
+var population = Prepare(Enumerable.Range(0, 300).Select(i => Family(192, new[] { 10, 23, 42, 68, 77 }[i % 5])).ToArray());
+var serial = (Array)Run("Plan", population, year, false);
+var parallel = (Array)Run("Plan", population, year, true);
+for (int i = 0; i < serial.Length; i++)
+    Check(serial.GetValue(i).Equals(parallel.GetValue(i)), "多线程结果不一致");
+int[] births = serial.Cast<object>().Take(5).Select(w => (int)Read(w,"Births")).ToArray();
+Check(births.SequenceEqual(new[] {0,2,1,0,0}) && (int)Read(serial.GetValue(4),"Labour") == 0, "年龄结构错误");
+report.Add(new {stage = 3, births, parallel = serial.Length});
+
+var estate = Prepare(Family(1000, 25));
+Set(estate, "Blocks", 4);
+Set(estate, "WardBeds", 400);
+int intact = (int)Run("Housing", estate, 4);
+int ruined = (int)Run("Housing", estate, 2);
+int rebuilt = (int)Run("Housing", estate, 4);
+Check(intact == 432 && ruined == 216 && rebuilt == ruined, "损毁住宅释放床位或恢复错误");
+var limitLaw = WorldLawLibrary.world_law_civ_limit_population_100;
+var oldLimit = limitLaw.isEnabled();
+int originalBeds = city.status.housing_total;
+try
+{
+    city.status.housing_total = 432;
+    limitLaw.toggle(true);
+    Check((int)Run("Beds", city) == 100, "人数上限失效");
+    limitLaw.toggle(false);
+    Check((int)Run("Beds", city) == 432, "解除上限未恢复");
+}
+finally { limitLaw.toggle(oldLimit); city.status.housing_total = originalBeds; }
+report.Add(new {stage = 4, intact, ruined, rebuilt});
+
+int Tend(int labour, int land, int mills) => (int)Run("TendFields", estate, labour, land, 1, mills, true, true);
+Check(Tend(80, 0, 0) == 0 && Tend(0, 50, 1) == 0, "无地或无劳力产生粮食");
+Tend(80, 50, 0);
+double harvest = (double)Read(estate, "Grain");
+Check(harvest > 0 && (double)Read(estate, "Flour") == 0, "原粮被当成成粮");
+Tend(80, 0, 1);
+Check((double)Read(estate, "Flour") == harvest && (double)Read(estate, "Grain") == 0, "加工损益错误");
+Set(Rows(estate)[0], "Rations", 0d);
+Run("Feed", city, estate);
+double consumed = (double)Read(estate, "Eaten");
+Check(consumed > 0 && Math.Abs((double)Read(estate, "Flour") + consumed - harvest) < 1e-6, "口粮交割错误");
+report.Add(new {stage = 5, harvest, consumed});
+
+var destination = Prepare(Family(2, 24));
+var origin = Run("Decode", Run("Encode", parents));
+Set(origin, "Month", month - 1);
+int sizeBefore = Rows(origin).Sum(r => (int)Read(r,"People"));
+double stockBefore = Rows(origin).Sum(r => (double)Read(r,"Rations"));
+var migration = WorldLawLibrary.world_law_civ_migrants;
+bool allowed = migration.isEnabled();
+try
+{
+    city.status.housing_total = city.units.Count + 100;
+    migration.toggle(false);
+    Check(!(bool)Run("Transfer", origin, city, 50), "关闭迁徙仍能搬迁");
+    migration.toggle(true);
+    Check((bool)Run("Transfer", origin, city, 50), "空屋未接收移民");
+    int left = Rows(origin).Sum(r => (int)Read(r,"People"));
+    int received = (int)Run("Count", city) - 2;
+    double balance = Rows(origin).Concat(Rows(destination)).Sum(r => (double)Read(r,"Rations")) - 200;
+    Check(left + received == sizeBefore && received == 50 && Math.Abs(balance - stockBefore) < .001, "迁居不守恒");
+    Check(AssetManager.decisions_library.get("king_check_new_city_foundation").has_weight_custom, "开拓决策未挂接");
+    report.Add(new {stage = 6, received, left, balance});
+}
+finally { migration.toggle(allowed); city.status.housing_total = originalBeds; }
+
+var patients = Prepare(Family(100000, 23));
+Run("Epidemic", city, patients);
+Check((long)Read(patients,"PlagueDeaths") == 0, "无感染源发生瘟疫");
+model.addTrait("plague");
+Check(model.hasTrait("plague"), "未能建立实际感染源");
+Run("Epidemic", city, patients);
+long plagueDeaths = (long)Read(patients,"PlagueDeaths");
+Check(plagueDeaths > 0 && (int)Read(Rows(patients)[0], "People") + plagueDeaths == 100000, "疫病死亡不守恒");
+model.removeTrait("plague");
+Run("Epidemic", city, patients);
+Check((int)Read(patients,"Exposure") == 0, "疫情未消退");
+report.Add(new {stage = 7, plagueDeaths, checks = Run("ReturnChecks", city)});

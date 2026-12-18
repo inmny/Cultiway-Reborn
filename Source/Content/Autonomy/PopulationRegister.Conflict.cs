@@ -207,8 +207,7 @@ internal static partial class PopulationRegister
         int deaths = (int)((risk * injured.People + Mix(injured.Seed, book.Month, injured.Wounds) % 3600) / 3600);
         if (deaths == 0) return;
         book.Fallen += deaths;
-        World.world.map_stats.deaths += deaths;
-        World.world.game_stats.data.creaturesDied += deaths;
+        RecordDeaths(deaths);
         injured.Lose(deaths);
         Testing.SimulationLab.Active?.Session.Add("population.fallen", deaths);
     }

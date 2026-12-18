@@ -164,8 +164,20 @@ internal static partial class PopulationRegister
             var result = (Cohort)MemberwiseClone();
             result.Units = selection;
             result.People = count;
-            if (count == 1) result.Seed = PersonalSeed(selection[0].First);
-            if (People - count == 1) Seed = PersonalSeed(rest[0].First);
+            if (count == 1)
+            {
+                long id = selection[0].First;
+                result.Seed = PersonalSeed(id);
+                (result.Parent, result.Other) = Parents(id);
+                result.Ancestry = null;
+            }
+            if (People - count == 1)
+            {
+                long survivor = rest[0].First;
+                Seed = PersonalSeed(survivor);
+                (Parent, Other) = Parents(survivor);
+                Ancestry = null;
+            }
             result.Rations = Rations * count / People;
             result.FamineRemainder = (int)((long)FamineRemainder * count / People);
             FamineRemainder -= result.FamineRemainder;

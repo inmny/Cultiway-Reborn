@@ -76,6 +76,7 @@ internal static partial class PopulationRegister
             if (species == null) return null;
             var form = row.AppearanceFor(id) ?? (model == null ? null : Form.From(model));
             var seed = row.PersonalSeed(id);
+            var parents = row.Parents(id);
             var sex = form?.Sex ?? (seed % 2 == 0 ? ActorSex.Female : ActorSex.Male);
             data = new ActorData
             {
@@ -85,7 +86,7 @@ internal static partial class PopulationRegister
                 phenotype_index = form?.Skin ?? 0, phenotype_shade = form?.Shade ?? 0,
                 saved_traits = species.getActorBirthTraits().getTraitsAsStrings(),
                 culture = city?.culture?.id ?? -1, religion = city?.religion?.id ?? -1, language = city?.language?.id ?? -1,
-                parent_id_1 = row.Parent > 0 ? row.Parent : -1, parent_id_2 = row.Other > 0 ? row.Other : -1,
+                parent_id_1 = parents.Father > 0 ? parents.Father : -1, parent_id_2 = parents.Mother > 0 ? parents.Mother : -1,
                 clan = row.Clan > 0 ? row.Clan : -1, family = row.Home > 0 ? row.Home : -1,
                 health = Math.Max(1, 100 - row.Wounds), nutrition = Math.Max(0, 100 - row.Shortfall)
             };
