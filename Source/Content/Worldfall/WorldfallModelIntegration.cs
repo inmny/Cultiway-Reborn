@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Cultiway.Abstract;
 using Cultiway.Const;
+using Cultiway.Content.Const;
 using Cultiway.Content.Extensions;
 using FirstPerson.Core;
 using HarmonyLib;
@@ -26,6 +27,8 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     private static readonly Dictionary<string, MeshModel> CustomModels = new(StringComparer.Ordinal);
     /// <summary>单位资产和身体模型的对应关系。</summary>
     private static readonly Dictionary<string, string> ActorFamilies = new(StringComparer.Ordinal);
+    /// <summary>同一套服饰共用一个模型名，避免每帧为每位东人拼接字符串。</summary>
+    private static readonly Dictionary<(string style, string role, bool female), string> EasternFamilies = new();
     /// <summary>建筑资产和模型的对应关系。</summary>
     private static readonly Dictionary<string, string> BuildingFamilies = new(StringComparer.Ordinal);
     /// <summary>船只资产和模型的对应关系。</summary>
@@ -110,6 +113,10 @@ public sealed partial class WorldfallModelIntegration : ICanInit
             ModelHarmony.Patch(get, postfix: Postfix(nameof(ProvideCustomModel)));
             ModelHarmony.Patch(building, postfix: Postfix(nameof(SelectBuildingFamily)));
             ModelHarmony.Patch(person, postfix: Postfix(nameof(SelectPersonFamily)));
+            // 原生人物缓存只比较种族、性别和变异皮肤，升任首领或切换文化不会使它失效。
+            var familyOf = AccessTools.Method(people, "FamilyOf");
+            if (familyOf != null)
+                ModelHarmony.Patch(familyOf, prefix: Postfix(nameof(SelectCurrentOutfit)));
             ModelHarmony.Patch(creature, postfix: Postfix(nameof(SelectCreatureFamily)));
             ModelHarmony.Patch(boat, postfix: Postfix(nameof(SelectBoatFamily)));
             ModelHarmony.Patch(plant, postfix: Postfix(nameof(SelectPlantFamily)));
@@ -422,12 +429,56 @@ public sealed partial class WorldfallModelIntegration : ICanInit
     {
         if (BuildingFamilies.TryGetValue(id, out string family)) __result = family;
     }
-    /// <summary>保持人物种族映射，并选择男女和战士服装。</summary>
+    /// <summary>东人按原贴图的文化编号选择衣冠和发型，身份或文化变化后立即换装。</summary>
+    /// <param name="actor">正在绘制的东人。</param>
+    /// <param name="family">通用东人模型名。</param>
+    private static string EasternPersonFamily(Actor actor, string family)
+    {
+        int index = -1;
+        if (actor.culture != null && actor.hasCultureTrait(CultureTraits.CultureSkin.id))
+            actor.culture.data.get(ContentCultureDataKeys.SkinID_int, out index, -1);
+        if (index < 0 && actor.hasSubspecies()) index = actor.subspecies.data.skin_id;
+        if (!EasternHumanSkinStyles.TryGetKey(index, out string style)) style = "1";
+        string role = actor.isKing() ? "_king" : actor.isCityLeader() ? "_leader" :
+            actor.isProfession(UnitProfession.Warrior) ? "_warrior" : "";
+        bool female = actor.isSexFemale();
+        var key = (style, role, female);
+        if (EasternFamilies.TryGetValue(key, out string name)) return name;
+        name = family + (style == "1" ? "" : "_" + style) + role + (female ? "_fem" : "");
+        EasternFamilies.Add(key, name);
+        return name;
+    }
+
+    /// <summary>这两族的衣冠随身份变化，其余人物继续使用原生缓存。</summary>
+    /// <param name="a">当前人物。</param>
+    /// <param name="__result">本次显示的模型族。</param>
+    /// <returns>是否继续从原生缓存读取。</returns>
+    private static bool SelectCurrentOutfit(Actor a, ref string __result)
+    {
+        if (a?.asset == null || a.asset != Actors.EasternHuman && a.asset != Actors.Gui) return true;
+        SelectPersonFamily(a, ref __result);
+        return __result == null;
+    }
+
+    /// <summary>选择人物的种族、衣冠、职业和男女外观，继续使用原生动作。</summary>
     /// <param name="a">当前人物。</param>
     /// <param name="__result">模型族。</param>
     private static void SelectPersonFamily(Actor a, ref string __result)
     {
         if (a?.asset == null || !ActorFamilies.TryGetValue(a.asset.id, out string name) || !a.asset.is_humanoid) return;
+        if (a.asset == Actors.EasternHuman)
+        {
+            __result = EasternPersonFamily(a, name);
+            return;
+        }
+        if (a.asset == Actors.Gui)
+        {
+            bool female = a.isSexFemale();
+            __result = a.isProfession(UnitProfession.Warrior)
+                ? (female ? "person_cultiway_gui_warrior_fem" : "person_cultiway_gui_warrior")
+                : (female ? "person_cultiway_gui_fem" : name);
+            return;
+        }
         if (a.isProfession(UnitProfession.Warrior)) name += "_warrior";
         if (a.isSexFemale()) name += "_fem";
         __result = name;

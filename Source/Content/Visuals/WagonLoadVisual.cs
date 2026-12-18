@@ -8,7 +8,7 @@ internal static class WagonLoadVisual
     /// <summary>原图中车斗底板到贴图底边的像素距离。</summary>
     private const float LandBedHeight = 8f;
     /// <summary>车斗上每四份货物显示为一层货堆。</summary>
-    private const int BundleSize = 4;
+    internal const int BundleSize = 4;
 
     /// <summary>只为镜头内已经绘制车身的马车显示载荷。</summary>
     /// <param name="asset">借用原版单位图层的贴图组。</param>
