@@ -26,7 +26,7 @@ internal static partial class PopulationRegister
         public long Home, Parent, Other, Clan;
         /// <summary>具名居民的原籍和个人序号。</summary>
         public long Origin, Person;
-        /// <summary>已取得原版姓名、外貌的独立居民，按原版存档结构挂起。只允许无外部持有者的完整记录。</summary>
+        /// <summary>已取得原版姓名、外貌的独立居民，按原版存档结构挂起。附属物和师承另由世界物件段接管。</summary>
         public string Identity;
         /// <summary>不随迁居和人口排序改变的外貌与潜力来源。</summary>
         public uint Seed;
@@ -151,7 +151,8 @@ internal static partial class PopulationRegister
         if (member == null) return null;
         member.joinCity(city);
         var person = row.TakePerson(id);
-        person.Identity = null;
+        bool restored = person.Identity != null;
+        person.Identity = person.Sections = null;
         Name(census, city, person);
         member.data.set(OriginKey, permanent ? 0L : city.id);
         member.data.set(BirthKey, person.Year);
@@ -161,20 +162,20 @@ internal static partial class PopulationRegister
         census.Pending.Add(member);
         handoffs.Add((member, member.data, true));
         if (!defer) Store(city, census);
-        RestorePerson(member, person);
+        RestorePerson(member, person, restored);
         Testing.SimulationLab.Active?.Session.Add("population.virtual.arrived");
         return member;
     }
 
     /// <summary>撤城或入册使用同一份家庭和修行资料，防止转为流民时丢失关系。</summary>
-    private static void RestorePerson(Actor member, Cohort person)
+    private static void RestorePerson(Actor member, Cohort person, bool restored)
     {
         if (person.Parent > 0 && World.world.units.get(person.Parent) is { } father) member.setParent1(father, false);
         if (person.Other > 0 && World.world.units.get(person.Other) is { } mother) member.setParent2(mother, false);
         if (person.Home > 0 && World.world.families.get(person.Home) is { } family && !family.isRekt()) member.setFamily(family);
         if (person.Clan > 0 && World.world.clans.get(person.Clan) is { } clan) member.setClan(clan);
         if (person.Wakan > 0) Initiate(member, person.Seed, person.Wakan);
-        else if (person.Seed % 2048 == 0) GrantGift(member, person.Seed);
+        else if (!restored && person.Seed % 2048 == 0) GrantGift(member, person.Seed);
         // 先按名册年龄刷新。原版新建成人还会在下一帧补办成年和孵化，重复登记并补满生命。
         // 只移除此人显化当拍的补办事件，以后真正长大仍走原版。
         member.setStatsDirty();

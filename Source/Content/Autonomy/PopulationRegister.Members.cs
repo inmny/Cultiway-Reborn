@@ -30,7 +30,7 @@ internal static partial class PopulationRegister
                 int count = People;
                 People = 0;
                 Units = new List<Members>(1);
-                Edition = 1;
+                Edition = 2;
                 if (count == 1 && !string.IsNullOrEmpty(Identity))
                 {
                     long id = JsonConvert.DeserializeObject<ActorData>(Identity, JsonHelper.read_settings).id;
@@ -43,7 +43,7 @@ internal static partial class PopulationRegister
                 Grow(count);
                 return true;
             }
-            if (Edition != 1) throw new InvalidOperationException("无法识别人物生成规则");
+            if (Edition is not (1 or 2)) throw new InvalidOperationException("无法识别人物生成规则");
             int size = 0;
             long end = 0;
             foreach (var run in Units)
@@ -109,7 +109,17 @@ internal static partial class PopulationRegister
         }
 
         /// <summary>分组和行程的随机数不改变个人先天资料。</summary>
-        internal uint PersonalSeed(long id) => People == 1 && Person != 0 && Seed != 0 ? Seed : Mix(id, Subspecies, Edition) | 1u;
+        internal uint PersonalSeed(long id)
+        {
+            if (People == 1 && Person != 0 && Seed != 0) return Seed;
+            return SeedFor(id, Subspecies, Edition);
+        }
+
+        internal static uint SeedFor(long id, long subspecies, int edition)
+        {
+            uint seed = Mix(id, subspecies, edition);
+            return edition == 1 ? seed | 1u : Math.Max(1u, seed);
+        }
 
         /// <summary>取出户尾连续的若干人。只复制身份段，粮食与饥荒余数按人数交割。</summary>
         internal Cohort Take(int count)
@@ -165,13 +175,19 @@ internal static partial class PopulationRegister
             return result;
         }
 
+        internal void ReleaseOwners()
+        {
+            if (Identity == null) return;
+            foreach (var run in Units) Persistence.WorldObjectSaveService.Retire(run.First, run.End);
+        }
+
         /// <summary>死亡只除名。原本剩余的全户粮食留给幸存者。</summary>
         internal void Lose(int count)
         {
             if (count <= 0) return;
             double supply = Rations;
             int remainder = FamineRemainder;
-            Take(count);
+            Take(count).ReleaseOwners();
             Rations = supply;
             FamineRemainder = remainder;
         }

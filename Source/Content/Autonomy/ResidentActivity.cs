@@ -46,12 +46,14 @@ internal static class ResidentActivity
         ModClass.I.SubWorldManager?.IsAway(actor) != true;
 
     /// <summary>只在主线程的批次边界移交，手动任务、修行者、工匠保留原精度。</summary>
-    internal static bool TryRest(Actor actor, double now)
+    internal static bool TryRest(Actor actor, double now) => RestActor(actor, now, false);
+    internal static bool TryArchive(Actor actor, double now) => RestActor(actor, now, true);
+    private static bool RestActor(Actor actor, double now, bool archive)
     {
         if (actor?.batch == null || PopulationRegister.Visiting(actor) || actor.timer_action < .65f || resting.ContainsKey(actor.id) || !Safe(actor) ||
             Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
-            !actor.TryGetExtend(out var owner) || owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
-            owner.HasCultisys<Knight>() || owner.HasCultisys<Yao>() || owner.sect != null ||
+            !actor.TryGetExtend(out var owner) || !archive && (owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
+            owner.HasCultisys<Knight>()) || owner.HasCultisys<Yao>() || owner.sect != null ||
             Crafting.CraftSessionService.HasActiveCraft(actor)) return false;
         var jobs = World.world.units.getJobManager();
         var rest = new Rest(actor, now);

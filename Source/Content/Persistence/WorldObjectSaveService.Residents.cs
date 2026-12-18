@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Combat.BasicSpells.Fireball;
+using Cultiway.Content.Combat.BasicSpells.EmberStar;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Friflo.Engine.ECS;
+
+namespace Cultiway.Content.Persistence;
+
+internal static partial class WorldObjectSaveService
+{
+    // 只有仍然持有物件或世界记录的人需要锚点。锚点没有 ActorBinder，不进入人物系统。
+    private struct Custodian : IComponent
+    {
+        internal long Id;
+        internal double Since;
+        internal KnowledgeSaveData Knowledge;
+        internal Entity[] Skills;
+    }
+
+    private static readonly Dictionary<long, Entity> dormant = new();
+    internal static Entity Holder(long id) => dormant.TryGetValue(id, out var entity) ? entity : default;
+
+    internal static long PersonId(Entity entity) => entity.TryGetComponent(out ActorBinder actor) ? actor.ID :
+        entity.TryGetComponent(out Custodian holder) ? holder.Id : -1;
+
+    private static Entity Reserve(long id, KnowledgeSaveData knowledge, double since)
+    {
+        var entity = ModClass.I.W.CreateEntity(new Custodian { Id = id, Knowledge = knowledge, Since = since });
+        entity.AddTag<TagInactive>();
+        dormant.Add(id, entity);
+        return entity;
+    }
+
+    private static void MoveLinks<T>(Entity from, Entity to) where T : struct, ILinkRelation
+    {
+        while (from.GetRelations<T>().Length > 0)
+        {
+            var relation = from.GetRelations<T>()[0];
+            to.AddRelation(relation);
+            from.RemoveRelation<T>(relation.GetRelationKey());
+        }
+    }
+
+    private static void Transfer(Entity from, Entity to)
+    {
+        MoveLinks<InventoryRelation>(from, to);
+        MoveLinks<MagicSpellKnowledgeRelation>(from, to);
+        MoveLinks<MasterApprenticeRelation>(from, to);
+        foreach (var student in from.GetIncomingLinks<MasterApprenticeRelation>().Entities.ToArray())
+        {
+            var link = student.GetRelation<MasterApprenticeRelation, Entity>(from);
+            link.Master = to;
+            student.AddRelation(link);
+            student.RemoveRelation<MasterApprenticeRelation>(from);
+        }
+        foreach (var type in from.GetComponentTypes().Where(transferable.Contains).ToArray())
+            to.AddNonGeneric((IComponent)from.GetComponent(type));
+        if (from.Tags.Has<TimedCultivationTag>()) to.AddTag<TimedCultivationTag>();
+    }
+
+    // 只开放没有活动句柄的世界记录。新增纯人物组件由人物段处理，无需添加到此处。
+    private static readonly HashSet<Type> transferable = new()
+    {
+        typeof(MasterApprenticeState), typeof(ActorCultibookState), typeof(SkillCooldownRuntime)
+    };
+    private static readonly HashSet<Type> personal = new(typeof(CultivationSaveData).GetFields()
+        .Select(f => Nullable.GetUnderlyingType(f.FieldType) ?? f.FieldType))
+    {
+        typeof(ActorBinder), typeof(ArtifactLoadoutState), typeof(ElementRoot), typeof(ValuableTalent), typeof(PowerLevel), typeof(PermanentStats),
+        typeof(ConstructedKnowledge), typeof(ConstructedUseHistory), typeof(ConstructedCreationState),
+        typeof(FireballStudy), typeof(EmberStarSkills.Recovery), typeof(Qiyun), typeof(CoreFormationGrantRuntime), typeof(PreciseActorPosition)
+    };
+
+    internal static string BlockedBy(ActorExtend actor)
+    {
+        var entity = actor.E;
+        if (entity.TryGetComponent(out ActorCultibookState book) && (book.SkillProgress?.Count > 0 || book.ConstructionProgress?.Count > 0))
+            return "领悟中的功法";
+        if (entity.TryGetComponent(out ConstructedCreationState request) && request.Pending) return "待处理的创法请求";
+        foreach (var type in entity.GetComponentTypes())
+        {
+            if (type == typeof(CultivationBreakthroughState) && entity.GetComponent<CultivationBreakthroughState>().Cues is not { Count: > 0 }) continue;
+            if (!personal.Contains(type) && !transferable.Contains(type) && !PersonRecords.Contains(type)) return type.FullName;
+        }
+        foreach (var tag in entity.Tags) if (tag.Type != typeof(TimedCultivationTag)) return tag.Type.FullName;
+        if (entity.GetRelations<StatusRelation>().Length > 0 || entity.GetRelations<EquippedArtifactRelation>().Length > 0 ||
+            entity.GetRelations<ArtifactVehiclePassengerRelation>().Length > 0) return "活动关系";
+        foreach (var item in actor.GetItems())
+            if (!IsLive(item) || item.Tags.Has<TagOccupied>() || item.HasComponent<ArtifactDeployment>() ||
+                item.HasComponent<SectTreasureLoan>() || item.HasComponent<ArtifactManifestation>()) return "使用中的物件";
+        return null;
+    }
+
+    internal static void Suspend(ActorExtend actor)
+    {
+        var entity = actor.E;
+        var skills = actor.GetLearnedSkillsInOrder().ToArray();
+        var knowledge = CaptureKnowledge(actor);
+        if (skills.Length == 0 && knowledge.Cultibooks.Count + knowledge.Elixirs.Count + knowledge.Bloodlines.Count == 0 &&
+            !entity.GetComponentTypes().Any(transferable.Contains) && !entity.Tags.Has<TimedCultivationTag>() &&
+            entity.GetRelations<InventoryRelation>().Length == 0 && entity.GetRelations<MasterApprenticeRelation>().Length == 0 &&
+            entity.GetIncomingLinks<MasterApprenticeRelation>().Count == 0 && entity.GetRelations<MagicSpellKnowledgeRelation>().Length == 0) return;
+        var holder = Reserve(actor.Base.id, knowledge, World.world.getCurWorldTime());
+        holder.GetComponent<Custodian>().Skills = skills;
+        MoveLinks<SkillMasterRelation>(entity, holder);
+        Transfer(entity, holder);
+    }
+
+    internal static void Resume(ActorExtend actor)
+    {
+        var id = actor.Base.id;
+        if (!dormant.TryGetValue(id, out var holder)) return;
+        var record = holder.GetComponent<Custodian>();
+        RestoreKnowledge(actor, record.Knowledge);
+        foreach (var skill in record.Skills)
+            SkillOwnershipService.Learn(actor, skill);
+        if (holder.TryGetComponent(out SkillCooldownRuntime cooldown))
+            cooldown.Advance((float)Math.Max(0, World.world.getCurWorldTime() - record.Since));
+        Transfer(holder, actor.E);
+        // 负荷来自当前装备。回到现场后，库存需要重新进入原有法宝调度。
+        if (actor.GetItems().Any(item => item.HasComponent<Artifact>())) actor.E.AddComponent(new ArtifactLoadoutState());
+        dormant.Remove(id);
+        holder.DeleteEntity();
+        actor.MarkCultiwayStatsDirty();
+    }
+
+    internal static void Retire(long first, long end)
+    {
+        if (dormant.Count == 0) return;
+        foreach (long id in dormant.Keys.Where(key => key >= first && key < end).ToArray())
+        {
+            var holder = dormant[id];
+            dormant.Remove(id);
+            var items = holder.GetRelations<InventoryRelation>();
+            for (int i = 0; i < items.Length; i++) items[i].item.AddTag<TagRecycle>();
+            holder.DeleteEntity();
+        }
+    }
+}

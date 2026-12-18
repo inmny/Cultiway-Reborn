@@ -1489,6 +1489,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         public string[] Ids;
 
         /// <summary>以剩余秒数保存，避免世界时钟差异。</summary>
-        public Dictionary<string, float> Cooldowns;
+        [RemainingSeconds] public Dictionary<string, float> Cooldowns;
     }
 }

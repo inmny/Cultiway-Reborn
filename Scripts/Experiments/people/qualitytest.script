@@ -1,0 +1,64 @@
+await Load(initial);
+var fields = Cultiway.Core.Persistence.PersonRecords.Fields;
+Check(fields.ContainsKey("person.BrewingMastery.KnownRecipes.count") && !fields.ContainsKey("person.BrewingMastery.Temporary"), "组件目录错误");
+string problem = null;
+try
+{
+    Cultiway.Core.Persistence.PersonRecords.Register(typeof(Cultiway.Core.Components.ActorBinder), "bad");
+}
+catch (ArgumentException e)
+{
+    problem = e.Message;
+}
+
+Check(problem != null, "接收了运行时引用");
+var actor = World.world.units.getSimpleList().First(a => a.isAlive());
+var owner = actor.GetExtend();
+var data = Cultiway.ModClass.I.WorldSaves.Actors.Capture(owner, "quality");
+var card = JObject.Parse(data);
+card["sections"]["person"] = new JObject
+{
+    ["version"] = 1,
+    ["data"] = new JObject
+    {
+        ["BrewingMastery"] = new JObject
+        {
+            ["Level"] = 0,
+            ["KnownRecipes"] = new JArray()
+        },
+        ["unknown"] = new JObject()
+    }
+};
+var before = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count;
+Cultiway.ModClass.I.WorldSaves.Actors.Restore(owner, card.ToString(), Cultiway.ModClass.I.WorldSaves.LastReport, "fixture");
+var delta = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count - before;
+Check(delta == 1 && owner.E.GetComponent<Cultiway.Content.PersonData.BrewingMastery>().KnownRecipes.Length == 0, "未知段干扰正常组件");
+var timers = new JObject
+{
+    ["fireball_study"] = new JObject
+    {
+        ["data"] = new JObject
+        {
+            ["Remaining"] = 4f
+        }
+    },
+    ["ability_knowledge"] = new JObject
+    {
+        ["data"] = new JObject
+        {
+            ["Cooldowns"] = new JObject
+            {
+                ["a"] = 2f,
+                ["b"] = 8f
+            }
+        }
+    }
+};
+var later = (JObject)AccessTools.Method(typeof(Cultiway.Core.Persistence.PersonRecords), "Advance").Invoke(null, new object[] { timers, 3d });
+Check((float)later["fireball_study"]["data"]["Remaining"] == 1f && (float)later["ability_knowledge"]["data"]["Cooldowns"]["a"] == 0 && (float)later["ability_knowledge"]["data"]["Cooldowns"]["b"] == 5 && (float)timers["fireball_study"]["data"]["Remaining"] == 4f, "冷却重复");
+return new
+{
+    fields = fields.Count,
+    delta,
+    problem
+};

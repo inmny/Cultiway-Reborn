@@ -1,0 +1,62 @@
+await Load(saved);
+long startId = long.Parse(File.ReadAllText(Path.Combine(saved, "first.txt")));
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var pioneer = city.units.Select(a => a.GetExtend()).First(a => a.E.HasComponent<Yuanying>() && a.E.HasComponent<Jindan>());
+var core = pioneer.E.GetComponent<Jindan>();
+core.stage = 7;
+var infant = pioneer.E.GetComponent<Yuanying>();
+infant.stage = 9;
+infant.formation.finalized = true;
+if (string.IsNullOrEmpty(infant.formation.canonical_name))
+    infant.formation.canonical_name = "九转试验";
+var soul = new Yuanshen(Cultiway.Content.Libraries.CoreFormationComposer.ComposeYuanshen(infant.formation), new PhysicalBodySnapshot { actor_asset_id = pioneer.Base.asset.id });
+var serum = new Cultiway.Content.Persistence.CultivationSaveData
+{
+    Core = core,
+    Xian = new Xian
+    {
+        level = 2,
+        wakan = 40
+    }
+};
+var book = Run("Local", city);
+var rows = (System.Collections.IList)AccessTools.Field(book.GetType(), "Residents").GetValue(book);
+var serializer = Newtonsoft.Json.JsonSerializer.Create(Cultiway.Core.Persistence.StableSaveJson.Settings);
+void Upgrade(long first, int n, bool advanced)
+{
+    var row = AccessTools.Method(book.GetType(), "Find").Invoke(book, new object[] { first });
+    var subset = AccessTools.Method(row.GetType(), "Take").Invoke(row, new object[] { n });
+    var attr = AccessTools.Field(row.GetType(), "Sections");
+    var parts = JObject.Parse((string)attr.GetValue(subset));
+    parts["sections"]["cultivation"]["data"] = JObject.FromObject(advanced ? new Cultiway.Content.Persistence.CultivationSaveData { Core = core, NascentSoul = infant, PrimordialSoul = soul, Xian = new Xian { level = 4, wakan = 60 } } : serum, serializer);
+    attr.SetValue(subset, parts.ToString(Newtonsoft.Json.Formatting.None));
+    rows.Add(subset);
+    Run("Store", city, book);
+}
+
+Upgrade(startId + 190000, 10000, false);
+Upgrade(startId + 199900, 100, true);
+const string stage = "cultivation.Core.formation.refinement", soulPath = "cultivation.PrimordialSoul.formation.signature";
+var timer = System.Diagnostics.Stopwatch.StartNew();
+var snap = Cultiway.Content.Autonomy.People.Town(city, stage, soulPath, "cultivation.Xian.level", "age", "talent");
+double publish = timer.Elapsed.TotalMilliseconds;
+timer.Restart();
+var top = snap.Query("cultivation.Xian.level", 100);
+var dan = snap.Query(stage, 100);
+var spirit = snap.Query("age", 100, new Cultiway.Core.ActorFiltering.PersonCondition(soulPath, Cultiway.Core.ActorFiltering.PersonTest.Exists));
+var ms = timer.Elapsed.TotalMilliseconds;
+Check(top.Rows.First().Id == startId + 199900 && top.Rows.Last().Id == startId + 199999 && spirit.Matched == 100 && dan.Matched == 10000 + city.units.Count(a => a.GetExtend().E.HasComponent<Jindan>()), "高境界不符 " + dan.Matched + " " + spirit.Matched);
+var read = Cultiway.Content.Autonomy.People.Read(startId + 199900);
+Check(read.id == startId + 199900, "高境界错人");
+var active = Cultiway.Content.Autonomy.People.Activate(startId + 199900);
+Check(active != null && active.GetExtend().E.GetComponent<Yuanshen>().formation.signature == soul.formation.signature && active.GetExtend().E.GetComponent<Jindan>().stage == 7, "高境界恢复失败");
+return new
+{
+    dan = dan.Matched,
+    spirit = spirit.Matched,
+    advanced = top.Rows.First().Id,
+    publish,
+    ms,
+    restored = active.id,
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count
+};

@@ -213,7 +213,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     private void Update()
     {
         if (!Config.game_loaded) return;
-        bool changed = page == 3 && memberSearch?.Advance((peoplePage + 1) * PeoplePerPage + 1) == true;
+        bool changed = page == 3 && memberSearch?.Ready == true;
         if (changed || Time.unscaledTime >= nextRefresh) Refresh();
     }
 
@@ -270,6 +270,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (page == 1) RefreshMonths();
         if (page == 2) RefreshOrganization(city, data);
         if (page == 3) RefreshPeople(city, data);
+        else CloseSearch();
         if (page == 4) RefreshOccupations(city, data);
         if (page == 5) RefreshFarms(city);
         RefreshPreview();
@@ -281,7 +282,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     {
         cityId = 0; bindRequested = false;
         if (instance == null) return;
-        instance.memberSearch = null;
+        instance.CloseSearch();
         instance.search?.SetTextWithoutNotify("");
         instance.draft = null; instance.expanded.Clear(); instance.modal?.Hide();
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
@@ -291,7 +292,13 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     }
 
     /// <summary>关闭时解除模态锁，回收界面持有的领域引用。</summary>
-    private void OnDisable() { memberSearch = null; modal?.Hide(); options?.Hide(); }
+    private void CloseSearch()
+    {
+        memberSearch?.Dispose();
+        memberSearch = null;
+    }
+
+    private void OnDisable() { CloseSearch(); modal?.Hide(); options?.Hide(); }
 
     /// <summary>窗口销毁时解除静态绑定。</summary>
     private void OnDestroy() { if (instance == this) instance = null; }

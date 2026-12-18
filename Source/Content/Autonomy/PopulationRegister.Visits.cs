@@ -130,7 +130,7 @@ internal static partial class PopulationRegister
             walk.Retired = false;
             walk.ProtectedUntil = now + 4;
             EndVisit(actor);
-            ReturnResident(actor, city, census, row, WorldCalendar.MonthIndex(now));
+            if (!ReturnResident(actor, city, census, row, WorldCalendar.MonthIndex(now))) return false;
             district.Routes.Add(walk);
             return true;
         }

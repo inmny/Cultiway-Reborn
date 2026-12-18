@@ -22,8 +22,8 @@ public static class VillageDutyService
         if (actor.isKing() || actor.isCityLeader()) return VillageResidentKind.Manager;
         lock (EntityStoreLock.GlobalLock)
         {
-            var extend = actor.GetExtend();
-            if (extend.HasCultisys<Xian>() || extend.HasCultisys<Magic>() || extend.HasCultisys<Knight>())
+            if (actor.TryGetExtend(out var extend) &&
+                (extend.HasCultisys<Xian>() || extend.HasCultisys<Magic>() || extend.HasCultisys<Knight>()))
                 return VillageResidentKind.Special;
         }
         return actor.isWarrior() ? VillageResidentKind.Soldier : VillageResidentKind.Worker;

@@ -159,6 +159,7 @@ internal static partial class PopulationRegister
             }
         }
         book.InvalidateMembers();
+        ResetDirectory();
         state.Households = book.Count;
         state.Register = Encode(book);
         state.ResidentMonth = book.Month;

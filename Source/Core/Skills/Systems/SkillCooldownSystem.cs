@@ -2,7 +2,6 @@ using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
-using UnityEngine;
 
 namespace Cultiway.Core.Skills.Systems;
 
@@ -19,14 +18,6 @@ public sealed class SkillCooldownSystem : QuerySystem<SkillCooldownRuntime>
     protected override void OnUpdate()
     {
         float deltaTime = Tick.deltaTime;
-        Query.ForEachEntity((ref SkillCooldownRuntime runtime, Entity _) =>
-        {
-            if (runtime.Entries == null) return;
-            for (var i = 0; i < runtime.Entries.Length; i++)
-            {
-                runtime.Entries[i].Remaining =
-                    Mathf.Max(0f, runtime.Entries[i].Remaining - deltaTime);
-            }
-        });
+        Query.ForEachEntity((ref SkillCooldownRuntime runtime, Entity _) => runtime.Advance(deltaTime));
     }
 }

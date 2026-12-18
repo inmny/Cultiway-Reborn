@@ -5,6 +5,7 @@ using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Content.Persistence;
 using NeoModLoader.utils;
+using Cultiway.Utils.Extension;
 using Newtonsoft.Json;
 
 namespace Cultiway.Content.Autonomy;
@@ -16,7 +17,7 @@ internal static partial class PopulationRegister
     {
         public ActorSex Sex;
         public int Head, Skin, Shade;
-        public string Style;
+        public string Style, Vocabulary;
 
         internal static Form From(Actor model) => new()
         {
@@ -45,6 +46,8 @@ internal static partial class PopulationRegister
                 forms = city.units.Where(a => a.isAlive() && a.subspecies?.id == row.Subspecies && a.asset.id == row.Species)
                     .OrderBy(a => a.id).Take(12).Select(Form.From).ToArray();
                 if (forms.Length == 0) continue;
+                foreach (var form in forms)
+                    form.Vocabulary = VocabularyFor(city.units.First(a => a.isAlive() && a.subspecies?.id == row.Subspecies), form.Style);
                 pools.Add(row.Subspecies, forms);
             }
             row.Forms = row.People == 1 && row.Person != 0 ? new[] { forms[row.Seed % forms.Length] } : forms;
@@ -61,6 +64,8 @@ internal static partial class PopulationRegister
         {
             data = JsonConvert.DeserializeObject<ActorData>(row.Identity, JsonHelper.read_settings);
             if (data.id != id) return null;
+            if (row.CurrentSections() is { } current && !ReferenceEquals(row.Contents(), current))
+                data.set(WorldSaveCoordinator.ActorDataKey, SaveSectionRegistry<ActorExtend>.Pack(current, ModClass.I.GetDeclaration().Version));
             data.age_overgrowth = year - row.Year - Date.getYearsSince(data.created_time);
         }
         else
@@ -74,7 +79,7 @@ internal static partial class PopulationRegister
             {
                 id = id, asset_id = row.Species, subspecies = row.Subspecies,
                 created_time = World.world.getCurWorldTime(), age_overgrowth = Math.Max(0, year - row.Year),
-                name = ProfileName(form, seed, sex, model, id), sex = sex, head = form?.Head ?? -1,
+                name = NameFor(row, id, model), sex = sex, head = form?.Head ?? -1,
                 phenotype_index = form?.Skin ?? 0, phenotype_shade = form?.Shade ?? 0,
                 saved_traits = species.getActorBirthTraits().getTraitsAsStrings(),
                 culture = city?.culture?.id ?? -1, religion = city?.religion?.id ?? -1, language = city?.language?.id ?? -1,
@@ -82,11 +87,18 @@ internal static partial class PopulationRegister
                 clan = row.Clan > 0 ? row.Clan : -1, family = row.Home > 0 ? row.Home : -1,
                 health = Math.Max(1, 100 - row.Wounds), nutrition = Math.Max(0, 100 - row.Shortfall)
             };
+            if (row.Sections != null) data.set(WorldSaveCoordinator.ActorDataKey, row.Sections);
             if (row.Wakan > 0 || seed % 2048 == 0)
             {
                 var talent = new CharacterSaveData { ElementRoot = Affinity(seed) };
-                data.set(WorldSaveCoordinator.ActorDataKey,
-                    ModClass.I.WorldSaves.Actors.PackSection("character", talent, ModClass.I.GetDeclaration().Version));
+                var packed = ModClass.I.WorldSaves.Actors.PackSection("character", talent, ModClass.I.GetDeclaration().Version);
+                if (row.Sections != null)
+                {
+                    var sections = Newtonsoft.Json.Linq.JObject.Parse(row.Sections);
+                    sections["sections"]["character"] ??= Newtonsoft.Json.Linq.JObject.Parse(packed)["sections"]["character"];
+                    packed = sections.ToString(Formatting.None);
+                }
+                data.set(WorldSaveCoordinator.ActorDataKey, packed);
             }
             // 出生和成年特质只按本人的种子抽取，查询与加载顺序无关。
             data.saved_traits = data.saved_traits?.ToList() ?? new List<string>();
@@ -114,17 +126,14 @@ internal static partial class PopulationRegister
         return data;
     }
 
-    /// <summary>命名规则使用出生时的风格与本人性别。</summary>
-    private static string ProfileName(Form form, uint seed, ActorSex sex, Actor model, long id) =>
-        Patch.PatchNameGenerator.ResidentName(form?.Style, sex, seed) ??
-        model?.generateName(MetaType.Unit, seed, sex) ?? id.ToString();
-
     /// <summary>和读取资料共用 ActorData。进入原版后由原版计算上限，恢复已存数值时不重新发放属性。</summary>
     private static Actor CreateResident(Cohort row, WorldTile tile, int year, Kingdom kingdom, City city = null,
         long id = 0, Actor model = null)
     {
         if (id == 0) id = row.IdAt(row.People - 1);
         if (World.world.units.get(id) != null) return null;
+        row.Contents();
+        if (row.Invalid) return null;
         model ??= ModelFor(city, row);
         var data = Describe(row, id, model, year, city, tile);
         if (data == null) return null;
@@ -139,7 +148,12 @@ internal static partial class PopulationRegister
             if (!string.IsNullOrEmpty(outfit.Dye)) data.set(DyeKey, outfit.Dye);
         }
         var actor = World.world.units.loadObject(data);
-        if (actor == null || row.Identity != null) return actor;
+        if (actor == null) return null;
+        if (row.Identity != null)
+        {
+            WorldObjectSaveService.Resume(actor.GetExtend());
+            return actor;
+        }
         actor.updateStats();
         actor.setHealth(actor.getMaxHealth());
         actor.setStamina(actor.getMaxStamina());

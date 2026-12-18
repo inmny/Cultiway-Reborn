@@ -15,19 +15,21 @@ var elders = ((IEnumerable<ActorData>)Run("Elders", city, 20)).ToArray();
 Check(elders.Length == 20 && elders.SequenceEqual(elders.OrderByDescending(p => p.getAge()).ThenBy(p => p.id)), "排行错序");
 Check(member.id == last && member.getAge() == 39 && World.world.units.getSimpleList().Count == count, "查人产生实体");
 var search = AccessTools.Inner(registry, "Search");
-object Find(string query, int wanted)
+async Task<object> Find(string query)
 {
-    var cursor = Activator.CreateInstance(search, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, new object[] { city, query, 0 }, null);
-    var list = (System.Collections.IList)AccessTools.Field(search, "Results").GetValue(cursor);
-    for (int i = 0; i < 60 && list.Count < wanted; i++) AccessTools.Method(search, "Advance").Invoke(cursor, new object[] { wanted });
-    Check(list.Count >= wanted, "未找到" + query);
-    return list[0];
+    using var cursor = (IDisposable)Activator.CreateInstance(search, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+        null, new object[] { city, query, 0, 0, 10 }, null);
+    await Game.WaitUntil(() => (bool)AccessTools.Property(search,"Ready").GetValue(cursor), 3600);
+    AccessTools.Method(search, "Move").Invoke(cursor, new object[] { 0 });
+    var page = (Cultiway.Core.ActorFiltering.PersonPage)AccessTools.Property(search,"Result").GetValue(cursor);
+    Check(page.Matched > 0, "未找到" + query);
+    return Run("InspectEntry", city, page.Rows.First(r => r.Id >= first).Id);
 }
-var match = Find(last.ToString(), 1);
+var match = await Find(last.ToString());
 var district = Run("Locate", city, now);
 var walks = (System.Collections.IList)AccessTools.Field(district.GetType(), "Routes").GetValue(district);
 string name = (string)Run("ResidentName", walks[0]);
-var named = Find(name, 1);
+var named = await Find("=" + name);
 Check((string)AccessTools.Field(named.GetType(), "Name").GetValue(named) == name, "姓名不符");
 int population = World.world.getCivWorldPopulation();
 var actor = (Actor)AccessTools.Method(match.GetType(), "Open").Invoke(match, null);

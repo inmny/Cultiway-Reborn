@@ -166,7 +166,7 @@ internal static partial class PopulationRegister
         // 一次索引当年同户新生儿，避免大城生育时为每户重扫全部独立身份。
         var newborns = new Dictionary<(long Species, long Home, long Clan), Cohort>();
         foreach (var resident in book.Residents)
-            if (resident.Year == year && resident.Parent == 0 && resident.Person == 0 &&
+            if (resident.Year == year && resident.Sections == null && resident.Parent == 0 && resident.Person == 0 &&
                 resident.Shortfall == 0 && resident.Wounds == 0 && resident.PoisonTicks == 0)
                 newborns[(resident.Subspecies, resident.Home, resident.Clan)] = resident;
         int rarePlaces = 2;

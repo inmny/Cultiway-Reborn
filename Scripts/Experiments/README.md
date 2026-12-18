@@ -133,3 +133,14 @@ python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 1
 |`visits`|与 `streets` 同一村庄。暂停时交接 17 人，确认临时名额上限、出生统计、受伤和收藏保护、存读与换图释放。实际鼠标和跟拍需另做[实机对照](../../Doc/规划/化神阶段/观察与返家.md)。|
 
 `population` 和 `million` 共同使用 [出生样本](population_sample.script)。`million` 将实机出生的分组按测试用途放大到一百万，预置房位、年龄和一年余粮。输出 `yearMs` 仅限群体的十二个月结算，`saveMs` 为整份地图保存时间。村务管理截图在副本截图目录的 `million-village.png`。战斗命令使用 `autonomous-storm` 可让两名金丹人物分别补学火龙卷和滚石后自主交战。百人场的 `audits` 每约四分之一世界秒记录存活、敌意、职业、目标和行动约束。
+
+
+### 人物数据与查询联验
+
+在本工作树已准备且停止的独立游戏中运行。输入为 `autonomy.py prepare` 的原始村庄，需包含元婴和金丹样本。`--stress` 增加一年的真实时钟推进及三种查询负载。使用 `--name` 选择同工作树下的指定副本。
+
+```bash
+python3 Scripts/Experiments/verify_people.py /保存位置/sample-0 --stress
+```
+
+[联验脚本](verify_people.py)仅在本次编译时放入[酿酒测试结构](people/BrewingMastery.test)，退出时检查内容并移除。所有存读在临时副本进行。`qualitytest` 故意装入未知组件验证跳过一条的情况。`owner` 和 `restore` 之间重启游戏，检查收起的两把飞剑、师徒关系和技能容器冷却。`metrics` 使用一亿登记居民、二十万名修士与酿酒样例，`high` 追加一万份金丹与百份元神，`check_edge` 检查零值、缺失、取消与个人标识，`check_map` 验证地图正反选，`names` 完整核对姓名片段。`year` 和 `frames` 的帧间隔来自 `Game.NextFrame()`，进程工作集与托管堆分别采样。真实环境和结果见[统一人物数据与查询](../../Doc/规划/化神阶段/统一人物数据与查询.md)。

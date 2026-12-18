@@ -58,7 +58,14 @@ long Last(object census)
 long x = Last(book), y = Last(other);
 Check(x != y && (int)Run("Count", city) == 6 && (int)F(book, "Count") == 3 && (int)F(other, "Count") == 3, "跨界成员重复");
 Check(Run("ReadMember", city, x) == null && Run("ReadMember", city, y) == null, "原世界仍持有迁出者");
+var cross = Cultiway.Content.Autonomy.People.Snapshot("age", "space");
+Check(cross.Read(x, "space") is long leftSpace && cross.Read(y, "space") is long rightSpace && leftSpace != rightSpace &&
+    Cultiway.Content.Autonomy.People.Read(x)?.id == x && Cultiway.Content.Autonomy.People.Read(y)?.id == y,
+    "跨界身份或空间索引不符");
 var prior = (long)Run("DisplacedCount");
 Run("DepartDomain", left);
 Check((long)Run("DisplacedCount") == prior + 3 && Last(other) == y, "洞天撤销影响另一界");
+var moved = Cultiway.Content.Autonomy.People.Snapshot("space");
+Check(moved.Population == cross.Population && (long)moved.Read(x,"space") == 0 &&
+    Equals(moved.Read(y,"space"), cross.Read(y,"space")), "撤界后快照重复或漏人");
 return new { x, y, town = Run("Count", city), displaced = Run("DisplacedCount"), other = F(other, "Count") };

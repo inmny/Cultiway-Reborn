@@ -1,0 +1,10 @@
+namespace Cultiway.Content.PersonData;
+public struct BrewingMastery : Friflo.Engine.ECS.IComponent
+{
+    public int Level;
+    public float Experience;
+    public int SuccessCount;
+    public int FailureCount;
+    public string[] KnownRecipes;
+    [Newtonsoft.Json.JsonIgnore] public float Temporary;
+}

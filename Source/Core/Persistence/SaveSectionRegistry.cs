@@ -64,7 +64,11 @@ public sealed class SaveSection<TContext, TData> : SaveSection<TContext> where T
     /// <summary>仅采集明确的数据记录。</summary>
     internal override JObject Capture(TContext context)
     {
-        TData data = capture(context);
+        return Encode(capture(context));
+    }
+
+    internal JObject Encode(TData data)
+    {
         if (data == null) return null;
         validate?.Invoke(data);
         return JObject.FromObject(data, JsonSerializer.Create(settings));
@@ -93,9 +97,14 @@ public sealed class SaveSectionRegistry<TContext>
     /// <summary>注册稳定编号，同号重复是开发错误。</summary>
     public void Register(SaveSection<TContext> section)
     {
+        if (typeof(TContext) == typeof(ActorExtend) && !sections.ContainsKey(section.Id))
+            PersonRecords.DescribeSection(section.GetType().GenericTypeArguments[1], section.Id);
         sections.Add(section.Id, section);
         orderedSections.Add(section);
     }
+
+    /// <summary>只读查询只采集请求的段，避免触发无关玩法的全量存档。</summary>
+    internal JObject Project(TContext context, string id) => sections.TryGetValue(id, out var section) ? section.Capture(context) : null;
 
     /// <summary>写入当前格式及各部分独立版本，不创建没有内容的部分。</summary>
     public string Capture(TContext context, string modVersion)
@@ -113,12 +122,12 @@ public sealed class SaveSectionRegistry<TContext>
     internal string PackSection<TData>(string id, TData data, string modVersion) where TData : class
     {
         var section = (SaveSection<TContext, TData>)sections[id];
-        var payload = new JObject { [id] = new JObject { ["version"] = section.Version, ["data"] = JObject.FromObject(data) } };
+        var payload = new JObject { [id] = new JObject { ["version"] = section.Version, ["data"] = section.Encode(data) } };
         return Pack(payload, modVersion);
     }
 
     /// <summary>活动对象和独立档案使用相同的外层格式。</summary>
-    private static string Pack(JObject payload, string modVersion)
+    internal static string Pack(JObject payload, string modVersion)
     {
         return new JObject
         {

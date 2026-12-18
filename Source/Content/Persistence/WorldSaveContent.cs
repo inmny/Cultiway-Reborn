@@ -43,6 +43,9 @@ internal static class WorldSaveContent
                     dose.Impurity is >= 0 and <= 1 && !double.IsInfinity(dose.NextAt) && !double.IsNaN(dose.NextAt))
                     actor.E.AddComponent(dose);
             }));
+        PersonRecords.Initialize();
+        actors.Register(new SaveSection<ActorExtend, JObject>("person", "人物扩展", 1,
+            PersonRecords.Capture, PersonRecords.Restore));
         ActorPositionSaveService.Initialize();
     }
 }

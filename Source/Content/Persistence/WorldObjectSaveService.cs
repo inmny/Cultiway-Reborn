@@ -110,6 +110,12 @@ internal static partial class WorldObjectSaveService
                 record.Knowledge = CaptureKnowledge(actor.AE);
                 record.LearnedSkills = actor.AE.GetLearnedSkillsInOrder().Select(Reference).ToList();
             }
+            else if (entity.TryGetComponent(out Custodian resident))
+            {
+                record.DormantSince = resident.Since;
+                record.Knowledge = resident.Knowledge;
+                record.LearnedSkills = resident.Skills.Select(Reference).ToList();
+            }
             else if (entity.TryGetComponent(out BookBinder book)) record.Knowledge = CaptureKnowledge(book.BE);
             record.Parts = record.GrantedSkillAsset == null ? Parts.Capture(entity, ModVersion) : new JObject
             {
@@ -222,6 +228,18 @@ internal static partial class WorldObjectSaveService
     private static void FinishLoad()
     {
         if (pendingLoad == null) return;
+        foreach (var record in pendingLoad.Objects)
+        {
+            if (record.DormantSince is not double since || !record.Id.StartsWith("actor:") ||
+                !long.TryParse(record.Id.Substring(6), out long id) || Loaded.ContainsKey(record.Id)) continue;
+            var holder = Reserve(id, record.Knowledge, since);
+            Loaded.Add(record.Id, holder);
+            var skills = new List<Entity>();
+            foreach (string key in record.LearnedSkills ?? new List<string>())
+                Attempt(record.Id, () => skills.Add(Resolve(key)));
+            holder.GetComponent<Custodian>().Skills = skills.ToArray();
+            foreach (var skill in skills) holder.AddRelation(new SkillMasterRelation { SkillContainer = skill });
+        }
         foreach (WorldObjectRecord record in pendingLoad.Objects)
             if (!Loaded.ContainsKey(record.Id) && !record.Id.StartsWith("object:", StringComparison.Ordinal))
                 Attempt(record.Id, () => Loaded.Add(record.Id, ResolveAnchor(record.Id)));
@@ -281,7 +299,7 @@ internal static partial class WorldObjectSaveService
     /// <summary>只从真实长期对象出发；技能执行、贴图、缓存和待回收对象不作为根。</summary>
     /// <param name="entity">当前运行中的对象。</param>
     private static bool IsRoot(Entity entity) => IsLive(entity) &&
-        (entity.HasComponent<ActorBinder>() || entity.HasComponent<BookBinder>() || entity.HasComponent<CityBinder>() ||
+        (entity.HasComponent<ActorBinder>() || entity.HasComponent<Custodian>() || entity.HasComponent<BookBinder>() || entity.HasComponent<CityBinder>() ||
          entity.HasComponent<SectInventoryBinder>() || entity.HasComponent<SpecialItem>() ||
          entity.HasComponent<YuanshenNodeState>() || entity.HasComponent<YuanshenAnchorState>());
 
@@ -302,6 +320,7 @@ internal static partial class WorldObjectSaveService
             if (actor.Actor == null || !actor.Actor.isAlive() || actor.Actor.asset.skip_save) return null;
             id = "actor:" + actor.ID;
         }
+        else if (entity.TryGetComponent(out Custodian resident)) id = "actor:" + resident.Id;
         else if (entity.TryGetComponent(out BookBinder book))
         {
             if (World.world.books.get(book.ID)?.isAlive() != true) return null;
@@ -372,6 +391,7 @@ internal static partial class WorldObjectSaveService
     /// <summary>换世界时释放待恢复的资料。</summary>
     private static void Clear()
     {
+        dormant.Clear();
         SpellV4Creations.Clear();
         pendingLoad = null;
         References.Clear();
@@ -387,7 +407,7 @@ internal static partial class WorldObjectSaveService
     /// <param name="normalize">采集时整理稳定状态的方法。</param>
     private static void Component<T>(string id, Action<T> validate = null, Func<T, T> normalize = null) where T : struct, IComponent
         => Parts.Register(new SaveSection<Entity, ComponentSaveValue<T>>(id, id, 1,
-            entity => entity.TryGetComponent(out T value) ? new ComponentSaveValue<T> { Value = normalize == null ? value : normalize(value) } : null,
+            entity => entity.TryGetComponent(out T value) && !(entity.HasComponent<ActorBinder>() && personal.Contains(typeof(T))) ? new ComponentSaveValue<T> { Value = normalize == null ? value : normalize(value) } : null,
             (entity, data) => entity.AddComponent(data.Value), data => validate?.Invoke(data.Value), settings: Json.Settings));
 
     /// <summary>每类关系拥有独立版本，目标编号通过同一转换器处理。</summary>
@@ -397,7 +417,7 @@ internal static partial class WorldObjectSaveService
             entity =>
             {
                 var relations = entity.GetRelations<T>();
-                if (relations.Length == 0 || typeof(T) == typeof(SkillMasterRelation) && entity.HasComponent<ActorBinder>()) return null;
+                if (relations.Length == 0 || typeof(T) == typeof(SkillMasterRelation) && (entity.HasComponent<ActorBinder>() || entity.HasComponent<Custodian>())) return null;
                 var data = new RelationValues();
                 JsonSerializer serializer = JsonSerializer.Create(Json.Settings);
                 for (int i = 0; i < relations.Length; i++) data.Values.Add(JObject.FromObject(relations[i], serializer));

@@ -155,15 +155,25 @@ internal static class ActorJournal
             list.Add(ActorPortraitStage.Frame(other) ?? Icon("iconMasterApprentice"), T(role) + "  ·  " + other.getName(), detail,
                 () => WindowNewCreatureInfo.Visit(other));
         }
+        void Kin(Friflo.Engine.ECS.Entity entity, string role, MasterApprenticeRelation relation)
+        {
+            string detail = string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount);
+            if (entity.TryGetComponent(out ActorBinder binder)) { Person(binder.Actor, role, detail); return; }
+            long id = Persistence.WorldObjectSaveService.PersonId(entity);
+            if (Autonomy.People.Read(id) is not { } data) return;
+            list.Add(Icon("iconMasterApprentice"), T(role) + "  ·  " + data.name, detail, () =>
+            {
+                if (Autonomy.People.Activate(id) is { } found) WindowNewCreatureInfo.Visit(found);
+            });
+        }
         if (owner.HasMaster())
         {
-            var relation = owner.GetMasterRelation();
-            Person(owner.GetMaster(), "Teacher", string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount));
+            var link = owner.GetMasterRelation();
+            Kin(link.Master, "Teacher", link);
         }
         foreach (var entity in owner.E.GetIncomingLinks<MasterApprenticeRelation>().Entities)
-            if (entity.TryGetComponent(out ActorBinder binder) && entity.TryGetRelation<MasterApprenticeRelation, Friflo.Engine.ECS.Entity>(owner.E, out var relation))
-                Person(binder.Actor, relation.IsSuccessor ? "Successor" : "Student",
-                    string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount));
+            if (entity.TryGetRelation<MasterApprenticeRelation, Friflo.Engine.ECS.Entity>(owner.E, out var relation))
+                Kin(entity, relation.IsSuccessor ? "Successor" : "Student", relation);
         if (owner.sect != null)
         {
             list.Add(Icon("iconSect"), owner.sect.name, T("Sect"), () => WindowNewCreatureInfo.VisitChapter(nameof(SectPage)));

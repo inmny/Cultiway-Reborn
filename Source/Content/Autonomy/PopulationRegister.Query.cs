@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core;
+using Cultiway.Core.ActorFiltering;
+using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -92,19 +95,12 @@ internal static partial class PopulationRegister
     internal static IEnumerable<ActorData> Elders(City city, int limit)
     {
         if (limit <= 0 || city?.isAlive() != true) yield break;
-        var book = Local(city);
-        int year = WorldCalendar.Year(World.world.getCurWorldTime());
-        var candidates = book.Residents.SelectMany(row => row.Units.Select(range => (Age: year - row.Year, Range: range)))
-            .Concat(city.units.Concat(book.Pending).Where(actor => actor.isAlive() && actor.city == city).Distinct().Select(actor => (Age: actor.getAge(), Range: new Members(actor.id, 1))))
-            .OrderByDescending(item => item.Age).ThenBy(item => item.Range.First);
-        foreach (var item in candidates)
-            for (long id = item.Range.First; id < item.Range.End; id++)
-            {
-                var data = ReadMember(city, id) ?? World.world.units.get(id)?.data;
-                if (data == null) continue;
-                yield return data;
-                if (--limit == 0) yield break;
-            }
+        var page = People.Town(city, "age").Query("age", limit);
+        foreach (var hit in page.Rows)
+        {
+            var data = ReadPerson(hit.Id);
+            if (data != null) yield return data;
+        }
     }
 
     /// <summary>列表、姓名检索和编号直查共用本人的体貌、脚点及头像。</summary>
@@ -118,98 +114,86 @@ internal static partial class PopulationRegister
         return new Match(city, id, name, age, row.Study, row.Wounds, point, look?.Idle[0]);
     }
 
-    /// <summary>按户内偏移越过前面的整段，只为当前页读取人物资料。</summary>
-    internal static int MemberPage(City city, int kind, int offset, int limit, List<Match> results)
+    internal static Match? InspectEntry(City town, long id)
     {
-        var book = Local(city);
-        int total = 0;
-        foreach (var row in book.Residents)
-        {
-            if (kind == 2 && row.Study > 0 || kind == 4 && row.Study == 0) continue;
-            int begin = Math.Max(0, offset - total);
-            total += row.People;
-            if (results.Count >= limit || begin >= row.People) continue;
-            var model = ModelFor(city, row);
-            for (int i = begin; i < row.People && results.Count < limit; i++)
-            {
-                long id = row.IdAt(i);
-                results.Add(Present(city, row, id, NameFor(row, id, model), model));
-            }
-        }
-        return total;
+        var row = Local(town).Find(id);
+        if (row == null) return null;
+        var model = ModelFor(town, row);
+        return Present(town, row, id, NameFor(row, id, model), model);
     }
 
-    /// <summary>仅取姓名时不恢复整套人物组件。</summary>
-    private static string NameFor(Cohort row, long id, Actor model)
-    {
-        if (row.Identity != null) return JsonConvert.DeserializeObject<ActorData>(row.Identity, JsonHelper.read_settings).name;
-        var form = row.AppearanceFor(id);
-        return ProfileName(form, row.PersonalSeed(id), form?.Sex ?? model?.data.sex ?? ActorSex.None, model, id);
-    }
-
-    /// <summary>村务姓名查询。先查已知人和当前行人，再分帧扫描未展开的成员。编号查询直接二分。</summary>
-    internal sealed class Search
+    /// <summary>每个窗口只保留当前页和翻页边界，旧世界或新条件会撤销后台工作。</summary>
+    internal sealed class Search : IDisposable
     {
         private readonly City town;
         private readonly Census book;
+        private readonly long revision;
         private readonly string text;
-        private readonly int filter;
-        private readonly IEnumerator<long> ids;
-        private readonly HashSet<long> found = new();
-        private readonly Dictionary<long, Actor> models = new();
-        private readonly bool byNumber;
-        private readonly long number;
-        internal readonly List<Match> Results = new();
-        internal bool Finished { get; private set; }
+        private readonly int filter, order, pageSize;
+        private readonly int units;
+        private readonly float created;
+        private readonly PersonSnapshot snapshot;
+        private readonly PersonCondition condition;
+        private readonly CancellationTokenSource stop = new();
+        private readonly List<PersonHit?> cursors = new() { null };
+        private Task<PersonPage> pending;
+        internal PersonPage Result { get; private set; }
+        internal bool Ready => pending?.IsCompleted == true;
+        internal int Page { get; private set; } = -1;
 
-        internal Search(City city, string query, int kind)
+        internal Search(City city, string query, int kind, int sorting, int size)
         {
             town = city;
             book = Local(city);
+            revision = book.Revision;
+            units = city.units.Count;
+            created = Time.unscaledTime;
             text = query;
             filter = kind;
-            byNumber = long.TryParse(query, out number);
-            ids = Candidates().GetEnumerator();
+            order = sorting;
+            pageSize = size;
+            var columns = new List<string> { "duty", order == 0 ? "merit" : "name" };
+            condition = new PersonCondition("duty", kind == 0 ? PersonTest.AtLeast : PersonTest.Equal, Math.Max(1,kind));
+            string term = query.Trim();
+            if (long.TryParse(term, out long id)) condition = condition.And(new PersonCondition("id", PersonTest.Equal, id));
+            else if (term.Length > 0)
+            {
+                columns.Add("name");
+                condition = condition.And(term.StartsWith("=", StringComparison.Ordinal)
+                    ? new PersonCondition("name", PersonTest.Equal, term.Substring(1))
+                    : new PersonCondition("name", PersonTest.Contains, term));
+            }
+            snapshot = People.Town(city, columns.ToArray());
+            Move(0);
         }
 
-        internal bool Applies(City city, string query, int kind) => town == city && text == query && filter == kind && Local(city) == book;
+        internal bool Applies(City city, string query, int kind, int sorting) => !snapshot.Expired && town == city &&
+            text == query && filter == kind && order == sorting && Local(city) == book && book.Revision == revision &&
+            units == city.units.Count && (Page > 0 || pending != null || Time.unscaledTime - created < 10f);
 
-        private IEnumerable<long> Candidates()
+        internal void Move(int page)
         {
-            if (byNumber) { yield return number; yield break; }
-            var routes = Locate(town, World.world.getCurWorldTime()).Routes.Select(walk => walk.Id).ToArray();
-            foreach (long unit in routes) yield return unit;
-            var rows = book.Residents.ToArray();
-            foreach (var row in rows)
-                if (row.Identity != null && row.People == 1) yield return row.IdAt(0);
-            foreach (var row in rows)
+            if (Ready)
             {
-                if (row.Identity != null) continue;
-                foreach (var run in row.Units.ToArray())
-                    for (long i = run.First; i < run.End; i++) yield return i;
+                if (pending.Status == TaskStatus.RanToCompletion && !snapshot.Expired)
+                {
+                    Result = pending.Result;
+                    if (Result.Rows.Length > 0 && cursors.Count == Page + 1) cursors.Add(Result.Rows.Last());
+                }
+                else if (pending.IsFaulted) ModClass.LogError(pending.Exception.ToString());
+                pending = null;
             }
+            if (pending != null || page == Page) return;
+            Page = page >= 0 && page < cursors.Count ? page : 0;
+            Result = null;
+            pending = snapshot.QueryAsync(order == 0 ? "merit" : "name", pageSize, condition, order == 0,
+                after: cursors[Page], cancel: stop.Token);
         }
 
-        /// <summary>只多找下一页，保存游标。字串或城市变化时由窗口抛弃本次查找。</summary>
-        internal bool Advance(int wanted)
+        public void Dispose()
         {
-            if (Finished || Results.Count >= wanted || town?.isAlive() != true || Local(town) != book) return false;
-            int previous = Results.Count;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (Results.Count < wanted && clock.Elapsed.TotalMilliseconds < 1.5)
-            {
-                if (!ids.MoveNext()) { Finished = true; break; }
-                long id = ids.Current;
-                var row = book.Find(id);
-                if (row == null || found.Contains(id) || filter == 2 && row.Study > 0 || filter == 4 && row.Study == 0) continue;
-                if (!models.TryGetValue(row.Subspecies, out var model) || model?.isAlive() != true)
-                    models[row.Subspecies] = model = ModelFor(town, row);
-                string name = NameFor(row, id, model);
-                if (!byNumber && name.IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                found.Add(id);
-                Results.Add(Present(town, row, id, name, model));
-            }
-            return Finished || previous != Results.Count;
+            stop.Cancel();
+            stop.Dispose();
         }
     }
 }

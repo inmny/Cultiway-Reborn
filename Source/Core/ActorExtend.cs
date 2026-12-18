@@ -928,7 +928,9 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         var relation = relations[0];
         // 检查师傅是否还存在
         if (relation.Master.IsNull) return false;
-        var masterActor = relation.Master.GetComponent<ActorBinder>().Actor;
+        // 已归档的师父仍占有师承关系。等本人回到场上才可亲自传授。
+        if (!relation.Master.TryGetComponent(out ActorBinder binder)) return true;
+        var masterActor = binder.Actor;
         if (masterActor.isRekt()) return false;
         return true;
     }
@@ -947,9 +949,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         var masterEntity = relations[0].Master;
         if (masterEntity.IsNull) return null;
 
-        var masterBinder = masterEntity.GetComponent<ActorBinder>();
-
-        return masterBinder.Actor;
+        return masterEntity.TryGetComponent(out ActorBinder masterBinder) ? masterBinder.Actor : null;
     }
 
     /// <summary>

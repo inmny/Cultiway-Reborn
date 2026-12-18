@@ -1,0 +1,25 @@
+await Load(saved);
+long startId = long.Parse(File.ReadAllText(Path.Combine(saved, "first.txt")));
+var clock = System.Diagnostics.Stopwatch.StartNew();
+var snapshot = Cultiway.Content.Autonomy.People.Snapshot("name", "age");
+var ms = clock.Elapsed.TotalMilliseconds;
+var name = (string)snapshot.Read(startId + 99999999, "name");
+var cond = new Cultiway.Core.ActorFiltering.PersonCondition("name", Cultiway.Core.ActorFiltering.PersonTest.Contains, name);
+clock.Restart();
+var task = snapshot.QueryAsync("age", 25, cond);
+int frames = 0;
+while (!task.IsCompleted)
+{
+    await Game.NextFrame();
+    frames++;
+}
+
+return new
+{
+    name,
+    ms,
+    frames,
+    task.Result.Matched,
+    task.Result.Unknown,
+    elapsed = clock.Elapsed.TotalMilliseconds
+};

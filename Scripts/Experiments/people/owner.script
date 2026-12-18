@@ -1,0 +1,81 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(t => t.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+long id = World.world.map_stats.id_unit;
+double now = World.world.getCurWorldTime();
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+var info = new JObject
+{
+    ["People"] = 100,
+    ["Year"] = WorldCalendar.Year(now) - 28,
+    ["Subspecies"] = model.subspecies.id,
+    ["Species"] = model.asset.id,
+    ["Lifespan"] = 150,
+    ["Adult"] = 15
+};
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = new JArray(info), ["Month"] = month }.ToString());
+Run("Clear");
+var skill = new Cultiway.Content.PersonData.BrewingMastery
+{
+    Level = 7,
+    Experience = 5.5f,
+    KnownRecipes = new[]
+    {
+        "lime",
+        "pear"
+    },
+    Temporary = 12
+};
+Check((bool)Run("ChangePerson", city, id, 20, "BrewingMastery", skill), "写入");
+Check((bool)Run("ChangePerson", city, id + 1, 1, "BrewingMastery", null), "删除");
+var live = (Actor)Run("OpenMember", city, id);
+var owner = live.GetExtend();
+Check(owner.E.TryGetComponent(out Cultiway.Content.PersonData.BrewingMastery mastery) && mastery.Level == 7 && mastery.Temporary == 0, "未恢复");
+for (int i = 0; i < 2; i++)
+{
+    var design = Cultiway.Content.Artifacts.ArtifactComposer.ComposeDesign(new Cultiway.Content.Artifacts.ArtifactDesignRequest
+    {
+        Shape = ItemShapes.Sword,
+        Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+        Level = new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 },
+        Name = "交接剑" + i
+    });
+    var blueprint = Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.FromComposeResult(design);
+    var item = Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.Materialize(blueprint, live.getName());
+    owner.AddSpecialItem(item);
+    if (owner.IsArtifactEquipped(item)) Check(owner.UnequipArtifact(item, true), "收回飞剑");
+}
+
+var provider = registry.Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+foreach (string key in new[] { "v4.fire_pillar", "v4.ice_lance" })
+{
+    var spell = (Entity)AccessTools.Method(provider, "CreateLearnable").Invoke(null, new object[] { key, live, false });
+    Check(Cultiway.Core.Skills.SkillOwnershipService.Learn(owner, spell) == Cultiway.Core.Skills.SkillOwnershipResult.Added, "学习失败 " + key);
+    Cultiway.Core.Skills.SkillCooldownService.Start(owner, spell, 60f);
+}
+var pupils = city.units.Where(a => a.isAlive() && a.id != id && !a.GetExtend().HasMaster()).Take(3).ToArray();
+foreach (var a in pupils)
+    a.GetExtend().E.AddRelation(new Cultiway.Core.Components.MasterApprenticeRelation { Master = owner.E, Intimacy = 50 });
+var svc = registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+object Blocked() => AccessTools.Method(svc, "BlockedBy").Invoke(null, new object[] { owner });
+Check(Blocked() == null, "无法归还 " + Blocked());
+var book = Run("Local", city);
+var row = Activator.CreateInstance(AccessTools.Inner(registry, "Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(info.ToString(), row);
+Check((bool)Run("ReturnResident", live, city, book, row, month), "归还");
+long town = city.id;
+var ids = pupils.Select(a => a.id).ToArray();
+Game.Resume();
+for (int i = 0; i < 8; i++)
+    await Game.NextFrame();
+Config.paused = true;
+await Game.WaitUntil(() => (bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation), 3600);
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+File.WriteAllText(Path.Combine(saved, "test.json"), new JObject { ["id"] = id, ["town"] = town, ["ids"] = new JArray(ids) }.ToString());
+return new
+{
+    id,
+    town,
+    ids
+};

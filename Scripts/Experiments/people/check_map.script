@@ -1,0 +1,27 @@
+await Load(saved);
+long startId = long.Parse(File.ReadAllText(Path.Combine(saved, "first.txt")));
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var token = Cultiway.Core.ActorFiltering.ActorFilterToken.FromPredicate(new Cultiway.Core.ActorFiltering.ActorFilterEntry("cultisys", Cultisyses.Xian.id, "修仙"));
+var no = Cultiway.Core.ActorFiltering.ActorFilterToken.FromSymbol(Cultiway.Core.ActorFiltering.ActorFilterTokenKind.Not);
+int Total(Cultiway.Core.ActorFiltering.ActorFilterToken[] filter)
+{
+    var visitors = ((System.Collections.IEnumerable)Run("Visitors", city, true, filter)).Cast<object>();
+    int sum = 0;
+    foreach (var entry in visitors)
+        sum += (int)AccessTools.Field(entry.GetType(), "Item3").GetValue(entry);
+    return sum;
+}
+
+int yes = Total(new[] { token });
+int other = Total(new[] { token, no });
+Check(yes == 200000 && yes + other == 100000000, "地图不符 " + yes + "/" + other);
+var list = Cultiway.Content.Autonomy.People.Town(city, "age", "cultivation.Xian.level");
+var cond = new Cultiway.Core.ActorFiltering.PersonCondition("cultivation.Xian.level", Cultiway.Core.ActorFiltering.PersonTest.Exists);
+var chosen = list.Query("age", 50, cond);
+Check(chosen.Matched == 200000 + city.units.Count(a => a.GetExtend().E.HasComponent<Xian>()) && chosen.Rows.Count(x => x.Id >= startId) > 0, "候选人错误");
+return new
+{
+    yes,
+    other,
+    chosen.Matched
+};

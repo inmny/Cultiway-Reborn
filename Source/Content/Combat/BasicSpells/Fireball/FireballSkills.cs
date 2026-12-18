@@ -70,6 +70,6 @@ internal sealed class FireballSkills : ICanInit
         public int Uses;
         public int Temper;
         public FireballResearch Research;
-        public float Remaining;
+        [RemainingSeconds] public float Remaining;
     }
 }

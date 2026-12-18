@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Components;
 using Cultiway.Core;
+using Cultiway.Content.Persistence;
 using Cultiway.Utils.Extension;
 using Newtonsoft.Json;
 using Friflo.Engine.ECS;
@@ -76,6 +77,11 @@ internal static partial class PopulationRegister
     {
         ResetDistricts();
         ClearCounts();
+        ResetDirectory();
+        lifetime.Cancel();
+        lifetime.Dispose();
+        lifetime = new();
+        words = null;
         towns = new();
         displaced = null;
         reliefMonth = -1;
@@ -95,6 +101,7 @@ internal static partial class PopulationRegister
 
     private static void StoreRefugees()
     {
+        ResetDirectory();
         displaced.RemoveAll(c => c.Residents.Count == 0);
         World.world.map_stats.custom_data ??= new SaveCustomData();
         World.world.map_stats.custom_data.set(RefugeKey, displaced.Count == 0 ? "" : JsonConvert.SerializeObject(displaced));
@@ -107,6 +114,7 @@ internal static partial class PopulationRegister
         Recount(census, city.id);
         PrepareForms(census, city);
         census.Revision++;
+        ResetDirectory();
         countsDirty = true;
         if (census.Count > 0 && city.isAlive() && city.getTile() is { } tile) census.LastTile = tile.data.tile_id;
         census.Dirty = census.Residents.Count >= Dense;
@@ -155,7 +163,7 @@ internal static partial class PopulationRegister
             return false;
         }
         bool individual = roll % 16 == 2 && census.Named < PersonalQuota(city);
-        var row = individual ? null : census.Residents.Find(r => r.Person == 0 && r.Year == year &&
+        var row = individual ? null : census.Residents.Find(r => r.Person == 0 && r.Sections == null && r.Year == year &&
             r.Subspecies == species && r.Species == parent.asset.id && r.Home == home && r.Parent == parent.id && r.Other == partner.id);
         if (row == null)
         {
@@ -308,9 +316,10 @@ internal static partial class PopulationRegister
                 var person = row.Take(1);
                 handoffs.Add((member, member.data, true));
                 Name(census, city, person);
-                person.Identity = null;
+                bool restored = person.Identity != null;
+                person.Identity = person.Sections = null;
                 member.data.set(RecordKey, JsonConvert.SerializeObject(person, Compact));
-                RestorePerson(member, person);
+                RestorePerson(member, person, restored);
                 budget--;
             }
         }
@@ -358,7 +367,11 @@ internal static partial class PopulationRegister
     {
         int year = (int)(census.Month / 12) + 1;
         int aged = 0;
-        foreach (var row in census.Residents) if (year - row.Year >= row.Lifespan) aged += row.People;
+        foreach (var row in census.Residents) if (year - row.Year >= row.Lifespan)
+        {
+            aged += row.People;
+            row.ReleaseOwners();
+        }
         if (aged > 0) census.Residents.RemoveAll(row => year - row.Year >= row.Lifespan);
         if (city != null)
         {
@@ -392,15 +405,13 @@ internal static partial class PopulationRegister
         return Admit(city, census, row, tile, Activation.Employment) != null;
     }
 
-    /// <summary>新建的家庭关系、修行、随身物与玩家改动均需完整人物保存。</summary>
+    /// <summary>仅在所有资料均有归属且无需在场执行时，允许从原版单位交回名册。</summary>
     private static bool Retain(Actor actor)
     {
         var owner = actor.GetExtend();
         return actor.hasFamily() || actor.hasLover() || actor.hasClan() || actor.isFavorite() || actor.data.custom_name ||
             actor.isImportantPerson() || actor.isWarrior() || actor.hasArmy() || actor.hasEquipment() && actor.equipment.hasItems() ||
-            owner.sect != null || owner.HasMaster() || owner.E.GetIncomingLinks<Cultiway.Core.Components.MasterApprenticeRelation>().Count != 0 || owner.GetItems().Any() ||
-            owner.GetLearnedSkillsInOrder().Count != 0 || owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
-            owner.HasCultisys<Knight>() || owner.HasCultisys<Yao>() || YaoBeasts.SpiritBond.Other(actor) != null;
+            owner.sect != null || WorldObjectSaveService.BlockedBy(owner) != null || owner.HasCultisys<Yao>() || YaoBeasts.SpiritBond.Other(actor) != null;
     }
 
     /// <summary>临时补员可以归组，独立居民只在没有外部关系和工作时保存原身份。</summary>
@@ -420,7 +431,7 @@ internal static partial class PopulationRegister
         }
         long month = WorldCalendar.MonthIndex(now);
         actor.data.get(TermKey, out long term, original == 0 ? 0L : long.MaxValue);
-        if (month < term || !Ordinary(actor) || !ResidentActivity.TryRest(actor, now)) return false;
+        if (month < term || !ResidentActivity.TryArchive(actor, now)) return false;
         ResidentActivity.Wake(actor);
         var census = Local(city);
         if (census.Count > 0 && census.Month != month) return false;
@@ -448,6 +459,7 @@ internal static partial class PopulationRegister
             actor.data.parent_id_1 > 0 && actor.data.parent_id_1 != row.Parent ||
             actor.data.parent_id_2 > 0 && actor.data.parent_id_2 != row.Other) return false;
         // 保留完整的个人快照。过去的交接记录不能递归嵌入新快照。
+        if (!actor.TryGetExtend(out var extension) || WorldObjectSaveService.BlockedBy(extension) != null) return false;
         row.Bind(actor.id);
         row.Forms = new[] { Form.From(actor) };
         actor.getName();
@@ -457,6 +469,10 @@ internal static partial class PopulationRegister
         // 原版自定义字典转换器会把显式 null 恢复成缺少存储的容器，沿用原版省略空字段的规则。
         try { row.Identity = JsonConvert.SerializeObject(actor.data, Compact); }
         finally { actor.data.set(RecordKey, ticket); }
+        row.Sections = null;
+        row.Wakan = 0;
+        row.ArchivedAt = World.world.getCurWorldTime();
+        WorldObjectSaveService.Suspend(extension);
         Name(census, city, row);
         census.Residents.Add(row);
         actor.data.set(OriginKey, 0L);

@@ -1,3 +1,5 @@
+using Cultiway.Const;
+using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -455,8 +457,13 @@ internal static partial class PopulationRegister
     private static bool Matches(City city, Cohort row, WorldTile tile, ActorFilterToken[] filter)
     {
         if (filter == null || filter.Length == 0) return true;
-        return ActorFilterExpression.Evaluate(filter, null, null, (descriptor, value) =>
+        return ActorFilterExpression.EvaluateKnown(filter, (descriptor, value) =>
         {
+            if (descriptor.IsCultisys)
+            {
+                var system = Core.Progression.ProgressionService.GetRegistered(value);
+                return system == null ? null : OwnsSystem(row, system.GetType().GenericTypeArguments.FirstOrDefault());
+            }
             if (!long.TryParse(value, out long id)) return false;
             if (descriptor.Id == WorldboxGame.MetaTypes.GeoRegion.id)
                 return WorldboxGame.I.GeoRegions.EnumerateRegionsForTile(tile.tile_id).Any(r => r.getID() == id);
@@ -471,7 +478,8 @@ internal static partial class PopulationRegister
                 MetaType.Language => city.language?.id == id,
                 MetaType.Kingdom => city.kingdom?.id == id,
                 MetaType.Alliance => city.kingdom?.getAlliance()?.id == id,
-                _ => false
+                MetaType.Army => row.Original()?.army == id,
+                _ => descriptor.MetaType == MetaTypeExtend.Sect.Back() ? false : null
             };
         });
     }

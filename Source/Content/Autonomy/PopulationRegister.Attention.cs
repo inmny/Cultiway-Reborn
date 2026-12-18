@@ -69,15 +69,7 @@ internal static partial class PopulationRegister
     /// <summary>只在同一行程第一次看清时取名。预览与正式恢复共用一份资料。</summary>
     private static string ResidentName(Walk walk)
     {
-        if (!string.IsNullOrEmpty(walk.Name)) return walk.Name;
-        if (!string.IsNullOrEmpty(walk.Row.Identity))
-            walk.Name = JsonConvert.DeserializeObject<ActorData>(walk.Row.Identity, JsonHelper.read_settings)?.name;
-        if (string.IsNullOrEmpty(walk.Name))
-        {
-            var form = walk.Row.AppearanceFor(walk.Id);
-            walk.Name = ProfileName(form, walk.Seed, form?.Sex ?? walk.Model.data.sex, walk.Model, walk.Id);
-        }
-        return walk.Name;
+        return walk.Name ??= NameFor(walk.Row, walk.Id, ModelFor(walk.Tile.zone?.city, walk.Row) ?? walk.Model);
     }
 
     /// <summary>只有原版实际请求人物信息时才交接。暂停和播放都交给同一个人物提示。</summary>

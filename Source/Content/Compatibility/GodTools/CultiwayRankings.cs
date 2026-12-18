@@ -68,7 +68,11 @@ internal static partial class CultiwayRankings
     {
         api.Group(Group, "Cultiway", 600);
         RegisterActorFields(api);
-        RegisterElders(api);
+        RegisterPeople(api, "elders", "age", "age", 95);
+        RegisterPeople(api, "cultivators", "cultivation.Xian.level", "realm", 96);
+        RegisterPeople(api, "fortunes", "actor.money", "money", 97);
+        RegisterPeople(api, "teachers", "pupils", "apprentices", 98);
+        RegisterPeople(api, "talents", "talent", "talent", 99);
         RegisterBooks(api);
         RegisterSpells(api);
         RegisterRegions(api);
@@ -107,32 +111,42 @@ internal static partial class CultiwayRankings
         });
     }
 
-    /// <summary>分城取前百再归并，完整演员和城册居民参加同一长寿榜。点击才挂载。</summary>
-    private static void RegisterElders(GodToolsRankingApi api)
+    private readonly struct RankedPerson(long id, string name, Sprite portrait, double value)
     {
-        const string source = "cultiway:elders";
-        api.Source<ActorData>(source, OldestResidents, row => Key(row.id), row => row.name,
-            _ => SpriteTextureLoader.getSprite(RegionIcon), key =>
+        internal readonly long Id = id;
+        internal readonly string Name = name;
+        internal readonly double Value = value;
+        internal readonly Sprite Portrait = portrait;
+    }
+
+    /// <summary>第三方窗口只接受枚举。因此每种指标单独求全域前百，窗口中的二次筛选限于本榜。</summary>
+    private static void RegisterPeople(GodToolsRankingApi api, string board, string metric, string label, int order)
+    {
+        string source = "cultiway:" + board;
+        IEnumerable<RankedPerson> Read()
+        {
+            var snapshot = Autonomy.People.Snapshot(metric, "duty");
+            var filter = new Core.ActorFiltering.PersonCondition("duty", Core.ActorFiltering.PersonTest.AtLeast, 1);
+            if (metric == "pupils") filter = filter.And(new Core.ActorFiltering.PersonCondition(metric, Core.ActorFiltering.PersonTest.AtLeast, 1));
+            var page = snapshot.Query(metric, 100, filter);
+            foreach (var hit in page.Rows)
             {
-                if (!ParseKey(key, out long id)) return;
-                var member = World.world.units.get(id);
-                if (member == null)
-                    foreach (var city in World.world.cities.list)
-                        if (city.isAlive() && (member = Autonomy.PopulationRegister.OpenMember(city, id)) != null) break;
-                if (member == null || !member.isAlive()) return;
+                var (name, portrait) = Autonomy.PopulationRegister.Card(hit.Id);
+                yield return new RankedPerson(hit.Id, name ?? Key(hit.Id), portrait, Convert.ToDouble(hit.Value) * (metric == "talent" ? 100d : 1d));
+            }
+        }
+        api.Source<RankedPerson>(source, Read, row => Key(row.Id), row => row.Name,
+            row => row.Portrait ?? SpriteTextureLoader.getSprite(RegionIcon), key =>
+            {
+                if (!ParseKey(key, out long id) || Autonomy.People.Activate(id) is not { } member) return;
                 SelectedUnit.clear();
                 SelectedUnit.select(member);
                 Cultiway.UI.WindowNewCreatureInfo.Show();
             });
-        api.Field<ActorData>(source, "age", Locale + "age", "Number", row => api.Number(row.getAge()));
-        api.Field<ActorData>(source, "name", Locale + "name", "Text", row => api.Text(row.name));
-        api.Board(source, Locale + "elders", Group, 95, RegionIcon, "age", "name");
+        api.Field<RankedPerson>(source, label, Locale + label, "Number", row => api.Number(row.Value));
+        api.Field<RankedPerson>(source, "name", Locale + "name", "Text", row => api.Text(row.Name));
+        api.Board(source, Locale + board, Group, order, RegionIcon, label, "name");
     }
-
-    /// <summary>每城前百包含全图前百的所有候选，年龄相同按原版编号决定顺序。</summary>
-    private static IEnumerable<ActorData> OldestResidents() => World.world.cities.list.Where(city => city.isAlive())
-        .SelectMany(city => Autonomy.PopulationRegister.Elders(city, 100))
-        .OrderByDescending(row => row.getAge()).ThenBy(row => row.id).Take(100);
 
     private static void RegisterBooks(GodToolsRankingApi api)
     {
