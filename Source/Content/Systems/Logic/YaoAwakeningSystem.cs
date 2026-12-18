@@ -16,7 +16,7 @@ public sealed class YaoAwakeningSystem : QuerySystem<YaoAwakeningPotential, Acto
     private const int CandidatesPerBatch = 8;
 
     private readonly List<Entity> expired = new();
-    private readonly List<Actor> awakeningCandidates = new();
+    private readonly List<(Actor Actor, Entity Entity)> awakeningCandidates = new();
     /// <summary>跟随世界时间的批次间隔。</summary>
     private Core.Performance.SimulationPeriod period;
     /// <summary>下批从上批之后继续，避免永远只处理查询开头的八只动物。</summary>
@@ -50,17 +50,18 @@ public sealed class YaoAwakeningSystem : QuerySystem<YaoAwakeningPotential, Acto
             processed++;
 
             Actor actor = binder.Actor;
-            if (actor == null || actor.isRekt())
+            if (actor == null || actor.isRekt() || actor.id != binder.ID)
             {
                 expired.Add(entity);
                 return;
             }
 
-            YaoAwakeningService.AccrueExposure(actor.GetExtend(), ref potential);
-            entity.GetComponent<YaoAwakeningPotential>() = potential;
+            // 同一编号重新显化时，上一批的绑定可能已经退场，禁止在查询中补建扩展。
+            if (!actor.TryGetExtend(out var owner) || owner.E != entity) return;
+            YaoAwakeningService.AccrueExposure(owner, ref potential);
 
-            if (YaoAwakeningService.MeetsAwakeningThresholds(actor.GetExtend(), ref potential))
-                awakeningCandidates.Add(actor);
+            if (YaoAwakeningService.MeetsAwakeningThresholds(owner, ref potential))
+                awakeningCandidates.Add((actor, entity));
         });
 
         scanOffset = scanOffset + processed >= visited ? 0 : scanOffset + processed;
@@ -71,10 +72,11 @@ public sealed class YaoAwakeningSystem : QuerySystem<YaoAwakeningPotential, Acto
         }
 
         int awakened = 0;
-        foreach (Actor actor in awakeningCandidates)
+        foreach (var (actor, entity) in awakeningCandidates)
         {
             if (awakened >= 2) break;
-            if (YaoAwakeningService.TryAwaken(actor.GetExtend())) awakened++;
+            if (actor.isAlive() && actor.TryGetExtend(out var owner) && owner.E == entity &&
+                YaoAwakeningService.TryAwaken(owner)) awakened++;
         }
     }
 }
