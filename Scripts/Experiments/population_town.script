@@ -62,15 +62,28 @@ Actor Spawn()
     Ready(actor);
     return actor;
 }
+// 建造超额城的那一帧也会触发交工事件。临时保护布景人物，等城册进入稳定边界再恢复。
+var protectedIds = city.units.Where(a => a.isFavorite()).Select(a => a.id).ToArray();
+foreach (var actor in city.units) actor.data.favorite = true;
 var crowd = Enumerable.Range(0, 172).Select(i => Spawn()).ToArray();
+foreach (var actor in crowd) actor.data.favorite = true;
 World.world.units.checkContainer();
 Config.paused = false;
 await Game.WaitUntil(() => city.units.Count >= 200, 800);
 Config.paused = true;
 await Game.WaitUntil(Boundary, 3600);
-var plain = crowd.Where(a => !a.hasClan() && !a.GetExtend().HasCultisys<Xian>() &&
+foreach (var actor in city.units) actor.data.favorite = protectedIds.Contains(actor.id);
+Check(Count() == 0, "额外布景人口进入城册");
+// 新生样本可能已收到原版状态或被新交接队列接走，短休用例必须从仍在本城的普通人中选取。
+var plain = crowd.Where(a => a.isAlive() && a.city == city && !a.hasAnyStatusEffect() && !a.isBaby() &&
+    !a.isWarrior() && !a.isCarryingResources() && !a.hasClan() && !a.GetExtend().HasCultisys<Xian>() &&
     !a.GetExtend().HasCultisys<Magic>() && !a.GetExtend().HasCultisys<Knight>() && !a.isImportantPerson());
-var parent = plain.First();
+var parent = plain.First(person =>
+{
+    Ready(person);
+    person.current_tile.zone.visible = false;
+    return (bool)Call("ResidentActivity", "Safe", person);
+});
 var other = plain.Skip(1).First(a => a.subspecies == parent.subspecies);
 Call("ResidentActivity", "ResumeAll");
 Ready(parent);

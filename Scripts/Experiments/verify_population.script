@@ -1,4 +1,5 @@
-// 成年补员验收
+// 成年补员验收，锁住原先在场的居民，使自主入户不改变对照人数。
+foreach (var actor in city.units) actor.data.favorite = true;
 var json = Read();
 foreach (var row in json["Residents"]) row["Year"] = (int)row["Year"] - 23;
 Write(json);

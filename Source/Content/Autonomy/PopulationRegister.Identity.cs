@@ -50,6 +50,9 @@ internal static partial class PopulationRegister
         public long Born, Lost, Fallen, Harvested, Processed, Conscripted, Graduated;
         /// <summary>按当前城市月份计算的成年人数和低频独立人数。</summary>
         [JsonIgnore] public int Adults, Named;
+        /// <summary>当前月份的常驻预算和实际占用的学习计划数。身份快照不占计划。</summary>
+        [JsonIgnore] public int? ActiveShare;
+        [JsonIgnore] public int Studying;
         /// <summary>每户占用名额的右边界，按人口编号二分定位。</summary>
         [JsonIgnore] public readonly System.Collections.Generic.List<int> Ends = new();
         /// <summary>尚未被原版批次接收的居民。跟随当前逻辑步，不能作为新的空床。</summary>
@@ -81,7 +84,7 @@ internal static partial class PopulationRegister
     {
         book.Ends.Clear();
         book.InvalidateMembers();
-        book.Adults = book.Named = book.Count = 0;
+        book.Adults = book.Named = book.Studying = book.Count = 0;
         int year = (int)(book.Month / 12) + 1;
         foreach (var row in book.Residents)
         {
@@ -91,6 +94,7 @@ internal static partial class PopulationRegister
             book.Ends.Add(book.Count);
             if (year - row.Year >= row.Adult) book.Adults += row.People;
             if (row.Person != 0) book.Named++;
+            if (row.Study > 0 || row.Wakan > 0) book.Studying++;
         }
     }
 
@@ -135,7 +139,26 @@ internal static partial class PopulationRegister
     internal static int Independent(City city) => Local(city).Named;
     private static int Quota(City city, int total) => (int)(total * (.4 / Math.Max(1, townCount) +
         .6 * Math.Min(1d, Residents(city) / (double)Math.Max(1, registered))));
-    private static int ActiveQuota(City city) => Math.Max(8, Quota(city, Budget(registered).Active));
+    private static int ActiveQuota(City city) => Local(city).ActiveShare ?? Quota(city, Budget(registered).Active);
+
+    /// <summary>以累计人口划分整数席位，所有城的常驻份额之和恰等于世界预算。</summary>
+    private static void DistributeSeats()
+    {
+        int assigned = 0, index = 0;
+        long people = 0;
+        var budget = Budget(registered);
+        foreach (var city in World.world.cities.list)
+        {
+            if (city == null || !city.isAlive()) continue;
+            people += Residents(city);
+            index++;
+            double share = (double)index / townCount;
+            if (registered > 0) share = .4 * share + .6 * people / registered;
+            int end = index == townCount ? budget.Active : (int)(budget.Active * share);
+            Local(city).ActiveShare = end - assigned;
+            assigned = end;
+        }
+    }
     /// <summary>超额时多抽查几位，每步至多安全交还一人，仍保留任务与玩家关注保护。</summary>
     internal static int ReturnChecks(City city)
     {
@@ -181,6 +204,7 @@ internal static partial class PopulationRegister
         census.Pending.Add(member);
         handoffs.Add((member, member.data, true));
         if (!defer) Store(city, census);
+        admitted++;
         RestorePerson(member, person, restored);
         Testing.SimulationLab.Active?.Session.Add("population.virtual.arrived");
         return member;
@@ -191,6 +215,7 @@ internal static partial class PopulationRegister
     {
         if (restored)
         {
+            ResumeTimers(member, person);
             BindLinks(member, person);
             if (person.WakeAt > 0) deadlines.Remove((person.WakeAt, member.id));
             if (Crafting.CraftSessionService.HasActiveCraft(member))
@@ -222,6 +247,8 @@ internal static partial class PopulationRegister
     internal static void BirthGift(Actor child, Actor parent, Actor partner)
     {
         if (child?.data == null || parent?.data == null || child.city == null || !child.asset.civ) return;
+        nativeBorn++;
+        ReadyToLeave(child);
         uint seed = Mix(parent.id, partner?.id ?? 0, child.id);
         if (Favoured(parent, seed)) GrantGift(child, seed);
     }
@@ -239,6 +266,10 @@ internal static partial class PopulationRegister
         if (granted) return;
         Initiate(child, seed, 0);
         child.data.set("Cultiway.Residents.Gift", true);
+        // 命格随人终身保存。保证出生首月在场，此后按实际任务和保护关系调度。
+        long month = WorldCalendar.MonthIndex(World.world.getCurWorldTime());
+        child.data.get(TermKey, out long through, 0L);
+        child.data.set(TermKey, Math.Max(through, month + 1));
     }
 
     /// <summary>灵根沿用生来确定的元素，已吸收的灵力只转交一次。</summary>

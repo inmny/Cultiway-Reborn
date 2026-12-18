@@ -36,6 +36,8 @@ internal static partial class PopulationRegister
         {
             double delta = (next?.LocalTime ?? World.world.getCurWorldTime()) - LocalTime;
             if (ArchivedAt.HasValue) ArchivedAt += delta;
+            if (Timers != null)
+                foreach (string key in new System.Collections.Generic.List<string>(Timers.Keys)) Timers[key] += delta;
             if (PoisonTicks > 0) PoisonDue += delta;
             if (SlowedUntil > 0) SlowedUntil = Math.Max(0, SlowedUntil + delta);
             if (Identity != null) Persistence.WorldObjectSaveService.MoveClock(IdAt(0), delta);

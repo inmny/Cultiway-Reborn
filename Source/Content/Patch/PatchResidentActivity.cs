@@ -6,6 +6,26 @@ namespace Cultiway.Content.Patch;
 /// <summary>只从明确允许省去实体返回值的自然出生入口分流。手动创造、神迹和具名出生保持原行为。</summary>
 internal static class PatchResidentActivity
 {
+    /// <summary>入屋和交工产生候选，统一在下一次模拟边界检查。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.stayInBuilding))]
+    [HarmonyPatch(typeof(Actor), nameof(Actor.endJob))]
+    private static void Finished(Actor __instance) => PopulationRegister.ReadyToLeave(__instance);
+
+    /// <summary>保留原版首都可达性与选址，只复查原版人数判定为未自立的城镇。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(BehKingCheckNewCityFoundation), "hasCitiesWithoutPopulation")]
+    private static void Expansion(Kingdom pKingdom, ref bool __result)
+    {
+        if (!__result || pKingdom.capital?.getTile() is not { } capital) return;
+        foreach (var city in pKingdom.getCities())
+            if (city.countUnits() <= 30 && city.getTile() is { } tile && tile.reachableFrom(capital) &&
+                PopulationRegister.NeedsSettlers(city)) return;
+        __result = false;
+    }
+
+    /// <summary>新城实际建立后才为它预留开拓人手。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(BehKingCheckNewCityFoundation), "moveSomeUnitsToNewCity")]
+    private static void Settlement(City pNewCity, City pFromCity) => PopulationRegister.FoundSettlement(pFromCity, pNewCity);
+
     [HarmonyPrefix, HarmonyPatch(typeof(BabyMaker), "newImmediateBabySpawn")]
     private static bool Immediate(Actor pParent1, Actor pParent2) => !PopulationRegister.TryBirth(pParent1, pParent2, immediate: true);
 

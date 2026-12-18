@@ -12,8 +12,32 @@ internal static class PatchFamilyFarming
 {
     /// <summary>只调整基础代谢计时，保留原版全员分批结算、世界法则和剩余倒计时。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.updateTimerNutrition))]
-    private static void NutritionClock(ref float pElapsed) =>
-        pElapsed *= SimGlobals.m.interval_nutrition_decay / FamilyFarmService.NutritionInterval;
+    private static void NutritionClock(MapBox __instance, ref float pElapsed)
+    {
+        if (pElapsed <= 0 || __instance.isPaused()) return;
+        var clock = nutrition.GetOrCreateValue(__instance.map_stats);
+        float elapsed = pElapsed * SimGlobals.m.interval_nutrition_decay / FamilyFarmService.NutritionInterval;
+        pElapsed = elapsed + clock.Carry;
+        // 原版每一批最多结算一回，保留跨过触发点的余量供下一批追赶。
+        clock.Carry = System.Math.Max(0, pElapsed - System.Math.Max(0, __instance.timer_nutrition_decay));
+    }
+
+    /// <summary>随地图资料一起失效的原版代谢余量。</summary>
+    private sealed class NutritionClockState
+    {
+        /// <summary>还未交给原版批次的时间。</summary>
+        internal float Carry;
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, NutritionClockState> nutrition = new();
+
+    /// <summary>在城内且即将断粮时由本地余粮救济，避免短日历来不及走到仓库。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.updateNutritionDecay))]
+    private static void Relief(Actor __instance, bool pDoStarvationDamage)
+    {
+        if (!pDoStarvationDamage || __instance.city == null || __instance.current_tile?.zone?.city != __instance.city ||
+            __instance.subspecies == null || __instance.getNutrition() > __instance.subspecies.getMetabolicRate()) return;
+        Autonomy.PopulationRegister.Relieve(__instance);
+    }
 
     /// <summary>全村缓存来自家庭田块，不再执行围绕风车的原版扫描。</summary>
     /// <param name="pCity">准备刷新农业缓存的村庄。</param>

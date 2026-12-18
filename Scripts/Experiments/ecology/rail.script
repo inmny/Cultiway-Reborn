@@ -1,0 +1,48 @@
+// 在同国两城之间造两座车站、铺实轨。线路发布采用正式站点图的输入格式。
+await Load(@"__LIVE__");
+var map = World.world;
+var registryAssembly = registry.Assembly;
+var planner = registryAssembly.GetType("Cultiway.Content.Railways.RailTrackRoutePlanner");
+var routes = registryAssembly.GetType("Cultiway.Content.Railways.RailwayRouteService");
+var fleet = registryAssembly.GetType("Cultiway.Content.Railways.RailwayFleetService");
+var flag = DebugConfig.isOn(DebugOption.CityInfiniteResources);
+var stations = new List<Building>();
+try
+{
+    DebugConfig.setOption(DebugOption.CityInfiniteResources,true);
+    var origin = map.cities.list.First(c => c.isAlive() && c.kingdom.getCities().Any(o=>o!=c && o.isAlive()));
+    var target = origin.kingdom.getCities().First(c=>c!=origin && c.isAlive());
+    foreach (var city in new[]{origin,target})
+    {
+        var tile = city.zones.SelectMany(z=>z.tiles).Where(t=>t.zone.city==city && t.Type.ground && !t.hasBuilding() && !t.Type.block)
+            .OrderBy(t=>Math.Abs(t.x-128)+Math.Abs(t.y-128)).First();
+        var station=map.buildings.addBuilding(Cultiway.Content.Buildings.TrainStation.id,tile);
+        Check(station!=null && station.city==city,"站点归属错误");
+        station.setKingdom(city.kingdom);
+        stations.Add(station);
+    }
+    var a=stations[0];var b=stations[1];
+    var track=(List<WorldTile>)AccessTools.Method(planner,"BuildPath").Invoke(null,new object[]{a,b});
+    Check(track!=null && track.Count>10,"无法规划轨道");
+    foreach(var tile in track)
+    {
+        AccessTools.Method(planner,"ClearForTrack").Invoke(null,new object[]{tile});
+        tile.setTopTileType(Cultiway.Content.TopTileTypes.TrainTrack);
+    }
+    AccessTools.Method(typeof(TrainTrackRepairSystem),"RegisterLink").Invoke(null,new object[]{a,b,track});
+    var cars=new[]{Cultiway.Content.Railways.TrainCarKind.Passenger};
+    var locomotive=AccessTools.Method(fleet,"TryBuild").Invoke(null,new object[]{a,cars});
+    Check(locomotive!=null,"造车失败");
+    var graph = new Dictionary<long,List<Cultiway.Core.Pathfinding.PortalConnection>>();
+    graph[a.id]=new List<Cultiway.Core.Pathfinding.PortalConnection>{new Cultiway.Core.Pathfinding.PortalConnection(b.id,8)};
+    graph[b.id]=new List<Cultiway.Core.Pathfinding.PortalConnection>{new Cultiway.Core.Pathfinding.PortalConnection(a.id,8)};
+    AccessTools.Method(routes,"Update").Invoke(null,new object[]{graph,stations});
+    int Seats()=>(int)AccessTools.Method(routes,"SeatsBetween").Invoke(null,new object[]{origin,target});
+    int available=Seats();
+    Check(available>0,"正常列车未提供空座");
+    track[track.Count/2].setTileTypes("soil_low",null);
+    AccessTools.Method(typeof(TrainTrackRepairSystem),"MarkTileDamaged").Invoke(null,new object[]{track[track.Count/2]});
+    Check(Seats()==0,"断轨仍可用");
+    return new {source=origin.id,target=target.id,available,broken=Seats(),length=track.Count};
+}
+finally {DebugConfig.setOption(DebugOption.CityInfiniteResources,flag);}

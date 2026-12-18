@@ -29,6 +29,8 @@ internal static class ResidentActivity
     private static int cityCursor;
     private static readonly Dictionary<long, int> offsets = new();
     private static readonly Dictionary<long, int> visitors = new();
+    /// <summary>交接轮询与家族访问各自推进。</summary>
+    private static readonly Dictionary<long, int> candidates = new();
 
     /// <summary>保护可见、正在受击、处于移动中及重要身份的人物。</summary>
     internal static bool OutOfView(Actor actor) => actor.current_tile?.zone != null &&
@@ -47,14 +49,12 @@ internal static class ResidentActivity
         ModClass.I.SubWorldManager?.IsAway(actor) != true;
 
     /// <summary>只在主线程的批次边界移交，手动任务、修行者、工匠保留原精度。</summary>
-    internal static bool TryRest(Actor actor, double now) => RestActor(actor, now, false);
-    internal static bool TryArchive(Actor actor, double now) => RestActor(actor, now, true);
-    private static bool RestActor(Actor actor, double now, bool archive)
+    internal static bool TryRest(Actor actor, double now)
     {
         if (actor?.batch == null || PopulationRegister.Visiting(actor) || actor.timer_action < .65f || resting.ContainsKey(actor.id) || !Safe(actor) ||
             Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
-            !actor.TryGetExtend(out var owner) || !archive && (owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
-            owner.HasCultisys<Knight>()) || owner.HasCultisys<Yao>() || !archive && (owner.sect != null ||
+            !actor.TryGetExtend(out var owner) || (owner.HasCultisys<Xian>() || owner.HasCultisys<Magic>() ||
+            owner.HasCultisys<Knight>()) || owner.HasCultisys<Yao>() || (owner.sect != null ||
             Crafting.CraftSessionService.HasActiveCraft(actor))) return false;
         var jobs = World.world.units.getJobManager();
         var rest = new Rest(actor, now);
@@ -107,13 +107,13 @@ internal static class ResidentActivity
             else Wake(rest.Person);
         }
         PopulationRegister.AdvanceVisits(now);
-        PopulationRegister.Settle(now);
+        PopulationRegister.Schedule(now);
+        PopulationRegister.DrainReady(now);
         var cities = World.world.cities.list;
         if (cities.Count == 0) return;
         if (cityCursor >= cities.Count) cityCursor = 0;
         var city = cities[cityCursor++];
         if (city == null || !city.isAlive()) return;
-        PopulationRegister.Schedule(now);
         if (city.units.Count == 0) return;
         offsets.TryGetValue(city.id, out int index);
         // 家族与契约按连续顺序轮转，不能被劳力批次步长跳过。
@@ -123,10 +123,13 @@ internal static class ResidentActivity
         visitors[city.id] = visit + 1;
         if (!city.isInDanger())
         {
+            candidates.TryGetValue(city.id, out int cursor);
             int attempts = PopulationRegister.ReturnChecks(city);
             for (int i = 0; i < attempts && i < city.units.Count; i++)
             {
-                var candidate = city.units[(visit + i) % city.units.Count];
+                var candidate = city.units[cursor % city.units.Count];
+                cursor = (cursor + 1) % city.units.Count;
+                candidates[city.id] = cursor;
                 if (PopulationRegister.TryReturn(candidate, now)) return;
             }
             ClanLineage.Visit(member);
@@ -151,6 +154,7 @@ internal static class ResidentActivity
         waiting = new BatchActors();
         offsets.Clear();
         visitors.Clear();
+        candidates.Clear();
         cityCursor = 0;
         next = 0;
     }

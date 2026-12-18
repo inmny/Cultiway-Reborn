@@ -1,0 +1,21 @@
+// 紧随自然运行，在已暂停的月末检查真实交接以及归档结果。
+var now = World.world.getCurWorldTime();
+var towns = World.world.cities.list.Where(c => c.isAlive()).ToArray();
+var counts = (Dictionary<string,long>)Run("ExecutionCounts");
+long sum = counts.Where(entry => entry.Key != "Native" && entry.Key != "Direct" && entry.Key != "Admitted" && entry.Key != "Checks")
+    .Sum(entry => entry.Value);
+Check(counts["Checks"] == sum, "交接成功与失败计数不守恒");
+var groups = towns.Select(c => Run("Local", c)).ToArray();
+object Read(object obj, string key) => AccessTools.Field(obj.GetType(), key).GetValue(obj);
+var people = groups.SelectMany(g => ((System.Collections.IList)Read(g,"Residents")).Cast<object>()).ToList();
+int full = people.Count(r => Read(r,"Identity") != null);
+int kids = people.Count(r => Read(r,"Identity") != null && WorldCalendar.Year(now) - (int)Read(r,"Year") < (int)Read(r,"Adult"));
+int timers = people.Count(r => Read(r,"Timers") != null);
+int quota = towns.Sum(c => (int)Run("ActiveQuota",c));
+int active = towns.Sum(c => (int)Run("OnRoll",c));
+int learning = groups.Sum(g => (int)Read(g,"Studying"));
+int named = groups.Sum(g => (int)Read(g,"Named"));
+var report = new {counts, active, quota, full, kids, timers, named, learning};
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+return report;

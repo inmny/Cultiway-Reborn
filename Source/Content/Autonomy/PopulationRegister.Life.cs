@@ -42,6 +42,7 @@ internal static partial class PopulationRegister
                 if (Count(town) != 0) dueTowns.Enqueue(town);
                 if (Local(town).Residents.Exists(r => r.PoisonTicks > 0)) afflicted.Add(town);
             }
+            DistributeSeats();
         }
         int work = Math.Min(8, dueTowns.Count);
         for (int i = 0; i < work; i++)
@@ -54,6 +55,7 @@ internal static partial class PopulationRegister
             else arrivals.Enqueue(city);
         }
         if (dueTowns.Count != 0) return;
+        Settle(now);
         int transfers = Math.Min(8, arrivals.Count);
         for (int i = 0; i < transfers; i++)
         {
@@ -122,8 +124,10 @@ internal static partial class PopulationRegister
         book.Need = MonthlyFood(city);
         if (labour > 0 && safe && VillageDutyService.IsWorkMonth(city))
         {
-            WorkFields(city, book, labour);
-            FarmEstate(city, book, labour - book.Jobs);
+            // 优先收割田庄已播作物，剩余劳力进入原版麦田，避免重复分派。
+            FarmEstate(city, book, labour);
+            WorkFields(city, book, labour - book.Jobs);
+            if (labour - book.Jobs >= 4) AssistOutpost(city, book);
             Produce(city, book, labour - book.Jobs);
         }
         if (WorldLawLibrary.world_law_hunger.isEnabled()) SupplyNeighbours(city, book);
@@ -139,7 +143,7 @@ internal static partial class PopulationRegister
                 tutor ??= actor;
                 students += 4;
             }
-        int available = Math.Max(0, PersonalQuota(city) - book.Named);
+        int available = Math.Max(0, PersonalQuota(city) - book.Studying);
         int places = Math.Min(2, Math.Max(0, ActiveQuota(city) - OnRoll(city)));
         var babies = Families(book, tasks, room, year);
         for (int i = 0; i < tasks.Length; i++)
@@ -147,7 +151,8 @@ internal static partial class PopulationRegister
             var row = book.Residents[i];
             if (row.Wounds > 0 && row.Shortfall == 0) row.Wounds = Math.Max(0, row.Wounds - 15);
             if (!safe || students <= 0 || !(tasks[i].Study || row.Wakan > 0) || row.Shortfall > 0 || row.Wounds > 0) continue;
-            if (row.Person == 0 && available <= 0) continue;
+            bool beginning = row.Study == 0 && row.Wakan == 0;
+            if (beginning && available <= 0) continue;
             float paid = WorldWakanService.WithdrawClean(tutor.current_tile.tile_id, 1f);
             if (paid <= 0) continue;
             if (row.Person == 0)
@@ -158,8 +163,8 @@ internal static partial class PopulationRegister
                     book.Residents.Add(row);
                 }
                 Name(book, city, row);
-                available--;
             }
+            if (beginning) available--;
             students--;
             row.Study++;
             row.Wakan += paid;
@@ -175,12 +180,21 @@ internal static partial class PopulationRegister
                 resident.Shortfall == 0 && resident.Wounds == 0 && resident.PoisonTicks == 0 && resident.Forms?.Length == 1)
                 newborns[(resident.Subspecies, resident.Home, resident.Clan, resident.Lifespan, resident.Forms[0].Sex)] = resident;
         var additions = new Dictionary<Cohort, List<Descent>>();
-        int rarePlaces = 2;
+        // 同月高资质出生可短时借用席位。若前一批仍在执行，后续孩子保留资质进入独立档案。
+        int rarePlaces = Math.Min(2, Math.Max(0, ActiveQuota(city) + 2 - OnRoll(city) - pendingAdmissions.Count));
         foreach (var child in babies)
         {
             // 每次分娩先判命格，独立成长的名额不挤掉罕见新生儿。
             int chosen = (int)(((long)child.People + Mix(child.Seed, book.Month, 7) % 2048) / 2048);
             int ordinary = Math.Min(places, (child.People - chosen + (int)(child.Seed % 16)) / 16);
+            if (chosen > rarePlaces && available > 0)
+            {
+                var gifted = child.Take(1);
+                Name(book, city, gifted);
+                gifted.Seed = (gifted.Seed & ~2047u) | 2048u;
+                book.Residents.Add(gifted);
+                available--;
+            }
             chosen = Math.Min(chosen, rarePlaces);
             rarePlaces -= chosen;
             int admitted = chosen + ordinary;

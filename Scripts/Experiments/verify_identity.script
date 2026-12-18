@@ -8,6 +8,9 @@ var chosen = plain.FirstOrDefault(actor =>
     return (bool)Call("PopulationRegister", "TryReturn", actor, now);
 });
 Check(chosen != null, "未选出可保留原身份的普通居民");
+// 等待原版对象撤出的几帧也会调度其他居民。固定其余居民在场，隔离这一次归档与恢复。
+foreach (var actor in city.units)
+    if (actor != chosen && actor.isAlive()) actor.data.favorite = true;
 var oldId = chosen.id;
 var original = chosen.getName();
 var sex = chosen.data.sex;
@@ -21,7 +24,7 @@ SaveManager.saveWorldToDirectory(save);
 await Load(save);
 city = World.world.cities.get(cityId);
 Check(World.world.units.get(oldId) == null && Count() == 1 &&
-      (int)Call("PopulationRegister", "Independent", city) == 1, "同一人重复在场或丢失");
+      (int)Call("PopulationRegister", "Independent", city) == 1, $"同一人重复在场或丢失 {Count()} / {World.world.units.get(oldId)!=null}");
 var raw = (ActorData)Call("PopulationRegister", "ReadMember", city, oldId);
 raw.get("Cultiway.Lod.Sample", out int sample, 0);
 raw.get("cultiway.actor", out string sheet, "");

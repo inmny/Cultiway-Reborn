@@ -182,3 +182,32 @@ python3 Scripts/Experiments/ecology.py /tmp/eco-plains --summarize
 四城受控压力组可运行 `python3 Scripts/Experiments/ecology.py /tmp/eco-pressure.json --pressure /tmp/eastern/world-100`。使用含四座安全城市和文明人物的样本，脚本在临时副本中每城准备 500 组共 2,500 万名居民、额外住房及口粮，执行一次正式月结，核对每城收支，存读后按编号复查孩子与双亲。普通功能检查使用 `--sample` 指定 `autonomy.py prepare` 生成的村庄目录。
 
 单城亿人受控压力测试沿用 `autonomy.py districts`。它给定已有的居民、住房和口粮，用于检查编号、供养、显示、并行一致性、月结与存读。自然开局和压力组采用各自的验收口径，参见[人口生态与多城繁衍](../../Doc/规划/化神阶段/人口生态与多城繁衍.md)。
+
+### 固定玩家开局和逐月对照
+
+先启动隔离游戏，再用 `--founders` 把四处各 16 人的世界保存在 `world` 子目录。两份代码各用自己的副本，`--initial` 指向同一世界。首年保持初始日长，随后切换日历。对照时读取两边日志中最后一个共同月份，核对 `map.wbox` 的 SHA-256、配置和实际日长。
+
+```bash
+python3 Scripts/Experiments/ecology.py 初始 --founders --template boring_plains --seed 91657
+python3 Scripts/Experiments/ecology.py 甲 --initial 初始/world --template boring_plains --seed 91657 --day 0.1 --years 600 --wall 520 --checkpoint-at-end
+python3 Scripts/Experiments/ecology.py 乙 --initial 初始/world --template boring_plains --seed 91657 --day 0.1 --years 600 --wall 520 --checkpoint-at-end
+python3 Scripts/Experiments/ecology.py 核对.json --compare 甲 乙
+```
+
+`--checkpoint-at-end` 保留末帧到输出目录的 `end` 子目录。`--resume --initial 甲/end --day 0.1` 可以继续观察，必须填写存档中的实际日长。续跑从读档月开始重新统计。生成世界和继续运行各使用新的输出目录。不同副本共享机器时，游戏帧耗会相互影响。`tailP50`、`tailP95` 取最后至多 120 个逐月分位数的中位数，快进时每月样本帧数可能很少。
+
+`--review transition` 紧跟自然运行，记录实际出生、接管、归档、保护原因、额度、快照、低频学习、幼儿和计时状态，并将当时的世界保存为 `districts`。其余检查从该目录复制临时世界。选择有人口、带未过期计时状态和同国两城的样本，迁居检查还需一座实体不超过 30、总人口过 30 的新城及富余口粮。水路需要有空余地块供布置海面，铁路需要可铺轨的两座同国城市。示例采用四十五年平原样本。
+
+```bash
+python3 Scripts/Experiments/ecology.py 交接 --review transition
+python3 Scripts/Experiments/ecology.py 恢复 --review restore --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 日历 --review calendar --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 迁居 --review journey --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 铁路 --review rail --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 港口 --review sea --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 创法 --review archive --checkpoint 交接/districts
+```
+
+专项在隔离副本中控制劳力、日长、空床、抵达时间、交通条件或移民法则。铁路用真实车站、手铺线路和实车验证断轨，海面用两个原版港口与运输船查通路。自然运行不执行这些布置。`--pressure` 仍单列预置四城亿人验证。
+
+`--review archive` 在样本中登记一个实伤引出炎柱的阶段，保存再加载，对照全部自创术定义和世界恢复报告，并复查普通居民没有启灵潜力时的处理。`--compare` 输出的 `total` 是城内活动与登记人口之和，`world` 还包含在途人口。`above110Months` 是活动人数超过各城预算总和 110% 的采样月份数，分母取 `sampledMonths`。续跑头部单列 `resumed` 和 `startingWorldPopulation`，读入的在场人物不计为创始人。实测口径与边界见[人口执行与聚落发展](../../Doc/规划/化神阶段/人口执行与聚落发展.md)。

@@ -1,0 +1,15 @@
+World.world.save_manager.loadWorld(@"__INPUT__");
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Config.paused = true;
+var map = World.world;
+map.units.checkContainer();
+var enabledBoosts = boosts.Where(b => DebugConfig.isOn(b)).ToArray();
+var units = map.units.getSimpleList().Where(a => a.asset.civ && a.isAlive()).ToArray();
+var chosen = units.Select(a => a.current_tile).Distinct().ToList();
+var settlements = units.Select(a => a.asset.id).Distinct().ToList();
+bool restart = __RESTART__;
+int initial = restart ? units.Length : 0;
+int founders = restart ? 0 : units.Length;
+if (restart && Math.Abs(WorldCalendar.DaySeconds - __DAYS__f) > .0001f) throw new InvalidOperationException("续跑日长与样本不符");
+if ((!restart && founders != 64) || enabledBoosts.Length != 0) throw new InvalidOperationException("初始居民或世界规则不符 " + founders);
+Randy.resetSeed(seed);

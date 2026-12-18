@@ -1,0 +1,23 @@
+// 长跑产生的创法阶段必须与施法者一并读回。另查不具备潜力的普通人能安全退出启灵检查。
+await Load(@"__LIVE__");
+var assembly = registry.Assembly;
+var service = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations");
+var type = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design");
+var data = new JObject
+{
+    ["Rules"]=3, ["Basis"]="v4.fireball", ["Affixes"]=new JArray(),
+    ["Stages"]=new JArray(new JObject { ["Spell"]="v4.fire_pillar", ["On"]="Damage", ["Condition"]="Always" })
+};
+AccessTools.Method(service,"Restore").Invoke(null,new[]{data.ToObject(type)});
+JArray Designs() => JArray.FromObject(AccessTools.Method(service,"CaptureDefinitions").Invoke(null,null));
+var original=Designs();
+Check(original.Count>0,"缺少自创法术");
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+await Load(saved);
+Check(JToken.DeepEquals(original,Designs()),"跨档的阶段、触发条件或后招变化");
+var person = World.world.units.getSimpleList().First(a=>a.asset.civ && a.isAlive() && !a.GetExtend().E.HasComponent<YaoAwakeningPotential>());
+var awakening=assembly.GetType("Cultiway.Content.YaoBeasts.YaoAwakeningService");
+Check(!(bool)AccessTools.Method(awakening,"TryAwaken").Invoke(null,new object[]{person.GetExtend()}),"无潜力人物被启灵");
+Check(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count==0,"有世界对象未恢复");
+return new {person.id,designs=original.Count,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count};

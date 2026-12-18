@@ -1,10 +1,12 @@
 // 前半段沿用自然调查的建图逻辑，四个落点都走玩家放人入口。
-if (initial != 0) throw new InvalidOperationException("初始文明人口非零");
+bool resumed = __CONTINUED__;
+if (!resumed && initial != 0) throw new InvalidOperationException("初始文明人口非零");
 map.units.checkContainer();
 var register = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister", true);
 var local = AccessTools.Method(register, "Local");
 var onRoll = AccessTools.Method(register, "OnRoll");
 var quota = AccessTools.Method(register, "ActiveQuota");
+var counters = AccessTools.Method(register, "ExecutionCounts");
 var monthIndex = AccessTools.Method(typeof(WorldCalendar), "MonthIndex");
 long Month() => (long)monthIndex.Invoke(null, new object[] { map.getCurWorldTime() });
 long first = Month();
@@ -13,7 +15,8 @@ var clock = Stopwatch.StartNew();
 var process = System.Diagnostics.Process.GetCurrentProcess();
 float day = __DAYS__f;
 int years = __YEARS__;
-var header = new { scenario, template, seed, initial, founders, settlements, enabledBoosts,
+var header = new { scenario, template, seed, resumed, initial, founders, settlements, enabledBoosts,
+    startingWorldPopulation = map.getCivWorldPopulation(),
     sites = chosen.Select(t => new { t.x, t.y }).ToArray(), MapBox.width, start, first,
     originalDay = WorldCalendar.DaySeconds, dayAfterYearOne = day, years,
     oldAge = WorldLawLibrary.world_law_old_age.isEnabled(), hunger = WorldLawLibrary.world_law_hunger.isEnabled(),
@@ -46,7 +49,7 @@ void Sample(long month)
     frames.Sort();
     double Ms(double q) => frames.Count == 0 ? 0 : frames[(int)((frames.Count - 1) * q)];
     process.Refresh();
-    var sample = new { month, currentDay = WorldCalendar.DaySeconds, kingdoms = map.kingdoms.list.Count,
+    var sample = new { month, execution = counters?.Invoke(null, null), currentDay = WorldCalendar.DaySeconds, kingdoms = map.kingdoms.list.Count,
         houses = map.map_stats.housesBuilt, wars = map.map_stats.warsStarted,  seconds = map.getCurWorldTime() - start, wall = clock.Elapsed.TotalSeconds,
         total, largest, towns, world = map.getCivWorldPopulation(), bornAll = map.map_stats.creaturesBorn - born,
         diedAll = map.map_stats.deaths - deaths, units = map.units.Count, frameCount = frames.Count,
@@ -76,7 +79,7 @@ while (clock.Elapsed.TotalSeconds < __WALL__)
     }
     advancedAt = clock.Elapsed.TotalSeconds;
     Sample(month);
-    if (next <= 12 && month >= 12 && WorldCalendar.DaySeconds != day && !WorldCalendar.SetDaySeconds(day))
+    if (!resumed && next <= 12 && month >= 12 && WorldCalendar.DaySeconds != day && !WorldCalendar.SetDaySeconds(day))
         throw new InvalidOperationException("日长切换失败");
     next = month + 1;
     if (total >= 100000000 && largest * 2L < total) { reason = "goal"; break; }

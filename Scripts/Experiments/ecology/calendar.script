@@ -1,0 +1,42 @@
+// 固定同一批自然出生的人和生产投入，在暂停期间只切换日历。试算的田庄不写回原城。
+await Load(@"__LIVE__");
+var city = World.world.cities.list.OrderByDescending(c => (int)Run("Count",c)).First();
+var book = Run("Local",city);
+var people = (int)Run("Count",city);
+var farm = registry.Assembly.GetType("Cultiway.Content.FamilyFarming.FamilyFarmService",true);
+var interval = AccessTools.Property(farm,"NutritionInterval");
+var original = WorldCalendar.DaySeconds;
+object Read(object b,string key) => AccessTools.Field(b.GetType(),key).GetValue(b);
+void Set(object b,string key,object v) => AccessTools.Field(b.GetType(),key).SetValue(b,v);
+var results = new List<object>();
+var start = World.world.getCurWorldTime();
+var required = (double)Run("MonthlyFood",city);
+try
+{
+    foreach(float day in new[]{6f,2f,1f,.5f,.1f})
+    {
+        Check(WorldCalendar.SetDaySeconds(day),"无法切换日历");
+        double need = (double)Run("MonthlyFood",city);
+        var estate = Activator.CreateInstance(book.GetType(),true);
+        var period = (float)interval.GetValue(null);
+        Check(Math.Abs(30*day/period-4)<.001 && Math.Abs(need-required)<.0001,"月代谢漂移");
+        Run("TendFields",estate,100,40,4,1,false,false);
+        Check((double)Read(estate,"Reaped")==0,"提前收获");
+        Run("TendFields",estate,100,40,4,1,true,false);
+        Check((double)Read(estate,"Reaped")==160,"产量变化");
+        Set(estate,"WardBeds",100000);
+        Run("TendFields",estate,100,40,4,1,true,false);
+        Check((double)Read(estate,"Reaped")==320,"增建住宅影响耕地");
+        Set(estate,"Flour",512d);
+        Run("TendFields",estate,100,40,4,1,true,false);
+        Check((double)Read(estate,"Reaped")==320,"满仓仍生产");
+        results.Add(new{day,period,need,people});
+    }
+}
+finally {WorldCalendar.SetDaySeconds(original);}
+int pressure=(int)Run("HousingPressure",city,book);
+city.status.housing_total+=100;
+Check((int)Run("HousingPressure",city,book)==pressure-100,"扩建未反映");
+city.status.housing_total-=100;
+Check(start==World.world.getCurWorldTime() && people>0,"样本时间变化");
+return new {results,pressure,city.id,flour=Run("AvailableFlour",city)};

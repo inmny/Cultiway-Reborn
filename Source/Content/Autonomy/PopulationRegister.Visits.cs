@@ -21,6 +21,8 @@ internal static partial class PopulationRegister
     {
         /// <summary>原城、上次出门的入口和当前目的地。</summary>
         public long Town;
+        /// <summary>普通居民完成工作后使用同一条进屋路线。</summary>
+        public bool Homebound;
         /// <summary>门外通行格，不使用家庭号代替住宅坐标。</summary>
         public int Gate = -1;
         /// <summary>最多保留一趟街区步程，存档时只取格号。</summary>
@@ -51,6 +53,18 @@ internal static partial class PopulationRegister
     private static readonly Dictionary<long, Visit> visits = new();
     /// <summary>同一帧至多受理一次悬停。</summary>
     private static int lastVisitFrame = -1;
+
+    /// <summary>只给闲置、未被关注的本城人安排归家，预留观察名额。</summary>
+    private static void OfferHome(Actor actor, double now)
+    {
+        if (visits.Count >= MaxVisits / 2 || actor.isBaby() || actor.isHungry() || actor.timer_action <= 0 ||
+            actor.current_tile.zone.city != actor.city || Locate(actor.city, now).Network.Next(actor.current_tile, Destination.Home) == null) return;
+        var visit = new Visit { Town = actor.city.id, Identity = actor.data, Health = actor.getHealth(),
+            Homebound = true, Goal = Destination.Home, Phase = Journey.Return };
+        visits.Add(actor.id, visit);
+        actor.data.set(VisitKey, JsonConvert.SerializeObject(visit));
+        actor.setTask(ActorTasks.ResidentErrand.id, pCleanJob: true);
+    }
 
     /// <summary>保留已经走过的路的起点，未从住宅出发的人由街网另找入口。</summary>
     private static void BeginVisit(Actor actor, Walk walk)
@@ -198,12 +212,12 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>战斗、强制位移和正在执行的命令优先。</summary>
-    private static bool Interrupted(Actor actor) => actor.isFighting() || actor.has_attack_target || actor.under_forces ||
+    private static bool Interrupted(Actor actor, bool archiving = false) => actor.isFighting() || actor.has_attack_target || actor.under_forces ||
         actor.isInAir() || actor.isInMagnet() || actor.current_tile == null || actor.current_tile.isOnFire() ||
         actor.hasStatus("burning") || actor.is_inside_boat || ControllableUnit.isControllingUnit(actor) ||
         Core.ControlledTasks.ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
         Core.ActorAI.MainWorldActorTasks.Instance.Owns(actor) || SupplyOrders.Assigned(actor.id) ||
-        Crafting.CraftSessionService.HasActiveCraft(actor);
+        !archiving && Crafting.CraftSessionService.HasActiveCraft(actor);
 
     /// <summary>用相同的工作时钟继续移动、做工、交货。仅选择下一个目标，不另行发放产品。</summary>
     internal static BehResult ContinueVisit(Actor actor)
@@ -301,7 +315,8 @@ internal static partial class PopulationRegister
                 continue;
             }
             var city = actor.city;
-            if (city == null || !city.isAlive() || city.id != visit.Town || Important(actor, visit))
+            if (city == null || !city.isAlive() || city.id != visit.Town || (visit.Homebound ? Retain(actor) || city.isInDanger() || actor.isHungry() ||
+                !actor.inventory.isEmpty() || OnRoll(city) <= ActiveQuota(city) : Important(actor, visit)))
             {
                 EndVisit(actor);
                 continue;
@@ -314,9 +329,21 @@ internal static partial class PopulationRegister
                 actor.exitBuilding();
                 visit.Phase = Journey.Return;
             }
+            if (visit.Homebound && (blocked || watchedNow || visit.Retry > now || !TimersOnly(actor)))
+            {
+                EndVisit(actor);
+                continue;
+            }
             if (blocked) continue;
+            if (visit.Homebound && visit.Phase == Journey.Enter && now >= visit.Entered + .35)
+            {
+                visits.Remove(id);
+                actor.data.set(VisitKey, "");
+                if (!TryReturn(actor, now)) actor.cancelAllBeh();
+                continue;
+            }
             // 原版状态由实体计时。安全增益可在室内等到期，火场和受击仍有优先权。
-            if (actor.hasAnyStatusEffect() && visit.Phase == Journey.Enter)
+            if (!TimersOnly(actor) && visit.Phase == Journey.Enter)
             {
                 actor.timer_action = .75f;
                 continue;
