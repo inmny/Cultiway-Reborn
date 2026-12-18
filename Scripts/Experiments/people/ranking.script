@@ -1,0 +1,25 @@
+await Load(saved);
+var metrics = new[] {"actor.money", "history.远征0", "person.BrewingMastery.Level", "relation.friend"};
+var timer = System.Diagnostics.Stopwatch.StartNew();
+var snapshot = People.Snapshot(metrics.Concat(new [] {"duty","city"}).ToArray());
+double publish = timer.Elapsed.TotalMilliseconds;
+var timings = new List<object>();
+var filter = new Cultiway.Core.ActorFiltering.PersonCondition("duty",Cultiway.Core.ActorFiltering.PersonTest.AtLeast,1);
+foreach (var key in metrics)
+{
+    Cultiway.Core.ActorFiltering.PersonPage previous = null;
+    for (int i = 0; i < 2; i++)
+    {
+        timer.Restart();
+        var pending = snapshot.QueryAsync(key,100,filter,true,"city");
+        while (!pending.IsCompleted) await Game.NextFrame();
+        var page = pending.GetAwaiter().GetResult();
+        timings.Add(new {key, pass = i, page.Matched, page.Sum, ms = timer.Elapsed.TotalMilliseconds});
+        Check(page.Matched >= 1000000 && page.Rows.Length == 100 && page.Groups.Values.Sum() == page.Matched, "榜单覆盖");
+        if (previous != null)
+            Check(page.Sum == previous.Sum && page.Rows.Select(x => x.Id).SequenceEqual(previous.Rows.Select(x => x.Id)), "重复查询变动");
+        previous = page;
+    }
+}
+var old = snapshot.Read(snapshot.Query("actor.money",1).Rows.First().Id,"actor.money");
+return new {snapshot.Population, publish, timings, top = old};

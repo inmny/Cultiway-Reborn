@@ -6,8 +6,8 @@ namespace Cultiway.Content.FamilyFarming;
 
 public static partial class FamilyFarmService
 {
-    /// <summary>每月四次基础消耗，短日历至多维持原版衰减速度。战斗、生育和每次代谢量照旧。</summary>
-    internal static float NutritionInterval => Math.Max(SimGlobals.m.interval_nutrition_decay, TimeScales.SecPerMonth / 4);
+    /// <summary>每月四次基础消耗。战斗、生育和每次代谢量照旧。</summary>
+    internal static float NutritionInterval => TimeScales.SecPerMonth / 4;
 
     /// <summary>当前可食库存与下次收割前的需要。原粮、运途和作物只影响生产，不算进现粮。</summary>
     internal readonly struct FoodReserve
@@ -74,20 +74,31 @@ public static partial class FamilyFarmService
             if (!building.asset.wheat || building.current_tile.zone != zone || !building.isUsable()) continue;
             int wait = FamilyCropCalendar.MonthsToHarvest(building, seasonal, month);
             if (wait >= state.Harvest.Length) continue;
-            state.Harvest[wait]++;
+            state.Harvest[wait] += Yield(building);
             state.StandingCrops++;
         }
-        // 每月先扣需求，下一月再计可能到仓的麦粮。没有可用风车时不抵扣原粮。
-        bool mill = !KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling) || city.countBuildingsType("type_windmill") > 0;
+        // 每月先扣需求，下一月再计可能到仓的麦粮。加工受实际工位和在途工作限制。
+        bool milling = KingdomPolicyService.Has(city, KingdomPolicyCard.GrainMilling);
+        int throughput = 0;
+        foreach (var store in city.storages)
+            if (store.isUsable() && !store.isUnderConstruction()) throughput += OpenMillPlaces(store) * MillingRate(store);
+        double pending = city.getResourcesAmount(RawGrainId) + Autonomy.PopulationRegister.StoredGrain(city);
         double monthly = metabolism * (double)TimeScales.SecPerMonth / NutritionInterval / meal;
-        double deficit = (double)need / meal, peak = deficit;
+        if (WorldLawLibrary.world_law_hunger.isEnabled()) monthly += Autonomy.PopulationRegister.MonthlyFood(city);
+        // 已入田庄库的成粮只抵扣名册本地需求。实体仓库仍需保留周转粮。
+        double reserveGrain = Autonomy.PopulationRegister.AvailableFlour(city);
+        double deficit = (double)need / meal - reserveGrain, peak = Math.Max(0, deficit);
         for (int i = 0; i < state.Harvest.Length; i++)
         {
             deficit += monthly;
             peak = Math.Max(peak, deficit);
-            if (mill) deficit -= state.Harvest[i];
+            if (milling) pending += state.Harvest[i];
+            else deficit -= state.Harvest[i];
+            double processed = Math.Min(pending, throughput * Autonomy.PopulationRegister.ShiftsPerMonth);
+            deficit -= processed;
+            pending -= processed;
         }
-        state.RequiredFood = Math.Max(1, population + (int)Math.Ceiling(peak));
+        state.RequiredFood = (int)Math.Min(int.MaxValue, Math.Max(1, population + Math.Ceiling(peak)));
         state.InTransit = transit;
     }
 }

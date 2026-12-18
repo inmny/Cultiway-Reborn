@@ -33,6 +33,7 @@ internal sealed class WorldObjectRecord
     public string Id;
     /// <summary>版本独立的组件与关系记录。</summary>
     public string Parts;
+    public double? DormantSince;
     /// <summary>旧资料转换时的局部丢弃提示，恢复后清空。</summary>
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public string LoadWarning;

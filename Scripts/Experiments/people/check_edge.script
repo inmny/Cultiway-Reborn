@@ -1,0 +1,31 @@
+await Load(saved);
+long startId = long.Parse(File.ReadAllText(Path.Combine(saved, "first.txt")));
+var people = Cultiway.Content.Autonomy.People.Snapshot("age", "actor.id", "name", "person.BrewingMastery.Level", "person.BrewingMastery.KnownRecipes.count", "bad.value");
+var where = new Cultiway.Core.ActorFiltering.PersonCondition("bad.value", Cultiway.Core.ActorFiltering.PersonTest.Exists).Not();
+var negative = people.Query("age", 1, where);
+Check(negative.Unknown == people.Population && negative.Matched == 0, "未知被取反");
+var select = new Cultiway.Core.ActorFiltering.PersonCondition("actor.id", Cultiway.Core.ActorFiltering.PersonTest.Equal, startId + 1);
+var selected = people.Query("actor.id", 1, select);
+Check(selected.Rows[0].Id == startId + 1 && selected.Matched == 1, "编号过滤");
+var key = "person.BrewingMastery.Level";
+var counts = people.Query("person.BrewingMastery.KnownRecipes.count", 3);
+Check(counts.Sum == 99998, "配方统计");
+var outOfOrder = people.Query(key, 5, new Cultiway.Core.ActorFiltering.PersonCondition(key, Cultiway.Core.ActorFiltering.PersonTest.AtMost, 2));
+Check(outOfOrder.Rows[0].Id == startId + 10000, "筛选后排行");
+var c = new System.Threading.CancellationTokenSource();
+var pending = people.QueryAsync("name", 20, cancel: c.Token);
+c.Cancel();
+await Game.WaitUntil(() => pending.IsCompleted, 1800);
+Check(pending.IsCanceled, "后台请求未取消");
+var old = World.world.map_stats.creaturesCreated;
+var original = World.world.units.Count;
+var target = people.Read(startId + 99999999, "name");
+Check(Cultiway.Content.Autonomy.People.Read(startId + 99999999).name == (string)target && original == World.world.units.Count && old == World.world.map_stats.creaturesCreated, "查询产生额外居民");
+return new
+{
+    negative.Unknown,
+    selected.Matched,
+    counts.Sum,
+    target,
+    pending.IsCanceled
+};

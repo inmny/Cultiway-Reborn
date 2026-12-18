@@ -206,11 +206,21 @@ public static class ActorFilterExpression
     /// <summary>
     /// 对角色求值。元对象条件直接检查角色；修炼体系条件由调用方提供匹配函数解释。
     /// </summary>
-    public static bool Evaluate(ActorFilterToken[] postfix, Actor actor, Func<string, bool> matchesCultisys)
+    public static bool Evaluate(ActorFilterToken[] postfix, Actor actor, Func<string, bool> matchesCultisys) =>
+        Evaluate(postfix, actor, matchesCultisys, null);
+
+    /// <summary>人口名册与原版人物共用同一套布尔表达式，查询只提供各自掌握的归属。</summary>
+    internal static bool Evaluate(ActorFilterToken[] postfix, Actor actor, Func<string, bool> matchesCultisys,
+        Func<ActorFilterDescriptor, string, bool> matchesMeta) =>
+        EvaluateKnown(postfix, (descriptor, value) => descriptor.IsCultisys
+            ? matchesCultisys?.Invoke(value)
+            : matchesMeta?.Invoke(descriptor, value) ?? descriptor.Matches(actor, value));
+
+    internal static bool EvaluateKnown(ActorFilterToken[] postfix, Func<ActorFilterDescriptor, string, bool?> predicate)
     {
         if (postfix == null || postfix.Length == 0) return true;
 
-        var values = new bool[postfix.Length];
+        var values = new bool?[postfix.Length];
         var count = 0;
         for (var i = 0; i < postfix.Length; i++)
         {
@@ -220,9 +230,7 @@ public static class ActorFilterExpression
                 case ActorFilterTokenKind.Predicate:
                 {
                     var descriptor = ActorFilterCatalog.Get(token.Predicate.TypeId);
-                    values[count++] = descriptor != null && (descriptor.IsCultisys
-                        ? matchesCultisys != null && matchesCultisys(token.Predicate.ValueId)
-                        : descriptor.Matches(actor, token.Predicate.ValueId));
+                    values[count++] = descriptor == null ? null : predicate(descriptor, token.Predicate.ValueId);
                     break;
                 }
                 case ActorFilterTokenKind.Not:
@@ -235,24 +243,24 @@ public static class ActorFilterExpression
                     var right = values[--count];
                     var left = values[count - 1];
                     values[count - 1] = token.Kind == ActorFilterTokenKind.And
-                        ? left && right
-                        : left || right;
+                        ? left & right
+                        : left | right;
                     break;
                 default:
                     return false;
             }
         }
-        return count == 1 && values[0];
+        return count == 1 && values[0] == true;
     }
 
     /// <summary>按角色当前所属元对象和已拥有修炼体系求值，供只筛选角色的世界工具复用。</summary>
     public static bool EvaluateActor(ActorFilterToken[] postfix, Actor actor)
     {
-        var actorExtend = actor.GetExtend();
+        actor.TryGetExtend(out var actorExtend);
         return Evaluate(postfix, actor, cultisysId =>
         {
             var cultisys = ProgressionService.GetRegistered(cultisysId);
-            return cultisys != null && cultisys.IsOwnedBy(actorExtend);
+            return actorExtend != null && cultisys != null && cultisys.IsOwnedBy(actorExtend);
         });
     }
 

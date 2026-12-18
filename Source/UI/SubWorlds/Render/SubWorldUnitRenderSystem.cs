@@ -88,6 +88,16 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 Vector3 scale = new(definition.Scale, definition.Scale, 1f);
                 view.setScale(ref scale);
             });
+            if (runtime.Settlement?.Households > 0)
+                foreach (var person in Content.Autonomy.PopulationRegister.Settlers(runtime))
+                {
+                    var view = unitPool.GetNext();
+                    view.setSprite(person.Frame);
+                    var position = person.Point;
+                    view.setPosOnly(ref position);
+                    var size = new Vector3(person.Right ? -.1f : .1f, .1f, 1f);
+                    view.setScale(ref size);
+                }
         }
         unitPool.ClearUnsed();
     }

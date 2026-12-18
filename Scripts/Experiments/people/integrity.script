@@ -1,0 +1,30 @@
+await Load(saved);
+var snapshot = People.Snapshot("actor.money", "relation.friend", "history.远征0");
+long last = World.world.map_stats.id_unit - 1;
+var filename = Path.Combine(saved,"map.wbox");
+var folder = Path.Combine(@"__FOLDER__", "broken");
+Directory.CreateDirectory(folder);
+using (var file = File.OpenRead(filename))
+using (var stream = File.Create(Path.Combine(folder,"map.wbox")))
+{
+    // 只保留文件尾标和一个损坏的数据块，避免再次复制整个大档。
+    using var writer = new BinaryWriter(stream);
+    writer.Write((byte)1);
+    writer.Write(0L);
+    writer.Write(1);
+    writer.Write(new byte[33]);
+    writer.Write(1L);
+    writer.Write(0x3147505743594c43L);
+}
+var pages = registry.Assembly.GetType("Cultiway.Core.Persistence.PersonPages");
+bool failed = false;
+try { AccessTools.Method(pages,"Prepare").Invoke(null, new object[] {World.world.map_stats.custom_data, folder}); }
+catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException) {failed = true;}
+Check(failed && !snapshot.Expired && People.Read(last) != null, "损坏块覆盖了已有世界");
+var job = snapshot.QueryAsync("actor.money", 100);
+var old = snapshot.Read(last,"actor.money");
+var town = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+Check(People.SetNumbers(town,last,"actor.money",new[]{int.MaxValue}), "最后一位居民");
+await Game.WaitUntil(() => job.IsCompleted,3600);
+Check(Convert.ToInt32(job.Result.Rows[0].Value) < int.MaxValue && People.Read(last).money == int.MaxValue && Equals(old,snapshot.Read(last,"actor.money")), "快照写入冲突");
+return new { failed, snapshot.Population, last, old, updated = People.Read(last).money };

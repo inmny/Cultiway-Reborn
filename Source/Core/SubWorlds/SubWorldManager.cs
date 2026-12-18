@@ -241,6 +241,7 @@ internal sealed partial class SubWorldManager
     {
         if (!runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
         if (!TryReturnVisitors(runtime, !acceptingOperations)) return false;
+        if (acceptingOperations) Content.Autonomy.PopulationRegister.DepartDomain(runtime);
         worldViews[instanceId].Destroy();
         worldViews.Remove(instanceId);
         spatialLayout.Release(instanceId);

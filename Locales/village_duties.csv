@@ -138,5 +138,12 @@ Cultiway.Village.MeritValue,军功 {0},Military merit {0}
 Cultiway.Village.CalendarExempt,不受工作月限制,Calendar exempt
 Cultiway.Village.Inspect,详情,Details
 Cultiway.Village.Locate,定位,Locate
+Cultiway.Village.Searching,正在查找居民…,Searching residents…
 Cultiway.Village.NoPeople,暂无符合条件的人员,No matching residents
 Cultiway.Village.NoPeopleHint,可以清空搜索或改选全部人员。,Clear the search or select all residents.
+Cultiway.Village.Neighbourhood,乡邻 · {0} 人,Neighbours · {0}
+Cultiway.Village.Wounded,伤员 · {0} 人,Wounded · {0}
+Cultiway.Village.Studying,门生 · {0} 人,Students · {0}
+Cultiway.Village.ResidentDetail,{0} 岁 · 编号 {1}\n所在位置 {2} / {3},Age {0} · No. {1}\nLocation {2} / {3}
+Cultiway.Village.Street,查看其中一人 · {0} 岁\n所在位置 {1} / {2},Inspect resident · Age {0}\nLocation {1} / {2}
+Task.Unit.Cultiway.ResidentErrand,处理家务,Household errands

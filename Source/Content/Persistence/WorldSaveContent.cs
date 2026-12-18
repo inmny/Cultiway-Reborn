@@ -13,6 +13,7 @@ internal static class WorldSaveContent
     internal static void Initialize()
     {
         WorldObjectSaveService.Initialize();
+        ModClass.I.WorldSaves.WorldRestored += Autonomy.PopulationRegister.RebuildLinks;
         ModClass.I.WorldSaves.WorldRestored += YaoNirvanaService.RestoreStillness;
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, WorldObjectSaveData>("objects", "物件与知识", 6,
                 WorldObjectSaveService.Capture, WorldObjectSaveService.Prepare,
@@ -43,6 +44,9 @@ internal static class WorldSaveContent
                     dose.Impurity is >= 0 and <= 1 && !double.IsInfinity(dose.NextAt) && !double.IsNaN(dose.NextAt))
                     actor.E.AddComponent(dose);
             }));
+        PersonRecords.Initialize();
+        actors.Register(new SaveSection<ActorExtend, JObject>("person", "人物扩展", 1,
+            PersonRecords.Capture, PersonRecords.Restore));
         ActorPositionSaveService.Initialize();
     }
 }

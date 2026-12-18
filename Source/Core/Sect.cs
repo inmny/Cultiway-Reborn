@@ -39,21 +39,22 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
 
     public override int countUnits()
     {
-        return getUnits().CountValidUnits();
+        return getUnits().CountValidUnits() + Content.Autonomy.PopulationRegister.RestingMembers(id);
     }
 
     public override int countAdults()
     {
-        return getUnits().CountValidAdults();
+        return getUnits().CountValidAdults() + Content.Autonomy.PopulationRegister.RestingMembers(id, true);
     }
 
     public override int countChildren()
     {
-        return getUnits().CountValidChildren();
+        return getUnits().CountValidChildren() + Content.Autonomy.PopulationRegister.RestingMembers(id, false);
     }
 
     public override void triggerOnRemoveObject()
     {
+        Content.Autonomy.PopulationRegister.DisbandSect(id);
         ReleaseMembers();
         SectTreasureService.Release(this);
         Treasures.Dispose();
@@ -373,6 +374,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
 
     public bool TrySuccession()
     {
+        if (Content.Autonomy.PopulationRegister.MemberAway(data.LeaderActorID, id)) return true;
         Actor currentLeader = GetLeaderActor();
         if (currentLeader != null && currentLeader.GetExtend().sect == this)
         {

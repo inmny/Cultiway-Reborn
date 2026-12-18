@@ -1,0 +1,68 @@
+var observations = new List<object>();
+foreach (int mode in new[]
+{
+    0,
+    1,
+    2
+}
+
+)
+{
+    await Load(saved);
+    var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+    var snapshot = Cultiway.Content.Autonomy.People.Town(city, "age", "name", "city");
+    var work = new List<System.Threading.Tasks.Task<Cultiway.Core.ActorFiltering.PersonPage>>();
+    var cancel = new System.Threading.CancellationTokenSource();
+    var process = System.Diagnostics.Process.GetCurrentProcess();
+    long start = GC.GetTotalMemory(true);
+    long peak = process.WorkingSet64;
+    var frames = new List<double>();
+    double before = World.world.getCurWorldTime();
+    Game.Resume();
+    Config.setWorldSpeed("x1", false);
+    Config.paused = false;
+    var frame = System.Diagnostics.Stopwatch.StartNew();
+    int submitted = 0;
+    while (World.world.getCurWorldTime() - before < 7 && frames.Count < 650)
+    {
+        if (mode > 0 && frames.Count % (mode == 1 ? 180 : 12) == 0)
+        {
+            cancel.Cancel();
+            cancel.Dispose();
+            cancel = new System.Threading.CancellationTokenSource();
+            string term = mode == 1 ? "Babo" : new[]
+            {
+                "o",
+                "ba",
+                "babo",
+                "yz"
+            }[submitted % 4];
+            var filter = new Cultiway.Core.ActorFiltering.PersonCondition("name", Cultiway.Core.ActorFiltering.PersonTest.Contains, term);
+            work.Add(snapshot.QueryAsync("age", 10, filter, true, null, null, cancel.Token));
+            submitted++;
+        }
+
+        await Game.NextFrame();
+        frames.Add(frame.Elapsed.TotalMilliseconds);
+        frame.Restart();
+        if (frames.Count % 30 == 0)
+        {
+            process.Refresh();
+            peak = Math.Max(peak, process.WorkingSet64);
+        }
+    }
+
+    Check(World.world.getCurWorldTime() > before, "游戏仍处于暂停");
+    Config.paused = true;
+    cancel.Cancel();
+    cancel.Dispose();
+    await Game.WaitUntil(() => work.All(w => w.IsCompleted), 3600);
+    frames.Sort();
+    double P(double q) => frames[(int)((frames.Count - 1) * q)];
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var visitors = ((System.Collections.IEnumerable)Run("Visitors", city, true, null)).Cast<object>().ToArray();
+    double map = clock.Elapsed.TotalMilliseconds;
+    observations.Add(new { mode, seconds = World.world.getCurWorldTime() - before, frames = frames.Count, p50 = P(.5), p95 = P(.95), p99 = P(.99), peak, heap = start, retained = GC.GetTotalMemory(true), submitted, done = work.Count(w => w.Status == TaskStatus.RanToCompletion), cancelled = work.Count(w => w.IsCanceled), faults = work.Count(w => w.IsFaulted), map, groups = visitors.Length, count = Run("Count", city) });
+}
+
+return observations;

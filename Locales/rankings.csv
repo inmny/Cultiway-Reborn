@@ -13,6 +13,8 @@ inmny.godtools.ranking.cultiway.apprentices,徒弟数量,Apprentices
 inmny.godtools.ranking.cultiway.grade,品阶,Grade
 inmny.godtools.ranking.cultiway.learners,修炼人数,Practitioners
 inmny.godtools.ranking.cultiway.spells,可领悟法术数,Learnable spells
+inmny.godtools.ranking.cultiway.elders,居民寿星百人榜,100 oldest residents
+inmny.godtools.ranking.cultiway.age,年龄,Age
 inmny.godtools.ranking.cultiway.books,功法榜,Cultivation manuals
 inmny.godtools.ranking.cultiway.name,名称,Name
 inmny.godtools.ranking.cultiway.spell_board,魔网法术榜,Magic Web Spells
@@ -34,3 +36,8 @@ inmny.godtools.ranking.cultiway.talisman_board,符箓榜,Talismans
 inmny.godtools.ranking.cultiway.creator,制作者或来源,Creator or source
 inmny.godtools.ranking.cultiway.ring_description,法术在魔网上标记的整数环阶。,The whole-number ring assigned to the spell by the Magic Web.
 inmny.godtools.ranking.cultiway.scroll_board,卷轴榜,Magic scrolls
+inmny.godtools.ranking.cultiway.cultivators,修仙境界百人榜,100 highest cultivation levels
+inmny.godtools.ranking.cultiway.fortunes,居民财富百人榜,100 wealthiest residents
+inmny.godtools.ranking.cultiway.teachers,授徒百人榜,100 teachers by disciples
+inmny.godtools.ranking.cultiway.talents,天资百人榜,100 most gifted residents
+inmny.godtools.ranking.cultiway.money,持有金币,Gold

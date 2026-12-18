@@ -119,6 +119,8 @@ Cultiway.Inspect.Duration,持续时间,Duration
 Cultiway.Inspect.AppliedBy,施加者,Applied by
 Cultiway.Inspect.Pulse,生效间隔,Interval
 Cultiway.Profile.Life,生平,Life
+Cultiway.Profile.SevereWound,遭受重创，伤势达到 {0},Severely hurt at {0} injury
+Cultiway.Profile.Participation,参与{0},Participated in {0}
 Cultiway.Profile.Chronicle,生平纪事,Milestones
 Cultiway.Profile.Kin,亲缘师承,Kin & lineage
 Cultiway.Profile.Abilities,所掌能力,Abilities

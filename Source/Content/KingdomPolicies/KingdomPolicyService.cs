@@ -65,6 +65,7 @@ public static class KingdomPolicyService
 
     /// <summary>生产年龄独立于征兵，开启童工仍需达到原版工作年龄。</summary>
     /// <param name="actor">本国智慧居民。</param>
-    public static bool CanProduce(Actor actor) => actor.isAdult() ||
-        Has(actor.city, KingdomPolicyCard.ChildLabor) && actor.getAge() >= SimGlobals.m.child_work_age;
+    public static bool CanProduce(Actor actor) => actor.isAdult() || actor.getAge() >= WorkAge(actor.city);
+
+    internal static int WorkAge(City city) => Has(city, KingdomPolicyCard.ChildLabor) ? SimGlobals.m.child_work_age : int.MaxValue;
 }

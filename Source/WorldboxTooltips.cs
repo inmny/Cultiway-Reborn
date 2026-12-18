@@ -159,7 +159,7 @@ public partial class WorldboxGame
             List<Kingdom> kingdoms = manager.GetKingdomsInRegion(geoRegion, int.MaxValue);
             List<GeoRegion> overlappingRegions = manager.GetOverlappingRegions(geoRegion, int.MaxValue);
             List<GeoRegion> adjacentRegions = manager.GetAdjacentRegions(geoRegion, geoRegion.data.Layer, int.MaxValue);
-            int population = cities.Sum(city => city.getPopulationPeople());
+            int population = cities.Sum(city => Cultiway.Content.Autonomy.PopulationRegister.Residents(city));
 
             tooltip.setTitle(geoRegion.name, "GeoRegion", geoRegion.getColor().color_text);
             tooltip.GetComponent<GeoRegionTooltip>()?.Setup(geoRegion);

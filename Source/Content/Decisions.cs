@@ -25,6 +25,11 @@ namespace Cultiway.Content
         protected override void OnInit()
         {
             InitCivs();
+            var founding = AssetManager.decisions_library.get("king_check_new_city_foundation");
+            var weight = founding.weight_calculate_custom;
+            founding.weight_calculate_custom = actor => (weight?.Invoke(actor) ?? founding.weight) *
+                (Autonomy.PopulationRegister.Crowded(actor.kingdom) ? 4f : 1f);
+            founding.has_weight_custom = true;
         }
         private void InitCivs()
         {

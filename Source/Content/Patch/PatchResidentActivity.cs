@@ -6,8 +6,36 @@ namespace Cultiway.Content.Patch;
 /// <summary>只从明确允许省去实体返回值的自然出生入口分流。手动创造、神迹和具名出生保持原行为。</summary>
 internal static class PatchResidentActivity
 {
+    /// <summary>已有整船在途乘客时，原版调度继续寻找其他空船。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(life.taxi.TaxiManager), nameof(life.taxi.TaxiManager.getNewRequestForBoat))]
+    private static bool FreeBoat(Actor pBoatActor) => PopulationRegister.ReservedSeats(pBoatActor.id) == 0;
+
+    /// <summary>入屋和交工产生候选，统一在下一次模拟边界检查。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.stayInBuilding))]
+    [HarmonyPatch(typeof(Actor), nameof(Actor.endJob))]
+    private static void Finished(Actor __instance) => PopulationRegister.ReadyToLeave(__instance);
+
+    /// <summary>保留原版首都可达性与选址，只复查原版人数判定为未自立的城镇。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(BehKingCheckNewCityFoundation), "hasCitiesWithoutPopulation")]
+    private static void Expansion(Kingdom pKingdom, ref bool __result)
+    {
+        if (!__result || pKingdom.capital?.getTile() is not { } capital) return;
+        foreach (var city in pKingdom.getCities())
+            if (city.countUnits() <= 30 && city.getTile() is { } tile && tile.reachableFrom(capital) &&
+                PopulationRegister.NeedsSettlers(city)) return;
+        __result = false;
+    }
+
+    /// <summary>新城实际建立后才为它预留开拓人手。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(BehKingCheckNewCityFoundation), "moveSomeUnitsToNewCity")]
+    private static void Settlement(City pNewCity, City pFromCity) => PopulationRegister.FoundSettlement(pFromCity, pNewCity);
+
     [HarmonyPrefix, HarmonyPatch(typeof(BabyMaker), "newImmediateBabySpawn")]
-    private static bool Immediate(Actor pParent1, Actor pParent2) => !PopulationRegister.TryBirth(pParent1, pParent2);
+    private static bool Immediate(Actor pParent1, Actor pParent2) => !PopulationRegister.TryBirth(pParent1, pParent2, immediate: true);
+
+    [HarmonyPostfix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBaby))]
+    private static void Gift(Actor __result, Actor pParent1, Actor pParent2) =>
+        PopulationRegister.BirthGift(__result, pParent1, pParent2);
 
     /// <summary>保留母亲分娩、营养支出和多胎机会。后续孩子失去资格时回到原版出生。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(BabyMaker), nameof(BabyMaker.makeBabyFromPregnancy))]
@@ -29,13 +57,30 @@ internal static class PatchResidentActivity
     [HarmonyPostfix, HarmonyPatch(typeof(City), "updateCityStatus")]
     private static void Housing(City __instance)
     {
-        int additional = System.Math.Min(__instance.status.housing_free, PopulationRegister.Count(__instance));
+        int added = PopulationRegister.AdditionalBeds(__instance);
+        __instance.status.housing_total += added;
+        __instance.status.housing_free = System.Math.Max(0, __instance.status.housing_total - __instance.status.population);
+        __instance.status.housing_occupied = __instance.status.housing_total - __instance.status.housing_free;
+        int residents = PopulationRegister.Count(__instance);
+        if (residents == 0) return;
+        int adults = PopulationRegister.Adults(__instance);
+        __instance.status.population += residents;
+        __instance.status.population_adults += adults;
+        __instance.status.population_children += residents - adults;
+        int additional = System.Math.Min(__instance.status.housing_free, residents);
         __instance.status.housing_free -= additional;
         __instance.status.housing_occupied += additional;
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(City), nameof(City.destroyCity))]
     private static void Disband(City __instance) => PopulationRegister.Disband(__instance);
+
+    /// <summary>普通火灾也可引起受伤和疏散，多次点燃同一格只登记一份。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(WorldTile), "startFire")]
+    private static void Fire(WorldTile __instance, bool __result)
+    {
+        if (__result) PopulationRegister.WarnFire(__instance);
+    }
 
     /// <summary>在原版修改人物或更换工作前恢复其执行权。</summary>
     [HarmonyPrefix, HarmonyPriority(Priority.First)]

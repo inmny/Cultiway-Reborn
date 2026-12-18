@@ -93,7 +93,10 @@ public static partial class WorldInfluence
         if (part.Step.Shape is GroundAreaV4.AreaShape surface && surface.Provides(Water) && material == Earth)
             material = Water;
         var changes = Apply(area, material, skim ? Min(.5f, .34f * power) : power, world.Caster,
-            tile => world.Allows(tile, part.Step.FollowPermission), active);
+            tile => world.Allows(tile, part.Step.FollowPermission), active,
+            affectResidents: !skim && part.Step.Shape is not GroundAreaV4.AreaShape && (part.Recipe.BlastRadius != null ||
+                part.Step.Shape is ISpellOverheadStrike or IWorldSpellGroundBurst),
+            healing: part.Step.Shape is GroundAreaV4.AreaShape { Friendly: true });
         if (changes == null) return;
         var cells = new HashSet<Vector2Int>();
         var origin = changes[0].Point;
@@ -115,9 +118,11 @@ public static partial class WorldInfluence
 
     /// <summary>实体落地或四代足迹进入同一个裁剪入口，传入活跃地格时不再扩圆。</summary>
     internal static List<SpellTileChange> Apply(in SpellGroundFootprint area, string material, float power,
-        Actor source, Func<WorldTile, bool> allowed = null, IReadOnlyList<GroundCoverageV4.Site> active = null)
+        Actor source, Func<WorldTile, bool> allowed = null, IReadOnlyList<GroundCoverageV4.Site> active = null,
+        bool affectResidents = true, bool healing = false)
     {
         if (power <= 0f || World.world == null) return null;
+        Autonomy.PopulationRegister.Incident incident = null;
         List<SpellTileChange> changes = null;
         if (area.Pieces == null)
             ApplyPiece(area, active, null, null);
@@ -132,6 +137,7 @@ public static partial class WorldInfluence
             }
             foreach (var piece in area.Pieces) ApplyPiece(piece, null, visited, eligible);
         }
+        incident?.Commit();
         return changes;
 
         void ApplyPiece(in SpellGroundFootprint piece, IReadOnlyList<GroundCoverageV4.Site> sites,
@@ -166,6 +172,8 @@ public static partial class WorldInfluence
                 float distance = Clamp01(round ? Sqrt(x * x + y * y) : Max(x, y));
                 float variation = PixelFx.PixelMotion.Noise(cell.x * 79 + cell.y * 31, 75);
                 float intensity = power * (1f - .38f * distance * distance) * (.94f + .12f * variation);
+                if (affectResidents && source != null && tile.zone?.city != null && (healing || Allows(WorldImpact.Collateral | WorldImpact.Cities)))
+                    (incident ??= new(source, healing, fire: material == Fire)).Touch(tile, intensity);
                 var before = new SurfaceSnapshot(tile);
                 string result = React(tile, material, intensity, delta, axis, source);
                 if (result == null) return;

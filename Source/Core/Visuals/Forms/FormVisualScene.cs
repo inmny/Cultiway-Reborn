@@ -187,8 +187,14 @@ public static class FormVisualScene
     public static void Publish(string source, FormVisualInstance[] instances, FormVisualInstance[] drawables)
     {
         Instances = Replace(sources, source, instances);
+        // 仅有数值部件的作用形仍要参与碰撞和取样。两个相机只接收有显示载体的实例。
+        if (drawables != null && Array.Exists(drawables, CollisionOnly))
+            drawables = Array.FindAll(drawables, value => !CollisionOnly(value));
         Drawable = Replace(drawSources, source, drawables);
     }
+
+    private static bool CollisionOnly(FormVisualInstance instance) => instance.HeldSprite == null &&
+        !instance.DynamicGeometry && instance.Resource?.Meshes.Length == 0;
 
     /// <summary>保留其他来源并发布该份已经完成的数据。</summary>
     private static IReadOnlyList<FormVisualInstance> Replace(Dictionary<string, FormVisualInstance[]> collection,

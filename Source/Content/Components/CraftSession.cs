@@ -11,5 +11,7 @@ public struct CraftSession : IComponent
     public long order_id;
     /// <summary>仅自动炼器记录使用者，零表示制作者自用。</summary>
     public long customer_id;
+    /// <summary>本次已投入工序的截止日。旧档零值沿用原版剩余动作时间。</summary>
+    public double ready_day;
     public CraftProcessType process;
 }

@@ -159,11 +159,11 @@ public sealed partial class WindowVillageDuties
     private static void BindGrain(CivicFlow flow, City city)
     {
         int carried = city.units.Sum(a => a.inventory.getResource(FamilyFarmService.RawGrainId));
-        flow.Set(0, FamilyFarmContent.RawGrain.getSpriteIcon(), CivicArt.F("Raw", city.getResourcesAmount(FamilyFarmService.RawGrainId)));
+        flow.Set(0, FamilyFarmContent.RawGrain.getSpriteIcon(), CivicArt.F("Raw", city.getResourcesAmount(FamilyFarmService.RawGrainId) + (long)Autonomy.PopulationRegister.StoredGrain(city)));
         flow.Set(1, "cart", CivicArt.F("Carried", carried));
         var mill = city.getBuildingOfType("type_windmill");
         flow.Set(2, mill?.getLastColoredSprite() ?? CivicArt.Icon("mill"), CivicArt.F("Milling", FamilyFarmService.MillingWorkers(city)));
-        flow.Set(3, UiResources.GetSprite(CivicArt.Stores), CivicArt.F("Food", city.getTotalFood()));
+        flow.Set(3, UiResources.GetSprite(CivicArt.Stores), CivicArt.F("Food", city.getTotalFood() + (long)Autonomy.PopulationRegister.AvailableFlour(city)));
     }
 
     /// <summary>输入校验只发生在玩家编辑边界，失败时不修改已有田块。</summary>

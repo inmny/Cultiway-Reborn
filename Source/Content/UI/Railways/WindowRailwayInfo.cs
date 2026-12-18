@@ -253,7 +253,7 @@ public sealed partial class WindowRailwayInfo : AbstractWideWindow<WindowRailway
             var level = RailwayFreightService.GetTarget(station.city);
             foreach (string resource in RailwayFreightService.Resources)
                 Add(ResourceName(resource), F("FreightCityStock", station.city.getResourcesAmount(resource),
-                    RailwayFreightService.TargetAmount(level, resource), RailwayFreightService.Reserved(station.city.id, resource),
+                    RailwayFreightService.TargetAmount(level, resource, station.city), RailwayFreightService.Reserved(station.city.id, resource),
                     RailwayFreightService.Incoming(station.city.id, resource)), icon: AssetManager.resources.get(resource).getSpriteIcon());
         }
         if (page == 1)

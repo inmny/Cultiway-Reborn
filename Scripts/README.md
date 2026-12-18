@@ -6,6 +6,7 @@
 | 指定一个法术或能力演示 | `python3 Scripts/SpellDemos/demo_spell.py 火球` |
 | 演示工具完整参数、范围与输出说明 | [SpellDemos/README.md](SpellDemos/README.md) |
 | 按技能改动选择编译、实机及存档复验 | `python3 Scripts/SpellDemos/check_skill_changes.py --plan` |
+| 随包 Friflo 组件编号、事件、查询和关系回归 | `python3 Scripts/FrifloTests/verify.py` |
 | 正式存档测试与测试世界 | [WorldSaveTests/README.md](WorldSaveTests/README.md) |
 | 战斗模型制作与预览 | [CombatModelStudio/README.md](CombatModelStudio/README.md) |
 | 着色器资源包构建 | `ShaderBuild/build.sh` |

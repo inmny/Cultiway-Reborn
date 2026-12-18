@@ -1,0 +1,29 @@
+// 暂停的城市副本。实收后原版应停止找粮，下一月并排验证同亚种的四次实际代谢。
+await Load(@"__LIVE__");
+var worker = World.world.cities.list.SelectMany(c => c.units).First(a =>
+    a.isAlive() && a.subspecies != null && a.needsFood() && a.isAdult() && !a.hasAnyStatusEffect() &&
+    a.city != null && a.current_tile?.zone?.city == a.city && a.subspecies.getAllowedFoodByDiet().Contains("wheat"));
+worker.setNutrition(0);
+var apply = AccessTools.Method(typeof(BaseSimObject), "addStatusEffect", new[] { typeof(string), typeof(float), typeof(bool) });
+apply.Invoke(worker, new object[] { "starving", 0f, false });
+bool Hungry() => worker.getStatuses().Any(s => s.asset.id == "starving" && !s.is_finished);
+Check(Hungry(), "没有进入饥饿");
+var town = Run("Local", worker.city);
+var flour = AccessTools.Field(town.GetType(), "Flour");
+flour.SetValue(town, 2d);
+Run("Relieve", worker);
+int nutrition = worker.getNutrition();
+Check(nutrition > worker.subspecies.getMetabolicRate() && (double)flour.GetValue(town) == 1, "未按实收补充营养");
+Check(!Hungry(), "供餐之后仍有饥饿回调");
+var member = new JObject
+{
+    ["Year"] = WorldCalendar.Year(World.world.getCurWorldTime()) - worker.getAge(), ["People"] = 1,
+    ["Species"] = worker.asset.id, ["Subspecies"] = worker.subspecies.id, ["Nutrition"] = nutrition
+};
+var batch = Run("Decode", new JObject { ["Residents"] = new JArray(member) }.ToString());
+for (int i = 0; i < 4; i++) worker.updateNutritionDecay(false);
+Run("Feed", null, batch);
+var record = ((System.Collections.IList)AccessTools.Field(batch.GetType(), "Residents").GetValue(batch))[0];
+double stored = (double)AccessTools.Field(record.GetType(), "Nutrition").GetValue(record);
+Check(stored == worker.getNutrition() && stored < nutrition, "同亚种一个月代谢不一致");
+return new { worker.id, nutrition, stuck = Hungry(), stored, active = worker.getNutrition() };

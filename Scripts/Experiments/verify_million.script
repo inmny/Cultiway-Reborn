@@ -7,6 +7,8 @@ const int groups = 50, each = 20000, population = groups * each;
 for (int i = 0; i < groups; i++)
 {
     var cohort = prototype.DeepClone();
+    // 人工扩户按旧格式重新领号，不能复用原孩子的身份。
+    ((JObject)cohort).Remove("Units");
     cohort["People"] = each;
     cohort["Year"] = (int)prototype["Year"] - i;
     cohort["Lifespan"] = 90;
@@ -37,13 +39,18 @@ var ledger = Read();
 ledger["Month"] = month - 12;
 Write(ledger);
 Check(Count() == population, "加载批次失败");
+// 预存十二人月，按这张地图当前亚种的代谢、日长与麦粮营养精确核对余额。
+int rate = World.world.subspecies.get((long)prototype["Subspecies"]).getMetabolicRate();
+double seconds = WorldCalendar.DaySeconds * 30d;
+double meals = seconds / Math.Max(SimGlobals.m.interval_nutrition_decay, seconds / 4) * rate / ResourceLibrary.wheat.restore_nutrition;
+double expectedRations = population * 12d * (1 - 4d * meals);
 clock.Restart();
 for (int i = 0; i < 4; i++) tick(city, now);
 clock.Stop();
 var yearMs = clock.Elapsed.TotalMilliseconds;
 int afterYear = Count();
 Check(afterYear == population && (long)Read()["Month"] == month &&
-    Read()["Residents"].All(r => (int)r["Rations"] == 0), "十二个月内发生多扣、漏扣或减员");
+    Math.Abs(Read()["Residents"].Sum(r => (double?)r["Rations"] ?? 0) - expectedRations) < .01, "十二个月内发生多扣、漏扣或减员");
 World.world.console.Hide();
 Cultiway.Content.UI.VillageDuties.WindowVillageDuties.Open(city);
 for (int i = 0; i < 50; i++) await Game.NextFrame();

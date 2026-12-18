@@ -1,0 +1,47 @@
+// 独立副本中用两座现有同国城市、新建港口和一艘原版运输船复核水路许可。
+await Load(@"__LIVE__");
+var map=World.world;
+var a=map.cities.list.First(c=>c.isAlive() && c.kingdom.getCities().Any(o=>o!=c && o.isAlive()));
+var b=a.kingdom.getCities().First(c=>c!=a && c.isAlive());
+var blank=map.zone_calculator.zones.Where(z=>z.city==null && z.centerTile.x>25 && z.centerTile.y>20 &&
+    z.centerTile.x<MapBox.width-35 && z.centerTile.y<MapBox.height-25).ToArray();
+var start=blank.First(z=>blank.Any(w=>w.centerTile.y==z.centerTile.y && w.centerTile.x==z.centerTile.x+16)).centerTile;
+var end=map.GetTile(start.x+16,start.y);
+a.addZone(start.zone);
+b.addZone(end.zone);
+for(int x=start.x-10;x<=end.x+10;x++)
+for(int y=start.y-10;y<=start.y+10;y++) map.GetTile(x,y).setTileTypes(TileLibrary.deep_ocean,null);
+Config.paused=false;
+Config.setWorldSpeed("x1",false);
+for(int i=0;i<15;i++)await Game.NextFrame();
+var first=map.buildings.addBuilding("docks_human",start);
+var second=map.buildings.addBuilding("docks_human",end);
+first.completeConstruction();second.completeConstruction();
+for(int i=0;i<8;i++)await Game.NextFrame();
+Config.paused=true;
+first.component_docks.recalculateOceanTiles();
+second.component_docks.recalculateOceanTiles();
+Check(!(bool)Run("SeaLink",a,b),"无船仍有航线");
+var ocean=first.component_docks.tiles_ocean.First();
+var ship=map.units.createNewUnit("boat_transport_human",ocean);
+ship.setKingdom(a.kingdom);
+ship.joinCity(a);
+map.units.checkContainer();
+Config.paused=false;
+await Game.WaitUntil(()=>a.hasTransportBoats(),300);
+Config.paused=true;
+Check((bool)Run("SeaLink",a,b),$"运输船未提供水路 {a.hasTransportBoats()} {first.isUsable()} {second.isUsable()} {first.city?.id}/{second.city?.id} {first.component_docks.tiles_ocean.Count}/{second.component_docks.tiles_ocean.Count}");
+var traffic = (System.Collections.IList)Run("Refugees");
+var group = new JObject { ["DestinationCity"]=b.id, ["Carrier"]=ship.id,
+    ["Residents"]=new JArray(new JObject { ["People"]=7 }) }.ToObject(AccessTools.Inner(registry,"Census"));
+traffic.Add(group);
+Check(!(bool)Run("SeaLink",a,b), "同一艘船被重复租用");
+Check((long)Run("SeaCarrier",a,b,ship.id)==ship.id, "在途乘客失去原船");
+traffic.Remove(group);
+Check((bool)Run("SeaLink",a,b), "船已归还仍被占用");
+ship.joinCity(null);
+Config.paused=false;
+await Game.WaitUntil(()=>!a.hasTransportBoats(),300);
+Config.paused=true;
+Check(!(bool)Run("SeaLink",a,b),"运输船离开后航线未停");
+return new {source=a.id,target=b.id,ship=ship.id,port=first.id,pier=second.id};

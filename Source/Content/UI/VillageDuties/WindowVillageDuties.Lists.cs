@@ -54,12 +54,14 @@ public sealed partial class WindowVillageDuties
         BindGrain(villageFlow, city);
         leader.sprite = (city.leader == null ? null : ActorPortraitStage.Frame(city.leader)) ?? UiResources.GetSprite(CivicArt.People);
         int virtualPeople = Autonomy.PopulationRegister.Count(city);
+        int working = Autonomy.PopulationRegister.Adults(city);
+        counts[(int)VillageResidentKind.Worker] += working;
         summary.text = CivicArt.F(virtualPeople == 0 ? "Mayor" : "MayorWithResidents",
-            city.leader?.getName() ?? T("Vacant"), city.getPopulationPeople() + virtualPeople, virtualPeople);
+            city.leader?.getName() ?? T("Vacant"), Autonomy.PopulationRegister.Residents(city), working + city.units.Count(a => !a.isBaby()));
         shortcuts[0].Text.text = F("CurrentMonth", Date.getCurrentMonth(), T(VillageDutyService.IsWorkMonth(city) ? "Work" : "Rest"));
         shortcuts[1].Text.text = CivicArt.F("Garrison", active, data.Policy.Capacity, data.Reserves.Count);
         shortcuts[2].Text.text = CivicArt.F("Citizens", counts[2], counts[3]);
-        shortcuts[3].Text.text = CivicArt.F("Workforce", counts[1], city.units.Count(a => a.citizen_job != null));
+        shortcuts[3].Text.text = CivicArt.F("Workforce", counts[1], Autonomy.PopulationRegister.Jobs(city) + city.units.Count(a => a.citizen_job != null));
         shortcuts[4].Text.text = CivicArt.F("Land", FamilyFarmService.Get(city).Plots.Count, city.countBuildingsType("type_windmill"));
         villageState.text = !organized ? WindowKingdomPolicies.T("NativeArmy") : data.PendingPolicy != null ? T("PendingReorganization") :
             F("StructureSummary", data.Battalions.Count, Label(data.OrganizationNames.BattalionName, "Battalion"),
@@ -204,34 +206,69 @@ public sealed partial class WindowVillageDuties
     /// <param name="data">用于解释军籍的记录。</param>
     private void RefreshPeople(City city, VillageMilitaryData data)
     {
-        var residents = new List<(Actor actor, VillageResidentKind kind)>();
-        foreach (var actor in city.units)
+        var roster = new List<long>();
+        int listed;
+        if (filterIndex <= 4)
         {
-            if (!VillageDutyService.IsResident(actor) || search.text.Length > 0 && actor.getName().IndexOf(search.text, StringComparison.OrdinalIgnoreCase) < 0) continue;
-            var kind = VillageDutyService.Classify(actor);
-            if (filterIndex is >= 1 and <= 4 && (int)kind != filterIndex - 1 ||
-                filterIndex == 5 && !data.Reserves.Contains(actor.id) || filterIndex == 6 && !actor.isWarrior()) continue;
-            residents.Add((actor, kind));
+            if (memberSearch?.Applies(city, search.text, filterIndex, sortIndex) != true)
+            {
+                CloseSearch();
+                memberSearch = new Autonomy.PopulationRegister.Search(city, search.text, filterIndex, sortIndex, PeoplePerPage);
+            }
+            memberSearch.Move(peoplePage);
+            peoplePage = memberSearch.Page;
+            if (memberSearch.Result is { } result) roster.AddRange(result.Rows.Select(row => row.Id));
+            listed = (int)(memberSearch.Result?.Matched ?? 0);
         }
-        residents.Sort((a, b) => sortIndex == 0 ? MilitaryMeritService.Compare(a.actor, b.actor) : string.Compare(a.actor.getName(), b.actor.getName(), StringComparison.CurrentCulture));
-        int totalPages = Math.Max(1, (residents.Count + PeoplePerPage - 1) / PeoplePerPage);
-        peoplePage = Math.Max(0, Math.Min(peoplePage, totalPages - 1));
-        previous.interactable = peoplePage > 0; next.interactable = peoplePage + 1 < totalPages;
-        pageText.text = F("Pages", peoplePage + 1, totalPages, residents.Count);
+        else
+        {
+            CloseSearch();
+            var soldiers = city.units.Where(actor => VillageDutyService.IsResident(actor) &&
+                (filterIndex == 5 ? data.Reserves.Contains(actor.id) : actor.isWarrior()) &&
+                (search.text.Length == 0 || search.text == actor.id.ToString() || actor.getName().IndexOf(search.text, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+            soldiers.Sort((a,b) => sortIndex == 0 ? MilitaryMeritService.Compare(a,b) : StringComparer.OrdinalIgnoreCase.Compare(a.getName(), b.getName()));
+            listed = soldiers.Count;
+            roster.AddRange(soldiers.Skip(peoplePage * PeoplePerPage).Take(PeoplePerPage).Select(a => a.id));
+        }
+        bool loading = memberSearch != null && memberSearch.Result == null;
+        int totalPages = Math.Max(1, (listed + PeoplePerPage - 1) / PeoplePerPage);
+        if (!loading) peoplePage = Math.Max(0, Math.Min(peoplePage, totalPages - 1));
+        previous.interactable = !loading && peoplePage > 0; next.interactable = !loading && peoplePage + 1 < totalPages;
+        pageText.text = F("Pages", peoplePage + 1, totalPages, listed);
         string[] filters = { "All", "Kind.Soldier", "Kind.Worker", "Kind.Manager", "Kind.Special", "Reserve", "ActiveMilitary" };
         UiElements.SetButtonLabel(filter, T(filters[filterIndex])); UiElements.SetButtonLabel(sorting, T(sortIndex == 0 ? "SortMerit" : "SortName"));
         peopleRows.ResetToStart(); int count = 0;
-        foreach (var person in residents.Skip(peoplePage * PeoplePerPage).Take(PeoplePerPage))
+        foreach (long id in roster)
         {
-            var actor = person.actor;
+            if (Autonomy.PopulationRegister.InspectEntry(city, id) is { } visitor)
+            {
+                string residentDetail = F("ResidentDetail", visitor.Age, visitor.Id, (int)visitor.Point.x, (int)visitor.Point.y);
+                peopleRows.GetNext().Bind(visitor.Name, residentDetail,
+                    T("Inspect"), () => { if (visitor.Open() is { } resident) Inspect(resident); }, T("Locate"), () =>
+                    {
+                        GetComponent<ScrollWindow>().clickHide();
+                        WorldAtlas.YieldToMap();
+                        MoveCamera.instance.focusOn(visitor.Point);
+                    }, visitor.Portrait);
+                count++;
+                continue;
+            }
+            var actor = World.world.units.get(id);
+            if (actor?.isAlive() != true || actor.city != city) continue;
+            var kind = VillageDutyService.Classify(actor);
             string military = data.Memberships.TryGetValue(actor.id, out var squad) ? SquadName(data, squad) :
                 data.Reserves.Contains(actor.id) ? T("ReserveFree") : T("None");
-            string detail = T("Kind." + person.kind) + " · " + F("MeritValue", MilitaryMeritService.Get(actor)) + " · " + military;
+            string detail = T("Kind." + kind) + " · " + F("MeritValue", MilitaryMeritService.Get(actor)) + " · " + military;
             if (data.Occupations.TryGetValue(actor.id, out string occupation)) detail += " · " + OccupationName(occupation);
             peopleRows.GetNext().Bind(actor.getName(), detail + "\n" + TaskText(actor), T("Inspect"), () => Inspect(actor),
                 T("Locate"), () => Locate(actor), ActorPortraitStage.Frame(actor)); count++;
         }
-        if (count == 0) { peopleRows.GetNext().Bind(T("NoPeople"), T("NoPeopleHint")); count = 1; }
+        if (loading) pageText.text = T("Searching");
+        if (count == 0)
+        {
+            peopleRows.GetNext().Bind(loading ? T("Searching") : T("NoPeople"), T("NoPeopleHint"));
+            count = 1;
+        }
         peopleRows.ClearUnsed();
         UiLayout.SetSize(peopleList, 500, count * 56);
         UiLayout.SetSize(pages[3].transform, 500, 60 + count * 56);

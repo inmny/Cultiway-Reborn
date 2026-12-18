@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Friflo.Engine.ECS;
+using Friflo.Engine.ECS.Serialize;
+using Friflo.Engine.ECS.Utils;
+
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+var registrations = new NativeAOT();
+Fixture.Fill(registrations);
+if (args[0] != "full")
+{
+    if (args[0] == "tags") registrations.RegisterTag<ExtraTag>();
+    else registrations.RegisterComponent<ExtraComponent>();
+    try { registrations.CreateSchema(); }
+    catch (InvalidOperationException error) when (error.Message.Contains("1025"))
+    {
+        Console.WriteLine(error.Message);
+        return;
+    }
+    throw new Exception("第 1025 项应在注册时拒绝");
+}
+
+var schema = registrations.CreateSchema();
+Check(schema.GetComponentType<Marker1024>().StructIndex == 1024 && schema.GetTagType<Label1024>().TagIndex == 1024, "末位编号");
+var store = new EntityStore();
+var a = store.CreateEntity();
+var b = store.CreateEntity();
+var recorder = store.EventRecorder;
+recorder.Enabled = true;
+var filter = new EventFilter(recorder);
+filter.ComponentAdded<Marker1024>();
+a.AddNonGeneric(new Marker1024 { Value = 7 }, Tags.Get<Label1024>());
+Check(filter.HasEvent(a.Id) && recorder.ComponentEvents[0].TypeIndex == 1024 && recorder.TagEvents[0].TypeIndex == 1024, "末位事件");
+a.SetNonGeneric(new Marker1024 { Value = 9 });
+var copy = a.CloneEntity();
+a.RemoveNonGeneric(typeof(Marker1024), Tags.Get<Label1024>());
+a.RemoveNonGeneric(typeof(Marker1024));
+Check(!a.HasComponent<Marker1024>() && !a.Tags.Has<Label1024>() && copy.GetComponent<Marker1024>().Value == 9, "按类型删除、重复删除、克隆");
+Check(store.Query<Marker1024>().AllTags(Tags.Get<Label1024>()).Count == 1, "末位查询");
+
+// 相差 256 的编号以前会共用同一个缓存键。
+a.AddComponent(new Marker511());
+b.AddComponent(new Marker255());
+Check(!b.HasComponent<Marker511>() && b.HasComponent<Marker255>(), "相同低八位的类型");
+a.Add(new Marker256(), new Marker512(), new Marker768(), new Marker1024());
+Check(store.Query<Marker256, Marker511, Marker512, Marker768, Marker1024>().Count == 1, "跨段签名");
+var cmd = store.GetCommandBuffer();
+a.AddScript(new Action1());
+a.AddScript(new Action257());
+cmd.RemoveScript<Action257>(a.Id);
+cmd.AddTag<Label1024>(a.Id);
+cmd.RemoveComponent<Marker1024>(a.Id);
+cmd.Playback();
+Check(a.Tags.Has<Label1024>() && !a.HasComponent<Marker1024>() && a.HasComponent<Marker768>(), "命令缓冲");
+
+Check(a.TryGetScript<Action1>(out _) && !a.TryGetScript<Action257>(out _), "脚本编号截断");
+a.RemoveScript<Action1>();
+
+// 改变标签会把组件移到另一块存储，旧索引仍须从原来的位置撤销。
+var index = store.ComponentIndex<Score70, int>();
+a.AddComponent(new Score70 { Value = 17 });
+a.AddNonGeneric(new Score70 { Value = 18 }, Tags.Get<Label256>());
+a.Batch().Add(new Score70 { Value = 19 }).RemoveTag<Label256>().Apply();
+cmd = store.GetCommandBuffer();
+cmd.AddComponent(a.Id, new Score70 { Value = 20 });
+cmd.AddComponent(a.Id, new Score70 { Value = 21 });
+cmd.Playback();
+Check(index.Values.Single() == 21 && index[21].Count == 1, "旧索引或中间值残留");
+EntityStore.CopyEntity(a, b);
+Check(index[21].Count == 2, "复制索引");
+EntityStore.CopyEntity(copy, b);
+Check(index[21].Count == 1, "覆盖移除索引");
+a.AddRelation(new Edge { Target = b });
+Check(a.CountAllOutgoingLinks() == 1 && b.CountAllIncomingLinks() == 1, "高位关系");
+var serializer = new EntitySerializer();
+using var data = new MemoryStream();
+serializer.WriteStore(store, data);
+var restored = new EntityStore();
+data.Position = 0;
+var read = serializer.ReadIntoStore(restored, data);
+Check(read.error == null, read.error);
+Check(restored.GetEntityById(b.Id).GetComponent<Marker1024>().Value == 9 && restored.GetEntityById(a.Id).CountAllOutgoingLinks() == 1, "读回高位关系和组件");
+b.DeleteEntity();
+Check(a.GetRelations<Edge>().Length == 0, "被引用者删除");
+a.DeleteEntity();
+Check(index[21].Count == 0, "删除后仍有索引");
+var next = store.CreateEntity();
+next.AddComponent(new Marker1024());
+try { a.RemoveNonGeneric(typeof(Marker1024)); throw new Exception("旧实体可以操作回收后的编号"); }
+catch (NullReferenceException) { }
+Check(next.HasComponent<Marker1024>(), "新实体被旧引用修改");
+
+// 用集合对照位运算，覆盖清空、复制、连续增删和边界。
+var random = new Random(721);
+var bits = new BitSet();
+var expected = new HashSet<int>();
+for (int i = 0; i < 20000; i++)
+{
+    int number = random.Next(1025);
+    if (random.Next(2) == 0) { expected.Add(number); bits.SetBit(number); }
+    else { expected.Remove(number); bits.ClearBit(number); }
+    if (i % 100 != 0) continue;
+    var actual = new List<int>();
+    foreach (int numberSet in bits) actual.Add(numberSet);
+    Check(expected.Count == bits.GetBitCount() && actual.SequenceEqual(expected.OrderBy(value => value)), "位集枚举");
+    var other = new BitSet(new[] { 1, 256, number, 1024 });
+    Check(bits.HasAny(other) == new[] { 1, 256, number, 1024 }.Any(expected.Contains), "任一匹配");
+    Check(bits.HasAll(other) == new[] { 1, 256, number, 1024 }.All(expected.Contains), "全部匹配");
+}
+var baseTags = Tags.Get<Label31, Label255, Label512>();
+var mixedTags = baseTags;
+mixedTags.Add(Tags.Get<Label256, Label768, Label1024>());
+Check(mixedTags.Count == 6 && mixedTags.HasAll(baseTags) && baseTags.Count == 3, "位集副本相互污染");
+mixedTags.Remove(Tags.Get<Label1024, Label256, Label768>());
+Check(mixedTags == baseTags, "清除高段后相等");
+mixedTags.Remove(baseTags);
+Check(mixedTags == default && mixedTags.Count == 0, "清空最后一段");
+foreach (int invalid in new[] { -1, 1025 })
+{
+    try { bits.SetBit(invalid); throw new Exception("接受了非法编号"); }
+    catch (ArgumentOutOfRangeException) { }
+}
+Console.WriteLine($"{schema} 验证通过");
+
+public struct Edge : ILinkRelation
+{
+    public Entity Target;
+    public Entity GetRelationKey() => Target;
+}
+public struct ExtraComponent : IComponent { }
+public struct ExtraTag : ITag { }

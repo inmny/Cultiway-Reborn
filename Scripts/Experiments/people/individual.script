@@ -1,0 +1,132 @@
+await Load(initial);
+int count = __COUNT__;
+int eventCount = __EVENTS__;
+const int batch = 100000;
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+long first = World.world.map_stats.id_unit;
+var rows = new JArray();
+for (int i = 0; i < count / batch; i++)
+    rows.Add(new JObject { ["People"] = batch, ["Year"] = WorldCalendar.Year(World.world.getCurWorldTime()) - 22 - i % 38,
+        ["Subspecies"] = model.subspecies.id, ["Species"] = model.asset.id, ["Lifespan"] = 150, ["Adult"] = 15,
+        ["Rations"] = batch * 20, ["Home"] = -1000 - i });
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = rows }.ToString());
+Run("Clear");
+int active = World.world.units.Count;
+var before = People.Town(city, "age");
+long heap = GC.GetTotalMemory(true);
+var watch = System.Diagnostics.Stopwatch.StartNew();
+var rand = new System.Random(9127);
+long expected = 0;
+var partners = new int[batch];
+var order = new int[batch];
+var values = new int[batch];
+const string skillField = "person.BrewingMastery.Level";
+var eventNames = Enumerable.Range(0,eventCount).Select(n => "远征" + n).ToArray();
+for (int start = 0; start < count; start += batch)
+{
+    for (int j = 0; j < batch; j++)
+    {
+        order[j] = j;
+        values[j] = (int)(((long)(start+j) * 15485863 + 98767) % count);
+        expected += values[j];
+    }
+    Check(People.SetNumbers(city, first + start, "actor.money", values), "个人财富");
+    for (int j = 0; j < batch; j++) values[j] = (start + j) % 100;
+    Check(People.SetNumbers(city,first + start,skillField, values), "人物技艺列");
+    for (int j = batch - 1; j > 0; j--)
+    {
+        int k = rand.Next(j + 1);
+        (order[k], order[j]) = (order[j], order[k]);
+    }
+    for (int j = 0; j < batch; j++) partners[order[j]] = (int)first + start + order[j ^ 1];
+    Check(People.Pair(city, first + start, "friend", partners), "交往记录");
+    foreach (var name in eventNames)
+    {
+        for (int j = 0; j < batch; j++) values[j] = rand.Next(256);
+        Check(People.Record(city, first + start, name, values), "旅程结果");
+    }
+    if (start % 1000000 == 0) await Game.NextFrame();
+}
+double prepare = watch.Elapsed.TotalSeconds;
+long bytes = GC.GetTotalMemory(true) - heap;
+Check(before.Blocks == People.Town(city,"age").Blocks, "个人差异引发拆户");
+var columns = new[] { "actor.money", "relation.friend", "history.远征0", skillField };
+watch.Restart();
+var query = People.Town(city, columns);
+double publishMs = watch.Elapsed.TotalMilliseconds;
+var times = new List<double>();
+var sums = new List<double>();
+foreach (var column in columns)
+{
+    watch.Restart();
+    var job = query.QueryAsync(column,100);
+    while (!job.IsCompleted) await Game.NextFrame();
+    var result = job.GetAwaiter().GetResult();
+    times.Add(watch.Elapsed.TotalMilliseconds);
+    sums.Add(result.Sum);
+    if (column == skillField) Check(result.Sum == count * 49.5 && result.Rows.First().Id == first+99, "技艺排行");
+    if (column == "actor.money")
+    {
+        Check(result.Sum == expected + city.units.Where(a => a.isAlive()).Sum(a => (long)a.data.money), "总财富");
+        Check(Convert.ToInt32(result.Rows.First().Value) == count - 1, "榜首");
+    }
+    else Check(result.Matched == count, "个人列缺项 " + column + " " + result.Matched);
+}
+for (int i = 0; i < 1000; i++)
+{
+    long id = first + rand.Next(count);
+    int other = (int)query.Read(id,"relation.friend");
+    Check(other != id && (int)query.Read(other,"relation.friend") == id, "关系不对称");
+    Check(People.Read(id).money == (int)query.Read(id,"actor.money") && People.History(id).Count() == eventCount, "资料不符");
+}
+Check(World.world.units.Count == active, "查人导致意外显化");
+var frames = new List<double>();
+var process = System.Diagnostics.Process.GetCurrentProcess();
+long peak = process.WorkingSet64;
+var gameStart = World.world.getCurWorldTime();
+Game.Resume();
+Config.setWorldSpeed("x1",false);
+Config.paused = false;
+watch.Restart();
+for (int i = 0; i < 360; i++)
+{
+    await Game.NextFrame();
+    frames.Add(watch.Elapsed.TotalMilliseconds);
+    watch.Restart();
+    if (i % 30 == 0) { process.Refresh(); peak = Math.Max(peak, process.WorkingSet64); }
+}
+Config.paused = true;
+frames.Sort();
+var seconds = World.world.getCurWorldTime() - gameStart;
+Check(seconds > 0, "模拟没有推进");
+var markers = ((System.Collections.IEnumerable)Run("Visitors", city, true, null)).Cast<object>().ToArray();
+long onMap = markers.Sum(item => (long)(int)AccessTools.Field(item.GetType(), "Item3").GetValue(item));
+Check(onMap == (int)Run("Count", city), "街区覆盖与实际在册不同");
+long fileBytes = 0;
+double write = 0, load = 0;
+if (__SAVE__)
+{
+    Directory.CreateDirectory(saved);
+    watch.Restart();
+    var path = Path.Combine(saved,"map.wbox");
+    var previous = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+    SaveManager.saveWorldToDirectory(saved);
+    Check(File.Exists(path) && File.GetLastWriteTimeUtc(path) != previous, "保存失败，原版保留了上一次的地图");
+    write = watch.Elapsed.TotalSeconds;
+    fileBytes = new FileInfo(Path.Combine(saved,"map.wbox")).Length;
+    watch.Restart();
+    File.WriteAllText(Path.Combine(saved,"first.txt"),first.ToString());
+    File.WriteAllText(Path.Combine(saved,"measurements.json"), Newtonsoft.Json.JsonConvert.SerializeObject(new { write, fileBytes, publishMs, times, peak, bytes, prepare }));
+    await Load(saved);
+    var restored = People.Snapshot(columns);
+    load = watch.Elapsed.TotalSeconds;
+    long last = first + count - 1;
+    var check = restored.QueryAsync("history.远征0", 10);
+    while (!check.IsCompleted) await Game.NextFrame();
+    Check(check.Result.Matched == count && check.Result.Sum == sums[2],"事件列读回总值不符");
+    Check((int)restored.Read(last,skillField) == 99, "个人技艺回读");
+    Check(query.Expired && (int)restored.Read(last,"relation.friend") == partners.Last() && People.History(last).Count() == eventCount, "回读关系或经历失败");
+}
+return new { count, eventCount, first, active, onMap, groups = markers.Length, query.Population, query.Blocks, prepare, bytes, publishMs, times, sums, seconds, peak,
+    p50 = frames[179], p95 = frames[341], p99 = frames[355], fileBytes, write, load, skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count };

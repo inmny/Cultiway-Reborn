@@ -12,9 +12,12 @@ public static class FamilyCropCalendar
 
     /// <summary>播种成功后才记录，翻土和认领不开始计算生长期。</summary>
     /// <param name="crop">刚由农民播种的作物。</param>
-    public static void Register(Building crop)
+    public static void Register(Building crop) => Register(crop, 0, 0);
+
+    internal static void Register(Building crop, int inheritedSeason, int age)
     {
-        int season = FarmSeasonRules.SowingSeason(Date.getCurrentMonth());
+        if (age > 0) crop.data.set("cw.farm.age", age);
+        int season = inheritedSeason == 0 ? FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) : inheritedSeason;
         if (crop?.asset.wheat != true || season == 0 || !KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return;
         crop.data.set(SeasonKey, season);
     }
@@ -24,7 +27,11 @@ public static class FamilyCropCalendar
     { crop.data.get(SeasonKey, out int season, 0); return season; }
     /// <summary>按统一日历和实际播种时刻计算月龄。</summary>
     /// <param name="crop">已登记的作物。</param>
-    private static double Age(Building crop) => Math.Max(0, WorldCalendar.MonthsSince(crop.data.created_time));
+    private static double Age(Building crop)
+    {
+        crop.data.get("cw.farm.age", out int inherited, 0);
+        return inherited + Math.Max(0, WorldCalendar.MonthsSince(crop.data.created_time));
+    }
     /// <summary>按该株真实播种月龄和收获窗口估算还要等几个月，未登记的作物只预估已成熟者。</summary>
     internal static int MonthsToHarvest(Building crop, bool seasonal, int month)
     {

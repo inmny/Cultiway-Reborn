@@ -1,0 +1,38 @@
+// 用城内实际人物和建筑检查占用交接。运行在独立副本的暂停边界。
+await Load(@"__LIVE__");
+DebugConfig.setOption(DebugOption.CityInfiniteResources,false);
+var map = World.world;
+var city = map.cities.list.Where(c => c.storages.Any(b=>b.isUsable())).OrderByDescending(c=>c.units.Count).First();
+var candidates = city.units.Where(a => a.isAlive() && a.current_tile != null && !a.isInsideSomething()).Take(2).ToArray();
+var tasks = registry.Assembly.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks");
+var owner = AccessTools.Property(tasks,"Instance").GetValue(null);
+var backend = AccessTools.Field(tasks,"runner").GetValue(owner);
+var executor = backend.GetType();
+object Call(string name, params object[] args) => AccessTools.Method(executor,name).Invoke(backend,args);
+var plans = registry.Assembly.GetType("Cultiway.Core.ActorAI.ActorTaskPlan");
+var plan = AccessTools.Method(plans,"Find").Invoke(null,new object[]{"facility_visit"});
+long a = candidates[0].id, b = candidates[1].id;
+long target = city.buildings.Where(building => building.isUsable()).Select(building => building.id).First(id=>
+    (bool)AccessTools.Method(tasks,"TryGetUseTile").Invoke(owner,new object[]{a,id,0}));
+double now = map.getCurWorldTime();
+bool Start(long id) => (bool)Call("TryStart",plan,id,target,0,true);
+Check(Start(a) && !Start(b),"工位重复预留");
+var order = Call("Capture",a,now);
+Check((bool)Call("Cancel",a) && !(bool)Call("Cancel",a),"撤销重入");
+Call("Restore",a,order,now);
+Call("Restore",a,order,now);
+Check((long)Call("GetClaimOwner",target)==a && !Start(b),"存读后占用丢失");
+Call("RemoveTarget",target);
+Check(!(bool)Call("Owns",a) && Start(b),"工位未归还");
+Call("Cancel",b);
+var stock = registry.Assembly.GetType("Cultiway.Content.Autonomy.SettlementStock");
+var store = city.storages.First(s=>s.isUsable());
+var before = store.getResourcesAmount("wheat");
+store.takeResource("wheat",before);
+int Receive() => (int)AccessTools.Method(stock,"Deliver").Invoke(null,new object[]{store,"wheat",10,3});
+int first = Receive(), second = Receive();
+Check(first==3 && second==0 && store.getResourcesAmount("wheat")==3,"部分入库或满仓结果错误");
+var start = city.getResourcesAmount("wheat");
+int taken = (int)AccessTools.Method(stock,"Withdraw").Invoke(null,new object[]{city,"wheat",2,null});
+Check(taken==2 && city.getResourcesAmount("wheat")==start-2,"实扣与回执不符");
+return new{a,b,target,first,second,taken};

@@ -1,0 +1,59 @@
+// 在独立副本中恢复小城原档。所有控制变量只写入暂停中的实验世界。
+await Load(@"__LIVE__");
+DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
+var map = World.world;
+object Read(object b, string k) => AccessTools.Field(b.GetType(), k).GetValue(b);
+void Set(object b, string k, object value) => AccessTools.Field(b.GetType(), k).SetValue(b, value);
+var farm = registry.Assembly.GetType("Cultiway.Content.FamilyFarming.FamilyFarmService", true);
+object Act(string name, params object[] args) => AccessTools.Method(farm, name).Invoke(null, args);
+var towns = map.cities.list.Where(c => c.isAlive() && c.zones.Count == 9 && c.countBuildingsType("type_windmill") == 0).ToArray();
+var sites = new List<object>();
+int possible = 0, legal = 0;
+foreach (var town in towns)
+{
+    var estate = Run("Local", town);
+    var mill = map.cities.list.SelectMany(t => t.storages).First(b => b.asset.type == "type_windmill").asset;
+    var zones = new List<TileZone>();
+    var build = typeof(ai.behaviours.CityBehBuild);
+    AccessTools.Method(build, "fillPossibleZones").Invoke(null, new object[]{mill,town,zones});
+    int native = town.zones.Count(z => (bool)AccessTools.Method(build, "isZonesClear").Invoke(null,new object[]{z,mill,town}));
+    var tile = ai.behaviours.CityBehBuild.tryToBuildInZones(zones,mill,town);
+    if (zones.Count > 0) possible++;
+    if (tile != null)
+    {
+        Check(tile.zone.city == town && !tile.Type.road && !tile.isOnFire() && !Cultiway.Content.FamilyFarming.FamilyFarmService.IsReserved(tile), "紧凑选址侵占保留地");
+        legal++;
+    }
+    sites.Add(new { town.id, native, compact = zones.Count, tile = tile?.tile_id, fields = Read(estate,"Fields"),
+        raw = Read(estate,"Grain"), flour = Read(estate,"Flour"), deaths = Read(estate,"Starved"), need = Read(estate,"Need") });
+}
+Check(legal > 0, $"没有合法位置 {towns.Length} 城 {possible} 处");
+var city = towns.Where(c => c.storages.Any(s=>s.isUsable() && !s.isUnderConstruction())).OrderByDescending(c => (double)Read(Run("Local",c),"Grain")).First();
+var book = Run("Local",city);
+var store = city.storages.First(s=>s.isUsable() && !s.isUnderConstruction());
+Check((int)Act("MillingRate",store) == 1, "无风车的手磨速率错误");
+var powered = map.cities.list.SelectMany(c=>c.storages).First(s=>s.asset.type=="type_windmill");
+Check((int)Act("MillingRate",powered)==4,"风车效率错误");
+double Raw() => (double)Read(book,"Grain") + city.getResourcesAmount("Cultiway.RawGrain");
+double Food() => (double)Read(book,"Flour") + city.getResourcesAmount("wheat");
+double input = Raw(), output = Food();
+Check(input>0 && (int)Act("MillGrain",store,0)==0, "无工时磨粮");
+int made = (int)Act("MillGrain",store,1);
+Check(made==1 && Math.Abs(Raw()-input+made)<.001 && Math.Abs(Food()-output-made)<.001,"手磨不守恒");
+int prior = store.getResourcesAmount("wheat");
+int rawHere = store.getResourcesAmount("Cultiway.RawGrain");
+Set(book,"Grain",0d);
+if (rawHere>0) store.takeResource("Cultiway.RawGrain",rawHere);
+Check((int)Act("MillGrain",store,1)==0 && store.getResourcesAmount("wheat")==prior,"没有原粮仍然出货");
+store.addResources("Cultiway.RawGrain",1);
+store.addResources("wheat",ResourceLibrary.wheat.storage_max);
+Check((int)Act("MillGrain",store,1)==0 && store.getResourcesAmount("Cultiway.RawGrain")==1,"满仓仍然扣原粮");
+store.takeResource("wheat",store.getResourcesAmount("wheat")-prior);
+Set(book,"Month",120L);
+Set(book,"LastShortage",119L);
+Set(book,"Flour", 12 * (double)Run("LocalNeed",city,book) + 100);
+Set(book,"Stores",1);
+Check((int)Run("ReceivingRoom",city,book,30)==0,"断粮后立即迁入");
+Set(book,"Month",124L);
+Check((int)Run("ReceivingRoom",city,book,30)>0,"恢复供养仍拒绝迁入");
+return new {sites,possible,legal,city.id,input,output,made};

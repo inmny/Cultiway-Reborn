@@ -19,6 +19,8 @@ internal class Hotkeys : ExtendLibrary<HotkeyAsset, Hotkeys>
     protected override void OnInit()
     {
         ControlledCultivatorFlightControls.Init();
+        Patch.PatchResidentView.BindSelection(AssetManager.hotkey_library.get("follow_unit"));
+        Patch.PatchResidentView.BindSelection(HotkeyLibrary.control_unit);
 
         WorldboxGame.Hotkeys.ConfigureUnitControlHotkey(ToggleControlledFlight, KeyCode.C, _ =>
         {

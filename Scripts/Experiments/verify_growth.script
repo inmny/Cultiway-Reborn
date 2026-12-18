@@ -79,7 +79,12 @@ alchemist.setTask(ActorTasks.CraftElixir.id, pForceAction: true);
 Check((bool)AccessTools.Method(session, "TryBeginElixir").Invoke(null, inputs), "未能投料");
 var product = (Entity)inputs[3];
 var brew = new BehCraftElixir();
-for (int i = 0; i <= recipe.ingredients.Length; i++) brew.execute(alchemist);
+for (int i = 0; i <= recipe.ingredients.Length; i++)
+{
+    // 此处只推进制作步骤，真实时间与提前回调另见 course。
+    product.GetComponent<CraftSession>().ready_day = 0;
+    brew.execute(alchemist);
+}
 Check(product.HasComponent<Elixir>() && town.GetItems().Contains(product), "丹药未完成入库");
 var recipient = Person("居民7");
 var orders = Rules("SupplyOrders");

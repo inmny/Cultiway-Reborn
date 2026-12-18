@@ -1,0 +1,42 @@
+using System;
+using Newtonsoft.Json.Linq;
+
+namespace Cultiway.Core.ActorAI;
+
+/// <summary>只在一段工作内速率、上限与输入固定时使用。现场推进和离场投影共用同一计算。</summary>
+internal sealed class ActivityProgress
+{
+    /// <summary>已登记保存段、组件与数值字段，按保存时的版本解释。</summary>
+    public string Section, Component, Field;
+    /// <summary>原版任务和保留剩余工时的自定义字段。</summary>
+    public string Task, RemainingKey;
+    /// <summary>交接时的连续日历、剩余日数、每天增量和本次上限。</summary>
+    public double Since, Days;
+    public float Daily, Maximum;
+
+    /// <summary>归档后与原演员的复用时钟脱钩。所有字段均为值或不可变文本。</summary>
+    internal ActivityProgress Snapshot() => (ActivityProgress)MemberwiseClone();
+
+    /// <summary>实际可得量以剩余容量为限。达到上限后等待正式进阶。</summary>
+    internal static float Gain(float value, float maximum, float daily, double days) =>
+        Math.Max(0, Math.Min(maximum - value, (float)(daily * Math.Max(0, days))));
+
+    /// <summary>查询不会修改进度。每次都从同一交接点积分，重复打开详情没有额外收益。</summary>
+    internal JObject Project(JObject source, double today)
+    {
+        if (source?[Section]?["data"]?[Component] is not JObject data) return source;
+        float current = (float?)data[Field] ?? 0;
+        float amount = Gain(current, Maximum, Daily, Math.Min(Days, today - Since));
+        if (amount <= 0) return source;
+        var copy = (JObject)source.DeepClone();
+        copy[Section]["data"][Component][Field] = current + amount;
+        return copy;
+    }
+
+    /// <summary>恢复原版步骤时带回剩余工作量，支持中途变更日长。</summary>
+    internal void Restore(ActorData data, double today, float secondsPerDay)
+    {
+        double rest = Math.Max(0, Since + Days - today);
+        data.set(RemainingKey, (float)(rest * secondsPerDay));
+    }
+}

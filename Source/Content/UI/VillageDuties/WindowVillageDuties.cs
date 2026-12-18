@@ -208,7 +208,14 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     public override void OnNormalEnable() { if (bindRequested || draft == null) ReloadDraft(); else Refresh(); }
 
     /// <summary>只在窗口可见时刷新状态，输入框和月份草稿不被覆盖。</summary>
-    private void Update() { if (Time.unscaledTime >= nextRefresh && Config.game_loaded) Refresh(); }
+    private Autonomy.PopulationRegister.Search memberSearch;
+
+    private void Update()
+    {
+        if (!Config.game_loaded) return;
+        bool changed = page == 3 && memberSearch?.Ready == true;
+        if (changed || Time.unscaledTime >= nextRefresh) Refresh();
+    }
 
     /// <summary>切换页面保留草稿并回到该页顶部。</summary>
     /// <param name="selected">需要显示的页面序号。</param>
@@ -263,6 +270,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
         if (page == 1) RefreshMonths();
         if (page == 2) RefreshOrganization(city, data);
         if (page == 3) RefreshPeople(city, data);
+        else CloseSearch();
         if (page == 4) RefreshOccupations(city, data);
         if (page == 5) RefreshFarms(city);
         RefreshPreview();
@@ -274,6 +282,8 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     {
         cityId = 0; bindRequested = false;
         if (instance == null) return;
+        instance.CloseSearch();
+        instance.search?.SetTextWithoutNotify("");
         instance.draft = null; instance.expanded.Clear(); instance.modal?.Hide();
         instance.armyRows?.Clear(); instance.peopleRows?.Clear();
         instance.farmFamily = long.MinValue;
@@ -282,7 +292,13 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     }
 
     /// <summary>关闭时解除模态锁，回收界面持有的领域引用。</summary>
-    private void OnDisable() { modal?.Hide(); options?.Hide(); }
+    private void CloseSearch()
+    {
+        memberSearch?.Dispose();
+        memberSearch = null;
+    }
+
+    private void OnDisable() { CloseSearch(); modal?.Hide(); options?.Hide(); }
 
     /// <summary>窗口销毁时解除静态绑定。</summary>
     private void OnDestroy() { if (instance == this) instance = null; }

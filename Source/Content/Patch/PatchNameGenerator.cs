@@ -21,6 +21,15 @@ internal static class PatchNameGenerator
     /// <summary>与换装循环一致的默认风格：未选过服饰风格时按“通用”命名。</summary>
     private const string DefaultStyleKey = "1";
 
+    /// <summary>人流首次取得姓名时用行程种子取词，避免每次悬停推进全局取名序列。</summary>
+    internal static string ResidentStyle(Actor model) => TryResolveStyleKey(model, out var key) ? key : null;
+
+    internal static string ResidentName(string key, ActorSex sex, uint seed)
+    {
+        if (key == null || !EasternHumanNameLibrary.TryGet(key, out var data)) return null;
+        return EasternHumanNameComposer.ComposeUnit(data, sex, new System.Random(unchecked((int)seed)));
+    }
+
     [HarmonyPrefix, HarmonyPatch(typeof(NameGenerator), nameof(NameGenerator.generateName))]
     private static bool generateName_prefix(Actor pActor, MetaType pType, ActorSex pSex, ref string __result)
     {

@@ -13,12 +13,12 @@ internal enum StageCondition { Always, Lifted, Grounded, Pushed, GuardHeld, Guar
 /// <summary>从一次真实事件引出的后续术，引用成品就能继续深入。</summary>
 internal sealed class SpellStage
 {
-    /// <summary>登记的基础术或成品。</summary>
-    public string Spell { get; set; }
+    /// <summary>登记的基础术或成品。世界存档仅收集公开字段，三项共同决定阶段身份。</summary>
+    public string Spell;
     /// <summary>等待的单一事件。</summary>
-    public SpellEventKind On { get; set; }
+    public SpellEventKind On;
     /// <summary>真实命中或格挡满足的附加条件。</summary>
-    public StageCondition Condition { get; set; }
+    public StageCondition Condition;
 
     /// <summary>判定受力使用战技接招相同的有效量。</summary>
     internal bool Matches(SpellEvent result)

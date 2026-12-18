@@ -1,0 +1,12 @@
+await Load(initial);
+var residents = World.world.units.getSimpleList().Where(a => a.isAlive()).ToArray();
+var service = registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+var block = AccessTools.Method(service, "BlockedBy");
+var reasons = residents.GroupBy(a => (string)block.Invoke(null, new object[] { a.GetExtend() }) ?? "可保存")
+    .ToDictionary(g => g.Key, g => g.Count());
+var view = Cultiway.Content.Autonomy.People.Snapshot("name");
+Check(residents.Select(a => a.id).Distinct().LongCount() == view.Population, "目录与活动编号不同");
+return new { view.Population, fields = Cultiway.Core.Persistence.PersonRecords.Fields.Count, reasons,
+    family = residents.Count(a => a.hasFamily()), clan = residents.Count(a => a.hasClan()),
+    equipped = residents.Count(a => a.hasEquipment() && a.equipment.hasItems()),
+    sect = residents.Count(a => a.GetExtend().sect != null), injured = residents.Count(a => a.getHealth() < a.getMaxHealth()) };

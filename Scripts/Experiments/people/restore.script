@@ -1,0 +1,28 @@
+await Load(saved);
+var keys = JObject.Parse(File.ReadAllText(Path.Combine(saved, "test.json")));
+long id = (long)keys["id"];
+var city = World.world.cities.get((long)keys["town"]);
+var report = Cultiway.ModClass.I.WorldSaves.LastReport;
+var snapshot = Cultiway.Content.Autonomy.People.Town(city, "skills", "items", "pupils", "master");
+Check((int)snapshot.Read(id, "pupils") == 3 && (int)snapshot.Read(id, "items") == 2 && (int)snapshot.Read(id, "skills") == 2, "离线关系错误");
+Check(keys["ids"].Values<long>().All(i => (long)snapshot.Read(i, "master") == id), "反向关系错误");
+var owner = (Actor)Run("OpenMember", city, id);
+Check(owner != null, "人物缺失");
+var ae = owner.GetExtend();
+var skills = (IReadOnlyList<Entity>)AccessTools.Method(typeof(ActorExtend), "GetLearnedSkillsInOrder").Invoke(ae, null);
+var learned = skills.Select(e => e.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID).ToArray();
+Check(learned.SequenceEqual(new[] { "v4.fire_pillar", "v4.ice_lance" }), "学习顺序变化");
+float remaining = Cultiway.Core.Skills.SkillCooldownService.GetRemaining(ae, skills[0]);
+Check(remaining > 0 && remaining <= 60 && report.Skipped.Count == 0, "冷却没有绑定到新容器");
+var items = ae.GetItems().Where(item => item.HasComponent<Artifact>()).Distinct().Count();
+var pupils = keys["ids"].Values<long>().Count(i => World.world.units.get(i)?.GetExtend().GetMaster() == owner);
+Check(items == 2 && pupils == 3 && ae.E.GetComponent<Cultiway.Content.PersonData.BrewingMastery>().Level == 7, "物件 " + items + " 弟子 " + pupils + " 跳过 " + report.Skipped.Count);
+return new
+{
+    id,
+    items,
+    pupils,
+    learned,
+    remaining,
+    skipped = report.Skipped.Count
+};

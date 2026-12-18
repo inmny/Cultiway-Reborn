@@ -18,7 +18,7 @@ internal static class RailwayStationService
     /// <summary>城市本身具备建站人口、资源且没有车站。</summary>
     /// <param name="city">提出建设的城市。</param>
     internal static bool CanAffordStation(City city)
-        => city != null && city.getPopulationPeople() >= MinimumPopulation &&
+        => city != null && Cultiway.Content.Autonomy.PopulationRegister.Residents(city) >= MinimumPopulation &&
            !HasStation(city) && city.hasEnoughResourcesFor(StationCost);
 
     /// <summary>按人口、库存、谋划和实际选址依次返回失败原因，空值表示可以发起。</summary>
@@ -28,7 +28,7 @@ internal static class RailwayStationService
         if (actor == null || !actor.hasCity()) return "NoCity";
         var city = actor.city;
         if (HasStation(city)) return "ExistingStation";
-        if (city.getPopulationPeople() < MinimumPopulation) return "Population";
+        if (Cultiway.Content.Autonomy.PopulationRegister.Residents(city) < MinimumPopulation) return "Population";
         if (!city.hasEnoughResourcesFor(StationCost)) return "Resources";
         if (World.world.plots.isPlotTypeAlreadyRunning(actor, Plots.BuildTrainStation)) return "PlotBusy";
         if (FindSite(city) == null) return "NoSite";

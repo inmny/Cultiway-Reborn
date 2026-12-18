@@ -52,8 +52,7 @@ public sealed class BehAnimateFamilyFarm : BehaviourActionActor
     public override BehResult execute(Actor pActor)
     {
         pActor.punchTargetAnimation(pActor.beh_tile_target.posV3);
-        string action = FamilyFarmService.CurrentAction(pActor.id);
-        pActor.timer_action = action is "Plant" or "Harvest" ? .2f : 1f;
+        pActor.timer_action = FamilyFarmService.RemainingWork(pActor.id);
         return BehResult.Continue;
     }
 }

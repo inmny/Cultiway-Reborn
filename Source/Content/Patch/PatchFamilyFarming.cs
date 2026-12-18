@@ -12,8 +12,32 @@ internal static class PatchFamilyFarming
 {
     /// <summary>只调整基础代谢计时，保留原版全员分批结算、世界法则和剩余倒计时。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.updateTimerNutrition))]
-    private static void NutritionClock(ref float pElapsed) =>
-        pElapsed *= SimGlobals.m.interval_nutrition_decay / FamilyFarmService.NutritionInterval;
+    private static void NutritionClock(MapBox __instance, ref float pElapsed)
+    {
+        if (pElapsed <= 0 || __instance.isPaused()) return;
+        var clock = nutrition.GetOrCreateValue(__instance.map_stats);
+        float elapsed = pElapsed * SimGlobals.m.interval_nutrition_decay / FamilyFarmService.NutritionInterval;
+        pElapsed = elapsed + clock.Carry;
+        // 原版每一批最多结算一回，保留跨过触发点的余量供下一批追赶。
+        clock.Carry = System.Math.Max(0, pElapsed - System.Math.Max(0, __instance.timer_nutrition_decay));
+    }
+
+    /// <summary>随地图资料一起失效的原版代谢余量。</summary>
+    private sealed class NutritionClockState
+    {
+        /// <summary>还未交给原版批次的时间。</summary>
+        internal float Carry;
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, NutritionClockState> nutrition = new();
+
+    /// <summary>在城内且即将断粮时由本地余粮救济，避免短日历来不及走到仓库。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.updateNutritionDecay))]
+    private static void Relief(Actor __instance, bool pDoStarvationDamage)
+    {
+        if (!pDoStarvationDamage || __instance.city == null || __instance.current_tile?.zone?.city != __instance.city ||
+            __instance.subspecies == null || __instance.getNutrition() > __instance.subspecies.getMetabolicRate()) return;
+        Autonomy.PopulationRegister.Relieve(__instance);
+    }
 
     /// <summary>全村缓存来自家庭田块，不再执行围绕风车的原版扫描。</summary>
     /// <param name="pCity">准备刷新农业缓存的村庄。</param>
@@ -68,6 +92,43 @@ internal static class PatchFamilyFarming
     [HarmonyPrefix, HarmonyPatch(typeof(City), nameof(City.destroyCity))]
     private static void Remove(City __instance) => FamilyFarmService.Remove(__instance);
 
+    /// <summary>短日历沿用原版扩地决策和实际行程，十天后才允许再试。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.isDecisionOnCooldown))]
+    private static void LocalLandClock(int pIndex, ref double pCooldown)
+    {
+        // 冷却编号由决策系统分配，模组扩充后可能超出原版资源列表。
+        if (pCooldown <= 0 || pIndex != AssetManager.decisions_library.get("claim_land")?.decision_index) return;
+        pCooldown = System.Math.Min(pCooldown, 10d * Cultiway.Const.TimeScales.SecPerDay);
+    }
+
+    /// <summary>只有缺少独立街区的农产仓房可以放宽邻区间距。实际占地仍需完整通过原版选址。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), "fillPossibleZones")]
+    private static void CompactSites(BuildingAsset pBuildingAsset, City pCity, System.Collections.Generic.List<TileZone> pPossibleZones)
+    {
+        if (pPossibleZones.Count != 0 || !CompactProducer(pBuildingAsset)) return;
+        foreach (var zone in pCity.zones)
+            if (zone.city == pCity && CityBehBuild.checkZoneClear(zone, pBuildingAsset, pCity) &&
+                VillageDutyService.SafeWorkSite(pCity, zone.centerTile)) pPossibleZones.Add(zone);
+    }
+
+    private static bool CompactProducer(BuildingAsset asset) => asset.build_place_single && asset.storage &&
+        asset.needs_farms_ground && !asset.build_place_borders && !asset.build_place_batch && !asset.docks;
+
+    /// <summary>补选的农产设施也不能压住田契、道路、房屋和城界。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(BuildingManager), nameof(BuildingManager.canBuildFrom))]
+    private static void CheckSite(BuildingManager __instance, BuildingAsset pNewBuildingAsset, City pCity,
+        BuildPlacingType pType, ref bool __result)
+    {
+        if (!__result || pCity == null || pType != BuildPlacingType.New || !CompactProducer(pNewBuildingAsset)) return;
+        foreach (var tile in __instance._temp_list_tiles)
+            if (tile.zone?.city != pCity || tile.Type.road || tile.isOnFire() || FamilyFarmService.IsReserved(tile) ||
+                tile.building?.asset.city_building == true)
+            {
+                __result = false;
+                return;
+            }
+    }
+
     /// <summary>原粮积压且没有风车时，优先选择已经通过原版材料和技术条件的风车建设。</summary>
     /// <param name="pCity">原版正在决定建设内容的村庄。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(CityBehBuild), nameof(CityBehBuild.calcPossibleBuildings))]
@@ -77,7 +138,7 @@ internal static class PatchFamilyFarming
         var reserve = FamilyFarmService.Reserve(pCity);
         bool incomingHarvest = reserve.Shortage && reserve.Crops > 0 &&
             KingdomPolicies.KingdomPolicyService.Has(pCity, KingdomPolicies.KingdomPolicyCard.GrainMilling);
-        if (!incomingHarvest && reserve.InTransit == 0 && pCity.getResourcesAmount(FamilyFarmService.RawGrainId) == 0) return;
+        if (!incomingHarvest && !Autonomy.PopulationRegister.HasGrain(pCity) && reserve.InTransit == 0 && pCity.getResourcesAmount(FamilyFarmService.RawGrainId) == 0) return;
         var mill = CityBehBuild._possible_buildings.FirstOrDefault(o => !o.upgrade && o.getBuildingAsset(pCity).type == "type_windmill");
         if (mill == null) return;
         CityBehBuild._possible_buildings.Clear(); CityBehBuild._possible_buildings.Add(mill);

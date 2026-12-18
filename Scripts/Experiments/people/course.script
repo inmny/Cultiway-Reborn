@@ -1,0 +1,52 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var id = (long)JObject.Parse(File.ReadAllText(Path.Combine(initial,"sample.json")))["People"]["丹师1"];
+var person = World.world.units.get(id);
+var owner = person.GetExtend();
+var recipe = owner.GetAllMaster<Cultiway.Content.Libraries.ElixirAsset>().First().Item1;
+var session = registry.Assembly.GetType("Cultiway.Content.Crafting.CraftSessionService");
+object[] inputs = {person, recipe.id, 0L, null, null};
+person.setTask(ActorTasks.CraftElixir.id, pForceAction: true);
+Check((bool)AccessTools.Method(session,"TryBeginElixir").Invoke(null, inputs),"投料失败");
+Entity product = (Entity)inputs[3];
+var brew = new Cultiway.Content.Behaviours.BehCraftElixir();
+brew.execute(person);
+int progress = product.GetComponent<CraftingElixir>().progress;
+double due = product.GetComponent<CraftSession>().ready_day;
+brew.execute(person);
+Check(due > 0 && product.GetComponent<CraftingElixir>().progress == progress, "提前回调重复投入");
+var doseType = registry.Assembly.GetType("Cultiway.Content.Crafting.ElixirCourse");
+var dose = new JObject { ["Kind"] = 1, ["Formula"] = recipe.id, ["Portions"] = 2, ["Remaining"] = 16, ["Potency"] = 1,
+    ["NextAt"] = World.world.getCurWorldTime()+1 }.ToObject(doseType);
+owner.E.AddNonGeneric((IComponent)dose);
+int hp = person.getMaxHealth() / 2;
+person.setHealth(hp);
+var book = Run("Local",city);
+var row = Activator.CreateInstance(AccessTools.Inner(registry,"Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(new JObject { ["Species"] = person.asset.id, ["Subspecies"] = person.subspecies.id,
+    ["Year"] = WorldCalendar.Year(World.world.getCurWorldTime())-person.getAge(), ["Adult"]=15, ["Lifespan"]=180 }.ToString(),row);
+var block = AccessTools.Method(registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService"),"BlockedBy").Invoke(null,new object[]{owner});
+long month = (long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{World.world.getCurWorldTime()});
+Check((bool)Run("ReturnResident",person,city,book,row,month),"未接收 " + block + " / " + person.hasAnyStatusEffect() + " / " + person.inventory.isEmpty());
+World.world.units.checkContainer();
+await Game.NextFrame();
+var before = People.Read(id);
+Check(before != null && before.health == hp && People.Snapshot("medicine.Value.Portions").Read(id,"medicine.Value.Portions").ToString()=="2","药量未保存");
+Game.Resume();
+Config.paused = false;
+var start = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() > start+4,1800);
+Config.paused = true;
+var current = World.world.units.get(id);
+Check(current != null && current.getHealth() > hp && !current.GetExtend().E.GetComponentTypes().Contains(doseType),"未按期结算 " + current?.getHealth() + " / " + hp);
+for (int i = 0; i <= recipe.ingredients.Length && product.HasComponent<CraftingElixir>(); i++)
+{
+    double day = product.GetComponent<CraftSession>().ready_day;
+    Config.paused = false;
+    await Game.WaitUntil(() => !product.HasComponent<CraftingElixir>() ||
+        WorldCalendar.CalendarTime(World.world.getCurWorldTime()) / WorldCalendar.DaySeconds >= day, 3600);
+    Config.paused = true;
+    if (product.HasComponent<CraftingElixir>()) brew.execute(current);
+}
+Check(product.HasComponent<Elixir>() && city.GetExtend().GetItems().Contains(product),"未入库");
+return new { id, hp, progress, due, after = current.getHealth(), recipe = recipe.id, product = product.Id };

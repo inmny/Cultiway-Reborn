@@ -1,0 +1,53 @@
+using System;
+using System.Linq;
+using Cultiway.Content.FamilyFarming;
+using Cultiway.Content.KingdomPolicies;
+using Cultiway.Content.Railways;
+using Cultiway.Core;
+
+namespace Cultiway.Content.Autonomy;
+
+/// <summary>居民沿用实际农田、矿藏和仓库。住宅扩建随房屋交付，也随房屋损毁失效。</summary>
+internal static partial class PopulationRegister
+{
+    /// <summary>加盖住处只占已完工住宅的实际容量。毁屋后失去对应席位。</summary>
+    internal static int AdditionalBeds(City city)
+    {
+        var book = Local(city);
+        if (book.Blocks == 0 && book.WardBeds == 0) return 0;
+        int homes = 0;
+        foreach (var building in city.buildings)
+            if (building.asset.housing_slots > 0 && building.isUsable() && !building.isUnderConstruction()) homes++;
+        return Housing(book, homes);
+    }
+
+    /// <summary>按领地和空闲劳力取用附近未被个人认领的资源，每个矿体仅交付一次。</summary>
+    private static void Produce(City city, Census book, int workers)
+    {
+        if (workers <= 0) return;
+        int builders = BuildWard(city, book, workers);
+        book.Jobs += builders;
+        workers -= builders;
+        if (workers <= 0 || city.zones.Count == 0) return;
+        int start = (int)(Math.Abs(book.Month) % city.zones.Count);
+        int capacity = Math.Min(16, workers);
+        for (int z = 0; z < Math.Min(8, city.zones.Count); z++)
+        foreach (var tile in city.zones[(start + z) % city.zones.Count].tiles)
+        {
+            if (capacity == 0) return;
+            if (tile?.zone?.city != city || !tile.isSameIsland(city.getTile()) || tile.isTargeted() || tile.isOnFire()) continue;
+            var mine = tile.building;
+            if (mine?.asset.building_type != BuildingType.Building_Mineral || !mine.isUsable() ||
+                mine.current_tile != tile || mine.asset.resources_given is not { Count: 1 } yieldList) continue;
+            var material = yieldList[0];
+            if (!RailwayFreightService.Resources.Contains(material.id) || material.amount <= 0 ||
+                !SettlementStock.CanDeposit(city, material.id, material.amount)) continue;
+            int supply = RailwayFreightService.Deposit(city, material.id, material.amount);
+            if (supply <= 0) continue;
+            mine.extractResources(null);
+            book.Goods += supply;
+            book.Jobs++;
+            capacity--;
+        }
+    }
+}

@@ -79,7 +79,7 @@ internal sealed partial class WorldAtlas
         F("WorldSize", world.Grid.Width, world.Grid.Height, world.Buildings.Count), Gate(world), Icon(world.VisualProfile.navigation_icon_path));
 
     private void CityLink(City city) => Link(Layer.Village, city.id, city.name,
-        F("PeopleFood", city.getPopulationPeople(), city.getTotalFood()), city.getTile(), city.kingdom?.getElementIcon());
+        F("PeopleFood", Cultiway.Content.Autonomy.PopulationRegister.Residents(city), city.getTotalFood()), city.getTile(), city.kingdom?.getElementIcon());
 
     private void KingdomLink(Kingdom country) => Link(Layer.Kingdom, country.id, country.name,
         F("Cities", country.cities.Count, country.capital?.name ?? T("None")), country.capital?.getTile(), country.getElementIcon());
@@ -386,7 +386,7 @@ internal sealed partial class WorldAtlas
 
     private void ShowVillage(City city)
     {
-        Header(city.name, F("PeopleFood", city.getPopulationPeople(), city.getTotalFood()), city.kingdom?.getElementIcon(),
+        Header(city.name, F("PeopleFood", Cultiway.Content.Autonomy.PopulationRegister.Residents(city), city.getTotalFood()), city.kingdom?.getElementIcon(),
             city.getTile(), () => WindowVillageDuties.Open(city, chapter == 1 ? 5 : chapter == 2 ? 3 : 0),
             "Food", "Fields", "Residents");
         inspect.Text.text = T("Duties");
@@ -419,8 +419,23 @@ internal sealed partial class WorldAtlas
                     F("Plot", plot.Width, plot.Height, workers?.Count ?? 0), tile, icon: CivicArt.Icon("field"));
             }
         }
-        else foreach (var actor in city.units.Where(a => a.isAlive()).OrderBy(a => a.id))
-            Person(actor, actor == city.leader ? T("Mayor") : T("Resident"));
+        else
+        {
+            if (Autonomy.PopulationRegister.Count(city) > 0)
+            {
+                Add(T("Residents"), F("Households", Autonomy.PopulationRegister.Adults(city),
+                    Autonomy.PopulationRegister.Count(city) - Autonomy.PopulationRegister.Adults(city),
+                    Autonomy.PopulationRegister.Jobs(city)), icon: CivicArt.Icon("people"));
+                foreach (var visitor in Autonomy.PopulationRegister.Visitors(city).Take(12))
+                {
+                    var spot = World.world.GetTile((int)visitor.Point.x, (int)visitor.Point.y);
+                    Add(T("Resident"), F("Street", visitor.Age, visitor.Count), spot,
+                        () => { if (visitor.Open() is { } actor) WindowNewCreatureInfo.Visit(actor); }, visitor.Sprite);
+                }
+            }
+            foreach (var actor in city.units.Where(a => a.isAlive()).OrderBy(a => a.id))
+                Person(actor, actor == city.leader ? T("Mayor") : T("Resident"));
+        }
     }
 
     private void ShowRail(Building station)
@@ -467,7 +482,7 @@ internal sealed partial class WorldAtlas
             var level = RailwayFreightService.GetTarget(city);
             foreach (string resource in RailwayFreightService.Resources)
                 Add(WindowRailwayInfo.ResourceName(resource), F("Cargo", city.getResourcesAmount(resource),
-                    RailwayFreightService.TargetAmount(level, resource), RailwayFreightService.Reserved(city.id, resource)), choose: openDetail);
+                    RailwayFreightService.TargetAmount(level, resource, city), RailwayFreightService.Reserved(city.id, resource)), choose: openDetail);
         }
     }
 
@@ -618,7 +633,7 @@ internal sealed partial class WorldAtlas
         {
             if (world.Settlement is { } home)
             {
-                Add(T("Settlement"), F("Homes", home.Homes.Count, home.MovedIn.Count), icon: CivicArt.Icon("home"));
+                Add(T("Settlement"), F("Homes", home.Homes.Count, home.MovedIn.Count + home.Households), icon: CivicArt.Icon("home"));
                 Add(T("Spring"), F("SpringStock", home.SpringWakan), icon: Icon("cultiway/icons/iconWakan"));
                 Add(T("Work"), home.Worksite == 0 ? T("Idle") : F("Progress", home.WorkDone), icon: CivicArt.Icon("build"));
             }

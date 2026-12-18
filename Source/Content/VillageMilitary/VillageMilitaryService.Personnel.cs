@@ -54,6 +54,7 @@ public static partial class VillageMilitaryService
             int reserve = state.Reserves.Contains(b.id).CompareTo(state.Reserves.Contains(a.id));
             return reserve != 0 ? reserve : MilitaryMeritService.Compare(a, b);
         });
+        if (candidates.Count == 0 && Autonomy.PopulationRegister.Levy(city) is { } recruit) candidates.Add(recruit);
         if (candidates.Count == 0) return;
         int start = state.RecruitCursor % candidates.Count;
         for (int i = 0; i < Math.Min(32, candidates.Count); i++)

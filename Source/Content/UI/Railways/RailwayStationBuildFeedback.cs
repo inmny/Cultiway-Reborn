@@ -14,7 +14,7 @@ internal static class RailwayStationBuildFeedback
         string reason = RailwayStationService.GetBuildBlockReason(actor);
         if (reason == null) return null;
         return reason == "Population"
-            ? string.Format(WindowRailwayInfo.T("BuildBlocked.Population"), actor.city.getPopulationPeople(),
+            ? string.Format(WindowRailwayInfo.T("BuildBlocked.Population"), Cultiway.Content.Autonomy.PopulationRegister.Residents(actor.city),
                 RailwayStationService.MinimumPopulation)
             : WindowRailwayInfo.T("BuildBlocked." + reason);
     }
@@ -27,7 +27,7 @@ internal static class RailwayStationBuildFeedback
         if (actor == null || !actor.hasCity()) return state;
         var city = actor.city;
         var cost = RailwayStationService.StationCost;
-        return state + "\n" + string.Format(WindowRailwayInfo.T("BuildPopulation"), city.getPopulationPeople(),
+        return state + "\n" + string.Format(WindowRailwayInfo.T("BuildPopulation"), Cultiway.Content.Autonomy.PopulationRegister.Residents(city),
                    RailwayStationService.MinimumPopulation) + "\n" +
                string.Format(WindowRailwayInfo.T("BuildResources"), city.amount_wood, cost.wood,
                    city.amount_stone, cost.stone, city.amount_common_metals, cost.common_metals, city.amount_gold, cost.gold) +

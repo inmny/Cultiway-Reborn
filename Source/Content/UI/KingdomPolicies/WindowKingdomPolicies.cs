@@ -297,7 +297,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         effect.text = selected == Card.GrainMilling ? ArtBook.F("Mills", cities.Sum(c => c.countBuildingsType("type_windmill")),
             cities.Count(c => !c.hasBuildingType("type_windmill")), cities.Sum(c => (long)c.getResourcesAmount(FamilyFarmService.RawGrainId))) :
             KingdomPolicyData.LoyaltyImpact(selected) != 0 ? string.Format(T("LoyaltyEffect"), KingdomPolicyData.LoyaltyImpact(selected)) :
-            ArtBook.F("Residents", cities.Sum(c => (long)c.getPopulationPeople()));
+            ArtBook.F("Residents", cities.Sum(c => (long)Cultiway.Content.Autonomy.PopulationRegister.Residents(c)));
         cityChoice.Text.text = SelectedCity == null ? T("NoCity") : ArtBook.F("Town", SelectedCity.name);
         cityChoice.Select(false, cities.Count > 0);
         SetKeySurface(cityChoice.Button.GetComponent<Image>(), false);

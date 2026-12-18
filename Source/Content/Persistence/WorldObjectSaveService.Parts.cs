@@ -170,6 +170,7 @@ internal static partial class WorldObjectSaveService
         Link<SkillMasterRelation>("skill");
         Link<MasterApprenticeRelation>("apprentice");
         Link<EquippedArtifactRelation>("equipped");
+        Link<StoredEquipment>("resident-equipment");
         Link<SectTreasureRelation>("sect-owner");
         Link<CraftOccupyingRelation>("craft-ingredient");
         Link<MagicSpellKnowledgeRelation>("magic-knowledge");

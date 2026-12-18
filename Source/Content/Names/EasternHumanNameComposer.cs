@@ -36,10 +36,10 @@ internal static class EasternHumanNameComposer
     }
 
     /// <summary>人名：姓 + 名，按性别取名表；性别未知按男性处理。</summary>
-    private static string ComposeUnit(NameStyleData data, ActorSex sex)
+    internal static string ComposeUnit(NameStyleData data, ActorSex sex, System.Random random = null)
     {
         List<string> givenPool = sex == ActorSex.Female ? data.unit?.given_female : data.unit?.given_male;
-        return Join(Pick(data.unit?.surnames), Pick(givenPool));
+        return Join(Pick(data.unit?.surnames, random), Pick(givenPool, random));
     }
 
     /// <summary>国名：国号 + 约 40% 概率追加后缀（朝/国/帝国等）。</summary>
@@ -51,9 +51,9 @@ internal static class EasternHumanNameComposer
     }
 
     /// <summary>从词表中随机取一个词；词表为空或缺失返回 null。</summary>
-    private static string Pick(List<string> pool)
+    private static string Pick(List<string> pool, System.Random random = null)
     {
-        return pool is { Count: > 0 } ? pool[Randy.randomInt(0, pool.Count)] : null;
+        return pool is { Count: > 0 } ? pool[random?.Next(pool.Count) ?? Randy.randomInt(0, pool.Count)] : null;
     }
 
     /// <summary>拼接两段名字；任一段为 null 返回 null。</summary>

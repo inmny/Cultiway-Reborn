@@ -67,8 +67,7 @@ public static class YuanshenAnchorNetworkService
         if (!CanManageNetwork(actor) || !TryGetBuildingAt(point, out Building building) ||
             !TryResolveCollective(actor, building, kind, out long collectiveId) ||
             !HasPresenceNear(actor, building.current_position) ||
-            !TryPruneOwned(actor, out List<YuanshenAnchorHandle> owned) ||
-            owned.Count >= MaximumOwnedFacilities ||
+            TryPruneOwned(actor, out List<YuanshenAnchorHandle> owned) && owned.Count >= MaximumOwnedFacilities ||
             BuildingAnchors.TryGetValue(building.data.id, out YuanshenAnchorHandle existing) &&
             TryResolve(existing, out _)) return false;
         using var payment = WakanResourceService.BeginAbilityRatio(actor, ConsecrationWakanRatio);
@@ -781,8 +780,8 @@ public static class YuanshenAnchorNetworkService
     private static bool TryPruneOwned(ActorExtend actor, out List<YuanshenAnchorHandle> owned)
     {
         owned = null;
-        if (actor == null) return false;
-        ref YuanshenAnchorNetworkRuntime network = ref actor.GetOrAddComponent<YuanshenAnchorNetworkRuntime>();
+        if (actor == null || !actor.TryGetComponent(out YuanshenAnchorNetworkRuntime existing)) return false;
+        ref YuanshenAnchorNetworkRuntime network = ref actor.GetComponent<YuanshenAnchorNetworkRuntime>();
         network.owned_anchors ??= new List<YuanshenAnchorHandle>(MaximumOwnedFacilities);
         for (var i = network.owned_anchors.Count - 1; i >= 0; i--)
             if (!TryResolve(network.owned_anchors[i], out _))

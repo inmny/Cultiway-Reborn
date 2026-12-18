@@ -1,4 +1,5 @@
-// 成年补员验收
+// 成年补员验收，锁住原先在场的居民，使自主入户不改变对照人数。
+foreach (var actor in city.units) actor.data.favorite = true;
 var json = Read();
 foreach (var row in json["Residents"]) row["Year"] = (int)row["Year"] - 23;
 Write(json);
@@ -18,7 +19,7 @@ promoted.data.favorite = false;
 // 另一名居民只临时进城，模拟服役到期。在真正离开原版名单后核对存读。
 Check((bool)Call("PopulationRegister", "Materialize", city), "临时补员失败");
 Config.paused = false;
-await Game.WaitUntil(() => city.units.Count == before + 2, 300);
+await Game.WaitUntil(() => city.units.Count == total - 10, 300);
 Config.paused = true;
 await Game.WaitUntil(Boundary, 3600);
 var temp = city.units.First(actor => !namesBefore.Contains(actor.id) && actor.id != kept);
@@ -29,7 +30,13 @@ temp.current_tile.zone.visible = false;
 now = World.world.getCurWorldTime();
 Check(!(bool)Call("PopulationRegister", "TryReturn", temp, now), "提前归还");
 temp.data.set("Cultiway.Residents.Term", -1L);
-Check((bool)Call("PopulationRegister", "TryReturn", temp, now), "普通临时居民无法归还");
+var previous = (System.Collections.Generic.Dictionary<string,long>)Call("PopulationRegister", "ExecutionCounts");
+if (!(bool)Call("PopulationRegister", "TryReturn", temp, now))
+{
+    var current = (System.Collections.Generic.Dictionary<string,long>)Call("PopulationRegister", "ExecutionCounts");
+    var reasons = current.Where(pair => pair.Key != "Checks" && pair.Value > previous[pair.Key]);
+    throw new InvalidOperationException("普通临时居民无法归还 " + string.Join(", ", reasons.Select(pair => pair.Key)));
+}
 Check(!(bool)Call("PopulationRegister", "TryReturn", temp, now), "居民重复归还");
 Config.paused = false;
 await Game.WaitUntil(() => World.world.units.get(returned) == null && city.units.Count + Count() == total, 600);
@@ -46,16 +53,27 @@ int remaining = Count();
 var people = city.units.Count;
 json = Read();
 var rows = (JArray)json["Residents"];
-var second = rows[0].DeepClone();
+// 断粮对照独立布置两个家庭。旧的个人编号和快照属于前一组交接样本。
+var family = (JObject)rows[0].DeepClone();
+foreach (string field in new[] { "Units", "Person", "Origin", "Identity", "Seed" }) family.Remove(field);
+rows.Clear();
+rows.Add(family);
+var second = family.DeepClone();
 rows[0]["People"] = 4;
 rows[0]["Rations"] = 4;
 second["People"] = 7;
 second["Shortfall"] = 2;
+second["Nutrition"] = 0;
+second["Wounds"] = 99;
+second["Rations"] = 0;
+json["Flour"] = 0;
+json["Grain"] = 0;
 second["Year"] = (int)second["Year"] + 1;
 rows.Add(second);
 json["Month"] = (long)json["Month"] - 1;
 Write(json);
 city.status.housing_total = total + 10;
+DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
 while (city.getRandomSuitableFood(World.world.units.get(id).subspecies) is { } food)
 {
     int quantity = city.getResourcesAmount(food.id);
@@ -67,7 +85,7 @@ now = World.world.getCurWorldTime();
 Call("PopulationRegister", "Tick", city, now);
 Call("PopulationRegister", "Tick", city, now);
 var fed = Read()["Residents"];
-Check((int)fed[0]["People"] == 4 && (int)fed[1]["People"] == 6, "错误扣减了有粮居民或同月重复扣减");
+Check(fed.Count()==1 && (int)fed[0]["People"] == 4 && (int)Read()["Starved"] >= 7, "错误扣减了有粮居民或同月重复扣减");
 int refugees = Count();
 int units = World.world.units.Count;
 Call("PopulationRegister", "Disband", city);

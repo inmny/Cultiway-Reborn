@@ -24,7 +24,7 @@ internal sealed class FamilyFarmContent : ICanInit
         if (RawGrain.gameplay_sprites == null)
             RawGrain.gameplay_sprites = SpriteTextureLoader.getSpriteList(RawGrain.full_sprite_path);
         var crop = AssetManager.buildings.get("wheat");
-        crop.resources_given.Clear(); crop.addResource(FamilyFarmService.RawGrainId, 1);
+        crop.resources_given.Clear(); crop.addResource(FamilyFarmService.RawGrainId, 4);
         // 城市建设沿用原版占地检查，农田地表不再阻挡房屋和公共建筑。
         TopTileLibrary.field.can_build_on = true;
         // 饥饿依然扣血。只有原版即将因无粮而清空工作时，才让已认领的农活继续。

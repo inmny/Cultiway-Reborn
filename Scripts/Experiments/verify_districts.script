@@ -1,0 +1,82 @@
+// 从 prepare 生成的同一存档分别验证三档，放大的批次与口粮只用于验证登记和月结。
+var observations = new List<object>();
+foreach (var (population, individuals) in new[] { (1000000, 0), (10000000, 0), (100000000, 0), (100000000, 49400) })
+{
+    await Load(initial);
+    DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
+    var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+    long id = city.id;
+    var person = city.units.First(a => a.isAlive() && a.subspecies != null);
+    double now = World.world.getCurWorldTime();
+    long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+    int original = World.world.getCivWorldPopulation();
+    int entities = city.units.Count;
+    var total = AssetManager.statistics_library.get("world_statistics_population_total");
+    long originalUnits = total.long_action(total);
+    IMetaObject[] groupsToCheck = { city, city.kingdom, person.subspecies, city.culture };
+    var baselines = groupsToCheck.Where(group => group != null).ToDictionary(group => group, group => group.countUnits());
+    const int groups = 500;
+    var rows = new JArray();
+    for (int i = 0; i < groups; i++)
+        rows.Add(new JObject
+        {
+            ["Year"] = WorldCalendar.Year(now) - 20 - i % 36,
+            ["Species"] = person.asset.id, ["Subspecies"] = person.subspecies.id,
+            ["People"] = population / groups, ["Rations"] = population / groups * 16,
+            ["Adult"] = 15, ["Lifespan"] = 100, ["Home"] = -1000 - i
+        });
+    // 最后一档从同一亿人中拆出独立身份。拆分守恒，携粮随行。
+    for (int i = 0; i < individuals; i++)
+    {
+        var family = rows[i % groups];
+        var member = family.DeepClone();
+        family["People"] = (int)family["People"] - 1;
+        family["Rations"] = (int)family["Rations"] - 16;
+        member["People"] = 1;
+        member["Rations"] = 16;
+        member["Origin"] = city.id;
+        member["Person"] = i + 1;
+        rows.Add(member);
+    }
+    var book = new JObject { ["Serial"] = individuals, ["Month"] = month - 12, ["Residents"] = rows };
+    city.data.set("Cultiway.Residents.V1", book.ToString());
+    Run("Clear");
+    Check(total.long_action(total) == originalUnits + population, "世界总人口遗漏了登记居民");
+    foreach (var pair in baselines)
+        Check((int)Run("DisplayedCount", pair.Key) == pair.Value + population && pair.Key.countUnits() == pair.Value,
+            "人口显示与原版实体数混用 " + pair.Key.name);
+    city.status.housing_total = entities + population;
+    var census = Run("Local", city);
+    // 行人已经包含在城册里，检查户外活动与其他住户恰好分完整本册。
+    var district = Run("Locate", city, now);
+    object Field(object value, string key) => AccessTools.Field(value.GetType(), key).GetValue(value);
+    int active = ((System.Collections.IList)Field(district, "Routes")).Count;
+    var blocks = (System.Collections.IDictionary)Field(district, "Background");
+    int background = blocks.Values.Cast<object>().Sum(b => (int)Field(b, "People"));
+    Check(active > 0 && active <= 768 && active + background == population, "活动份额分配失衡");
+    var serial = (Array)Run("Plan", census, WorldCalendar.Year(now), false);
+    var parallel = (Array)Run("Plan", census, WorldCalendar.Year(now), true);
+    Check(serial.Cast<object>().SequenceEqual(parallel.Cast<object>()), "并行调度改变了家庭计划");
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 0; i < 4; i++) Run("Tick", city, now);
+    double settlement = clock.Elapsed.TotalMilliseconds;
+    int settled = (int)Run("Residents", city);
+    Check(settled == entities + population, $"{population} 月结失衡 {settled}");
+    Run("Tick", city, now);
+    Check((int)Run("Residents", city) == settled, "同月重复推进");
+    Directory.CreateDirectory(saved);
+    clock.Restart();
+    SaveManager.saveWorldToDirectory(saved);
+    double saving = clock.Elapsed.TotalMilliseconds;
+    long bytes = new FileInfo(Path.Combine(saved, "map.wbox")).Length;
+    await Load(saved);
+    city = World.world.cities.get(id);
+    int restored = World.world.getCivWorldPopulation();
+    int skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count;
+    int listed = (int)Run("Residents", city);
+    Check(restored == original + population && listed == settled && skipped == 0,
+        $"{population} 存读失衡 世界 {restored} 城市 {listed} 跳过 {skipped}");
+    observations.Add(new { population, individuals, active, background, entities, settlement, saving, bytes, restored, skipped,
+        named = Run("Independent", city), budget = Run("Budget", (long)population).ToString() });
+}
+return observations;

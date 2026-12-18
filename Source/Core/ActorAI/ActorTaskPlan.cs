@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace Cultiway.Core.ActorAI;
 
 /// <summary>任务可以复用的动作。新增动作时由执行器统一处理世界交付。</summary>
@@ -12,12 +15,27 @@ internal readonly struct ActorTaskRule(ActorTaskAction action, bool needsTarget,
 }
 
 /// <summary>固定的任务步骤定义。所有角色共享定义，各自保存当前步骤和等待时间。</summary>
-internal sealed class ActorTaskPlan(string id, double useSeconds, params ActorTaskRule[] steps)
+internal sealed class ActorTaskPlan
 {
+    /// <summary>按稳定标识登记定义，读档和新任务使用同一份步骤。</summary>
+    private static readonly Dictionary<string, ActorTaskPlan> definitions = new(StringComparer.Ordinal);
+
+    /// <summary>加载时先验证引用，再发布定义。禁止同名任务覆盖现有进度。</summary>
+    internal ActorTaskPlan(string id, double useSeconds, params ActorTaskRule[] steps)
+    {
+        if (string.IsNullOrWhiteSpace(id) || !(useSeconds >= 0) || double.IsInfinity(useSeconds) || steps.Length == 0)
+            throw new ArgumentException(nameof(id));
+        foreach (var step in steps)
+            if ((uint)step.Next >= steps.Length) throw new ArgumentOutOfRangeException(nameof(steps));
+        Id = id;
+        UseSeconds = useSeconds;
+        rules = steps;
+        definitions.Add(id, this);
+    }
     /// <summary>动作顺序，可由时长和结束规则不同的任务共用。</summary>
-    private readonly ActorTaskRule[] rules = steps;
-    internal string Id { get; } = id;
-    internal double UseSeconds { get; } = useSeconds;
+    private readonly ActorTaskRule[] rules;
+    internal string Id { get; }
+    internal double UseSeconds { get; }
 
     /// <summary>设施值守试点。相同定义在主世界和小世界运行。</summary>
     internal static ActorTaskPlan FacilityVisit { get; } = new("facility_visit", 2,
@@ -66,19 +84,7 @@ internal sealed class ActorTaskPlan(string id, double useSeconds, params ActorTa
     internal ActorTaskRule this[int index] => rules[index];
 
     /// <summary>按存档中登记的编号寻找已有定义。</summary>
-    internal static ActorTaskPlan Find(string id) => id switch
-    {
-        "facility_visit" => FacilityVisit,
-        "facility_duty" => FacilityDuty,
-        "gather" => Gather,
-        "withdraw" => Withdraw,
-        "roam" => Roam,
-        "prepare_at_site" => PrepareAtSite,
-        "build" => Build,
-        "cultivate" => Cultivate,
-        "move_in" => MoveIn,
-        _ => null
-    };
+    internal static ActorTaskPlan Find(string id) => id != null && definitions.TryGetValue(id, out var plan) ? plan : null;
 
     /// <summary>核对存档保存的步骤还存在。</summary>
     internal bool Contains(int index) => (uint)index < (uint)rules.Length;

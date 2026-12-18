@@ -139,6 +139,15 @@ public sealed partial class SimulationLab
             state["eligible.sect"] = state["realm.alchemy"] = state["home.alchemy"] = 0;
             state["recipe.alchemy"] = state["realm.refine"] = state["home.refine"] = 0;
         }
+        long grouped = Autonomy.PopulationRegister.DisplacedCount() + Autonomy.PopulationRegister.DomainCount(), named = 0;
+        foreach (City place in World.world.cities.list)
+        {
+            grouped += Autonomy.PopulationRegister.Count(place);
+            named += Autonomy.PopulationRegister.Independent(place);
+        }
+        state["population"] += grouped;
+        state["population.households"] = grouped - named;
+        state["population.individuals"] = named;
         state["cities"] = World.world.cities.list.Count;
         for (int level = 0; level <= Const.XianLevels.Huashen; level++) state["xian." + level] = 0;
         foreach (Actor actor in World.world.units.getSimpleList())

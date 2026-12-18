@@ -1,0 +1,95 @@
+// 同一份编号重复投影，所有试验仅在开发副本的暂停世界进行。
+await Load(@"__LIVE__");
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+int year = WorldCalendar.Year(World.world.getCurWorldTime());
+long first = World.world.map_stats.id_unit;
+int count = 192000;
+var original = new JObject
+{
+    ["Year"] = year - 25, ["People"] = count, ["Adult"] = 16, ["Lifespan"] = 80,
+    ["Subspecies"] = model.subspecies.id, ["Species"] = model.asset.id, ["Seed"] = 37,
+    ["Forms"] = new JArray(new JObject { ["Sex"] = "Male" }), ["Edition"] = 2
+};
+object Read(object instance, string field) => AccessTools.Field(instance.GetType(), field).GetValue(instance);
+var rows = new List<object>();
+HashSet<long> reference = null;
+foreach (int parts in new[] { 1, 10, 1000 })
+{
+    int size = count / parts;
+    var records = new JArray();
+    for (int i = parts - 1; i >= 0; i--)
+    {
+        var copy = (JObject)original.DeepClone();
+        copy["People"] = size;
+        copy["Units"] = new JArray(new JObject { ["First"] = first + i * size, ["Length"] = size });
+        records.Add(copy);
+    }
+    city.data.set("Cultiway.Residents.V1", new JObject { ["Month"] = 1, ["Residents"] = records }.ToString());
+    Run("Clear");
+    var book = Run("Local", city);
+    foreach (int lanes in new[] { 1, 4, 8 })
+    {
+        var plans = ((Array)Run("PlanRanges", book, year, lanes)).Cast<object>().ToArray();
+        int births = plans.Sum(t => (int)Read(t, "Births"));
+        int students = plans.Sum(t => (int)Read(t, "Students"));
+        int labour = plans.Sum(t => (int)Read(t, "Labour"));
+        Check(births == count/96 && students == count/128 && labour == count, "分段或并行改变了结果");
+        rows.Add(new { parts, lanes, births, students, labour });
+    }
+    // 身份跨两条不同的存储行，局部快照和全城查询必须读出同一批人。
+    if (parts > 1)
+    {
+        long boundary = first + size - 1;
+        const string seam = "custom.int.seam";
+        Check(Cultiway.Content.Autonomy.People.SetNumbers(city,boundary,seam,new[]{11,12,13}), "跨户列不可写");
+        var cross = Cultiway.Content.Autonomy.People.PrepareNumbers(city,boundary,3,seam);
+        Check(cross != null && Cultiway.Content.Autonomy.People.PrepareNumbers(city,first-1,2,seam) == null,
+            "跨户计算遗漏成员或接受了城外编号");
+        await Task.Run(() => cross.Evaluate((id,n) => n + (int)(id - boundary)));
+        Check(cross.Commit(),"跨户计算被误拒绝");
+        var recordsAfter = Cultiway.Content.Autonomy.People.Town(city,seam);
+        for (int i=0; i<3; i++) Check((int)recordsAfter.Read(boundary+i,seam) == 11 + 2*i,"跨户计算结果错误");
+    }
+    // 对未归并的不同布局分别提交同一次风险，逐人比较存活者而非只比人数。
+    var copyBook = Run("Decode", Run("Encode", book));
+    var live = new HashSet<long>();
+    foreach (object household in (System.Collections.IList)Read(copyBook,"Residents"))
+    {
+        AccessTools.Method(household.GetType(),"ApplyRisk").Invoke(household,new object[]{.127,1L,33L});
+        foreach (object span in (System.Collections.IList)Read(household,"Units"))
+        {
+            long at = (long)Read(span,"First");
+            int n = (int)Read(span,"Length");
+            for (int i=0;i<n;i++) Check(live.Add(at+i),"幸存编号重复");
+        }
+    }
+    reference ??= live;
+    Check(reference.SetEquals(live) && live.Count<count && live.Count>0,"改变分组后伤亡名单发生变化");
+    Run("OrderMembers", book);
+    Run("Store", city, book);
+    Check((int)Run("Count", city) == count && ((System.Collections.IList)Read(book,"Residents")).Count == 1, "合并改变身份");
+}
+var snapshot = Cultiway.Content.Autonomy.People.Town(city,"id","age","city");
+foreach (var id in new[] { first, first+count-1, model.id })
+{
+    var person = new Cultiway.Content.Autonomy.People.PersonRef(snapshot,id);
+    Check(Convert.ToInt64(person.Read("id")) == id && Convert.ToInt64(person.Read("city")) == city.id, "归属不符");
+}
+var start = (first/4096 + 1)*4096 - 1;
+const string field = "custom.int.simulation";
+Check(Cultiway.Content.Autonomy.People.SetNumbers(city,start,field,new[]{ 1, 2, 3 }), "写入失败");
+var late = Cultiway.Content.Autonomy.People.PrepareNumbers(city,start,3,field);
+var change = Cultiway.Content.Autonomy.People.PrepareNumbers(city,start,3,field);
+Check(change != null && late != null, "跨页读取失败");
+await Task.Run(() => change.Evaluate((id,value) => value * 3));
+Check(change.Commit() && !change.Commit(), "重复交付");
+late.Evaluate((id,value) => value + 1);
+Check(!late.Commit(), "过期写入");
+var result = Cultiway.Content.Autonomy.People.Town(city,field);
+Check(Convert.ToInt32(result.Read(start,field)) == 3 && Convert.ToInt32(result.Read(start+2,field)) == 9, "结果有误");
+var pending = Cultiway.Content.Autonomy.People.PrepareNumbers(city,start,3,field);
+pending.Evaluate((id,value) => value + 10);
+await Load(@"__LIVE__");
+Check(result.Expired && !pending.Commit(), "换图后旧结果仍能提交");
+return new { first, count, survivors=reference.Count, rows, expired=result.Expired };

@@ -68,13 +68,18 @@ internal static class ActorJournal
     private static List<ActorChronicle.Moment> Events(Actor actor)
     {
         var entries = ActorChronicle.Read(actor);
+        foreach (var entry in Autonomy.People.History(actor.id))
+            entries.Add(entry.Event.StartsWith("injury/", StringComparison.Ordinal)
+                ? new ActorChronicle.Moment { Time = entry.Time, Kind = "SevereWound", Name = entry.Value.ToString() }
+                : new ActorChronicle.Moment { Time = entry.Time, Kind = "Participation", Name = entry.Event + " · " + entry.Value });
         var owner = actor.GetExtend();
         if (owner.HasMaster())
         {
-            var master = owner.GetMaster();
-            double joined = owner.GetMasterRelation().ApprenticeTime;
-            if (joined > 0 && !entries.Any(e => e.Kind == "JoinMaster" && e.Person == master.id && Math.Abs(e.Time - joined) < 1))
-                entries.Add(new ActorChronicle.Moment { Time = joined, Kind = "JoinMaster", Name = master.getName(), Person = master.id });
+            var relation = owner.GetMasterRelation();
+            long master = Persistence.WorldObjectSaveService.PersonId(relation.Master);
+            double joined = relation.ApprenticeTime;
+            if (joined > 0 && !entries.Any(e => e.Kind == "JoinMaster" && e.Person == master && Math.Abs(e.Time - joined) < 1))
+                entries.Add(new ActorChronicle.Moment { Time = joined, Kind = "JoinMaster", Name = owner.GetMaster()?.getName() ?? Autonomy.People.Read(master)?.name, Person = master });
         }
         if (owner.sect != null && actor.GetSectJoinTime() >= 0)
             entries.Add(new ActorChronicle.Moment { Time = actor.GetSectJoinTime(), Kind = "JoinSect", Name = owner.sect.name });
@@ -155,19 +160,38 @@ internal static class ActorJournal
             list.Add(ActorPortraitStage.Frame(other) ?? Icon("iconMasterApprentice"), T(role) + "  ·  " + other.getName(), detail,
                 () => WindowNewCreatureInfo.Visit(other));
         }
+        void Kin(Friflo.Engine.ECS.Entity entity, string role, MasterApprenticeRelation relation)
+        {
+            string detail = string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount);
+            if (entity.TryGetComponent(out ActorBinder binder)) { Person(binder.Actor, role, detail); return; }
+            long id = Persistence.WorldObjectSaveService.PersonId(entity);
+            if (Autonomy.People.Read(id) is not { } data) return;
+            list.Add(Icon("iconMasterApprentice"), T(role) + "  ·  " + data.name, detail, () =>
+            {
+                if (Autonomy.People.Activate(id) is { } found) WindowNewCreatureInfo.Visit(found);
+            });
+        }
         if (owner.HasMaster())
         {
-            var relation = owner.GetMasterRelation();
-            Person(owner.GetMaster(), "Teacher", string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount));
+            var link = owner.GetMasterRelation();
+            Kin(link.Master, "Teacher", link);
         }
         foreach (var entity in owner.E.GetIncomingLinks<MasterApprenticeRelation>().Entities)
-            if (entity.TryGetComponent(out ActorBinder binder) && entity.TryGetRelation<MasterApprenticeRelation, Friflo.Engine.ECS.Entity>(owner.E, out var relation))
-                Person(binder.Actor, relation.IsSuccessor ? "Successor" : "Student",
-                    string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount));
+            if (entity.TryGetRelation<MasterApprenticeRelation, Friflo.Engine.ECS.Entity>(owner.E, out var relation))
+                Kin(entity, relation.IsSuccessor ? "Successor" : "Student", relation);
+        void Registered(long id, string role)
+        {
+            if (id <= 0 || Autonomy.People.Read(id) is not { } data) return;
+            list.Add(Icon("iconMasterApprentice"), T(role) + "  ·  " + data.name, "", () =>
+            {
+                if (Autonomy.People.Activate(id) is { } found) WindowNewCreatureInfo.Visit(found);
+            });
+        }
         if (owner.sect != null)
         {
             list.Add(Icon("iconSect"), owner.sect.name, T("Sect"), () => WindowNewCreatureInfo.VisitChapter(nameof(SectPage)));
-            Person(owner.sect.GetLeaderActor(), "SectHead");
+            if (owner.sect.GetLeaderActor() is { } leader) Person(leader, "SectHead");
+            else Registered(owner.sect.data.LeaderActorID, "SectHead");
         }
         if (actor.clan != null)
         {
@@ -179,7 +203,8 @@ internal static class ActorJournal
         if (YaoBeasts.SpiritBond.Other(actor) is { } partner)
             Person(partner, YaoBeasts.SpiritBond.IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper");
         foreach (var parent in actor.getParents()) Person(parent, "Parent");
-        Person(actor.lover, "Partner");
+        if (actor.lover != null) Person(actor.lover, "Partner");
+        else Registered(Autonomy.PopulationRegister.SpouseOf(actor.id), "Partner");
         foreach (var child in actor.getChildren(false)) Person(child, "Child");
         list.Render();
     }

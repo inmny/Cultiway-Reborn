@@ -1,0 +1,26 @@
+// 找到当前双亲下一次必出罕见命格的分娩序号。只预置序号，仍从原生分娩创建孩子。
+city.status.housing_total = before + 60;
+city.status.housing_free = 60;
+long home = parent.family?.id ?? -Math.Min(parent.id, other.id);
+int year = WorldCalendar.Year(now);
+int sequence = 1;
+while (sequence < 100000 && (uint)Call("PopulationRegister", "Mix", home, (long)year, (long)sequence) % 2048 != 0)
+    sequence++;
+Check(sequence < 100000, "命格样本构造失败");
+city.data.set("Cultiway.Residents.V1", new JObject { ["Births"] = sequence - 1 }.ToString());
+Call("PopulationRegister", "Clear");
+var births = World.world.map_stats.creaturesBorn;
+AccessTools.Method(typeof(BabyMaker), "newImmediateBabySpawn").Invoke(null, new object[] { parent, other });
+World.world.units.checkContainer();
+var child = World.world.units.getSimpleList().Single(a => a.data.parent_id_1 == parent.id && a.data.parent_id_2 == other.id);
+child.data.get("Cultiway.Residents.Gift", out bool gift, false);
+Check(Count() == 0 && gift && child.GetExtend().HasCultisys<Xian>() && child.GetExtend().HasElementRoot() &&
+      World.world.map_stats.creaturesBorn == births + 1, "活动名额已满时罕见新生儿未获得真实身份或重复计数");
+long savedId = child.id;
+Directory.CreateDirectory(save);
+SaveManager.saveWorldToDirectory(save);
+await Load(save);
+child = World.world.units.get(savedId);
+Check(child != null && child.GetExtend().HasCultisys<Xian>() && child.data.parent_id_1 == id &&
+      Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count == 0, "读回丢失父母或修行体系");
+return new { before, sequence, savedId, gift, father = child.data.parent_id_1, mother = child.data.parent_id_2 };

@@ -1,0 +1,53 @@
+await Load(saved);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+float step = WorldCalendar.DaySeconds * 360;
+double start = World.world.getCurWorldTime();
+int before = World.world.getCivWorldPopulation();
+long born = World.world.map_stats.creaturesBorn, deaths = World.world.map_stats.deaths;
+long max = World.world.map_stats.id_unit;
+var wall = System.Diagnostics.Stopwatch.StartNew();
+var spikes = new List<object>();
+Game.Resume();
+Config.setWorldSpeed("x40", false);
+Config.paused = false;
+var samples = new List<object>();
+var slices = new List<double>();
+var slice = System.Diagnostics.Stopwatch.StartNew();
+while (World.world.getCurWorldTime() < start + step && wall.Elapsed.TotalSeconds < 125)
+{
+    await Game.NextFrame();
+    if (slice.Elapsed.TotalMilliseconds > 300 && spikes.Count < 40)
+        spikes.Add(new { at = World.world.getCurWorldTime() - start, ms = slice.Elapsed.TotalMilliseconds });
+    slices.Add(slice.Elapsed.TotalMilliseconds);
+    slice.Restart();
+    if (World.world.getCurWorldTime() - start >= (samples.Count + 1) * step / 12)
+    {
+        var snapshot = Cultiway.Content.Autonomy.People.Snapshot("age", "person.BrewingMastery.Level", "space");
+        var page = snapshot.Query("person.BrewingMastery.Level", 10);
+        samples.Add(new { snapshot.Population, snapshot.Blocks, registered = Run("Count", city), actors = World.world.units.Count, page.Matched, page.Unknown });
+    }
+}
+
+Config.paused = true;
+await Game.WaitUntil(() => (bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation), 3600);
+slices.Sort();
+var final = Cultiway.Content.Autonomy.People.Snapshot("age", "person.BrewingMastery.Level", "space");
+double seconds = World.world.getCurWorldTime() - start;
+return new
+{
+    spikes,
+    step,
+    seconds,
+    wall = wall.Elapsed.TotalSeconds,
+    frames = slices.Count,
+    before,
+    after = World.world.getCivWorldPopulation(),
+    born = World.world.map_stats.creaturesBorn - born,
+    deaths = World.world.map_stats.deaths - deaths,
+    scheduled = World.world.map_stats.id_unit - max,
+    final.Population,
+    samples,
+    p50 = slices[slices.Count / 2],
+    p95 = slices[(int)(slices.Count * .95)],
+    p99 = slices[(int)(slices.Count * .99)]
+};

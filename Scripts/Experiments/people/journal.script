@@ -1,0 +1,29 @@
+await Load(saved);
+var keys = JObject.Parse(File.ReadAllText(Path.Combine(saved, "test.json")));
+long id = (long)keys["id"];
+var city = World.world.cities.get((long)keys["town"]);
+Check(People.Record(city,id,"守城",new[] { 17 }),"无法登记参战");
+var mate = World.world.units.get((long)keys["spouse"]);
+var window = typeof(Cultiway.UI.WindowNewCreatureInfo);
+var chapter = AccessTools.Method(window,"VisitChapter");
+async Task Capture(Actor actor, string section, string name)
+{
+    SelectedUnit.clear();
+    SelectedUnit.select(actor);
+    Cultiway.UI.WindowNewCreatureInfo.Show();
+    for(int i = 0; i < 40; i++) await Game.NextFrame();
+    chapter.Invoke(null,new object[]{section,null});
+    for(int i = 0; i < 24; i++) await Game.NextFrame();
+    Screen.Capture(name + ".png");
+    for(int i = 0; i < 4; i++) await Game.NextFrame();
+}
+await Capture(mate,"Kin","life-kin");
+Check(World.world.units.get(id) == null, "看亲属时发生了额外接管");
+var owner = People.Activate(id);
+AccessTools.Method(window,"Visit").Invoke(null, new object[] {owner});
+for (int i = 0; i < 20; i++) await Game.NextFrame();
+chapter.Invoke(null,new object[]{"Chronicle",null});
+for (int i = 0; i < 24; i++) await Game.NextFrame();
+Screen.Capture("life-record.png");
+for (int i = 0; i < 4; i++) await Game.NextFrame();
+return new { id, mate = mate.id, events = People.History(id).Count() };

@@ -43,7 +43,9 @@ public sealed class CraftInterruptionSystem : QuerySystem<CraftingElixir>
         if (!item.TryGetComponent(out CraftSession session) || session.process != process) return true;
         foreach (Entity owner in item.GetIncomingLinks<InventoryRelation>().Entities)
         {
-            if (!owner.TryGetComponent(out ActorBinder binder)) return true;
+            // 工单仍由同一人在名册中托管，到期后由本人继续炼制。
+            if (!owner.TryGetComponent(out ActorBinder binder))
+                return session.order_id > 0 || Persistence.WorldObjectSaveService.Holder(session.actor_id) != owner;
             Actor actor = binder.Actor;
             if (actor == null || !actor.isAlive() || actor.getID() != session.actor_id) return true;
 

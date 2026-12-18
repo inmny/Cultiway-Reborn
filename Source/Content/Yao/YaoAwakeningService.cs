@@ -91,7 +91,8 @@ public static class YaoAwakeningService
     /// <summary>满足启灵条件时执行启灵并返回真；按固定顺序建立体系、真身与血脉表达。</summary>
     public static bool TryAwaken(ActorExtend actor)
     {
-        if (!MeetsAwakeningThresholds(actor, ref actor.E.GetComponent<YaoAwakeningPotential>())) return false;
+        if (actor == null || actor.E.IsNull || !actor.E.TryGetComponent(out YaoAwakeningPotential potential) ||
+            !MeetsAwakeningThresholds(actor, ref potential)) return false;
 
         // 按固定顺序执行：接入体系 → 建立真身 → 表达血脉与返祖 → 写世界日志。
         actor.NewCultisys(Cultisyses.Yao);

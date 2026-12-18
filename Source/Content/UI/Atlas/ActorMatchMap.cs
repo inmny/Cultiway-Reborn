@@ -15,6 +15,8 @@ internal sealed class ActorMatchMap : MonoBehaviour
 {
     private const int Width = 366, Height = 266, Columns = 21, Rows = 15;
     private static readonly Color32 Outline = new(24, 21, 15, 255), Pin = new(255, 223, 83, 255);
+    /// <summary>一次检索的活动点。缩放和拖拽只改投影，不创建原版对象。</summary>
+    private readonly List<(Vector2 Point, System.Func<Actor> Open)> residents = new();
     private readonly List<Actor> matches = new(), nearby = new();
     private readonly Color32[] pixels = new Color32[Width * Height];
     private RectTransform page;
@@ -134,6 +136,7 @@ internal sealed class ActorMatchMap : MonoBehaviour
     private void OnDisable()
     {
         matches.Clear();
+        residents.Clear();
         nearby.Clear();
         filter = null;
         observed = default;
@@ -159,6 +162,7 @@ internal sealed class ActorMatchMap : MonoBehaviour
         refreshAt = Time.unscaledTime + 1;
         var current = selected >= 0 && selected < matches.Count ? matches[selected] : null;
         matches.Clear();
+        residents.Clear();
         foreach (var actor in World.world.units.getSimpleList())
         {
             if (!actor.isAlive() || actor.current_tile == null) continue;
@@ -169,7 +173,17 @@ internal sealed class ActorMatchMap : MonoBehaviour
         }
         selected = current == null ? -1 : matches.IndexOf(current);
         previous.interactable = next.interactable = matches.Count > 0;
-        total.text = string.Format(T("MatchCount"), matches.Count);
+        long count = matches.Count;
+        if (!upgrade)
+        {
+            foreach (City city in World.world.cities.list)
+            foreach (var visitor in Autonomy.PopulationRegister.Visitors(city, true, filter))
+            {
+                count += visitor.Count;
+                residents.Add((visitor.Point, visitor.Open));
+            }
+        }
+        total.text = string.Format(T("MatchCount"), count);
         observed = default;
     }
 
@@ -222,6 +236,20 @@ internal sealed class ActorMatchMap : MonoBehaviour
             found = i;
         }
         if (found < 0 && World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)) == null) return;
+        System.Func<Actor> open = null;
+        foreach (var resident in residents)
+        {
+            float distance = (resident.Point - point).sqrMagnitude * scale * scale;
+            if (distance >= best) continue;
+            best = distance;
+            open = resident.Open;
+        }
+        if (open?.Invoke() is { } chosen)
+        {
+            RefreshMatches();
+            found = matches.IndexOf(chosen);
+            if (found < 0) { found = matches.Count; matches.Add(chosen); }
+        }
         MoveTo(found < 0 ? point : (Vector2)matches[found].current_position, found);
     }
 
@@ -233,6 +261,11 @@ internal sealed class ActorMatchMap : MonoBehaviour
         bool moved = !area.Equals(observed);
         if (moved) nearby.Clear();
         DrawLand(origin);
+        foreach (var visitor in residents)
+        {
+            var spot = Vector2Int.FloorToInt((visitor.Point - origin) * scale);
+            Mark(spot.x, spot.y, scale >= 2 ? 2 : 1);
+        }
         for (int i = 0; i < matches.Count; i++)
         {
             var actor = matches[i];
@@ -255,7 +288,7 @@ internal sealed class ActorMatchMap : MonoBehaviour
         {
             observed = area;
             nearby.Sort(static (a, b) => b.current_position.y.CompareTo(a.current_position.y));
-            detail.Observe(area, nearby, chosen);
+            detail.Observe(area, nearby, chosen, upgrade ? null : filter);
             count.text = string.Format(T("NearMatches"), nearby.Count);
             coordinates.text = $"{focus.x} · {focus.y}";
         }

@@ -20,6 +20,12 @@ public struct SkillCooldownRuntime : IComponent
     /// <summary>按具体技能容器的持久实体 ID 唯一保存的冷却项。</summary>
     public SkillCooldownEntry[] Entries;
 
+    internal readonly void Advance(float seconds)
+    {
+        if (Entries == null) return;
+        for (int i = 0; i < Entries.Length; i++) Entries[i].Remaining = Math.Max(0, Entries[i].Remaining - seconds);
+    }
+
     /// <summary>查找指定技能容器的冷却项；不存在时返回 -1。</summary>
     public readonly int FindIndex(long skillContainerPid)
     {

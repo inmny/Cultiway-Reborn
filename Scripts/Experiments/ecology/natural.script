@@ -1,0 +1,120 @@
+// 前半段沿用自然调查的建图逻辑，四个落点都走玩家放人入口。
+bool resumed = __CONTINUED__;
+if (!resumed && initial != 0) throw new InvalidOperationException("初始文明人口非零");
+map.units.checkContainer();
+var register = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister", true);
+var local = AccessTools.Method(register, "Local");
+var onRoll = AccessTools.Method(register, "OnRoll");
+var quota = AccessTools.Method(register, "ActiveQuota");
+var timersOnly = AccessTools.Method(register,"TimersOnly");
+var counters = AccessTools.Method(register, "ExecutionCounts");
+var monthIndex = AccessTools.Method(typeof(WorldCalendar), "MonthIndex");
+long Month() => (long)monthIndex.Invoke(null, new object[] { map.getCurWorldTime() });
+long first = Month();
+var start = map.getCurWorldTime();
+var clock = Stopwatch.StartNew();
+var process = System.Diagnostics.Process.GetCurrentProcess();
+float day = __DAYS__f;
+int years = __YEARS__;
+var header = new { scenario, template, seed, resumed, initial, founders, settlements, enabledBoosts,
+    startingWorldPopulation = map.getCivWorldPopulation(),
+    sites = chosen.Select(t => new { t.x, t.y }).ToArray(), MapBox.width, start, first,
+    originalDay = WorldCalendar.DaySeconds, dayAfterYearOne = day, years,
+    oldAge = WorldLawLibrary.world_law_old_age.isEnabled(), hunger = WorldLawLibrary.world_law_hunger.isEnabled(),
+    limit = WorldLawLibrary.world_law_civ_limit_population_100.isEnabled(), babies = WorldLawLibrary.world_law_civ_babies.isEnabled() };
+File.WriteAllText(Path.Combine(folder, "start.json"), JsonConvert.SerializeObject(header));
+var frames = new List<double>();
+long next = 1, last = 0;
+double advancedAt = 0;
+int peak = 0, total = 0, largest = 0, cities = 0;
+long born = map.map_stats.creaturesBorn, deaths = map.map_stats.deaths;
+void Sample(long month)
+{
+    var towns = map.cities.list.Where(c => c.isAlive()).Select(c =>
+    {
+        object[] args = { c };
+        var book = local.Invoke(null, args);
+        object Read(string key) => AccessTools.Field(book.GetType(), key).GetValue(book);
+        return new { c.id, kingdom = c.kingdom?.id, active = (int)onRoll.Invoke(null, args),
+            registered = (int)Read("Count"), quota = (int)quota.Invoke(null, args), adults = Read("Adults"),
+            housing = c.status.housing_total, c.status.housing_free, food = c.getTotalFood(), fields = Read("Fields"),
+            danger = c.isInDanger(), zones = c.zones.Count, stores = c.storages.Count,
+            mills = c.countBuildingsType("type_windmill"), raw = c.getResourcesAmount("Cultiway.RawGrain"),
+            wood = c.getResourcesAmount("wood"), gold = c.getResourcesAmount("gold"),
+            hand = AccessTools.Field(book.GetType(), "HandGround")?.GetValue(book),
+            gap = AccessTools.Field(book.GetType(), "Deficit")?.GetValue(book),
+            aid = AccessTools.Field(book.GetType(), "Aid")?.GetValue(book),
+            workMonth = Cultiway.Content.VillageDuties.VillageDutyService.IsWorkMonth(c),
+            spring = Read("SpringArea"), winter = Read("WinterArea"), irrigation = Read("Irrigation"), silos = Read("Silos"),
+            wards = Read("WardBeds"), flour = Read("Flour"), need = Read("Need"), reaped = Read("Reaped"),
+            eaten = Read("Eaten"), moved = Read("Moved"), received = Read("Received"), born = Read("Born"), transferIn = Read("Arrived"), store = Read("Grain"), milled = Read("Milled"),
+            lost = Read("Lost"), aged = Read("Aged"), hungry = Read("Starved"), plague = Read("PlagueDeaths"),
+            fallen = Read("Fallen"), trained = Read("Graduated"), jobs = Read("Jobs"), ended = Read("Month") };
+    }).ToArray();
+    total = towns.Sum(t => t.active + t.registered);
+    cities = towns.Length;
+    largest = towns.Select(t => t.active + t.registered).DefaultIfEmpty().Max();
+    peak = Math.Max(peak, total);
+    frames.Sort();
+    double Ms(double q) => frames.Count == 0 ? 0 : frames[(int)((frames.Count - 1) * q)];
+    // 仅在年度边界观察超额城的在场状态。读档会重建临时状态，不能用期末存档代替现场采样。
+    Dictionary<string,int> effects = null;
+    if (month % 12 == 0)
+    {
+        effects = new Dictionary<string,int>();
+        foreach (var town in towns.Where(t=>t.active>t.quota))
+        foreach (var actor in map.cities.get(town.id).units)
+        {
+            if (!actor.isAlive() || !actor.hasAnyStatusEffect() || timersOnly == null ||
+                (bool)timersOnly.Invoke(null, new object[] { actor })) continue;
+            foreach (var status in actor.getStatuses())
+            {
+                var asset = status.asset;
+                if (asset == null) continue;
+                effects.TryGetValue(asset.id,out int prior);
+                effects[asset.id]=prior+1;
+            }
+        }
+    }
+    process.Refresh();
+    var sample = new { month, effects, execution = counters?.Invoke(null, null), currentDay = WorldCalendar.DaySeconds, kingdoms = map.kingdoms.list.Count,
+        houses = map.map_stats.housesBuilt, wars = map.map_stats.warsStarted,  seconds = map.getCurWorldTime() - start, wall = clock.Elapsed.TotalSeconds,
+        total, largest, towns, world = map.getCivWorldPopulation(), bornAll = map.map_stats.creaturesBorn - born,
+        diedAll = map.map_stats.deaths - deaths, units = map.units.Count, frameCount = frames.Count,
+        p50 = Ms(.5), p95 = Ms(.95), p99 = Ms(.99), managed = GC.GetTotalMemory(false), rss = process.WorkingSet64 };
+    File.AppendAllText(Path.Combine(folder,"months.jsonl"), JsonConvert.SerializeObject(sample) + "\n");
+    frames.Clear();
+    last = month;
+}
+Game.Resume();
+Config.paused = false;
+Config.setWorldSpeed("x40", false);
+QualitySettings.vSyncCount = 0;
+Application.targetFrameRate = 240;
+Config.time_scale_asset.render_skip = true;
+var frame = Stopwatch.StartNew();
+string reason = "wall";
+while (clock.Elapsed.TotalSeconds < __WALL__)
+{
+    await Game.NextFrame();
+    frames.Add(frame.Elapsed.TotalMilliseconds);
+    frame.Restart();
+    long month = Month() - first;
+    if (month < next)
+    {
+        if (clock.Elapsed.TotalSeconds - advancedAt > 45) { reason = "stalled"; break; }
+        continue;
+    }
+    advancedAt = clock.Elapsed.TotalSeconds;
+    Sample(month);
+    if (!resumed && month >= 24 && peak == 0 && map.map_stats.housesBuilt == 0 && map.units.Count == founders)
+        throw new InvalidOperationException("两年内没有建房、人物变化或城市活动，请检查游戏日志");
+    if (!resumed && next <= 12 && month >= 12 && WorldCalendar.DaySeconds != day && !WorldCalendar.SetDaySeconds(day))
+        throw new InvalidOperationException("日长切换失败");
+    next = month + 1;
+    if (total >= 100000000 && largest * 2L < total) { reason = "goal"; break; }
+    if (month >= years * 12L) { reason = "years"; break; }
+    if (month > 12 && total == 0 && map.getCivWorldPopulation() == 0) { reason = "extinct"; break; }
+}
+Config.paused = true;
+return new { reason, last, total, peak, largest, cities, wall = clock.Elapsed.TotalSeconds };

@@ -1,0 +1,137 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(t => t.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+long id = World.world.map_stats.id_unit;
+double now = World.world.getCurWorldTime();
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+var info = new JObject
+{
+    ["People"] = 100,
+    ["Year"] = WorldCalendar.Year(now) - 28,
+    ["Subspecies"] = model.subspecies.id,
+    ["Species"] = model.asset.id,
+    ["Lifespan"] = 150,
+    ["Adult"] = 15
+};
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = new JArray(info), ["Month"] = month }.ToString());
+Run("Clear");
+var skill = new Cultiway.Content.PersonData.BrewingMastery
+{
+    Level = 7,
+    Experience = 5.5f,
+    KnownRecipes = new[]
+    {
+        "lime",
+        "pear"
+    },
+    Temporary = 12
+};
+Check((bool)Run("ChangePerson", city, id, 20, "BrewingMastery", skill), "写入");
+Check((bool)Run("ChangePerson", city, id + 1, 1, "BrewingMastery", null), "删除");
+var live = (Actor)Run("OpenMember", city, id);
+var owner = live.GetExtend();
+Check(owner.E.TryGetComponent(out Cultiway.Content.PersonData.BrewingMastery mastery) && mastery.Level == 7 && mastery.Temporary == 0, "未恢复");
+var mate = city.units.First(a => a.id != id && a.isAlive());
+var sect = Cultiway.WorldboxGame.I.Sects.newObject();
+sect.Setup(live);
+Check(sect.JoinSect(mate), "入宗");
+live.setLover(mate);
+mate.setLover(live);
+live.data.money = 4527;
+var pioneer = city.units.Select(a => a.GetExtend()).First(a => a.E.HasComponent<Yuanying>() && a.E.HasComponent<Jindan>());
+var core = pioneer.E.GetComponent<Jindan>();
+core.stage = 7;
+var infant = pioneer.E.GetComponent<Yuanying>();
+infant.stage = 9;
+infant.formation.finalized = true;
+if (string.IsNullOrEmpty(infant.formation.canonical_name))
+    infant.formation.canonical_name = "九转试验";
+var soul = new Yuanshen(Cultiway.Content.Libraries.CoreFormationComposer.ComposeYuanshen(infant.formation), new PhysicalBodySnapshot { actor_asset_id = pioneer.Base.asset.id });
+owner.E.AddComponent(new Xian { level = 4, wakan = 73 });
+owner.E.AddComponent(core);
+owner.E.AddComponent(infant);
+owner.E.AddComponent(soul);
+var family = World.world.families.newFamily(mate, mate.current_tile, live);
+var lineage = World.world.clans.newClan(mate, true);
+lineage.setChief(mate);
+live.setClan(lineage);
+live.setFamily(family);
+var senior = city.units.First(a => a.isAlive() && a != live && a != mate);
+live.setParent1(senior);
+var weapon = World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: live);
+live.equipment.setItem(weapon,live);
+var pet = World.world.units.createNewUnit("rabbit",live.current_tile,pAdultAge:true,pSpawnWithItems:false);
+World.world.units.checkContainer();
+var beast = pet.GetExtend();
+beast.E.RemoveComponent<Xian>();
+beast.E.RemoveComponent<Knight>();
+beast.E.RemoveComponent<Cultiway.Content.Components.Magic>();
+Check(Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(beast),"灵兽启灵");
+pet.finishScale();
+pet.updateStats();
+pet.clearAttackTarget();
+pet.stopForce();
+live.clearAttackTarget();
+live.stopForce();
+live.finishScale();
+owner.UpgradePowerLevel(4);
+live.updateStats();
+owner.GetCultisys<Xian>().wakan = 73;
+var bondType = registry.Assembly.GetType("Cultiway.Content.YaoBeasts.SpiritBond");
+Check((bool)AccessTools.Method(bondType,"TryBind").Invoke(null,new object[]{live,pet}), "结契 " + owner.GetPowerLevel() + "/" + beast.GetPowerLevel() + " 成人 " + live.isAdult() + "/" + pet.isAdult() + " 距离 " + (live.current_position-pet.current_position).magnitude);
+for (int i = 0; i < 2; i++)
+{
+    var design = Cultiway.Content.Artifacts.ArtifactComposer.ComposeDesign(new Cultiway.Content.Artifacts.ArtifactDesignRequest
+    {
+        Shape = ItemShapes.Sword,
+        Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+        Level = new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 },
+        Name = "交接剑" + i
+    });
+    var blueprint = Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.FromComposeResult(design);
+    var item = Cultiway.Content.Artifacts.Baibao.ArtifactBlueprintCodec.Materialize(blueprint, live.getName());
+    owner.AddSpecialItem(item);
+    Check(owner.EquipArtifact(item, true, priority: 71 + i), "装备");
+    if (i == 0)
+    {
+        sect.Treasures.AddOwnership(item);
+        item.AddComponent(new Cultiway.Core.Components.SectTreasureLoan { SectId = sect.id, BorrowerActorId = id });
+    }
+}
+
+var provider = registry.Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+foreach (string key in new[] { "v4.fire_pillar", "v4.ice_lance" })
+{
+    var spell = (Entity)AccessTools.Method(provider, "CreateLearnable").Invoke(null, new object[] { key, live, false });
+    Check(Cultiway.Core.Skills.SkillOwnershipService.Learn(owner, spell) == Cultiway.Core.Skills.SkillOwnershipResult.Added, "学习失败 " + key);
+    Cultiway.Core.Skills.SkillCooldownService.Start(owner, spell, 60f);
+}
+var pupils = city.units.Where(a => a.isAlive() && a.id != id && !a.GetExtend().HasMaster()).Take(3).ToArray();
+foreach (var a in pupils)
+    a.GetExtend().E.AddRelation(new Cultiway.Core.Components.MasterApprenticeRelation { Master = owner.E, Intimacy = 50 });
+var svc = registry.Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+object Blocked() => AccessTools.Method(svc, "BlockedBy").Invoke(null, new object[] { owner });
+Check(Blocked() == null, "无法归还 " + Blocked());
+var book = Run("Local", city);
+var row = Activator.CreateInstance(AccessTools.Inner(registry, "Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(info.ToString(), row);
+Check((bool)Run("ReturnResident", live, city, book, row, month), "归还");
+Check(!(bool)Run("ReturnResident", live, city, book, row, month), "重复交还");
+Check(sect.TrySuccession() && sect.data.LeaderActorID == id, "休眠引起易主");
+Check((bool)AccessTools.Method(bondType,"Bound").Invoke(null,new object[]{pet}),"离场中契约失效");
+long town = city.id;
+var ids = pupils.Select(a => a.id).ToArray();
+Game.Resume();
+for (int i = 0; i < 8; i++)
+    await Game.NextFrame();
+Config.paused = true;
+await Game.WaitUntil(() => (bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation), 3600);
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+File.WriteAllText(Path.Combine(saved, "test.json"), new JObject { ["id"] = id, ["town"] = town, ["spouse"] = mate.id, ["family"] = family.id, ["clan"] = lineage.id, ["parent"] = senior.id, ["pet"] = pet.id, ["weapon"] = weapon.id, ["signature"] = soul.formation.signature, ["sect"] = sect.id, ["ids"] = new JArray(ids) }.ToString());
+return new
+{
+    id,
+    town, sect = sect.id, spouse = mate.id,
+    ids
+};

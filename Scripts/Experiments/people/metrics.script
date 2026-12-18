@@ -1,0 +1,187 @@
+await Load(initial);
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var actor = city.units.First(a => a.isAlive() && a.subspecies != null);
+long first = World.world.map_stats.id_unit;
+double now = World.world.getCurWorldTime();
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+var rows = new JArray();
+const int n = 100000000;
+for (int i = 0; i < 500; i++)
+{
+    var household = new JObject
+    {
+        ["Year"] = WorldCalendar.Year(now) - 20 - i % 36,
+        ["People"] = n / 500,
+        ["Species"] = actor.asset.id,
+        ["Subspecies"] = actor.subspecies.id,
+        ["Home"] = -1000 - i,
+        ["Adult"] = 15,
+        ["Lifespan"] = 150,
+        ["Rations"] = 3200000
+    };
+    if (i < 5)
+    {
+        var parts = new JObject
+        {
+            ["character"] = new JObject
+            {
+                ["version"] = 1,
+                ["data"] = new JObject
+                {
+                    ["ElementRoot"] = new JArray(1f + i, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+                }
+            }
+        };
+        if (i == 0)
+            parts["cultivation"] = new JObject
+            {
+                ["version"] = 1,
+                ["data"] = new JObject
+                {
+                    ["Xian"] = new JObject
+                    {
+                        ["level"] = 1,
+                        ["wakan"] = 40
+                    }
+                }
+            };
+        household["Sections"] = new JObject
+        {
+            ["formatVersion"] = 1,
+            ["sections"] = parts
+        }.ToString();
+    }
+
+    rows.Add(household);
+}
+
+city.data.set("Cultiway.Residents.V1", new JObject { ["Residents"] = rows, ["Month"] = month }.ToString());
+Run("Clear");
+var timer = System.Diagnostics.Stopwatch.StartNew();
+var population = Run("Count", city);
+double initialMs = timer.Elapsed.TotalMilliseconds;
+const string level = "person.BrewingMastery.Level";
+for (int i = 0; i < 10; i++)
+{
+    var skill = new Cultiway.Content.PersonData.BrewingMastery
+    {
+        Level = i,
+        SuccessCount = i * 2,
+        KnownRecipes = new[]
+        {
+            "tea",
+            "pear"
+        }
+    };
+    Check(Cultiway.Content.Autonomy.People.Set(city, first + 5000 * i, 5000, skill), "写入个人差异");
+}
+
+Check(Cultiway.Content.Autonomy.People.Remove<Cultiway.Content.PersonData.BrewingMastery>(city, first + 45200, 1), "移除");
+var cols = new[]
+{
+    level,
+    "age",
+    "city",
+    "cultivation.Xian.level",
+    "person.BrewingMastery.KnownRecipes",
+    "actor.money",
+    "talent",
+    "master",
+    "pupils"
+};
+var condition = new Cultiway.Core.ActorFiltering.PersonCondition("person.BrewingMastery.KnownRecipes", Cultiway.Core.ActorFiltering.PersonTest.Contains, "pear");
+var baseline = World.world.units.Count;
+long heap = GC.GetTotalMemory(true);
+timer.Restart();
+var snapshot = Cultiway.Content.Autonomy.People.Snapshot(cols);
+double publish = timer.Elapsed.TotalMilliseconds;
+timer.Restart();
+var page = snapshot.Query(level, 100, condition, true, "city");
+double query = timer.Elapsed.TotalMilliseconds;
+Check(page.Matched == 49999 && page.Sum == 224991 && page.Rows[0].Id == first + 45000 && page.Groups.Values.Sum() == 49999, "榜单不符 " + page.Matched + " " + page.Sum + " " + page.Unknown);
+var next = snapshot.Query(level, 100, condition, true, null, page.Rows.Last());
+Check(next.Rows.First().Id == first + 45100, "游标重复");
+var repeat = new List<double>();
+for (int i = 0; i < 12; i++)
+{
+    timer.Restart();
+    var result = snapshot.Query(level, 100, condition);
+    repeat.Add(timer.Elapsed.TotalMilliseconds);
+    Check(page.Rows.Select(r => r.Id).SequenceEqual(result.Rows.Select(r => r.Id)), "重复查询不稳定");
+}
+
+var zero = snapshot.Query(level, 5, new Cultiway.Core.ActorFiltering.PersonCondition(level, Cultiway.Core.ActorFiltering.PersonTest.Equal, 0));
+Check(zero.Matched == 5000, "零值丢失");
+var realm = snapshot.Query("cultivation.Xian.level", 100);
+var byAge = snapshot.Query("age", 100);
+var parallel = snapshot.QueryAsync(level, 100, condition);
+while (!parallel.IsCompleted)
+    await Game.NextFrame();
+Check(page.Rows.Select(r => r.Id).SequenceEqual(parallel.Result.Rows.Select(r => r.Id)), "异步排序差异");
+timer.Restart();
+var talent = snapshot.QueryAsync("talent", 100);
+var frames = new List<double>();
+var frameClock = System.Diagnostics.Stopwatch.StartNew();
+while (!talent.IsCompleted)
+{
+    await Game.NextFrame();
+    frames.Add(frameClock.Elapsed.TotalMilliseconds);
+    frameClock.Restart();
+}
+
+double rank = timer.Elapsed.TotalMilliseconds;
+Check(talent.Result.Matched >= 1000000 && talent.Result.Unknown == 0, "资质候选不足");
+Check(baseline == World.world.units.Count, "意外显化");
+long memory = GC.GetTotalMemory(true) - heap;
+var last = first + n - 1;
+timer.Restart();
+var p = Cultiway.Content.Autonomy.People.Read(last);
+double read = timer.Elapsed.TotalMilliseconds;
+var updated = actor.GetExtend();
+updated.E.AddComponent(new Cultiway.Content.PersonData.BrewingMastery { Level = 18 });
+var top = Cultiway.Content.Autonomy.People.Snapshot(level).Query(level, 1);
+Check(top.Rows[0].Id == actor.id, "活动榜首");
+updated.E.GetComponent<Cultiway.Content.PersonData.BrewingMastery>().Level = 2;
+Check(Cultiway.Content.Autonomy.People.Snapshot(level).Query(level, 1).Rows[0].Id == first + 45000, "ref 变化漏报");
+updated.E.RemoveComponent<Cultiway.Content.PersonData.BrewingMastery>();
+Directory.CreateDirectory(saved);
+timer.Restart();
+SaveManager.saveWorldToDirectory(saved);
+File.WriteAllText(Path.Combine(saved, "first.txt"), first.ToString());
+double save = timer.Elapsed.TotalMilliseconds;
+long bytes = new FileInfo(Path.Combine(saved, "map.wbox")).Length;
+timer.Restart();
+await Load(saved);
+double load = timer.Elapsed.TotalMilliseconds;
+Check(snapshot.Expired, "旧档快照未作废");
+var restored = Cultiway.Content.Autonomy.People.Snapshot(cols);
+var readback = restored.Query(level, 100, condition);
+Check(readback.Sum == page.Sum && readback.Matched == page.Matched && Cultiway.Content.Autonomy.People.Read(last).name == p.name, "读回漂移");
+frames.Sort();
+double Percent(double ratio) => frames.Count > 0 ? frames[(int)((frames.Count - 1) * ratio)] : 0;
+return new
+{
+    population,
+    baseline,
+    initialMs,
+    snapshot.Population,
+    snapshot.Blocks,
+    publish,
+    query,
+    repeat,
+    read,
+    rank,
+    roots = talent.Result.Matched,
+    realm = realm.Matched,
+    brew = page.Matched,
+    byAge = byAge.Matched,
+    memory,
+    frames = frames.Count,
+    p50 = Percent(.5),
+    p95 = Percent(.95),
+    p99 = Percent(.99),
+    save,
+    load,
+    bytes,
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count
+};

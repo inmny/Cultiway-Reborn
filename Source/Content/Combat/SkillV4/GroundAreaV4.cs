@@ -245,6 +245,7 @@ internal static class GroundAreaV4
                 }
                 else
                 {
+                    Autonomy.PopulationRegister.Ground(world, field, style, beat);
                     if (field.Pieces == null) Scan(field);
                     else foreach (var piece in field.Pieces) Scan(piece);
                     if (friendly) Collect(world.Caster);

@@ -1,0 +1,35 @@
+// 同一居民在一次真实冥想中离场。按实际经过的时间对照活动行为，并检查读取不会重复计功。
+await Load(initial);
+var names = (JObject)JObject.Parse(File.ReadAllText(Path.Combine(initial,"sample.json")))["People"];
+var person = names.Properties().Where(p => p.Name.StartsWith("居民"))
+    .Select(p => World.world.units.get((long)p.Value)).First(a => a != null && !a.isBaby() &&
+        a.GetExtend().TryGetComponent(out Cultiway.Content.Components.Magic mage) && mage.level == 0 && mage.spirit == 0);
+var id = person.id;
+var city = person.city;
+var now = World.world.getCurWorldTime();
+var book = Run("Local",city);
+var month = (long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{now});
+person.setTask(ActorTasks.DailyMagicMeditate.id,pForceAction:true);
+var meditation = new Cultiway.Content.Behaviours.BehMagicMeditate();
+meditation.execute(person);
+var row = Activator.CreateInstance(AccessTools.Inner(registry,"Cohort"));
+Newtonsoft.Json.JsonConvert.PopulateObject(new JObject { ["Species"]=person.asset.id,["Subspecies"]=person.subspecies.id,
+    ["Year"]=WorldCalendar.Year(now)-person.getAge(),["Adult"]=16,["Lifespan"]=120 }.ToString(),row);
+Check((bool)Run("ReturnResident",person,city,book,row,month),"不能交接冥想");
+var progress = AccessTools.Field(row.GetType(),"Progress").GetValue(row);
+Check(progress != null,"没有记录在岗任务");
+World.world.units.checkContainer();
+await Game.NextFrame();
+Config.setWorldSpeed("x1",false);
+Config.paused=false;
+await Game.WaitUntil(() => World.world.getCurWorldTime() > now+3,1800);
+Config.paused=true;
+const string key = "cultivation.Magic.spirit";
+float ReadSpirit() => Convert.ToSingle(People.Town(city,key).Read(id,key));
+float value = ReadSpirit();
+float daily = (float)AccessTools.Field(progress.GetType(),"Daily").GetValue(progress);
+float expected = daily * (float)(WorldCalendar.MonthsSince(now)*30);
+Check(value > 0 && Math.Abs(value-expected)<.0001f && ReadSpirit()==value,"进度不连续 "+value+" / "+expected);
+var back = People.Activate(id);
+Check(back != null && Math.Abs(back.GetExtend().GetCultisys<Cultiway.Content.Components.Magic>().spirit-value)<.0001f,"显化时丢失收益");
+return new {id,value,expected,restored=back.id};

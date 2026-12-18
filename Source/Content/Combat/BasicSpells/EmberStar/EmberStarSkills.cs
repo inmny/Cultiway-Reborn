@@ -50,13 +50,13 @@ internal sealed class EmberStarSkills : ICanInit
         return true;
     }
 
-    private struct Recovery : IComponent
+    internal struct Recovery : IComponent
     {
         internal double Ready;
     }
 
     private sealed class RecoverySave
     {
-        public float Remaining;
+        [RemainingSeconds] public float Remaining;
     }
 }

@@ -117,4 +117,144 @@ python3 .agents/skills/develop/scripts/dev.py --name continuity exec --timeout 1
 
 `live-combos` 的 `--opponents` 支持 1、10、100。十人场让同一人连续面对两种站位，百人场一次性放出所有敌人。`--weapon` 可选 `spear`、`sword`、`shield`、`axe`、`hammer`、`bow`。录像目录里的 `live-combo-*.json` 记录双方出手、主人公的动作与位置、敌人血量和离场时刻。按 `record.json` 中的 `Source` 过滤主角，`KnightIntent` 表示收招预选，`KnightLink` 表示获准发动的接续，`KnightOpening` 给出真实战果。另见[结果和口径](../../Doc/规划/化神阶段/人物自主决策.md#自主交锋验收)。
 
+人口回归使用同一份 `prepare` 产生的 `sample-0`，每条命令独立加载其副本。例如 `python3 Scripts/Experiments/autonomy.py districts /保存位置/sample-0`。
+
+|子命令|布置与检查|
+|---|---|
+|`members`|从旧档预留一千个原版编号，抽取中间一人，检查重复读取、统计重算、受力时的决策档位和点选交割。|
+|`resident_index`|用一亿居民查询最后一个编号和当前路人的名字，核对前二十名、实体数与激活对象。|
+|`resident_archive`|在一亿人中保存 1,024 份独立的 ActorData，逐人核对身份、金钱和自定义字段。|
+|`resident_worlds`|创建两个小世界并主动从同一户各移交三人，预设住房和仓库，沿正式迁居入口验证编号、主城和撤销后的流民计数。|
+|`identity`|在[满员村庄](population_town.script)挑一名普通人，释放实体，存读并核对原编号、姓名、性别、年龄、气运组件、自定义字段和名额|
+|`prodigy`|找出双亲的特殊出生序号，用原版分娩和重载检查双亲、灵根、入道与出生计数|
+|`households`|有成年师长且少于 180 名居民的最大候选城，装入 4,500 名住户，对照零净灵和充足净灵。核对生死总账、入道人数和实际出现的修士|
+|`districts`|从 500 批分别放大为百万、千万、亿人。额外一档从亿人中划出 49,400 个身份。比较串并行计划、十二次月结、同月幂等、地图存读和跳过数|
+|`streets`|有住房和开放街道的村庄。预置工作月和 24,000 名居民，验收重排、同门错峰、通勤、重复命中和带伤交接。|
+|`visits`|与 `streets` 同一村庄。暂停时交接 17 人，确认临时名额上限、出生统计、受伤和收藏保护、存读与换图释放。实际鼠标和跟拍需另做[实机对照](../../Doc/规划/化神阶段/观察与返家.md)。|
+
 `population` 和 `million` 共同使用 [出生样本](population_sample.script)。`million` 将实机出生的分组按测试用途放大到一百万，预置房位、年龄和一年余粮。输出 `yearMs` 仅限群体的十二个月结算，`saveMs` 为整份地图保存时间。村务管理截图在副本截图目录的 `million-village.png`。战斗命令使用 `autonomous-storm` 可让两名金丹人物分别补学火龙卷和滚石后自主交战。百人场的 `audits` 每约四分之一世界秒记录存活、敌意、职业、目标和行动约束。
+
+
+### 人物数据与查询联验
+
+在本工作树已准备且停止的独立游戏中运行。输入为 `autonomy.py prepare` 的原始村庄，需包含元婴和金丹样本。`--stress` 增加一年的真实时钟推进及三种查询负载。使用 `--name` 选择同工作树下的指定副本。
+
+```bash
+python3 Scripts/Experiments/verify_people.py /保存位置/sample-0 --stress
+```
+
+[联验脚本](verify_people.py)仅在本次编译时放入[酿酒测试结构](people/BrewingMastery.test)，退出时检查内容并移除。所有存读在临时副本进行。`qualitytest` 故意装入未知组件验证跳过一条的情况。`owner` 和 `restore` 之间重启游戏，检查收起的两把飞剑、师徒关系和技能容器冷却。`metrics` 使用一亿登记居民、二十万名修士与酿酒样例，`high` 追加一万份金丹与百份元神，`check_edge` 检查零值、缺失、取消与个人标识，`check_map` 验证地图正反选，`names` 完整核对姓名片段。`year` 和 `frames` 的帧间隔来自 `Game.NextFrame()`，进程工作集与托管堆分别采样。真实环境和结果见[统一人物数据与查询](../../Doc/规划/化神阶段/统一人物数据与查询.md)。
+
+### 逐人资料、交接和独立结果
+
+在已经 `setup` 并停止的开发副本中运行[人物交接实验](verify_lives.py)。输入沿用自主决策实验村庄，`sample.json` 要包含丹师和原版编号。输出目录使用独立空目录。`--launch` 只在该次启动放入酿酒样例，结束后停止副本并删除样例源码。省略时需已运行带同一测试结构的副本。
+
+```bash
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 dependencies qualitytest pages links worlds streets complex --launch
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 resume repeat course --launch
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual integrity year --count 100000000 --events 5 --save --launch
+python3 Scripts/Experiments/verify_lives.py 原档 输出目录 individual --count 100000000 --events 100 --save --launch
+```
+
+- `complex` 从名册接回一位掌门，创建真实师承、家属、契约、借剑和装备。`resume` 读取同目录的 `complex-world`，`repeat` 在暂停时每帧交接一次。`course` 预置两段剩余药效，沿实际投料、制药步骤和到期唤醒检查同一半成品与入库。
+- `pages` 检查组件增删、旧快照、个人财富和跨页。`links` 检查关系、技艺、经历交集和活动接管。`worlds` 验证两座小世界和流民，`streets` 用真实街区脚点检查受伤、死亡和记录。`qualitytest` 故意注入一项未登记内容，要求报告后保留原值。
+- `individual` 可取 100 万、1000 万、一亿人和 1、5、20、50、100 场事件。每十万人独立洗牌，两两建立好友。每人有互不相同的财富、独立写入的技艺等级和每次事件的个人结果。结果为 0 至 255 的随机整数，允许同值。参与者编号贯穿世界，统计与查询读取同一批具体成员。名册和数据由试验预置，只有运行部分按正常游戏时钟推进。
+- `--save` 额外测试写入和同进程重新加载。`integrity` 需要前一项已生成大档，会在单独目录验证坏块和并发改值。`year` 从最近保存的 `districts` 推进一年。大档需要给临时页、原档、新档和重新载入的页同时留出空间。计时含设备差异。`times` 按财富、好友编号、首场结果、技艺排序，早期三列基线缺少技艺。`peak` 只采集一般速度观测窗，`bytes` 为回收后托管堆增量，存在前场回收干扰。
+
+复查大档的条件排行与整年推进可在同一份 `individual --save` 输出目录再次运行 `ranking year --launch`。`ranking` 需包含技艺列的新版样本。`complex` 使用独立的 `complex-world`，`pages` 和 `individual` 会重写本次实验目录内的 `districts`，重跑不同规模时使用不同目录保留基线。百亿项结果的实验请留足磁盘空间，实测单份地图约 11 GB，每个同时存活的世界还需要约 10 GB 临时页。输入快照保持只读。
+
+`journal` 在 `complex` 之后读取同一位掌门，从配偶的关系页检查离场人物，再查看本人的守城经历。截图由 DebugToolbox 写入本次开发副本。`repeat` 只在暂停时验证一千轮交接，另用 `course` 验证计时。`year` 采用原版世界日长和 40 倍，每月同步查技艺前十，记录超过 300 毫秒的帧。
+
+## 人口生态验收
+
+先用当前工作树的独立游戏启动。功能检查复制已有的村庄样本，临时布置有明确年龄和亲缘的居民。自然调查直接开新地图，在四处调用玩家放人入口，每处 16 人，随后由游戏运行。输出目录每次新建。每个并行游戏需要自己的 `--name` 和输出目录。
+
+```bash
+python3 Scripts/Experiments/ecology.py /tmp/eco-checks.json --sample /tmp/community/sample-0
+python3 Scripts/Experiments/ecology.py /tmp/eco-continent --years 6 --wall 420
+python3 Scripts/Experiments/ecology.py /tmp/eco-islands --name delta --template islands --people mixed --seed 48163 --day 0.1 --years 350 --wall 350
+python3 Scripts/Experiments/ecology.py /tmp/eco-plains --name ridge --template boring_plains --seed 91657 --day 0.1 --years 350 --wall 415
+python3 Scripts/Experiments/ecology.py /tmp/eco-plains --summarize
+```
+
+`--day` 是第一年结束后的日长（秒），默认 6。`--wall` 是开局后实际运行的秒数上限。加速组缩短日长，会改变单位走路、建造与收获季的相对频率。`--years` 与实际时限先到者结束。`summary.json` 记录结束原因，`goal` 表示至少一亿且最大城不足一半，`extinct` 表示文明消亡，`stalled` 表示长时间没有月进度。`months.jsonl` 保留每月各城实数，`metrics.json` 汇总人口峰值、期末、最大城占比和最后至多 120 个月的帧间隔。`--summarize` 可在停机后就地重算汇总。脚本在月界采样，少数城市尚在追月，`ended` 为实际已结月份。按城累计的计数在撤城后不再出现在当前城列表里。
+
+四城受控压力组可运行 `python3 Scripts/Experiments/ecology.py /tmp/eco-pressure.json --pressure /tmp/eastern/world-100`。使用含四座安全城市和文明人物的样本，脚本在临时副本中每城准备 500 组共 2,500 万名居民、额外住房及口粮，执行一次正式月结，核对每城收支，存读后按编号复查孩子与双亲。普通功能检查使用 `--sample` 指定 `autonomy.py prepare` 生成的村庄目录。
+
+单城亿人受控压力测试沿用 `autonomy.py districts`。它给定已有的居民、住房和口粮，用于检查编号、供养、显示、并行一致性、月结与存读。自然开局和压力组采用各自的验收口径，参见[人口生态与多城繁衍](../../Doc/规划/化神阶段/人口生态与多城繁衍.md)。
+
+### 固定玩家开局和逐月对照
+
+先启动隔离游戏，再用 `--founders` 把四处各 16 人的世界保存在 `world` 子目录。两份代码各用自己的副本，`--initial` 指向同一世界。首年保持初始日长，随后切换日历。对照时读取两边日志中最后一个共同月份，核对 `map.wbox` 的 SHA-256、配置和实际日长。
+
+```bash
+python3 Scripts/Experiments/ecology.py 初始 --founders --template boring_plains --seed 91657
+python3 Scripts/Experiments/ecology.py 甲 --initial 初始/world --template boring_plains --seed 91657 --day 0.1 --years 600 --wall 520 --checkpoint-at-end
+python3 Scripts/Experiments/ecology.py 乙 --initial 初始/world --template boring_plains --seed 91657 --day 0.1 --years 600 --wall 520 --checkpoint-at-end
+python3 Scripts/Experiments/ecology.py 核对.json --compare 甲 乙
+```
+
+`--checkpoint-at-end` 保留末帧到输出目录的 `end` 子目录。`--resume --initial 甲/end --day 0.1` 可以继续观察，必须填写存档中的实际日长。续跑从读档月开始重新统计。生成世界和继续运行各使用新的输出目录。不同副本共享机器时，游戏帧耗会相互影响。`tailP50`、`tailP95` 取最后至多 120 个逐月分位数的中位数，快进时每月样本帧数可能很少。
+
+`--review transition` 紧跟自然运行，记录实际出生、接管、归档、保护原因、额度、快照、低频学习、幼儿和计时状态，并将当时的世界保存为 `districts`。其余检查从该目录复制临时世界。选择有人口、带未过期计时状态和同国两城的样本，迁居检查还需一座实体不超过 30、总人口过 30 的新城及富余口粮。水路需要有空余地块供布置海面，铁路需要可铺轨的两座同国城市。示例采用四十五年平原样本。
+
+```bash
+python3 Scripts/Experiments/ecology.py 交接 --review transition
+python3 Scripts/Experiments/ecology.py 恢复 --review restore --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 日历 --review calendar --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 迁居 --review journey --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 铁路 --review rail --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 港口 --review sea --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 创法 --review archive --checkpoint 交接/districts
+```
+
+专项在隔离副本中控制劳力、日长、空床、抵达时间、交通条件或移民法则。铁路用真实车站、手铺线路和实车验证断轨，海面用两个原版港口与运输船查通路。自然运行不执行这些布置。`--pressure` 仍单列预置四城亿人验证。
+
+`--review archive` 在样本中登记一个实伤引出炎柱的阶段，保存再加载，对照全部自创术定义和世界恢复报告，并复查普通居民没有启灵潜力时的处理。`--compare` 输出的 `total` 是城内活动与登记人口之和，`world` 还包含在途人口。`above110Months` 是活动人数超过各城预算总和 110% 的采样月份数，分母取 `sampledMonths`。续跑头部单列 `resumed` 和 `startingWorldPopulation`，读入的在场人物不计为创始人。实测口径与边界见[人口执行与聚落发展](../../Doc/规划/化神阶段/人口执行与聚落发展.md)。
+
+## 统一人物模拟验收
+
+[统一人物模拟](../../Doc/规划/化神阶段/统一人物模拟.md)的分组、工序和共用资源检查使用已有的暂停世界及人物样本。每次 `--review` 用一个新的输出目录。下面的 `交接/districts` 来自上节实际城镇，`原档` 取 `autonomy.py prepare` 产生的 `sample-0`。
+
+```bash
+python3 Scripts/Experiments/ecology.py 分组 --review simulation --checkpoint 交接/districts
+python3 Scripts/Experiments/ecology.py 交割 --review orders --checkpoint 交接/districts
+python3 Scripts/Experiments/verify_lives.py 原档 在岗 practice worlds course
+python3 Scripts/Experiments/ecology.py 四城.json --pressure 交接/districts
+```
+
+- `simulation` 按倒序装入 1、10、1000 行相同成员，分别请求 1、4、8 路分片。实际工作线程受游戏预算限制。检查生育与学习候选、劳动人数、受同一次风险后的完整存活编号集合。再用跨页整数列验证过期结果、重复提交、读档隔离。
+- `orders` 用真实人物和建筑检查认领、取消、保存恢复、重复恢复和释放。仓库部分交付、满仓和实扣采用同一个样本。
+- `practice` 在真实冥想开始后交给名册，经过一段世界时间，核对实际数值、反复读详情和显化结果。`course` 检查第一次投入后的重复回调、药效先到和成丹入库。
+- `pressure` 在原有四城存读之后选取最多四个有露天居民的街区位置，重复派送同一次火场接触和提交。`total` 是受击前人口。`killed` 是本次实扣，`incidentMs` 包括接触与提交，排除了街区建立和读档时间。这里施加的是受控的致命作用，不代表普通着火每次都会产生同等伤亡。
+- `calendar` 对照五种日长，复查未成熟、仓满、住宅扩建、单区和全城封锁。仅在暂停副本中给原版地块设置警戒，退出后复原。
+- `--compare` 以 `peakWorld` 记录包括在途人口的峰值，`lastObserved` 保留每个城市最后一次观测的死亡和生产累积量，避免撤城造成的漏计。旧键仍只合计期末存续城市。`topTwoShare` 统计最大的两座城所占城内人口比例，`hungerPerThousandMonths` 用逐月登记人口之和作分母，月度采样残缺时留空。`natural` 同步记录采样时的警戒、作息、仓库数、在田面积、水利和扩仓级数。
+
+```bash
+python3 Scripts/Experiments/verify_lives.py 原档 复杂人物 complex resume repeat --launch
+python3 Scripts/Experiments/verify_lives.py 原档 个人高差异 individual integrity year --launch --count 100000000 --events 5 --save
+```
+
+`--launch` 要求本工作区独立副本已准备且停止。启动时带临时的酿酒技艺测试组件，结束后移除。两个试验分别生成自己的世界文件，亿级个人档需额外磁盘空间。`integrity` 的 `failed` 为真表示故意损坏的页已遭拒绝。
+
+### 城市生产与供养复验
+
+[统一生产与消费](../../Doc/规划/化神阶段/统一生产与消费.md)的验收使用 `ecology.py` 原有的自然长跑、复核和对照入口。每次复核都把输入存档复制到新目录。`--review economy` 需要有九区无风车小城、库存积压以及其他已建风车的真实存档。`production` 需要有仓房和空闲农田，`rail` 需要同国两个具备货仓的城市。正式长跑和人为布置分别保存。
+
+```bash
+python3 Scripts/Experiments/ecology.py 选址 --review economy --checkpoint 旧小城档
+python3 Scripts/Experiments/ecology.py 田契 --review production --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 救济 --review meal --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 工位 --review orders --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 分段 --review simulation --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 农时 --review calendar --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 陆路 --review journey --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 铁路 --review rail --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 海运 --review sea --checkpoint 多城档
+python3 Scripts/Experiments/ecology.py 人口.json --sample 村庄样本
+python3 Scripts/Experiments/ecology.py 四城.json --pressure 多城档
+python3 Scripts/Experiments/ecology.py 新长跑 --initial 创始档 --day 0.1 --years 200 --template boring_plains --seed 91657 --checkpoint-at-end
+python3 Scripts/Experiments/ecology.py 对照.json --compare 原长跑 新长跑
+```
+
+`newTowns` 按第一次采样后首次出现的城市编号计，`survivingNewTowns` 只计期末仍有人的新城，`newTownResidents` 是其总人口。旧档没有月度风车或手磨记录时相应汇总为空。`populationBands` 以城内总人数的左闭右开区间分组，记录月份数、城数、活动人数、月内帧间隔中位数和 P95 的中位数。比较时仍要核对实际模拟天数、战争及同机负载。逐月记录中 `hand` 为累计手磨份数，`gap` 为本月未领足的麦粮当量，`aid` 只包括同岛邻城实收援助，`store` 和 `raw` 分别表示扩建仓与原版建筑中的原粮。

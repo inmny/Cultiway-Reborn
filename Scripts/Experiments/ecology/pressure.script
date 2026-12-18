@@ -1,0 +1,98 @@
+// 明确的人工压力组。只在实验副本中布置，真实分城、独立编号、正常月结与存读。
+await Load(initial);
+DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
+var map = World.world;
+var towns = map.cities.list.Where(c => c.isAlive() && !c.isInDanger() && c.units.Any(a => a.isAlive() && a.subspecies != null && a.asset.civ))
+    .OrderByDescending(c => c.units.Count).Take(4).ToArray();
+Check(towns.Length == 4, "需要至少四座安全且有人居住的城市");
+var ids = towns.Select(t => t.id).ToArray();
+double now = map.getCurWorldTime();
+long month = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now });
+int year = WorldCalendar.Year(now);
+const int size = 25000000;
+const int groups = 500;
+var original = towns.Select(t => t.getPopulationPeople()).ToArray();
+foreach (var town in towns)
+{
+    var model = town.units.First(a => a.isAlive() && a.subspecies != null && a.asset.civ);
+    var rows = new JArray();
+    for (int i = 0; i < groups; i++)
+    {
+        var row = new JObject
+        {
+            ["Year"] = year - 18 - i % 14, ["People"] = size / groups, ["Lifespan"] = 100, ["Adult"] = 16,
+            ["Home"] = -1000 - i, ["Species"] = model.asset.id, ["Subspecies"] = model.subspecies.id,
+            ["Forms"] = new JArray(new JObject { ["Sex"] = i % 2 == 0 ? "Male" : "Female" })
+        };
+        rows.Add(row);
+    }
+    town.data.set("Cultiway.Residents.V1", new JObject { ["Month"] = month - 1, ["Residents"] = rows, ["Flour"] = size }.ToString());
+    town.status.housing_total = size + 1000000;
+}
+Run("Clear");
+foreach (var town in towns) Check((int)Run("Count", town) == size, "初始人数错误");
+var clock = System.Diagnostics.Stopwatch.StartNew();
+foreach (var town in towns) Run("Tick", town, now);
+double settlementMs = clock.Elapsed.TotalMilliseconds;
+object Read(object obj, string key) => AccessTools.Field(obj.GetType(), key).GetValue(obj);
+var people = new List<long>();
+var details = new List<object>();
+var expected = new List<int>();
+for (int i = 0; i < towns.Length; i++)
+{
+    var town = towns[i];
+    object book = Run("Local", town);
+    int current = (int)Run("Residents", town);
+    long born = (long)Read(book,"Born"), lost = (long)Read(book,"Lost");
+    double consumed = (double)Read(book,"Eaten");
+    Check(born > 0 && consumed > 0 && current == original[i] + size + born - lost, $"分城收支错误 {current} {original[i]} {born} {lost} {consumed}");
+    var child = ((System.Collections.IList)Read(book, "Residents")).Cast<object>().First(r => Read(r,"Ancestry") != null);
+    long id = (long)AccessTools.Method(child.GetType(), "IdAt").Invoke(child,new object[]{0});
+    var profile = Cultiway.Content.Autonomy.People.Read(id);
+    Check(profile.parent_id_1 > 0 && profile.parent_id_2 > 0 && profile.parent_id_1 != profile.parent_id_2, "世系缺失");
+    people.Add(id);
+    people.Add(profile.parent_id_1);
+    people.Add(profile.parent_id_2);
+    expected.Add(current);
+    details.Add(new {town.id, current, born, lost, consumed, child = id, profile.parent_id_1, profile.parent_id_2});
+}
+Check(people.Distinct().Count() == people.Count, "跨城编号重叠");
+map.units.checkContainer();
+Directory.CreateDirectory(saved);
+clock.Restart();
+SaveManager.saveWorldToDirectory(saved);
+double saveMs = clock.Elapsed.TotalMilliseconds;
+clock.Restart();
+await Load(saved);
+double loadMs = clock.Elapsed.TotalMilliseconds;
+for (int i = 0; i < ids.Length; i++)
+{
+    var town = World.world.cities.get(ids[i]);
+    var profile = Cultiway.Content.Autonomy.People.Read(people[3*i]);
+    Check((int)Run("Residents", town) == expected[i] && profile.parent_id_1 == people[3*i+1] &&
+        profile.parent_id_2 == people[3*i+2], "分城存读不符");
+}
+// 在读回的一亿人世界，选取有背景居民的真实地块。重复送达同一触点和提交，不得二次扣人。
+var affected = World.world.cities.get(ids[0]);
+var district = Run("Locate", affected, World.world.getCurWorldTime());
+var spots = (System.Collections.IDictionary)Read(district, "Background");
+var tiles = spots.Keys.Cast<int>().Where(id => !(bool)Read(spots[id],"Inside")).OrderBy(i => i).Take(4).Select(i => World.world.tiles_list[i]).ToArray();
+Check(tiles.Length > 0, "没有可承受作用的背景居民");
+var type = AccessTools.Inner(registry,"Incident");
+var incident = type.GetConstructors(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance |
+    System.Reflection.BindingFlags.Public).Single().Invoke(new object[]{null,false,true,null,true});
+var contact = AccessTools.Method(type,"Touch");
+var finish = AccessTools.Method(type,"Commit");
+var originalFallen = (long)Read(Run("Local",affected),"Fallen");
+clock.Restart();
+foreach (var tile in tiles)
+    for(int i=0;i<2;i++) contact.Invoke(incident,new object[]{tile,3.8f});
+finish.Invoke(incident,null);
+int killed = expected[0] - (int)Run("Residents",affected);
+finish.Invoke(incident,null);
+double incidentMs = clock.Elapsed.TotalMilliseconds;
+Check(killed>0 && killed == (long)Read(Run("Local",affected),"Fallen")-originalFallen &&
+    expected[0]-killed == (int)Run("Residents",affected),"区域伤亡不守恒");
+for (int i=1;i<ids.Length;i++) Check((int)Run("Residents",World.world.cities.get(ids[i]))==expected[i],"伤害跨城");
+return new {mode = "prepared", details, total = expected.Sum(), settlementMs, saveMs, loadMs, killed, incidentMs, tiles = tiles.Length,
+    skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()};

@@ -22,8 +22,8 @@ public static class VillageDutyService
         if (actor.isKing() || actor.isCityLeader()) return VillageResidentKind.Manager;
         lock (EntityStoreLock.GlobalLock)
         {
-            var extend = actor.GetExtend();
-            if (extend.HasCultisys<Xian>() || extend.HasCultisys<Magic>() || extend.HasCultisys<Knight>())
+            if (actor.TryGetExtend(out var extend) &&
+                (extend.HasCultisys<Xian>() || extend.HasCultisys<Magic>() || extend.HasCultisys<Knight>()))
                 return VillageResidentKind.Special;
         }
         return actor.isWarrior() ? VillageResidentKind.Soldier : VillageResidentKind.Worker;
@@ -35,8 +35,15 @@ public static class VillageDutyService
 
     /// <summary>当前是否为本村工作月，使用原版世界月历。</summary>
     /// <param name="city">采用本村月历的村庄。</param>
-    public static bool IsWorkMonth(City city) => !KingdomPolicyService.Has(city, KingdomPolicyCard.WorkCalendar) || VillageMilitary.VillageMilitaryService.Get(city).Policy
-        .IsWorkMonth(Date.getCurrentMonth());
+    public static bool IsWorkMonth(City city) => AllowsWork(city, Date.getCurrentMonth());
+
+    /// <summary>补算月份也按当月作息。局部警戒只封锁对应工位。</summary>
+    internal static bool AllowsWork(City city, int month) => !KingdomPolicyService.Has(city, KingdomPolicyCard.WorkCalendar) ||
+        VillageMilitary.VillageMilitaryService.Get(city).Policy.IsWorkMonth(month);
+
+    /// <summary>在接单和交付两个时点都排除失守、起火与异城地块。</summary>
+    internal static bool SafeWorkSite(City city, WorldTile tile) => city != null && tile?.zone?.city == city &&
+        !city.danger_zones.Contains(tile.zone) && !tile.isOnFire();
 
     /// <summary>只阻止普通居民在休息月领取村庄生产岗位，特殊者和管理者沿用自主选择。</summary>
     /// <param name="actor">准备领取岗位的人物。</param>

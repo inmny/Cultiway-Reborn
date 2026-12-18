@@ -68,6 +68,11 @@ internal static partial class CultiwayRankings
     {
         api.Group(Group, "Cultiway", 600);
         RegisterActorFields(api);
+        RegisterPeople(api, "elders", "age", "age", 95);
+        RegisterPeople(api, "cultivators", "cultivation.Xian.level", "realm", 96);
+        RegisterPeople(api, "fortunes", "actor.money", "money", 97);
+        RegisterPeople(api, "teachers", "pupils", "apprentices", 98);
+        RegisterPeople(api, "talents", "talent", "talent", 99);
         RegisterBooks(api);
         RegisterSpells(api);
         RegisterRegions(api);
@@ -104,6 +109,43 @@ internal static partial class CultiwayRankings
             var realm = extend.GetCultisys<T>();
             return api.Choice(Key(realm.CurrLevel), realm.Asset.GetLevelName(realm.CurrLevel), extend.GetCultisysLevelForSort<T>());
         });
+    }
+
+    private readonly struct RankedPerson(long id, string name, Sprite portrait, double value)
+    {
+        internal readonly long Id = id;
+        internal readonly string Name = name;
+        internal readonly double Value = value;
+        internal readonly Sprite Portrait = portrait;
+    }
+
+    /// <summary>第三方窗口只接受枚举。因此每种指标单独求全域前百，窗口中的二次筛选限于本榜。</summary>
+    private static void RegisterPeople(GodToolsRankingApi api, string board, string metric, string label, int order)
+    {
+        string source = "cultiway:" + board;
+        IEnumerable<RankedPerson> Read()
+        {
+            var snapshot = Autonomy.People.Snapshot(metric, "duty");
+            var filter = new Core.ActorFiltering.PersonCondition("duty", Core.ActorFiltering.PersonTest.AtLeast, 1);
+            if (metric == "pupils") filter = filter.And(new Core.ActorFiltering.PersonCondition(metric, Core.ActorFiltering.PersonTest.AtLeast, 1));
+            var page = snapshot.Query(metric, 100, filter);
+            foreach (var hit in page.Rows)
+            {
+                var (name, portrait) = Autonomy.PopulationRegister.Card(hit.Id);
+                yield return new RankedPerson(hit.Id, name ?? Key(hit.Id), portrait, Convert.ToDouble(hit.Value) * (metric == "talent" ? 100d : 1d));
+            }
+        }
+        api.Source<RankedPerson>(source, Read, row => Key(row.Id), row => row.Name,
+            row => row.Portrait ?? SpriteTextureLoader.getSprite(RegionIcon), key =>
+            {
+                if (!ParseKey(key, out long id) || Autonomy.People.Activate(id) is not { } member) return;
+                SelectedUnit.clear();
+                SelectedUnit.select(member);
+                Cultiway.UI.WindowNewCreatureInfo.Show();
+            });
+        api.Field<RankedPerson>(source, label, Locale + label, "Number", row => api.Number(row.Value));
+        api.Field<RankedPerson>(source, "name", Locale + "name", "Text", row => api.Text(row.Name));
+        api.Board(source, Locale + board, Group, order, RegionIcon, label, "name");
     }
 
     private static void RegisterBooks(GodToolsRankingApi api)

@@ -6,11 +6,11 @@ using Cultiway.Core.Performance;
 
 namespace Cultiway.Content.Railways;
 
-/// <summary>在现有调度中预留、装卸同国建设材料，原版背包始终保存唯一的实物数量。</summary>
+/// <summary>在现有调度中预留、装卸同国成粮和建设材料，原版背包始终保存唯一的实物数量。</summary>
 internal static class RailwayFreightService
 {
     /// <summary>首批可运材料及装车时的稳定顺序。</summary>
-    internal static readonly string[] Resources = { "wood", "stone", "common_metals" };
+    internal static readonly string[] Resources = { "wheat", "wood", "stone", "common_metals" };
 
     /// <summary>一个已选出的装货、收货组合，不另建运行中的运输任务。</summary>
     private sealed class Plan
@@ -45,8 +45,15 @@ internal static class RailwayFreightService
     /// <summary>读取一项材料的建设保有量。</summary>
     /// <param name="target">同一次检查计算出的建设预算。</param>
     /// <param name="resource">首批建设材料。</param>
-    internal static int TargetAmount(ConstructionCost target, string resource)
-        => resource == "wood" ? target.wood : resource == "stone" ? target.stone : target.common_metals;
+    /// <param name="city">按实际居民和已磨成粮计算口粮缺口。</param>
+    internal static int TargetAmount(ConstructionCost target, string resource, City city) => resource switch
+    {
+        "wheat" => Autonomy.PopulationRegister.GrainTarget(city),
+        "wood" => target.wood,
+        "stone" => target.stone,
+        "common_metals" => target.common_metals,
+        _ => 0
+    };
 
     /// <summary>尚未实际扣货的其他车辆占用的源城资源。</summary>
     /// <param name="city">源城编号。</param>
@@ -137,8 +144,8 @@ internal static class RailwayFreightService
         foreach (string resource in Resources)
         {
             if (!HasRoom(target, resource)) continue;
-            int supply = source.getResourcesAmount(resource) - TargetAmount(sourceLevel, resource) - Reserved(source.id, resource, vehicle);
-            int need = TargetAmount(targetLevel, resource) - target.getResourcesAmount(resource) - Incoming(target.id, resource, vehicle);
+            int supply = source.getResourcesAmount(resource) - TargetAmount(sourceLevel, resource, source) - Reserved(source.id, resource, vehicle);
+            int need = TargetAmount(targetLevel, resource, target) - target.getResourcesAmount(resource) - Incoming(target.id, resource, vehicle);
             int amount = Math.Min(free, Math.Min(supply, need));
             if (requested != null) amount = requested.TryGetValue(resource, out int reserved) ? Math.Min(amount, reserved) : 0;
             if (amount <= 0) continue;
@@ -194,9 +201,7 @@ internal static class RailwayFreightService
         foreach (string resource in data.Amounts.Keys.ToArray())
         {
             int amount = quantities.TryGetValue(resource, out int possible) ? Math.Min(data.Amounts[resource], possible) : 0;
-            int before = station.city.getResourcesAmount(resource);
-            if (amount > 0) station.city.takeResource(resource, amount);
-            int taken = before - station.city.getResourcesAmount(resource);
+            int taken = Autonomy.SettlementStock.Withdraw(station.city, resource, amount, vehicle);
             if (taken > 0) { vehicle.Actor.addToInventory(resource, taken); data.Amounts[resource] = taken; loaded += taken; }
             else data.Amounts.Remove(resource);
         }
@@ -215,7 +220,7 @@ internal static class RailwayFreightService
         foreach (string resource in data.Amounts.Keys.ToArray())
         {
             int actual = Math.Min(data.Amounts[resource], vehicle.Actor.inventory.getResource(resource));
-            int need = data.ReturningCargo ? actual : Math.Max(0, TargetAmount(level, resource) -
+            int need = data.ReturningCargo ? actual : Math.Max(0, TargetAmount(level, resource, city) -
                 city.getResourcesAmount(resource) - Incoming(city.id, resource, vehicle));
             int accepted = Math.Min(actual, need);
             if (accepted > 0) accepted = Deposit(city, resource, accepted);
@@ -275,7 +280,7 @@ internal static class RailwayFreightService
     {
         var level = GetTarget(city);
         return vehicle.Freight.Amounts.Any(p => vehicle.Actor.inventory.getResource(p.Key) > 0 &&
-            TargetAmount(level, p.Key) > city.getResourcesAmount(p.Key) + Incoming(city.id, p.Key, vehicle));
+            TargetAmount(level, p.Key, city) > city.getResourcesAmount(p.Key) + Incoming(city.id, p.Key, vehicle));
     }
 
     /// <summary>沿用原版资源硬上限；采集工作的停止阈值不作为运输仓库容量。</summary>
@@ -290,20 +295,7 @@ internal static class RailwayFreightService
     /// <param name="amount">背包中可交付的数量。</param>
     internal static int Deposit(City city, string resource, int amount)
     {
-        int received = 0;
-        int limit = AssetManager.resources.get(resource).maximum;
-        foreach (var stock in city.stockpiles)
-        {
-            if (!stock.isUsable()) continue;
-            int before = stock.getResourcesAmount(resource);
-            int batch = Math.Min(amount - received, Math.Max(0, limit - before));
-            if (batch <= 0) continue;
-            stock.addResources(resource, batch);
-            received += stock.getResourcesAmount(resource) - before;
-            if (received == amount) break;
-        }
-        if (received > 0) city._storage_version++;
-        return received;
+        return Autonomy.SettlementStock.Deposit(city, resource, amount);
     }
 
     /// <summary>客运改派不能占住不再顺路的空预留，已经装车的材料保留在车上。</summary>

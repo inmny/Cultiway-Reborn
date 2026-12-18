@@ -380,7 +380,7 @@ public sealed partial class ConstructedAbilityService
     private sealed class CreationSave
     {
         /// <summary>下一次普通机会的剩余世界时间。</summary>
-        public double Remaining;
+        [RemainingSeconds] public double Remaining;
 
         /// <summary>机会序号。</summary>
         public int Sequence;

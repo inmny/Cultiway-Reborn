@@ -1,4 +1,5 @@
 using Cultiway.Core.Visuals.ActorActions;
+using Cultiway.Core.ActorAI;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Content.Components;
@@ -46,12 +47,11 @@ public class BehMagicMeditate : BehCityActor
             time -= elapsed;
 
             // 主动冥想按精神力容量计算基础收益，先天神识只作为天赋乘子。
+            float daily = max_spirit * MagicSetting.MeditateSpiritGainRatioPerMonth * talent_multiplier *
+                          (pObject.isBaby() ? .35f : 1f) / 30f;
             if (magic.spirit < max_spirit)
             {
-                var monthly_gain = max_spirit * MagicSetting.MeditateSpiritGainRatioPerMonth * talent_multiplier;
-                var gain = Mathf.Min(
-                    monthly_gain / TimeScales.SecPerMonth * elapsed * (pObject.isBaby() ? .35f : 1f),
-                    max_spirit - magic.spirit);
+                float gain = ActivityProgress.Gain(magic.spirit, max_spirit, daily, elapsed / TimeScales.SecPerDay);
                 magic.spirit += gain;
                 if (gain > 0f)
                 {
@@ -75,6 +75,9 @@ public class BehMagicMeditate : BehCityActor
             if (time > 0f)
             {
                 pObject.data.set(ContentActorDataKeys.MagicMeditateTime_float, time);
+                float cap = max_spirit * (pObject.isBaby() ? .8f : 1f);
+                Autonomy.WorkClock.Track(pObject, "cultivation", nameof(Magic), nameof(Magic.spirit),
+                    ContentActorDataKeys.MagicMeditateTime_float, time, daily, cap);
                 pObject.timer_action = Core.Performance.SimulationPeriod.RepeatDelay(pObject, TickInterval);
                 ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;

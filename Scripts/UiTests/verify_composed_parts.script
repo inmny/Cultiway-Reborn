@@ -244,7 +244,11 @@ Check(cancelled.IsNull && ores.All(x => x.IsAvailable()), "尚未投入的材料
 var weapon = Start(ores);
 var refining = new BehCraftArtifact();
 for (int i = 0; i < 5 && weapon.HasComponent<CraftingArtifact>(); i++)
+{
+    // 模型验证在暂停世界逐步推进已投入工序，时间推进另由疗程场景验证。
+    weapon.GetComponent<Cultiway.Content.Components.CraftSession>().ready_day = 0;
     refining.execute(actor);
+}
 Check(weapon.HasComponent<Artifact>() && ores.All(x => x.IsNull), "正式定型失败");
 string Guard() => string.Join(",", weapon.GetComponent<ArtifactAppearance>().parts.Select(p => p.variant));
 var guard = Guard();

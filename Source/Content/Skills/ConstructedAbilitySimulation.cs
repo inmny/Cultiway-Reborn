@@ -625,8 +625,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         }
 
         bellWards.Clear();
-        barrierIndex.Clear();
-        barriers.Clear();
+        lock (barrierIndex)
+        {
+            barrierIndex.Clear();
+            barriers.Clear();
+            barrierCandidates.Clear();
+        }
         confirmingContact = false;
         actorsSampled = false;
         changedActors.Clear();

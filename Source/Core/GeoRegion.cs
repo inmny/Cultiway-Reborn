@@ -41,19 +41,19 @@ public class GeoRegion : MetaObject<GeoRegionData>
     /// <summary>统计当前地区内仍有效的全部单位。</summary>
     public override int countUnits()
     {
-        return getUnits().CountValidUnits();
+        return getUnits().CountValidUnits() + Content.Autonomy.PopulationRegister.Within(this, null);
     }
 
     /// <summary>统计当前地区内仍有效的成年单位。</summary>
     public override int countAdults()
     {
-        return getUnits().CountValidAdults();
+        return getUnits().CountValidAdults() + Content.Autonomy.PopulationRegister.Within(this, true);
     }
 
     /// <summary>统计当前地区内仍有效的未成年单位。</summary>
     public override int countChildren()
     {
-        return getUnits().CountValidChildren();
+        return getUnits().CountValidChildren() + Content.Autonomy.PopulationRegister.Within(this, false);
     }
 
     /// <summary>名称真正改完后，通知地图显示和相关地区刷新名称信息。</summary>

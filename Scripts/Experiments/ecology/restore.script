@@ -1,0 +1,29 @@
+// 读入上一场的真实城册，按原编号唤回有计时状态的幼儿。
+await Load(@"__LIVE__");
+object Read(object obj, string key) => AccessTools.Field(obj.GetType(), key).GetValue(obj);
+var reset = (Dictionary<string,long>)Run("ExecutionCounts");
+Check(reset["Checks"] == 0, "换图残留");
+var now = World.world.getCurWorldTime();
+var options = (from c in World.world.cities.list where c.isAlive()
+               from row in ((System.Collections.IList)Read(Run("Local",c),"Residents")).Cast<object>()
+               where Read(row,"Identity") != null && Read(row,"Timers") != null
+               let timers = (Dictionary<string,double>)Read(row,"Timers")
+               where timers.Any(p=>p.Value>now+1)
+               orderby (int)Read(row,"Year") descending
+               select new {c,row,timers}).ToList();
+Check(options.Count > 0,"缺少计时者");
+var trial = options.First();
+long id = (long)AccessTools.Method(trial.row.GetType(),"IdAt").Invoke(trial.row,new object[]{0});
+int before = (int)Run("Residents",trial.c);
+var data = (ActorData)Run("ReadMember",trial.c,id);
+var admit = AccessTools.Method(registry,"Admit");
+var reason = Enum.Parse(admit.GetParameters()[4].ParameterType,"Interaction");
+var actor = (Actor)admit.Invoke(null,new object[]{trial.c,Run("Local",trial.c),trial.row,trial.c.getTile(),reason,false,null,id});
+World.world.units.checkContainer();
+Check(actor != null && actor.id == id && data.name == actor.getName() && data.parent_id_1 == actor.data.parent_id_1,"身份或亲缘变化");
+Check((int)Run("Residents",trial.c)==before,"切层人数变化");
+foreach(var t in trial.timers.Where(p=>p.Value>now+1))
+    Check(actor.hasStatus(t.Key) && Math.Abs(actor.getStatusesDict()[t.Key].getRemainingTime() + now - t.Value) < .1,"状态余时变化 " + t.Key);
+actor.data.favorite=true;
+Check(!(bool)Run("TryReturn",actor,now),"收藏者意外退场");
+return new {id,data.name,data.parent_id_1,before,timers=trial.timers,actor.data.sex,now,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()};

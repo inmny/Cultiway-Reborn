@@ -1,0 +1,65 @@
+// 选取同国两城，扣取真实名册和口粮，取消相邻捷径以复核在途存档和回程。
+await Load(@"__LIVE__");
+var map = World.world;
+var source = map.cities.list.First(c=>c.isAlive() && (int)Run("Count",c)>100 &&
+    c.kingdom.getCities().Any(t=>t!=c && t.getTile().isSameIsland(c.getTile()) && (int)Run("Residents",t)>30));
+var target = source.kingdom.getCities().First(c=>c!=source && c.getTile().isSameIsland(source.getTile()) && (int)Run("Residents",c)>30);
+object Get(object obj,string key)=>AccessTools.Field(obj.GetType(),key).GetValue(obj);
+void Set(object obj,string key,object value)=>AccessTools.Field(obj.GetType(),key).SetValue(obj,value);
+int Population(City c)=>(int)Run("Residents",c);
+long GroupSize()=>(long)Run("DisplacedCount");
+long from=source.id,to=target.id;
+var original = Population(source);
+var settled = Population(target);
+var count=original+settled+GroupSize();
+var small = (bool)Run("NeedsSettlers",target);
+Check(target.countUnits()<=30 && !small,"小实体城被当成空城");
+var law=WorldLawLibrary.world_law_civ_migrants;
+var old=law.isEnabled();
+law.toggle(true);
+var outcomes=new List<object>();
+foreach(bool interrupt in new[]{false,true})
+{
+    var book=Run("Local",source);
+    var other=Run("Local",target);
+    long month=(long)Get(book,"Month");
+    Set(other,"Month",month);
+    var start=Population(source);
+    var end=Population(target);
+    target.status.housing_total=end+30;
+    source.neighbours_cities_kingdom.Remove(target);
+    Check(!(bool)Run("SeaLink",source,target),"无船可渡");
+    Check((bool)Run("Depart",source,book,target,10),"没有真实迁居");
+    Run("Store",source,book);
+    int moved=start-Population(source);
+    Check(moved>0 && Population(target)==end && Population(source)+end+GroupSize()==count,"出发不守恒");
+    if(!interrupt)
+    {
+        Directory.CreateDirectory(saved);
+        SaveManager.saveWorldToDirectory(saved);
+        await Load(saved);
+        source=World.world.cities.get(from);
+        target=World.world.cities.get(to);
+        Check(Population(source)+Population(target)+GroupSize()==count,"在途存读失衡");
+    }
+    var transit=((System.Collections.IList)Run("Refugees")).Cast<object>().First(r=>(long)Get(r,"Departure")==from);
+    long due=(long)Get(transit,"ArrivalMonth");
+    Check(due>month,"无在途时间");
+    Run("Land",transit,month);
+    Check(Population(target)==end,"提前到达");
+    for(long m=month+1;m<=due;m++)
+    {
+        Set(transit,"Month",m);
+        Run("AgeAndFeed",null,transit);
+    }
+    Set(Run("Local",source),"Month",due);
+    Set(Run("Local",target),"Month",due);
+    target.status.housing_total=end+30;
+    if(interrupt)law.toggle(false);
+    Run("Land",transit,due);
+    Run("StoreRefugees");
+    Check(Population(source)+Population(target)+GroupSize()==count && Population(target)==end+(interrupt?0:moved),"到站或退回失衡");
+    outcomes.Add(new{moved,interrupt,start,end,after=Population(target),due});
+}
+law.toggle(old);
+return new{from,to,original,settled,count,outcomes};
