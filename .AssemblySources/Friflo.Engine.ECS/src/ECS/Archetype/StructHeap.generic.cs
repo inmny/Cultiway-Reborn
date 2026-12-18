@@ -74,7 +74,7 @@ internal sealed class StructHeap<T> : StructHeap, IComponentStash<T>
         targetHeap.components[targetPos] = components[sourcePos];
     }
     
-    internal override void CopyComponent(int sourcePos, StructHeap targetHeap, int targetPos, in CopyContext context, long updateIndexTypes)
+    internal override void CopyComponent(int sourcePos, StructHeap targetHeap, int targetPos, in CopyContext context, Archetype previousTarget)
     {
         if (typeof(T) == typeof(TreeNode)) {
             return;
@@ -84,7 +84,7 @@ internal sealed class StructHeap<T> : StructHeap, IComponentStash<T>
         var typedTargetHeap = (StructHeap<T>)targetHeap;
         ref T target        = ref typedTargetHeap.components[targetPos];
         if (StructInfo<T>.HasIndex) {
-            AddOrUpdateIndex(source, target, context.target, typedTargetHeap, updateIndexTypes);
+            AddOrUpdateIndex(source, target, context.target, typedTargetHeap, previousTarget);
         }
         if (copyValue == null) {
             target = source;
@@ -93,19 +93,14 @@ internal sealed class StructHeap<T> : StructHeap, IComponentStash<T>
         }
     }
     
-    private static void AddOrUpdateIndex(in T source, in T target, in Entity targetEntity, StructHeap<T> targetHeap, long updateIndexTypes)
+    private static void AddOrUpdateIndex(in T source, in T target, in Entity targetEntity, StructHeap<T> targetHeap, Archetype previousTarget)
     {
-        if (((1 << StructInfo<T>.Index) & updateIndexTypes) == 0) {
+        if (previousTarget?.heapMap[StructInfo<T>.Index] == null) {
             StoreIndex.AddIndex(targetEntity.store, targetEntity.Id, source);
         } else {
             targetHeap.componentStash = target;
             StoreIndex.UpdateIndex(targetEntity.store, targetEntity.Id, source, targetHeap);
         }
-    }
-    
-    internal override void SetComponent(int compIndex, in IComponent component)
-    {
-        components[compIndex] = (T)component;
     }
     
     internal  override  void SetComponentDefault (int compIndex) {
@@ -137,8 +132,9 @@ internal sealed class StructHeap<T> : StructHeap, IComponentStash<T>
         components[compIndex] = reader.ReadMapper(mapper, json);  // todo avoid boxing within typeMapper, T is struct
     }
     
-    internal override  void UpdateIndex (Entity entity) {
-        StoreIndex.UpdateIndex(entity.store, entity.Id, components[entity.compIndex], this);
+    internal override  void UpdateIndex (Entity entity, StructHeap previous) {
+        // 改标签或组合组件时会迁移存储位置。旧值留在迁移前的堆里，新值从当前堆读取。
+        StoreIndex.UpdateIndex(entity.store, entity.Id, components[entity.compIndex], (StructHeap<T>)previous);
     }
     
     internal override  void AddIndex (Entity entity) {

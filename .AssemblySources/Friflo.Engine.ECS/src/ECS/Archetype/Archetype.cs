@@ -312,17 +312,17 @@ public sealed class Archetype
     /// <see cref="TreeNode"/> components (child entities) are not copied.<br/>
     /// Otherwise, two different entities would have the same child entities.
     /// </summary>
-    internal static void CopyComponents(Archetype sourceArch, Archetype targetArch, in CopyContext context, long updateIndexTypes)
+    internal static void CopyComponents(Archetype sourceArch, Archetype targetArch, in CopyContext context, Archetype previousTarget)
     {
         var sourceIndex = context.source.compIndex;
         var targetIndex = context.target.compIndex;
         if (sourceArch == targetArch) {
             foreach (var sourceHeap in sourceArch.structHeaps) {
-                sourceHeap.CopyComponent(sourceIndex, sourceHeap, targetIndex, context, updateIndexTypes);
+                sourceHeap.CopyComponent(sourceIndex, sourceHeap, targetIndex, context, previousTarget);
             }
         } else {
             foreach (var sourceHeap in sourceArch.structHeaps) {
-                sourceHeap.CopyComponent(sourceIndex, targetArch.heapMap[sourceHeap.structIndex], targetIndex, context, updateIndexTypes);
+                sourceHeap.CopyComponent(sourceIndex, targetArch.heapMap[sourceHeap.structIndex], targetIndex, context, previousTarget);
             }
         }
     }

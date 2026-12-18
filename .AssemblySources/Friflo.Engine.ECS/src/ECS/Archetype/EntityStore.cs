@@ -239,7 +239,7 @@ public class StructuralChangeException : InvalidOperationException
 public static partial class EntityStoreExtensions
 {
     /// <summary>
-    /// Safe alternative for unsafe variant using <see cref="System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan{T}"/>
+    /// Safe alternative for unsafe variant using <c>MemoryMarshal.CreateReadOnlySpan</c>
     /// to create a span of a single item. <br/>
     /// The general problem of this approach, the item is typically on the stack. <br/>
     /// So it's easy to create code with access violation that reference the span item that is not on the stack anymore.  

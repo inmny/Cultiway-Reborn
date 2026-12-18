@@ -28,7 +28,7 @@ public abstract class QuerySystemBase : BaseSystem
     /// <code>
     /// class MySystem : QuerySystem&lt;Scale3>
     /// {
-    ///     public MySystem() => Filter.AnyTags(Tags.Get&lt;MyTag>()); 
+    ///     public MySystem() => Filter.AnyTags(Tags.Get&lt;MyTag>());
     ///     protected override void OnUpdate() { ... }
     /// }
     /// </code>

@@ -156,7 +156,7 @@ public readonly struct Signature<T1>
     /// <summary> Gets the number component types of the query signature. </summary>
     [Browse(Never)] public              int                 ComponentCount  => signatureIndexes.length;
     
-    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 16
+    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 24
 
     public override string ToString() => Signature.GetSignatureString(signatureIndexes);
 
@@ -178,7 +178,7 @@ public readonly struct Signature<T1, T2>
     /// <summary> Gets the number component types of the query signature. </summary>
     [Browse(Never)] public              int                 ComponentCount  => signatureIndexes.length;
     
-    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 16
+    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 24
     
     public override string ToString() => Signature.GetSignatureString(signatureIndexes);
     
@@ -201,7 +201,7 @@ public readonly struct Signature<T1, T2, T3>
     /// <summary> Gets the number component types of the query signature. </summary>
     [Browse(Never)] public              int                 ComponentCount  => signatureIndexes.length;
     
-    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 16
+    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 24
     
     public override string ToString() => Signature.GetSignatureString(signatureIndexes);
     
@@ -225,7 +225,7 @@ public readonly struct Signature<T1, T2, T3, T4>
     /// <summary> Gets the number component types of the query signature. </summary>
     [Browse(Never)] public              int                 ComponentCount  => signatureIndexes.length;
     
-    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 16
+    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 24
     
     public override string ToString() => Signature.GetSignatureString(signatureIndexes);
     
@@ -250,7 +250,7 @@ public readonly struct Signature<T1, T2, T3, T4, T5>
     /// <summary> Gets the number component types of the query signature. </summary>
     [Browse(Never)] public              int                 ComponentCount  => signatureIndexes.length;
     
-    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 16
+    [Browse(Never)] internal readonly   SignatureIndexes    signatureIndexes;   // 24
 
     public override string ToString() => Signature.GetSignatureString(signatureIndexes);
 

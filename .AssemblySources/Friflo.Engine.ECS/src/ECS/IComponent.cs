@@ -20,10 +20,10 @@ namespace Friflo.Engine.ECS;
 /// <list type="bullet">
 ///     <item><see cref="EntityName"/></item>
 ///     <item><see cref="UniqueEntity"/></item>
-///     <item><see cref="Position"/></item>
-///     <item><see cref="Rotation"/></item>
-///     <item><see cref="Scale3"/></item>
-///     <item><see cref="Transform"/></item>
+///     <item><see cref="Predefined.Position"/></item>
+///     <item><see cref="Predefined.Rotation"/></item>
+///     <item><see cref="Predefined.Scale3"/></item>
+///     <item><see cref="Predefined.Transform"/></item>
 /// </list>
 /// </remarks>
 public interface IComponent { }

@@ -94,6 +94,6 @@ internal sealed class EntityIndex<TIndexedComponent> : EntityIndex
         } else {
             map[linkedEntity] = idArray;
         }
-        store.nodes[id].isOwner &= ~indexBit;
+        store.nodes[id].RemoveOwner(structIndex);
     }
 }

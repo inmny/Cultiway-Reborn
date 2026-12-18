@@ -103,6 +103,9 @@ public sealed class EntitySchema
         componentTypeByType     = new Dictionary<Type,   ComponentType>();
         tagTypeByName           = new Dictionary<string, TagType>   (count);
         tagTypeByType           = new Dictionary<Type,   TagType>   (count);
+        if (componentList.Count > Utils.BitSet.MaxIndex || tagList.Count > Utils.BitSet.MaxIndex) {
+            throw new InvalidOperationException($"Friflo supports up to {Utils.BitSet.MaxIndex} component types (including relations) and {Utils.BitSet.MaxIndex} tags. Registered {componentList.Count} components and {tagList.Count} tags.");
+        }
         maxStructIndex          = componentList.Count + 1;
         components              = new ComponentType[maxStructIndex];
         scripts                 = new ScriptType[scriptList.Count + 1];

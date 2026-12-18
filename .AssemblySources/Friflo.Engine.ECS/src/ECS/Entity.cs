@@ -728,7 +728,7 @@ public readonly partial struct Entity : IEquatable<Entity>, IComparable<Entity>
 
     public IEnumerable<Type> GetComponentTypes()
     {
-        return archetype.ComponentTypes.Select(component => component.Type);
+        return (GetArchetype() ?? throw EntityNullException()).ComponentTypes.Select(component => component.Type);
     }
     
     internal Entity(EntityStore entityStore, int id) {

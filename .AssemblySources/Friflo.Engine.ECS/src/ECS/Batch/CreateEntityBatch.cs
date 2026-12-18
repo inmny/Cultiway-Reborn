@@ -145,9 +145,8 @@ public sealed class CreateEntityBatch
         var entity = new Entity(entityStore, id, revision);
         
         // -- add indexed components to indexes
-        var indexTypes = archetype.componentTypes.bitSet.l0 & indexTypesMask;
-        if (indexTypes != 0) {
-            AddIndexedComponents(entity, indexTypes);
+        if (archetype.componentTypes.HasIndexes()) {
+            AddIndexedComponents(entity);
         }
         if (autoReturn) {
             isReturned = true;
@@ -160,12 +159,9 @@ public sealed class CreateEntityBatch
         return entity;
     }
     
-    private readonly long indexTypesMask = EntityStoreBase.Static.EntitySchema.indexTypes.bitSet.l0;
-    
-    private void AddIndexedComponents(Entity entity, long indexTypes)
+    private void AddIndexedComponents(Entity entity)
     {
-        var types =  new ComponentTypes();
-        types.bitSet.l0 = indexTypes;
+        var types = archetype.componentTypes.Indexed();
         foreach (var type in types) {
             archetype.heapMap[type.StructIndex].AddIndex(entity);
         }

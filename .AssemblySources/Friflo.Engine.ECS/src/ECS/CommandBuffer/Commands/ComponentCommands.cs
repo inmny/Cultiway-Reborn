@@ -16,7 +16,7 @@ internal abstract class ComponentCommands : IComponentStash
 {
     [Browse(Never)] internal            int             commandCount;       //  4
     [Browse(Never)] internal readonly   int             structIndex;        //  4
-    [Browse(Never)] internal readonly   long            indexMask;          //  8
+    [Browse(Never)] internal readonly   bool            indexed;
     
     
     public   abstract object   GetStashDebug();
@@ -27,9 +27,7 @@ internal abstract class ComponentCommands : IComponentStash
     
     internal ComponentCommands(int structIndex, Type indexType) {
         this.structIndex = structIndex;
-        if (indexType != null) {
-            indexMask = 1L << structIndex;
-        }
+        indexed = indexType != null;
     }
 }
 
@@ -58,6 +56,8 @@ internal sealed class ComponentCommands<T> : ComponentCommands, IComponentStash<
         var nodes       = playback.store.nodes.AsSpan();
         
         bool exists;
+        if (indexed) playback.lastIndexedWrite.Clear();
+        int position = 0;
         
         // --- set new entity component types for Add/Remove commands
         foreach (ref var command in commands)
@@ -68,15 +68,20 @@ internal sealed class ComponentCommands<T> : ComponentCommands, IComponentStash<
             if (archetype == null) {
                 throw EntityNotFound(command.ToString());
             }
-            if ((archetype.componentTypes.bitSet.l0 & indexMask) != 0) {
-                RemoveIndexedComponent(playback, node, entityId);
+            if (indexed) {
+                var writes = playback.lastIndexedWrite;
+                if (writes.TryGetValue(entityId, out int previous)) {
+                    commands[previous].superseded = true;
+                }
+                writes[entityId] = position++;
+                command.superseded = false;
             }
 #if NET6_0_OR_GREATER
             ref var changeIndex = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(indexes, entityId, out exists);
 #else
             exists = indexes.TryGetValue(entityId, out var changeIndex);
 #endif
-            if (storeOldComponent) {
+            if (storeOldComponent || indexed) {
                 StoreComponent(ref command, node);
             }
             if (!exists) {
@@ -100,13 +105,6 @@ internal sealed class ComponentCommands<T> : ComponentCommands, IComponentStash<
         }
     }
     
-    private void RemoveIndexedComponent(Playback playback, in EntityNode node, int entityId)
-    {
-        var heap = (StructHeap<T>)node.archetype.heapMap[structIndex];
-        heap.componentStash = heap.components[node.compIndex];
-        heap.RemoveIndex(new Entity(playback.store, entityId, node.revision));
-    }
-    
     private void StoreComponent(ref ComponentCommand<T> command, in EntityNode node)
     {
         var heap = node.archetype.heapMap[structIndex];
@@ -127,6 +125,16 @@ internal sealed class ComponentCommands<T> : ComponentCommands, IComponentStash<
         
         foreach (ref var command in commands)
         {
+            // 所有命令通过验证后才改动索引。连续写入只提交一次旧值到最终值的变动。
+            if (indexed) {
+                if (command.superseded) continue;
+                ref var change = ref playback.entityChanges[playback.entityChangesIndexes[command.entityId]];
+                var previous = (StructHeap<T>)change.oldArchetype.heapMap[index];
+                if (previous != null) {
+                    previous.componentStash = command.oldComponent;
+                    previous.RemoveIndex(new Entity(playback.store, command.entityId, nodes[command.entityId].revision));
+                }
+            }
             if (command.change == Remove) {
                 // skip Remove commands
                 continue;
@@ -160,6 +168,7 @@ internal sealed class ComponentCommands<T> : ComponentCommands, IComponentStash<
         {
             var entityId    = command.entityId;
             ref var change  = ref changes[indexes[entityId]];
+            if (indexed && command.superseded) continue;
             var oldHeap     = change.oldArchetype.heapMap[index];
             ComponentChangedAction action; 
             if (command.change == Remove) {
@@ -185,6 +194,7 @@ internal sealed class ComponentCommands<T> : ComponentCommands, IComponentStash<
 internal struct ComponentCommand<T>
     where T : struct, IComponent
 {
+    internal    bool                    superseded;
     internal    ComponentChangedAction  change;         //  4
     internal    int                     entityId;       //  4
     internal    T                       component;      //  sizeof(T)

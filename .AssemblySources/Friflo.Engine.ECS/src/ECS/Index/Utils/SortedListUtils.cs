@@ -21,7 +21,7 @@ internal static class SortedListUtils
         if (index == -1) {
             return; // unexpected. Better safe than sorry. Used belts with suspenders :)
         }
-        componentIndex.store.nodes[id].isOwner &= ~componentIndex.indexBit;
+        componentIndex.store.nodes[id].RemoveOwner(componentIndex.structIndex);
         if (ids.Count == 1) {
             map.Remove(value);
             return;
@@ -38,7 +38,7 @@ internal static class SortedListUtils
         if (idSpan.IndexOf(id) != -1) {
             return; // unexpected. Better safe than sorry. Used belts with suspenders :)
         }
-        componentIndex.store.nodes[id].isOwner |= componentIndex.indexBit;
+        componentIndex.store.nodes[id].AddOwner(componentIndex.structIndex);
         ids.Add(id, idHeap);
         map[value] = ids;
     }

@@ -517,10 +517,10 @@ public partial class EntityStore
         }
         entityCount--;
         ref var node = ref nodes[id];
-        if (node.isOwner != 0) {
+        if (node.HasOwners) {
             RemoveEntityReferences(entity, node);
         }
-        if (node.isLinked != 0) {
+        if (node.HasLinks) {
             RemoveLinksToEntity(entity);
         }
         // ClearTreeFlags(nodes, id, NodeFlags.TreeNode); // --- mark its child nodes as floating
@@ -546,13 +546,10 @@ public partial class EntityStore
     
     private void RemoveEntityReferences(Entity entity, in EntityNode node)
     {
-        var indexTypes          = new ComponentTypes();
-        var relationTypes       = new ComponentTypes();
-        var schema              = Static.EntitySchema;
-        var isOwner             = node.isOwner;
-        indexTypes.bitSet.l0    = schema.indexTypes.   bitSet.l0 & isOwner; // intersect
-        relationTypes.bitSet.l0 = schema.relationTypes.bitSet.l0 & isOwner; // intersect
-        
+        var owned = node.IsOwner;
+        var indexTypes = owned.Indexed();
+        var relationTypes = owned.Intersect(Static.EntitySchema.relationTypes);
+
         // --- remove entity id from component index
         var indexMap = extension.indexMap;
         foreach (var componentType in indexTypes) {

@@ -8,7 +8,7 @@ using Friflo.Engine.ECS.Collections;
 namespace Friflo.Engine.ECS.Index;
 
 /// <summary>
-/// Similar to <see cref="DictionaryUtils"/> and additionally updates <see cref="EntityNode.isLinked"/> state.
+/// Similar to <see cref="DictionaryUtils"/> and additionally updates <see cref="EntityNode.IsLinked"/> state.
 /// </summary>
 internal static class EntityIndexUtils
 {
@@ -23,10 +23,9 @@ internal static class EntityIndexUtils
             return; // unexpected. Better safe than sorry. Used belts with suspenders :)
         }
         var nodes           =  componentIndex.store.nodes;
-        int complement      = ~componentIndex.indexBit;
-        nodes[id].isOwner  &=  complement;
+        nodes[id].RemoveOwner(componentIndex.structIndex);
         if (ids.Count == 1) {
-            nodes[target].isLinked   &= complement;
+            nodes[target].RemoveLink(componentIndex.structIndex);
             componentIndex.modified = true;
             map.Remove(target);
             return;
@@ -45,10 +44,9 @@ internal static class EntityIndexUtils
             return; // unexpected. Better safe than sorry. Used belts with suspenders :)
         }
         var nodes           = componentIndex.store.nodes;
-        int indexBit        = componentIndex.indexBit;
-        nodes[id].isOwner  |= indexBit;
+        nodes[id].AddOwner(componentIndex.structIndex);
         if (ids.Count == 0) {
-            nodes[target].isLinked   |= indexBit;
+            nodes[target].AddLink(componentIndex.structIndex);
             componentIndex.modified = true;
         }
         ids.Add(id, idHeap);

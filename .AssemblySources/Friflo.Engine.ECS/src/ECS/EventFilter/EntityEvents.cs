@@ -34,12 +34,12 @@ public struct EntityEvent
     /// <summary>The change type - add / remove - of a component / tag. </summary>
     public      EntityEventAction   Action;     //  1
     
-    /// <summary> The index in <see cref="EntitySchema"/> properties <see cref="EntitySchema.Components"/> or <see cref="EntitySchema.Tags"/>. </summary>
-    public      byte                TypeIndex;  //  1
-    
     /// <summary> The kind - component / tag - of the structural change. </summary>
     public      SchemaTypeKind      Kind;       //  1   - used only for ToString()
 
+    /// <summary> The index in <see cref="EntitySchema"/> properties <see cref="EntitySchema.Components"/> or <see cref="EntitySchema.Tags"/>. </summary>
+    public      short               TypeIndex;  //  2
+    
     public override string          ToString() => GetString();
     
     private string GetString()

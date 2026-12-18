@@ -93,13 +93,9 @@ public static class EntityUtils
 #region relations
     public static ComponentTypes GetRelationTypes(Entity entity)
     {
-        var isOwner = entity.store.nodes[entity.Id].isOwner; 
-        if (isOwner == 0) {
-            return default;
-        }
-        ComponentTypes relationTypes = new ComponentTypes();
-        relationTypes.bitSet.l0 = isOwner & EntityStoreBase.Static.EntitySchema.relationTypes.bitSet.l0;
-        return relationTypes;
+        ref var node = ref entity.store.nodes[entity.Id];
+        if (!node.HasOwners) return default;
+        return node.IsOwner.Intersect(EntityStoreBase.Static.EntitySchema.relationTypes);
     }
     #endregion
     

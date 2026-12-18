@@ -188,15 +188,10 @@ public partial class EntityStore
     private static void UpdateComponentIndexes(Entity entity, Archetype oldType)
     {
         var newType         = entity.archetype;
-        var indexTypesMask  = Static.EntitySchema.indexTypes.bitSet.l0;
-        var oldIndexBits    = oldType.componentTypes.bitSet.l0 & indexTypesMask;
-        var newIndexBits    = newType.componentTypes.bitSet.l0 & indexTypesMask;
-        var indexBits       = oldIndexBits | newIndexBits;
-        if (indexBits == 0) {
-            return;
-        }
-        var indexTypes = new ComponentTypes ();
-        indexTypes.bitSet.l0 = indexBits;
+        if (!oldType.componentTypes.HasIndexes() && !newType.componentTypes.HasIndexes()) return;
+        var combined = oldType.componentTypes;
+        combined.Add(newType.componentTypes);
+        var indexTypes = combined.Indexed();
         foreach (var type in indexTypes)
         {
             var oldHeap = oldType.heapMap[type.StructIndex];
@@ -208,7 +203,7 @@ public partial class EntityStore
             }
             if (newHeap != null) {
                 // case: indexed component updated
-                oldHeap.UpdateIndex(entity);
+                newHeap.UpdateIndex(entity, oldHeap);
                 continue;
             }
             // case: indexed component removed

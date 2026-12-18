@@ -68,14 +68,8 @@ public readonly struct EntityComponents : IEnumerable<EntityComponent>
     
     private static bool GetRelationTypes(Entity entity, out ComponentTypes relationTypes)
     {
-        relationTypes  = default;
-        var isOwner = entity.store.nodes[entity.Id].isOwner; 
-        if (isOwner == 0) {
-            return false;
-        }
-        var intersect = isOwner & EntityStoreBase.Static.EntitySchema.relationTypes.bitSet.l0;
-        relationTypes.bitSet.l0 = intersect;
-        return intersect != 0;
+        relationTypes = EntityUtils.GetRelationTypes(entity);
+        return !relationTypes.bitSet.IsDefault();
     }
     
     internal object[] GetComponentArray()

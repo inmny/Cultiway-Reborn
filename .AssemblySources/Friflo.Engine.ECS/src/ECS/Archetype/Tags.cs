@@ -20,7 +20,7 @@ namespace Friflo.Engine.ECS;
 [DebuggerTypeProxy(typeof(TagsDebugView))]
 public struct Tags : IEnumerable<TagType>, IEquatable<Tags>
 {
-    internal            BitSet   bitSet;  // 32
+    internal            BitSet   bitSet;
     
     public readonly     TagsEnumerator  GetEnumerator()                         => new TagsEnumerator (this);
 

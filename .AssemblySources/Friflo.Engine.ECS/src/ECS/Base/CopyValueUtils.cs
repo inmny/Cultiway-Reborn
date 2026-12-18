@@ -26,33 +26,14 @@ internal static class CopyValueUtils
     {
         const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.InvokeMethod;
         var method = typeof(TComponent).GetMethod("CopyValue", flags);
-        if (method is null)
-        {
-            return ShallowCopyValue;
-            var schema = EntityStoreBase.Static.EntitySchema;
-            var componentType = schema.ComponentTypeByType[typeof(TComponent)];
-            if (componentType.IsBlittable) {
-                return null;
-            }
-            return MissingCopyValue;
-        }
+        // 没有自定义复制规则时，StructHeap 已直接执行相同的值复制。
+        if (method is null) return null;
         try {
             var genericDelegate = Delegate.CreateDelegate(typeof(CopyValue<TComponent>), method);
             return (CopyValue<TComponent>)genericDelegate;
         } catch (ArgumentException) {
             return IncompatibleSignature;
         }
-    }
-    
-    private static void ShallowCopyValue<TValue>(in TValue value, ref TValue target, in CopyContext context)
-    {
-        target = value;
-    }
-    
-    private static void MissingCopyValue<TValue>(in TValue value, ref TValue target, in CopyContext context) {
-        var name = typeof(TValue).Name;
-        var msg = $"type: {typeof(TValue).Namespace}.{name} - expect: static void CopyValue(in {name} source, ref {name} target, in CopyContext context)";
-        throw new MissingMethodException(msg);
     }
     
     private static void IncompatibleSignature<TValue>(in TValue value, ref TValue target, in CopyContext context) {

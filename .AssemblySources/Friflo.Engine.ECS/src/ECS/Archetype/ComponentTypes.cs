@@ -31,7 +31,13 @@ public struct ComponentTypes : IEnumerable<ComponentType>
     #endregion
     
 #region interal field
-    internal        BitSet  bitSet;     // 32
+    internal BitSet bitSet;
+
+    internal readonly ComponentTypes Intersect(in ComponentTypes other) =>
+        new ComponentTypes { bitSet = BitSet.Intersect(bitSet, other.bitSet) };
+
+    internal readonly bool HasIndexes() => bitSet.HasAny(EntityStoreBase.Static.EntitySchema.indexTypes.bitSet);
+    internal readonly ComponentTypes Indexed() => Intersect(EntityStoreBase.Static.EntitySchema.indexTypes);
     #endregion
 
 #region enumerator    
@@ -477,7 +483,7 @@ public struct ComponentTypes : IEnumerable<ComponentType>
 /// </summary>
 public struct ComponentTypesEnumerator : IEnumerator<ComponentType>
 {
-    internal                BitSetEnumerator    bitSetEnumerator;   // 48
+    internal                BitSetEnumerator    bitSetEnumerator;
     
     private static readonly ComponentType[]     Components = EntityStoreBase.Static.EntitySchema.components;
 

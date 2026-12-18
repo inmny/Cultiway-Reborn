@@ -22,7 +22,6 @@ internal sealed class ComponentWriter
     private  readonly   ComponentType[]                 structTypes;
     private  readonly   Dictionary<Type, ScriptType>    scriptTypeByType;
     private  readonly   int                             unresolvedIndex;
-    private  readonly   ComponentTypes                  relationTypes;
     
     
     internal ComponentWriter(TypeStore typeStore) {
@@ -32,14 +31,13 @@ internal sealed class ComponentWriter
         structTypes         = schema.components;
         scriptTypeByType    = schema.scriptTypeByType;
         unresolvedIndex     = schema.unresolvedType.StructIndex;
-        relationTypes       = schema.relationTypes;
     }
     
     internal JsonValue Write(Entity entity, List<JsonValue> members, bool pretty)
     {
         var archetype = entity.archetype;
-        var relationTypesL0 = entity.store.nodes[entity.Id].isOwner & relationTypes.bitSet.l0;
-        if (entity.ComponentCount() == 0 && relationTypesL0 == 0) {
+        var relationsTypes = EntityUtils.GetRelationTypes(entity);
+        if (entity.ComponentCount() == 0 && relationsTypes.bitSet.IsDefault()) {
             return default;
         }
         var componentCount = 0;
@@ -65,8 +63,6 @@ internal sealed class ComponentWriter
             members?.AddMember(writer, start);
             componentCount++;
         }
-        var relationsTypes  = new ComponentTypes();
-        relationsTypes.bitSet.l0 = relationTypesL0;
         foreach (var relationType in relationsTypes) {
             relationType.WriteRelations(this, entity);
             componentCount++;

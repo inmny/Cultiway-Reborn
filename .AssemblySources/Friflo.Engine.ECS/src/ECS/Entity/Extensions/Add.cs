@@ -14,25 +14,8 @@ public static partial class EntityExtensions
         in   IComponent     component1,
         in   Tags   tags = default)
     {
-        var store           = entity.store;
-        var id              = entity.Id;
-        ref var node        = ref store.nodes[id];
-        var oldType         = node.archetype;
-        var oldCompIndex    = node.compIndex;
-        
-        var structIndex = SchemaTypeUtils.GetStructIndex(component1.GetType());
-        var types = new ComponentTypes(structIndex);
-        var newType         = store.GetArchetypeAdd(oldType, new ComponentTypes(structIndex), tags);
-        
-        var signatureIndexes = new SignatureIndexes(structIndex);
-        StashAddComponents(store, types, signatureIndexes, oldType, oldCompIndex);
-        
-        var newCompIndex    = node.compIndex = Archetype.MoveEntityTo(oldType, id, oldCompIndex, newType);
-        node.archetype      = newType;
-        AssignComponents(newType, newCompIndex, component1, structIndex);
-        
-        // Send event. See: SEND_EVENT notes
-        SendAddEvents(entity, types, signatureIndexes, newType, oldType);
+        if (entity.IsNull) throw entity.EntityNullException();
+        SchemaTypeUtils.GetComponentType(component1.GetType()).AddValue(entity, component1, tags);
     }
 
     public static void Add<T1>(

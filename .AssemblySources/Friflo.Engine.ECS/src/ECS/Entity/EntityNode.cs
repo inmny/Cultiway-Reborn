@@ -45,11 +45,53 @@ public struct EntityNode
     /// <summary>Internally used flags assigned to the entity.</summary>
     public              NodeFlags       Flags       =>  archetype != null ? Created : default;
     
-    /// <summary>Property only used to see component names encoded by <see cref="isOwner"/>. </summary>
-    internal            ComponentTypes  IsOwner     =>  new ComponentTypes{ bitSet = new BitSet { l0 = isOwner } };
-    
-    /// <summary>Property only used to see component names encoded by <see cref="isLinked"/>. </summary>
-    internal            ComponentTypes  IsLinked    =>  new ComponentTypes{ bitSet = new BitSet { l0 = isLinked   } };
+    // 每个实体常驻两个低位掩码。只有实际使用高编号索引或关系的实体才需要扩展。
+    private sealed class ExtraLinks
+    {
+        internal ComponentTypes Owned;
+        internal ComponentTypes Linked;
+    }
+
+    [Browse(Never)] private ExtraLinks extra;
+    internal readonly bool HasOwners => isOwner != 0 || extra != null && !extra.Owned.bitSet.IsDefault();
+    internal readonly bool HasLinks => isLinked != 0 || extra != null && !extra.Linked.bitSet.IsDefault();
+
+    internal readonly ComponentTypes IsOwner {
+        get {
+            var types = extra?.Owned ?? default;
+            types.bitSet.l0 |= isOwner;
+            return types;
+        }
+    }
+
+    internal readonly ComponentTypes IsLinked {
+        get {
+            var types = extra?.Linked ?? default;
+            types.bitSet.l0 |= isLinked;
+            return types;
+        }
+    }
+
+    internal void AddOwner(int index) {
+        if (index < 32) isOwner |= 1u << index;
+        else (extra ??= new ExtraLinks()).Owned.bitSet.SetBit(index);
+    }
+
+    internal void RemoveOwner(int index) {
+        if (index < 32) isOwner &= ~(1u << index);
+        else extra?.Owned.bitSet.ClearBit(index);
+    }
+
+    internal void AddLink(int index) {
+        if (index < 32) isLinked |= 1u << index;
+        else (extra ??= new ExtraLinks()).Linked.bitSet.SetBit(index);
+    }
+
+    internal void RemoveLink(int index) {
+        if (index < 32) isLinked &= ~(1u << index);
+        else extra?.Linked.bitSet.ClearBit(index);
+    }
+
                     
     public   override   string          ToString()  => GetString();
     #endregion
@@ -75,7 +117,7 @@ public struct EntityNode
     /// Otherwise, all <see cref="AbstractEntityRelations"/> and <see cref="AbstractComponentIndex"/> instances need to be iterated
     /// to check if the entity is a key in their Dictionary's and perform required cleanup.
     /// </remarks>
-    [Browse(Never)] internal    int             isOwner;            //  4
+    [Browse(Never)] private     uint            isOwner;            //  4
     
     /// <summary>
     /// Bit mask for all <see cref="EntityIndex"/> and all <see cref="EntityLinkRelations{TRelation}"/> instances.<br/> 
@@ -87,7 +129,7 @@ public struct EntityNode
     /// Otherwise, all <see cref="EntityIndex"/> and <see cref="EntityLinkRelations{TRelation}"/> instances need to be iterated
     /// to check if the entity is a key in their Dictionary's and perform required cleanup.
     /// </remarks>
-    [Browse(Never)] internal    int             isLinked;           //  4
+    [Browse(Never)] private     uint            isLinked;           //  4
     
     /// <remarks> Used to avoid enumeration of <see cref="EntityStore.Intern.signalHandlers"/> </remarks>
                     internal    byte            signalTypeCount;    //  1   number of different signal types attached to the entity.

@@ -11,8 +11,8 @@ namespace Friflo.Engine.ECS;
 
 internal struct EntityChange
 {
-    internal            ComponentTypes                  componentTypes; // 32 
-    internal            Tags                            tags;           // 32
+    internal            ComponentTypes                  componentTypes;
+    internal            Tags                            tags;
     internal            Archetype                       oldArchetype;   //  8
     internal            int                             entityId;       //  4
 }
@@ -21,13 +21,16 @@ internal class Playback
 {
     /// <summary>
     /// Store indexes into <see cref="entityChanges"/> instead the <see cref="EntityChange"/> value directly.<br/>
-    /// Size of <see cref="EntityChange"/> is too big (96 bytes) which degrade performance when rehashing Dictionary.
+    /// 只在字典里保存位置，避免扩容时复制组件和标签集合。
     /// </summary> 
     internal readonly   Dictionary<int, int>            entityChangesIndexes;   //  8
     internal            EntityChange[]                  entityChanges;          //  8
     internal            int                             entityChangesCount;     //  4
     internal readonly   EntityStore                     store;                  //  8
     
+    // 同一批内按实体编号记录当前索引类型的最后一次写入，跨批复用。
+    internal readonly Dictionary<int, int> lastIndexedWrite = new();
+
     internal Playback(EntityStore store) {
         this.store              = store;
         entityChangesIndexes    = new Dictionary<int, int>();

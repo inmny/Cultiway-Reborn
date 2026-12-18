@@ -65,7 +65,7 @@ internal sealed class ValueStructIndex<TIndexedComponent,TValue>  : GenericCompo
         } else {
             map[value] = idArray;
         }
-        store.nodes[id].isOwner &= ~indexBit;
+        store.nodes[id].RemoveOwner(structIndex);
     }
     #endregion
     

@@ -39,6 +39,10 @@ public abstract class ComponentType : SchemaType, IComparable<ComponentType>
 
 #region methods
     internal abstract   StructHeap              CreateHeap();
+    // 按类型操作共用泛型迁移、索引和事件，关系类型不能当作普通组件修改。
+    internal virtual void AddValue(Entity entity, IComponent value, in Tags tags) => throw new InvalidOperationException();
+    internal virtual void RemoveValue(Entity entity, in Tags tags) => throw new InvalidOperationException();
+    internal virtual void SetValue(Entity entity, IComponent value) => throw new InvalidOperationException();
     [ExcludeFromCodeCoverage] internal virtual  bool RemoveEntityComponent  (Entity entity)                 => throw new InvalidOperationException();
     [ExcludeFromCodeCoverage] internal virtual  bool AddEntityComponent     (Entity entity)                 => throw new InvalidOperationException();
     [ExcludeFromCodeCoverage] internal virtual  bool AddEntityComponentValue(Entity entity, object value)   => throw new InvalidOperationException();
@@ -93,6 +97,18 @@ internal sealed class ComponentType<T> : ComponentType
     {
     }
     
+    internal override void AddValue(Entity entity, IComponent value, in Tags tags) {
+        if (tags.bitSet.IsDefault()) entity.AddComponent((T)value);
+        else entity.Add((T)value, tags);
+    }
+
+    internal override void RemoveValue(Entity entity, in Tags tags) {
+        if (tags.bitSet.IsDefault()) entity.RemoveComponent<T>();
+        else entity.Remove<T>(tags);
+    }
+
+    internal override void SetValue(Entity entity, IComponent value) => entity.Set((T)value);
+
     internal override bool RemoveEntityComponent(Entity entity) {
         return entity.RemoveComponent<T>();
     }

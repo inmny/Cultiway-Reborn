@@ -308,12 +308,9 @@ public static partial class EntityStoreExtensions {
         return new Entity(store, id, revision);
     }
     
-    private static readonly long IndexTypesMask = EntityStoreBase.Static.EntitySchema.indexTypes.bitSet.l0;
-    
-    private static void UpdateIndexedComponents(Entity entity, Archetype archetype, long indexTypesMask)
+    private static void UpdateIndexedComponents(Entity entity, Archetype archetype)
     {
-        var indexTypes = new ComponentTypes();
-        indexTypes.bitSet.l0 = indexTypesMask;
+        var indexTypes = archetype.componentTypes.Indexed();
         foreach (var indexType in indexTypes) {
             archetype.heapMap[indexType.StructIndex].AddIndex(entity);
         }
@@ -323,9 +320,8 @@ public static partial class EntityStoreExtensions {
     {
         var store = entity.store;
         // --- add indexed components to indexes
-        var indexTypesMask = archetype.componentTypes.bitSet.l0 & IndexTypesMask;
-        if (indexTypesMask != 0) {
-            UpdateIndexedComponents(entity, archetype, indexTypesMask);
+        if (archetype.componentTypes.HasIndexes()) {
+            UpdateIndexedComponents(entity, archetype);
         }
         // --- create entity event
         store.CreateEntityEvent(entity);

@@ -76,15 +76,15 @@ public partial class EntityStore
         return CreateEntityNode(archetype, id, out revision);
     }
     
-    private static void RemoveIndexedComponents(Entity entity, long removedIndexTypes) {
-        var removeTypes = new ComponentTypes();
-        removeTypes.bitSet.l0 = removedIndexTypes;
-        var heapMap = entity.archetype.heapMap;
-        foreach (var removeType in removeTypes) {
-            heapMap[removeType.StructIndex].RemoveIndex(entity);
+    private static void RemoveIndexedComponents(Entity entity, Archetype current, Archetype target) {
+        foreach (var type in current.componentTypes.Indexed()) {
+            if (target.heapMap[type.StructIndex] != null) continue;
+            var heap = current.heapMap[type.StructIndex];
+            heap.StashComponent(entity.compIndex);
+            heap.RemoveIndex(entity);
         }
     }
-    
+
     /// <summary>
     /// Copy all components, tags and scripts of the <paramref name="source"/> entity to the <paramref name="target"/> entity.<br/>
     /// The <paramref name="source"/> and <paramref name="target"/> entities can be in the same or different stores.
@@ -105,20 +105,16 @@ public partial class EntityStore
         }
         var targetArch = targetStore.GetArchetype(sourceArch.componentTypes, sourceArch.Tags);
         if (targetArch != curTargetArch) {
-            var removedIndexTypes = (curTargetArch.componentTypes.bitSet.l0 & ~targetArch.componentTypes.bitSet.l0) & EntityExtensions.IndexTypesMask;
-            // --- remove indexes of removed indexed components
-            if (removedIndexTypes != 0) {
-                RemoveIndexedComponents(target, removedIndexTypes);
+            if (curTargetArch.componentTypes.HasIndexes()) {
+                RemoveIndexedComponents(target, curTargetArch, targetArch);
             }
             // --- move entity targetArch 
             ref var node    = ref targetStore.nodes[target.Id];
             node.compIndex  = Archetype.MoveEntityTo(curTargetArch, target.Id, node.compIndex, targetArch);
             node.archetype  = targetArch;
         }
-        // bit == 1: update component index.    bit == 0: add component index
-        var updateIndexTypes    = curTargetArch.componentTypes.bitSet.l0 & targetArch.componentTypes.bitSet.l0;
         var context             = new CopyContext(source, target);
-        Archetype.CopyComponents(sourceArch, targetArch, context, updateIndexTypes);
+        Archetype.CopyComponents(sourceArch, targetArch, context, curTargetArch);
         
         targetStore.CloneScrips(source, target);
     }
@@ -142,7 +138,7 @@ public partial class EntityStore
         // if (true) {
         
         var context = new CopyContext(entity, clone);
-        Archetype.CopyComponents(archetype, archetype, context, 0);
+        Archetype.CopyComponents(archetype, archetype, context, null);
         
         CloneScrips(entity, clone);
         

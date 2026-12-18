@@ -82,7 +82,7 @@
         <member name="M:Friflo.Engine.ECS.Archetype.MoveEntityTo(Friflo.Engine.ECS.Archetype,System.Int32,System.Int32,Friflo.Engine.ECS.Archetype)">
             <returns> the component index in the <paramref name="targetArch"/> </returns>
         </member>
-        <member name="M:Friflo.Engine.ECS.Archetype.CopyComponents(Friflo.Engine.ECS.Archetype,Friflo.Engine.ECS.Archetype,Friflo.Engine.ECS.CopyContext@,System.Int64)">
+        <member name="M:Friflo.Engine.ECS.Archetype.CopyComponents(Friflo.Engine.ECS.Archetype,Friflo.Engine.ECS.Archetype,Friflo.Engine.ECS.CopyContext@,Friflo.Engine.ECS.Archetype)">
             <summary>
             <see cref="T:Friflo.Engine.ECS.TreeNode"/> components (child entities) are not copied.<br/>
             Otherwise, two different entities would have the same child entities.
@@ -493,7 +493,7 @@
         </member>
         <member name="M:Friflo.Engine.ECS.EntityStoreExtensions.GetSpanId(Friflo.Engine.ECS.EntityStoreBase,System.Int32)">
             <summary>
-            Safe alternative for unsafe variant using <see cref="!:System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan&lt;T&gt;"/>
+            Safe alternative for unsafe variant using <c>MemoryMarshal.CreateReadOnlySpan</c>
             to create a span of a single item. <br/>
             The general problem of this approach, the item is typically on the stack. <br/>
             So it's easy to create code with access violation that reference the span item that is not on the stack anymore.  
@@ -1032,13 +1032,13 @@
             </summary>
         </member>
         <member name="T:Friflo.Engine.ECS.Utils.BitSet">
-            <summary>
-            Support a bit set currently limited to 256 bits.<br/>
-            If need an additional Vector256Long[] could be added be added for arbitrary length.
-            </summary>
+            <summary>按值复制的类型集合。保留 0 号位，支持 1 至 1024 号类型。</summary>
+        </member>
+        <member name="F:Friflo.Engine.ECS.Utils.BitSet.MaxIndex">
+            <summary>组件和标签各自可注册的最大编号。</summary>
         </member>
         <member name="P:Friflo.Engine.ECS.Utils.BitSetEnumerator.Current">
-            <returns>the index of the current bit == 1. The index range is [0, ... , 255]</returns>
+            <summary>当前置位的类型编号。</summary>
         </member>
         <member name="M:Friflo.Engine.ECS.Utils.ExceptionUtils.ArgumentException(System.String,System.String)">
             <summary>
@@ -1301,42 +1301,6 @@
             Return the average duration of the last <paramref name="count"/> executions in milliseconds.
             </summary>
         </member>
-        <member name="T:Friflo.Engine.ECS.Systems.QuerySystemBase">
-            <summary>
-            A query system returning the components specified in a subclass extending <c>QuerySystem&lt;T1, ... , Tn></c>.
-            </summary>
-        </member>
-        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.Filter">
-            <summary>
-            A query filter used to restrict the entities returned by its <c>Query</c> property.<br/>
-            See remarks to add a tag filter to a custom <c>QuerySystem</c>.
-            </summary>
-            <remarks>
-            Additional tag filters can be added in the constructor of a class extending a <c>QuerySystem</c>.
-            <code>
-            class MySystem : QuerySystem&lt;Scale3>
-            {
-                public MySystem() => Filter.AnyTags(Tags.Get&lt;MyTag>()); 
-                protected override void OnUpdate() { ... }
-            }
-            </code>
-            </remarks>
-        </member>
-        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.EntityCount">
-            <summary> The number of entities matching the <c>Query</c>. </summary>
-        </member>
-        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.ComponentTypes">
-            <summary> The component types of components returned by its <c>Query</c> property. </summary>
-        </member>
-        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.Queries">
-            <summary> Return all system queries. One per store in <see cref="P:Friflo.Engine.ECS.Systems.SystemRoot.Stores"/>. </summary>
-        </member>
-        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.CommandBuffer">
-            <summary> Return the <see cref="P:Friflo.Engine.ECS.Systems.QuerySystemBase.CommandBuffer"/> of its <see cref="P:Friflo.Engine.ECS.Systems.BaseSystem.ParentGroup"/>.</summary>
-        </member>
-        <member name="M:Friflo.Engine.ECS.Systems.QuerySystemBase.OnUpdate">
-            <summary> Called for every query in <see cref="P:Friflo.Engine.ECS.Systems.QuerySystemBase.Queries"/>. </summary>
-        </member>
         <member name="T:Friflo.Engine.ECS.Systems.QuerySystem">
             <summary>
             A query system returning entities with the specified component type via its <see cref="P:Friflo.Engine.ECS.Systems.QuerySystem.Query"/> property.
@@ -1384,6 +1348,42 @@
         </member>
         <member name="P:Friflo.Engine.ECS.Systems.QuerySystem`5.Query">
             <summary> Return all entities matching the <see cref="P:Friflo.Engine.ECS.Systems.QuerySystem`5.Query"/>. </summary>
+        </member>
+        <member name="T:Friflo.Engine.ECS.Systems.QuerySystemBase">
+            <summary>
+            A query system returning the components specified in a subclass extending <c>QuerySystem&lt;T1, ... , Tn></c>.
+            </summary>
+        </member>
+        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.Filter">
+            <summary>
+            A query filter used to restrict the entities returned by its <c>Query</c> property.<br/>
+            See remarks to add a tag filter to a custom <c>QuerySystem</c>.
+            </summary>
+            <remarks>
+            Additional tag filters can be added in the constructor of a class extending a <c>QuerySystem</c>.
+            <code>
+            class MySystem : QuerySystem&lt;Scale3>
+            {
+                public MySystem() => Filter.AnyTags(Tags.Get&lt;MyTag>());
+                protected override void OnUpdate() { ... }
+            }
+            </code>
+            </remarks>
+        </member>
+        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.EntityCount">
+            <summary> The number of entities matching the <c>Query</c>. </summary>
+        </member>
+        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.ComponentTypes">
+            <summary> The component types of components returned by its <c>Query</c> property. </summary>
+        </member>
+        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.Queries">
+            <summary> Return all system queries. One per store in <see cref="P:Friflo.Engine.ECS.Systems.SystemRoot.Stores"/>. </summary>
+        </member>
+        <member name="P:Friflo.Engine.ECS.Systems.QuerySystemBase.CommandBuffer">
+            <summary> Return the <see cref="P:Friflo.Engine.ECS.Systems.QuerySystemBase.CommandBuffer"/> of its <see cref="P:Friflo.Engine.ECS.Systems.BaseSystem.ParentGroup"/>.</summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.Systems.QuerySystemBase.OnUpdate">
+            <summary> Called for every query in <see cref="P:Friflo.Engine.ECS.Systems.QuerySystemBase.Queries"/>. </summary>
         </member>
         <member name="T:Friflo.Engine.ECS.Systems.SystemGroup">
             <summary>
@@ -1554,7 +1554,7 @@
         </member>
         <member name="T:Friflo.Engine.ECS.Index.EntityIndexUtils">
             <summary>
-            Similar to <see cref="T:Friflo.Engine.ECS.Index.DictionaryUtils"/> and additionally updates <see cref="F:Friflo.Engine.ECS.EntityNode.isLinked"/> state.
+            Similar to <see cref="T:Friflo.Engine.ECS.Index.DictionaryUtils"/> and additionally updates <see cref="P:Friflo.Engine.ECS.EntityNode.IsLinked"/> state.
             </summary>
         </member>
         <member name="F:Friflo.Engine.ECS.Index.IndexedValueUtils`2.GetIndexedValue">
@@ -2341,6 +2341,80 @@
             Returns a <see cref="T:Friflo.Engine.ECS.CommandBuffer"/> used to record and <see cref="M:Friflo.Engine.ECS.CommandBuffer.Playback"/> entity changes. 
             </summary>
         </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.GetEntitySchema">
+            <summary>
+            Return the <see cref="T:Friflo.Engine.ECS.EntitySchema"/> containing all available
+            <see cref="T:Friflo.Engine.ECS.IComponent"/>, <see cref="T:Friflo.Engine.ECS.ITag"/> and <see cref="T:Friflo.Engine.ECS.Script"/> types.
+            </summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntity">
+            <summary>
+            Create and return a new <see cref="T:Friflo.Engine.ECS.Entity"/> in the entity store.<br/>
+            See <a href="https://friflo.gitbook.io/friflo.engine.ecs/documentation/entity">Example.</a>
+            </summary>
+            <returns>An <see cref="F:Friflo.Engine.ECS.StoreOwnership.attached"/> and <see cref="F:Friflo.Engine.ECS.TreeMembership.floating"/> entity</returns>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntity(System.Int32)">
+            <summary>
+            Create and return a new <see cref="T:Friflo.Engine.ECS.Entity"/> with the passed <paramref name="id"/> in the entity store.
+            </summary>
+            <returns>an <see cref="F:Friflo.Engine.ECS.StoreOwnership.attached"/> and <see cref="F:Friflo.Engine.ECS.TreeMembership.floating"/> entity</returns>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntityInternal(Friflo.Engine.ECS.Archetype,System.Int32,System.Int16@)">
+            <returns> compIndex to access <see cref="F:Friflo.Engine.ECS.StructHeap`1.components"/> </returns>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.CopyEntity(Friflo.Engine.ECS.Entity,Friflo.Engine.ECS.Entity)">
+            <summary>
+            Copy all components, tags and scripts of the <paramref name="source"/> entity to the <paramref name="target"/> entity.<br/>
+            The <paramref name="source"/> and <paramref name="target"/> entities can be in the same or different stores.
+            </summary>
+            <remarks>
+            Child entities of the passed <paramref name="source"/> are not copied to the <paramref name="target"/> entity.<br/>
+            If doing this these child entities would be children of both entities.
+            </remarks>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.CloneEntity(Friflo.Engine.ECS.Entity)">
+            <summary>
+            Create and return a clone of the passed <paramref name="entity"/> in the store.
+            </summary>
+            <remarks>
+            Child entities of the passed <paramref name="entity"/> are not copied to the cloned entity.<br/>
+            If doing this these child entities would be children of the passed entity <b>and</b> the clone.
+            </remarks>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntityNode(Friflo.Engine.ECS.Archetype,System.Int32,System.Int16@)">
+            <summary> expect <see cref="F:Friflo.Engine.ECS.EntityStore.nodes"/> Length > id </summary>
+            <returns> compIndex to access <see cref="F:Friflo.Engine.ECS.StructHeap`1.components"/> </returns>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.SetStoreRoot(Friflo.Engine.ECS.Entity)">
+            <summary>
+            Set the passed <paramref name="entity"/> as the <see cref="P:Friflo.Engine.ECS.EntityStore.StoreRoot"/> entity.
+            </summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.EnsureCapacity(System.Int32)">
+            <summary>
+            Allocates memory for entities in the store to enable creating entities without reallocation.
+            </summary>
+            <returns>The number of entities that can be added without reallocation. </returns>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.SetRandomSeed(System.Int32)">
+            <summary>
+            Set the seed used to create random entity <see cref="P:Friflo.Engine.ECS.Entity.Pid"/>'s for an entity store <br/>
+            created with <see cref="T:Friflo.Engine.ECS.PidType"/> == <see cref="F:Friflo.Engine.ECS.PidType.RandomPids"/>.
+            </summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.GetTreeNodeRef(Friflo.Engine.ECS.Entity)">
+            This message must be used if adding or removing ids from an entity <see cref="T:Friflo.Engine.ECS.TreeNode"/>.
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.NewIds(System.Int32[],System.Int32,System.Int32,Friflo.Engine.ECS.Archetype)">
+            <summary> Note!  Sync implementation with <see cref="M:Friflo.Engine.ECS.EntityStore.NewId"/>. </summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.NewId">
+            <summary> Note!  Sync implementation with <see cref="M:Friflo.Engine.ECS.EntityStore.NewIds(System.Int32[],System.Int32,System.Int32,Friflo.Engine.ECS.Archetype)"/>. </summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.EntityStore.DeleteNode(Friflo.Engine.ECS.Entity)">
+            <remarks> Set <see cref="F:Friflo.Engine.ECS.EntityNode.archetype"/> = null. </remarks>
+        </member>
         <member name="P:Friflo.Engine.ECS.EntityStore.StoreRoot">
             <summary> Return the root <see cref="T:Friflo.Engine.ECS.Entity"/> of the store.</summary>
         </member>
@@ -2454,84 +2528,10 @@
             Try to return the <see cref="T:Friflo.Engine.ECS.Entity"/> with the passed entity <paramref name="pid"/>.<br/>
             </summary>
         </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.GetEntitySchema">
-            <summary>
-            Return the <see cref="T:Friflo.Engine.ECS.EntitySchema"/> containing all available
-            <see cref="T:Friflo.Engine.ECS.IComponent"/>, <see cref="T:Friflo.Engine.ECS.ITag"/> and <see cref="T:Friflo.Engine.ECS.Script"/> types.
-            </summary>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntity">
-            <summary>
-            Create and return a new <see cref="T:Friflo.Engine.ECS.Entity"/> in the entity store.<br/>
-            See <a href="https://friflo.gitbook.io/friflo.engine.ecs/documentation/entity">Example.</a>
-            </summary>
-            <returns>An <see cref="F:Friflo.Engine.ECS.StoreOwnership.attached"/> and <see cref="F:Friflo.Engine.ECS.TreeMembership.floating"/> entity</returns>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntity(System.Int32)">
-            <summary>
-            Create and return a new <see cref="T:Friflo.Engine.ECS.Entity"/> with the passed <paramref name="id"/> in the entity store.
-            </summary>
-            <returns>an <see cref="F:Friflo.Engine.ECS.StoreOwnership.attached"/> and <see cref="F:Friflo.Engine.ECS.TreeMembership.floating"/> entity</returns>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntityInternal(Friflo.Engine.ECS.Archetype,System.Int32,System.Int16@)">
-            <returns> compIndex to access <see cref="F:Friflo.Engine.ECS.StructHeap`1.components"/> </returns>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.CopyEntity(Friflo.Engine.ECS.Entity,Friflo.Engine.ECS.Entity)">
-            <summary>
-            Copy all components, tags and scripts of the <paramref name="source"/> entity to the <paramref name="target"/> entity.<br/>
-            The <paramref name="source"/> and <paramref name="target"/> entities can be in the same or different stores.
-            </summary>
-            <remarks>
-            Child entities of the passed <paramref name="source"/> are not copied to the <paramref name="target"/> entity.<br/>
-            If doing this these child entities would be children of both entities.
-            </remarks>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.CloneEntity(Friflo.Engine.ECS.Entity)">
-            <summary>
-            Create and return a clone of the passed <paramref name="entity"/> in the store.
-            </summary>
-            <remarks>
-            Child entities of the passed <paramref name="entity"/> are not copied to the cloned entity.<br/>
-            If doing this these child entities would be children of the passed entity <b>and</b> the clone.
-            </remarks>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.CreateEntityNode(Friflo.Engine.ECS.Archetype,System.Int32,System.Int16@)">
-            <summary> expect <see cref="F:Friflo.Engine.ECS.EntityStore.nodes"/> Length > id </summary>
-            <returns> compIndex to access <see cref="F:Friflo.Engine.ECS.StructHeap`1.components"/> </returns>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.SetStoreRoot(Friflo.Engine.ECS.Entity)">
-            <summary>
-            Set the passed <paramref name="entity"/> as the <see cref="P:Friflo.Engine.ECS.EntityStore.StoreRoot"/> entity.
-            </summary>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.EnsureCapacity(System.Int32)">
-            <summary>
-            Allocates memory for entities in the store to enable creating entities without reallocation.
-            </summary>
-            <returns>The number of entities that can be added without reallocation. </returns>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.SetRandomSeed(System.Int32)">
-            <summary>
-            Set the seed used to create random entity <see cref="P:Friflo.Engine.ECS.Entity.Pid"/>'s for an entity store <br/>
-            created with <see cref="T:Friflo.Engine.ECS.PidType"/> == <see cref="F:Friflo.Engine.ECS.PidType.RandomPids"/>.
-            </summary>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.GetTreeNodeRef(Friflo.Engine.ECS.Entity)">
-            This message must be used if adding or removing ids from an entity <see cref="T:Friflo.Engine.ECS.TreeNode"/>.
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.NewIds(System.Int32[],System.Int32,System.Int32,Friflo.Engine.ECS.Archetype)">
-            <summary> Note!  Sync implementation with <see cref="M:Friflo.Engine.ECS.EntityStore.NewId"/>. </summary>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.NewId">
-            <summary> Note!  Sync implementation with <see cref="M:Friflo.Engine.ECS.EntityStore.NewIds(System.Int32[],System.Int32,System.Int32,Friflo.Engine.ECS.Archetype)"/>. </summary>
-        </member>
-        <member name="M:Friflo.Engine.ECS.EntityStore.DeleteNode(Friflo.Engine.ECS.Entity)">
-            <remarks> Set <see cref="F:Friflo.Engine.ECS.EntityNode.archetype"/> = null. </remarks>
-        </member>
         <member name="F:Friflo.Engine.ECS.Playback.entityChangesIndexes">
             <summary>
             Store indexes into <see cref="F:Friflo.Engine.ECS.Playback.entityChanges"/> instead the <see cref="T:Friflo.Engine.ECS.EntityChange"/> value directly.<br/>
-            Size of <see cref="T:Friflo.Engine.ECS.EntityChange"/> is too big (96 bytes) which degrade performance when rehashing Dictionary.
+            只在字典里保存位置，避免扩容时复制组件和标签集合。
             </summary> 
         </member>
         <member name="T:Friflo.Engine.ECS.EntityName">
@@ -3305,12 +3305,6 @@
         <member name="P:Friflo.Engine.ECS.EntityNode.Flags">
             <summary>Internally used flags assigned to the entity.</summary>
         </member>
-        <member name="P:Friflo.Engine.ECS.EntityNode.IsOwner">
-            <summary>Property only used to see component names encoded by <see cref="F:Friflo.Engine.ECS.EntityNode.isOwner"/>. </summary>
-        </member>
-        <member name="P:Friflo.Engine.ECS.EntityNode.IsLinked">
-            <summary>Property only used to see component names encoded by <see cref="F:Friflo.Engine.ECS.EntityNode.isLinked"/>. </summary>
-        </member>
         <member name="F:Friflo.Engine.ECS.EntityNode.archetype">
             <remarks> Is set to null only in <see cref="M:Friflo.Engine.ECS.EntityStore.DeleteNode(Friflo.Engine.ECS.Entity)"/>. </remarks>
         </member>
@@ -3746,11 +3740,11 @@
         <member name="F:Friflo.Engine.ECS.EntityEvent.Action">
             <summary>The change type - add / remove - of a component / tag. </summary>
         </member>
-        <member name="F:Friflo.Engine.ECS.EntityEvent.TypeIndex">
-            <summary> The index in <see cref="T:Friflo.Engine.ECS.EntitySchema"/> properties <see cref="P:Friflo.Engine.ECS.EntitySchema.Components"/> or <see cref="P:Friflo.Engine.ECS.EntitySchema.Tags"/>. </summary>
-        </member>
         <member name="F:Friflo.Engine.ECS.EntityEvent.Kind">
             <summary> The kind - component / tag - of the structural change. </summary>
+        </member>
+        <member name="F:Friflo.Engine.ECS.EntityEvent.TypeIndex">
+            <summary> The index in <see cref="T:Friflo.Engine.ECS.EntitySchema"/> properties <see cref="P:Friflo.Engine.ECS.EntitySchema.Components"/> or <see cref="P:Friflo.Engine.ECS.EntitySchema.Tags"/>. </summary>
         </member>
         <member name="T:Friflo.Engine.ECS.EventFilter">
             <summary>
@@ -4133,10 +4127,10 @@
             <list type="bullet">
                 <item><see cref="T:Friflo.Engine.ECS.EntityName"/></item>
                 <item><see cref="T:Friflo.Engine.ECS.UniqueEntity"/></item>
-                <item><see cref="!:Position"/></item>
-                <item><see cref="!:Rotation"/></item>
-                <item><see cref="!:Scale3"/></item>
-                <item><see cref="!:Transform"/></item>
+                <item><see cref="T:Friflo.Engine.ECS.Predefined.Position"/></item>
+                <item><see cref="T:Friflo.Engine.ECS.Predefined.Rotation"/></item>
+                <item><see cref="T:Friflo.Engine.ECS.Predefined.Scale3"/></item>
+                <item><see cref="T:Friflo.Engine.ECS.Predefined.Transform"/></item>
             </list>
             </remarks>
         </member>

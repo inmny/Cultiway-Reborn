@@ -9,15 +9,14 @@ namespace Friflo.Engine.ECS;
 
 internal static class SchemaTypeUtils
 {
-    internal static int GetStructIndex(Type type)
-    {
+    internal static int GetStructIndex(Type type) => GetComponentType(type).StructIndex;
+
+    internal static ComponentType GetComponentType(Type type) {
         var schema = EntityStoreBase.Static.EntitySchema;
-        if (schema.ComponentTypeByType.TryGetValue(type, out var componentType)) {
-            return componentType.StructIndex;
-        }
+        if (schema.ComponentTypeByType.TryGetValue(type, out var componentType)) return componentType;
         throw ComponentTypeException(type, nameof(IComponent));
     }
-    
+
     internal static bool HasIndex(Type type)
     {
         var componentType = EntityStoreBase.Static.EntitySchema.ComponentTypeByType[type];

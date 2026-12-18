@@ -22,7 +22,7 @@ internal static class LinkRelationUtils
         }
         var nodes =  componentIndex.store.nodes;
         if (ids.Count == 1) {
-            nodes[target].isLinked   &= ~componentIndex.relationBit;
+            nodes[target].RemoveLink(componentIndex.relationIndex);
             map.Remove(target);
             return;
         }
@@ -41,7 +41,7 @@ internal static class LinkRelationUtils
         }
         var nodes = componentIndex.store.nodes;
         if (ids.Count == 0) {
-            nodes[target].isLinked   |= componentIndex.relationBit;
+            nodes[target].AddLink(componentIndex.relationIndex);
         }
         ids.Add(id, linkHeap);
         map[target] = ids;

@@ -34,7 +34,7 @@ internal abstract class AbstractEntityRelations
     
     internal  readonly  EntityStore                 store;
     internal  readonly  IdArrayHeap                 idHeap      = new();
-    internal  readonly  int                         relationBit;
+    internal  readonly  int                         relationIndex;
     
     //  --- link relations
     /// map:  indexed / linked entity (id)  ->  entities (ids) containing a <see cref="ILinkRelation"/> referencing the indexed / linked entity.
@@ -48,8 +48,7 @@ internal abstract class AbstractEntityRelations
         this.archetype  = archetype;
         store           = archetype.entityStore;
         this.heap       = heap;
-        var types       = new ComponentTypes(componentType);
-        relationBit     = (int)types.bitSet.l0;
+        relationIndex = componentType.StructIndex;
     }
     
     internal  abstract bool                 AddRelation<TRelation>       (int id, in TRelation relation) where TRelation : struct, IRelation;
@@ -206,7 +205,7 @@ internal abstract class AbstractEntityRelations
     protected int AddEntityRelation(int id, IdArray positions)
     {
         if (positions.count == 0) {
-            store.nodes[id].isOwner |= relationBit;
+            store.nodes[id].AddOwner(relationIndex);
         }
         int position = Archetype.AddEntity(archetype, id);
         positions.Add(position, idHeap);
@@ -237,7 +236,7 @@ internal abstract class AbstractEntityRelations
         Archetype.MoveLastComponentsTo(type, position, false);
         if (positions.count == 1) {
             map.Remove(id);
-            store.nodes[id].isOwner &= ~relationBit;
+            store.nodes[id].RemoveOwner(relationIndex);
             return default;
         }
         positions.RemoveAt(positionIndex, localIdHeap);

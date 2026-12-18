@@ -13,25 +13,8 @@ public static partial class EntityExtensions
     /// <remarks> DO NOT USE IT FREQUENTLY</remarks>
     public static void RemoveNonGeneric(this Entity entity, in Type componentType, in Tags tags = default)
     {
-        var store           = entity.store;
-        var id              = entity.Id;
-        ref var node        = ref store.nodes[id];
-        var oldType         = node.archetype;
-        var oldCompIndex    = node.compIndex;
-        
-        var structIndex = SchemaTypeUtils.GetStructIndex(componentType);
-        var types = new ComponentTypes(structIndex);
-        var newType         = store.GetArchetypeAdd(oldType, new ComponentTypes(structIndex), tags);
-        
-        var signatureIndexes = new SignatureIndexes(structIndex);
-        StashRemoveComponents(store, signatureIndexes, oldType, oldCompIndex);
-        
-        
-        node.compIndex      = Archetype.MoveEntityTo(oldType, id, oldCompIndex, newType);
-        node.archetype      = newType;
-        
-        // Send event. See: SEND_EVENT notes
-        SendRemoveEvents(entity, types, signatureIndexes, newType, oldType);
+        if (entity.IsNull) throw entity.EntityNullException();
+        SchemaTypeUtils.GetComponentType(componentType).RemoveValue(entity, tags);
     }
     /// <summary> Remove the specified component and tags from the entity. </summary>
     public static void Remove<T1>(this Entity entity, in Tags tags = default)

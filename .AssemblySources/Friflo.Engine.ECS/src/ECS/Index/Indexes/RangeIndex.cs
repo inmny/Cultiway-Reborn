@@ -74,7 +74,7 @@ public sealed class RangeIndex<TIndexedComponent,TValue> : GenericComponentIndex
         } else {
             map[value] = idArray;
         }
-        store.nodes[id].isOwner &= ~indexBit;
+        store.nodes[id].RemoveOwner(structIndex);
     }
     #endregion
     
