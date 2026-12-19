@@ -1,6 +1,7 @@
 """只在独立副本中编译、学习和录制演武计划。"""
 import csv
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -275,6 +276,17 @@ def export_run(config, result, dest):
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-ss', str(max(0, start - .24)), '-i', str(dest / 'battle.mp4'),
                     '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3', str(dest / 'cover.jpg')], check=True)
     info = dict(config=config, environment=result.get('environment'), timeline=timeline, alive=result['alive'], duration=round(times[-1], 2))
+    frames = sorted(result.get('frames', ()))
+    if frames:
+        stages = result.get('measured', {})
+        info['performance'] = dict(
+            frames=len(frames), p95=round(frames[math.ceil(len(frames)*.95)-1], 2),
+            slow=sum(ms > 1000/30 for ms in frames), collections=result['collections'],
+            stages={name: round(total/len(frames), 3) for name, total in stages.items()},
+            contacts=[dict(t=round(f['t'], 3), x=round(f['x'], 2), y=round(f['y'], 2),
+                           z=round(f['Height'], 2), loss=f['HealthLost'])
+                      for f in sorted(result['facts'], key=lambda item: item['t']) if f['HealthLost'] > 0],
+        )
     (dest / 'info.json').write_text(json.dumps(info, separators=(',', ':')))
 
 

@@ -173,7 +173,7 @@ if (studio != null)
         {
             var draft = card["design"];
             string id = (string)draft["Basis"];
-            if (draft["Swarm"] != null || draft["Cadence"] != null || draft["Stages"] != null || draft["Affixes"].Any())
+            if (draft["Swarm"] != null || draft["Cadence"] != null || draft["Stages"]?.Any() == true || draft["Affixes"].Any())
             {
                 var design = draft.ToObject(designType);
                 string key = (string)designType.GetMethod("Identity", F).Invoke(design, null);
@@ -472,6 +472,17 @@ var ownsBody = (Func<long, bool>)Delegate.CreateDelegate(typeof(Func<long, bool>
 var previous = hero.current_position;
 double previousAt = begin;
 int lastGc = GC.CollectionCount(0);
+var measured = new Dictionary<string, double>();
+var traceProperty = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("StageCompleted", F);
+var previousTrace = (Action<int,string,string,double>)traceProperty.GetValue(null);
+void MeasureStage(int frame, string group, string stage, double milliseconds)
+{
+    if (group != "combat") return;
+    measured.TryGetValue(stage, out double total);
+    measured[stage] = total + milliseconds;
+}
+var captureTime = new System.Diagnostics.Stopwatch();
+double lastFrameTime = 0;
 try
 {
     CombatWorldService.RelayStarted += Relay;
@@ -519,11 +530,15 @@ try
     Config.paused = false;
     var center = new Vector2(x0 + offset, y0);
     double stopAt = studio != null ? (int)studio["seconds"] : crowd ? 18 : mixed ? 21 : 17;
+    if (studio != null) traceProperty.SetValue(null, previousTrace + (Action<int,string,string,double>)MeasureStage);
+    captureTime.Start();
     while (last - begin < stopAt)
     {
         await Game.NextFrame();
         last = World.world.getCurWorldTime();
-        frames.Add(Time.unscaledDeltaTime * 1000d);
+        double measuredTime = captureTime.Elapsed.TotalMilliseconds;
+        frames.Add(measuredTime - lastFrameTime);
+        lastFrameTime = measuredTime;
         if (last > previousAt && hero.isAlive())
         {
             Vector2 foot = hero.current_position;
@@ -580,6 +595,7 @@ try
 finally
 {
     Config.paused = true;
+    if (studio != null) traceProperty.SetValue(null, previousTrace);
     CombatWorldService.RelayStarted -= Relay;
     CombatWorldService.ExchangeObserved -= Observe;
     hook.UnpatchSelf(); NaturalAbilityProbe.Started = null;
@@ -594,7 +610,7 @@ var environment = new {
     Cultiway.Content.Combat.SkillV4.WorldInfluence.Repaired,
     Cultiway.Content.Combat.SkillV4.WorldInfluence.Pending
 };
-var report = new { environment, company, syllabus, slots, relays, availability, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
+var report = new { measured, environment, company, syllabus, slots, relays, availability, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
 File.WriteAllText(Path.Combine(folder, "combat.json"), JsonConvert.SerializeObject(report));
 Check(scripted == 0, "自主施法", orders);
 if (studio == null)

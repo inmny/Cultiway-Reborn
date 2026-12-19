@@ -837,3 +837,9 @@ code {
     bottom: 0;
   }
 }
+
+#measurements { margin-top: 12px; font-size: 13px; }
+#measurements summary { cursor: pointer; }
+#captureTimes { line-height: 1.8; }
+#impacts { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; }
+#impacts button { font-variant-numeric: tabular-nums; font-size: 12px; }

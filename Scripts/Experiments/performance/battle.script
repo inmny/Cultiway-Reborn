@@ -4,6 +4,16 @@ Application.targetFrameRate=-1;
 Application.runInBackground=true;
 Config.time_scale_asset.render_skip=false;
 for(int i=0;i<15;i++) await Game.NextFrame();
+// 只订阅当前场景的主线程计时。单列网格、法术及绘制，分组内可重叠，不能相加作为总帧耗。
+var performanceTrace = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("StageCompleted", F);
+var savedObserver = (Action<int,string,string,double>)performanceTrace.GetValue(null);
+var stageDiagnostics = new Dictionary<string,double>();
+void ObserveStage(int frame, string group, string stage, double ms)
+{
+    if (group != "combat") return;
+    stageDiagnostics.TryGetValue(stage, out double previous);
+    stageDiagnostics[stage] = previous + ms;
+}
 var sampleWatch=new System.Diagnostics.Stopwatch();
 var intervals=new List<double>(4096);
 var remainingEnemies=new List<int>(4096);
@@ -22,6 +32,7 @@ int gcBefore=0, firstFrame=0;
 double timeBefore=0, previousSample=0;
 void StartMeasure()
 {
+    if (!scene.StartsWith("crowd")) performanceTrace.SetValue(null, savedObserver + (Action<int,string,string,double>)ObserveStage);
     systems.SetMonitorPerf(true);
     for (int i=0;i<ticksBefore.Length;i++) ticksBefore[i]=measuredSystems[i].Perf.SumTicks;
     gcBefore=GC.CollectionCount(0);
@@ -41,7 +52,8 @@ void EndMeasure()
     var costs=measuredSystems.Select((s,i)=>new {system=s.GetType().Name,ms=(s.Perf.SumTicks-ticksBefore[i])*1000.0/System.Diagnostics.Stopwatch.Frequency})
         .OrderByDescending(x=>x.ms).Take(10).ToArray();
     systems.SetMonitorPerf(previousMonitoring);
-    var record=new {framesMs=intervals,enemies=remainingEnemies,frameCount=Time.frameCount-firstFrame,
+    performanceTrace.SetValue(null, savedObserver);
+    var record=new {stageDiagnostics,framesMs=intervals,enemies=remainingEnemies,frameCount=Time.frameCount-firstFrame,
         gc=GC.CollectionCount(0)-gcBefore,elapsed=World.world.getCurWorldTime()-timeBefore,costs,
         gpu=SystemInfo.graphicsDeviceName,width=UnityEngine.Screen.width,height=UnityEngine.Screen.height};
     File.WriteAllText(Path.Combine(folder,"raw.json"),JsonConvert.SerializeObject(new[]{record}));

@@ -694,9 +694,42 @@ function eventName(event) {
   if (event.kind === 'follow') return `↳ ${label}`;
   return swarm ? `${label} · ${layouts[swarm.To]} ${spellCount(card)}` : label;
 }
+function showMeasurements(sample) {
+  $('measurements').hidden = !sample;
+  $('impacts').replaceChildren();
+  if (!sample) return;
+  const timings = [['sweep.mesh', '网格求交'], ['spell.advance', '法术推进'], ['spell.present', '法术绘制']]
+    .filter(([key]) => key in sample.stages)
+    .map(([key, label]) => `${label} ${sample.stages[key]} ms/帧`);
+  $('captureTimes').textContent = [
+    `含录制开销 · ${sample.frames} 帧`, `P95 ${sample.p95} ms`, `超过 33.3 ms 共 ${sample.slow} 帧`,
+    `GC ${sample.collections} 次`, ...timings,
+  ].join('　');
+  const list = $('impacts');
+  if (!sample.contacts.length) list.textContent = '本场法术记录里没有实际扣血的触点。';
+  let index = 0;
+  function append() {
+    const end = Math.min(index + 32, sample.contacts.length);
+    for (; index < end; index++) {
+      const hit = sample.contacts[index];
+      const jump = document.createElement('button');
+      jump.textContent = `${hit.t}s　−${hit.loss}　(${hit.x}, ${hit.y})　高 ${hit.z}`;
+      jump.onclick = () => { showBoard(false); video.currentTime = Math.max(0, hit.t - 0.16); };
+      list.append(jump);
+    }
+    if (index < sample.contacts.length) {
+      const more = document.createElement('button');
+      more.textContent = `继续查看剩余 ${sample.contacts.length - index} 笔`;
+      more.onclick = () => { more.remove(); append(); };
+      list.append(more);
+    }
+  }
+  append();
+}
 function view(row, restore = false) {
   if (!row) return;
   current = row;
+  showMeasurements(row.performance);
   {
     const compatible = [row.config.left, row.config.right].every((team) =>
       team.cards.every(
