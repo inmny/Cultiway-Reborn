@@ -175,6 +175,7 @@ public abstract class PixelWorldCast
 
     /// <summary>推进已经过去的实际世界秒数。</summary>
     protected abstract void Advance(float elapsed);
+    protected virtual void Present() { }
 
     /// <summary>把本招持有的资源挂到同一个回收入口。</summary>
     protected T Own<T>(T layer) where T : IDisposable
@@ -222,7 +223,12 @@ public abstract class PixelWorldCast
         {
             foreach (var cast in Scheduled)
             {
-                try { cast.TickPart(); }
+                try { cast.StepPart(); }
+                catch (Exception error) { UnityEngine.Debug.LogException(error); }
+            }
+            foreach (var cast in Scheduled)
+            {
+                try { cast.PublishPart(); }
                 catch (Exception error) { UnityEngine.Debug.LogException(error); }
             }
         }
@@ -231,6 +237,19 @@ public abstract class PixelWorldCast
 
     /// <summary>从同一个世界时钟推进单招，并统一处理退出。</summary>
     internal void TickPart()
+    {
+        StepPart();
+        PublishPart();
+    }
+
+    private void PublishPart()
+    {
+        if (stopped) return;
+        try { Present(); }
+        catch { Cancel(); throw; }
+    }
+
+    private void StepPart()
     {
         if (stopped) return;
         if (Map != World.world || !SourceAlive && !SurvivesSource)

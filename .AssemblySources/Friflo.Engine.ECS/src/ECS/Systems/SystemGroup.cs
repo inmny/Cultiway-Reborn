@@ -86,6 +86,9 @@ public class SystemGroup : BaseSystem, IEnumerable
     /// <summary>
     /// Adds the passed <paramref name="system"/> to the group.
     /// </summary>
+    /// <summary>Changes whenever a child is attached or detached.</summary>
+    public int ChildRevision { get; private set; }
+
     // Add() enables support for collection initializer
     public void Add(BaseSystem system)
     {
@@ -93,6 +96,7 @@ public class SystemGroup : BaseSystem, IEnumerable
         if (system is SystemRoot)       throw ExceptionUtils.ArgumentException($"{nameof(SystemRoot)} must not be a child system", nameof(system));
         if (system.ParentGroup != null) throw ExceptionUtils.ArgumentException($"system already added to Group '{system.ParentGroup.Name}'", nameof(system));
         childSystems.Add(system);
+        ChildRevision++;
         system.SetParentAndRoot(this);
         // Send event. See: SEND_EVENT notes
         CastSystemAdded(system);
@@ -113,6 +117,7 @@ public class SystemGroup : BaseSystem, IEnumerable
         } else {
             childSystems.Insert(index, system);
         }
+        ChildRevision++;
         system.SetParentAndRoot(this);
         // Send event. See: SEND_EVENT notes
         CastSystemAdded(system);
@@ -127,6 +132,7 @@ public class SystemGroup : BaseSystem, IEnumerable
         if (system.ParentGroup != this) throw ExceptionUtils.ArgumentException($"system not child of Group '{Name}'", nameof(system));
         var oldRoot = system.SystemRoot;
         var index   = childSystems.List.IndexOf(system); // index never -1
+        ChildRevision++;
         childSystems.RemoveAt(index);
         system.ClearParentAndRoot();
         // Send event. See: SEND_EVENT notes
@@ -272,35 +278,48 @@ public class SystemGroup : BaseSystem, IEnumerable
     /// </summary>
     protected internal override void OnUpdateGroup()
     {
-        var children = childSystems;
-        var commands = commandBuffers;
-        // --- clear command buffers in case Playback() was not called in a previous Update() caused by an exception
-        for (int n = 0; n < commands.Count; n++) { commands[n].Clear(); }
-        
-        // --- calls OnUpdateGroupBegin() once per child system.
-        for (int n = 0; n < children.Count; n++) {
-            var child = children[n];
-            if (!child.enabled) continue;
+        BeginStep(tick);
+        for (int n = 0; n < childSystems.Count; n++) ExecuteStep(n);
+        FinishStep();
+    }
+
+    /// <summary>Start one update. Keep child membership stable until FinishStep or AbortStep.</summary>
+    public void BeginStep(UpdateTick updateTick)
+    {
+        tick = updateTick;
+        AbortStep();
+        for (int n = 0; n < childSystems.Count; n++) {
+            var child = childSystems[n];
+            if (!child.enabled) { ClearPerfTicks(child); continue; }
             child.tick = tick;
             child.OnUpdateGroupBegin();
         }
-        // --- calls QuerySystem.OnUpdate() for every store in SystemRoot.Stores - commonly a single store.
-        for (int n = 0; n < children.Count; n++) {
-            var child = children[n];
-            if (!child.enabled) { ClearPerfTicks(child); continue; }
-            var start = monitorPerf ? new PerfResource() : default;
-            child.OnUpdateGroup();
-            SetPerfTicks(child, start);
+    }
+
+    /// <summary>Run one child, including its normal performance counters.</summary>
+    public void ExecuteStep(int index)
+    {
+        var child = childSystems[index];
+        if (!child.enabled) { ClearPerfTicks(child); return; }
+        var start = monitorPerf ? new PerfResource() : default;
+        child.OnUpdateGroup();
+        SetPerfTicks(child, start);
+    }
+
+    /// <summary>Publish commands exactly once, after all children have completed.</summary>
+    public void FinishStep()
+    {
+        for (int n = 0; n < commandBuffers.Count; n++) commandBuffers[n].Playback();
+        for (int n = 0; n < childSystems.Count; n++) {
+            var child = childSystems[n];
+            if (child.enabled) child.OnUpdateGroupEnd();
         }
-        // --- apply command buffer changes
-        for (int n = 0; n < commands.Count; n++) { commands[n].Playback(); }
-        
-        // --- calls OnUpdateGroupEnd() once per child system.
-        for (int n = 0; n < children.Count; n++) {
-            var child = children[n];
-            if (!child.enabled) continue;
-            child.OnUpdateGroupEnd();
-        }
+    }
+
+    /// <summary>Discard unpublished commands, including commands from an interrupted update.</summary>
+    public void AbortStep()
+    {
+        for (int n = 0; n < commandBuffers.Count; n++) commandBuffers[n].Clear();
     }
     #endregion
     

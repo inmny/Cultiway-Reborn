@@ -9,6 +9,15 @@ namespace Cultiway.Content.Patch;
 /// <summary>只改展示用计数和确认选择的调用点。原版遍历实体时仍使用真实数组长度。</summary>
 internal static class PatchResidentView
 {
+    /// <summary>原版回收装备只清除人物引用。重复载入后，复用旧仓库物件的离线装备仍会指向上一张图的城市。</summary>
+    /// <param name="__instance">即将归还对象池的物件。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(Item), nameof(Item.Dispose))]
+    private static void ForgetStorage(Item __instance)
+    {
+        __instance._city = null;
+        __instance.city_has_it = false;
+    }
+
     /// <summary>城外或室内休息期间，装备随所属人物保存。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(Item), nameof(Item.isReadyForRemoval))]
     private static void ProtectEquipment(Item __instance, ref bool __result)

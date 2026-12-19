@@ -1,0 +1,228 @@
+UnityEngine.Screen.SetResolution(1920,1080,false);
+UnityEngine.Application.runInBackground = true;
+UnityEngine.QualitySettings.vSyncCount=0;
+World.world.console.Hide();
+var samples = new List<object>();
+async Task Scene(string label, int added, int residents, string speed, float zoom, int mode=0)
+{
+    await Load(@"__SOURCE__");
+    Randy.resetSeed(777);
+    Config.setWorldSpeed(speed,false);
+    var map=World.world;
+    var towns=map.cities.list.Where(c=>c.isAlive() && c.units.Any(a=>a.isAlive() && a.asset.civ && a.subspecies!=null))
+        .OrderByDescending(c=>c.units.Count).Take(2).ToArray();
+    var city=towns.First();
+    var seed=new System.Random(1984);
+    var model=city.units.First(a=>a.isAlive()&&a.asset.civ);
+    for(int i=0;i<added;i++)
+    {
+        var tile=map.GetTileSimple(seed.Next(8,248),seed.Next(8,248));
+        map.units.createNewUnit(model.asset.id,tile,pAdultAge:true,pSpawnWithItems:false);
+        if(i%250==249) await Game.NextFrame();
+    }
+    map.units.checkContainer();
+    double settlement=0;
+    if(residents>0)
+    {
+        Check(towns.Length==2,"需要两座城市");
+        double now=map.getCurWorldTime();
+        long month=(long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{now});
+        foreach(var town in towns)
+        {
+            var actor=town.units.First(a=>a.isAlive()&&a.subspecies!=null&&a.asset.civ);
+            var rows=new JArray();
+            for(int i=0;i<500;i++) rows.Add(new JObject {
+                ["Year"]=WorldCalendar.Year(now)-18-i%14,["People"]=residents/1000,["Lifespan"]=100,["Adult"]=16,
+                ["Home"]=-1000-i,["Species"]=actor.asset.id,["Subspecies"]=actor.subspecies.id,
+                ["Forms"]=new JArray(new JObject{["Sex"]=i%2==0?"Male":"Female"})});
+            town.data.set("Cultiway.Residents.V1",new JObject{["Month"]=month-1,["Residents"]=rows,["Flour"]=residents/2}.ToString());
+            town.status.housing_total=residents/2+1000000;
+        }
+        Run("Clear");
+        foreach(var town in towns) Check((int)Run("Count",town)==residents/2,"未建立试验人口");
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        foreach(var town in towns) Run("Tick",town,now);
+        settlement=timer.Elapsed.TotalMilliseconds;
+    }
+    var spot=city.getTile();
+    var camera=map.camera;
+    camera.transform.position=new UnityEngine.Vector3(zoom>60?128:spot.x,zoom>60?128:spot.y,camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize=zoom;
+    map.setZoomOrthographic(zoom);
+    Config.ui_main_hidden=false;
+    Config.time_scale_asset.render_skip=speed=="x40";
+    UnityEngine.Application.targetFrameRate=mode==1?60:-1;
+    Cultiway.Const.PerformanceSettings.SwitchFramePriorityScheduler(mode>=2);
+    Cultiway.Const.PerformanceSettings.SwitchVanillaLargeSimulationStep(mode==3);
+    if ("__CASE__" == "profile") CityProbe.Start();
+    Config.paused=false;
+    var clock=System.Diagnostics.Stopwatch.StartNew();
+    while(clock.Elapsed.TotalSeconds<1.4) await Game.NextFrame();
+    // 原版按王国划分人口，刚放置的人物可能尚未入城。另查实际持有执行权的批次。
+    var activeBatches=(List<BatchActors>)AccessTools.Field(typeof(JobManagerActors),"_batches_active").GetValue(map.units.getJobManager());
+    var batchSet=new HashSet<BatchActors>();
+    var counts=new List<object>();
+    int minimumActive=int.MaxValue;
+    void CountActive()
+    {
+        batchSet.Clear();
+        foreach(var batch in activeBatches) batchSet.Add(batch);
+        int living=0, civil=0, moving=0, targeting=0;
+        foreach(var unit in map.units.units_only_alive)
+        {
+            if(!unit.isAlive() || !batchSet.Contains(unit.batch)) continue;
+            living++;
+            if(unit.asset.civ) civil++;
+            if(unit.is_moving) moving++;
+            if(unit.has_attack_target) targeting++;
+        }
+        minimumActive=Math.Min(minimumActive,civil);
+        counts.Add(new {living,civil,moving,targeting,world=map.getCurWorldTime()});
+    }
+    CountActive();
+    var framesMs=new List<double>(7000);
+    var before=map.getCivWorldPopulation();
+    var actors=map.units.units_only_civ.Count;
+    var gc=GC.CollectionCount(0);
+    int frame=UnityEngine.Time.frameCount;
+    double start=map.getCurWorldTime(), previous=0;
+    bool profile = "__CASE__" == "profile";
+    if (profile) CityProbe.Frame();
+    clock.Restart();
+    var frames = new List<object>();
+    while(profile || "__CASE__"=="active" ? framesMs.Count<400 : clock.Elapsed.TotalSeconds<8)
+    {
+        await Game.NextFrame();
+        double ms=clock.Elapsed.TotalMilliseconds;
+        if (profile) frames.Add(CityProbe.Frame());
+        framesMs.Add(ms-previous);
+        previous=ms;
+        if("__CASE__"=="active" && framesMs.Count%50==0) CountActive();
+    }
+    Config.paused=true;
+    if (profile) CityProbe.Stop();
+    CountActive();
+    if(added>=10000) Check(minimumActive>=10000,"实际活动文明物种少于一万");
+    samples.Add(new {label,counts,diagnostics=frames,minimumActive,added,residents,actors,before,settlement,after=map.getCivWorldPopulation(),endActors=map.units.units_only_civ.Count,
+        speed,mode,framesMs,frameCount=UnityEngine.Time.frameCount-frame,gc=GC.CollectionCount(0)-gc,elapsed=map.getCurWorldTime()-start,
+        zoom=camera.orthographicSize,play=MapBox.isRenderGameplay(),width=UnityEngine.Screen.width,height=UnityEngine.Screen.height});
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),3600);
+}
+var oldScheduler=Cultiway.Const.PerformanceSettings.EnableFramePriorityScheduler;
+var oldLarge=Cultiway.Const.PerformanceSettings.EnableVanillaLargeSimulationStep;
+try
+{
+    if ("__CASE__" == "profile") await Scene("profile",10600,0,"x1",12);
+    else if("__CASE__"=="active")
+    {
+        foreach(int n in new[]{0,800,2800,5600,10600}) await Scene("active",n,0,"x1",12);
+    }
+    else if("__CASE__"=="mass")
+    {
+        foreach(int n in new[]{1000000,100000000})
+        {
+            await Scene("near",0,n,"x1",12);
+            await Scene("map",0,n,"x1",145);
+            await Scene("fast",0,n,"x40",12);
+        }
+    }
+    else
+    {
+        foreach(int extra in new[]{0,800,2800}) await Scene("actors",extra,0,"x1",12);
+        await Scene("map",0,0,"x1",145);
+        foreach(int mode in new[]{0,1,2,3})
+            foreach(string speed in new[]{"x1","x5","x40"}) await Scene("clock",0,0,speed,10,mode);
+    }
+    File.WriteAllText(Path.Combine(@"__FOLDER__","raw.json"),Newtonsoft.Json.JsonConvert.SerializeObject(samples));
+    return samples.Count;
+}
+finally
+{
+    CityProbe.Stop();
+    Cultiway.Const.PerformanceSettings.SwitchFramePriorityScheduler(oldScheduler);
+    Cultiway.Const.PerformanceSettings.SwitchVanillaLargeSimulationStep(oldLarge);
+}
+
+// 单独计时的诊断场。运行普通跑分时不安装探针。
+public static class CityProbe
+{
+    static Harmony hook;
+    static Dictionary<string,double> timings = new();
+    static Dictionary<string,int> counts = new();
+    static int mainThread;
+    static System.Reflection.PropertyInfo counter;
+    static object previous;
+    static System.Reflection.PropertyInfo stages;
+    static Action<int,string,string,double> oldStages;
+
+    public static void Start()
+    {
+        mainThread = Environment.CurrentManagedThreadId;
+        hook = new Harmony("Cultiway.Test.CityProfile");
+        var assembly = typeof(Cultiway.ModClass).Assembly;
+        var dispatch = assembly.GetType("Cultiway.Core.Combat.Tactical.CombatBatchDispatch");
+        counter = AccessTools.Property(assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace"), "WorkCounted");
+        previous = counter.GetValue(null);
+        counter.SetValue(null, (Action<string,int>)Count);
+        stages = AccessTools.Property(assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace"), "StageCompleted");
+        oldStages = (Action<int,string,string,double>)stages.GetValue(null);
+        stages.SetValue(null, oldStages + (Action<int,string,string,double>)Observe);
+        Add(typeof(MapBox), "checkDirtyUnits", "updateDirtyMetaContainersAndCleanup", "updateActors");
+        Add(typeof(SimObjectsZones), "recalc", "reset", "checkUnits", "checkBuildings", "clearTileUnits", "clearChunkObjects", "clearAllDisposed", "clearCaptureAndDangerZones");
+        Add(typeof(IslandsCalculator), "recalcActors");
+        Add(typeof(BatchActors), "u10_checkSmoothMovement", "b1_checkUnderForce", "b4_checkTaskVerifier",
+            "b5_checkPathMovement", "b6_0_updateDecision", "b6_updateAI", "u5_curTileAction", "u8_checkUpdateTimers",
+            "updateNutritionDecay", "u3_spriteAnimation", "updateDeathCheck");
+        Add(assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool"), "Wait");
+        Add(dispatch, "FindTargets", "CheckTargets");
+    }
+
+    static void Add(Type type, params string[] names)
+    {
+        foreach (string name in names)
+            hook.Patch(AccessTools.Method(type, name), prefix:new HarmonyMethod(typeof(CityProbe),nameof(Begin)),
+                postfix:new HarmonyMethod(typeof(CityProbe),nameof(End)));
+    }
+
+    public static void Begin(out long __state) => __state = System.Diagnostics.Stopwatch.GetTimestamp();
+    public static void End(System.Reflection.MethodBase __originalMethod, long __state)
+    {
+        if (Environment.CurrentManagedThreadId != mainThread) return;
+        string name = __originalMethod.Name;
+        double elapsed = (System.Diagnostics.Stopwatch.GetTimestamp()-__state)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        timings.TryGetValue(name,out double prior);
+        timings[name] = prior + elapsed;
+    }
+
+    static void Observe(int frame,string group,string key,double ms)
+    {
+        if (Environment.CurrentManagedThreadId != mainThread) return;
+        timings.TryGetValue(key, out double previousMs);
+        timings[key] = previousMs + ms;
+    }
+
+    static void Count(string key, int value)
+    {
+        if (Environment.CurrentManagedThreadId != mainThread) return;
+        counts.TryGetValue(key, out int prior);
+        counts[key] = prior + value;
+    }
+
+    public static object Frame()
+    {
+        var result = new { timings, counts };
+        timings = new();
+        counts = new();
+        return result;
+    }
+
+    public static void Stop()
+    {
+        if (hook == null) return;
+        counter.SetValue(null, previous);
+        stages.SetValue(null,oldStages);
+        hook.UnpatchSelf();
+        hook = null;
+    }
+}

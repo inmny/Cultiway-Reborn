@@ -23,8 +23,8 @@ public sealed partial class ConstructedAbilityService
         castingSurfaces.Remove(actor.data.id);
         if (!simulation.actorsSampled)
         {
-            if (simulation.history.ContainsKey(actor.data.id))
-                simulation.history[actor.data.id] = (SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor));
+            Core.Pathfinding.MovementTurns.Main.Forget(actor.data.id);
+            simulation.history.ResetPosition(actor);
             return;
         }
 
@@ -67,20 +67,18 @@ public sealed partial class ConstructedAbilityService
             Vector3 from = foot;
             float fromHeight = height;
             bool existing = actorIndices.TryGetValue(change.Key, out int index);
-            if (existing && actors[index].To == foot)
+            Core.Pathfinding.MovementTurns.Trail turns = null;
+            if (existing && actors[index].To.Equals(foot))
             {
                 ActorMotion before = actors[index];
                 from = before.From;
+                turns = before.Turns;
                 // 仅体质或控制改变不能把仍在移动的人物提前挪到帧末。
                 if (before.Height == height) fromHeight = before.FromHeight;
             }
 
-            var motion = new ActorMotion(actor, change.Key, from, foot, fromHeight, height, body);
-            float reach = Mathf.Max(height, fromHeight) * (1f + (body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
-                                                           (body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
-            var start = new AbilityCapsule(0, from, from, reach, null);
-            var end = new AbilityCapsule(0, foot, foot, reach, null);
-            Bounds bounds = AbilityContactIndex.Swept(start, end);
+            var motion = new ActorMotion(actor, change.Key, from, foot, fromHeight, height, body, turns);
+            Bounds bounds = motion.SweptBounds();
             if (existing)
             {
                 actors[index] = motion;
@@ -98,7 +96,7 @@ public sealed partial class ConstructedAbilityService
         foreach (RunningCast running in casts)
         {
             ValidateSource(running);
-            if (!running.Cast.Finished && running.LastWorldTime <= clock) active.Add(running);
+            if (!running.StandingWorldCondition && !running.Cast.Finished && running.LastWorldTime <= clock) active.Add(running);
         }
 
         // 真实结果可能已改变身体；先归还失效连接，再按新骨长做零时长重采样。

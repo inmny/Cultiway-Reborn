@@ -397,12 +397,18 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             if (interruptedWaves || !alive) Sources.Withdraw(elapsed, alive);
         }
         strike?.Advance(elapsed - strike.Start);
-        runner.Tick(elapsed);
+        using (Core.Performance.FrameWorkTrace.Measure("combat", "spell.advance")) runner.Tick(elapsed);
         if (openingGuards != null || readyGuards is { Count: > 0 }) JoinDefenders();
         ObserveAttack(elapsed);
         AdvanceActorAction(elapsed);
         if (!detached && firstWaveReleased && Local == null && reflectionCount == 0 &&
             order.WorldScope == null && !externalOpen && CanLeaveToWorld()) ReleaseCaster();
+    }
+
+    /// <summary>一次确认后发布全部阵位，保留本轮的短命中反馈和余势。</summary>
+    protected override void Present()
+    {
+        using var measure = Core.Performance.FrameWorkTrace.Measure("combat", "spell.present");
         foreach (var part in runner.Parts)
             if (part.Sortie != null && !part.Ended) brush.DrawFormation(part, runner.Parts.Count > 24 ? 3 : 1);
         runner.Draw(brush, SpellV4Decorations.Painters);
@@ -914,13 +920,44 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         Vector2 centre = (from + to) * .5f;
         float reach = Vector2.Distance(from, to) * .5f + Mathf.Max(first.Reach, last.Reach) + 2f;
         var enemies = new CombatTargeting.CastEnemies(Source.id, AttackKingdom);
+        // 粗查只排除沿整段路径都碰不到的脚点。范围来自相同的体积，保留两端变形与对角余量。
+        var limits = SpellVolume.SweepBounds(first, last, to - from, .42f);
+        flightBodies ??= new List<FlightBody>();
+        flightBodies.Clear();
         foreach (Actor target in CombatTargeting.CandidateChunks(centre, reach))
         {
-            if (!enemies.Matches(target) || !Allows(target.current_position)) continue;
-            Vector3 foot = new(target.current_position.x, target.current_position.y, target.position_height);
-            SweepBody(first, last, from, to, target.id, foot, SpatialActorPose.Height(target), results);
+            Vector2 position = target.current_position;
+            if (position.x < limits.xMin || position.x > limits.xMax || position.y < limits.yMin || position.y > limits.yMax ||
+                !enemies.Matches(target) || !Allows(position)) continue;
+            Vector3 foot = new(position.x, position.y, target.position_height);
+            flightBodies.Add(new FlightBody(target.id, foot, SpatialActorPose.Height(target)));
+        }
+        if (flightBodies.Count == 0) return;
+        if (flightHits == null || flightHits.Length < flightBodies.Count)
+            flightHits = new SpellContact?[Mathf.NextPowerOfTwo(flightBodies.Count)];
+        if (flightBodies.Count < 96)
+        {
+            for (int index = 0; index < flightBodies.Count; index++) Evaluate(index);
+        }
+        else AbilityBatch.RunIndependent(flightBodies.Count, flightBodies.Count, Evaluate);
+        for (int i = 0; i < flightBodies.Count; i++)
+            if (flightHits[i] is { } hit) results.Add(hit);
+
+        void Evaluate(int index)
+        {
+            var target = flightBodies[index];
+            flightHits[index] = SweepBody(first, last, from, to, target.Id, target.Foot, target.Height);
         }
     }
+
+    private readonly struct FlightBody(long id, Vector3 foot, float height)
+    {
+        internal readonly long Id = id;
+        internal readonly Vector3 Foot = foot;
+        internal readonly float Height = height;
+    }
+    private List<FlightBody> flightBodies;
+    private SpellContact?[] flightHits;
 
     /// <summary>沿给定的一小段真实路线核对墙面、高度与地块许可。</summary>
     private float FindFlightWall(Vector3 from, Vector3 to, float halfHeight, string permission) =>

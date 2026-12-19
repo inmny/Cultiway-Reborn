@@ -388,7 +388,7 @@ public static class ArtifactAppearanceRenderer
         geometry = default;
         if (!TryGetMesh(item, out ArtifactAppearanceMesh mesh) ||
             !TryGetSpatialMesh(item, out SpatialVisualMesh model, out Vector3 dimensions)) return false;
-        var blade = mesh.Blade.Triangles.Length > 0 ? mesh.Blade : null;
+        var blade = mesh.Blade.FaceCount > 0 ? mesh.Blade : null;
         var definition = ArtifactAppearanceCatalogLoader.Current.Templates[item.GetComponent<ArtifactAppearance>().template_key];
         geometry = BladeGeometry(model, Span(dimensions), definition, blade?.Bounds.min ?? mesh.Min,
             blade?.Bounds.max ?? mesh.Max, blade);

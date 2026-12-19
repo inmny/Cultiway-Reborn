@@ -36,11 +36,8 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
     /// <summary>复用人物、建筑及刃端的扫掠检查。</summary>
     private readonly WorldObjectContactSweep sweep = new();
 
-    /// <summary>本次刃端扫过的对象。</summary>
-    private readonly List<WorldObjectContact> targets = new();
-
     /// <summary>完成本轮几何采集后再结算。</summary>
-    private readonly List<(Entity Strike, BaseSimObject Target)> contacts = new();
+    private readonly List<(Entity Strike, List<WorldObjectContact> Hits)> contacts = new();
 
     /// <summary>只推进尚未收回的动作。</summary>
     internal WeaponControlStrikeSystem() =>
@@ -76,22 +73,29 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
     /// <summary>每个短段先收集接触再确认，收回的兵器退出本轮。</summary>
     private void AdvanceAll(float delta)
     {
-        contacts.Clear();
-        sweep.Begin();
-        for (int i = 0; i < strikes.Count; i++)
+        try
         {
-            Entity strike = strikes[i];
-            if (strike.IsNull || !Advance(strike, delta, out bool active))
+            for (int i = 0; i < strikes.Count; i++)
             {
-                strikes.RemoveAt(i--);
-                continue;
+                Entity strike = strikes[i];
+                if (strike.IsNull || !Advance(strike, delta, out bool active))
+                {
+                    strikes.RemoveAt(i--);
+                    continue;
+                }
+                if (!active) continue;
+                contacts.Add((strike, sweep.Queue(strike, strike.GetComponent<SkillHitMemory>().TargetIds)));
             }
-            if (!active) continue;
-            sweep.Collect(strike, targets);
-            foreach (WorldObjectContact hit in targets) contacts.Add((strike, hit.Target));
-        }
 
-        foreach (var contact in contacts) Confirm(contact.Strike, contact.Target);
+            sweep.Resolve();
+            foreach (var contact in contacts)
+                foreach (var hit in contact.Hits) Confirm(contact.Strike, hit.Target);
+        }
+        finally
+        {
+            contacts.Clear();
+            sweep.Reset();
+        }
     }
 
     /// <summary>更新同一兵器的姿态，并返回本时段能否接触。</summary>
@@ -135,7 +139,7 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
         Actor owner = context.SourceObj.a;
         if (!owner.canAttackTarget(target)) return;
 
-        long targetKey = unchecked((target.getID() << 1) | (target.isActor() ? 0L : 1L));
+        long targetKey = SkillHitMemory.Key(target);
         if (!strike.GetComponent<SkillHitMemory>().TargetIds.Add(targetKey)) return;
         Vector3 point = new(target.current_position.x, target.current_position.y, target.getHeight());
         var attack = new AttackData(owner, target.current_tile, point, owner.current_position, target,

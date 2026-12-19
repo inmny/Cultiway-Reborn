@@ -155,6 +155,7 @@ public static partial class CombatWorldService
     {
         CombatBatchDispatch.Clear();
         ActorStates.Clear();
+        watchers.Clear();
         openings = new();
         threatened = new();
         GroupStates.Clear();
@@ -181,6 +182,7 @@ public static partial class CombatWorldService
         }
 
         ActorStates.Clear();
+        watchers.Clear();
         openings = new();
         threatened = new();
         GroupStates.Clear();
@@ -196,7 +198,7 @@ public static partial class CombatWorldService
                actor.current_tile != null &&
                !actor.under_forces &&
                !actor.isInMagnet() &&
-               !ControllableUnit.isControllingUnit(actor);
+               (ControllableUnit.count() == 0 || !ControllableUnit.isControllingUnit(actor));
     }
 
     /// <summary>判断直接 tryToAttack 调用是否属于战术层负责的敌对攻击。</summary>
@@ -298,7 +300,7 @@ public static partial class CombatWorldService
             runtime.Plan = null;
             runtime.IsEngaged = false;
             runtime.Techniques = default;
-            runtime.CurrentTargetId = 0;
+            Watch(actor, runtime, 0);
             ClearStance(runtime);
             runtime.ExternalTargetDirty = false;
             runtime.NextPlanAt = 0d;
@@ -324,7 +326,15 @@ public static partial class CombatWorldService
     /// </summary>
     public static bool PlanSynchronously(Actor actor)
     {
-        CombatPlanningWorkItem item = PreparePlanning(actor);
+        if (!ShouldTakeOver(actor)) return IsEngaged(actor);
+        return PlanOwned(actor);
+    }
+
+    /// <summary>普通批次与协作批次在相同入口准备战术快照，只在执行阶段选择调度方式。</summary>
+    /// <param name="actor">已经核实战术接管权的人物。</param>
+    private static bool PlanOwned(Actor actor)
+    {
+        CombatPlanningWorkItem item = PrepareOwned(actor);
         if (item == null) return IsEngaged(actor);
         item.Plan();
         item.Commit();
@@ -335,9 +345,13 @@ public static partial class CombatWorldService
     /// 在 b2 阶段推进既有计划，必要时执行动作或触发无进展恢复。
     /// 返回 true 表示本帧已经出手或原地等待，应阻止后续 AI 行为；移动中的计划返回 false。
     /// </summary>
-    public static bool TickExecution(Actor actor, float elapsed)
+    public static bool TickExecution(Actor actor, float elapsed) =>
+        ShouldTakeOver(actor) && ExecutePlan(actor, elapsed);
+
+    /// <summary>批次已经取得执行权，直接推进同一份战斗计划。</summary>
+    /// <param name="actor">当前人物。</param><param name="elapsed">实际经过的世界秒数。</param>
+    private static bool ExecutePlan(Actor actor, float elapsed)
     {
-        if (!ShouldTakeOver(actor)) return false;
         if (!ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime))
         {
             if (actor.attack_target.isRekt()) return false;
@@ -359,8 +373,9 @@ public static partial class CombatWorldService
             CombatControl.Trace(actor, null, "Recovered", 0);
         }
         ImportExternalTarget(actor, runtime);
-        if ((actor.has_attack_target || runtime.IsEngaged) && !ActorActionControl.IsBusy(actor.id) &&
-            TryLinkedTechnique?.Invoke(actor.GetExtend()) == true)
+        double instant = CurrentTime;
+        if ((actor.has_attack_target || runtime.IsEngaged) && TryLinkedTechnique != null &&
+            !ActorActionControl.IsBusy(actor.id) && actor.TryReadExtend(out var linked) && TryLinkedTechnique(linked))
         {
             // 独立法体仍按原计划检查并发资格。成功占用身体的动作不会被第二次接管。
             TryCastSpellVolley(actor, runtime, CurrentTime);
@@ -369,15 +384,15 @@ public static partial class CombatWorldService
             runtime.ActionPresentationUntil = CurrentTime + TacticalCombatSettings.ActionPresentationDuration;
             return true;
         }
-        if (TickExchange(actor, runtime, CurrentTime)) return true;
-        if (TryRelay(actor, runtime, CurrentTime)) return true;
+        if (runtime.ChoosingExchange || runtime.Exchange != null && TickExchange(actor, runtime, instant)) return true;
+        if (instant >= runtime.NextRelay && TryRelay(actor, runtime, instant)) return true;
         // 站位提交时若正在蓄势，到离手的第一拍仍可以沿这一份有效计划换位。
         if (runtime.Plan is { HasEnemy: true, MovementCommand: CombatMovementCommand.Move } moving &&
             moving.PrimaryEnemy.Object == actor.attack_target && actor.attack_target is Actor opponent &&
             CurrentTime >= runtime.NextFootworkAt && !opponent.isRekt() && PrefersTechniques(actor.GetExtend(), opponent) &&
             CanEngageTarget(actor, opponent) && TryMoveWithLearnedStep(actor, runtime, moving, CurrentTime)) return true;
-        TryCastSpellVolley(actor, runtime, CurrentTime);
-        if (CombatMovementService.Tick(actor, runtime, CurrentTime))
+        if (instant >= runtime.NextSpellVolleyAt) TryCastSpellVolley(actor, runtime, instant);
+        if (CombatMovementService.Tick(actor, runtime, instant))
         {
             runtime.LastProgressAt = CurrentTime;
             return true;
@@ -497,9 +512,10 @@ public static partial class CombatWorldService
     /// <summary>供平滑移动入口查询战术动作是否暂时冻结位移。</summary>
     internal static bool ShouldPauseMovement(Actor actor)
     {
+        long id = actor.getID();
         return CombatControl.BlocksMovement(actor) ||
-               ActorActionControl.StopsMovement(actor.getID()) ||
-               ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) &&
+               ActorActionControl.StopsMovement(id) ||
+               ActorStates.Count != 0 && ActorStates.TryGetValue(id, out CombatActorRuntime runtime) &&
                CombatMovementService.ShouldPause(runtime, CurrentTime);
     }
 
@@ -524,9 +540,12 @@ public static partial class CombatWorldService
     /// <summary>
     /// 给协作模拟器准备一份主线程快照。返回 null 表示本轮无需重新规划。
     /// </summary>
-    public static CombatPlanningWorkItem PreparePlanning(Actor actor)
+    public static CombatPlanningWorkItem PreparePlanning(Actor actor) => ShouldTakeOver(actor) ? PrepareOwned(actor) : null;
+
+    /// <summary>按当前仇恨和实际感知时钟判断，完整快照只为本轮能够规划的人物生成。</summary>
+    /// <param name="actor">当前人物。</param>
+    internal static CombatPlanningWorkItem PrepareOwned(Actor actor)
     {
-        if (!ShouldTakeOver(actor)) return null;
         if (actor._update_done ||
             actor._beh_skip && !IsEngaged(actor) ||
             CombatControl.Incapacitated(actor) || actor.hasTag("frozen_ai") ||
@@ -539,6 +558,10 @@ public static partial class CombatWorldService
         ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime);
         if (runtime != null) ImportExternalTarget(actor, runtime);
 
+        // 已在执行有效目标且尚未到期时，无需重复解析敌我、群组和全套候选。
+        if (runtime is { ExternalTargetDirty: false, IsEngaged: true } && now < runtime.NextPlanAt &&
+            actor._aggression_targets.Count == 0 && runtime.Plan?.PrimaryEnemy.Object == actor.attack_target &&
+            !actor.attack_target.isRekt()) return null;
         bool active = HasActivePlanningReason(actor, runtime, now);
         if (active && runtime != null && !runtime.ExternalTargetDirty && now < runtime.NextPlanAt)
             return null;
@@ -566,8 +589,11 @@ public static partial class CombatWorldService
                 return null;
         }
 
-        runtime ??= GetOrCreateActorState(actor);
-        ImportExternalTarget(actor, runtime);
+        if (runtime == null)
+        {
+            runtime = GetOrCreateActorState(actor);
+            ImportExternalTarget(actor, runtime);
+        }
 
         runtime.ExternalTargetDirty = false;
         runtime.TouchRevision();
@@ -789,7 +815,7 @@ public static partial class CombatWorldService
             runtime.IgnoredTargetId = runtime.Plan.PrimaryEnemy.Id;
             runtime.IgnoreCurrentTargetUntil = CurrentTime + 3d;
             runtime.Plan = null;
-            runtime.CurrentTargetId = 0;
+            Watch(actor, runtime, 0);
             ClearStance(runtime);
             actor.clearAttackTarget();
             CombatMovementService.Clear(
@@ -808,7 +834,11 @@ public static partial class CombatWorldService
     public static void RemoveActor(Actor actor)
     {
         if (actor == null) return;
-        ActorStates.Remove(actor.getID());
+        long id = actor.getID();
+        if (ActorStates.TryGetValue(id, out var current)) Watch(actor, current, 0);
+        ActorStates.Remove(id);
+        WakeObservers(id);
+        watchers.Remove(id);
     }
 
     /// <summary>判断具体动作的独立冷却是否结束。</summary>
@@ -921,7 +951,7 @@ public static partial class CombatWorldService
         BaseSimObject enemy = plan.PrimaryEnemy.Object;
         runtime.LostContactSince = 0d;
         runtime.IsEngaged = true;
-        runtime.CurrentTargetId = enemy.getID();
+        Watch(actor, runtime, enemy.getID());
         UpdateStance(runtime, plan);
         actor.setAttackTarget(enemy);
         actor.beh_actor_target = enemy;
@@ -2742,7 +2772,7 @@ public static partial class CombatWorldService
             runtime.IgnoredTargetId = target.getID();
             runtime.IgnoreCurrentTargetUntil = now + 3d;
             runtime.Plan = null;
-            runtime.CurrentTargetId = 0;
+            Watch(actor, runtime, 0);
             ClearStance(runtime);
             actor.clearAttackTarget();
             CombatMovementService.Clear(
@@ -2756,13 +2786,39 @@ public static partial class CombatWorldService
         RequestMovementRefresh(runtime, clearBearing: false);
     }
 
+    /// <summary>只索引正在执行的目标，索引中不保留原版人物引用。</summary>
+    private static readonly Dictionary<long, HashSet<long>> watchers = new();
+
+    private static void Watch(Actor actor, CombatActorRuntime runtime, long target)
+    {
+        if (runtime.CurrentTargetId == target) return;
+        if (runtime.CurrentTargetId != 0 && watchers.TryGetValue(runtime.CurrentTargetId, out var old))
+        {
+            old.Remove(actor.id);
+            if (old.Count == 0) watchers.Remove(runtime.CurrentTargetId);
+        }
+        runtime.CurrentTargetId = target;
+        if (target == 0) return;
+        if (!watchers.TryGetValue(target, out var set)) watchers.Add(target, set = new HashSet<long>());
+        set.Add(actor.id);
+    }
+
+    /// <summary>只让正在追踪该目标的计划失效。下一正式执行点复核真实位置和身份。</summary>
+    internal static void WakeObservers(long target)
+    {
+        if (!watchers.TryGetValue(target, out var set)) return;
+        foreach (long id in set)
+            if (ActorStates.TryGetValue(id, out var state) && state.CurrentTargetId == target)
+                RequestDecisionRefresh(state);
+    }
+
     private static void ImportExternalTarget(Actor actor, CombatActorRuntime runtime)
     {
         if (actor.attack_target.isRekt())
         {
             if (runtime.CurrentTargetId == 0) return;
             runtime.Plan = null;
-            runtime.CurrentTargetId = 0;
+            Watch(actor, runtime, 0);
             ClearStance(runtime);
             runtime.ExternalTargetDirty = true;
             runtime.NextPlanAt = 0d;
@@ -2776,7 +2832,7 @@ public static partial class CombatWorldService
             runtime.Plan.PrimaryEnemy.Id == targetId)
             return;
         if (runtime.StanceTargetId != targetId) ClearStance(runtime);
-        runtime.CurrentTargetId = targetId;
+        Watch(actor, runtime, targetId);
         runtime.ExternalTargetDirty = true;
         runtime.NextPlanAt = 0d;
         runtime.NextActionAttemptAt = 0d;
@@ -2832,7 +2888,7 @@ public static partial class CombatWorldService
         runtime.Plan = null;
         runtime.IsEngaged = false;
         runtime.Techniques = default;
-        runtime.CurrentTargetId = 0;
+        Watch(actor, runtime, 0);
         ClearStance(runtime);
         runtime.NextActionAttemptAt = 0d;
         ResetDisplayedActivity(runtime);
@@ -3236,6 +3292,7 @@ public static partial class CombatWorldService
             runtime.IgnoreCurrentTargetUntil = 0d;
         }
 
+        if (runtime.RecentAttackers.Count == 0 && runtime.Cooldowns.Count == 0) return;
         using var staleAttackers = new ListPool<long>();
         foreach (KeyValuePair<long, double> pair in runtime.RecentAttackers)
         {
@@ -3261,6 +3318,7 @@ public static partial class CombatWorldService
         IDictionary<CombatThreatKey, CombatThreatSignal> threats,
         double now)
     {
+        if (threats.Count == 0) return;
         using var stale = new ListPool<CombatThreatKey>();
         foreach (KeyValuePair<CombatThreatKey, CombatThreatSignal> pair in threats)
         {
@@ -3494,7 +3552,7 @@ public static partial class CombatWorldService
     private static bool TryGetExistingGroupState(Actor actor, out CombatGroupRuntime runtime)
     {
         runtime = null;
-        return TryResolveCombatGroup(actor, out CombatGroupKey key, out _) &&
+        return GroupStates.Count != 0 && TryResolveCombatGroup(actor, out CombatGroupKey key, out _) &&
                GroupStates.TryGetValue(key, out runtime);
     }
 
@@ -3580,12 +3638,15 @@ public static partial class CombatWorldService
 public sealed class CombatPlanningWorkItem
 {
     private Actor actor;
+    /// <summary>阻止迟到的计划提交给换图后同号或重用的人物。</summary>
+    private Performance.SimulationActor receiver;
     private CombatPlanningSnapshot snapshot;
     private CombatPlan plan;
 
     internal CombatPlanningWorkItem(Actor actor, CombatPlanningSnapshot snapshot)
     {
         this.actor = actor;
+        receiver = new Performance.SimulationActor(actor);
         this.snapshot = snapshot;
     }
 
@@ -3598,6 +3659,7 @@ public sealed class CombatPlanningWorkItem
     /// <summary>回到主线程后按版本提交计划。</summary>
     public void Commit()
     {
+        if (!receiver.Matches(actor) || actor.id != snapshot.ActorId) return;
         CombatWorldService.Commit(actor, snapshot, plan);
     }
 
@@ -3605,6 +3667,7 @@ public sealed class CombatPlanningWorkItem
     public void Reset()
     {
         actor = null;
+        receiver = default;
         snapshot = null;
         plan = null;
     }

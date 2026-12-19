@@ -13,9 +13,10 @@ public class AliveTimerSystem : QuerySystem<AliveTimer>
     protected override void OnUpdate()
     {
         var dt = Tick.deltaTime;
-        Query.ForEachComponents(((ref AliveTimer timer) =>
+        // 按原型中的连续列执行，保留每个实体原来的加法和暂停筛选。
+        Query.ForEach((timers, entities) =>
         {
-            timer.value += dt;
-        }));
+            for (int i = 0; i < timers.Length; i++) timers[i].value += dt;
+        }).Run();
     }
 }

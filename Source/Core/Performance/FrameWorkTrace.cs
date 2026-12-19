@@ -10,6 +10,19 @@ internal static class FrameWorkTrace
     /// <summary>按显示帧接收分组、阶段与主线程经过的毫秒。</summary>
     internal static Action<int, string, string, double> StageCompleted { get; set; }
 
+    /// <summary>计数与耗时分开，避免把人次或几何输入解释成毫秒。</summary>
+    internal static Action<string, int> WorkCounted { get; set; }
+
+    /// <summary>在主线程按批次汇总实际工作量。</summary>
+    /// <param name="name">计量内容。</param><param name="count">本批增量。</param>
+    internal static void Count(string name, int count = 1) => WorkCounted?.Invoke(name, count);
+
+    /// <summary>演武记录原始扫掠轴线、结束半径及本段实际推进量。网格或盒体只显示轴迹。</summary>
+    internal static Action<double, float, float, Vector3, Vector3, Vector3, Vector3, float, bool> PathPredicted { get; set; }
+
+    /// <summary>本次求交中互不干涉的局部时段。前两项为世界起止秒，后两项为覆盖和任务数。</summary>
+    internal static Action<double, double, Bounds, int> FrontPredicted { get; set; }
+
     /// <summary>按显示帧接收视角、实例数、绘制命令数及上传字节数。</summary>
     internal static Action<int, string, int, int, int> Submitted { get; set; }
 

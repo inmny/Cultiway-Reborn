@@ -1,212 +1,100 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
-using HarmonyLib;
 
 namespace Cultiway.Core.Performance;
 
+/// <summary>分帧只持有组游标。系统生命周期、命令缓冲和叶节点计时交给同一套 ECS 接口。</summary>
 internal sealed class CooperativeSystemRootRunner
 {
-    private static readonly FieldInfo TickField = AccessTools.Field(typeof(BaseSystem), "tick");
-    private static readonly PropertyInfo CommandBuffersProperty =
-        AccessTools.Property(typeof(SystemGroup), "CommandBuffers");
-    private static readonly MethodInfo UpdateGroupMethod = AccessTools.Method(typeof(BaseSystem), "OnUpdateGroup");
-    private static readonly MethodInfo UpdateGroupBeginMethod =
-        AccessTools.Method(typeof(BaseSystem), "OnUpdateGroupBegin");
-    private static readonly MethodInfo UpdateGroupEndMethod =
-        AccessTools.Method(typeof(BaseSystem), "OnUpdateGroupEnd");
-
-    private readonly Stack<GroupFrame> stack = new();
+    private readonly List<GroupFrame> stack = new();
+    private int depth;
     private UpdateTick tick;
+    public bool Active => depth != 0;
 
-    public bool Active => stack.Count > 0;
+    private sealed class GroupFrame
+    {
+        internal SystemGroup Group;
+        internal int Index, Revision;
+        internal BaseSystem Next
+        {
+            get
+            {
+                if (Revision != Group.ChildRevision) throw new InvalidOperationException("模拟期间系统组发生变化");
+                return Index < Group.ChildSystems.Count ? Group.ChildSystems[Index] : null;
+            }
+        }
+    }
 
     public void Start(SystemRoot root, UpdateTick updateTick)
     {
         Abort();
         tick = updateTick;
-        if (root == null || !root.Enabled)
-        {
-            return;
-        }
-
-        PushGroup(root);
+        if (root?.Enabled == true) PushGroup(root);
     }
 
     public string GetNextPhaseName()
     {
-        if (stack.Count == 0)
-        {
-            return "cultiway.root.idle";
-        }
-
-        GroupFrame frame = stack.Peek();
-        if (frame.ChildIndex >= frame.Children.Length)
-        {
-            return "cultiway.root.finish." + frame.Group.Name;
-        }
-
-        BaseSystem child = frame.Children[frame.ChildIndex];
-        if (child is ICooperativeSystemStep cooperative)
-        {
-            return "cultiway.system." + frame.Group.Name + "." + cooperative.CooperativePhaseName;
-        }
-
-        return "cultiway.system." + frame.Group.Name + "." + child.Name;
+        if (!Active) return "cultiway.root.idle";
+        GroupFrame frame = stack[depth - 1];
+        var child = frame.Next;
+        if (child == null) return "cultiway.root.finish." + frame.Group.Name;
+        string name = child is ICooperativeSystemStep step ? step.CooperativePhaseName : child.Name;
+        return "cultiway.system." + frame.Group.Name + "." + name;
     }
 
     public bool Step()
     {
-        while (stack.Count > 0)
+        try
         {
-            GroupFrame frame = stack.Peek();
-            if (frame.ChildIndex >= frame.Children.Length)
+            while (Active)
             {
-                FinishGroup(frame);
-                stack.Pop();
-                return stack.Count == 0;
-            }
-
-            BaseSystem child = frame.Children[frame.ChildIndex];
-            if (!child.Enabled)
-            {
-                frame.ChildIndex++;
-                continue;
-            }
-
-            SetTick(child);
-            if (child is ICooperativeSystemStep cooperative)
-            {
-                if (cooperative.StepCooperatively())
+                GroupFrame frame = stack[depth - 1];
+                BaseSystem child = frame.Next;
+                if (child == null)
                 {
-                    frame.ChildIndex++;
+                    frame.Group.FinishStep();
+                    frame.Group = null;
+                    depth--;
+                    return !Active;
                 }
-
+                if (!child.Enabled) { frame.Index++; continue; }
+                if (child is ICooperativeSystemStep cooperative)
+                {
+                    if (cooperative.StepCooperatively()) frame.Index++;
+                }
+                else if (child is SystemGroup nested)
+                {
+                    frame.Index++;
+                    PushGroup(nested);
+                }
+                else frame.Group.ExecuteStep(frame.Index++);
                 return false;
             }
-
-            frame.ChildIndex++;
-            if (child is SystemGroup childGroup)
-            {
-                PushGroup(childGroup);
-            }
-            else
-            {
-                UpdateGroupMethod.Invoke(child, null);
-            }
-
-            return false;
+            return true;
         }
-
-        return true;
+        catch { Abort(); throw; }
     }
 
     public void Abort()
     {
-        foreach (GroupFrame frame in stack)
+        while (depth > 0)
         {
-            ClearCommandBuffers(frame.Group);
+            var frame = stack[--depth];
+            frame.Group.AbortStep();
+            frame.Group = null;
         }
-
-        stack.Clear();
     }
 
     private void PushGroup(SystemGroup group)
     {
-        SetTick(group);
-        ClearCommandBuffers(group);
-        BaseSystem[] children = SnapshotChildren(group);
-        for (int i = 0; i < children.Length; i++)
-        {
-            BaseSystem child = children[i];
-            if (!child.Enabled)
-            {
-                continue;
-            }
-
-            SetTick(child);
-            UpdateGroupBeginMethod.Invoke(child, null);
-        }
-
-        stack.Push(new GroupFrame(group, children));
-    }
-
-    private void FinishGroup(GroupFrame frame)
-    {
-        PlayCommandBuffers(frame.Group);
-        for (int i = 0; i < frame.Children.Length; i++)
-        {
-            BaseSystem child = frame.Children[i];
-            if (child.Enabled)
-            {
-                UpdateGroupEndMethod.Invoke(child, null);
-            }
-        }
-    }
-
-    private void SetTick(BaseSystem system)
-    {
-        TickField.SetValue(system, tick);
-    }
-
-    private static BaseSystem[] SnapshotChildren(SystemGroup group)
-    {
-        var source = group.ChildSystems;
-        var result = new BaseSystem[source.Count];
-        for (int i = 0; i < result.Length; i++)
-        {
-            result[i] = source[i];
-        }
-
-        return result;
-    }
-
-    private static void ClearCommandBuffers(SystemGroup group)
-    {
-        foreach (CommandBuffer commandBuffer in GetCommandBuffers(group))
-        {
-            commandBuffer.Clear();
-        }
-    }
-
-    private static void PlayCommandBuffers(SystemGroup group)
-    {
-        foreach (CommandBuffer commandBuffer in GetCommandBuffers(group))
-        {
-            commandBuffer.Playback();
-        }
-    }
-
-    private static IEnumerable<CommandBuffer> GetCommandBuffers(SystemGroup group)
-    {
-        object value = CommandBuffersProperty.GetValue(group);
-        if (value is not IEnumerable enumerable)
-        {
-            yield break;
-        }
-
-        foreach (object item in enumerable)
-        {
-            if (item is CommandBuffer commandBuffer)
-            {
-                yield return commandBuffer;
-            }
-        }
-    }
-
-    private sealed class GroupFrame
-    {
-        public GroupFrame(SystemGroup group, BaseSystem[] children)
-        {
-            Group = group;
-            Children = children;
-        }
-
-        public SystemGroup Group { get; }
-        public BaseSystem[] Children { get; }
-        public int ChildIndex { get; set; }
+        if (depth == stack.Count) stack.Add(new GroupFrame());
+        GroupFrame frame = stack[depth++];
+        frame.Group = group;
+        frame.Revision = group.ChildRevision;
+        frame.Index = 0;
+        try { group.BeginStep(tick); }
+        catch { Abort(); throw; }
     }
 }

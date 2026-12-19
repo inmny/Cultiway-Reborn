@@ -109,7 +109,11 @@ internal sealed partial class WorldSpellCast
         return true;
     }
 
-    internal void StepLocal() => Advance((float)(Local.Time - localStart));
+    internal void StepLocal()
+    {
+        Advance((float)(Local.Time - localStart));
+        if (!Ended) Present();
+    }
 
     /// <summary>只在最早的碰撞被执行器确认时消耗对方屏障，空挥和被抢先截住都不扣容量。</summary>
     private bool LocalBarrier(SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact)
@@ -275,22 +279,22 @@ internal sealed partial class WorldSpellCast
             Vector3 foot = target.Foot;
             // 贴地法体扫脚点，高处的弹道扫胸口和头部之间最近的一点。
             float closest = Mathf.Clamp(last.Centre.z - foot.z, .08f, .92f);
-            SweepBody(first, last, from, to, target.Id, foot + Vector3.forward * (closest - .5f), 1f, contacts);
+            if (SweepBody(first, last, from, to, target.Id, foot + Vector3.forward * (closest - .5f), 1f) is { } hit) contacts.Add(hit);
         }
     }
 
     /// <summary>人物的胶囊近似、相对位移和触点排序在两个世界相同。</summary>
-    private static void SweepBody(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to, long id,
-        Vector3 foot, float height, List<SpellContact> results)
+    private static SpellContact? SweepBody(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to, long id,
+        Vector3 foot, float height)
     {
         Vector3 body = foot + Vector3.forward * (height * .5f);
         float thickness = Mathf.Min(.42f, height * .5f);
         if (!first.SweepPoint(body, body - (to - from), thickness, out float at))
         {
-            if (!last.SweepPoint(body, body, thickness, out _)) return;
+            if (!last.SweepPoint(body, body, thickness, out _)) return null;
             at = 1f;
         }
-        results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, at), id)));
+        return new SpellContact(at, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, at), id));
     }
 
     /// <summary>动作统一取本场受击胶囊，后续刃面、锤头和火舌的计算共用。</summary>

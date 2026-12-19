@@ -104,22 +104,31 @@ internal static partial class PopulationRegister
                 Individual = individual?.Read, Sparse = individual?.Sparse, NameIndex = individual?.Names });
         }
         if (fields.Length == 0) { Append(run.First, run.End, values); return; }
-        var cuts = new SortedSet<long> { run.First, run.End };
-        foreach (string field in fields)
-            foreach (var piece in Pages.Range(field, run.First, run.End))
-            {
-                cuts.Add(Math.Max(run.First, piece.First));
-                cuts.Add(Math.Min(run.End, piece.End));
-            }
-        long at = run.First;
-        foreach (long end in cuts)
+        // 稠密列通常共享页界。沿各列有序片段合并边界，跳过空段和树节点分配。
+        var streams = new IEnumerator<PersonPages.Piece>[fields.Length];
+        var current = new PersonPages.Piece[fields.Length];
+        for (int i = 0; i < fields.Length; i++)
         {
-            if (end == at) continue;
+            var stream = Pages.OrderedRange(fields[i], run.First, run.End).GetEnumerator();
+            streams[i] = stream;
+            if (stream.MoveNext()) current[i] = stream.Current;
+        }
+        for (long at = run.First; at < run.End;)
+        {
+            long end = run.End;
             var view = values;
-            foreach (string field in fields)
+            for (int i = 0; i < fields.Length; i++)
             {
-                var piece = Pages.At(field, at);
+                var piece = current[i];
                 if (piece == null) continue;
+                if (piece.End <= at)
+                {
+                    piece = current[i] = streams[i].MoveNext() ? streams[i].Current : null;
+                    if (piece == null) continue;
+                }
+                if (piece.First > at) { end = Math.Min(end, piece.First); continue; }
+                end = Math.Min(end, piece.End);
+                string field = fields[i];
                 if (view == values) view = (object[])values.Clone();
                 if (piece.Numeric)
                 {
@@ -145,5 +154,6 @@ internal static partial class PopulationRegister
             Append(at, end, view);
             at = end;
         }
+        foreach (var stream in streams) stream.Dispose();
     }
 }

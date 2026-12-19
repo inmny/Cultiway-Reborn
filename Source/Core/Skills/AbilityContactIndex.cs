@@ -19,19 +19,24 @@ internal sealed class AbilityContactIndex
     private readonly List<(Vector3 Min, Vector3 Max)> bounds = new();
     /// <summary>覆盖过大的条目，不插入数百万普通格。</summary>
     private readonly List<int> large = new();
-    /// <summary>查询去重标记，避免每次分配集合。</summary>
-    private int[] visited = Array.Empty<int>();
-    /// <summary>当前查询编号。</summary>
-    private int stamp;
+    // 写入只在采集阶段发生，读阶段每条查询通道独占游标。
+    private long version;
+    private readonly Cursor serial;
+    internal sealed class Cursor(bool reuse = true)
+    {
+        internal int[] visited = Array.Empty<int>();
+        internal int stamp;
+        internal readonly List<int> cellCandidates = reuse ? new() : null;
+        internal (Vector3Int Min, Vector3Int Max, int First) previousCells;
+        internal bool candidatesReady;
+        internal long version = -1;
+        internal AbilityContactIndex owner;
+    }
+
     /// <summary>更新已有条目会把旧编号追加到新格，之后不能假定每一格仍按编号排列。</summary>
     private bool movedEntries;
     /// <summary>本轮实际登记的高度范围，平面查询只覆盖真实高度，不展开任意大空区。</summary>
     private float minimumZ = float.PositiveInfinity, maximumZ = float.NegativeInfinity;
-    /// <summary>同一格范围连续查询时，共用按发现顺序去重的条目。每次仍判断实际包围范围。</summary>
-    private readonly List<int> cellCandidates;
-    private (Vector3Int Min, Vector3Int Max, int First) previousCells;
-    private bool previousCellsValid, candidatesReady;
-
     /// <summary>人物形状沿用八格，模型三角面采用更细的共同索引。</summary>
     /// <param name="cellSize">实际格边长。</param>
     internal AbilityContactIndex(float cellSize = 8f) : this(false, cellSize) { }
@@ -42,27 +47,174 @@ internal sealed class AbilityContactIndex
     internal AbilityContactIndex(bool reuseCellCandidates, float cellSize = 8f)
     {
         this.cellSize = cellSize;
-        if (reuseCellCandidates) cellCandidates = new();
+        serial = new Cursor(reuseCellCandidates);
+    }
+
+    /// <summary>人多而攻击稀疏时，按查询触及的列展开。只在串行阶段延迟构建。</summary>
+    private readonly HashSet<int> populatedColumns = new();
+    private bool local;
+
+    /// <summary>只记录本轮的数值边界，真实扫过范围决定需要建哪些格。</summary>
+    internal void BeginLocal()
+    {
+        Clear();
+        local = true;
+    }
+
+    /// <summary>首次并行读或中途改动前补齐索引，确保各通道只读。</summary>
+    internal void Publish()
+    {
+        if (!local) return;
+        ClearCells();
+        local = false;
+        for (int i = 0; i < bounds.Count; i++) Insert(i, bounds[i]);
+    }
+
+    /// <summary>仅展开被询问的列，保留原来的格内顺序和超大形状处理。</summary>
+    private void Populate(int left, int right)
+    {
+        if ((long)right - left > 8 || populatedColumns.Count > 12)
+        {
+            Publish();
+            return;
+        }
+        for (int x = left; x <= right; x++)
+        {
+            bool firstColumn = populatedColumns.Count == 0;
+            if (!populatedColumns.Add(x)) continue;
+            for (int id = 0; id < bounds.Count; id++)
+            {
+                var b = bounds[id];
+                if (!firstColumn && (Mathf.FloorToInt(b.Min.x / cellSize) > x || Mathf.FloorToInt(b.Max.x / cellSize) < x)) continue;
+                if (!Cells(b, out var min, out var max))
+                {
+                    if (firstColumn) large.Add(id);
+                    continue;
+                }
+                if (min.x > x || max.x < x) continue;
+                for (int y = min.y; y <= max.y; y++)
+                for (int z = min.z; z <= max.z; z++) AddToCell((x, y, z), id);
+            }
+        }
+    }
+
+    private void AddToCell((int, int, int) key, int id)
+    {
+        if (!cells.TryGetValue(key, out var list)) cells.Add(key, list = pool.Count > 0 ? pool.Pop() : new List<int>());
+        list.Add(id);
+    }
+
+    private void ClearCells()
+    {
+        foreach (List<int> list in cells.Values) { list.Clear(); pool.Push(list); }
+        cells.Clear();
+        large.Clear();
+        populatedColumns.Clear();
     }
 
     /// <summary>清除本轮索引并复用分配，不保留人物或形体对象。</summary>
     internal void Clear()
     {
-        foreach (List<int> list in cells.Values) { list.Clear(); pool.Push(list); }
-        cells.Clear(); bounds.Clear(); large.Clear();
-        previousCellsValid = false;
+        ClearCells();
+        local = false;
+        bounds.Clear();
+        version++;
         movedEntries = false;
         minimumZ = float.PositiveInfinity; maximumZ = float.NegativeInfinity;
+    }
+
+    /// <summary>新一轮按照相同编号顺序覆盖。上轮追加过跨格条目时先还原格内顺序。</summary>
+    internal void BeginRefit()
+    {
+        if (movedEntries || local) Clear();
+        minimumZ = float.PositiveInfinity;
+        maximumZ = float.NegativeInfinity;
+        version++;
+    }
+
+    /// <summary>每个编号只写一次。未跨格时仅替换精确边界，跨格则按编号重插。</summary>
+    /// <param name="id">本轮按顺序采集的编号。</param><param name="value">完整运动包围。</param>
+    internal void Refit(int id, Bounds value)
+    {
+        if (local)
+        {
+            var minPoint = value.min;
+            var maxPoint = value.max;
+            minimumZ = Mathf.Min(minimumZ, minPoint.z);
+            maximumZ = Mathf.Max(maximumZ, maxPoint.z);
+            bounds.Add((minPoint, maxPoint));
+            return;
+        }
+        if (id == bounds.Count)
+        {
+            Add(value);
+            return;
+        }
+        var old = bounds[id];
+        var next = (Min: value.min, Max: value.max);
+        bounds[id] = next;
+        minimumZ = Mathf.Min(minimumZ, next.Min.z);
+        maximumZ = Mathf.Max(maximumZ, next.Max.z);
+        bool regular = Cells(next, out var min, out var max);
+        bool prior = Cells(old, out var oldMin, out var oldMax);
+        if (prior == regular && (!regular || min == oldMin && max == oldMax)) return;
+        RemoveCells(id, old);
+        if (!regular) InsertOrdered(large, id);
+        else
+            for (int x = min.x; x <= max.x; x++)
+            for (int y = min.y; y <= max.y; y++)
+            for (int z = min.z; z <= max.z; z++)
+            {
+                var key = (x, y, z);
+                if (!cells.TryGetValue(key, out var list))
+                    cells.Add(key, list = pool.Count == 0 ? new List<int>() : pool.Pop());
+                InsertOrdered(list, id);
+            }
+    }
+
+    /// <summary>移除尾部消失的对象。在此之前不能发起并行查询。</summary>
+    /// <param name="count">新一轮实际条目数。</param>
+    internal void EndRefit(int count)
+    {
+        for (int i = bounds.Count - 1; i >= count; i--) RemoveCells(i, bounds[i]);
+        if (count < bounds.Count) bounds.RemoveRange(count, bounds.Count - count);
+    }
+
+    /// <summary>保持与整轮重建相同的发现顺序。</summary>
+    /// <param name="list">当前格。</param><param name="id">新编号。</param>
+    private static void InsertOrdered(List<int> list, int id) => list.Insert(~list.BinarySearch(id), id);
+
+    /// <summary>退回旧覆盖的所有格，空格立即归池。</summary>
+    /// <param name="id">原编号。</param><param name="limits">原包围。</param>
+    private void RemoveCells(int id, (Vector3 Min, Vector3 Max) limits)
+    {
+        if (!Cells(limits, out var min, out var max))
+        {
+            large.Remove(id);
+            return;
+        }
+        for (int x = min.x; x <= max.x; x++)
+        for (int y = min.y; y <= max.y; y++)
+        for (int z = min.z; z <= max.z; z++)
+        {
+            var key = (x, y, z);
+            var list = cells[key];
+            list.RemoveAt(list.BinarySearch(id));
+            if (list.Count != 0) continue;
+            cells.Remove(key);
+            pool.Push(list);
+        }
     }
 
     /// <summary>插入实际扫掠范围；返回值与本轮插入顺序一致。</summary>
     /// <param name="value">真实空间包围范围。</param>
     internal int Add(Bounds value)
     {
+        Publish();
         int id = bounds.Count;
         var limits = (value.min, value.max);
         bounds.Add(limits);
-        previousCellsValid = false;
+        version++;
         Insert(id, limits);
         return id;
     }
@@ -72,11 +224,12 @@ internal sealed class AbilityContactIndex
     /// <param name="value">改变后的实际范围。</param>
     internal void Update(int id, Bounds value)
     {
+        Publish();
         var previous = bounds[id];
         var limits = (value.min, value.max);
         if (previous.Equals(limits)) return;
         bounds[id] = limits;
-        previousCellsValid = false;
+        version++;
         movedEntries = true;
         Insert(id, limits, previous);
     }
@@ -103,9 +256,7 @@ internal sealed class AbilityContactIndex
                     // 原格中的第一次登记继续决定发现顺序，只补到本次新增的格子。
                     if (hadRegular && x >= oldMin.x && x <= oldMax.x &&
                         y >= oldMin.y && y <= oldMax.y && z >= oldMin.z && z <= oldMax.z) continue;
-                    var key = (x, y, z);
-                    if (!cells.TryGetValue(key, out List<int> list)) cells.Add(key, list = pool.Count > 0 ? pool.Pop() : new List<int>());
-                    list.Add(id);
+                    AddToCell((x, y, z), id);
                 }
     }
 
@@ -117,31 +268,41 @@ internal sealed class AbilityContactIndex
     /// <summary>只查找指定编号起的相交候选，保留普通查询的发现顺序。</summary>
     /// <param name="value">实际查询范围。</param><param name="output">复用结果。</param>
     /// <param name="first">第一个允许的条目编号，包含该编号。</param>
-    internal void QueryFrom(Bounds value, List<int> output, int first)
+    internal void QueryFrom(Bounds value, List<int> output, int first) => QueryRange(value, output, first, serial);
+
+    /// <summary>串行施放各留一份小范围候选，整张人物去重表只按查询通道分配。</summary>
+    internal void QuerySerial(Bounds value, List<int> output, Cursor cache) =>
+        QueryCells(value, output, 0, cache, serial);
+
+    internal void QueryRange(Bounds value, List<int> output, int first, Cursor cursor) =>
+        QueryCells(value, output, first, cursor, cursor);
+
+    private void QueryCells(Bounds value, List<int> output, int first, Cursor cursor, Cursor marks)
     {
         output.Clear();
         if (first >= bounds.Count) return;
         var limits = (Min: value.min, Max: value.max);
         bool regular = Cells(limits, out Vector3Int min, out Vector3Int max);
         bool collectCandidates = false;
-        if (regular && cellCandidates != null)
+        if (regular && cursor.cellCandidates != null)
         {
-            if (previousCellsValid && previousCells.First == first && previousCells.Min == min && previousCells.Max == max)
+            if (cursor.owner == this && cursor.version == version && cursor.previousCells.First == first && cursor.previousCells.Min == min && cursor.previousCells.Max == max)
             {
-                if (candidatesReady)
+                if (cursor.candidatesReady)
                 {
-                    foreach (int id in cellCandidates) IncludeIfOverlaps(id);
+                    foreach (int id in cursor.cellCandidates) IncludeIfOverlaps(id);
                     return;
                 }
                 // 第一次查询保持直接筛选。第二次相同格范围才收集，供后续相邻形状使用。
-                collectCandidates = candidatesReady = true;
-                cellCandidates.Clear();
+                collectCandidates = cursor.candidatesReady = true;
+                cursor.cellCandidates.Clear();
             }
             else
             {
-                previousCells = (min, max, first);
-                previousCellsValid = true;
-                candidatesReady = false;
+                cursor.previousCells = (min, max, first);
+                cursor.owner = this;
+                cursor.version = version;
+                cursor.candidatesReady = false;
             }
         }
 
@@ -150,9 +311,10 @@ internal sealed class AbilityContactIndex
             for (int id = first; id < bounds.Count; id++) IncludeIfOverlaps(id);
             return;
         }
-        if (visited.Length < bounds.Count) Array.Resize(ref visited, Math.Max(bounds.Count, visited.Length * 2));
-        if (stamp == int.MaxValue) { Array.Clear(visited, 0, visited.Length); stamp = 0; }
-        stamp++;
+        if (local) Populate(min.x, max.x);
+        if (marks.visited.Length < bounds.Count) Array.Resize(ref marks.visited, Math.Max(bounds.Count, marks.visited.Length * 2));
+        if (marks.stamp == int.MaxValue) { Array.Clear(marks.visited, 0, marks.visited.Length); marks.stamp = 0; }
+        marks.stamp++;
         for (int x = min.x; x <= max.x; x++) for (int y = min.y; y <= max.y; y++) for (int z = min.z; z <= max.z; z++)
                     if (cells.TryGetValue((x, y, z), out List<int> list)) IncludeCell(list);
         IncludeCell(large);
@@ -186,9 +348,9 @@ internal sealed class AbilityContactIndex
 
         void Include(int id)
         {
-            if (visited[id] == stamp) return;
-            visited[id] = stamp;
-            if (collectCandidates) cellCandidates.Add(id);
+            if (marks.visited[id] == marks.stamp) return;
+            marks.visited[id] = marks.stamp;
+            if (collectCandidates) cursor.cellCandidates.Add(id);
             IncludeIfOverlaps(id);
         }
 

@@ -37,6 +37,9 @@ internal static class SimulationTime
     /// <summary>仅为存在运动实体的系统细分曲线，直线段仍走已有的扫掠检测。</summary>
     internal static int MotionSteps(float seconds) => Math.Min(40, Math.Max(1, (int)Math.Ceiling(seconds / .04f)));
 
+    /// <summary>与寻路和小世界共用身份格式，重载同一地图也会换代。</summary>
+    internal static Pathfinding.PathWorldKey WorldKey => Pathfinding.PathWorldKey.MainWorld(generation);
+
     public static int Generation => generation;
     public static int BoundWorldSeedId => boundWorldSeedId;
     public static bool IsBound => boundWorld != null;

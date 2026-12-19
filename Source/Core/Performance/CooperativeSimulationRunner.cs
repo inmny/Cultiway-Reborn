@@ -76,6 +76,7 @@ internal sealed class CooperativeSimulationRunner
     private double admissionCredits;
     private float lastRequestedSpeed = -1f;
     private bool lastLargeStepMode;
+    private int creditFrame = -1, creditGeneration = -1;
     private WorldTimeScaleAsset lastTimeScaleAsset;
     private int lastControlledFrame = -1;
     private bool ownsCultiwayCycle;
@@ -134,7 +135,7 @@ internal sealed class CooperativeSimulationRunner
                     SimulationDomain.Vanilla,
                     awaitPhase,
                     () => joined = actorRunner.TryJoinBackgroundWork(
-                        PerformanceSettings.BackgroundJoinMilliseconds));
+                        FramePriorityGovernor.JoinWindow(PerformanceSettings.BackgroundJoinMilliseconds)));
                 if (!joined)
                 {
                     FramePriorityGovernor.SetPhase(SimulationDomain.Vanilla, awaitPhase);
@@ -647,11 +648,12 @@ internal sealed class CooperativeSimulationRunner
         WorldTimeScaleAsset timeScale = Config.time_scale_asset;
         bool largeStepMode = PerformanceSettings.EnableVanillaLargeSimulationStep;
         float nextRequestedSpeed = Math.Max(0f, timeScale.multiplier) * Math.Max(1, timeScale.ticks);
-        if (!ReferenceEquals(timeScale, lastTimeScaleAsset) ||
+        if (creditGeneration != SimulationTime.Generation || !ReferenceEquals(timeScale, lastTimeScaleAsset) ||
             largeStepMode != lastLargeStepMode ||
             Math.Abs(nextRequestedSpeed - lastRequestedSpeed) > 0.001f)
         {
             admissionCredits = 0.0;
+            creditGeneration = SimulationTime.Generation;
             lastTimeScaleAsset = timeScale;
             lastLargeStepMode = largeStepMode;
             lastRequestedSpeed = nextRequestedSpeed;
@@ -667,6 +669,9 @@ internal sealed class CooperativeSimulationRunner
             return;
         }
 
+        // 同一渲染帧可能有多个调用者续跑，不能重复记入这一帧的时间。
+        if (creditFrame == UnityEngine.Time.frameCount) return;
+        creditFrame = UnityEngine.Time.frameCount;
         // 额度只是“允许开始”的节奏许可，不代表已经创建的逻辑 tick。
         // 大步模式的一份额度会按原版 ticks 连续执行多轮放大时间步，
         // 固定步模式的一份额度仍只代表一个 0.02 秒完整 tick。

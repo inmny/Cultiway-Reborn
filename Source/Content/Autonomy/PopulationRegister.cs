@@ -475,6 +475,7 @@ internal static partial class PopulationRegister
     internal static bool TryReturn(Actor actor, double now)
     {
         var outcome = Handoff(actor, now);
+        DeferReview(actor, outcome, now);
         checks++;
         returns[(int)outcome]++;
         return outcome == Hold.Returned;

@@ -37,6 +37,9 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
     internal readonly BodySurfacePart[] Parts;
     /// <summary>已有变形顶点仍来自原姿态，不逐帧复制几何。</summary>
     private readonly Vector3[][] vertices;
+    /// <summary>按当前接手姿态冻结顶点和混合权重。同一身体的显示与承托使用相同规则，重新受击后由新姿态重新建立。</summary>
+    private readonly SkinVertex[][] displaySkin, contactSkin;
+    private readonly Vector3 chest;
 
     /// <summary>一次复制关节，按现有部位归属冻结几何，后续步骤只处理数字。</summary>
     /// <param name="basis">实际接手的完整表面。</param><param name="joints">真实原关节。</param>
@@ -45,6 +48,8 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
     internal BodyRecoveryRig(BodySurfacePose basis, Vector3[][] joints, Vector3[][] rest, bool splitMatrices = false, int[] matrixOwners = null)
     {
         Basis = basis; Joints = joints; Rest = rest; this.splitMatrices = splitMatrices; this.matrixOwners = matrixOwners;
+        chest = (joints[0][0] + joints[1][0]) * .5f;
+        displaySkin = new SkinVertex[basis.Parts.Length][];
         Parts = new BodySurfacePart[basis.Parts.Length]; vertices = new Vector3[Parts.Length][];
         for (int i = 0; i < Parts.Length; i++)
         {
@@ -92,11 +97,18 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
             int matrix = part.TransformIndex < 0 ? i : part.TransformIndex;
             if (matrixOwners != null && matrixOwners[matrix] == 13) owner = 13;
             owners[i] = owner;
+            if (Skinned(owner) && part.Triangles.Length > 0)
+                displaySkin[i] = Array.ConvertAll(vertices[i], point => Bind(owner, basis.Matrices[matrix].MultiplyPoint3x4(point)));
             groups[owner].Add(new BodySurfacePart(part.Id, basis.Vertices(i), part.Triangles, part.Attachment,
                 part.TransformIndex < 0 ? i : part.TransformIndex));
         }
         meshes = new BodySurfaceMesh[groups.Length];
-        for (int i = 0; i < groups.Length; i++) meshes[i] = new BodySurfaceMesh(new BodySurfacePose(groups[i].ToArray(), basis.Matrices, basis.Foot, basis.Height, basis.Heading));
+        contactSkin = new SkinVertex[groups.Length][];
+        for (int i = 0; i < groups.Length; i++)
+        {
+            meshes[i] = new BodySurfaceMesh(new BodySurfacePose(groups[i].ToArray(), basis.Matrices, basis.Foot, basis.Height, basis.Heading));
+            if (Skinned(i)) contactSkin[i] = Array.ConvertAll(meshes[i].Points, point => Bind(i, point));
+        }
     }
 
     /// <summary>原骨架制作名称与共同肢段使用同一编号。</summary>
@@ -143,7 +155,7 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
         {
             Vector3[] source = Joints[chain], rest = Rest[chain];
             Vector3 root = chain >= 2 ? result[13].Matrix.MultiplyPoint3x4(Vector3.Lerp(source[0], rest[0], settle)) :
-                splitMatrices ? SkinPoint(0, Vector3.Lerp(source[0], rest[0], settle), rootMaps) : result[0].Matrix.MultiplyPoint3x4(Vector3.Lerp(source[0], rest[0], settle));
+                splitMatrices ? SkinPoint(0, Bind(0, Vector3.Lerp(source[0], rest[0], settle)), rootMaps) : result[0].Matrix.MultiplyPoint3x4(Vector3.Lerp(source[0], rest[0], settle));
             Vector3 initial = motion.Matrix.MultiplyPoint3x4(source[2]);
             Vector3 target = foot + upright * (rest[2] - Basis.Foot);
             float plant = Mathf.SmoothStep(0f, 1f, t / .35f);
@@ -215,7 +227,10 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
             matrices[splitMatrices ? i : index] = maps[owners[i]] * Basis.Matrices[index];
             if (Parts[i].Triangles.Length == 0 || !Skinned(owners[i])) continue;
             Matrix4x4 inverse = matrices[splitMatrices ? i : index].inverse;
-            posedVertices[i] = Array.ConvertAll(vertices[i], point => inverse.MultiplyPoint3x4(SurfacePoint(owners[i], Basis.Matrices[index].MultiplyPoint3x4(point), maps, terrain, maximum)));
+            var skin = displaySkin[i];
+            var output = posedVertices[i] = new Vector3[skin.Length];
+            for (int v = 0; v < skin.Length; v++)
+                output[v] = inverse.MultiplyPoint3x4(SurfacePoint(owners[i], in skin[v], maps, terrain, maximum));
         }
         Vector3 facing = motion.Rotation * new Vector3(Mathf.Cos(Basis.Heading), Mathf.Sin(Basis.Heading), 0f);
         return new BodySurfacePose(Parts, matrices, motion.Matrix.MultiplyPoint3x4(Basis.Foot), Basis.Height,
@@ -230,12 +245,19 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
         Matrix4x4[] maps = Array.ConvertAll(bones, bone => bone.Matrix);
         float lift = float.NegativeInfinity; support = 0f;
         for (int i = 0; i < meshes.Length; i++)
-        foreach (Vector3 point in meshes[i].Points)
         {
-            Vector3 world = SurfacePoint(i, point, maps, terrain, maximum);
-            float floor = BodyRecoveryFloor.Height(terrain, world, maximum, Basis.Height * .04f);
-            if (floor - world.z <= lift) continue;
-            lift = floor - world.z; support = floor;
+            var points = meshes[i].Points;
+            var skin = contactSkin[i];
+            for (int v = 0; v < points.Length; v++)
+            {
+                Vector3 world = skin == null ? maps[i].MultiplyPoint3x4(points[v]) : SkinPoint(i, in skin[v], maps);
+                float floor = BodyRecoveryFloor.Height(terrain, world, maximum, Basis.Height * .04f);
+                // 同一横坐标和同一承托上限，衣摆贴地与支撑只需取一次高度。
+                if (skin != null && skin[v].Garment) world.z = Mathf.Max(world.z, floor);
+                if (floor - world.z <= lift) continue;
+                lift = floor - world.z;
+                support = floor;
+            }
         }
         return lift;
     }
@@ -260,13 +282,13 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
             var candidates = BodySurfaceSweep.Candidates(sweep, obstacles);
             if (candidates.Count == 0) continue;
             int slices = Mathf.Max(1, Mathf.CeilToInt(angle * Mathf.Sqrt(radius / (8f * BodySurfaceSweep.Tolerance))));
-            var before = Array.ConvertAll(meshes[i].Points, point => SurfacePoint(i, point, fromMaps, terrain, maximum));
+            var before = Array.ConvertAll(contactSkin[i], point => SurfacePoint(i, point, fromMaps, terrain, maximum));
             for (int slice = 1; slice <= slices; slice++)
             {
                 var bones = new BodySurfaceTransform[from.Length];
                 for (int bone = 0; bone < bones.Length; bone++) bones[bone] = BodySurfaceTransform.Lerp(from[bone], to[bone], slice / (float)slices);
                 Matrix4x4[] maps = Array.ConvertAll(bones, bone => bone.Matrix);
-                var after = Array.ConvertAll(meshes[i].Points, point => SurfacePoint(i, point, maps, terrain, maximum));
+                var after = Array.ConvertAll(contactSkin[i], point => SurfacePoint(i, point, maps, terrain, maximum));
                 if (BodySurfaceSweep.Deformed(meshes[i], before, after, candidates)) return true;
                 before = after;
             }
@@ -314,63 +336,69 @@ internal sealed class BodyRecoveryRig : IBodyRecoveryRig
         return result;
     }
 
-    /// <summary>柔软衣摆边缘可以折在地面上；同一顶点同时用于绘制、承托和环境扫掠，不抬高骨盆代替衣料弯折。</summary>
-    /// <param name="owner">实际肢段。</param><param name="point">原世界顶点。</param>
-    /// <param name="bones">实际关节。</param><param name="terrain">共同地表。</param><param name="maximum">允许的承托上界。</param>
-    private Vector3 SurfacePoint(int owner, Vector3 point, Matrix4x4[] bones, AbilityHeightField terrain, float maximum)
+    /// <summary>固定顶点的左右混合、腰部或踝部权重。衣摆每一侧按大腿、小腿、踝关节的顺序混合。</summary>
+    private readonly struct SkinVertex(Vector3 point, float weight, bool garment = false, Vector3 left = default, Vector3 right = default)
     {
-        Vector3 result = SkinPoint(owner, point, bones);
-        if (owner is 0 or 13 && point.z < (Joints[2][0].z + Joints[3][0].z) * .5f)
+        internal readonly Vector3 Point = point, Left = left, Right = right;
+        internal readonly float Weight = weight;
+        internal readonly bool Garment = garment;
+    }
+
+    private bool Skinned(int owner) => owner is 0 or 13 || splitMatrices && owner is 8 or 11;
+
+    /// <summary>所有权重只由受击时冻结的原关节和顶点确定。动态肩点也经同一计算。</summary>
+    private SkinVertex Bind(int owner, Vector3 point)
+    {
+        if (owner is not (0 or 13)) return new SkinVertex(point, Ankle((owner - 2) / 3));
+        Vector3 origin = (Joints[2][0] + Joints[3][0]) * .5f;
+        if (point.z >= origin.z)
+            return new SkinVertex(point, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(origin.z, chest.z, point.z)));
+        Vector3 across = Joints[3][0] - Joints[2][0];
+        float right = Mathf.Clamp01(Vector3.Dot(point - Joints[2][0], across) / across.sqrMagnitude);
+        return new SkinVertex(point, right, true, Leg(2), Leg(3));
+
+        float Ankle(int chain)
+        {
+            Vector3 axis = Joints[chain][2] - Joints[chain][1];
+            float along = Vector3.Dot(point - Joints[chain][1], axis) / axis.sqrMagnitude;
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, .95f, along));
+        }
+
+        Vector3 Leg(int chain)
+        {
+            Vector3[] joints = Joints[chain];
+            return new Vector3(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(joints[0].z, joints[1].z, point.z)),
+                Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(joints[1].z, joints[2].z, point.z)), splitMatrices ? Ankle(chain) : 0f);
+        }
+    }
+
+    /// <summary>衣摆边缘随真实地面折起，仍然在每一拍查询实际承托。</summary>
+    private Vector3 SurfacePoint(int owner, in SkinVertex vertex, Matrix4x4[] bones, AbilityHeightField terrain, float maximum)
+    {
+        Vector3 result = SkinPoint(owner, in vertex, bones);
+        if (vertex.Garment)
             result.z = Mathf.Max(result.z, BodyRecoveryFloor.Height(terrain, result, maximum, Basis.Height * .04f));
         return result;
     }
 
-    /// <summary>原版厚像素在腰和踝连续衔接，真实骨架自身的刚性部件不重新蒙皮。</summary>
-    /// <param name="owner">当前肢段。</param>
-    private bool Skinned(int owner) => owner is 0 or 13 || splitMatrices && owner is 8 or 11;
-
-    /// <summary>只混合皮肤顶点，关节和骨长不缩放；显示和地表检查使用同一结果。</summary>
-    /// <param name="owner">实际肢段。</param><param name="point">原世界顶点。</param><param name="bones">同一时点骨架。</param>
-    private Vector3 SkinPoint(int owner, Vector3 point, Matrix4x4[] bones)
+    private Vector3 SkinPoint(int owner, in SkinVertex vertex, Matrix4x4[] bones)
     {
-        Vector3 current = bones[owner].MultiplyPoint3x4(point);
-        if (!Skinned(owner)) return current;
-        if (owner is 0 or 13)
-        {
-            Vector3 origin = (Joints[2][0] + Joints[3][0]) * .5f, chest = (Joints[0][0] + Joints[1][0]) * .5f;
-            float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(origin.z, chest.z, point.z));
-            if (point.z < origin.z)
-            {
-                // 原部位表中的躯干也可能含长衣摆；腰以下随左右腿连续弯折，不能随骨盆一起压入地面。
-                Vector3 a = GarmentPoint(2, point, bones), b = GarmentPoint(3, point, bones);
-                Vector3 across = Joints[3][0] - Joints[2][0];
-                float right = Mathf.Clamp01(Vector3.Dot(point - Joints[2][0], across) / across.sqrMagnitude);
-                return Vector3.Lerp(a, b, right);
-            }
-            if (!splitMatrices || owner == 13) return current;
-            Vector3 shift = bones[0].MultiplyPoint3x4(chest) - bones[13].MultiplyPoint3x4(chest);
-            // 原版是投影身体，倾身时肩宽和头形不能跟着纸片的横轴翻倒；三维模型仍使用自己的真实骨架。
-            return bones[13].MultiplyPoint3x4(point) + shift * weight;
-        }
-        int chain = (owner - 2) / 3;
-        Vector3 axis = Joints[chain][2] - Joints[chain][1];
-        float along = Vector3.Dot(point - Joints[chain][1], axis) / axis.sqrMagnitude;
-        float distal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, .95f, along));
-        return Vector3.Lerp(current, bones[owner + 1].MultiplyPoint3x4(point), distal);
+        Vector3 point = vertex.Point;
+        if (vertex.Garment)
+            return Vector3.Lerp(GarmentPoint(7, point, bones, vertex.Left), GarmentPoint(10, point, bones, vertex.Right), vertex.Weight);
+        if (owner is not (0 or 13))
+            return Vector3.Lerp(bones[owner].MultiplyPoint3x4(point), bones[owner + 1].MultiplyPoint3x4(point), vertex.Weight);
+        if (!splitMatrices || owner == 13) return bones[owner].MultiplyPoint3x4(point);
+        Vector3 shift = bones[0].MultiplyPoint3x4(chest) - bones[13].MultiplyPoint3x4(chest);
+        return bones[13].MultiplyPoint3x4(point) + shift * vertex.Weight;
     }
 
-    /// <summary>衣摆从腰到膝踝依次跟随同侧腿，边界保持连续；只处理原版真实衣料。</summary>
-    /// <param name="chain">同侧腿链。</param><param name="point">原衣摆顶点。</param>
-    /// <param name="bones">同一时点的真实肢段。</param>
-    private Vector3 GarmentPoint(int chain, Vector3 point, Matrix4x4[] bones)
+    private Vector3 GarmentPoint(int first, Vector3 point, Matrix4x4[] bones, Vector3 weights)
     {
-        int first = chain * 3 + 1;
-        Vector3[] joints = Joints[chain];
-        float upper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(joints[0].z, joints[1].z, point.z)),
-            lower = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(joints[1].z, joints[2].z, point.z));
-        Vector3 thigh = Vector3.Lerp(bones[13].MultiplyPoint3x4(point), bones[first].MultiplyPoint3x4(point), upper),
-            shin = SkinPoint(first + 1, point, bones);
-        return Vector3.Lerp(thigh, shin, lower);
+        Vector3 thigh = Vector3.Lerp(bones[13].MultiplyPoint3x4(point), bones[first].MultiplyPoint3x4(point), weights.x);
+        Vector3 shin = bones[first + 1].MultiplyPoint3x4(point);
+        if (splitMatrices) shin = Vector3.Lerp(shin, bones[first + 2].MultiplyPoint3x4(point), weights.z);
+        return Vector3.Lerp(thigh, shin, weights.y);
     }
 
     /// <summary>再受击从已经确认的关节交接，不能退回起身前的冻结全身。</summary>

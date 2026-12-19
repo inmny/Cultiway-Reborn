@@ -104,7 +104,7 @@ var markers = ((System.Collections.IEnumerable)Run("Visitors", city, true, null)
 long onMap = markers.Sum(item => (long)(int)AccessTools.Field(item.GetType(), "Item3").GetValue(item));
 Check(onMap == (int)Run("Count", city), "街区覆盖与实际在册不同");
 long fileBytes = 0;
-double write = 0, load = 0;
+double write = 0, repeatWrite = 0, load = 0;
 if (__SAVE__)
 {
     Directory.CreateDirectory(saved);
@@ -116,9 +116,15 @@ if (__SAVE__)
     write = watch.Elapsed.TotalSeconds;
     fileBytes = new FileInfo(Path.Combine(saved,"map.wbox")).Length;
     watch.Restart();
+    var second = Path.Combine(saved, "repeat");
+    Directory.CreateDirectory(second);
+    SaveManager.saveWorldToDirectory(second);
+    repeatWrite = watch.Elapsed.TotalSeconds;
+    Check(File.Exists(Path.Combine(second, "map.wbox")), "第二次保存失败");
+    watch.Restart();
     File.WriteAllText(Path.Combine(saved,"first.txt"),first.ToString());
     File.WriteAllText(Path.Combine(saved,"measurements.json"), Newtonsoft.Json.JsonConvert.SerializeObject(new { write, fileBytes, publishMs, times, peak, bytes, prepare }));
-    await Load(saved);
+    await Load(second);
     var restored = People.Snapshot(columns);
     load = watch.Elapsed.TotalSeconds;
     long last = first + count - 1;
@@ -129,4 +135,4 @@ if (__SAVE__)
     Check(query.Expired && (int)restored.Read(last,"relation.friend") == partners.Last() && People.History(last).Count() == eventCount, "回读关系或经历失败");
 }
 return new { count, eventCount, first, active, onMap, groups = markers.Length, query.Population, query.Blocks, prepare, bytes, publishMs, times, sums, seconds, peak,
-    p50 = frames[179], p95 = frames[341], p99 = frames[355], fileBytes, write, load, skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count };
+    p50 = frames[179], p95 = frames[341], p99 = frames[355], fileBytes, write, repeatWrite, load, skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count };

@@ -66,8 +66,7 @@ internal readonly struct BodyRigidFlight
             double top = Arc.Velocity.z / Arc.Gravity;
             if (top > from && top < to) bounds.Encapsulate(Arc.Position(top));
         }
-        float radius = 0f;
-        foreach (Vector3 point in body.Points) radius = Mathf.Max(radius, Vector3.Distance(point, Pivot));
+        float radius = body.RadiusAt(Pivot);
         bounds.Expand(radius * 2f + .00004f);
         return bounds;
     }
@@ -80,6 +79,10 @@ internal readonly struct BodyRigidFlight
         IReadOnlyList<BodySurfaceObstacle> environment, out BodySurfaceHit hit)
     {
         hit = default;
+        // 抛物线在区间内部向上弯出端点弦线。最低端点扣掉整个旋转半径仍在地表上方时无需分片。
+        if (environment.Count == 0 && Arc.Gravity >= 0f &&
+            Mathf.Min(Arc.Position(from).z, Arc.Position(to).z) - body.RadiusAt(Pivot) >
+            (terrain?.Maximum ?? 0f) + .001f) return false;
         double stride = Arc.Gravity > 0f ? Math.Sqrt(.00008d / Arc.Gravity) : double.PositiveInfinity;
         float angular = AngularVelocity.magnitude;
         if (angular > 0f) stride = Math.Min(stride, Math.PI / (3d * angular));

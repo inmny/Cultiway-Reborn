@@ -173,7 +173,7 @@ if (studio != null)
         {
             var draft = card["design"];
             string id = (string)draft["Basis"];
-            if (draft["Swarm"] != null || draft["Cadence"] != null || draft["Stages"] != null || draft["Affixes"].Any())
+            if (draft["Swarm"] != null || draft["Cadence"] != null || draft["Stages"]?.Any() == true || draft["Affixes"].Any())
             {
                 var design = draft.ToObject(designType);
                 string key = (string)designType.GetMethod("Identity", F).Invoke(design, null);
@@ -377,15 +377,20 @@ if (pairs)
     partner.setKingdom(hero.kingdom);
     Train(partner, relayScene ? new[] { "v4.lightning", "v4.ice_lance", "v4.spirit_blade", "v4.metal_sweep", "v4.thunder_palm" } : new[] { "v4.lightning", "v4.lightning_link", "v4.wind_cut", "v4.poison_pool", "v4.homing_volley" });
 }
+// 小队接力同样需要正式交战身份，否则临时居民会在开场接回日常任务。
 City away = null;
-if (crowd)
+if (crowd || pairs)
 {
     var home = Army(40f);
     away = Army(98f);
     hero.joinCity(home);
     hero.setProfession(UnitProfession.Warrior);
     if (companion != null) companion.setKingdom(hero.kingdom);
-    if (partner != null) partner.joinCity(home);
+    if (partner != null)
+    {
+        partner.joinCity(home);
+        partner.setProfession(UnitProfession.Warrior);
+    }
     World.world.wars.newWar(home.kingdom, away.kingdom, WarTypeLibrary.normal);
 }
 var foes = new Actor[studio != null ? opponents : crowd ? 100 : surrounded ? 3 : pairs && scene != "staged-assist" ? 2 : 1];
@@ -396,17 +401,20 @@ for (int i = 0; i < foes.Length; i++)
     if (pairs && !crowd && studio == null) Place(enemy, x0 + 6f, y0 + i * 3.7f);
     else if (surrounded) Place(enemy, x0 + (i == 1 ? -1 : 1) * (studio == null ? 5f : separation), y0 + (i - 1) * 3.2f);
     else Place(enemy, x, y0 + (crowd ? ((i + 5) % 10 - 5) * 1.04f : 0f));
-    if (crowd)
+    if (away != null)
     {
         enemy.joinCity(away);
         enemy.setProfession(UnitProfession.Warrior);
+    }
+    else enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    if (crowd)
+    {
         if (scene == "staged-hundred") enemy.GetExtend().SetPowerLevel(4.55f);
         if (siege || scene == "staged-breakthrough") enemy.GetExtend().SetPowerLevel(2f);
         Equip(enemy, i % 5 == 0 ? "spear_iron" : "sword_iron");
     }
     else
     {
-        enemy.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
         if (studio != null) Train(enemy, knownFoe);
         else if ((pairs || surrounded) && i == 1) Train(enemy, new[] { "v4.flame_breath", "v4.ember_trail", "v4.earth_spike", "v4.fireball", "v4.star_drop", "v4.fire_tornado" });
         else if (surrounded && i == 2) Train(enemy, new[] { "v4.lightning", "v4.lightning_link", "v4.wind_cut", "v4.poison_pool", "v4.homing_volley", "v4.water_surge" });
@@ -472,6 +480,70 @@ var ownsBody = (Func<long, bool>)Delegate.CreateDelegate(typeof(Func<long, bool>
 var previous = hero.current_position;
 double previousAt = begin;
 int lastGc = GC.CollectionCount(0);
+var measured = new Dictionary<string, double>();
+var counts = new Dictionary<string,long>();
+var traces = new List<object>();
+var paths = new List<object>();
+int pathStride = 1, pathCount = 0;
+var views = new List<object>();
+var pathProperty = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("PathPredicted", F);
+var oldPaths = (Action<double,float,float,Vector3,Vector3,Vector3,Vector3,float,bool>)pathProperty?.GetValue(null);
+void PredictPath(double time, float step, float actual, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float radius, bool mesh)
+{
+    // 诊断轨迹单独限量。每次翻倍仍保留整场均匀样本，实际接触、实伤和战斗执行不经过抽样。
+    if (paths.Count >= 16384)
+    {
+        int kept = paths.Count / 2;
+        for (int i = 0; i < kept; i++) paths[i] = paths[2 * i];
+        paths.RemoveRange(kept, kept);
+        pathStride *= 2;
+    }
+    if (pathCount++ % pathStride != 0) return;
+    paths.Add(new {t=time-begin, step, actual, radius, mesh,
+        axis=new[]{a.x,a.y+a.z,b.x,b.y+b.z,c.x,c.y+c.z,d.x,d.y+d.z}});
+}
+var fronts = new List<object>();
+var frontProperty = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("FrontPredicted", F);
+var oldFronts = (Action<double,double,Bounds,int>)frontProperty?.GetValue(null);
+int frontStride = 1, frontCount = 0;
+void Front(double from, double until, Bounds bounds, int tasks)
+{
+    if (fronts.Count >= 8192)
+    {
+        int keep = fronts.Count / 2;
+        for (int i = 0; i < keep; i++) fronts[i] = fronts[2*i];
+        fronts.RemoveRange(keep, fronts.Count - keep);
+        frontStride *= 2;
+    }
+    if (frontCount++ % frontStride != 0) return;
+    fronts.Add(new { t=from-begin, until=until-begin, tasks,
+        box=new[]{bounds.min.x, bounds.min.y+bounds.min.z, bounds.max.x, bounds.max.y+bounds.max.z} });
+}
+var workProperty = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("WorkCounted", F);
+var previousWork = (Action<string,int>)workProperty?.GetValue(null);
+void CountWork(string name, int amount)
+{
+    counts.TryGetValue(name, out long prior);
+    counts[name] = prior + amount;
+}
+void Touch(ConstructedContact contact)
+{
+    if (contact.SourceId != heroId && contact.SourceId != partnerId && !ids.Contains(contact.SourceId)) return;
+    var point = contact.Position;
+    traces.Add(new {t = contact.WorldTime - begin, x = point.x, y = point.y, z = point.z,
+        source = contact.SourceId, target = contact.TargetId, result = contact.Result.ToString(),
+        force = contact.ForceApplied, ability = contact.AbilityId });
+}
+var traceProperty = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("StageCompleted", F);
+var previousTrace = (Action<int,string,string,double>)traceProperty.GetValue(null);
+void MeasureStage(int frame, string group, string stage, double milliseconds)
+{
+    if (group != "combat") return;
+    measured.TryGetValue(stage, out double total);
+    measured[stage] = total + milliseconds;
+}
+var captureTime = new System.Diagnostics.Stopwatch();
+double lastFrameTime = 0;
 try
 {
     CombatWorldService.RelayStarted += Relay;
@@ -519,11 +591,28 @@ try
     Config.paused = false;
     var center = new Vector2(x0 + offset, y0);
     double stopAt = studio != null ? (int)studio["seconds"] : crowd ? 18 : mixed ? 21 : 17;
+    if (studio != null)
+    {
+        traceProperty.SetValue(null, previousTrace + (Action<int,string,string,double>)MeasureStage);
+        workProperty?.SetValue(null, previousWork + (Action<string,int>)CountWork);
+        pathProperty?.SetValue(null, oldPaths + (Action<double,float,float,Vector3,Vector3,Vector3,Vector3,float,bool>)PredictPath);
+        frontProperty?.SetValue(null, oldFronts + (Action<double,double,Bounds,int>)Front);
+        ConstructedAbilityService.ContactConfirmed += Touch;
+    }
+    captureTime.Start();
     while (last - begin < stopAt)
     {
         await Game.NextFrame();
         last = World.world.getCurWorldTime();
-        frames.Add(Time.unscaledDeltaTime * 1000d);
+        double measuredTime = captureTime.Elapsed.TotalMilliseconds;
+        frames.Add(measuredTime - lastFrameTime);
+        if (studio != null)
+        {
+            var lens = World.world.camera;
+            var focusPoint = lens.transform.position;
+            views.Add(new {t=last-begin, focusPoint.x, focusPoint.y, size=lens.orthographicSize, aspect=lens.aspect});
+        }
+        lastFrameTime = measuredTime;
         if (last > previousAt && hero.isAlive())
         {
             Vector2 foot = hero.current_position;
@@ -538,7 +627,7 @@ try
         if (snapshots.Count <= last - begin)
             snapshots.Add(new { t = last - begin, alive, engaged = CombatWorldService.IsEngaged(hero), heroHealth = hero.isAlive() ? hero.getHealth() : 0,
                 beast = companion?.data != null && companion.isAlive() ? companion.id : 0,
-                beastTarget = companion?.attack_target?.getID() ?? 0,
+                beastTarget = companion == null || companion.attack_target.isRekt() ? 0 : companion.attack_target.getID(),
                 machine = device.IsNull ? null : DeviceField(device, "Released"),
                 nodes = company.Contains("dharma") ? YuanshenAdvancedNodeService.CountRole(controller, YuanshenNodeRole.DharmaForm) : 0,
                 foesHealth = foes.Where(a => a.isAlive() && ids.Contains(a.id)).Sum(a => (long)a.getHealth()) });
@@ -580,6 +669,14 @@ try
 finally
 {
     Config.paused = true;
+    if (studio != null)
+    {
+        ConstructedAbilityService.ContactConfirmed -= Touch;
+        frontProperty?.SetValue(null, oldFronts);
+        pathProperty?.SetValue(null, oldPaths);
+        workProperty?.SetValue(null, previousWork);
+        traceProperty.SetValue(null, previousTrace);
+    }
     CombatWorldService.RelayStarted -= Relay;
     CombatWorldService.ExchangeObserved -= Observe;
     hook.UnpatchSelf(); NaturalAbilityProbe.Started = null;
@@ -594,7 +691,7 @@ var environment = new {
     Cultiway.Content.Combat.SkillV4.WorldInfluence.Repaired,
     Cultiway.Content.Combat.SkillV4.WorldInfluence.Pending
 };
-var report = new { environment, company, syllabus, slots, relays, availability, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
+var report = new { measured, counts, traces, paths, pathStride, fronts, frontStride, views, environment, company, syllabus, slots, relays, availability, diagnostics = CombatDiagnostics.GetSnapshot(), scene, recipes, knownHero, knownFoe, video, hero = heroId, partner = partnerId, opponents = foes.Length, alive, hostile, own, scripted, orders, frames, facts, snapshots, motion, exchanges, collections = GC.CollectionCount(0) - lastGc };
 File.WriteAllText(Path.Combine(folder, "combat.json"), JsonConvert.SerializeObject(report));
 Check(scripted == 0, "自主施法", orders);
 if (studio == null)

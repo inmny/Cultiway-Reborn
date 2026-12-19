@@ -380,18 +380,14 @@ public class GeoRegionManager : MetaSystemManager<GeoRegion, GeoRegionData>
     {
         if (!CanRefreshUnits()) return;
 
+        // 这一轮成员刷新共用同一张表。按原地块层次和原人物顺序写回。
+        GeoRegionMembershipSnapshot table = GetReadyQueryMembership();
+        if (table == null) return;
         List<Actor> units = World.world.units.units_only_alive;
         for (int i = 0; i < units.Count; i++)
         {
             Actor actor = units[i];
-            WorldTile tile = actor.current_tile;
-            if (tile == null) continue;
-
-            foreach (GeoRegion geoRegion in tile.GetExtend().GetGeoRegions())
-            {
-                if (geoRegion.isRekt() || !geoRegion.isDirtyUnits()) continue;
-                geoRegion.listUnit(actor);
-            }
+            if (actor.current_tile is { } tile) table.ListMember(tile.data.tile_id, actor);
         }
     }
 
@@ -413,24 +409,15 @@ public class GeoRegionManager : MetaSystemManager<GeoRegion, GeoRegionData>
         if (oldTile == newTile) return;
         if (!CanRefreshUnits()) return;
 
-        if (oldTile != null)
+        var table = GetReadyQueryMembership();
+        if (table == null) return;
+        for (int layer = 0; layer < GeoRegionMembershipSnapshot.LayerCount; layer++)
         {
-            foreach (GeoRegion geoRegion in oldTile.GetExtend().GetGeoRegions())
-            {
-                if (geoRegion.isRekt() ||
-                    (newTile != null && newTile.GetExtend().HasGeoRegion(geoRegion))) continue;
-                setDirtyUnits(geoRegion);
-            }
-        }
-
-        if (newTile != null)
-        {
-            foreach (GeoRegion geoRegion in newTile.GetExtend().GetGeoRegions())
-            {
-                if (geoRegion.isRekt() ||
-                    (oldTile != null && oldTile.GetExtend().HasGeoRegion(geoRegion))) continue;
-                setDirtyUnits(geoRegion);
-            }
+            GeoRegion before = oldTile == null ? null : table.GetRegion(oldTile.data.tile_id, (GeoRegionLayer)layer);
+            GeoRegion after = newTile == null ? null : table.GetRegion(newTile.data.tile_id, (GeoRegionLayer)layer);
+            if (ReferenceEquals(before, after)) continue;
+            if (before != null && !before.isRekt()) setDirtyUnits(before);
+            if (after != null && !after.isRekt()) setDirtyUnits(after);
         }
     }
 

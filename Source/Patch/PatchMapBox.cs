@@ -229,6 +229,7 @@ internal static class PatchMapBox
         ModClass.I.WorldRecord.ClearWorldState();
         ModClass.I.CommandBuffer.Clear();
         EventSystemHub.ClearQueuedEvents();
+        PatchStatusActionWait.Clear();
         WorldEntityLifecycle.ClearWorldState();
         ModClass.I.CommandBuffer.Clear();
         EventSystemHub.ClearQueuedEvents();

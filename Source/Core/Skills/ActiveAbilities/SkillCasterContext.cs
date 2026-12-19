@@ -1,4 +1,5 @@
 using System;
+using Friflo.Engine.ECS;
 
 namespace Cultiway.Core.Skills.ActiveAbilities;
 
@@ -56,16 +57,37 @@ public readonly struct SkillCasterContext
 /// <summary>内容系统为临时载体注册所有者解析器，核心技能库不依赖具体元神组件。</summary>
 public static class SkillCasterContextService
 {
-    private static Func<ActorExtend, SkillCasterContext?> ownerResolver;
+    /// <summary>注册时展开多播委托。组件筛选随实际原型变化，临时上下文依然优先。</summary>
+    private sealed class Resolver(Func<ActorExtend, SkillCasterContext?> resolve, ComponentTypes? required)
+    {
+        internal readonly Func<ActorExtend, SkillCasterContext?> Resolve = resolve;
+        internal readonly ComponentTypes Types = required.GetValueOrDefault();
+        internal readonly bool Filter = required.HasValue;
+    }
+    private static volatile Resolver[] resolvers = Array.Empty<Resolver>();
+    private static readonly object registration = new();
 
     [ThreadStatic]
     private static SkillCasterContext? current;
 
     /// <summary>注册内容侧的载体解析器。</summary>
     /// <param name="resolver">不是临时载体时返回空；载体失去所有者时也返回空。</param>
-    public static void RegisterResolver(Func<ActorExtend, SkillCasterContext?> resolver)
+    public static void RegisterResolver(Func<ActorExtend, SkillCasterContext?> resolver) => RegisterResolver(resolver, null);
+
+    /// <summary>可声明任一前置组件。缺少声明的外部解析器仍按原顺序执行。</summary>
+    public static void RegisterResolver(Func<ActorExtend, SkillCasterContext?> resolver, ComponentTypes? any)
     {
-        ownerResolver += resolver;
+        if (resolver == null) return;
+        lock (registration)
+        {
+            var next = resolver.GetInvocationList();
+            var previous = resolvers;
+            var combined = new Resolver[previous.Length + next.Length];
+            previous.CopyTo(combined, 0);
+            for (int i = 0; i < next.Length; i++)
+                combined[previous.Length + i] = new Resolver((Func<ActorExtend, SkillCasterContext?>)next[i], any);
+            resolvers = combined;
+        }
     }
 
     /// <summary>把请求对象解析为技能所有者和实际载体。</summary>
@@ -76,14 +98,11 @@ public static class SkillCasterContextService
         if (requested == null) return default;
         if (current.HasValue && current.Value.Owner == requested && current.Value.IsValid)
             return current.Value;
-        if (ownerResolver != null)
+        foreach (var resolver in resolvers)
         {
-            Delegate[] resolvers = ownerResolver.GetInvocationList();
-            for (int i = 0; i < resolvers.Length; i++)
-            {
-                SkillCasterContext? resolved = ((Func<ActorExtend, SkillCasterContext?>)resolvers[i])(requested);
-                if (resolved.HasValue) return resolved.Value;
-            }
+            if (resolver.Filter && !requested.E.IsNull && !requested.E.Archetype.ComponentTypes.HasAny(resolver.Types)) continue;
+            SkillCasterContext? resolved = resolver.Resolve(requested);
+            if (resolved.HasValue) return resolved.Value;
         }
 
         return new SkillCasterContext(requested, requested);

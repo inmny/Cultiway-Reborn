@@ -1,0 +1,66 @@
+await Load(@"__SOURCE__");
+var map = World.world;
+var random = new System.Random(1802);
+var model = map.units.getSimpleList().First(a=>a.isAlive() && a.asset.civ);
+for (int i=0;i<1024;i++)
+    map.units.createNewUnit(model.asset.id,map.GetTileSimple(random.Next(10,240),random.Next(10,240)),pAdultAge:true,pSpawnWithItems:false);
+map.units.checkContainer();
+var zones = AccessTools.Field(typeof(MapBox),"sim_object_zones").GetValue(map);
+var units = AccessTools.Field(typeof(WorldTile),"_units");
+var capture = AccessTools.Field(typeof(City),"_capturing_units");
+object Invoke(object owner,string name,params object[] args) => AccessTools.Method(owner.GetType(),name).Invoke(owner,args);
+string Signature()
+{
+    var text = new System.Text.StringBuilder();
+    void Members(IEnumerable<Actor> actors)
+    {
+        foreach (var actor in actors) text.Append(actor.id).Append(',');
+        text.Append('|');
+    }
+    foreach(var tile in map.tiles_list)
+        if(tile.hasUnits()) { text.Append(tile.data.tile_id).Append('='); Members((List<Actor>)units.GetValue(tile)); }
+    text.Append("#区块#");
+    foreach(var chunk in map.map_chunk_manager.chunks)
+    {
+        Members(chunk.objects.units_all);
+        foreach(long id in chunk.objects.kingdoms.OrderBy(k=>k)) Members(chunk.objects.getUnits(id));
+    }
+    text.Append("#岛#");
+    foreach(var island in map.islands_calculator.islands) Members(island.actors);
+    text.Append("#城#");
+    foreach(var city in map.cities.list)
+    {
+        var counts = (System.Collections.IDictionary)capture.GetValue(city);
+        foreach(var k in counts.Keys) text.Append(counts[k]).Append(',');
+        foreach(var zone in city.danger_zones) text.Append(zone.GetHashCode()).Append(',');
+        text.Append('|');
+    }
+    return text.ToString();
+}
+int rounds = 0;
+for (int i=0;i<8;i++)
+{
+    Config.paused=false;
+    for(int j=0;j<8;j++) await Game.NextFrame();
+    Config.paused=true;
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),3600);
+    map.units.checkContainer();
+    // 建筑脏区首次重建会改变原版保存的旧阵营空槽。以同一套已提交建筑为起点，连空槽一起比较。
+    Invoke(zones,"recalc");
+    Invoke(zones,"recalc");
+    string optimized = Signature();
+    Invoke(zones,"reset",false);
+    Invoke(map.islands_calculator,"recalcActors");
+    Invoke(zones,"checkUnits");
+    string reference = Signature();
+    if (optimized != reference)
+    {
+        int diff = 0;
+        while (diff < Math.Min(optimized.Length,reference.Length) && optimized[diff]==reference[diff]) diff++;
+        int start = Math.Max(0,diff-32);
+        throw new InvalidOperationException($"轮 {i} 段 {reference.Substring(0,diff).Count(c=>c=='#')} 位置 {diff}\n" +
+            optimized.Substring(start,Math.Min(96,optimized.Length-start))+" vs "+reference.Substring(start,Math.Min(96,reference.Length-start)));
+    }
+    rounds++;
+}
+return new {rounds,alive=map.units.units_only_alive.Count};

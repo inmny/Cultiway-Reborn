@@ -9,35 +9,64 @@ using Cultiway.Const;
 namespace Cultiway.Core.Performance;
 
 /// <summary>
-/// 模拟专用的长驻 worker 池。同一时刻只接受一个 job，以保留原版 job 之间的屏障。
+/// 模拟专用的长驻 worker 池。不同世界共享线程，每个批次独占进度、异常和完成屏障。
 /// </summary>
 internal sealed class SimulationWorkerPool
 {
     internal static SimulationWorkerPool Instance { get; } = new();
 
-    private readonly BlockingCollection<int> workQueue = new();
-    private readonly ManualResetEventSlim operationCompleted = new(true);
-    private readonly object operationLock = new();
+    private readonly BlockingCollection<Operation> workQueue = new();
     private readonly Thread[] workers;
+    private int active;
+    [ThreadStatic] private static bool participating;
 
-    private Action<int> operationAction;
-    private ExceptionDispatchInfo operationException;
-    private int activeGeneration;
-    private int nextGeneration;
-    private int nextIndex;
-    private int endIndex;
-    private int remainingParticipants;
-    private int completionMarked;
-    private int stopRequested;
-    private int executedItems;
-    private int itemCount;
-    private int workerSlots;
-    private long operationStartedAt;
-    private long operationCompletedAt;
-    private long participantBusyTicks;
-    private long mainWaitTicks;
-    private bool operationActive;
-    private bool operationAsynchronous;
+    internal sealed class Operation(int start, int end, Action<int> action, int slots, bool asynchronous)
+    {
+        internal readonly int Count = end - start, Slots = slots;
+        internal readonly bool Asynchronous = asynchronous;
+        internal readonly ManualResetEventSlim Done = new(false);
+        internal readonly long Started = Stopwatch.GetTimestamp();
+        internal long Finished, BusyTicks, WaitTicks;
+        internal int Completed, Claimed;
+        internal ExceptionDispatchInfo Failure;
+        private int next = start - 1;
+        private int remaining = slots + (asynchronous ? 0 : 1);
+        private Action<int> execute = action;
+
+        internal void Execute()
+        {
+            bool nested = participating;
+            participating = true;
+            long begin = Stopwatch.GetTimestamp();
+            int finished = 0;
+            try
+            {
+                while (Volatile.Read(ref Failure) == null)
+                {
+                    int index = Interlocked.Increment(ref next);
+                    if (index >= end) break;
+                    execute(index);
+                    finished++;
+                }
+            }
+            catch (Exception error)
+            {
+                Interlocked.CompareExchange(ref Failure, ExceptionDispatchInfo.Capture(error), null);
+            }
+            finally
+            {
+                participating = nested;
+                Interlocked.Add(ref Completed, finished);
+                Interlocked.Add(ref BusyTicks, Stopwatch.GetTimestamp() - begin);
+                if (Interlocked.Decrement(ref remaining) == 0)
+                {
+                    execute = null;
+                    Finished = Stopwatch.GetTimestamp();
+                    Done.Set();
+                }
+            }
+        }
+    }
 
     private long completedOperations;
     private long completedAsynchronousOperations;
@@ -65,161 +94,65 @@ internal sealed class SimulationWorkerPool
         }
     }
 
-    /// <summary>跨帧批次由原调用者持有。主线程插入的其他计算此时改用本地小批。</summary>
-    internal bool Busy
-    {
-        get { lock (operationLock) return operationActive; }
-    }
+    internal bool Busy => Volatile.Read(ref active) != 0;
 
     internal WorkResult RunIndexed(int startIndex, int exclusiveEndIndex, Action<int> action)
     {
-        ValidateRange(startIndex, exclusiveEndIndex, action);
-        int count = exclusiveEndIndex - startIndex;
-        int backgroundWorkers = Math.Min(workers.Length, Math.Max(0, count - 1));
-        WorkTicket ticket = StartOperation(
-            startIndex,
-            exclusiveEndIndex,
-            action,
-            backgroundWorkers,
-            asynchronous: false);
-
-        if (count > 0)
-        {
-            ExecuteItems(ticket.Generation);
-        }
-
-        SignalParticipantCompleted(ticket.Generation);
-
+        WorkTicket ticket = Start(startIndex, exclusiveEndIndex, action, false);
         Wait(ticket);
         return Complete(ticket);
     }
 
-    internal WorkTicket BeginIndexed(int startIndex, int exclusiveEndIndex, Action<int> action)
+    internal WorkTicket BeginIndexed(int startIndex, int exclusiveEndIndex, Action<int> action) =>
+        Start(startIndex, exclusiveEndIndex, action, true);
+
+    private WorkTicket Start(int start, int end, Action<int> action, bool background)
     {
-        ValidateRange(startIndex, exclusiveEndIndex, action);
-        int count = exclusiveEndIndex - startIndex;
-        int backgroundWorkers = Math.Min(workers.Length, count);
-        WorkTicket ticket = StartOperation(
-            startIndex,
-            exclusiveEndIndex,
-            action,
-            backgroundWorkers,
-            asynchronous: backgroundWorkers > 0);
-
-        // 极小核心数机器没有可用后台 worker 时，同步完成，语义仍然一致。
-        if (count > 0 && backgroundWorkers == 0)
-        {
-            ExecuteItems(ticket.Generation);
-        }
-
-        if (backgroundWorkers == 0)
-        {
-            SignalParticipantCompleted(ticket.Generation);
-        }
-
-        return ticket;
+        ValidateRange(start, end, action);
+        // 池内嵌套批次本地做完，避免所有线程互相等待子任务。
+        int count = end - start;
+        int slots = participating ? 0 : Math.Min(workers.Length, Math.Max(0, background ? count : count - 1));
+        var operation = new Operation(start, end, action, slots, background && slots > 0);
+        Interlocked.Increment(ref active);
+        for (int i = 0; i < slots; i++) workQueue.Add(operation);
+        if (!operation.Asynchronous) operation.Execute();
+        return new WorkTicket(operation);
     }
 
-    internal bool IsCompleted(WorkTicket ticket)
-    {
-        ValidateActiveTicket(ticket);
-        return operationCompleted.IsSet;
-    }
+    internal bool IsCompleted(WorkTicket ticket) => ticket.Current.Done.IsSet;
 
     internal void Wait(WorkTicket ticket)
     {
-        ValidateActiveTicket(ticket);
-        if (operationCompleted.IsSet)
-        {
-            return;
-        }
-
-        long startedAt = Stopwatch.GetTimestamp();
-        operationCompleted.Wait();
-        Interlocked.Add(ref mainWaitTicks, Stopwatch.GetTimestamp() - startedAt);
+        var group = ticket.Current;
+        if (group.Done.IsSet) return;
+        long start = Stopwatch.GetTimestamp();
+        group.Done.Wait();
+        Interlocked.Add(ref group.WaitTicks, Stopwatch.GetTimestamp() - start);
     }
 
     internal bool TryWait(WorkTicket ticket, double maximumMilliseconds)
     {
-        ValidateActiveTicket(ticket);
-        if (operationCompleted.IsSet)
-        {
-            return true;
-        }
-
-        if (maximumMilliseconds <= 0.0)
-        {
-            return false;
-        }
-
-        long startedAt = Stopwatch.GetTimestamp();
-        long maximumTicks = Math.Max(
-            1L,
-            (long)(maximumMilliseconds * Stopwatch.Frequency / 1000.0));
-        long deadline = startedAt + maximumTicks;
-        while (!operationCompleted.IsSet)
-        {
-            if (Stopwatch.GetTimestamp() >= deadline)
-            {
-                Interlocked.Add(ref mainWaitTicks, Stopwatch.GetTimestamp() - startedAt);
-                return false;
-            }
-
-            Thread.SpinWait(64);
-        }
-
-        Interlocked.Add(ref mainWaitTicks, Stopwatch.GetTimestamp() - startedAt);
-        return true;
+        var group = ticket.Current;
+        if (group.Done.IsSet) return true;
+        if (maximumMilliseconds <= 0) return false;
+        long start = Stopwatch.GetTimestamp();
+        long deadline = start + Math.Max(1L, (long)(maximumMilliseconds * Stopwatch.Frequency / 1000.0));
+        while (!group.Done.IsSet && Stopwatch.GetTimestamp() < deadline) Thread.SpinWait(64);
+        Interlocked.Add(ref group.WaitTicks, Stopwatch.GetTimestamp() - start);
+        return group.Done.IsSet;
     }
 
     internal WorkResult Complete(WorkTicket ticket)
     {
-        ValidateActiveTicket(ticket);
-        if (!operationCompleted.IsSet)
-        {
-            throw new InvalidOperationException("模拟 worker 工作尚未完成");
-        }
-
-        ExceptionDispatchInfo exception;
-        WorkResult result;
-        lock (operationLock)
-        {
-            ValidateActiveTicketLocked(ticket);
-            long completedAt = Volatile.Read(ref operationCompletedAt);
-            result = new WorkResult(
-                itemCount,
-                Volatile.Read(ref executedItems),
-                operationStartedAt,
-                completedAt,
-                Math.Max(0L, Interlocked.Read(ref participantBusyTicks)),
-                Math.Max(0L, Interlocked.Read(ref mainWaitTicks)),
-                workerSlots,
-                operationAsynchronous);
-            exception = operationException;
-            if (exception == null && result.ExecutedItems != result.ScheduledItems)
-            {
-                exception = ExceptionDispatchInfo.Capture(
-                    new InvalidOperationException(
-                        "模拟 worker 未完整执行已调度工作: " +
-                        result.ExecutedItems +
-                        "/" +
-                        result.ScheduledItems));
-            }
-
-            operationAction = null;
-            operationException = null;
-            operationActive = false;
-            operationAsynchronous = false;
-            activeGeneration = 0;
-            nextIndex = 0;
-            endIndex = 0;
-            remainingParticipants = 0;
-            itemCount = 0;
-            workerSlots = 0;
-        }
-
+        var group = ticket.Current;
+        if (!group.Done.IsSet || Interlocked.Exchange(ref group.Claimed, 1) != 0)
+            throw new InvalidOperationException("模拟任务未完成或重复提交");
+        Interlocked.Decrement(ref active);
+        var result = new WorkResult(group.Count, group.Completed, group.Started, group.Finished,
+            group.BusyTicks, group.WaitTicks, group.Slots, group.Asynchronous);
         RecordCompletedOperation(result);
-        exception?.Throw();
+        group.Failure?.Throw();
+        if (result.ExecutedItems != result.ScheduledItems) throw new InvalidOperationException("模拟任务未完整执行");
         return result;
     }
 
@@ -254,12 +187,7 @@ internal sealed class SimulationWorkerPool
         double blockedShare = wallTicks > 0L
             ? waitTicks / (double)wallTicks * 100.0
             : 0.0;
-        bool active;
-        lock (operationLock)
-        {
-            active = operationActive;
-        }
-
+        bool active = Busy;
         return string.Format(
             CultureInfo.InvariantCulture,
             "ops={0}(async={1}) items={2} wall={3:0.0}ms busy={4:0.0}ms wait={5:0.0}ms parallel={6:0.00}x slots={7:0.00} util={8:0.0}% blocked={9:0.0}% active={10}",
@@ -294,62 +222,9 @@ internal sealed class SimulationWorkerPool
         }
     }
 
-    private WorkTicket StartOperation(
-        int startIndex,
-        int exclusiveEndIndex,
-        Action<int> action,
-        int backgroundWorkers,
-        bool asynchronous)
-    {
-        WorkTicket ticket;
-        lock (operationLock)
-        {
-            if (operationActive)
-            {
-                throw new InvalidOperationException("模拟 worker 池仍有未提交的工作");
-            }
-
-            operationActive = true;
-            operationAsynchronous = asynchronous;
-            activeGeneration = unchecked(++nextGeneration);
-            if (activeGeneration == 0)
-            {
-                activeGeneration = unchecked(++nextGeneration);
-            }
-
-            operationAction = action;
-            operationException = null;
-            nextIndex = startIndex - 1;
-            endIndex = exclusiveEndIndex;
-            itemCount = exclusiveEndIndex - startIndex;
-            workerSlots = backgroundWorkers;
-            remainingParticipants = backgroundWorkers + (asynchronous ? 0 : 1);
-            completionMarked = 0;
-            stopRequested = 0;
-            executedItems = 0;
-            participantBusyTicks = 0L;
-            mainWaitTicks = 0L;
-            operationStartedAt = Stopwatch.GetTimestamp();
-            operationCompletedAt = 0L;
-            operationCompleted.Reset();
-            ticket = new WorkTicket(activeGeneration);
-        }
-
-        for (int i = 0; i < backgroundWorkers; i++)
-        {
-            workQueue.Add(ticket.Generation);
-        }
-
-        return ticket;
-    }
-
     private void WorkerLoop()
     {
-        foreach (int generation in workQueue.GetConsumingEnumerable())
-        {
-            ExecuteItems(generation);
-            SignalParticipantCompleted(generation);
-        }
+        foreach (Operation group in workQueue.GetConsumingEnumerable()) group.Execute();
     }
 
     private void RecordCompletedOperation(WorkResult result)
@@ -370,87 +245,6 @@ internal sealed class SimulationWorkerPool
             result.WallTicks * result.ParticipantSlots);
     }
 
-    private void ExecuteItems(int generation)
-    {
-        if (generation != Volatile.Read(ref activeGeneration))
-        {
-            return;
-        }
-
-        long startedAt = Stopwatch.GetTimestamp();
-        try
-        {
-            while (Volatile.Read(ref stopRequested) == 0)
-            {
-                int index = Interlocked.Increment(ref nextIndex);
-                if (index >= endIndex)
-                {
-                    break;
-                }
-
-                try
-                {
-                    operationAction(index);
-                    Interlocked.Increment(ref executedItems);
-                }
-                catch (Exception exception)
-                {
-                    Interlocked.CompareExchange(
-                        ref operationException,
-                        ExceptionDispatchInfo.Capture(exception),
-                        null);
-                    Volatile.Write(ref stopRequested, 1);
-                    break;
-                }
-            }
-        }
-        finally
-        {
-            Interlocked.Add(
-                ref participantBusyTicks,
-                Stopwatch.GetTimestamp() - startedAt);
-        }
-    }
-
-    private void MarkOperationCompleted(int generation)
-    {
-        if (generation != Volatile.Read(ref activeGeneration) ||
-            Interlocked.CompareExchange(ref completionMarked, 1, 0) != 0)
-        {
-            return;
-        }
-
-        Volatile.Write(ref operationCompletedAt, Stopwatch.GetTimestamp());
-        operationCompleted.Set();
-    }
-
-    private void SignalParticipantCompleted(int generation)
-    {
-        if (generation == Volatile.Read(ref activeGeneration) &&
-            Interlocked.Decrement(ref remainingParticipants) == 0)
-        {
-            MarkOperationCompleted(generation);
-        }
-    }
-
-    private void ValidateActiveTicket(WorkTicket ticket)
-    {
-        lock (operationLock)
-        {
-            ValidateActiveTicketLocked(ticket);
-        }
-    }
-
-    private void ValidateActiveTicketLocked(WorkTicket ticket)
-    {
-        if (!ticket.IsValid ||
-            !operationActive ||
-            ticket.Generation != activeGeneration)
-        {
-            throw new InvalidOperationException("模拟 worker ticket 已失效");
-        }
-    }
-
     private static void ValidateRange(
         int startIndex,
         int exclusiveEndIndex,
@@ -467,15 +261,11 @@ internal sealed class SimulationWorkerPool
         }
     }
 
-    internal readonly struct WorkTicket
+    internal readonly struct WorkTicket(Operation operation)
     {
-        internal WorkTicket(int generation)
-        {
-            Generation = generation;
-        }
-
-        internal int Generation { get; }
-        internal bool IsValid => Generation != 0;
+        internal bool IsValid => operation != null;
+        internal Operation Current => IsValid && Volatile.Read(ref operation.Claimed) == 0
+            ? operation : throw new InvalidOperationException("模拟任务已失效");
     }
 
     internal readonly struct WorkResult

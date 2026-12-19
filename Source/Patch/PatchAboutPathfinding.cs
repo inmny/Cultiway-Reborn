@@ -22,7 +22,7 @@ using SkillManager = Cultiway.Core.Skills.SkillRuntime;
 
 namespace Cultiway.Patch
 {
-    internal static class PatchAboutPathfinding
+    internal static partial class PatchAboutPathfinding
     {
         private const float DiagonalTileDistance = 1.41421356237f;
         private const float CalibrationRepeatCooldownSeconds = 0.25f;
@@ -454,13 +454,8 @@ namespace Cultiway.Patch
                 return;
             }
 
-            if (actor.hasRangeAttack())
-            {
-                return;
-            }
-
             var action = actor.hasTask() ? actor.ai.action : null;
-            if (action == null || !action.calibrate_target_position)
+            if (action == null || !action.calibrate_target_position || actor.hasRangeAttack())
             {
                 return;
             }
@@ -503,7 +498,21 @@ namespace Cultiway.Patch
             bool checksWalls = barriers?.HasGroundBarriers == true;
             var movementBudget = actor._current_combined_movement_speed * elapsed;
             var canFlip = actor.asset.can_flip && actor.checkFlip();
+            // 大多数步只在同一段内移动。触及端点、起步重合和需要过墙的段继续走完整流程。
+            if (!checksWalls && walkedDistance == 0f && movementBudget > 0f)
+            {
+                Vector2 start = actor.current_position, end = actor.next_step_position;
+                float x = end.x - start.x, y = end.y - start.y;
+                float squared = x * x + y * y;
+                if (squared >= movementBudget * movementBudget && squared > 0f)
+                {
+                    if (canFlip) actor.setFlip(start.x < end.x);
+                    actor.current_position = MoveWithinSegment(start, x, y, movementBudget, squared);
+                    return;
+                }
+            }
             var customPathCursor = default(PathFinder.ReadyPathCursor);
+            Vector2 origin = actor.current_position;
 
             for (int i = 0; i < 256; i++)
             {
@@ -531,22 +540,11 @@ namespace Cultiway.Patch
                 if (!reachesTarget)
                 {
                     if (movementDelta <= 0f || distSq <= 0f) return;
-                    var scale = movementDelta / Mathf.Sqrt(distSq);
-                    destination = new Vector2(current.x + dx * scale, current.y + dy * scale);
+                    destination = MoveWithinSegment(current, dx, dy, movementDelta, distSq);
                 }
 
                 // 普通寻路直达这个入口。每一小段都要在写入位置、消费路径点之前检查墙面。
-                if (checksWalls)
-                {
-                    var allowed = barriers.RestrictGroundActor(actor, current, destination);
-                    if (allowed != destination)
-                    {
-                        actor.current_position = allowed;
-                        actor.dirty_current_tile = true;
-                        actor.stopMovement();
-                        return;
-                    }
-                }
+                if (checksWalls && ClipMovement(actor, barriers, current, destination)) return;
 
                 actor.current_position = destination;
                 if (!reachesTarget) return;
@@ -562,7 +560,17 @@ namespace Cultiway.Patch
                 }
 
                 walkedDistance += walked;
+                if (walked > 0f && movementBudget > walkedDistance && actor.current_position.Equals(destination))
+                    MovementTurns.Main.Corner(actor, origin, elapsed, walkedDistance / movementBudget);
             }
+        }
+
+        /// <summary>首段和剩余步长共用相同的浮点顺序。</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector2 MoveWithinSegment(Vector2 start, float x, float y, float distance, float squared)
+        {
+            float scale = distance / Mathf.Sqrt(squared);
+            return new Vector2(start.x + x * scale, start.y + y * scale);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -702,10 +710,7 @@ namespace Cultiway.Patch
         [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.u1_checkInside))]
         private static bool u1_checkInside_prefix(Actor __instance)
         {
-            if (!__instance.isInsideSomething())
-            {
-                return false;
-            }
+            // 这里仅同步船内乘客。普通步行者无需查询建筑、附体和小世界归属。
             if (__instance.is_inside_boat)
             {
                 Actor actor = __instance.inside_boat?.actor ?? World.world.units.get(__instance.data.transportID);

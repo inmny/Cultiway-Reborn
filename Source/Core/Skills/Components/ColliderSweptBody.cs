@@ -15,8 +15,12 @@ internal struct ColliderSweptBody(Vector3 start, Vector3 end, float radius, Abil
     private SpatialVisualMeshInstance previousPose = pose, currentPose = pose;
     private readonly AbilityMeshSurface surface = surface;
 
+    internal readonly SpatialVisualMeshInstance? StoppedPose => stopped ? currentPose : null;
+    private bool stopped;
+
     internal void Move(in ColliderSweptBody next)
     {
+        stopped = false;
         previousStart = currentStart;
         previousEnd = currentEnd;
         previousRadius = currentRadius;
@@ -27,8 +31,34 @@ internal struct ColliderSweptBody(Vector3 start, Vector3 end, float radius, Abil
         currentPose = next.currentPose;
     }
 
-    internal readonly Vector3 PositionAt(float fraction) =>
-        new Spells.SpellFlightSegment(previousPose.Position, currentPose.Position).At(fraction);
+    private readonly AbilitySweepTurn Turn => new(new AbilitySweepPose(previousPose.Position, previousPose.Rotation),
+        new AbilitySweepPose(currentPose.Position, currentPose.Rotation));
+
+    /// <summary>地形、屏障、实际挡点与器身投影使用同一条旋转路径。</summary>
+    internal readonly Vector3 PointAt(float along, float fraction) => Turn.Point(
+        Vector3.Lerp(previousStart, previousEnd, along), Vector3.Lerp(currentStart, currentEnd, along), fraction);
+
+    internal readonly int ArcSteps(float radius)
+    {
+        var turn = Turn;
+        if (!turn.Active) return 1;
+        turn.Measure(previousStart, currentStart, out _, out float a);
+        turn.Measure(previousEnd, currentEnd, out _, out float b);
+        return Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max(a, b) / Mathf.Max(.005f, radius * .1f))), 1, 32);
+    }
+
+    /// <summary>沿接触时的转角停下，显示端与后续回程从该姿态继续。</summary>
+    internal SpatialVisualMeshInstance StopAt(float fraction, Vector3 offset)
+    {
+        var rotation = Quaternion.Slerp(previousPose.Rotation, currentPose.Rotation, fraction);
+        var position = Vector3.Lerp(previousPose.Position, currentPose.Position, fraction) + offset;
+        currentStart = PointAt(0, fraction) + offset;
+        currentEnd = Turn.Point(previousEnd, currentEnd, fraction) + offset;
+        currentRadius = Mathf.Lerp(previousRadius, currentRadius, fraction);
+        currentPose = currentPose.At(position, rotation, Vector3.Lerp(previousPose.Scale, currentPose.Scale, fraction));
+        stopped = true;
+        return currentPose;
+    }
 
     internal readonly AbilityCapsule Before(float scale) => new(0, previousStart, previousEnd, previousRadius * scale, null);
     internal readonly AbilityCapsule After(float scale) => new(0, currentStart, currentEnd, currentRadius * scale, null);

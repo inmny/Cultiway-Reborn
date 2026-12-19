@@ -971,6 +971,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         ClearConstructionIndex();
         simulation.WorldClearing?.Invoke();
         worldGeneration++;
+        simulation.timeline.Reset(Core.Performance.SimulationTime.WorldKey);
         steam.Clear();
         windScars.Clear();
         ClearFrostCoatings();
@@ -1161,6 +1162,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>单次施放的主线程对象绑定与去重记录。</summary>
     private sealed class RunningCast
     {
+        /// <summary>每次施放独立保留经过的空间格，同一格内仍按真实形状逐段检查。</summary>
+        internal readonly AbilityContactIndex.Cursor ActorCursor = new();
         /// <summary>需要上挑的动作保存选中目标的真实受力，在共同边界只决定一次。</summary>
         internal bool ConfirmedTargetLift, CheckedTargetLift;
 
@@ -1398,6 +1401,12 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
 
         /// <summary>上次完整推进的实际世界时间；不使用可能未包含加速倍率的调度步长。</summary>
         internal double LastWorldTime;
+        /// <summary>本轮可独立按绝对时刻求解的身体，不依赖其它施放的中间末态。</summary>
+        internal bool IndependentPose;
+        /// <summary>由自身阶段、步法、脉冲与转角共同给出的安全上界。只有无作用段可保留。</summary>
+        internal float QuietBoundary;
+        /// <summary>已确认较短时间后仍可继续使用的纯数值作用轨迹。</summary>
+        internal StrikeForecast Forecast;
 
         /// <summary>没有附加行为的固定世界条件，可在没有其他交互时单独计时。</summary>
         internal bool StandingWorldCondition;

@@ -28,6 +28,7 @@
       <section class="watch">
         <div class="player panel" id="player">
           <video playsinline muted loop id="movie" preload="auto"></video>
+          <canvas id="contactLayer" hidden></canvas>
           <canvas id="diagram" hidden width="840" height="470"></canvas>
           <div class="topline"><span id="caption"></span><button id="switch"></button></div>
           <div class="subtitles"><span id="ours"></span><span id="theirs"></span></div>
@@ -50,7 +51,44 @@
             <span id="totals"></span><button id="compare" hidden></button><button id="reuse">载入此局</button>
           </div>
           <div id="timeline"></div>
+          <details id="measurements" hidden>
+            <summary>帧耗、预测与实际接触</summary>
+            <p id="captureTimes"></p>
+            <p id="workCounts" hidden></p>
+            <label id="traceOption" hidden><input id="traceEnabled" type="checkbox" /> 显示扫掠轴迹和触点　青色为预测，橙色为提前截停的段，金点为接触</label>
+            <label id="frontOption" hidden><input id="frontEnabled" type="checkbox" /> 显示各组预测包围与推进时长</label>
+            <div id="impacts"></div>
+          </details>
         </section>
+        <details id="benchmark" class="panel">
+          <summary>无录像性能对照</summary>
+          <div class="row">
+            <button id="openComparison">读取对照文件</button>
+            <input hidden id="comparisonFile" type="file" accept=".json" />
+            <select hidden id="sceneComparison" aria-label="性能场景"></select>
+          </div>
+          <p id="benchmarkNote">选取 compare_performance.py 导出的 JSON，查看同场两版的帧耗和实际工作量。</p>
+          <div id="caseReplay" hidden>
+            <div class="row"><b>同场景另录</b><label>速度 <select id="caseSpeed"><option>0.25×</option><option>0.5×</option><option selected>1×</option></select></label></div>
+            <video id="caseVideo" controls playsinline loop muted preload="metadata"></video>
+          </div>
+          <div id="frameChart" hidden>
+            <div class="row"><span><i></i>改前　<i></i>改后 · 每帧毫秒</span><select id="runIndex" aria-label="对照轮次"></select></div>
+            <canvas id="intervals" width="900" height="172" aria-label="改前改后逐帧耗时，移动指针查看帧号"></canvas>
+            <output id="frameReading"></output>
+          </div>
+          <div id="localTimes" hidden>
+            <div class="row"><b>局部预测时段</b><output id="frontReading"></output></div>
+            <canvas id="frontPlot" width="900" height="92" aria-label="各组独立预测时长"></canvas>
+            <input id="frontStep" aria-label="选择复核时点" type="range" min="0" value="0" step="1" />
+            <output id="frontDetail"></output>
+          </div>
+          <table hidden id="statistics">
+            <thead><tr><th>指标</th><th>改前</th><th>改后</th><th>变化</th></tr></thead>
+            <tbody id="metricRows"></tbody>
+          </table>
+          <p id="rounds"></p>
+        </details>
         <section class="library">
           <div class="row">
             <h2>演武留影</h2>

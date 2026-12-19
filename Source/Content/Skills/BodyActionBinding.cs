@@ -447,9 +447,14 @@ internal sealed partial class BodyActionBinding
 
     /// <summary>借用器物被换走、损坏或失去时立即失效，不能用旧外观继续结算。</summary>
     /// <param name="actor">来源身体。</param>
-    internal bool IsValid(Actor actor) => IsCurrent(actor) && (Joint == null ? InputProblem(actor.GetExtend(), action, weapon, grip) == null :
-        CanUseJoint(actor.GetExtend(), action.HasNamedSupportMotion) &&
-        (action.HasNamedSupportMotion || CanStart(Frame(ConstructedAbilityService.BodyFoot(actor), SpatialActorPose.Height(actor)))));
+    internal bool IsValid(Actor actor)
+    {
+        if (!IsCurrent(actor)) return false;
+        if (!actor.TryReadExtend(out var owner)) owner = actor.GetExtend();
+        if (Joint == null) return InputProblem(owner, action, weapon, grip) == null;
+        return CanUseJoint(owner, action.HasNamedSupportMotion) &&
+            (action.HasNamedSupportMotion || CanStart(Frame(ConstructedAbilityService.BodyFoot(actor), SpatialActorPose.Height(actor))));
+    }
 
     /// <summary>原地真实关节须先有自己的实际承托，受理前不支付。</summary>
     /// <param name="frame">同轮身体和地面。</param>

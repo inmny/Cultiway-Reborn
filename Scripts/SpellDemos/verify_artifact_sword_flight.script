@@ -92,7 +92,7 @@ void VerifyBlade(Entity execution, object pose)
     object surface = Field(geometry, "Blade"), model = Field(pose, "Model");
     object actual = ContactBody(execution);
     Check(surface != null && ReferenceEquals(surface, Field(actual, "surface")), "正式飞剑发布当前组合刃面");
-    var vertices = (Vector3[])Field(surface, "Triangles");
+    var vertices = (Vector3[])Field(Field(surface, "mesh"), "Points");
     Vector3 tip = vertices.OrderByDescending(p => p.y).First();
     Vector3 edge = vertices.OrderByDescending(p => p.x).First();
     float top = vertices.Max(p => p.y), baseY = vertices.Min(p => p.y);

@@ -112,7 +112,14 @@ public sealed class PersonSnapshot
     {
         columns = keys.Select((key,i) => (key,i)).ToDictionary(x => x.key, x => x.i, StringComparer.Ordinal);
         world = lifetime;
-        parts = entries.OrderBy(p => p.First).ToArray();
+        parts = entries.ToArray();
+        // 已登记的连续成员通常已有序，活动人物在尾端。只在确有逆序时排序一次。
+        for (int i = 1; i < parts.Length; i++)
+        {
+            if (parts[i - 1].First <= parts[i].First) continue;
+            Array.Sort(parts, (a, b) => a.First.CompareTo(b.First));
+            break;
+        }
         for (int i = 1; i < parts.Length; i++)
             if (parts[i - 1].First + parts[i - 1].Length > parts[i].First) throw new InvalidOperationException("重复的人物编号 " + parts[i].First);
     }
@@ -222,6 +229,17 @@ public sealed class PersonSnapshot
         var needed = new HashSet<string>(where?.Fields ?? Array.Empty<string>()) { sort };
         if (group != null) needed.Add(group);
         var indices = needed.Where(columns.ContainsKey).Select(k => columns[k]).ToArray();
+        // 先从末端几个完整数值段取得保底门槛。只跳过严格劣于门槛的整段，平分仍按编号。
+        int seed = descending ? int.MinValue : int.MaxValue;
+        if (take > 0 && where == null && after == null && group == null && sort != "id" && sort != "actor.id")
+        {
+            int column = columns[sort];
+            for (int i = finish - 1; i >= begin && i >= finish - 32; i--)
+            {
+                if (parts[i].Length < take || parts[i].Columns[column] is not PersonPages.Piece { Summary: { } bounds }) continue;
+                seed = descending ? Math.Max(seed, bounds.Minimum) : Math.Min(seed, bounds.Maximum);
+            }
+        }
         for (int index = begin; index < finish; index++)
         {
             var block = parts[index];
@@ -229,8 +247,13 @@ public sealed class PersonSnapshot
             long id = block.First, end = id + block.Length;
             object ReadAt(string key) => Value(block, id, key);
             Func<string,object> read = ReadAt;
-            bool hasNumbers = indices.Any(at => block.Columns[at] is PersonPages.Piece);
-            bool dynamic = hasNumbers || needed.Contains("id") || needed.Contains("actor.id") || indices.Any(at => block.Columns[at] == null);
+            bool hasNumbers = false, dynamic = needed.Contains("id") || needed.Contains("actor.id");
+            foreach (int column in indices)
+            {
+                object value = block.Columns[column];
+                if (value is PersonPages.Piece) { hasNumbers = dynamic = true; break; }
+                if (value == null) dynamic = true;
+            }
             if (where?.ExactId is long target)
             {
                 if (target < id || target >= end) continue;
@@ -289,8 +312,9 @@ public sealed class PersonSnapshot
                 if (take > 0 && best.Count == take) boundary = Convert.ToInt32(best.Max.Value);
                 bool full = id == numbers.First && end == numbers.End;
                 var summary = numbers.Summary;
-                if (full && summary != null && (take == 0 || best.Count == take &&
-                    (descending ? summary.Maximum <= boundary : summary.Minimum >= boundary)))
+                if (full && summary != null && (take == 0 ||
+                    (descending ? summary.Maximum < seed : summary.Minimum > seed) ||
+                    best.Count == take && (descending ? summary.Maximum <= boundary : summary.Minimum >= boundary)))
                 {
                     page.Numeric += block.Length;
                     page.Matched += block.Length;

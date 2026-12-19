@@ -1,0 +1,53 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+using Cultiway.Core.Skills;
+
+// 使用同一批数值，比较普通索引与按原编号更新的索引，包括同帧变更后的下一轮。
+var type = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Skills.AbilityContactIndex", true);
+object Index() => AccessTools.Constructor(type, new[] {typeof(float)}).Invoke(new object[]{8f});
+var rolling = Index();
+var fresh = Index();
+var begin = AccessTools.Method(type, "BeginRefit");
+var end = AccessTools.Method(type, "EndRefit");
+var refit = AccessTools.Method(type, "Refit");
+var add = AccessTools.Method(type, "Add");
+var update = AccessTools.Method(type, "Update");
+var query = AccessTools.Method(type, "Query");
+var clear = AccessTools.Method(type, "Clear");
+var seed = new System.Random(512);
+var a = new List<int>();
+var b = new List<int>();
+int checkedCount = 0;
+for (int round = 0; round < 40; round++)
+{
+    clear.Invoke(fresh, null);
+    begin.Invoke(rolling, null);
+    int count = round % 7 == 0 ? 0 : 128 - round % 11;
+    for (int i = 0; i < count; i++)
+    {
+        float side = i == round ? 250 : seed.Next(1, 12);
+        var bounds = new Bounds(new Vector3(i % 10 * 4 + round, i / 10 * 4, round % 6), Vector3.one * side);
+        refit.Invoke(rolling, new object[]{i, bounds});
+        add.Invoke(fresh, new object[]{bounds});
+    }
+    end.Invoke(rolling, new object[]{count});
+    if (count > 0 && round % 4 == 0)
+    {
+        var change = new object[]{0, new Bounds(new Vector3(35,21,3),Vector3.one*7)};
+        update.Invoke(rolling, change);
+        update.Invoke(fresh, change);
+    }
+    for (int j = 0; j < 60; j++)
+    {
+        var bounds = new Bounds(new Vector3(seed.Next(-5,95),seed.Next(-10,65),0),Vector3.one*(j==0?320:11));
+        query.Invoke(rolling, new object[]{bounds,a});
+        query.Invoke(fresh, new object[]{bounds,b});
+        if (!a.SequenceEqual(b)) throw new Exception($"格内顺序发生变化，轮次 {round} 查询 {j}");
+        checkedCount++;
+    }
+    await Game.NextFrame();
+}
+return new {checkedCount};

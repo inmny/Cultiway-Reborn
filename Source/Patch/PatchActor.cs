@@ -510,9 +510,17 @@ internal static class PatchActor
         StopIdleAnimation(actor) = actor.hasStopIdleAnimation();
     }
 
+    /// <summary>归属变化后等待下一次正式规划，避免在阵营变更回调里直接出手。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.setKingdom))]
+    private static void ChangedKingdom(Actor __instance)
+    {
+        if (__instance.data != null) CombatWorldService.WakeObservers(__instance.id);
+    }
+
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.clearManagers))]
     private static void clearManagers_postfix(Actor __instance)
     {
+        CombatWorldService.WakeObservers(__instance.id);
         WorldboxGame.I.GeoRegions.SetDirtyUnitsForTile(__instance.current_tile);
 
         var ae = __instance.GetExtend();
@@ -592,6 +600,7 @@ internal static class PatchActor
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.Dispose))]
     private static void Dispose_prefix(Actor __instance)
     {
+        if (__instance.data != null) CombatWorldService.RemoveActor(__instance);
         if (!__instance.CheckExtend())
         {
             return;
@@ -604,7 +613,6 @@ internal static class PatchActor
             PathFinder.Instance.Cleanup(__instance.data.id);
         }
 
-        CombatWorldService.RemoveActor(__instance);
         ae.Dispose();
     }
 }

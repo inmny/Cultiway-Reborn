@@ -439,9 +439,9 @@ internal sealed class CooperativeActorPostRunner : ICooperativeBatchPostRunner<B
 
         if (TacticalCombatSettings.Enabled)
         {
-            if (actor._beh_skip && !CombatWorldService.IsEngaged(actor)) return;
+            if (!CombatWorldService.SearchDue(actor)) return;
             if (!CombatWorldService.ShouldTakeOver(actor)) return;
-            CombatPlanningWorkItem planning = CombatWorldService.PreparePlanning(actor);
+            CombatPlanningWorkItem planning = CombatWorldService.PrepareOwned(actor);
             if (planning == null) return;
             RentWorkItem().Configure(planning);
             return;

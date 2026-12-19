@@ -168,7 +168,7 @@ internal sealed class BodyGroundRecovery
                 point = requested.Point + Vector3.forward * lift;
                 requested = new BodySurfaceTransform(body.Geometry.Center, point, requested.Rotation);
                 // 手足向真实地面求解后，整体校正会再次改变可达范围，有限次重新核对同一顶点。
-                if (body.Rig != null)
+                if (body.Rig != null && lift != 0f)
                     for (int pass = 0; pass < 3; pass++)
                     {
                         State aligned = next; aligned.Transform = requested;
@@ -181,8 +181,9 @@ internal sealed class BodyGroundRecovery
 
             // 地面已按同一真实顶点维持承托，三角面扫掠这里只检查其余环境。
             State sampledNext = next; sampledNext.Transform = requested;
-            bool blocked = body.Rig != null ? body.Rig.Blocked(Bones(value, terrain), Bones(sampledNext, terrain), terrain, obstacles, value.Support + height * .2f)
-                : BodySurfaceSweep.Find(body.Geometry, value.Transform, requested, terrain, obstacles, out _, ground: false);
+            bool blocked = obstacles.Count > 0 && (body.Rig != null
+                ? body.Rig.Blocked(Bones(value, terrain), Bones(sampledNext, terrain), terrain, obstacles, value.Support + height * .2f)
+                : BodySurfaceSweep.Find(body.Geometry, value.Transform, requested, terrain, obstacles, out _, ground: false));
             if (blocked)
             {
                 requested = value.Transform;

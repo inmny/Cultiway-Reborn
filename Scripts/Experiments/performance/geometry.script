@@ -1,0 +1,123 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Threading;
+using UnityEngine;
+using Cultiway.Content;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new InvalidOperationException();
+var assembly = typeof(ActorJobs).Assembly;
+const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+Type Core(string name) => assembly.GetType("Cultiway.Core." + name, true);
+object Make(string name, params object[] args)
+{
+    var constructor = Core(name).GetConstructors(flags).Single(c => c.GetParameters().Length >= args.Length &&
+        c.GetParameters().Skip(args.Length).All(p => p.HasDefaultValue));
+    return constructor.Invoke(args.Concat(constructor.GetParameters().Skip(args.Length).Select(p => p.DefaultValue)).ToArray());
+}
+void Check(bool passed, string detail)
+{
+    if (!passed) throw new InvalidOperationException(detail);
+}
+var random = new System.Random(157);
+float Next() => (float)random.NextDouble();
+var origin = new Vector3(100, 100, 2);
+var faces = new List<Vector3[]>();
+for (int i = 0; i < 48; i++)
+{
+    Vector3 p = Vector3.right * (i / 8f - 3);
+    faces.Add(new[] {p, p + new Vector3(.16f, .1f, 0), p + new Vector3(.16f, 0, .13f), p + Vector3.right * .16f});
+}
+var mesh = Make("Skills.AbilityMeshSurface", faces);
+object Pose(Vector3 at, float degrees, int sign) => Make("Visuals.SpatialVisualMeshInstance", null, at,
+    Quaternion.Euler(0, 0, degrees), new Vector3(sign, 1f, 1.2f), Color.white, false, false, null, null, true,
+    Enum.ToObject(Core("Visuals.SpatialSurface"), 0));
+int hits = 0;
+var trace = Core("Skills.AbilityMeshSweep").GetMethod("Trace", flags);
+for (int i = 0; i < 600; i++)
+{
+    bool plane = i % 3 == 0;
+    var from = Pose(origin, Next() * 180, i % 2 == 0 ? -1 : 1);
+    var to = Pose(origin + Vector3.right * (i % 4 == 0 ? 24 : 2), Next() * 180, i % 2 == 0 ? -1 : 1);
+    var sweep = Make("Skills.AbilityMeshSweep", mesh, from, to, null);
+    var point = new Vector3(99 + 6 * Next(), 97 + 6 * Next(), plane ? 0 : 1);
+    var shape = Make("Skills.AbilityCapsule", 0, point, plane ? point : point + Vector3.forward * 2, i % 7 == 0 ? .00001f : .34f, null);
+    var slow = new object[] {shape, plane, false, null, null, null};
+    var fast = new object[] {shape, plane, true, null, null, null};
+    var hit = (bool)trace.Invoke(sweep, slow);
+    Check(hit == (bool)trace.Invoke(sweep, fast) && slow.Skip(3).SequenceEqual(fast.Skip(3)), "扫掠不一致 " + i);
+    if (hit) hits++;
+    if (i == 0)
+    {
+        var collider = Make("Skills.Components.ColliderSweptBody", origin, origin+Vector3.right, .2f, mesh, from);
+        var next = Make("Skills.Components.ColliderSweptBody", origin+24*Vector3.right, origin+25*Vector3.right, .2f, mesh, to);
+        collider.GetType().GetMethod("Move", flags).Invoke(collider, new[]{next});
+        var stop = collider.GetType().GetMethod("StopAt", flags).Invoke(collider,new object[]{.25f,Vector3.zero});
+        Check((Vector3)stop.GetType().GetField("Position", flags).GetValue(stop) == origin+6*Vector3.right, "挡点");
+    }
+}
+Check(hits > 30 && hits < 550,"没有覆盖两类结果");
+var poolType = Core("Performance.SimulationWorkerPool");
+var pool = poolType.GetProperty("Instance", flags).GetValue(null);
+object Run(string method, params object[] args) => poolType.GetMethod(method, flags).Invoke(pool,args);
+var index = Make("Skills.AbilityContactIndex", true, 2f);
+var add = index.GetType().GetMethod("Add", flags);
+var query = index.GetType().GetMethod("QueryRange", flags);
+var update = index.GetType().GetMethod("Update", flags);
+var area = new Bounds(origin, Vector3.one * 4);
+add.Invoke(index, new object[]{area});
+add.Invoke(index, new object[]{new Bounds(Vector3.zero,Vector3.one * 10000)});
+var cursors = Enumerable.Range(0, 32).Select(i => Make("Skills.AbilityContactIndex+Cursor",true)).ToArray();
+int calls = 0;
+for (int pass = 0; pass < 2; pass++)
+{
+    var ticket = Run("BeginIndexed",0,16,(Action<int>)(i => {
+        var ids = new List<int>();
+        for (int j = 0; j < 8; j++)
+        {
+            query.Invoke(index, new object[]{area, ids, 0, cursors[i]});
+            Check(ids.Count == 2-pass && ids.Distinct().Count() == ids.Count, "候选");
+        }
+        Run("RunIndexed", 0, 2, (Action<int>)(k => Interlocked.Increment(ref calls)));
+    }));
+    Run("RunIndexed", 0, 16, (Action<int>)(i => Interlocked.Increment(ref calls)));
+    Run("Wait", ticket);
+    Run("Complete", ticket);
+    update.Invoke(index,new object[]{0,new Bounds(Vector3.zero,Vector3.one)});
+}
+bool threw = false;
+try { Run("RunIndexed", 0, 4, (Action<int>)(i => throw new InvalidOperationException("batch"))); }
+catch (TargetInvocationException e) { threw = e.InnerException.Message == "batch"; }
+Run("RunIndexed",0,1,(Action<int>)(i => Interlocked.Increment(ref calls)));
+Check(threw && calls == 97, "并发批次");
+// 中途撤销只等待并丢弃本组，不妨碍另一个世界提交。
+int second = 0;
+var dropped = Run("BeginIndexed",0,12,(Action<int>)(i => Thread.SpinWait(20)));
+var kept = Run("BeginIndexed",0,24,(Action<int>)(i => Interlocked.Increment(ref second)));
+Run("WaitAndDiscard",dropped);
+Run("Wait",kept);
+Run("Complete",kept);
+Check(second == 24,"撤销跨组污染");
+// 方体和椭球的原始扫掠结果必须落在同一个粗筛范围内。
+var volumeType = typeof(Cultiway.Core.Skills.Spells.SpellVolume);
+var limit = volumeType.GetMethod("SweepBounds",flags);
+int inside = 0;
+for (int sample = 0; sample < 500; sample++)
+{
+    var forward = (Vector2)(Quaternion.Euler(0,0,Next()*360) * Vector3.right);
+    var half = new Vector3(Next()*6+.01f,Next()*4+.01f,1);
+    var first = new Cultiway.Core.Skills.Spells.SpellVolume(origin, half, forward, sample%2==0);
+    var travel = new Vector3(Next()*12,Next()*4,0);
+    var last = new Cultiway.Core.Skills.Spells.SpellVolume(origin+travel, half*1.3f, Vector2.Perpendicular(forward), sample%2==0);
+    var rect = (Rect)limit.Invoke(null,new object[]{first,last,travel,.42f});
+    for (int j=0;j<8;j++)
+    {
+        var point = origin+new Vector3(Next()*18-6,Next()*14-7,0);
+        if (!first.SweepPoint(point,point-travel,.42f,out _) && !last.SweepPoint(point,point,.42f,out _)) continue;
+        Check(rect.Contains(point),"体积粗筛遗漏");
+        inside++;
+    }
+}
+Check(inside>0,"体积没有命中");
+return new {hits, misses=600-hits, calls, threw, second, inside};
