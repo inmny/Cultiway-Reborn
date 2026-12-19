@@ -17,6 +17,8 @@ internal sealed class SubWorldSaveData
 /// <summary>一个小世界的真实地图、局部时间与本地对象。</summary>
 internal sealed class SubWorldInstanceSaveData
 {
+    /// <summary>旧档缺省，无层间通道。</summary>
+    public SubWorldLayer Layer;
     /// <summary>实例记录版本。</summary>
     public int Version = 1;
     /// <summary>稳定实例编号。</summary>
@@ -170,6 +172,7 @@ internal sealed class SubWorldResourceState
 /// <summary>一只本地动物的栖息地和下次活动时间。</summary>
 internal sealed class SubWorldAnimalActivity
 {
+    public float Exposure;
     public int Home;
     public int Sequence;
     public double NextAt;

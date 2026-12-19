@@ -5,6 +5,9 @@ using UnityEngine;
 
 namespace Cultiway.Core.Visuals.WorldEffects;
 
+/// <summary>本地坐标画稿的原点。只有显式挂载的画稿使用此变换，地图画布照常使用世界坐标。</summary>
+internal sealed class PixelWorldOrigin : MonoBehaviour { }
+
 /// <summary>保留画师的像素坐标。形状和着色规则直接交给显卡。</summary>
 internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 {

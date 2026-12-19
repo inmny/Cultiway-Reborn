@@ -87,20 +87,29 @@ internal sealed partial class SubWorldSimulation
     private void UpdateRuin(SubWorldManager worlds, SubWorldRuntime runtime)
     {
         CheckOutpost(runtime);
+        if (runtime.Layer != null) MeetResidents(worlds, runtime);
         bool occupied = false;
-        foreach (var visitor in worlds.GetVisitors(runtime))
+        foreach (var visitor in worlds.GetVisitors(runtime).ToArray())
         {
+            if (runtime.Animals.ContainsKey(visitor.Local)) continue;
             occupied = true;
+            if (runtime.AfterStep != null) continue;
+            if (runtime.WithdrawalFailures.ContainsKey(visitor.Local))
+            {
+                runtime.TryWithdraw(visitor.Local);
+                continue;
+            }
             if (!runtime.Tasks.Owns(visitor.Local) && !runtime.Withdrawals.Contains(visitor.Actor.getID()) &&
+                !Explore(worlds, runtime, visitor.Actor, visitor.Local) &&
                 !ContinueBuilding(runtime, visitor.Actor, visitor.Local))
                 runtime.TryWithdraw(visitor.Local);
         }
-        if (occupied || travelling.ContainsValue(runtime.InstanceId) || runtime.Clock.IsPaused) return;
+        if (runtime.Layer?.Parent > 0 || occupied || travelling.ContainsValue(runtime.InstanceId) || runtime.Clock.IsPaused) return;
         var gate = World.world.buildings.get(runtime.EntranceId);
         WorldTile point = SubWorldManager.EntranceApproach(gate);
         if (point == null || !gate.isUsable()) return;
         // 先筛选来得及出发的访客，再按其所在城市的需求与实际通路选材。
-        if (runtime.Resources.Count == 0 || runtime.Resources.Values.All(resource => resource.Depleted)) return;
+        if (runtime.Resources.Count == 0 || runtime.Layer == null && runtime.Resources.Values.All(resource => resource.Depleted)) return;
         Actor best = null;
         int distance = 17;
         var candidates = runtime.TemplateId == SubWorldTemplates.RuinedDaoGround.id
@@ -133,10 +142,11 @@ internal sealed partial class SubWorldSimulation
             target = pair.Key;
             fewestSteps = cost;
         }
-        if (target == 0) return;
+        if (target == 0 && runtime.Layer?.Doors.Any(d => !d.Sealed) != true) return;
         void Gather(long local)
         {
-            if (!ContinueBuilding(runtime, best, local) && !runtime.TryGather(local, target)) runtime.TryWithdraw(local);
+            if (ContinueBuilding(runtime, best, local)) return;
+            if (target == 0 ? !Descend(runtime, local) : !runtime.TryGather(local, target)) runtime.TryWithdraw(local);
         }
         // 已在门前的访客可直接交接，避免重新寻路期间原版行为把人带离门口。
         if (distance > 1) SendVisitor(worlds, runtime, best, point, Gather);

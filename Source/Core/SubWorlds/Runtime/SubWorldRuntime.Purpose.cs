@@ -17,6 +17,9 @@ internal sealed partial class SubWorldRuntime
     /// <summary>动物在出生格附近能活动的距离。</summary>
     internal const int AnimalRange = 8;
 
+    /// <summary>可选自然空间的当地结构与各个出入口。</summary>
+    internal SubWorldLayer Layer { get; set; }
+
     /// <summary>实例创建时选择的用途与驻点所属宗门。</summary>
     internal SubWorldPurpose Purpose { get; set; }
     internal long SectId { get; set; }
@@ -86,12 +89,23 @@ internal sealed partial class SubWorldRuntime
         !Tasks.IsRunning(actor, ActorTaskPlan.Withdraw) && !WithdrawalFailures.ContainsKey(actor) &&
         Tasks.TryStart(ActorTaskPlan.Gather, actor, target);
 
+    /// <summary>出发和到达都核对开放通道，防止途中断路后从旧出口穿过。</summary>
+    internal bool TryExitTile(long source, out int tile)
+    {
+        if (Layer?.Parent > 0)
+        {
+            tile = ModClass.I.SubWorldManager.ReturnGate(this, source)?.Tile ?? -1;
+            return tile >= 0;
+        }
+        return SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out tile);
+    }
+
     /// <summary>结束旧任务并让本地访客前往出口。</summary>
     internal bool TryWithdraw(long actor)
     {
         if (!AllowsVisitors || !TryGetActor(actor, out Entity entity) ||
             entity.GetComponent<SubWorldActor>().SourceActorId <= 0 ||
-            !SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out int exit)) return false;
+            !TryExitTile(entity.GetComponent<SubWorldActor>().SourceActorId, out int exit)) return false;
         CancelTask(actor);
         movementSystem.Stop(entity);
         return Tasks.TryStart(ActorTaskPlan.Withdraw, actor, exit, int.MaxValue);

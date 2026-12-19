@@ -13,7 +13,7 @@ internal sealed class SubWorldRenderPrepareSystem : BaseSystem
     internal SubWorldRenderPrepareSystem(SubWorldRuntime runtime, SubWorldRenderState state)
     {
         grid = runtime.Grid;
-        isDomain = runtime.Settlement != null;
+        isDomain = runtime.Settlement != null || runtime.Layer != null;
         this.state = state;
     }
 

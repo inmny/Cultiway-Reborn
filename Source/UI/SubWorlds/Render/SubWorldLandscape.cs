@@ -97,6 +97,18 @@ internal sealed class SubWorldLandscape
             long meditator = runtime.Settlement == null ? 0 : runtime.Tasks.GetClaimOwner(SubWorldRuntime.SpringWork);
             if (meditator != 0 && runtime.Tasks.IsUsing(meditator))
                 valley.Landscape(spring, new Vector2(23, 9), age * .6f, 0, 27, "#cff6e6", .62f);
+            if (runtime.Layer != null)
+            foreach (var door in runtime.Layer.Doors)
+            {
+                if (door.Sealed) continue;
+                var grid = runtime.Grid;
+                var point = new Vector2((grid.GetX(door.Tile) + .5f) * Density, (grid.Height - grid.GetY(door.Tile) - .5f) * Density);
+                bool ascending = door.Ascending || door.Destination > 0 && door.Destination == runtime.Layer.Parent;
+                string color = ascending ? "#ffdc77" : "#96fff2";
+                valley.Landscape(point, new Vector2(29, 10), age, 3, door.Tile, color, .85f);
+                valley.Landscape(point + new Vector2(0, -10), new Vector2(12, 23), age, 2, door.Tile, color, .9f);
+            }
+            if (runtime.Layer != null) DrawSources(age);
             DrawGate(valley, innerGate, age);
             valley.Publish();
         }
@@ -113,6 +125,74 @@ internal sealed class SubWorldLandscape
         outerGate.Clear();
         DrawGate(outerGate, new Vector2(48, 48), age);
         outerGate.Publish();
+    }
+
+    /// <summary>核心与局部气象共用真实坐标、生命和时钟，低云沿风向漂移。</summary>
+    private void DrawSources(float age)
+    {
+        var layout = runtime.Layer.Layout;
+        var plan = layout.Composition;
+        float center = layout.Size * .5f;
+        float scale = center - 4;
+        var axis = new Vector2(Mathf.Cos(layout.Heading), -Mathf.Sin(layout.Heading));
+        foreach (var node in plan.Nodes)
+        {
+            var part = layout.Parts[node.Part];
+            var spot = new Vector2(center + part.X * scale + .5f, center - part.Y * scale - .5f) * Density;
+            float energy = node.Integrity * plan.Features[node.Part].Life;
+            if (energy < .05f) continue;
+            var local = new Content.SpiritVeins.WonderEnvironment(plan, node.Part);
+            if (local.Storm > .1f)
+            {
+                float flash = Mathf.Repeat(age + node.Part, 2.3f);
+                if (flash < .34f)
+                {
+                    var start = spot + Vector2.up * -12;
+                    var direction = Vector2.Perpendicular(axis) * (node.Part % 2 == 0 ? 1 : -1);
+                    for (int k = 1; k <= 7; k++)
+                    {
+                        var end = spot + direction * (k * 7) + axis * (6 * Mathf.Sin(k * 25.6f + node.Part));
+                        valley.Bar(start, end, 2, "#8e7aff", (.34f - flash) * energy);
+                        valley.Bar(start, end, .82f, "#f2faff", 1 - flash / .34f);
+                        start = end;
+                    }
+                }
+            }
+            if (local.Lift > .5f)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float t = Mathf.Repeat(age * .075f + i / 3f, 1);
+                    valley.Landscape(spot + axis * (t * 125 - 62), new Vector2(45, 11), age, 0,
+                        part.Seed % 100 + i, "#d5ffff", .56f * Mathf.Sin(t * Mathf.PI) * energy);
+                }
+            }
+            if (local.Heat > .1f || local.Water > .72f || local.Poison > .45f || local.Stability < .55f)
+            {
+                string hue = local.Poison > .45f ? "#bcec5b" : local.Stability < .55f ? "#bb92ff" :
+                    local.Heat > .1f && local.Water < .62f ? "#ff9d40" : "#c8f8ff";
+                for (int i = 0; i < 4; i++)
+                {
+                    float t = Mathf.Repeat(age * .39f + i / 4f, 1);
+                    var point = spot + new Vector2(11 * Mathf.Sin(i * 2.8f + age), -t * 32);
+                    valley.Landscape(point, new Vector2(27, 13), age, 0, i + 3, hue, energy * .57f * (1 - t));
+                }
+            }
+        }
+        if (runtime.Clock.LocalTime - runtime.Layer.LastImpact < .36 &&
+            ModClass.I.SubWorldManager.TryGetVisitor(runtime.Layer.ImpactAt, out long id, out long localId) &&
+            id == runtime.InstanceId && runtime.TryGetActor(localId, out var entity))
+        {
+            var foot = entity.GetComponent<Core.Components.Position>().value;
+            var point = new Vector2(foot.x, layout.Size - foot.y) * Density;
+            float progress = (float)(runtime.Clock.LocalTime - runtime.Layer.LastImpact) / .36f;
+            for (int i = 0; i < 8; i++)
+            {
+                var ray = new Vector2(Mathf.Sin(i * 2.4f), Mathf.Cos(i * 2.4f));
+                valley.Bar(point + ray * (5 + 12 * progress), point + ray * (12 + 9 * progress), .9f,
+                    i % 2 == 0 ? "#ff9c35" : "#fffbc2", 1 - progress);
+            }
+        }
     }
 
     /// <summary>门平时有一线玉光，开辟和往返时扩散一圈浅雾。</summary>

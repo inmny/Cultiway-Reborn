@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.SpiritVeins;
 
 /// <summary>以门基原图为中心，在两肩接上相邻分区的实物。像素比例、脚点与原入口一致。</summary>
-internal sealed class WonderGate
+internal sealed partial class WonderGate
 {
     /// <summary>每座门仅保留当前阶段的一张合成图。</summary>
     private readonly Dictionary<long, (int Stage, Sprite Image)> images = new();
@@ -39,6 +39,8 @@ internal sealed class WonderGate
             if (stage > 0) color = Color32.Lerp(color, new Color32(71, 53, 51, color.a), stage * .24f);
             result[y * stride + x + margin] = color;
         }
+        if (plan.Composition != null)
+            Assemble(result, stride, Mathf.RoundToInt(basis.pivot.y) - 3, plan.Composition, stage);
         for (int side = 0; side < 2; side++)
         {
             var part = plan.Parts[side == 0 ? 0 : plan.Parts.Length - 1];

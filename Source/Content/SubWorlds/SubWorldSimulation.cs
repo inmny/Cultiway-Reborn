@@ -50,7 +50,7 @@ internal sealed partial class SubWorldSimulation
         nextVisit = time + 1;
 
         var domains = new Dictionary<long, SubWorldRuntime>();
-        foreach (SubWorldRuntime runtime in worlds.Worlds)
+        foreach (SubWorldRuntime runtime in worlds.Worlds.ToArray())
         {
             if (runtime.Settlement != null)
             {

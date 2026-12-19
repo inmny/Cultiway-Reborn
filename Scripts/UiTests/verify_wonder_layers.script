@@ -1,0 +1,113 @@
+// 独立游戏压缩日历。依次检查自然运行、受控断供、读档、恢复与撤离。
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+Config.ui_main_hidden = true;
+var evidence = new List<object>();
+foreach (var site in Sites())
+{
+    var layout = Read(site,"Layout");
+    var plan = Read(layout,"Composition");
+    var parts = (Array)Read(layout,"Parts");
+    var features = ((Array)Read(plan,"Features")).Cast<object>().ToArray();
+    var nodes = (Array)Read(plan,"Nodes");
+    Check(parts.Length == features.Length && nodes.Length >= 2, "分区或核心不全");
+    var space = Interior(site);
+    var grid = Read(space,"Grid");
+    var covers = new HashSet<string>();
+    int blocked = 0;
+    for (int i=0;i<(int)Read(grid,"TileCount");i++)
+    {
+        var sample = Call(grid, "GetTile",i);
+        if ((string)Read(sample,"MainAssetId") != "soil_high") blocked++;
+        string key = (string)Read(sample,"TopAssetId");
+        if (key != null) covers.Add(key);
+    }
+    Check(covers.Count > 3 && blocked > 0, "内景缺少层次");
+    var door = World.world.tiles_list[(int)Read(site,"Tile")];
+    Call(manager,"FocusMainWorld");
+    MoveCamera.instance.focusOn(new Vector3(door.x+.5f,door.y+.5f,0));
+    MoveCamera.instance.forceZoom(7f);
+    for(int i=0;i<28;i++) await Game.NextFrame();
+    Screen.Capture("door-"+Read(site,"Benefit")+".png");
+    for(int i=0;i<4;i++) await Game.NextFrame();
+    MoveCamera.instance.forceZoom(47f);
+    Check((bool)Call(manager, "ObserveEntrance",World.world.tiles_list[(int)Read(site,"Tile")].building),"观察");
+    for(int i=0;i<24;i++) await Game.NextFrame();
+    Screen.Capture("layer-"+Read(site,"Benefit")+".png");
+    for(int i=0;i<4;i++) await Game.NextFrame();
+    evidence.Add(new { layout = Read(site,"Benefit").ToString(), carrier = Read(plan,"Space").ToString(),
+        forms = features.Select(f => Read(f,"Shape").ToString()).ToArray(), covers, blocked });
+}
+Call(manager,"FocusMainWorld");
+// 在独立的对照地面预备两个完整节点，避免把原生熔岩当成对照组。
+var chosen = Sites().OrderByDescending(s=>((Array)Read(Read(s,"Layout"),"Parts")).Length).First();
+var center = World.world.tiles_list[(int)Read(chosen,"Tile")];
+var mapPlan = Read(chosen,"Layout");
+var structure = Read(mapPlan,"Composition");
+var primary = ((Array)Read(structure,"Nodes")).GetValue(0);
+int focus = (int)Read(primary,"Part");
+var branch = ((Array)Read(mapPlan,"Parts")).GetValue(focus);
+var feature = ((Array)Read(structure,"Features")).GetValue(focus);
+var other = ((Array)Read(structure,"Features")).Cast<object>().First(f => (int)Read(f,"Source") != 0);
+int radius = (int)Read(mapPlan,"Radius");
+foreach (var component in (Array)Read(mapPlan,"Parts"))
+{
+    var sample = World.world.GetTile(center.x+Mathf.RoundToInt((float)Read(component,"X")*radius),
+        center.y+Mathf.RoundToInt((float)Read(component,"Y")*radius));
+    if (!sample.Type.ground || sample.Type.damage_units || sample.Type.lava)
+        sample.setTileTypes(TileLibrary.soil_high, TopTileLibrary.grass_high);
+    sample.stopFire();
+}
+var tile = World.world.GetTile(center.x+Mathf.RoundToInt((float)Read(branch,"X")*radius),
+    center.y+Mathf.RoundToInt((float)Read(branch,"Y")*radius));
+void Cycle(int months)
+{
+    for (int m=0;m<months;m++)
+    {
+        WorldWakanService.SetClean(center.tile_id, 10);
+        WorldWakanService.SetDirty(center.tile_id, 0);
+        Call(Field(),"UpdateMonth");
+    }
+}
+tile.setTileTypes(TileLibrary.lava0, null);
+Cycle(20);
+float hurt = (float)Read(feature,"Life"), intact = (float)Read(other,"Life");
+Check(hurt < .25f && intact > .7f, "不同区域没有独立响应 "+hurt+"/"+intact+"/"+Read(chosen,"Months")+"/"+tile.Type.id);
+tile.setTileTypes(TileLibrary.soil_high,TopTileLibrary.grass_high);
+Cycle(72);
+Check((float)Read(feature,"Life") > .8f && tile.top_type == TopTileLibrary.grass_high,"复供或保留人工改土失败");
+evidence.Add(new { hurt, intact, recovered=Read(feature,"Life") });
+Config.ui_main_hidden = false;
+return evidence;

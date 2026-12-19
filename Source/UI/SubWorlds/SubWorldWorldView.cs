@@ -13,6 +13,8 @@ internal sealed class SubWorldWorldView
 {
     private readonly SubWorldRuntime runtime;
     private readonly GameObject root;
+    /// <summary>本地法术画布挂在该空间的坐标原点。</summary>
+    internal Transform Origin { get; }
     private readonly SystemRoot renderRoot;
     private readonly SubWorldRenderState renderState;
     private readonly SubWorldLandscape landscape;
@@ -24,6 +26,8 @@ internal sealed class SubWorldWorldView
         root = new GameObject($"SubWorld.{runtime.InstanceId}");
         root.transform.SetParent(MapBox.instance.transform, false);
         root.transform.position = new Vector3(slot.WorldOrigin.x, slot.WorldOrigin.y, 0f);
+        Origin = new GameObject("本地画稿", typeof(Core.Visuals.WorldEffects.PixelWorldOrigin)).transform;
+        Origin.SetParent(root.transform, false);
         if (runtime.Settlement != null || runtime.VisualProfile.mist != null)
             landscape = new SubWorldLandscape(runtime, slot, MapBox.instance.transform);
 

@@ -26,6 +26,7 @@ internal static class SubWorldContent
         if (scene.ResourceRegions != null || runtime.Purpose == SubWorldPurpose.Ruins) PopulateRuins(runtime, scene.ResourceRegions);
         if (scene.ResourceRegions != null)
         {
+            SubWorldSimulation.PrepareConnections(runtime);
             if (scene.Relic != 0) runtime.Outpost = new SubWorldSettlement { Hall = scene.Relic, Gate = 0, SpringWakan = 0 };
             // 每个生境单独选择栖息地，出入口、桥面和建筑占地留空。
             var used = new HashSet<int>();
@@ -42,6 +43,12 @@ internal static class SubWorldContent
                 IReadOnlyList<string> animals = pool is { Count: > 0 } ? pool : form.Ore ? RockAnimals : ForestAnimals;
                 var random = new Random(RegionLayout.Fork(pair.Value.Seed, 19));
                 string species = animals[random.Next(animals.Count)];
+                if (runtime.Layer != null && used.Count == 0)
+                {
+                    var natural = Const.YaoSetting.AwakeningSpeciesIds.Where(key =>
+                        AssetManager.actor_library.get(key) is { has_sprite_renderer: true, force_ocean_creature: false }).ToArray();
+                    if (natural.Length > 0) species = natural[random.Next(natural.Length)];
+                }
                 var animal = AssetManager.actor_library.get(species);
                 if (animal == null || animal.civ || !animal.has_sprite_renderer || animal.force_ocean_creature)
                     species = "sheep";
@@ -84,7 +91,9 @@ internal static class SubWorldContent
                 for (int step = tile; step != entry; step = paths[step]) distance++;
             runtime.Resources.Add(candidates[index], new SubWorldResourceState
             {
-                EntrySteps = distance, Region = natural ? candidates[index] : 0,
+                EntrySteps = distance, Region = natural && runtime.Layer != null
+                    ? Array.IndexOf(runtime.Layer.Layout.Parts, regions[candidates[index]]) + 1
+                    : natural ? candidates[index] : 0,
                 Form = natural ? regions[candidates[index]].Form : 0,
                 Material = natural ? MaterialOf(asset) : materials[random.Next(materials.Length)]
             });

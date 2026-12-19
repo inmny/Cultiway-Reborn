@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Core.SubWorlds.Generation;
 using Cultiway.Content.Crafting;
+using Cultiway.Content.SubWorlds;
 using Cultiway.Core.SubWorlds;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -28,10 +31,14 @@ internal sealed partial class WonderField
             var space = Interior(site);
             if (space == null || space.Clock.IsPaused) continue;
             var plan = site.Layout;
+            var manager = ModClass.I.SubWorldManager;
+            if (space.Layer != null) space.Layer.Layout = plan;
             var center = World.world.tiles_list[site.Tile];
             float upkeep = .012f * plan.Parts.Length;
             float contamination = WorldWakanService.GetDirty(site.Tile);
             float limit = 6 * upkeep;
+            if (plan.Composition != null)
+                limit += plan.Composition.Nodes.Sum(n => n.Kind == RegionSource.Crystal ? n.Integrity * upkeep * 3 : 0);
             int intact = 0;
             foreach (var part in plan.Parts)
             {
@@ -41,7 +48,7 @@ internal sealed partial class WonderField
                 intact++;
             }
             float capacity = intact / (float)plan.Parts.Length;
-            float wanted = Mathf.Min(limit - site.Reserve, upkeep * 2.5f * capacity);
+            float wanted = Mathf.Clamp(limit - site.Reserve, 0, upkeep * 2.5f * capacity);
             if (space.Outpost is { Claimed: true, Worksite: 0 } && wanted > 0)
                 GatherAtOutpost(site, center, wanted);
             float received = WorldWakanService.WithdrawClean(site.Tile, wanted);
@@ -51,27 +58,58 @@ internal sealed partial class WonderField
             float quality = paid / upkeep * capacity / (1 + contamination * .05f);
             if (plan.Evolving)
                 site.Health = Mathf.MoveTowards(site.Health, quality, quality < site.Health ? .045f : .029f);
+            bool regionalChange = plan.Composition != null && Sustain(plan, center, paid / upkeep, contamination);
             site.Months++;
-            // 区域轮流优先。实际收到的份额只记在一个资源节点上。
-            for (int i = 0; i < plan.Parts.Length; i++)
+            if (space.Layer != null)
             {
-                int region = 1 + (i + site.Months) % plan.Parts.Length;
-                if (!space.Resources.TryGetValue(region, out var resource) || !resource.Depleted) continue;
-                var form = new NaturalForm(resource.Form);
-                if (!form.Valid || site.Health < .28f) continue;
-                var plant = form.Ore ? null : PlantHarvest.Describe(form);
-                float cost = plant?.Cost ?? 5f;
-                float months = plant == null ? 120 : plant.Years * 12;
-                float share = Mathf.Min(1 - resource.Progress, site.Health / months);
-                resource.Progress += Spend(site, cost * share) / cost;
-                if (resource.Progress < .999999f) continue;
-                resource.Progress = 1;
-                resource.Depleted = false;
+                space.Layer.Months++;
+                SubWorldSimulation.SustainAnimals(manager, space, Spend(site, .002f * space.Animals.Count));
+                foreach (var below in manager.Worlds.Where(w => w.Layer?.Parent > 0 && !w.Clock.IsPaused &&
+                             w.Anchor.X == space.Anchor.X && w.Anchor.Y == space.Anchor.Y))
+                {
+                    var child = below.Layer;
+                    child.Months++;
+                    float need = child.Layout.Parts.Length * .006f;
+                    float supply = Spend(site, need);
+                    Sustain(child.Layout, center, supply / need, contamination);
+                    SubWorldSimulation.SustainAnimals(manager, below, Spend(site, .002f * below.Animals.Count));
+                    Regenerate(site, below, child.Layout, contamination);
+                }
             }
+            Regenerate(site, space, plan, contamination);
             int stage = site.Health < .25f ? 2 : site.Health < .65f ? 1 : 0;
-            if (stage == site.Stage) continue;
+            bool moved = Drift(site);
+            if (stage == site.Stage && !regionalChange && !moved) continue;
             ChangeCover(site, space, stage);
             site.Stage = space.HabitatStage = stage;
+        }
+    }
+
+    /// <summary>各地库存独立，消耗同一来源，按月轮换优先权。</summary>
+    private static void Regenerate(NaturalSite site, SubWorldRuntime space, RegionLayout plan, float contamination)
+    {
+        var sources = space.Resources.Values.ToArray();
+        for (int i = 0; i < sources.Length; i++)
+        {
+            var resource = sources[(i + site.Months) % sources.Length];
+            if (!resource.Depleted) continue;
+            var form = new NaturalForm(resource.Form);
+            if (!form.Valid || site.Health < .28f) continue;
+            var plant = form.Ore ? null : PlantHarvest.Describe(form);
+            float cost = plant?.Cost ?? 5f;
+            float months = plant == null ? 120 : plant.Years * 12;
+            float rate = site.Health;
+            if (plan.Composition != null)
+            {
+                int region = resource.Region - 1;
+                var conditions = new WonderEnvironment(plan.Composition, region, contamination);
+                rate = plan.Composition.Features[region].Life * (.75f + .5f * (form.Ore ? conditions.Mineral : conditions.Growth));
+            }
+            float share = Mathf.Min(1 - resource.Progress, rate / months);
+            resource.Progress += Spend(site, cost * share) / cost;
+            if (resource.Progress < .999999f) continue;
+            resource.Progress = 1;
+            resource.Depleted = false;
         }
     }
 
@@ -120,7 +158,7 @@ internal sealed partial class WonderField
         for (int y = -radius; y <= radius; y++)
         for (int x = -radius; x <= radius; x++)
         {
-            var cell = World.world.GetTile(center.x + x, center.y + y);
+            var cell = World.world.GetTile(center.x + x + site.OffsetX, center.y + y + site.OffsetY);
             if (cell == null || !Soil(cell) || cell.zone?.city != null || cell.isOnFire() ||
                 !footprint.TryGetValue(cell.tile_id, out var entry) || entry.Site != site) continue;
             var replacement = Shift(cell.tile_id, cell.top_type, entry.Cover, site.Outside);
@@ -140,13 +178,14 @@ internal sealed partial class WonderField
         {
             // 风化沿同一片叶脉或岩层推进，保留完整色块和少数亮芯。
             int width = changed == site.Inside ? grid.Width : MapBox.width;
-            float scale = changed == site.Inside ? 2f / grid.Width : 1f / radius;
-            int cx = changed == site.Inside ? width / 2 : center.x;
-            int cy = changed == site.Inside ? width / 2 : center.y;
+            float scale = changed == site.Inside ? 1f / (grid.Width / 2 - 4) : 1f / radius;
+            int cx = changed == site.Inside ? width / 2 : center.x + site.OffsetX;
+            int cy = changed == site.Inside ? width / 2 : center.y + site.OffsetY;
             float u = (tile % width - cx) * scale;
             float v = (tile / width - cy) * scale;
             float noise = Mathf.PerlinNoise((site.Seed & 63) + u * 5, 31 + v * 5);
-            bool dark = stage > 0 && noise + (u * u + v * v) * .26f > .88f - .18f * stage;
+            int local = site.Layout.Composition?.Features[Nearest(site.Layout, u, v)].Stage ?? stage;
+            bool dark = local > 0 && noise + (u * u + v * v) * .26f > .88f - .18f * local;
             if (changed.TryGetValue(tile, out string previous))
             {
                 if (current == TopTileTypes.Cinder && dark) return null;

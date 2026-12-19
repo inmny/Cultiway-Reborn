@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Content.CreatureCompositions.Components;
+using Cultiway.Content.Semantics;
+using Cultiway.Content.Visuals.Nature;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
@@ -59,7 +64,6 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 if (visual.State != SubWorldVisualState.Default)
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
                 UnitVisualDefinition definition = GetDefinition(actor.ActorAssetId);
-                GroupSpriteObject view = unitPool.GetNext();
                 Sprite[] frames = definition.Idle;
                 float speed = definition.IdleSpeed;
                 if (movement.NextTileIndex >= 0 && definition.Walk.Length > 0)
@@ -82,10 +86,35 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                                 sourceFrames[frame % sourceFrames.Length]);
                     }
                 }
+                bool dragon = false;
+                if (actor.SourceActorId > 0 && World.world.units.get(actor.SourceActorId) is Actor beast &&
+                    beast.TryGetExtend(out var owner) && owner.TryGetComponent(out CreaturePhenotype body) &&
+                    body.IsValid && body.BodyPlanId == "yao.dragon")
+                {
+                    int code = OrganMaterial.BodyCode(owner, body);
+                    var model = NaturalPictures.Composed(("animal", code), () => new NaturalModel(code & 65535,
+                        (code >> 23) & 7, (code >> 16) & 63, false, false), 13, 80);
+                    if (model != null) { sprite = model; dragon = true; }
+                }
+                if (sprite == null) return;
+                GroupSpriteObject view = unitPool.GetNext();
                 view.setSprite(sprite);
                 Vector3 renderPosition = position.value;
                 view.setPosOnly(ref renderPosition);
                 Vector3 scale = new(definition.Scale, definition.Scale, 1f);
+                if (runtime.Layer != null && actor.SourceActorId > 0)
+                {
+                    if (runtime.Animals.ContainsKey(actor.LocalId)) scale *= 1.45f;
+                    if (actor.SourceActorId == runtime.Layer.ImpactAt)
+                    {
+                        float blink = Mathf.Clamp01(1 - (float)(runtime.Clock.LocalTime - runtime.Layer.LastImpact) * 4);
+                        scale.y *= 1 - .26f * blink;
+                        scale.x *= 1 + .18f * blink;
+                    }
+                }
+                if (dragon) scale = Vector3.one;
+                if (movement.NextTileIndex >= 0 && runtime.Grid.GetX(movement.NextTileIndex) > runtime.Grid.GetX(movement.CurrentTileIndex))
+                    scale.x = -scale.x;
                 view.setScale(ref scale);
             });
             if (runtime.Settlement?.Households > 0)
@@ -110,9 +139,12 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                                     $"SubWorld 单位 Actor Asset 未注册: {actorAssetId}");
         AnimationContainerUnit animation = DynamicActorSpriteCreatorUI.getContainerForUI(
             actorAsset, true, actorAsset.texture_asset);
-        Sprite[] idle = animation.idle.frames;
-        Sprite[] walk = animation.walking?.frames ?? Array.Empty<Sprite>();
-        if (runtime.Purpose == SubWorldPurpose.Ecology && actorAsset.use_phenotypes)
+        // 飞行生灵可能只有行进、游泳或独立单帧。已启灵者随后由本人的表型接管。
+        Sprite[] walk = animation?.walking?.frames ?? animation?.swimming?.frames ?? Array.Empty<Sprite>();
+        Sprite[] idle = animation?.idle?.frames;
+        if (idle == null || idle.Length == 0) idle = walk.Length > 0 ? walk : animation?.sprites.Values.ToArray();
+        if (idle == null || idle.Length == 0) idle = [actorAsset.getSpriteIcon()];
+        if (runtime.Purpose == SubWorldPurpose.Ecology && actorAsset.use_phenotypes && idle[0] != null)
         {
             var color = WildKingdomsManager.neutral.getColor();
             int phenotype = actorAsset.getDefaultPhenotypeAsset().phenotype_index;

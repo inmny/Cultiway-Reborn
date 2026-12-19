@@ -40,7 +40,14 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
             float u = (x - center) / (float)scale, v = (y - center) / (float)scale;
             var cover = terrain.Sample(u, v, out string barrier, out surfaces[Index(x, y)]);
             float r = Mathf.Sqrt(u * u + v * v) + .18f * Mathf.PerlinNoise(u * 5 + (seed & 7), v * 5 + 9);
-            if (cover == null && barrier == null) barrier = profile.Boundary(r);
+            if (cover == null && barrier == null) barrier = plan.Composition?.Space switch
+            {
+                RegionSpace.Floating => "sky",
+                RegionSpace.Submerged => "shallow_waters",
+                RegionSpace.Cavern or RegionSpace.Living or RegionSpace.Rift => "mountains",
+                _ => r > 1 ? "mountains" : "hills"
+            };
+            if (plan.Composition == null && cover == null) barrier = profile.Boundary(r);
             if (barrier == "sky")
             {
                 // 云下是无法落脚的深谷。数层低频云带提供深度，和峰顶的实水分开。
@@ -75,6 +82,29 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
             int x = center + Mathf.RoundToInt(part.X * scale), y = center + Mathf.RoundToInt(part.Y * scale);
             Place(x, y, part.Deposit, 4);
             sources.Add(buildings.Count, part);
+        }
+        // 成熟矿脉或繁茂林床可在路边形成第二处产物，按建筑号单独记账。
+        if (plan.Composition != null)
+        for (int i = 0; i < plan.Parts.Length; i++)
+        {
+            var part = plan.Parts[i];
+            var habitat = new WonderEnvironment(plan.Composition, i);
+            bool mineral = new Crafting.NaturalForm(part.Form).Ore;
+            if ((mineral ? habitat.Mineral : habitat.Growth) < .85f) continue;
+            int px = center + Mathf.RoundToInt(part.X * scale), py = center + Mathf.RoundToInt(part.Y * scale);
+            for (int n = 0; n < 28; n++)
+            {
+                float angle = n * 2.4f;
+                int x = px + Mathf.RoundToInt(Mathf.Cos(angle) * 6), y = py + Mathf.RoundToInt(Mathf.Sin(angle) * 6);
+                if (x < 3 || y < 3 || x >= size - 3 || y >= size - 3) continue;
+                int cell = Index(x,y);
+                if (reserved[cell] || route[cell] || tiles[cell].MainAssetId != "soil_high" ||
+                    x >= center && x <= center + 10 && y >= center - 8 && y <= center + 1) continue;
+                if (!route[cell - 1] && !route[cell + 1] && !route[cell - size] && !route[cell + size]) continue;
+                Place(x, y, part.Deposit);
+                sources.Add(buildings.Count, part);
+                break;
+            }
         }
         // 入口附近保留营地。若有前人遗存，给出确切的旧址供后来者修复。
         int camp = Index(center + 5, center - 4);

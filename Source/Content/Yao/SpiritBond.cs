@@ -48,9 +48,16 @@ internal static class SpiritBond
     /// <summary>首次供养支付成功后建立双向关系。保留妖兽种族和原有形体。</summary>
     internal static bool TryBind(Actor keeper, Actor beast)
     {
-        if (keeper == beast || !Present(keeper) || !Present(beast) || beast.isSapient() || beast.city != null ||
+        if (!Present(keeper) || !Present(beast)) return false;
+        return BindNearby(keeper, beast, (keeper.current_position - beast.current_position).sqrMagnitude);
+    }
+
+    /// <summary>按同一活动空间的实际距离结契，主图与小世界共用支付和双方记录。</summary>
+    internal static bool BindNearby(Actor keeper, Actor beast, float distanceSquared)
+    {
+        if (keeper == beast || !keeper.isAlive() || !beast.isAlive() || keeper.isBaby() || beast.isBaby() || beast.isSapient() || beast.city != null ||
             !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Bound(keeper) ||
-            Bound(beast) || (keeper.current_position - beast.current_position).sqrMagnitude > 36 ||
+            Bound(beast) || distanceSquared > 36 ||
             SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var source = keeper.GetExtend();

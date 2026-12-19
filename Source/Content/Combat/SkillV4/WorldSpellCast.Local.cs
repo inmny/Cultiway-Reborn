@@ -382,6 +382,7 @@ internal sealed partial class WorldSpellCast
         ElementComposition element, float power = 0f, Vector3? point = null)
     {
         if (!local.Owns(target) || !target.Alive || damage <= 0f) return default;
+        if (local.ConfirmHit != null) return local.ConfirmHit(target, damage, element, point);
         float gap = target.Power - power;
         bool minimum = ActorExtend.ShouldApplyMinimumDamage(damage, gap);
         damage = ActorExtend.ApplyPowerSuppression(damage, gap);

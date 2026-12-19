@@ -23,7 +23,7 @@ internal sealed partial class SubWorldManager
         {
             var record = new SubWorldInstanceSaveData
             {
-                Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
+                Layer = runtime.Layer, Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
                 Purpose = runtime.Purpose, SectId = runtime.SectId,
                 Automatic = runtime.Automatic, Settlement = runtime.Settlement?.Copy(), Outpost = runtime.Outpost?.Copy(),
                 HabitatStage = runtime.HabitatStage,
@@ -53,7 +53,7 @@ internal sealed partial class SubWorldManager
                 if (runtime.DutyRoster.TryGetValue(actor.LocalId, out double dutyAt)) snapshot.DutyAt = dutyAt;
                 if (runtime.Animals.TryGetValue(actor.LocalId, out var activity))
                     snapshot.Activity = new SubWorldAnimalActivity
-                        { Home = activity.Home, Sequence = activity.Sequence, NextAt = activity.NextAt };
+                        { Exposure = activity.Exposure, Home = activity.Home, Sequence = activity.Sequence, NextAt = activity.NextAt };
                 if (runtime.WithdrawalFailures.TryGetValue(actor.LocalId, out string failure))
                     snapshot.WithdrawalFailure = failure;
                 CaptureVisitor(actor.SourceActorId, snapshot);
@@ -90,6 +90,16 @@ internal sealed partial class SubWorldManager
             catch (Exception error) when (error is InvalidDataException or SaveVersionTooNewException)
             { report.Skip("小世界 " + record.Id, record.Template, error.Message); }
         }
+        // 各层恢复后才能验证另一端。缺失的子层保留断口，禁止指向其它实例。
+        foreach (var space in runtimes.Values)
+        {
+            if (space.Layer == null) continue;
+            foreach (var door in space.Layer.Doors)
+                if (door.Destination > 0 && (!runtimes.TryGetValue(door.Destination, out var target) ||
+                    (uint)door.Arrival >= target.Grid.TileCount || target.Layer == null ||
+                    !target.Layer.Doors.Any(d => d.Tile == door.Arrival && d.Arrival == door.Tile && d.Destination == space.InstanceId)))
+                    door.Sealed = true;
+        }
         nextInstanceId = Math.Max(data.NextId, data.Instances.Select(record => record.Id).DefaultIfEmpty(0).Max());
     }
 
@@ -109,6 +119,13 @@ internal sealed partial class SubWorldManager
             !clock.AllowsLocalSpeed(record.Speed) || !clock.AllowsLocalSpeed(record.RunningSpeed) || record.NextObjectId <= 0)
             throw new InvalidDataException("小世界地图、时钟或配置无效");
         int count = record.Map.Tiles.Length;
+        if (record.Layer != null)
+        {
+            if (record.Layer.Layout == null || record.Layer.Layout.Size != record.Map.Width ||
+                record.Layer.Doors == null || record.Layer.Doors.Any(d => d == null || (uint)d.Tile >= count))
+                throw new InvalidDataException("地貌或通道无效");
+            record.Layer.Layout.Validate(Content.SpiritVeins.WonderField.Profiles.Length);
+        }
         foreach (var tile in record.Map.Tiles)
             if (AssetManager.tiles.get(tile.MainAssetId) == null ||
                 !string.IsNullOrEmpty(tile.TopAssetId) && AssetManager.top_tiles.get(tile.TopAssetId) == null)
@@ -130,7 +147,7 @@ internal sealed partial class SubWorldManager
         var runtime = new SubWorldRuntime(record.Id, template, record.Seed,
             new Model.SubWorldAnchor(record.AnchorX, record.AnchorY), scene, clock, visual, jobRunner)
         {
-            EntranceId = record.Entrance, LastActorId = record.LastActorId,
+            Layer = record.Layer, EntranceId = record.Entrance, LastActorId = record.LastActorId,
             Purpose = record.Purpose, SectId = record.SectId, GiveResource = GiveResource,
             Automatic = record.Automatic, Settlement = record.Settlement, Outpost = record.Outpost,
             HabitatStage = record.HabitatStage, CultivateAtSpring = cultivate,

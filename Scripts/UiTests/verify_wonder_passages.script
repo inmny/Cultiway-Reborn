@@ -1,0 +1,85 @@
+// 独立游戏压缩日历。依次检查自然运行、受控断供、读档、恢复与撤离。
+using System;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Utils.Extension;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+var site = Sites().First(s => ((IList)Read(Read(Interior(s),"Layer"),"Doors")).Count == 2);
+var root = Interior(site);
+long rootId = (long)Read(root,"InstanceId");
+var gates = (IList)Read(Read(root,"Layer"),"Doors");
+Check((long)Read(gates[0],"Destination") == 0, "未访问已展开");
+Check((bool)Call(manager,"ObservePassage",root,Read(gates[0],"Tile")),"初次展开");
+long childId = (long)Read(gates[0],"Destination");
+Check(childId > 0 && childId == (long)Read(gates[1],"Destination"),"两条路应通往同一实例");
+var child = Call(manager,"Get",childId);
+var reverse = (IList)Read(Read(child,"Layer"),"Doors");
+var back = Call(manager,"RouteHome",child);
+back.GetType().GetField("Sealed",Flags).SetValue(back,true);
+Check(Call(manager,"RouteHome",child) != back && Call(manager,"RouteHome",child) != null,"断路后绕行");
+// 留一道封闭的回程门，实际走另一道。
+// 模拟上层已采空，等正式调度自行选人并走到下一层。
+foreach (object node in ((IDictionary)Read(root,"Resources")).Values)
+    node.GetType().GetField("Depleted",Flags).SetValue(node,true);
+var tile = World.world.tiles_list[(int)Read(site,"Tile")];
+var person = World.world.units.createNewUnit("human",World.world.GetTile(tile.x,tile.y-1),pAdultAge:true);
+World.world.units.checkContainer();
+person.GetExtend().AddComponent(new Xian { level = XianLevels.XianBase });
+long actor = person.id;
+int inventory = person.GetExtend().GetItems().Count();
+long Current()
+{
+    object[] args = { actor,0L,0L };
+    return (bool)Call(manager,"TryGetVisitor",args) ? (long)args[1] : 0;
+}
+Config.setWorldSpeed("x5",false);
+Config.paused = false;
+await Game.WaitUntil(() => Current() == childId,6000);
+Config.paused = true;
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"passage-save");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+var previous = World.world.map_stats;
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => World.world.map_stats != previous && !SmoothLoader.isLoading() && WorldboxGame.I.SpiritVeins.IsReady,3600);
+Check(Current() == childId && !Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup,"深层交接读档");
+Config.paused = false;
+await Game.WaitUntil(() => Current() == 0,9000);
+Config.paused = true;
+Config.setWorldSpeed("x1",false);
+var returned = World.world.units.get(actor);
+int gain = returned.GetExtend().GetItems().Count() - inventory;
+Check(gain == 1 && returned.isAlive(),"真实材料带回一次");
+return new { actor,rootId,childId,gain };

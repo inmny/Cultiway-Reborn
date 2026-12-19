@@ -54,9 +54,9 @@ foreach (object site in sites)
     int pending = Remaining(space);
     var parts = (Array)Read(Read(site, "Layout"), "Parts");
     var nodes = ((IDictionary)Read(space, "Resources")).Values.Cast<object>().ToArray();
-    Check(pending == parts.Length && nodes.All(n => (int)Read(n, "EntrySteps") > 0) &&
-        nodes.Select(n => (int)Read(n, "Region")).OrderBy(i => i).SequenceEqual(Enumerable.Range(1, parts.Length)),
-        "每个分区恰有一处可达资源");
+    Check(pending >= parts.Length && nodes.All(n => (int)Read(n, "EntrySteps") > 0) &&
+        nodes.Select(n => (int)Read(n, "Region")).Distinct().OrderBy(i => i).SequenceEqual(Enumerable.Range(1, parts.Length)),
+        "每个分区至少有一处可达资源，产物可以独立领取");
     Check(((IDictionary)Read(space, "Animals")).Count > 0, "资源和动物共存");
     foreach (var node in nodes)
     {
@@ -96,7 +96,7 @@ while (returned.Count < visitors.Count && map.getCurWorldTime() - start < 70)
         if (!entered.Contains(actor)) continue;
         var space = spaces.Single(w => (long)Read(w, "InstanceId") == pair.Value.Space);
         int gain = actor.GetExtend().GetItems().Count() - pair.Value.Items;
-        Check(gain == 1 && Remaining(space) + 1 == pair.Value.Pending, "一次采集只耗一处，返回携带一份");
+        Check(gain == 1 && Remaining(space) + 1 == pair.Value.Pending, "一次采集只耗一处，返回携带一份，实际 "+gain+"，库存 "+Remaining(space)+"/"+pair.Value.Pending+"，次数 "+string.Join(",", ((IDictionary)Read(space,"Resources")).Values.Cast<object>().Select(v=>Read(v,"Harvests"))));
         var used = ((IDictionary)Read(space, "Resources")).Values.Cast<object>().Single(n => (bool)Read(n, "Depleted"));
         int form = (int)Read(used, "Form");
         Check(actor.GetExtend().GetItems().Any(t => t.TryGetComponent(out MaterialLot lot) && lot.NaturalCode == form),

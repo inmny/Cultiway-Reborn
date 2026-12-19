@@ -1,5 +1,5 @@
 key,cz,en
-Cultiway.Wonders.Title,奇观,Wonders
+Cultiway.Wonders.Title,奇观密度,Wonder density
 Cultiway.Wonders.Off,关闭,Off
 Cultiway.Wonders.Sparse,稀少,Few
 Cultiway.Wonders.Normal,常规,Normal
@@ -14,9 +14,19 @@ Cultiway.CloudSpring,浮玉云眼,Cloud Spring
 Cultiway.RootSanctum,神木心窍,Heartwood Hollow
 Cultiway.EmberVent,地火晶隙,Ember Vent
 Cultiway.SacredBough,神木灵枝,Sacred Bough
-Cultiway.Wonders.Mix0,单一地貌,Pure
-Cultiway.Wonders.Mix1,自然伴生,Mixed
-Cultiway.Wonders.Mix2,多重伴生,Diverse
-Cultiway.Wonders.Size,内景,Size
-Cultiway.Wonders.Living,自然演替,Evolving
-Cultiway.Wonders.Static,固定生境,Stable
+Cultiway.Wonders.Source.Spring,玉泉,Spring
+Cultiway.Wonders.Source.Furnace,地火,Furnace
+Cultiway.Wonders.Source.Heart,青木,Heart
+Cultiway.Wonders.Source.Crystal,晶华,Crystal
+Cultiway.Wonders.Source.Frost,寒魄,Frost
+Cultiway.Wonders.Source.Storm,紫雷,Storm
+Cultiway.Wonders.Source.Wind,罡风,Wind
+Cultiway.Wonders.Source.Passage,星隙,Passage
+Cultiway.Wonders.Source.Blight,瘴雾,Blight
+Cultiway.Wonders.Source.Relic,古迹,Relic
+Cultiway.Wonders.Space.Land,山野,Land
+Cultiway.Wonders.Space.Floating,浮屿,Floating
+Cultiway.Wonders.Space.Cavern,岩窟,Cavern
+Cultiway.Wonders.Space.Submerged,水府,Submerged
+Cultiway.Wonders.Space.Living,根海,Living
+Cultiway.Wonders.Space.Rift,幻境,Rift

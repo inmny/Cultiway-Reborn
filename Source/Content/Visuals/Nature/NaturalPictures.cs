@@ -36,7 +36,7 @@ internal static class NaturalPictures
 
     /// <summary>图标按外观参数复用。只在首次可见时生成低密度几何。</summary>
     private static readonly Dictionary<object, Sprite> composed = new();
-    internal static Sprite Composed(object key, System.Func<NaturalModel> create, float scale = 0)
+    internal static Sprite Composed(object key, System.Func<NaturalModel> create, float scale = 0, int size = 32)
     {
         if (composed.TryGetValue(key, out var cached))
         {
@@ -44,10 +44,10 @@ internal static class NaturalPictures
             return cached;
         }
         if (scale > 0 && !CanPrepare(Time.frameCount)) return null;
-        var image = Texture(32);
+        var image = Texture(size);
         create().Paint(image, 0, false);
         var pivot = new Vector2(.5f, scale > 0 ? .1f : .5f);
-        var sprite = Sprite.Create(image, new Rect(0, 0, 32, 32), pivot, scale > 0 ? scale : 32, 0, SpriteMeshType.FullRect);
+        var sprite = Sprite.Create(image, new Rect(0, 0, size, size), pivot, scale > 0 ? scale : size, 0, SpriteMeshType.FullRect);
         composed.Add(key, sprite);
         if (scale > 0) lastSeen[sprite.GetInstanceID()] = Time.frameCount;
         return sprite;

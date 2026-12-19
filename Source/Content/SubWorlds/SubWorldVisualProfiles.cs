@@ -29,6 +29,10 @@ public sealed class SubWorldVisualProfiles : ExtendLibrary<SubWorldVisualProfile
             return new SubWorldMist("#f1fcff", 14f, .69f);
         if (surface == TopTileTypes.CanopyShade || surface == TopTileTypes.MossFloor)
             return new SubWorldMist("#d7f8b2", 8f, .28f);
+        if (surface == TopTileTypes.FrostBed || surface == TopTileTypes.Reef)
+            return new SubWorldMist("#c3faff", 6.5f, .4f);
+        if (surface == TopTileTypes.Mire) return new SubWorldMist("#c0e771", 8, .5f);
+        if (surface == TopTileTypes.ThunderSlate) return new SubWorldMist("#baaffe", 8, .40f);
         if (surface.lava || surface == TopTileTypes.Ember)
             return new SubWorldMist("#ffbc68", 5f, .35f);
         return null;

@@ -1,0 +1,76 @@
+using Cultiway.Content.Components;
+using Cultiway.Content.YaoBeasts;
+using Cultiway.Core.SubWorlds.Objects;
+using Cultiway.Core.SubWorlds.Runtime;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+
+namespace Cultiway.Core.SubWorlds;
+
+internal sealed partial class SubWorldManager
+{
+    /// <summary>原生动物觉醒时，只补建一次身份，保留其正在行走的本地实体与活动。</summary>
+    internal bool Awaken(SubWorldRuntime space, Entity local, float exposure)
+    {
+        var resident = local.GetComponent<SubWorldActor>();
+        if (resident.SourceActorId != 0 || !space.Animals.ContainsKey(resident.LocalId)) return false;
+        var actor = CreateResident(space, local, true);
+        if (actor == null) return false;
+        var owner = actor.GetExtend();
+        owner.GetOrAddComponent<YaoAwakeningPotential>().TotalScore = exposure;
+        bool awakened = YaoAwakeningService.TryAwaken(owner);
+        actor.setStatsDirty();
+        actor.updateStats();
+        return awakened;
+    }
+
+    /// <summary>同地亲代将血脉交给真正的子代。</summary>
+    internal bool Offspring(SubWorldRuntime space, int tile, Actor first, Actor second)
+    {
+        var local = space.AddActor(first.asset.id, space.GetTileCenter(tile), new SubWorldVisual(), new SubWorldMovement(2, tile));
+        var child = CreateResident(space, local, false);
+        if (child == null)
+        {
+            space.RemoveActor(local);
+            return false;
+        }
+        space.Animals.Add(local.GetComponent<SubWorldActor>().LocalId, new SubWorldAnimalActivity { Home = tile });
+        YaoInheritanceService.ResolveBirth(child, first, second);
+        return true;
+    }
+
+    /// <summary>原版负责身份和保存。出生当次就从主世界批次摘下，之后只有本地时钟驱动行动。</summary>
+    private Actor CreateResident(SubWorldRuntime space, Entity local, bool adult)
+    {
+        var tile = FindGround(space.Anchor.X, space.Anchor.Y);
+        if (tile == null) return null;
+        var actor = World.world.units.createNewUnit(local.GetComponent<SubWorldActor>().ActorAssetId, tile, pAdultAge: adult);
+        if (actor == null) return null;
+        if (actor.batch == null) World.world.units.checkContainer();
+        local.GetComponent<SubWorldActor>().SourceActorId = actor.id;
+        Suspend(space, actor, local, tile.x, tile.y);
+        return actor;
+    }
+
+    /// <summary>人物死亡后退还原版的死亡与掉落处理，移除当地的移动、工作和视图。</summary>
+    internal void ReleaseFallen(long id)
+    {
+        if (!visitors.TryGetValue(id, out var visitor)) return;
+        if (visitor.Actor.data != null && visitor.Actor.isAlive() && visitor.Actor.data.health > 0) return;
+        if (visitor.Actor.data != null)
+        {
+            // 受击会往当前批次排入死亡检查。挂起批次不会执行原版的帧末任务，
+            // 在归还边界将同一个检查交给已恢复运行的批次，保留涅槃与击杀回调。
+            var actor = visitor.Actor;
+            parked.c_check_deaths.Remove(actor);
+            parked.c_check_deaths.checkAddRemove();
+            Return(visitor, null);
+            if (actor.isAlive() && !actor.hasHealth()) actor.batch.c_check_deaths.Add(actor);
+        }
+        else
+        {
+            visitor.Runtime.RemoveActor(visitor.Local);
+            visitors.Remove(id);
+        }
+    }
+}

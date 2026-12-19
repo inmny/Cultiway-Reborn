@@ -1,0 +1,69 @@
+// 独立游戏压缩日历。依次检查自然运行、受控断供、读档、恢复与撤离。
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+// 为可复现的断路对照补足两枚裂隙核心，结对、开辟、跨界与拆门仍由正式服务负责。
+var candidates = Sites().Select(Interior).OrderByDescending(w=>(long)Read(Read(w,"Layer"),"Neighbour")>0).Take(2).ToArray();
+foreach (var space in candidates)
+{
+    var plan = Read(Read(Read(space,"Layer"),"Layout"),"Composition");
+    var node = ((Array)Read(plan,"Nodes")).GetValue(0);
+    var kind = node.GetType().GetField("Kind",Flags);
+    kind.SetValue(node,Enum.Parse(kind.FieldType,"Passage"));
+}
+typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation")
+    .GetMethod("ConnectRifts",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new[]{manager});
+var first=candidates.OrderBy(w=>(long)Read(w,"InstanceId")).First();
+var second=candidates.Single(w=>w!=first);
+long Id(object w)=>(long)Read(w,"InstanceId");
+object Gate(object w)=>((IList)Read(Read(w,"Layer"),"Doors"))[0];
+Check((long)Read(Read(first,"Layer"),"Neighbour")==Id(second),"两处入口未配对");
+long Open(object w)
+{
+    Check((bool)Call(manager,"ObservePassage",w,Read(Gate(w),"Tile")),"无法观察门后");
+    return (long)Read(Gate(w),"Destination");
+}
+long shared=Open(second);
+Check(shared>0 && Open(first)==shared,"从另一扇门进入时重复创建");
+var child=Call(manager,"Get",shared);
+Check((long)Read(Read(child,"Layer"),"Parent")==Id(first),"归属随访问顺序改变");
+int count=Worlds().Length;
+var door=World.world.buildings.get((long)Read(first,"EntranceId"));
+door.startDestroyBuilding();
+Config.paused=false;
+await Game.WaitUntil(()=>door.current_tile==null || door.current_tile.building!=door,900);
+Call(Field(),"Refresh");
+Config.paused=true;
+Check((long)Read(Read(child,"Layer"),"Parent")==Id(second) && Open(second)==shared,"另一端未能接管下层");
+return new {first=Id(first),second=Id(second),shared,count, remaining=Worlds().Length};

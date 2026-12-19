@@ -17,6 +17,9 @@ namespace Cultiway.Core.SubWorlds.Runtime;
 /// </summary>
 internal sealed partial class SubWorldRuntime
 {
+    /// <summary>当前世界挂载的持续行为，在完整步结束时结算，卸载时统一回收。</summary>
+    internal Action AfterStep;
+    internal Action OnRetire;
     private const int MaxCommandsPerBoundary = 32;
 
     private readonly EntityStore entityStore;
@@ -89,7 +92,7 @@ internal sealed partial class SubWorldRuntime
     internal int Seed { get; }
 
     /// <summary>实例在主世界中的入口锚点。</summary>
-    internal SubWorldAnchor Anchor { get; }
+    internal SubWorldAnchor Anchor { get; set; }
 
     /// <summary>主世界入口使用的原版建筑编号。</summary>
     internal long EntranceId { get; set; }
@@ -232,6 +235,7 @@ internal sealed partial class SubWorldRuntime
         Tasks.Tick(Clock.NextLocalTime);
         systemRoot.Update(tick);
         Clock.CompleteTick();
+        AfterStep?.Invoke();
     }
 
     /// <summary>记录一次会使旧命令或路径结果失效的结构变更。</summary>
@@ -256,6 +260,8 @@ internal sealed partial class SubWorldRuntime
     /// </summary>
     internal void Destroy()
     {
+        OnRetire?.Invoke();
+        AfterStep = OnRetire = null;
         if (State == SubWorldRuntimeState.Collapsed) return;
         PathFinder.Instance.CancelWorld(Navigation.WorldKey, PathFailureReason.ClearWorld);
         Tasks.Clear();

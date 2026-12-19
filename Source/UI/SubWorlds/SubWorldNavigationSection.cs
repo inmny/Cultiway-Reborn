@@ -67,6 +67,13 @@ internal sealed class SubWorldNavigationSection
         var template = ModClass.L.SubWorldTemplateLibrary.get(runtime.TemplateId);
         string title = runtime.Settlement?.Name ?? (runtime.Automatic && !string.IsNullOrEmpty(template.display_name_key)
             ? template.display_name_key.Localize() : $"Cultiway.SubWorld.Purpose.{runtime.Purpose}".Localize());
+        if (runtime.Layer?.Layout.Composition is { } plan)
+        {
+            var node = plan.Nodes[0];
+            string nature = ("Cultiway.Wonders.Source." + node.Kind).Localize();
+            string space = ("Cultiway.Wonders.Space." + plan.Space).Localize();
+            title = nature + space + (plan.Depth == 0 ? "" : " · " + (plan.Depth + 1));
+        }
         UiTooltip.Set(button.gameObject,
             string.Format("Cultiway.SubWorld.Navigation.NamedRuntime".Localize(), title, instanceId),
             "Cultiway.SubWorld.Navigation.Runtime.Description".Localize());

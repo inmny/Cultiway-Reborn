@@ -27,6 +27,15 @@ public partial class TopTileTypes
     [CloneSource("grass_low")] public static TopTileType FireVein { get; private set; }
     [CloneSource("grass_high")] public static TopTileType Ember { get; private set; }
 
+    [CloneSource("grass_low")] public static TopTileType FrostBed { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType ThunderSlate { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType Mire { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType Prism { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType NightBed { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType BoneBed { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType Reef { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType SunkenRoot { get; private set; }
+
     /// <summary>原版地面每格四像素，外沿一像素用来和邻格交错咬合。</summary>
     private static void AddWonderTiles(List<TileSpriteSource> sources)
     {
@@ -50,6 +59,15 @@ public partial class TopTileTypes
         Add(Obsidian, stone, "493E46", "65505A", "302C39");
         Add(FireVein, stone, "AD4030", "E66127", "7A302E");
         Add(Ember, stone, "F68E32", "FFDC69", "E35A21");
+
+        Add(FrostBed, stone, "A1CBDA", "DCF9FA", "78A5C5");
+        Add(ThunderSlate, stone, "665D92", "B6BAED", "474166");
+        Add(Mire, stone, "556D45", "99A44D", "394A43");
+        Add(Prism, stone, "387D91", "75D6DA", "275169");
+        Add(NightBed, stone, "323758", "656F97", "212539");
+        Add(BoneBed, stone, "A79473", "E7D8A7", "6D624E");
+        Add(Reef, stone, "398F92", "71C9B3", "276778");
+        Add(SunkenRoot, stone, "524043", "956650", "3D3037");
 
         void Add(TopTileType tile, string biome, string mid, string bright, string dark)
         {

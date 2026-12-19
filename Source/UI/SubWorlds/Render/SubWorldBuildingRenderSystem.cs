@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Model;
+using Cultiway.Core.SubWorlds.Generation;
+using Cultiway.Content.Visuals.Nature;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
@@ -92,7 +94,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
             float zoomScale = state.KeepLocalDetail ? 1f : quality.getTweenBuildingsValue();
             bool drawShadows = quality.shouldRenderBuildingShadows();
             // 宗门殿阁用原版的调色标记画屋瓦，洞天使用青蓝瓦，房舍自带的颜色照常显示。
-            ColorAsset domainColor = runtime.Settlement == null ? null : AssetManager.kingdom_colors_library.get("navy");
+            ColorAsset domainColor = runtime.Settlement == null && runtime.Outpost == null ? null : AssetManager.kingdom_colors_library.get("navy");
             Query.ForEachEntity((ref Position position, ref SubWorldBuilding building, ref SubWorldVisual visual,
                 Entity _) =>
             {
@@ -100,6 +102,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 Sprite main = SelectSprite(asset, visual, building, runtime.Clock.LocalTime);
                 if (main == null) return;
                 var original = main;
+                int stage = runtime.HabitatStage;
                 if (runtime.Resources.TryGetValue(building.LocalObjectId.Value, out var harvest))
                 {
                     var form = new Content.Crafting.NaturalForm(harvest.Form);
@@ -107,6 +110,30 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                         harvest.Depleted, harvest.Progress) ?? main;
                 }
 
+                if (runtime.Layer != null && harvest?.Region > 0)
+                {
+                    var layout = runtime.Layer.Layout;
+                    var plan = layout.Composition;
+                    int index = harvest.Region - 1;
+                    var feature = plan.Features[index];
+                    var node = plan.Nodes[feature.Source];
+                    stage = feature.Stage;
+                    if (node.Part == index && node.Integrity > .05f && building.LocalObjectId.Value == harvest.Region)
+                    {
+                        var model = pool.GetNext();
+                        int variant = layout.Parts[index].Seed % 12;
+                        var key = (node.Kind, variant, stage);
+                        bool relic = node.Kind == RegionSource.Relic;
+                        var sprite = NaturalPictures.Composed(key, () => new NaturalModel(node.Kind, variant, stage),
+                            relic ? 8f : 10f, relic ? 96 : 64);
+                        model.Renderer.sprite = sprite;
+                        model.Renderer.color = Color.white;
+                        model.Renderer.flipX = false;
+                        model.Renderer.sharedMaterial = LibraryMaterials.instance.dict[BuildingRendererSettings.cur_default_material];
+                        model.transform.localScale = Vector3.one * zoomScale;
+                        model.transform.localPosition = new Vector3(position.x,position.y + .5f,.1f);
+                    }
+                }
                 SubWorldBuildingView view = pool.GetNext();
                 ColorAsset color = building.Color == null
                     ? domainColor : AssetManager.kingdom_colors_library.get(building.Color);
@@ -117,9 +144,9 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 if (LibraryMaterials.instance.dict.TryGetValue(material, out Material sharedMaterial))
                     view.Renderer.sharedMaterial = sharedMaterial;
                 // 当地林冠和矿体的成色随供养改变，原有建筑保留本色。
-                view.Renderer.color = runtime.HabitatStage > 0 && (harvest != null ||
+                view.Renderer.color = stage > 0 && (harvest != null ||
                     asset.building_type is BuildingType.Building_Tree or BuildingType.Building_Plant)
-                    ? Color.Lerp(Color.white, new Color(.85f, .48f, .35f), runtime.HabitatStage * .46f) : Color.white;
+                    ? Color.Lerp(Color.white, new Color(.85f, .48f, .35f), stage * .46f) : Color.white;
                 view.Renderer.flipX = building.Flip;
                 Vector3 point = new(position.x, position.y, -0.2f + asset.bonus_z);
                 Vector3 scale = new(asset.scale_base.x * zoomScale, asset.scale_base.y * zoomScale, 1f);

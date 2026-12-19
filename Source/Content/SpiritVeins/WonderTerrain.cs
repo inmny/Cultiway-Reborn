@@ -24,7 +24,7 @@ internal readonly struct WonderTerrain
     internal WonderTerrain(SiteBenefit kind, int seed, int version, RegionLayout plan)
     {
         this.kind = kind;
-        shape = WonderField.Profiles[(int)kind].Shape;
+        shape = plan?.Composition is { } structure ? (Landform)structure.Outline : WonderField.Profiles[(int)kind].Shape;
         layout = plan;
         phase = plan?.Heading ?? (seed & 1023) * (.002f * Mathf.PI);
         cosine = Mathf.Cos(phase);
@@ -78,6 +78,72 @@ internal readonly struct WonderTerrain
 
     /// <summary>仅内景能生成不可行走的深壑，外景只替换已有土壤的表层。</summary>
     internal TopTileType Sample(float x, float y, out string barrier, out SiteBenefit surface)
+    {
+        TopTileType cover = BaseCover(x, y, out barrier, out surface);
+        if (layout?.Composition is not { } plan) return cover;
+        float noise = Mathf.PerlinNoise(phase + x * 7 + 11, y * 7 + 11) - .5f;
+        float r = Mathf.Sqrt(x * x + y * y) + noise * .13f;
+        int index = Region(x, y, out _);
+        if (index >= 0)
+        {
+            var p = layout.Parts[index];
+            var piece = plan.Features[index];
+            float d = piece.Distance((x - p.X) / p.Radius, (y - p.Y) / p.Radius, noise);
+            if (d < 0)
+            {
+                barrier = plan.Space == RegionSpace.Floating ? "sky" : "shallow_waters";
+                return plan.Space == RegionSpace.Floating ? CloudShadow : Reef;
+            }
+            if (d < 1)
+            {
+                barrier = null;
+                surface = (SiteBenefit)p.Surface;
+                var material = WonderField.Profiles[p.Surface].Band(d);
+                // 中心的材质受局部核心支配，边缘沿用选中的地层。
+                return d > .78f ? material : plan.Nodes[piece.Source].Kind switch
+                {
+                    RegionSource.Frost => d < .6f ? FrostBed : CloudRim,
+                    RegionSource.Storm => noise < -.12f ? Prism : ThunderSlate,
+                    RegionSource.Wind => d < .46f ? JadeTerrace : MistSlope,
+                    RegionSource.Furnace => d < .32f ? Ember : d < .54f ? FireVein : Obsidian,
+                    RegionSource.Spring => d < .4f ? Reef : MossFloor,
+                    RegionSource.Blight => noise > .17f ? CanopyShade : Mire,
+                    RegionSource.Crystal => noise > -.06f ? Prism : CloudShadow,
+                    RegionSource.Heart => d < .3f ? GoldenShoots : SpringLeaves,
+                    RegionSource.Passage => d < .45f ? NightBed : ThunderSlate,
+                    _ => d < .4f ? BoneBed : material
+                };
+            }
+        }
+        if (plan.Space != RegionSpace.Floating && barrier == "sky") barrier = null;
+        if (plan.Space == RegionSpace.Floating && r > .76f + .12f * Mathf.Cos(Mathf.Atan2(y, x) * branches))
+        {
+            barrier = "sky";
+            return r > .88f ? null : CloudShadow;
+        }
+        if (r < .28f && shape == Landform.Branches) return cover;
+        if (plan.Space == RegionSpace.Submerged && (cover == null || r > .76f))
+        {
+            barrier = r > .88f ? "shallow_waters" : null;
+            return r < .96f ? Reef : null;
+        }
+        if (cover == null && r < .94f && plan.Space != RegionSpace.Floating)
+        {
+            barrier = null;
+            return plan.Space switch
+            {
+                RegionSpace.Living => noise < 0 ? SunkenRoot : TreeRoot,
+                RegionSpace.Cavern => noise < -.09f ? Obsidian : CloudShadow,
+                RegionSpace.Rift => noise < .11f ? NightBed : ThunderSlate,
+                _ => noise < 0 ? MistSlope : MossFloor
+            };
+        }
+        if (plan.Space == RegionSpace.Floating && cover == null) barrier = "sky";
+        return cover;
+    }
+
+    /// <summary>保留原有山体、年轮、根脉与裂隙的细节。</summary>
+    private TopTileType BaseCover(float x, float y, out string barrier, out SiteBenefit surface)
     {
         barrier = null;
         float u = x * cosine + y * sine;

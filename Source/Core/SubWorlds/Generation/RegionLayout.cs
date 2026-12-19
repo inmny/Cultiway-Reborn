@@ -25,6 +25,8 @@ internal sealed class RegionLayout
 {
     /// <summary>按稳定的局部编号保存。</summary>
     public RegionPart[] Parts;
+    /// <summary>初版档案没有分层构造，继续沿用原地表。</summary>
+    public RegionComposition Composition;
     /// <summary>核心半径、主地方向和入口角度。</summary>
     public float Core, Heading, Entry;
     /// <summary>闭合末端、是否有遗存以及是否参与演化。</summary>
@@ -49,7 +51,9 @@ internal sealed class RegionLayout
         int size, bool evolving)
     {
         var random = new Random(Fork(seed, 1));
-        int count = random.Next(3, 6) + complexity;
+        // 大格网外围有更多落脚空间，扩展分区数量时沿用原有的轮廓半径和支路规则。
+        int extra = Math.Min(complexity, Math.Max(0, (size - 80) / 8));
+        int count = random.Next(3, 6 + extra) + complexity;
         float step = 2f * Mathf.PI / count;
         float heading = flow + (float)random.NextDouble() * step;
         int pattern = random.Next(3);
@@ -133,6 +137,7 @@ internal sealed class RegionLayout
         if (Parts == null || Parts.Length < 2 || Parts.Length > 16 || Radius < 8 || Radius > 48 ||
             Size < 64 || Size > 128 || (uint)Trim >= surfaces || !(Core > 0 && Core < 1) ||
             !(Math.Abs(Heading) < 20 && Math.Abs(Entry) < 30)) throw new InvalidDataException("地点尺寸或入口无效");
+        Composition?.Validate(Parts.Length);
         for (int i = 0; i < Parts.Length; i++)
         {
             var p = Parts[i];

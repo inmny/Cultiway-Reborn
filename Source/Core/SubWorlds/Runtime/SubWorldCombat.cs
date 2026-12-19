@@ -134,6 +134,14 @@ internal sealed class SubWorldCombat
     private readonly float initialResource;
     internal bool Closed { get; private set; }
 
+    /// <summary>正式交锋只借用当前实例的地形和时钟，受击直接交给真实身份。</summary>
+    internal Func<Fighter, float, ElementComposition, Vector3?, DamageSettlement> ConfirmHit;
+    internal SubWorldCombat(SubWorldRuntime space)
+    {
+        Clock = space.Clock;
+        Grid = space.Grid;
+    }
+
     internal SubWorldCombat(int size, float resource)
     {
         initialResource = resource;

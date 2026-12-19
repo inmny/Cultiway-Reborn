@@ -13,14 +13,10 @@ namespace Cultiway.Content.SpiritVeins;
 internal enum SiteBenefit { Mountain, Growth, Heat }
 
 /// <summary>一次建图的选项，常规先覆盖所有启用的地貌。</summary>
-internal readonly struct WonderOptions(int density, int mask, int complexity = 1, int size = 80, bool evolving = true)
+internal readonly struct WonderOptions(int density)
 {
     internal readonly int Density = density;
-    internal readonly int Mask = mask;
-    /// <summary>在创建新世界时确定，读档沿用保存的部位与演化开关。</summary>
-    internal readonly int Complexity = complexity, Size = size;
-    internal readonly bool Evolving = evolving;
-    internal static WonderOptions Default => new(2, 7);
+    internal static WonderOptions Default => new(2);
 }
 
 /// <summary>静态地貌保留原位置。洞口绑定原建筑，产物由实际人物和矿体保存。</summary>
@@ -31,6 +27,10 @@ internal sealed class NaturalSite
     public SiteBenefit Benefit;
     public long Entrance;
     public int LayoutVersion;
+    /// <summary>移动投影只保存实际覆盖的表土和后来人工占用的格子。</summary>
+    public Dictionary<int,string> Bed, Ground;
+    public HashSet<int> Excluded;
+    public int OffsetX, OffsetY;
     /// <summary>旧地图仍从原始种子解释原轮廓。</summary>
     public RegionLayout Layout;
     /// <summary>供养后的当前阶段。零为丰茂，一为衰弱，二为枯竭。</summary>
@@ -113,11 +113,19 @@ internal sealed partial class WonderField
     /// <summary>装配的原料由部件本身持有，出产与门饰从这里取同一份构造。</summary>
     internal static void PopulateShapes(RegionLayout layout)
     {
-        foreach (var part in layout.Parts)
+        for (int i = 0; i < layout.Parts.Length; i++)
         {
+            var part = layout.Parts[i];
             if (part.Form != 0) continue;
             var area = Profiles[part.Surface];
             part.Deposit = area.Deposits[part.Seed % area.Deposits.Length];
+            if (layout.Composition != null)
+            {
+                var habitat = new WonderEnvironment(layout.Composition, i);
+                if (habitat.Mineral > .62f) part.Deposit = "mineral_gems";
+                else if (habitat.Growth > .7f) part.Deposit = "fruit_bush";
+                else if (habitat.Heat > .7f) part.Deposit = "mineral_adamantine";
+            }
             var asset = AssetManager.buildings.get(part.Deposit);
             var rng = new Random(RegionLayout.Fork(part.Seed, 7));
             bool ore = asset.building_type == BuildingType.Building_Mineral;
@@ -156,18 +164,15 @@ internal sealed partial class WonderField
         var options = next.Options;
         if (options.Density == 0) return;
         var random = new Random(unchecked((int)MapBox.current_world_seed_id ^ 0x13db47));
-        var pool = new List<Profile>();
-        foreach (var profile in Profiles)
-            if ((options.Mask & (1 << (int)profile.Benefit)) != 0) pool.Add(profile);
-        if (pool.Count == 0) return;
+        var pool = Profiles;
         int extent = Math.Min(MapBox.width, MapBox.height);
         int rounds = 1 + Math.Min(2, extent / 512);
         if (options.Density == 3) rounds *= 2;
-        int first = random.Next(pool.Count);
-        int count = options.Density == 1 ? 1 : rounds * pool.Count;
+        int first = random.Next(pool.Length);
+        int count = options.Density == 1 ? 1 : rounds * pool.Length;
         for (int i = 0; i < count; i++)
         {
-            Profile profile = pool[(first + i) % pool.Count];
+            Profile profile = pool[(first + i) % pool.Length];
             WorldTile point = Choose(profile, veins, random, extent);
             if (point == null) continue;
             var info = veins.GetLocalInfo(point.tile_id);
@@ -177,18 +182,27 @@ internal sealed partial class WonderField
                 float affinity = candidate.Affinity(info);
                 weights[(int)candidate.Benefit] = 1 + 4 * Mathf.Clamp01(affinity);
             }
-            var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit, LayoutVersion = 2 };
+            var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit, LayoutVersion = 3 };
+            int complexity = Mathf.Clamp(Mathf.RoundToInt(info.Convergence + info.FillRatio) + random.Next(2), 0, 2);
             site.Layout = RegionLayout.Plan(site.Seed, (int)site.Benefit, weights,
-                Mathf.Atan2(info.FlowY, info.FlowX), options.Complexity, options.Size, options.Evolving);
+                Mathf.Atan2(info.FlowY, info.FlowX), complexity, 64 + 16 * complexity, true);
+            var plan = RegionComposition.Plan(site.Layout, site.Seed, (int)profile.Shape,
+                info.Composition.water, info.Purity, info.Leakage, 0);
+            site.Layout.Composition = plan;
+            // 让首轮三种主体各保留其典型轮廓，承载方式仍可交叉。
+            if (i < Profiles.Length && random.Next(3) != 0 && profile.Shape == Landform.Terraces)
+                plan.Space = RegionSpace.Floating;
             PopulateShapes(site.Layout);
+            var gate = Profiles[plan.Foundation % Profiles.Length].Gate();
             site.Entrance = SubWorldSimulation.OpenNaturalSite(ModClass.I.SubWorldManager, point, site.Seed,
-                profile.Gate(), profile.Interior().id, site.Layout);
+                gate, profile.Interior().id, site.Layout);
             if (site.Entrance == 0) continue;
             sites.Add(site);
             Index(site);
             Landscape(site);
             SeedResources(point, new Random(RegionLayout.Fork(site.Seed, 3)));
         }
+        SubWorldSimulation.ConnectRifts(ModClass.I.SubWorldManager);
     }
 
     /// <summary>顺着灵眼找开阔的落脚点，并从全图均匀取样，允许无灵眼的地形。</summary>
@@ -301,11 +315,11 @@ internal sealed partial class WonderField
         for (int dx = -radius; dx <= radius; dx++)
         for (int dy = -radius; dy <= radius; dy++)
         {
-            var tile = World.world.GetTile(center.x + dx, center.y + dy);
+            var tile = World.world.GetTile(center.x + site.OffsetX + dx, center.y + site.OffsetY + dy);
             if (tile == null) continue;
             float x = (float)dx / radius, y = (float)dy / radius;
             var top = terrain.Sample(x, y, out _, out var surface);
-            if (top == null) continue;
+            if (top == null || tile.tile_id != site.Tile && footprint.TryGetValue(tile.tile_id, out var occupied) && occupied.Site != site) continue;
             footprint[tile.tile_id] = (site, top, surface, Mathf.Max(.16f, 1 - .8f * (x * x + y * y)));
         }
     }
@@ -315,6 +329,20 @@ internal sealed partial class WonderField
     {
         var center = World.world.tiles_list[site.Tile];
         var random = new Random(site.Seed);
+        if (site.Layout?.Composition?.Space == RegionSpace.Floating && site.Bed == null &&
+            System.Array.Exists(site.Layout.Composition.Nodes, node => node.Kind == RegionSource.Wind))
+        {
+            site.Bed = new();
+            site.Excluded = new();
+            site.Ground = new();
+            int span = site.Layout.Radius + 5;
+            for (int dy = -span; dy <= span; dy++)
+            for (int dx = -span; dx <= span; dx++)
+            {
+                var cell = World.world.GetTile(center.x + dx, center.y + dy);
+                if (cell != null && Soil(cell) && Vacant(cell)) site.Ground[cell.tile_id] = cell.top_type?.id;
+            }
+        }
         foreach (var pair in footprint)
         {
             if (pair.Value.Site != site) continue;
@@ -322,7 +350,14 @@ internal sealed partial class WonderField
             bool underTree = tile.building?.asset.building_type is BuildingType.Building_Tree or BuildingType.Building_Plant;
             if (!Soil(tile) || tile.zone?.city != null || !underTree && !Vacant(tile) || tile.countUnits() > 0 ||
                 tile.top_type != null && tile.getBiome() == null) continue;
+            if (site.Bed != null)
+            {
+                if (underTree || site.Excluded.Contains(tile.tile_id) ||
+                    !site.Ground.TryGetValue(tile.tile_id, out string expected) || tile.top_type?.id != expected) continue;
+                site.Bed[tile.tile_id] = tile.top_type?.id;
+            }
             tile.setTileTypes(tile.main_type, pair.Value.Cover);
+            if (site.Bed != null || site.Layout == null) continue;
             if (underTree || Math.Abs(tile.x - center.x) < 4 && Math.Abs(tile.y - center.y) < 6) continue;
             var profile = Profiles[(int)pair.Value.Surface];
             if (random.Next(100) < profile.Forest)
@@ -336,9 +371,19 @@ internal sealed partial class WonderField
         var field = WorldboxGame.I?.SpiritVeins?.Wonders;
         if (tile == null || field == null || !field.footprint.TryGetValue(tile.tile_id, out var found) ||
             !found.Site.Valid || !tile.Type.ground || tile.Type.block) return 0;
-        if (found.Surface != benefit && found.Site.Benefit != benefit) return 0;
+
         if (found.Site.Layout != null && tile.top_type != found.Cover && found.Site.Outside?.ContainsKey(tile.tile_id) != true)
             return 0;
+        if (found.Site.Layout?.Composition is { } plan)
+        {
+            var center = World.world.tiles_list[found.Site.Tile];
+            int region = Nearest(found.Site.Layout, (tile.x - center.x - found.Site.OffsetX) / (float)found.Site.Layout.Radius,
+                (tile.y - center.y - found.Site.OffsetY) / (float)found.Site.Layout.Radius);
+            var local = new WonderEnvironment(plan, region, WorldWakanService.GetDirty(tile));
+            float natural = found.Surface == benefit ? .62f * plan.Features[region].Life : 0;
+            return found.Weight * Mathf.Max(natural, local.Value(benefit)) * (tile.top_type == found.Cover ? 1 : .35f);
+        }
+        if (found.Surface != benefit && found.Site.Benefit != benefit) return 0;
         return found.Weight * Vitality(found.Site) * (tile.top_type == found.Cover ? 1f : .35f);
     }
 

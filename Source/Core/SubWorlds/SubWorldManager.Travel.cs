@@ -109,9 +109,18 @@ internal sealed partial class SubWorldManager
     internal bool TryLeave(long id)
     {
         if (!visitors.TryGetValue(id, out Visitor visitor) ||
-            !visitor.Runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out int exit) ||
+            !visitor.Runtime.TryExitTile(id, out int exit) ||
             visitor.Local.GetComponent<SubWorldMovement>().CurrentTileIndex != exit) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
+        if (visitor.Runtime.Layer is { Parent: > 0 })
+        {
+            var gate = ReturnGate(visitor.Runtime, id);
+            if (gate == null) return false;
+            if (!Cross(id, gate)) return false;
+            var next = visitors[id];
+            next.Runtime.TryWithdraw(next.Local.GetComponent<SubWorldActor>().LocalId);
+            return true;
+        }
         WorldTile landing = GetLanding(visitor);
         if (landing == null) return false;
         visitor.Runtime.GateRippleAt = visitor.Runtime.Clock.LocalTime;
@@ -130,7 +139,7 @@ internal sealed partial class SubWorldManager
             bool following = cameraNavigator.IsFollowing(visitor.Local);
             bool selected = inputRouter.IsSelected(runtime.InstanceId, visitor.Local);
             if (!TryLeave(source)) runtime.FailWithdrawal(local, "NoLanding");
-            else if (following)
+            else if (following && !visitors.ContainsKey(source))
             {
                 cameraNavigator.Reset();
                 MoveCamera.instance.focusOnAndFollow(visitor.Actor, null, null);
