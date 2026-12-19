@@ -30,6 +30,10 @@ internal sealed class SubWorldInstanceSaveData
     public bool Automatic;
     /// <summary>宗门驻地正在进行的建设与当前设施。</summary>
     public SubWorldSettlement Settlement;
+    /// <summary>局部驻点共用洞天的工地资料，宗门本部独立。</summary>
+    public SubWorldSettlement Outpost;
+    /// <summary>当地草木和动物的生境阶段。</summary>
+    public int HabitatStage;
     /// <summary>本地建筑的岗位标记和有限资源。</summary>
     public List<int> DutyPosts = new();
     public Dictionary<int, SubWorldResourceState> Resources = new();
@@ -70,6 +74,8 @@ internal sealed class SubWorldSettlement
 {
     /// <summary>主世界开辟者的稳定编号和宗门名称。</summary>
     public long Founder;
+    /// <summary>宗门编号零也可以是合法的第一家宗门。</summary>
+    public bool Claimed;
     public string Name;
     /// <summary>门、正殿、库房、藏书阁及住房的本地建筑编号。</summary>
     public int Gate = 1;
@@ -148,6 +154,13 @@ internal sealed class SubWorldActorSaveData
 /// <summary>一处遗迹材料的固定种类和是否已被拿走。</summary>
 internal sealed class SubWorldResourceState
 {
+    /// <summary>生成时的区域编号。零为普通遗迹。</summary>
+    public int Region;
+    /// <summary>真实构造、收获代次和本轮再生的已付份额。</summary>
+    public int Form, Harvests;
+    public float Progress;
+    /// <summary>保存同一资源的采收、构造与恢复进度。</summary>
+    internal SubWorldResourceState Copy() => (SubWorldResourceState)MemberwiseClone();
     public string Material;
     public bool Depleted;
     /// <summary>布置时从门口到使用格的步数。旧记录同为零时沿用编号顺序。</summary>

@@ -25,10 +25,10 @@ internal sealed partial class SubWorldManager
             {
                 Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
                 Purpose = runtime.Purpose, SectId = runtime.SectId,
-                Automatic = runtime.Automatic, Settlement = runtime.Settlement?.Copy(),
+                Automatic = runtime.Automatic, Settlement = runtime.Settlement?.Copy(), Outpost = runtime.Outpost?.Copy(),
+                HabitatStage = runtime.HabitatStage,
                 DutyPosts = runtime.DutyPosts.OrderBy(id => id).ToList(),
-                Resources = runtime.Resources.ToDictionary(pair => pair.Key, pair => new SubWorldResourceState
-                    { Material = pair.Value.Material, Depleted = pair.Value.Depleted, EntrySteps = pair.Value.EntrySteps }),
+                Resources = runtime.Resources.ToDictionary(pair => pair.Key, pair => pair.Value.Copy()),
                 AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Entrance = runtime.EntranceId, Map = runtime.MapData,
                 LastActorId = runtime.LastActorId,
                 SpawnPoints = runtime.SpawnPoints.CaptureWorldSave(), NextObjectId = runtime.LocalObjectIds.NextValue
@@ -132,7 +132,8 @@ internal sealed partial class SubWorldManager
         {
             EntranceId = record.Entrance, LastActorId = record.LastActorId,
             Purpose = record.Purpose, SectId = record.SectId, GiveResource = GiveResource,
-            Automatic = record.Automatic, Settlement = record.Settlement, CultivateAtSpring = cultivate,
+            Automatic = record.Automatic, Settlement = record.Settlement, Outpost = record.Outpost,
+            HabitatStage = record.HabitatStage, CultivateAtSpring = cultivate,
             TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(record.Id, actor, reason)
         };
         bool allocated = false;

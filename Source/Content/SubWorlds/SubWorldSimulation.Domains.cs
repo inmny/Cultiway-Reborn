@@ -270,7 +270,9 @@ internal sealed partial class SubWorldSimulation
         var grid = runtime.Grid;
         var routes = runtime.GroundRoutes(entry);
         var occupied = new List<int> { spring };
-        var state = runtime.Settlement;
+        var state = runtime.Settlement ?? runtime.Outpost;
+        foreach (int resource in runtime.Resources.Keys)
+            if (runtime.TryGetUseTile(resource, out int use)) occupied.Add(use);
         foreach (int building in new[] { state.Hall, state.Storehouse, state.Library }.Concat(state.Homes))
             if (runtime.TryGetUseTile(building, out int use)) occupied.Add(use);
         int px = grid.GetX(preferred), py = grid.GetY(preferred);

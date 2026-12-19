@@ -12,6 +12,10 @@ internal sealed class SpiritVeinMonthlySystem : BaseSystem
         manager?.UpdateRerouteTask();
         if (manager?.IsReady != true || Tick.deltaTime <= 0f) return;
         if (SimulationTime.Months > 0) manager.Wonders.Refresh();
-        for (int month = 0; month < SimulationTime.Months; month++) manager.UpdateMonth();
+        for (int month = 0; month < SimulationTime.Months; month++)
+        {
+            manager.Wonders.UpdateMonth();
+            manager.UpdateMonth();
+        }
     }
 }

@@ -89,7 +89,7 @@ internal static class MineralDeposits
     }
 
     /// <summary>原矿的晶格、伴生金属、孔隙和夹杂决定工序资格与入炉性质。</summary>
-    private static void Give(Actor actor, NaturalForm form, string source)
+    internal static void Give(Actor actor, NaturalForm form, string source)
     {
         bool intact = form.Body != 3 || form.Crown != 2;
         var shape = intact ? ItemShapes.Crystal : ItemShapes.Stone;

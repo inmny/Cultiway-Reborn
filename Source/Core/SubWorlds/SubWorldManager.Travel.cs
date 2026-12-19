@@ -140,7 +140,7 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>通过现有访客关系将材料交给保有身份的原人物。</summary>
-    private bool GiveResource(long source, string material) =>
+    private bool GiveResource(long source, SubWorldResourceState material) =>
         visitors.TryGetValue(source, out Visitor visitor) && giveResource?.Invoke(visitor.Actor, material) == true;
 
     /// <summary>查询本地人物是否来自主世界，供世界操作入口使用。</summary>

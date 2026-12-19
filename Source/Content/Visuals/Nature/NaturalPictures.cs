@@ -61,6 +61,13 @@ internal static class NaturalPictures
             24 / (height * (1.67f + .43f * stage)));
     }
 
+    /// <summary>内景花果和矿体保持各自的稀疏、成熟或采空外观。</summary>
+    internal static Sprite HarvestSite(NaturalForm form, bool depleted, float progress)
+    {
+        int stage = depleted ? Mathf.Clamp((int)(progress * 7), 0, 6) : 7;
+        return Picture(form, NaturalView.Whole, stage, depleted, depleted ? 17 - stage : 9);
+    }
+
     internal static Sprite Deposit(NaturalForm form, Sprite basis) => basis == null ? null :
         Picture(form, NaturalView.Whole, 7, false, 26 * basis.pixelsPerUnit / Mathf.Max(1, basis.rect.height));
 

@@ -19,7 +19,7 @@ internal sealed partial class SubWorldRuntime
         if (!PreviewPlacement(asset, anchorTile, out int variant, out bool flip)) return false;
         id = LocalObjectIds.Allocate();
         AddBuilding(id, asset.id, GetTileCenter(anchorTile), new SubWorldVisual(variant), flip, null, Clock.LocalTime);
-        if (Settlement != null) Navigation.PublishTerrainChange();
+        if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
         nextDutyCheck = 0;
         return true;
     }
@@ -95,12 +95,13 @@ internal sealed partial class SubWorldRuntime
     {
         if (!AllowsBuilding || IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
         LocalObjectId id = entity.GetComponent<SubWorldBuilding>().LocalObjectId;
+        if (Resources.ContainsKey(id.Value) || Outpost?.Hall == id.Value) return false;
         Buildings.Unregister(id);
         DutyPosts.Remove(id.Value);
         nextDutyCheck = 0;
         Tasks.RemoveTarget(id.Value);
         entity.DeleteEntity();
-        if (Settlement != null) Navigation.PublishTerrainChange();
+        if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
         return true;
     }
 
@@ -128,9 +129,9 @@ internal sealed partial class SubWorldRuntime
     }
 
     /// <summary>洞天内门、落脚台和泉眼留给出入和修炼。</summary>
-    private bool IsProtectedLocalTile(int tile)
+    internal bool IsProtectedLocalTile(int tile)
     {
-        if (Settlement == null) return false;
+        if (Settlement == null) return SpawnPoints.TryGet(SubWorldSpawnPointNames.Entry, out int landing) && landing == tile;
         int entry = SpawnPoints.GetRequired(SubWorldSpawnPointNames.Entry);
         return Math.Abs(Grid.GetX(tile) - Grid.GetX(entry)) <= 1 &&
                Math.Abs(Grid.GetY(tile) - Grid.GetY(entry)) <= 1 ||

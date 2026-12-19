@@ -122,6 +122,9 @@ internal sealed class SubWorldCreationParameters
     /// <summary>不带额外参数的共享创建参数。</summary>
     internal static SubWorldCreationParameters Empty { get; } = new();
 
+    /// <summary>可选的共享区域构造，由生成器读取。</summary>
+    internal Generation.RegionLayout Layout { get; set; }
+
     internal SubWorldCreationParameters()
     {
     }

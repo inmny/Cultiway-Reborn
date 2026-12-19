@@ -21,11 +21,14 @@ public partial class Buildings
             gate.kingdom = SK.nature;
             gate.type = "type_cultiway_natural_gate";
             gate.group = "nature";
-            gate.ignored_by_cities = true;
+            // 城市选址必须避开仍在使用的门基，主动破坏和世界事件走正常拆除。
+            gate.ignored_by_cities = false;
             gate.build_road_to = false;
             gate.check_for_close_building = false;
             gate.has_sprites_main = true;
             gate.burnable = false;
+            // 这组门只有完好帧。原版在移除前还会绘制一次建筑。
+            gate.has_ruin_state = gate.has_ruins_graphics = false;
             gate.setShadow(.64f, .21f, .26f);
         }
         SacredBough.main_path = "buildings/";

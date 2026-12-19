@@ -82,6 +82,7 @@ public sealed class SubWorldTemplates : ExtendLibrary<SubWorldTemplateAsset, Sub
             asset.ruin_layout = true;
             asset.ground_paths = true;
             asset.width = asset.height = WonderWorldGenerator.Size;
+            asset.allow_custom_size = true;
             asset.generator_id = SubWorldGenerators.Hinterland.id;
             asset.visual_profile_id = SubWorldVisualProfiles.NaturalSite.id;
             asset.display_name_key = asset.id;

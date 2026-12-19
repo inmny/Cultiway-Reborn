@@ -112,6 +112,23 @@ internal static partial class InscribedDevices
         return false;
     }
 
+    /// <summary>聚灵阵与驻点都按可达父链输送地块盈余，每一跳扣除实际损耗。</summary>
+    internal static float Relay(int source, int sink, float limit, int[] parents, int index, out float loss)
+    {
+        loss = 0;
+        if (source == sink || limit <= 0 || index <= 0) return 0;
+        float available = WorldWakanService.GetClean(source) - WorldWakanService.DefaultCleanBackground;
+        float room = WorldWakanService.MaximumValue - WorldWakanService.GetClean(sink);
+        float amount = Mathf.Min(Mathf.Min(available, room), limit);
+        if (amount <= 0) return 0;
+        float taken = WorldWakanService.WithdrawClean(source, amount);
+        float delivered = taken;
+        for (int at = index; at > 0; at = parents[at]) delivered *= .9f;
+        WorldWakanService.AddClean(sink, delivered);
+        loss = taken - delivered;
+        return delivered;
+    }
+
     /// <summary>聚灵只从支路抽取盈余。阵心存不下的份量仍在原地。</summary>
     private static void Gather(ref InscribedDevice device, double now)
     {
@@ -122,16 +139,9 @@ internal static partial class InscribedDevices
             if ((device.Connected & (1 << i)) == 0) continue;
             var node = device.Nodes[i];
             int source = WorldWakanService.GetTileId(node.x, node.y);
-            float available = WorldWakanService.GetClean(source) - WorldWakanService.DefaultCleanBackground;
-            float room = WorldWakanService.MaximumValue - WorldWakanService.GetClean(sink);
-            float amount = Mathf.Min(Mathf.Min(available, room), device.Parts[i].Conduction);
-            if (amount <= 0) continue;
-            float taken = WorldWakanService.WithdrawClean(source, amount);
-            if (taken <= 0) continue;
-            float delivered = taken;
-            for (int at = i; at > 0; at = device.Parents[at]) delivered *= .9f;
-            WorldWakanService.AddClean(sink, delivered);
-            device.Dissipated += taken - delivered;
+            float delivered = Relay(source, sink, device.Parts[i].Conduction, device.Parents, i, out float loss);
+            if (delivered <= 0) continue;
+            device.Dissipated += loss;
             device.SupplyPath = device.Route(i);
             device.LastSupply = now;
             Commit(ref device, i, 0, now);

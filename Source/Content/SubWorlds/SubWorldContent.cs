@@ -21,27 +21,59 @@ namespace Cultiway.Content.SubWorlds;
 internal static class SubWorldContent
 {
     /// <summary>在新建实例的建筑与地形就绪后布置玩法内容。</summary>
-    internal static void Populate(SubWorldRuntime runtime)
+    internal static void Populate(SubWorldRuntime runtime, SubWorldGeneratedScene scene)
     {
-        if (runtime.Purpose == SubWorldPurpose.Ruins) PopulateRuins(runtime);
-        if (runtime.Purpose == SubWorldPurpose.Ecology) PopulateEcology(runtime);
+        if (scene.ResourceRegions != null || runtime.Purpose == SubWorldPurpose.Ruins) PopulateRuins(runtime, scene.ResourceRegions);
+        if (scene.ResourceRegions != null)
+        {
+            if (scene.Relic != 0) runtime.Outpost = new SubWorldSettlement { Hall = scene.Relic, Gate = 0, SpringWakan = 0 };
+            // 每个生境单独选择栖息地，出入口、桥面和建筑占地留空。
+            var used = new HashSet<int>();
+            foreach (var pair in scene.ResourceRegions)
+            {
+                int region = pair.Key;
+                if (!runtime.TryGetUseTile(region, out int origin)) continue;
+                var patch = runtime.ReachableGround(origin, SubWorldRuntime.AnimalRange);
+                patch.RemoveAll(tile => used.Contains(tile) || runtime.Buildings.TryGetAtTile(tile, out _) ||
+                    runtime.IsProtectedLocalTile(tile) || tile == origin);
+                var form = new Crafting.NaturalForm(pair.Value.Form);
+                var ground = runtime.Grid.GetTerrainType(origin);
+                var pool = ground.biome_asset?.pot_units_spawn;
+                IReadOnlyList<string> animals = pool is { Count: > 0 } ? pool : form.Ore ? RockAnimals : ForestAnimals;
+                var random = new Random(RegionLayout.Fork(pair.Value.Seed, 19));
+                string species = animals[random.Next(animals.Count)];
+                var animal = AssetManager.actor_library.get(species);
+                if (animal == null || animal.civ || !animal.has_sprite_renderer || animal.force_ocean_creature)
+                    species = "sheep";
+                int number = Math.Min(patch.Count / 24, random.Next(1, 4));
+                for (int i = 0; i < number; i++)
+                {
+                    int index = random.Next(patch.Count);
+                    int tile = patch[index];
+                    used.Add(tile);
+                    patch.RemoveAt(index);
+                    SettleAnimal(runtime, tile, species, random);
+                }
+            }
+        }
+        else if (runtime.Purpose == SubWorldPurpose.Ecology) PopulateEcology(runtime);
     }
 
     /// <summary>从入口可达的遗构里按世界种子抽取资源点。</summary>
-    private static void PopulateRuins(SubWorldRuntime runtime)
+    private static void PopulateRuins(SubWorldRuntime runtime, Dictionary<int, RegionPart> regions)
     {
         runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Entry, out int entry);
         var paths = runtime.GroundRoutes(entry).Previous;
         var buildings = runtime.EntityStore.Query<SubWorldBuilding>().Entities
             .Select(entity => entity.GetComponent<SubWorldBuilding>())
             .ToDictionary(building => building.LocalObjectId.Value, building => building.BuildingAssetId);
-        bool natural = SpiritVeins.WonderField.Profiles.Any(p => p.Interior().id == runtime.TemplateId);
+        bool natural = regions != null;
         var candidates = buildings.Keys
-            .Where(id => runtime.TryGetUseTile(id, out int tile) && paths.ContainsKey(tile))
+            .Where(id => (!natural || regions.ContainsKey(id)) && runtime.TryGetUseTile(id, out int tile) && paths.ContainsKey(tile))
             .OrderBy(id => id).ToList();
         var random = new Random(runtime.Seed);
-        if (candidates.Count < 2) throw new InvalidOperationException("遗迹缺少可达的采集点");
-        int count = natural ? Math.Min(SpiritVeins.WonderTerrain.BranchCount, candidates.Count) : random.Next(2, Math.Min(4, candidates.Count) + 1);
+        if (candidates.Count < 2 || natural && candidates.Count != regions.Count) throw new InvalidOperationException("遗迹缺少可达的采集点");
+        int count = natural ? regions.Count : random.Next(2, Math.Min(4, candidates.Count) + 1);
         string[] materials = [ItemShapes.Herb.id, ItemShapes.Wood.id, ItemShapes.Crystal.id];
         for (int i = 0; i < count; i++)
         {
@@ -52,7 +84,8 @@ internal static class SubWorldContent
                 for (int step = tile; step != entry; step = paths[step]) distance++;
             runtime.Resources.Add(candidates[index], new SubWorldResourceState
             {
-                EntrySteps = distance,
+                EntrySteps = distance, Region = natural ? candidates[index] : 0,
+                Form = natural ? regions[candidates[index]].Form : 0,
                 Material = natural ? MaterialOf(asset) : materials[random.Next(materials.Length)]
             });
             candidates.RemoveAt(index);
@@ -64,6 +97,18 @@ internal static class SubWorldContent
         var asset = AssetManager.buildings.get(assetId);
         if (asset.building_type == BuildingType.Building_Mineral) return ItemShapes.Crystal.id;
         return asset.building_type == BuildingType.Building_Tree ? ItemShapes.Wood.id : ItemShapes.Herb.id;
+    }
+
+    /// <summary>按栖息地挑选原版可用生灵，沿用本地寻路和轮休。</summary>
+    private static readonly string[] RockAnimals = ["sheep", "wolf", "rabbit"];
+    private static readonly string[] ForestAnimals = ["rabbit", "deer", "chicken"];
+
+    private static void SettleAnimal(SubWorldRuntime runtime, int tile, string species, Random random)
+    {
+        var entity = runtime.AddActor(species, runtime.GetTileCenter(tile), new SubWorldVisual(),
+            new SubWorldMovement(2f, tile));
+        long actor = entity.GetComponent<SubWorldActor>().LocalId;
+        runtime.Animals.Add(actor, new SubWorldAnimalActivity { Home = tile, NextAt = random.Next(1, 4) });
     }
 
     /// <summary>挑选一片连通的陆地，布置一小群本地绵羊。</summary>
@@ -84,22 +129,41 @@ internal static class SubWorldContent
             int index = random.Next(habitat.Count);
             int tile = habitat[index];
             habitat.RemoveAt(index);
-            var entity = runtime.AddActor("sheep", runtime.GetTileCenter(tile), new SubWorldVisual(),
-                new SubWorldMovement(2f, tile));
-            long actor = entity.GetComponent<SubWorldActor>().LocalId;
-            runtime.Animals.Add(actor, new SubWorldAnimalActivity { Home = tile, NextAt = random.Next(1, 4) });
+            SettleAnimal(runtime, tile, "sheep", random);
         }
     }
 
     /// <summary>从现有物品形状创建基础材料，放入真实访客的随身物品。</summary>
-    internal static bool GiveResource(Actor actor, string material)
+    internal static bool GiveResource(Actor actor, SubWorldResourceState resource)
     {
-        var shape = ModClass.L.ItemShapeLibrary.get(material);
+        var shape = ModClass.L.ItemShapeLibrary.get(resource.Material);
         if (shape == null || !actor.isAlive()) return false;
         string source = $"{MapBox.current_world_seed_id}/subworld";
         long instance = 0;
         if (ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out instance, out long local) == true)
             source += $"/{instance}/{local}";
+        var form = new Crafting.NaturalForm(resource.Form);
+        if (form.Valid)
+        {
+            source = $"{MapBox.current_world_seed_id}/subworld/{instance}/{resource.Region}/{resource.Harvests}";
+            if (form.Ore)
+            {
+                Crafting.MineralDeposits.Give(actor, form, source);
+                return true;
+            }
+            var plant = Crafting.PlantHarvest.Describe(form);
+            var lot = MaterialFacts.Harvest(plant.Shape, source, plant.Part);
+            lot.Activity = plant.Activity;
+            lot.Structure |= MaterialStructure.Living | plant.Structure;
+            form.Apply(ref lot);
+            var harvest = SpecialItemUtils.StartBuild(plant.Shape, SimulationTime.Now, actor.getName(), 1e6f)
+                .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(1)).AddComponent(lot)
+                .AddComponent(new EntityName(form.Name)).Build();
+            IngredientColorService.Apply(harvest);
+            actor.GetExtend().AddSpecialItem(harvest);
+            Autonomy.SupplyOrders.Offer(actor, harvest);
+            return true;
+        }
         if (shape == ItemShapes.Crystal && instance > 0)
         {
             Crafting.MineralDeposits.Relic(actor, source);

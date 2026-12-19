@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.SubWorlds.Objects;
 using Friflo.Engine.ECS;
@@ -32,10 +33,11 @@ internal sealed partial class SubWorldRuntime
     /// <summary>登记工地并切换到该建筑的施工画面。</summary>
     internal bool MarkWorksite(int building)
     {
-        if (Settlement.Worksite != 0 || !Buildings.TryGet(new LocalObjectId(building), out Entity entity))
+        var state = Settlement ?? Outpost;
+        if (state == null || state.Worksite != 0 || !Buildings.TryGet(new LocalObjectId(building), out Entity entity))
             return false;
-        Settlement.Worksite = building;
-        Settlement.WorkDone = 0;
+        state.Worksite = building;
+        state.WorkDone = 0;
         entity.GetComponent<SubWorldVisual>().State = SubWorldVisualState.Construction;
         return true;
     }
@@ -43,25 +45,29 @@ internal sealed partial class SubWorldRuntime
     /// <summary>完工后原地换回建成画面，保留原占地和建筑编号。</summary>
     internal void CompleteWorksite()
     {
-        if (Buildings.TryGet(new LocalObjectId(Settlement.Worksite), out Entity entity))
+        var state = Settlement ?? Outpost;
+        if (Buildings.TryGet(new LocalObjectId(state.Worksite), out Entity entity))
             entity.GetComponent<SubWorldVisual>().State = SubWorldVisualState.Default;
-        Settlement.Worksite = 0;
-        Settlement.WorkDone = 0;
+        state.Worksite = 0;
+        state.WorkDone = 0;
     }
 
     /// <summary>同一份等待和占位结束后，按目标提交本次成果。</summary>
     private bool FinishUse(long actor, long target)
     {
-        if (Settlement == null) return GatherResource(actor, target);
+        if (Tasks.IsRunning(actor, ActorTaskPlan.Gather)) return GatherResource(actor, target);
+        var state = Settlement ?? Outpost;
+        if (state == null) return false;
         if (!TryGetActor(actor, out Entity entity) ||
             World.world.units.get(entity.GetComponent<SubWorldActor>().SourceActorId) is not Actor source ||
             !source.isAlive() || !AllowsMember(source)) return false;
-        if (target == Settlement.Worksite && Tasks.IsRunning(actor, ActorTaskPlan.Build))
+        if (target == state.Worksite && Tasks.IsRunning(actor, ActorTaskPlan.Build))
         {
-            Settlement.WorkDone++;
+            if (Outpost != null && source.GetExtend().sect?.getID() != SectId) return false;
+            state.WorkDone++;
             return true;
         }
-        if (target != SpringWork || !Tasks.IsRunning(actor, ActorTaskPlan.Cultivate)) return false;
+        if (Settlement == null || target != SpringWork || !Tasks.IsRunning(actor, ActorTaskPlan.Cultivate)) return false;
         float amount = CultivateAtSpring?.Invoke(source, Math.Min(15f, Settlement.SpringWakan)) ?? 0;
         Settlement.SpringWakan = Math.Max(0, Settlement.SpringWakan - amount);
         return amount > 0;

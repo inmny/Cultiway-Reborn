@@ -57,7 +57,8 @@ internal sealed partial class SubWorldSimulation
     }
 
     /// <summary>先放门基，再绑定可进入的空间。开辟失败时撤回门基。</summary>
-    internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, BuildingAsset gate, string template)
+    internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, BuildingAsset gate, string template,
+        Core.SubWorlds.Generation.RegionLayout layout = null)
     {
         if (!CanOpenNaturalSite(worlds, point, gate)) return 0;
         Building entrance = World.world.buildings.addBuilding(gate, point, true);
@@ -67,7 +68,8 @@ internal sealed partial class SubWorldSimulation
         try
         {
             id = worlds.Create(template, new SubWorldAnchor(point.x, point.y),
-                seed, purpose: SubWorldPurpose.Ruins, automatic: true);
+                seed, layout == null ? null : new SubWorldCreationParameters(layout.Size, layout.Size) { Layout = layout },
+                purpose: SubWorldPurpose.Ruins, automatic: true);
             bound = worlds.TrySetEntrance(id, entrance);
             return bound ? entrance.getID() : 0;
         }
@@ -84,28 +86,21 @@ internal sealed partial class SubWorldSimulation
     /// <summary>一次由一名附近的筑基修士去已知资源点，采完走原路返回。</summary>
     private void UpdateRuin(SubWorldManager worlds, SubWorldRuntime runtime)
     {
+        CheckOutpost(runtime);
         bool occupied = false;
         foreach (var visitor in worlds.GetVisitors(runtime))
         {
             occupied = true;
-            if (!runtime.Tasks.Owns(visitor.Local) && !runtime.Withdrawals.Contains(visitor.Actor.getID()))
+            if (!runtime.Tasks.Owns(visitor.Local) && !runtime.Withdrawals.Contains(visitor.Actor.getID()) &&
+                !ContinueBuilding(runtime, visitor.Actor, visitor.Local))
                 runtime.TryWithdraw(visitor.Local);
         }
         if (occupied || travelling.ContainsValue(runtime.InstanceId) || runtime.Clock.IsPaused) return;
         var gate = World.world.buildings.get(runtime.EntranceId);
         WorldTile point = SubWorldManager.EntranceApproach(gate);
         if (point == null || !gate.isUsable()) return;
-        // 支路会绕开云壑与熔岩，按实际通路而非摆放顺序派遣。
-        int target = 0, fewestSteps = int.MaxValue;
-        foreach (var pair in runtime.Resources)
-        {
-            if (pair.Value.Depleted || runtime.Tasks.GetClaimOwner(pair.Key) != 0 ||
-                pair.Value.EntrySteps > fewestSteps || pair.Value.EntrySteps == fewestSteps && pair.Key >= target) continue;
-            target = pair.Key;
-            fewestSteps = pair.Value.EntrySteps;
-        }
-        if (target == 0) return;
-
+        // 先筛选来得及出发的访客，再按其所在城市的需求与实际通路选材。
+        if (runtime.Resources.Count == 0 || runtime.Resources.Values.All(resource => resource.Depleted)) return;
         Actor best = null;
         int distance = 17;
         var candidates = runtime.TemplateId == SubWorldTemplates.RuinedDaoGround.id
@@ -113,7 +108,7 @@ internal sealed partial class SubWorldSimulation
             : Finder.getUnitsFromChunk(point, 2, distance);
         foreach (Actor actor in candidates)
         {
-            if (actor.current_tile == null) continue;
+            if (actor.current_tile == null || travelling.ContainsKey(actor.id)) continue;
             int range = Distance(actor.current_tile, point);
             if (range > distance || range == distance && best != null && actor.getID() > best.getID() ||
                 !CanTravel(worlds, actor, point)) continue;
@@ -124,12 +119,27 @@ internal sealed partial class SubWorldSimulation
             distance = range;
         }
         if (best == null) return;
+        bool minerals = best.city != null && Autonomy.SupplyOrders.WantsMaterial(best.city.id, true);
+        bool herbs = best.city != null && Autonomy.SupplyOrders.WantsMaterial(best.city.id, false);
+        int target = 0, fewestSteps = int.MaxValue;
+        foreach (var pair in runtime.Resources)
+        {
+            var node = pair.Value;
+            if (node.Depleted || runtime.Tasks.GetClaimOwner(pair.Key) != 0) continue;
+            var form = new Crafting.NaturalForm(node.Form);
+            int cost = node.EntrySteps;
+            if (form.Valid && (form.Ore ? minerals : herbs)) cost /= 3;
+            if (cost > fewestSteps || cost == fewestSteps && pair.Key >= target) continue;
+            target = pair.Key;
+            fewestSteps = cost;
+        }
+        if (target == 0) return;
         void Gather(long local)
         {
-            if (!runtime.TryGather(local, target)) runtime.TryWithdraw(local);
+            if (!ContinueBuilding(runtime, best, local) && !runtime.TryGather(local, target)) runtime.TryWithdraw(local);
         }
         // 已在门前的访客可直接交接，避免重新寻路期间原版行为把人带离门口。
-        if (best.current_tile != point) SendVisitor(worlds, runtime, best, point, Gather);
+        if (distance > 1) SendVisitor(worlds, runtime, best, point, Gather);
         else if (worlds.TryEnter(runtime.InstanceId, best) && worlds.TryGetVisitor(best.getID(), out _, out long local))
             Gather(local);
     }

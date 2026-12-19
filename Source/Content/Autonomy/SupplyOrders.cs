@@ -68,6 +68,15 @@ internal static class SupplyOrders
         return count;
     }
 
+    /// <summary>只查询当前城市未过期的需求，访客到场时仍须检查真实产物。</summary>
+    internal static bool WantsMaterial(long city, bool mineral)
+    {
+        if (!towns.TryGetValue(city, out var needs)) return false;
+        foreach (var need in needs)
+            if (need.Expires > SimulationTime.DiagnosticTime && (mineral ? need.Forging : need.Formula)) return true;
+        return false;
+    }
+
     /// <summary>已满足的需求和离场人物在下一次匹配时移除。</summary>
     internal static void Request(ActorExtend owner, bool formula, bool forging)
     {

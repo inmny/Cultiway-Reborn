@@ -15,6 +15,16 @@ internal static class PatchSubWorldEntrance
     private static bool KeepEntrance(Building __instance) =>
         ModClass.I?.SubWorldManager?.IsPermanentEntrance(__instance) != true;
 
+    /// <summary>城市铺路会清除沿途建筑。仍在使用的空间门保留占地，战斗和玩家拆除沿用原规则。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(MapAction), nameof(MapAction.createRoadTile))]
+    private static bool KeepPassage(WorldTile pTile)
+    {
+        if (pTile?.building == null || ModClass.I?.SubWorldManager == null) return true;
+        foreach (var world in ModClass.I.SubWorldManager.Worlds)
+            if (world.EntranceId > 0 && world.EntranceId == pTile.building.id) return false;
+        return true;
+    }
+
     /// <summary>改变底层或上层地形之前保留落脚台。</summary>
     [HarmonyPrefix, HarmonyPriority(Priority.First)]
     [HarmonyPatch(typeof(WorldTile), nameof(WorldTile.setTileType), typeof(TileType), typeof(bool))]

@@ -1,4 +1,5 @@
 using UnityEngine;
+using Cultiway.Core.SubWorlds.Generation;
 using static Cultiway.Content.TopTileTypes;
 
 namespace Cultiway.Content.SpiritVeins;
@@ -8,42 +9,71 @@ internal readonly struct WonderTerrain
 {
     private readonly float phase, cosine, sine;
     private readonly SiteBenefit kind;
+    private readonly Landform shape;
 
     private readonly float turn, width;
     private readonly int branches;
     private readonly Vector2[] lobes;
-    internal readonly SiteBenefit Companion;
-    internal readonly int CompanionIndex;
-    internal const int BranchCount = 5;
+    private readonly SiteBenefit Companion;
+    private readonly int CompanionIndex;
+    /// <summary>原版存档的地貌轮廓从旧种子恢复。</summary>
+    private const int LegacyBranches = 5;
+    private readonly RegionLayout layout;
 
     /// <summary>内外景共用地形骨架，伴生地貌只占一支。版本零沿用旧档的地表轮廓。</summary>
-    internal WonderTerrain(SiteBenefit kind, int seed, int version = 1)
+    internal WonderTerrain(SiteBenefit kind, int seed, int version, RegionLayout plan)
     {
         this.kind = kind;
-        phase = (seed & 1023) * (.002f * Mathf.PI);
+        shape = WonderField.Profiles[(int)kind].Shape;
+        layout = plan;
+        phase = plan?.Heading ?? (seed & 1023) * (.002f * Mathf.PI);
         cosine = Mathf.Cos(phase);
         sine = Mathf.Sin(phase);
         var random = new System.Random(seed ^ 0x7965);
         turn = version == 0 ? 1 : random.Next(2) == 0 ? -1 : 1;
         branches = version == 0 ? 5 : random.Next(4, 8);
         width = version == 0 ? 1 : .85f + .37f * (float)random.NextDouble();
+        if (plan != null)
+        {
+            lobes = new Vector2[plan.Parts.Length];
+            for (int i = 0; i < lobes.Length; i++)
+            {
+                var p = plan.Parts[i];
+                lobes[i] = new Vector2(p.X * cosine + p.Y * sine, p.Y * cosine - p.X * sine);
+            }
+            branches = lobes.Length;
+            CompanionIndex = -1;
+            return;
+        }
         Companion = (SiteBenefit)(((int)kind + random.Next(1, WonderField.Profiles.Length)) % WonderField.Profiles.Length);
-        CompanionIndex = version == 0 ? -1 : random.Next(BranchCount);
-        lobes = new Vector2[BranchCount];
+        CompanionIndex = version == 0 ? -1 : random.Next(LegacyBranches);
+        lobes = new Vector2[LegacyBranches];
         for (int i = 0; i < lobes.Length; i++)
         {
             float bearing = i * 1.257f + phase + .16f * Mathf.Cos(i * 4);
             if (version > 0) bearing += (float)random.NextDouble() * .26f - .13f;
-            float distance = version == 0 ? .80f : kind == SiteBenefit.Mountain ? .77f : .60f;
+            float distance = version == 0 ? .80f : shape == Landform.Terraces ? .77f : .60f;
             lobes[i] = new Vector2(Mathf.Cos(bearing), Mathf.Sin(bearing)) * distance;
         }
     }
 
-    /// <summary>将旋转前的支点还原为实际地面方向，支路、材料和伴生物共享位置。</summary>
-    internal Vector2 Branch(int index)
+    /// <summary>找出实际覆盖此处的分区。重叠时取归一化距离最近的一片。</summary>
+    internal int Region(float u, float v, out float distance)
     {
-        var v = lobes[index];
-        return new Vector2(v.x * cosine - v.y * sine, v.x * sine + v.y * cosine);
+        int found = -1;
+        distance = 1;
+        if (layout == null) return found;
+        for (int i = 0; i < layout.Parts.Length; i++)
+        {
+            var part = layout.Parts[i];
+            float dx = u - part.X, dy = v - part.Y;
+            float d = (dx * dx + dy * dy) / (part.Radius * part.Radius);
+            if (d >= distance) continue;
+            found = i;
+            distance = d;
+        }
+        distance = Mathf.Sqrt(distance);
+        return found;
     }
 
     /// <summary>仅内景能生成不可行走的深壑，外景只替换已有土壤的表层。</summary>
@@ -58,6 +88,20 @@ internal readonly struct WonderTerrain
         float angle = Mathf.Atan2(b, a);
         float grain = Mathf.PerlinNoise(phase + 12 + x * 8, 12 + y * 8) - .5f;
         surface = kind;
+        int region = Region(x, y, out float radial);
+        if (region >= 0)
+        {
+            var part = layout.Parts[region];
+            var local = (SiteBenefit)part.Surface;
+            float scallop = Mathf.Sin((x + y) * 21 + phase) * Mathf.Cos((y - x) * 18);
+            float depth = radial + .46f * grain + .12f * scallop;
+            // 保留主体的地貌纹理。各个伴生地带从边材向核心逐层过渡。
+            if (depth < .96f && (local != kind || shape == Landform.Faults && depth < .7f))
+            {
+                surface = local;
+                return WonderField.Profiles[part.Surface].Band(depth);
+            }
+        }
         if (CompanionIndex >= 0)
         {
             float d = (new Vector2(a, b) - lobes[CompanionIndex]).magnitude + grain * .055f;
@@ -72,16 +116,16 @@ internal readonly struct WonderTerrain
                 };
             }
         }
-        switch (kind)
+        switch (shape)
         {
-            case SiteBenefit.Mountain:
+            case Landform.Terraces:
                 // 主台和数块离峰。下缘露出黛色石壁，上缘留白，台地内部有泉眼。
-                float ridge = .50f - r + .105f * Mathf.Cos(angle * 3 + turn * r * 2) + .08f * grain;
+                float ridge = (layout?.Core ?? .50f) - r + .105f * Mathf.Cos(angle * 3 + turn * r * 2) + .08f * grain;
                 for (int i = 0; i < lobes.Length; i++)
                 {
                     float bearing = i * 1.257f + phase + .16f * Mathf.Cos(i * 4);
                     float dx = a - lobes[i].x, dy = b - lobes[i].y;
-                    ridge = Mathf.Max(ridge, .18f * width + .046f * Mathf.Sin(3 * bearing) - Mathf.Sqrt(dx * dx + dy * dy));
+                    ridge = Mathf.Max(ridge, (layout?.Parts[i].Radius ?? .18f * width) + .046f * Mathf.Sin(3 * bearing) - Mathf.Sqrt(dx * dx + dy * dy));
                 }
                 if (ridge < -.025f) barrier = "sky";
                 if (ridge < -.09f) return null;
@@ -90,7 +134,7 @@ internal readonly struct WonderTerrain
                 if (ridge < .094f - .076f * y) return CloudShadow;
                 if (ridge > .31f && b > .015f) barrier = "shallow_waters";
                 return ridge > .19f + grain * .18f ? JadeTerrace : MistSlope;
-            case SiteBenefit.Growth:
+            case Landform.Branches:
                 // 树根向外分叉，叶团沿枝脉明暗相间。外缘低洼处积水。
                 float crown = branches * angle - turn * 2.4f * r;
                 float edge = .85f + .105f * Mathf.Sin(crown) + .075f * Mathf.Cos(9 * angle) + grain * .17f;
@@ -108,9 +152,23 @@ internal readonly struct WonderTerrain
             default:
                 // 断层两侧的热量沿支缝衰减，只有最深的缝隙在内景露出岩浆。
                 float gap = Mathf.Abs(b + turn * .14f * Mathf.Sin(a * 5)) * .84f / width;
+                if (layout != null)
+                {
+                    var pt = new Vector2(a, b);
+                    for (int i = 0; i < lobes.Length; i++)
+                    {
+                        int parent = layout.Parts[i].Parent;
+                        var from = parent == 0 ? Vector2.zero : lobes[parent - 1];
+                        var line = lobes[i] - from;
+                        var delta = pt - from;
+                        float t = Mathf.Clamp01(Vector2.Dot(delta, line) / Mathf.Max(.001f, line.sqrMagnitude));
+                        gap = Mathf.Min(gap, (delta - line * t).magnitude);
+                    }
+                }
                 float branch = Mathf.Abs(a + .3f * Mathf.Sin(4 * b) - .39f) + .12f * Mathf.Abs(b);
                 float spur = Mathf.Abs(a - .68f * b + .36f) + .14f * Mathf.Abs(b);
-                gap = Mathf.Min(gap, Mathf.Min(branch, spur)) + grain * .048f + r * r * .093f;
+                if (layout == null) gap = Mathf.Min(gap, Mathf.Min(branch, spur));
+                gap += grain * .048f + r * r * .093f;
                 if (r > .98f || gap > .49f - r * .19f) return null;
                 if (gap < .046f) barrier = "lava2";
                 if (gap < .062f) return Ember;

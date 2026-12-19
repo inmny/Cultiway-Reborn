@@ -22,6 +22,7 @@ void Check(bool ok, string message)
 Game.Resume();
 Config.paused = false;
 ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
 var last = World.world.map_stats;
 World.world.generateNewMap();
 await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
@@ -45,11 +46,24 @@ foreach (object site in sites)
         Check(Math.Max(Math.Abs(point.x - door.x), Math.Abs(point.y - door.y)) >= 20, "相邻门址不遮挡");
     }
     var gate = door.building.asset;
+    MapAction.createRoadTile(door);
+    Check(door.building != null && !door.building.isOnRemove() && !door.Type.road, "道路应绕开正在使用的入口");
     Check(gate.id != "statue" && gate.building_sprites.animation_data[0].main.Length > 0, "奇观有独立入口");
     Check((bool)Call(manager, "ObserveEntrance", door.building), "点击入口可观察内景");
     Call(manager, "FocusMainWorld");
     int pending = Remaining(space);
-    Check(pending == 5, "五处支路都能抵达");
+    var parts = (Array)Read(Read(site, "Layout"), "Parts");
+    var nodes = ((IDictionary)Read(space, "Resources")).Values.Cast<object>().ToArray();
+    Check(pending == parts.Length && nodes.All(n => (int)Read(n, "EntrySteps") > 0) &&
+        nodes.Select(n => (int)Read(n, "Region")).OrderBy(i => i).SequenceEqual(Enumerable.Range(1, parts.Length)),
+        "每个分区恰有一处可达资源");
+    Check(((IDictionary)Read(space, "Animals")).Count > 0, "资源和动物共存");
+    foreach (var node in nodes)
+    {
+        int region = (int)Read(node, "Region");
+        Check((int)Read(node, "Form") != 0 && (int)Read(node, "Form") == (int)Read(parts.GetValue(region - 1), "Form"),
+            "分区到内景保留实际构造");
+    }
     var ground = map.tiles_list.Count(t => Mathf.Abs(t.x - door.x) <= 19 && Mathf.Abs(t.y - door.y) <= 19 &&
         t.top_type?.id.StartsWith("Cultiway.") == true);
     Check(ground > 0, "原版表土包含奇观地块");
@@ -83,6 +97,10 @@ while (returned.Count < visitors.Count && map.getCurWorldTime() - start < 70)
         var space = spaces.Single(w => (long)Read(w, "InstanceId") == pair.Value.Space);
         int gain = actor.GetExtend().GetItems().Count() - pair.Value.Items;
         Check(gain == 1 && Remaining(space) + 1 == pair.Value.Pending, "一次采集只耗一处，返回携带一份");
+        var used = ((IDictionary)Read(space, "Resources")).Values.Cast<object>().Single(n => (bool)Read(n, "Depleted"));
+        int form = (int)Read(used, "Form");
+        Check(actor.GetExtend().GetItems().Any(t => t.TryGetComponent(out MaterialLot lot) && lot.NaturalCode == form),
+            "带回材料与原分区构造一致");
         returned.Add(actor);
         records.Add(new { template = Read(space, "TemplateId"), actor.id, gain, arrival = arrivals[actor], seconds = map.getCurWorldTime() - start });
     }

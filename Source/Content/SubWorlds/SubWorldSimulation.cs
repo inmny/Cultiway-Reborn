@@ -57,7 +57,7 @@ internal sealed partial class SubWorldSimulation
                 domains[runtime.SectId] = runtime;
                 UpdateDomain(worlds, runtime, WorldboxGame.I.Sects.get(runtime.SectId));
             }
-            else if (runtime.Automatic && runtime.Purpose == SubWorldPurpose.Ruins)
+            else if (runtime.Automatic && runtime.Resources.Count > 0)
                 UpdateRuin(worlds, runtime);
         }
         if (time < nextCreation || WorldboxGame.I.SpiritVeins?.IsReady != true) return;

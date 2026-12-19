@@ -30,14 +30,19 @@ internal static class PatchWonderSettings
         if (host == null || host.Find("NaturalWonders")) return;
         var row = new GameObject("NaturalWonders", typeof(RectTransform), typeof(LayoutElement));
         row.transform.SetParent(host, false);
-        UiLayout.SetSize(row.transform, 226, 26);
+        UiLayout.SetSize(row.transform, 226, 51);
         var size = host.Find("SizeButton");
         row.transform.SetSiblingIndex(size ? size.GetSiblingIndex() + 1 : 0);
         var buttons = new Button[WonderField.Profiles.Length + 1];
+        var details = new Button[3];
         string TextFor(string key) => ("Cultiway.Wonders." + key).Localize();
         void Refresh()
         {
             UiElements.SetButtonLabel(buttons[0], TextFor("Title") + " · " + TextFor(density[options.Density]));
+            UiElements.SetButtonLabel(details[0], TextFor("Mix" + options.Complexity));
+            UiElements.SetButtonLabel(details[1], TextFor("Size") + " " + options.Size);
+            UiElements.SetButtonLabel(details[2], TextFor(options.Evolving ? "Living" : "Static"));
+            foreach (var detail in details) detail.interactable = options.Density > 0;
             foreach (var profile in WonderField.Profiles)
             {
                 int i = (int)profile.Benefit;
@@ -51,12 +56,14 @@ internal static class PatchWonderSettings
         void Select(int slot)
         {
             if (slot == 0)
-                options = new WonderOptions((options.Density + 1) % density.Length, options.Mask == 0 ? 7 : options.Mask);
+                options = new WonderOptions((options.Density + 1) % density.Length, options.Mask == 0 ? 7 : options.Mask,
+                    options.Complexity, options.Size, options.Evolving);
             else
             {
                 int flag = 1 << (slot - 1);
                 int mask = options.Density == 0 ? flag : options.Mask ^ flag;
-                options = new WonderOptions(mask == 0 ? 0 : options.Density == 0 ? 2 : options.Density, mask);
+                options = new WonderOptions(mask == 0 ? 0 : options.Density == 0 ? 2 : options.Density, mask,
+                    options.Complexity, options.Size, options.Evolving);
             }
             Refresh();
         }
@@ -64,9 +71,24 @@ internal static class PatchWonderSettings
         {
             int slot = i;
             var button = UiElements.CreateButton(row.transform, "Option" + i, "", i == 0 ? 76 : 48, 23, () => Select(slot));
-            button.GetComponent<RectTransform>().anchoredPosition = new Vector2(i == 0 ? -75 : -11 + (i - 1) * 50, 0);
+            button.GetComponent<RectTransform>().anchoredPosition = new Vector2(i == 0 ? -75 : -11 + (i - 1) * 50, 13);
             button.GetComponentInChildren<Text>().fontSize = 9;
             buttons[i] = button;
+        }
+        for (int i = 0; i < details.Length; i++)
+        {
+            int index = i;
+            var button = UiElements.CreateButton(row.transform, "Detail" + i, "", 73, 22, () =>
+            {
+                options = new WonderOptions(options.Density, options.Mask,
+                    index == 0 ? (options.Complexity + 1) % 3 : options.Complexity,
+                    index == 1 ? options.Size >= 96 ? 64 : options.Size + 16 : options.Size,
+                    index == 2 ? !options.Evolving : options.Evolving);
+                Refresh();
+            });
+            button.GetComponent<RectTransform>().anchoredPosition = new Vector2((i - 1) * 75, -12);
+            button.GetComponentInChildren<Text>().fontSize = 9;
+            details[i] = button;
         }
         Refresh();
     }

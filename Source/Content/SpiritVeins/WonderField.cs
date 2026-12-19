@@ -1,4 +1,6 @@
 using System;
+using static Cultiway.Content.TopTileTypes;
+using Cultiway.Core.SubWorlds.Generation;
 using System.Collections.Generic;
 using Cultiway.Utils.Extension;
 using Cultiway.Content.SubWorlds;
@@ -11,10 +13,13 @@ namespace Cultiway.Content.SpiritVeins;
 internal enum SiteBenefit { Mountain, Growth, Heat }
 
 /// <summary>一次建图的选项，常规先覆盖所有启用的地貌。</summary>
-internal readonly struct WonderOptions(int density, int mask)
+internal readonly struct WonderOptions(int density, int mask, int complexity = 1, int size = 80, bool evolving = true)
 {
     internal readonly int Density = density;
     internal readonly int Mask = mask;
+    /// <summary>在创建新世界时确定，读档沿用保存的部位与演化开关。</summary>
+    internal readonly int Complexity = complexity, Size = size;
+    internal readonly bool Evolving = evolving;
     internal static WonderOptions Default => new(2, 7);
 }
 
@@ -26,20 +31,48 @@ internal sealed class NaturalSite
     public SiteBenefit Benefit;
     public long Entrance;
     public int LayoutVersion;
+    /// <summary>旧地图仍从原始种子解释原轮廓。</summary>
+    public RegionLayout Layout;
+    /// <summary>供养后的当前阶段。零为丰茂，一为衰弱，二为枯竭。</summary>
+    public int Stage;
+    /// <summary>储备与生机按主世界月份推进。内景加速不会多领供养。</summary>
+    public float Reserve, Health = 1f;
+    /// <summary>实际累计到账、维持及再生支出。</summary>
+    public double Received, Spent;
+    /// <summary>驻点聚灵阵送到门前的盈余与沿途散失。到账后仍须从地面实取。</summary>
+    public double Relayed, Lost;
+    /// <summary>已推进的月份。</summary>
+    public int Months;
+    /// <summary>衰退时改动的地块及原表土，便于只恢复自己覆盖的地块。</summary>
+    public Dictionary<int, string> Outside, Inside;
 
     /// <summary>地基被淹没或门被拆除后，在月结中移除。</summary>
     internal bool Valid => World.world.tiles_list[Tile].Type.ground &&
         (Entrance == 0 || World.world.tiles_list[Tile].building?.getID() == Entrance);
 }
 
+/// <summary>地貌的几何操作与环境用途分别声明。</summary>
+internal enum Landform { Terraces, Branches, Faults }
+
 /// <summary>一个世界中的天然环境。只索引受影响的陆地，选择工作时无需遍历奇观。</summary>
-internal sealed class WonderField
+internal sealed partial class WonderField
 {
     /// <summary>同一组资料驱动创建选项、选址、伴生物和环境查询。</summary>
     internal sealed class Profile(SiteBenefit benefit, SpiritEyeManifestation preferred, int radius,
         Func<WorldTile, bool> terrain, Func<Core.SubWorlds.Model.SubWorldTemplateAsset> interior,
-        Func<BuildingAsset> gate, string tree, int forest, string ore = null, int plants = 0)
+        Func<BuildingAsset> gate, string tree, int forest, Func<float, TopTileType> band,
+        Func<TopTileType> bridge, string[] deposits, Landform shape, Func<SpiritVeinLocalInfo, float> affinity,
+        Func<float, string> boundary, string[] scenery, string ore = null, int plants = 0)
     {
+        /// <summary>从中心向外取一层实际表土，连接和出产沿用同一区域。</summary>
+        internal readonly Func<float, TopTileType> Band = band;
+        internal readonly Func<TopTileType> Bridge = bridge;
+        internal readonly string[] Deposits = deposits;
+        /// <summary>同一几何操作可承载不同材料、外围和生境。</summary>
+        internal readonly Landform Shape = shape;
+        internal readonly Func<SpiritVeinLocalInfo, float> Affinity = affinity;
+        internal readonly Func<float, string> Boundary = boundary;
+        internal readonly string[] Scenery = scenery;
         internal readonly SiteBenefit Benefit = benefit;
         internal readonly SpiritEyeManifestation Preferred = preferred;
         internal readonly int Radius = radius;
@@ -56,14 +89,55 @@ internal sealed class WonderField
     {
         new(SiteBenefit.Mountain, SpiritEyeManifestation.WindEye, 19,
             t => t.Type.mountains || t.Type.edge_mountains || t.Type.rocks,
-            () => SubWorldTemplates.SkyPeaks, () => Buildings.CloudSpring, "pine_tree", 2),
+            () => SubWorldTemplates.SkyPeaks, () => Buildings.CloudSpring, "pine_tree", 2,
+            d => d > .78f ? CloudShadow : d > .60f ? CloudRim : JadeTerrace,
+            () => MistSlope, ["mineral_gems", "pine_tree"], Landform.Terraces,
+            info => info.Composition.earth + info.Shelter, _ => "sky", ["mineral_stone", "pine_tree", "pine_tree"]),
         new(SiteBenefit.Growth, SpiritEyeManifestation.WoodBloom, 19,
             t => t.getBiome()?.grow_vegetation_auto == true,
-            () => SubWorldTemplates.WorldTree, () => Buildings.RootSanctum, "enchanted_tree", 5, plants: 7),
+            () => SubWorldTemplates.WorldTree, () => Buildings.RootSanctum, "enchanted_tree", 5,
+            d => d > .76f ? MossFloor : d > .40f ? SpringLeaves : GoldenShoots,
+            () => TreeRoot, ["fruit_bush", "enchanted_tree"], Landform.Branches,
+            info => info.Composition.wood + info.Composition.water, r => r > 1.08f ? "mountains" : "shallow_waters",
+            ["tree_green_2", "tree_green_3", "Cultiway.SacredBough", "Cultiway.SacredBough", "Cultiway.SacredBough"], plants: 7),
         new(SiteBenefit.Heat, SpiritEyeManifestation.FireCave, 19,
             t => t.Type.lava || t.Type.rocks || t.Type.edge_hills,
-            () => SubWorldTemplates.EmberGorge, () => Buildings.EmberVent, "crystal_tree", 2, ore: "mineral_adamantine")
+            () => SubWorldTemplates.EmberGorge, () => Buildings.EmberVent, "crystal_tree", 2,
+            d => d > .62f ? Obsidian : d > .31f ? FireVein : Ember,
+            () => Obsidian, ["mineral_adamantine", "mineral_mythril"], Landform.Faults,
+            info => info.Composition.fire + info.Composition.iron,
+            r => r > .98f ? "summit" : r > .72f ? "mountains" : "hills",
+            ["mineral_stone", "mineral_stone", "mineral_metals"], ore: "mineral_adamantine")
     };
+
+    /// <summary>装配的原料由部件本身持有，出产与门饰从这里取同一份构造。</summary>
+    internal static void PopulateShapes(RegionLayout layout)
+    {
+        foreach (var part in layout.Parts)
+        {
+            if (part.Form != 0) continue;
+            var area = Profiles[part.Surface];
+            part.Deposit = area.Deposits[part.Seed % area.Deposits.Length];
+            var asset = AssetManager.buildings.get(part.Deposit);
+            var rng = new Random(RegionLayout.Fork(part.Seed, 7));
+            bool ore = asset.building_type == BuildingType.Building_Mineral;
+            var form = Crafting.NaturalForm.Create(ore, rng.Next(5), rng.Next(5), rng.Next(ore ? 6 : 5),
+                rng.Next(ore ? 5 : 7), rng.Next(5), rng.Next(16));
+            if (area.Ore != null) form = form.Evolve(3);
+            part.Form = form.Code;
+        }
+    }
+
+    private readonly WonderGate gates = new();
+
+    /// <summary>主图只在门基锚点请求装配。</summary>
+    internal Sprite GateSprite(Building building, Sprite basis)
+    {
+        if (basis == null || building.current_tile == null ||
+            !footprint.TryGetValue(building.current_tile.tile_id, out var location)) return null;
+        var site = location.Site;
+        return site.Layout == null || building.id != site.Entrance ? null : gates.Picture(site, basis, site.Stage);
+    }
 
     private readonly List<NaturalSite> sites = new();
     private readonly Dictionary<int, (NaturalSite Site, TopTileType Cover, SiteBenefit Surface, float Weight)> footprint = new();
@@ -96,14 +170,24 @@ internal sealed class WonderField
             Profile profile = pool[(first + i) % pool.Count];
             WorldTile point = Choose(profile, veins, random, extent);
             if (point == null) continue;
-            var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit, LayoutVersion = 1 };
+            var info = veins.GetLocalInfo(point.tile_id);
+            var weights = new float[Profiles.Length];
+            foreach (var candidate in pool)
+            {
+                float affinity = candidate.Affinity(info);
+                weights[(int)candidate.Benefit] = 1 + 4 * Mathf.Clamp01(affinity);
+            }
+            var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit, LayoutVersion = 2 };
+            site.Layout = RegionLayout.Plan(site.Seed, (int)site.Benefit, weights,
+                Mathf.Atan2(info.FlowY, info.FlowX), options.Complexity, options.Size, options.Evolving);
+            PopulateShapes(site.Layout);
             site.Entrance = SubWorldSimulation.OpenNaturalSite(ModClass.I.SubWorldManager, point, site.Seed,
-                profile.Gate(), profile.Interior().id);
+                profile.Gate(), profile.Interior().id, site.Layout);
             if (site.Entrance == 0) continue;
             sites.Add(site);
             Index(site);
             Landscape(site);
-            SeedResources(profile, point, random);
+            SeedResources(point, new Random(RegionLayout.Fork(site.Seed, 3)));
         }
     }
 
@@ -123,7 +207,7 @@ internal sealed class WonderField
             {
                 var other = World.world.tiles_list[site.Tile];
                 nearest = Math.Min(nearest, Math.Max(Math.Abs(x - other.x), Math.Abs(y - other.y)));
-                if (nearest < 2 * profile.Radius) return;
+                if (nearest < Math.Max(2 * profile.Radius, (site.Layout?.Radius ?? profile.Radius) + 22)) return;
             }
             float score = preference + random.Next(8) + 12f * nearest / spacing;
             int open = 0;
@@ -177,17 +261,19 @@ internal sealed class WonderField
         !t.Type.damage_units && !t.IsWater() && !t.hasBuilding() && !t.isOnFire();
 
     /// <summary>布设在门基外的表土上，留出中心通道。之后由普通灵植和矿带管理。</summary>
-    private void SeedResources(Profile profile, WorldTile point, Random random)
+    private void SeedResources(WorldTile point, Random random)
     {
-        int remaining = profile.Ore != null ? 7 : profile.Plants;
+        int remaining = 7;
         for (int i = 0; i < 320 && remaining > 0; i++)
         {
             int x = random.Next(-13, 14), y = random.Next(-13, 14);
             if (x * x + y * y < 52 || x * x + y * y > 184 || Math.Abs(x) < 2) continue;
             var tile = World.world.GetTileSimple(point.x + x, point.y + y);
-            if (!footprint.TryGetValue(tile.tile_id, out var land) || land.Surface != profile.Benefit ||
+            if (!footprint.TryGetValue(tile.tile_id, out var land) || land.Site.Tile != point.tile_id ||
                 land.Cover != tile.top_type || !Vacant(tile) || tile.countUnits() > 0 ||
                 tile.zone?.city != null || !point.isSameIsland(tile)) continue;
+            var profile = Profiles[(int)land.Surface];
+            if (profile.Plants == 0 && profile.Ore == null) continue;
             if (profile.Ore != null)
             {
                 if (!Crafting.MineralDeposits.Available(tile) ||
@@ -210,8 +296,8 @@ internal sealed class WonderField
     private void Index(NaturalSite site)
     {
         WorldTile center = World.world.tiles_list[site.Tile];
-        int radius = Profiles[(int)site.Benefit].Radius;
-        var terrain = new WonderTerrain(site.Benefit, site.Seed, site.LayoutVersion);
+        int radius = site.Layout?.Radius ?? Profiles[(int)site.Benefit].Radius;
+        var terrain = new WonderTerrain(site.Benefit, site.Seed, site.LayoutVersion, site.Layout);
         for (int dx = -radius; dx <= radius; dx++)
         for (int dy = -radius; dy <= radius; dy++)
         {
@@ -251,18 +337,32 @@ internal sealed class WonderField
         if (tile == null || field == null || !field.footprint.TryGetValue(tile.tile_id, out var found) ||
             !found.Site.Valid || !tile.Type.ground || tile.Type.block) return 0;
         if (found.Surface != benefit && found.Site.Benefit != benefit) return 0;
+        if (found.Site.Layout != null && tile.top_type != found.Cover && found.Site.Outside?.ContainsKey(tile.tile_id) != true)
+            return 0;
         return found.Weight * Vitality(found.Site) * (tile.top_type == found.Cover ? 1f : .35f);
     }
 
     internal static float Vitality(NaturalSite site)
     {
+        if (site.Layout != null) return site.Health;
         float clean = WorldWakanService.GetClean(World.world.tiles_list[site.Tile]);
         return .82f + .18f * Mathf.Clamp01(clean / 20f);
     }
 
     internal void Refresh()
     {
-        if (sites.RemoveAll(site => !site.Valid) == 0) return;
+        bool removed = false;
+        for (int i = sites.Count - 1; i >= 0; i--)
+        {
+            var site = sites[i];
+            if (site.Valid) continue;
+            var space = Interior(site);
+            if (space != null && !ModClass.I.SubWorldManager.Destroy(space.InstanceId)) continue;
+            gates.Release(site.Entrance);
+            sites.RemoveAt(i);
+            removed = true;
+        }
+        if (!removed) return;
         footprint.Clear();
         foreach (var site in sites) Index(site);
     }
@@ -270,6 +370,7 @@ internal sealed class WonderField
     /// <summary>换图或读回时只重建空间查询，保留原有物件和地块。</summary>
     internal void Restore(IEnumerable<NaturalSite> saved)
     {
+        foreach (var previous in sites) gates.Release(previous.Entrance);
         sites.Clear();
         footprint.Clear();
         if (saved == null) return;
@@ -278,6 +379,7 @@ internal sealed class WonderField
             if (site == null || (uint)site.Tile >= World.world.tiles_list.Length ||
                 (uint)site.Benefit >= Profiles.Length || footprint.ContainsKey(site.Tile)) continue;
             // 旧地图的石像仍保留原编号、占地、存档和遗迹状态。只替换这一座门的正常画面。
+            site.Layout?.Validate(Profiles.Length);
             var door = World.world.tiles_list[site.Tile].building;
             if (door?.asset.id == "statue" && door.getID() == site.Entrance && door.animData != null)
             {

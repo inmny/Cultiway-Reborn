@@ -14,26 +14,34 @@ namespace Cultiway.Content.SubWorlds;
 internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
 {
     internal const int Size = 80;
-    private const int Center = Size / 2;
 
     internal override SubWorldGeneratedScene Generate(SubWorldTemplateAsset template, int seed, SubWorldAnchor anchor,
         SubWorldCreationParameters parameters)
     {
         var profile = WonderField.Profiles.First(p => p.Interior() == template);
-        var terrain = new WonderTerrain(profile.Benefit, seed);
+        var plan = parameters.Layout ?? RegionLayout.Plan(seed, (int)profile.Benefit,
+            Enumerable.Repeat(1f, WonderField.Profiles.Length).ToArray(), 0, 1,
+            parameters.Width > 0 ? parameters.Width : Size, true);
+        plan.Validate(WonderField.Profiles.Length);
+        WonderField.PopulateShapes(plan);
+        int size = plan.Size, center = size / 2, scale = center - 4;
+        int Index(int x, int y) => y * size + x;
+        var terrain = new WonderTerrain(profile.Benefit, seed, 2, plan);
+        var sources = new Dictionary<int, RegionPart>();
         var random = new Random(seed);
-        var tiles = new SubWorldTile[Size * Size];
+        var tiles = new SubWorldTile[size * size];
         var buildings = new List<SubWorldBuildingPlacement>();
         var reserved = new bool[tiles.Length];
         var route = new bool[tiles.Length];
         var surfaces = new SiteBenefit[tiles.Length];
-        for (int y = 0; y < Size; y++)
-        for (int x = 0; x < Size; x++)
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
         {
-            float u = (x - Center) / 38f, v = (y - Center) / 38f;
+            float u = (x - center) / (float)scale, v = (y - center) / (float)scale;
             var cover = terrain.Sample(u, v, out string barrier, out surfaces[Index(x, y)]);
             float r = Mathf.Sqrt(u * u + v * v) + .18f * Mathf.PerlinNoise(u * 5 + (seed & 7), v * 5 + 9);
-            if (barrier == "sky" || cover == null && profile.Benefit == SiteBenefit.Mountain)
+            if (cover == null && barrier == null) barrier = profile.Boundary(r);
+            if (barrier == "sky")
             {
                 // 云下是无法落脚的深谷。数层低频云带提供深度，和峰顶的实水分开。
                 float bank = Mathf.PerlinNoise(12 + u * 2.5f, (seed & 63) + 5 * v + .8f * u) +
@@ -45,57 +53,63 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
                 tiles[Index(x, y)] = new SubWorldTile("mountains", cloud.id);
                 continue;
             }
-            if (cover == null)
-            {
-                barrier = profile.Benefit switch
-                {
-                    SiteBenefit.Growth => r > 1.08f ? "mountains" : "shallow_waters",
-                    _ => r > .98f ? "summit" : r > .72f ? "mountains" : "hills"
-                };
-            }
             tiles[Index(x, y)] = barrier == null ? Soil(cover) : new SubWorldTile(barrier);
         }
 
-        // 入口通往中央平台，支路只在穿过水或熔岩的位置架起石梁、根桥。
-        TopTileType bridge = profile.Benefit switch
+        // 先按同一张连接表铺路，再按编号放置资源。入口沿两个分区之间的空隙落脚。
+        int entry = Index(center + Mathf.RoundToInt(Mathf.Cos(plan.Entry) * scale * .76f),
+            center + Mathf.RoundToInt(Mathf.Sin(plan.Entry) * scale * .76f));
+        var paths = plan.Paths(entry);
+        for (int i = 0; i < paths.Length; i++)
         {
-            SiteBenefit.Mountain => TopTileTypes.MistSlope,
-            SiteBenefit.Growth => TopTileTypes.TreeRoot,
-            _ => TopTileTypes.Obsidian
-        };
-        int entry = Index(Center, 10);
-        PathTo(Center, 10, 3f);
-        for (int i = 0; i < WonderTerrain.BranchCount; i++)
-        {
-            var branch = terrain.Branch(i);
-            int x = Center + Mathf.RoundToInt(branch.x * 38);
-            int y = Center + Mathf.RoundToInt(branch.y * 38);
-            PathTo(x, y, random.Next(-4, 5));
-            var biome = terrain.CompanionIndex == i ? terrain.Companion : profile.Benefit;
-            string resource = biome switch
+            var material = i > 0 && i <= plan.Parts.Length ? WonderField.Profiles[plan.Parts[i - 1].Surface] : profile;
+            foreach (int tile in paths[i])
             {
-                SiteBenefit.Mountain => i % 2 == 0 ? "mineral_gems" : "pine_tree",
-                SiteBenefit.Growth => i % 2 == 0 ? "fruit_bush" : "enchanted_tree",
-                _ => i % 2 == 0 ? "mineral_adamantine" : "mineral_mythril"
-            };
-            Place(x, y, resource);
+                route[tile] = true;
+                if (tiles[tile].MainAssetId != "soil_high") tiles[tile] = Soil(material.Bridge());
+            }
+        }
+        for (int i = 0; i < plan.Parts.Length; i++)
+        {
+            var part = plan.Parts[i];
+            int x = center + Mathf.RoundToInt(part.X * scale), y = center + Mathf.RoundToInt(part.Y * scale);
+            Place(x, y, part.Deposit, 4);
+            sources.Add(buildings.Count, part);
+        }
+        // 入口附近保留营地。若有前人遗存，给出确切的旧址供后来者修复。
+        int camp = Index(center + 5, center - 4);
+        for (int y = center - 8; y <= center + 1; y++)
+        for (int x = center; x <= center + 10; x++)
+        {
+            int tile = Index(x, y);
+            if (tiles[tile].MainAssetId != "soil_high") tiles[tile] = Soil(profile.Bridge());
+            reserved[tile] = true;
+        }
+        int relic = 0;
+        if (plan.Relic && !route[camp])
+        {
+            string tower = $"watch_tower_{Actors.EasternHuman.id}";
+            var bounds = SubWorldBuildingGeometry.GetBounds(center + 5, center - 4, AssetManager.buildings.get(tower).fundament);
+            bool open = true;
+            for (int y = bounds.MinY - 1; y <= bounds.MaxY; y++)
+            for (int x = bounds.MinX; x <= bounds.MaxX; x++)
+                open &= !route[Index(x, y)];
+            if (open)
+            {
+                relic = buildings.Count + 1;
+                buildings.Add(new SubWorldBuildingPlacement(new LocalObjectId(relic), tower, camp, 0, SubWorldVisualState.Ruin));
+            }
         }
         // 沿岸林带和矿簇保留间隙，出入口及桥面始终空出。
-        for (int n = 0; n < 1250; n++)
+        for (int n = 0; n < size * size / 5; n++)
         {
-            int x = random.Next(3, Size - 3), y = random.Next(3, Size - 3);
+            int x = random.Next(3, size - 3), y = random.Next(3, size - 3);
             int tile = Index(x, y);
             if (reserved[tile] || route[tile] || tiles[tile].MainAssetId != "soil_high" ||
                 tiles[tile].TopAssetId == TopTileTypes.Heartwood.id) continue;
             if (Mathf.PerlinNoise(x * .12f, y * .12f + (seed & 31)) < .43f) continue;
             var area = WonderField.Profiles[(int)surfaces[tile]];
-            string asset = random.Next(5) == 0 ? area.Tree : area.Benefit switch
-            {
-                SiteBenefit.Growth when random.Next(3) != 0 => Buildings.SacredBough.id,
-                SiteBenefit.Growth => random.Next(2) == 0 ? "tree_green_2" : "tree_green_3",
-                SiteBenefit.Heat => random.Next(3) > 0 ? "mineral_stone" : "mineral_metals",
-                _ => random.Next(4) == 0 ? "mineral_stone" : "pine_tree"
-            };
+            string asset = random.Next(5) == 0 ? area.Tree : area.Scenery[random.Next(area.Scenery.Length)];
             if (asset == Buildings.SacredBough.id)
             {
                 // 将树梢投影到下层林床，保留露出的主根和年轮。
@@ -113,10 +127,12 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
         }
         return new SubWorldGeneratedScene(new SubWorldMapData
             {
-                Width = Size, Height = Size, Tiles = tiles, EntryTileIndices = [entry], ExitTileIndices = [entry]
+                Width = size, Height = size, Tiles = tiles, EntryTileIndices = [entry], ExitTileIndices = [entry]
             },
             [new SubWorldSpawnPoint(SubWorldSpawnPointNames.Entry, entry),
-                new SubWorldSpawnPoint(SubWorldSpawnPointNames.Exit, entry)], buildingPlacements: buildings.ToArray());
+                new SubWorldSpawnPoint(SubWorldSpawnPointNames.Exit, entry),
+                new SubWorldSpawnPoint(SubWorldSpawnPointNames.Spring, Index(center, center))],
+                buildingPlacements: buildings.ToArray()) { ResourceRegions = sources, Relic = relic };
 
         bool Island(float u, float v)
         {
@@ -124,9 +140,8 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
             return ground != null && barrier != "sky";
         }
 
-        void Place(int x, int y, string asset)
+        void Place(int x, int y, string asset, int reach = 2)
         {
-            int reach = buildings.Count < WonderTerrain.BranchCount ? 4 : 2;
             for (int j = -reach; j <= reach; j++)
             for (int i = -reach; i <= reach; i++) reserved[Index(x + i, y + j)] = true;
             var model = AssetManager.buildings.get(asset);
@@ -136,28 +151,7 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
             buildings.Add(new SubWorldBuildingPlacement(new LocalObjectId(buildings.Count + 1), asset, Index(x, y), variant));
         }
 
-        void PathTo(int x, int y, float bend)
-        {
-            for (int step = 0; step <= 60; step++)
-            {
-                float t = step / 60f;
-                float curve = Mathf.Sin(t * Mathf.PI) * bend / 20;
-                int px = Mathf.RoundToInt(Mathf.Lerp(Center, x, t) - (y - Center) * curve);
-                int py = Mathf.RoundToInt(Mathf.Lerp(Center, y, t) + (x - Center) * curve);
-                int width = step < 6 || step > 54 ? 2 : 1;
-                for (int j = -width; j <= width; j++)
-                for (int i = -width; i <= width; i++)
-                {
-                    int tile = Index(px + i, py + j);
-                    route[tile] = true;
-                    if (tiles[tile].MainAssetId == "soil_high") continue;
-                    bool shelf = step > 54 && profile.Benefit == SiteBenefit.Mountain;
-                    tiles[tile] = Soil(shelf ? TopTileTypes.JadeTerrace : bridge);
-                }
-            }
-        }
     }
 
     private static SubWorldTile Soil(TopTileType top) => new("soil_high", top.id);
-    private static int Index(int x, int y) => y * Size + x;
 }

@@ -29,9 +29,9 @@ internal sealed partial class SubWorldManager
     private readonly SubWorldNavigationSection navigationSection;
     private readonly SubWorldWorldInputRouter inputRouter;
     /// <summary>生成器放完地图对象后，由玩法内容布置资源和动物。</summary>
-    private readonly Action<SubWorldRuntime> populatePurpose;
+    private readonly Action<SubWorldRuntime, SubWorldGeneratedScene> populatePurpose;
     /// <summary>向访客的原版人物背包发放本次采集的材料。</summary>
-    private readonly Func<Actor, string, bool> giveResource;
+    private readonly Func<Actor, SubWorldResourceState, bool> giveResource;
     /// <summary>使用已存在的修炼结算服务，返回实际吸收量。</summary>
     private readonly Func<Actor, float, float> cultivate;
     private long nextInstanceId;
@@ -41,8 +41,8 @@ internal sealed partial class SubWorldManager
     /// 使用项目共享的 ECS 并行执行器创建 Manager。
     /// </summary>
     /// <param name="jobRunner">项目共享的 ECS 并行任务执行器。</param>
-    internal SubWorldManager(ParallelJobRunner jobRunner, Action<SubWorldRuntime> populatePurpose = null,
-        Func<Actor, string, bool> giveResource = null, Func<Actor, float, float> cultivate = null)
+    internal SubWorldManager(ParallelJobRunner jobRunner, Action<SubWorldRuntime, SubWorldGeneratedScene> populatePurpose = null,
+        Func<Actor, SubWorldResourceState, bool> giveResource = null, Func<Actor, float, float> cultivate = null)
     {
         this.jobRunner = jobRunner ?? throw new ArgumentNullException(nameof(jobRunner));
         this.populatePurpose = populatePurpose;
@@ -138,7 +138,7 @@ internal sealed partial class SubWorldManager
                 TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(instanceId, actor, reason)
             };
             runtime.InitializeScene(scene);
-            populatePurpose?.Invoke(runtime);
+            populatePurpose?.Invoke(runtime, scene);
             runtime.Start();
             SubWorldSpatialSlot slot = spatialLayout.Allocate(instanceId, runtime.Grid.Width, runtime.Grid.Height);
             slotAllocated = true;

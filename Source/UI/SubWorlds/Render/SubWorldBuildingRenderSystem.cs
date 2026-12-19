@@ -53,7 +53,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         var shadowPrefab = shadowObject.AddComponent<SubWorldBuildingView>();
         shadowPrefab.Bind(shadow);
         shadows = new MonoObjPool<SubWorldBuildingView>(shadowPrefab, buildingsRoot);
-        if (runtime.Purpose == SubWorldPurpose.Ruins)
+        if (runtime.Resources.Count > 0 || runtime.Purpose == SubWorldPurpose.Ruins)
         {
             var markerObject = new GameObject("ResourceMarker", typeof(SpriteRenderer));
             markerObject.transform.SetParent(buildingsRoot, false);
@@ -99,16 +99,27 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 BuildingAsset asset = GetAsset(building.BuildingAssetId);
                 Sprite main = SelectSprite(asset, visual, building, runtime.Clock.LocalTime);
                 if (main == null) return;
+                var original = main;
+                if (runtime.Resources.TryGetValue(building.LocalObjectId.Value, out var harvest))
+                {
+                    var form = new Content.Crafting.NaturalForm(harvest.Form);
+                    if (form.Valid) main = Content.Visuals.Nature.NaturalPictures.HarvestSite(form,
+                        harvest.Depleted, harvest.Progress) ?? main;
+                }
 
                 SubWorldBuildingView view = pool.GetNext();
                 ColorAsset color = building.Color == null
                     ? domainColor : AssetManager.kingdom_colors_library.get(building.Color);
-                view.Renderer.sprite = asset.atlas_asset == null ? main :
+                view.Renderer.sprite = main != original || asset.atlas_asset == null ? main :
                     DynamicSprites.getRecoloredBuilding(main, color, asset.atlas_asset);
                 string material = visual.State == SubWorldVisualState.Ruin || !BuildingRendererSettings.wobbly_material_enabled
                     ? BuildingRendererSettings.cur_default_material : asset.material;
                 if (LibraryMaterials.instance.dict.TryGetValue(material, out Material sharedMaterial))
                     view.Renderer.sharedMaterial = sharedMaterial;
+                // 当地林冠和矿体的成色随供养改变，原有建筑保留本色。
+                view.Renderer.color = runtime.HabitatStage > 0 && (harvest != null ||
+                    asset.building_type is BuildingType.Building_Tree or BuildingType.Building_Plant)
+                    ? Color.Lerp(Color.white, new Color(.85f, .48f, .35f), runtime.HabitatStage * .46f) : Color.white;
                 view.Renderer.flipX = building.Flip;
                 Vector3 point = new(position.x, position.y, -0.2f + asset.bonus_z);
                 Vector3 scale = new(asset.scale_base.x * zoomScale, asset.scale_base.y * zoomScale, 1f);
@@ -131,7 +142,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                     marker.transform.localPosition = point + Vector3.up * (main.bounds.max.y * scale.y + lift);
                 }
 
-                Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, main) : null;
+                Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, original) : null;
                 if (shadow == null) return;
                 SubWorldBuildingView shadowView = shadows.GetNext();
                 shadowView.Renderer.sprite = shadow;

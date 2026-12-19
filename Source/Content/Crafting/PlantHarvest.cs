@@ -104,6 +104,12 @@ internal static class PlantHarvest
             plant.data.get(Variety, out string part, "");
             return Find(part);
         }
+        return Describe(form);
+    }
+
+    /// <summary>原版植株和内景植株由相同的部件解释药性与花期。</summary>
+    internal static Species Describe(NaturalForm form)
+    {
         bool fruit = form.Crown >= 3;
         var shape = fruit ? ItemShapes.Fruit : form.Crown == 0 ? ItemShapes.Lotus : ItemShapes.Flower;
         var structure = form.Body switch
