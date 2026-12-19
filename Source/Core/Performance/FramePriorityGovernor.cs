@@ -21,6 +21,8 @@ internal static class FramePriorityGovernor
     private static readonly double[] BaselineSamples = new double[BaselineWindowSize];
     private static readonly Dictionary<string, double> PhaseEstimates = new(StringComparer.Ordinal);
 
+    private static int generation = -1;
+    private static long deadline;
     private static int frameId = -1;
     private static long frameStartedAt;
     private static int baselineSampleCount;
@@ -68,7 +70,15 @@ internal static class FramePriorityGovernor
             return;
         }
 
-        if (frameId >= 0)
+        if (generation != SimulationTime.Generation)
+        {
+            generation = SimulationTime.Generation;
+            PhaseEstimates.Clear();
+            baselineSampleCount = baselineSampleCursor = 0;
+            baselineP90 = BootstrapBaselineMilliseconds;
+            lastFrameDeltaMilliseconds = 0;
+        }
+        else if (frameId >= 0)
         {
             FinalizePreviousFrame();
         }
@@ -80,6 +90,8 @@ internal static class FramePriorityGovernor
         vanillaCpuMilliseconds = 0.0;
         cultiwayCpuMilliseconds = 0.0;
         RecalculateBudget();
+        double slice = 1000.0 / PerformanceSettings.TargetRenderFps - PerformanceSettings.RenderReserveMilliseconds;
+        deadline = frameStartedAt + (long)(Math.Max(0, slice) * Stopwatch.Frequency / 1000.0);
     }
 
     public static long StartHostMeasurement()
@@ -98,6 +110,13 @@ internal static class FramePriorityGovernor
         FrameWorkTrace.Record("world", stage, elapsed);
     }
 
+    /// <summary>等待同一计算屏障时只消耗本帧尚有的墙钟及模拟额度。</summary>
+    internal static double JoinWindow(double requested)
+    {
+        double remaining = (deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency;
+        return Math.Max(0, Math.Min(requested, Math.Min(remaining, frameBudgetMilliseconds - simulationCpuMilliseconds)));
+    }
+
     public static bool CanRun(SimulationDomain domain, string phase)
     {
         BeginFrame();
@@ -107,9 +126,7 @@ internal static class FramePriorityGovernor
         }
 
         double estimate = GetPhaseEstimate(phase);
-        double currentFrameElapsed = ElapsedMilliseconds(frameStartedAt);
-        double targetMilliseconds = 1000.0 / PerformanceSettings.TargetRenderFps;
-        if (currentFrameElapsed >= targetMilliseconds - PerformanceSettings.RenderReserveMilliseconds)
+        if (Stopwatch.GetTimestamp() >= deadline)
         {
             return CanUseStarvationSlice(domain);
         }

@@ -1419,10 +1419,11 @@
             Returns an enumerator that iterates through the <see cref="P:Friflo.Engine.ECS.Systems.SystemGroup.ChildSystems"/>.
             </summary>
         </member>
-        <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.Add(Friflo.Engine.ECS.Systems.BaseSystem)">
+        <member name="P:Friflo.Engine.ECS.Systems.SystemGroup.ChildRevision">
             <summary>
             Adds the passed <paramref name="system"/> to the group.
             </summary>
+            <summary>Changes whenever a child is attached or detached.</summary>
         </member>
         <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.Insert(System.Int32,Friflo.Engine.ECS.Systems.BaseSystem)">
             <summary>
@@ -1464,6 +1465,18 @@
             <summary>
             Is called when executing <see cref="M:Friflo.Engine.ECS.Systems.SystemGroup.Update(Friflo.Engine.ECS.UpdateTick)"/>.
             </summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.BeginStep(Friflo.Engine.ECS.UpdateTick)">
+            <summary>Start one update. Keep child membership stable until FinishStep or AbortStep.</summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.ExecuteStep(System.Int32)">
+            <summary>Run one child, including its normal performance counters.</summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.FinishStep">
+            <summary>Publish commands exactly once, after all children have completed.</summary>
+        </member>
+        <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.AbortStep">
+            <summary>Discard unpublished commands, including commands from an interrupted update.</summary>
         </member>
         <member name="M:Friflo.Engine.ECS.Systems.SystemGroup.SetMonitorPerf(System.Boolean)">
             <summary>
