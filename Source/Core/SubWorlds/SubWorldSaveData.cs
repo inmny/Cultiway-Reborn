@@ -150,6 +150,8 @@ internal sealed class SubWorldResourceState
 {
     public string Material;
     public bool Depleted;
+    /// <summary>布置时从门口到使用格的步数。旧记录同为零时沿用编号顺序。</summary>
+    public int EntrySteps;
 }
 
 /// <summary>一只本地动物的栖息地和下次活动时间。</summary>

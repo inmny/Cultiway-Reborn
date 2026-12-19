@@ -25,6 +25,7 @@ internal sealed class NaturalSite
     public int Seed;
     public SiteBenefit Benefit;
     public long Entrance;
+    public int LayoutVersion;
 
     /// <summary>地基被淹没或门被拆除后，在月结中移除。</summary>
     internal bool Valid => World.world.tiles_list[Tile].Type.ground &&
@@ -36,13 +37,15 @@ internal sealed class WonderField
 {
     /// <summary>同一组资料驱动创建选项、选址、伴生物和环境查询。</summary>
     internal sealed class Profile(SiteBenefit benefit, SpiritEyeManifestation preferred, int radius,
-        Func<WorldTile, bool> terrain, Func<Core.SubWorlds.Model.SubWorldTemplateAsset> interior, string tree, int forest, string ore = null, int plants = 0)
+        Func<WorldTile, bool> terrain, Func<Core.SubWorlds.Model.SubWorldTemplateAsset> interior,
+        Func<BuildingAsset> gate, string tree, int forest, string ore = null, int plants = 0)
     {
         internal readonly SiteBenefit Benefit = benefit;
         internal readonly SpiritEyeManifestation Preferred = preferred;
         internal readonly int Radius = radius;
         internal readonly Func<WorldTile, bool> Terrain = terrain;
         internal readonly Func<Core.SubWorlds.Model.SubWorldTemplateAsset> Interior = interior;
+        internal readonly Func<BuildingAsset> Gate = gate;
         internal readonly string Tree = tree;
         internal readonly int Forest = forest;
         internal readonly string Ore = ore;
@@ -53,17 +56,17 @@ internal sealed class WonderField
     {
         new(SiteBenefit.Mountain, SpiritEyeManifestation.WindEye, 19,
             t => t.Type.mountains || t.Type.edge_mountains || t.Type.rocks,
-            () => SubWorldTemplates.SkyPeaks, "pine_tree", 2),
+            () => SubWorldTemplates.SkyPeaks, () => Buildings.CloudSpring, "pine_tree", 2),
         new(SiteBenefit.Growth, SpiritEyeManifestation.WoodBloom, 19,
             t => t.getBiome()?.grow_vegetation_auto == true,
-            () => SubWorldTemplates.WorldTree, "enchanted_tree", 5, plants: 7),
+            () => SubWorldTemplates.WorldTree, () => Buildings.RootSanctum, "enchanted_tree", 5, plants: 7),
         new(SiteBenefit.Heat, SpiritEyeManifestation.FireCave, 19,
             t => t.Type.lava || t.Type.rocks || t.Type.edge_hills,
-            () => SubWorldTemplates.EmberGorge, "crystal_tree", 2, ore: "mineral_adamantine")
+            () => SubWorldTemplates.EmberGorge, () => Buildings.EmberVent, "crystal_tree", 2, ore: "mineral_adamantine")
     };
 
     private readonly List<NaturalSite> sites = new();
-    private readonly Dictionary<int, (NaturalSite Site, TopTileType Cover, float Weight)> footprint = new();
+    private readonly Dictionary<int, (NaturalSite Site, TopTileType Cover, SiteBenefit Surface, float Weight)> footprint = new();
     internal IReadOnlyList<NaturalSite> Sites => sites;
 
     /// <summary>新世界在原版创建资料时冻结选择，读旧档不会消费下一局设置。</summary>
@@ -93,9 +96,9 @@ internal sealed class WonderField
             Profile profile = pool[(first + i) % pool.Count];
             WorldTile point = Choose(profile, veins, random, extent);
             if (point == null) continue;
-            var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit };
+            var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit, LayoutVersion = 1 };
             site.Entrance = SubWorldSimulation.OpenNaturalSite(ModClass.I.SubWorldManager, point, site.Seed,
-                profile.Interior().id);
+                profile.Gate(), profile.Interior().id);
             if (site.Entrance == 0) continue;
             sites.Add(site);
             Index(site);
@@ -144,9 +147,15 @@ internal sealed class WonderField
                 if (!Soil(cell)) score -= 3;
                 else if (cell.hasBuilding()) score -= 1.5f;
             }
+            // 入口南侧高大的原生林会遮住台阶，优先寻找林隙。
+            if (score <= high) return;
+            for (int dx = -3; dx <= 3; dx++)
+            for (int dy = -6; dy <= 0; dy++)
+                if (World.world.GetTileSimple(x + dx, y + dy).building?.asset.building_type == BuildingType.Building_Tree)
+                    score -= 3;
             if (score <= high) return;
             if (profile.Ore != null && !Crafting.MineralDeposits.Available(point)) return;
-            if (!SubWorldSimulation.CanOpenNaturalSite(point)) return;
+            if (!SubWorldSimulation.CanOpenNaturalSite(ModClass.I.SubWorldManager, point, profile.Gate())) return;
             high = score;
             best = point;
         }
@@ -176,7 +185,9 @@ internal sealed class WonderField
             int x = random.Next(-13, 14), y = random.Next(-13, 14);
             if (x * x + y * y < 52 || x * x + y * y > 184 || Math.Abs(x) < 2) continue;
             var tile = World.world.GetTileSimple(point.x + x, point.y + y);
-            if (!footprint.TryGetValue(tile.tile_id, out var land) || land.Cover != tile.top_type || !Vacant(tile) || tile.countUnits() > 0 || tile.zone?.city != null || !point.isSameIsland(tile)) continue;
+            if (!footprint.TryGetValue(tile.tile_id, out var land) || land.Surface != profile.Benefit ||
+                land.Cover != tile.top_type || !Vacant(tile) || tile.countUnits() > 0 ||
+                tile.zone?.city != null || !point.isSameIsland(tile)) continue;
             if (profile.Ore != null)
             {
                 if (!Crafting.MineralDeposits.Available(tile) ||
@@ -200,23 +211,22 @@ internal sealed class WonderField
     {
         WorldTile center = World.world.tiles_list[site.Tile];
         int radius = Profiles[(int)site.Benefit].Radius;
-        var terrain = new WonderTerrain(site.Benefit, site.Seed);
+        var terrain = new WonderTerrain(site.Benefit, site.Seed, site.LayoutVersion);
         for (int dx = -radius; dx <= radius; dx++)
         for (int dy = -radius; dy <= radius; dy++)
         {
             var tile = World.world.GetTile(center.x + dx, center.y + dy);
             if (tile == null) continue;
             float x = (float)dx / radius, y = (float)dy / radius;
-            var top = terrain.Sample(x, y, out _);
+            var top = terrain.Sample(x, y, out _, out var surface);
             if (top == null) continue;
-            footprint[tile.tile_id] = (site, top, Mathf.Max(.16f, 1 - .8f * (x * x + y * y)));
+            footprint[tile.tile_id] = (site, top, surface, Mathf.Max(.16f, 1 - .8f * (x * x + y * y)));
         }
     }
 
     /// <summary>保留原有水陆、山体、树木、耕地和建筑，按地貌安置伴生林。</summary>
     private void Landscape(NaturalSite site)
     {
-        var profile = Profiles[(int)site.Benefit];
         var center = World.world.tiles_list[site.Tile];
         var random = new Random(site.Seed);
         foreach (var pair in footprint)
@@ -227,7 +237,8 @@ internal sealed class WonderField
             if (!Soil(tile) || tile.zone?.city != null || !underTree && !Vacant(tile) || tile.countUnits() > 0 ||
                 tile.top_type != null && tile.getBiome() == null) continue;
             tile.setTileTypes(tile.main_type, pair.Value.Cover);
-            if (underTree || Math.Abs(tile.x - center.x) < 3 && Math.Abs(tile.y - center.y) < 4) continue;
+            if (underTree || Math.Abs(tile.x - center.x) < 4 && Math.Abs(tile.y - center.y) < 6) continue;
+            var profile = Profiles[(int)pair.Value.Surface];
             if (random.Next(100) < profile.Forest)
                 World.world.buildings.addBuilding(profile.Tree, tile, pCheckForBuild: false);
         }
@@ -238,7 +249,8 @@ internal sealed class WonderField
     {
         var field = WorldboxGame.I?.SpiritVeins?.Wonders;
         if (tile == null || field == null || !field.footprint.TryGetValue(tile.tile_id, out var found) ||
-            found.Site.Benefit != benefit || !found.Site.Valid || !tile.Type.ground || tile.Type.block) return 0;
+            !found.Site.Valid || !tile.Type.ground || tile.Type.block) return 0;
+        if (found.Surface != benefit && found.Site.Benefit != benefit) return 0;
         return found.Weight * Vitality(found.Site) * (tile.top_type == found.Cover ? 1f : .35f);
     }
 
@@ -265,6 +277,18 @@ internal sealed class WonderField
         {
             if (site == null || (uint)site.Tile >= World.world.tiles_list.Length ||
                 (uint)site.Benefit >= Profiles.Length || footprint.ContainsKey(site.Tile)) continue;
+            // 旧地图的石像仍保留原编号、占地、存档和遗迹状态。只替换这一座门的正常画面。
+            var door = World.world.tiles_list[site.Tile].building;
+            if (door?.asset.id == "statue" && door.getID() == site.Entrance && door.animData != null)
+            {
+                var model = Profiles[(int)site.Benefit].Gate();
+                model.checkSpritesAreLoaded();
+                door.animData = new BuildingAnimationData
+                {
+                    main = model.building_sprites.animation_data[0].main,
+                    ruins = door.animData.ruins
+                };
+            }
             sites.Add(site);
             Index(site);
         }

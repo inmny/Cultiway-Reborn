@@ -28,7 +28,7 @@ internal sealed partial class SubWorldManager
                 Automatic = runtime.Automatic, Settlement = runtime.Settlement?.Copy(),
                 DutyPosts = runtime.DutyPosts.OrderBy(id => id).ToList(),
                 Resources = runtime.Resources.ToDictionary(pair => pair.Key, pair => new SubWorldResourceState
-                    { Material = pair.Value.Material, Depleted = pair.Value.Depleted }),
+                    { Material = pair.Value.Material, Depleted = pair.Value.Depleted, EntrySteps = pair.Value.EntrySteps }),
                 AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Entrance = runtime.EntranceId, Map = runtime.MapData,
                 LastActorId = runtime.LastActorId,
                 SpawnPoints = runtime.SpawnPoints.CaptureWorldSave(), NextObjectId = runtime.LocalObjectIds.NextValue

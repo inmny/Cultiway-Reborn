@@ -24,7 +24,8 @@ internal sealed class SubWorldWorldView
         root = new GameObject($"SubWorld.{runtime.InstanceId}");
         root.transform.SetParent(MapBox.instance.transform, false);
         root.transform.position = new Vector3(slot.WorldOrigin.x, slot.WorldOrigin.y, 0f);
-        if (runtime.Settlement != null) landscape = new SubWorldLandscape(runtime, slot, MapBox.instance.transform);
+        if (runtime.Settlement != null || runtime.VisualProfile.mist != null)
+            landscape = new SubWorldLandscape(runtime, slot, MapBox.instance.transform);
 
         renderState = new SubWorldRenderState();
         renderRoot = new SystemRoot(runtime.EntityStore, $"SubWorld.Render.{runtime.InstanceId}");

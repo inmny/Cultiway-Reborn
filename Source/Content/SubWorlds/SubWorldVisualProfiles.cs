@@ -19,7 +19,19 @@ public sealed class SubWorldVisualProfiles : ExtendLibrary<SubWorldVisualProfile
     protected override void ActionAfterCreation(PropertyInfo property, SubWorldVisualProfileAsset asset)
     {
         asset.resource_glint = property.Name == nameof(NaturalSite);
+        if (asset.resource_glint) asset.mist = Mist;
         asset.navigation_icon_path = "ui/icons/iconCustomWorld";
+    }
+
+    private static SubWorldMist? Mist(TileTypeBase surface)
+    {
+        if (surface == TopTileTypes.SkyFoam || surface == TopTileTypes.SkyMist)
+            return new SubWorldMist("#f1fcff", 14f, .69f);
+        if (surface == TopTileTypes.CanopyShade || surface == TopTileTypes.MossFloor)
+            return new SubWorldMist("#d7f8b2", 8f, .28f);
+        if (surface.lava || surface == TopTileTypes.Ember)
+            return new SubWorldMist("#ffbc68", 5f, .35f);
+        return null;
     }
 
     protected override void OnInit()

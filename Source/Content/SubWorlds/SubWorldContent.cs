@@ -31,24 +31,28 @@ internal static class SubWorldContent
     private static void PopulateRuins(SubWorldRuntime runtime)
     {
         runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Entry, out int entry);
-        var reachable = new HashSet<int>(runtime.ReachableGround(entry));
+        var paths = runtime.GroundRoutes(entry).Previous;
         var buildings = runtime.EntityStore.Query<SubWorldBuilding>().Entities
             .Select(entity => entity.GetComponent<SubWorldBuilding>())
             .ToDictionary(building => building.LocalObjectId.Value, building => building.BuildingAssetId);
         bool natural = SpiritVeins.WonderField.Profiles.Any(p => p.Interior().id == runtime.TemplateId);
         var candidates = buildings.Keys
-            .Where(id => runtime.TryGetUseTile(id, out int tile) && reachable.Contains(tile))
+            .Where(id => runtime.TryGetUseTile(id, out int tile) && paths.ContainsKey(tile))
             .OrderBy(id => id).ToList();
         var random = new Random(runtime.Seed);
         if (candidates.Count < 2) throw new InvalidOperationException("遗迹缺少可达的采集点");
-        int count = natural ? Math.Min(5, candidates.Count) : random.Next(2, Math.Min(4, candidates.Count) + 1);
+        int count = natural ? Math.Min(SpiritVeins.WonderTerrain.BranchCount, candidates.Count) : random.Next(2, Math.Min(4, candidates.Count) + 1);
         string[] materials = [ItemShapes.Herb.id, ItemShapes.Wood.id, ItemShapes.Crystal.id];
         for (int i = 0; i < count; i++)
         {
             int index = natural ? 0 : random.Next(candidates.Count);
             string asset = buildings[candidates[index]];
+            int distance = 0;
+            if (natural && runtime.TryGetUseTile(candidates[index], out int tile))
+                for (int step = tile; step != entry; step = paths[step]) distance++;
             runtime.Resources.Add(candidates[index], new SubWorldResourceState
             {
+                EntrySteps = distance,
                 Material = natural ? MaterialOf(asset) : materials[random.Next(materials.Length)]
             });
             candidates.RemoveAt(index);

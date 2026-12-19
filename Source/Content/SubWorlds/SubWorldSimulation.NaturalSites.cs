@@ -37,26 +37,36 @@ internal sealed partial class SubWorldSimulation
             WorldTile point = nearby != null && attempt < 24
                 ? World.world.GetTile(nearby.x + random.Next(-12, 13), nearby.y + random.Next(-12, 13))
                 : World.world.GetTile(random.Next(MapBox.width), random.Next(MapBox.height));
-            if (!CanPlaceEntrance(worlds, point, asset)) continue;
-            if (OpenNaturalSite(worlds, point, SiteSeed(point.x + point.y * MapBox.width)) != 0) return;
+            if (point == null) continue;
+            int seed = SiteSeed(point.x + point.y * MapBox.width);
+            if (OpenNaturalSite(worlds, point, seed, asset, SubWorldTemplates.RuinedDaoGround.id) != 0) return;
         }
     }
 
     /// <summary>遗迹与自然奇观共用安全落脚点、空间创建、采集和撤离规则。</summary>
-    internal static bool CanOpenNaturalSite(WorldTile point) => CanPlaceEntrance(ModClass.I.SubWorldManager,
-        point, AssetManager.buildings.get("statue"));
+    internal static bool CanOpenNaturalSite(SubWorldManager worlds, WorldTile point, BuildingAsset gate)
+    {
+        if (!CanPlaceEntrance(worlds, point, gate)) return false;
+        foreach (var existing in worlds.Worlds)
+        {
+            if (!existing.Automatic || existing.EntranceId <= 0) continue;
+            if (Math.Max(Math.Abs(existing.Anchor.X - point.x), Math.Abs(existing.Anchor.Y - point.y)) < 20)
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>先放门基，再绑定可进入的空间。开辟失败时撤回门基。</summary>
-    internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, string template = null)
+    internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, BuildingAsset gate, string template)
     {
-        if (!CanOpenNaturalSite(point)) return 0;
-        Building entrance = World.world.buildings.addBuilding(AssetManager.buildings.get("statue"), point, true);
+        if (!CanOpenNaturalSite(worlds, point, gate)) return 0;
+        Building entrance = World.world.buildings.addBuilding(gate, point, true);
         if (entrance == null) return 0;
         long id = 0;
         bool bound = false;
         try
         {
-            id = worlds.Create(template ?? SubWorldTemplates.RuinedDaoGround.id, new SubWorldAnchor(point.x, point.y),
+            id = worlds.Create(template, new SubWorldAnchor(point.x, point.y),
                 seed, purpose: SubWorldPurpose.Ruins, automatic: true);
             bound = worlds.TrySetEntrance(id, entrance);
             return bound ? entrance.getID() : 0;
@@ -85,8 +95,15 @@ internal sealed partial class SubWorldSimulation
         var gate = World.world.buildings.get(runtime.EntranceId);
         WorldTile point = SubWorldManager.EntranceApproach(gate);
         if (point == null || !gate.isUsable()) return;
-        int target = runtime.Resources.Where(pair => !pair.Value.Depleted &&
-                runtime.Tasks.GetClaimOwner(pair.Key) == 0).Select(pair => pair.Key).DefaultIfEmpty(0).Min();
+        // 支路会绕开云壑与熔岩，按实际通路而非摆放顺序派遣。
+        int target = 0, fewestSteps = int.MaxValue;
+        foreach (var pair in runtime.Resources)
+        {
+            if (pair.Value.Depleted || runtime.Tasks.GetClaimOwner(pair.Key) != 0 ||
+                pair.Value.EntrySteps > fewestSteps || pair.Value.EntrySteps == fewestSteps && pair.Key >= target) continue;
+            target = pair.Key;
+            fewestSteps = pair.Value.EntrySteps;
+        }
         if (target == 0) return;
 
         Actor best = null;
@@ -98,7 +115,7 @@ internal sealed partial class SubWorldSimulation
         {
             if (actor.current_tile == null) continue;
             int range = Distance(actor.current_tile, point);
-            if (range > distance || range == distance && (best == null || actor.getID() > best.getID()) ||
+            if (range > distance || range == distance && best != null && actor.getID() > best.getID() ||
                 !CanTravel(worlds, actor, point)) continue;
             var cultivator = actor.GetExtend();
             if (!cultivator.HasCultisys<Xian>() || cultivator.GetCultisys<Xian>().CurrLevel < XianLevels.XianBase)
@@ -106,10 +123,14 @@ internal sealed partial class SubWorldSimulation
             best = actor;
             distance = range;
         }
-        if (best != null)
-            SendVisitor(worlds, runtime, best, point, local =>
-            {
-                if (!runtime.TryGather(local, target)) runtime.TryWithdraw(local);
-            });
+        if (best == null) return;
+        void Gather(long local)
+        {
+            if (!runtime.TryGather(local, target)) runtime.TryWithdraw(local);
+        }
+        // 已在门前的访客可直接交接，避免重新寻路期间原版行为把人带离门口。
+        if (best.current_tile != point) SendVisitor(worlds, runtime, best, point, Gather);
+        else if (worlds.TryEnter(runtime.InstanceId, best) && worlds.TryGetVisitor(best.getID(), out _, out long local))
+            Gather(local);
     }
 }

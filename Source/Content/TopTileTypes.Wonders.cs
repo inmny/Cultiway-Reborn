@@ -11,6 +11,9 @@ public partial class TopTileTypes
     [CloneSource("grass_high")] public static TopTileType JadeTerrace { get; private set; }
     [CloneSource("grass_high")] public static TopTileType CloudRim { get; private set; }
     [CloneSource("grass_low")] public static TopTileType CloudShadow { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType CloudChasm { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType CloudCliff { get; private set; }
+    [CloneSource("grass_low")] public static TopTileType CanopyShade { get; private set; }
     [CloneSource("grass_low")] public static TopTileType SkyDepth { get; private set; }
     [CloneSource("grass_low")] public static TopTileType SkyMist { get; private set; }
     [CloneSource("grass_low")] public static TopTileType SkyFoam { get; private set; }
@@ -32,6 +35,9 @@ public partial class TopTileTypes
         Add(JadeTerrace, forest, "72B87D", "B3D783", "4D936D");
         Add(CloudRim, stone, "C6E2D9", "F2F8E7", "9ABFBF");
         Add(CloudShadow, stone, "577A83", "72939A", "405867");
+        Add(CloudChasm, null, "476089", "536D94", "3D5479");
+        Add(CloudCliff, null, "374453", "566278", "303744");
+        Add(CanopyShade, forest, "204E40", "336448", "173A37");
         Add(SkyDepth, null, "6995B3", "7EAAC5", "5F8DAD");
         Add(SkyMist, null, "9BBFD0", "B9D5DD", "8EB5CB");
         Add(SkyFoam, null, "D8E9E9", "F1F7F3", "C8DFE5");
