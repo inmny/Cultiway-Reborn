@@ -58,7 +58,9 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
             var markerObject = new GameObject("ResourceMarker", typeof(SpriteRenderer));
             markerObject.transform.SetParent(buildingsRoot, false);
             var markerRenderer = markerObject.GetComponent<SpriteRenderer>();
-            markerRenderer.sprite = UiResources.GetSprite(UiIcons.Gift);
+            markerRenderer.sprite = runtime.VisualProfile.resource_glint
+                ? Core.PixelFx.PixelFxSkillSprites.GetOrCreate(Content.Visuals.CultivationInk.Star, new PixelFx.Rgba32(255, 235, 142))
+                : UiResources.GetSprite(UiIcons.Gift);
             markerRenderer.sortingLayerName = S_SortingLayer.Objects;
             markerRenderer.sortingOrder = 100;
             var marker = markerObject.AddComponent<SubWorldBuildingView>();
@@ -118,8 +120,15 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 {
                     SubWorldBuildingView marker = markers.GetNext();
                     var size = marker.Renderer.sprite.bounds.size;
-                    marker.transform.localScale = Vector3.one * (0.8f / Mathf.Max(size.x, size.y));
-                    marker.transform.localPosition = point + Vector3.up * (main.bounds.max.y * scale.y + 0.65f);
+                    float width = .8f, lift = .65f;
+                    if (runtime.VisualProfile.resource_glint)
+                    {
+                        float phase = (float)(runtime.Clock.LocalTime % 1024) * 3 + building.LocalObjectId.Value;
+                        width = 1.1f + .48f * Mathf.Sin(phase);
+                        lift = .24f + .1f * Mathf.Cos(phase);
+                    }
+                    marker.transform.localScale = Vector3.one * (width / Mathf.Max(size.x, size.y));
+                    marker.transform.localPosition = point + Vector3.up * (main.bounds.max.y * scale.y + lift);
                 }
 
                 Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, main) : null;

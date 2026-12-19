@@ -49,6 +49,9 @@ public sealed class SubWorldTemplateAsset : Asset
     /// <summary>这个场景模板适用于遗迹。</summary>
     internal bool ruin_layout;
 
+    /// <summary>访客沿安全陆地行走，绕开水面、熔岩与建筑占地。</summary>
+    internal bool ground_paths;
+
     /// <summary>这个场景仅由宗门开辟。</summary>
     internal bool sect_domain_layout;
 
@@ -57,7 +60,7 @@ public sealed class SubWorldTemplateAsset : Asset
     {
         SubWorldPurpose.Sandbox => true,
         SubWorldPurpose.Station or SubWorldPurpose.Ecology => allow_user_creation && !ruin_layout,
-        SubWorldPurpose.Ruins => allow_user_creation && ruin_layout,
+        SubWorldPurpose.Ruins => ruin_layout,
         SubWorldPurpose.SectDomain => sect_domain_layout,
         _ => false
     };

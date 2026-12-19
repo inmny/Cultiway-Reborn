@@ -64,12 +64,29 @@ public sealed class SubWorldTemplates : ExtendLibrary<SubWorldTemplateAsset, Sub
     /// <summary>由化神修士开辟的云台洞天。</summary>
     public static SubWorldTemplateAsset CloudTerrace { get; private set; }
 
+    /// <summary>悬空灵山的云海群峰。</summary>
+    public static SubWorldTemplateAsset SkyPeaks { get; private set; }
+    /// <summary>参天神木的林泉。</summary>
+    public static SubWorldTemplateAsset WorldTree { get; private set; }
+    /// <summary>地火晶谷的深层矿脉。</summary>
+    public static SubWorldTemplateAsset EmberGorge { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.SubWorld.Template";
 
     protected override void ActionAfterCreation(PropertyInfo property, SubWorldTemplateAsset asset)
     {
         asset.clock_profile_id = SubWorldClockProfileLibrary.StandardId;
+        if (property.Name is nameof(SkyPeaks) or nameof(WorldTree) or nameof(EmberGorge))
+        {
+            asset.ruin_layout = true;
+            asset.ground_paths = true;
+            asset.width = asset.height = WonderWorldGenerator.Size;
+            asset.generator_id = SubWorldGenerators.Hinterland.id;
+            asset.visual_profile_id = SubWorldVisualProfiles.NaturalSite.id;
+            asset.display_name_key = asset.id;
+            return;
+        }
         if (property.Name == nameof(CloudTerrace))
         {
             asset.sect_domain_layout = true;

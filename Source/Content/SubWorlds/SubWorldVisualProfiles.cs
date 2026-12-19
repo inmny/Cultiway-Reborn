@@ -10,11 +10,15 @@ public sealed class SubWorldVisualProfiles : ExtendLibrary<SubWorldVisualProfile
     /// <summary>残破古修道场视觉配置。</summary>
     public static SubWorldVisualProfileAsset RuinedDaoGround { get; private set; }
 
+    /// <summary>自然奇观使用轻量的资源亮点。</summary>
+    public static SubWorldVisualProfileAsset NaturalSite { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.SubWorld.Visual";
 
-    protected override void ActionAfterCreation(PropertyInfo _, SubWorldVisualProfileAsset asset)
+    protected override void ActionAfterCreation(PropertyInfo property, SubWorldVisualProfileAsset asset)
     {
+        asset.resource_glint = property.Name == nameof(NaturalSite);
         asset.navigation_icon_path = "ui/icons/iconCustomWorld";
     }
 

@@ -32,23 +32,34 @@ internal static class SubWorldContent
     {
         runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Entry, out int entry);
         var reachable = new HashSet<int>(runtime.ReachableGround(entry));
-        var candidates = runtime.EntityStore.Query<SubWorldBuilding>().Entities
-            .Select(entity => entity.GetComponent<SubWorldBuilding>().LocalObjectId.Value)
+        var buildings = runtime.EntityStore.Query<SubWorldBuilding>().Entities
+            .Select(entity => entity.GetComponent<SubWorldBuilding>())
+            .ToDictionary(building => building.LocalObjectId.Value, building => building.BuildingAssetId);
+        bool natural = SpiritVeins.WonderField.Profiles.Any(p => p.Interior().id == runtime.TemplateId);
+        var candidates = buildings.Keys
             .Where(id => runtime.TryGetUseTile(id, out int tile) && reachable.Contains(tile))
             .OrderBy(id => id).ToList();
         var random = new Random(runtime.Seed);
         if (candidates.Count < 2) throw new InvalidOperationException("遗迹缺少可达的采集点");
-        int count = random.Next(2, Math.Min(4, candidates.Count) + 1);
+        int count = natural ? Math.Min(5, candidates.Count) : random.Next(2, Math.Min(4, candidates.Count) + 1);
         string[] materials = [ItemShapes.Herb.id, ItemShapes.Wood.id, ItemShapes.Crystal.id];
         for (int i = 0; i < count; i++)
         {
-            int index = random.Next(candidates.Count);
+            int index = natural ? 0 : random.Next(candidates.Count);
+            string asset = buildings[candidates[index]];
             runtime.Resources.Add(candidates[index], new SubWorldResourceState
             {
-                Material = materials[random.Next(materials.Length)]
+                Material = natural ? MaterialOf(asset) : materials[random.Next(materials.Length)]
             });
             candidates.RemoveAt(index);
         }
+    }
+
+    private static string MaterialOf(string assetId)
+    {
+        var asset = AssetManager.buildings.get(assetId);
+        if (asset.building_type == BuildingType.Building_Mineral) return ItemShapes.Crystal.id;
+        return asset.building_type == BuildingType.Building_Tree ? ItemShapes.Wood.id : ItemShapes.Herb.id;
     }
 
     /// <summary>挑选一片连通的陆地，布置一小群本地绵羊。</summary>

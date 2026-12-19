@@ -135,6 +135,12 @@ internal sealed class SubWorldTerrainRenderSystem : BaseSystem, IWorldStateClear
         if (terrainType.force_edge_variation && y + 1 < grid.Height &&
             grid.GetTerrainType(index + grid.Width) != terrainType)
             return terrainType.sprites.getVariation(terrainType.force_edge_variation_frame);
+        // 同一地块在重绘和读档后保持同一纹理，不消耗主地图的随机数。
+        if (terrainType is TopTileType top && Content.TopTileTypes.TryGetVariants(top, out int count))
+        {
+            uint hash = unchecked((uint)index * 2654435761u);
+            return terrainType.sprites.getVariation((int)((hash ^ (hash >> 16)) % count));
+        }
         return terrainType.sprites.main;
     }
 

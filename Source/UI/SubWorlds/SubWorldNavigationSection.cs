@@ -64,9 +64,11 @@ internal sealed class SubWorldNavigationSection
         string entryId = RuntimeEntryId(instanceId);
         PowerButton button = CreatePowerButton($"Runtime_{instanceId}",
             runtime.VisualProfile.navigation_icon_path, () => manager.Focus(instanceId));
+        var template = ModClass.L.SubWorldTemplateLibrary.get(runtime.TemplateId);
+        string title = runtime.Settlement?.Name ?? (runtime.Automatic && !string.IsNullOrEmpty(template.display_name_key)
+            ? template.display_name_key.Localize() : $"Cultiway.SubWorld.Purpose.{runtime.Purpose}".Localize());
         UiTooltip.Set(button.gameObject,
-            string.Format("Cultiway.SubWorld.Navigation.NamedRuntime".Localize(),
-                runtime.Settlement?.Name ?? $"Cultiway.SubWorld.Purpose.{runtime.Purpose}".Localize(), instanceId),
+            string.Format("Cultiway.SubWorld.Navigation.NamedRuntime".Localize(), title, instanceId),
             "Cultiway.SubWorld.Navigation.Runtime.Description".Localize());
         runtimeButtons.Add(instanceId, button);
         Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 200, entryId, button);

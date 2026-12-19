@@ -64,6 +64,9 @@ internal sealed partial class SubWorldRuntime
         systemRoot = new SystemRoot(entityStore, $"SubWorld.{instanceId}");
         LocalObjectIds = new SubWorldLocalObjectIdAllocator();
         Buildings = new SubWorldBuildingSpatialIndex(this, Grid.TileCount);
+        if (template.ground_paths)
+            Navigation.BlocksBuilding = tile => !Grid.GetTerrainType(tile).ground ||
+                Grid.GetTerrainType(tile).damage_units || Buildings.TryGetAtTile(tile, out _);
         movementSystem = new SubWorldMovementSystem(this);
         systemRoot.Add(movementSystem);
         Tasks = new ActorTaskRunner(this);
@@ -157,6 +160,7 @@ internal sealed partial class SubWorldRuntime
             if (placement.DebugControllable) SetDebugControllableActor(actor);
         }
 
+        if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
         sceneInitialized = true;
     }
 

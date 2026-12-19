@@ -178,6 +178,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = ElementComposition.Static.Wood,
                 GetTileQuality = ResolveVegetationQuality,
+                Benefit = SpiritVeins.SiteBenefit.Growth,
                 GetMultiplier = (_, quality) => 0.6f + 0.9f * quality,
                 Resource = CultivationResources.WorldWakan
             });
@@ -197,6 +198,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = ElementComposition.Static.Earth,
                 GetTileQuality = ResolveMountainQuality,
+                Benefit = SpiritVeins.SiteBenefit.Mountain,
                 GetMultiplier = (_, quality) => 0.6f + quality,
                 Resource = CultivationResources.WorldWakan,
                 WalkOnBlocks = true,
@@ -219,6 +221,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = EarthFireTarget,
                 GetTileQuality = ResolveEarthFireQuality,
+                Benefit = SpiritVeins.SiteBenefit.Heat,
                 GetMultiplier = (_, quality) => 0.5f + 1.2f * quality,
                 Resource = CultivationResources.WorldWakan,
                 WalkOnLava = true,

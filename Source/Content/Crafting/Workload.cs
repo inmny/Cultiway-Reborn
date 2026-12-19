@@ -71,6 +71,8 @@ internal static class Workload
         float days = forging ? 1.4f : .55f;
         if (progress == 0) days += forging ? 1.6f : .45f;
         float difficulty = 1 + quality * quality / (forging ? 45f : 38f);
-        return days * difficulty * TimeScales.SecPerDay / Proficiency(actor, forging ? "forge" : "brew");
+        // 在实际工位借用环境热量，工时由会话保存。
+        float heat = SpiritVeins.WonderField.Strength(actor.current_tile, SpiritVeins.SiteBenefit.Heat);
+        return days * difficulty * TimeScales.SecPerDay / (Proficiency(actor, forging ? "forge" : "brew") * (1 + heat * .25f));
     }
 }

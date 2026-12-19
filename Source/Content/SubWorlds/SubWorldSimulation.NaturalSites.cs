@@ -24,7 +24,8 @@ internal sealed partial class SubWorldSimulation
             worlds.Create(SubWorldTemplates.NaturalWorld.id, new SubWorldAnchor(x, y), SiteSeed(17),
                 new SubWorldCreationParameters(48, 48), SubWorldPurpose.Ecology, automatic: true);
         }
-        if (worlds.Worlds.Any(world => world.Automatic && world.Purpose == SubWorldPurpose.Ruins)) return;
+        if (worlds.Worlds.Any(world => world.Automatic && world.TemplateId == SubWorldTemplates.RuinedDaoGround.id &&
+            world.Purpose == SubWorldPurpose.Ruins)) return;
 
         BuildingAsset asset = AssetManager.buildings.get("statue");
         var random = new Random(SiteSeed(29));
@@ -37,22 +38,35 @@ internal sealed partial class SubWorldSimulation
                 ? World.world.GetTile(nearby.x + random.Next(-12, 13), nearby.y + random.Next(-12, 13))
                 : World.world.GetTile(random.Next(MapBox.width), random.Next(MapBox.height));
             if (!CanPlaceEntrance(worlds, point, asset)) continue;
-            Building entrance = World.world.buildings.addBuilding(asset, point, true);
-            if (entrance == null) continue;
-            long id = 0;
-            try
-            {
-                id = worlds.Create(SubWorldTemplates.RuinedDaoGround.id, new SubWorldAnchor(point.x, point.y),
-                    SiteSeed(point.x + point.y * MapBox.width), purpose: SubWorldPurpose.Ruins, automatic: true);
-                if (worlds.TrySetEntrance(id, entrance)) return;
-                worlds.Destroy(id);
-                entrance.startDestroyBuilding();
-            }
-            catch
+            if (OpenNaturalSite(worlds, point, SiteSeed(point.x + point.y * MapBox.width)) != 0) return;
+        }
+    }
+
+    /// <summary>遗迹与自然奇观共用安全落脚点、空间创建、采集和撤离规则。</summary>
+    internal static bool CanOpenNaturalSite(WorldTile point) => CanPlaceEntrance(ModClass.I.SubWorldManager,
+        point, AssetManager.buildings.get("statue"));
+
+    /// <summary>先放门基，再绑定可进入的空间。开辟失败时撤回门基。</summary>
+    internal static long OpenNaturalSite(SubWorldManager worlds, WorldTile point, int seed, string template = null)
+    {
+        if (!CanOpenNaturalSite(point)) return 0;
+        Building entrance = World.world.buildings.addBuilding(AssetManager.buildings.get("statue"), point, true);
+        if (entrance == null) return 0;
+        long id = 0;
+        bool bound = false;
+        try
+        {
+            id = worlds.Create(template ?? SubWorldTemplates.RuinedDaoGround.id, new SubWorldAnchor(point.x, point.y),
+                seed, purpose: SubWorldPurpose.Ruins, automatic: true);
+            bound = worlds.TrySetEntrance(id, entrance);
+            return bound ? entrance.getID() : 0;
+        }
+        finally
+        {
+            if (!bound)
             {
                 if (id > 0) worlds.Destroy(id);
                 entrance.startDestroyBuilding();
-                throw;
             }
         }
     }
@@ -77,8 +91,10 @@ internal sealed partial class SubWorldSimulation
 
         Actor best = null;
         int distance = 17;
-        foreach (Sect sect in WorldboxGame.I.Sects)
-        foreach (Actor actor in sect.GetLivingMembers())
+        var candidates = runtime.TemplateId == SubWorldTemplates.RuinedDaoGround.id
+            ? WorldboxGame.I.Sects.SelectMany(sect => sect.GetLivingMembers())
+            : Finder.getUnitsFromChunk(point, 2, distance);
+        foreach (Actor actor in candidates)
         {
             if (actor.current_tile == null) continue;
             int range = Distance(actor.current_tile, point);

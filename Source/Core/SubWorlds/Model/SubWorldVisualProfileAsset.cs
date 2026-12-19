@@ -13,6 +13,9 @@ public sealed class SubWorldVisualProfileAsset : Asset
     /// <summary>WORLD 神力分区实例按钮使用的图标路径。</summary>
     public string navigation_icon_path;
 
+    /// <summary>可采集物以原地亮点显示。</summary>
+    public bool resource_glint;
+
     /// <summary>Debug 模板可选的 Pawn Actor Asset ID；正式无 Actor 场景可以为空。</summary>
     public string pawn_actor_asset_id;
 
