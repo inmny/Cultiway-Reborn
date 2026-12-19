@@ -20,6 +20,11 @@ internal sealed class PersonPages : IDisposable
     private readonly HashSet<long> saved = new();
     private readonly Dictionary<long, string> blocks = new();
     private const int BlockPages = 32;
+    // 复用最近一次完整文件中的块。文件句柄允许原版原子更名与删除，内容改变时重新编码。
+    private FileStream previousFile;
+    private Dictionary<long, (long Offset, int Length, byte[] Digest)> directory = new();
+    private const int BatchBytes = 16 * 1024 * 1024;
+    private const int BatchCount = 12;
     internal IEnumerable<string> Keys => columns.Keys;
 
     /// <summary>只追加的历史超过预算后写入当前进程临时文件。查询线程各自只保留最近读取的一个片段。</summary>
@@ -75,7 +80,12 @@ internal sealed class PersonPages : IDisposable
 
     private Backing backing;
     private long historyBytes;
-    public void Dispose() => backing?.Dispose();
+    public void Dispose()
+    {
+        previousFile?.Dispose();
+        previousFile = null;
+        backing?.Dispose();
+    }
 
     private Piece Retain(string key, Piece part)
     {
@@ -110,15 +120,34 @@ internal sealed class PersonPages : IDisposable
             int count = checked((int)(end - first));
             var slice = new Piece { First = first, Count = count, Value = Value };
             if (!Numeric) return slice;
-            for (long id = first; id < end; id++)
-                if ((uint)Number(id) > byte.MaxValue)
-                {
-                    slice.Numbers = new int[count];
-                    Array.Copy(Numbers, first - First, slice.Numbers, 0, count);
-                    return slice;
-                }
-            slice.Small = new byte[count];
-            for (int i = 0; i < count; i++) slice.Small[i] = (byte)Number(first + i);
+            int offset = (int)(first - First);
+            if (Numbers == null)
+            {
+                slice.Small = new byte[count];
+                Array.Copy(Small ?? Disk.Read(this), offset, slice.Small, 0, count);
+                return slice;
+            }
+            // 切页时顺带统计上下界。共享段发生写入后会换掉整个片段，旧快照继续沿用旧摘要。
+            long sum = 0;
+            int low = int.MaxValue, high = int.MinValue;
+            for (int i = offset; i < offset + count; i++)
+            {
+                int value = Numbers[i];
+                sum += value;
+                if (value < low) low = value;
+                if (value > high) high = value;
+            }
+            if (count >= 64) slice.Summary = new Bounds(sum, low, high);
+            if (low < 0 || high > byte.MaxValue)
+            {
+                slice.Numbers = new int[count];
+                Array.Copy(Numbers, offset, slice.Numbers, 0, count);
+            }
+            else
+            {
+                slice.Small = new byte[count];
+                for (int i = 0; i < count; i++) slice.Small[i] = (byte)Numbers[offset + i];
+            }
             return slice;
         }
     }
@@ -160,12 +189,21 @@ internal sealed class PersonPages : IDisposable
         {
             if (change.Parts.Length == 0) pages.Remove(change.Page);
             else pages[change.Page] = change.Parts;
-            dirty.Add(change.Page / BlockPages);
+            long block = change.Page / BlockPages;
+            dirty.Add(block);
+            directory.Remove(block);
         }
         Revision++;
     }
 
     /// <summary>仅访问与查询区间相交的页。长区间上的罕见资料从已有页开始找。</summary>
+    internal IEnumerable<Piece> OrderedRange(string key, long first, long end)
+    {
+        var pieces = Range(key, first, end);
+        return columns.TryGetValue(key, out var pages) && (end - 1) / Width - first / Width > pages.Count * 2L
+            ? pieces.OrderBy(piece => piece.First) : pieces;
+    }
+
     internal IEnumerable<Piece> Range(string key, long first, long end)
     {
         if (!columns.TryGetValue(key, out var pages) || end <= first) yield break;
@@ -222,9 +260,12 @@ internal sealed class PersonPages : IDisposable
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SaveCustomData,PersonPages> incoming = new();
     [ThreadStatic] internal static bool SavingFile;
 
+    [ThreadStatic] private static int lastLength;
+
     private byte[] Encode(long block)
     {
-        using var stream = new MemoryStream();
+        // 沿用最近一块的量级，避免稠密列每次从 256 字节反复翻倍。
+        using var stream = new MemoryStream(Math.Min(2 * 1024 * 1024, lastLength));
         using var writer = new BinaryWriter(stream);
         var raw = new byte[Width * sizeof(int)];
         foreach (var column in columns)
@@ -255,6 +296,7 @@ internal sealed class PersonPages : IDisposable
                     }
                 }
             }
+        lastLength = (int)stream.Length;
         return stream.ToArray();
     }
 
@@ -283,27 +325,102 @@ internal sealed class PersonPages : IDisposable
         dirty.Clear();
     }
 
-    /// <summary>写完所有页和尾标才允许原版提交。文件读写与资料发布均在存档边界。</summary>
+    private sealed class Chunk(long id)
+    {
+        internal readonly long Id = id;
+        internal byte[] Data, Digest;
+    }
+
+    private static void Process(List<Chunk> chunks, Action<Chunk> action)
+    {
+        if (chunks.Count < 3)
+        {
+            foreach (var chunk in chunks) action(chunk);
+        }
+        else Performance.SimulationWorkerPool.Instance.RunIndexed(0, chunks.Count, i => action(chunks[i]));
+    }
+
+    private static byte[] Checksum(byte[] data)
+    {
+        using var hash = SHA256.Create();
+        return hash.ComputeHash(data);
+    }
+
+    // 只在存档边界并行读冻结的列。读取上一份文件和发布新文件均在调用线程。
+    private void Freeze(Chunk chunk)
+    {
+        if (chunk.Data != null && Checksum(chunk.Data).SequenceEqual(chunk.Digest)) return;
+        chunk.Data = Encode(chunk.Id);
+        chunk.Digest = Checksum(chunk.Data);
+    }
+
+    private void Reuse(Chunk chunk)
+    {
+        if (previousFile == null || !directory.TryGetValue(chunk.Id, out var entry)) return;
+        try
+        {
+            previousFile.Position = entry.Offset;
+            var bytes = new byte[entry.Length];
+            for (int read = 0; read < bytes.Length;)
+            {
+                int n = previousFile.Read(bytes, read, bytes.Length - read);
+                if (n == 0) return;
+                read += n;
+            }
+            chunk.Data = bytes;
+            chunk.Digest = entry.Digest;
+        }
+        catch (IOException) { previousFile.Dispose(); previousFile = null; }
+    }
+
+    /// <summary>写完所有页和尾标才替换缓存。失败时原资料仍可重试。</summary>
     internal void Append(string file)
     {
         if (!SavingFile || saved.Count < 4) return;
-        using var output = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.None);
-        using var writer = new BinaryWriter(output);
-        using var hash = SHA256.Create();
-        long start = output.Position;
-        foreach (long block in saved.OrderBy(x => x))
+        var next = new Dictionary<long, (long, int, byte[])>();
+        var chunks = new List<Chunk>(BatchCount);
+        using (var output = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.None))
+        using (var writer = new BinaryWriter(output))
         {
-            byte[] data = Encode(block);
-            writer.Write(block);
-            writer.Write(data.Length);
-            writer.Write(hash.ComputeHash(data));
-            writer.Write(data);
+            long start = output.Position;
+            int bytes = 0;
+            foreach (long block in saved.OrderBy(x => x))
+            {
+                var chunk = new Chunk(block);
+                Reuse(chunk);
+                chunks.Add(chunk);
+                bytes += chunk.Data?.Length ?? 0;
+                if (chunks.Count >= BatchCount || bytes >= BatchBytes) Flush();
+            }
+            if (chunks.Count != 0) Flush();
+            writer.Write(start);
+            writer.Write(Signature);
+
+            void Flush()
+            {
+                Process(chunks, Freeze);
+                foreach (var chunk in chunks)
+                {
+                    writer.Write(chunk.Id);
+                    writer.Write(chunk.Data.Length);
+                    writer.Write(chunk.Digest);
+                    next.Add(chunk.Id, (output.Position, chunk.Data.Length, chunk.Digest));
+                    writer.Write(chunk.Data);
+                }
+                chunks.Clear();
+                bytes = 0;
+            }
         }
-        writer.Write(start);
-        writer.Write(Signature);
+        previousFile?.Dispose();
+        previousFile = null;
+        directory = next;
+        dirty.Clear();
+        try { previousFile = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); }
+        catch (IOException) { directory.Clear(); }
+        catch (UnauthorizedAccessException) { directory.Clear(); }
     }
 
-    /// <summary>在旧世界清场前核对附加页。单独复制 map.wbox 仍然带有完整的个人记录。</summary>
+    /// <summary>只对独立的二进制块并行校验，按原编号顺序解码。失败立即释放临时历史文件。</summary>
     internal static void Prepare(SaveCustomData source, string folder)
     {
         if (source == null) return;
@@ -312,26 +429,42 @@ internal sealed class PersonPages : IDisposable
         if (string.IsNullOrEmpty(folder)) throw new InvalidDataException("请从完整的地图文件加载人物资料");
         using var input = File.OpenRead(Path.Combine(folder, "map.wbox"));
         using var reader = new BinaryReader(input);
-        using var hash = SHA256.Create();
         input.Seek(-16, SeekOrigin.End);
         long start = reader.ReadInt64();
         if (reader.ReadInt64() != Signature || start <= 0 || start >= input.Length - 16) throw new InvalidDataException("缺少人物资料尾标");
         input.Position = start;
         var store = new PersonPages();
         int count = int.Parse(index.Substring(Tail.Length));
-        for (int i = 0; i < count; i++)
+        var chunks = new List<Chunk>(BatchCount);
+        try
         {
-            long block = reader.ReadInt64();
-            int length = reader.ReadInt32();
-            if (length < 0 || length > input.Length - input.Position - 48 || !store.saved.Add(block)) throw new InvalidDataException("人物资料块损坏");
-            var check = reader.ReadBytes(32);
-            var data = reader.ReadBytes(length);
-            if (!hash.ComputeHash(data).SequenceEqual(check)) throw new InvalidDataException("人物资料校验失败 " + block);
-            store.Decode(block, data);
+            for (int i = 0; i < count;)
+            {
+                int bytes = 0;
+                do
+                {
+                    long block = reader.ReadInt64();
+                    int length = reader.ReadInt32();
+                    if (length < 0 || length > input.Length - input.Position - 48 || !store.saved.Add(block))
+                        throw new InvalidDataException("人物资料块损坏");
+                    chunks.Add(new Chunk(block) { Digest = reader.ReadBytes(32), Data = reader.ReadBytes(length) });
+                    bytes += length;
+                    i++;
+                } while (i < count && chunks.Count < BatchCount && bytes < BatchBytes);
+                Process(chunks, chunk =>
+                {
+                    if (!Checksum(chunk.Data).SequenceEqual(chunk.Digest))
+                        throw new InvalidDataException("人物资料校验失败 " + chunk.Id);
+                });
+                foreach (var chunk in chunks) store.Decode(chunk.Id, chunk.Data);
+                chunks.Clear();
+            }
+            if (input.Position != input.Length - 16) throw new InvalidDataException("人物块计数不符");
+            if (incoming.TryGetValue(source, out var old)) old.Dispose();
+            incoming.Remove(source);
+            incoming.Add(source, store);
         }
-        if (input.Position != input.Length - 16) throw new InvalidDataException("人物块计数不符");
-        incoming.Remove(source);
-        incoming.Add(source, store);
+        catch { store.Dispose(); throw; }
     }
 
     internal static PersonPages Load(SaveCustomData source)

@@ -20,8 +20,38 @@ internal static partial class PopulationRegister
     /// <summary>已排队的编号，不持有退场对象。</summary>
     private static readonly HashSet<long> queued = new();
     /// <summary>切换地图时不保留另一张地图的候选。</summary>
+    // 只延后后台轮询，任务结束、入屋、点击等显式事件始终可以立即复验。
+    private static readonly Dictionary<long, (long City, double Until)> reviewAfter = new();
+    private static readonly List<long> expiredChecks = new();
+    private static double nextPrune;
+
+    internal static bool ReviewReturn(Actor actor, double now)
+    {
+        if (actor?.data == null || actor.city == null) return false;
+        long id = actor.id;
+        if (reviewAfter.TryGetValue(id, out var guard) && guard.City == actor.city.id && guard.Until > now) return false;
+        return TryReturn(actor, now);
+    }
+
+    private static void DeferReview(Actor actor, Hold reason, double now)
+    {
+        if (actor?.data == null) return;
+        double delay = reason switch
+        {
+            Hold.Role or Hold.Record or Hold.Job => 2,
+            Hold.State or Hold.Health or Hold.Goods => 1,
+            Hold.Term or Hold.Danger or Hold.Busy => .5,
+            _ => 0
+        };
+        if (delay > 0 && actor.city != null) reviewAfter[actor.id] = (actor.city.id, now + delay);
+        else reviewAfter.Remove(actor.id);
+    }
+
     private static void ResetExecution()
     {
+        nextPrune = 0;
+        reviewAfter.Clear();
+        expiredChecks.Clear();
         ready.Clear();
         queued.Clear();
         Array.Clear(returns, 0, returns.Length);
@@ -49,6 +79,13 @@ internal static partial class PopulationRegister
     /// <summary>同一批新生儿可分多帧处理。上一次交接失败者仍在普通轮询范围内。</summary>
     internal static void DrainReady(double now)
     {
+        if (now >= nextPrune)
+        {
+            nextPrune = now + 4;
+            expiredChecks.Clear();
+            foreach (var entry in reviewAfter) if (entry.Value.Until <= now) expiredChecks.Add(entry.Key);
+            foreach (long id in expiredChecks) reviewAfter.Remove(id);
+        }
         int remaining = Math.Min(8, ready.Count);
         while (remaining-- > 0)
         {

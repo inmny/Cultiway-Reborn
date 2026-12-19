@@ -21,6 +21,9 @@ internal sealed class ScalarMapDiffusion : IDisposable
     private bool gpu, disposed, pending;
     private volatile bool ready;
     private Exception failure;
+    // 每张地图场分别学习上传与复制成本，偶尔重试以适应负载变化。
+    private double gpuCost, cpuCost;
+    private int dispatchCount;
     private double sentAt;
     internal double Elapsed;
 
@@ -78,18 +81,32 @@ internal sealed class ScalarMapDiffusion : IDisposable
         sentAt = Elapsed;
         ready = false;
         pending = true;
-        if (front.Length >= 65536 && width > 1 && !unavailable)
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        int turn = dispatchCount++ % 32;
+        bool preferGpu = turn == 0 || turn > 1 && (gpuCost <= cpuCost * 1.15 || cpuCost == 0);
+        if (preferGpu && front.Length >= 65536 && width > 1 && !unavailable)
         {
             try
             {
-                if (TryDispatch(front)) return published;
+                if (TryDispatch(front))
+                {
+                    Observe(ref gpuCost, started);
+                    return published;
+                }
             }
             catch (Exception error) { DisableGpu(error); }
         }
         gpu = false;
         Array.Copy(front, back, front.Length);
         Task.Run(Calculate);
+        Observe(ref cpuCost, started);
         return published;
+    }
+
+    private static void Observe(ref double cost, long started)
+    {
+        long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - started;
+        cost = cost == 0 ? elapsed : .75 * cost + .25 * elapsed;
     }
 
     private bool TryDispatch(float[] front)
@@ -167,12 +184,20 @@ internal sealed class ScalarMapDiffusion : IDisposable
     {
         try
         {
-            for (int offset = 0; offset < 2; offset++)
-            for (int row = 0; row < back.Length; row += width)
-            for (int i = row + offset; i < row + width - 1; i += 2) Exchange(i, i + 1);
-            for (int offset = 0; offset < 2; offset++)
-            for (int row = offset * width; row < back.Length - width; row += 2 * width)
-            for (int i = row; i < row + width; i++) Exchange(i, i + width);
+            // 横向各行独立，纵向各列独立。每一条内部保留奇偶交换的原顺序。
+            int lanes = back.Length >= 262144 ? 4 : 1;
+            ActorAI.PersonBatch.Compute(height, 64, lanes, (begin, end) =>
+            {
+                for (int row = begin * width; row < end * width; row += width)
+                for (int offset = 0; offset < 2; offset++)
+                for (int i = row + offset; i < row + width - 1; i += 2) Exchange(i, i + 1);
+            });
+            ActorAI.PersonBatch.Compute(width, 128, lanes, (begin, end) =>
+            {
+                for (int offset = 0; offset < 2; offset++)
+                for (int row = offset * width; row < back.Length - width; row += 2 * width)
+                for (int i = row + begin; i < row + end; i++) Exchange(i, i + width);
+            });
         }
         catch (Exception error) { failure = error; }
         finally { ready = true; }

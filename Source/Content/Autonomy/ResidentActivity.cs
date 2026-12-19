@@ -130,7 +130,7 @@ internal static class ResidentActivity
                 var candidate = city.units[cursor % city.units.Count];
                 cursor = (cursor + 1) % city.units.Count;
                 candidates[city.id] = cursor;
-                if (PopulationRegister.TryReturn(candidate, now)) return;
+                if (PopulationRegister.ReviewReturn(candidate, now)) return;
             }
             ClanLineage.Visit(member);
         }
