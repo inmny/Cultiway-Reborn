@@ -22,7 +22,7 @@ using SkillManager = Cultiway.Core.Skills.SkillRuntime;
 
 namespace Cultiway.Patch
 {
-    internal static class PatchAboutPathfinding
+    internal static partial class PatchAboutPathfinding
     {
         private const float DiagonalTileDistance = 1.41421356237f;
         private const float CalibrationRepeatCooldownSeconds = 0.25f;
@@ -512,6 +512,7 @@ namespace Cultiway.Patch
                 }
             }
             var customPathCursor = default(PathFinder.ReadyPathCursor);
+            Vector2 origin = actor.current_position;
 
             for (int i = 0; i < 256; i++)
             {
@@ -543,17 +544,7 @@ namespace Cultiway.Patch
                 }
 
                 // 普通寻路直达这个入口。每一小段都要在写入位置、消费路径点之前检查墙面。
-                if (checksWalls)
-                {
-                    var allowed = barriers.RestrictGroundActor(actor, current, destination);
-                    if (allowed != destination)
-                    {
-                        actor.current_position = allowed;
-                        actor.dirty_current_tile = true;
-                        actor.stopMovement();
-                        return;
-                    }
-                }
+                if (checksWalls && ClipMovement(actor, barriers, current, destination)) return;
 
                 actor.current_position = destination;
                 if (!reachesTarget) return;
@@ -569,6 +560,8 @@ namespace Cultiway.Patch
                 }
 
                 walkedDistance += walked;
+                if (walked > 0f && movementBudget > walkedDistance && actor.current_position.Equals(destination))
+                    MovementTurns.Main.Corner(actor, origin, elapsed, walkedDistance / movementBudget);
             }
         }
 

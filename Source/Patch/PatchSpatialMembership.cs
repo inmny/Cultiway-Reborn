@@ -27,6 +27,17 @@ internal static class PatchSpatialMembership
         private readonly int[] counts = new int[size];
         private readonly List<WorldTile> previous = new();
 
+        /// <summary>按岛记录已交还的有序前缀。地形重建时丢弃上一轮所有岛引用。</summary>
+        private readonly Dictionary<TileIsland, int> islandCounts = new();
+
+        private static bool Write(List<Actor> list, int index, Actor actor)
+        {
+            if (index == list.Count) list.Add(actor);
+            else if (!ReferenceEquals(list[index], actor)) list[index] = actor;
+            else return false;
+            return true;
+        }
+
         internal void Fill(MapBox map, SimObjectsZones zones)
         {
             using var timing = FrameWorkTrace.Measure("world", "space.members");
@@ -38,7 +49,9 @@ internal static class PatchSpatialMembership
             zones.clearCaptureAndDangerZones();
             zones.clearAllDisposed();
             var islands = map.islands_calculator.islands;
-            for (int i = 0; i < islands.Count; i++) islands[i].actors.Clear();
+            islandCounts.Clear();
+            TileIsland last = null;
+            int next = 0;
             List<Actor> actors = map.units.getSimpleList();
             int changed = 0;
             for (int i = 0; i < actors.Count; i++)
@@ -46,14 +59,25 @@ internal static class PatchSpatialMembership
                 Actor actor = actors[i];
                 if (!actor.isAlive()) continue;
                 WorldTile tile = actor.current_tile;
-                tile.region.island.actors.Add(actor);
+                var island = tile.region.island;
+                if (last != island)
+                {
+                    if (last != null) islandCounts[last] = next;
+                    islandCounts.TryGetValue(island, out next);
+                    last = island;
+                }
+                Write(island.actors, next++, actor);
                 int index = counts[tile.data.tile_id]++;
                 if (index == 0) occupied.Add(tile);
-                List<Actor> units = tile._units;
-                if (index == units.Count) { units.Add(actor); changed++; }
-                else if (!ReferenceEquals(units[index], actor)) { units[index] = actor; changed++; }
+                if (Write(tile._units, index, actor)) changed++;
                 UpdateControl(actor, tile);
                 tile.chunk.objects.addActor(actor);
+            }
+            if (last != null) islandCounts[last] = next;
+            foreach (var island in islands)
+            {
+                islandCounts.TryGetValue(island, out int keep);
+                if (island.actors.Count > keep) island.actors.RemoveRange(keep, island.actors.Count - keep);
             }
             foreach (WorldTile tile in previous)
             {

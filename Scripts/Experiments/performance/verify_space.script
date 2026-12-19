@@ -88,4 +88,48 @@ System.Threading.Tasks.Parallel.For(0,8, lane =>
         if(result.Count!=512 || result.Any(id=>id%2!=w)) throw new Exception("跨世界串读");
     }
 });
-return new { first=first.ToString(), second=second.ToString(), checks, parallelQueries=800 };
+// 在同一进程中交错求两个世界、两处独立接触组的时点。
+var timelineType = Kind("Core.Skills.ContactTimeline");
+var mainLine = Activator.CreateInstance(timelineType, true);
+var secondLine = Activator.CreateInstance(timelineType, true);
+Call(mainLine,"Begin",second,2d,.02d,2);
+Call(secondLine,"Begin",other,17d,.5d,2);
+Call(mainLine,"Limit",0,.25f);
+Call(mainLine,"Limit",0,.75f);
+Call(secondLine,"Limit",1,.5f);
+Check((double)Call(mainLine,"Until",0)==2.005d && (double)Call(mainLine,"Until",1)==2.02d &&
+      (double)Call(secondLine,"Until",1)==17.25d,"独立预测范围相互影响");
+Call(mainLine,"Publish",second,2.02d);
+Call(mainLine,"Begin",other,0d,.02d,1);
+Check((double)AccessTools.Property(timelineType,"Confirmed").GetValue(mainLine)==0d,"换图后保留了旧确认时间");
+var groups = Activator.CreateInstance(Kind("Core.Skills.InteractionGroups"),true);
+var resource = AccessTools.Inner(groups.GetType(),"Resource");
+object ActorKey = Enum.Parse(resource,"Actor");
+int GroupCount() => (int)AccessTools.Property(groups.GetType(),"Count").GetValue(groups);
+foreach (var shared in new[]{false,true,false})
+{
+    Call(groups,"Begin",3);
+    Call(groups,"Include",0,ActorKey,7L);
+    Call(groups,"Include",1,ActorKey,shared?7L:8L);
+    Call(groups,"Include",2,ActorKey,9L);
+    Call(groups,"Seal",3);
+    Check(GroupCount()==(shared?2:3),"跨组依赖合并或拆回有误");
+}
+// 共享分段运行器实际经过主线程和工作池，核对小批、尾块、嵌套和丢弃后的下一轮。
+var range = AccessTools.Method(Kind("Core.Performance.SimulationRange"),"Run");
+void Range(int n, int grain, Action<int> action) => range.Invoke(null,new object[]{n,grain,action});
+foreach(int n in new[]{0,1,8,9,1025})
+{
+    var slots = new int[n];
+    Range(n,8,i=>System.Threading.Interlocked.Increment(ref slots[i]));
+    Check(slots.All(x=>x==1),"分段执行出现缺项或重复");
+}
+int nested=0;
+Range(16,2,i=>Range(5,2,j=>System.Threading.Interlocked.Increment(ref nested)));
+Check(nested==80,"工作池内嵌套执行没有完成");
+var poolType = Kind("Core.Performance.SimulationWorkerPool");
+var pool = AccessTools.Property(poolType,"Instance").GetValue(null);
+var ticket = Call(pool,"BeginIndexed",0,20,(Action<int>)(i=>{}));
+Call(pool,"WaitAndDiscard",ticket);
+var stats = (string)Call(pool,"GetDiagnostics");
+return new { first=first.ToString(), second=second.ToString(), checks, parallelQueries=800, nested,stats,clocks=true, split=true };

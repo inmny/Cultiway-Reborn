@@ -710,7 +710,9 @@ function drawContacts() {
   cancelAnimationFrame(traceFrame);
   const layer = $('contactLayer');
   const sample = current?.performance;
-  layer.hidden = drawing || !$('traceEnabled').checked || !sample?.views?.length || !video.videoWidth;
+  const showPath = $('traceEnabled').checked;
+  const showFront = $('frontEnabled').checked && sample?.fronts?.length;
+  layer.hidden = drawing || !(showPath || showFront) || !sample?.views?.length || !video.videoWidth;
   if (layer.hidden) return;
   const time = video.currentTime;
   const right = firstAt(sample.views, time);
@@ -728,7 +730,29 @@ function drawContacts() {
   const x = world => layer.width * 0.5 + (world - view.x) * horizontal;
   const y = world => layer.height * 0.5 - (world - view.y) * scale;
   ctx.lineWidth = Math.max(2, layer.height / 360);
-  const paths = sample.paths ?? [];
+  if (showFront) {
+    const windows = sample.fronts;
+    const size = Math.max(12, Math.round(layer.height / 44));
+    ctx.save();
+    ctx.font = `${size}px monospace`;
+    const occupied = new Set();
+    for (let i = firstAt(windows, time + .015) - 1; i >= 0 && windows[i].t >= time - .065; i--) {
+      const { t, until, tasks, box } = windows[i];
+      const left = x(box[0]), top = y(box[3]);
+      const slot = `${Math.round(left / size)}-${Math.round(top / size)}`;
+      if (occupied.has(slot)) continue;
+      occupied.add(slot);
+      const label = `${tasks} 项 · ${((until - t) * 1000).toFixed(2)} ms`;
+      ctx.strokeStyle = until === t ? '#ffd386' : '#abe9ff';
+      ctx.strokeRect(left, top, x(box[2]) - left, y(box[1]) - top);
+      ctx.fillStyle = 'rgba(13, 28, 35, .88)';
+      ctx.fillRect(left, top - size - 6, ctx.measureText(label).width + 8, size + 6);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillText(label, left + 4, top - 5);
+    }
+    ctx.restore();
+  }
+  const paths = showPath ? sample.paths ?? [] : [];
   for (let i = firstAt(paths, time - 0.08); i < paths.length; i++) {
     const path = paths[i];
     if (path.t > time + 0.02) break;
@@ -762,10 +786,12 @@ function drawContacts() {
   if (!video.paused) traceFrame = requestAnimationFrame(drawContacts);
 }
 $('traceEnabled').onchange = drawContacts;
+$('frontEnabled').onchange = drawContacts;
 for (const event of ['seeked', 'loadeddata', 'play', 'pause']) video.addEventListener(event, drawContacts);
 
 function showMeasurements(sample) {
   $('traceOption').hidden = !sample?.views?.length;
+  $('frontOption').hidden = !(sample?.views?.length && sample?.fronts?.length);
   $('contactLayer').hidden = true;
   cancelAnimationFrame(traceFrame);
   $('measurements').hidden = !sample;
@@ -783,6 +809,8 @@ function showMeasurements(sample) {
   const list = $('impacts');
   const counts = sample.counts ?? {};
   const work = [
+    ['front.ahead', '预测至较晚时点的组次'], ['front.reused', '复用同刻接触'], ['front.invalidate', '重查接触'],
+    ['front.condition', '独立采样持续条件'], ['motion.split', '拐角细分'], ['motion.accepted', '沿用批量移动'],
     ['island.blocks', '多项接触批次'], ['island.groups', '独立求交组次'],
     ['island.separate', '可分组的扫掠'], ['island.retained', '复用求交'],
     ['island.seek', '独立定位'], ['island.quiet', '跨过空档'], ['island.covered', '沿用独立时间段'],
@@ -791,6 +819,7 @@ function showMeasurements(sample) {
     ['prediction.restored', '完整恢复'], ['contact.candidates', '人物候选'],
     ['contact.sweeps', '几何扫掠'], ['contact.parallel', '并行分组'],
   ].filter(([key]) => counts[key] > 0).map(([key, label]) => `${label} ${counts[key].toLocaleString()} 次`);
+  if (sample.frontStride > 1) work.push(`每 ${sample.frontStride} 组显示一组预测范围`);
   if (sample.pathStride > 1) work.push(`轴迹每 ${sample.pathStride} 条显示一条，接触和实伤完整记录`);
   $('workCounts').hidden = !work.length;
   $('workCounts').textContent = work.join('　');
@@ -1207,6 +1236,125 @@ function benchmarkLabel(key) {
   return `${population} · ${views[kind] || kind} · ${modes[mode]} ${speed}`;
 }
 
+// 一个像素列可能包含多帧，保留峰值。指针位置按每轮各自的采样进度换算。
+function showFrameChart(before, after) {
+  const box = $('frameChart');
+  const picker = $('runIndex');
+  const canvas = $('intervals');
+  const samples = [before.intervals, after.intervals];
+  box.hidden = !samples.every(runs => Array.isArray(runs) && runs.length === before.runs &&
+    runs.every(run => Array.isArray(run) && run.length && run.every(t => Number.isFinite(t) && t >= 0)));
+  if (box.hidden) return;
+  picker.replaceChildren(...samples[0].map((_, i) => new Option(`第 ${i + 1} 轮`, i)));
+  picker.onchange = () => {
+    const ctx = canvas.getContext('2d');
+    const runs = samples.map(side => side[picker.selectedIndex]);
+    const peak = runs.reduce((max, run) => run.reduce((a, b) => Math.max(a, b), max), 1);
+    const width = canvas.width, height = canvas.height;
+    const y = t => height - 4 - t / peak * (height - 12);
+    const read = $('frameReading');
+    const summary = `本轮最高 ${peak.toFixed(2)} ms · 横轴为各自采样进度`;
+    read.textContent = summary;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#53605f';
+    if (peak >= 1000/30) ctx.fillRect(0, y(1000/30), width, 1);
+    for (let i = 0; i < 2; i++) {
+      const run = runs[i];
+      ctx.strokeStyle = ['#ecab67', '#72ddce'][i];
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let column = 0; column < width; column++) {
+        const start = Math.floor(column * run.length / width);
+        const end = Math.ceil((column + 1) * run.length / width);
+        let value = run[start];
+        for (let j = start + 1; j < end; j++) value = Math.max(value, run[j]);
+        ctx.lineTo(column, y(value));
+      }
+      ctx.stroke();
+    }
+    canvas.onpointermove = event => {
+      const x = Math.max(0, Math.min(1, event.offsetX / canvas.clientWidth));
+      read.textContent = runs.map((run, i) => {
+        const frame = Math.min(run.length - 1, Math.floor(x * run.length));
+        return `${i ? '改后' : '改前'}第 ${frame + 1} 帧 ${run[frame].toFixed(2)} ms`;
+      }).join('　');
+    };
+    canvas.onpointerleave = () => read.textContent = summary;
+  };
+  picker.onchange();
+}
+
+// 复核时重算全部接触。此处显示同一起点的局部预测，不把额外诊断用时混入正式跑分。
+function showLocalTimes(windows) {
+  const panel = $('localTimes');
+  panel.hidden = !Array.isArray(windows) || !windows.length;
+  if (panel.hidden) return;
+  const byStart = new Map();
+  for (const w of windows) {
+    if (![w.t, w.until, w.x, w.y, w.tasks].every(Number.isFinite) || w.until < w.t) continue;
+    if (!byStart.has(w.t)) byStart.set(w.t, []);
+    byStart.get(w.t).push(w);
+  }
+  const steps = [...byStart.keys()].sort((a, b) => a - b);
+  if (!steps.length) { panel.hidden = true; return; }
+  const picker = $('frontStep');
+  picker.max = steps.length - 1;
+  const spread = t => new Set(byStart.get(t).map(w => w.until)).size;
+  picker.value = steps.reduce((best, t, i) => spread(t) > spread(steps[best]) ? i : best, 0);
+  picker.oninput = () => {
+    const start = steps[picker.valueAsNumber];
+    const group = byStart.get(start);
+    const durations = group.map(w => 1000 * (w.until - start));
+    const longest = Math.max(...durations);
+    const shortest = Math.min(...durations);
+    $('frontReading').textContent = `${start.toFixed(4)} 秒 · ${group.length} 组次 · 向前预测 ${shortest.toFixed(3)} 至 ${longest.toFixed(3)} 毫秒`;
+    const canvas = $('frontPlot');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // 同一时刻可能有上百个批次，按预测时长排序。每条保留实际包围中心，便于查找对应位置。
+    const ordered = [...group].sort((a,b) => a.until - b.until || a.x - b.x || a.y - b.y);
+    const dx = canvas.width / ordered.length;
+    for (const [i, w] of ordered.entries()) {
+      const h = longest ? (canvas.height - 5) * (w.until - start) * 1000 / longest : 0;
+      ctx.fillStyle = w.until === start ? '#ffd386' : '#abe9ff';
+      ctx.fillRect(i * dx, canvas.height - h - 3, Math.max(1, dx - 1), h + 3);
+    }
+    const note = $('frontDetail');
+    const summary = '复核场按预测时长排列。金色表示起点已接触。移动指针查看包围中心。';
+    note.textContent = summary;
+    canvas.onpointermove = event => {
+      const index = Math.floor(event.offsetX / canvas.clientWidth * ordered.length);
+      const w = ordered[Math.max(0, Math.min(index, ordered.length - 1))];
+      note.textContent = `中心 (${w.x.toFixed(1)}, ${w.y.toFixed(1)}) · ${w.tasks} 项求交 · 预测至 ${w.until.toFixed(5)} 秒`;
+    };
+    canvas.onpointerleave = () => note.textContent = summary;
+  };
+  picker.oninput();
+}
+
+function showCaseReplay(key, available) {
+  const clip = $('caseVideo');
+  clip.pause();
+  const show = available && /^[a-z0-9-]+$/.test(key);
+  $('caseReplay').hidden = !show;
+  if (!show) {
+    if (clip.hasAttribute('src')) { clip.removeAttribute('src'); clip.load(); }
+    return;
+  }
+  clip.src = `clips/${key}.mp4`;
+  const speed = $('caseSpeed');
+  speed.onchange = () => {
+    clip.defaultPlaybackRate = parseFloat(speed.value);
+    clip.playbackRate = clip.defaultPlaybackRate;
+  };
+  speed.onchange();
+  clip.onplay = () => video.pause();
+}
+video.addEventListener('play', () => $('caseVideo').pause());
+$('benchmark').addEventListener('toggle', () => {
+  if (!$('benchmark').open) $('caseVideo').pause();
+});
+
 function loadComparison(data) {
   const picker = $('sceneComparison');
   const entries = Object.entries(data);
@@ -1218,29 +1366,38 @@ function loadComparison(data) {
   picker.hidden = false;
   picker.onchange = () => {
     const { before, after } = data[picker.value];
+    showCaseReplay(picker.value, data === state.comparison && data[picker.value].clip);
+    showFrameChart(before, after);
+    showLocalTimes(data[picker.value].verifiedWindows);
     const rows = [['p95', 'P95 毫秒'], ['p99', 'P99 毫秒'], ['p50', '中位毫秒'], ['fps', '平均帧率'],
       ['wall', '总耗时 / 秒'], ['slow', '超过 33.33 毫秒的帧'], ['rate', '模拟秒 / 真实秒'], ['minimumActive', '最低活动文明人数'],
       ['moving', '平均移动人数'], ['targeting', '平均持有目标人数'], ['openings', '开场受理'], ['starts', '构造出招'],
-      ['hits', '实际接触'], ['orders', '行动记录'], ['damage', '实伤笔数'], ['constructedMsPerFrame', '构造毫秒 / 帧'], ['gc', '零代回收'],
-      ['rebuild', '空间刷新毫秒 / 次'], ['u10_checkSmoothMovement', '平滑移动毫秒 / 帧'],
+      ['hits', '实际接触'], ['predictions', '整批预测'], ['restores', '提前回退'], ['orders', '行动记录'], ['damage', '实伤笔数'], ['constructedMsPerFrame', '构造毫秒 / 帧'], ['gc', '零代回收'],
+      ['restoresPerHit', '每次接触的回退数'], ['motion.rows', '移动槽次'], ['motion.straight', '直行预计算'],
+      ['motion.accepted', '采用预计算'], ['motionPercent', '采用占全部移动 %'], ['motion.reordered', '移动槽换人'],
+      ['plans.ready', '战术计划'], ['plans.parallel', '分段计算计划'], ['motion.split', '路径拐点细分'],
+      ['front.ahead', '预测至较晚时点的组次'], ['front.reused', '复用同刻接触'], ['updateActors', '人物更新毫秒 / 帧'],
+      ['peakFive', '最慢五帧占比 %'], ['rebuild', '空间刷新毫秒 / 次'], ['u10_checkSmoothMovement', '平滑移动毫秒 / 帧'],
       ['CheckTargets', '目标执行毫秒 / 帧'], ['FindTargets', '寻找目标毫秒 / 帧'],
       ['updateDirtyMetaContainersAndCleanup', '组织与清理毫秒 / 帧'], ['checkDirtyUnits', '人物刷新毫秒 / 帧'],
-      ['actors.capture', '人物采集毫秒 / 帧'], ['find.contact', '查找接触毫秒 / 帧'],
+      ['actors.capture', '人物采集毫秒 / 帧'], ['b6_updateAI', '原版行为毫秒 / 帧'],
+      ['b5_checkPathMovement', '路径毫秒 / 帧'], ['b1_checkUnderForce', '受力毫秒 / 帧'],
+      ['u5_curTileAction', '地块作用毫秒 / 帧'], ['Wait', '工作池等待毫秒 / 帧'], ['find.contact', '查找接触毫秒 / 帧'],
       ['predict', '预测毫秒 / 帧'], ['advance', '推进毫秒 / 帧']];
     $('metricRows').replaceChildren();
     for (const [key, name] of rows) {
       const a = before[key], b = after[key];
-      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      if (!Number.isFinite(a) && !Number.isFinite(b)) continue;
       const tr = $('metricRows').insertRow();
       tr.insertCell().textContent = name;
-      for (const value of [a,b]) tr.insertCell().textContent = value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-      tr.insertCell().textContent = a ? `${b > a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%` : '—';
+      for (const value of [a,b]) tr.insertCell().textContent = Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 3 }) : '—';
+      tr.insertCell().textContent = a && Number.isFinite(b) ? `${b > a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%` : '—';
     }
     $('statistics').hidden = false;
     $('benchmarkNote').textContent = `每版 ${after.runs} 轮，改前 ${before.frames} 帧，改后 ${after.frames} 帧。` +
       (picker.value.startsWith('profile/') ? '本组包含方法计时。' : '各轮原始帧合并取分位。') +
-      (before.starts !== after.starts ? ' 两侧自主出招次数不同，请结合下方工作量和固定首轮查看。' : '') +
-      (picker.value.endsWith('-opening') ? ' 守方站定，首轮后停止新招，逐笔核对实际接触。' : '');
+      ((before.starts !== after.starts || before.hits !== after.hits || before.orders !== after.orders || before.damage !== after.damage) ? ' 两侧战斗工作量不同，请结合下方记录和固定首轮查看。' : '') +
+      (picker.value.endsWith('-opening') ? ` 守方站定，首轮后停止新招，两版各 ${after.hits} 笔接触已逐笔核对。` : '');
     const times = side => side.rounds.map(r => r.p95.toFixed(2)).join(' / ');
     $('rounds').textContent = after.runs > 1 ? `各轮 P95 毫秒　改前 ${times(before)}　改后 ${times(after)}` : '';
   };

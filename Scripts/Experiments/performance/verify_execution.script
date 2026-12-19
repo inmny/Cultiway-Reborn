@@ -110,4 +110,55 @@ Check(actor.current_position.Equals(start+new UnityEngine.Vector2(.6f,.8f)),"短
 actor.current_position = start;
 Step(1f);
 Check(actor.current_position.Equals(actor.next_step_position),"相等距离错误消费了后续路径");
-return new {remaining,before,after=restored.data.happiness, wake=true, expired=true, burning=true, stacked=true, movement=true, targetChange=true};
+// 校验同一位真实人物在两次位置提交之间转弯时的路径和粗筛包围。
+var routes = combat.Assembly.GetType("Cultiway.Core.Pathfinding.MovementTurns");
+var trailType = AccessTools.Inner(routes, "Trail");
+var trace = Activator.CreateInstance(trailType,true);
+object Route(string name, params object[] args) => AccessTools.Method(trailType,name).Invoke(trace,args);
+var origin = new UnityEngine.Vector2(32,32);
+var turn = origin + UnityEngine.Vector2.right * 4;
+var finish = origin + UnityEngine.Vector2.up * 4;
+Route("Start",actor,origin);
+Route("Add",.008d,turn);
+Check((UnityEngine.Vector2)Route("At",0d,.02d,finish,.008d)==turn,"转弯被直线取代");
+Check((double)Route("Next",0d,.02d)==.008d,"未分割转弯时点");
+var rangeArgs = new object[]{new UnityEngine.Bounds(origin,UnityEngine.Vector3.one),UnityEngine.Vector3.one};
+Route("Include",rangeArgs);
+Check(((UnityEngine.Bounds)rangeArgs[0]).Contains(turn),"拐角未进入粗筛");
+Check(!(bool)Route("Matches",other,origin,.02d) && !(bool)Route("Matches",actor,turn,.02d),"轨迹错误交给他人或跨过瞬移");
+// 通过真正的本地寻路在一个移动步里走过直角。起点和终点之间的弦不会经过拐点。
+var tiles = new[]{map.GetTileSimple(32,32),map.GetTileSimple(33,32),map.GetTileSimple(33,33)};
+foreach(var tile in tiles)
+{
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+actor.stopMovement();
+actor.current_position = (UnityEngine.Vector2)tiles[0].posV3;
+actor.setCurrentTile(tiles[0]);
+var foot = actor.current_position;
+var clockType = combat.Assembly.GetType("Cultiway.Core.Performance.SimulationTime");
+var worldKey = AccessTools.Property(clockType,"WorldKey").GetValue(null);
+var tracks = AccessTools.Field(routes,"Main").GetValue(null);
+double endTime = map.getCurWorldTime();
+AccessTools.Method(routes,"Begin").Invoke(tracks,new object[]{worldKey,endTime-.3d});
+try
+{
+    actor.current_path.Clear();
+    actor.current_path.Add(tiles[2]);
+    actor.current_path_index = 0;
+    actor.moveTo(tiles[1]);
+    speed.SetValue(actor,5f);
+    Step(.3f);
+    var actual = AccessTools.Method(routes,"Read").Invoke(tracks,new object[]{actor,foot,endTime});
+    Check(actual!=null && actor.current_path_index==1,"经过真实拐点后没有留下可用轨迹");
+    var atCorner = (UnityEngine.Vector2)AccessTools.Method(trailType,"At").Invoke(actual,
+        new object[]{endTime-.3d,endTime,actor.current_position,endTime-.1d});
+    Check(atCorner==(UnityEngine.Vector2)tiles[1].posV3 && actor.current_position==foot+new UnityEngine.Vector2(1f,.5f),
+        "跨段步长或拐点采样错误");
+    AccessTools.Method(routes,"Forget").Invoke(tracks,new object[]{actor.id});
+    Check(AccessTools.Method(routes,"Read").Invoke(tracks,new object[]{actor,foot,endTime})==null,"位置重置后仍然扫过旧路径");
+}
+finally { AccessTools.Method(routes,"Clear").Invoke(tracks,null); }
+return new {remaining,before,after=restored.data.happiness, wake=true, expired=true, burning=true, stacked=true,
+    turn=true, pathTurn=true, movement=true, targetChange=true};

@@ -3292,6 +3292,7 @@ public static partial class CombatWorldService
             runtime.IgnoreCurrentTargetUntil = 0d;
         }
 
+        if (runtime.RecentAttackers.Count == 0 && runtime.Cooldowns.Count == 0) return;
         using var staleAttackers = new ListPool<long>();
         foreach (KeyValuePair<long, double> pair in runtime.RecentAttackers)
         {
@@ -3317,6 +3318,7 @@ public static partial class CombatWorldService
         IDictionary<CombatThreatKey, CombatThreatSignal> threats,
         double now)
     {
+        if (threats.Count == 0) return;
         using var stale = new ListPool<CombatThreatKey>();
         foreach (KeyValuePair<CombatThreatKey, CombatThreatSignal> pair in threats)
         {
@@ -3637,17 +3639,14 @@ public sealed class CombatPlanningWorkItem
 {
     private Actor actor;
     /// <summary>阻止迟到的计划提交给换图后同号或重用的人物。</summary>
-    private readonly Pathfinding.PathWorldKey world;
-    /// <summary>池中对象可被另一位人物接管。</summary>
-    private ActorData identity;
+    private Performance.SimulationActor receiver;
     private CombatPlanningSnapshot snapshot;
     private CombatPlan plan;
 
     internal CombatPlanningWorkItem(Actor actor, CombatPlanningSnapshot snapshot)
     {
         this.actor = actor;
-        world = Performance.SimulationTime.WorldKey;
-        identity = actor.data;
+        receiver = new Performance.SimulationActor(actor);
         this.snapshot = snapshot;
     }
 
@@ -3660,8 +3659,7 @@ public sealed class CombatPlanningWorkItem
     /// <summary>回到主线程后按版本提交计划。</summary>
     public void Commit()
     {
-        if (world != Performance.SimulationTime.WorldKey || actor == null || !ReferenceEquals(identity, actor.data) ||
-            actor.data?.id != snapshot.ActorId) return;
+        if (!receiver.Matches(actor) || actor.id != snapshot.ActorId) return;
         CombatWorldService.Commit(actor, snapshot, plan);
     }
 
@@ -3669,7 +3667,7 @@ public sealed class CombatPlanningWorkItem
     public void Reset()
     {
         actor = null;
-        identity = null;
+        receiver = default;
         snapshot = null;
         plan = null;
     }

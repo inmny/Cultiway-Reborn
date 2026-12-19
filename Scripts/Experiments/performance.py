@@ -17,6 +17,7 @@ SCENES = (
     "crowd-spread-opening",
     "crowd-fronts-opening",
     "crowd-spread-check",
+    "crowd-fronts-opening-check",
     "crowd-packed",
     "staged-core",
     "staged-duel",

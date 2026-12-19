@@ -102,10 +102,6 @@ internal static class AbilityBatch
             return;
         }
         int grain = System.Math.Max(1, Grain / System.Math.Max(1, work / System.Math.Max(1, count)));
-        SimulationWorkerPool.Instance.RunIndexed(0, (count + grain - 1) / grain, part =>
-        {
-            int end = System.Math.Min(count, (part + 1) * grain);
-            for (int i = part * grain; i < end; i++) execute(i);
-        });
+        SimulationRange.Run(count, grain, execute);
     }
 }

@@ -76,7 +76,7 @@ public sealed partial class ConstructedAbilityService
     {
         if (!actorIndices.TryGetValue(id, out int index)) return false;
         ActorMotion motion = actors[index];
-        return motion.From.Equals(motion.To) && motion.Height == motion.FromHeight && motion.Body?.Movement == null &&
+        return motion.Turns == null && motion.From.Equals(motion.To) && motion.Height == motion.FromHeight && motion.Body?.Movement == null &&
                Carrying(id) == null && !ConstructedActorImpulse.TryBody(id, out _) &&
                !ConstructedActorImpulse.TryRadialFoot(id, sampleUntil, out _);
     }

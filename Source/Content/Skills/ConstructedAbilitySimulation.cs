@@ -6,6 +6,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Core.Performance;
+using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.EventSystem.Systems;
@@ -117,9 +118,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
     /// <summary>本轮完整推进的世界时间。</summary>
     private double sampleUntil;
+    /// <summary>只在形状可能扫到真实拐点时截短本步。</summary>
+    private double nextTurn;
 
     /// <summary>本轮已经完整确认的共同时间，世界材料不得抢先推进到未来。</summary>
-    internal static double ConfirmedWorldTime { get; private set; }
+    internal static double ConfirmedWorldTime => simulation?.timeline.Confirmed ?? 0d;
 
     /// <summary>本轮共同模拟，可由现有调度跨帧继续，不丢弃接触或世界时间。</summary>
     private IEnumerator<bool> pending;
@@ -176,7 +179,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
             else CaptureActors(now);
             double clock = BodyFlightClock(now);
-            foreach (RunningCast running in casts) clock = Math.Min(clock, running.LastWorldTime);
+            // 无碰撞的持续条件以自己的绝对截止时间取样，途中查询以 IsLive(作用时刻) 为准。
+            foreach (RunningCast running in casts)
+                if (!running.StandingWorldCondition) clock = Math.Min(clock, running.LastWorldTime);
             ShapeMotion? stationaryWorldPath = null;
             float stationaryWorldStep = 0f;
             while (clock < now)
@@ -200,6 +205,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     quiet.Clear();
                     foreach (RunningCast running in casts)
                     {
+                        if (running.StandingWorldCondition) continue;
                         ValidateSource(running);
                         UpdateSupportGrips(running, clock);
                         if (running.Cast.Finished) continue;
@@ -245,9 +251,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 {
                     stationaryWorldPath = null;
                     PublishBarriers();
-                    Predict(clock, step);
-                    hit = FindFirst(clock, step);
-                    RefineBodyContact(clock, ref step, ref hit);
+                    while (true)
+                    {
+                        Predict(clock, step);
+                        nextTurn = double.PositiveInfinity;
+                        hit = FindFirst(clock, step);
+                        RefineBodyContact(clock, ref step, ref hit);
+                        float untilTurn = (float)(nextTurn - clock);
+                        if (untilTurn <= 0f || untilTurn >= step || clock + untilTurn <= clock) break;
+                        RestorePrediction();
+                        step = untilTurn;
+                        FrameWorkTrace.Count("motion.split");
+                    }
                     advance = step * (hit?.Fraction ?? 1f);
                     if (FrameWorkTrace.PathPredicted is { } observer)
                         foreach (var shape in shapes)
@@ -305,6 +320,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     try
                     {
                         Resolve(hit.Value);
+                        ConfirmIndependent(hit.Value, generation);
                     }
                     finally
                     {
@@ -381,6 +397,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
             RefreshChangedActors(now);
             RememberActors(now);
+            foreach (RunningCast condition in casts)
+                if (condition.StandingWorldCondition) SampleCondition(condition, now);
         }
 
         foreach (var running in casts)
@@ -451,7 +469,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         AppendObservedSignals(now);
         AppendContactVolumes(now);
         AppendMediumLinks(now);
-        ConfirmedWorldTime = now;
+        timeline.Publish(SimulationTime.WorldKey, now);
         PublishBarriers();
         PublishPresentation(now);
         if (casts.Count == 0 && !HasBodyFlights) ResetSimulation();
@@ -466,20 +484,25 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         history.Clear();
         sampledAt = now;
         RetireFrostProbes(now);
-        foreach (RunningCast running in casts)
-        {
-            ValidateSource(running);
-            double end = running.StartedAt + running.Cast.Plan.Lifetime;
-            double until = Math.Min(now, end);
-            if (running.Cast.Finished || until <= running.LastWorldTime) continue;
-            running.Cast.AdvanceConditionClock(until >= end ? running.Cast.Plan.Lifetime : until - running.StartedAt);
-            running.LastWorldTime = until;
-        }
+        foreach (RunningCast running in casts) SampleCondition(running, now);
+    }
+
+    /// <summary>条件不占用其它战场的小步。无论有无其它法体，按各自受理时间取样一次。</summary>
+    private static void SampleCondition(RunningCast running, double now)
+    {
+        ValidateSource(running);
+        double end = running.StartedAt + running.Cast.Plan.Lifetime;
+        double until = Math.Min(now, end);
+        if (running.Cast.Finished || until <= running.LastWorldTime) return;
+        running.Cast.AdvanceConditionClock(until >= end ? running.Cast.Plan.Lifetime : until - running.StartedAt);
+        running.LastWorldTime = until;
+        FrameWorkTrace.Count("front.condition");
     }
 
     /// <summary>停止读取旧身体样本；需要重新进入共同计算时再采集。</summary>
     private void ClearActorSamples()
     {
+        MovementTurns.Main.Clear();
         actorsSampled = false;
         changedActors.Clear();
         actors.Clear();
@@ -602,6 +625,23 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         }
     }
 
+    // 同一轮纯读取期间没有人物回调。每种动画只从 Unity 取一次站立帧名称。
+    private readonly Dictionary<AnimationContainerUnit, AnimationFrameData> standingFrames = new();
+
+    private float CaptureHeight(Actor actor)
+    {
+        var container = actor.animation_container;
+        if (container?.has_idle != true || container.idle.frames.Length == 0)
+            return SpatialActorPose.Height(actor);
+        if (!standingFrames.TryGetValue(container, out var frame))
+        {
+            if (!container.dict_frame_data.TryGetValue(container.idle.frames[0].name, out frame))
+                return SpatialActorPose.Height(actor);
+            standingFrames.Add(container, frame);
+        }
+        return SpatialActorPose.Height(frame, actor.actor_scale);
+    }
+
     /// <summary>读取立即登记的实际人物字典，包含尚未并入原版队列及分区的新生人物。</summary>
     /// <param name="now">本轮世界时间。</param>
     private void CaptureActors(double now)
@@ -611,8 +651,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         actorsSampled = true;
         changedActors.Clear();
         sampleUntil = now;
-        actors.Clear();
-        actorIndices.Clear();
+        int written = 0;
         if (World.world.units.dict.Count >= 1024 && casts.Count <= 16) actorIndex.BeginLocal();
         else actorIndex.BeginRefit();
         bodyCasts.Clear();
@@ -623,16 +662,43 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             if (actor.isRekt() || !actor.isAlive() || !actor.hasHealth()) continue;
             Vector3 foot = SpatialActorPose.Foot(actor);
-            float height = SpatialActorPose.Height(actor);
-            bool known = history.Read(actor, actors.Count, out var prior);
+            float height = CaptureHeight(actor);
+            bool known = history.Read(actor, written, out var prior);
             Vector3 previous = known ? prior.Foot : foot;
             Vector3 current = WorldFoot(actor, foot);
             Vector3 from = previous.Equals(foot) ? current : WorldFoot(actor, previous);
             bodyCasts.TryGetValue(actor.id, out RunningCast body);
-            var motion = new ActorMotion(actor, actor.id, from, current, known ? prior.Height : height, height, body);
-            actorIndices.Add(actor.id, actors.Count);
-            actorIndex.Refit(actors.Count, motion.SweptBounds());
-            actors.Add(motion);
+            var turns = known ? MovementTurns.Main.Read(actor, from, now) : null;
+            var motion = new ActorMotion(actor, actor.id, from, current, known ? prior.Height : height, height, body, turns);
+            // 相同位置的编号继续占原槽。重排时只移除尚未在前方重新登记的旧编号。
+            if (written == actors.Count)
+            {
+                actorIndices[actor.id] = written;
+                actors.Add(motion);
+            }
+            else
+            {
+                if (actors[written].Id != actor.id)
+                {
+                    ForgetActorSlot(written);
+                    actorIndices[actor.id] = written;
+                }
+                actors[written] = motion;
+            }
+            written++;
+        }
+        standingFrames.Clear();
+        for (int i = written; i < actors.Count; i++) ForgetActorSlot(i);
+        if (written < actors.Count) actors.RemoveRange(written, actors.Count - written);
+        if (actors.Count >= 1024 && Config.parallel_jobs_updater)
+        {
+            if (actorBounds.Length < actors.Count) Array.Resize(ref actorBounds, Math.Max(actors.Count, actorBounds.Length * 2));
+            SimulationRange.Run(actors.Count, 256, ComputeActorBounds);
+            for (int i = 0; i < actors.Count; i++) actorIndex.Refit(i, actorBounds[i]);
+        }
+        else
+        {
+            for (int i = 0; i < actors.Count; i++) actorIndex.Refit(i, actors[i].SweptBounds());
         }
         actorIndex.EndRefit(actors.Count);
         FrameWorkTrace.Count("actor.samples", actors.Count);
@@ -641,9 +707,22 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         CaptureBodySurfaces(now);
     }
 
+    private Bounds[] actorBounds = Array.Empty<Bounds>();
+
+    /// <summary>工作线程只读取本次采集的端点、体高、拐点和预先量出的活动范围。</summary>
+    private void ComputeActorBounds(int index) => actorBounds[index] = actors[index].SweptBounds();
+
+    /// <summary>若该人物已被移到前一槽，保留它的新下标。</summary>
+    private void ForgetActorSlot(int slot)
+    {
+        long id = actors[slot].Id;
+        if (actorIndices.TryGetValue(id, out int current) && current == slot) actorIndices.Remove(id);
+    }
+
     /// <summary>从新的世界开始，拒绝使用其他地图或上一代同号人物的历史。</summary>
     private void BindSampleWorld()
     {
+        standingFrames.Clear();
         history.Bind(SimulationTime.WorldKey);
         if (ReferenceEquals(sampledWorld, World.world) && sampledGeneration == worldGeneration) return;
         ClearActorSamples();
@@ -663,14 +742,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         foreach (Actor actor in World.world.units.dict.Values)
         {
             if (actor.isRekt() || !actor.isAlive()) continue;
-            float height;
-            if (count < actors.Count && actors[count].MatchesAppearance(actor)) height = actors[count].Height;
-            else if (actorIndices.TryGetValue(actor.id, out int index) && actors[index].MatchesAppearance(actor))
-                height = actors[index].Height;
-            else height = SpatialActorPose.Height(actor);
+            float height = CaptureHeight(actor);
             history.Put(count++, new ActorMotionHistory.Sample(actor.id, actor.data, SpatialActorPose.Foot(actor), height));
         }
+        standingFrames.Clear();
         history.Finish(count);
+        MovementTurns.Main.Begin(SimulationTime.WorldKey, now);
         sampledAt = now;
     }
 
@@ -687,6 +764,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             actorBoundaries = Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule, AbilitySweepRange)>();
         }
 
+        MovementTurns.Main.Clear();
         bellWards.Clear();
         ClearBarriers();
         confirmingContact = false;
@@ -716,6 +794,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         bodyCorrespondenceCandidates.Clear();
         contactSweeps.Clear();
         contactSweepTargets.Clear();
+        simultaneous.Clear();
+        synchronizeAt = null;
+        claimedActors.Clear();
     }
 
     /// <summary>保存前态，再用同一段时间预测所有施放；不在预测阶段造成伤害。</summary>
@@ -965,6 +1046,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             : 1f;
         foot = Vector3.Lerp(motion.From, motion.To, at);
         height = Mathf.Lerp(motion.FromHeight, motion.Height, at);
+        if (motion.Turns != null)
+        {
+            Vector2 xy = motion.Turns.At(sampledAt, sampleUntil, motion.To, time);
+            foot.x = xy.x;
+            foot.y = xy.y;
+        }
         if (ConstructedActorImpulse.TryRadialFoot(motion.Id, time, out Vector3 radialFoot))
         { foot = radialFoot; return; }
         if (ConstructedActorImpulse.TryBody(motion.Id, out var flying))
@@ -1142,6 +1229,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     {
         using var observation = FrameWorkTrace.Measure("combat", "find.contact");
         ContactChoice? first = null;
+        OpenInterval(clock, step);
         // 小规模选择直接检查。地块与人物很多时，单一形状也可能形成满块。
         bool batchSweeps = shapes.Count >= 16 || actors.Count >= 32 ||
                            shapes.Exists(shape => shape.Running.Cast.Plan.HasWorldEffects || shape.Running.Cast.Plan.HasWorldContactEvents);
@@ -1316,6 +1404,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             foreach (int id in nearby)
             {
                 ActorMotion actor = actors[id];
+                if (actor.Turns != null) nextTurn = actor.Turns.Next(clock, nextTurn);
                 if (actor.Actor.data?.id != actor.Id || !actor.Actor.isAlive() || !actor.Actor.hasHealth()) continue;
                 if ((form?.GroundActorsOnly ?? running.Cast.Plan.Body.GroundActorsOnly) && actor.Actor.isFlying()) continue;
                 if (shape.To.Node < 0)
@@ -1478,6 +1567,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             if (value.Environment.HasValue)
             {
+                if (value.Fraction == 0f) collectSimultaneous = false;
                 if (!first.HasValue || ContactChoice.Compare(value, first.Value) < 0) first = value;
                 return;
             }
@@ -1490,6 +1580,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (!value.Left.Running.Cast.CanSweepAt(value.Left.To.Node, value.Fraction) ||
                 value.Right.HasValue &&
                 !value.Right.Value.Running.Cast.CanSweepAt(value.Right.Value.To.Node, value.Fraction)) return;
+            ObserveCandidate(value);
             if (value.LeftRayLength >= 0f || value.RightRayLength >= 0f)
             {
                 rayContacts.Add(value);
@@ -2218,6 +2309,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
         /// <summary>真实前后体高。</summary>
         internal readonly float FromHeight, Height;
+        internal readonly MovementTurns.Trail Turns;
+        private readonly float reach;
 
         /// <summary>快速识别尺寸及身体资源改变，不在每次位置通知中读取帧资源。</summary>
         internal readonly float NativeScale;
@@ -2237,11 +2330,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         /// <summary>与同半径双端球的扫掠使用相同容差，省去两份完整法体形状。</summary>
         internal Bounds SweptBounds()
         {
-            float reach = Mathf.Max(Height, FromHeight) * (1f + (Body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
-                (Body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
             Vector3 padding = Vector3.one * (reach + .00002f);
             var result = new Bounds();
             result.SetMinMax(Vector3.Min(From, To) - padding, Vector3.Max(From, To) + padding);
+            Turns?.Include(ref result, padding);
             return result;
         }
 
@@ -2254,8 +2346,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         /// <param name="height">后态体高。</param>
         /// <param name="body">实际身体动作。</param>
         internal ActorMotion(Actor actor, long id, Vector3 from, Vector3 to, float fromHeight, float height,
-            RunningCast body)
+            RunningCast body, MovementTurns.Trail turns = null)
         {
+            reach = Mathf.Max(height, fromHeight) * (1f + (body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
+                (body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
+            Turns = turns;
             Actor = actor;
             Id = id;
             From = from;

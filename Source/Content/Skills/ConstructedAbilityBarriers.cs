@@ -34,15 +34,25 @@ public sealed partial class ConstructedAbilityService
     /// <summary>每条查询线程独占去重表。只在发布新姿态时排斥读取。</summary>
     [ThreadStatic] private static AbilityContactIndex.Cursor barrierCursor;
     private static readonly System.Threading.ReaderWriterLockSlim barrierGate = new(System.Threading.LockRecursionPolicy.SupportsRecursion);
-    /// <summary>只作空集快判，具体容量与资格仍在查询时核对。</summary>
-    private static volatile bool groundPublished;
+    /// <summary>整轮只读的地面屏障外接范围。可能相交时仍在提交处复核敌我及真实形状。</summary>
+    private sealed class GroundEnvelope(Bounds bounds)
+    {
+        internal readonly Bounds Bounds = bounds;
+        internal bool Overlaps(Vector2 a, Vector2 b, float radius)
+        {
+            Vector3 min = Bounds.min, max = Bounds.max;
+            return Mathf.Min(a.x, b.x) <= max.x + radius && Mathf.Max(a.x, b.x) >= min.x - radius &&
+                   Mathf.Min(a.y, b.y) <= max.y + radius && Mathf.Max(a.y, b.y) >= min.y - radius;
+        }
+    }
+    private static volatile GroundEnvelope groundPublished;
 
     private static void ClearBarriers()
     {
         barrierGate.EnterWriteLock();
         try
         {
-            groundPublished = false;
+            groundPublished = null;
             barrierIndex.Clear();
             barriers.Clear();
             barrierShapes.Clear();
@@ -85,7 +95,7 @@ public sealed partial class ConstructedAbilityService
         barrierGate.EnterWriteLock();
         try
         {
-            bool ground = false;
+            Bounds? ground = null;
             barriers.Clear(); barrierIndex.Clear();
             foreach (RunningCast running in casts)
             {
@@ -94,12 +104,20 @@ public sealed partial class ConstructedAbilityService
                 foreach (AbilityCapsule shape in barrierShapes)
                 {
                     if (running.Cast.Role(shape.Node) != ConstructionContactRole.Barrier) continue;
-                    ground |= running.Cast.Plan.Nodes[shape.Node].BlocksGroundActors;
+                    Bounds bounds = AbilityContactIndex.Swept(shape, shape);
+                    if (running.Cast.Plan.Nodes[shape.Node].BlocksGroundActors)
+                    {
+                        var combined = ground ?? bounds;
+                        combined.Encapsulate(bounds);
+                        ground = combined;
+                    }
                     barriers.Add(new BarrierContact(running, shape));
-                    barrierIndex.Add(AbilityContactIndex.Swept(shape, shape));
+                    barrierIndex.Add(bounds);
                 }
             }
-            groundPublished = ground;
+            if (!ground.HasValue) groundPublished = null;
+            else if (groundPublished == null || !groundPublished.Bounds.Equals(ground.Value))
+                groundPublished = new GroundEnvelope(ground.Value);
         }
         finally { barrierGate.ExitWriteLock(); }
     }
@@ -110,7 +128,7 @@ public sealed partial class ConstructedAbilityService
         !barrier.Running.Replaced && barrier.Running.Cast.RemainingForce(barrier.Shape.Node) > 0f;
 
     /// <summary>是否存在实际需要阻止敌人地面移动的屏障。</summary>
-    bool ISkillBarrierBridge.HasGroundBarriers => groundPublished;
+    bool ISkillBarrierBridge.HasGroundBarriers => groundPublished != null;
 
     /// <summary>真器和剑影的同一次扫掠只消费最先挡到的屏障。</summary>
     internal readonly struct BladeBarrier(float fraction, Vector3 point, Vector3 inward, float strength, System.Action settle,
@@ -396,9 +414,13 @@ public sealed partial class ConstructedAbilityService
     /// <param name="actor">真实人物。</param><param name="from">前次地图位置。</param><param name="to">本次地图位置。</param>
     Vector2 ISkillBarrierBridge.RestrictGroundActor(Actor actor, Vector2 from, Vector2 to)
     {
+        var envelope = groundPublished;
+        if (envelope == null) return to;
+        float height = SpatialActorPose.Height(actor);
+        if (!envelope.Overlaps(from, to, ActorHitBoundary.Radius(height) + .0001f)) return to;
         Vector3 start = BarrierWorldPoint(new Vector3(from.x, from.y, actor.position_height)),
             end = BarrierWorldPoint(new Vector3(to.x, to.y, actor.position_height));
-        return GroundMovementAllowed(actor, start, end, SpatialActorPose.Height(actor)) ? to : from;
+        return GroundMovementAllowed(actor, start, end, height) ? to : from;
     }
 
     /// <summary>步法及受力位移复用同一真实屏障，仅读取，不在预测中消耗容量。</summary>

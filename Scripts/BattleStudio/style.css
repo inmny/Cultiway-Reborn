@@ -845,8 +845,8 @@ code {
 #impacts button { font-variant-numeric: tabular-nums; font-size: 12px; }
 
 #contactLayer { pointer-events: none; background: transparent; image-rendering: auto; }
-#traceOption { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
-#traceOption input { width: auto; }
+#traceOption, #frontOption { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+#traceOption input, #frontOption input { width: auto; }
 #workCounts { font-variant-numeric: tabular-nums; line-height: 1.7; }
 
 #benchmark { font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
@@ -858,3 +858,14 @@ code {
 #statistics :is(td, th):first-child { text-align: left; }
 #statistics tbody tr:first-child { color: var(--jade); font-weight: bold; }
 #rounds, #benchmarkNote { color: var(--dim); }
+
+#frameChart { margin-block: 10px; }
+#frameChart .row { justify-content: space-between; }
+#frameChart i { display:inline-block; background:#ecab67; width:10px; height:3px; vertical-align:middle; margin-right:5px; }
+#frameChart i+i { background:#72ddce; }
+#frontStep { width:100%; }
+#frontDetail { color:var(--dim); }
+#frontPlot, #intervals { display:block; width:100%; cursor:crosshair; background:#101f25; margin:7px 0; }
+#frameReading { color:var(--dim); }
+
+#caseVideo { display:block; width:100%; margin-top:6px; }

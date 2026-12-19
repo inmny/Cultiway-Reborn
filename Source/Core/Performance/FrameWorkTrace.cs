@@ -20,6 +20,9 @@ internal static class FrameWorkTrace
     /// <summary>演武记录原始扫掠轴线、结束半径及本段实际推进量。网格或盒体只显示轴迹。</summary>
     internal static Action<double, float, float, Vector3, Vector3, Vector3, Vector3, float, bool> PathPredicted { get; set; }
 
+    /// <summary>本次求交中互不干涉的局部时段。前两项为世界起止秒，后两项为覆盖和任务数。</summary>
+    internal static Action<double, double, Bounds, int> FrontPredicted { get; set; }
+
     /// <summary>按显示帧接收视角、实例数、绘制命令数及上传字节数。</summary>
     internal static Action<int, string, int, int, int> Submitted { get; set; }
 

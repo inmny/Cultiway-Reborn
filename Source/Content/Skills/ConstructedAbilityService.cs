@@ -971,6 +971,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         ClearConstructionIndex();
         simulation.WorldClearing?.Invoke();
         worldGeneration++;
+        simulation.timeline.Reset(Core.Performance.SimulationTime.WorldKey);
         steam.Clear();
         windScars.Clear();
         ClearFrostCoatings();

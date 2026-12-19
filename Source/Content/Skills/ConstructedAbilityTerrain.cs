@@ -137,12 +137,8 @@ public sealed partial class ConstructedAbilityService
             Vector3 from = old.From, to = old.To;
             from.z += (terrain?.Sample(from.x, from.y) ?? 0f) - (prior?.Sample(from.x, from.y) ?? 0f);
             to.z += (terrain?.Sample(to.x, to.y) ?? 0f) - (prior?.Sample(to.x, to.y) ?? 0f);
-            actors[i] = new ActorMotion(old.Actor, old.Id, from, to, old.FromHeight, old.Height, old.Body);
-            float reach = Mathf.Max(old.FromHeight, old.Height) *
-                          (1f + (old.Body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
-                           (old.Body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
-            actorIndex.Add(AbilityContactIndex.Swept(new AbilityCapsule(0, from, from, reach, null),
-                new AbilityCapsule(0, to, to, reach, null)));
+            actors[i] = new ActorMotion(old.Actor, old.Id, from, to, old.FromHeight, old.Height, old.Body, old.Turns);
+            actorIndex.Add(actors[i].SweptBounds());
         }
     }
 

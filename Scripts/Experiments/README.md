@@ -271,3 +271,15 @@ python3 Scripts/Experiments/performance.py checks space membership execution cro
 ```
 
 `active` 追加完整成人。`crowd-spread` 在十二处各布四对，`crowd-fronts` 在十处各布五十对。`crowd-opening`、`crowd-spread-opening`、`crowd-fronts-opening` 让守方留在固定站位，只接受首轮出招。测量脚本在出招受理后临时拦截新的构造请求，退出时解除。对照程序逐笔核对这些场次的 `opening.json`，包含角色、时刻、位置、阶段、结果与受力标记。自主场的命中和调度会分化，比较时同时检查施放数和实际帧数。`comparison.json` 可直接交给万法演武台。更多细节见[阶段记录](../../Doc/规划/活动人物与独立战场.md)。
+
+### 复现批量模拟与战场时间对照
+
+两份工作树使用相同的测试脚本。用各自的独立环境依次启动，两版运行下面同一行的场景顺序，分别写到 `before` 和 `after`。每场使用独立副本读入样本。改后再跑 `checks`，把额外诊断附到导出文件。
+
+```bash
+python3 Scripts/Experiments/performance.py after crowd-opening crowd-spread-opening crowd-fronts-opening crowd-spread-opening crowd-fronts-opening crowd-opening crowd-spread crowd crowd-mixed active crowd-fronts staged-century crowd-mixed crowd-spread crowd profile crowd-fronts active mass town --world /path/to/town
+python3 Scripts/Experiments/performance.py checks crowd-check crowd-spread-check crowd-packed crowd-fronts-opening-check space membership execution staged-relay staged-peers --world /path/to/town
+python3 Scripts/Experiments/compare_performance.py before after comparison.json --checks checks
+```
+
+固定首轮用 0.09、0.10、0.11 三档体型，暂停随机变更体型，守方留在原地。各轮输出 `opening.json`，比较前检查输入、受理次数、接触数量和每笔完整内容。`-check` 才订阅额外计数并按原串行路径复算，`fronts.json` 最多保留前 16,384 个求交组的时段和包围中心。固定复核组还要对齐改后正式组的接触数据。`space` 验证换图复用、两个索引、嵌套工作和时间边界，`execution` 包含实际跨格转弯，`membership` 检查地块与组织。`profile` 含方法计时，单独对照。工作量和各轮原始帧随 `comparison.json` 一起保留。完整口径见[阶段记录](../../Doc/规划/批量模拟与战场时间.md)。

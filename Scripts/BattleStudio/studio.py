@@ -63,6 +63,24 @@ def cached_catalog():
     return {'spells': [], 'follow': {}}
 
 
+def export_comparison(source, destination):
+    """相邻 clips 目录可放按场景名命名的独立实录。每组只接受本地固定文件名。"""
+    if not source:
+        return None
+    data = json.loads(source.read_text())
+    for key, pair in data.items():
+        if not re.fullmatch(r'[a-z0-9-]+', key):
+            continue
+        clip = source.parent / 'clips' / f'{key}.mp4'
+        if clip.is_file() and not clip.is_symlink():
+            target = destination / 'clips' / clip.name
+            target.parent.mkdir(exist_ok=True)
+            if clip.resolve() != target.resolve():
+                shutil.copyfile(clip, target)
+            pair['clip'] = True
+    return data
+
+
 def page(rows, live, port, comparison=None):
     data = cached_catalog()
     payload = dict(catalog=data, icons=icons(data), rows=rows, live=live, comparison=comparison, address=f'http://127.0.0.1:{port}/')
@@ -259,7 +277,7 @@ def main():
                 break
         for row in rows:
             shutil.copytree(HISTORY / row['id'], args.export / row['id'], dirs_exist_ok=True)
-        comparison = json.loads(args.comparison.read_text()) if args.comparison else None
+        comparison = export_comparison(args.comparison, args.export)
         (args.export / 'index.html').write_text(page(rows, False, args.port, comparison))
         return
     # 网页和命令行需要共用同一个游戏副本，避免同时装载两个世界。

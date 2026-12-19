@@ -21,7 +21,7 @@ var learn = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.
     .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
 // 重叠压力场专门复核大量同时接触。常规跑分保留原站位与原时长。
 bool packed = scene == "crowd-packed";
-bool fixedOpening = scene.EndsWith("-opening");
+bool fixedOpening = scene.EndsWith("-opening") || scene.EndsWith("-opening-check");
 bool fronts = scene.StartsWith("crowd-fronts");
 bool spread = scene.StartsWith("crowd-spread") || fronts;
 float duration = packed ? 1.1f : fronts || fixedOpening ? 1.2f : 7f;
@@ -77,6 +77,8 @@ for (int i = 0; i < (fronts ? 500 : 48); i++)
         actor.setStatsDirty();
         actor.updateStats();
         actor.attack_timer = 0f;
+        // 随机成人的缩放会在第一帧继续变动。固定组给两侧相同的三档体型序列，保留真实骨架与碰撞。
+        if (fixedOpening) actor.setActorScale(.09f + .01f * (i % 3));
         actor.data.stamina = 100;
         ConstructedAbilityService.Learn(actor.GetExtend(), id);
     }
@@ -125,8 +127,20 @@ void MeasureStage(int frame, string group, string stage, double duration)
 }
 var firstRound = fixedOpening ? new HarmonyLib.Harmony("Cultiway.Test.FixedOpening") : null;
 double startWorld = World.world.getCurWorldTime();
+// 保留复核组的局部求交时钟。正式帧耗组不订阅回调。
+var frontHook = verifyContacts ? typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace").GetProperty("FrontPredicted", F) : null;
+var priorFront = (Action<double,double,Bounds,int>)frontHook?.GetValue(null);
+var windows = new List<object>();
+void CaptureWindow(double from, double until, Bounds area, int tasks)
+{
+    if (windows.Count < 16384) windows.Add(new { t=from-startWorld, until=until-startWorld,
+        tasks, x=area.center.x, y=area.center.y });
+}
 try
 {
+    if (fixedOpening)
+        firstRound.Patch(typeof(Actor).GetMethod("updateChangeScale", F),
+            prefix: new HarmonyLib.HarmonyMethod(typeof(OpeningLimit), nameof(OpeningLimit.PreventNext)));
     foreach (var pair in pairs)
         if (ActiveAbilityService.TryUse(pair.source.GetExtend(), pair.handle,
                 new ActiveAbilityTarget(pair.target, pair.target.GetSimPos()), ActiveAbilityUseOrigin.Script))
@@ -139,6 +153,7 @@ try
     if (verifyContacts)
     {
         diagnostic.SetValue(null, true);
+        frontHook?.SetValue(null,priorFront+(Action<double,double,Bounds,int>)CaptureWindow);
         counter.SetValue(null, oldCount + (Action<string,int>)CountBatch);
     }
     observer.SetValue(null, (Action<int, string, string, double>)MeasureStage);
@@ -166,6 +181,7 @@ finally
 {
     Config.paused = true;
     firstRound?.UnpatchSelf();
+    frontHook?.SetValue(null,priorFront);
     counter?.SetValue(null, oldCount);
     diagnostic?.SetValue(null, previousDiagnostic);
     observer.SetValue(null, previousObserver);
@@ -179,6 +195,8 @@ if (fixedOpening)
         hit.Position.x,hit.Position.y,hit.Position.z,hit.Stage,hit.ForceApplied,result=hit.Result.ToString()});
     File.WriteAllText(Path.Combine(folder,"opening.json"),JsonConvert.SerializeObject(events));
 }
+if (windows.Count > 0)
+    File.WriteAllText(Path.Combine(folder,"fronts.json"),JsonConvert.SerializeObject(windows));
 ms.Sort();
 bytes.Sort();
 int Rank(double fraction) => (int)Math.Ceiling((ms.Count - 1) * fraction);

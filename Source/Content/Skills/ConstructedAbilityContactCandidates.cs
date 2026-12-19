@@ -44,22 +44,35 @@ public sealed partial class ConstructedAbilityService
     /// <summary>主线程准备每个查询的缓存槽，工作池不解引用正在施放的人物。</summary>
     private readonly StrikeForecast[] forecasts = new StrikeForecast[ContactSweepBlock];
     private readonly bool[] reused = new bool[ContactSweepBlock];
+    /// <summary>只有确定具备确认资格的普通候选才可以缩短本组后面的求交上界。</summary>
+    private readonly bool[] boundsNext = new bool[ContactSweepBlock];
+    private readonly float[] searchedUntil = new float[ContactSweepBlock];
 
     /// <summary>各组独立算到本段末端，原有顺序仅在汇总时使用。</summary>
     private void SolveGroup(int group)
     {
         for (int i = sweepGroups.First(group); i >= 0; i = sweepGroups.Next(i))
         {
+            float horizon = timeline.Fraction(group);
+            searchedUntil[i] = horizon;
             var cache = forecasts[i];
             var path = contactSweeps[i];
             reused[i] = cache != null && cache.Path.SameGeometry(path);
             if (reused[i]) contactSweepHits[i] = cache.Hit;
             else
             {
-                contactSweepHits[i] = path.Find();
-                if (cache == null) continue;
-                cache.Path = path;
-                cache.Hit = contactSweepHits[i];
+                contactSweepHits[i] = path.Find(horizon);
+                // 截短的未命中不能作为长区间复用。
+                if (cache != null && horizon == 1f)
+                {
+                    cache.Path = path;
+                    cache.Hit = contactSweepHits[i];
+                }
+            }
+            if (contactSweepHits[i] is { } found)
+            {
+                if (found.Time > horizon) contactSweepHits[i] = null;
+                else if (boundsNext[i]) timeline.Limit(group, found.Time);
             }
         }
     }
@@ -73,8 +86,8 @@ public sealed partial class ConstructedAbilityService
         int count = contactSweeps.Count;
         if (count == 0) return;
         FrameWorkTrace.Count("contact.sweeps", count);
-        // 重叠到满块时沿用原来按几何工作量拆分的路径，避免单一大团占住一个线程。
-        bool grouped = count >= 2 && count < ContactSweepBlock;
+        // 满块也可能横跨多个战场。只有确实连为大团时才按几何工作量拆分。
+        bool grouped = count >= 2;
         if (grouped)
         {
             PrepareSweepGroups(count);
@@ -89,8 +102,36 @@ public sealed partial class ConstructedAbilityService
         {
             if (parallel) FrameWorkTrace.Count("contact.parallel", count);
             for (int i = 0; i < count; i++)
+            {
                 forecasts[i] = contactSweeps[i].Simple ? contactSweepTargets[i].Forecast() : null;
+                boundsNext[i] = contactSweepTargets[i].CanLimitTime();
+            }
+            timeline.Begin(SimulationTime.WorldKey, predictionStart, predictionSeconds, sweepGroups.Count);
             AbilityBatch.RunIndependent(sweepGroups.Count, parallel ? work : 0, SolveGroup);
+            if (FrameWorkTrace.WorkCounted != null)
+            {
+                double firstTime = timeline.Until(0);
+                for (int group = 1; group < timeline.Count; group++) firstTime = Math.Min(firstTime, timeline.Until(group));
+                int independent = 0;
+                for (int group = 0; group < timeline.Count; group++)
+                    if (timeline.Until(group) > firstTime) independent++;
+                FrameWorkTrace.Count("front.ahead", independent);
+            }
+            if (FrameWorkTrace.FrontPredicted is { } observe)
+            {
+                for (int group = 0; group < timeline.Count; group++)
+                {
+                    int start = sweepGroups.First(group);
+                    Bounds extent = contactSweeps[start].Bounds();
+                    int tasks = 1;
+                    for (int i = sweepGroups.Next(start); i >= 0; i = sweepGroups.Next(i))
+                    {
+                        extent.Encapsulate(contactSweeps[i].Bounds());
+                        tasks++;
+                    }
+                    observe(predictionStart, timeline.Until(group), extent, tasks);
+                }
+            }
             int retained = 0;
             for (int i = 0; i < count; i++)
             {
@@ -114,6 +155,7 @@ public sealed partial class ConstructedAbilityService
             if (VerifyPredictions)
             {
                 var serial = contactSweeps[i].Find(parallel ? until : latest, true);
+                if (grouped && serial.HasValue && serial.Value.Time > searchedUntil[i]) serial = null;
                 if (!System.Nullable.Equals(candidate, serial))
                     throw new System.InvalidOperationException("分组求交与顺序检查不一致");
                 FrameWorkTrace.Count("verify.sweep");
@@ -141,6 +183,12 @@ public sealed partial class ConstructedAbilityService
         float exclusiveUntil = float.PositiveInfinity, float leftSpeed = float.NaN, float rightSpeed = float.NaN)
     {
         /// <summary>旋转枢轴或网格由原求交重新采样，简单几何逐值比较，不用近似相等。</summary>
+        internal Bounds Bounds()
+        {
+            var bounds = AbilityContactIndex.Swept(leftStart, leftEnd);
+            bounds.Encapsulate(AbilityContactIndex.Swept(rightStart, rightEnd));
+            return bounds;
+        }
         internal bool Simple => Plain(leftStart) && Plain(leftEnd) && Plain(rightStart) && Plain(rightEnd);
         private static bool Plain(in AbilityCapsule shape) => shape.Prism == null && !shape.SweepPose.HasValue;
         private static bool Same(in AbilityCapsule a, in AbilityCapsule b) => a.A.Equals(b.A) && a.B.Equals(b.B) &&
@@ -199,6 +247,9 @@ public sealed partial class ConstructedAbilityService
         long worldRecord = 0, AbilityCapsule worldShape = default, bool worldSource = false)
     {
         /// <summary>同一施放总是归入同组。每条链独占自己的预测缓存。</summary>
+        internal bool CanLimitTime() => actor.Id != 0 && !right.HasValue && left.To.Until >= 1f &&
+            (left.To.Node >= 0 || TouchesAtEnd(left)) && !left.Running.Cast.IsRay(left.To.Node) &&
+            left.Running.Cast.CanSweepAt(left.To.Node, 1f);
         internal StrikeForecast Forecast() => left.Running.Forecast ??= new StrikeForecast();
 
         /// <summary>只从实际构造、接触和控制关系推导依赖，保留两端的来源及受击方。</summary>

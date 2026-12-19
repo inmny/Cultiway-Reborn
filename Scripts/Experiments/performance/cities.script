@@ -171,7 +171,10 @@ public static class CityProbe
         Add(typeof(MapBox), "checkDirtyUnits", "updateDirtyMetaContainersAndCleanup", "updateActors");
         Add(typeof(SimObjectsZones), "recalc", "reset", "checkUnits", "checkBuildings", "clearTileUnits", "clearChunkObjects", "clearAllDisposed", "clearCaptureAndDangerZones");
         Add(typeof(IslandsCalculator), "recalcActors");
-        Add(typeof(BatchActors), "u10_checkSmoothMovement");
+        Add(typeof(BatchActors), "u10_checkSmoothMovement", "b1_checkUnderForce", "b4_checkTaskVerifier",
+            "b5_checkPathMovement", "b6_0_updateDecision", "b6_updateAI", "u5_curTileAction", "u8_checkUpdateTimers",
+            "updateNutritionDecay", "u3_spriteAnimation", "updateDeathCheck");
+        Add(assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool"), "Wait");
         Add(dispatch, "FindTargets", "CheckTargets");
     }
 

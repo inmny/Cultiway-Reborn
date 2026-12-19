@@ -285,6 +285,8 @@ def export_run(config, result, dest):
             stages={name: round(total/len(frames), 3) for name, total in stages.items()},
             counts=result.get('counts', {}),
             views=result.get('views', []),
+            frontStride=result.get('frontStride', 1),
+            fronts=sorted(result.get('fronts', []), key=lambda item: item['t']),
             pathStride=result.get('pathStride', 1),
             paths=sorted(result.get('paths', []), key=lambda item: item['t']),
             touches=sorted(result.get('traces', []), key=lambda item: item['t']),

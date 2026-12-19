@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Core.Performance;
 
 namespace Cultiway.Core.Combat.Tactical;
 
@@ -15,6 +16,14 @@ internal static class CombatBatchDispatch
         foreach (BatchActors batch in batches)
         {
             if (!bound.Add(batch)) continue;
+            var prepare = batch.jobs_parallel.Find(job => job.id == "update_timers");
+            var move = batch.jobs_post.Find(job => job.id == "u10_checkSmoothMovement");
+            if (prepare != null && move != null && prepare.job_updater.Target is not Patch.PatchAboutPathfinding.MotionBatch)
+            {
+                var motion = new Patch.PatchAboutPathfinding.MotionBatch(batch, prepare.job_updater);
+                prepare.job_updater = motion.Prepare;
+                move.job_updater = motion.Commit;
+            }
             foreach (Job<Actor> job in batch.jobs_post)
             {
                 if (job.id == "b2_checkCurrentEnemyTarget")
@@ -47,12 +56,55 @@ internal static class CombatBatchDispatch
         if (!batch.check(container) || World.world.isPaused()) return;
         Actor[] actors = batch._array;
         int count = batch._count;
-        for (int i = 0; i < count; i++)
+        if (!TacticalCombatSettings.Enabled || !Config.parallel_jobs_updater)
         {
-            Actor actor = actors[i];
-            if (actor._update_done) continue;
-            if (!CombatWorldService.TryUpdateEnemySearch(actor)) actor.b3_findEnemyTarget(batch._elapsed);
+            for (int i = 0; i < count; i++)
+            {
+                Actor actor = actors[i];
+                if (!actor._update_done && !CombatWorldService.TryUpdateEnemySearch(actor))
+                    actor.b3_findEnemyTarget(batch._elapsed);
+            }
+            return;
         }
+
+        var plans = new ListPool<CombatPlanningWorkItem>();
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Actor actor = actors[i];
+                if (!CombatWorldService.SearchDue(actor)) continue;
+                if (!CombatWorldService.ShouldTakeOver(actor))
+                {
+                    // 原版搜索可能改动行为和阵营，先兑现前面的计划。
+                    Submit(plans);
+                    actor.b3_findEnemyTarget(batch._elapsed);
+                    continue;
+                }
+                var plan = CombatWorldService.PrepareOwned(actor);
+                if (plan != null) plans.Add(plan);
+            }
+            Submit(plans);
+        }
+        finally { plans.Dispose(); }
+    }
+
+    /// <summary>沿用协作模式的不可变快照和提交时复验。小批直接计算。</summary>
+    private static void Submit(ListPool<CombatPlanningWorkItem> plans)
+    {
+        if (plans.Count == 0) return;
+        FrameWorkTrace.Count("plans.ready", plans.Count);
+        if (plans.Count <= 8)
+        {
+            for (int i = 0; i < plans.Count; i++) plans[i].Plan();
+        }
+        else
+        {
+            FrameWorkTrace.Count("plans.parallel", plans.Count);
+            SimulationRange.Run(plans.Count, 8, i => plans[i].Plan());
+        }
+        for (int i = 0; i < plans.Count; i++) plans[i].Commit();
+        plans.Clear();
     }
 
     /// <summary>结束世界时释放批次引用，新世界按自己的任务重新绑定。</summary>
