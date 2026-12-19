@@ -1,0 +1,108 @@
+UnityEngine.Screen.SetResolution(1920,1080,false);
+UnityEngine.Application.runInBackground = true;
+UnityEngine.QualitySettings.vSyncCount=0;
+World.world.console.Hide();
+var samples = new List<object>();
+async Task Scene(string label, int added, int residents, string speed, float zoom, int mode=0)
+{
+    await Load(@"__SOURCE__");
+    Randy.resetSeed(777);
+    Config.setWorldSpeed(speed,false);
+    var map=World.world;
+    var towns=map.cities.list.Where(c=>c.isAlive() && c.units.Any(a=>a.isAlive() && a.asset.civ && a.subspecies!=null))
+        .OrderByDescending(c=>c.units.Count).Take(2).ToArray();
+    var city=towns.First();
+    var seed=new System.Random(1984);
+    var model=city.units.First(a=>a.isAlive()&&a.asset.civ);
+    for(int i=0;i<added;i++)
+    {
+        var tile=map.GetTileSimple(seed.Next(8,248),seed.Next(8,248));
+        map.units.createNewUnit(model.asset.id,tile,pAdultAge:true,pSpawnWithItems:false);
+        if(i%250==249) await Game.NextFrame();
+    }
+    map.units.checkContainer();
+    double settlement=0;
+    if(residents>0)
+    {
+        Check(towns.Length==2,"需要两座城市");
+        double now=map.getCurWorldTime();
+        long month=(long)AccessTools.Method(typeof(WorldCalendar),"MonthIndex").Invoke(null,new object[]{now});
+        foreach(var town in towns)
+        {
+            var actor=town.units.First(a=>a.isAlive()&&a.subspecies!=null&&a.asset.civ);
+            var rows=new JArray();
+            for(int i=0;i<500;i++) rows.Add(new JObject {
+                ["Year"]=WorldCalendar.Year(now)-18-i%14,["People"]=residents/1000,["Lifespan"]=100,["Adult"]=16,
+                ["Home"]=-1000-i,["Species"]=actor.asset.id,["Subspecies"]=actor.subspecies.id,
+                ["Forms"]=new JArray(new JObject{["Sex"]=i%2==0?"Male":"Female"})});
+            town.data.set("Cultiway.Residents.V1",new JObject{["Month"]=month-1,["Residents"]=rows,["Flour"]=residents/2}.ToString());
+            town.status.housing_total=residents/2+1000000;
+        }
+        Run("Clear");
+        foreach(var town in towns) Check((int)Run("Count",town)==residents/2,"未建立试验人口");
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        foreach(var town in towns) Run("Tick",town,now);
+        settlement=timer.Elapsed.TotalMilliseconds;
+    }
+    var spot=city.getTile();
+    var camera=map.camera;
+    camera.transform.position=new UnityEngine.Vector3(zoom>60?128:spot.x,zoom>60?128:spot.y,camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize=zoom;
+    map.setZoomOrthographic(zoom);
+    Config.ui_main_hidden=false;
+    Config.time_scale_asset.render_skip=speed=="x40";
+    UnityEngine.Application.targetFrameRate=mode==1?60:-1;
+    Cultiway.Const.PerformanceSettings.SwitchFramePriorityScheduler(mode>=2);
+    Cultiway.Const.PerformanceSettings.SwitchVanillaLargeSimulationStep(mode==3);
+    Config.paused=false;
+    var clock=System.Diagnostics.Stopwatch.StartNew();
+    while(clock.Elapsed.TotalSeconds<1.4) await Game.NextFrame();
+    var framesMs=new List<double>(7000);
+    var before=map.getCivWorldPopulation();
+    var actors=map.units.units_only_civ.Count;
+    var gc=GC.CollectionCount(0);
+    int frame=UnityEngine.Time.frameCount;
+    double start=map.getCurWorldTime(), previous=0;
+    clock.Restart();
+    while(clock.Elapsed.TotalSeconds<8)
+    {
+        await Game.NextFrame();
+        double ms=clock.Elapsed.TotalMilliseconds;
+        framesMs.Add(ms-previous);
+        previous=ms;
+    }
+    Config.paused=true;
+    samples.Add(new {label,added,residents,actors,before,settlement,after=map.getCivWorldPopulation(),endActors=map.units.units_only_civ.Count,
+        speed,mode,framesMs,frameCount=UnityEngine.Time.frameCount-frame,gc=GC.CollectionCount(0)-gc,elapsed=map.getCurWorldTime()-start,
+        zoom=camera.orthographicSize,play=MapBox.isRenderGameplay(),width=UnityEngine.Screen.width,height=UnityEngine.Screen.height});
+    await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),3600);
+}
+var oldScheduler=Cultiway.Const.PerformanceSettings.EnableFramePriorityScheduler;
+var oldLarge=Cultiway.Const.PerformanceSettings.EnableVanillaLargeSimulationStep;
+try
+{
+    if("__CASE__"=="mass")
+    {
+        foreach(int n in new[]{1000000,100000000})
+        {
+            await Scene("near",0,n,"x1",12);
+            await Scene("map",0,n,"x1",145);
+            await Scene("fast",0,n,"x40",12);
+        }
+    }
+    else
+    {
+        foreach(int extra in new[]{0,800,2800}) await Scene("actors",extra,0,"x1",12);
+        await Scene("map",0,0,"x1",145);
+        foreach(int mode in new[]{0,1,2,3})
+            foreach(string speed in new[]{"x1","x5","x40"}) await Scene("clock",0,0,speed,10,mode);
+    }
+    File.WriteAllText(Path.Combine(@"__FOLDER__","raw.json"),Newtonsoft.Json.JsonConvert.SerializeObject(samples));
+    return samples.Count;
+}
+finally
+{
+    Cultiway.Const.PerformanceSettings.SwitchFramePriorityScheduler(oldScheduler);
+    Cultiway.Const.PerformanceSettings.SwitchVanillaLargeSimulationStep(oldLarge);
+}

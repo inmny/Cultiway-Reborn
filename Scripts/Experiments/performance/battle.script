@@ -1,0 +1,48 @@
+UnityEngine.Screen.SetResolution(1920,1080,false);
+QualitySettings.vSyncCount=0;
+Application.targetFrameRate=-1;
+Application.runInBackground=true;
+Config.time_scale_asset.render_skip=false;
+for(int i=0;i<15;i++) await Game.NextFrame();
+var sampleWatch=new System.Diagnostics.Stopwatch();
+var intervals=new List<double>(4096);
+var remainingEnemies=new List<int>(4096);
+var systems=Cultiway.ModClass.I.GeneralLogicSystems;
+var previousMonitoring=systems.MonitorPerf;
+var measuredSystems=new List<Friflo.Engine.ECS.Systems.BaseSystem>();
+void CollectSystems(Friflo.Engine.ECS.Systems.SystemGroup group)
+{
+    foreach(var child in group.ChildSystems)
+        if(child is Friflo.Engine.ECS.Systems.SystemGroup nested) CollectSystems(nested);
+        else measuredSystems.Add(child);
+}
+CollectSystems(systems);
+var ticksBefore=new long[measuredSystems.Count];
+int gcBefore=0, firstFrame=0;
+double timeBefore=0, previousSample=0;
+void StartMeasure()
+{
+    systems.SetMonitorPerf(true);
+    for (int i=0;i<ticksBefore.Length;i++) ticksBefore[i]=measuredSystems[i].Perf.SumTicks;
+    gcBefore=GC.CollectionCount(0);
+    firstFrame=Time.frameCount;
+    timeBefore=World.world.getCurWorldTime();
+    sampleWatch.Restart();
+}
+void SampleFrame(int count)
+{
+    double value=sampleWatch.Elapsed.TotalMilliseconds;
+    intervals.Add(value-previousSample);
+    previousSample=value;
+    remainingEnemies.Add(count);
+}
+void EndMeasure()
+{
+    var costs=measuredSystems.Select((s,i)=>new {system=s.GetType().Name,ms=(s.Perf.SumTicks-ticksBefore[i])*1000.0/System.Diagnostics.Stopwatch.Frequency})
+        .OrderByDescending(x=>x.ms).Take(10).ToArray();
+    systems.SetMonitorPerf(previousMonitoring);
+    var record=new {framesMs=intervals,enemies=remainingEnemies,frameCount=Time.frameCount-firstFrame,
+        gc=GC.CollectionCount(0)-gcBefore,elapsed=World.world.getCurWorldTime()-timeBefore,costs,
+        gpu=SystemInfo.graphicsDeviceName,width=UnityEngine.Screen.width,height=UnityEngine.Screen.height};
+    File.WriteAllText(Path.Combine(folder,"raw.json"),JsonConvert.SerializeObject(new[]{record}));
+}

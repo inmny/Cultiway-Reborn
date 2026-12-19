@@ -538,7 +538,7 @@ try
         if (snapshots.Count <= last - begin)
             snapshots.Add(new { t = last - begin, alive, engaged = CombatWorldService.IsEngaged(hero), heroHealth = hero.isAlive() ? hero.getHealth() : 0,
                 beast = companion?.data != null && companion.isAlive() ? companion.id : 0,
-                beastTarget = companion?.attack_target?.getID() ?? 0,
+                beastTarget = companion == null || companion.attack_target.isRekt() ? 0 : companion.attack_target.getID(),
                 machine = device.IsNull ? null : DeviceField(device, "Released"),
                 nodes = company.Contains("dharma") ? YuanshenAdvancedNodeService.CountRole(controller, YuanshenNodeRole.DharmaForm) : 0,
                 foesHealth = foes.Where(a => a.isAlive() && ids.Contains(a.id)).Sum(a => (long)a.getHealth()) });
