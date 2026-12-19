@@ -49,7 +49,9 @@ public class SectManager : MetaSystemManager<Sect, SectData>
         for (int i = 0; i < units.Count; i++)
         {
             Actor actor = units[i];
-            Sect sect = actor.GetExtend().sect;
+            // 原版可能在后台线程重建组织，未创建资料的人物没有宗门。
+            if (!actor.TryReadExtend(out var owner)) continue;
+            Sect sect = owner.sect;
             if (sect != null && sect.isDirtyUnits())
             {
                 sect.listUnit(actor);

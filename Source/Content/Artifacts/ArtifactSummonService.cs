@@ -18,7 +18,8 @@ public static class ArtifactSummonService
     public static void Init()
     {
         ActorExtend.RegisterCachedStatsBuilder(ContributeSummonStats);
-        SkillCasterContextService.RegisterResolver(ArtifactCastingLink.ResolveOwnContext);
+        SkillCasterContextService.RegisterResolver(ArtifactCastingLink.ResolveOwnContext,
+            Friflo.Engine.ECS.ComponentTypes.Get<ArtifactSummon, ArtifactSpiritAvatar>());
     }
 
     public static int SummonSpirits(

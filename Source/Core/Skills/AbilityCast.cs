@@ -269,7 +269,28 @@ public sealed partial class AbilityCast
     /// <param name="step">已经过共同时间边界约束的预测长度。</param>
     internal void SavePrediction(float step, bool independentBody)
     {
-        if (independentBody && nodes.Length == 0 && stepStates.Length == 0 && operations.Length == 0 &&
+        if (independentBody && AnalyticWindow(step))
+        {
+            AnalyticStep = true;
+            savedAge = Age;
+            savedBodyStage = bodyStage;
+            savedExhaustedBodyStage = exhaustedBodyStage;
+            savedBodyInterrupted = bodyInterrupted;
+            savedBodyResponse = bodyResponse;
+            savedBodyResponseDelay = bodyResponseDelay;
+            savedBodyFrame = bodyFrame;
+            savedInputs = inputs;
+            savedBodyPose = pose;
+            savedPoseDue = poseDue;
+            return;
+        }
+        SaveStep();
+    }
+
+    /// <summary>判断独立动作在指定区间内能否只按时间求解。</summary>
+    private bool AnalyticWindow(float step)
+    {
+        if (nodes.Length == 0 && stepStates.Length == 0 && operations.Length == 0 &&
             Plan.Body?.Strike != null && !bodyInterrupted && !bodyResponse.HasValue &&
             !Plan.Body.UsesSupportingGrip && !Plan.UsesHeldWeapon && coolingNodes == null &&
             Plan.Binding == null && Age < BodyUntil)
@@ -277,23 +298,23 @@ public sealed partial class AbilityCast
             float until = Age + step;
             float boundary = Mathf.Min(BodyUntil, Plan.Body.NextStageBoundary(Age));
             if (Age < Plan.Body.ReleaseAt) boundary = Mathf.Min(boundary, Plan.Body.ReleaseAt);
-            if (until < boundary && until < Plan.Lifetime)
-            {
-                AnalyticStep = true;
-                savedAge = Age;
-                savedBodyStage = bodyStage;
-                savedExhaustedBodyStage = exhaustedBodyStage;
-                savedBodyInterrupted = bodyInterrupted;
-                savedBodyResponse = bodyResponse;
-                savedBodyResponseDelay = bodyResponseDelay;
-                savedBodyFrame = bodyFrame;
-                savedInputs = inputs;
-                savedBodyPose = pose;
-                savedPoseDue = poseDue;
-                return;
-            }
+            return until < boundary && until < Plan.Lifetime;
         }
-        SaveStep();
+        return false;
+    }
+
+    /// <summary>在下个真实触点之前，空档只随确认时间走，避免反复生成无作用姿态。</summary>
+    internal bool QuietWindow(float step) => AnalyticWindow(step) && !BodyContactEnabled &&
+        !Plan.Body.Construction.HasControlRelations && !Plan.HasReentry && !HasActionEvents &&
+        !Plan.HasWorldEffects && !Plan.HasWorldContactEvents && !Plan.Body.WeaponObstacle && !Plan.Body.WeaponGround;
+
+    internal void ConfirmQuiet(float elapsed, bool verify, Vector3 target)
+    {
+        if (elapsed <= 0f) return;
+        if (verify) SavePrediction(elapsed, true);
+        Age += elapsed;
+        poseDue = true;
+        if (verify) VerifyStrike(elapsed, target);
     }
 
     /// <summary>用同样的浮点加法走到已检查的区间内。真实姿态在首次读取时由本次身体帧求出。</summary>
@@ -312,6 +333,15 @@ public sealed partial class AbilityCast
         }
         poseDue = true;
         return false;
+    }
+
+    /// <summary>独立解析段没有积分、事件或阶段变化。别处提前命中时从原起点取时刻，保留远端姿态。</summary>
+    internal void SeekPrediction(float seconds)
+    {
+        if (!poseDue && pose.HasValue && Age > savedAge) (retryPose ??= new()).End = pose.Value;
+        Age = savedAge + seconds;
+        if (seconds == 0f) pose = savedBodyPose;
+        poseDue = seconds > 0f || savedPoseDue;
     }
 
     /// <summary>只有实际发生过局部回退的施放才需要额外的末态。</summary>

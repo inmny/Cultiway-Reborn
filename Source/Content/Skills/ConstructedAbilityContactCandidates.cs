@@ -21,6 +21,49 @@ public sealed partial class ConstructedAbilityService
     /// <summary>每个输入独占一个结果位置。没有接触时为空。</summary>
     private readonly ContactSweepHit?[] contactSweepHits = new ContactSweepHit?[ContactSweepBlock];
 
+    /// <summary>只为本世界本批分组。特殊回调与跨批依赖在原先的确认点同步。</summary>
+    private readonly InteractionGroups sweepGroups = new();
+
+    private void PrepareSweepGroups(int count)
+    {
+        sweepGroups.Begin(count);
+        for (int i = 0; i < count; i++) contactSweepTargets[i].Connect(sweepGroups, i);
+        sweepGroups.Seal(count);
+        FrameWorkTrace.Count("island.blocks");
+        FrameWorkTrace.Count("island.groups", sweepGroups.Count);
+        if (sweepGroups.Count > 1) FrameWorkTrace.Count("island.separate", count);
+        if (VerifyPredictions)
+        {
+            int seen = 0;
+            for (int g = 0; g < sweepGroups.Count; g++)
+            for (int i = sweepGroups.First(g); i >= 0; i = sweepGroups.Next(i)) seen++;
+            if (seen != count) throw new InvalidOperationException("接触任务分组不完整");
+        }
+    }
+
+    /// <summary>主线程准备每个查询的缓存槽，工作池不解引用正在施放的人物。</summary>
+    private readonly StrikeForecast[] forecasts = new StrikeForecast[ContactSweepBlock];
+    private readonly bool[] reused = new bool[ContactSweepBlock];
+
+    /// <summary>各组独立算到本段末端，原有顺序仅在汇总时使用。</summary>
+    private void SolveGroup(int group)
+    {
+        for (int i = sweepGroups.First(group); i >= 0; i = sweepGroups.Next(i))
+        {
+            var cache = forecasts[i];
+            var path = contactSweeps[i];
+            reused[i] = cache != null && cache.Path.SameGeometry(path);
+            if (reused[i]) contactSweepHits[i] = cache.Hit;
+            else
+            {
+                contactSweepHits[i] = path.Find();
+                if (cache == null) continue;
+                cache.Path = path;
+                cache.Hit = contactSweepHits[i];
+            }
+        }
+    }
+
     /// <summary>计算已准备的块，再按原顺序生成候选。小块不派发工作线程。</summary>
     /// <param name="step">本段预测的共同世界秒数。</param>
     /// <param name="first">已确认可参与比较的最早普通候选。</param>
@@ -30,12 +73,33 @@ public sealed partial class ConstructedAbilityService
         int count = contactSweeps.Count;
         if (count == 0) return;
         FrameWorkTrace.Count("contact.sweeps", count);
+        // 重叠到满块时沿用原来按几何工作量拆分的路径，避免单一大团占住一个线程。
+        bool grouped = count >= 2 && count < ContactSweepBlock;
+        if (grouped)
+        {
+            PrepareSweepGroups(count);
+            grouped = sweepGroups.Count > 1 && sweepGroups.Largest <= count * 3 / 4;
+        }
         float until = first?.Fraction ?? 1f;
         int work = 0;
         if (count >= 8)
             for (int i = 0; i < count; i++) work += contactSweeps[i].Cost;
         bool parallel = work >= 512 || count == ContactSweepBlock;
-        if (parallel)
+        if (grouped)
+        {
+            if (parallel) FrameWorkTrace.Count("contact.parallel", count);
+            for (int i = 0; i < count; i++)
+                forecasts[i] = contactSweeps[i].Simple ? contactSweepTargets[i].Forecast() : null;
+            AbilityBatch.RunIndependent(sweepGroups.Count, parallel ? work : 0, SolveGroup);
+            int retained = 0;
+            for (int i = 0; i < count; i++)
+            {
+                forecasts[i] = null;
+                if (reused[i]) retained++;
+            }
+            FrameWorkTrace.Count("island.retained", retained);
+        }
+        else if (parallel)
         {
             // 不同区间各自独占输出，昂贵的模型检查不会拖住后续全批。
             FrameWorkTrace.Count("contact.parallel", count);
@@ -44,7 +108,9 @@ public sealed partial class ConstructedAbilityService
         for (int i = 0; i < count; i++)
         {
             float latest = first?.Fraction ?? 1f;
-            ContactSweepHit? candidate = parallel ? contactSweepHits[i] : contactSweeps[i].Find(latest);
+            ContactSweepHit? candidate = grouped || parallel ? contactSweepHits[i] : contactSweeps[i].Find(latest);
+            // 先保留同刻候选。不同组只在汇总时受到已经确认的较早上界约束。
+            if (grouped && candidate is { } found && found.Time > (parallel ? until : latest)) candidate = null;
             if (VerifyPredictions)
             {
                 var serial = contactSweeps[i].Find(parallel ? until : latest, true);
@@ -74,6 +140,18 @@ public sealed partial class ConstructedAbilityService
         AbilityCapsule rightStart, AbilityCapsule rightEnd, float from, float until = 1f,
         float exclusiveUntil = float.PositiveInfinity, float leftSpeed = float.NaN, float rightSpeed = float.NaN)
     {
+        /// <summary>旋转枢轴或网格由原求交重新采样，简单几何逐值比较，不用近似相等。</summary>
+        internal bool Simple => Plain(leftStart) && Plain(leftEnd) && Plain(rightStart) && Plain(rightEnd);
+        private static bool Plain(in AbilityCapsule shape) => shape.Prism == null && !shape.SweepPose.HasValue;
+        private static bool Same(in AbilityCapsule a, in AbilityCapsule b) => a.A.Equals(b.A) && a.B.Equals(b.B) &&
+            a.Radius == b.Radius && a.HalfExtents.Equals(b.HalfExtents);
+        internal bool SameGeometry(in ContactSweep other) => other.Matches(leftStart, leftEnd, rightStart, rightEnd,
+            from, until, exclusiveUntil, leftSpeed, rightSpeed);
+        private bool Matches(in AbilityCapsule a, in AbilityCapsule b, in AbilityCapsule c, in AbilityCapsule d,
+            float start, float end, float exclusive, float speedA, float speedB) =>
+            from == start && until == end && exclusiveUntil == exclusive && leftSpeed.Equals(speedA) &&
+            rightSpeed.Equals(speedB) && Same(leftStart, a) && Same(leftEnd, b) && Same(rightStart, c) && Same(rightEnd, d);
+
         internal int Cost => leftEnd.Prism != null || rightEnd.Prism != null ? 32 :
             leftEnd.IsBox || rightEnd.IsBox ? 8 : 2;
 
@@ -120,6 +198,29 @@ public sealed partial class ConstructedAbilityService
         WorldTile tile = null, int worldEffect = 0, bool quenching = false, ThermalReaction reaction = ThermalReaction.None,
         long worldRecord = 0, AbilityCapsule worldShape = default, bool worldSource = false)
     {
+        /// <summary>同一施放总是归入同组。每条链独占自己的预测缓存。</summary>
+        internal StrikeForecast Forecast() => left.Running.Forecast ??= new StrikeForecast();
+
+        /// <summary>只从实际构造、接触和控制关系推导依赖，保留两端的来源及受击方。</summary>
+        internal void Connect(InteractionGroups groups, int index)
+        {
+            Link(left.Running);
+            if (right.HasValue) Link(right.Value.Running);
+            groups.Include(index, InteractionGroups.Resource.Actor, actor.Id);
+            if (tile != null) groups.Include(index, InteractionGroups.Resource.Tile, tile.data.tile_id);
+            if (worldRecord > 0) groups.Include(index, InteractionGroups.Resource.Material, worldRecord);
+
+            void Link(RunningCast running)
+            {
+                groups.Include(index, InteractionGroups.Resource.Cast, running.Id);
+                groups.Include(index, InteractionGroups.Resource.Actor, running.SourceId);
+                groups.Include(index, InteractionGroups.Resource.Actor, running.SpatialSourceId);
+                groups.Include(index, InteractionGroups.Resource.Actor, running.TargetId);
+                if (running.Connection?.Active == true) groups.Include(index, InteractionGroups.Resource.Actor, running.Connection.TargetId);
+                if (running.WeaponConstraint?.Active == true) groups.Include(index, InteractionGroups.Resource.Actor, running.WeaponConstraint.Owner.SourceId);
+            }
+        }
+
         /// <summary>组装原有候选，包括仍在主线程计算的射线接触距离。</summary>
         /// <param name="hit">已确认的几何位置。</param><param name="step">本次共同世界秒数。</param>
         internal ContactChoice Resolve(in ContactSweepHit hit, float step) => new(left, actor, right, hit.Time,

@@ -848,3 +848,13 @@ code {
 #traceOption { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 #traceOption input { width: auto; }
 #workCounts { font-variant-numeric: tabular-nums; line-height: 1.7; }
+
+#benchmark { font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+#benchmark summary { color: var(--gold); cursor: pointer; }
+#benchmark .row { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
+#sceneComparison { max-width: 100%; }
+#statistics { width: 100%; border-collapse: collapse; }
+#statistics :is(td, th) { border-bottom: 1px solid var(--edge); padding: 4px; text-align: right; }
+#statistics :is(td, th):first-child { text-align: left; }
+#statistics tbody tr:first-child { color: var(--jade); font-weight: bold; }
+#rounds, #benchmarkNote { color: var(--dim); }

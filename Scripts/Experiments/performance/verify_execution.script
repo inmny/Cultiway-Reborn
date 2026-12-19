@@ -72,4 +72,42 @@ detach.Invoke(two, null);
 Check(!Blocked(), "到期实例仍阻塞");
 detach.Invoke(one, null);
 Check(!Blocked() && Blocked(1f), "移除最后一个等待标记后原版行为异常");
-return new {remaining,before,after=restored.data.happiness, wake=true, expired=true, burning=true, stacked=true};
+// 追踪目标改变后只唤醒仍在跟踪它的人物。
+var observer = Spawn();
+var watched = Spawn();
+var other = Spawn();
+map.units.checkContainer();
+var state = AccessTools.Method(combat,"GetOrCreateActorState").Invoke(null,new object[]{observer});
+var watch = AccessTools.Method(combat,"Watch");
+var notify = AccessTools.Method(combat,"WakeObservers");
+var nextPlan = AccessTools.Field(state.GetType(),"NextPlanAt");
+watch.Invoke(null,new object[]{observer,state,watched.id});
+nextPlan.SetValue(state,123d);
+notify.Invoke(null,new object[]{watched.id});
+Check((double)nextPlan.GetValue(state)==0d,"目标变化未唤醒");
+watch.Invoke(null,new object[]{observer,state,other.id});
+nextPlan.SetValue(state,123d);
+notify.Invoke(null,new object[]{watched.id});
+Check((double)nextPlan.GetValue(state)==123d,"换目标后旧关系仍在生效");
+watch.Invoke(null,new object[]{observer,state,0L});
+var movement = AccessTools.Method(combat.Assembly.GetType("Cultiway.Patch.PatchAboutPathfinding"),"UpdateMovementOptimized");
+var action = combat.Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl");
+var actor = Spawn();
+actor.stopForce();
+var start = actor.current_position;
+var speed = AccessTools.Field(typeof(Actor),"_current_combined_movement_speed");
+speed.SetValue(actor,5f);
+actor.next_step_position = start + new UnityEngine.Vector2(3f,4f);
+void Step(float dt) => movement.Invoke(null,new object[]{actor,dt,0f});
+using (var hold = (IDisposable)AccessTools.Method(action,"TryStart").Invoke(null,new object[]{actor.id,true,false}))
+{
+    Check(hold!=null,"未取得动作占用");
+    Step(.2f);
+    Check(actor.current_position.Equals(start),"受控人物发生位移");
+}
+Step(.2f);
+Check(actor.current_position.Equals(start+new UnityEngine.Vector2(.6f,.8f)),"短段移动不一致");
+actor.current_position = start;
+Step(1f);
+Check(actor.current_position.Equals(actor.next_step_position),"相等距离错误消费了后续路径");
+return new {remaining,before,after=restored.data.happiness, wake=true, expired=true, burning=true, stacked=true, movement=true, targetChange=true};

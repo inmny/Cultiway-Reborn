@@ -59,6 +59,20 @@
             <div id="impacts"></div>
           </details>
         </section>
+        <details id="benchmark" class="panel">
+          <summary>无录像性能对照</summary>
+          <div class="row">
+            <button id="openComparison">读取对照文件</button>
+            <input hidden id="comparisonFile" type="file" accept=".json" />
+            <select hidden id="sceneComparison" aria-label="性能场景"></select>
+          </div>
+          <p id="benchmarkNote">选取 compare_performance.py 导出的 JSON，查看同场两版的帧耗和实际工作量。</p>
+          <table hidden id="statistics">
+            <thead><tr><th>指标</th><th>改前</th><th>改后</th><th>变化</th></tr></thead>
+            <tbody id="metricRows"></tbody>
+          </table>
+          <p id="rounds"></p>
+        </details>
         <section class="library">
           <div class="row">
             <h2>演武留影</h2>

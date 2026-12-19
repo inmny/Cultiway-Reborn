@@ -258,3 +258,16 @@ python3 Scripts/Experiments/ecology.py 对照.json --compare 原长跑 新长跑
 ```
 
 `newTowns` 按第一次采样后首次出现的城市编号计，`survivingNewTowns` 只计期末仍有人的新城，`newTownResidents` 是其总人口。旧档没有月度风车或手磨记录时相应汇总为空。`populationBands` 以城内总人数的左闭右开区间分组，记录月份数、城数、活动人数、月内帧间隔中位数和 P95 的中位数。比较时仍要核对实际模拟天数、战争及同机负载。逐月记录中 `hand` 为累计手磨份数，`gap` 为本月未领足的麦粮当量，`aid` 只包括同岛邻城实收援助，`store` 和 `raw` 分别表示扩建仓与原版建筑中的原粮。
+
+## 对照活动人物与独立战场
+
+用同一套脚本分别在两份游戏中执行。将 `before` 和 `after` 换成不同的空输出目录。诊断模式和复核模式单独运行，计时包含诊断开销。场景可在同一命令重复多次。
+
+```bash
+python3 Scripts/Experiments/performance.py before active crowd crowd-mixed crowd-spread crowd-fronts staged-century town mass --world /path/to/town
+python3 Scripts/Experiments/performance.py after active crowd crowd-mixed crowd-spread crowd-fronts staged-century town mass --world /path/to/town
+python3 Scripts/Experiments/compare_performance.py before after comparison.json
+python3 Scripts/Experiments/performance.py checks space membership execution crowd-check crowd-spread-check crowd-packed profile --world /path/to/town
+```
+
+`active` 追加完整成人。`crowd-spread` 在十二处各布四对，`crowd-fronts` 在十处各布五十对。`crowd-opening`、`crowd-spread-opening`、`crowd-fronts-opening` 让守方留在固定站位，只接受首轮出招。测量脚本在出招受理后临时拦截新的构造请求，退出时解除。对照程序逐笔核对这些场次的 `opening.json`，包含角色、时刻、位置、阶段、结果与受力标记。自主场的命中和调度会分化，比较时同时检查施放数和实际帧数。`comparison.json` 可直接交给万法演武台。更多细节见[阶段记录](../../Doc/规划/活动人物与独立战场.md)。

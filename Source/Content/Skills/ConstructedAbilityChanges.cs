@@ -23,8 +23,7 @@ public sealed partial class ConstructedAbilityService
         castingSurfaces.Remove(actor.data.id);
         if (!simulation.actorsSampled)
         {
-            if (simulation.history.ContainsKey(actor.data.id))
-                simulation.history[actor.data.id] = (actor.data, SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor));
+            simulation.history.ResetPosition(actor);
             return;
         }
 

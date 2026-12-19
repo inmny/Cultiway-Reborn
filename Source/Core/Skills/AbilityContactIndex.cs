@@ -50,11 +50,74 @@ internal sealed class AbilityContactIndex
         serial = new Cursor(reuseCellCandidates);
     }
 
+    /// <summary>人多而攻击稀疏时，按查询触及的列展开。只在串行阶段延迟构建。</summary>
+    private readonly HashSet<int> populatedColumns = new();
+    private bool local;
+
+    /// <summary>只记录本轮的数值边界，真实扫过范围决定需要建哪些格。</summary>
+    internal void BeginLocal()
+    {
+        Clear();
+        local = true;
+    }
+
+    /// <summary>首次并行读或中途改动前补齐索引，确保各通道只读。</summary>
+    internal void Publish()
+    {
+        if (!local) return;
+        ClearCells();
+        local = false;
+        for (int i = 0; i < bounds.Count; i++) Insert(i, bounds[i]);
+    }
+
+    /// <summary>仅展开被询问的列，保留原来的格内顺序和超大形状处理。</summary>
+    private void Populate(int left, int right)
+    {
+        if ((long)right - left > 8 || populatedColumns.Count > 12)
+        {
+            Publish();
+            return;
+        }
+        for (int x = left; x <= right; x++)
+        {
+            bool firstColumn = populatedColumns.Count == 0;
+            if (!populatedColumns.Add(x)) continue;
+            for (int id = 0; id < bounds.Count; id++)
+            {
+                var b = bounds[id];
+                if (!firstColumn && (Mathf.FloorToInt(b.Min.x / cellSize) > x || Mathf.FloorToInt(b.Max.x / cellSize) < x)) continue;
+                if (!Cells(b, out var min, out var max))
+                {
+                    if (firstColumn) large.Add(id);
+                    continue;
+                }
+                if (min.x > x || max.x < x) continue;
+                for (int y = min.y; y <= max.y; y++)
+                for (int z = min.z; z <= max.z; z++) AddToCell((x, y, z), id);
+            }
+        }
+    }
+
+    private void AddToCell((int, int, int) key, int id)
+    {
+        if (!cells.TryGetValue(key, out var list)) cells.Add(key, list = pool.Count > 0 ? pool.Pop() : new List<int>());
+        list.Add(id);
+    }
+
+    private void ClearCells()
+    {
+        foreach (List<int> list in cells.Values) { list.Clear(); pool.Push(list); }
+        cells.Clear();
+        large.Clear();
+        populatedColumns.Clear();
+    }
+
     /// <summary>清除本轮索引并复用分配，不保留人物或形体对象。</summary>
     internal void Clear()
     {
-        foreach (List<int> list in cells.Values) { list.Clear(); pool.Push(list); }
-        cells.Clear(); bounds.Clear(); large.Clear();
+        ClearCells();
+        local = false;
+        bounds.Clear();
         version++;
         movedEntries = false;
         minimumZ = float.PositiveInfinity; maximumZ = float.NegativeInfinity;
@@ -63,7 +126,7 @@ internal sealed class AbilityContactIndex
     /// <summary>新一轮按照相同编号顺序覆盖。上轮追加过跨格条目时先还原格内顺序。</summary>
     internal void BeginRefit()
     {
-        if (movedEntries) Clear();
+        if (movedEntries || local) Clear();
         minimumZ = float.PositiveInfinity;
         maximumZ = float.NegativeInfinity;
         version++;
@@ -73,6 +136,15 @@ internal sealed class AbilityContactIndex
     /// <param name="id">本轮按顺序采集的编号。</param><param name="value">完整运动包围。</param>
     internal void Refit(int id, Bounds value)
     {
+        if (local)
+        {
+            var minPoint = value.min;
+            var maxPoint = value.max;
+            minimumZ = Mathf.Min(minimumZ, minPoint.z);
+            maximumZ = Mathf.Max(maximumZ, maxPoint.z);
+            bounds.Add((minPoint, maxPoint));
+            return;
+        }
         if (id == bounds.Count)
         {
             Add(value);
@@ -138,6 +210,7 @@ internal sealed class AbilityContactIndex
     /// <param name="value">真实空间包围范围。</param>
     internal int Add(Bounds value)
     {
+        Publish();
         int id = bounds.Count;
         var limits = (value.min, value.max);
         bounds.Add(limits);
@@ -151,6 +224,7 @@ internal sealed class AbilityContactIndex
     /// <param name="value">改变后的实际范围。</param>
     internal void Update(int id, Bounds value)
     {
+        Publish();
         var previous = bounds[id];
         var limits = (value.min, value.max);
         if (previous.Equals(limits)) return;
@@ -182,9 +256,7 @@ internal sealed class AbilityContactIndex
                     // 原格中的第一次登记继续决定发现顺序，只补到本次新增的格子。
                     if (hadRegular && x >= oldMin.x && x <= oldMax.x &&
                         y >= oldMin.y && y <= oldMax.y && z >= oldMin.z && z <= oldMax.z) continue;
-                    var key = (x, y, z);
-                    if (!cells.TryGetValue(key, out List<int> list)) cells.Add(key, list = pool.Count > 0 ? pool.Pop() : new List<int>());
-                    list.Add(id);
+                    AddToCell((x, y, z), id);
                 }
     }
 
@@ -239,6 +311,7 @@ internal sealed class AbilityContactIndex
             for (int id = first; id < bounds.Count; id++) IncludeIfOverlaps(id);
             return;
         }
+        if (local) Populate(min.x, max.x);
         if (marks.visited.Length < bounds.Count) Array.Resize(ref marks.visited, Math.Max(bounds.Count, marks.visited.Length * 2));
         if (marks.stamp == int.MaxValue) { Array.Clear(marks.visited, 0, marks.visited.Length); marks.stamp = 0; }
         marks.stamp++;

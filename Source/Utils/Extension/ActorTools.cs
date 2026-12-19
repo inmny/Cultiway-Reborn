@@ -23,6 +23,15 @@ public static class ActorTools
     {
         return ActorExtendManager.TryGet(actor, out actorExtend);
     }
+    /// <summary>已绑定的只读人物可直接查询。池中资料已改名额时拒绝复用旧实体。</summary>
+    internal static bool TryReadExtend(this Actor actor, out ActorExtend owner)
+    {
+        if (actor.TryGetExtend(out owner) && !owner.E.IsNull && owner.E.TryGetComponent(out Core.Components.ActorBinder binder) &&
+            binder.ID == actor.id && ReferenceEquals(binder.Actor, actor)) return true;
+        owner = null;
+        return false;
+    }
+
     public static bool HasSect(this Actor actor)
     {
         return actor.GetExtend().sect != null;

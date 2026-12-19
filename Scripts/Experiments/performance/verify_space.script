@@ -1,0 +1,91 @@
+// 同一地图对象重载后，旧代的历史不能参与查询。
+await Load(@"__SOURCE__");
+var types = typeof(Cultiway.ModClass).Assembly;
+Type Kind(string name) => types.GetType("Cultiway." + name, true);
+var clock = Kind("Core.Performance.SimulationTime");
+var key = AccessTools.Property(clock, "WorldKey");
+object first = key.GetValue(null);
+var history = Activator.CreateInstance(Kind("Content.Combat.ActorMotionHistory"), true);
+object Call(object owner, string name, params object[] args) => AccessTools.Method(owner.GetType(),name).Invoke(owner,args);
+Call(history,"Bind",first);
+var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+var sampleType = history.GetType().GetNestedType("Sample", System.Reflection.BindingFlags.NonPublic);
+var people = World.world.units.getSimpleList().Where(a => a.isAlive()).Take(3).ToArray();
+object Sample(Actor a) => Activator.CreateInstance(sampleType, flags, null,
+    new object[]{a.id,a.data,new UnityEngine.Vector3(a.current_position.x,a.current_position.y,0),1f},null);
+for (int i=0;i<3;i++) Call(history,"Put",i,Sample(people[i]));
+Call(history,"Put",0,Sample(people[2]));
+Call(history,"Finish",1);
+Check((bool)Call(history,"Read",people[2],2,null) && !(bool)Call(history,"Read",people[1],1,null),"槽位前移与死亡");
+Call(history,"ResetPosition",people[2]);
+var read = new object[]{people[2],0,null};
+Check((bool)Call(history,"Read",read) && (float)AccessTools.Field(sampleType,"Height").GetValue(read[2])>0,"变形重新采集");
+await Load(@"__SOURCE__");
+object second = key.GetValue(null);
+Call(history,"Bind",second);
+Check(!first.Equals(second) && (int)AccessTools.Property(history.GetType(),"Count").GetValue(history)==0,"换图代次与历史");
+var indexType = Kind("Core.Skills.AbilityContactIndex");
+object Index() => Activator.CreateInstance(indexType,flags,null,new object[]{8f},null);
+var local = Index();
+var full = Index();
+var random = new System.Random(341);
+UnityEngine.Bounds Region(float size) => new UnityEngine.Bounds(
+    new UnityEngine.Vector3(random.Next(-120,120),random.Next(-120,120),random.Next(-3,4)),UnityEngine.Vector3.one*size);
+var left = new List<int>();
+var right = new List<int>();
+int checks = 0;
+for(int round=0;round<3;round++)
+{
+    Call(full,"Clear");
+    Call(local,"BeginLocal");
+    for(int i=0;i<10600;i++)
+    {
+        var box = Region(i%400==0 ? 160 : i%6+.1f);
+        Call(local,"Refit",i,box);
+        Call(full,"Add",box);
+    }
+    for(int j=0;j<80;j++)
+    {
+        var query = Region(j%8+1);
+        if (j==10)
+        {
+            var moved = Region(50);
+            Call(full,"Update",15,moved);
+            Call(local,"Update",15,moved);
+        }
+        Call(local,"Query",query,left);
+        Call(full,"Query",query,right);
+        Check(left.SequenceEqual(right),"局部索引漏项或顺序变化");
+        checks++;
+    }
+}
+// 世界实例号不同但人物编号相同。发布后并行读取两份独立索引，每个通道独占游标。
+var other = Kind("Core.Pathfinding.PathWorldKey").GetMethod("SubWorld").Invoke(null, new object[]{37L,1});
+var resident = World.world.units.getSimpleList().First(person => person.isAlive());
+Call(history,"Put",0,Sample(resident));
+Call(history,"Bind",other);
+Check(!(bool)Call(history,"Read",resident,0,null),"小世界继承了主世界同号前态");
+var cursorType = indexType.GetNestedType("Cursor", System.Reflection.BindingFlags.NonPublic);
+var queryRange = AccessTools.Method(indexType,"QueryRange");
+var indexes = new[] { local, full };
+var area = new UnityEngine.Bounds(UnityEngine.Vector3.zero,UnityEngine.Vector3.one*6f);
+for(int w=0;w<2;w++)
+{
+    Call(indexes[w],"BeginLocal");
+    for(int i=0;i<1024;i++)
+        Call(indexes[w],"Refit",i,new UnityEngine.Bounds(UnityEngine.Vector3.right*(i%2==w ? 0 : 50),UnityEngine.Vector3.one));
+    Call(indexes[w],"Publish");
+}
+System.Threading.Tasks.Parallel.For(0,8, lane =>
+{
+    var cursor = Activator.CreateInstance(cursorType,flags,null,new object[]{false},null);
+    var result = new List<int>();
+    var parameters = new object[]{area,result,0,cursor};
+    for(int pass=0;pass<100;pass++)
+    {
+        int w = (lane+pass)%2;
+        queryRange.Invoke(indexes[w],parameters);
+        if(result.Count!=512 || result.Any(id=>id%2!=w)) throw new Exception("跨世界串读");
+    }
+});
+return new { first=first.ToString(), second=second.ToString(), checks, parallelQueries=800 };

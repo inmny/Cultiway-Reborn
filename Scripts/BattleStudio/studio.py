@@ -63,9 +63,9 @@ def cached_catalog():
     return {'spells': [], 'follow': {}}
 
 
-def page(rows, live, port):
+def page(rows, live, port, comparison=None):
     data = cached_catalog()
-    payload = dict(catalog=data, icons=icons(data), rows=rows, live=live, address=f'http://127.0.0.1:{port}/')
+    payload = dict(catalog=data, icons=icons(data), rows=rows, live=live, comparison=comparison, address=f'http://127.0.0.1:{port}/')
     source = (HERE / 'index.html').read_text()
     return (source.replace('/*STYLE*/', (HERE / 'style.css').read_text())
             .replace('/*ROLL*/', (HERE / 'roll.mjs').read_text())
@@ -245,6 +245,7 @@ def main():
     commands.add_argument('--random', nargs='?', const=secrets.randbelow(2**31), type=int, metavar='SEED',
                           help='使用网页同一套算法生成随机对决，可指定种子')
     commands.add_argument('--export', type=Path, help='导出最近几场的网页和原版录像')
+    parser.add_argument('--comparison', type=Path, help='把同场跑分结果附在演武台导出页')
     args = parser.parse_args()
     STATE.mkdir(exist_ok=True, parents=True)
     if args.export:
@@ -258,7 +259,8 @@ def main():
                 break
         for row in rows:
             shutil.copytree(HISTORY / row['id'], args.export / row['id'], dirs_exist_ok=True)
-        (args.export / 'index.html').write_text(page(rows, False, args.port))
+        comparison = json.loads(args.comparison.read_text()) if args.comparison else None
+        (args.export / 'index.html').write_text(page(rows, False, args.port, comparison))
         return
     # 网页和命令行需要共用同一个游戏副本，避免同时装载两个世界。
     import fcntl

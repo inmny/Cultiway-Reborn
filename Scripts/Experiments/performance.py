@@ -11,17 +11,27 @@ SCENES = (
     "crowd",
     "crowd-mixed",
     "crowd-check",
+    "crowd-spread",
+    "crowd-fronts",
+    "crowd-opening",
+    "crowd-spread-opening",
+    "crowd-fronts-opening",
+    "crowd-spread-check",
     "crowd-packed",
     "staged-core",
     "staged-duel",
     "staged-peers",
+    "staged-relay",
     "staged-hundred",
     "unarmed",
     "single",
     "staged-century",
     "town",
     "active",
+    "profile",
     "execution",
+    "space",
+    "membership",
     "mass",
     "diffusion",
 )
@@ -116,12 +126,12 @@ def summarize(row):
 def measure(folder, name, scene, world):
     folder.mkdir(parents=True)
     script = folder / "run.script"
-    if scene in ("town", "mass", "active", "execution"):
+    if scene in ("town", "mass", "active", "profile", "space", "membership", "execution"):
         if not world or not (world / "map.wbox").is_file():
             raise ValueError("需要通过 --world 指定至少两座城市的输入存档")
         code = read(HERE / "population_world.script").replace("__FOLDER__", str(folder))
         code += (
-            read(HERE / "performance" / ("verify_execution.script" if scene == "execution" else "cities.script"))
+            read(HERE / "performance" / (f"verify_{scene}.script" if scene in ("execution", "space", "membership") else "cities.script"))
             .replace("__SOURCE__", str(world))
             .replace("__CASE__", scene)
             .replace("__FOLDER__", str(folder))
@@ -137,7 +147,7 @@ def measure(folder, name, scene, world):
         )
     script.write_text(code, encoding="utf-8")
     result = dev(name, "run", script, "--timeout", 300)["result"]["Result"]
-    if scene in ("diffusion", "execution"):
+    if scene in ("diffusion", "execution", "space", "membership"):
         write(folder / "summary.json", result)
         return
     rows = json.loads(read(folder / "raw.json"))

@@ -783,6 +783,9 @@ function showMeasurements(sample) {
   const list = $('impacts');
   const counts = sample.counts ?? {};
   const work = [
+    ['island.blocks', '多项接触批次'], ['island.groups', '独立求交组次'],
+    ['island.separate', '可分组的扫掠'], ['island.retained', '复用求交'],
+    ['island.seek', '独立定位'], ['island.quiet', '跨过空档'], ['island.covered', '沿用独立时间段'],
     ['prediction.casts', '参与预测'], ['prediction.clocks', '直接求姿态'],
     ['prediction.rewound', '局部回退'], ['prediction.reused', '复用末态'],
     ['prediction.restored', '完整恢复'], ['contact.candidates', '人物候选'],
@@ -1190,3 +1193,70 @@ if (pool.all.length) {
   note('正在从独立游戏读取可用法术…');
 }
 if (state.live) poll(true);
+
+// 性能对照取无录像原始帧的合并分布，和上面的录制事件各有自己的时间基准。
+function benchmarkLabel(key) {
+  const [scene, kind, added, people, mode, speed] = key.split('/');
+  const battles = { crowd: '密集近战', 'crowd-mixed': '修士混战', 'crowd-spread': '十二处分散阵地',
+    'crowd-fronts': '十处百人战场', 'staged-century': '分光剑阵一敌百', profile: '万人分项诊断' };
+  if (scene.endsWith('-opening')) return `${battles[scene.slice(0, -8)]} · 固定首轮`;
+  if (battles[scene]) return battles[scene];
+  const modes = ['普通', '限帧', '协作小步', '协作大步'];
+  const views = { near: '近景', map: '地图', fast: '加速', active: '活动人物', actors: '城镇', clock: '时钟' };
+  const population = +people > 0 ? `${(+people).toLocaleString()} 登记` : `双城 +${(+added).toLocaleString()} 人`;
+  return `${population} · ${views[kind] || kind} · ${modes[mode]} ${speed}`;
+}
+
+function loadComparison(data) {
+  const picker = $('sceneComparison');
+  const entries = Object.entries(data);
+  if (!entries.length || entries.some(([, pair]) => [pair.before, pair.after].some(
+      r => !Number.isFinite(r?.p95) || !Number.isFinite(r?.frames) || !Array.isArray(r?.rounds)))) {
+    throw Error('缺少同场数据');
+  }
+  picker.replaceChildren(...entries.map(([key]) => new Option(benchmarkLabel(key), key)));
+  picker.hidden = false;
+  picker.onchange = () => {
+    const { before, after } = data[picker.value];
+    const rows = [['p95', 'P95 毫秒'], ['p99', 'P99 毫秒'], ['p50', '中位毫秒'], ['fps', '平均帧率'],
+      ['wall', '总耗时 / 秒'], ['slow', '超过 33.33 毫秒的帧'], ['rate', '模拟秒 / 真实秒'], ['minimumActive', '最低活动文明人数'],
+      ['moving', '平均移动人数'], ['targeting', '平均持有目标人数'], ['openings', '开场受理'], ['starts', '构造出招'],
+      ['hits', '实际接触'], ['orders', '行动记录'], ['damage', '实伤笔数'], ['constructedMsPerFrame', '构造毫秒 / 帧'], ['gc', '零代回收'],
+      ['rebuild', '空间刷新毫秒 / 次'], ['u10_checkSmoothMovement', '平滑移动毫秒 / 帧'],
+      ['CheckTargets', '目标执行毫秒 / 帧'], ['FindTargets', '寻找目标毫秒 / 帧'],
+      ['updateDirtyMetaContainersAndCleanup', '组织与清理毫秒 / 帧'], ['checkDirtyUnits', '人物刷新毫秒 / 帧'],
+      ['actors.capture', '人物采集毫秒 / 帧'], ['find.contact', '查找接触毫秒 / 帧'],
+      ['predict', '预测毫秒 / 帧'], ['advance', '推进毫秒 / 帧']];
+    $('metricRows').replaceChildren();
+    for (const [key, name] of rows) {
+      const a = before[key], b = after[key];
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      const tr = $('metricRows').insertRow();
+      tr.insertCell().textContent = name;
+      for (const value of [a,b]) tr.insertCell().textContent = value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+      tr.insertCell().textContent = a ? `${b > a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%` : '—';
+    }
+    $('statistics').hidden = false;
+    $('benchmarkNote').textContent = `每版 ${after.runs} 轮，改前 ${before.frames} 帧，改后 ${after.frames} 帧。` +
+      (picker.value.startsWith('profile/') ? '本组包含方法计时。' : '各轮原始帧合并取分位。') +
+      (before.starts !== after.starts ? ' 两侧自主出招次数不同，请结合下方工作量和固定首轮查看。' : '') +
+      (picker.value.endsWith('-opening') ? ' 守方站定，首轮后停止新招，逐笔核对实际接触。' : '');
+    const times = side => side.rounds.map(r => r.p95.toFixed(2)).join(' / ');
+    $('rounds').textContent = after.runs > 1 ? `各轮 P95 毫秒　改前 ${times(before)}　改后 ${times(after)}` : '';
+  };
+  const largest = entries.filter(([key]) => key.startsWith('active/')).sort((a, b) => b[1].after.minimumActive - a[1].after.minimumActive)[0];
+  if (largest) picker.value = largest[0];
+  picker.onchange();
+}
+$('openComparison').onclick = () => $('comparisonFile').click();
+$('comparisonFile').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try { loadComparison(JSON.parse(await file.text())); }
+  catch { note('请载入同场对照脚本导出的完整 JSON 文件'); }
+  event.target.value = '';
+};
+if (state.comparison) {
+  loadComparison(state.comparison);
+  $('benchmark').open = true;
+}

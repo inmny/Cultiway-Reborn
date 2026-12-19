@@ -1400,6 +1400,12 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
 
         /// <summary>上次完整推进的实际世界时间；不使用可能未包含加速倍率的调度步长。</summary>
         internal double LastWorldTime;
+        /// <summary>本轮可独立按绝对时刻求解的身体，不依赖其它施放的中间末态。</summary>
+        internal bool IndependentPose;
+        /// <summary>由自身阶段、步法、脉冲与转角共同给出的安全上界。只有无作用段可保留。</summary>
+        internal float QuietBoundary;
+        /// <summary>已确认较短时间后仍可继续使用的纯数值作用轨迹。</summary>
+        internal StrikeForecast Forecast;
 
         /// <summary>没有附加行为的固定世界条件，可在没有其他交互时单独计时。</summary>
         internal bool StandingWorldCondition;

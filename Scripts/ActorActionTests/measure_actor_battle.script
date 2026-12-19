@@ -21,13 +21,38 @@ var learn = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.
     .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
 // 重叠压力场专门复核大量同时接触。常规跑分保留原站位与原时长。
 bool packed = scene == "crowd-packed";
-bool verifyContacts = packed || scene == "crowd-check";
+bool fixedOpening = scene.EndsWith("-opening");
+bool fronts = scene.StartsWith("crowd-fronts");
+bool spread = scene.StartsWith("crowd-spread") || fronts;
+float duration = packed ? 1.1f : fronts || fixedOpening ? 1.2f : 7f;
+bool verifyContacts = packed || scene.EndsWith("-check");
+// 十二处阵地各放四对。保留原来的敌意、距离、同组密度和出招顺序。
+if (spread)
+{
+    for (int field = 0; field < (fronts ? 10 : 12); field++)
+    for (int dx = -5; dx <= (fronts ? 19 : 7); dx++)
+    for (int dy = -5; dy <= (fronts ? 11 : 7); dy++)
+    {
+        var tile = World.world.GetTileSimple(26 + field % 4 * 26 + dx, 42 + field / 4 * 26 + dy);
+        tile.Height = 140;
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+}
 var pairs = new List<(Actor source, Actor target, ActiveAbilityHandle handle)>();
 var enemy = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
-for (int i = 0; i < 48; i++)
+for (int i = 0; i < (fronts ? 500 : 48); i++)
 {
     float x = 60.5f + i % 8 * (packed ? .045f : 1.9f);
     float y = 67.5f + i / 8 * (packed ? .045f : 1.8f);
+    if (spread)
+    {
+        int pairsPerField = fronts ? 50 : 4;
+        int columns = fronts ? 10 : 2;
+        int field = i / pairsPerField;
+        int local = i % pairsPerField;
+        x = 26.5f + field % 4 * 26 + local % columns * 1.9f;
+        y = 42.5f + field / 4 * 26 + local / columns * 1.8f;
+    }
     Actor a = Make(x), b = Make(x + .42f);
     b.setKingdom(enemy);
     Place(a, x, y);
@@ -47,7 +72,7 @@ for (int i = 0; i < 48; i++)
                 learn.Invoke(null, new object[] { owner, spell });
             advanced++;
         }
-        CombatStatusEffects.RemoveStatus(actor, hold);
+        if (!fixedOpening || actor == a) CombatStatusEffects.RemoveStatus(actor, hold);
         actor.cancelAllBeh();
         actor.setStatsDirty();
         actor.updateStats();
@@ -60,7 +85,12 @@ for (int i = 0; i < 48; i++)
     pairs.Add((a, b, new ActiveAbilityHandle("content.constructed", a.GetExtend().E, id)));
 }
 int hits = 0, starts = 0, openings = 0;
-void Hit(ConstructedContact hit) { if (participants.Contains(hit.SourceId)) hits++; }
+void Hit(ConstructedContact hit)
+{
+    if (!participants.Contains(hit.SourceId)) return;
+    hits++;
+    if (fixedOpening) contacts.Add(hit);
+}
 void Start(ConstructedCastStarted cast) { if (participants.Contains(cast.SourceId)) starts++; }
 ConstructedAbilityService.ContactConfirmed += Hit;
 ConstructedAbilityService.CastStarted += Start;
@@ -93,6 +123,7 @@ void MeasureStage(int frame, string group, string stage, double duration)
     stageTimes.TryGetValue(key, out double total);
     stageTimes[key] = total + duration;
 }
+var firstRound = fixedOpening ? new HarmonyLib.Harmony("Cultiway.Test.FixedOpening") : null;
 double startWorld = World.world.getCurWorldTime();
 try
 {
@@ -100,6 +131,10 @@ try
         if (ActiveAbilityService.TryUse(pair.source.GetExtend(), pair.handle,
                 new ActiveAbilityTarget(pair.target, pair.target.GetSimPos()), ActiveAbilityUseOrigin.Script))
             openings++;
+    // 全部受理后才关闭新招入口。原有控制、移动、命中和后续动作仍在真实世界推进。
+    if (fixedOpening)
+        firstRound.Patch(service.GetMethods(F).Single(method => method.Name == "Start" && method.IsPrivate),
+            prefix: new HarmonyLib.HarmonyMethod(typeof(OpeningLimit), nameof(OpeningLimit.PreventNext)));
     beginAllocation();
     if (verifyContacts)
     {
@@ -111,7 +146,7 @@ try
     var clock = System.Diagnostics.Stopwatch.StartNew();
     long previousBytes = monoAllocated();
     double previousTime = 0;
-    while (World.world.getCurWorldTime() - startWorld < (packed ? 1.1 : 7.0) && clock.Elapsed.TotalSeconds < 60)
+    while (World.world.getCurWorldTime() - startWorld < duration && clock.Elapsed.TotalSeconds < (fronts ? 180 : 60))
     {
         await Game.NextFrame();
         if (Config.paused)
@@ -130,6 +165,7 @@ try
 finally
 {
     Config.paused = true;
+    firstRound?.UnpatchSelf();
     counter?.SetValue(null, oldCount);
     diagnostic?.SetValue(null, previousDiagnostic);
     observer.SetValue(null, previousObserver);
@@ -137,11 +173,17 @@ finally
     ConstructedAbilityService.ContactConfirmed -= Hit;
     ConstructedAbilityService.CastStarted -= Start;
 }
+if (fixedOpening)
+{
+    var events = contacts.Select(hit => new {hit.AbilityId,hit.SourceId,hit.TargetId,at=hit.WorldTime-startWorld,
+        hit.Position.x,hit.Position.y,hit.Position.z,hit.Stage,hit.ForceApplied,result=hit.Result.ToString()});
+    File.WriteAllText(Path.Combine(folder,"opening.json"),JsonConvert.SerializeObject(events));
+}
 ms.Sort();
 bytes.Sort();
 int Rank(double fraction) => (int)Math.Ceiling((ms.Count - 1) * fraction);
 double elapsed = World.world.getCurWorldTime() - startWorld;
-return new { passed = elapsed >= (packed ? 1 : 7) && hits > 0 && (!packed || workCounts.ContainsKey("contact.parallel")) && openings > 0 && ms.Count > 10,
+return new { passed = elapsed >= duration && openings == pairs.Count && (!fixedOpening || starts == openings) && hits > 0 && (!packed || workCounts.ContainsKey("contact.parallel")) && openings > 0 && ms.Count > 10,
     seconds = elapsed, pausedInSample, participants = participants.Count, advanced, frames = ms.Count, openings, starts, hits,
     medianMs = ms.Count > 0 ? (double?)ms[Rank(.5)] : null, p95Ms = ms.Count > 0 ? (double?)ms[Rank(.95)] : null,
     medianAllocatedBytes = ms.Count > 0 ? (long?)bytes[Rank(.5)] : null,
@@ -149,3 +191,8 @@ return new { passed = elapsed >= (packed ? 1 : 7) && hits > 0 && (!packed || wor
     workCounts, stageCalls, stages = stageTimes.OrderByDescending(x => x.Value).Take(10)
         .Select(x => new { x.Key.group, x.Key.stage, milliseconds = x.Value }).ToArray(),
     gpu = SystemInfo.graphicsDeviceName, width = UnityEngine.Screen.width, height = UnityEngine.Screen.height };
+
+public static class OpeningLimit
+{
+    public static bool PreventNext() => false;
+}

@@ -55,6 +55,7 @@ async Task Scene(string label, int added, int residents, string speed, float zoo
     UnityEngine.Application.targetFrameRate=mode==1?60:-1;
     Cultiway.Const.PerformanceSettings.SwitchFramePriorityScheduler(mode>=2);
     Cultiway.Const.PerformanceSettings.SwitchVanillaLargeSimulationStep(mode==3);
+    if ("__CASE__" == "profile") CityProbe.Start();
     Config.paused=false;
     var clock=System.Diagnostics.Stopwatch.StartNew();
     while(clock.Elapsed.TotalSeconds<1.4) await Game.NextFrame();
@@ -86,19 +87,24 @@ async Task Scene(string label, int added, int residents, string speed, float zoo
     var gc=GC.CollectionCount(0);
     int frame=UnityEngine.Time.frameCount;
     double start=map.getCurWorldTime(), previous=0;
+    bool profile = "__CASE__" == "profile";
+    if (profile) CityProbe.Frame();
     clock.Restart();
-    while("__CASE__"=="active" ? framesMs.Count<400 : clock.Elapsed.TotalSeconds<8)
+    var frames = new List<object>();
+    while(profile || "__CASE__"=="active" ? framesMs.Count<400 : clock.Elapsed.TotalSeconds<8)
     {
         await Game.NextFrame();
         double ms=clock.Elapsed.TotalMilliseconds;
+        if (profile) frames.Add(CityProbe.Frame());
         framesMs.Add(ms-previous);
         previous=ms;
         if("__CASE__"=="active" && framesMs.Count%50==0) CountActive();
     }
     Config.paused=true;
+    if (profile) CityProbe.Stop();
     CountActive();
     if(added>=10000) Check(minimumActive>=10000,"实际活动文明物种少于一万");
-    samples.Add(new {label,counts,minimumActive,added,residents,actors,before,settlement,after=map.getCivWorldPopulation(),endActors=map.units.units_only_civ.Count,
+    samples.Add(new {label,counts,diagnostics=frames,minimumActive,added,residents,actors,before,settlement,after=map.getCivWorldPopulation(),endActors=map.units.units_only_civ.Count,
         speed,mode,framesMs,frameCount=UnityEngine.Time.frameCount-frame,gc=GC.CollectionCount(0)-gc,elapsed=map.getCurWorldTime()-start,
         zoom=camera.orthographicSize,play=MapBox.isRenderGameplay(),width=UnityEngine.Screen.width,height=UnityEngine.Screen.height});
     await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),3600);
@@ -107,7 +113,8 @@ var oldScheduler=Cultiway.Const.PerformanceSettings.EnableFramePriorityScheduler
 var oldLarge=Cultiway.Const.PerformanceSettings.EnableVanillaLargeSimulationStep;
 try
 {
-    if("__CASE__"=="active")
+    if ("__CASE__" == "profile") await Scene("profile",10600,0,"x1",12);
+    else if("__CASE__"=="active")
     {
         foreach(int n in new[]{0,800,2800,5600,10600}) await Scene("active",n,0,"x1",12);
     }
@@ -132,6 +139,87 @@ try
 }
 finally
 {
+    CityProbe.Stop();
     Cultiway.Const.PerformanceSettings.SwitchFramePriorityScheduler(oldScheduler);
     Cultiway.Const.PerformanceSettings.SwitchVanillaLargeSimulationStep(oldLarge);
+}
+
+// 单独计时的诊断场。运行普通跑分时不安装探针。
+public static class CityProbe
+{
+    static Harmony hook;
+    static Dictionary<string,double> timings = new();
+    static Dictionary<string,int> counts = new();
+    static int mainThread;
+    static System.Reflection.PropertyInfo counter;
+    static object previous;
+    static System.Reflection.PropertyInfo stages;
+    static Action<int,string,string,double> oldStages;
+
+    public static void Start()
+    {
+        mainThread = Environment.CurrentManagedThreadId;
+        hook = new Harmony("Cultiway.Test.CityProfile");
+        var assembly = typeof(Cultiway.ModClass).Assembly;
+        var dispatch = assembly.GetType("Cultiway.Core.Combat.Tactical.CombatBatchDispatch");
+        counter = AccessTools.Property(assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace"), "WorkCounted");
+        previous = counter.GetValue(null);
+        counter.SetValue(null, (Action<string,int>)Count);
+        stages = AccessTools.Property(assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace"), "StageCompleted");
+        oldStages = (Action<int,string,string,double>)stages.GetValue(null);
+        stages.SetValue(null, oldStages + (Action<int,string,string,double>)Observe);
+        Add(typeof(MapBox), "checkDirtyUnits", "updateDirtyMetaContainersAndCleanup", "updateActors");
+        Add(typeof(SimObjectsZones), "recalc", "reset", "checkUnits", "checkBuildings", "clearTileUnits", "clearChunkObjects", "clearAllDisposed", "clearCaptureAndDangerZones");
+        Add(typeof(IslandsCalculator), "recalcActors");
+        Add(typeof(BatchActors), "u10_checkSmoothMovement");
+        Add(dispatch, "FindTargets", "CheckTargets");
+    }
+
+    static void Add(Type type, params string[] names)
+    {
+        foreach (string name in names)
+            hook.Patch(AccessTools.Method(type, name), prefix:new HarmonyMethod(typeof(CityProbe),nameof(Begin)),
+                postfix:new HarmonyMethod(typeof(CityProbe),nameof(End)));
+    }
+
+    public static void Begin(out long __state) => __state = System.Diagnostics.Stopwatch.GetTimestamp();
+    public static void End(System.Reflection.MethodBase __originalMethod, long __state)
+    {
+        if (Environment.CurrentManagedThreadId != mainThread) return;
+        string name = __originalMethod.Name;
+        double elapsed = (System.Diagnostics.Stopwatch.GetTimestamp()-__state)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        timings.TryGetValue(name,out double prior);
+        timings[name] = prior + elapsed;
+    }
+
+    static void Observe(int frame,string group,string key,double ms)
+    {
+        if (Environment.CurrentManagedThreadId != mainThread) return;
+        timings.TryGetValue(key, out double previousMs);
+        timings[key] = previousMs + ms;
+    }
+
+    static void Count(string key, int value)
+    {
+        if (Environment.CurrentManagedThreadId != mainThread) return;
+        counts.TryGetValue(key, out int prior);
+        counts[key] = prior + value;
+    }
+
+    public static object Frame()
+    {
+        var result = new { timings, counts };
+        timings = new();
+        counts = new();
+        return result;
+    }
+
+    public static void Stop()
+    {
+        if (hook == null) return;
+        counter.SetValue(null, previous);
+        stages.SetValue(null,oldStages);
+        hook.UnpatchSelf();
+        hook = null;
+    }
 }

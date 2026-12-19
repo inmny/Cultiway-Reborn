@@ -30,7 +30,25 @@ public sealed partial class ConstructedAbilityService
     private static readonly List<AbilityCapsule> barrierShapes = new();
 
     /// <summary>当前路径可能接触的实际屏障。</summary>
-    private static readonly List<int> barrierCandidates = new();
+    [ThreadStatic] private static List<int> barrierCandidates;
+    /// <summary>每条查询线程独占去重表。只在发布新姿态时排斥读取。</summary>
+    [ThreadStatic] private static AbilityContactIndex.Cursor barrierCursor;
+    private static readonly System.Threading.ReaderWriterLockSlim barrierGate = new(System.Threading.LockRecursionPolicy.SupportsRecursion);
+    /// <summary>只作空集快判，具体容量与资格仍在查询时核对。</summary>
+    private static volatile bool groundPublished;
+
+    private static void ClearBarriers()
+    {
+        barrierGate.EnterWriteLock();
+        try
+        {
+            groundPublished = false;
+            barrierIndex.Clear();
+            barriers.Clear();
+            barrierShapes.Clear();
+        }
+        finally { barrierGate.ExitWriteLock(); }
+    }
 
     /// <summary>原版弹丸在出生和反弹时保留真实来源编号，不让对象池换人改变个人敌意。</summary>
     private static readonly ConditionalWeakTable<Projectile, ProjectileSource> projectileSources = new();
@@ -63,8 +81,11 @@ public sealed partial class ConstructedAbilityService
     private static void PublishBarriers()
     {
         // 原版受力会在多个工作线程同时查询，索引的去重标记、候选列表与发布的屏障必须处于同一轮。
-        lock (barrierIndex)
+        if (barriers.Count == 0 && !casts.Exists(static c => c.Cast.Plan.HasBarrier)) return;
+        barrierGate.EnterWriteLock();
+        try
         {
+            bool ground = false;
             barriers.Clear(); barrierIndex.Clear();
             foreach (RunningCast running in casts)
             {
@@ -73,11 +94,14 @@ public sealed partial class ConstructedAbilityService
                 foreach (AbilityCapsule shape in barrierShapes)
                 {
                     if (running.Cast.Role(shape.Node) != ConstructionContactRole.Barrier) continue;
+                    ground |= running.Cast.Plan.Nodes[shape.Node].BlocksGroundActors;
                     barriers.Add(new BarrierContact(running, shape));
                     barrierIndex.Add(AbilityContactIndex.Swept(shape, shape));
                 }
             }
+            groundPublished = ground;
         }
+        finally { barrierGate.ExitWriteLock(); }
     }
 
     /// <summary>筛去已结束、被替换或已耗尽的屏障，容量直接读取当前确认值。</summary>
@@ -86,8 +110,7 @@ public sealed partial class ConstructedAbilityService
         !barrier.Running.Replaced && barrier.Running.Cast.RemainingForce(barrier.Shape.Node) > 0f;
 
     /// <summary>是否存在实际需要阻止敌人地面移动的屏障。</summary>
-    bool ISkillBarrierBridge.HasGroundBarriers => barriers.Exists(b => BarrierLive(b) &&
-        b.Running.Cast.Plan.Nodes[b.Shape.Node].BlocksGroundActors);
+    bool ISkillBarrierBridge.HasGroundBarriers => groundPublished;
 
     /// <summary>真器和剑影的同一次扫掠只消费最先挡到的屏障。</summary>
     internal readonly struct BladeBarrier(float fraction, Vector3 point, Vector3 inward, float strength, System.Action settle,
@@ -400,18 +423,26 @@ public sealed partial class ConstructedAbilityService
     {
         wall = default; fraction = float.PositiveInfinity; point = default; surface = default;
         // 原版受力会在多个工作线程同时查询，索引的去重标记、候选列表与发布的屏障必须处于同一轮。
-        lock (barrierIndex)
+        barrierGate.EnterReadLock();
+        try
         {
-            barrierIndex.Query(AbilityContactIndex.Swept(from, to), barrierCandidates);
+            barrierCandidates ??= new List<int>();
+            barrierCursor ??= new AbilityContactIndex.Cursor(false);
+            barrierIndex.QueryRange(AbilityContactIndex.Swept(from, to), barrierCandidates, 0, barrierCursor);
             foreach (int candidate in barrierCandidates)
             {
                 BarrierContact b = barriers[candidate];
                 if (!BarrierLive(b) || ground && !b.Running.Cast.Plan.Nodes[b.Shape.Node].BlocksGroundActors) continue;
                 if (!allowWaterVeil && b.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) continue;
                 CastAuthority owner = b.Running.Owner(b.Shape.Node);
-                owner.RefreshRelations();
-                bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.Skills.Usage.SkillUseTargetRelation.Hostile, actor)
-                    : owner.IsHostileTo(kingdom, actorId);
+                bool hostile;
+                lock (owner)
+                {
+                    owner.RefreshRelations();
+                    hostile = actor != null && (kingdom == null || kingdom == actor.kingdom)
+                        ? owner.Matches(Core.Skills.Usage.SkillUseTargetRelation.Hostile, actor)
+                        : owner.IsHostileTo(kingdom, actorId);
+                }
                 if (!hostile || !AbilityPairSweep.Find(from, to, b.Shape, b.Shape, out float at,
                     out Vector3 contact, out Vector3 normal)) continue;
                 // 墙出现在身体边缘时仍允许向外离开，不把人永远锁在起点。
@@ -421,6 +452,7 @@ public sealed partial class ConstructedAbilityService
             }
             return !float.IsPositiveInfinity(fraction);
         }
+        finally { barrierGate.ExitReadLock(); }
     }
 
     /// <summary>在真实拦截边界消费容量，下一次预测从已消费的状态起步。</summary>

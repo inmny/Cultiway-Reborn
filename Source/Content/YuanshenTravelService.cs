@@ -44,7 +44,8 @@ public static class YuanshenTravelService
     {
         if (initialized) return;
         initialized = true;
-        SkillCasterContextService.RegisterResolver(ResolveCasterContext);
+        SkillCasterContextService.RegisterResolver(ResolveCasterContext,
+            Friflo.Engine.ECS.ComponentTypes.Get<YuanshenSoulCarrierState, BodylessYuanshenState, YuanshenRuntimeState>());
         SkillCastPlanner.RegisterCastValidator(CanCastFromCarrier);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Avoidance, ScaleOutsideBodyWeaponDamage);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Avoidance, FilterSoulCarrierDamage);
@@ -91,9 +92,8 @@ public static class YuanshenTravelService
     public static bool CanTargetSoulCarrier(Actor attacker, BaseSimObject target)
     {
         if (target == null || !target.isActor() ||
-            !target.a.GetExtend().HasComponent<YuanshenSoulCarrierState>()) return true;
-        if (target.a.GetExtend().TryGetComponent(out YuanshenSoulCarrierState targetState) &&
-            targetState.action == YuanshenSoulCarrierAction.Broken) return false;
+            !target.a.TryReadExtend(out var carrier) || !carrier.TryGetComponent(out YuanshenSoulCarrierState targetState)) return true;
+        if (targetState.action == YuanshenSoulCarrierAction.Broken) return false;
         if (attacker == null || attacker.isRekt()) return false;
 
         ActorExtend caster = attacker.GetExtend();

@@ -153,6 +153,20 @@ internal sealed class GeoRegionMembershipSnapshot
         }
     }
 
+    /// <summary>按已有双向归属表登记成员，热路径无需逐人分配两层迭代器。</summary>
+    internal void ListMember(int tileId, Actor actor)
+    {
+        ValidateTileId(tileId);
+        int offset = tileId * LayerCount;
+        for (int i = offset; i < offset + LayerCount; i++)
+        {
+            int slot = regionSlotByTileLayer[i];
+            if ((uint)slot >= (uint)regions.Count) continue;
+            GeoRegion region = regions[slot].Region;
+            if (region != null && region.isDirtyUnits() && !region.isRekt()) region.listUnit(actor);
+        }
+    }
+
     /// <summary>返回地区包含的地块编号只读列表；地区不存在时返回空列表。</summary>
     internal IReadOnlyList<int> GetTileIds(GeoRegion region)
     {
