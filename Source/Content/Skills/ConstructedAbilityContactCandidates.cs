@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Performance;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -27,22 +28,31 @@ public sealed partial class ConstructedAbilityService
     private void CollectContactSweeps(float step, ref ContactChoice? first, Action<ContactChoice> include)
     {
         int count = contactSweeps.Count;
+        if (count == 0) return;
+        FrameWorkTrace.Count("contact.sweeps", count);
         float until = first?.Fraction ?? 1f;
-        // 复杂形体可能只有少量候选。独立求交共享同一截止点，按原顺序缩短有效窗口。
         int work = 0;
         if (count >= 8)
             for (int i = 0; i < count; i++) work += contactSweeps[i].Cost;
-        if (work >= 512 || count == ContactSweepBlock)
+        bool parallel = work >= 512 || count == ContactSweepBlock;
+        if (parallel)
         {
+            // 不同区间各自独占输出，昂贵的模型检查不会拖住后续全批。
+            FrameWorkTrace.Count("contact.parallel", count);
             AbilityBatch.RunIndependent(count, work, Evaluate);
-            for (int i = 0; i < count; i++)
-                if (contactSweepHits[i] is { } hit) include(contactSweepTargets[i].Resolve(hit, step));
         }
-        else
+        for (int i = 0; i < count; i++)
         {
-            for (int i = 0; i < count; i++)
-                if (contactSweeps[i].Find(first?.Fraction ?? 1f) is { } hit)
-                    include(contactSweepTargets[i].Resolve(hit, step));
+            float latest = first?.Fraction ?? 1f;
+            ContactSweepHit? candidate = parallel ? contactSweepHits[i] : contactSweeps[i].Find(latest);
+            if (VerifyPredictions)
+            {
+                var serial = contactSweeps[i].Find(parallel ? until : latest, true);
+                if (!System.Nullable.Equals(candidate, serial))
+                    throw new System.InvalidOperationException("分组求交与顺序检查不一致");
+                FrameWorkTrace.Count("verify.sweep");
+            }
+            if (candidate is { } hit) include(contactSweepTargets[i].Resolve(hit, step));
         }
         contactSweeps.Clear();
         contactSweepTargets.Clear();
@@ -68,11 +78,11 @@ public sealed partial class ConstructedAbilityService
             leftEnd.IsBox || rightEnd.IsBox ? 8 : 2;
 
         /// <summary>只用已取得的几何数据查找一个接触。</summary>
-        internal ContactSweepHit? Find(float latest = 1f)
+        internal ContactSweepHit? Find(float latest = 1f, bool reference = false)
         {
             float end = latest < until ? latest : until;
             if (!AbilityPairSweep.FindMeasured(leftStart, leftEnd, rightStart, rightEnd, from, end, exclusiveUntil,
-                    leftSpeed, rightSpeed, out float at, out Vector3 point, out Vector3 normal)) return null;
+                    reference ? float.NaN : leftSpeed, reference ? float.NaN : rightSpeed, out float at, out Vector3 point, out Vector3 normal)) return null;
             float fraction = Mathf.Lerp(from, 1f, at);
             return fraction <= end && fraction < exclusiveUntil ? new ContactSweepHit(fraction, point, normal) : null;
         }

@@ -283,6 +283,11 @@ def export_run(config, result, dest):
             frames=len(frames), p95=round(frames[math.ceil(len(frames)*.95)-1], 2),
             slow=sum(ms > 1000/30 for ms in frames), collections=result['collections'],
             stages={name: round(total/len(frames), 3) for name, total in stages.items()},
+            counts=result.get('counts', {}),
+            views=result.get('views', []),
+            pathStride=result.get('pathStride', 1),
+            paths=sorted(result.get('paths', []), key=lambda item: item['t']),
+            touches=sorted(result.get('traces', []), key=lambda item: item['t']),
             contacts=[dict(t=round(f['t'], 3), x=round(f['x'], 2), y=round(f['y'], 2),
                            z=round(f['Height'], 2), loss=f['HealthLost'])
                       for f in sorted(result['facts'], key=lambda item: item['t']) if f['HealthLost'] > 0],

@@ -24,7 +24,7 @@ public sealed partial class ConstructedAbilityService
         if (!simulation.actorsSampled)
         {
             if (simulation.history.ContainsKey(actor.data.id))
-                simulation.history[actor.data.id] = (SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor));
+                simulation.history[actor.data.id] = (actor.data, SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor));
             return;
         }
 
@@ -76,11 +76,7 @@ public sealed partial class ConstructedAbilityService
             }
 
             var motion = new ActorMotion(actor, change.Key, from, foot, fromHeight, height, body);
-            float reach = Mathf.Max(height, fromHeight) * (1f + (body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
-                                                           (body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
-            var start = new AbilityCapsule(0, from, from, reach, null);
-            var end = new AbilityCapsule(0, foot, foot, reach, null);
-            Bounds bounds = AbilityContactIndex.Swept(start, end);
+            Bounds bounds = motion.SweptBounds();
             if (existing)
             {
                 actors[index] = motion;

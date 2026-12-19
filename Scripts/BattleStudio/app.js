@@ -522,6 +522,7 @@ function showBoard(on) {
   $('switch').hidden = !current;
   $('switch').textContent = drawing ? '看实录' : '看阵位';
   if (drawing) {
+    $('contactLayer').hidden = true;
     video.pause();
     previewStart = performance.now();
   } else {
@@ -694,11 +695,85 @@ function eventName(event) {
   if (event.kind === 'follow') return `↳ ${label}`;
   return swarm ? `${label} · ${layouts[swarm.To]} ${spellCount(card)}` : label;
 }
+// 录像按游戏秒重采样，诊断也沿用游戏秒。相机与触点都取当时的原版投影。
+let traceFrame;
+function firstAt(items, time) {
+  let start = 0, end = items.length;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (items[middle].t < time) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+function drawContacts() {
+  cancelAnimationFrame(traceFrame);
+  const layer = $('contactLayer');
+  const sample = current?.performance;
+  layer.hidden = drawing || !$('traceEnabled').checked || !sample?.views?.length || !video.videoWidth;
+  if (layer.hidden) return;
+  const time = video.currentTime;
+  const right = firstAt(sample.views, time);
+  const prior = sample.views[right - 1];
+  const next = sample.views[right];
+  const view = !next || (prior && time - prior.t <= next.t - time) ? prior : next;
+  if (layer.width !== video.videoWidth || layer.height !== video.videoHeight) {
+    layer.width = video.videoWidth;
+    layer.height = video.videoHeight;
+  }
+  const ctx = layer.getContext('2d');
+  ctx.clearRect(0, 0, layer.width, layer.height);
+  const scale = layer.height / (2 * view.size);
+  const horizontal = view.aspect > 0 ? layer.width / (2 * view.size * view.aspect) : scale;
+  const x = world => layer.width * 0.5 + (world - view.x) * horizontal;
+  const y = world => layer.height * 0.5 - (world - view.y) * scale;
+  ctx.lineWidth = Math.max(2, layer.height / 360);
+  const paths = sample.paths ?? [];
+  for (let i = firstAt(paths, time - 0.08); i < paths.length; i++) {
+    const path = paths[i];
+    if (path.t > time + 0.02) break;
+    if (path.t + path.actual < time - 0.06) continue;
+    const a = path.axis;
+    ctx.strokeStyle = path.actual < path.step ? '#ff9944' : '#6bf6ec';
+    ctx.beginPath();
+    ctx.moveTo(x(a[0]), y(a[1]));
+    ctx.lineTo(x(a[4]), y(a[5]));
+    ctx.lineTo(x(a[6]), y(a[7]));
+    ctx.lineTo(x(a[2]), y(a[3]));
+    ctx.stroke();
+    if (!path.mesh && path.radius > 0) {
+      ctx.beginPath();
+      ctx.ellipse(x(a[4]), y(a[5]), path.radius * horizontal, path.radius * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  for (const group of [sample.contacts, sample.touches ?? []]) {
+    for (let i = firstAt(group, time - 0.24); i < group.length; i++) {
+      const hit = group[i];
+      if (hit.t > time + 0.02) break;
+      ctx.beginPath();
+      ctx.arc(x(hit.x), y(hit.y + hit.z), 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffdc75';
+      ctx.fill();
+      ctx.strokeStyle = '#3c2118';
+      ctx.stroke();
+    }
+  }
+  if (!video.paused) traceFrame = requestAnimationFrame(drawContacts);
+}
+$('traceEnabled').onchange = drawContacts;
+for (const event of ['seeked', 'loadeddata', 'play', 'pause']) video.addEventListener(event, drawContacts);
+
 function showMeasurements(sample) {
+  $('traceOption').hidden = !sample?.views?.length;
+  $('contactLayer').hidden = true;
+  cancelAnimationFrame(traceFrame);
   $('measurements').hidden = !sample;
   $('impacts').replaceChildren();
   if (!sample) return;
-  const timings = [['sweep.mesh', '网格求交'], ['spell.advance', '法术推进'], ['spell.present', '法术绘制']]
+  const timings = [['sweep.mesh', '网格求交'], ['spell.advance', '法术推进'], ['spell.present', '法术绘制'],
+    ['actors.capture', '采集人物'], ['predict', '预测'], ['find.contact', '查询接触'],
+    ['predict.restore', '恢复前态'], ['resolve.contact', '结算接触']]
     .filter(([key]) => key in sample.stages)
     .map(([key, label]) => `${label} ${sample.stages[key]} ms/帧`);
   $('captureTimes').textContent = [
@@ -706,20 +781,33 @@ function showMeasurements(sample) {
     `GC ${sample.collections} 次`, ...timings,
   ].join('　');
   const list = $('impacts');
-  if (!sample.contacts.length) list.textContent = '本场法术记录里没有实际扣血的触点。';
+  const counts = sample.counts ?? {};
+  const work = [
+    ['prediction.casts', '参与预测'], ['prediction.clocks', '直接求姿态'],
+    ['prediction.rewound', '局部回退'], ['prediction.reused', '复用末态'],
+    ['prediction.restored', '完整恢复'], ['contact.candidates', '人物候选'],
+    ['contact.sweeps', '几何扫掠'], ['contact.parallel', '并行分组'],
+  ].filter(([key]) => counts[key] > 0).map(([key, label]) => `${label} ${counts[key].toLocaleString()} 次`);
+  if (sample.pathStride > 1) work.push(`轴迹每 ${sample.pathStride} 条显示一条，接触和实伤完整记录`);
+  $('workCounts').hidden = !work.length;
+  $('workCounts').textContent = work.join('　');
+  const events = [...sample.contacts, ...(sample.touches ?? [])].sort((a, b) => a.t - b.t);
+  if (!events.length) list.textContent = '本场未记录到实伤或战技接触。';
   let index = 0;
   function append() {
-    const end = Math.min(index + 32, sample.contacts.length);
+    const end = Math.min(index + 32, events.length);
     for (; index < end; index++) {
-      const hit = sample.contacts[index];
+      const hit = events[index];
       const jump = document.createElement('button');
-      jump.textContent = `${hit.t}s　−${hit.loss}　(${hit.x}, ${hit.y})　高 ${hit.z}`;
+      const outcome = hit.loss != null ? `−${hit.loss}` : (hit.force ? '接触并受力' : '接触');
+      jump.textContent = `${hit.t.toFixed(2)}s　${outcome}　(${hit.x.toFixed(2)}, ${hit.y.toFixed(2)})　高 ${hit.z.toFixed(2)}`;
+      if (hit.ability) jump.title = `${hit.ability} · ${hit.source} → ${hit.target} · ${hit.result}`;
       jump.onclick = () => { showBoard(false); video.currentTime = Math.max(0, hit.t - 0.16); };
       list.append(jump);
     }
-    if (index < sample.contacts.length) {
+    if (index < events.length) {
       const more = document.createElement('button');
-      more.textContent = `继续查看剩余 ${sample.contacts.length - index} 笔`;
+      more.textContent = `继续查看剩余 ${events.length - index} 笔`;
       more.onclick = () => { more.remove(); append(); };
       list.append(more);
     }

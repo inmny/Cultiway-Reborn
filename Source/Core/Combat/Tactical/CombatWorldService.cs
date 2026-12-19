@@ -196,7 +196,7 @@ public static partial class CombatWorldService
                actor.current_tile != null &&
                !actor.under_forces &&
                !actor.isInMagnet() &&
-               !ControllableUnit.isControllingUnit(actor);
+               (ControllableUnit.count() == 0 || !ControllableUnit.isControllingUnit(actor));
     }
 
     /// <summary>判断直接 tryToAttack 调用是否属于战术层负责的敌对攻击。</summary>
@@ -324,7 +324,15 @@ public static partial class CombatWorldService
     /// </summary>
     public static bool PlanSynchronously(Actor actor)
     {
-        CombatPlanningWorkItem item = PreparePlanning(actor);
+        if (!ShouldTakeOver(actor)) return IsEngaged(actor);
+        return PlanOwned(actor);
+    }
+
+    /// <summary>普通批次与协作批次在相同入口准备战术快照，只在执行阶段选择调度方式。</summary>
+    /// <param name="actor">已经核实战术接管权的人物。</param>
+    private static bool PlanOwned(Actor actor)
+    {
+        CombatPlanningWorkItem item = PrepareOwned(actor);
         if (item == null) return IsEngaged(actor);
         item.Plan();
         item.Commit();
@@ -335,9 +343,13 @@ public static partial class CombatWorldService
     /// 在 b2 阶段推进既有计划，必要时执行动作或触发无进展恢复。
     /// 返回 true 表示本帧已经出手或原地等待，应阻止后续 AI 行为；移动中的计划返回 false。
     /// </summary>
-    public static bool TickExecution(Actor actor, float elapsed)
+    public static bool TickExecution(Actor actor, float elapsed) =>
+        ShouldTakeOver(actor) && ExecutePlan(actor, elapsed);
+
+    /// <summary>批次已经取得执行权，直接推进同一份战斗计划。</summary>
+    /// <param name="actor">当前人物。</param><param name="elapsed">实际经过的世界秒数。</param>
+    private static bool ExecutePlan(Actor actor, float elapsed)
     {
-        if (!ShouldTakeOver(actor)) return false;
         if (!ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime))
         {
             if (actor.attack_target.isRekt()) return false;
@@ -497,9 +509,10 @@ public static partial class CombatWorldService
     /// <summary>供平滑移动入口查询战术动作是否暂时冻结位移。</summary>
     internal static bool ShouldPauseMovement(Actor actor)
     {
+        long id = actor.getID();
         return CombatControl.BlocksMovement(actor) ||
-               ActorActionControl.StopsMovement(actor.getID()) ||
-               ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) &&
+               ActorActionControl.StopsMovement(id) ||
+               ActorStates.Count != 0 && ActorStates.TryGetValue(id, out CombatActorRuntime runtime) &&
                CombatMovementService.ShouldPause(runtime, CurrentTime);
     }
 
@@ -524,9 +537,12 @@ public static partial class CombatWorldService
     /// <summary>
     /// 给协作模拟器准备一份主线程快照。返回 null 表示本轮无需重新规划。
     /// </summary>
-    public static CombatPlanningWorkItem PreparePlanning(Actor actor)
+    public static CombatPlanningWorkItem PreparePlanning(Actor actor) => ShouldTakeOver(actor) ? PrepareOwned(actor) : null;
+
+    /// <summary>按当前仇恨和实际感知时钟判断，完整快照只为本轮能够规划的人物生成。</summary>
+    /// <param name="actor">当前人物。</param>
+    internal static CombatPlanningWorkItem PrepareOwned(Actor actor)
     {
-        if (!ShouldTakeOver(actor)) return null;
         if (actor._update_done ||
             actor._beh_skip && !IsEngaged(actor) ||
             CombatControl.Incapacitated(actor) || actor.hasTag("frozen_ai") ||
@@ -3494,7 +3510,7 @@ public static partial class CombatWorldService
     private static bool TryGetExistingGroupState(Actor actor, out CombatGroupRuntime runtime)
     {
         runtime = null;
-        return TryResolveCombatGroup(actor, out CombatGroupKey key, out _) &&
+        return GroupStates.Count != 0 && TryResolveCombatGroup(actor, out CombatGroupKey key, out _) &&
                GroupStates.TryGetValue(key, out runtime);
     }
 

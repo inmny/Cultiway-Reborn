@@ -33,8 +33,11 @@ internal static class CombatBatchDispatch
         Actor[] actors = batch._array;
         int count = batch._count;
         for (int i = 0; i < count; i++)
-            if (!CombatWorldService.TryUpdateEnemyTarget(actors[i], batch._elapsed))
-                actors[i].b2_checkCurrentEnemyTarget(batch._elapsed);
+        {
+            Actor actor = actors[i];
+            if (TacticalCombatSettings.Enabled && !CombatWorldService.HasTargetWork(actor)) continue;
+            if (!CombatWorldService.TryUpdateEnemyTarget(actor, batch._elapsed)) actor.b2_checkCurrentEnemyTarget(batch._elapsed);
+        }
     }
 
     /// <summary>普通批量路径直接准备共同计划；不接管的人物继续调用原入口。</summary>
@@ -45,8 +48,11 @@ internal static class CombatBatchDispatch
         Actor[] actors = batch._array;
         int count = batch._count;
         for (int i = 0; i < count; i++)
-            if (!CombatWorldService.TryUpdateEnemySearch(actors[i]))
-                actors[i].b3_findEnemyTarget(batch._elapsed);
+        {
+            Actor actor = actors[i];
+            if (actor._update_done) continue;
+            if (!CombatWorldService.TryUpdateEnemySearch(actor)) actor.b3_findEnemyTarget(batch._elapsed);
+        }
     }
 
     /// <summary>结束世界时释放批次引用，新世界按自己的任务重新绑定。</summary>

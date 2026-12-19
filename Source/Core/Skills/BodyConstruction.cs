@@ -285,10 +285,10 @@ public sealed class CompiledBodyConstruction
     public bool MayContact => HasTouchRelations || HasControlRelations;
 
     /// <summary>是否有需要真实双方控制的关系。</summary>
-    public bool HasControlRelations => Relations.Any(r => r.Kind is BodyRelationKind.Brace or BodyRelationKind.Grab or BodyRelationKind.Deflect or BodyRelationKind.Disarm);
+    public bool HasControlRelations { get; }
 
     /// <summary>身体普通命中与控制接触分别确认。</summary>
-    public bool HasTouchRelations => implicitRelations || Relations.Any(r => r.Kind == BodyRelationKind.Touch);
+    public bool HasTouchRelations { get; }
 
     /// <summary>旧资料没有显式关系，继续采用原实际接触。</summary>
     private readonly bool implicitRelations;
@@ -434,6 +434,8 @@ public sealed class CompiledBodyConstruction
         if (source != null && body.WeaponForm != null && !primaryGrip)
             throw new InvalidDataException("Body/Construction/Relations：借用器物缺少实际握持关系");
         Relations = relations.AsReadOnly();
+        HasTouchRelations = implicitRelations || Relations.Any(r => r.Kind == BodyRelationKind.Touch);
+        HasControlRelations = Relations.Any(r => r.Kind is BodyRelationKind.Brace or BodyRelationKind.Grab or BodyRelationKind.Deflect or BodyRelationKind.Disarm);
     }
 
     /// <summary>资料边界解析同一构造的真实输入。</summary>

@@ -19,6 +19,20 @@ internal sealed class BodySurfaceMesh
     /// <summary>真实三角面的面积中心，不使用人物包络中心代替。</summary>
     internal readonly Vector3 Center;
 
+    /// <summary>冻结时算好绕面积中心的最大转动半径，其余支点仍用完整顶点计算。</summary>
+    private readonly float centerRadius;
+
+    /// <summary>同一份网格在飞行、扫掠与粗筛中使用相同的转动半径。</summary>
+    /// <param name="pivot">本次转轴原点。</param>
+    internal float RadiusAt(Vector3 pivot) => pivot.Equals(Center) ? centerRadius : MeasureRadius(pivot);
+
+    private float MeasureRadius(Vector3 pivot)
+    {
+        float radius = 0f;
+        foreach (Vector3 point in Points) radius = Mathf.Max(radius, Vector3.Distance(point, pivot));
+        return radius;
+    }
+
     /// <summary>环境三角面索引与复用查询空间。</summary>
     private AbilityContactIndex index;
 
@@ -62,6 +76,7 @@ internal sealed class BodySurfaceMesh
         Points = points.ToArray();
         Triangles = triangles.ToArray();
         Prepare(out Edges, out Bounds, out Faces, out Center);
+        centerRadius = MeasureRadius(Center);
     }
 
     /// <summary>接收采集边界已经冻结的环境资料，不持有游戏或外部模型对象。</summary>
@@ -71,6 +86,7 @@ internal sealed class BodySurfaceMesh
         Points = points;
         Triangles = triangles;
         Prepare(out Edges, out Bounds, out Faces, out Center);
+        centerRadius = MeasureRadius(Center);
     }
 
     /// <summary>一次建立整体、逐面范围和不重复有限边，后续扫掠复用。</summary>

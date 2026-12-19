@@ -10,6 +10,8 @@ ACTIONS = ROOT / "Scripts/ActorActionTests"
 SCENES = (
     "crowd",
     "crowd-mixed",
+    "crowd-check",
+    "crowd-packed",
     "staged-core",
     "staged-duel",
     "staged-peers",
@@ -18,6 +20,8 @@ SCENES = (
     "single",
     "staged-century",
     "town",
+    "active",
+    "execution",
     "mass",
     "diffusion",
 )
@@ -112,12 +116,12 @@ def summarize(row):
 def measure(folder, name, scene, world):
     folder.mkdir(parents=True)
     script = folder / "run.script"
-    if scene in ("town", "mass"):
+    if scene in ("town", "mass", "active", "execution"):
         if not world or not (world / "map.wbox").is_file():
             raise ValueError("需要通过 --world 指定至少两座城市的输入存档")
         code = read(HERE / "population_world.script").replace("__FOLDER__", str(folder))
         code += (
-            read(HERE / "performance/cities.script")
+            read(HERE / "performance" / ("verify_execution.script" if scene == "execution" else "cities.script"))
             .replace("__SOURCE__", str(world))
             .replace("__CASE__", scene)
             .replace("__FOLDER__", str(folder))
@@ -133,7 +137,7 @@ def measure(folder, name, scene, world):
         )
     script.write_text(code, encoding="utf-8")
     result = dev(name, "run", script, "--timeout", 300)["result"]["Result"]
-    if scene == "diffusion":
+    if scene in ("diffusion", "execution"):
         write(folder / "summary.json", result)
         return
     rows = json.loads(read(folder / "raw.json"))
@@ -172,6 +176,8 @@ def measure(folder, name, scene, world):
             "scripted",
             "openings",
             "stages",
+            "stageCalls",
+            "workCounts",
         ):
             if key in result:
                 rows[0][key] = result[key]

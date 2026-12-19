@@ -41,7 +41,7 @@ internal static class ResidentActivity
     private static bool Safe(Actor actor) => actor != null && actor.data != null && actor.isAlive() &&
         actor.city != null && actor.city.isAlive() && OutOfView(actor) && !actor.city.isInDanger() &&
         !actor.has_attack_target && !actor.isFighting() && !actor.under_forces && !actor.isInAir() &&
-        !actor.hasAnyStatusEffect() && !MoveCamera.isCameraFollowingUnit(actor) && !actor.isInsideSomething() && !actor.is_moving && !actor.isHungry() && !actor.isWarrior() &&
+        PopulationRegister.TimersOnly(actor) && !MoveCamera.isCameraFollowingUnit(actor) && !actor.isInsideSomething() && !actor.is_moving && !actor.isHungry() && !actor.isWarrior() &&
         !actor.isBaby() && !actor.isCarryingResources() && !actor.current_tile.isOnFire() &&
         (actor.getHealth() == actor.getMaxHealth() || actor.GetExtend().E.HasComponent<Crafting.ElixirCourse>()) &&
         !SupplyOrders.Assigned(actor.id) &&

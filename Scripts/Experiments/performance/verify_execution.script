@@ -1,0 +1,75 @@
+// 接 population_world.script。用真实状态管理器做计时资料往返，并检查战术休眠与事件唤醒。
+await Load(@"__SOURCE__");
+var map = World.world;
+var home = map.cities.list.First(c => c.isAlive() && c.units.Any(a => a.isAlive() && a.asset.civ));
+var model = home.units.First(a => a.isAlive() && a.asset.civ);
+Actor Spawn() => map.units.createNewUnit(model.asset.id, model.current_tile, pAdultAge:true, pSpawnWithItems:false);
+var left = Spawn();
+var right = Spawn();
+map.units.checkContainer();
+var combat = typeof(Cultiway.Core.Combat.Tactical.CombatWorldService);
+var due = AccessTools.Method(combat, "SearchDue");
+bool Due() => (bool)due.Invoke(null, new object[]{left});
+left._timeout_targets = 2;
+Check(!Due(), "未到期的和平居民被送去规划");
+AccessTools.Method(combat,"WakeForNearbyThreat").Invoke(null,new object[]{left});
+Check(Due(), "威胁没有立即唤醒");
+left._timeout_targets = 2;
+left.becomeLoversWith(right);
+Check(left.hasStatus("fell_in_love") && (bool)Run("TimersOnly", left), "表现未能交接");
+var rowType = registry.GetNestedType("Cohort", System.Reflection.BindingFlags.NonPublic);
+var row = Activator.CreateInstance(rowType, true);
+Run("SaveTimers", left, row);
+var original = left.getStatusesDict()["fell_in_love"];
+double remaining = original.getRemainingTime();
+var restored = Spawn();
+restored.setHappiness(0);
+int before = restored.data.happiness;
+Run("ResumeTimers", restored, row);
+Run("ResumeTimers", restored, row);
+Check(restored.data.happiness == before, "恢复重复增加幸福");
+Check(Math.Abs(restored.getStatusesDict()["fell_in_love"].getRemainingTime() - remaining) < .001, "恢复时长变化");
+Check(restored.addStatusEffect("burning", 2f, false) && !(bool)Run("TimersOnly", restored), "持续伤害错误脱离执行者");
+var timers = (Dictionary<string,double>)AccessTools.Field(rowType, "Timers").GetValue(row);
+timers["fell_in_love"] = map.getCurWorldTime() - 1;
+var expired = Spawn();
+Run("ResumeTimers", expired, row);
+Check(!expired.hasStatus("fell_in_love"), "已过期状态复发");
+left.addAggro(right);
+Check(Due(), "明确仇恨被到期判断跳过");
+Check(!(bool)Run("TimersOnly", left), "有结束行为的愤怒与表现共存时错误交接");
+// 同一个实体仓库先查空集合，再追加关系、改变时限及移除组件，不允许漏掉新出现的等待。
+var waiting = Spawn();
+var owner = waiting.GetExtend().E;
+var waitType = combat.Assembly.GetType("Cultiway.Core.Components.StatusActionWait", true);
+var entityType = typeof(Friflo.Engine.ECS.Entity);
+var attach = entityType.GetMethod("AddComponent", Type.EmptyTypes).MakeGenericMethod(waitType);
+var detach = entityType.GetMethod("RemoveComponent", Type.EmptyTypes).MakeGenericMethod(waitType);
+bool Blocked(float native = -1f)
+{
+    waiting.timer_action = native;
+    waiting._update_done = false;
+    waiting.u8_checkUpdateTimers(.02f);
+    return waiting._update_done;
+}
+Friflo.Engine.ECS.Entity AddWait()
+{
+    var instance = Cultiway.ModClass.L.StatusEffectLibrary.list.First().NewEntity();
+    instance.AddComponent(new Cultiway.Core.Components.AliveTimer { value = 0f });
+    instance.AddComponent(new Cultiway.Core.Components.AliveTimeLimit { value = 3f });
+    Friflo.Engine.ECS.RelationExtensions.AddRelation(owner, new Cultiway.Core.Components.StatusRelation { status = instance });
+    Cultiway.ModClass.I.CommandBuffer.Playback();
+    attach.Invoke(instance, null);
+    return instance;
+}
+Check(!Blocked() && Blocked(1f), "原版等待错误");
+var one = AddWait();
+Check(Blocked(), "首次等待未唤起查询");
+var two = AddWait();
+one.GetComponent<Cultiway.Core.Components.AliveTimer>().value = 3f;
+Check(Blocked(), "第一个到期时第二个等待丢失");
+detach.Invoke(two, null);
+Check(!Blocked(), "到期实例仍阻塞");
+detach.Invoke(one, null);
+Check(!Blocked() && Blocked(1f), "移除最后一个等待标记后原版行为异常");
+return new {remaining,before,after=restored.data.happiness, wake=true, expired=true, burning=true, stacked=true};

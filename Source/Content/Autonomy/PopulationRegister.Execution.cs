@@ -96,15 +96,38 @@ internal static partial class PopulationRegister
         }
     }
 
-    /// <summary>只有不需要动作、伤害、受击或结束回调的原版计时状态可以脱离执行者。</summary>
-    private static bool TimersOnly(Actor actor)
+    /// <summary>允许归档的原版表现。只声明已核查过的回调，换成外部委托后仍保留执行者。</summary>
+    private static readonly HashSet<string> presentation = new(StringComparer.Ordinal)
+    {
+        "fell_in_love", "singing", "laughing", "swearing", "crying"
+    };
+
+    /// <summary>不允许在恢复时重放首次收益。持续机制、死亡、受击和解除回调必须留在原执行者上。</summary>
+    /// <param name="asset">当前生效的状态资料。</param>
+    private static bool CanSuspend(StatusAsset asset)
+    {
+        if (asset == null || asset.action_finish != null || asset.action_death != null || asset.action_get_hit != null)
+            return false;
+        if (asset.action == null && asset.action_on_receive == null) return true;
+        return presentation.Contains(asset.id) && Original(asset.action) && Original(asset.action_on_receive);
+
+        static bool Original(Delegate callback)
+        {
+            if (callback == null) return true;
+            var source = callback.Method.DeclaringType;
+            return (source == typeof(StatusLibrary) || source?.DeclaringType == typeof(StatusLibrary)) &&
+                   callback.GetInvocationList().Length == 1;
+        }
+    }
+
+    /// <summary>只持有计时或表现的居民可以继续查验任务、关系和地点。</summary>
+    internal static bool TimersOnly(Actor actor)
     {
         if (!actor.hasAnyStatusEffect()) return true;
         foreach (var status in actor.getStatuses())
         {
             var asset = status.asset;
-            if (asset == null || asset.action != null || asset.action_finish != null || asset.action_death != null ||
-                asset.action_get_hit != null || asset.action_on_receive != null || status.is_finished ||
+            if (!CanSuspend(asset) || status.is_finished ||
                 !(status.getRemainingTime() > 0) || double.IsInfinity(status.getRemainingTime())) return false;
         }
         return true;
@@ -114,16 +137,23 @@ internal static partial class PopulationRegister
     {
         /// <summary>与原版状态管理器共用模拟秒截止时间，只有带计时状态的个人才分配。</summary>
         public Dictionary<string, double> Timers;
+        /// <summary>下一次视觉脉冲相对到期时刻的偏移，切换世界时两者同步平移。</summary>
+        public Dictionary<string, double> VisualOffsets;
     }
 
     /// <summary>重新归档时用本次状态替换旧票据，已解除的增益不会复发。</summary>
     private static void SaveTimers(Actor actor, Cohort row)
     {
         row.Timers = null;
+        row.VisualOffsets = null;
         foreach (var status in actor.getStatuses())
         {
             row.Timers ??= new();
-            row.Timers[status.asset.id] = World.world.getCurWorldTime() + status.getRemainingTime();
+            double remaining = status.getRemainingTime();
+            row.Timers[status.asset.id] = World.world.getCurWorldTime() + remaining;
+            if (status.asset.action == null) continue;
+            row.VisualOffsets ??= new();
+            row.VisualOffsets[status.asset.id] = status._action_timer - remaining;
         }
     }
 
@@ -133,7 +163,33 @@ internal static partial class PopulationRegister
         if (row.Timers == null) return;
         double now = row.LocalTime;
         foreach (var pair in row.Timers)
-            if (pair.Value > now) actor.addStatusEffect(pair.Key, (float)(pair.Value - now), false);
+        {
+            if (pair.Value <= now) continue;
+            var asset = AssetManager.status.get(pair.Key);
+            if (asset == null) continue;
+            float duration = (float)(pair.Value - now);
+            if (asset.action == null && asset.action_on_receive == null)
+            {
+                actor.addStatusEffect(asset, duration, false);
+                continue;
+            }
+            // 还原已经生效的实例，不能再次执行获得时的幸福度、声音或任务取消。
+            if (!actor.getStatusesDict().TryGetValue(pair.Key, out var status))
+            {
+                status = World.world.statuses.newStatus(actor, asset, duration);
+                actor._active_status_dict.Add(pair.Key, status);
+                actor._has_any_status_cached = true;
+                actor.setStatsDirty();
+            }
+            else if (status.getRemainingTime() < duration) status.setDuration(duration);
+            if (CanSuspend(asset) && asset.action_interval > 0 && row.VisualOffsets != null &&
+                row.VisualOffsets.TryGetValue(pair.Key, out var offset))
+            {
+                double next = pair.Value - now + offset;
+                if (next < 0) next += Math.Ceiling(-next / asset.action_interval) * asset.action_interval;
+                status._action_timer = (float)next;
+            }
+        }
     }
 
     private sealed partial class Census

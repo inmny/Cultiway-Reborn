@@ -79,13 +79,14 @@ internal static class AbilityBatch
     /// <summary>从主线程调用并等候本批完成；调用者决定小批顺序执行或大批并行。</summary>
     /// <param name="steps">已冻结输入、各自独占状态的共同步，计算期间调用者不修改集合。</param>
     /// <param name="useWorkers">是否复用现有工作池；顺序路径用于小批及结果对照。</param>
-    internal static void Advance(IReadOnlyList<AbilityStep> steps, bool useWorkers)
+    /// <param name="work">调用方已统计的工作量，未给出时从实际部件计算。</param>
+    internal static void Advance(IReadOnlyList<AbilityStep> steps, bool useWorkers, int work = 0)
     {
         using var observation = FrameWorkTrace.Measure("combat", useWorkers ? "advance.parallel" : "advance.sequential");
         if (!useWorkers)
         { for (int i = 0; i < steps.Count; i++) steps[i].Execute(); return; }
-        int work = 0;
-        for (int i = 0; i < steps.Count; i++) work += steps[i].WorkSize;
+        if (work == 0)
+            for (int i = 0; i < steps.Count; i++) work += steps[i].WorkSize;
         RunIndependent(steps.Count, work, index => steps[index].Execute());
     }
 

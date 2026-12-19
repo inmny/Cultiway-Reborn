@@ -85,6 +85,7 @@ public sealed partial class CompiledBodyAction
     /// <param name="age">本次施放的世界秒数。</param>
     public int StageAt(float age)
     {
+        if (stageStarts.Length == 1) return 0;
         int index = Array.BinarySearch(stageStarts, age);
         return Mathf.Max(0, index >= 0 ? index : ~index - 1);
     }
@@ -101,6 +102,12 @@ public sealed partial class CompiledBodyAction
     /// <param name="age">已经确认的世界秒数。</param>
     internal float NextStageBoundary(float age)
     {
+        if (stages.Length == 1)
+        {
+            var stage = stages[0];
+            if (age < stage.From) return stage.From;
+            return age < stage.Until ? stage.Until : float.PositiveInfinity;
+        }
         int index = Array.BinarySearch(stageBoundaries, age);
         index = index >= 0 ? index + 1 : ~index;
         return index < stageBoundaries.Length ? stageBoundaries[index] : float.PositiveInfinity;

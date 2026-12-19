@@ -58,6 +58,28 @@ async Task Scene(string label, int added, int residents, string speed, float zoo
     Config.paused=false;
     var clock=System.Diagnostics.Stopwatch.StartNew();
     while(clock.Elapsed.TotalSeconds<1.4) await Game.NextFrame();
+    // 原版按王国划分人口，刚放置的人物可能尚未入城。另查实际持有执行权的批次。
+    var activeBatches=(List<BatchActors>)AccessTools.Field(typeof(JobManagerActors),"_batches_active").GetValue(map.units.getJobManager());
+    var batchSet=new HashSet<BatchActors>();
+    var counts=new List<object>();
+    int minimumActive=int.MaxValue;
+    void CountActive()
+    {
+        batchSet.Clear();
+        foreach(var batch in activeBatches) batchSet.Add(batch);
+        int living=0, civil=0, moving=0, targeting=0;
+        foreach(var unit in map.units.units_only_alive)
+        {
+            if(!unit.isAlive() || !batchSet.Contains(unit.batch)) continue;
+            living++;
+            if(unit.asset.civ) civil++;
+            if(unit.is_moving) moving++;
+            if(unit.has_attack_target) targeting++;
+        }
+        minimumActive=Math.Min(minimumActive,civil);
+        counts.Add(new {living,civil,moving,targeting,world=map.getCurWorldTime()});
+    }
+    CountActive();
     var framesMs=new List<double>(7000);
     var before=map.getCivWorldPopulation();
     var actors=map.units.units_only_civ.Count;
@@ -65,15 +87,18 @@ async Task Scene(string label, int added, int residents, string speed, float zoo
     int frame=UnityEngine.Time.frameCount;
     double start=map.getCurWorldTime(), previous=0;
     clock.Restart();
-    while(clock.Elapsed.TotalSeconds<8)
+    while("__CASE__"=="active" ? framesMs.Count<400 : clock.Elapsed.TotalSeconds<8)
     {
         await Game.NextFrame();
         double ms=clock.Elapsed.TotalMilliseconds;
         framesMs.Add(ms-previous);
         previous=ms;
+        if("__CASE__"=="active" && framesMs.Count%50==0) CountActive();
     }
     Config.paused=true;
-    samples.Add(new {label,added,residents,actors,before,settlement,after=map.getCivWorldPopulation(),endActors=map.units.units_only_civ.Count,
+    CountActive();
+    if(added>=10000) Check(minimumActive>=10000,"实际活动文明物种少于一万");
+    samples.Add(new {label,counts,minimumActive,added,residents,actors,before,settlement,after=map.getCivWorldPopulation(),endActors=map.units.units_only_civ.Count,
         speed,mode,framesMs,frameCount=UnityEngine.Time.frameCount-frame,gc=GC.CollectionCount(0)-gc,elapsed=map.getCurWorldTime()-start,
         zoom=camera.orthographicSize,play=MapBox.isRenderGameplay(),width=UnityEngine.Screen.width,height=UnityEngine.Screen.height});
     await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),3600);
@@ -82,7 +107,11 @@ var oldScheduler=Cultiway.Const.PerformanceSettings.EnableFramePriorityScheduler
 var oldLarge=Cultiway.Const.PerformanceSettings.EnableVanillaLargeSimulationStep;
 try
 {
-    if("__CASE__"=="mass")
+    if("__CASE__"=="active")
+    {
+        foreach(int n in new[]{0,800,2800,5600,10600}) await Scene("active",n,0,"x1",12);
+    }
+    else if("__CASE__"=="mass")
     {
         foreach(int n in new[]{1000000,100000000})
         {

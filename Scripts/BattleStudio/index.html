@@ -28,6 +28,7 @@
       <section class="watch">
         <div class="player panel" id="player">
           <video playsinline muted loop id="movie" preload="auto"></video>
+          <canvas id="contactLayer" hidden></canvas>
           <canvas id="diagram" hidden width="840" height="470"></canvas>
           <div class="topline"><span id="caption"></span><button id="switch"></button></div>
           <div class="subtitles"><span id="ours"></span><span id="theirs"></span></div>
@@ -51,8 +52,10 @@
           </div>
           <div id="timeline"></div>
           <details id="measurements" hidden>
-            <summary>录制帧耗与实际伤害点</summary>
+            <summary>帧耗、预测与实际接触</summary>
             <p id="captureTimes"></p>
+            <p id="workCounts" hidden></p>
+            <label id="traceOption" hidden><input id="traceEnabled" type="checkbox" /> 显示扫掠轴迹和触点　青色为预测，橙色为提前截停的段，金点为接触</label>
             <div id="impacts"></div>
           </details>
         </section>

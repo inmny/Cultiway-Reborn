@@ -38,15 +38,23 @@ Check(sect.JoinSect(mate), "入宗");
 live.setLover(mate);
 mate.setLover(live);
 live.data.money = 4527;
-var pioneer = city.units.Select(a => a.GetExtend()).First(a => a.E.HasComponent<Yuanying>() && a.E.HasComponent<Jindan>());
-var core = pioneer.E.GetComponent<Jindan>();
+// 双城性能样本可能尚未有元婴。保留既有样本，否则从一份定型金丹经正式结婴入口造出同样的交接条件。
+var pioneer = city.units.Select(a => a.GetExtend()).FirstOrDefault(a => a.E.HasComponent<Yuanying>() && a.E.HasComponent<Jindan>());
+var core = pioneer != null ? pioneer.E.GetComponent<Jindan>() : new Jindan { formation = new CoreFormationSnapshot
+{
+    version = CoreFormationSnapshot.CurrentVersion, canonical_name = "试金丹", signature = "test.core",
+    atoms = new[] { new CoreFormationAtomState { atom_id = CoreFormationAtoms.ManifestDragonAspect.id, weight = 1f } },
+    realm = CoreFormationRealm.Jindan, finalized = true, strength = 3f, composition = ElementComposition.Static.Earth
+} };
 core.stage = 7;
-var infant = pioneer.E.GetComponent<Yuanying>();
+var infant = pioneer != null ? pioneer.E.GetComponent<Yuanying>() : new Yuanying(
+    Cultiway.Content.Libraries.CoreFormationComposer.ComposeYuanying(model.GetExtend(), default, core.formation, 7, 4f),
+    core.formation, 7, 4f);
 infant.stage = 9;
 infant.formation.finalized = true;
 if (string.IsNullOrEmpty(infant.formation.canonical_name))
     infant.formation.canonical_name = "九转试验";
-var soul = new Yuanshen(Cultiway.Content.Libraries.CoreFormationComposer.ComposeYuanshen(infant.formation), new PhysicalBodySnapshot { actor_asset_id = pioneer.Base.asset.id });
+var soul = new Yuanshen(Cultiway.Content.Libraries.CoreFormationComposer.ComposeYuanshen(infant.formation), new PhysicalBodySnapshot { actor_asset_id = (pioneer?.Base ?? model).asset.id });
 owner.E.AddComponent(new Xian { level = 4, wakan = 73 });
 owner.E.AddComponent(core);
 owner.E.AddComponent(infant);

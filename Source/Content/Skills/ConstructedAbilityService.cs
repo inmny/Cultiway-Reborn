@@ -1161,6 +1161,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>单次施放的主线程对象绑定与去重记录。</summary>
     private sealed class RunningCast
     {
+        /// <summary>每次施放独立保留经过的空间格，同一格内仍按真实形状逐段检查。</summary>
+        internal readonly AbilityContactIndex.Cursor ActorCursor = new();
         /// <summary>需要上挑的动作保存选中目标的真实受力，在共同边界只决定一次。</summary>
         internal bool ConfirmedTargetLift, CheckedTargetLift;
 

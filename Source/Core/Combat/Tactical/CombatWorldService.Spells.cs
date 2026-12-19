@@ -27,16 +27,36 @@ public static partial class CombatWorldService
             return GeneralSettings.EnableSkillSystems && ControllableUnit.isControllingUnit(actor);
         }
 
-        if (!actor._update_done && !actor._beh_skip && TickExecution(actor, elapsed)) actor.skipBehaviour();
+        if (!actor._update_done && !actor._beh_skip && ExecutePlan(actor, elapsed)) actor.skipBehaviour();
         return true;
     }
+
+    /// <summary>已有目标、受击、群体号令和主动动作仍逐次核验。和平人物复用原版到期时钟。</summary>
+    /// <param name="actor">当前批次成员。</param>
+    internal static bool SearchDue(Actor actor)
+    {
+        if (actor._update_done) return false;
+        if (actor._beh_skip) return IsEngaged(actor);
+        if (actor._timeout_targets <= 0f || actor.attack_target != null || actor._aggression_targets.Count > 0)
+            return true;
+        if (ActorStates.Count != 0 && ActorStates.TryGetValue(actor.id, out var runtime) &&
+            (runtime.CurrentTargetId != 0 || runtime.ExternalTargetDirty || runtime.IsEngaged ||
+             runtime.Plan?.HasEnemy == true || runtime.IncomingThreats.Count > 0)) return true;
+        return TryGetExistingGroupState(actor, out var group) && (group.Routed || group.DirectiveExpiresAt > CurrentTime);
+    }
+
+    /// <summary>已经没有任何执行对象的目标容器成员，无需构造或查询计划。</summary>
+    /// <param name="actor">当前批次成员。</param>
+    internal static bool HasTargetWork(Actor actor) => actor.attack_target != null || ActorStates.Count != 0 && ActorStates.ContainsKey(actor.id);
 
     /// <summary>人物入口和普通批量任务共用同步规划，协作批量路径继续使用自己的并行准备。</summary>
     /// <param name="actor">实际人物。</param>
     internal static bool TryUpdateEnemySearch(Actor actor)
     {
+        // 原版和战术入口都要等待和平探测时钟。已有目标仍需原版检查战斗任务。
+        if (TacticalCombatSettings.Enabled && !SearchDue(actor)) return true;
         if (!ShouldTakeOver(actor)) return false;
-        if (!actor._update_done && (!actor._beh_skip || IsEngaged(actor))) PlanSynchronously(actor);
+        PlanOwned(actor);
         return true;
     }
 

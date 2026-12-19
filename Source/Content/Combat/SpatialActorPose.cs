@@ -14,11 +14,12 @@ internal static class SpatialActorPose
     /// <param name="actor">当前有效角色。</param>
     internal static float Height(Actor actor)
     {
-        AnimationFrameData frame = actor.getAnimationFrameData();
+        AnimationFrameData frame;
         AnimationContainerUnit container = actor.animation_container;
         if (container?.has_idle == true && container.idle.frames.Length > 0 &&
             container.dict_frame_data.TryGetValue(container.idle.frames[0].name, out AnimationFrameData standing))
             frame = standing;
+        else frame = actor.getAnimationFrameData();
         float scale = Mathf.Max(0.03f, actor.actor_scale);
         return Mathf.Max(scale * 5f, (frame == null ? 6f : frame.pos_head.y) * scale + scale * 2f);
     }

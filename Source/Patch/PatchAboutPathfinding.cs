@@ -454,13 +454,8 @@ namespace Cultiway.Patch
                 return;
             }
 
-            if (actor.hasRangeAttack())
-            {
-                return;
-            }
-
             var action = actor.hasTask() ? actor.ai.action : null;
-            if (action == null || !action.calibrate_target_position)
+            if (action == null || !action.calibrate_target_position || actor.hasRangeAttack())
             {
                 return;
             }
@@ -702,10 +697,7 @@ namespace Cultiway.Patch
         [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.u1_checkInside))]
         private static bool u1_checkInside_prefix(Actor __instance)
         {
-            if (!__instance.isInsideSomething())
-            {
-                return false;
-            }
+            // 这里仅同步船内乘客。普通步行者无需查询建筑、附体和小世界归属。
             if (__instance.is_inside_boat)
             {
                 Actor actor = __instance.inside_boat?.actor ?? World.world.units.get(__instance.data.transportID);

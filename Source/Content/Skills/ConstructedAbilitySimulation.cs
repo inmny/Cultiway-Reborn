@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
@@ -28,8 +29,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <summary>形体之间真正吸收或抵消后发布。</summary>
     public static event Action<ConstructedClash> ClashConfirmed;
 
-    /// <summary>上轮末端的真实身体位置，包含刚生成人物。</summary>
-    private readonly Dictionary<long, (Vector3 Foot, float Height)> history = new();
+    /// <summary>每个执行者只保留自身世界上一轮的真实演员，切换地图时随执行者清空。</summary>
+    private readonly Dictionary<long, (ActorData Identity, Vector3 Foot, float Height)> history = new();
+    /// <summary>原版可能在同一个地图对象上重载世界，须同时核对世界代次。</summary>
+    private MapBox sampledWorld;
+    /// <summary>最近一次建立前态的世界代次。</summary>
+    private long sampledGeneration;
 
     /// <summary>本轮全部真实身体，与数值空间索引顺序一致。</summary>
     private readonly List<ActorMotion> actors = new();
@@ -56,9 +61,15 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
     /// <summary>只有同一施放的同一部位时，其各作用面不会互相敌对、淬灭或传热。</summary>
     private bool singleActingNode;
+    /// <summary>纯身体间只有格挡面和控制关系可以拦截，映像查询只涉及真实映像部位。</summary>
+    private bool hasImages;
+    /// <summary>诊断时对同一输入重做数值求交，不重复向世界提交。</summary>
+    internal static bool VerifyPredictions { get; set; }
 
     /// <summary>复用的空间查询结果。</summary>
     private readonly List<int> nearby = new();
+    /// <summary>只读复验共用索引与独立查询游标的输出顺序。</summary>
+    private readonly List<int> referenceActors = new();
     // 只在同一轮预测内预取人物候选。反击、击退、移动和回退后从新形状重算。
     private readonly List<AbilityContactIndex.Cursor> actorCursors = new();
     private readonly List<List<int>> actorCandidates = new();
@@ -232,6 +243,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     hit = FindFirst(clock, step);
                     RefineBodyContact(clock, ref step, ref hit);
                     advance = step * (hit?.Fraction ?? 1f);
+                    if (FrameWorkTrace.PathPredicted is { } observer)
+                        foreach (var shape in shapes)
+                            observer(clock, step, advance, shape.From.A, shape.From.B, shape.To.A, shape.To.B,
+                                shape.To.Radius, shape.To.IsBox || shape.To.Prism != null);
                     if (hit.HasValue && hit.Value.Fraction < 1f)
                     {
                         RestorePrediction();
@@ -585,12 +600,13 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private void CaptureActors(double now)
     {
         using var observation = FrameWorkTrace.Measure("combat", "actors.capture");
+        BindSampleWorld();
         actorsSampled = true;
         changedActors.Clear();
         sampleUntil = now;
         actors.Clear();
         actorIndices.Clear();
-        actorIndex.Clear();
+        actorIndex.BeginRefit();
         bodyCasts.Clear();
         foreach (RunningCast running in casts)
             if (running.BodyControlled && running.Cast.Plan.Body.ControlsStance)
@@ -600,34 +616,50 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (actor.isRekt() || !actor.isAlive() || !actor.hasHealth()) continue;
             Vector3 foot = SpatialActorPose.Foot(actor);
             float height = SpatialActorPose.Height(actor);
-            var prior = history.TryGetValue(actor.id, out var old) ? old : (foot, height);
-            foot = WorldFoot(actor, foot);
-            Vector3 previousFoot = WorldFoot(actor, prior.Item1);
+            bool known = history.TryGetValue(actor.id, out var prior) && ReferenceEquals(prior.Identity, actor.data);
+            Vector3 previous = known ? prior.Foot : foot;
+            Vector3 current = WorldFoot(actor, foot);
+            Vector3 from = previous.Equals(foot) ? current : WorldFoot(actor, previous);
             bodyCasts.TryGetValue(actor.id, out RunningCast body);
-            var motion = new ActorMotion(actor, actor.id, previousFoot, foot, prior.Item2, height, body);
+            var motion = new ActorMotion(actor, actor.id, from, current, known ? prior.Height : height, height, body);
             actorIndices.Add(actor.id, actors.Count);
+            actorIndex.Refit(actors.Count, motion.SweptBounds());
             actors.Add(motion);
-            float reach = Mathf.Max(height, prior.Item2) * (1f + (body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
-                                                            (body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
-            var from = new AbilityCapsule(0, previousFoot, previousFoot, reach, null);
-            var to = new AbilityCapsule(0, foot, foot, reach, null);
-            actorIndex.Add(AbilityContactIndex.Swept(from, to));
         }
+        actorIndex.EndRefit(actors.Count);
+        FrameWorkTrace.Count("actor.samples", actors.Count);
 
         RetireFrostProbes(now);
         CaptureBodySurfaces(now);
+    }
+
+    /// <summary>从新的世界开始，拒绝使用其他地图或上一代同号人物的历史。</summary>
+    private void BindSampleWorld()
+    {
+        if (ReferenceEquals(sampledWorld, World.world) && sampledGeneration == worldGeneration) return;
+        ClearActorSamples();
+        history.Clear();
+        sampledWorld = World.world;
+        sampledGeneration = worldGeneration;
     }
 
     /// <summary>保存真实帧末位置，下轮在共同时间内插；首个施放也先留存实际前态。</summary>
     /// <param name="now">真实世界时间。</param>
     private void RememberActors(double now)
     {
+        BindSampleWorld();
         actorsSampled = false;
         changedActors.Clear();
         history.Clear();
         foreach (Actor actor in World.world.units.dict.Values)
-            if (!actor.isRekt() && actor.isAlive())
-                history[actor.id] = (SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor));
+        {
+            if (actor.isRekt() || !actor.isAlive()) continue;
+            float height;
+            if (actorIndices.TryGetValue(actor.id, out int index) && actors[index].MatchesAppearance(actor))
+                height = actors[index].Height;
+            else height = SpatialActorPose.Height(actor);
+            history[actor.id] = (actor.data, SpatialActorPose.Foot(actor), height);
+        }
         sampledAt = now;
     }
 
@@ -637,6 +669,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     {
         if (cancel)
         {
+            sampledWorld = null;
             pending?.Dispose();
             pending = null;
             ArtifactBellWard.Clear();
@@ -684,6 +717,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private void Predict(double clock, float step)
     {
         using var observation = FrameWorkTrace.Measure("combat", "predict");
+        FrameWorkTrace.Count("prediction.casts", active.Count);
         shapes.Clear();
         shapeRanges.Clear();
         shapeIndex.Clear();
@@ -703,7 +737,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             foreach (RunningCast running in active)
             {
-                running.BeforeTorso = running.BodyControlled ? running.Cast.BodyPose.Value.Torso : Vector3.zero;
+                running.BeforeTorso = running.BodyControlled && !running.Cast.Plan.Body.Strike.HasValue ? running.Cast.BodyPose.Value.Torso : Vector3.zero;
                 running.BeforeJoint = running.BodyControlled && running.Cast.Plan.Body.Part.IsJoint ? running.Cast.BodyPose.Value.Joint : null;
                 if (running.BodyControlled && (running.Cast.Plan.Body.WeaponObstacle || running.Cast.Plan.Body.WeaponGround) && !running.Practice &&
                     !running.Body.WeaponInConstruction && running.Cast.BodyResult == null &&
@@ -714,7 +748,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
         }
 
-        SavePredictionStarts();
+        SavePredictionStarts(step);
         foreach (RunningCast running in active)
             if (!running.Practice && running.BodyControlled)
                 CollectBodyContacts(running.Body, running.Cast, running.Before, false);
@@ -748,8 +782,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             singleActingNode = shapes.Count > 0;
             for (int i = 1; i < shapes.Count && singleActingNode; i++)
                 singleActingNode = shapes[i].Running == shapes[0].Running && shapes[i].To.Node == shapes[0].To.Node;
-            if (!singleActingNode)
+            hasImages = false;
+            bool needIndex = hasBodyGuardShapes || includeReactiveMaterials;
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                var shape = shapes[i];
+                if (shape.To.Node < 0) continue;
+                needIndex = true;
+                hasImages |= shape.Running.Cast.Plan.HasCorrespondences;
+            }
+            if (!singleActingNode && needIndex)
                 foreach (ShapeMotion shape in shapes) shapeIndex.Add(shape.Bounds);
+            FrameWorkTrace.Count("prediction.shapes", shapes.Count);
         }
     }
 
@@ -773,7 +817,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         using var observation = FrameWorkTrace.Measure("combat", "advance");
         steps.Clear();
         weaponFollowers.Clear();
-        int work = 0;
+        int work = 0, clocks = 0;
         foreach (RunningCast running in active)
         {
             if (refresh && running.TrackTarget == null && !terrainNeedsRefresh && !changedActors.ContainsKey(running.SourceId) &&
@@ -831,6 +875,23 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (body.HasValue && !followsWeapon) body = ApplyBodyConnection(running, body.Value, time);
             if (running.Carrier != null) running.CarrierPose = running.Carrier.Pose;
             var input = new AbilityInputs(foot, running.LastTargetFoot, running.Direction, height, running.CarrierPose);
+            if (!refresh && running.Cast.AnalyticStep && body.HasValue)
+            {
+                running.After.Clear();
+                running.Cast.UpdateBody(body.Value);
+                running.Cast.UpdateInputs(in input);
+                if (step > 0f)
+                {
+                    if (running.Cast.AdvanceStrike(step)) FrameWorkTrace.Count("prediction.reused");
+                    if (VerifyPredictions)
+                    {
+                        running.Cast.VerifyStrike(step, running.LastTarget);
+                        FrameWorkTrace.Count("verify.pose");
+                    }
+                }
+                clocks++;
+                continue;
+            }
             if (running.HasTransfers)
                 for (int i = 0; i < running.Owners.Length; i++)
                 {
@@ -847,7 +908,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             else AddStep(running, input, body);
         }
 
-        AbilityBatch.Advance(steps, UseAdvanceWorkers(work));
+        if (clocks > 0) FrameWorkTrace.Count("prediction.clocks", clocks);
+        if (steps.Count > 0) AbilityBatch.Advance(steps, UseAdvanceWorkers(work), work);
         if (weaponFollowers.Count > 0)
         {
             steps.Clear();
@@ -857,7 +919,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 BodyFrame body = ApplyBodyConnection(follower.Running, follower.Body, time);
                 AddStep(follower.Running, follower.Input, body);
             }
-            AbilityBatch.Advance(steps, UseAdvanceWorkers(work));
+            AbilityBatch.Advance(steps, UseAdvanceWorkers(work), work);
         }
         PredictPassiveWeapons(time);
         PredictBodyCarrying(time);
@@ -872,7 +934,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         includeReactiveMaterials)
                     : item.WithEndContacts(running.After, includeReactiveMaterials);
             steps.Add(item);
+            // 关节解算和支撑也计入批次估算，解析式姿态保持轻量。
             work += item.WorkSize;
+            if (body.HasValue && running.Cast.Plan.Body.Strike == null) work += 8;
         }
     }
 
@@ -965,7 +1029,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     }
 
     /// <summary>在同一批保存各施放的数值前态并采集生成形状。身体和索引仍由主线程读取。</summary>
-    private void SavePredictionStarts()
+    /// <param name="step">当前共同时间段。</param>
+    private void SavePredictionStarts(float step)
     {
         using var observation = FrameWorkTrace.Measure("combat", "predict.before");
         int work = 0;
@@ -982,7 +1047,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         void Collect(int index)
         {
             RunningCast running = active[index];
-            running.Cast.SaveStep();
+            running.Cast.SavePrediction(step, running.BodyControlled && running.WeaponConstraint == null &&
+                running.Carrier == null && !running.HasTransfers);
             running.Before.Clear();
             running.Cast.AppendPredictionContacts(running.Before, false, includeMaterials);
         }
@@ -1042,7 +1108,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private void RestorePrediction()
     {
         using var observation = FrameWorkTrace.Measure("combat", "predict.restore");
-        foreach (RunningCast running in active) running.Cast.RestoreStep();
+        int restored = 0;
+        foreach (RunningCast running in active)
+        {
+            if (!running.Cast.AnalyticStep) restored++;
+            running.Cast.RestoreStep();
+        }
+        FrameWorkTrace.Count("prediction.restored", restored);
+        FrameWorkTrace.Count("prediction.rewound", active.Count - restored);
     }
 
     /// <summary>按实际空间筛选，再比较相撞和人物接触的共同首次时点。</summary>
@@ -1094,7 +1167,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 (shape.To.Node >= 0 || running.BuildingContact.BodyWeapon && running.Body.Weapon != null &&
                  running.WeaponConstraint?.Active != true && !(running.Connection?.Active == true && running.Connection.WeaponOnly)))
                 FindLegacyBuildingContacts(shape, owner, step, Include, touchFrom, first?.Fraction ?? 1f);
-            if (shape.To.Node < 0 && attack) FindBodyCorrespondences(shape, clock, step, touchFrom, Include);
+            if (hasImages && shape.To.Node < 0 && attack) FindBodyCorrespondences(shape, clock, step, touchFrom, Include);
             if (attack && hasBodyGuardShapes)
                 FindBodyGuards(shape, step, touchFrom, Include);
             if (canTouch && powered) FindBellWards(shape, form, owner, touchFrom, step, Include);
@@ -1210,7 +1283,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 nearby.Clear();
                 nearby.AddRange(actorCandidates[index]);
             }
-            else actorIndex.Query(shape.Bounds, nearby);
+            else actorIndex.QuerySerial(shape.Bounds, nearby, running.ActorCursor);
+            if (VerifyPredictions && groundRadius <= 0f)
+            {
+                actorIndex.Query(shape.Bounds, referenceActors);
+                if (!nearby.SequenceEqual(referenceActors)) throw new InvalidOperationException("人物候选顺序不一致");
+                FrameWorkTrace.Count("verify.index");
+            }
+            FrameWorkTrace.Count("contact.candidates", nearby.Count);
             // 双方关系只查询已选目标；长尾等真实表面可能超出原版人物粗筛球。
             if (shape.To.Node < 0 && running.Cast.Plan.Body.Construction.HasControlRelations &&
                 actorIndices.TryGetValue(running.TargetId, out int selected) && !nearby.Contains(selected))
@@ -1224,7 +1304,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 if (shape.To.Node < 0)
                 {
                     // 双方关系仍按原整身资料选择目标，阶段覆盖只改变该次攻击作用。
-                    if (owner.Matches((running.Cast.Plan.Body.Impact ?? running.Cast.Plan.Impact).Targets, actor.Actor))
+                    if (running.TargetId == actor.Id && running.Cast.Plan.Body.Construction.HasControlRelations &&
+                        owner.Matches((running.Cast.Plan.Body.Impact ?? running.Cast.Plan.Impact).Targets, actor.Actor))
                         FindBodyConnections(shape, actor, clock, step, Include);
                     if (!canTouch) continue;
                 }
@@ -2129,6 +2210,23 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
         /// <summary>本轮控制此身体的动作。</summary>
         internal readonly RunningCast Body;
+
+        /// <summary>站立帧与比例同时有效才复用本批身高。无站立帧的人物按当前帧求值。</summary>
+        /// <param name="value">需要核对的真实演员。</param>
+        internal bool MatchesAppearance(Actor value) => ReferenceEquals(Actor, value) && Id == value.id &&
+            NativeScale == value.actor_scale && Appearance?.has_idle == true && Appearance.idle.frames.Length > 0 &&
+            ReferenceEquals(Appearance, value.animation_container) && Appearance.dict_frame_data.ContainsKey(Appearance.idle.frames[0].name);
+
+        /// <summary>与同半径双端球的扫掠使用相同容差，省去两份完整法体形状。</summary>
+        internal Bounds SweptBounds()
+        {
+            float reach = Mathf.Max(Height, FromHeight) * (1f + (Body?.Cast.Plan.Body.MaximumTorsoOffset ?? 0f) +
+                (Body?.Cast.Plan.Body.Construction.FootworkTravel ?? 0f));
+            Vector3 padding = Vector3.one * (reach + .00002f);
+            var result = new Bounds();
+            result.SetMinMax(Vector3.Min(From, To) - padding, Vector3.Max(From, To) + padding);
+            return result;
+        }
 
         /// <summary>保存采集结果。</summary>
         /// <param name="actor">实际人物。</param>

@@ -118,12 +118,15 @@ internal sealed class BodyJointRecoveryRig : IBodyRecoveryRig
     {
         float lift = float.NegativeInfinity; support = 0f;
         for (int i = 0; i < meshes.Length; i++)
-        foreach (Vector3 original in meshes[i].Points)
         {
-            Vector3 point = bones[i].Matrix.MultiplyPoint3x4(original);
-            float floor = BodyLocomotion.Floor(terrain, point, maximum, 0f);
-            if (floor - point.z <= lift) continue;
-            lift = floor - point.z; support = floor;
+            Matrix4x4 map = bones[i].Matrix;
+            foreach (Vector3 original in meshes[i].Points)
+            {
+                Vector3 point = map.MultiplyPoint3x4(original);
+                float floor = BodyLocomotion.Floor(terrain, point, maximum, 0f);
+                if (floor - point.z <= lift) continue;
+                lift = floor - point.z; support = floor;
+            }
         }
         return lift;
     }

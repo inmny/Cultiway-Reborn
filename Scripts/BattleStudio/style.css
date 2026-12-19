@@ -843,3 +843,8 @@ code {
 #captureTimes { line-height: 1.8; }
 #impacts { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; }
 #impacts button { font-variant-numeric: tabular-nums; font-size: 12px; }
+
+#contactLayer { pointer-events: none; background: transparent; image-rendering: auto; }
+#traceOption { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+#traceOption input { width: auto; }
+#workCounts { font-variant-numeric: tabular-nums; line-height: 1.7; }

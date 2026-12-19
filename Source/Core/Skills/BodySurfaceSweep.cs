@@ -55,6 +55,9 @@ internal static class BodySurfaceSweep
             Vector3 parallel = angle < 1e-7f ? v : axis * Vector3.Dot(axis, v);
             float a = Vector3.Dot(normal, v - parallel), b = angle < 1e-7f ? 0f : Vector3.Dot(normal, Vector3.Cross(axis, v));
             float c = Vector3.Dot(normal, from.Point + parallel) - offset;
+            // 正弦和余弦变化量均不超过经过的弧度。保守下界仍离开平面才跳过求根。
+            float downward = Mathf.Max(0f, -drift) + angle * (Mathf.Abs(a) + Mathf.Abs(b));
+            if (c + a > downward + Tolerance * 8f) continue;
             // 原脚底已经有重叠时可离开或抬起，只有继续压深才形成新的阻挡。
             float baseline = Mathf.Min(0f, c + a);
             float left = 0f;
@@ -111,8 +114,7 @@ internal static class BodySurfaceSweep
     {
         hit = default;
         if (body.Points.Length == 0 || !ground && obstacles.Count == 0) return false;
-        float radius = 0f;
-        foreach (Vector3 point in body.Points) radius = Mathf.Max(radius, (point - from.Pivot).magnitude);
+        float radius = body.RadiusAt(from.Pivot);
         float angle = Quaternion.Angle(from.Rotation, to.Rotation) * Mathf.Deg2Rad;
         float speed = (to.Point - from.Point).magnitude + angle * radius;
         var before = Array.ConvertAll(body.Points, from.Matrix.MultiplyPoint3x4);
