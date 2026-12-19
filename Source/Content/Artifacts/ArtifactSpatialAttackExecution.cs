@@ -148,7 +148,7 @@ internal static partial class ArtifactSpatialAttackExecution
         ref SkillContext context = ref execution.GetComponent<SkillContext>();
         Actor owner = context.SourceObj?.a;
         if (owner == null || owner.isRekt() || owner.id != context.SourceId) return;
-        long key = ArtifactSpatialTargeting.GetTargetKey(target);
+        long key = SkillHitMemory.Key(target);
 
         if (execution.TryGetComponent(out ArtifactBladePassage passage))
         {
@@ -166,7 +166,7 @@ internal static partial class ArtifactSpatialAttackExecution
             !motion.hit_target_keys.Add(key)) return;
 
         bool completesStrike = motion.mode == ArtifactSpatialAttackMode.ContinuousHunt ||
-                               context.TargetObj != null && ArtifactSpatialTargeting.GetTargetKey(context.TargetObj) == key;
+                               context.TargetObj != null && SkillHitMemory.Key(context.TargetObj) == key;
         SettleContact(execution, motion.opening_ring?.Root ?? execution, ref context, hit, motion.direction);
         if (motion.impact_force > 0f && target.isActor())
             CombatForceEffects.ApplyRadialForce(owner, target.a, owner.current_position, motion.impact_force, pull: false);
@@ -194,14 +194,15 @@ internal static partial class ArtifactSpatialAttackExecution
         if (!flight.GetComponent<ColliderConfig>().Enabled) return;
         bool passage = flight.TryGetComponent(out ArtifactBladePassage path);
         Vector2 direction = passage ? path.Direction : flight.GetComponent<ArtifactSpatialAttackMotion>().direction;
-        Vector3 stop = flight.TryGetComponent(out ColliderSweptBody body)
-            ? body.PositionAt(hit.Fraction) : hit.Point;
         Vector3 inward = hit.Inward.sqrMagnitude > .001f ? hit.Inward : (Vector3)direction;
-        stop -= inward * .08f;
+        Vector3 offset = -inward * .08f;
+        bool modeled = flight.HasComponent<ColliderSweptBody>();
+        var stopped = modeled ? flight.GetComponent<ColliderSweptBody>().StopAt(hit.Fraction, offset) : default;
+        Vector3 stop = modeled ? stopped.Position : hit.Point + offset;
         if (flight.TryGetComponent(out ArtifactSpatialProjection projection))
         {
             // 尾迹与停在挡点的器身共用这一次位置修正。
-            projection.Pose = projection.Pose.At(stop);
+            projection.Pose = modeled ? stopped : projection.Pose.At(stop);
             projection.LeavesWake = false;
             flight.GetComponent<ArtifactSpatialProjection>() = projection;
         }

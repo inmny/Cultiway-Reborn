@@ -28,9 +28,13 @@ public sealed partial class ConstructedAbilityService
     {
         int count = contactSweeps.Count;
         float until = first?.Fraction ?? 1f;
-        if (count == ContactSweepBlock)
+        // 复杂形体可能只有少量候选。独立求交共享同一截止点，按原顺序缩短有效窗口。
+        int work = 0;
+        if (count >= 8)
+            for (int i = 0; i < count; i++) work += contactSweeps[i].Cost;
+        if (work >= 512 || count == ContactSweepBlock)
         {
-            AbilityBatch.RunIndependent(count, count * 4, Evaluate);
+            AbilityBatch.RunIndependent(count, work, Evaluate);
             for (int i = 0; i < count; i++)
                 if (contactSweepHits[i] is { } hit) include(contactSweepTargets[i].Resolve(hit, step));
         }
@@ -60,6 +64,9 @@ public sealed partial class ConstructedAbilityService
         AbilityCapsule rightStart, AbilityCapsule rightEnd, float from, float until = 1f,
         float exclusiveUntil = float.PositiveInfinity, float leftSpeed = float.NaN, float rightSpeed = float.NaN)
     {
+        internal int Cost => leftEnd.Prism != null || rightEnd.Prism != null ? 32 :
+            leftEnd.IsBox || rightEnd.IsBox ? 8 : 2;
+
         /// <summary>只用已取得的几何数据查找一个接触。</summary>
         internal ContactSweepHit? Find(float latest = 1f)
         {

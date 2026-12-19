@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Utils.Extension;
 using strings;
@@ -32,7 +33,7 @@ internal sealed class ArtifactSpatialTargeting
         bool hasFreshTarget = false;
         for (int i = 0; i < _candidates.Count; i++)
         {
-            if (motion.hit_target_keys.Contains(GetTargetKey(_candidates[i]))) continue;
+            if (motion.hit_target_keys.Contains(SkillHitMemory.Key(_candidates[i]))) continue;
             hasFreshTarget = true;
             break;
         }
@@ -65,11 +66,6 @@ internal sealed class ArtifactSpatialTargeting
         return Toolbox.SquaredDistVec2Float(owner.current_position, target.current_position) <= range * range;
     }
 
-    public static long GetTargetKey(BaseSimObject target)
-    {
-        return unchecked((target.getID() << 1) | (target.isActor() ? 0L : 1L));
-    }
-
     internal void CollectCandidates(Actor owner, float controlRange, Kingdom attackKingdom)
     {
         _candidates.Clear();
@@ -99,7 +95,7 @@ internal sealed class ArtifactSpatialTargeting
         Kingdom attackKingdom)
     {
         if (!IsValidTarget(owner, candidate, controlRange, attackKingdom)) return;
-        if (!_candidateKeys.Add(GetTargetKey(candidate))) return;
+        if (!_candidateKeys.Add(SkillHitMemory.Key(candidate))) return;
         _candidates.Add(candidate);
     }
 
@@ -120,7 +116,7 @@ internal sealed class ArtifactSpatialTargeting
         for (int i = 0; i < _candidates.Count; i++)
         {
             BaseSimObject candidate = _candidates[i];
-            long key = GetTargetKey(candidate);
+            long key = SkillHitMemory.Key(candidate);
             if (motion.hit_target_keys.Contains(key)) continue;
             if (avoidLastTarget && key == motion.last_target_key) continue;
 

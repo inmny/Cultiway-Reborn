@@ -95,6 +95,11 @@ internal static class AbilityBatch
     /// <param name="execute">按稳定索引处理一项，每项只写自己的状态。</param>
     internal static void RunIndependent(int count, int work, System.Action<int> execute)
     {
+        if (count < 2 || work < Grain * 2)
+        {
+            for (int i = 0; i < count; i++) execute(i);
+            return;
+        }
         int grain = System.Math.Max(1, Grain / System.Math.Max(1, work / System.Math.Max(1, count)));
         SimulationWorkerPool.Instance.RunIndexed(0, (count + grain - 1) / grain, part =>
         {

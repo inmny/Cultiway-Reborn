@@ -126,8 +126,10 @@ internal readonly struct SpatialVisualMeshInstance
         NativePixelBody = nativePixelBody;
     }
 
-    internal SpatialVisualMeshInstance At(Vector3 position) =>
-        new(Model, position, Rotation, Scale, Tint, DrawNative, Emissive,
+    internal SpatialVisualMeshInstance At(Vector3 position) => At(position, Rotation, Scale);
+
+    internal SpatialVisualMeshInstance At(Vector3 position, Quaternion rotation, Vector3 scale) =>
+        new(Model, position, rotation, scale, Tint, DrawNative, Emissive,
             GroundAnchor + (Vector2)(position - Position), GroundActor, Additive, Surface,
             AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody);
 

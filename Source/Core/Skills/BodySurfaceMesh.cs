@@ -28,13 +28,22 @@ internal sealed class BodySurfaceMesh
     /// <summary>从已经确认的真实可见片段冻结一次，不重新扩大到身体包络。</summary>
     /// <param name="pose">建立关系时的完整表面。</param>
     internal BodySurfaceMesh(BodySurfacePose pose)
+        : this(Fragments(pose)) { }
+
+    private static IEnumerable<Vector3[]> Fragments(BodySurfacePose pose)
+    {
+        for (int part = 0; part < pose.Parts.Length; part++)
+        for (int face = 0; face < pose.Parts[part].Triangles.Length; face += 3)
+        foreach (Vector3[] polygon in pose.Fragments(part, face)) yield return polygon;
+    }
+
+    /// <summary>器物和身体共用顶点去重与按原面序拆分的规则。</summary>
+    internal BodySurfaceMesh(IEnumerable<Vector3[]> polygons)
     {
         var points = new List<Vector3>();
         var triangles = new List<int>();
         var known = new Dictionary<Vector3, int>();
-        for (int part = 0; part < pose.Parts.Length; part++)
-        for (int face = 0; face < pose.Parts[part].Triangles.Length; face += 3)
-        foreach (Vector3[] polygon in pose.Fragments(part, face))
+        foreach (Vector3[] polygon in polygons)
         {
             var vertices = new int[polygon.Length];
             for (int i = 0; i < polygon.Length; i++)

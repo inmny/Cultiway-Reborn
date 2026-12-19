@@ -164,25 +164,32 @@ public sealed partial class ConstructedAbilityService
         WorldSpellCast.BarrierHit newWall = default;
         BladeBarrier? terrain = null;
         float strength = context.Strength * context.EffectScale;
+        int steps = modeled ? swept.ArcSteps(end.Radius) : 1;
+        for (int step = 0; step < steps && step / (float)steps < first; step++)
         for (int index = 0; index < 3; index++)
         {
             float part = index * .5f;
             Vector3 from = Vector3.Lerp(start.A, start.B, part), to = Vector3.Lerp(end.A, end.B, part);
+            if (steps > 1)
+            {
+                from = swept.PointAt(part, step / (float)steps);
+                to = swept.PointAt(part, (step + 1f) / steps);
+            }
             var path = new SpellFlightSegment(from, to);
             if (modeled)
             {
                 float wallAt = WorldSpellCast.FindFlightWall(path, end.Radius);
-                if (wallAt < first)
+                if ((step + wallAt) / steps < first)
                 {
-                    first = wallAt;
-                    terrain = new BladeBarrier(wallAt, path.At(wallAt), (to - from).normalized, strength,
+                    first = (step + wallAt) / steps;
+                    terrain = new BladeBarrier(first, path.At(wallAt), (to - from).normalized, strength,
                         null, SpellEventKind.Obstacle);
                     newWall = default;
                 }
             }
             if (!hasBarriers || !WorldSpellCast.FindBarrier(attacker, sourceId, kingdom, from, to, end.Radius, out var candidate) ||
-                candidate.Fraction >= first) continue;
-            first = candidate.Fraction;
+                (step + candidate.Fraction) / steps >= first) continue;
+            first = (step + candidate.Fraction) / steps;
             newWall = candidate;
             terrain = null;
         }

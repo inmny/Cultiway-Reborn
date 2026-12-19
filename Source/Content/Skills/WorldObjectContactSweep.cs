@@ -28,9 +28,71 @@ internal sealed class WorldObjectContactSweep
     private readonly HashSet<long> buildings = new();
     private bool actorsCaptured;
 
-    /// <summary>新的一轮在有实际扫掠时按需重新读取人物。</summary>
-    internal void Begin()
+    // 模型与数值形体独立于主线程持有的对象。每个任务只写自己的命中槽。
+    private readonly List<(AbilityMeshSweep Surface, AbilityCapsule Target, bool Plane)> probes = new();
+    private readonly List<(BaseSimObject Target, AbilityHeightField Terrain, List<WorldObjectContact> Output)> owners = new();
+    private readonly List<List<WorldObjectContact>> groups = new();
+    private readonly Stack<List<WorldObjectContact>> pool = new();
+    private (bool Hit, Vector3 Point, Vector3 Normal, float At)[] results = new (bool, Vector3, Vector3, float)[32];
+
+
+    /// <summary>先登记一段器身，调用 Resolve 后按原顺序读取结果。</summary>
+    internal List<WorldObjectContact> Queue(Entity entity, HashSet<long> memory)
     {
+        var group = pool.Count == 0 ? new List<WorldObjectContact>() : pool.Pop();
+        groups.Add(group);
+        Collect(entity, group, memory);
+        return group;
+    }
+
+    /// <summary>数值求交可并行。相对地表换算和排序留在当前世界的提交线程。</summary>
+    internal void Resolve()
+    {
+        if (results.Length < probes.Count) System.Array.Resize(ref results, Mathf.NextPowerOfTwo(probes.Count));
+        if (probes.Count > 0)
+        {
+            using (Core.Performance.FrameWorkTrace.Measure("combat", "sweep.mesh"))
+                AbilityBatch.RunIndependent(probes.Count, probes.Count * 32, Evaluate);
+            for (int i = 0; i < probes.Count; i++)
+            {
+                var result = results[i];
+                if (!result.Hit) continue;
+                var owner = owners[i];
+                Vector3 point = result.Point;
+                point.z -= owner.Terrain?.Sample(point.x, point.y) ?? 0f;
+                owner.Output.Add(new WorldObjectContact(owner.Target, point, result.Normal, result.At));
+            }
+        }
+        foreach (var group in groups) if (group.Count > 1) group.Sort(TileOrder);
+    }
+
+    private void Evaluate(int index)
+    {
+        var probe = probes[index];
+        bool hit = probe.Surface.Find(probe.Target, probe.Plane, out var point, out var normal, out float at);
+        results[index] = (hit, point, normal, at);
+    }
+
+    private bool Defer(in AbilityMeshSweep surface, in AbilityCapsule body, BaseSimObject target, bool plane,
+        AbilityHeightField terrain, List<WorldObjectContact> output)
+    {
+        if (!surface.IsActive) return false;
+        probes.Add((surface, body, plane));
+        owners.Add((target, terrain, output));
+        return true;
+    }
+
+    /// <summary>新的一轮在有实际扫掠时按需重新读取人物。</summary>
+    internal void Reset()
+    {
+        foreach (var group in groups)
+        {
+            group.Clear();
+            pool.Push(group);
+        }
+        groups.Clear();
+        probes.Clear();
+        owners.Clear();
         actorIndex.Clear();
         actorTargets.Clear();
         actorsCaptured = false;
@@ -39,7 +101,8 @@ internal sealed class WorldObjectContactSweep
     /// <summary>使用已经确认的飞行前后姿态，返回按原顺序排列的实际接触目标。</summary>
     /// <param name="entity">具有作用规则及实际姿态的飞行物。</param>
     /// <param name="targets">由调用者在收集后结算的目标列表。</param>
-    internal void Collect(Entity entity, List<WorldObjectContact> targets)
+    /// <param name="confirmed">当前出击的既有命中。</param>
+    private void Collect(Entity entity, List<WorldObjectContact> targets, HashSet<long> confirmed)
     {
         targets.Clear();
         ref ColliderConfig config = ref entity.GetComponent<ColliderConfig>();
@@ -53,14 +116,12 @@ internal sealed class WorldObjectContactSweep
         Bounds bounds = surface.IsActive ? surface.Bounds : AbilityContactIndex.Swept(before, after);
         Kingdom kingdom = context.ResolveAttackKingdom();
         if (config.Actor)
-            QueueActorHits(ref context, ref config, before, after, movingBody, kingdom, body, surface, bounds, targets);
+            QueueActorHits(ref context, ref config, before, after, movingBody, kingdom, body, surface, bounds, targets, confirmed);
         if (config.Building)
         {
             buildings.Clear();
-            QueueBuildingHits(ref context, ref config, before, after, movingBody, kingdom, surface, bounds, targets);
+            QueueBuildingHits(ref context, ref config, before, after, movingBody, kingdom, surface, bounds, targets, confirmed);
         }
-
-        if (targets.Count > 1) targets.Sort(TileOrder);
     }
 
     /// <summary>只有点位置的既有法术沿本轮中心路径确认接触。</summary>
@@ -117,13 +178,23 @@ internal sealed class WorldObjectContactSweep
     /// <param name="surface">器物真实表面。</param>
     /// <param name="bounds">本轮平面索引的筛选范围。</param>
     /// <param name="targets">实际相交的对象。</param>
+    /// <param name="confirmed">当前出击的既有命中。</param>
     private void QueueActorHits(ref SkillContext context, ref ColliderConfig config,
         AbilityCapsule before, AbilityCapsule after, bool movingBody, Kingdom kingdom,
-        in ColliderSweptBody moving, AbilityMeshSweep surface, Bounds bounds, List<WorldObjectContact> targets)
+        in ColliderSweptBody moving, AbilityMeshSweep surface, Bounds bounds, List<WorldObjectContact> targets, HashSet<long> confirmed)
     {
         if (!actorsCaptured) CaptureActorTargets();
         actorIndex.Query(OnPlane(bounds), nearbyActors);
-        if (nearbyActors.Count == 0) return;
+        int kept = 0;
+        for (int i = 0; i < nearbyActors.Count; i++)
+        {
+            int index = nearbyActors[i];
+            var actor = actorTargets[index].Actor;
+            if (!CanHit(ref context, ref config, kingdom, actor) || confirmed?.Contains(SkillHitMemory.Key(actor)) == true) continue;
+            nearbyActors[kept++] = index;
+        }
+        if (kept == 0) return;
+        if (kept < nearbyActors.Count) nearbyActors.RemoveRange(kept, nearbyActors.Count - kept);
 
         AbilityHeightField terrain = null;
         if (ConstructedAbilityService.GroundProvider != null)
@@ -148,12 +219,12 @@ internal sealed class WorldObjectContactSweep
         foreach (int index in nearbyActors)
         {
             var target = actorTargets[index];
-            if (!CanHit(ref context, ref config, kingdom, target.Actor)) continue;
             var foot = target.Absolute ? target.Foot : ConstructedAbilityService.WorldFoot(target.Actor, target.Foot, terrain);
             var body = ActorHitBoundary.Create(foot, target.Height, target.Torso);
+            if (Defer(surface, body, target.Actor, false, terrain, targets)) continue;
             float at = 0f;
-            bool touches = surface.IsActive ? surface.Find(body, plane: false, out Vector3 point, out Vector3 normal, out at) : movingBody
-                ? AbilityPairSweep.Find(before, after, body, body, out at, out point, out normal)
+            bool touches = movingBody
+                ? AbilityPairSweep.Find(before, after, body, body, out at, out Vector3 point, out Vector3 normal)
                 : Touches(before, body, out point, out normal);
             if (!touches) continue;
             point.z -= terrain?.Sample(point.x, point.y) ?? 0f;
@@ -188,9 +259,10 @@ internal sealed class WorldObjectContactSweep
     /// <param name="surface">器物真实表面。</param>
     /// <param name="bounds">本轮平面索引的筛选范围。</param>
     /// <param name="targets">实际相交的对象。</param>
+    /// <param name="confirmed">当前出击的既有命中。</param>
     private void QueueBuildingHits(ref SkillContext context, ref ColliderConfig config,
         AbilityCapsule before, AbilityCapsule after, bool movingBody, Kingdom kingdom,
-        in AbilityMeshSweep surface, Bounds bounds, List<WorldObjectContact> targets)
+        in AbilityMeshSweep surface, Bounds bounds, List<WorldObjectContact> targets, HashSet<long> confirmed)
     {
         const float buildingScanPadding = 3f;
         Vector2 padding = buildingScanPadding * Vector2.one;
@@ -210,12 +282,14 @@ internal sealed class WorldObjectContactSweep
             Building building = World.world.GetTileSimple(x, y).building;
             if (!CanHit(ref context, ref config, kingdom, building) ||
                 !buildings.Add(building.getID())) continue;
+            if (confirmed?.Contains(SkillHitMemory.Key(building)) == true) continue;
             float buildingSize = Mathf.Max(1f, building.stats[strings.S.size]);
             Vector3 floor = building.current_position;
             var buildingBody = new AbilityCapsule(0, floor, floor, buildingSize, null);
+            if (Defer(surface, buildingBody, building, true, null, targets)) continue;
             float at = 0f;
-            bool touches = surface.IsActive ? surface.Find(buildingBody, plane: true, out Vector3 point, out Vector3 normal, out at) : movingBody
-                ? AbilityPairSweep.Find(before, after, buildingBody, buildingBody, out at, out point, out normal)
+            bool touches = movingBody
+                ? AbilityPairSweep.Find(before, after, buildingBody, buildingBody, out at, out Vector3 point, out Vector3 normal)
                 : SegmentIntersectsCircle(before.A, before.B, floor, before.Radius + buildingSize, out point, out normal);
             if (touches) targets.Add(new WorldObjectContact(building, point, normal, at));
         }

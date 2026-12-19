@@ -67,6 +67,25 @@ public readonly struct SpellVolume(Vector3 centre, Vector3 half, Vector2 forward
     public float Reach => Mathf.Sqrt(Half.x * Half.x + Half.y * Half.y);
     public float Bottom => Centre.z - Half.z;
 
+    /// <summary>根据作用体的实际朝向取地图外包，给地面分片和空中扫掠共用。</summary>
+    internal Vector2 Extent(float extra)
+    {
+        float x = Mathf.Abs(Forward.x), y = Mathf.Abs(Forward.y);
+        return new Vector2(y * (Half.x + extra) + x * (Half.y + extra),
+            x * (Half.x + extra) + y * (Half.y + extra));
+    }
+
+    internal static Rect SweepBounds(in SpellVolume first, in SpellVolume last, Vector3 travel, float extra)
+    {
+        if (first.Forward.sqrMagnitude < .99999f || last.Forward.sqrMagnitude < .99999f)
+            return Rect.MinMaxRect(-1e15f, -1e15f, 1e15f, 1e15f);
+        Vector2 a = first.Centre, b = first.Centre + travel, c = last.Centre;
+        Vector2 left = first.Extent(extra + .001f), right = last.Extent(extra + .001f);
+        Vector2 low = Vector2.Min(Vector2.Min(a, b) - left, c - right);
+        Vector2 high = Vector2.Max(Vector2.Max(a, b) + left, c + right);
+        return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+    }
+
     /// <summary>用一致的局部坐标给装饰取环绕位置。长方体在边线上取样。</summary>
     public Vector3 Rim(float angle, float height, float padding = 1f)
     {
@@ -150,9 +169,7 @@ public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, 
         {
             var volume = piece.Volume;
             Vector2 centre = volume.Centre;
-            Vector2 forward = volume.Forward, side = Vector2.Perpendicular(forward);
-            Vector2 extent = new(Mathf.Abs(side.x) * volume.Half.x + Mathf.Abs(forward.x) * volume.Half.y,
-                Mathf.Abs(side.y) * volume.Half.x + Mathf.Abs(forward.y) * volume.Half.y);
+            Vector2 extent = volume.Extent(0f);
             low = Vector2.Min(low, centre - extent);
             high = Vector2.Max(high, centre + extent);
         }

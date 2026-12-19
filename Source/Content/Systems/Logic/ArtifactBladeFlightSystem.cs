@@ -18,8 +18,7 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
 
     /// <summary>同一轮先收集真实接触，结束几何采集后再结算伤害和反击。</summary>
     private readonly WorldObjectContactSweep sweep = new();
-    private readonly List<WorldObjectContact> targets = new();
-    private readonly List<(Entity Blade, WorldObjectContact Hit,
+    private readonly List<(Entity Blade, List<WorldObjectContact> Hits,
         ConstructedAbilityService.BladeBarrier? Block)> contacts = new();
 
     /// <summary>只推进实际开始且尚未进入回收的飞行。</summary>
@@ -46,33 +45,46 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     /// <summary>按同一时段更新阵列和单件法宝，再处理该段实际命中的对象。</summary>
     private void AdvanceAll(float delta, float now)
     {
-        contacts.Clear();
-        sweep.Begin();
-        foreach (Entity flight in flights)
+        try
         {
-            if (flight.IsNull || flight.Tags.Has<TagRecycle>() || flight.GetComponent<SkillExecution>().end_requested) continue;
-            if (flight.HasComponent<ArtifactSwordArrayExecutionState>())
+            foreach (Entity flight in flights)
             {
-                if (ArtifactSwordArrayExecution.Advance(flight, delta, now))
-                    foreach (ArtifactSwordArrayBladeState bladeState in flight.GetComponent<ArtifactSwordArrayExecutionState>().blades)
-                        Collect(bladeState.entity);
-                continue;
+                if (flight.IsNull || flight.Tags.Has<TagRecycle>() || flight.GetComponent<SkillExecution>().end_requested) continue;
+                if (flight.HasComponent<ArtifactSwordArrayExecutionState>())
+                {
+                    if (ArtifactSwordArrayExecution.Advance(flight, delta, now))
+                        foreach (ArtifactSwordArrayBladeState bladeState in flight.GetComponent<ArtifactSwordArrayExecutionState>().blades)
+                            Collect(bladeState.entity);
+                    continue;
+                }
+
+                if (!ArtifactSpatialAttackExecution.Advance(flight, delta, now, out Entity blade)) continue;
+                if (!flight.HasComponent<ArtifactSpatialProjection>())
+                {
+                    blade.GetComponent<Position>() = flight.GetComponent<Position>();
+                    blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
+                }
+                Collect(flight);
             }
 
-            if (!ArtifactSpatialAttackExecution.Advance(flight, delta, now, out Entity blade)) continue;
-            if (!flight.HasComponent<ArtifactSpatialProjection>())
+            sweep.Resolve();
+            foreach (var contact in contacts)
             {
-                blade.GetComponent<Position>() = flight.GetComponent<Position>();
-                blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
+                Entity blade = contact.Blade;
+                foreach (var hit in contact.Hits)
+                {
+                    if (blade.IsNull || blade.Tags.Has<TagRecycle>()) break;
+                    if (contact.Block is { } wall && !SpellFlightSegment.BeforeBarrier(hit.Fraction, wall.Fraction)) continue;
+                    ArtifactSpatialAttackExecution.ConfirmContact(blade, hit);
+                }
+                if (contact.Block is { } block && !blade.IsNull && !blade.Tags.Has<TagRecycle>())
+                    ArtifactSpatialAttackExecution.Block(blade, block);
             }
-            Collect(flight);
         }
-
-        foreach (var contact in contacts)
+        finally
         {
-            if (contact.Blade.IsNull || contact.Blade.Tags.Has<TagRecycle>()) continue;
-            if (contact.Block is { } block) ArtifactSpatialAttackExecution.Block(contact.Blade, block);
-            else ArtifactSpatialAttackExecution.ConfirmContact(contact.Blade, contact.Hit);
+            contacts.Clear();
+            sweep.Reset();
         }
     }
 
@@ -83,10 +95,9 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
         if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>() ||
             !blade.GetComponent<ColliderConfig>().Enabled) return;
         bool blocked = ConstructedAbilityService.FindBladeBarrier(blade, out var blocker);
-        sweep.Collect(blade, targets);
-        foreach (WorldObjectContact hit in targets)
-            if (!blocked || SpellFlightSegment.BeforeBarrier(hit.Fraction, blocker.Fraction))
-                contacts.Add((blade, hit, null));
-        if (blocked) contacts.Add((blade, default, blocker));
+        var memory = blade.HasComponent<ArtifactBladePassage>()
+            ? blade.GetComponent<SkillHitMemory>().TargetIds
+            : blade.GetComponent<ArtifactSpatialAttackMotion>().hit_target_keys;
+        contacts.Add((blade, sweep.Queue(blade, memory), blocked ? blocker : null));
     }
 }

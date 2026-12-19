@@ -59,6 +59,25 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
     /// <summary>复用的空间查询结果。</summary>
     private readonly List<int> nearby = new();
+    // 只在同一轮预测内预取人物候选。反击、击退、移动和回退后从新形状重算。
+    private readonly List<AbilityContactIndex.Cursor> actorCursors = new();
+    private readonly List<List<int>> actorCandidates = new();
+
+    private bool PrepareActorCandidates()
+    {
+        const int grain = 32;
+        if (shapes.Count < 128 || actors.Count < 64 || (long)shapes.Count * actors.Count > 1000000) return false;
+        int lanes = (shapes.Count + grain - 1) / grain;
+        while (actorCursors.Count < lanes) actorCursors.Add(new AbilityContactIndex.Cursor());
+        while (actorCandidates.Count < shapes.Count) actorCandidates.Add(new List<int>());
+        AbilityBatch.RunIndependent(lanes, shapes.Count, lane =>
+        {
+            int end = Math.Min(shapes.Count, (lane + 1) * grain);
+            for (int i = lane * grain; i < end; i++)
+                actorIndex.QueryRange(shapes[i].Bounds, actorCandidates[i], 0, actorCursors[lane]);
+        });
+        return true;
+    }
 
     /// <summary>共同数值步中实际需要推进的施放。</summary>
     private readonly List<RunningCast> active = new();
@@ -1044,6 +1063,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             Array.Resize(ref actorBoundaries, Math.Max(actors.Count, actorBoundaries.Length * 2));
         CaptureBellWards(clock, step);
         FindWeaponObstacles(step, Include);
+        bool prefetched = PrepareActorCandidates();
         int partEnd = 0;
         for (int index = 0; index < shapes.Count; index++)
         {
@@ -1184,6 +1204,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 else if (running.ArtifactArea?.Waves?.AtNode(shape.To.Node) is { } fan)
                     actorIndex.QueryPlane(fan.Mouth, fan.FrontAtAge(running.Cast.Age - fan.Delay) + .1f, nearby);
                 else actorIndex.QueryPlane(shape.Bounds.center, Mathf.Max(extent.x, extent.y) + groundRadius * scale, nearby);
+            }
+            else if (prefetched)
+            {
+                nearby.Clear();
+                nearby.AddRange(actorCandidates[index]);
             }
             else actorIndex.Query(shape.Bounds, nearby);
             // 双方关系只查询已选目标；长尾等真实表面可能超出原版人物粗筛球。

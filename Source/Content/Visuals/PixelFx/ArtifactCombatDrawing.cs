@@ -125,22 +125,25 @@ internal static class ArtifactCombatDrawing
             return pose.WithPixelBody(new SpatialPixelBody(new Color(1f, .68f, .31f, gleam), face, projectionScale));
         }
 
-        var blade = motion.Flight.GetComponent<ColliderSweptBody>().After(1f);
+        ref var sweep = ref motion.Flight.GetComponent<ColliderSweptBody>();
+        var blade = sweep.After(1f);
+        var actual = sweep.StoppedPose ?? pose;
+        centre = actual.TransformPoint(actual.Model.Bounds.center);
         ref var flight = ref motion.Flight.GetComponent<ArtifactSpatialAttackMotion>();
         bool returning = flight.phase == ArtifactSpatialAttackPhase.Returning;
         float flightSpan = Min(flight.flight_age / .16f, returning ? flight.return_span : 1f);
         float bladeScale = flight.opening_ring != null && flight.phase == ArtifactSpatialAttackPhase.Opening
             ? 1.15f : SmoothStep(1f, BladeScale, flightSpan);
         // 取刃段外沿作剑尖。挡实后放大的器身与尾迹一起退到挡面外侧。
-        var edge = flight.geometry.Contact(pose).After(1f);
+        var edge = flight.geometry.Contact(actual).After(1f);
         Vector3 tip = edge.B + (edge.B - edge.A).normalized * edge.Radius;
-        Vector3 offset = motion.BladeBlockOffset(pose, centre, tip, bladeScale, now);
+        Vector3 offset = motion.BladeBlockOffset(actual, centre, tip, bladeScale, now);
         motion.EdgePower = returning ? .50f : Lerp(.42f, 1f, InverseLerp(1f, 14f, flight.current_speed));
         float gloss = Max(motion.EdgePower * .55f, (1f - InverseLerp(0f, .18f, age)) * .88f);
-        var picture = pose.WithPixelBody(new SpatialPixelBody(
+        var picture = actual.WithPixelBody(new SpatialPixelBody(
             new Color(.62f, .92f, 1f, Max(gloss, .72f * contact)), tip, bladeScale, offset));
         motion.BodyFoot = picture.ProjectNative(centre);
-        motion.BodyRadius = Max(.20f, Abs(pose.Model.Bounds.extents.x * pose.Scale.x) * bladeScale);
+        motion.BodyRadius = Max(.20f, Abs(actual.Model.Bounds.extents.x * actual.Scale.x) * bladeScale);
         motion.EdgeFrom = picture.ProjectNative(edge.A);
         motion.EdgeTo = picture.ProjectNative(tip);
         motion.AddPoint(motion.EdgeFrom, blade.B + offset, now);
