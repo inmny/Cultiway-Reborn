@@ -113,7 +113,8 @@ internal sealed partial class SpellSourceRuntime
         foreach (var mark in binding.Marks)
             if (Refresh(group, mark))
             {
-                if (world.Local == null && !world.Previewing) Listen(group);
+                if (!world.Previewing && (world.Local == null || world.Local.Runtime != null &&
+                    group.Source.Timing is ImprintTiming.Expired or ImprintTiming.Purged)) Listen(group);
                 return true;
             }
         return false;
@@ -142,14 +143,18 @@ internal sealed partial class SpellSourceRuntime
             long id = result.Subject is SpellSubject.Actor or SpellSubject.Object ? result.Target : group.Aim.TargetId;
             var host = id == 0 ? world.LocalCaster : world.Local.Find(id);
             if (host is not { Alive: true }) return;
-            var attachedStatus = host.Status(result.Status.Id);
-            if (result.Kind == SpellEventKind.StatusApplied && attachedStatus == null) return;
+            var shared = result.Kind == SpellEventKind.StatusApplied ? result.Status.Instance : default;
+            if (!shared.IsNull && !StatusService.HeldBy(shared, host.Person)) return;
+            var attachedStatus = shared.IsNull ? host.Status(result.Status.Id) : null;
+            if (result.Kind == SpellEventKind.StatusApplied && shared.IsNull && attachedStatus == null) return;
             foreach (var existing in binding.Marks)
-                if (existing.LocalHost == host && existing.LocalStatus == attachedStatus) return;
+                if (existing.LocalHost == host && existing.LocalStatus == attachedStatus && existing.Status == shared) return;
             var entry = new BindingMark
             {
                 LocalHost = host, Identity = host.Id, Opened = now, LocalStatus = attachedStatus,
-                Periodic = attachedStatus?.Damage > 0 && group.Source.Timing == ImprintTiming.Default
+                Status = shared, Linked = !shared.IsNull,
+                Periodic = group.Source.Timing == ImprintTiming.Default && (attachedStatus?.Damage > 0 ||
+                    !shared.IsNull && shared.TryGetComponent(out StatusTickState periodic) && periodic.Value > 0f)
             };
             entry.Consumed = LocalSerial(entry, group.Source.Timing);
             binding.Marks.Add(entry);
@@ -246,7 +251,7 @@ internal sealed partial class SpellSourceRuntime
     {
         if (mark.LocalHost is { } host)
         {
-            if (!host.Alive) return false;
+            if (!host.Alive || mark.Linked && !mark.Terminal && !StatusService.HeldBy(mark.Status, host.Person)) return false;
             if (mark.LocalStatus is { } state && (state.Removed || world.Local.Time >= state.Until))
             {
                 var ending = state.Removed ? ImprintTiming.Purged : ImprintTiming.Expired;
@@ -307,7 +312,7 @@ internal sealed partial class SpellSourceRuntime
         ImprintTiming.Hurt => mark.LocalHost.Injuries,
         ImprintTiming.Absorbed => mark.LocalHost.Absorptions,
         ImprintTiming.Expired or ImprintTiming.Purged => mark.Terminal ? 1 : 0,
-        _ => mark.LocalStatus?.Pulses ?? 0
+        _ => mark.Linked ? StatusService.PulseSerial(mark.Status) : mark.LocalStatus?.Pulses ?? 0
     };
 
     private void AimFromHost(Outlet port, SpellInstance part)

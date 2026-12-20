@@ -190,7 +190,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>一张预付载体只跟随本次主术的首拍。</summary>
     internal TalismanVfxManager.Activation PrepaidVisual { get; set; }
     private SpellInstance prepaidLead;
-    private float elapsed;
+    private float elapsed, priorElapsed;
 
     /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
     internal void ReleaseCaster()
@@ -379,6 +379,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     {
         brush = Own(new WorldSpellBrush(Root) { Cast = this });
         active.Add(this);
+        if (firstWaveReleased)
+        {
+            ResumeClock(elapsed);
+            ResumeArt();
+        }
     }
 
     protected override void Advance(float elapsed)
@@ -388,10 +393,17 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             Cancel();
             return;
         }
-        if (Local != null) Models.Begin();
+        if (Local != null)
+        {
+            Models.Begin();
+            if (!LocalCaster.Active)
+                foreach (var part in runner.Parts)
+                    if (RequiresBody(part)) part.Ended = true;
+        }
         brush.Begin(elapsed);
         if (Local == null && !detached && (casterActionControl?.Interrupted == true || caster.isInMagnet() || CombatControl.BlocksCast(caster)))
             interruptedWaves = true;
+        priorElapsed = this.elapsed;
         this.elapsed = elapsed;
         if (Sources != null)
         {
@@ -428,7 +440,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (Local == null && !externalOpen && Map.getCurWorldTime() >= externalUntil && runner.Completed && !brush.HasAftermath) Complete();
     }
 
-    /// <summary>地面已铺开或只剩离身后招与退场画面时，允许接下一招。尚未离手的阵位和人物动作仍占用原施术者。</summary>
+    /// <summary>依附原身的法体在人物离场时结束。</summary>
+    private static bool RequiresBody(SpellInstance part) => part.Step.Shape is IWorldSpellBody or IWorldSpellSelfFollow ||
+        part.Recipe.NeedsMotion || part.Recipe.WornProtection;
+
+    /// <summary>地面已铺开或只剩离身后招时允许接下一招。</summary>
     private bool CanLeaveToWorld()
     {
         if (runner.Completed) return true;
@@ -436,7 +452,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         for (int i = 0; i < runner.Parts.Count; i++)
         {
             var part = runner.Parts[i];
-            if (part.Step.Shape is IWorldSpellBody || part.Recipe.NeedsMotion) return false;
+            if (RequiresBody(part)) return false;
             if (part.IsFollowUp) continue;
             // 已经独立的阵势不需要继续占用脚点。本人尚须维持的下一拍仍能被打断。
             if (!part.Released)
@@ -782,7 +798,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     /// <summary>本人后拍可以被打断，已经布下的独立阵势按世界时钟展开。</summary>
     private bool CanPrepareWave(SpellInstance part)
     {
-        if (Local != null) return LocalCaster.Alive && !Local.Closed;
+        if (Local != null) return !Local.Closed && (LocalCaster.Alive ||
+            firstWaveReleased && !RequiresBody(part) && (part.IsFollowUp || part.Recipe.Arrangement?.Independent == true));
         if (part.IsFollowUp) return SourceAlive;
         if (part.Recipe.Source != null) return SourceAlive && !interruptedWaves;
         if (part.Recipe.Arrangement is not { } arrangement) return SourceAlive;
@@ -926,14 +943,34 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         var limits = SpellVolume.SweepBounds(first, last, to - from, .42f);
         flightBodies ??= new List<FlightBody>();
         flightBodies.Clear();
+        var interval = MotionInterval(part, next.Age);
         foreach (Actor target in CombatTargeting.CandidateChunks(centre, reach))
         {
             Vector2 position = target.current_position;
-            if (position.x < limits.xMin || position.x > limits.xMax || position.y < limits.yMin || position.y > limits.yMax ||
-                !enemies.Matches(target) || !Allows(position)) continue;
+            if (!enemies.Matches(target) || !Allows(position)) continue;
             Vector3 foot = new(position.x, position.y, target.position_height);
-            flightBodies.Add(new FlightBody(target.id, foot, SpatialActorPose.Height(target)));
+            Vector3 previous = Fields.PreviousFoot(target, foot);
+            var start = Vector3.Lerp(previous, foot, interval.Start);
+            var end = Vector3.Lerp(previous, foot, interval.End);
+            if (Mathf.Max(start.x, end.x) < limits.xMin || Mathf.Min(start.x, end.x) > limits.xMax ||
+                Mathf.Max(start.y, end.y) < limits.yMin || Mathf.Min(start.y, end.y) > limits.yMax) continue;
+            flightBodies.Add(new FlightBody(target.id, start, SpatialActorPose.Height(target), end - start));
         }
+        SweepBodies(first, last, from, to, results);
+    }
+
+    /// <summary>弧线在同一帧内可能分为多次求交，每次只取该段对应的目标运动。</summary>
+    private (float Start, float End) MotionInterval(SpellInstance part, float nextAge)
+    {
+        float duration = elapsed - priorElapsed;
+        if (duration <= 0) return (1f, 1f);
+        float offset = part.Step.Start + part.PausedSeconds + part.TransitAge - priorElapsed;
+        return (Mathf.Clamp01((offset + part.Frame.Age) / duration), Mathf.Clamp01((offset + nextAge) / duration));
+    }
+
+    /// <summary>工作线程只读已经采好的脚点与形体，按采集顺序汇合接触。</summary>
+    private void SweepBodies(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to, List<SpellContact> results)
+    {
         if (flightBodies.Count == 0) return;
         if (flightHits == null || flightHits.Length < flightBodies.Count)
             flightHits = new SpellContact?[Mathf.NextPowerOfTwo(flightBodies.Count)];
@@ -948,14 +985,51 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         void Evaluate(int index)
         {
             var target = flightBodies[index];
-            flightHits[index] = SweepBody(first, last, from, to, target.Id, target.Foot, target.Height);
+            flightHits[index] = SweepBody(first, last, from, to, target.Id, target.Foot, target.Height, target.Movement);
         }
     }
 
-    private readonly struct FlightBody(long id, Vector3 foot, float height)
+    /// <summary>在法体相对坐标中扫过脚底至头顶的竖直胶囊。跨过端点时分段，避免拿末帧高度倒推整条弹道。</summary>
+    private static SpellContact? SweepBody(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to,
+        long id, Vector3 foot, float height, Vector3 movement)
+    {
+        float radius = Mathf.Min(.42f, height * .5f);
+        Vector3 delta = movement - (to - from);
+        // 沿用脚背与头部采样高度。压力半径只扩展法体，不能用它缩短身体中心线。
+        float inset = height * .08f;
+        float start = 0f;
+        Vector3 Closest(Vector3 at, float z)
+        {
+            at.z += Mathf.Clamp(z - at.z, inset, height - inset);
+            return at;
+        }
+        bool Meet(float end, out float time)
+        {
+            var a = Closest(foot + delta * start, first.Centre.z);
+            var b = Closest(foot + delta * end, first.Centre.z);
+            bool hit = first.SweepPoint(a, b, radius, out float t);
+            time = Mathf.LerpUnclamped(start, end, t);
+            start = end;
+            return hit;
+        }
+        SpellContact At(float t) => new(t, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, t), id));
+        if (Mathf.Abs(delta.z) > 1e-6f)
+        {
+            float a = (first.Centre.z - foot.z - inset) / delta.z;
+            float b = (first.Centre.z - foot.z - height + inset) / delta.z;
+            if (a > b) (a, b) = (b, a);
+            if (a > 0 && a < 1 && Meet(a, out float entry)) return At(entry);
+            if (b > start && b < 1 && Meet(b, out float exit)) return At(exit);
+        }
+        if (Meet(1f, out float hit)) return At(hit);
+        Vector3 final = Closest(foot + movement, last.Centre.z);
+        return last.SweepPoint(final, final, radius, out _) ? At(1f) : null;
+    }
+
+    private readonly struct FlightBody(long id, Vector3 foot, float height, Vector3 movement = default)
     {
         internal readonly long Id = id;
-        internal readonly Vector3 Foot = foot;
+        internal readonly Vector3 Foot = foot, Movement = movement;
         internal readonly float Height = height;
     }
     private List<FlightBody> flightBodies;
@@ -970,17 +1044,32 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         WorldSpellCast cast = null, string permission = null)
     {
         if (cast?.Local is { } local) return local.FirstWall(segment, halfHeight);
-        var cells = new SpellFlightSegment.Cells(segment);
-        while (cells.Next())
-        {
-            WorldTile tile = World.world.GetTile(cells.Cell.x, cells.Cell.y);
-            if (tile == null || cast?.Allows(tile, permission) == false) return cells.Enter;
-            if (!tile.Type.block && tile.top_type?.wall != true) continue;
-            float at = segment.WallContact(cells, halfHeight);
-            if (at <= 1f) return at;
-        }
-        return float.PositiveInfinity;
+        return segment.FirstWall(halfHeight, new MainSurface(cast, permission));
     }
+
+    /// <summary>取当前原版地块及本次施放的任务许可。</summary>
+    private readonly struct MainSurface(WorldSpellCast cast, string permission) : IFlightSurface
+    {
+        public bool AllowsFlight(Vector2Int cell, out bool solid)
+        {
+            WorldTile tile = World.world.GetTile(cell.x, cell.y);
+            solid = tile != null && (tile.Type.block || tile.top_type?.wall == true);
+            return tile != null && cast?.Allows(tile, permission) != false;
+        }
+    }
+
+    /// <summary>首次反射和反射后的读档共用原接触规则与剩余直线段。</summary>
+    private static SpellRecipe ReflectedFlight(SpellShape shape, ContactRule contact, float seconds, Vector3 size) =>
+        new(shape)
+        {
+            Origin = SpellOrigins.AtSource,
+            Trajectory = SpellTrajectories.ToAim(seconds),
+            Duration = seconds,
+            Size = size,
+            Allocated = true,
+            Contact = contact,
+            Effects = SpellV4Content.Fireball.Effects
+        };
 
     /// <summary>反弹实际接到另一位施术者时，继续飞行并按新归属结算。</summary>
     private void ReflectFireball(SpellInstance part, ConstructedAbilityService.FlightReflection hit, Vector3 incoming)
@@ -989,16 +1078,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         Vector3 origin = hit.Centre + hit.Normal * .06f;
         float seconds = Mathf.Clamp(part.Duration - part.Frame.Age, .33f, .8f);
         Vector3 aim = origin + outgoing * seconds;
-        var recipe = new SpellRecipe(part.Step.Shape)
-        {
-            Origin = SpellOrigins.AtSource,
-            Trajectory = SpellTrajectories.ToAim(seconds),
-            Duration = seconds,
-            Size = part.Frame.Size,
-            Allocated = true,
-            Contact = part.Recipe.Contact,
-            Effects = SpellV4Content.Fireball.Effects,
-        };
+        var recipe = ReflectedFlight(part.Step.Shape, part.Recipe.Contact, seconds, part.Frame.Size);
         var runtimeData = order.RuntimeData;
         var target = new ActiveAbilityTarget(null, aim, attackKingdom: hit.Owner.kingdom,
             runtimeData: runtimeData, worldScope: order.WorldScope);

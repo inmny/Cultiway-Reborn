@@ -27,7 +27,7 @@ internal static class DuneFanV4
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyEarthDamage, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Earth)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Earth), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -86,20 +86,6 @@ internal static class DuneFanV4
                 effect.Emit(new SpellEvent(stopped ? SpellEventKind.Obstacle : SpellEventKind.Actor, point, target, ground: stopped ? null : ground));
     }
 
-    /// <summary>按真实脚点请求土伤，收到标准结算后才报告扣血或护盾吸收。</summary>
-    /// <param name="effect">已确认的人物接触。</param>
-    private static void ApplyEarthDamage(SpellEffectContext effect)
-    {
-        var world = (WorldSpellCast)effect.World;
-        SpellEvent contact = effect.Result;
-        if (!world.Allows(contact.Point)) return;
-        var damage = CombatDamageEffects.PrepareDamage(world.Caster, BaseDamage * world.EffectScale,
-            ElementComposition.Static.Earth, damageOrigin: world.OriginFor(effect.Part));
-        if (!(damage.Damage > 0f)) return;
-
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
-            result => confirmed(WorldSpellEffects.DamageResult(contact, effect.Part.Frame.Forward, result, contact.Point))));
-    }
 
     /// <summary>沿四代的轨迹更新原砂扇画法，结算后让余砂在最后的位置散尽。</summary>
     private sealed class FanShape : SpellShape, IWorldSpellPlacement

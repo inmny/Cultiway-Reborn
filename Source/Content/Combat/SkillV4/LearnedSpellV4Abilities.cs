@@ -320,14 +320,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         }
         var order = new ActiveAbilityTarget(target.Object, point, target.SelectionArea,
             target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
-        Entity skill = handle.Source;
-        string resource = IsMagicRecipe(skill) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
-        float upfront = recipe?.UpfrontCost ?? spell.Cost;
-        using var payment = upfront > 0f ? ConstructionResources.TryBegin(caster, resource, upfront) : null;
-        if (upfront > 0f && payment == null) return false;
-        var cast = StartCast(caster.Base, spell, order);
+        var cast = BeginPaid(caster, handle.Source, spell, recipe, runtime,
+            () => StartCast(caster.Base, spell, order));
         if (cast == null) return false;
-        cast.FundingResource = resource;
         if (target.WorldScope is { TileChanged: { } changed } scope)
         {
             cast.OnPrimaryResult += (result, _) =>
@@ -337,10 +332,32 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             };
             cast.OnEnded += scope.Finished;
         }
-        if (spell.PayOnEffect) cast.OnEffectPaid = () => NotifyRelease(caster, skill, runtime);
-        else cast.OnReleased = () => NotifyRelease(caster, skill, runtime);
-        payment?.Commit();
         return true;
+    }
+
+    /// <summary>主图与洞天共用资源来源、受理前预留、失败退还和实际释放通知。</summary>
+    internal static WorldSpellCast BeginPaid(ActorExtend caster, Entity skill, BasicSpellDefinition spell,
+        SpellRecipe recipe, SkillCastRuntimeData runtime, Func<WorldSpellCast> start, Func<bool> present = null,
+        Action released = null)
+    {
+        string resource = IsMagicRecipe(skill) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
+        float cost = recipe?.UpfrontCost ?? spell.Cost;
+        using var payment = cost > 0f ? ConstructionResources.TryBegin(caster, resource, cost) : null;
+        if (cost > 0f && payment == null) return null;
+        var cast = start();
+        if (cast == null) return null;
+        cast.FundingResource = resource;
+        if (spell.PayOnEffect) cast.OnEffectPaid = Confirm;
+        else cast.OnReleased = Confirm;
+        payment?.Commit();
+        return cast;
+
+        void Confirm()
+        {
+            if (present?.Invoke() == false) return;
+            released?.Invoke();
+            NotifyRelease(caster, skill, runtime);
+        }
     }
 
     /// <summary>正常施放和外部接续都在成品实际释放后回报这门已学法术。</summary>

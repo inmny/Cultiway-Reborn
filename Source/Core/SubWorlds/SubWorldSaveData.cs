@@ -212,6 +212,8 @@ internal sealed class SubWorldAnimalActivity
 /// <summary>本地建筑的稳定身份与显示阶段。</summary>
 internal sealed class SubWorldBuildingSaveData
 {
+    /// <summary>本地建筑受损值。</summary>
+    public int Damage;
     /// <summary>本地稳定编号。</summary>
     public int Id;
     /// <summary>建筑资产编号。</summary>

@@ -4,16 +4,14 @@ using System.Collections.Generic;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Visuals.ActorActions;
-using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Model;
-using Cultiway.Core.SubWorlds.Objects;
-using Friflo.Engine.ECS;
+using Cultiway.Core.Pathfinding;
 using UnityEngine;
 
 namespace Cultiway.Core.SubWorlds.Runtime;
 
 /// <summary>一次本地交锋独占人物、地形、未决回执和时间。不会登记到持久世界表。</summary>
-internal sealed class SubWorldCombat
+internal sealed class SubWorldCombat : IFlightSurface
 {
     /// <summary>一份可独立解除、到期和计次的状态。寄印持有这次施加的实例。</summary>
     internal sealed class LocalStatus
@@ -33,13 +31,31 @@ internal sealed class SubWorldCombat
     /// <summary>同一个存储中的参演人物。编号只供所属场次查找。</summary>
     internal sealed class Fighter
     {
-        private readonly Entity entity;
+        /// <summary>身份号只在当前战场有效，离场后仍可供在途攻击归因。</summary>
+        internal readonly long Id;
+        /// <summary>采样脚点。移动写入由在场实体负责，演武和临时灵体直接推进。</summary>
+        internal Vector3 Foot { get; private set; }
+        /// <summary>临时灵体沿用召唤者的真实敌友关系。</summary>
+        internal Fighter Principal;
         internal readonly bool Friendly;
+        /// <summary>离场时冻结旧层内的敌对关系。旧弹道不能借用新层的人际变化。</summary>
+        internal HashSet<long> DepartedEnemies;
+        internal string Species;
         /// <summary>正式战斗按当前空间中的双方关系判断。演武场使用初始分组。</summary>
         internal Actor Person;
-        internal bool Allied(Fighter other) => Person == null || other.Person == null ? Friendly == other.Friendly :
-            Person == other.Person || !(Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(Person, other.Person) ||
-                Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(other.Person, Person));
+        internal bool Allied(Fighter other)
+        {
+            var left = Principal ?? this;
+            var right = other.Principal ?? other;
+            if (left == right) return true;
+            var a = left.Person;
+            var b = right.Person;
+            if (left.DepartedEnemies != null && b?.data != null) return !left.DepartedEnemies.Contains(b.id);
+            if (right.DepartedEnemies != null && a?.data != null) return !right.DepartedEnemies.Contains(a.id);
+            if (a?.data == null || b?.data == null) return left.Friendly == right.Friendly;
+            return a == b || !(Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(a, b) ||
+                Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(b, a));
+        }
         internal Action<Vector3> OnMove;
         internal bool Active = true;
         internal bool Afflicted(double now) => Has("stagger", now) || Has("time", now) || Has("sleeping", now) || Has("bound", now);
@@ -108,7 +124,7 @@ internal sealed class SubWorldCombat
         /// <summary>人物演武沿用本人的范围成长，封存物单独取功力。</summary>
         internal float ScaleCapacity = 1f;
         /// <summary>只随本场参演对象存在。</summary>
-        internal readonly CombatBalance Balance = new();
+        internal CombatBalance Balance = new();
         internal float Resource;
         internal Func<ElementComposition, float> MasteryMultiplier = static _ => 1f;
         internal readonly float[] Armor = new float[9];
@@ -160,19 +176,17 @@ internal sealed class SubWorldCombat
         }
 
         internal readonly Dictionary<string, float> Reserves = new();
-        internal long Id => entity.GetComponent<SubWorldActor>().LocalId;
-        internal Vector3 Foot => entity.GetComponent<Position>().value;
         internal bool Alive => Active && Health > 0;
 
-        internal Fighter(Entity entity, bool friendly, int maximum)
+        internal Fighter(long id, Vector3 foot, bool friendly, int maximum)
         {
-            this.entity = entity;
-            PreviousFoot = Foot;
+            Id = id;
+            PreviousFoot = Foot = foot;
             Friendly = friendly;
             Maximum = Health = maximum;
         }
 
-        internal void Sync(Vector3 point) => entity.GetComponent<Position>().value = point;
+        internal void Sync(Vector3 point) => Foot = point;
         internal void Move(Vector3 point)
         {
             if (OnMove == null) Sync(point);
@@ -195,7 +209,8 @@ internal sealed class SubWorldCombat
         }
     }
 
-    private readonly EntityStore store = new();
+    /// <summary>换图后即便再次出现同号人物，也不能使用旧场次的查询结果。</summary>
+    private readonly PathWorldKey generation;
     private readonly List<Fighter> fighters = new();
     private readonly Queue<Action> pending = new();
     internal IReadOnlyList<Fighter> Fighters => fighters;
@@ -204,7 +219,7 @@ internal sealed class SubWorldCombat
     internal Fighter FindPerson(long id) => fighters.Find(f => f.Active && f.Person?.data?.id == id);
     internal readonly HashSet<int> Frozen = new(), Scorched = new(), Burning = new();
     private long serial;
-    internal long NextCast() => ++serial;
+    internal long NextCast() => Runtime == null ? ++serial : ++Runtime.Battle.LastAction;
     internal readonly Dictionary<int, string> Materials = new();
 
     /// <summary>演武场每格初始有八点净灵。多次从同一出口取用时共用余量。</summary>
@@ -253,10 +268,13 @@ internal sealed class SubWorldCombat
     internal Fighter Attacker;
     /// <summary>取得真实持物上第一个可以挡实的面。</summary>
     internal Func<Fighter, Vector3, Vector3, float, float, SpellContact?> FindGuard;
-    internal Func<Fighter, Fighter, float, ElementComposition, Vector3?, DamageSettlement> ConfirmHit;
+    internal delegate DamageSettlement Settle(Fighter source, Fighter victim, float amount,
+        ElementComposition element, Vector3? point, AttackType kind = AttackType.Other, float? power = null);
+    internal Settle ConfirmHit;
     internal SubWorldCombat(SubWorldRuntime space)
     {
         Runtime = space;
+        generation = space.WorldKey;
         Clock = space.Clock;
         Grid = space.Grid;
     }
@@ -300,13 +318,22 @@ internal sealed class SubWorldCombat
 
     internal Fighter Add(Vector3 foot, bool friendly, string asset = "human", int maximum = 120)
     {
-        Entity entity = store.CreateEntity(new Position(foot), new SubWorldActor(asset, fighters.Count + 1, 0));
-        var fighter = new Fighter(entity, friendly, maximum) { Resource = initialResource };
+        var fighter = new Fighter(fighters.Count + 1, foot, friendly, maximum) { Resource = initialResource, Species = asset };
         fighters.Add(fighter);
         return fighter;
     }
 
-    internal bool Owns(Fighter actor) => !Closed && actor != null && ReferenceEquals(Find(actor.Id), actor);
+    /// <summary>召唤和普通演武沿用同一份生命、阵营和受击规则。</summary>
+    internal Fighter Summon(Vector3 point, Fighter owner)
+    {
+        if (!Owns(owner) || !owner.Alive || !Contains(point) || Wall(Vector2Int.FloorToInt(point))) return null;
+        var fighter = Add(point, owner.Friendly);
+        fighter.Principal = owner.Principal ?? owner;
+        return fighter;
+    }
+
+    internal bool Owns(Fighter actor) => !Closed && actor is { Active: true } &&
+        (Runtime == null || Runtime.WorldKey == generation) && ReferenceEquals(Find(actor.Id), actor);
     internal Fighter Find(long id) => id > 0 && id <= fighters.Count ? fighters[(int)id - 1] : null;
     internal bool Contains(Vector2 point) => Grid.Contains(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
     /// <summary>地形和建筑沿用当前空间的导航占地，悬空缺口允许弹道通过。</summary>
@@ -321,17 +348,12 @@ internal sealed class SubWorldCombat
     internal bool ClearPath(Vector3 from, Vector3 to) => FirstWall(new SpellFlightSegment(from, to), 0f) > 1f;
 
     /// <summary>移动、弓箭、护面和法体用同一条射线检查本地障碍。</summary>
-    internal float FirstWall(in SpellFlightSegment flight, float halfHeight)
+    internal float FirstWall(in SpellFlightSegment flight, float halfHeight) => flight.FirstWall(halfHeight, this);
+
+    bool IFlightSurface.AllowsFlight(Vector2Int cell, out bool solid)
     {
-        var cells = new SpellFlightSegment.Cells(flight);
-        while (cells.Next())
-        {
-            if (!Grid.Contains(cells.Cell.x, cells.Cell.y)) return cells.Enter;
-            if (!Wall(cells.Cell)) continue;
-            float at = flight.WallContact(cells, halfHeight);
-            if (at <= 1f) return at;
-        }
-        return float.PositiveInfinity;
+        solid = Wall(cell);
+        return Grid.Contains(cell.x, cell.y);
     }
 
     internal bool Wet(Vector2Int cell) => Grid.Contains(cell.x, cell.y) && Grid.GetMainType(Grid.GetIndex(cell.x, cell.y)).liquid;

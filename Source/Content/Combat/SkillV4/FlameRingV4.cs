@@ -26,7 +26,7 @@ internal static class FlameRingV4
         ContactEvents = [RingContacts],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyFire, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -54,24 +54,6 @@ internal static class FlameRingV4
                 direction: direction));
     }
 
-    /// <summary>地面敌人的真实接触进入标准火伤结算，随后报告实际扣血或完全由护盾接下的伤害。</summary>
-    /// <param name="effect">已通过环带和墙面检查的人物接触。</param>
-    private static void ApplyFire(SpellEffectContext effect)
-    {
-        var world = (WorldSpellCast)effect.World;
-        SpellEvent contact = effect.Result;
-        if (!world.Allows(contact.Point)) return;
-        var damage = CombatDamageEffects.PrepareDamage(world.Caster, BaseDamage * world.EffectScale * effect.Part.Step.EffectShare,
-            ElementComposition.Static.Fire, damageOrigin: world.OriginFor(effect.Part));
-        if (!(damage.Damage > 0f)) return;
-
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
-            result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost, contact.Direction)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
-    }
 
     /// <summary>沿每份法术当前的位置、朝向和尺寸画出原版三层焰环。</summary>
     private sealed class RingShape : SpellShape

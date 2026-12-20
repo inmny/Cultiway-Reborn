@@ -82,6 +82,7 @@ public static partial class WorldInfluence
     /// <summary>同地图保存设置与待修复地形。换世界释放所有短时接触。</summary>
     internal static void Initialize()
     {
+        WorldSpellCast.RegisterFlights();
         ModClass.I.WorldSaves.WorldCleared += Clear;
         ModClass.I.WorldSaves.WorldRestored += () => { if (!restored) Select(1); };
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, Archive>("spell_land", "术法与世界", 1,
@@ -118,19 +119,24 @@ public static partial class WorldInfluence
             material = Water;
         if (world.Local?.Runtime is { } domain)
         {
-            if (!Allows(WorldImpact.Surface) || skim || power * Rules.Strength < Rules.Threshold) return;
+            if (skim || power * Rules.Strength < Rules.Threshold) return;
             if (active == null)
             {
                 var coverage = new GroundCoverageV4.Field(world, area, part.Step.FollowPermission);
                 coverage.Refresh();
                 active = coverage.Active;
             }
-            if (domain.Layer == null) return;
+            HashSet<int> structures = null;
             bool altered = false;
             foreach (var site in active)
             {
                 if (!world.Local.Contains(site.Point)) continue;
                 int tile = world.Local.Site(site.Point);
+                if (domain.Buildings.TryGetAtTile(tile, out _))
+                {
+                    if (ContactBuilding(domain, tile, power * Rules.Strength, material, ref structures)) world.Local.ObjectChanges++;
+                    continue;
+                }
                 if (!ChangeSurface(domain, tile, material)) continue;
                 altered = true;
             }

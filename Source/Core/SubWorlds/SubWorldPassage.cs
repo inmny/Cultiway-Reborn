@@ -20,12 +20,27 @@ internal sealed class SubWorldPassage
 /// <summary>所有可进入空间都拥有的战斗资料。旧自然空间沿用原字段名。</summary>
 internal class SubWorldBattle
 {
+    /// <summary>施放编号跨交锋及存读连续，在所属空间内唯一。</summary>
+    public long LastAction;
+    /// <summary>存档时的独立在途法体，原层重建后转交执行器。</summary>
+    public List<Skills.Spells.SpellFlightArchive> Flights = new();
+    /// <summary>控制衰减与未结束的近身动作，按真实身份查找。</summary>
+    public Dictionary<long, Combat.CombatBalance> Balance = new();
+    public List<Engagement> Engagements = new();
+    internal sealed class Engagement
+    {
+        public long Person, Target, Strike;
+        public List<long> Aggro = new();
+        public double At, MotionStart;
+        public float X, Y, Z, Duration;
+        public Visuals.ActorActions.ActorActionId Motion;
+    }
     public int Battles, Wounds, Releases, ConcurrentCasts, Pursuits, WeaponUses, Victories;
     public Dictionary<long, double> Recovery = new();
     /// <summary>绝对到期点只在本层有效。跨层按剩余时间迁移。</summary>
     public Dictionary<long, Dictionary<string, double>> Cooldowns = new();
     public Dictionary<long, float> Shields = new();
-    public int GuardContacts;
+    public int GuardContacts, DeviceReleases;
     /// <summary>仅保存独立的局部状态。真实人物已持有的状态继续随本人保存。</summary>
     public Dictionary<long, List<SubWorldCombat.LocalStatus>> Effects = new();
     public double NextEncounter;
@@ -101,6 +116,7 @@ internal sealed partial class SubWorldManager
         from.Layer.Effects.TryGetValue(person, out var effects);
         from.Layer.Cooldowns.TryGetValue(person, out var timers);
         from.Layer.Shields.TryGetValue(person, out float shield);
+        from.Layer.Balance.TryGetValue(person, out var balance);
         from.Layer.Recovery.TryGetValue(person, out double recovery);
         try { from.RemoveActor(old); }
         catch
@@ -123,6 +139,7 @@ internal sealed partial class SubWorldManager
         if (timers != null) destination.Layer.Cooldowns[person] = timers.Where(t => t.Value > from.Clock.LocalTime)
             .ToDictionary(t => t.Key, t => t.Value + shift);
         if (shield > 0) destination.Layer.Shields[person] = shield;
+        if (balance != null) destination.Layer.Balance[person] = balance.Shift(shift);
         from.Combat?.Depart(previous, gate, destination);
         from.GateRippleAt = from.Clock.LocalTime;
         destination.GateRippleAt = destination.Clock.LocalTime;

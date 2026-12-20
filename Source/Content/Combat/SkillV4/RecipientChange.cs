@@ -49,7 +49,12 @@ internal sealed class RecipientChange(string key, SpellEventKind kind, float amo
         }
         var hit = context.Result;
         var scene = cast.Local;
-        if (scene.Find(hit.Target) is not { Alive: true } target || (cast.LocalCaster.Friendly == target.Friendly) != Friendly) return;
+        if (scene.Find(hit.Target) is not { Alive: true } target || (cast.LocalCaster.Allied(target)) != Friendly) return;
+        if (kind is SpellEventKind.StatusCleared or SpellEventKind.Extinguished)
+        {
+            SpellOperations.Clear(context, key, kind);
+            return;
+        }
         float actual = 0f;
         if (!cast.ConfirmEffect(context.Part, Change)) return;
         context.Emit(kind == SpellEventKind.StatusApplied ? SpellOperations.Applied(target, key, actual) :
@@ -59,11 +64,6 @@ internal sealed class RecipientChange(string key, SpellEventKind kind, float amo
         {
             switch (kind)
             {
-                case SpellEventKind.StatusCleared:
-                case SpellEventKind.Extinguished:
-                    if (!target.Clear(key, scene.Time)) return false;
-                    actual = 1f;
-                    return true;
                 case SpellEventKind.StatusApplied:
                     target.Apply(key, scene.Time, amount);
                     actual = amount;

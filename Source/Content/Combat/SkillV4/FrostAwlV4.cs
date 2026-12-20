@@ -111,7 +111,7 @@ internal static class FrostAwlV4
             if (target != 0)
             {
                 bool enemy;
-                if (cast.Local != null) enemy = cast.Local.Find(target).Friendly != cast.LocalCaster.Friendly;
+                if (cast.Local != null) enemy = !cast.Local.Find(target).Allied(cast.LocalCaster);
                 else
                 {
                     Actor victim = map.units.get(target);

@@ -232,7 +232,7 @@ public static partial class WorldInfluence
             if (building.asset.wheat && !Allows(WorldImpact.Crops) || building.current_tile != tile ||
                 !CanDamage(building, source, false) || power < 1f || material == Lightning) return null;
             int before = building.getHealth();
-            building.getHit(Clamp(4f * power, 1f, 32f), pAttacker: source);
+            building.getHit(StructureDamage(power), pAttacker: source);
             return !building.isAlive() || building.getHealth() < before ? "damage" : null;
         }
         if (material is (Metal or Earth or Chaos or SpellV4Decorations.Space) && delta.sqrMagnitude <= Rules.Radius * Rules.Radius &&
@@ -275,6 +275,20 @@ public static partial class WorldInfluence
         CombatScorches.Mark(tile, 6);
         burning.Add(tile, now + 3.2 / Rules.Recovery);
         return true;
+    }
+
+    /// <summary>法体接触后的附带结构损伤在两种地图按同一强度计算。</summary>
+    private static float StructureDamage(float power) => Clamp(4f * power, 1f, 32f);
+
+    /// <summary>当地建筑还没有王国身份，只有允许波及非敌方建筑时才结算。每次作用只算一座建筑一次。</summary>
+    internal static bool ContactBuilding(Core.SubWorlds.Runtime.SubWorldRuntime space, int tile, float power,
+        string material, ref System.Collections.Generic.HashSet<int> visited)
+    {
+        if (power < 1f || material == Lightning || !Allows(WorldImpact.Collateral | WorldImpact.Allies) ||
+            !space.Buildings.TryGetAtTile(tile, out var entity)) return false;
+        var id = entity.GetComponent<Core.SubWorlds.Objects.SubWorldBuilding>().LocalObjectId.Value;
+        if (!(visited ??= new()).Add(id)) return false;
+        return space.ChangeDurability(tile, RoundToInt(StructureDamage(power)), false) > 0;
     }
 
     internal static bool CanDamage(Building building, Actor actor, bool direct) =>

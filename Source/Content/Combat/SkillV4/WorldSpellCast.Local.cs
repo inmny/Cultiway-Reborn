@@ -115,14 +115,20 @@ internal sealed partial class WorldSpellCast
         return true;
     }
 
-    internal static bool Pulse(SubWorldCombat scene, SubWorldCombat.Fighter actor, string key, ElementComposition element)
+    /// <summary>演武和真实内景用同一本地时钟结算伤害，施加和移除仍由各自状态实例决定。</summary>
+    internal static bool TickEffects(SubWorldCombat scene, Fighter actor) =>
+        Pulse(scene, actor, "burn", ElementComposition.Static.Fire) |
+        Pulse(scene, actor, "poison", ElementComposition.Static.Poison);
+
+    private static bool Pulse(SubWorldCombat scene, SubWorldCombat.Fighter actor, string key, ElementComposition element)
     {
-        if (!actor.Alive || actor.Status(key) is not { Damage: > 0f } status || status.Next > status.Until + .0001)
-            return false;
-        if (scene.Time < status.Next) return true;
-        status.Next += 1;
-        if (WorldSpellCast.ResolveLocal(scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
-        return true;
+        if (actor.Status(key) is not { Damage: > 0f } status) return false;
+        while (actor.Alive && !status.Removed && status.Next <= status.Until + .0001d && status.Next <= scene.Time)
+        {
+            status.Next += 1;
+            if (ResolveLocal(scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
+        }
+        return actor.Alive && !status.Removed && status.Next <= status.Until + .0001d;
     }
 
     internal void StepLocal()
@@ -299,6 +305,9 @@ internal sealed partial class WorldSpellCast
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, LocalCaster.Foot, LocalCaster.Id)));
             return;
         }
+        flightBodies ??= new List<FlightBody>();
+        flightBodies.Clear();
+        var interval = MotionInterval(part, next.Age);
         foreach (var target in Local.Fighters)
         {
             if (!target.Alive || (target.Allied(LocalCaster)) != friendly) continue;
@@ -310,27 +319,12 @@ internal sealed partial class WorldSpellCast
                 continue;
             }
             Vector3 foot = target.Foot;
-            // 贴地法体扫脚点，高处的弹道扫胸口和头部之间最近的一点。
-            float height = target.Height;
-            float closest = Mathf.Clamp(last.Centre.z - foot.z, .08f * height, .92f * height);
             Vector3 previous = Local.Runtime == null ? foot : target.PreviousFoot;
-            if (SweepBody(first, last, from, to, target.Id, previous + Vector3.forward * (closest - .5f * height),
-                    height, foot - previous) is { } hit) contacts.Add(hit);
+            var start = Vector3.Lerp(previous, foot, interval.Start);
+            var end = Vector3.Lerp(previous, foot, interval.End);
+            flightBodies.Add(new FlightBody(target.Id, start, target.Height, end - start));
         }
-    }
-
-    /// <summary>人物的胶囊近似、相对位移和触点排序在两个世界相同。</summary>
-    private static SpellContact? SweepBody(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to, long id,
-        Vector3 foot, float height, Vector3 movement = default)
-    {
-        Vector3 body = foot + Vector3.forward * (height * .5f);
-        float thickness = Mathf.Min(.42f, height * .5f);
-        if (!first.SweepPoint(body, body + movement - (to - from), thickness, out float at))
-        {
-            if (!last.SweepPoint(body + movement, body + movement, thickness, out _)) return null;
-            at = 1f;
-        }
-        return new SpellContact(at, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, at), id));
+        SweepBodies(first, last, from, to, contacts);
     }
 
     /// <summary>动作统一取本场受击胶囊，后续刃面、锤头和火舌的计算共用。</summary>
@@ -408,7 +402,7 @@ internal sealed partial class WorldSpellCast
         context.AwaitImpact(confirm => Local.Enqueue(() =>
         {
             Fighter target = Local.Find(hit.Target);
-            if (!LocalCaster.Alive || target == null || !target.Alive) { confirm(default); return; }
+            if (!context.Part.Released && !LocalCaster.Alive || target == null || !target.Alive) { confirm(default); return; }
             var settled = ResolveLocal(Local, target, damage * LocalCaster.MasteryMultiplier(element), element, LocalCaster.Power, hit.Point, LocalCaster);
             confirm(WorldSpellEffects.DamageResult(hit, context.Part.Frame.Forward, settled, target.Foot));
         }));
@@ -418,7 +412,7 @@ internal sealed partial class WorldSpellCast
         ElementComposition element, float power = 0f, Vector3? point = null, Fighter source = null)
     {
         if (!local.Owns(target) || !target.Alive || damage <= 0f) return default;
-        if (local.ConfirmHit != null) return local.ConfirmHit(source ?? local.Attacker, target, damage, element, point);
+        if (target.Person != null && local.ConfirmHit != null) return local.ConfirmHit(source ?? local.Attacker, target, damage, element, point);
         float gap = target.Power - power;
         bool minimum = ActorExtend.ShouldApplyMinimumDamage(damage, gap);
         damage = ActorExtend.ApplyPowerSuppression(damage, gap);

@@ -130,7 +130,7 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
 }
 
 /// <summary>一次释放中的实际实例。绘制只能读取已推进的状态。</summary>
-public sealed class SpellInstance
+public sealed partial class SpellInstance
 {
     private readonly HashSet<(int Rule, long Target)> applied = new();
     private readonly HashSet<long> touched = new();
@@ -400,7 +400,7 @@ public sealed class SpellInstance
 }
 
 /// <summary>从阵位、轨迹到确认事件的同一条执行路径。</summary>
-public sealed class SpellRunner(ISpellWorld world)
+public sealed partial class SpellRunner(ISpellWorld world)
 {
     private const int MaxChainDepth = 8;
     internal const int MaxParts = 1024;

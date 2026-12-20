@@ -130,29 +130,17 @@ internal static class GroundAreaV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent touch = effect.Result;
         const float poisonSeconds = 3f, damagePerSecond = 3f;
-        if (world.Local?.Find(touch.Target)?.Person is { } resident)
+        var body = world.Local?.Find(touch.Target);
+        if (world.Local != null && body?.Person == null)
         {
-            if (!resident.isAlive() || resident.hasTrait(S_Trait.poison_immune) || CombatStatusEffects.HasStatus(resident, StatusEffects.Poison)) return;
-            var receipt = CombatStatusEffects.ApplyContactStatusValues(resident, StatusEffects.Poison, poisonSeconds,
-                world.LocalCaster.Person, world.LocalCaster.Power, ConstructionStatusApplication.Stack, null,
-                tickValue: damagePerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison);
-            if (!receipt.Instance.IsNull)
-                effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target, poisonSeconds,
-                    ground: touch.Ground, recipientFoot: world.Local.Find(touch.Target).Foot).WithStatus(receipt));
+            if (body is { Alive: true } && !body.Has("poison", world.Local.Time))
+                SpellOperations.ApplyStatus(effect, "poison", poisonSeconds, damagePerSecond * world.EffectScale);
             return;
         }
-        if (world.Local is { } local)
-        {
-            if (local.Find(touch.Target)?.Has("poison", local.Time) == true) return;
-            SpellOperations.ApplyStatus(effect, "poison", poisonSeconds, damagePerSecond * world.EffectScale);
-            return;
-        }
-        Actor target = World.world.units.get(touch.Target);
-        if (target?.data == null || !target.isAlive() || !world.Allows(touch.Point) || target.hasTrait(S_Trait.poison_immune) ||
-            CombatStatusEffects.HasStatus(target, StatusEffects.Poison)) return;
-        effect.EmitStatus(CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Poison, poisonSeconds, world.Caster,
-            world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
-            tickValue: damagePerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison));
+        if (body is { Alive: false } || !world.Allows(touch.Point)) return;
+        Actor target = body?.Person ?? World.world.units.get(touch.Target);
+        effect.EmitStatus(VenomDartCast.ApplyPoison(target, world.LocalCaster?.Person ?? world.Caster,
+            world.CasterPower, poisonSeconds, damagePerSecond * world.EffectScale));
     }
 
     /// <summary>同一份逻辑覆盖供预警、脚点查找、地面材质和本拍雷路读取。</summary>

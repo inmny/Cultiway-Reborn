@@ -44,6 +44,8 @@ public abstract class PixelWorldCast
     private readonly List<IDisposable> layers = new();
     private readonly List<PixelWorldFact> facts = new();
     private double started;
+    /// <summary>恢复到原来的模拟时点，首次更新只推进读档后经过的时间。</summary>
+    protected void ResumeClock(float seconds) => started = Map.getCurWorldTime() - seconds;
     private ActorData sourceData;
     private long sourceId;
     private bool stopped;
@@ -151,7 +153,9 @@ public abstract class PixelWorldCast
     /// <summary>同一套来源、世界时间和失败回收也用于组内招式。</summary>
     private void Open(string id, PixelWorldCastInput input, MapBox map, Transform root)
     {
-        Id = --nextId;
+        // 读档保留原动作号，并让新动作跳过已恢复的编号。
+        if (Id >= 0) Id = --nextId;
+        else nextId = Math.Min(nextId, Id);
         Definition = id;
         Source = input.Source;
         sourceData = Source.data;
@@ -218,6 +222,7 @@ public abstract class PixelWorldCast
     /// <summary>世界时间只从一个原版回调推进。</summary>
     internal static void Tick()
     {
+        if (World.world != null) Combat.SkillV4.SpellFieldIndex.Main.BeginFrame(World.world.getCurWorldTime());
         Scheduled.AddRange(Active);
         try
         {

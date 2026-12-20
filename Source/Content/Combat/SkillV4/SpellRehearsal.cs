@@ -411,8 +411,7 @@ internal sealed class SpellRehearsal : IDisposable
                     var next = actor.Foot + actor.Velocity * (clock.Profile.fixed_step * speed);
                     if (!Scene.Wall(Vector2Int.FloorToInt(next))) actor.Move(next);
                 }
-                ticking |= WorldSpellCast.Pulse(Scene, actor, "burn", ElementComposition.Static.Fire);
-                ticking |= WorldSpellCast.Pulse(Scene, actor, "poison", ElementComposition.Static.Poison);
+                ticking |= WorldSpellCast.TickEffects(Scene, actor);
             }
             UpdateFacing();
             if (finishedAt < 0 && !ticking && !Scene.Pending && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))

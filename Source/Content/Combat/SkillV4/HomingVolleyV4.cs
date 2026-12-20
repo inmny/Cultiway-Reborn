@@ -109,7 +109,7 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMoti
         {
             var arrow = cast.Visuals.UseArt(part.Step.Index, _ => new ArrowPicture(default));
             var selected = cast.Local.Find(part.Step.TargetId);
-            if (selected is { Alive: true } && selected.Friendly != cast.LocalCaster.Friendly && InRange(selected.Foot))
+            if (selected is { Alive: true } && !selected.Allied(cast.LocalCaster) && InRange(selected.Foot))
             {
                 if (middle)
                 {

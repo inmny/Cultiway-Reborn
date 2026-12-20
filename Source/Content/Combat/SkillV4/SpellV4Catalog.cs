@@ -381,7 +381,8 @@ internal static partial class SpellV4Catalog
                 ? SpellExtent.Attached : SpellExtent.Body;
         recipe.Range = definition.Range;
         recipe.Radius = definition.Radius;
-        recipe.Relation = definition.Relation;
+        // 选点关系和实际作用对象可能不同，优先采用法体声明的受体关系。
+        recipe.Relation ??= definition.Relation;
         recipe.SelfTarget = definition.TargetMode == ActiveAbilityTargetMode.Self;
         recipe.UpfrontCost = definition.PayOnEffect ? 0f : definition.Cost;
         recipe.EffectCost = definition.PayOnEffect ? definition.Cost : 0f;

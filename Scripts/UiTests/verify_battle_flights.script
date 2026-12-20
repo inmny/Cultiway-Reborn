@@ -1,0 +1,238 @@
+// 固定敌我和站位。在真实来客离手之后保存，检查重载仍按原目标结算。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+var reports = new List<object>();
+foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release", "cleanse" })
+{
+    bool cross = mode == "cross";
+    bool hasSource = mode.EndsWith("_release");
+    Game.Resume();
+    Config.paused = false;
+    ScrollWindow.hideAllEvent(false);
+    Config.current_map_template = "continent";
+    var previous = World.world.map_stats;
+    Randy.resetSeed(7212);
+    World.world.generateNewMap();
+    await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+    for (int i = 0; i < 60; i++) await Game.NextFrame();
+    Config.paused = true;
+    var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+    var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+    var site = ((IList)Read(field, "Sites"))[0];
+    var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+        (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+    var layer = Read(root, "Layer");
+    var gate = ((IList)Read(layer, "Doors"))[0];
+    int portal = (int)Read(gate, "Tile");
+    // 各场都沿实际通路选择无遮挡的远点。控制目标，避免把自主走位的差别算成弹道误差。
+    var survey = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[] {root}, null);
+    var start = (Vector3)Call(root, "GetTileCenter", portal);
+    int destination = ((IEnumerable)Call(root, "ReachableGround", portal, 8)).Cast<int>()
+        .Where(i => (bool)Call(survey, "ClearPath", start, Call(root, "GetTileCenter", i)))
+        .OrderByDescending(i => Vector3.Distance(start, (Vector3)Call(root, "GetTileCenter", i))).First();
+    var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+    var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+    var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+    var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+    var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+    var visitors = (IDictionary)Read(manager, "visitors");
+    Actor Place(bool pursuing, string ability)
+    {
+        var actor = World.world.units.createNewUnit(pursuing ? "orc" : "human", World.world.GetTile(anchor.x, anchor.y-1), pAdultAge:true);
+        World.world.units.checkContainer();
+        actor.addTrait("super_health");
+        var owner = actor.GetExtend();
+        owner.NewCultisys(Cultisyses.Xian);
+        foreach (var previousSkill in ((IEnumerable<Entity>)Call(owner, "GetLearnedSkillsInOrder")).ToArray())
+            Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, previousSkill);
+        owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+        Check((bool)learn.Invoke(null, new object[] {owner, ability}), "学习");
+        owner.SetPowerLevel(3);
+        owner.MarkCultiwayStatsDirty();
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.setHealth(actor.getMaxHealth());
+        owner.GetCultisys<Xian>().wakan = 400;
+        Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+        int tile = pursuing ? destination : portal;
+        var local = (Entity)Read(visitors[actor.id], "Local");
+        local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+        object[] values = {null};
+        get.Invoke(local, values);
+        movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+        add.Invoke(local, values);
+        return actor;
+    }
+    var upper = Read(root, "Clock");
+    void Meet(object space)
+    {
+        var state = Read(space, "Layer");
+        state.GetType().GetField("NextEncounter", Flags).SetValue(state, 0d);
+        FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+            .Invoke(null, new[] { manager, space });
+    }
+    void Engage(Actor first, Actor second)
+    {
+        first.addAggro(second);
+        second.addAggro(first);
+        Meet(root);
+    }
+    int Wounds(object data) => (int)Read(data, "Wounds");
+    double Now(object clock) => (double)Read(clock, "LocalTime");
+    var designType = FindType("Content.Combat.SkillV4.SpellV4Design");
+    var design = Newtonsoft.Json.Linq.JObject.FromObject(new { Rules = 3, Basis = "v4.spirit_blade",
+        Affixes = hasSource ? new[] { mode } : Array.Empty<string>(),
+        Swarm = new { Window = 1100, Beat = 100, Wave = 1, Shift = 400, Spacing = 130, Extent = 5, Distribute = false } }).ToObject(designType);
+    var author = FindType("Content.Combat.SkillV4.SpellV4Creations");
+    author.GetMethod("Restore", Flags | BindingFlags.Static).Invoke(null, new[] { design });
+    string skill = (string)designType.GetMethod("Identity", Flags).Invoke(design, null);
+    if (cross) Check((bool)Call(manager, "ObservePassage", root, portal), "开启下层");
+    string abilityId = cross ? "v4.spirit_blade" : skill;
+    var lead = Place(false, mode == "cleanse" ? "v4.spirit_blade" : abilityId);
+    var rival = Place(true, "v4.ice_lance");
+    Engage(lead, rival);
+    var battle = Read(root, "Combat");
+    var scene = Read(battle, "scene");
+    var body = Call(scene, "FindPerson", lead.id);
+    var opponent = Call(scene, "FindPerson", rival.id);
+    Call(opponent, "Apply", "bound", Now(upper), 10d, 0f);
+    var spells = (IList)Read(battle, "spells");
+    if (mode == "cleanse")
+    {
+        // 使用正式来客与施法入口，消毒后再等一跳，检查实际状态和扣血都已终止。
+        Call(body, "Apply", "bound", Now(upper), 40d, 0f);
+        Call(opponent, "Apply", "bound", Now(upper), 40d, 0f);
+        var api = FindType("Content.Combat.CombatStatusEffects");
+        var apply = api.GetMethod("ApplyTickingStatusResult", Flags | BindingFlags.Static);
+        var startLocal = FindType("Content.Combat.SkillV4.WorldSpellCast").GetMethod("StartLocal", Flags | BindingFlags.Static);
+        var lookup = FindType("Content.Combat.SkillV4.SpellV4Catalog").GetMethod("RecipeFor", Flags | BindingFlags.Static);
+        foreach (string cleanse in new[] { "v4.cleanse_poison", "v4.wash_circle" })
+        {
+            var receipt = apply.Invoke(null, new object[] {lead, Cultiway.Content.StatusEffects.Poison, 12f,
+                12f, ElementComposition.Static.Poison, rival});
+            Check(!((Entity)Read(receipt, "Instance")).IsNull, "未能施毒");
+            int hp = lead.data.health;
+            double time = Now(upper);
+            await Game.WaitUntil(() => Now(upper) > time + 1.2, 300);
+            int priorLoss = hp - lead.data.health;
+            Check(priorLoss > 0, "首跳未扣血");
+            var recipe = lookup.Invoke(null, new object[] {cleanse});
+            var foot = (Vector3)Read(body, "Foot");
+            var aim = new Cultiway.Core.Skills.Spells.CastAim(foot, foot, Vector2.right, (long)Read(body, "Id"));
+            var origin = Call(manager, "EffectOrigin", Read(root, "InstanceId"));
+            var release = startLocal.Invoke(null, new object[] {scene, body, origin, recipe, aim, cleanse,
+                Read(battle, "fields"), false, null});
+            Check(release != null, "未能施放 " + cleanse);
+            spells.Add(release);
+            int priorClears = (int)Read(scene, "Purged");
+            time = Now(upper);
+            await Game.WaitUntil(() => Now(upper) > time + 2, 350);
+            int cleared = (int)Read(scene, "Purged") - priorClears;
+            Check(cleared == 1 && !Cultiway.Content.Combat.CombatStatusEffects.HasStatus(lead,
+                Cultiway.Content.StatusEffects.Poison), "未清除正式中毒 " + cleanse);
+            int health = lead.data.health;
+            time = Now(upper);
+            await Game.WaitUntil(() => Now(upper) > time + 1.2, 300);
+            Check(health == lead.data.health, "解除后仍扣血 " + cleanse);
+            reports.Add(new { cleanse, priorLoss, cleared, health, endHealth = lead.data.health });
+        }
+        foreach (var space in (IEnumerable)Read(manager, "Worlds")) Call(Read(space, "Clock"), "SetPaused", true);
+        continue;
+    }
+    object Flying() => spells.Cast<object>().FirstOrDefault(c => Read(c, "LocalCaster") == body &&
+        (string)Read(c, "ability") == abilityId && (bool)Read(c, "HasReleased") && !(bool)Read(c, "Settled"));
+    await Game.WaitUntil(() => Flying() != null, 600);
+    Call(upper, "SetPaused", true);
+    int members = ((IList)Read(Read(Flying(), "runner"), "Parts")).Count;
+    var shot = Flying();
+    if (cross)
+    {
+        body.GetType().GetField("Shield", Flags).SetValue(body, 17f);
+        Check((bool)Call(manager, "Cross", lead.id, gate), "跨门");
+        Call(Read(Call(manager, "Get", Read(gate, "Destination")), "Clock"), "SetPaused", true);
+    }
+    var archived = Call(shot, "CaptureFlight");
+    Check(archived != null, "未留下可恢复的离身法体");
+    if (hasSource) Check(Read(archived, "Source") != null, "施法源丢失 " + mode);
+    var flightParts = (IList)Read(archived, "Parts");
+    int released = flightParts.Cast<object>().Count(m => (bool)Read(m, "Released"));
+    if (cross) Check(Read(archived, "Departed") != null, "离手来源丢失");
+    else Check(members == 12 && released > 0 && released < members, $"{mode} 需要同时包含离手与待发的阵位，实际 {released}/{members}");
+    long actorId = rival.id;
+    int before = rival.data.health;
+    long action = (long)Read(archived, "Action");
+    float age = (float)Read(archived, "Time");
+    int shots = (int)Read(layer, "Releases");
+    long id = (long)Read(root, "InstanceId");
+    long person = lead.id;
+    var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "flight-" + mode);
+    Directory.CreateDirectory(folder);
+    SaveManager.saveWorldToDirectory(folder);
+    var livePart = ((IList)Read(Read(shot, "runner"), "Parts"))[0];
+    var original = Now(upper);
+    Call(upper, "SetPaused", false);
+    await Game.WaitUntil(() => Now(upper) > original + 1.1, 180);
+    Check(spells.Cast<object>().Count(c => (long)Read(c, "Id") == action) <= 1, "存档引发重复施放");
+    int expected = before - rival.data.health;
+    var originalImpact = (Vector3)Read(Read(livePart, "Frame"), "Position");
+    var old = World.world.map_stats;
+    World.world.save_manager.loadWorld(folder);
+    await Game.WaitUntil(() => World.world.map_stats != old && !SmoothLoader.isLoading() && WorldboxGame.I.SpiritVeins.IsReady, 3600);
+    Check(!Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup, "存档有跳过项");
+    var fresh = Call(manager, "Get", id);
+    var after = Read(fresh, "Battle");
+    var clock = Read(fresh, "Clock");
+    int count = ((IList)Read(after, "Flights")).Count;
+    Check(count > 0 && (int)Read(after, "Releases") == shots, "读回缺法体或首拍已重复");
+    Call(clock, "SetPaused", false);
+    Meet(fresh);
+    var resumed = (IList)Read(Read(fresh, "Combat"), "spells");
+    var found = resumed.Cast<object>().Single(c => (long)Read(c, "Id") == action);
+    int restoredCount = ((IList)Read(Read(found, "runner"), "Parts")).Count;
+    if (cross)
+    {
+        Check(Call(Read(Read(fresh, "Combat"), "scene"), "FindPerson", person) == null, "读档把人物放回原层");
+        Check(!(bool)Read(Read(found, "LocalCaster"), "Active"), "离场来源复活");
+        var child = Read(((IDictionary)Read(manager, "visitors"))[person], "Runtime");
+        Check(child != fresh && (float)((IDictionary)Read(Read(child, "Battle"), "Shields"))[person] == 17f, "护盾移交");
+    }
+    if (hasSource) Check(Read(found, "Sources") != null, "施法源未恢复 " + mode);
+    Check(members == restoredCount, "剑阵成员未恢复");
+    float resumedAge = (float)Read(found, "elapsed");
+    Check(Math.Abs(age - resumedAge) < .001 && shots == (int)Read(after, "Releases"), "续飞起点或释放计数改变");
+    var copy = ((IList)Read(Read(found, "runner"), "Parts"))[0];
+    await Game.WaitUntil(() => !resumed.Contains(found), 600);
+    var finished = Now(clock);
+    await Game.WaitUntil(() => Now(clock) > finished + .24, 180);
+    int loss = before - World.world.units.get(actorId).data.health;
+    Check(loss > 0, "读回后敌人没有受伤");
+    float offset = Vector3.Distance(originalImpact, (Vector3)Read(Read(copy, "Frame"), "Position"));
+    if (cross) Check(loss == expected && offset < .01f, $"离场读档伤害 {expected}/{loss}，接触偏差 {offset}");
+    foreach (var space in (IEnumerable)Read(manager, "Worlds")) Call(Read(space, "Clock"), "SetPaused", true);
+    reports.Add(new { mode, action, members, released, restoredCount, loss, age, resumedAge, count, shots,
+        damage = Wounds(after), person, cross, firstImpactOffset = offset, controlLoss = cross ? (int?)expected : null });
+}
+return reports;

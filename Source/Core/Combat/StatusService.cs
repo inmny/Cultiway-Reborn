@@ -320,6 +320,10 @@ internal static class StatusService
     private static void Attach(ActorExtend owner, Entity status)
     {
         owner.E.AddRelation(new StatusRelation { status = status });
+        if (ModClass.I.SubWorldManager?.IsAway(owner.Base) == true && status.GetIncomingLinks<StatusRelation>().Count == 1)
+            status.AddTag<Systems.Logic.TagResidentTime>();
+        else if (status.Tags.Has<Systems.Logic.TagResidentTime>())
+            status.RemoveTag<Systems.Logic.TagResidentTime>();
         if (status.HasComponent<StatusAnimationState>())
         {
             ref StatusAnimationState view = ref status.GetComponent<StatusAnimationState>();

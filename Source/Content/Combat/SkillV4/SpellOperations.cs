@@ -38,7 +38,7 @@ internal static class SpellOperations
         var cast = Cast(effect);
         if (!cast.Allows(effect.Part.Step.Aim)) return;
         Fighter ally = null;
-        if (!cast.ConfirmEffect(effect.Part, () => (ally = cast.Local.Add(effect.Part.Step.Aim, cast.LocalCaster.Friendly)) != null)) return;
+        if (!cast.ConfirmEffect(effect.Part, () => (ally = cast.Local.Summon(effect.Part.Step.Aim, cast.LocalCaster)) != null)) return;
         effect.Emit(new SpellEvent(SpellEventKind.Arrived, ally.Foot, ally.Id));
     }
 
@@ -146,6 +146,20 @@ internal static class SpellOperations
     {
         if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
+        if (target.Person != null && damage > 0 && key is "poison" or "burn")
+        {
+            StatusReceipt result = default;
+            bool ApplyPulse()
+            {
+                result = key == "poison"
+                    ? VenomDartCast.ApplyPoison(target.Person, cast.LocalCaster.Person, cast.CasterPower, seconds, damage)
+                    : CombatStatusEffects.ApplyTickingStatusResult(target.Person, StatusEffects.Burn, seconds, damage,
+                        ElementComposition.Static.Fire, cast.LocalCaster.Person);
+                return result.Changed;
+            }
+            if (cast.ConfirmEffect(effect.Part, ApplyPulse)) effect.EmitStatus(result);
+            return;
+        }
         double now = cast.Local.Time;
         var group = target.Allied(cast.LocalCaster) ? ControlGroup.None : CombatControl.NativeGroup(key);
         seconds = CombatControl.Duration(target.Balance, group, seconds, target.Power - cast.CasterPower, now);
@@ -158,14 +172,26 @@ internal static class SpellOperations
             .WithStatus(new Core.Combat.StatusReceipt(null, default, key, seconds)));
     }
 
-    internal static Action<SpellEffectContext> Clear(string key) => effect =>
+    internal static Action<SpellEffectContext> Clear(string key) => effect => Clear(effect, key, SpellEventKind.StatusCleared);
+
+    /// <summary>真实人物先解除本人持有的状态。临时对象和无正式状态的效果仍从场内取回执。</summary>
+    internal static void Clear(SpellEffectContext effect, string key, SpellEventKind kind)
     {
         var cast = Cast(effect);
-        if (Target(effect) is not { Alive: true } target ||
-            !cast.ConfirmEffect(effect.Part, () => target.Clear(key, cast.Local.Time))) return;
-        effect.Emit(new SpellEvent(SpellEventKind.StatusCleared, target.Foot, target.Id, 1,
-            effect.Part.Frame.Forward, recipientFoot: target.Foot));
-    };
+        if (Target(effect) is not { Alive: true } target) return;
+        var asset = key switch { "poison" => StatusEffects.Poison, "burn" => StatusEffects.Burn, _ => null };
+        StatusReceipt receipt = default;
+        bool Remove()
+        {
+            if (asset != null && target.Person != null)
+                receipt = CombatStatusEffects.RemoveStatusResult(target.Person, asset);
+            return receipt.Changed || target.Clear(key, cast.Local.Time);
+        }
+        if (!cast.ConfirmEffect(effect.Part, Remove)) return;
+        if (receipt.Changed && kind == SpellEventKind.StatusCleared) effect.EmitStatus(receipt, target.Foot);
+        else effect.Emit(new SpellEvent(kind, target.Foot, target.Id, Mathf.Max(1, receipt.Removed),
+            effect.Part.Frame.Forward, SpellSubject.Actor, recipientFoot: target.Foot).WithStatus(receipt));
+    }
 
     /// <summary>一次实际位移。沿每段检查阻挡，移动到最后可以落脚的位置。</summary>
     internal static Action<SpellEffectContext> Move(float distance, float lift = 0) => effect =>
@@ -173,14 +199,12 @@ internal static class SpellOperations
         var cast = Cast(effect);
         if (Target(effect) is not { Alive: true } target) return;
         Vector3 from = target.Foot;
-        if (target.Friendly != cast.LocalCaster.Friendly)
-        {
-            float ratio = CombatControl.Multiplier(target.Power - cast.CasterPower, ControlGroup.Motion);
-            distance *= ratio;
-            lift *= ratio;
-        }
+        // 配方由各目标和各世界共享，境界差只作用于本次位移。
+        float ratio = target.Allied(cast.LocalCaster) ? 1f :
+            CombatControl.Multiplier(target.Power - cast.CasterPower, ControlGroup.Motion);
         Vector2 axis = distance < 0 ? ((Vector2)(from - cast.Foot)).normalized : effect.Result.DirectionOr(effect.Part.Frame.Forward);
         float travel = distance < 0 ? -Mathf.Min(-distance, Mathf.Max(0f, Vector2.Distance(from, cast.Foot) - .65f)) : distance;
+        travel *= ratio;
         Vector3 end = from;
         int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(travel) * 5));
         for (int i = 1; i <= steps; i++)
@@ -189,8 +213,8 @@ internal static class SpellOperations
             if (cast.Local.Wall(Vector2Int.FloorToInt(point))) break;
             end = point;
         }
-        end.z = Mathf.Max(0, end.z + lift);
-        if (end == from || !cast.ConfirmEffect(effect.Part, () => { target.Move(end); return true; })) return;
+        end.z = Mathf.Max(0, end.z + lift * ratio);
+        if (end == from || !cast.ConfirmEffect(effect.Part, () => { target.Move(end); return (target.Foot - end).sqrMagnitude < .0001f; })) return;
         effect.Emit(new SpellEvent(distance < 0 ? SpellEventKind.Pulled : SpellEventKind.Arrived,
             end, target.Id, Vector3.Distance(from, end), axis, from: from, recipientFoot: end));
     };

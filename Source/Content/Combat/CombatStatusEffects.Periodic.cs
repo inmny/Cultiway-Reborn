@@ -57,6 +57,29 @@ public static partial class CombatStatusEffects
 
             if (attackType.HasValue)
             {
+                // 主图可在洞天战斗时暂停。当地已到期的伤害在当前空间确认，不能排回主图等下一帧。
+                var manager = ModClass.I.SubWorldManager;
+                if (manager != null && manager.TryGetVisitor(target.id, out long space, out long person))
+                {
+                    var runtime = manager.Get(space);
+                    var combat = runtime.Combat;
+                    DamageSettlement settled;
+                    if (combat?.ReadBody(person) is { Alive: true } body)
+                    {
+                        var source = effect.SourceActorId > 0 ? combat.Scene.FindPerson(effect.SourceActorId) : null;
+                        settled = combat.Scene.ConfirmHit(source, body, amount, tick.Element, body.Foot,
+                            attackType.Value, damage.AttackerPowerLevel);
+                    }
+                    else
+                    {
+                        var author = effect.SourceActorId > 0 && manager.TryGetVisitor(effect.SourceActorId, out long origin, out _) &&
+                            origin == space && effect.Source is Actor actor && actor.data?.id == effect.SourceActorId ? actor : null;
+                        settled = target.GetExtend().ResolveHit(amount, ref tick.Element, author, attackType.Value,
+                            false, damage.AttackerPowerLevel, contactOwnsFeedback: true);
+                    }
+                    StatusService.RecordPulse(pulses, target, StatusChangeKind.Damage, settled.HealthLost);
+                    continue;
+                }
                 damage.TargetID = target.id;
                 damage.Observation = new DamageObservation(damage.AttackerID, target.id,
                     result => StatusService.RecordPulse(pulses, target, StatusChangeKind.Damage, result.HealthLost))

@@ -1,3 +1,4 @@
+using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.ActorAI;
@@ -195,6 +196,7 @@ internal sealed partial class SubWorldManager
     private void Suspend(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
     {
         local.GetComponent<SubWorldMovement>().BindAppearance(actor);
+        Content.Combat.SkillV4.SpellFieldIndex.Main.ForgetFoot(actor.id);
         MainWorldActorTasks.Instance.Depart(actor);
         if (ControllableUnit.isControllingUnit(actor)) ControllableUnit.clear(false);
         actor.cancelAllBeh();
@@ -203,6 +205,7 @@ internal sealed partial class SubWorldManager
         World.world.units.getJobManager().removeObject(actor, actor.batch);
         parked.add(actor);
         visitors.Add(actor.getID(), new Visitor(runtime, actor, local, x, y));
+        if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, true);
     }
 
     /// <summary>销毁实例前先确定所有人物可落脚，再统一归还。</summary>
@@ -254,6 +257,7 @@ internal sealed partial class SubWorldManager
         if (!visitor.Local.IsNull) visitor.Runtime.RemoveActor(visitor.Local);
         Actor actor = visitor.Actor;
         if (actor?.data?.id != visitor.Identity) return;
+        if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, false);
         if (actor.batch != parked) return;
         parked.remove(actor);
         parked.main.checkAddRemove();

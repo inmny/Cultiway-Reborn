@@ -94,6 +94,55 @@ void Engage(Actor first, Actor second)
 }
 int Wounds(object data) => (int)Read(data, "Wounds");
 double Now(object clock) => (double)Read(clock, "LocalTime");
+// 使用正式状态检查本地计时、实扣和交回主图，独立于后面的战场。
+async System.Threading.Tasks.Task<object> CheckPoison()
+{
+    var patient = Place(false);
+    var local = (Entity)Read(visitors[patient.id], "Local");
+    Call(upper, "SetPaused", true);
+    var author = World.world.units.createNewUnit("orc", World.world.GetTile(anchor.x, anchor.y - 1), pAdultAge: true);
+    World.world.units.checkContainer();
+    author.GetExtend().SetPowerLevel(3f);
+    var status = FindType("Content.Combat.CombatStatusEffects");
+    var receipt = status.GetMethod("ApplyTickingStatusResult", Flags | BindingFlags.Static).Invoke(null,
+        new object[] { patient, Cultiway.Content.StatusEffects.Poison, 12f, 30f, ElementComposition.Static.Poison, author });
+    var poison = (Entity)Read(receipt, "Instance");
+    Check(!poison.IsNull, "未施加中毒");
+    float Age() => poison.GetComponent<Cultiway.Core.Components.AliveTimer>().value;
+    var pausedAt = Age();
+    var world = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() > world + 1.2, 600);
+    Config.paused = true;
+    Check(Age() == pausedAt, "暂停层的状态跟随主图");
+    int hp = patient.data.health;
+    var time = Now(upper);
+    Call(upper, "SetPaused", false);
+    await Game.WaitUntil(() => Now(upper) > time + 1.2, 600);
+    Call(upper, "SetPaused", true);
+    var inside = Age();
+    int lost = hp - patient.data.health;
+    Check(inside > 1 && inside < 1.6 && lost > 0, "独立时钟未触发毒伤");
+    object[] exit = {patient.id, 0};
+    Check((bool)Call(root, "TryExitTile", exit), "缺少出口");
+    int tile = (int)exit[1];
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = {null};
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    Check((bool)Call(manager, "TryLeave", patient.id), "回程失败");
+    var returned = Age();
+    Check(returned == inside, "返回时毒伤重置");
+    world = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() > world + 1.2, 600);
+    Config.paused = true;
+    Check(Age() > returned + 1 && Age() < returned + 1.7, "交回后推进异常");
+    Call(upper, "SetPaused", false);
+    return new { pausedAt, inside, lost, returned, after = Age() };
+}
+var clockCheck = await CheckPoison();
 var lead = Place(false);
 var rival = Place(true);
 Engage(lead, rival);
@@ -128,6 +177,7 @@ Check((int)Read(layer, "Pursued") == 1 && ((IDictionary)Read(layer, "Following")
     "只有一次追击且待办清空");
 // 用正式存档覆盖暂停中的交锋。换图后只按持久身份重新取得当地对象。
 long traveller = lead.id;
+long pursuer = rival.id;
 long destination = (long)Read(next, "InstanceId");
 int upperAfter = Wounds(layer), lowerAfter = Wounds(below);
 Call(lower, "SetPaused", true);
@@ -154,6 +204,49 @@ var recovered = Call(Read(Read(restored, "Combat"), "scene"), "FindPerson", trav
 var effect = Call(recovered, "Status", "slow");
 Check(effect != null && Math.Abs((double)Read(effect, "Until") - until) < .001, "状态时间未延续");
 Check((float)Read(recovered, "Shield") == 17f && !(bool)Call(current, "Owns", recovered), "回读后护盾或身份重复");
+// 原战场中建立临时灵体，验证没有原版身份时也能由真实受击入口扣血。
+var rebuilt = Read(Read(restored, "Combat"), "scene");
+var enemy = Call(rebuilt, "FindPerson", pursuer);
+Check(enemy != null, "重新绑定追兵");
+var ally = Call(rebuilt, "Summon", Read(recovered, "Foot"), recovered);
+Check(ally != null && (bool)Call(ally, "Allied", recovered) && !(bool)Call(ally, "Allied", enemy), "召唤关系");
+var castType = FindType("Content.Combat.SkillV4.WorldSpellCast");
+var damage = castType.GetMethod("ResolveLocal", Flags | BindingFlags.Static);
+int before = (int)Read(ally, "Health");
+damage.Invoke(null, new object[] { rebuilt, ally, 11f, ElementComposition.Static.Fire, 0f, null, enemy });
+Check((int)Read(ally, "Health") < before, "临时生命未扣");
+var volume = new Cultiway.Core.Skills.Spells.SpellVolume(new Vector3(0, 0, 1.7f), Vector3.one * .1f, Vector2.right, true);
+var sweep = castType.GetMethod("SweepBody", Flags | BindingFlags.Static);
+object Contact(Vector3 from, Vector3 shift) => sweep.Invoke(null,
+    new object[] { volume, volume, volume.Centre, volume.Centre, 1L, from, 2f, shift });
+var contact = Contact(Vector3.left * 4, Vector3.right * 8);
+Check(contact != null && (float)Read(contact, "Fraction") < .5f &&
+    Contact(new Vector3(-4, 0, 3), Vector3.right * 8) == null, "横穿或飞越判定");
+// 找到已生成地形上真实的墙角。射线从西格出发，只擦过一小段墙角。
+var grid = Read(rebuilt, "Grid");
+var flight = FindType("Core.Skills.Spells.SpellFlightSegment");
+float WallAt(Vector3 start, Vector3 end)
+{
+    object ray = Activator.CreateInstance(flight, Flags, null, new object[] {start, end}, null);
+    return (float)Call(rebuilt, "FirstWall", ray, .15f);
+}
+bool Solid(int x, int y) => (bool)Call(rebuilt, "Wall", new Vector2Int(x, y));
+var wall = Vector3.zero;
+for (int y = 1; y < (int)Read(grid, "Height") - 1 && wall == Vector3.zero; y++)
+for (int x = 1; x < (int)Read(grid, "Width") - 1; x++)
+{
+    if (!Solid(x, y) || Solid(x - 1, y) || Solid(x, y + 1)) continue;
+    wall = new Vector3(x, y, 0);
+    break;
+}
+Check(wall != Vector3.zero, "此地形没有可验的墙角");
+var edge = wall + new Vector3(-.5f, .48f, 1f);
+float grazing = WallAt(edge, edge + new Vector3(1, 1, 0));
+float over = WallAt(edge + Vector3.forward, edge + Vector3.one);
+float descending = WallAt(wall + new Vector3(.5f, .5f, 3), wall + new Vector3(.5f, .5f, 0));
+Check(Math.Abs(grazing - .5f) < .001f && float.IsPositiveInfinity(over) && Math.Abs(descending - .5f) < .001f,
+    "墙角、越顶和同格下降未使用实高");
 // 世界副本继续驻留。结束时冻结本用例留下的战场，后续演武仍会核对全部原人物的血量。
 foreach (var space in (IEnumerable)Read(manager, "Worlds")) Call(Read(space, "Clock"), "SetPaused", true);
-return new { upperBefore, lowerBefore, upperAfter, lowerAfter, frozen, savedAt, until, traveller, destination };
+return new { clockCheck, grazing, descending, overWall = float.IsPositiveInfinity(over),
+    crossing = Read(contact, "Fraction"), upperBefore, lowerBefore, upperAfter, lowerAfter, frozen, savedAt, until, traveller, destination };

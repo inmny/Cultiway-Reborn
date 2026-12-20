@@ -504,6 +504,7 @@ internal static class GroundCoverageV4
 
     internal static bool Clear(WorldSpellCast world, Vector2 start, Vector2 end)
     {
+        if (world?.Local != null) return world.Local.ClearPath(start, end);
         int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(start, end) * 3f));
         for (int index = 0; index <= steps; index++)
         {

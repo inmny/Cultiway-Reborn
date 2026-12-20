@@ -30,7 +30,7 @@ internal static class WallSparkV4
         Duration = Range / Speed,
         Contact = new ContactRule(Stops, Stops),
         ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TraceReturn, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(ApplyLightning, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Lightning)), SpellRepeat.OncePerPart,
+        Effects = [new(SpellEventKind.Actor, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Lightning), SpellRepeat.OncePerPart,
             emits: SpellEventKind.Damage | SpellEventKind.Blocked)],
     };
 
@@ -61,22 +61,6 @@ internal static class WallSparkV4
             effect.Emit(new SpellEvent(SpellEventKind.Actor, flash.Middle, flash.Victim.id));
     }
 
-    /// <summary>默认用原术雷伤结算。更换这项效果时，回闪触点仍可供其他效果使用。</summary>
-    /// <param name="effect">墙外回闪实际碰到的人物。</param>
-    private static void ApplyLightning(SpellEffectContext effect)
-    {
-        var cast = (WorldSpellCast)effect.World;
-        SpellEvent hit = effect.Result;
-        if (!cast.Allows(hit.Point)) return;
-        var damage = CombatDamageEffects.PrepareDamage(cast.Caster, BaseDamage * cast.EffectScale,
-            ElementComposition.Static.Lightning, damageOrigin: cast.OriginFor(effect.Part));
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, hit.Target, hit.Point, 1f,
-            result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, hit.Point, hit.Target, result.HealthLost)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, hit.Point, hit.Target, result.ShieldAbsorbed)
-                    : default)));
-    }
 
     /// <summary>把四代阵位的蓄势、雷头和停止点交给原有像素画法。</summary>
     private sealed class SparkShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt

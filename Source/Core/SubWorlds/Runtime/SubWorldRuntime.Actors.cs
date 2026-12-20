@@ -12,6 +12,8 @@ namespace Cultiway.Core.SubWorlds.Runtime;
 /// <summary>本地角色登记和任务的世界接点。</summary>
 internal sealed partial class SubWorldRuntime : IActorTaskWorld
 {
+    private readonly Systems.Logic.StatusTickSystem.ResidentTicks statusTicks = new();
+
     /// <summary>独立动画按在场时钟越过关键帧，镜头隐藏时同样生效。</summary>
     private void TickResidents()
     {
@@ -39,9 +41,12 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
                 self.Height = Content.Combat.SpatialActorPose.Height(actor);
                 self.Maximum = actor.getMaxHealth();
             }
-            if (actor.TryGetExtend(out var owner) &&
-                owner.E.TryGetComponent(out Skills.Components.SkillCooldownRuntime cooldown))
-                cooldown.Advance(Clock.Profile.fixed_step);
+            if (actor.TryGetExtend(out var owner))
+            {
+                statusTicks.Advance(owner.E, Clock.Profile.fixed_step);
+                if (owner.E.TryGetComponent(out Skills.Components.SkillCooldownRuntime cooldown))
+                    cooldown.Advance(Clock.Profile.fixed_step);
+            }
             var animation = motion.Animation;
             if (animation == null) continue;
             ref var position = ref entry.Value.GetComponent<Position>();
@@ -54,6 +59,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
             position.value.z = animation.Height;
             if (attack) Combat?.Strike(entry.Key, animation, motion.FacingRight);
         }
+        statusTicks.Flush();
     }
 
     private readonly Dictionary<long, Entity> actors = new();
@@ -108,6 +114,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
             Battle.Recovery.Remove(person);
             Battle.Shields.Remove(person);
             Battle.Cooldowns.Remove(person);
+            Battle.Balance.Remove(person);
         }
         if (Layer != null)
         {

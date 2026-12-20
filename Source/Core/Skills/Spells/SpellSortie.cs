@@ -12,7 +12,7 @@ internal interface ISpellFormationWorld
 }
 
 /// <summary>可回收的飞行段。法体本身始终持有碰撞、穿行、付款和剩余威力。</summary>
-internal sealed class SpellSortie
+internal sealed partial class SpellSortie
 {
     /// <summary>折回与跟随施术者换阵的总秒数。</summary>
     internal const float ReformSeconds = .65f;

@@ -66,7 +66,7 @@ internal sealed partial class SubWorldManager
                 var visual = entity.GetComponent<SubWorldVisual>();
                 record.Buildings.Add(new SubWorldBuildingSaveData
                 {
-                    Id = building.LocalObjectId.Value, Asset = building.BuildingAssetId,
+                    Id = building.LocalObjectId.Value, Asset = building.BuildingAssetId, Damage = building.Damage,
                     X = position.x, Y = position.y, Z = position.z, Variant = visual.VariantIndex, Visual = visual.State,
                     Flip = building.Flip, Color = building.Color, AppearanceTime = building.AppearanceTime
                 });
@@ -162,7 +162,7 @@ internal sealed partial class SubWorldManager
             {
                 runtime.AddBuilding(new LocalObjectId(building.Id), building.Asset,
                     new Vector3(building.X, building.Y, building.Z), new SubWorldVisual(building.Variant, building.Visual),
-                    building.Flip, building.Color, building.AppearanceTime);
+                    building.Flip, building.Color, building.AppearanceTime, building.Damage);
             }
             runtime.LocalObjectIds.RestoreNextValue(record.NextObjectId);
             runtime.Clock.RestoreWorldSave(record);

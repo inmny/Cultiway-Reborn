@@ -7,9 +7,11 @@ using UnityEngine;
 namespace Cultiway.Core.Combat;
 
 /// <summary>随人物的战斗记录。只在实际受击时创建，按世界时间惰性恢复。</summary>
+[Newtonsoft.Json.JsonObject(Newtonsoft.Json.MemberSerialization.Fields)]
 internal sealed class CombatBalance
 {
     /// <summary>重复控制只在真正延长时记一次。每类在最后一次结束两秒后复原。</summary>
+    [Newtonsoft.Json.JsonObject(Newtonsoft.Json.MemberSerialization.Fields)]
     private struct Chain
     {
         internal int Hits;
@@ -22,6 +24,25 @@ internal sealed class CombatBalance
 
     private Chain balanceChain, body, mind, silence;
     private double lockUntil, chainStart;
+    /// <summary>只平移有实际记录的时点，避免零值在另一座世界变成刚受控。</summary>
+    internal CombatBalance Shift(double delta)
+    {
+        var copy = (CombatBalance)MemberwiseClone();
+        if (balanceChain.Hits > 0) copy.balanceChain.Until += delta;
+        if (body.Hits > 0) copy.body.Until += delta;
+        if (mind.Hits > 0) copy.mind.Until += delta;
+        if (silence.Hits > 0) copy.silence.Until += delta;
+        if (lockUntil != 0)
+        {
+            copy.lockUntil += delta;
+            copy.chainStart += delta;
+        }
+        copy.last += delta;
+        copy.lastBreak += delta;
+        copy.window += delta;
+        return copy;
+    }
+
     private ref Chain For(ControlGroup group)
     {
         if (group == ControlGroup.Body) return ref body;

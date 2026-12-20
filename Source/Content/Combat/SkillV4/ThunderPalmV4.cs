@@ -105,7 +105,7 @@ internal static class ThunderPalmV4
             {
                 var target = scene.Find(part.Step.TargetId);
                 Vector3 point = default;
-                art.Touch = target is { Alive: true } && target.Friendly != cast.LocalCaster.Friendly &&
+                art.Touch = target is { Alive: true } && !target.Allied(cast.LocalCaster) &&
                     Vector2.Distance(next.Position, target.Foot) <= ThunderPalmCast.Range &&
                     ContactBody(next.Position, target.Foot, 1f, out point);
                 art.Fire(next.Position, point, brush.Clock, next.Size.z);
