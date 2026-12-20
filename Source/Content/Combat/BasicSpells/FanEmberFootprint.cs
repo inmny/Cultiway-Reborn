@@ -60,11 +60,15 @@ internal sealed class FanEmberFootprint
     /// <summary>每次在推进和结算前读实际地块，收屑时沿用结算当拍的挡面。</summary>
     /// <param name="map">施放所在的世界。</param>
     /// <param name="scope">本次任务的地图许可。</param>
-    internal void ReadGround(MapBox map, ConstructionWorldScope scope)
+    internal void ReadGround(MapBox map, ConstructionWorldScope scope, Core.SubWorlds.Runtime.SubWorldCombat scene = null)
     {
         for (int row = 0; row < size; row++)
         for (int col = 0; col < size; col++)
-            blocked[row * size + col] = !Open(map.GetTile(startX + col - margin, startY + row - margin), scope);
+        {
+            var site = new Vector2Int(startX + col - margin, startY + row - margin);
+            blocked[row * size + col] = scene == null ? !Open(map.GetTile(site.x, site.y), scope) :
+                scene.Wall(site) || scene.Wet(site);
+        }
     }
 
     /// <summary>从脚点看，左右两缘各为负一和正一。</summary>

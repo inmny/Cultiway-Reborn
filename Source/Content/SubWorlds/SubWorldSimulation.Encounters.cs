@@ -343,6 +343,7 @@ internal sealed partial class SubWorldSimulation
                 if (p.Actor.data == null || !space.Owns(generation, p.Local, p.Actor.id) || !p.Actor.isAlive())
                 {
                     body.Active = false;
+                    body.EndForce();
                     body.OnMove = null;
                     p.Follow?.FinishExternal();
                     p.Weapon?.Dispose();
@@ -405,8 +406,6 @@ internal sealed partial class SubWorldSimulation
                     ConfirmStrike(p);
                 if (p.Weapon != null)
                 {
-                    scene.Attacker = p.Body;
-                    p.Weapon.Step(scene, p.Report);
                     if (p.Weapon.Finished)
                     {
                         p.Weapon.Dispose();

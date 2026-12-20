@@ -42,7 +42,11 @@ public abstract class PixelWorldCast
     private static readonly List<PixelWorldCast> Active = Main.Active;
     private CombatCastBatch owner;
 
-    private static PixelWorldCastHost host;
+    private static Transform host;
+    internal double StartedAt => started;
+    internal double StepTime { get; private set; }
+    internal CombatCastBatch Batch => owner;
+    internal virtual void SettleStep() { }
     private static long nextId;
     private readonly List<IDisposable> layers = new();
     private readonly List<PixelWorldFact> facts = new();
@@ -129,7 +133,7 @@ public abstract class PixelWorldCast
         {
             var node = new GameObject("Cultiway.WorldEffects");
             node.transform.SetParent(map.transform, false);
-            host = node.AddComponent<PixelWorldCastHost>();
+            host = node.transform;
         }
         return host.transform;
     }
@@ -144,13 +148,15 @@ public abstract class PixelWorldCast
     }
 
     /// <summary>只从真实战斗结算点传回结果。编号可标明同一招中的实际阵位。</summary>
+    private double ResultTime => owner?.Timeline is { Resolving: true } timeline ? timeline.ContactTime : Map.getCurWorldTime();
+
     protected void ReportResult(SpellResultKind kind, Vector2 point, Vector2 direction, long target = 0,
         float amount = 0f, int? group = null, float height = 0f) =>
         ReportResult(kind, point, direction, target, amount, group, null, height);
 
     private protected void ReportResult(SpellResultKind kind, Vector2 point, Vector2 direction, long target,
         float amount, int? group, Func<Vector2, SpellFrontContact> frontContact, float height = 0f) =>
-        ResultObserver?.Invoke(new SpellResult(kind, point, direction, Map.getCurWorldTime(), group ?? resultGroup,
+        ResultObserver?.Invoke(new SpellResult(kind, point, direction, ResultTime, group ?? resultGroup,
             target, amount, frontContact, height));
 
     /// <summary>同一套来源、世界时间和失败回收也用于组内招式。</summary>
@@ -196,7 +202,7 @@ public abstract class PixelWorldCast
         int health = 0, float shield = 0, EffectEventKind kind = EffectEventKind.Marker, float? strength = null,
         float height = 0f)
     {
-        double now = Map.getCurWorldTime();
+        double now = ResultTime;
         facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield, height, strength ?? health));
         var value = new EffectEvent(kind == EffectEventKind.Marker && target != 0 ? EffectEventKind.Contact : kind,
             now, new Point(point.x, point.y, height), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
@@ -232,19 +238,6 @@ public abstract class PixelWorldCast
         batch.Active.Add(this);
     }
 
-    /// <summary>主图只提供本次模拟时刻。</summary>
-    internal static void Tick()
-    {
-        if (World.world != null) Main.AdvanceTo(World.world.getCurWorldTime());
-    }
-
-    /// <summary>父施放自行拥有的子动作使用父场时钟。</summary>
-    internal void TickPart()
-    {
-        StepPart(Map.getCurWorldTime());
-        PublishPart();
-    }
-
     /// <summary>每批全部确认之后再交付同一时刻的画面。</summary>
     internal void PublishPart()
     {
@@ -263,7 +256,11 @@ public abstract class PixelWorldCast
         try
         {
             if (!CanAdvance) Cancel();
-            else Advance((float)(now - started));
+            else
+            {
+                StepTime = now;
+                Advance((float)(now - started));
+            }
         }
         catch { Cancel(); throw; }
     }
@@ -274,15 +271,6 @@ public abstract class PixelWorldCast
         Main.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
-    }
-}
-
-/// <summary>专属招式的唯一原版帧回调。</summary>
-internal sealed class PixelWorldCastHost : MonoBehaviour
-{
-    private void LateUpdate()
-    {
-        PixelWorldCast.Tick();
     }
 }
 

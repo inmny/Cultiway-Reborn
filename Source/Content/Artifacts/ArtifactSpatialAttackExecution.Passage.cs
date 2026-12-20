@@ -10,20 +10,25 @@ namespace Cultiway.Content.Artifacts;
 
 internal static partial class ArtifactSpatialAttackExecution
 {
-    /// <summary>释放一把已在起点的剑。每次出剑从空的命中记忆开始。</summary>
-    internal static void ReleasePassage(Entity flight, in SpellFlightSegment path, Vector2 center, Vector2 direction,
-        Vector2 departureVelocity, long source, Actor target, float now, float duration)
+    /// <summary>真实器身和投影沿用同一条入射、平飞、抬升曲线。</summary>
+    internal static ArtifactBladePassage Passage(in SpellFlightSegment path, Vector2 center, Vector2 direction,
+        Vector2 departureVelocity, Vector2 target, float height, float now, float duration)
     {
-        float contact = Vector2.Dot(target.current_position - (Vector2)path.From, direction) /
+        float contact = Vector2.Dot(target - (Vector2)path.From, direction) /
             Mathf.Max(.01f, Vector2.Distance(path.From, path.To));
-        flight.GetComponent<SkillHitMemory>().TargetIds.Clear();
-        flight.AddComponent(new ArtifactBladePassage
+        return new ArtifactBladePassage
         {
             Path = path, Center = center, Direction = direction, DepartureVelocity = departureVelocity,
-            Started = now, Duration = duration, ContactHeight = TargetHeight(target),
+            Started = now, Duration = duration, ContactHeight = height,
             Approach = Mathf.Clamp(contact, .04f, .18f), Departure = Mathf.Clamp(contact, .78f, .95f),
-        });
-        ArtifactCombatDrawing.ReleaseBlade(flight, direction, source: source, target: target.id, newPassage: true);
+        };
+    }
+
+    internal static void ReleasePassage(Entity flight, ArtifactBladePassage path, long source, long target)
+    {
+        flight.GetComponent<SkillHitMemory>().TargetIds.Clear();
+        flight.AddComponent(path);
+        ArtifactCombatDrawing.ReleaseBlade(flight, path.Direction, source: source, target: target, newPassage: true);
     }
 
     internal static void WritePassagePose(Entity flight, in ArtifactFlightGeometry geometry, Vector3 position,
@@ -72,14 +77,15 @@ internal static partial class ArtifactSpatialAttackExecution
         ? ArtifactSpatialMotionTools.DirectionTo(flight.Center, flight.Origin, -flight.Direction)
         : ArtifactSpatialMotionTools.DirectionTo(flight.Center, flight.Destination, flight.Direction);
 
+    internal static ArtifactBladePassage Returning(Vector3 stop, Vector2 center, Vector2 direction, float now) => new()
+    {
+        Path = new SpellFlightSegment(stop, center), Center = center, Direction = direction,
+        Started = now, Duration = .32f, Returning = true,
+    };
+
     private static void ReturnPassage(Entity execution, Vector3 stop, Vector2 center, Vector2 direction)
     {
-        ref var flight = ref execution.GetComponent<ArtifactBladePassage>();
-        flight = new ArtifactBladePassage
-        {
-            Path = new SpellFlightSegment(stop, center), Center = center, Direction = direction,
-            Started = (float)World.world.getCurWorldTime(), Duration = .32f, Returning = true,
-        };
+        execution.GetComponent<ArtifactBladePassage>() = Returning(stop, center, direction, (float)World.world.getCurWorldTime());
         execution.GetComponent<ColliderConfig>().Enabled = false;
         execution.GetComponent<ArtifactSpatialProjection>().LeavesWake = false;
     }

@@ -311,6 +311,8 @@ public sealed class ArtifactActiveAbilityProfile
     public ArtifactActiveAbilityPrepareCondition CanPrepare;
     public ArtifactActiveAbilityCondition CanUse;
     public ArtifactActiveAbilityHandler TryUse;
+    /// <summary>一次器物投送实际用到的法体。原件、场内挂点和演武模型沿用同一份编排。</summary>
+    internal Func<ArtifactAbilityInstance, ArtifactProjection[]> Projection;
 }
 
 /// <summary>
@@ -477,8 +479,14 @@ public class ArtifactAbilityAsset : Asset
         ArtifactAbilityRuntimeEntry runtime,
         in ActiveAbilityTarget target)
     {
-        return ArtifactAbilityLifecycle.CanStartActive(this, context, ability, runtime) &&
-               (active_use.CanUse?.Invoke(context, ability, runtime, target) ?? true);
+        if (!ArtifactAbilityLifecycle.CanStartActive(this, context, ability, runtime)) return false;
+        if (target.Space is { } space)
+        {
+            float range = active_use.ResolveRange?.Invoke(context, ability) ?? 0f;
+            return active_use.Projection != null && space.Valid(context.ResolveCarrierActor()) &&
+                Vector2.Distance(space.Source.Foot, space.Target.Foot) <= range;
+        }
+        return active_use.CanUse?.Invoke(context, ability, runtime, target) ?? true;
     }
 
     internal bool TryUseActive(
@@ -497,16 +505,19 @@ public class ArtifactAbilityAsset : Asset
             var orderRuntime = target.RuntimeData;
             orderRuntime.Origin = origin;
             orderRuntime.WorldScope = target.WorldScope;
-            var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea,
-                target.ExplicitTargets, target.AttackKingdom, orderRuntime, target.WorldScope);
+            var order = target.WithRuntime(orderRuntime);
             var follow = new ArtifactSpellFollow(id, context, order);
-            if (!active_use.TryUse(new ArtifactAbilityExecutionContext(context, follow), ability, ref runtime, target, origin))
+            var executionContext = new ArtifactAbilityExecutionContext(context, follow);
+            bool launched = target.Space != null
+                ? ArtifactProjection.Launch(active_use.Projection(ability), executionContext, order, ability.ability_id)
+                : active_use.TryUse(executionContext, ability, ref runtime, target, origin);
+            if (!launched)
             {
                 follow.Cancel();
                 return false;
             }
             payment?.Commit();
-            ArtifactAbilityLifecycle.CommitActive(this, context, ability, ref runtime);
+            ArtifactAbilityLifecycle.CommitActive(this, context, ability, ref runtime, target.Space == null);
             runtime.spell_follow?.Cancel();
             runtime.spell_follow = runtime.activity_kind == ArtifactAbilityActivityKind.None ? null : follow;
             if (runtime.spell_follow == null) follow.Finish();
@@ -516,6 +527,7 @@ public class ArtifactAbilityAsset : Asset
                 execution.AddComponent(new ArtifactBladeFollow { Follow = follow });
         }
 
+        if (target.Space != null) return true;
         Vector3 targetPosition = target.Object != null && !target.Object.isRekt()
             ? target.Object.GetSimPos()
             : target.Position;

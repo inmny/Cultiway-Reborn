@@ -56,8 +56,17 @@ public partial class ArtifactAbilities
             ai_weight = 8,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
+            Projection = ProjectFire,
             TryUse = StartArtifactFireball
         });
+    }
+
+    private static ArtifactProjection[] ProjectFire(ArtifactAbilityInstance ability)
+    {
+        var formation = FlightFormation(ability);
+        var recipe = formation?.Assign(SpellV4Content.ProjectedFireball) ?? SpellV4Content.ProjectedFireball;
+        return [new ArtifactProjection(SpellV4Content.FireballId, recipe, ability.GetNumber(AttackRange),
+            ability.GetNumber(DamageMultiplier) / recipe.Count)];
     }
 
     private static bool StartArtifactFireball(ArtifactAbilityExecutionContext context, ArtifactAbilityInstance ability,
@@ -66,18 +75,17 @@ public partial class ArtifactAbilities
         Vector3 position = ControllerPosition(context);
         Vector2 aim = TargetPosition(target);
         Vector2 direction = (aim - (Vector2)position).normalized;
-        var formation = FlightFormation(ability);
-        SpellRecipe recipe = formation?.Assign(SpellV4Content.ProjectedFireball) ?? SpellV4Content.ProjectedFireball;
+        var plan = ProjectFire(ability)[0];
         Vector3? Outlet() => ArtifactManifestationTools.TryResolveSpatialBodyAnchor(context.artifact,
             ArtifactBodyAnchorRef.ForwardTip, out var tip) ? tip :
             ControllerPosition(context) + (Vector3)(direction * .65f) + Vector3.forward * .46f;
         var runtimeData = target.RuntimeData;
-        runtimeData.EffectScale = ability.GetNumber(DamageMultiplier) / recipe.Count;
+        runtimeData.EffectScale = plan.Scale;
         var order = new ActiveAbilityTarget(target.Object, aim, attackKingdom: target.AttackKingdom,
             runtimeData: runtimeData, worldScope: target.WorldScope);
         var follow = context.Follow;
-        var shot = WorldSpellCast.Project(SpellV4Content.FireballId, recipe, Controller(context), Outlet().Value,
-            order, ability.ability_id, follow.CanRelease, Outlet, range: ability.GetNumber(AttackRange));
+        var shot = WorldSpellCast.Project(plan.Id, plan.Recipe, Controller(context), Outlet().Value,
+            order, ability.ability_id, follow.CanRelease, Outlet, range: plan.Range);
         if (shot == null) return false;
         follow.TrackProjectile(shot);
         ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, position, direction);

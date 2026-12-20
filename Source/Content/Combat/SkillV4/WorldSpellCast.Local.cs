@@ -86,7 +86,7 @@ internal sealed partial class WorldSpellCast
             if (cast.runner.Schedule(recipe, aim))
             {
                 if (prepaid)
-                    cast.OnReleased = () => local.UsedItems++;
+                    cast.OnReleased = () => { if (!cast.detached) local.UsedItems++; };
                 else if (actor.Person == null) actor.Resource -= recipe.UpfrontCost;
                 cast.Enroll(local.Casts, local.Time);
                 return cast;
@@ -120,15 +120,6 @@ internal sealed partial class WorldSpellCast
         return cast;
     }
 
-    internal bool BlockLocalFlight(Vector3 from, Vector3 to, float force, out Vector3 contact)
-    {
-        contact = to;
-        if (!runner.FindBarrier(from, to, .13f, out var barrier, out float fraction)) return false;
-        contact = Vector3.Lerp(from, to, fraction);
-        runner.Intercept(barrier, contact, force, to - from);
-        return true;
-    }
-
     /// <summary>演武和真实内景用同一本地时钟结算伤害，施加和移除仍由各自状态实例决定。</summary>
     internal static bool TickEffects(SubWorldCombat scene, Fighter actor) =>
         Pulse(scene, actor, "burn", ElementComposition.Static.Fire) |
@@ -148,21 +139,30 @@ internal sealed partial class WorldSpellCast
     /// <summary>只在最早的碰撞被执行器确认时消耗对方屏障，空挥和被抢先截住都不扣容量。</summary>
     private bool LocalBarrier(SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact, float? impact = null)
     {
-        contact = default;
-        var guard = Local.FindGuard(LocalCaster, from, to, radius, impact ?? part.ContactForce);
+        return FindSurface(Local, LocalCaster, from, to, radius, impact ?? part.ContactForce, out contact, this, part, impact.HasValue);
+    }
+
+    /// <summary>箭、器身和法体按同一顺序检查人物护面、待发拦截与场内屏障。</summary>
+    internal static bool FindSurface(SubWorldCombat scene, Fighter source, Vector3 from, Vector3 to,
+        float radius, float force, out SpellContact contact, WorldSpellCast incoming = null,
+        SpellInstance part = null, bool direct = true)
+    {
+        var guard = scene.FindGuard(source, from, to, radius, force);
         bool found = guard.HasValue;
         contact = guard.GetValueOrDefault();
-        foreach (var entry in Local.Casts.Active)
+        foreach (var entry in scene.Casts.Active)
         {
-            if (entry is not WorldSpellCast cast || cast == this || cast.LocalCaster.Allied(LocalCaster) ||
-                !Against(cast, part, from, to, radius, out var next, impact) || found && next.Fraction >= contact.Fraction) continue;
+            if (entry is not WorldSpellCast cast || cast == incoming || cast.Ended || cast.LocalCaster.Allied(source) ||
+                !Against(cast, incoming, source, part, from, to, radius, force, direct, out var next) ||
+                found && next.Fraction >= contact.Fraction) continue;
             contact = next;
             found = true;
         }
         return found;
     }
 
-    private bool Against(WorldSpellCast opponent, SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact, float? impact = null)
+    private static bool Against(WorldSpellCast opponent, WorldSpellCast incoming, Fighter source, SpellInstance part,
+        Vector3 from, Vector3 to, float radius, float force, bool direct, out SpellContact contact)
     {
         contact = default;
         var other = opponent?.runner;
@@ -179,9 +179,9 @@ internal sealed partial class WorldSpellCast
         }
         if (!found) return false;
         var point = Vector3.Lerp(from, to, at);
-        var direction = part.Frame.Forward;
-        var kind = (part.Queries & SpellEventKind.Blocked) != 0 ? SpellEventKind.Blocked : SpellEventKind.Obstacle;
-        float amount = Mathf.Min(preparing ? opponent.readyGuards[barrier] : barrier.Barrier, impact ?? part.ContactForce);
+        Vector2 direction = part?.Frame.Forward ?? ((Vector2)(to - from)).normalized;
+        var kind = part == null || (part.Queries & SpellEventKind.Blocked) != 0 ? SpellEventKind.Blocked : SpellEventKind.Obstacle;
+        float amount = Mathf.Min(preparing ? opponent.readyGuards[barrier] : barrier.Barrier, force);
         contact = new SpellContact(at, new SpellEvent(kind, point, amount: amount, direction: direction), () =>
         {
             if (preparing)
@@ -190,17 +190,17 @@ internal sealed partial class WorldSpellCast
                 other.Emit(barrier, new SpellEvent(SpellEventKind.Intercepted, point, amount: amount, direction: -direction));
                 return;
             }
-            other.Intercept(barrier, point, impact ?? part.ContactForce, -direction);
-            if (impact.HasValue || deflected || !barrier.Recipe.Reflects || amount <= 0) return;
+            other.Intercept(barrier, point, force, -direction);
+            if (direct || incoming == null || incoming.deflected || !barrier.Recipe.Reflects || amount <= 0) return;
             var reply = part.Recipe.Copy();
             reply.Source = null;
             reply.Origin = SpellOrigins.AtSource;
             reply.Windup = 0;
             reply.Trajectory = SpellTrajectories.ToAim(.38f);
             reply.Duration = .38f;
-            if (!other.Schedule(reply, new CastAim(point, LocalCaster.Foot, -direction, LocalCaster.Id))) return;
+            if (!other.Schedule(reply, new CastAim(point, source.Foot, -direction, source.Id))) return;
             opponent.deflected = true;
-            other.Emit(barrier, new SpellEvent(SpellEventKind.Reflected, point, LocalCaster.Id, amount, -direction));
+            other.Emit(barrier, new SpellEvent(SpellEventKind.Reflected, point, source.Id, amount, -direction));
         });
         return true;
     }
@@ -394,18 +394,18 @@ internal sealed partial class WorldSpellCast
             return;
         }
         var target = Local.Find(hit.Target);
-        context.AwaitImpact(confirm => Local.Enqueue(() =>
+        context.AwaitImpact(confirm =>
         {
             if (!context.Part.Released && !LocalCaster.Alive || !Local.Owns(target) || !target.Alive)
             {
-                confirm(default);
-                return;
+                return false;
             }
             using var origin = DamageResolutionContext.Enter(damage.DamageOrigin, damage.SourceScopeId);
             var settled = ResolveLocal(Local, target, damage.Damage * scale, damage.Element,
                 damage.AttackerPowerLevel ?? CasterPower, hit.Point, LocalCaster);
             confirm(WorldSpellEffects.DamageResult(hit, direction, settled, target.Foot));
-        }));
+            return true;
+        });
     }
 
     internal static DamageSettlement ResolveLocal(SubWorldCombat local, Fighter target, float damage,
@@ -415,9 +415,7 @@ internal sealed partial class WorldSpellCast
         if (target.Person != null && local.ConfirmHit != null) return local.ConfirmHit(source ?? local.Attacker, target, damage, element, point, power: power);
         float gap = target.Power - (power ?? 0f);
         bool minimum = ActorExtend.ShouldApplyMinimumDamage(damage, gap);
-        damage = ActorExtend.ApplyPowerSuppression(damage, gap);
-        if (damage >= 1f) damage *= ActorExtend.GetDamageReductionPassRatio(target.Armor, ref element, null);
-        damage = ActorExtend.ApplyMinimumDamage(damage, minimum);
+        damage = ActorExtend.ReduceIncoming(damage, gap, minimum, target.Armor, ref element);
         float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref target.Shield);
         int lost = Mathf.Clamp(Mathf.RoundToInt(damage), 0, target.Health);
         target.Health -= lost;

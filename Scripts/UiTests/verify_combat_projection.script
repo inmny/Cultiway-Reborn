@@ -1,0 +1,144 @@
+// 从真实持有人及原件入场，核对受理、冷却和物品消耗的归属。
+using System;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Components;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Extensions;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(71202);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer=Read(root,"Layer");
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+var clock=Read(root,"Clock");
+Call(clock,"SetPaused",true);
+var grid=Read(root,"Grid");
+int width=(int)Read(grid,"Width");
+int gate=(int)Read(((IList)Read(layer,"Doors"))[0],"Tile");
+var cells=((IEnumerable)Call(root,"ReachableGround",gate,30)).Cast<int>().ToList();
+var safe=new HashSet<int>(cells);
+int center=cells.OrderByDescending(c=>Enumerable.Range(-8,17).Sum(x=>Enumerable.Range(-3,7).Count(y=>safe.Contains(c+x+y*width)))).First();
+var home = World.world.GetTile(anchor.x, anchor.y - 1);
+Actor Place(string asset, int dx, bool caster)
+{
+    int tile = cells.OrderBy(c => Math.Abs(c % width - center % width - dx) + Math.Abs(c / width - center / width)).First();
+    var actor = World.world.units.createNewUnit(asset, home, pAdultAge: true);
+    World.world.units.checkContainer();
+    actor.addTrait("super_health");
+    var owner = actor.GetExtend();
+    if (caster)
+    {
+        owner.NewCultisys(Cultisyses.Xian);
+        owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+        owner.GetCultisys<Xian>().wakan = 900;
+    }
+    owner.SetPowerLevel(caster ? 5f : 3f);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "进门 " + asset);
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = { null };
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    ((IDictionary)Read(layer, "Arrival"))[actor.id] = (double)Read(clock, "LocalTime") + 60;
+    return actor;
+}
+var origin = (Transform)Call(manager, "EffectOrigin", Read(root, "InstanceId"));
+var hero = Place("human", -3, true);
+var master = hero.GetExtend();
+var bf = Flags | BindingFlags.Static;
+var composed = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+{
+    Shape = ItemShapes.Pearl, Atoms = new[] { ArtifactAtoms.ElementPearl, ArtifactAtoms.SunfireGlass, ArtifactAtoms.StarlightMarrow, ArtifactAtoms.TransformationPattern },
+    Level = new ItemLevel { Stage = 3, Level = 8 }, Name = "在场五行珠"
+});
+var blueprint = ArtifactBlueprintCodec.FromComposeResult(composed);
+var ability =
+    blueprint.AbilitySet.abilities.First(a => a.ability_id == ArtifactAbilities.FivePhasePearlStrike.id);
+blueprint.AbilitySet = new ArtifactAbilitySet { abilities = new[] { ability } };
+var artifact = ArtifactBlueprintCodec.Materialize(blueprint, hero.getName());
+master.AddSpecialItem(artifact);
+Check(master.EquipArtifact(artifact, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100),
+    "正式法宝保留持有者并进入运转状态");
+ArtifactLoadoutPlanner.Refresh(master, false, 0);
+typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", bf).Invoke(null, new object[] { artifact });
+
+var foe = Place("orc", 3, false);
+master.GetCultisys<Xian>().wakan = 0;
+hero.addAggro(foe);
+foe.addAggro(hero);
+Call(clock, "SetPaused", false);
+layer.GetType().GetField("NextEncounter", Flags).SetValue(layer, 0d);
+FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", bf).Invoke(null, new[]{manager,root});
+Call(clock, "SetPaused", true);
+var scene = Read(Read(root, "Combat"), "scene");
+var from = Call(scene, "FindPerson", hero.id);
+var to = Call(scene, "FindPerson", foe.id);
+var request = Activator.CreateInstance(FindType("Content.Combat.BattleOrder"), Flags, null, new[] {scene, from, to, origin}, null);
+var aim = (ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget), Flags, null,
+    new object[] { request, default(Cultiway.Core.Skills.Components.SkillCastRuntimeData) }, null);
+var handles = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(master, handles);
+var handle = handles.Single(h => h.ProviderId == "content.artifact" && h.EntryId == ability.ability_id);
+master.GetCultisys<Xian>().wakan = 2500;
+hero.attack_timer = 0;
+float before = master.GetCultisys<Xian>().wakan;
+int items = (int)Read(scene, "UsedItems");
+var casts = (IList)Read(Read(scene, "Casts"), "Active");
+int active = casts.Count;
+Check(ActiveAbilityService.TryUse(master, handle, aim, ActiveAbilityUseOrigin.Script), "正式运器受理");
+float paid = before - master.GetCultisys<Xian>().wakan;
+Check(paid > 0 && casts.Count == active + 5, "五行珠出手及支付");
+Check(!ActiveAbilityService.TryUse(master, handle, aim, ActiveAbilityUseOrigin.Script), "冷却期重复受理");
+Check(before - master.GetCultisys<Xian>().wakan == paid && casts.Count == active + 5, "重复消耗");
+double now = (double)Read(clock, "LocalTime");
+Call(clock, "SetPaused", false);
+await Game.WaitUntil(() => (double)Read(clock, "LocalTime") > now + 1.6, 600);
+Call(clock, "SetPaused", true);
+int released = (int)Read(scene, "Released");
+Check((int)Read(scene, "UsedItems") == items && released >= 5, "投送遗漏或误扣封存物");
+return new { paid, released, items };

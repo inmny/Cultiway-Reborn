@@ -21,6 +21,10 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed class ArtifactDuel : IDisposable
 {
     private readonly ArtifactAbilityAsset asset;
+    private readonly ArtifactFlightGeometry geometry;
+    private const float ArrayBladeHeight = 2.4f, VolleyBladeHeight = 2.1f, SingleBladeHeight = 3.75f;
+    private SubWorldCombat.Fighter holder, opponent;
+    private readonly ArtifactProjection[] projections;
     private readonly ArtifactAbilityInstance ability;
     private readonly LocalSpellModels model = new();
     private readonly PixelWorldCanvas ground, air;
@@ -33,15 +37,14 @@ internal sealed class ArtifactDuel : IDisposable
     private readonly bool chime, cleanse, array, pearl, projectile;
     private readonly Vector3 start = new(27, 32, 0);
     private Vector3 target = new(35, 32, 0);
-    private readonly SpellRingFormation ring;
+    private ArtifactSwordArrayExecutionState formationState;
+    private readonly ArtifactBladePassage[] passages;
     private readonly SpellSwarm formation;
     private readonly Vector3[] blades;
     private readonly float[] departure;
     private readonly bool[] arrived;
     private readonly float ringRadius;
     private bool Volley => Flight && count > 1;
-    private float crossing;
-    private SpellFieldIndex fields;
     internal bool CanBlock => Flight || array || projectile;
     private Vector3 centre, position, contact;
     private float pulse, next, end, feedback;
@@ -78,15 +81,16 @@ internal sealed class ArtifactDuel : IDisposable
         chime = asset == ArtifactAbilities.PurifyingChime || asset == ArtifactAbilities.SoulShakingChime;
         cleanse = asset == ArtifactAbilities.CleansingWindFan || asset == ArtifactAbilities.PurifyingChime;
         array = asset == ArtifactAbilities.SplittingSwordArray;
-        pearl = asset == ArtifactAbilities.FivePhasePearlStrike;
-        projectile = pearl || asset == ArtifactAbilities.FireballProjection;
+        projections = asset.active_use.Projection?.Invoke(instance);
+        projectile = projections is { Length: > 0 };
+        pearl = projections is { Length: > 1 };
         fanAngle = Value("cone_angle");
         radius = fanAngle > 0 ? Value("attack_range") : Value("effect_radius");
         shield = Value(ArtifactAbilities.ShieldCapacity);
         damage = SkillContext.DefaultStrength * Value("damage_multiplier");
         interval = asset.lifecycle.tick_interval > 0f ? asset.lifecycle.tick_interval : 1f;
-        count = pearl ? ArtifactAbilities.PearlShotCount(instance) : 1;
-        if (projectile) formation = pearl ? ArtifactAbilities.PearlFormation(instance) : ArtifactAbilities.FlightFormation(instance);
+        count = projections?.Length ?? 1;
+        if ((array || Flight) && !ArtifactAppearanceRenderer.TryGetBladeGeometry(appearance, out geometry)) return;
         if (Flight)
         {
             count = ArtifactAbilities.FlightOpeningCount(instance);
@@ -112,9 +116,9 @@ internal sealed class ArtifactDuel : IDisposable
             formation = ArtifactAbilities.ArrayFormation(instance);
             count = formation.Count;
             blades = new Vector3[count];
-            departure = new float[count];
-            ring = new SpellRingFormation(count, ArtifactSwordArrayExecution.ResolveRingRadius(1, count), 0,
-                ArtifactSwordArrayExecution.RingAngularSpeed * Deg2Rad);
+            passages = new ArtifactBladePassage[count];
+            arrived = new bool[count];
+            ringRadius = ArtifactSwordArrayExecution.ResolveRingRadius(1, count);
         }
         lifetime = Max(.48f, Value("effect_duration", .6f));
         if (chime || pearl) lifetime = Max(lifetime, (count - 1) * interval + .8f);
@@ -139,7 +143,6 @@ internal sealed class ArtifactDuel : IDisposable
 
     internal Rect Start(SubWorldCombat scene, bool personal)
     {
-        fields = scene.Casts.Fields;
         activated = returning = Finished = false;
         launched = 0;
         next = Preparation;
@@ -156,18 +159,26 @@ internal sealed class ArtifactDuel : IDisposable
         }
         if (array)
         {
-            target = start + Vector3.right * Min(5.5f, radius * .7f);
-            for (int i = 0; i < count; i++) departure[i] = -10;
-            crossing = Max(.28f, Vector2.Distance(start, target) / ArtifactSwordArrayExecution.TraversalSpeed);
+            target = start + Vector3.right * Min(5.5f, ringRadius * .7f);
+            var slots = new ArtifactSwordArrayBladeState[count];
+            Array.Clear(passages, 0, count);
+            for (int i = 0; i < count; i++)
+            {
+                blades[i] = position;
+                slots[i] = new ArtifactSwordArrayBladeState { slot_index = i, position = position, phase_origin = position };
+            }
+            formationState = ArtifactSwordArrayExecution.Begin(slots, 0f, lifetime, formation, ringRadius, ArrayBladeHeight);
+            end = formationState.duration - formationState.collapse_duration;
         }
-        centre = Protects || self ? start : target;
-        scene.Add(start, true);
-        var enemy = scene.Add(target, cleanse, maximum: Max(120, CeilToInt(damage * 2f)));
+        centre = Protects || self || array ? start : target;
+        holder = scene.Add(start, true);
+        var enemy = opponent = scene.Add(target, cleanse, maximum: Max(120, CeilToInt(damage * 2f)));
         if (cleanse) enemy.Apply("poison", 0, 30);
         if (field != null && asset.lifecycle.tick_interval > 0f) next = Max(next, interval);
         if (personal) enemy.Shield = 35;
         if (asset.area_look == ArtifactAreaLook.Banner) scene.Add(centre + Vector3.up * Min(1.75f, radius * .6f), true);
         float span = Clamp(radius * 2.55f + 2, 15f, 35f);
+        if (array) span = Max(span, ringRadius * 2.55f + 3f);
         if (Volley) span = Max(span, ringRadius + target.x - start.x + 4f);
         Vector2 size = new(span, span / 1.2f);
         if (Volley)
@@ -178,15 +189,15 @@ internal sealed class ArtifactDuel : IDisposable
         return new Rect(new Vector2(radius > 3 ? centre.x : 31, 32f + span * .075f) - size * .5f, size);
     }
 
-    internal void Step(SubWorldCombat scene, WorldSpellCast barrier, Action<SpellEvent> report)
+    internal void Step(SubWorldCombat scene, Action<SpellEvent> report)
     {
         if (Finished) return;
         float time = (float)scene.Time;
         if (time >= Preparation && !activated)
         {
             float cost = Value("activation_cost");
-            if (scene.Fighters[0].Resource < cost) { Finished = true; return; }
-            scene.Fighters[0].Resource -= cost;
+            if (holder.Resource < cost) { Finished = true; return; }
+            holder.Resource -= cost;
             activated = true;
             scene.Released++;
         }
@@ -196,20 +207,15 @@ internal sealed class ArtifactDuel : IDisposable
             shots[i].Cancel();
             shots.RemoveAt(i);
         }
-        if (Volley) StepVolley(scene, barrier, time, report);
-        else if (array) StepBlades(scene, barrier, time, report);
+        if (Volley) StepVolley(scene, time, report);
+        else if (array) StepBlades(scene, time, report);
         else if (projectile && launched < count && time >= next)
         {
             Vector3 source = BodyPose(time, false);
             for (; launched < count; launched++)
             {
-                var row = pearl ? ArtifactAbilities.PearlShots[launched % ArtifactAbilities.PearlShots.Length] :
-                    (Id: SpellV4Content.FireballId, Recipe: SpellV4Content.ProjectedFireball, Range: 0f);
-                var recipe = formation?.Assign(row.Recipe, pearl ? launched : null) ?? row.Recipe;
-                var shot = WorldSpellCast.StartLocal(scene, scene.Fighters[0], root, recipe,
-                    new CastAim(source, target, Vector2.right, scene.Fighters[1].Id), row.Id, fields);
+                var shot = projections[launched].Cast(scene, holder, opponent, root, source);
                 if (shot == null) continue;
-                shot.LocalEffectScale = Value("damage_multiplier") / (pearl ? ArtifactAbilities.PearlBaseMultiplier : recipe.Count);
                 shot.OnPrimaryResult = (result, _) => { if (ArtifactSpellFollow.Accepts(result)) report(result); };
                 shots.Add(shot);
             }
@@ -218,28 +224,42 @@ internal sealed class ArtifactDuel : IDisposable
         {
             var old = position;
             position = Vector3.MoveTowards(old, target + Vector3.forward * .72f, speed * scene.Clock.Profile.fixed_step);
-            if (barrier != null && barrier.BlockLocalFlight(old, position, damage, out var point))
+            SceneFlight.Sweep(scene, holder, old, position, .13f, damage, 0, (victim, point) =>
             {
                 position = point;
-                Flash(point, time);
+                if (victim != null) Hit(scene, report, time, victim, point);
+                else Flash(point, time);
                 returning = true;
-            }
-            else if (position.x >= target.x)
-            {
-                Hit(scene, report, time);
-                returning = true;
-            }
+                end = time;
+            }, geometry, SingleBladeHeight, 1.05f);
+            if (position == target + Vector3.forward * .72f) returning = true;
             if (returning) end = time;
         }
         else if (!Flight && !projectile && time >= next && next < end)
         {
             if (Protects)
             {
-                var actor = scene.Fighters[0];
-                actor.Shield = shield;
-                actor.OnAbsorb = (_, hit) => Flash(hit, (float)scene.Time);
+                holder.Shield = shield;
+                holder.OnAbsorb = (_, hit) => Flash(hit, (float)scene.Time);
             }
-            else Hit(scene, report, time);
+            else
+            {
+                int size = scene.Fighters.Count;
+                bool allied = cleanse || asset.area_look == ArtifactAreaLook.Banner;
+                for (int i = 0; i < size; i++)
+                {
+                    var recipient = scene.Fighters[i];
+                    if (!recipient.Alive || recipient == holder || recipient.Allied(holder) != allied) continue;
+                    Vector2 offset = recipient.Foot - centre;
+                    if (radius > 0 && offset.sqrMagnitude > radius * radius || radius <= 0 && recipient != opponent) continue;
+                    if (fanAngle > 0 && (Vector2.Angle(Vector2.right, offset) > fanAngle || !scene.ClearPath(centre, recipient.Foot))) continue;
+                    Hit(scene, report, time, recipient, recipient.Foot + Vector3.forward * .65f);
+                }
+                int summons = launched == 0 ? RoundToInt(Value("summon_count")) : 0;
+                for (int i = 0; i < summons; i++)
+                    scene.Add(centre + Quaternion.Euler(0, 0, 360f * i / summons) * Vector3.right * 2f, true);
+                launched++;
+            }
             pulse = time;
             bool repeat = chime ? launched < count : !Protects && asset.lifecycle.tick_interval > 0 && impact == 0;
             next = repeat ? next + interval : end;
@@ -247,13 +267,8 @@ internal sealed class ArtifactDuel : IDisposable
         Finished = shots.Count == 0 && (!Flight || returning) && time >= end + .5f;
     }
 
-    private void Hit(SubWorldCombat scene, Action<SpellEvent> report, float time)
+    private void Hit(SubWorldCombat scene, Action<SpellEvent> report, float time, SubWorldCombat.Fighter victim, Vector3 point)
     {
-        var victim = scene.Fighters[1];
-        if (!victim.Alive) return;
-        if (asset.area_look == ArtifactAreaLook.Banner) victim = scene.Fighters[2];
-        var point = victim.Foot + Vector3.forward * .65f;
-        if (radius > 0 && Vector2.Distance(victim.Foot, centre) > radius) return;
         if (cleanse && victim.Clear("poison", time)) scene.Purged++;
         if (damage > 0)
         {
@@ -261,7 +276,7 @@ internal sealed class ArtifactDuel : IDisposable
             if (Flight || array) element = ElementComposition.Static.Iron;
             else if (asset.area_look == ArtifactAreaLook.Furnace || asset == ArtifactAbilities.DepartingFireFan)
                 element = ElementComposition.Static.Fire;
-            var receipt = WorldSpellCast.ResolveLocal(scene, victim, damage, element, point: point);
+            var receipt = WorldSpellCast.ResolveLocal(scene, victim, damage, element, holder.Power, point, holder);
             if (receipt.HealthLost > 0)
             {
                 var hit = new SpellEvent(SpellEventKind.Damage, point, victim.Id, amount: receipt.HealthLost,
@@ -283,11 +298,6 @@ internal sealed class ArtifactDuel : IDisposable
             victim.Resource -= spent;
             scene.Drained += spent;
         }
-        int summons = RoundToInt(Value("summon_count"));
-        if (launched == 0)
-            for (int i = 0; i < summons; i++)
-                scene.Add(centre + Quaternion.Euler(0, 0, 360f * i / summons) * Vector3.right * 2f, true);
-        if (!array) launched++;
         Flash(point, time);
     }
 
@@ -307,7 +317,7 @@ internal sealed class ArtifactDuel : IDisposable
         float angle = pose?.Angle.z ?? (Flight ? -90 * rise : 0);
         if (chime) angle = Sin(now * PI / interval) * 24;
         if (fanAngle > 0) angle = Lerp(-62, 33, rise);
-        float height = Lerp(profile?.OpeningHeight ?? 4, profile?.HeldHeight ?? 3.75f, rise);
+        float height = Lerp(profile?.OpeningHeight ?? 4, profile?.HeldHeight ?? SingleBladeHeight, rise);
         if (radius > 3) height = Max(height, Min(10, radius * .95f));
         var body = centre + Vector3.forward * (.55f * height + (pose?.Height ?? 0));
         if (array) body = start + Vector3.forward * 2.2f;
@@ -318,7 +328,7 @@ internal sealed class ArtifactDuel : IDisposable
     }
 
     /// <summary>普通飞剑的预备阵沿用成品份数、逐发间隔和齐发选择，各剑共用一场接续额度。</summary>
-    private void StepVolley(SubWorldCombat scene, WorldSpellCast barrier, float now, Action<SpellEvent> report)
+    private void StepVolley(SubWorldCombat scene, float now, Action<SpellEvent> report)
     {
         if (returning) return;
         bool moving = false;
@@ -334,17 +344,15 @@ internal sealed class ArtifactDuel : IDisposable
             Vector3 from = blades[i];
             Vector3 aim = target + Vector3.forward * .72f;
             Vector3 to = Vector3.MoveTowards(from, aim, speed * scene.Clock.Profile.fixed_step);
-            if (barrier != null && barrier.BlockLocalFlight(from, to, damage, out var stop))
+            int member = i;
+            SceneFlight.Sweep(scene, holder, from, to, .13f, damage, member, (victim, hit) =>
             {
-                to = stop;
-                Flash(stop, now);
-                arrived[i] = true;
-            }
-            else if (to == aim)
-            {
-                Hit(scene, report, now);
-                arrived[i] = true;
-            }
+                if (victim != null) Hit(scene, report, now, victim, hit);
+                else Flash(hit, now);
+                blades[member] = hit;
+                arrived[member] = true;
+            }, geometry, VolleyBladeHeight);
+            if (to == aim) arrived[i] = true;
             else moving = true;
             blades[i] = to;
         }
@@ -353,33 +361,33 @@ internal sealed class ArtifactDuel : IDisposable
         end = now;
     }
 
-    private void StepBlades(SubWorldCombat scene, WorldSpellCast barrier, float now, Action<SpellEvent> report)
+    private void StepBlades(SubWorldCombat scene, float now, Action<SpellEvent> report)
     {
-        var anchor = start + Vector3.forward * .85f;
-        if (now >= next && now < end && scene.Fighters[1].Alive)
-        {
-            int slot = launched++ % count;
-            departure[slot] = now;
-            next = now + Max(.06f, crossing * 2 / Max(1, count / 2));
-        }
+        if (now >= end) return;
+        ArtifactSwordArrayExecution.AdvanceFormation(scene, holder, ref formationState, passages, 1f);
         for (int i = 0; i < count; i++)
         {
-            Vector3 station = ring.Slot(anchor, i, Max(0f, now - Preparation));
-            Vector3 resting = now >= Preparation ? station : formation.Join(anchor, anchor, i, now,
-                ArtifactSwordArrayExecution.ResolveRingRadius(1, count), station);
-            float age = now - departure[i];
-            float fraction = Clamp01(age / crossing);
+            var slot = formationState.blades[i];
             Vector3 before = blades[i];
-            Vector3 after = Vector3.Lerp(resting, target + Vector3.forward * .68f, 1 - Abs(2 * fraction - 1));
-            if (age < crossing && before.x < after.x && barrier != null && barrier.BlockLocalFlight(before, after, damage, out var stop))
+            blades[i] = slot.position;
+            if (slot.phase != ArtifactSwordArrayBladePhase.Traversing)
             {
-                Flash(stop, now);
-                departure[i] = -10;
-                after = resting;
+                arrived[i] = false;
+                continue;
             }
-            else if (age >= crossing / 2 && age - scene.Clock.Profile.fixed_step < crossing / 2)
-                Hit(scene, report, now);
-            blades[i] = after;
+            if (arrived[i]) continue;
+            int member = i;
+            SceneFlight.Sweep(scene, holder, before, slot.position, formationState.blade_size * .1f, damage, member, (victim, hit) =>
+            {
+                arrived[member] = true;
+                if (victim != null) Hit(scene, report, now, victim, hit);
+                else
+                {
+                    Flash(hit, now);
+                    passages[member] = ArtifactSpatialAttackExecution.Returning(hit, holder.Foot, passages[member].Direction, now);
+                    blades[member] = hit;
+                }
+            }, geometry, ArrayBladeHeight);
         }
     }
 
@@ -408,15 +416,17 @@ internal sealed class ArtifactDuel : IDisposable
                     Vector3 blade = blades[i];
                     Vector2 heading = (Vector2)(target - blade);
                     float angle = Atan2(heading.y, heading.x) * Rad2Deg - 90;
-                    model.Place(Vector3.Lerp(blade, position, recall), 2.1f, angle, 1 - recall);
+                    model.Place(Vector3.Lerp(blade, position, recall), VolleyBladeHeight, angle, 1 - recall);
                     if (now >= departure[i] && !arrived[i])
                         air.Bar(Pixel(blade), Pixel(blade - (Vector3)heading.normalized * 1.65f), 1.2f, "#9cf8ff", .74f);
                 }
             }
             if (array)
                 for (int i = 0; i < count; i++)
-                    model.Place(Vector3.Lerp(blades[i], start, recall), 2.4f, Atan2(target.y - blades[i].y,
-                        target.x - blades[i].x) * Rad2Deg - 90f, 1 - recall);
+                {
+                    Vector2 heading = passages[i].Duration > 0f ? passages[i].Direction : (Vector2)(start - blades[i]);
+                    model.Place(Vector3.Lerp(blades[i], start, recall), ArrayBladeHeight, Atan2(heading.y, heading.x) * Rad2Deg - 90f, 1 - recall);
+                }
             if (chime || fanAngle > 0)
                 for (int i = 0; i < count; i++)
                 {
@@ -431,7 +441,7 @@ internal sealed class ArtifactDuel : IDisposable
                 Vector3 shift = new(-origin.x, origin.y - 64, 0);
                 field.DrawLocal(ground, air, centre + shift, anchor + shift, now, Preparation, pulse, end);
             }
-            if (Protects && release >= 0 && scene.Fighters[0].Shield > 0)
+            if (Protects && release >= 0 && holder.Shield > 0)
                 Glow(start + Vector3.forward * .8f, 1.45f * SmoothStep(0, 1, release * 6), 1 - recall, "#ffdc78");
             if (impact > 0 && release >= 0) Glow(centre, radius * Sqrt(Clamp01(release * 2.5f)), Clamp01(1 - release * 2.5f), "#e9b05c", true);
             if (Flight && !Volley && release > 0)

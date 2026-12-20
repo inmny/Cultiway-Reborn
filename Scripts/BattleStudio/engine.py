@@ -245,7 +245,10 @@ def export_run(config, result, dest):
                                  spell=recipes.get(key, {}).get('design', {}).get('Basis', key), kind='order'))
     for event in record['events']:
         marker = event['Marker'] or ''
-        if not marker.startswith(('V4 接续受理 · ', 'V4 Damage · ', 'V4 Released · ', 'V4 Interrupted · ', 'V4 Scale · ')):
+        if not marker.startswith(('V4 接续受理 · ', 'V4 Damage · ', 'V4 Released · ', 'V4 Interrupted · ', 'V4 Scale · ',
+                                  'V4 Actor · ', 'V4 Blocked · ', 'V4 Intercepted · ', 'V4 Reflected · ',
+                                  'V4 Obstacle · ', 'V4 Ground · ', 'V4 Healed · ', 'V4 StatusApplied · ',
+                                  'V4 StatusCleared · ', 'V4 Arrived · ')):
             continue
         key = event['Ability']
         spell = recipes.get(key, {}).get('design', {}).get('Basis', key)
@@ -254,8 +257,9 @@ def export_run(config, result, dest):
             kind = 'follow'
         else:
             kind = marker.split()[1].lower()
-        timeline.append(dict(t=round(event['Time'] - record['startWorld'], 2), left=event['Source'] in allies,
-                             spell=spell, kind=kind, amount=event['Strength'] if kind in ('damage', 'scale') else 0))
+        timeline.append(dict(t=round(event['Time'] - record['startWorld'], 5), left=event['Source'] in allies,
+                             spell=spell, kind=kind, amount=event['Strength'], point=event['Point'],
+                             target=event['Target'], cast=event['Cast'], member=marker.rsplit(' · ', 1)[-1]))
     if not any(event['left'] and event['kind'] == 'order' for event in timeline):
         raise ValueError('本场主角没有成功发动四代术，试试增加近身术、身法或减小起始距离')
     timeline.sort(key=lambda item: item['t'])

@@ -313,19 +313,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     ValidateSource(hit.Value.Left.Running);
                 }
 
-                if (hit.HasValue)
+                if (hit is { } candidate)
                 {
-                    contactTime = clock;
-                    confirmingContact = true;
-                    try
-                    {
-                        Resolve(hit.Value);
-                        ConfirmIndependent(hit.Value, generation);
-                    }
-                    finally
-                    {
-                        confirmingContact = false;
-                    }
+                    ScheduleContact(candidate, clock, generation);
+                    PixelWorldCast.Main.AdvanceTo(clock);
                 }
 
                 if (generation != worldGeneration) yield break;
@@ -471,6 +462,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         AppendMediumLinks(now);
         timeline.Publish(SimulationTime.WorldKey, now);
         PublishBarriers();
+        PixelWorldCast.Main.CompleteAt(now);
+        if (generation != worldGeneration) yield break;
         PublishPresentation(now);
         if (casts.Count == 0 && !HasBodyFlights) ResetSimulation();
     }
@@ -1621,6 +1614,25 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="shape">实际作用面。</param>
     private static bool TouchesAtEnd(in ShapeMotion shape) => shape.Running.Cast.BodyContactEnabled &&
         shape.Running.Body.UsesTouchShape(shape.To.Shape, shape.Running.Cast.Age);
+
+    /// <summary>预测收敛后才入队。与法体、器身同刻时先处理防面，零时重算沿用同一个时钟。</summary>
+    private void ScheduleContact(ContactChoice hit, double at, long generation)
+    {
+        var order = hit.Right.HasValue || !hit.BellWard.IsNull || hit.Environment.HasValue
+            ? ContactTimeline.Order.Surface : ContactTimeline.Order.Contact;
+        timeline.Schedule(at, order, hit.Left.Running?.Id ?? 0, hit.Left.To.Node, () =>
+        {
+            if (generation != worldGeneration) return;
+            contactTime = at;
+            confirmingContact = true;
+            try
+            {
+                Resolve(hit);
+                ConfirmIndependent(hit, generation);
+            }
+            finally { confirmingContact = false; }
+        });
+    }
 
     /// <summary>只在回到真实接触时点后修改状态及游戏，随后重新查询余段。</summary>
     /// <param name="hit">共同时间最早的真实接触。</param>

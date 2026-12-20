@@ -67,6 +67,7 @@ internal class Manager
         Persistence.WorldSaveContent.Initialize();
         CombatWorldService.Initialize();
         Combat.BattleSpellScale.Initialize();
+        Core.SubWorlds.SubWorldManager.PersonalClockShifted += Artifacts.ArtifactProjection.ShiftCooldowns;
         CultibookRequestService.Initialize();
         BalefulWindTribulationSkillService.Initialize();
         YuanshenTravelService.Initialize();

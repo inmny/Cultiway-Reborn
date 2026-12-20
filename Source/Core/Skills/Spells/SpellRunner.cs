@@ -34,11 +34,13 @@ public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, fl
 }
 
 /// <summary>空间判定得到的触点及它在本步中发生的先后。</summary>
-public readonly struct SpellContact(float fraction, SpellEvent result, Action confirm = null)
+public readonly struct SpellContact(float fraction, SpellEvent result, Action confirm = null, Func<SpellContact?> refresh = null)
 {
     public float Fraction { get; } = fraction;
     public SpellEvent Result { get; } = result;
     internal void Confirm() => confirm?.Invoke();
+    /// <summary>可耗尽的护面在确认时重新求交。前一击破盾后能继续找到更远的一面。</summary>
+    internal Func<SpellContact?> Refresh { get; } = refresh;
 }
 
 /// <summary>游戏侧提供地图、人物和结果记录。形态和词条不接管这些入口。</summary>
@@ -66,7 +68,7 @@ internal interface ISpellWorldOpening
     /// <summary>待发份额可等候真实回执，也可因失去载体而撤回。</summary>
     bool ContinueOpening(SpellInstance part, float local, out bool wait);
     void PrepareBody(SpellInstance part);
-    SpellEvent TraceDelivery(SpellInstance part, Vector3 from, Vector3 to);
+    SpellContact? TraceDelivery(SpellInstance part, Vector3 from, Vector3 to);
     void DrawDelivery(SpellInstance part);
 }
 
@@ -675,6 +677,23 @@ public sealed partial class SpellRunner(ISpellWorld world)
     /// <summary>推进指定时间。效果新建的实例从下一步起运行。</summary>
     public void Tick(float elapsed)
     {
+        var frame = new ContactTimeline();
+        Predict(elapsed, frame, elapsed, 0);
+        frame.ResolveThrough(elapsed);
+        Settle();
+    }
+
+    /// <summary>施放内的时刻以秒计，相邻不同长度的运动段要先换算到同一场地时刻。</summary>
+    private ContactTimeline timeline;
+    private double tickEnd;
+    private long action;
+
+    /// <summary>与同场其他施放共用提交顺序，单独试算时也走此入口。</summary>
+    internal void Predict(float elapsed, ContactTimeline contactsAt, double now, long id)
+    {
+        timeline = contactsAt;
+        tickEnd = now;
+        action = id;
         if (cancelled) return;
         float previous = current;
         current = Mathf.Max(current, elapsed);
@@ -773,6 +792,13 @@ public sealed partial class SpellRunner(ISpellWorld world)
             }
             if (!wait && local >= part.Step.Start) Advance(part, local - part.Step.Start, time);
         }
+    }
+
+    /// <summary>本场到期的接触都已确认，才归还动作并检查整阵是否结束。</summary>
+    internal void Settle()
+    {
+        timeline = null;
+        if (cancelled) return;
         foreach (SpellInstance part in parts)
         {
             if (!part.Ended) continue;
@@ -837,12 +863,13 @@ public sealed partial class SpellRunner(ISpellWorld world)
                     direction: part.Frame.Forward));
             else Dispatch(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
         }
-        if (part.InTransit)
-        {
-            if (!Deliver(part, requestedAge, time)) return;
-            requestedAge -= recipe.Source.Transit;
-        }
+        if (part.InTransit) Deliver(part, requestedAge, time);
+        else AdvanceReleased(part, requestedAge, time);
+    }
 
+    private void AdvanceReleased(SpellInstance part, float requestedAge, ISpellWorldTime time)
+    {
+        var recipe = part.Recipe;
         float total = part.Duration + recipe.AfterTravel;
         float age = Mathf.Min(requestedAge, total);
         if (recipe.Swarm is { Path.Length: > 0 } || recipe.FlightRoute != SpellFlightRoute.Native ||
@@ -857,7 +884,7 @@ public sealed partial class SpellRunner(ISpellWorld world)
     }
 
     /// <summary>投送到达前只结算真实阻挡。到达后在原阵位启动同一份作用，保留其计费与接续额度。</summary>
-    private bool Deliver(SpellInstance part, float requestedAge, ISpellWorldTime time)
+    private void Deliver(SpellInstance part, float requestedAge, ISpellWorldTime time)
     {
         SpellSource source = part.Recipe.Source;
         float until = Mathf.Min(requestedAge, source.Transit);
@@ -870,26 +897,60 @@ public sealed partial class SpellRunner(ISpellWorld world)
             part.PausedSeconds += requestedAge - until;
             to = Vector3.Lerp(from, to, fraction);
         }
-        if (World is ISpellWorldOpening opening && until > part.TransitAge)
+        if (until <= part.TransitAge) return;
+        float duration = until - part.TransitAge;
+        double end = tickEnd - Math.Max(0f, requestedAge - until);
+        if (World is ISpellWorldOpening opening && opening.TraceDelivery(part, from, to) is { } candidate)
+            QueueContact(candidate, part, end, duration, ContactTimeline.Order.Surface, Stop);
+        // 未到达且没有阻挡时只更改投送进度。到达和激活必须晚于前方所有拦截。
+        else if (until < source.Transit)
         {
-            SpellEvent stop = opening.TraceDelivery(part, from, to);
-            if (stop.Kind != SpellEventKind.None)
+            part.TransitAge = until;
+            return;
+        }
+        timeline.Schedule(end, ContactTimeline.Order.Finish, action, part.Step.Index, Arrive);
+
+        void Stop(SpellContact stop)
+        {
+            if (!part.InTransit) return;
+            stop.Confirm();
+            Dispatch(part, stop.Result);
+            part.Ended = true;
+        }
+
+        void Arrive()
+        {
+            if (cancelled || part.Ended) return;
+            part.TransitAge = until;
+            if (part.InTransit) return;
+            part.PausedSeconds += source.Transit;
+            if (!World.CanPlace(part.Step, part.Volume))
             {
-                Dispatch(part, stop);
-                part.Ended = true;
-                return false;
+                Interrupt(part);
+                return;
             }
+            ApplyPayload(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
+            if (!cancelled && !part.Ended) AdvanceReleased(part, requestedAge - source.Transit, time);
         }
-        part.TransitAge = until;
-        if (part.InTransit) return false;
-        part.PausedSeconds += source.Transit;
-        if (!World.CanPlace(part.Step, part.Volume))
+    }
+
+    /// <summary>投送和激活后的飞行共用防面复核，失效的近面让出时间，重新排队等待远面。</summary>
+    private void QueueContact(SpellContact candidate, SpellInstance part, double end, float duration,
+        ContactTimeline.Order priority, Action<SpellContact> accept)
+    {
+        double at = end - duration * (1.0 - Mathf.Clamp01(candidate.Fraction));
+        timeline.Schedule(at, priority, action, part.Step.Index, () =>
         {
-            Interrupt(part);
-            return false;
-        }
-        ApplyPayload(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
-        return true;
+            if (cancelled || part.Ended || part.AwaitingPenetration || part.PenetrationResumeAt > 0f) return;
+            if (candidate.Refresh is not { } probe)
+            {
+                accept(candidate);
+                return;
+            }
+            if (probe() is not { } updated) return;
+            if (updated.Fraction > candidate.Fraction) QueueContact(updated, part, end, duration, priority, accept);
+            else accept(updated);
+        });
     }
 
     private bool AdvanceSegment(SpellInstance part, float age, float requestedAge, float total, ISpellWorldTime time)
@@ -913,38 +974,80 @@ public sealed partial class SpellRunner(ISpellWorld world)
             destination = segment.At(fraction);
         }
         SpellFrame next = part.FrameAt(destination, age);
+        contacts.Clear();
         if (recipe.Contact.Query != SpellEventKind.None || recipe.Source?.DeliversProjectile == true)
         {
-            contacts.Clear();
             World.CollectContacts(part, next, contacts);
             contacts.Sort(CompareContacts);
-            foreach (SpellContact contact in contacts)
-            {
-                if (!part.AcceptContact(contact.Result)) continue;
-                contact.Confirm();
-                if (contact.Result.Kind == SpellEventKind.Actor && part.PenetrationsLeft > 0)
-                {
-                    part.Frame = part.FrameAt(segment.At(contact.Fraction), Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
-                    part.PausedSeconds += Mathf.Max(0f, requestedAge - part.Frame.Age);
-                    part.PenetrationTarget = contact.Result.Target;
-                    part.PenetrationReceiptQueued = false;
-                    ReportTravel(part, previous);
-                    Dispatch(part, contact.Result);
-                    if (part.AwaitingPenetration && !part.PenetrationReceiptQueued) SettlePenetration(part, default);
-                    return false;
-                }
-                if ((contact.Result.Kind & recipe.Contact.Stop) != 0)
-                {
-                    part.Frame = part.FrameAt(new SpellFlightSegment(previous, next.Position).At(contact.Fraction),
-                        Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
-                    ReportTravel(part, previous);
-                    Dispatch(part, contact.Result);
-                    part.Ended = true;
-                    return false;
-                }
-                Dispatch(part, contact.Result);
-            }
         }
+        if (contacts.Count == 0 && next.Age < total && (recipe.PulseInterval <= 0f || next.Age < part.NextPulse))
+            return FinishSegment(part, next, total, fraction >= 1f);
+        ScheduleSegment(part, next, requestedAge, total, fraction >= 1f, time);
+        return false;
+    }
+
+    /// <summary>候选仅持有该段两端的姿态。前方挡面失效时重新排入更晚的触点，保留其后的受击候选。</summary>
+    private void ScheduleSegment(SpellInstance part, SpellFrame next, float requestedAge, float total,
+        bool complete, ISpellWorldTime time)
+    {
+        var previous = part.Frame.Position;
+        var flight = new SpellFlightSegment(previous, next.Position);
+        float duration = next.Age - part.Frame.Age;
+        double end = tickEnd - Math.Max(0f, requestedAge - next.Age);
+        bool closed = false;
+        foreach (var candidate in contacts)
+        {
+            var priority = ContactPriority(candidate.Result.Kind) == 0
+                ? ContactTimeline.Order.Surface : ContactTimeline.Order.Contact;
+            QueueContact(candidate, part, end, duration, priority, Confirm);
+        }
+        timeline.Schedule(end, ContactTimeline.Order.Finish, action, part.Step.Index, Finish);
+
+        void Confirm(SpellContact contact)
+        {
+            if (closed) return;
+            var recipe = part.Recipe;
+            if (!part.AcceptContact(contact.Result)) return;
+            contact.Confirm();
+            if (contact.Result.Kind == SpellEventKind.Actor && part.PenetrationsLeft > 0)
+            {
+                part.Frame = part.FrameAt(flight.At(contact.Fraction), Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
+                part.PausedSeconds += Mathf.Max(0f, requestedAge - part.Frame.Age);
+                // 同步收到实伤回执也要废弃旧段的剩余预测，穿行恢复后从新姿态再求交。
+                closed = true;
+                part.PenetrationTarget = contact.Result.Target;
+                part.PenetrationReceiptQueued = false;
+                ReportTravel(part, previous);
+                Dispatch(part, contact.Result);
+                if (part.AwaitingPenetration && !part.PenetrationReceiptQueued) SettlePenetration(part, default);
+                return;
+            }
+            if ((contact.Result.Kind & recipe.Contact.Stop) != 0)
+            {
+                part.Frame = part.FrameAt(flight.At(contact.Fraction),
+                    Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
+                ReportTravel(part, previous);
+                Dispatch(part, contact.Result);
+                part.Ended = true;
+                return;
+            }
+            Dispatch(part, contact.Result);
+        }
+
+        void Finish()
+        {
+            if (closed || cancelled || part.Ended || part.AwaitingPenetration || part.PenetrationResumeAt > 0f) return;
+            if (!FinishSegment(part, next, total, complete)) return;
+            if (next.Age < Mathf.Min(requestedAge, total)) Advance(part, requestedAge, time);
+        }
+    }
+
+    /// <summary>到达运动段末端后才记尾迹、发出脉冲及结束回执。</summary>
+    private bool FinishSegment(SpellInstance part, SpellFrame next, float total, bool complete)
+    {
+        var recipe = part.Recipe;
+        float age = next.Age;
+        var previous = part.Frame.Position;
         if ((recipe.Changes & ScaleChange.Divide) != 0 && part.Frame.Progress < .4f && next.Progress >= .4f &&
             next.Progress < 1f && Divide(part, next)) return false;
         part.Sortie?.Record(next.Position);
@@ -962,7 +1065,7 @@ public sealed partial class SpellRunner(ISpellWorld world)
             Dispatch(part, new SpellEvent(SpellEventKind.Expired, next.Position));
             part.Ended = true;
         }
-        return fraction >= 1f && !part.Ended;
+        return complete && !part.Ended;
     }
 
     /// <summary>越过分化时点且前段未被挡住，才用剩余行程和力量排出扇形子阵。</summary>

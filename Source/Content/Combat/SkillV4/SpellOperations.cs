@@ -192,7 +192,28 @@ internal static class SpellOperations
             effect.Part.Frame.Forward, SpellSubject.Actor, recipientFoot: target.Foot).WithStatus(receipt));
     }
 
-    /// <summary>一次实际位移。沿每段检查阻挡，移动到最后可以落脚的位置。</summary>
+    /// <summary>按动作规定的时间推移。以实际落脚点判定受阻，离场或死亡不能接招。</summary>
+    internal static void Slide(SpellEffectContext effect, float distance, float seconds, float minimum)
+    {
+        var cast = Cast(effect);
+        if (Target(effect) is not { Alive: true } target) return;
+        Vector2 axis = effect.Result.DirectionOr(effect.Part.Frame.Forward);
+        float travel = distance * CombatControl.Multiplier(target.Power - cast.CasterPower, ControlGroup.Motion);
+        if (travel < minimum) return;
+        Vector3 start = target.Foot;
+        effect.AwaitResult(confirm => cast.ConfirmEffect(effect.Part, () =>
+        {
+            target.Push(cast.Now, axis * travel, 0, seconds, point =>
+            {
+                if (!cast.Local.Owns(target) || !target.Alive) { confirm(default); return; }
+                float moved = Vector2.Dot(point - start, axis);
+                confirm(new SpellEvent(moved >= minimum ? SpellEventKind.Arrived : SpellEventKind.Blocked,
+                    point, target.Id, moved, axis, from: start, recipientFoot: point));
+            });
+            return true;
+        }));
+    }
+
     internal static Action<SpellEffectContext> Move(float distance, float lift = 0) => effect =>
     {
         var cast = Cast(effect);

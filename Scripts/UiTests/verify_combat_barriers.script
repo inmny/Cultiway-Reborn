@@ -59,7 +59,6 @@ foreach (int delay in new[] { 0, 60 })
                 Call(guard, "Start", scene, false, person, shooter);
                 person.GetType().GetField("Weapon", flags).SetValue(person, guard);
             }
-            if (person != null && step >= delay) Call(guard, "Step", scene, report);
             Call(session, "Advance", 1f / 60);
             if ((bool)Read(session, "Finished")) break;
         }

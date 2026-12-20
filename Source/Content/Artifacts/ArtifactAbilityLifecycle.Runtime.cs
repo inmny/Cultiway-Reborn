@@ -30,6 +30,10 @@ public static partial class ArtifactAbilityLifecycle
         return true;
     }
 
+    /// <summary>支持随身投送的能力在人物所在层计算冷却。</summary>
+    internal static double CooldownClock(ArtifactAbilityAsset asset, ArtifactAbilityExecutionContext context) =>
+        asset.active_use?.Projection == null ? Now : ModClass.I.SubWorldManager?.TimeOf(context.ResolveCarrierActor()) ?? Now;
+
     private static bool CanTrigger(
         ArtifactAbilityAsset asset,
         ArtifactAbilityExecutionContext context,
@@ -38,9 +42,8 @@ public static partial class ArtifactAbilityLifecycle
         bool rejectActive)
     {
         ArtifactAbilityLifecycleProfile profile = asset.lifecycle;
-        double now = Now;
         if (rejectActive && runtime.activity_kind != ArtifactAbilityActivityKind.None) return false;
-        if (runtime.cooldown_until > now) return false;
+        if (runtime.cooldown_until > CooldownClock(asset, context)) return false;
 
         int maxCharges = ResolveMaxCharges(profile, context, ability);
         int charges = runtime.lifecycle_initialized ? runtime.charges : maxCharges;
@@ -75,7 +78,7 @@ public static partial class ArtifactAbilityLifecycle
             cooldown *= Mathf.Max(0f, profile.overload_cooldown_multiplier);
         }
 
-        runtime.cooldown_until = now + cooldown;
+        runtime.cooldown_until = CooldownClock(asset, context) + cooldown;
         runtime.last_triggered_at = now;
 
         if (beginActivity)

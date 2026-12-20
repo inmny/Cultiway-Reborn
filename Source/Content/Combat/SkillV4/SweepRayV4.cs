@@ -167,28 +167,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
             }
             float end = Mathf.Min(at, Recover);
             if (end <= time) return;
-            if (cast.Local != null)
-            {
-                var anchorPoint = Pivot(Path(end));
-                finalEdge = EdgeAt(anchorPoint, end);
-                var startEdge = EdgeAt(Pivot(Path(time)), time);
-                foreach (var actor in cast.LocalTargets(anchorPoint, Reach))
-                {
-                    if (touched.Contains(actor.Id)) continue;
-                    var gap = (Vector2)(actor.Foot - anchorPoint);
-                    float sweep = Vector2.SignedAngle(startEdge.Direction, finalEdge.Direction);
-                    float crossed = Vector2.SignedAngle(startEdge.Direction, gap);
-                    if (Mathf.Abs(sweep) < .0001f || crossed / sweep < 0 || crossed / sweep > 1 ||
-                        gap.magnitude > finalEdge.Reach || gap.magnitude < StartAt) continue;
-                    touched.Add(actor.Id);
-                    results.Add(new SpellContact(crossed / sweep,
-                        new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id, direction: gap.normalized)));
-                }
-                time = end;
-                return;
-            }
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom, cast.Order.Object?.getID() ?? 0L);
-            CombatTargeting.CaptureBodies(next.Position, Reach, enemies, touched, bodies);
+            cast.CaptureBodies(next.Position, Reach, touched, bodies, cast.Order.Object?.getID() ?? 0L);
             float start = time;
             Vector3 anchor = Pivot(Path(start));
             Edge edge = EdgeAt(anchor, start);
@@ -216,11 +195,13 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
         private void ReportBlock(Vector3 pivot, Edge edge, float age, float now, List<SpellContact> results)
         {
             if (reportedBlock || edge.Reach >= Reach) return;
-            reportedBlock = true;
             Vector3 contact = pivot + (Vector3)edge.Direction * edge.Reach;
-            if (edge.Reach > StartAt) flashes.Add(new Contact(0, contact, edge.Direction, age));
             results.Add(new SpellContact(Mathf.InverseLerp(time, now, age),
-                new SpellEvent(SpellEventKind.Obstacle, contact, direction: edge.Direction)));
+                new SpellEvent(SpellEventKind.Obstacle, contact, direction: edge.Direction), () =>
+                {
+                    if (!reportedBlock && edge.Reach > StartAt) flashes.Add(new Contact(0, contact, edge.Direction, age));
+                    reportedBlock = true;
+                }));
         }
 
         private void Sweep(Vector3 from, Vector3 to, Edge before, Edge after, float start, float end,
@@ -242,12 +223,14 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
                 float age = Mathf.Lerp(start, end, fraction);
                 if (!Verify(body.Id, age, older.At(newer, fraction), out Contact touch, out SpellGroundFootprint? ground) &&
                     !(fraction < 1f && Verify(body.Id, end, newer, out touch, out ground))) continue;
-                touched.Add(body.Id);
-                flashes.Add(touch);
                 results.Add(new SpellContact(Mathf.InverseLerp(time, now, touch.Time),
-                    new SpellEvent(SpellEventKind.Actor, touch.Point, touch.Target, direction: touch.Direction, ground: ground)));
+                    new SpellEvent(SpellEventKind.Actor, touch.Point, touch.Target, direction: touch.Direction, ground: ground),
+                    () => { if (touched.Add(touch.Target)) flashes.Add(touch); }));
             }
         }
+
+        private bool Open(Vector3 point) => cast.Local == null ? Allows(TileAt(map, point)) :
+            cast.Allows(point) && !cast.Local.Wall(Vector2Int.FloorToInt(point));
 
         private bool Verify(long actor, float age, in AbilityCapsule body, out Contact contact,
             out SpellGroundFootprint? ground)
@@ -255,7 +238,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
             Vector3 pivot = Pivot(Path(age));
             Edge edge = EdgeAt(pivot, age);
             ground = null;
-            if (!TryContact(actor, body, age, pivot, edge, Reach, map, Allows, Clip, out contact)) return false;
+            if (!TryContact(actor, body, age, pivot, edge, Reach, Open, Clip, out contact)) return false;
             AbilityCapsule blade = Boundary(pivot, edge);
             // 交接的是已确认的这一拍光刃投到地上的窄带，沿用碰墙后实际留下的长度。
             ground = SpellGroundFootprint.Strip((Vector2)blade.A - edge.Direction * blade.Radius,

@@ -58,7 +58,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     private static readonly Dictionary<(long Actor, string Ability), double> cooldowns = new();
 
     /// <summary>正在推进的独立施放，不限制多招并存。</summary>
-    private static readonly List<RunningCast> casts = new();
+    private static List<RunningCast> casts;
+    private readonly List<RunningCast> runningCasts = new();
 
     /// <summary>本进程内不重复的单次施放编号，不写进长期构造。</summary>
     private static long nextCastId;
@@ -89,6 +90,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Transfer, ShareSoulPactDamage);
         ConstructionEditing.Access = service;
         simulation = service;
+        casts = service.runningCasts;
         Core.Skills.SkillRuntime.Barriers = service;
         ModClass.I.GeneralLogicSystems.Add(service);
         ActiveAbilityService.Register(service);

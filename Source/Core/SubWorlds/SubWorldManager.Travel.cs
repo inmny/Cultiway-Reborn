@@ -73,12 +73,16 @@ internal sealed partial class SubWorldManager
         return true;
     }
 
+    /// <summary>随身物件按同一时差换算截止时刻。读档恢复本地记录时不重复换算。</summary>
+    internal static event Action<ActorExtend, double> PersonalClockShifted;
+
     /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
     private static void ShiftPersonal(Actor actor, double delta)
     {
         if (!actor.TryGetExtend(out var owner)) return;
         owner.Balance = owner.Balance?.Shift(delta);
         owner.Protection?.Shift(delta);
+        PersonalClockShifted?.Invoke(owner, delta);
         foreach (var link in owner.E.GetRelations<StatusRelation>())
         {
             var status = link.status;

@@ -170,9 +170,8 @@ internal static class FrostFanV4
                     if (Overlap(localStart, localEnd, near, far, wing, out float enter, out float leave))
                         earliest = Mathf.Min(earliest, FirstAllowed(before, after, enter, leave, Open));
                 if (float.IsPositiveInfinity(earliest)) return;
-                touched.Add(id);
                 contacts.Add(new SpellContact(fraction * earliest, new SpellEvent(SpellEventKind.Actor,
-                    Vector2.Lerp(before, after, earliest), id, direction: Forward)));
+                    Vector2.Lerp(before, after, earliest), id, direction: Forward), () => touched.Add(id)));
             }
             (previous, current) = (current, previous);
             Clock = finish;

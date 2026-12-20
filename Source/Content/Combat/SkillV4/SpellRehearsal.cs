@@ -189,6 +189,7 @@ internal sealed class SpellRehearsal : IDisposable
         if (Artifact != null)
         {
             sceneView = Artifact.Start(Scene, shield);
+            Scene.Casts.Enroll(() => Artifact.Step(Scene, Report), () => Artifact.Finished);
             var holder = Scene.Fighters[0];
             configure?.Invoke(holder);
             var foe = Scene.Fighters[1];
@@ -408,10 +409,8 @@ internal sealed class SpellRehearsal : IDisposable
         {
             clock.CompleteTick();
             Scene.Flush();
-            Artifact?.Step(Scene, counter, Report);
-            Weapon?.Step(Scene, Report);
-            if (Artifact?.Finished == true || Weapon?.Finished == true) primary?.FinishExternal();
             Scene.Casts.AdvanceTo(Scene.Time);
+            if (Artifact?.Finished == true || Weapon?.Finished == true) primary?.FinishExternal();
             bool ticking = false;
             foreach (var actor in Scene.Fighters)
             {

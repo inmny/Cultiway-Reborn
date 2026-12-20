@@ -688,7 +688,17 @@ function loadDraft(cfg) {
   dirty = false;
   editor();
 }
+const contactLabels = { actor: '触人', obstacle: '碰壁', ground: '触地', blocked: '受挡',
+  intercepted: '拦截', reflected: '反射', arrived: '到达' };
+const effectLabels = { damage: '扣血', healed: '回血', statusapplied: '施加状态',
+  statuscleared: '解除状态', interrupted: '中断' };
 function eventName(event) {
+  const kind = contactLabels[event.kind] || effectLabels[event.kind];
+  if (kind) {
+    const amount = event.amount > 0 && ['damage','healed','intercepted','blocked'].includes(event.kind)
+      ? ` ${Number(event.amount.toFixed(2))}` : '';
+    return `${event.left ? '我' : '敌'} · ${title(event.spell)} · ${kind}${amount}`;
+  }
   const card = current.config.left.cards[event.slot];
   const swarm = card?.design.Swarm;
   const label = title(event.spell);
@@ -895,14 +905,7 @@ function view(row, restore = false) {
   const count = (kind) => hero.filter((e) => e.kind === kind).length;
   $('totals').innerHTML =
     `我方 <b>${count('order')}</b> 次出招　<b>${count('released')}</b> 次释放　<b>${count('follow')}</b> 次接续受理　<b>${count('damage')}</b> 笔实伤`;
-  log = hero.filter((e) => e.kind === 'order' || e.kind === 'follow');
-  marker = -1;
-  $('timeline').innerHTML = log
-    .map(
-      (e, i) =>
-        `<button data-event="${i}" class="${e.kind}"><small>${e.t.toFixed(2)}s</small>${eventName(e)}</button>`,
-    )
-    .join('');
+  renderTimeline();
   showBoard(false);
   renderShelf();
   note(
@@ -920,11 +923,40 @@ $('shelf').onclick = (e) => {
     if ($('player').getBoundingClientRect().top < 0) $('player').scrollIntoView({ block: 'start' });
   }
 };
+function renderTimeline() {
+  if (!current) return;
+  const mode = $('traceMode').value;
+  const labels = mode === 'contacts' ? contactLabels : effectLabels;
+  log = current.timeline.filter((event) => mode === 'actions'
+    ? event.left && (event.kind === 'order' || event.kind === 'follow')
+    : Object.hasOwn(labels, event.kind));
+  marker = -1;
+  const band = $('timeline');
+  band.replaceChildren();
+  if (!log.length) band.textContent = '这段录像没有对应记录';
+  for (const [i, event] of log.entries()) {
+    const button = document.createElement('button');
+    button.dataset.event = i;
+    button.className = event.kind;
+    const stamp = document.createElement('small');
+    stamp.textContent = `${event.t.toFixed(3)}s`;
+    button.append(stamp, eventName(event));
+    if (event.point) {
+      const point = event.point.map((v) => v.toFixed(2)).join('，');
+      button.title = `施放 ${event.cast} · 成员 ${event.member} · 目标 ${event.target} · 坐标 (${point})`;
+    }
+    band.append(button);
+  }
+}
+$('traceMode').onchange = renderTimeline;
 $('timeline').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   showBoard(false);
-  video.currentTime = Math.max(0, log[b.dataset.event].t - 0.24);
+  const stamp = log[b.dataset.event].t;
+  const inspect = $('traceMode').value !== 'actions';
+  if (inspect) video.pause();
+  video.currentTime = Math.max(0, inspect ? stamp : stamp - 0.24);
 };
 $('switch').onclick = () => showBoard(!drawing);
 $('reuse').onclick = () => {
@@ -934,6 +966,16 @@ $('reuse').onclick = () => {
     showBoard(true);
   }
 };
+function stepVideo(frames) {
+  if (!current || !video.duration) return;
+  showBoard(false);
+  video.pause();
+  // 导出文件固定为每秒三十帧，各场模拟步长可以不同。
+  const frame = Math.floor(video.currentTime * 30 + 0.00001) + frames;
+  video.currentTime = Math.max(0, Math.min(video.duration - 0.001, frame / 30 + 0.0001));
+}
+$('previousFrame').onclick = () => stepVideo(-1);
+$('nextFrame').onclick = () => stepVideo(1);
 $('play').onclick = video.onclick = () => (video.paused ? video.play() : video.pause());
 video.onplay = () => ($('play').textContent = 'Ⅱ');
 video.onpause = () => ($('play').textContent = '▶');

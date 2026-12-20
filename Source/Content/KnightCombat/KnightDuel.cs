@@ -74,6 +74,11 @@ internal sealed partial class KnightDuel : IDisposable
         groundGroups.Clear();
         lastTime = 0;
         started = scene.Time;
+        scene.Casts.Enroll(() =>
+        {
+            if (caster.Alive && !scene.FrozenAt(caster) && caster.Weapon == this)
+                Step(scene, caster.WeaponResult);
+        }, () => !caster.Alive || caster.Weapon != this || Finished);
         direction = performer == null ? Vector3.right : (target.Foot - performer.Foot).normalized;
         testFlight = performer == null && plan.Body.Guard.Enabled;
         struck.Clear();
@@ -160,7 +165,7 @@ internal sealed partial class KnightDuel : IDisposable
         return best;
     }
 
-    internal void Step(SubWorldCombat scene, Action<SpellEvent> report)
+    private void Step(SubWorldCombat scene, Action<SpellEvent> report)
     {
         float time = (float)(scene.Time - started);
         if (action.Finished && time > plan.Lifetime + 1f) stroke.Cancel();
@@ -247,29 +252,37 @@ internal sealed partial class KnightDuel : IDisposable
                     Vector2 centre = action.ContactOrigin(node);
                     if (actor.Foot.z > .09f || scene.Wall(Vector2Int.FloorToInt(centre)) || !scene.ClearPath(centre, actor.Foot)) continue;
                     area = SpellGroundFootprint.Circle(centre, shape.Radius, direction);
-                    if (groundGroups.Add(groupId))
+                }
+                float age = action.Age;
+                int stage = action.BodyStage;
+                Vector2 origin = action.ContactOrigin(node);
+                double when = Math.Min(scene.Time, started + lastTime + (scene.Time - started - lastTime) * Mathf.Lerp(from, until, at));
+                scene.Casts.Timeline.Schedule(when, ContactTimeline.Order.Contact, caster.Id, node, () =>
+                {
+                    if (!scene.Owns(caster) || !caster.Alive || !scene.Owns(actor) || !actor.Alive ||
+                        !triggered.Add((groupId, actor.Id))) return;
+                    if (area.HasValue && groundGroups.Add(groupId))
                     {
-                        stroke.CaptureGroundImpact(centre, direction, action.Age);
-                        report?.Invoke(new SpellEvent(SpellEventKind.Ground, centre, direction: direction, ground: area));
+                        stroke.CaptureGroundImpact(origin, direction, age);
+                        report?.Invoke(new SpellEvent(SpellEventKind.Ground, origin, direction: direction, ground: area));
                     }
-                }
-                triggered.Add((groupId, actor.Id));
-                action.ConfirmContact(node, at, point, actor.Id);
-                var settled = WorldSpellCast.ResolveLocal(scene, actor, Strength * plan.Power * impact.DamageScale,
-                    ElementComposition.Static.Earth, caster.Power);
-                if (settled.HealthLost > 0 || settled.ShieldAbsorbed > 0)
-                {
-                    var touch = new SpellEvent(SpellEventKind.Actor, point, actor.Id, direction: direction, ground: area);
-                    report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, settled, actor.Foot));
-                    stroke.HitLocal(point, action.Age, action.BodyStage, settled.HealthLost == 0);
-                }
-                foreach (var status in impact.Statuses)
-                    if (!status.AfterDamage || settled.HealthLost > 0) ApplyStatus(scene, actor, status, report);
-                if (hostile && (settled.HealthLost > 0 || !impact.ForceAfterDamage) && impact.Impulse is { } impulse)
-                {
-                    actor.Push(scene.Time, (Vector2)impulse * Mathf.Max(.1f, impact.SlideSeconds),
-                        Mathf.Max(0, impulse.z * .12f), PushTime);
-                }
+                    action.ConfirmContact(node, at, point, actor.Id);
+                    var settled = WorldSpellCast.ResolveLocal(scene, actor, Strength * plan.Power * impact.DamageScale,
+                        ElementComposition.Static.Earth, caster.Power, point, caster);
+                    if (settled.HealthLost > 0 || settled.ShieldAbsorbed > 0)
+                    {
+                        var touch = new SpellEvent(SpellEventKind.Actor, point, actor.Id, direction: direction, ground: area);
+                        report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, settled, actor.Foot));
+                        stroke.HitLocal(point, age, stage, settled.HealthLost == 0);
+                    }
+                    foreach (var status in impact.Statuses)
+                        if (!status.AfterDamage || settled.HealthLost > 0) ApplyStatus(scene, actor, status, report);
+                    if (hostile && (settled.HealthLost > 0 || !impact.ForceAfterDamage) && impact.Impulse is { } impulse)
+                    {
+                        actor.Push(when, (Vector2)impulse * Mathf.Max(.1f, impact.SlideSeconds),
+                            Mathf.Max(0, impulse.z * .12f), PushTime);
+                    }
+                });
             }
         }
     }
@@ -282,25 +295,29 @@ internal sealed partial class KnightDuel : IDisposable
             if (point.z > shape.Radius || scene.Wall(Vector2Int.FloorToInt(point))) continue;
             grounded = true;
             point.z = 0;
-            float radius = stroke.GroundRadius;
-            var ground = SpellGroundFootprint.Circle(point, radius, direction);
-            stroke.CaptureGroundImpact(point, direction, action.Age);
-            report?.Invoke(new SpellEvent(SpellEventKind.Ground, point, direction: direction, ground: ground));
-            if (technique.ActiveUse.GroundImpact == null) return;
-            var profile = WeaponCombatProfile.For(group);
-            float scale = profile.Impact ? technique.ActiveUse.Maneuver.Motion == KnightManeuver.Skyfall ? .64f : .40f
-                : technique.AiDamageMultiplier;
-            foreach (var target in scene.Fighters)
+            float age = action.Age;
+            double at = Math.Min(scene.Time, started + age);
+            scene.Casts.Timeline.Schedule(at, ContactTimeline.Order.Contact, caster.Id, action.BodyStage, () =>
             {
-                if (!target.Alive || target.Allied(caster) || target.Foot.z > .09f) continue;
-                Vector2 gap = target.Foot - point;
-                if (gap.magnitude > radius || !scene.ClearPath(point, target.Foot)) continue;
-                if (profile.Intercept && Vector2.Dot(gap.normalized, direction) < Mathf.Cos(KnightShieldImpact.HalfAngle * Mathf.Deg2Rad)) continue;
-                float force = Strength * scale * (1f - (profile.Intercept ? .27f : .35f) * gap.magnitude / radius);
-                var settled = WorldSpellCast.ResolveLocal(scene, target, force, ElementComposition.Static.Earth, caster.Power, point, caster);
-                var hit = new SpellEvent(SpellEventKind.Actor, target.Foot, target.Id, direction: gap.normalized, ground: ground);
-                report?.Invoke(WorldSpellEffects.DamageResult(hit, direction, settled, target.Foot));
-            }
+                if (!scene.Owns(caster) || !caster.Alive) return;
+                var wave = technique.ActiveUse.GroundImpact;
+                var area = wave?.Area(point, direction) ?? SpellGroundFootprint.Circle(point, stroke.GroundRadius, direction);
+                stroke.CaptureGroundImpact(point, direction, age);
+                report?.Invoke(new SpellEvent(SpellEventKind.Ground, point, direction: direction, ground: area));
+                if (wave == null) return;
+                float strength = wave.Strength(technique, Strength);
+                foreach (var target in scene.Fighters)
+                {
+                    if (!target.Alive || target.Allied(caster) ||
+                        !wave.Reach(target.Foot - point, direction, target.Foot.z, out var normal, out float factor) ||
+                        !scene.ClearPath(point, target.Foot)) continue;
+                    var settled = WorldSpellCast.ResolveLocal(scene, target, strength * factor, ElementComposition.Static.Earth,
+                        caster.Power, target.Foot, caster);
+                    if (target.Alive && settled.HealthLost > 0) target.Push(at, normal * wave.Slide, 0, PushTime);
+                    var hit = new SpellEvent(SpellEventKind.Actor, target.Foot, target.Id, direction: normal, ground: area);
+                    report?.Invoke(WorldSpellEffects.DamageResult(hit, normal, settled, target.Foot));
+                }
+            });
             return;
         }
     }
@@ -374,31 +391,45 @@ internal sealed partial class KnightDuel : IDisposable
         if (struck.Contains((target.Id, stage))) return;
         var body = BodyAt(scene, target, until);
         var prior = BodyAt(scene, target, from);
+        float earliest = float.PositiveInfinity;
+        Vector3 point = default;
         foreach (var end in after)
         {
             var begin = end;
             foreach (var previous in before)
                 if (previous.Shape == end.Shape) { begin = previous; break; }
-            if (!AbilityPairSweep.Find(begin, end, prior, body, out _, out Vector3 point, out _)) continue;
-            struck.Add((target.Id, stage));
-            var impact = action.Impact(-1);
+            if (!AbilityPairSweep.Find(begin, end, prior, body, out float at, out var contact, out _) ||
+                at >= earliest) continue;
+            earliest = at;
+            point = contact;
+        }
+        if (float.IsInfinity(earliest)) return;
+        var impact = action.Impact(-1);
+        float age = action.Age;
+        double when = started + lastTime + (scene.Time - started - lastTime) * Mathf.Lerp(from, until, earliest);
+        scene.Casts.Timeline.Schedule(Math.Min(scene.Time, when), ContactTimeline.Order.Contact,
+            caster.Id, stage, Confirm);
+
+        void Confirm()
+        {
+            if (!scene.Owns(caster) || !scene.Owns(target) || !caster.Alive || !target.Alive ||
+                !struck.Add((target.Id, stage))) return;
             var result = WorldSpellCast.ResolveLocal(scene, target, Strength * plan.Power * impact.DamageScale,
                 ElementComposition.Static.Iron, caster.Power, point, caster);
             float gap = target.Power - caster.Power;
-            float stagger = CombatControl.Duration(target.Balance, ControlGroup.Balance, impact.StaggerSeconds, gap, scene.Time);
-            if (stagger > 0 && target.Apply("stagger", scene.Time, stagger) != null)
-                target.Balance.Confirm(ControlGroup.Balance, scene.Time, stagger);
+            float stagger = CombatControl.Duration(target.Balance, ControlGroup.Balance, impact.StaggerSeconds, gap, when);
+            if (stagger > 0 && target.Apply("stagger", when, stagger) != null)
+                target.Balance.Confirm(ControlGroup.Balance, when, stagger);
             if ((result.HealthLost > 0 || !impact.ForceAfterDamage) && impact.Knockback is { HasEffect: true } push)
             {
                 float scale = CombatControl.Multiplier(gap, ControlGroup.Motion);
-                target.Push(scene.Time, ((Vector2)(target.Foot - caster.Foot)).normalized * (push.Distance * scale),
+                target.Push(when, ((Vector2)(target.Foot - caster.Foot)).normalized * (push.Distance * scale),
                     push.Height * scale, PushTime);
             }
             bool blocked = result.HealthLost == 0 && result.ShieldAbsorbed > 0;
-            stroke.HitLocal(point, action.Age, stage, blocked);
+            stroke.HitLocal(point, age, stage, blocked);
             var touch = new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: direction);
             report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, result, target.Foot));
-            break;
         }
     }
 

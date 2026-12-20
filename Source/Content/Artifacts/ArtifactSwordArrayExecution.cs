@@ -1,4 +1,6 @@
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Skills;
@@ -34,6 +36,57 @@ internal static class ArtifactSwordArrayExecution
     /// <summary>剑影保留可辨认的器身，绘制与碰撞使用同一比例。</summary>
     internal const float BladeSizeRatio = 0.65f;
 
+    /// <summary>选敌只读本次采集的实际脚点与命中高度。优先目标按各场地已有的威胁顺序排列。</summary>
+    private readonly struct Candidate(long id, Vector2 foot, float height)
+    {
+        internal readonly long Id = id;
+        internal readonly Vector2 Foot = foot;
+        internal readonly float Height = height;
+        internal Vector3 Aim => new(Foot.x, Foot.y, Height);
+    }
+
+    /// <summary>实物通过所属实体保存每一段。独立场地借用同一份阵列状态，轨迹留在本场。</summary>
+    private readonly struct Space(Actor owner, SubWorldCombat scene, SubWorldCombat.Fighter source,
+        ArtifactBladePassage[] passages, int seed)
+    {
+        internal readonly Actor Owner = owner;
+        internal readonly int Seed = seed;
+        internal readonly ArtifactBladePassage[] Passages = passages;
+        internal Vector2 Center => Owner != null ? Owner.current_position : source.Foot;
+        internal void Collect(float range, ListPool<Candidate> result)
+        {
+            if (Owner != null)
+            {
+                using ListPool<Actor> targets = new();
+                CollectTargets(Owner, range, targets);
+                foreach (var target in targets)
+                {
+                    if (!target.isAlive()) continue;
+                    result.Add(new Candidate(target.id, target.current_position,
+                        target.position_height + SpatialActorPose.Height(target) * .49f));
+                    if (result.Count == 12) break;
+                }
+                return;
+            }
+            Vector2 center = Center;
+            foreach (var fighter in scene.Fighters)
+            {
+                if (!fighter.Alive || fighter.Allied(source) || ((Vector2)fighter.Foot - center).sqrMagnitude > range * range) continue;
+                result.Add(new Candidate(fighter.Id, fighter.Foot, fighter.Foot.z + fighter.Height * .49f));
+            }
+            result.Sort((a, b) =>
+            {
+                int order = (a.Foot - center).sqrMagnitude.CompareTo((b.Foot - center).sqrMagnitude);
+                return order != 0 ? order : a.Id.CompareTo(b.Id);
+            });
+        }
+
+        internal bool Blocked(Vector3 from, Vector3 to, float radius) => Owner != null
+            ? ConstructedAbilityService.HasBladeBarrier(Owner, from, to, radius)
+            : scene.FirstWall(new SpellFlightSegment(from, to), radius) <= 1 ||
+              WorldSpellCast.FindSurface(scene, source, from, to, radius, 1, out _);
+    }
+
     internal static bool Initialize(
         Entity execution,
         Actor owner,
@@ -44,8 +97,6 @@ internal static class ArtifactSwordArrayExecution
     {
         if (!ArtifactAppearanceRenderer.TryGetProjectionGeometry(artifact, out var geometry)) return false;
         int count = formation.Count;
-        float resolvedDuration = Mathf.Max(3f, duration);
-        float formationDuration = .15f + formation.Shift * .001f;
         float now = (float)World.world.getCurWorldTime();
         float worldSize = ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner);
         float bladeSize = Mathf.Max(worldSize * BladeSizeRatio, Mathf.Min(3f, BattleSpellScale.Resolve(owner.GetExtend()) * .3f));
@@ -81,10 +132,23 @@ internal static class ArtifactSwordArrayExecution
             };
         }
 
-        execution.GetComponent<ArtifactSwordArrayExecutionState>() = new ArtifactSwordArrayExecutionState
+        ref var state = ref execution.GetComponent<ArtifactSwordArrayExecutionState>();
+        state = Begin(blades, now, duration, formation, attackRange, bladeSize);
+        state.artifact = artifact;
+        state.geometry = geometry;
+        execution.GetComponent<Position>().value = SpatialActorPose.Foot(owner);
+        return true;
+    }
+
+    internal static ArtifactSwordArrayExecutionState Begin(ArtifactSwordArrayBladeState[] blades, float now,
+        float duration, SpellSwarm formation, float attackRange, float bladeSize)
+    {
+        int count = blades.Length;
+        float resolvedDuration = Mathf.Max(3f, duration);
+        float formationDuration = .15f + formation.Shift * .001f;
+        return new ArtifactSwordArrayExecutionState
         {
             blades = blades,
-            artifact = artifact,
             target_in_flight = Mathf.CeilToInt(count * InFlightRatio),
             started_at = now,
             duration = resolvedDuration,
@@ -95,12 +159,9 @@ internal static class ArtifactSwordArrayExecution
             attack_range = attackRange,
             ring_angle = 90f,
             angular_speed = RingAngularSpeed,
-            geometry = geometry,
             slot_order = new int[count],
             blade_size = bladeSize,
         };
-        execution.GetComponent<Position>().value = SpatialActorPose.Foot(owner);
-        return true;
     }
 
     /// <summary>主动收阵即时停伤，保持原会话到剑影实际收束完毕。</summary>
@@ -163,6 +224,25 @@ internal static class ArtifactSwordArrayExecution
         float actorScale = ResolveFormationScale(owner);
         float ringHeight = owner.position_height + SpatialActorPose.Height(owner) * .6f;
         Vector3 anchor = new(owner.current_position.x, owner.current_position.y, ringHeight);
+        AdvanceFormation(new Space(owner, null, null, null, state.artifact.Id), ref state, anchor, actorScale, deltaTime, now);
+        SyncBladeEntities(ref state, now, deltaTime, 1f);
+        return true;
+    }
+
+    /// <summary>本地场只传入参演者与自己的轨迹存储，阵位、出剑和归阵全部走正式运动。</summary>
+    internal static void AdvanceFormation(SubWorldCombat scene, SubWorldCombat.Fighter source,
+        ref ArtifactSwordArrayExecutionState state, ArtifactBladePassage[] passages, float scale)
+    {
+        var anchor = source.Foot + Vector3.forward * (source.Height * .6f);
+        AdvanceFormation(new Space(null, scene, source, passages, (int)source.Id), ref state, anchor,
+            scale, scene.Clock.Profile.fixed_step, (float)scene.Time);
+    }
+
+    private static void AdvanceFormation(Space space, ref ArtifactSwordArrayExecutionState state, Vector3 anchor,
+        float actorScale, float deltaTime, float now)
+    {
+        float elapsed = now - state.started_at;
+        float collapseStart = state.duration - state.collapse_duration;
         if (elapsed >= state.formation_duration)
         {
             state.ring_angle = Mathf.Repeat(
@@ -183,23 +263,22 @@ internal static class ArtifactSwordArrayExecution
                 blade.phase_started_at = now;
             }
             else if (blade.phase is ArtifactSwordArrayBladePhase.Traversing or ArtifactSwordArrayBladePhase.Returning)
-                UpdateSortie(ref state, i, anchor, actorScale, now);
+                UpdateSortie(space, ref state, i, anchor, actorScale, now);
         }
 
         UpdateArrayedBlades(anchor, ref state, actorScale, deltaTime, now);
         float launchStopAt = state.started_at + collapseStart - MaximumTraversalDuration;
         if (elapsed >= state.formation_duration && now < launchStopAt && state.cadence.Due(now))
-            LaunchDueBlades(owner, ref state, actorScale, now);
+            LaunchDueBlades(space, ref state, actorScale, now);
 
-        SyncBladeEntities(ref state, now, deltaTime, 1f);
-        return true;
     }
 
-    private static void UpdateSortie(ref ArtifactSwordArrayExecutionState state, int index, Vector3 anchor,
+    private static void UpdateSortie(Space space, ref ArtifactSwordArrayExecutionState state, int index, Vector3 anchor,
         float actorScale, float now)
     {
         ref var blade = ref state.blades[index];
-        ref var passage = ref blade.entity.GetComponent<ArtifactBladePassage>();
+        ref var passage = ref (space.Passages == null
+            ? ref blade.entity.GetComponent<ArtifactBladePassage>() : ref space.Passages[index]);
         int slot = ResolveSlotForDirection(ArtifactSpatialAttackExecution.PassageArrival(passage), state.blades.Length,
             state.ring_angle);
         if (passage.EndOfSweep)
@@ -207,8 +286,12 @@ internal static class ArtifactSwordArrayExecution
             ReinsertBlade(ref state, index, slot);
             blade.phase = ArtifactSwordArrayBladePhase.Arrayed;
             blade.phase_started_at = now;
-            ArtifactCombatDrawing.ArrayBladeReturned(blade.entity, blade.position);
-            blade.entity.RemoveComponent<ArtifactBladePassage>();
+            if (space.Passages == null)
+            {
+                ArtifactCombatDrawing.ArrayBladeReturned(blade.entity, blade.position);
+                blade.entity.RemoveComponent<ArtifactBladePassage>();
+            }
+            else passage = default;
             return;
         }
 
@@ -244,17 +327,17 @@ internal static class ArtifactSwordArrayExecution
         }
     }
 
-    private static void LaunchDueBlades(Actor owner, ref ArtifactSwordArrayExecutionState state, float actorScale, float now)
+    private static void LaunchDueBlades(Space space, ref ArtifactSwordArrayExecutionState state, float actorScale, float now)
     {
         int inFlight = state.blades.Length - CountArrayedBlades(ref state);
         if (inFlight >= state.target_in_flight)
         {
-            state.cadence.Retry(now, ResolveLaunchInterval(ref state, state.cadence.Sequence));
+            state.cadence.Retry(now, ResolveLaunchInterval(space.Seed, ref state, state.cadence.Sequence));
             return;
         }
 
-        using ListPool<Actor> targets = new();
-        CollectTargets(owner, state.attack_range, targets);
+        using ListPool<Candidate> targets = new();
+        space.Collect(state.attack_range, targets);
         int candidateCount = Mathf.Min(12, targets.Count);
         if (candidateCount == 0)
         {
@@ -267,49 +350,51 @@ internal static class ArtifactSwordArrayExecution
         {
             if (blade.phase != ArtifactSwordArrayBladePhase.Traversing) continue;
             for (int i = 0; i < candidateCount; i++)
-                if (targets[i].id == blade.target_id) assigned[i]++;
+                if (targets[i].Id == blade.target_id) assigned[i]++;
         }
 
-        Vector2 center = owner.current_position;
+        Vector2 center = space.Center;
         float radius = ResolveRingRadius(actorScale, state.blades.Length);
         int launched = 0;
         while (state.cadence.Due(now) && inFlight < state.target_in_flight && launched < MaxLaunchesPerUpdate)
         {
-            if (!TrySelectSortie(owner, ref state, targets, assigned, candidateCount, radius, now,
+            if (!TrySelectSortie(space, ref state, targets, assigned, candidateCount, radius, now,
                     out int bladeIndex, out int targetIndex, out Vector2 direction))
             {
                 state.cadence.Retry(now, NoTargetRetryInterval);
                 return;
             }
             ref var blade = ref state.blades[bladeIndex];
-            Actor target = targets[targetIndex];
+            var target = targets[targetIndex];
             int sequence = state.cadence.Sequence;
-            float speed = TraversalSpeed * actorScale * Mathf.Lerp(.84f, 1.18f, Sample01(state.artifact.Id, sequence, 37));
+            float speed = TraversalSpeed * actorScale * Mathf.Lerp(.84f, 1.18f, Sample01(space.Seed, sequence, 37));
             Vector2 destination = ResolveCircleExit(blade.position, center, direction, radius);
             Vector2 radial = (Vector2)blade.position - center;
             Vector2 departureVelocity = new Vector2(-radial.y, radial.x) * (state.angular_speed * Mathf.Deg2Rad);
             float duration = Mathf.Clamp(Vector2.Distance(blade.position, destination) / speed,
                 MinimumTraversalDuration, MaximumTraversalDuration);
             blade.phase = ArtifactSwordArrayBladePhase.Traversing;
-            blade.target_id = target.id;
-            ArtifactSpatialAttackExecution.ReleasePassage(blade.entity, new SpellFlightSegment(blade.position, destination),
-                center, direction, departureVelocity, owner.id, target, now, duration);
-            state.cadence.Commit(ResolveLaunchInterval(ref state, sequence));
+            blade.target_id = target.Id;
+            var path = ArtifactSpatialAttackExecution.Passage(new SpellFlightSegment(blade.position, destination),
+                center, direction, departureVelocity, target.Foot, target.Height, now, duration);
+            if (space.Passages == null) ArtifactSpatialAttackExecution.ReleasePassage(blade.entity, path, space.Owner.id, target.Id);
+            else space.Passages[bladeIndex] = path;
+            state.cadence.Commit(ResolveLaunchInterval(space.Seed, ref state, sequence));
             assigned[targetIndex]++;
             inFlight++;
             launched++;
         }
         if (inFlight >= state.target_in_flight && state.cadence.Due(now))
-            state.cadence.Retry(now, ResolveLaunchInterval(ref state, state.cadence.Sequence));
+            state.cadence.Retry(now, ResolveLaunchInterval(space.Seed, ref state, state.cadence.Sequence));
     }
 
     /// <summary>优先选贯穿角合适、路径畅通的候阵剑，以在途分配和轮换避免扎堆。</summary>
-    private static bool TrySelectSortie(Actor owner, ref ArtifactSwordArrayExecutionState state, ListPool<Actor> targets,
+    private static bool TrySelectSortie(Space space, ref ArtifactSwordArrayExecutionState state, ListPool<Candidate> targets,
         ListPool<int> assigned, int count, float radius, float now, out int bladeIndex, out int targetIndex,
         out Vector2 direction)
     {
         using ListPool<int> rejected = new();
-        Vector2 center = owner.current_position;
+        Vector2 center = space.Center;
         int cursor = state.cadence.Sequence % state.blades.Length;
         for (int attempt = 0; attempt < 6; attempt++)
         {
@@ -318,15 +403,15 @@ internal static class ArtifactSwordArrayExecution
             float best = float.NegativeInfinity;
             for (int i = 0; i < count; i++)
             {
-                Actor target = targets[i];
-                if (!target.isAlive() || (target.current_position - center).sqrMagnitude > radius * radius) continue;
+                var target = targets[i];
+                if ((target.Foot - center).sqrMagnitude > radius * radius) continue;
                 for (int offset = 0; offset < state.blades.Length; offset++)
                 {
                     int index = (cursor + offset) % state.blades.Length;
                     var blade = state.blades[index];
                     if (blade.phase != ArtifactSwordArrayBladePhase.Arrayed || blade.phase_started_at >= now ||
                         rejected.Contains(i * state.blades.Length + index)) continue;
-                    Vector2 delta = target.current_position - (Vector2)blade.position;
+                    Vector2 delta = target.Foot - (Vector2)blade.position;
                     if (delta.sqrMagnitude < .04f) continue;
                     Vector2 toward = delta.normalized;
                     float inward = Vector2.Dot(toward, (center - (Vector2)blade.position).normalized);
@@ -341,9 +426,7 @@ internal static class ArtifactSwordArrayExecution
             }
             if (bladeIndex < 0) return false;
             ref var chosen = ref state.blades[bladeIndex];
-            Actor victim = targets[targetIndex];
-            Vector3 aim = SpatialActorPose.Foot(victim) + Vector3.forward * (SpatialActorPose.Height(victim) * .49f);
-            if (!ConstructedAbilityService.HasBladeBarrier(owner, chosen.position, aim, state.blade_size * .10f)) return true;
+            if (!space.Blocked(chosen.position, targets[targetIndex].Aim, state.blade_size * .10f)) return true;
             rejected.Add(targetIndex * state.blades.Length + bladeIndex);
         }
         bladeIndex = targetIndex = -1;
@@ -486,14 +569,14 @@ internal static class ArtifactSwordArrayExecution
         return result < 0 ? result + divisor : result;
     }
 
-    private static float ResolveLaunchInterval(ref ArtifactSwordArrayExecutionState state, int sequence)
+    private static float ResolveLaunchInterval(int seed, ref ArtifactSwordArrayExecutionState state, int sequence)
     {
         float expectedTraversalDuration = 2f * Mathf.Sqrt(state.blades.Length) / TraversalSpeed;
         float baseInterval = expectedTraversalDuration / Mathf.Max(1, state.target_in_flight);
         float variation = Mathf.Lerp(
             0.62f,
             1.38f,
-            Sample01(state.artifact.Id, sequence, 47));
+            Sample01(seed, sequence, 47));
         return Mathf.Max(0.006f, baseInterval * variation);
     }
 

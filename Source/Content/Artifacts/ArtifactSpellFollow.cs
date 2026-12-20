@@ -39,7 +39,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     internal bool IsOpen => !cancelled && cast?.Ended != true;
     internal ActiveAbilityTarget Order => order;
     /// <summary>器物收势或所有权改变时撤回仍在候发的投射物。</summary>
-    internal bool CanRelease() => !finished && IsValid();
+    internal bool CanRelease() => (!finished || order.Space != null && projectiles > 0) && IsValid();
 
     internal static SpellDamageFrequency FrequencyFor(Entity artifact, long ownerId)
     {
@@ -78,6 +78,8 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     }
 
     private bool IsValid() => !cancelled && map == World.world && map.getCurWorldTime() >= started &&
+        (order.Space == null ? ModClass.I.SubWorldManager?.IsAway(owner.Base) != true :
+            order.Space.Scene.Owns(order.Space.Source) && order.Space.Source.Person == owner.Base) &&
         owner.Base.data == identity && owner.Base.isAlive() && !context.artifact.IsNull &&
         !context.artifact.Tags.Has<TagRecycle>() && order.WorldScope?.IsValid() != false &&
         owner.E.TryGetRelation<EquippedArtifactRelation, Entity>(context.artifact, out var relation) &&
@@ -138,7 +140,14 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             var handle = submitted.Dequeue();
             if (IsValid() && !ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) handle(effect);
         });
-        cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
+        if (order.Space is { } space)
+        {
+            cast = WorldSpellCast.ExternalLocal(space.Scene, space.Root, source, new LocalSpellModels(),
+                space.Source, space.Target);
+            cast.SubmitExternal(result);
+            if (finished && projectiles == 0) cast.FinishExternal();
+        }
+        else cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
             externalOpen: !finished || projectiles > 0, ability, scopeFollow: null);
         if (cast == null) submitted.Clear();
     }

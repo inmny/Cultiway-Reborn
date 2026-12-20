@@ -125,6 +125,23 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     private Func<Vector3?> projectileOutlet;
     private float projectileOpeningSide = 1f;
     private float projectileRange;
+    private Action<float> projectBody;
+
+    /// <summary>器物独立投送，与持有者手上的动作分开。</summary>
+    internal void SetProjection(float scale, float range)
+    {
+        detached = true;
+        LocalEffectScale = scale;
+        projectileRange = range;
+    }
+
+    /// <summary>阵位共享同一器口，只有首份投影负责画原件。</summary>
+    internal void ProjectFrom(Func<bool> valid, Func<float, bool, Vector3> outlet, bool draw)
+    {
+        HasPrepaidSource = valid;
+        projectileOutlet = () => outlet(elapsed, false);
+        if (draw) projectBody = age => outlet(age, true);
+    }
     private bool interruptedWaves;
     /// <summary>由共同构造执行的招式只在收到实际结果后排入接续。</summary>
     private SpellInstance externalSource;
@@ -152,7 +169,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal Friflo.Engine.ECS.Entity OriginArtifact;
     internal SpellFieldIndex Fields { get; private set; } = SpellFieldIndex.Main;
     /// <summary>本次交锋所在空间的时刻。</summary>
-    internal double Now => Local?.Time ?? Map.getCurWorldTime();
+    internal double Now => Batch?.Timeline is { Resolving: true } timeline ? timeline.ContactTime :
+        Local?.Time ?? Map.getCurWorldTime();
     internal Actor Caster => caster;
     internal Transform VisualRoot => Root;
     internal string WorldAbility => scopeAbility;
@@ -396,6 +414,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (Local != null)
         {
             Models.Begin();
+            if (LocalCaster.Active && !runner.Completed) projectBody?.Invoke(elapsed);
             if (!LocalCaster.Active)
                 foreach (var part in runner.Parts)
                     if (RequiresBody(part)) part.Ended = true;
@@ -412,7 +431,12 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             if (interruptedWaves || !alive) Sources.Withdraw(elapsed, alive);
         }
         strike?.Advance(elapsed - strike.Start);
-        using (Core.Performance.FrameWorkTrace.Measure("combat", "spell.advance")) runner.Tick(elapsed);
+        using (Core.Performance.FrameWorkTrace.Measure("combat", "spell.advance")) runner.Predict(elapsed, Batch.Timeline, StepTime, Id);
+    }
+
+    internal override void SettleStep()
+    {
+        runner.Settle();
         if (openingGuards != null || readyGuards is { Count: > 0 }) JoinDefenders();
         ObserveAttack(elapsed);
         AdvanceActorAction(elapsed);
@@ -690,23 +714,17 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         SpellSourceRuntime.DrawDelivery(brush, part);
     }
 
-    SpellEvent ISpellWorldOpening.TraceDelivery(SpellInstance part, Vector3 from, Vector3 to)
+    SpellContact? ISpellWorldOpening.TraceDelivery(SpellInstance part, Vector3 from, Vector3 to) =>
+        ProbeDelivery(part, from, to);
+
+    private SpellContact? ProbeDelivery(SpellInstance part, Vector3 from, Vector3 to)
     {
-        if (Local != null) return LocalBarrier(part, from, to, .12f, out var hit) ? Confirm(hit) : default;
-        static SpellEvent Confirm(SpellContact contact)
-        {
-            contact.Confirm();
-            return contact.Result;
-        }
         float wall = FindFlightWall(from, to, .09f, part.Step.FollowPermission);
-        if (ConstructedAbilityService.FindFlightBarrier(from, to, .12f, AttackKingdom ?? Source.kingdom, Source.id,
-                part.ContactForce, wall, out float at, out Vector3 point, out Action confirm) && at < wall)
-        {
-            confirm?.Invoke();
-            return new SpellEvent(SpellEventKind.Blocked, point, amount: part.ContactForce, direction: part.Step.Forward);
-        }
-        return wall <= 1f ? new SpellEvent(SpellEventKind.Obstacle, Vector3.Lerp(from, to, wall),
-            direction: part.Step.Forward) : default;
+        if (ProbeBarrier(part, from, to, .12f, default, delivery: true) is { } hit && hit.Fraction < wall)
+            return new SpellContact(hit.Fraction, hit.Result, hit.Confirm, () => ProbeDelivery(part, from, to));
+        if (wall > 1f) return null;
+        return new SpellContact(wall, new SpellEvent(SpellEventKind.Obstacle, Vector3.Lerp(from, to, wall),
+            direction: part.Step.Forward));
     }
 
     bool ISpellWorldOpening.PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps, in CastAim aim, SpellEffectContext? trigger) =>
@@ -768,10 +786,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (part.Recipe.Source != null && (Sources?.CanRelease(part) != true ||
             !Allows(part.SourceOutlet, part.Step.FollowPermission))) return false;
         if (!part.IsFollowUp && HasPrepaidSource?.Invoke() == false) return false;
+        if (projectileRange > 0f && !part.IsFollowUp) part.LimitAim(projectileRange);
         if (Local != null) return ((ISpellWorld)this).CanPlace(part.Step, part.Volume) &&
             (!(part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) ||
              FindFlightWall(part.OpeningAnchor, part.Step.Origin, part.Volume.Half.z, part.Step.FollowPermission) > 1f);
-        if (projectileRange > 0f && !part.IsFollowUp) part.LimitAim(projectileRange);
         if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) &&
             FindFlightWall(part.OpeningAnchor, part.Step.Origin, part.Volume.Half.z, part.Step.FollowPermission) <= 1f)
             return false;
@@ -919,24 +937,37 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             }
         }
         float radius = Mathf.Max(SpellScale.Horizontal(first.Half), SpellScale.Horizontal(last.Half));
-        if (Local != null)
-        {
-            if (((query | part.Queries) & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0 &&
-                LocalBarrier(part, from, to, radius, out var barrier)) results.Add(barrier);
-        }
-        else if ((query & SpellEventKind.Blocked) != 0)
-        {
-            Vector3 velocity = next.Velocity;
-            Action<ConstructedAbilityService.FlightReflection> reflect = reflectionCount < 2 &&
-                part.Step.Shape == SpellV4Content.Fireball.Shape
-                ? hit => ReflectFireball(part, hit, velocity) : null;
-            if (ConstructedAbilityService.FindFlightBarrier(from, to, radius,
-                    AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
-                    out float interceptAt, out Vector3 intercepted, out Action confirm, reflect))
-                results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted, direction: next.Forward), confirm));
-        }
+        bool canBlock = Local != null
+            ? ((query | part.Queries) & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0
+            : (query & SpellEventKind.Blocked) != 0;
+        if (canBlock && ProbeBarrier(part, from, to, radius, next.Velocity) is { } barrier)
+            results.Add(barrier);
         if ((query & SpellEventKind.Actor) == 0) return;
         SweepActors(part, first, last, from, to, next, results);
+    }
+
+    /// <summary>只对确实交叠的防面保留复核入口。复核不会重复推进形体或写入命中记录。</summary>
+    private SpellContact? ProbeBarrier(SpellInstance part, Vector3 from, Vector3 to, float radius, Vector3 velocity, bool delivery = false)
+    {
+        SpellContact candidate;
+        if (Local != null)
+        {
+            if (!LocalBarrier(part, from, to, radius, out candidate)) return null;
+        }
+        else
+        {
+            Action<ConstructedAbilityService.FlightReflection> reflect = !delivery && reflectionCount < 2 &&
+                part.Step.Shape == SpellV4Content.Fireball.Shape
+                ? hit => ReflectFireball(part, hit, velocity) : null;
+            if (!ConstructedAbilityService.FindFlightBarrier(from, to, radius,
+                    AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
+                    out float at, out Vector3 intercepted, out Action confirm, reflect)) return null;
+            candidate = new SpellContact(at, new SpellEvent(SpellEventKind.Blocked, intercepted,
+                amount: delivery ? part.ContactForce : 0f, direction: delivery ? part.Step.Forward : part.Frame.Forward), confirm);
+        }
+        if (delivery) return candidate;
+        return new SpellContact(candidate.Fraction, candidate.Result, candidate.Confirm,
+            () => ProbeBarrier(part, from, to, radius, velocity));
     }
 
     /// <summary>两个空间使用同一个时间片、运动包围范围和连续求交。各自只提供候选与前后脚点。</summary>

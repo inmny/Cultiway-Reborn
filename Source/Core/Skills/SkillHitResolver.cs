@@ -60,7 +60,7 @@ public static class SkillHitResolver
             if (settled != null)
                 evt.Observation = new DamageObservation(evt.AttackerID, evt.TargetID, settled)
                     { Pending = true, TargetIdentity = target.a.data };
-            EventSystemHub.Publish(evt);
+            EventSystem.Systems.GetHitEventSystem.Resolve(evt);
             return;
         }
 

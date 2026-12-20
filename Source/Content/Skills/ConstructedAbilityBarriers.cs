@@ -21,13 +21,16 @@ namespace Cultiway.Content.Skills;
 public sealed partial class ConstructedAbilityService
 {
     /// <summary>只保存已确认姿态，预测及回退期间不发布临时形状。</summary>
-    private static readonly List<BarrierContact> barriers = new();
+    private static List<BarrierContact> barriers => simulation.barriersInWorld;
+    private readonly List<BarrierContact> barriersInWorld = new();
 
     /// <summary>屏障复用共同空间索引，不为每个来袭对象遍历所有施放。</summary>
-    private static readonly AbilityContactIndex barrierIndex = new();
+    private static AbilityContactIndex barrierIndex => simulation.barrierIndexInWorld;
+    private readonly AbilityContactIndex barrierIndexInWorld = new();
 
     /// <summary>发布和查询分别复用缓冲，不逐人物分配形状列表。</summary>
-    private static readonly List<AbilityCapsule> barrierShapes = new();
+    private static List<AbilityCapsule> barrierShapes => simulation.barrierShapesInWorld;
+    private readonly List<AbilityCapsule> barrierShapesInWorld = new();
 
     /// <summary>当前路径可能接触的实际屏障。</summary>
     [ThreadStatic] private static List<int> barrierCandidates;

@@ -100,10 +100,14 @@ internal sealed class SubWorldCombat : IFlightSurface
         private Vector3 pushStart, pushEnd;
         private double pushTime;
         private float pushHeight, pushDuration;
+        /// <summary>只有运动实际结束，才允许使用到达点接招。被覆盖的推移先交回已走过的部分。</summary>
+        private Action<Vector3> onStop;
 
         /// <summary>按受力开始的位置和实际时长推移。</summary>
-        internal void Push(double now, Vector2 offset, float lift, float duration)
+        internal void Push(double now, Vector2 offset, float lift, float duration, Action<Vector3> completed = null)
         {
+            EndForce();
+            onStop = completed;
             pushStart = Foot;
             pushEnd = (Vector2)Foot + offset;
             pushTime = now;
@@ -114,13 +118,22 @@ internal sealed class SubWorldCombat : IFlightSurface
         /// <summary>一次击退按世界时间采样，同一时刻只提交一次。</summary>
         internal void AdvanceForce(SubWorldCombat scene)
         {
-            if (pushDuration <= 0 || !Alive) return;
+            if (pushDuration <= 0) return;
+            if (!Alive) { EndForce(); return; }
             float u = Mathf.Clamp01((float)(scene.Time - pushTime) / pushDuration);
             Vector3 next = Vector3.Lerp(pushStart, pushEnd, u * (2 - u));
             next.z += 4 * u * (1 - u) * pushHeight;
             if (scene.ClearPath(Foot, next)) Move(next);
             else if (u >= 1f) Move((Vector2)Foot);
-            if (u >= 1f) pushDuration = 0;
+            if (u >= 1f) EndForce();
+        }
+
+        internal void EndForce()
+        {
+            pushDuration = 0;
+            var done = onStop;
+            onStop = null;
+            done?.Invoke(Foot);
         }
         internal int Maximum;
         internal float Power;
@@ -412,6 +425,7 @@ internal sealed class SubWorldCombat : IFlightSurface
     {
         Closed = true;
         Casts.Clear();
+        foreach (var fighter in fighters) fighter.EndForce();
         pending.Clear();
         fighters.Clear();
     }

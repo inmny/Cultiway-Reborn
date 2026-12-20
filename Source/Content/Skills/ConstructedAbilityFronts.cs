@@ -9,7 +9,7 @@ namespace Cultiway.Content.Skills;
 /// <summary>将当前时刻已经成立的独立接触留在所在世界。只保留相同起点的候选，确认仍由原入口执行。</summary>
 public sealed partial class ConstructedAbilityService
 {
-    private readonly ContactTimeline timeline = new();
+    private readonly ContactTimeline timeline = Visuals.PixelFx.PixelWorldCast.Main.Timeline;
     private readonly List<ContactChoice> simultaneous = new();
     private readonly HashSet<long> claimedActors = new();
     private ContactChoice? synchronizeAt;

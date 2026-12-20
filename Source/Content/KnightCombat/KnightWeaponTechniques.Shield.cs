@@ -142,7 +142,7 @@ internal static partial class KnightWeaponTechniques
         bool defense = use is KnightManeuver.Guard or KnightManeuver.Cover or KnightManeuver.Withdraw;
         var profile = Profile(skill, motion, 0f, range, width, defense);
         profile.Maneuver = new KnightManeuverUse(use, 0f, range);
-        if (use == KnightManeuver.Ground) profile.GroundImpact = KnightShieldImpact.Release;
+        if (use == KnightManeuver.Ground) profile.GroundImpact = KnightGroundImpact.Bash;
         skill.EquipmentCondition = context => context.WeaponAsset.group_id == "shield";
         return profile;
     }

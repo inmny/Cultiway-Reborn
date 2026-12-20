@@ -100,7 +100,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>取得已知位置正下方的原版地图格。</summary>
         /// <param name="point">实际接触或人物的位置。</param>
-        private static WorldTile TileAt(MapBox map, Vector2 point) =>
+        internal static WorldTile TileAt(MapBox map, Vector2 point) =>
             map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
     }
 }

@@ -300,10 +300,19 @@ try
         "移动表面反射后实际折返命中");
     Record("moving");
 
+    // 同时验证刃外擦空和刃缘反射，防止放大包围盒代替真实刃面。
+    Reset("刃外擦空");
+    Place(left, 64, 72.2f);
+    Place(right, 72, 72.2f);
+    Fire(Definition("clear-ward", right, 200, role: ConstructionContactRole.Barrier, x: -4, y: -.2f), right, left);
+    Fire(Definition("clear-shot", left, 100, 60), left, right);
+    await Advance(.2f);
+    Check(reflections.Count == 0, "刃外平行掠过不发生反射");
+
     Reset("斜擦反射");
     Place(left, 64, 72.2f);
     Place(right, 72, 72.2f);
-    Fire(Definition("glancing-ward", right, 200, role: ConstructionContactRole.Barrier, x: -4, y: -.2f), right,
+    Fire(Definition("glancing-ward", right, 200, role: ConstructionContactRole.Barrier, x: -4, y: -.06f), right,
         left);
     Fire(Definition("glancing-shot", left, 100, 60), left, right);
     await Advance(.2f);

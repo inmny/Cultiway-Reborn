@@ -43,8 +43,8 @@ internal sealed partial class KnightWeaponStroke
     /// <summary>按落点、攻势和可达地块冻结冲击范围。盾只向前，斜坠的锤集中在印坑边上。</summary>
     private static float RadiusFor(string weapon, bool dive) => weapon switch
         {
-            "shield" => KnightShieldImpact.Radius,
-            "hammer" => dive ? KnightHammerImpact.DiveRadius : KnightHammerImpact.Radius,
+            "shield" => KnightGroundImpact.Bash.Radius,
+            "hammer" => dive ? KnightGroundImpact.Dive.Radius : KnightGroundImpact.Slam.Radius,
             _ => dive ? KnightLancerTechniques.SkyfallRadius : KnightSpearChain.GroundRadius,
         };
 
@@ -58,7 +58,7 @@ internal sealed partial class KnightWeaponStroke
         bool shield = weapon == "shield";
         float radius = GroundRadius;
         forward = forward.sqrMagnitude > .01f ? forward.normalized : Vector2.right;
-        var area = shield ? SpellGroundFootprint.Sector(point, radius, forward, KnightShieldImpact.HalfAngle * 2f)
+        var area = shield ? SpellGroundFootprint.Sector(point, radius, forward, KnightGroundImpact.Bash.Arc)
             : SpellGroundFootprint.Circle(point, radius, forward);
         var surface = new GroundCoverageV4.Field(area, static tile => !tile.Type.damage_units,
             GroundCoverageV4.Surface.Ground, scene);
