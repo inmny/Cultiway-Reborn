@@ -6,7 +6,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Components;
-using Cultiway.Core.SubWorlds.Model;
+using Cultiway.Core.SubWorlds.Generation;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
@@ -93,11 +93,10 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     }
                     int frame = (int)(now * (walk ? definition.WalkSpeed : definition.IdleSpeed) % frames.Length);
                     var raw = frames[frame];
-                    sprite = raw;
-                    if (source != null && raw != null && animation != null)
+                    if (raw == null) return;
+                    sprite = definition.ColorFrame(raw, source, runtime.Seed, actor.LocalId);
+                    if (source != null && animation != null)
                     {
-                        if (source.hasColoredSprite() && source.kingdom != null)
-                            sprite = source.calculateColoredSprite(raw) ?? raw;
                         if (animation.dict_frame_data.TryGetValue(raw.name, out var info)) grip = info.pos_item;
                         sprite = CreatureAppearanceService.ComposeActorFrame(source, sprite, raw)?.Sprite ?? sprite;
                     }
@@ -181,28 +180,43 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
         Sprite[] walk = animation?.walking?.frames ?? animation?.swimming?.frames ?? Array.Empty<Sprite>();
         Sprite[] idle = animation?.idle?.frames;
         if (idle == null || idle.Length == 0) idle = walk.Length > 0 ? walk : animation?.sprites.Values.ToArray();
-        if (idle == null || idle.Length == 0) idle = [actorAsset.getSpriteIcon()];
-        if (runtime.Purpose == SubWorldPurpose.Ecology && actorAsset.use_phenotypes && idle[0] != null)
+        if (idle == null || idle.Length == 0)
         {
-            var color = WildKingdomsManager.neutral.getColor();
-            int phenotype = actorAsset.getDefaultPhenotypeAsset().phenotype_index;
-            Sprite Resolve(Sprite frame) => DynamicActorSpriteCreatorUI.getUnitSpriteForUI(
-                actorAsset, frame, animation, true, default, phenotype, 0, color, 0L, 0);
-            idle = Array.ConvertAll(idle, Resolve);
-            walk = Array.ConvertAll(walk, Resolve);
+            idle = [actorAsset.getSpriteIcon()];
+            animation = null;
         }
-        definition = new UnitVisualDefinition(idle, walk, actorAsset.animation_idle_speed,
-            actorAsset.animation_walk_speed, actorAsset.base_stats["scale"]);
+        definition = new UnitVisualDefinition(actorAsset, animation, idle, walk);
         definitions.Add(actorAssetId, definition);
         return definition;
     }
 
-    private sealed class UnitVisualDefinition(Sprite[] idle, Sprite[] walk, float idleSpeed, float walkSpeed, float scale)
+    /// <summary>保留原始动画。已取得身份的生灵和当地普通动物共用原版图集，各从原帧着色一次。</summary>
+    private sealed class UnitVisualDefinition(ActorAsset asset, AnimationContainerUnit animation, Sprite[] idle, Sprite[] walk)
     {
         internal Sprite[] Idle { get; } = idle;
         internal Sprite[] Walk { get; } = walk;
-        internal float IdleSpeed { get; } = idleSpeed;
-        internal float WalkSpeed { get; } = walkSpeed;
-        internal float Scale { get; } = scale;
+        internal float IdleSpeed { get; } = asset.animation_idle_speed;
+        internal float WalkSpeed { get; } = asset.animation_walk_speed;
+        internal float Scale { get; } = asset.base_stats["scale"];
+
+        /// <summary>无身份时用存档已有的世界种子和当地编号固定毛色，不消耗世界随机数。</summary>
+        internal Sprite ColorFrame(Sprite raw, Actor source, int seed, long local)
+        {
+            if (!asset.need_colored_sprite) return raw;
+            if (source?.animation_container != null && source.kingdom != null)
+                return source.calculateColoredSprite(raw) ?? raw;
+            if (animation == null) return raw;
+            int phenotype = source?.data?.phenotype_index ?? 0;
+            int shade = source?.data?.phenotype_shade ?? 0;
+            if (phenotype == 0 && asset.use_phenotypes && asset.phenotypes_list is { Count: > 0 } colors)
+            {
+                int variant = RegionLayout.Fork(seed, local.GetHashCode());
+                phenotype = AssetManager.phenotype_library.get(colors[variant % colors.Count]).phenotype_index;
+                shade = variant / colors.Count % 4;
+            }
+            return DynamicActorSpriteCreatorUI.getUnitSpriteForUI(asset, raw, animation, source?.isAdult() ?? true,
+                source?.data?.sex ?? default, phenotype, shade, source?.kingdom?.getColor() ?? WildKingdomsManager.neutral.getColor(),
+                source?.id ?? 0L, source?.data?.head ?? 0);
+        }
     }
 }
