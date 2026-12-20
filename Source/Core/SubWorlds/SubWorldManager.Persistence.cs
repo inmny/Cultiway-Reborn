@@ -24,7 +24,7 @@ internal sealed partial class SubWorldManager
             runtime.Combat?.Capture();
             var record = new SubWorldInstanceSaveData
             {
-                Layer = runtime.Layer, Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
+                Layer = runtime.Layer, Battle = runtime.IndependentBattle, Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
                 Purpose = runtime.Purpose, SectId = runtime.SectId,
                 Automatic = runtime.Automatic, Settlement = runtime.Settlement?.Copy(), Outpost = runtime.Outpost?.Copy(),
                 HabitatStage = runtime.HabitatStage,
@@ -47,7 +47,7 @@ internal sealed partial class SubWorldManager
                     Id = actor.LocalId, Source = actor.SourceActorId, Asset = actor.ActorAssetId,
                     Task = runtime.Tasks.Capture(actor.LocalId, runtime.Clock.LocalTime),
                     X = position.x, Y = position.y, Z = position.z,
-                    Speed = movement.MoveSpeedTilesPerSecond, Tile = movement.CurrentTileIndex,
+                    Animation = movement.Animation?.Copy(), FacingRight = movement.FacingRight, Speed = movement.MoveSpeedTilesPerSecond, Tile = movement.CurrentTileIndex,
                     Target = movement.TargetTileIndex, NextTile = movement.NextTileIndex,
                     Variant = visual.VariantIndex, Visual = visual.State, Controllable = entity == controllable
                 };
@@ -147,7 +147,7 @@ internal sealed partial class SubWorldManager
         var runtime = new SubWorldRuntime(record.Id, template, record.Seed,
             new Model.SubWorldAnchor(record.AnchorX, record.AnchorY), scene, clock, visual, jobRunner)
         {
-            Layer = record.Layer, EntranceId = record.Entrance, LastActorId = record.LastActorId,
+            Layer = record.Layer, IndependentBattle = record.Battle, EntranceId = record.Entrance, LastActorId = record.LastActorId,
             Purpose = record.Purpose, SectId = record.SectId, GiveResource = GiveResource,
             Automatic = record.Automatic, Settlement = record.Settlement, Outpost = record.Outpost,
             HabitatStage = record.HabitatStage, CultivateAtSpring = cultivate,
@@ -173,10 +173,11 @@ internal sealed partial class SubWorldManager
             {
                 var movement = new SubWorldMovement(actor.Speed, actor.Tile)
                 {
-                    TargetTileIndex = actor.Target, NextTileIndex = actor.NextTile
+                    TargetTileIndex = actor.Target, NextTileIndex = actor.NextTile, Animation = actor.Animation
                 };
                 Entity entity = runtime.AddActor(actor.Asset, new Vector3(actor.X, actor.Y, actor.Z),
                     new SubWorldVisual(actor.Variant, actor.Visual), movement, actor.Id, actor.Source);
+                if (actor.FacingRight.HasValue) entity.GetComponent<SubWorldMovement>().FacingRight = actor.FacingRight.Value;
                 if (actor.Source > 0) RestoreVisitor(runtime, entity, actor);
                 if (entity.IsNull) continue;
                 if (actor.Controllable) runtime.SetDebugControllableActor(entity);

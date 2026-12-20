@@ -324,7 +324,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
         SpellV4Creations.Find(handle.EntryId) is { Knight: not null } spell ? spell : null;
 
     /// <summary>变式沿用人物已掌握原招的冷却，原招直接用自己的容器。</summary>
-    private static Entity CooldownContainer(ActorExtend caster, ActiveAbilityHandle handle, KnightTechniqueAsset technique,
+    internal static Entity CooldownContainer(ActorExtend caster, ActiveAbilityHandle handle, KnightTechniqueAsset technique,
         Entity container) => Variant(handle) != null ? KnightTechniqueSkills.LearnedBaseContainer(caster, technique.id) : container;
 
     private static bool TryResolveHandle(

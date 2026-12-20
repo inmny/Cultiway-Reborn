@@ -19,7 +19,7 @@ internal sealed partial class WorldSpellCast
     internal SubWorldCombat Local { get; private set; }
     internal bool FacingRight => LocalCaster?.FacingRight ?? Caster.flip;
     internal Vector3 Foot => LocalCaster?.Foot ?? SpatialActorPose.Foot(caster);
-    internal float BodyHeight => Local == null ? SpatialActorPose.Height(caster) : 1f;
+    internal float BodyHeight => Local == null ? SpatialActorPose.Height(caster) : LocalCaster.Height;
     internal Fighter LocalCaster { get; private set; }
     internal LocalSpellModels Models { get; private set; }
     internal WorldSpellCast Opponent { get; set; }
@@ -62,7 +62,7 @@ internal sealed partial class WorldSpellCast
         SpellRecipe recipe, in CastAim aim, string id, SpellFieldIndex fields, bool prepaid = false,
         LocalSpellModels models = null)
     {
-        if (!local.Owns(actor) || !actor.Alive || recipe == null || !prepaid && actor.Resource < recipe.UpfrontCost)
+        if (!local.Owns(actor) || !actor.Alive || recipe == null || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
             return null;
         var cast = new WorldSpellCast(id, null, default, 0, null)
         {
@@ -76,7 +76,7 @@ internal sealed partial class WorldSpellCast
             {
                 if (prepaid)
                     cast.OnReleased = () => local.UsedItems++;
-                else actor.Resource -= recipe.UpfrontCost;
+                else if (actor.Person == null) actor.Resource -= recipe.UpfrontCost;
                 return cast;
             }
         }
@@ -136,7 +136,9 @@ internal sealed partial class WorldSpellCast
     {
         contact = default;
         if (Concurrent == null) return Against(Opponent, part, from, to, radius, out contact);
-        bool found = false;
+        var guard = Local.FindGuard?.Invoke(LocalCaster, from, to, radius, part.ContactForce);
+        bool found = guard.HasValue;
+        contact = guard.GetValueOrDefault();
         foreach (var cast in Concurrent)
         {
             if (cast == this || cast.LocalCaster.Allied(LocalCaster) ||
@@ -309,20 +311,23 @@ internal sealed partial class WorldSpellCast
             }
             Vector3 foot = target.Foot;
             // 贴地法体扫脚点，高处的弹道扫胸口和头部之间最近的一点。
-            float closest = Mathf.Clamp(last.Centre.z - foot.z, .08f, .92f);
-            if (SweepBody(first, last, from, to, target.Id, foot + Vector3.forward * (closest - .5f), 1f) is { } hit) contacts.Add(hit);
+            float height = target.Height;
+            float closest = Mathf.Clamp(last.Centre.z - foot.z, .08f * height, .92f * height);
+            Vector3 previous = Local.Runtime == null ? foot : target.PreviousFoot;
+            if (SweepBody(first, last, from, to, target.Id, previous + Vector3.forward * (closest - .5f * height),
+                    height, foot - previous) is { } hit) contacts.Add(hit);
         }
     }
 
     /// <summary>人物的胶囊近似、相对位移和触点排序在两个世界相同。</summary>
     private static SpellContact? SweepBody(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to, long id,
-        Vector3 foot, float height)
+        Vector3 foot, float height, Vector3 movement = default)
     {
         Vector3 body = foot + Vector3.forward * (height * .5f);
         float thickness = Mathf.Min(.42f, height * .5f);
-        if (!first.SweepPoint(body, body - (to - from), thickness, out float at))
+        if (!first.SweepPoint(body, body + movement - (to - from), thickness, out float at))
         {
-            if (!last.SweepPoint(body, body, thickness, out _)) return null;
+            if (!last.SweepPoint(body + movement, body + movement, thickness, out _)) return null;
             at = 1f;
         }
         return new SpellContact(at, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, at), id));
@@ -340,8 +345,8 @@ internal sealed partial class WorldSpellCast
         }
         bodies.Clear();
         foreach (var target in LocalTargets(centre, radius + 1f))
-            if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, 1f,
-                ActorHitBoundary.Create(target.Foot, 1f, default)));
+            if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, target.Height,
+                ActorHitBoundary.Create(target.Foot, target.Height, default)));
     }
 
     /// <summary>只向表面类动作提供本场能受地面作用的脚点。</summary>
@@ -403,7 +408,7 @@ internal sealed partial class WorldSpellCast
         context.AwaitImpact(confirm => Local.Enqueue(() =>
         {
             Fighter target = Local.Find(hit.Target);
-            if (target == null || !target.Alive) { confirm(default); return; }
+            if (!LocalCaster.Alive || target == null || !target.Alive) { confirm(default); return; }
             var settled = ResolveLocal(Local, target, damage * LocalCaster.MasteryMultiplier(element), element, LocalCaster.Power, hit.Point, LocalCaster);
             confirm(WorldSpellEffects.DamageResult(hit, context.Part.Frame.Forward, settled, target.Foot));
         }));

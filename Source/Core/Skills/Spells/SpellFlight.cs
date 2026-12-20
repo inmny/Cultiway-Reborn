@@ -138,4 +138,57 @@ internal readonly struct SpellFlightSegment(Vector3 from, Vector3 to)
     internal Vector3 To { get; } = to;
     internal Vector3 At(float fraction) => Vector3.LerpUnclamped(From, To, fraction);
     internal static bool BeforeBarrier(float contact, float barrier) => contact < barrier - .0001f;
+
+    /// <summary>沿射线列出经过的地格及进出时刻。相邻格只共用边界，斜穿短角也保留。</summary>
+    internal struct Cells
+    {
+        private readonly Vector2Int end, step;
+        private readonly Vector2 stride;
+        private Vector2 boundary;
+        private bool started;
+        internal Vector2Int Cell;
+        internal float Enter, Exit;
+
+        internal Cells(in SpellFlightSegment flight) : this()
+        {
+            Cell = Vector2Int.FloorToInt(flight.From);
+            end = Vector2Int.FloorToInt(flight.To);
+            Vector3 travel = flight.To - flight.From;
+            step = new Vector2Int(System.Math.Sign(travel.x), System.Math.Sign(travel.y));
+            stride = new Vector2(step.x == 0 ? 0 : Mathf.Abs(1 / travel.x), step.y == 0 ? 0 : Mathf.Abs(1 / travel.y));
+            boundary.x = Cell.x == end.x ? float.PositiveInfinity : (Cell.x + (step.x > 0 ? 1 : 0) - flight.From.x) / travel.x;
+            boundary.y = Cell.y == end.y ? float.PositiveInfinity : (Cell.y + (step.y > 0 ? 1 : 0) - flight.From.y) / travel.y;
+        }
+
+        internal bool Next()
+        {
+            if (started)
+            {
+                if (Cell == end) return false;
+                float at = Mathf.Min(boundary.x, boundary.y);
+                Enter = Exit;
+                if (boundary.x == at)
+                {
+                    Cell.x += step.x;
+                    boundary.x = Cell.x == end.x ? float.PositiveInfinity : boundary.x + stride.x;
+                }
+                if (boundary.y == at)
+                {
+                    Cell.y += step.y;
+                    boundary.y = Cell.y == end.y ? float.PositiveInfinity : boundary.y + stride.y;
+                }
+            }
+            started = true;
+            Exit = Mathf.Min(1f, Mathf.Min(boundary.x, boundary.y));
+            return true;
+        }
+    }
+
+    /// <summary>下落中的法体会从墙顶进入逻辑格。返回首次碰到墙面的时刻。</summary>
+    internal float WallContact(in Cells cells, float halfHeight)
+    {
+        float top = 1.35f + halfHeight;
+        if (At(cells.Enter).z <= top) return cells.Enter;
+        return At(cells.Exit).z <= top ? Mathf.InverseLerp(From.z, To.z, top) : float.PositiveInfinity;
+    }
 }

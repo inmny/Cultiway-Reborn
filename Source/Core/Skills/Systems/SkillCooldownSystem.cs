@@ -18,6 +18,11 @@ public sealed class SkillCooldownSystem : QuerySystem<SkillCooldownRuntime>
     protected override void OnUpdate()
     {
         float deltaTime = Tick.deltaTime;
-        Query.ForEachEntity((ref SkillCooldownRuntime runtime, Entity _) => runtime.Advance(deltaTime));
+        Query.ForEachEntity((ref SkillCooldownRuntime runtime, Entity entity) =>
+        {
+            // 挂起角色由所在地按独立时钟推进，主图不能再扣一次。
+            if (entity.TryGetComponent(out ActorBinder binder) && ModClass.I.SubWorldManager?.IsAway(binder.Actor) == true) return;
+            runtime.Advance(deltaTime);
+        });
     }
 }

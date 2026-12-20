@@ -446,9 +446,13 @@ internal sealed partial class BodyLocomotion
 
     /// <summary>只对步法前进量应用起势时的目标尺度。</summary>
     private Vector3 FootworkDelta(Vector3 delta, float height) =>
-        forwardStepScale is float distance
-            ? forward * (delta.x * distance) + side * (delta.y * height * footworkSide)
-            : Map(new Vector3(delta.x, delta.y * footworkSide, delta.z)) * height;
+        ProjectStep(delta, height, forward, side, forwardStepScale, footworkSide);
+
+    /// <summary>身体局部的前、侧、上位移统一按出手方向、体型和目标距离投影。</summary>
+    internal static Vector3 ProjectStep(Vector3 delta, float height, Vector3 forward, Vector3 side,
+        float? targetDistance, float mirror) =>
+        forward * (delta.x * (targetDistance ?? height)) + side * (delta.y * height * mirror) +
+        (targetDistance.HasValue ? Vector3.zero : Vector3.forward * (delta.z * height));
 
     /// <summary>本次局部步法采用的左右方向。</summary>
     private readonly float footworkSide;

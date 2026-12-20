@@ -403,7 +403,7 @@ internal static partial class SpellV4Catalog
             Mobility = original.Mobility,
             Relation = original.Relation,
             Ready = SpellStation.Mobile(recipe.Source?.Kind)
-                ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellStation.Bind(actor, recipe.Source.Kind) != null
+                ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellStation.Available(actor, recipe.Source.Kind)
                 : recipe.Source?.Kind == SpellSourceKind.Artifact
                 ? actor => (original.Ready?.Invoke(actor) ?? true) && SpellSourceRuntime.CanBorrow(actor)
                 : original.Ready,

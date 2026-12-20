@@ -1,0 +1,159 @@
+// 真实身份入场，预置敌意、起点与已学术。跨门后由当地任务、寻路和战斗继续推进。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer = Read(root, "Layer");
+var gate = ((IList)Read(layer, "Doors"))[0];
+int portal = (int)Read(gate, "Tile");
+Check((bool)Call(manager, "ObservePassage", root, portal), "开启下层");
+var next = Call(manager, "Get", Read(gate, "Destination"));
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+Actor Place(bool pursuing)
+{
+    var actor = World.world.units.createNewUnit(pursuing ? "orc" : "human", World.world.GetTile(anchor.x, anchor.y-1), pAdultAge:true);
+    World.world.units.checkContainer();
+    actor.addTrait("super_health");
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+    Check((bool)learn.Invoke(null, new object[] {owner, pursuing ? "v4.ice_lance" : "v4.fireball"}), "学习");
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Xian>().wakan = 400;
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 5)).Cast<int>().Last() : portal;
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = {null};
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    return actor;
+}
+// 保留两对正式来客。下层暂停期间上层须继续计算，主图时钟全程暂停。
+var upper = Read(root, "Clock");
+var lower = Read(next, "Clock");
+var below = Read(next, "Layer");
+void Meet(object space)
+{
+    var state = Read(space, "Layer");
+    state.GetType().GetField("NextEncounter", Flags).SetValue(state, 0d);
+    FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+        .Invoke(null, new[] { manager, space });
+}
+void Engage(Actor first, Actor second)
+{
+    first.addAggro(second);
+    second.addAggro(first);
+    Meet(root);
+}
+int Wounds(object data) => (int)Read(data, "Wounds");
+double Now(object clock) => (double)Read(clock, "LocalTime");
+var lead = Place(false);
+var rival = Place(true);
+Engage(lead, rival);
+var scene = Read(Read(root, "Combat"), "scene");
+var body = Call(scene, "FindPerson", lead.id);
+Call(body, "Apply", "slow", Now(upper), 20d, 0f);
+body.GetType().GetField("Shield", Flags).SetValue(body, 2f);
+Check((bool)Call(manager, "Cross", lead.id, gate), "先行者通过");
+Check(!(bool)Read(body, "Active"), "旧层仍可命中离场者");
+await Game.WaitUntil(() => Read(visitors[rival.id], "Runtime") == next, 1200);
+Check(Read(visitors[lead.id], "Runtime") == next, "双方进入同一层");
+var current = Read(Read(next, "Combat"), "scene");
+var moved = Call(current, "FindPerson", lead.id);
+Check((bool)Call(moved, "Has", "slow", Now(lower)), "换层后减速失效");
+Check(ReferenceEquals(Read(moved, "Person"), lead), "换层后身份改变");
+Check(!(bool)Call(current, "Owns", body), "同号旧对象串入新层");
+var a = Place(false);
+var b = Place(true);
+Engage(a, b);
+await Game.WaitUntil(() => Wounds(layer) > 0 && Wounds(below) > 0, 1200);
+int upperBefore = Wounds(layer), lowerBefore = Wounds(below);
+double frozen = Now(lower);
+Call(lower, "SetPaused", true);
+try
+{
+    await Game.WaitUntil(() => Wounds(layer) > upperBefore, 1200);
+    Check(Now(lower) == frozen && Wounds(below) == lowerBefore, "暂停层仍在推进");
+}
+finally { Call(lower, "SetPaused", false); }
+await Game.WaitUntil(() => Wounds(below) > lowerBefore, 1200);
+Check((int)Read(layer, "Pursued") == 1 && ((IDictionary)Read(layer, "Following")).Count == 0,
+    "只有一次追击且待办清空");
+// 用正式存档覆盖暂停中的交锋。换图后只按持久身份重新取得当地对象。
+long traveller = lead.id;
+long destination = (long)Read(next, "InstanceId");
+int upperAfter = Wounds(layer), lowerAfter = Wounds(below);
+Call(lower, "SetPaused", true);
+double savedAt = Now(lower);
+var slow = Call(moved, "Apply", "slow", savedAt, 45d, 0f);
+double until = (double)Read(slow, "Until");
+moved.GetType().GetField("Shield", Flags).SetValue(moved, 17f);
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "battle-save");
+Directory.CreateDirectory(directory);
+SaveManager.saveWorldToDirectory(directory);
+var oldMap = World.world.map_stats;
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => World.world.map_stats != oldMap && !SmoothLoader.isLoading() && WorldboxGame.I.SpiritVeins.IsReady, 3600);
+Check(!Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup, "战斗存档有跳过项");
+var restored = Call(manager, "Get", destination);
+var clock = Read(restored, "Clock");
+var saved = Read(restored, "Layer");
+Check((bool)Read(clock, "IsPaused") && Math.Abs(savedAt - Now(clock)) < .001, "暂停进度改变");
+Check(Wounds(saved) == lowerAfter && (float)((IDictionary)Read(saved, "Shields"))[traveller] == 17f, "伤害或者护盾丢失");
+Check(ReferenceEquals(Read(((IDictionary)Read(manager, "visitors"))[traveller], "Runtime"), restored), "来客未恢复在下层");
+Call(clock, "SetPaused", false);
+Meet(restored);
+var recovered = Call(Read(Read(restored, "Combat"), "scene"), "FindPerson", traveller);
+var effect = Call(recovered, "Status", "slow");
+Check(effect != null && Math.Abs((double)Read(effect, "Until") - until) < .001, "状态时间未延续");
+Check((float)Read(recovered, "Shield") == 17f && !(bool)Call(current, "Owns", recovered), "回读后护盾或身份重复");
+// 世界副本继续驻留。结束时冻结本用例留下的战场，后续演武仍会核对全部原人物的血量。
+foreach (var space in (IEnumerable)Read(manager, "Worlds")) Call(Read(space, "Clock"), "SetPaused", true);
+return new { upperBefore, lowerBefore, upperAfter, lowerAfter, frozen, savedAt, until, traveller, destination };

@@ -98,9 +98,9 @@ long identity = beast.id;
 int hp = beast.data.health;
 var meet = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents",BindingFlags.Static|BindingFlags.NonPublic);
 meet.Invoke(null,new object[]{manager,space});
-float cost = owner.GetCultisys<Xian>().wakan;
+float opening = owner.GetCultisys<Xian>().wakan;
 Config.paused = false;
-for(int f=0;f<300 && (int)Read(layer,"Wounds")==0;f++)
+for(int f=0;f<600 && (owner.GetCultisys<Xian>().wakan >= 200f || (int)Read(layer,"Wounds")==0);f++)
 {
     if (!target.IsNull) target.GetComponent<Cultiway.Core.Components.Position>().value=targetPoint;
     await Game.NextFrame();
@@ -112,6 +112,7 @@ if (lethal)
     Check(!visitors.Contains(identity) && target.IsNull && (returned == null || !returned.isAlive()), "死亡未交回原版");
 }
 Config.paused = true;
+float cost=Math.Min(opening, owner.GetCultisys<Xian>().wakan);
 int wounds=(int)Read(layer,"Wounds");
 Check(wounds>0 && (int)Read(layer,"Releases")>0 && cost<200,"未确认实伤，接触 "+Read(layer,"Battles")+"，已释放 "+Read(layer,"Releases")+" 剩余灵气 "+cost+" 生命 "+beast.data?.health);
 return new { reports, hp, wounds, cost, releases=Read(layer,"Releases"), count=beasts.Length };

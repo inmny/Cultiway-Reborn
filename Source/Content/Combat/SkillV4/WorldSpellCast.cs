@@ -969,20 +969,15 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     internal static float FindFlightWall(in SpellFlightSegment segment, float halfHeight,
         WorldSpellCast cast = null, string permission = null)
     {
-        int segments = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(segment.From, segment.To) * 5f));
-        for (int index = 1; index <= segments; index++)
+        if (cast?.Local is { } local) return local.FirstWall(segment, halfHeight);
+        var cells = new SpellFlightSegment.Cells(segment);
+        while (cells.Next())
         {
-            float at = (float)index / segments;
-            Vector3 point = segment.At(at);
-            if (cast?.Local is { } local)
-            {
-                if (!local.Contains(point) || point.z - halfHeight <= 1.35f && local.Wall(Vector2Int.FloorToInt(point))) return at;
-                continue;
-            }
-            WorldTile tile = Tile(point);
-            if (tile != null && cast?.Allows(tile, permission) != false && (point.z - halfHeight > 1.35f ||
-                !tile.Type.block && tile.top_type?.wall != true)) continue;
-            return at;
+            WorldTile tile = World.world.GetTile(cells.Cell.x, cells.Cell.y);
+            if (tile == null || cast?.Allows(tile, permission) == false) return cells.Enter;
+            if (!tile.Type.block && tile.top_type?.wall != true) continue;
+            float at = segment.WallContact(cells, halfHeight);
+            if (at <= 1f) return at;
         }
         return float.PositiveInfinity;
     }

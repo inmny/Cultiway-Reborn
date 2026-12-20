@@ -53,6 +53,30 @@ public static partial class WorldInfluence
     public static int Broken { get; private set; }
     public static int Repaired { get; private set; }
     public static bool Allows(WorldImpact flag) => (Rules.Allowed & flag) == flag;
+    /// <summary>飞行生物与法术读取相同的保护区、建筑和表土权限。</summary>
+    internal static bool ChangeSurface(Core.SubWorlds.Runtime.SubWorldRuntime domain, int tile, string material)
+    {
+        if (domain.Layer == null || !Allows(WorldImpact.Surface)) return false;
+        if (domain.IsProtectedLocalTile(tile) || domain.Buildings.TryGetAtTile(tile, out _) ||
+            domain.Grid.GetTile(tile).MainAssetId != "soil_high" || domain.Grid.GetTile(tile).TopAssetId == "road" ||
+            domain.Layer.Doors.Exists(door => door.Tile == tile)) return false;
+        var top = domain.Grid.GetTopType(tile);
+        if (top == null || top.block) return false;
+        var cover = material switch
+        {
+            Poison when Allows(WorldImpact.Pollution) => TopTileTypes.Mire,
+            Fire when Allows(WorldImpact.Fire) => TopTileTypes.Cinder,
+            Ice when Allows(WorldImpact.Freeze) => TopTileTypes.FrostBed,
+            Water when Allows(WorldImpact.Wet) => TopTileTypes.Reef,
+            Wood when Allows(WorldImpact.Recover) => TopTileTypes.MossFloor,
+            _ => null
+        };
+        if (cover == null || top == cover) return false;
+        domain.Grid.SetTile(tile, new Core.SubWorlds.Model.SubWorldTile("soil_high", cover.id));
+        domain.Layer.AffectedTiles++;
+        return true;
+    }
+
     public static void Select(int index) => Rules = WorldImpactRules.Preset(index);
 
     /// <summary>同地图保存设置与待修复地形。换世界释放所有短时接触。</summary>
@@ -107,22 +131,7 @@ public static partial class WorldInfluence
             {
                 if (!world.Local.Contains(site.Point)) continue;
                 int tile = world.Local.Site(site.Point);
-                if (domain.IsProtectedLocalTile(tile) || domain.Buildings.TryGetAtTile(tile, out _) ||
-                    domain.Grid.GetTile(tile).MainAssetId != "soil_high" || domain.Grid.GetTile(tile).TopAssetId == "road" ||
-                    domain.Layer.Doors.Exists(door => door.Tile == tile)) continue;
-                var top = domain.Grid.GetTopType(tile);
-                if (top == null || top.block) continue;
-                var cover = material switch
-                {
-                    Fire when Allows(WorldImpact.Fire) => TopTileTypes.Cinder,
-                    Ice when Allows(WorldImpact.Freeze) => TopTileTypes.FrostBed,
-                    Water when Allows(WorldImpact.Wet) => TopTileTypes.Reef,
-                    Wood when Allows(WorldImpact.Recover) => TopTileTypes.MossFloor,
-                    _ => null
-                };
-                if (cover == null || top == cover) continue;
-                domain.Grid.SetTile(tile, new Core.SubWorlds.Model.SubWorldTile("soil_high", cover.id));
-                domain.Layer.AffectedTiles++;
+                if (!ChangeSurface(domain, tile, material)) continue;
                 altered = true;
             }
             if (altered) domain.PublishTerrain();

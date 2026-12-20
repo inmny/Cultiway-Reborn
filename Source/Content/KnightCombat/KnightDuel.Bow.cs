@@ -44,7 +44,6 @@ internal sealed partial class KnightDuel
     private void Fly(SubWorldCombat scene, float time, Action<SpellEvent> report)
     {
         bow.Begin(time);
-        var body = ActorHitBoundary.Create(enemy.Foot, Height, Vector3.zero);
         for (int i = arrows.Count - 1; i >= 0; i--)
         {
             Flight flight = arrows[i];
@@ -54,11 +53,34 @@ internal sealed partial class KnightDuel
             PatchKnightArrowFollows.DrawWake(bow, point, forward, flight.Kind, flight.Strong);
             var from = new AbilityCapsule(0, flight.Last, flight.Last, .09f, "iron");
             var to = new AbilityCapsule(0, point, point, .09f, "iron");
-            if (enemy.Alive && AbilityPairSweep.Find(from, to, body, body, out _, out Vector3 hit, out _))
+            float first = float.PositiveInfinity;
+            SubWorldCombat.Fighter victim = null;
+            Vector3 hit = default;
+            foreach (var target in scene.Fighters)
             {
-                var result = WorldSpellCast.ResolveLocal(scene, enemy, Strength * flight.Power, ElementComposition.Static.Iron);
-                var touch = new SpellEvent(SpellEventKind.Actor, hit, enemy.Id, direction: forward);
-                report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, enemy.Foot));
+                if (!target.Alive || target.Allied(caster)) continue;
+                var body = ActorHitBoundary.Create(target.Foot, target.Height, Vector3.zero);
+                var prior = scene.Runtime == null ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, Vector3.zero);
+                if (!AbilityPairSweep.Find(from, to, prior, body, out float at, out var contact, out _) || at >= first) continue;
+                first = at;
+                victim = target;
+                hit = contact;
+            }
+            float damage = Strength * flight.Power;
+            var guard = scene.FindGuard?.Invoke(caster, flight.Last, point, .09f, damage);
+            bool blocked = guard.HasValue && guard.Value.Fraction < first;
+            Vector3 end = blocked ? guard.Value.Result.Point : victim != null ? hit : point;
+            if (!scene.ClearPath(flight.Last, end)) arrows.RemoveAt(i);
+            else if (blocked)
+            {
+                guard.Value.Confirm();
+                arrows.RemoveAt(i);
+            }
+            else if (victim != null)
+            {
+                var result = WorldSpellCast.ResolveLocal(scene, victim, damage, ElementComposition.Static.Iron, caster.Power, hit, caster);
+                var touch = new SpellEvent(SpellEventKind.Actor, hit, victim.Id, direction: forward);
+                report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, victim.Foot));
                 arrows.RemoveAt(i);
             }
             else if (t >= flight.Duration) arrows.RemoveAt(i);

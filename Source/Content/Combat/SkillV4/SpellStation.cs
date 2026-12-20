@@ -28,8 +28,18 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
     /// <summary>需要与实际宿主保持联系的来源。</summary>
     internal static bool Mobile(SpellSourceKind? source) => source is SpellSourceKind.Companion or SpellSourceKind.Device or SpellSourceKind.Dharma;
 
-    /// <summary>受理前选择当前可用的对象，后续不能悄悄换成另一件物品或另一只灵兽。</summary>
     private SubWorldsCombat scene;
+    /// <summary>战术收集和实际出手查同一空间。没有在场实体时拒绝借用主世界入口上的位置。</summary>
+    internal static bool Available(Actor owner, SpellSourceKind kind)
+    {
+        var worlds = ModClass.I.SubWorldManager;
+        if (owner?.data == null) return false;
+        if (!worlds.TryGetVisitor(owner.id, out long instance, out long local)) return Bind(owner, kind) != null;
+        var combat = worlds.Get(instance).Combat;
+        return combat?.ReadBody(local)?.Person == owner && Bind(owner, kind, combat.Scene) != null;
+    }
+
+    /// <summary>从真实归属选择挂点。主图暂停时，场内的器物仍能参与施放。</summary>
     internal static SpellStation Bind(Actor owner, SpellSourceKind kind, SubWorldsCombat scene = null)
     {
         if (owner?.data == null || !owner.isAlive()) return null;
@@ -41,7 +51,7 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
         }
         else if (kind == SpellSourceKind.Device)
         {
-            foreach (var candidate in InscribedDevices.Active)
+            foreach (var candidate in owner.GetExtend().GetItems())
             {
                 if (candidate.IsNull || !candidate.TryGetComponent(out InscribedDevice device) || device.Owner != owner.id || !device.Mobile) continue;
                 station.item = candidate;

@@ -25,6 +25,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         ApplyMoveCommands();
         Query.ForEachEntity((ref Position position, ref SubWorldMovement movement, Entity entity) =>
         {
+            if (movement.Animation is { CanTurn: false }) return;
             int destination = movement.TargetTileIndex;
             UpdateEntity(entity, ref position, ref movement);
             if (destination >= 0 && movement.TargetTileIndex < 0)
@@ -229,6 +230,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             int y = runtime.Grid.GetY(destinationTile);
             Vector3 destination = new(x + 0.5f, y + 0.5f, position.z);
             Vector3 delta = destination - position.value;
+            if (Math.Abs(delta.x) > .001f) movement.FacingRight = delta.x > 0;
             float distance = delta.magnitude;
             float speed = Math.Max(0.01f, movement.MoveSpeedTilesPerSecond *
                 runtime.Navigation.GetWalkMultiplier(destinationTile));

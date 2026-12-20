@@ -126,7 +126,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     internal static bool CanUseMana(BasicSpellDefinition spell) =>
         !spell.PayOnEffect && (spell.Channel & ActiveAbilityChannel.Combat) != 0;
 
-    private static bool IsMagicRecipe(Entity skill) =>
+    internal static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
 
     /// <summary>只有单次主效能由一份载体承担，后招另付。不接受多笔独立效果共用一张纸。</summary>

@@ -15,7 +15,12 @@ namespace Cultiway.Core.SubWorlds.Runtime;
 /// <summary>空间在移动交接时通知正在进行的战斗。空闲时不分配战斗状态。</summary>
 internal interface ISubWorldEncounter
 {
+    SubWorldCombat Scene { get; }
     bool Engaged(long local);
+    /// <summary>视图只查询当前世界仍在场的动作。</summary>
+    SubWorldCombat.Fighter ReadBody(long local);
+    SubWorldCombat.Fighter TargetOf(long local);
+    void Strike(long local, NativeFlight animation, bool right);
     void Capture();
     void Depart(long local, SubWorldPassage door, SubWorldRuntime destination);
 }
@@ -31,6 +36,9 @@ internal sealed partial class SubWorldRuntime
     internal bool Owns(PathWorldKey key, long local, long person) => key == WorldKey &&
         TryGetActor(local, out var entity) && entity.GetComponent<SubWorldActor>().SourceActorId == person;
 
+    /// <summary>自然空间原有存档继承战斗字段，其他可进入空间按需分配。</summary>
+    internal SubWorldBattle IndependentBattle;
+    internal SubWorldBattle Battle => Layer ?? (IndependentBattle ??= new SubWorldBattle());
     internal ISubWorldEncounter Combat;
     internal Action AfterStep;
     internal Action OnRetire;
@@ -249,6 +257,7 @@ internal sealed partial class SubWorldRuntime
         Tasks.Tick(Clock.NextLocalTime);
         systemRoot.Update(tick);
         Clock.CompleteTick();
+        TickResidents();
         AfterStep?.Invoke();
     }
 

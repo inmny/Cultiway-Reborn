@@ -17,15 +17,33 @@ internal sealed class SubWorldPassage
     public bool Sealed, Ascending;
 }
 
+/// <summary>所有可进入空间都拥有的战斗资料。旧自然空间沿用原字段名。</summary>
+internal class SubWorldBattle
+{
+    public int Battles, Wounds, Releases, ConcurrentCasts, Pursuits, WeaponUses, Victories;
+    public Dictionary<long, double> Recovery = new();
+    /// <summary>绝对到期点只在本层有效。跨层按剩余时间迁移。</summary>
+    public Dictionary<long, Dictionary<string, double>> Cooldowns = new();
+    public Dictionary<long, float> Shields = new();
+    public int GuardContacts;
+    /// <summary>仅保存独立的局部状态。真实人物已持有的状态继续随本人保存。</summary>
+    public Dictionary<long, List<SubWorldCombat.LocalStatus>> Effects = new();
+    public double NextEncounter;
+    public double LastImpact = -10;
+    public long ImpactAt;
+    public float LastDamage, Absorbed;
+
+}
+
 /// <summary>归属和通行分离。门允许交叉连接，空间只能归一个上层所有。</summary>
-internal sealed class SubWorldLayer
+internal sealed class SubWorldLayer : SubWorldBattle
 {
     public long Parent;
     public RegionLayout Layout;
     public List<SubWorldPassage> Doors = new();
     /// <summary>同一处未展开内景可由两个地域预约，先抵达的一端负责实际开辟。</summary>
     public long Neighbour;
-    public int Months, Awakened, Improvements, Births, Battles, Wounds, Bonds, Releases;
+    public int Months, Awakened, Improvements, Births, Bonds;
     /// <summary>生态时钟的小数月、分区食物和年度尝试结果。</summary>
     public float Fraction, Available;
     public int AffectedTiles, Pursued, Repaired;
@@ -38,24 +56,18 @@ internal sealed class SubWorldLayer
         public double Until;
     }
     public Dictionary<long, double> Arrival = new();
+    /// <summary>战斗打断返程时，继续返程，避免重复领取同一次探索的物资。</summary>
+    public HashSet<long> Returning = new();
     public Dictionary<long, int> InterruptedHarvest = new();
     public int Territories;
-    public Dictionary<long, double> Recovery = new();
-    /// <summary>仅保存独立的局部状态。真实人物已持有的状态继续随本人保存。</summary>
-    public Dictionary<long, List<SubWorldCombat.LocalStatus>> Effects = new();
     public float Fortification = 1;
     public int Defeats, Captures;
     public long? Contender;
     public float[] Forage;
-    public int ConcurrentCasts, Pursuits, WeaponUses, Victories;
     public int Capacity, Deaths, Migrations, Hunts, Matured, PairAttempts, TooFull, Hungry, Unpaired;
     /// <summary>下层未展开时累计当地生产，首次打开再交给实际地域。</summary>
     public int DormantMonths;
     public float DormantReserve;
-    public double NextEncounter;
-    public double LastImpact = -10;
-    public long ImpactAt;
-    public float LastDamage, Absorbed;
 
 }
 
@@ -79,8 +91,17 @@ internal sealed partial class SubWorldManager
         Entity next = destination.AddActor(visitor.Actor.asset.id, destination.GetTileCenter(gate.Arrival),
             old.GetComponent<SubWorldVisual>(), new SubWorldMovement(movement.MoveSpeedTilesPerSecond, gate.Arrival),
             sourceActorId: person);
+        ref var arrived = ref next.GetComponent<SubWorldMovement>();
+        arrived.FacingRight = movement.FacingRight;
+        arrived.Animation = movement.Animation;
+        arrived.Flying = movement.Flying;
         var previous = old.GetComponent<SubWorldActor>().LocalId;
         from.Animals.TryGetValue(previous, out var animal);
+        // 休战期间也可能穿门，先摘取旧层已经保存的个人状态。
+        from.Layer.Effects.TryGetValue(person, out var effects);
+        from.Layer.Cooldowns.TryGetValue(person, out var timers);
+        from.Layer.Shields.TryGetValue(person, out float shield);
+        from.Layer.Recovery.TryGetValue(person, out double recovery);
         try { from.RemoveActor(old); }
         catch
         {
@@ -95,10 +116,13 @@ internal sealed partial class SubWorldManager
             animal.RememberOrigin(from.InstanceId, previous);
             destination.Animals.Add(next.GetComponent<SubWorldActor>().LocalId, animal);
         }
-        from.Layer.Following.Remove(person);
-        from.Layer.Arrival.Remove(person);
-        from.Layer.Recovery.Remove(person);
-        from.Layer.Effects.Remove(person);
+        double shift = destination.Clock.LocalTime - from.Clock.LocalTime;
+        if (recovery > from.Clock.LocalTime) destination.Layer.Recovery[person] = recovery + shift;
+        if (effects != null) destination.Layer.Effects[person] = effects.Where(e => e.Until > from.Clock.LocalTime)
+            .Select(e => e.Shift(shift)).ToList();
+        if (timers != null) destination.Layer.Cooldowns[person] = timers.Where(t => t.Value > from.Clock.LocalTime)
+            .ToDictionary(t => t.Key, t => t.Value + shift);
+        if (shield > 0) destination.Layer.Shields[person] = shield;
         from.Combat?.Depart(previous, gate, destination);
         from.GateRippleAt = from.Clock.LocalTime;
         destination.GateRippleAt = destination.Clock.LocalTime;

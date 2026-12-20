@@ -19,6 +19,7 @@ internal sealed class SubWorldInstanceSaveData
 {
     /// <summary>旧档缺省，无层间通道。</summary>
     public SubWorldLayer Layer;
+    public SubWorldBattle Battle;
     /// <summary>实例记录版本。</summary>
     public int Version = 1;
     /// <summary>稳定实例编号。</summary>
@@ -115,6 +116,10 @@ internal sealed class SubWorldSettlement
 /// <summary>本地人物当前状态，不保存寻路后台句柄。</summary>
 internal sealed class SubWorldActorSaveData
 {
+    /// <summary>旧档按原人物朝向恢复。</summary>
+    public bool? FacingRight;
+    /// <summary>只保存当前阶段与已运行的时长，重建时再解析帧。</summary>
+    public Runtime.NativeFlight Animation;
     /// <summary>本地人物编号。</summary>
     public long Id;
     /// <summary>若为访客，保存原人物编号和返回点。</summary>

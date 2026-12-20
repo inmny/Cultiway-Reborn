@@ -1956,6 +1956,36 @@ public static partial class CombatWorldService
         }
     }
 
+    /// <summary>两侧、截击和脱围点只依赖战场快照。由所在世界筛选可达性和占位。</summary>
+    internal static void SampleFootwork(Vector2 from, Vector2 enemyPosition, Vector2 targetLead,
+        IReadOnlyList<CombatActionCandidate> actions, IReadOnlyList<CombatantSnapshot> enemies, Action<Vector2> add)
+    {
+        Vector2 ahead = enemyPosition + targetLead;
+        float range = float.MaxValue;
+        foreach (var action in actions)
+            if (action.IsTechnique && action.Profile.BaseWeight > 0f && action.Profile.TargetMode != ActiveAbilityTargetMode.Self)
+                range = Mathf.Min(range, action.Profile.PreferredRange);
+        range = Mathf.Clamp(range, 1.2f, 6f);
+        Vector2 forward = (enemyPosition - from).normalized;
+        Vector2 side = new(-forward.y, forward.x);
+        add(ahead - forward * (.55f * range) + side * range);
+        add(ahead - forward * (.55f * range) - side * range);
+        add(ahead - forward * range);
+        add(from + side * 3.5f);
+        add(from - side * 3.5f);
+        if (enemies.Count >= 3)
+        {
+            Vector2 pressure = default;
+            foreach (var enemy in enemies)
+            {
+                Vector2 offset = enemy.Position - from;
+                pressure += offset / Mathf.Max(1f, offset.sqrMagnitude);
+            }
+            add(from - pressure.normalized * 5f);
+            add(ahead + forward * 3.5f);
+        }
+    }
+
     private static CombatPositionCandidate[] BuildPositionCandidates(
         Actor actor,
         CombatantSnapshot primaryEnemy,
@@ -2004,31 +2034,7 @@ public static partial class CombatWorldService
         if (techniqueFootwork && !retreatFirst)
         {
             // 在同一个候选预算内试两翼、截击点和脱围方向。保持原来的地块和障碍筛选。
-            float range = float.MaxValue;
-            foreach (var action in actions)
-                if (action.IsTechnique && action.Profile.BaseWeight > 0f && action.Profile.TargetMode != ActiveAbilityTargetMode.Self)
-                    range = Mathf.Min(range, action.Profile.PreferredRange);
-            range = Mathf.Clamp(range, 1.2f, 6f);
-            Vector2 from = actor.current_position;
-            Vector2 ahead = primaryEnemy.Position + targetLead;
-            Vector2 forward = (primaryEnemy.Position - from).normalized;
-            Vector2 side = new(-forward.y, forward.x);
-            AddFlank(ahead - forward * (.55f * range) + side * range);
-            AddFlank(ahead - forward * (.55f * range) - side * range);
-            AddFlank(ahead - forward * range);
-            AddFlank(from + side * 3.5f);
-            AddFlank(from - side * 3.5f);
-            if (enemies.Count >= 3)
-            {
-                Vector2 pressure = default;
-                foreach (var enemy in enemies)
-                {
-                    Vector2 offset = enemy.Position - from;
-                    pressure += offset / Mathf.Max(1f, offset.sqrMagnitude);
-                }
-                AddFlank(from - pressure.normalized * 5f);
-                AddFlank(ahead + forward * 3.5f);
-            }
+            SampleFootwork(actor.current_position, primaryEnemy.Position, targetLead, actions, enemies, AddFlank);
             void AddFlank(Vector2 point)
             {
                 if (result.Count >= cap) return;

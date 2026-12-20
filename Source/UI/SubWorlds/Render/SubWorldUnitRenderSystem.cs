@@ -2,10 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Abstract;
-using Cultiway.Content.CreatureCompositions.Components;
-using Cultiway.Content.Semantics;
-using Cultiway.Content.Visuals.Nature;
-using Cultiway.Utils.Extension;
+using Cultiway.Content.Combat;
+using Cultiway.Content.CreatureCompositions.Visuals;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
@@ -63,74 +62,111 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
             {
                 if (visual.State != SubWorldVisualState.Default)
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
-                UnitVisualDefinition definition = GetDefinition(actor.ActorAssetId);
-                Sprite[] frames = definition.Idle;
-                float speed = definition.IdleSpeed;
-                if (movement.NextTileIndex >= 0 && definition.Walk.Length > 0)
+                Actor source = actor.SourceActorId > 0 ? World.world.units.get(actor.SourceActorId) : null;
+                var body = runtime.Combat?.ReadBody(actor.LocalId);
+                bool moving = movement.NextTileIndex >= 0;
+                double now = runtime.Clock.LocalTime;
+                var pose = body?.Pose(now, body.Weapon?.Motion ?? body.Motion, body.MotionDuration,
+                    (float)(now - body.MotionStart), runtime.Combat.Engaged(actor.LocalId)) ?? new ActorActionPose(0, 1, 1);
+                bool right = body?.Weapon?.ActionDirection is { } aim
+                    ? Content.Visuals.ActorActionDisplay.ResolveFacing(aim, movement.FacingRight) : movement.FacingRight;
+                Sprite sprite = null;
+                float size = source?.actor_scale ?? 0;
+                Vector2 grip = Vector2.zero;
+                if (source != null && source.asset.has_avatar_prefab)
                 {
-                    frames = definition.Walk;
-                    speed = definition.WalkSpeed;
+                    sprite = movement.Animation?.Frame ?? source.getSpriteAnimation()?.currentSpriteGraphic;
+                    if (movement.Animation is { Vertical: false }) right = !right;
                 }
-                int frame = (int)(runtime.Clock.LocalTime * speed % frames.Length);
-                Sprite sprite = frames[frame];
-                if (actor.SourceActorId > 0 && World.world.units.get(actor.SourceActorId) is Actor source)
+                if (sprite == null)
                 {
-                    // 用原人物的头部、肤色与体型生成画面，原版模板帧只用于选动作。
-                    var animation = source.animation_container;
-                    if (animation != null && source.kingdom != null)
+                    var definition = GetDefinition(actor.ActorAssetId);
+                    if (size <= 0) size = definition.Scale;
+                    bool walk = pose.Frame == ActorActionFrame.Step || moving && pose.Frame != ActorActionFrame.Stand;
+                    if (source != null && !source.asset.has_override_sprite) source.checkAnimationContainer();
+                    var animation = source?.animation_container;
+                    var frames = walk && definition.Walk.Length > 0 ? definition.Walk : definition.Idle;
+                    if (animation != null)
                     {
-                        var sourceFrames = movement.NextTileIndex >= 0 && animation.walking?.frames is { Length: > 0 }
-                            ? animation.walking.frames : animation.idle?.frames;
-                        if (sourceFrames is { Length: > 0 })
-                            sprite = DynamicActorSpriteCreatorUI.getUnitSpriteForUI(source,
-                                sourceFrames[frame % sourceFrames.Length]);
+                        if (walk && animation.walking?.frames is { Length: > 0 }) frames = animation.walking.frames;
+                        else if (animation.idle?.frames is { Length: > 0 }) frames = animation.idle.frames;
+                    }
+                    int frame = (int)(now * (walk ? definition.WalkSpeed : definition.IdleSpeed) % frames.Length);
+                    var raw = frames[frame];
+                    sprite = raw;
+                    if (source != null && raw != null && animation != null)
+                    {
+                        if (source.hasColoredSprite() && source.kingdom != null)
+                            sprite = source.calculateColoredSprite(raw) ?? raw;
+                        if (animation.dict_frame_data.TryGetValue(raw.name, out var info)) grip = info.pos_item;
+                        sprite = CreatureAppearanceService.ComposeActorFrame(source, sprite, raw)?.Sprite ?? sprite;
                     }
                 }
-                bool dragon = false;
-                if (actor.SourceActorId > 0 && World.world.units.get(actor.SourceActorId) is Actor beast &&
-                    beast.TryGetExtend(out var owner) && owner.TryGetComponent(out CreaturePhenotype body) &&
-                    body.IsValid && body.BodyPlanId == "yao.dragon")
-                {
-                    int code = OrganMaterial.BodyCode(owner, body);
-                    var model = NaturalPictures.Composed(("animal", code), () => new NaturalModel(code & 65535,
-                        (code >> 23) & 7, (code >> 16) & 63, false, false), 13, 80);
-                    if (model != null) { sprite = model; dragon = true; }
-                }
-                if (sprite == null) return;
-                GroupSpriteObject view = unitPool.GetNext();
-                view.setSprite(sprite);
-                Vector3 renderPosition = position.value;
-                view.setPosOnly(ref renderPosition);
-                Vector3 scale = new(definition.Scale, definition.Scale, 1f);
-                if (runtime.Layer != null && actor.SourceActorId > 0)
-                {
-                    if (runtime.Animals.ContainsKey(actor.LocalId)) scale *= 1.45f;
-                    if (actor.SourceActorId == runtime.Layer.ImpactAt)
-                    {
-                        float blink = Mathf.Clamp01(1 - (float)(runtime.Clock.LocalTime - runtime.Layer.LastImpact) * 4);
-                        scale.y *= 1 - .26f * blink;
-                        scale.x *= 1 + .18f * blink;
-                    }
-                }
-                if (dragon) scale = Vector3.one;
+                if (sprite == null || size <= 0) return;
+                if (body != null) body.Frame = sprite;
                 if (runtime.Animals.TryGetValue(actor.LocalId, out var age) && age.AgeMonths < 24)
-                    scale *= Mathf.Lerp(.52f, 1f, age.AgeMonths / 24f);
-                if (movement.NextTileIndex >= 0 && runtime.Grid.GetX(movement.NextTileIndex) > runtime.Grid.GetX(movement.CurrentTileIndex))
-                    scale.x = -scale.x;
-                view.setScale(ref scale);
+                    size *= Mathf.Lerp(.52f, 1f, age.AgeMonths / 24f);
+                float sign = right ? -1 : 1;
+                var foot = position.value;
+                if (source != null && (!source.asset.has_avatar_prefab || movement.Flying))
+                {
+                    var shadow = SpriteTextureLoader.getSprite("shadows/" + source.asset.shadow_texture);
+                    if (shadow != null) Draw(shadow, new Vector3(foot.x, foot.y, .04f), new Vector2(size, size), 0,
+                        new Color(0, 0, 0, .32f));
+                }
+                Vector3 centre = Project(foot);
+                if (movement.Animation?.BeamFrame is { } beam)
+                    Draw(beam, centre + Vector3.forward * .02f, new Vector2(size, size), 0, Color.white);
+                centre.x -= sign * pose.Reach * sprite.bounds.size.y * size;
+                Color color = body == null ? Color.white : now - body.LastHit < .13 ? new Color32(255, 132, 104, 255) :
+                    now - body.LastHeal < .2 ? new Color32(175, 255, 177, 255) : body.Has("poison", now) ?
+                        new Color32(185, 235, 128, 255) : body.Has("slow", now) ? new Color32(150, 218, 255, 255) : Color.white;
+                Draw(sprite, centre, new Vector2(sign * size * pose.Scale.x, size * pose.Scale.y), sign * pose.Lean, color);
+                var item = source?.getWeapon()?.getAsset();
+                if (item == null || !source.asset.use_tool_items ||
+                    ((IHandRenderer)item).getSprites() is not { Length: > 0 }) return;
+                Sprite weapon = EquippedWeaponVisualService.ResolveSprite(source, item);
+                if (weapon == null) return;
+                Vector3 held = centre + Quaternion.Euler(0, 0, sign * pose.Lean) * new Vector3(sign * grip.x * size, grip.y * size);
+                float angle = sign * (pose.Lean + pose.ItemAngle);
+                float scale = size;
+                if (body?.Weapon is { } active)
+                {
+                    Vector3 hand = Project(active.Hand), tip = Project(active.Tip);
+                    Vector2 line = tip - hand;
+                    if (line.sqrMagnitude > .001f)
+                    {
+                        held = Vector3.Lerp(hand, tip, .42f);
+                        angle = Mathf.Atan2(line.y, line.x) * Mathf.Rad2Deg + EquippedWeaponVisualService.ResolveSpriteAngle(weapon);
+                        scale = line.magnitude * 1.4f / Mathf.Max(1f, weapon.bounds.size.magnitude);
+                        sign = 1;
+                    }
+                }
+                held.z = centre.z - .01f;
+                Draw(weapon, held, new Vector2(scale * sign, scale), angle, Color.white);
             });
             if (runtime.Settlement?.Households > 0)
                 foreach (var person in Content.Autonomy.PopulationRegister.Settlers(runtime))
                 {
-                    var view = unitPool.GetNext();
-                    view.setSprite(person.Frame);
-                    var position = person.Point;
-                    view.setPosOnly(ref position);
-                    var size = new Vector3(person.Right ? -.1f : .1f, .1f, 1f);
-                    view.setScale(ref size);
+                    Draw(person.Frame, person.Point, new Vector2(person.Right ? -.1f : .1f, .1f), 0, Color.white);
                 }
         }
         unitPool.ClearUnsed();
+    }
+
+    /// <summary>同一离地高度用于身体和持物，影子保留在地格。</summary>
+    private static Vector3 Project(Vector3 point) => new(point.x, point.y + point.z, -point.z);
+
+    /// <summary>各层共用现有对象池，每次覆盖上一个使用者的角度和染色。</summary>
+    private void Draw(Sprite sprite, Vector3 point, Vector2 size, float tilt, Color color)
+    {
+        var view = unitPool.GetNext();
+        view.setSprite(sprite);
+        view.setPosOnly(ref point);
+        view.setScale(size.x, size.y);
+        Vector3 rotation = new(0, 0, tilt);
+        view.setRotation(ref rotation);
+        view.setColor(ref color);
     }
 
     private UnitVisualDefinition GetDefinition(string actorAssetId)

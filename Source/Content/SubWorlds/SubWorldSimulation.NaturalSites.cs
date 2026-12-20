@@ -114,6 +114,39 @@ internal sealed partial class SubWorldSimulation
     }
 
     /// <summary>一次由一名附近的筑基修士去已知资源点，采完走原路返回。</summary>
+    /// <summary>按所在地步长检查追击到达，避免主地图暂停或资源采尽时错过门。</summary>
+    internal static void AdvancePursuit(SubWorldManager worlds, SubWorldRuntime runtime)
+    {
+        var layer = runtime.Layer;
+        if (layer == null || layer.Following.Count == 0) return;
+        foreach (var pair in layer.Following.ToArray())
+        {
+            long id = pair.Key;
+            var pursuit = pair.Value;
+            if (!worlds.TryGetVisitor(id, out long home, out long local) || home != runtime.InstanceId)
+            {
+                layer.Following.Remove(id);
+                continue;
+            }
+            var passage = layer.Doors.FirstOrDefault(d => d.Tile == pursuit.Tile && !d.Sealed && d.Destination == pursuit.Destination);
+            if (passage != null && runtime.Clock.LocalTime < pursuit.Until &&
+                worlds.TryGetVisitor(pursuit.Target, out long current, out _) && current == passage.Destination)
+            {
+                if (runtime.Tasks.Owns(local) || worlds.Get(current).Clock.IsPaused) continue;
+                if (worlds.Cross(id, passage))
+                {
+                    layer.Pursued++;
+                    var destination = worlds.Get(current);
+                    destination.Layer.NextEncounter = 0;
+                    MeetResidents(worlds, destination);
+                    continue;
+                }
+            }
+            runtime.CancelTask(local);
+            layer.Following.Remove(id);
+        }
+    }
+
     private void UpdateRuin(SubWorldManager worlds, SubWorldRuntime runtime)
     {
         CheckOutpost(runtime);
@@ -124,26 +157,7 @@ internal sealed partial class SubWorldSimulation
             if (runtime.Layer is { } layer)
             {
                 long id = visitor.Actor.id;
-                if (layer.Following.TryGetValue(id, out var pursuit))
-                {
-                    var passage = layer.Doors.FirstOrDefault(d => d.Tile == pursuit.Tile && !d.Sealed &&
-                        d.Destination == pursuit.Destination);
-                    if (passage != null && runtime.Clock.LocalTime < pursuit.Until &&
-                        worlds.TryGetVisitor(pursuit.Target, out long current, out _) && current == passage.Destination)
-                    {
-                        if (runtime.Tasks.Owns(visitor.Local)) continue;
-                        if (worlds.Cross(id, passage))
-                        {
-                            layer.Pursued++;
-                            var destination = worlds.Get(current);
-                            destination.Layer.NextEncounter = 0;
-                            MeetResidents(worlds, destination);
-                            continue;
-                        }
-                    }
-                    runtime.CancelTask(visitor.Local);
-                    layer.Following.Remove(id);
-                }
+                if (layer.Following.ContainsKey(id)) continue;
                 if (layer.Arrival.TryGetValue(id, out var until))
                 {
                     if (until > runtime.Clock.LocalTime) continue;
@@ -153,6 +167,11 @@ internal sealed partial class SubWorldSimulation
             if (runtime.Animals.ContainsKey(visitor.Local)) continue;
             occupied = true;
             if (runtime.Combat?.Engaged(visitor.Local) == true || Accompany(worlds, runtime, visitor.Actor, visitor.Local)) continue;
+            if (runtime.Layer?.Returning.Contains(visitor.Actor.id) == true)
+            {
+                if (!runtime.Tasks.IsRunning(visitor.Local, ActorTaskPlan.Withdraw)) runtime.TryWithdraw(visitor.Local);
+                continue;
+            }
             if (runtime.Layer != null && runtime.Layer.InterruptedHarvest.Remove(visitor.Actor.id, out int resource) &&
                 runtime.TryGather(visitor.Local, resource)) continue;
             if (runtime.WithdrawalFailures.ContainsKey(visitor.Local))

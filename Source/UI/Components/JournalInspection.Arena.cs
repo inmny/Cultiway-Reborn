@@ -185,13 +185,8 @@ internal sealed partial class JournalInspection
         var recipe = spell.Recipe;
         bool hurt = age - actor.LastHit < .25;
         if (!hurt && actor.Id != 1) return new ActorActionPose(0, 1, 1);
-        var clip = ActorActionClips.Get(hurt ? ActorActionId.Recoil : spell.Weapon?.Motion ?? recipe?.ActorAction ?? ActorActionId.Cast);
-        float preparation = spell.Weapon?.Preparation ?? spell.Artifact?.Preparation ?? recipe.Preparation;
-        float action = hurt ? (float)(age - actor.LastHit) : age - preparation;
-        if (action < 0) return clip.Sample(ActorActionPhase.Prepare, age / preparation);
-        if (action < clip.Action) return clip.Sample(ActorActionPhase.Act, action / clip.Action);
-        if (action < clip.Action + clip.Recovery) return clip.Sample(ActorActionPhase.Recover, (action - clip.Action) / clip.Recovery);
-        return new ActorActionPose(0, 1, 1);
+        return actor.Pose(age, spell.Weapon?.Motion ?? recipe?.ActorAction ?? ActorActionId.Cast,
+            spell.Weapon?.Preparation ?? spell.Artifact?.Preparation ?? recipe?.Preparation ?? 0f, age, false);
     }
 
     private void ClearArena()

@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
@@ -45,6 +47,62 @@ internal sealed class SubWorldCombat
         internal bool PendingPulse(double now) => statuses.Values.Any(s => s.Damage > 0 && s.Next <= s.Until && s.Until >= now);
 
         internal bool FacingRight;
+        /// <summary>同一时点的动作供身体与法相投影共用。</summary>
+        internal Sprite Frame;
+        /// <summary>保留构造执行器的当前握点，动作结束即释放。</summary>
+        internal Content.KnightCombat.KnightDuel Weapon;
+
+        /// <summary>局部战场与人物详情共用同一套出手、收势和独立受击姿态。</summary>
+        internal ActorActionPose Pose(double now, ActorActionId motion, float preparation, float age, bool ready)
+        {
+            bool hurt = now - LastHit < .25;
+            var clip = ActorActionClips.Get(hurt ? ActorActionId.Recoil : motion);
+            float elapsed = hurt ? (float)(now - LastHit) : age - preparation;
+            if (elapsed < 0 && preparation > 0) return clip.Sample(ActorActionPhase.Prepare, age / preparation);
+            if (elapsed < clip.Action) return clip.Sample(ActorActionPhase.Act, elapsed / clip.Action);
+            if (elapsed < clip.Action + clip.Recovery) return clip.Sample(ActorActionPhase.Recover, (elapsed - clip.Action) / clip.Recovery);
+            return ready ? ActorActionClips.Ready(Content.KnightCombat.WeaponCombatProfile.For(Person?.getWeaponAsset()?.group_id).LongGrip)
+                : new ActorActionPose(0, 1, 1);
+        }
+        internal ActorActionId Motion;
+        internal double MotionStart = -100;
+        internal float MotionDuration;
+        internal void Animate(ActorActionId motion, double now, float duration)
+        {
+            Motion = motion;
+            MotionStart = now;
+            MotionDuration = duration;
+        }
+        /// <summary>正式人物取本人站立尺寸，演武场的标准参演者高一格。</summary>
+        internal float Height = 1f;
+        /// <summary>上一拍脚点，供运动目标的相对扫掠使用。</summary>
+        internal Vector3 PreviousFoot;
+        /// <summary>每位参战者单独持有受力进度，施力方退场后也能落地。</summary>
+        private Vector3 pushStart, pushEnd;
+        private double pushTime;
+        private float pushHeight, pushDuration;
+
+        /// <summary>按受力开始的位置和实际时长推移。</summary>
+        internal void Push(double now, Vector2 offset, float lift, float duration)
+        {
+            pushStart = Foot;
+            pushEnd = (Vector2)Foot + offset;
+            pushTime = now;
+            pushHeight = lift;
+            pushDuration = Mathf.Max(.01f, duration);
+        }
+
+        /// <summary>一次击退按世界时间采样，同一时刻只提交一次。</summary>
+        internal void AdvanceForce(SubWorldCombat scene)
+        {
+            if (pushDuration <= 0 || !Alive) return;
+            float u = Mathf.Clamp01((float)(scene.Time - pushTime) / pushDuration);
+            Vector3 next = Vector3.Lerp(pushStart, pushEnd, u * (2 - u));
+            next.z += 4 * u * (1 - u) * pushHeight;
+            if (scene.ClearPath(Foot, next)) Move(next);
+            else if (u >= 1f) Move((Vector2)Foot);
+            if (u >= 1f) pushDuration = 0;
+        }
         internal int Maximum;
         internal float Power;
         /// <summary>人物演武沿用本人的范围成长，封存物单独取功力。</summary>
@@ -74,7 +132,7 @@ internal sealed class SubWorldCombat
             return status;
         }
 
-        internal void SaveEffects(SubWorldLayer layer, double now, double arrival)
+        internal void SaveEffects(SubWorldBattle layer, double now, double arrival)
         {
             layer.Effects.Remove(Person.id);
             foreach (var status in statuses.Values)
@@ -85,7 +143,7 @@ internal sealed class SubWorldCombat
             }
         }
 
-        internal void RestoreEffects(SubWorldLayer layer, double now)
+        internal void RestoreEffects(SubWorldBattle layer, double now)
         {
             if (!layer.Effects.TryGetValue(Person.id, out var list)) return;
             foreach (var effect in list)
@@ -109,6 +167,7 @@ internal sealed class SubWorldCombat
         internal Fighter(Entity entity, bool friendly, int maximum)
         {
             this.entity = entity;
+            PreviousFoot = Foot;
             Friendly = friendly;
             Maximum = Health = maximum;
         }
@@ -192,6 +251,8 @@ internal sealed class SubWorldCombat
 
     /// <summary>正式交锋只借用当前实例的地形和时钟，受击直接交给真实身份。</summary>
     internal Fighter Attacker;
+    /// <summary>取得真实持物上第一个可以挡实的面。</summary>
+    internal Func<Fighter, Vector3, Vector3, float, float, SpellContact?> FindGuard;
     internal Func<Fighter, Fighter, float, ElementComposition, Vector3?, DamageSettlement> ConfirmHit;
     internal SubWorldCombat(SubWorldRuntime space)
     {
@@ -248,12 +309,37 @@ internal sealed class SubWorldCombat
     internal bool Owns(Fighter actor) => !Closed && actor != null && ReferenceEquals(Find(actor.Id), actor);
     internal Fighter Find(long id) => id > 0 && id <= fighters.Count ? fighters[(int)id - 1] : null;
     internal bool Contains(Vector2 point) => Grid.Contains(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-    internal bool Wall(Vector2Int cell) => !Grid.Contains(cell.x, cell.y) || Grid.GetMainType(Grid.GetIndex(cell.x, cell.y)).block;
+    /// <summary>地形和建筑沿用当前空间的导航占地，悬空缺口允许弹道通过。</summary>
+    internal bool Wall(Vector2Int cell)
+    {
+        if (!Grid.Contains(cell.x, cell.y)) return true;
+        int index = Grid.GetIndex(cell.x, cell.y);
+        return Grid.GetTerrainType(index).block && !Grid.GetTile(index).AirOnly ||
+               Runtime?.Navigation.BlocksBuilding?.Invoke(index) == true;
+    }
+
+    internal bool ClearPath(Vector3 from, Vector3 to) => FirstWall(new SpellFlightSegment(from, to), 0f) > 1f;
+
+    /// <summary>移动、弓箭、护面和法体用同一条射线检查本地障碍。</summary>
+    internal float FirstWall(in SpellFlightSegment flight, float halfHeight)
+    {
+        var cells = new SpellFlightSegment.Cells(flight);
+        while (cells.Next())
+        {
+            if (!Grid.Contains(cells.Cell.x, cells.Cell.y)) return cells.Enter;
+            if (!Wall(cells.Cell)) continue;
+            float at = flight.WallContact(cells, halfHeight);
+            if (at <= 1f) return at;
+        }
+        return float.PositiveInfinity;
+    }
+
     internal bool Wet(Vector2Int cell) => Grid.Contains(cell.x, cell.y) && Grid.GetMainType(Grid.GetIndex(cell.x, cell.y)).liquid;
 
     /// <summary>每步先交回之前已经排队的结果，回执中的追加请求推迟到下一步。</summary>
     internal void Flush()
     {
+        foreach (var fighter in fighters) fighter.AdvanceForce(this);
         int count = pending.Count;
         while (count-- > 0 && !Closed) pending.Dequeue()();
     }

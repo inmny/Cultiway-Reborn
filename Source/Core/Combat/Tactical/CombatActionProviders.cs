@@ -503,44 +503,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
 
             float range = ActiveAbilityService.ResolveRange(caster, handle, prepareTarget);
             float radius = ActiveAbilityService.ResolveEffectRadius(caster, handle);
-            long sourcePid = handle.Source.IsNull ? 0 : handle.Source.Pid;
-            float resourceRatio = tactical.NormalizedResourceCost ??
-                                  tactical.ResourceDemand /
-                                  Mathf.Max(1f, tactical.ResourceDemand + 20f);
-            output.Add(new CombatActionCandidate(
-                this,
-                new CombatActionKey(
-                    handle.ProviderId,
-                    sourcePid,
-                    handle.EntryId),
-                new CombatActionProfile(
-                    purpose,
-                    descriptor.TargetMode,
-                    tactical.ImpactKind,
-                    0f,
-                    range,
-                    range * 0.72f,
-                    radius,
-                    tactical.ExpectedTargets,
-                    tactical.Power + tactical.Offensive,
-                    tactical.Control,
-                    Mathf.Max(
-                        tactical.Utility,
-                        Mathf.Max(tactical.Support, tactical.Defensive)),
-                    resourceRatio,
-                    0f,
-                    1f,
-                    aiWeight,
-                    ResolveMovementMode(descriptor.CastMobility),
-                    ResolveRecoveryMode(purpose),
-                    tactical.AvailableResourceRatio,
-                    tactical.IgnoreResourceReserveWhenCritical,
-                    descriptor.CanCastConcurrently &&
-                    descriptor.CastMobility == ActiveAbilityCastMobility.Mobile),
-                handle,
-                isReady: ready,
-                preferredTargetId: preferredTargetId, aimAtGround: ground,
-                contactTechnique: close || descriptor.Plan?.Body?.ControlsStance == true));
+            output.Add(Candidate(handle, descriptor, tactical, purpose, range, radius, aiWeight, ready, preferredTargetId, ground, close));
         }
     }
 
@@ -586,7 +549,52 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
         return enemy;
     }
 
-    private static CombatActionPurpose ResolvePurpose(ActiveAbilityTacticalProfile tactical)
+    /// <summary>主地图和独立空间共用用途、机动、耗费与威力的估值口径。</summary>
+    internal CombatActionCandidate Candidate(ActiveAbilityHandle handle, ActiveAbilityDescriptor descriptor,
+        ActiveAbilityTacticalProfile tactical, CombatActionPurpose purpose, float range, float radius, int aiWeight,
+        bool ready, long preferredTargetId, bool ground, bool close)
+    {
+        long sourcePid = handle.Source.IsNull ? 0 : handle.Source.Pid;
+        float resourceRatio = tactical.NormalizedResourceCost ??
+                              tactical.ResourceDemand /
+                              Mathf.Max(1f, tactical.ResourceDemand + 20f);
+        return new CombatActionCandidate(
+            this,
+            new CombatActionKey(
+                handle.ProviderId,
+                sourcePid,
+                handle.EntryId),
+            new CombatActionProfile(
+                purpose,
+                descriptor.TargetMode,
+                tactical.ImpactKind,
+                0f,
+                range,
+                range * 0.72f,
+                radius,
+                tactical.ExpectedTargets,
+                tactical.Power + tactical.Offensive,
+                tactical.Control,
+                Mathf.Max(
+                    tactical.Utility,
+                    Mathf.Max(tactical.Support, tactical.Defensive)),
+                resourceRatio,
+                0f,
+                1f,
+                aiWeight,
+                ResolveMovementMode(descriptor.CastMobility),
+                ResolveRecoveryMode(purpose),
+                tactical.AvailableResourceRatio,
+                tactical.IgnoreResourceReserveWhenCritical,
+                descriptor.CanCastConcurrently &&
+                descriptor.CastMobility == ActiveAbilityCastMobility.Mobile),
+            handle,
+            isReady: ready,
+            preferredTargetId: preferredTargetId, aimAtGround: ground,
+            contactTechnique: close || descriptor.Plan?.Body?.ControlsStance == true);
+    }
+
+    internal static CombatActionPurpose ResolvePurpose(ActiveAbilityTacticalProfile tactical)
     {
         CombatActionPurpose purpose = CombatActionPurpose.None;
         if (tactical.Offensive > 0f) purpose |= CombatActionPurpose.Offense;

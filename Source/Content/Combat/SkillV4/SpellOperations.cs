@@ -47,7 +47,11 @@ internal static class SpellOperations
         var cast = Cast(effect);
         if (!cast.Allows(effect.Part.Step.Aim)) return;
         var target = cast.LocalCaster;
-        if (!cast.ConfirmEffect(effect.Part, () => { target.Move(effect.Part.Step.Aim); return true; })) return;
+        if (!cast.ConfirmEffect(effect.Part, () =>
+        {
+            target.Move(effect.Part.Step.Aim);
+            return (target.Foot - effect.Part.Step.Aim).sqrMagnitude < .0001f;
+        })) return;
         effect.Emit(new SpellEvent(SpellEventKind.Arrived, target.Foot, target.Id));
     }
 
@@ -87,7 +91,8 @@ internal static class SpellOperations
             var end = Vector3.MoveTowards(foot, (Vector2)centre, .6f);
             if (foot == end || cast.Local.Wall(Vector2Int.FloorToInt(end))) continue;
             target.Move(end);
-            effect.Emit(new SpellEvent(SpellEventKind.Pulled, end, target.Id, Vector3.Distance(foot, end), from: foot));
+            if (target.Foot != foot)
+                effect.Emit(new SpellEvent(SpellEventKind.Pulled, target.Foot, target.Id, Vector3.Distance(foot, target.Foot), from: foot));
         }
     }
 
@@ -142,7 +147,7 @@ internal static class SpellOperations
         if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
         double now = cast.Local.Time;
-        var group = target.Friendly == cast.LocalCaster.Friendly ? ControlGroup.None : CombatControl.NativeGroup(key);
+        var group = target.Allied(cast.LocalCaster) ? ControlGroup.None : CombatControl.NativeGroup(key);
         seconds = CombatControl.Duration(target.Balance, group, seconds, target.Power - cast.CasterPower, now);
         if (seconds <= 0f || target.Status(key)?.Until >= now + seconds) return;
         if (!cast.ConfirmEffect(effect.Part, () => target.Apply(key, now, seconds, damage) != null)) return;
