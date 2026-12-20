@@ -25,6 +25,8 @@ internal static class WorldSaveContent
             { BeforeActors = true });
         WorldEnvironmentSaveService.Initialize();
         var actors = ModClass.I.WorldSaves.Actors;
+        actors.Register(new SaveSection<ActorExtend, Core.Combat.CombatBalance>("combat_balance", "韧性与控制", 1,
+            actor => actor.Balance, (actor, data) => actor.Balance = data));
         actors.Register(new SaveSection<ActorExtend, CharacterSaveData>("character", "人物基础", 1,
             CharacterSaveService.CaptureCharacter, CharacterSaveService.RestoreCharacter,
             CharacterSaveService.ValidateCharacter));

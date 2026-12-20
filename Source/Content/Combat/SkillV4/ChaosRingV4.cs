@@ -21,7 +21,7 @@ internal static class ChaosRingV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(entropy: 1f))],
     };
 
-    private sealed class RingShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch, ISpellPartArt
+    private sealed class RingShape : SpellShape, ISceneContacts, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -31,7 +31,7 @@ internal static class ChaosRingV4
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
+                part.MoveOrigin((Vector2)cast.Foot, part.Step.Forward);
             Art(cast.Visuals, part);
         }
 
@@ -91,17 +91,15 @@ internal static class ChaosRingV4
             if (time >= BaseSweepEnd || time >= elapsed) return;
             float end = Mathf.Min(BaseSweepEnd, elapsed);
             Vector2 centre = frame.Position;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             current.Clear();
-            foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius + 3f, enemies))
+            foreach (var (id, foot) in cast.GroundTargets(centre, radius + 3f, false))
             {
-                if (actor.isInAir() || touched.Contains(actor.id)) continue;
-                Vector3 foot = new(actor.current_position.x, actor.current_position.y, actor.position_height);
-                Vector3 old = previous.TryGetValue(actor.id, out Vector3 prior) ? prior : foot;
-                if (time < SlowAt && Touch(actor.id, centre, old, foot, time, Mathf.Min(end, SlowAt), elapsed, contacts) ||
-                    end > SlowAt && Touch(actor.id, centre, old, foot, Mathf.Max(time, SlowAt), end, elapsed, contacts))
-                    touched.Add(actor.id);
-                else current[actor.id] = foot;
+                if (touched.Contains(id)) continue;
+                Vector3 old = previous.TryGetValue(id, out Vector3 prior) ? prior : foot;
+                if (time < SlowAt && Touch(id, centre, old, foot, time, Mathf.Min(end, SlowAt), elapsed, contacts) ||
+                    end > SlowAt && Touch(id, centre, old, foot, Mathf.Max(time, SlowAt), end, elapsed, contacts))
+                    touched.Add(id);
+                else current[id] = foot;
             }
             (previous, current) = (current, previous);
             time = end;

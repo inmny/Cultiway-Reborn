@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.Components;
+using Cultiway.Core.Pathfinding;
 using Cultiway.Core.SubWorlds.Objects;
 using Friflo.Engine.ECS;
 using Cultiway.Utils.Extension;
@@ -14,6 +15,10 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
 {
     private readonly Systems.Logic.StatusTickSystem.ResidentTicks statusTicks = new();
 
+    /// <summary>重生失败可能撤走角色，离开枚举后再处理到期的身体。</summary>
+    private readonly List<Entity> dueBodies = new();
+    private readonly List<long> landed = new();
+
     /// <summary>独立动画按在场时钟越过关键帧，镜头隐藏时同样生效。</summary>
     private void TickResidents()
     {
@@ -25,6 +30,14 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
             var self = Combat?.ReadBody(entry.Key);
             var actor = self?.Person ?? (actorId > 0 ? World.world.units.get(actorId) : null);
             if (actor?.data == null) continue;
+            if (!actor.hasHealth() && motion.Animation is { } falling)
+            {
+                motion.MovementLocked = true;
+                if (falling.Descend(Clock.Profile.fixed_step)) landed.Add(actorId);
+                entry.Value.GetComponent<Position>().value.z = falling.Height;
+                motion.Flying = falling.Height > 0;
+                continue;
+            }
             // 原版的逐帧缩放随人物批次一起挂起。切换形态期间，视图和接触每步取相同的当前尺度。
             bool morph = resident.ActorAssetId != actor.asset.id;
             bool scaling = actor.actor_scale != actor.target_scale && actor.target_scale > 0f;
@@ -41,9 +54,26 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
                 self.Height = Content.Combat.SpatialActorPose.Height(actor);
                 self.Maximum = actor.getMaxHealth();
             }
+            // 挂起的批次不会替当地来客刷新属性。由本地时钟在生效、解除或换装后刷新一次。
+            if (actor.isStatsDirty())
+            {
+                actor.updateStats();
+                motion.MoveSpeedTilesPerSecond = Mathf.Max(.5f, actor.stats["speed"] * PathfindingConfig.Default.WalkSpeedScale);
+                if (self != null) self.Maximum = actor.getMaxHealth();
+            }
+            motion.MovementLocked = Core.Combat.CombatControl.BlocksMovement(actor);
             if (actor.TryGetExtend(out var owner))
             {
                 statusTicks.Advance(owner.E, Clock.Profile.fixed_step);
+                if (owner.HasComponent<Content.Components.Nirvana>())
+                {
+                    motion.MovementLocked = true;
+                    ref var phase = ref owner.E.GetComponent<Content.Components.Nirvana>();
+                    if (Clock.LocalTime * Content.YaoBeasts.YaoTime.UnitsPerSecond >= phase.ExpiresAt ||
+                        (long)Clock.LocalTime != (long)(Clock.LocalTime - Clock.Profile.fixed_step))
+                        dueBodies.Add(owner.E);
+                    continue;
+                }
                 if (owner.E.TryGetComponent(out Skills.Components.SkillCooldownRuntime cooldown))
                     cooldown.Advance(Clock.Profile.fixed_step);
             }
@@ -51,15 +81,42 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
             if (animation == null) continue;
             ref var position = ref entry.Value.GetComponent<Position>();
             var target = Combat?.TargetOf(entry.Key);
-            if (target != null && animation.CanTurn && Mathf.Abs(target.Foot.x - position.x) > .1f)
-                motion.FacingRight = target.Foot.x > position.x;
-            var attack = animation.Advance(Clock.Profile.fixed_step, position.value, target, self,
-                Navigation.IsTerrainPassable(motion.CurrentTileIndex), motion.FacingRight);
+            if (Core.Combat.CombatControl.Incapacitated(actor)) continue;
+            bool canLand = Navigation.IsTerrainPassable(motion.CurrentTileIndex);
+            var memory = animation.Memory;
+            if (Clock.LocalTime >= animation.Reconsider || (target?.Person?.id ?? 0) != memory.Target && target != null)
+            {
+                bool searching = memory.Remember(Clock.LocalTime, position.value, target?.Person?.id ?? 0,
+                    target?.Foot, memory.Target != 0 && Combat?.Scene.FindPerson(memory.Target)?.Alive == true);
+                memory.Intent = animation.Observe(actorId, actor.getHealthRatio(), position.value, target?.Foot, canLand, searching).Choose();
+                animation.Reconsider = Clock.LocalTime + (target == null ? .55 : .18);
+                if (animation.CanTurn && target != null) motion.FacingRight = target.Foot.x > position.x;
+                if (animation.CanTurn && !Tasks.Owns(entry.Key) && animation.Destination(actorId, position.value) is { } goal)
+                {
+                    var cell = Vector2Int.FloorToInt(goal);
+                    if (Grid.Contains(cell.x, cell.y)) Tasks.TryStart(ActorTaskPlan.Roam, entry.Key, Grid.GetIndex(cell.x, cell.y));
+                }
+            }
+            if (animation.CanTurn) animation.Right = motion.FacingRight;
+            bool attack = animation.Advance(Clock.Profile.fixed_step, canLand);
+            if (!animation.CanTurn && Tasks.IsRunning(entry.Key, ActorTaskPlan.Roam)) CancelTask(entry.Key);
+            motion.FacingRight = animation.Right;
             motion.Flying = animation.Airborne;
             position.value.z = animation.Height;
-            if (attack) Combat?.Strike(entry.Key, animation, motion.FacingRight);
+            if (attack && !Core.Combat.CombatControl.BlocksCast(actor)) Combat?.Strike(entry.Key, animation, motion.FacingRight);
         }
         statusTicks.Flush();
+        foreach (var entity in dueBodies)
+        {
+            if (entity.IsNull || !entity.HasComponent<Content.Components.Nirvana>() ||
+                !entity.TryGetComponent(out ActorBinder binder) || binder.Actor?.data?.id != binder.ID ||
+                !ModClass.I.SubWorldManager.TryGetVisitor(binder.ID, out long world, out _) || world != InstanceId) continue;
+            var phase = entity.GetComponent<Content.Components.Nirvana>();
+            Content.YaoBeasts.YaoNirvanaService.Update(binder.Actor.GetExtend(), ref phase);
+        }
+        dueBodies.Clear();
+        foreach (long person in landed) ModClass.I.SubWorldManager.ReleaseFallen(person, true);
+        landed.Clear();
     }
 
     private readonly Dictionary<long, Entity> actors = new();

@@ -25,7 +25,7 @@ internal static class FissureRidgeV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class RidgeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class RidgeShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -36,7 +36,7 @@ internal static class FissureRidgeV4
         {
             Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromFoot)
-                part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
+                part.MoveOrigin((Vector2)cast.Foot, part.Step.Forward);
         }
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
@@ -91,8 +91,12 @@ internal static class FissureRidgeV4
         private Vector2 Across => new(-Forward.y, Forward.x);
         private Vector2 At(float distance) => origin + Forward * distance;
 
-        internal bool Open(Vector2 point) => OpenTile(World.world.GetTile(Mathf.FloorToInt(point.x),
-            Mathf.FloorToInt(point.y)), scope);
+        internal bool Open(Vector2 point)
+        {
+            var cell = Vector2Int.FloorToInt(point);
+            if (cast.Local == null) return OpenTile(World.world.GetTile(cell.x, cell.y), scope);
+            return cast.Local.Contains(point) && !cast.Local.Wall(cell) && !cast.Local.Wet(cell);
+        }
 
         private bool OpenOrFlying(Vector2 point) => !Placed || Open(point);
 
@@ -109,7 +113,7 @@ internal static class FissureRidgeV4
             {
                 float planned = length * (ridges.Count + 1) / SectionCount;
                 float wanted = Mathf.Lerp(guide, planned, Mathf.InverseLerp(segmentStart, segmentEnd, elapsed));
-                bool hit = FirstBlock(World.world, scope, origin, Forward, halfWidth, wanted, out front, out Vector2 point);
+                bool hit = FirstBlock(Open, origin, Forward, halfWidth, wanted, out front, out Vector2 point);
                 if (!hit && elapsed < segmentEnd) break;
                 float when = hit ? Mathf.Lerp(segmentStart, segmentEnd, Mathf.InverseLerp(guide, planned, front)) : segmentEnd;
                 float fraction = Mathf.InverseLerp(current, elapsed, when);
@@ -143,16 +147,14 @@ internal static class FissureRidgeV4
             var ground = GroundCoverageV4.Resolve(cast, strip, surface: GroundCoverageV4.Surface.Ground, accepts: Open);
             contacts.Add(new SpellContact(fraction, new SpellEvent(SpellEventKind.Ground, centre,
                 direction: Forward, ground: ground)));
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id,
-                cast.AttackKingdom ?? cast.Caster.kingdom, cast.Order.Object?.getID() ?? 0L);
-            foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies))
+            foreach (var actor in cast.Opponents(centre, radius, cast.Order.Object?.getID() ?? 0L))
             {
-                Vector2 foot = actor.current_position, offset = foot - origin;
+                Vector2 foot = actor.Foot, offset = foot - origin;
                 float distance = Vector2.Dot(offset, Forward);
-                if (!Grounded(actor) || distance < ridge.From || distance > ridge.To ||
+                if ((cast.Local == null ? !Grounded(actor.Person) : actor.Foot.z > .0001f) || distance < ridge.From || distance > ridge.To ||
                     Mathf.Abs(Vector2.Dot(offset, Across)) > halfWidth || !Open(foot) || !WorldSpellEffects.IncludesGround(ground, foot)) continue;
                 contacts.Add(new SpellContact(fraction,
-                    new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: Forward, ground: ground)));
+                    new SpellEvent(SpellEventKind.Actor, foot, actor.Id, direction: Forward, ground: ground)));
             }
         }
 

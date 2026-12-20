@@ -44,8 +44,7 @@ internal sealed partial class SubWorldSimulation
             var actor = resident.SourceActorId > 0 ? World.world.units.get(resident.SourceActorId) : null;
             float poison = asset.traits?.Contains("poison_immune") == true || actor?.hasTrait("poison_immune") == true
                 ? 0 : climate.Poison;
-            bool hunter = asset.default_subspecies_traits?.Contains("diet_carnivore") == true ||
-                asset.kingdom_id_wild == KingdomAssets.Carnivorous?.id;
+            bool hunter = Core.ActorAI.Wildlife.Hunts(asset, actor);
             activity.AgeMonths++;
             if (activity.AgeMonths == 24) layer.Matured++;
             if (activity.RestMonths > 0) activity.RestMonths--;

@@ -544,7 +544,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         }
         if (Local != null)
         {
-            if (part.Step.Shape is ISceneBody bodyShape && part.Recipe.CloseStrike)
+            if (part.Step.Shape is ISceneBody bodyShape)
             {
                 var control = bodyShape.Prepare(part, this);
                 if (control == null) return false;
@@ -596,7 +596,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (part.Recipe.Source != null) UpdateSourceAim(part);
         if (Local != null)
         {
-            if (part.Recipe.CloseStrike && part.Step.Shape is ISceneBody and IWorldSpellLaunch bodyLaunch)
+            if (part.Step.Shape is ISceneBody and IWorldSpellLaunch bodyLaunch)
                 bodyLaunch.UpdateLaunch(this, part);
             if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
             return;
@@ -936,27 +936,81 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted, direction: next.Forward), confirm));
         }
         if ((query & SpellEventKind.Actor) == 0) return;
-        Vector2 centre = (from + to) * .5f;
-        float reach = Vector2.Distance(from, to) * .5f + Mathf.Max(first.Reach, last.Reach) + 2f;
-        var enemies = new CombatTargeting.CastEnemies(Source.id, AttackKingdom);
-        // 粗查只排除沿整段路径都碰不到的脚点。范围来自相同的体积，保留两端变形与对角余量。
+        SweepActors(part, first, last, from, to, next, results);
+    }
+
+    /// <summary>两个空间使用同一个时间片、运动包围范围和连续求交。各自只提供候选与前后脚点。</summary>
+    private void SweepActors(SpellInstance part, SpellVolume first, SpellVolume last, Vector3 from,
+        Vector3 to, SpellFrame next, List<SpellContact> results)
+    {
         var limits = SpellVolume.SweepBounds(first, last, to - from, .42f);
+        var interval = MotionInterval(part, next.Age);
         flightBodies ??= new List<FlightBody>();
         flightBodies.Clear();
-        var interval = MotionInterval(part, next.Age);
-        foreach (Actor target in CombatTargeting.CandidateChunks(centre, reach))
+        if (Local == null)
         {
-            Vector2 position = target.current_position;
-            if (!enemies.Matches(target) || !Allows(position)) continue;
-            Vector3 foot = new(position.x, position.y, target.position_height);
-            Vector3 previous = Fields.PreviousFoot(target, foot);
+            Vector2 centre = (from + to) * .5f;
+            float reach = Vector2.Distance(from, to) * .5f + Mathf.Max(first.Reach, last.Reach) + 2f;
+            var enemies = new CombatTargeting.CastEnemies(Source.id, AttackKingdom);
+            foreach (Actor target in CombatTargeting.CandidateChunks(centre, reach))
+            {
+                Vector2 position = target.current_position;
+                if (!enemies.Matches(target) || !Allows(position)) continue;
+                Vector3 foot = new(position.x, position.y, target.position_height);
+                Include(target.id, SpatialActorPose.Height(target), Fields.PreviousFoot(target, foot), foot);
+            }
+        }
+        else
+        {
+            targetRules ??= new();
+            if (!targetRules.TryGetValue(part.Recipe, out var rule))
+                targetRules.Add(part.Recipe, rule = new TargetRule(part.Recipe));
+            if ((rule.Events & SpellEventKind.Braked) != 0 &&
+                (part.Step.TargetId == LocalCaster.Id || part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource))
+            {
+                results.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, LocalCaster.Foot, LocalCaster.Id)));
+                return;
+            }
+            foreach (var target in Local.Fighters)
+            {
+                if (!target.Alive || target.Allied(LocalCaster) != rule.Friendly) continue;
+                if (rule.Friendly && target == LocalCaster && part.Step.TargetId != LocalCaster.Id) continue;
+                if (rule.Recipient != null)
+                {
+                    if (target.Id != part.Step.TargetId || next.Progress < 1f) continue;
+                    if (Vector2.Distance(target.Foot, to) <= .42f && Mathf.Abs(target.Foot.z - to.z) <= 1f)
+                    {
+                        results.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, to, target.Id, direction: next.Forward)));
+                        continue;
+                    }
+                }
+                Include(target.Id, target.Height, Local.Runtime == null ? target.Foot : target.PreviousFoot, target.Foot);
+            }
+        }
+        SweepBodies(first, last, from, to, results);
+
+        void Include(long id, float height, Vector3 previous, Vector3 foot)
+        {
             var start = Vector3.Lerp(previous, foot, interval.Start);
             var end = Vector3.Lerp(previous, foot, interval.End);
             if (Mathf.Max(start.x, end.x) < limits.xMin || Mathf.Min(start.x, end.x) > limits.xMax ||
-                Mathf.Max(start.y, end.y) < limits.yMin || Mathf.Min(start.y, end.y) > limits.yMax) continue;
-            flightBodies.Add(new FlightBody(target.id, start, SpatialActorPose.Height(target), end - start));
+                Mathf.Max(start.y, end.y) < limits.yMin || Mathf.Min(start.y, end.y) > limits.yMax) return;
+            flightBodies.Add(new FlightBody(id, start, height, end - start));
         }
-        SweepBodies(first, last, from, to, results);
+    }
+
+    /// <summary>效果只读取当前空间里的真实脚点与高度，人物编号由所在空间解释。</summary>
+    internal IEnumerable<(long Id, Vector3 Foot, float Height, Actor Person)> Opponents(Vector2 centre, float radius, long named = 0)
+    {
+        if (Local != null)
+        {
+            foreach (var body in LocalTargets(centre, radius))
+                yield return (body.Id, body.Foot, body.Height, body.Person);
+            yield break;
+        }
+        var enemies = new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom, named);
+        foreach (var actor in CombatTargeting.EnemiesAround(centre, radius, enemies))
+            yield return (actor.id, SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor), actor);
     }
 
     /// <summary>弧线在同一帧内可能分为多次求交，每次只取该段对应的目标运动。</summary>

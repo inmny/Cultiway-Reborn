@@ -17,7 +17,7 @@ internal static class SandSprayV4
         Duration = Travel,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFan, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth)],
     };
@@ -31,17 +31,15 @@ internal static class SandSprayV4
         float reach = SandSprayCast.Range * frame.Size.y;
         float cosine = Mathf.Cos(HalfAngle * frame.Size.x * Mathf.Deg2Rad);
         var walls = new List<Vector2Int>();
-        ReadWalls(World.world, origin, reach, cast.Order.WorldScope, walls);
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-            context.Part.Step.TargetId);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(origin, reach, enemies))
+        if (cast.Local == null) ReadWalls(World.world, origin, reach, cast.Order.WorldScope, walls);
+        foreach (var actor in cast.Opponents(origin, reach, context.Part.Step.TargetId))
         {
-            Vector2 foot = actor.current_position;
+            Vector2 foot = actor.Foot;
             Vector2 offset = foot - origin;
             float distance = offset.magnitude;
             if (distance < InnerRange || Vector2.Dot(offset, frame.Forward) < distance * cosine ||
-                !cast.Allows(foot) || FirstObstruction(origin, foot, walls) <= 1f) continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: frame.Forward));
+                !cast.Allows(foot) || (cast.Local == null ? FirstObstruction(origin, foot, walls) <= 1f : !cast.Local.ClearPath(origin, foot))) continue;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.Id, direction: frame.Forward));
         }
     }
 

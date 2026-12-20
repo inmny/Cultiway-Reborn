@@ -49,6 +49,14 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
     int portal = (int)Read(gate, "Tile");
     // 各场都沿实际通路选择无遮挡的远点。控制目标，避免把自主走位的差别算成弹道误差。
     var survey = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[] {root}, null);
+    // 出口附近可能贴着山壁。无障碍读档样本还要给整圈待发留出空间，避免把合法拦截误判为读档丢剑。
+    if (!cross)
+    {
+        var open = new HashSet<int>(((IEnumerable)Call(root, "ReachableGround", portal, 32)).Cast<int>());
+        int width = (int)Read(Read(root, "Grid"), "Width");
+        portal = open.OrderByDescending(t => Enumerable.Range(-4, 9).Sum(x =>
+            Enumerable.Range(-4, 9).Count(y => open.Contains(t + x + y * width)))).ThenBy(t => t).First();
+    }
     var start = (Vector3)Call(root, "GetTileCenter", portal);
     int destination = ((IEnumerable)Call(root, "ReachableGround", portal, 8)).Cast<int>()
         .Where(i => (bool)Call(survey, "ClearPath", start, Call(root, "GetTileCenter", i)))
@@ -134,6 +142,8 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
             var receipt = apply.Invoke(null, new object[] {lead, Cultiway.Content.StatusEffects.Poison, 12f,
                 12f, ElementComposition.Static.Poison, rival});
             Check(!((Entity)Read(receipt, "Instance")).IsNull, "未能施毒");
+            // 本项检查净化前后的真实毒伤，排除随机兼修的自动法力护盾。
+            lead.setMana(0);
             int hp = lead.data.health;
             double time = Now(upper);
             await Game.WaitUntil(() => Now(upper) > time + 1.2, 300);
@@ -164,8 +174,12 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
     }
     object Flying() => spells.Cast<object>().FirstOrDefault(c => Read(c, "LocalCaster") == body &&
         (string)Read(c, "ability") == abilityId && (bool)Read(c, "HasReleased") && !(bool)Read(c, "Settled"));
-    await Game.WaitUntil(() => Flying() != null, 600);
-    Call(upper, "SetPaused", true);
+    // 软件渲染一帧可能走过多个逻辑步。第一支剑刚离手就在本层停表，避免短途剑先命中退出。
+    var afterStep = root.GetType().GetField("AfterStep", Flags);
+    Action freeze = () => { if (Flying() != null) Call(upper, "SetPaused", true); };
+    afterStep.SetValue(root, (Action)afterStep.GetValue(root) + freeze);
+    try { await Game.WaitUntil(() => Flying() != null && (bool)Read(upper, "IsPaused"), 600); }
+    finally { afterStep.SetValue(root, (Action)afterStep.GetValue(root) - freeze); }
     int members = ((IList)Read(Read(Flying(), "runner"), "Parts")).Count;
     var shot = Flying();
     if (cross)

@@ -1,3 +1,4 @@
+using Cultiway.Core.ActorAI;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -34,8 +35,28 @@ internal sealed partial class SubWorldSimulation
     internal static void MeetResidents(SubWorldManager manager, SubWorldRuntime space)
     {
         if (space.Clock.IsPaused || space.Combat != null || space.Battle.NextEncounter > space.Clock.LocalTime) return;
-        var people = manager.GetVisitors(space).Where(p => p.Actor.isAlive()).ToArray();
+        var people = manager.GetVisitors(space).Where(p => p.Actor.isAlive() && p.Actor.hasHealth()).ToArray();
         space.Battle.NextEncounter = space.Clock.LocalTime + .35;
+        foreach (var (hunter, local) in people)
+        {
+            if (!Wildlife.HungryHunter(hunter) || !space.TryGetActor(local, out var body)) continue;
+            var origin = body.GetComponent<Position>().value;
+            Actor prey = null;
+            float nearest = 144f;
+            foreach (var (other, id) in people)
+            {
+                if (!Wildlife.Edible(hunter, other) || !space.TryGetActor(id, out var target)) continue;
+                float distance = (target.GetComponent<Position>().value - origin).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                prey = other;
+            }
+            if (prey == null) continue;
+            Wildlife.Pursue(hunter, prey);
+            foreach (var (ally, id) in people)
+                if (Wildlife.PackMate(hunter, ally) && space.TryGetActor(id, out var mate) &&
+                    (mate.GetComponent<Position>().value - origin).sqrMagnitude <= 36) Wildlife.Pursue(ally, prey);
+        }
         bool start = space.Battle.Engagements.Count > 0 || space.Battle.Flights.Count > 0 || space.Battle.Effects.Count > 0 && people.Any(p => space.Battle.Effects.ContainsKey(p.Actor.id));
         for (int i = 0; i < people.Length; i++)
         for (int j = i + 1; j < people.Length; j++)
@@ -171,7 +192,7 @@ internal sealed partial class SubWorldSimulation
             ReadBody(p.Target) is { Alive: true } target ? target : null;
 
         /// <summary>以动画跨过的原始攻击掩模选区，改变当地地表，伤害与其他攻击共用一次结算。</summary>
-        public void Strike(long local, NativeFlight animation, bool right)
+        public void Strike(long local, AerialAction animation, bool right)
         {
             var body = ReadBody(local);
             if (body is not { Alive: true } || !animation.Vertical && WorldLawLibrary.world_law_peaceful_monsters.isEnabled()) return;
@@ -187,18 +208,18 @@ internal sealed partial class SubWorldSimulation
                 if (space.Buildings.TryGetAtTile(tile, out _))
                 {
                     if (WorldInfluence.ContactBuilding(space, tile, 2.5f * WorldInfluence.Rules.Strength,
-                        acid ? SpellV4Decorations.Poison : SpellV4Decorations.Fire, ref structures)) scene.ObjectChanges++;
+                        animation.Material, ref structures)) scene.ObjectChanges++;
                     continue;
                 }
                 if (!animation.Vertical) changed |= WorldInfluence.ChangeSurface(space, tile,
-                    acid ? SpellV4Decorations.Poison : SpellV4Decorations.Fire);
+                    animation.Material);
             }
             if (changed) space.PublishTerrain();
             foreach (var target in scene.Fighters)
             {
                 if (!target.Alive || body.Allied(target) || !animation.Covers(Vector2Int.FloorToInt(target.Foot) - origin, right)) continue;
-                float force = Mathf.Max(1, body.Person.stats[S.damage]);
-                Hit(body, target, force, acid ? ElementComposition.Static.Wood : ElementComposition.Static.Fire, target.Foot);
+                float force = animation.Force(body.Person);
+                Hit(body, target, force, animation.Element, target.Foot);
                 if (target.Alive && !animation.Vertical && target.Person != null && !target.Person.hasTrait(acid ? "poison_immune" : "fire_proof"))
                     target.Apply(acid ? "poison" : "burn", scene.Time, 3, force * .05f);
             }
@@ -213,7 +234,7 @@ internal sealed partial class SubWorldSimulation
         {
             foreach (var (actor, local) in manager.GetVisitors(space))
             {
-                if (people.ContainsKey(local) || !actor.isAlive() || !space.TryGetActor(local, out var entity)) continue;
+                if (people.ContainsKey(local) || !actor.isAlive() || !actor.hasHealth() || !space.TryGetActor(local, out var entity)) continue;
                 var body = scene.Add(entity.GetComponent<Position>().value, !space.Animals.ContainsKey(local),
                     actor.asset.id, actor.getMaxHealth());
                 body.Person = actor;
@@ -222,6 +243,7 @@ internal sealed partial class SubWorldSimulation
                 body.RestoreEffects(space.Battle, scene.Time);
                 if (space.Battle.Balance.Remove(actor.id, out var balance)) body.Balance = balance;
                 var owner = actor.GetExtend();
+                body.Balance = owner.Balance ??= body.Balance;
                 body.ScaleCapacity = BattleSpellScale.Capacity(owner);
                 body.Power = owner.GetPowerLevel();
                 body.Health = actor.data.health;
@@ -476,16 +498,16 @@ internal sealed partial class SubWorldSimulation
                 space.CancelTask(p.Local);
             }
             p.Target = picked.Id;
-            if (space.TryGetActor(p.Local, out var subject) && subject.GetComponent<SubWorldMovement>().Animation is { } flight)
-            {
-                if (flight.CanTurn && !space.Tasks.Owns(p.Local) &&
-                    Vector2.Distance(body.Foot, people[p.Target].Body.Foot) > flight.PursuitDistance)
-                    space.Tasks.TryStart(Core.ActorAI.ActorTaskPlan.Roam, p.Local, scene.Site(people[p.Target].Body.Foot));
+            if (SpiritBond.IsKeeper(actor) && SpiritBond.Other(actor) is { } companion &&
+                scene.FindPerson(companion.id) is { Alive: true } pet && (body.Foot - pet.Foot).sqrMagnitude <= 36)
+                SpiritBond.Defend(actor, companion, people[p.Target].Actor);
+            if (space.TryGetActor(p.Local, out var subject) && subject.GetComponent<SubWorldMovement>().Animation != null)
                 return;
-            }
             if (p.Weapon != null || body.Afflicted(scene.Time) || scene.Time < p.Next || p.StrikeTarget != 0) return;
             var target = people[p.Target].Body;
             CaptureActions(p, input, target);
+            if (input.Actions.Length == 0 && input.WeaponDistance <= 0)
+                input.WeaponDistance = ContactReach(p, target);
             if (!space.Tasks.Owns(p.Local)) CapturePositions(input, target);
             requests.Add(input);
         }
@@ -499,6 +521,14 @@ internal sealed partial class SubWorldSimulation
             Add(from);
             if (input.Actions.Length > 0)
                 CombatWorldService.SampleFootwork(from, centre, input.TargetLead, input.Actions, input.Enemies, Add);
+            // 狭路中的动物也需要紧贴目标的可达位置。按格心采样，避免斜向取整漏掉近侧空位。
+            if (input.Actions.Length == 0)
+            {
+                Add(centre + Vector2.right);
+                Add(centre + Vector2.left);
+                Add(centre + Vector2.up);
+                Add(centre + Vector2.down);
+            }
             Vector2 outward = (from - centre).normalized;
             Vector2 side = new(-outward.y, outward.x);
             for (int distance = 1; distance <= 4; distance++)
@@ -532,6 +562,9 @@ internal sealed partial class SubWorldSimulation
             }
         }
 
+        private static float ContactReach(Participant p, Fighter target) =>
+            Mathf.Min(Mathf.Max(1f, p.Actor.stats[S.range]), Mathf.Max(1f, p.Body.Height + target.Height));
+
         /// <summary>并行规划汇合后按原采样顺序复验距离和敌意再提交。</summary>
         private void Execute(Participant p, CombatPlan plan, Fighter target)
         {
@@ -546,7 +579,7 @@ internal sealed partial class SubWorldSimulation
             scene.Attacker = body;
             if (Choose(p, plan, target, distance)) return;
             p.Next = scene.Time + .35;
-            float reach = Mathf.Min(Mathf.Max(1f, actor.stats[S.range]), body.Height + target.Height);
+            float reach = ContactReach(p, target);
             if (distance <= reach + ActorHitBoundary.Radius(target.Height) && scene.ClearPath(body.Foot, target.Foot))
             {
                 p.Next = scene.Time + Mathf.Max(.22f, 1f / Mathf.Max(.1f, actor.stats[S.attack_speed]));
@@ -554,7 +587,8 @@ internal sealed partial class SubWorldSimulation
                 if (space.Tasks.Owns(p.Local)) space.CancelTask(p.Local);
                 p.StrikeAt = scene.Time + .14;
                 p.StrikeTarget = target.Id;
-                p.StrikeAim = offset.sqrMagnitude > .0001f ? offset.normalized : Vector3.right;
+                var aim = offset + Vector3.forward * (.5f * (target.Height - body.Height));
+                p.StrikeAim = aim.sqrMagnitude > .0001f ? aim.normalized : Vector3.right;
                 return;
             }
             if (space.Tasks.Owns(p.Local) || plan.MovementCommand != CombatMovementCommand.Move) return;
@@ -572,7 +606,7 @@ internal sealed partial class SubWorldSimulation
             var owner = p.Body;
             if (target is not { Alive: true } || owner.Allied(target) || owner.Afflicted(scene.Time) ||
                 CombatControl.Incapacitated(p.Actor)) return;
-            float reach = Mathf.Min(Mathf.Max(1f, p.Actor.stats[S.range]), owner.Height + target.Height);
+            float reach = ContactReach(p, target);
             var start = owner.Foot + Vector3.forward * (.5f * owner.Height);
             var end = start + p.StrikeAim * reach;
             float force = Mathf.Max(1, p.Actor.stats[S.damage]);

@@ -68,7 +68,7 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>人物死亡后退还原版的死亡与掉落处理，移除当地的移动、工作和视图。</summary>
-    internal void ReleaseFallen(long id)
+    internal void ReleaseFallen(long id, bool landed = false)
     {
         if (!visitors.TryGetValue(id, out var visitor)) return;
         if (visitor.Actor.data != null && visitor.Actor.isAlive() && visitor.Actor.data.health > 0) return;
@@ -77,8 +77,27 @@ internal sealed partial class SubWorldManager
             // 受击会往当前批次排入死亡检查。挂起批次不会执行原版的帧末任务，
             // 在归还边界将同一个检查交给已恢复运行的批次，保留涅槃与击杀回调。
             var actor = visitor.Actor;
+            var animation = visitor.Local.IsNull ? null : visitor.Local.GetComponent<SubWorldMovement>().Animation;
+            if (animation != null && actor.isAlive() && !landed) return;
             parked.c_check_deaths.Remove(actor);
             parked.c_check_deaths.checkAddRemove();
+            if (landed && animation != null && actor.isAlive())
+            {
+                // 先在原身份和空间仍有效时确认战果，再撤回。主图入口不能收到第二次坠毁。
+                if (animation.Vertical && TryProject(actor, out var point))
+                {
+                    for (int n = 0; n < 24; n++)
+                    {
+                        float angle = n * 2.4f;
+                        float speed = 1.5f + n % 5;
+                        var velocity = new UnityEngine.Vector3(UnityEngine.Mathf.Cos(angle) * speed,
+                            UnityEngine.Mathf.Sin(angle) * speed, 2 + n % 4);
+                        Visuals.SpatialVisualEffects.Particle(point, velocity, new UnityEngine.Color(1f, .57f, .19f),
+                            .12f + n % 3 * .045f, .48f, gravity: 10f);
+                    }
+                }
+                actor.checkDeath();
+            }
             Return(visitor, null);
             if (actor.isAlive() && !actor.hasHealth()) actor.batch.c_check_deaths.Add(actor);
         }

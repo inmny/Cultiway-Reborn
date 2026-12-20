@@ -141,12 +141,20 @@ internal static class SpiritBond
             if (missed >= 2) { Release(beast); return; }
         }
         Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
-        if (beast.has_attack_target || enemy == null || enemy == beast ||
-            !enemy.isAlive() || ModClass.I.SubWorldManager.IsAway(enemy) ||
-            !SkillTargetRelationResolver.IsHostile(keeper, enemy) || SkillTargetRelationResolver.IsFriendly(beast, enemy)) return;
-        beast.addAggro(enemy);
+        if (beast.has_attack_target || enemy == null || ModClass.I.SubWorldManager.IsAway(enemy) ||
+            !SkillTargetRelationResolver.IsHostile(keeper, enemy) || !Defend(keeper, beast, enemy)) return;
         beast.setAttackTarget(enemy);
+    }
+
+    /// <summary>由所在空间确认距离与敌意。灵兽只加入真实交战，禁止伤害同伴。</summary>
+    internal static bool Defend(Actor keeper, Actor beast, Actor enemy)
+    {
+        if (enemy == beast || enemy == keeper || !enemy.isAlive() || !beast.isAlive() ||
+            Other(beast) != keeper || !IsKeeper(keeper) || SkillTargetRelationResolver.IsFriendly(beast, enemy)) return false;
+        if (beast.isInAggroList(enemy)) return true;
+        beast.addAggro(enemy);
         Testing.SimulationLab.Active?.Session.Add("bond.defend");
+        return true;
     }
 
     /// <summary>借兽施法从已结契的实体取吻端或躯干表面。宿主受控、解约或涅槃都会终止候发。</summary>

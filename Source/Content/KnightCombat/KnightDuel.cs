@@ -66,6 +66,9 @@ internal sealed partial class KnightDuel : IDisposable
         SubWorldCombat.Fighter target = null)
     {
         grounded = returned = appliedSelf = false;
+        before.Clear();
+        after.Clear();
+        struck.Clear();
         triggered.Clear();
         guardRemaining = plan.Body.Guard.Capacity * plan.Power;
         groundGroups.Clear();
@@ -140,7 +143,7 @@ internal sealed partial class KnightDuel : IDisposable
             if (probe.Phase != AbilityCastPhase.Active || probe.BodyStage < 0 || !probe.AffectsActors(-1) ||
                 probe.BodyPose is not { } pose) continue;
             after.Clear();
-            binding.AppendContacts(pose, after);
+            ConstructedAbilityService.CollectBodyContacts(binding, probe, after, true);
             foreach (var shape in after)
             {
                 Vector3 centre = (shape.A + shape.B) * .5f;
@@ -167,7 +170,7 @@ internal sealed partial class KnightDuel : IDisposable
             float step = action.NextStep(time - action.Age);
             if (step <= 0) break;
             Vector3 foot = FootAt(action.Age + step);
-            if (!scene.Wall(Vector2Int.FloorToInt(foot))) caster.Move(foot);
+            if (scene.ClearPath(caster.Foot, foot) && !scene.Wall(Vector2Int.FloorToInt(foot))) caster.Move(foot);
             action.UpdateBody(binding.Frame(caster.Foot, Height, body.Support(action.Age + step)));
             action.UpdateInputs(new AbilityInputs(caster.Foot, aim, direction, Height));
             action.Advance(step, aim);
@@ -176,7 +179,10 @@ internal sealed partial class KnightDuel : IDisposable
                 appliedSelf = true;
                 if (plan.Use.SelfStatus is { } status) ApplyStatus(scene, caster, status, report);
             }
-            ResolveNodes(scene, report);
+            float interval = time - lastTime;
+            float from = interval > 0 ? Mathf.Clamp01((action.Age - step - lastTime) / interval) : 1;
+            float until = interval > 0 ? Mathf.Clamp01((action.Age - lastTime) / interval) : 1;
+            ResolveNodes(scene, report, from, until);
             if (action.BodyPose is not { } pose) continue;
             if (technique.ActiveUse.Flight is { } flight)
             {
@@ -185,13 +191,13 @@ internal sealed partial class KnightDuel : IDisposable
                 continue;
             }
             after.Clear();
-            binding.AppendContacts(pose, after);
+            ConstructedAbilityService.CollectBodyContacts(binding, action, after, true);
             if (!grounded && body.WeaponGround && action.Phase == AbilityCastPhase.Active)
                 StrikeGround(scene, report);
             if (action.Phase == AbilityCastPhase.Active && action.BodyStage >= 0 && action.AffectsActors(-1))
                 foreach (var target in scene.Fighters)
                     if (target.Alive && !caster.Allied(target) && scene.ClearPath(caster.Foot, target.Foot))
-                        Contact(scene, report, target);
+                        Contact(scene, report, target, from, until);
             before.Clear();
             before.AddRange(after);
         }
@@ -216,7 +222,7 @@ internal sealed partial class KnightDuel : IDisposable
     }
 
     /// <summary>武器之外的地波和友方护佑沿用原构造的生效窗口、部件、接触组和实际作用。</summary>
-    private void ResolveNodes(SubWorldCombat scene, Action<SpellEvent> report)
+    private void ResolveNodes(SubWorldCombat scene, Action<SpellEvent> report, float from, float until)
     {
         nodes.Clear();
         action.AppendContacts(nodes, includeEnd: true);
@@ -232,8 +238,9 @@ internal sealed partial class KnightDuel : IDisposable
                 if (!scene.ClearPath(caster.Foot, actor.Foot)) continue;
                 int groupId = action.ContactGroup(node);
                 if (!actor.Alive || triggered.Contains((groupId, actor.Id))) continue;
-                var body = ActorHitBoundary.Create(actor.Foot, actor.Height, Vector3.zero);
-                if (!AbilityPairSweep.Find(shape, shape, body, body, out _, out Vector3 point, out _)) continue;
+                var prior = BodyAt(scene, actor, from);
+                var body = BodyAt(scene, actor, until);
+                if (!AbilityPairSweep.Find(shape, shape, prior, body, out float at, out Vector3 point, out _)) continue;
                 SpellGroundFootprint? area = null;
                 if (plan.Nodes[node].GroundActorsOnly)
                 {
@@ -247,7 +254,7 @@ internal sealed partial class KnightDuel : IDisposable
                     }
                 }
                 triggered.Add((groupId, actor.Id));
-                action.ConfirmContact(node, 1f, point, actor.Id);
+                action.ConfirmContact(node, at, point, actor.Id);
                 var settled = WorldSpellCast.ResolveLocal(scene, actor, Strength * plan.Power * impact.DamageScale,
                     ElementComposition.Static.Earth, caster.Power);
                 if (settled.HealthLost > 0 || settled.ShieldAbsorbed > 0)
@@ -353,12 +360,20 @@ internal sealed partial class KnightDuel : IDisposable
         bow.Publish();
     }
 
-    private void Contact(SubWorldCombat scene, Action<SpellEvent> report, SubWorldCombat.Fighter target)
+    /// <summary>每个动作子段只使用对应时段的受击者位置，避免重复扫过整个世界步。</summary>
+    private static AbilityCapsule BodyAt(SubWorldCombat scene, SubWorldCombat.Fighter target, float fraction)
+    {
+        var point = scene.Runtime == null ? target.Foot : Vector3.Lerp(target.PreviousFoot, target.Foot, fraction);
+        return ActorHitBoundary.Create(point, target.Height, Vector3.zero);
+    }
+
+    private void Contact(SubWorldCombat scene, Action<SpellEvent> report, SubWorldCombat.Fighter target,
+        float from, float until)
     {
         int stage = action.BodyStage;
         if (struck.Contains((target.Id, stage))) return;
-        var body = ActorHitBoundary.Create(target.Foot, target.Height, Vector3.zero);
-        var prior = scene.Runtime == null ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, Vector3.zero);
+        var body = BodyAt(scene, target, until);
+        var prior = BodyAt(scene, target, from);
         foreach (var end in after)
         {
             var begin = end;

@@ -21,7 +21,7 @@ internal static class RoundThrowV4
     private static readonly ConditionalWeakTable<SpellInstance, SweepState> sweeps = new();
 
     internal static SpellRecipe Snowball { get; } = Make(new SnowShape(), SnowballCast.ReleaseAt,
-        SnowFlight, SnowDuration, new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(Slow, SpellOperations.Status("slow", SnowballCast.SlowTime)), SpellRepeat.OncePerPart,
+        SnowFlight, SnowDuration, new EffectRule(SpellEventKind.Actor, SpellOperations.OnPerson(Slow, "slow", SnowballCast.SlowTime), SpellRepeat.OncePerPart,
             emits: SpellEventKind.StatusApplied));
 
     internal static SpellRecipe LobStone { get; } = Make(new RockShape(), LobStoneCast.ReleaseAt,
@@ -129,10 +129,10 @@ internal static class RoundThrowV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
+        Actor actor = world.ContactPerson(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point)) return;
         var status = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.Slow, SnowballCast.SlowTime,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel());
+            world.PresentAuthor, world.CasterPower);
         context.EmitStatus(status);
     }
 

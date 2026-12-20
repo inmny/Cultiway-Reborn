@@ -35,21 +35,12 @@ internal static class LightningLinkV4
     {
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
-        if (cast.Local != null)
-        {
-            var next = cast.LocalTargets(hit.Point, JumpRange).Where(actor => actor.Id != hit.Target)
-                .OrderBy(actor => (actor.Foot - hit.Point).sqrMagnitude).FirstOrDefault();
-            if (next != null) Fork(context, next.Foot, next.Id);
-            return;
-        }
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
         Vector2 point = hit.Point;
-        Actor target = CombatTargeting.EnemiesAround(point, JumpRange, enemies)
-            .Where(actor => actor.id != hit.Target && cast.Allows(actor.current_position))
-            .OrderBy(actor => (actor.current_position - point).sqrMagnitude)
-            .ThenBy(actor => actor.id).FirstOrDefault();
-        if (target == null) return;
-        Fork(context, target.current_position, target.id);
+        var target = cast.Opponents(point, JumpRange)
+            .Where(actor => actor.Id != hit.Target && cast.Allows(actor.Foot))
+            .OrderBy(actor => ((Vector2)actor.Foot - point).sqrMagnitude)
+            .ThenBy(actor => actor.Id).FirstOrDefault();
+        if (target.Id != 0) Fork(context, target.Foot, target.Id);
     }
 
     private static void Fork(SpellEffectContext context, Vector3 foot, long id)
@@ -70,7 +61,7 @@ internal static class LightningLinkV4
         }, new CastAim(hit.Point, foot, axis, id));
     }
 
-    private sealed class LinkShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class LinkShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -113,18 +104,18 @@ internal static class LightningLinkV4
             LinkArt art = Art(cast.Visuals, next.Seed, part.Recipe.ArtScale, part.Recipe.GrowthSeconds);
             if (art.Spent) return SpellEventKind.None;
             art.Spent = true;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-                part.Step.TargetId);
-            float reach = LightningLinkCast.Range * WorldSpellEffects.GroundScale(next.ContactSize);
-            if (art.Jump) reach = JumpRange * WorldSpellEffects.GroundScale(next.ContactSize);
-            Vector2 origin = art.Jump ? art.Launch : cast.Caster.current_position;
-            Actor target = WorldSpellEffects.ActorAtSlot(part.Step, actor => enemies.Matches(actor) &&
-                (actor.current_position - origin).sqrMagnitude <= reach * reach && cast.Allows(actor.current_position));
-            if (target == null || ((Vector2)next.Position - target.current_position).sqrMagnitude > .60f * .60f)
-                return SpellEventKind.None;
-            Vector3 spot = SpatialActorPose.Foot(target) + Vector3.forward * (.54f * SpatialActorPose.Height(target));
+            float reach = (art.Jump ? JumpRange : LightningLinkCast.Range) * WorldSpellEffects.GroundScale(next.ContactSize);
+            Vector2 origin = art.Jump ? art.Launch : cast.Foot;
+            var step = part.Step;
+            Vector2 tip = next.Position;
+            var target = cast.Opponents(origin, reach, step.TargetId)
+                .Where(actor => ((Vector2)actor.Foot - tip).sqrMagnitude <= .36f && cast.Allows(actor.Foot))
+                .OrderByDescending(actor => actor.Id == step.TargetId)
+                .ThenBy(actor => ((Vector2)actor.Foot - tip).sqrMagnitude).ThenBy(actor => actor.Id).FirstOrDefault();
+            if (target.Id == 0) return SpellEventKind.None;
+            Vector3 spot = target.Foot + Vector3.forward * (.54f * target.Height);
             Vector2 direction = ((Vector2)(spot - art.Launch)).normalized;
-            contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, spot, target.id, direction: direction)));
+            contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, spot, target.Id, direction: direction)));
             return SpellEventKind.None;
         }
 

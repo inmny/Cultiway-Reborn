@@ -11,6 +11,9 @@ internal enum ControlGroup { None, Balance, Motion, Body, Mind, Silence }
 /// <summary>共用战斗控制判定，实际时长和位移仍由状态与运动执行者持有。</summary>
 public static partial class CombatControl
 {
+    /// <summary>控制、韧性与战斗状态使用同一所属世界。</summary>
+    internal static double LocalTime(Actor actor) => ModClass.I?.SubWorldManager?.TimeOf(actor) ?? World.world.getCurWorldTime();
+
     /// <summary>原生昏迷、模组身体控制和能力封锁分开。定身本身只影响步行。</summary>
     internal static bool Incapacitated(Actor actor) => actor.is_unconscious || actor.hasStatusStunned() ||
         actor.stats.hasTag(ActorControlTags.Staggered) || actor.stats.hasTag(ActorControlTags.Disabled);
@@ -96,7 +99,7 @@ public static partial class CombatControl
     /// <summary>只换算控制时长，伤害护盾的资源支付由原伤害入口负责。</summary>
     internal static float Duration(ActorExtend owner, ControlGroup group, float duration, float power)
     {
-        double now = World.world.getCurWorldTime();
+        double now = LocalTime(owner.Base);
         return Duration(owner.Balance, group, duration, owner.GetPowerLevel() - power, now, Stability(owner.Base));
     }
 
@@ -117,7 +120,7 @@ public static partial class CombatControl
     {
         if (group == ControlGroup.None || source == null || source == target) return false;
         var balance = target.GetExtend().Balance ??= new CombatBalance();
-        balance.Confirm(group, World.world.getCurWorldTime(), seconds);
+        balance.Confirm(group, LocalTime(target), seconds);
         if (group is ControlGroup.Balance or ControlGroup.Motion or ControlGroup.Body)
             Tactical.CombatWorldService.OfferOpening(source, target, group.ToString(), seconds);
         Trace(target, source, id, seconds);

@@ -17,7 +17,7 @@ internal static class ShadowPounceV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(TouchAround, SpellOperations.Touch), emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, TouchAround, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg)],
     };
@@ -26,14 +26,12 @@ internal static class ShadowPounceV4
     {
         var cast = (WorldSpellCast)context.World;
         Vector2 point = context.Result.Point;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-            context.Part.Step.TargetId);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(point, context.Part.Volume.Half.x, enemies))
+        foreach (var actor in cast.Opponents(point, context.Part.Volume.Half.x, context.Part.Step.TargetId))
         {
-            Vector2 foot = actor.current_position;
+            Vector2 foot = actor.Foot;
             if (!cast.Allows(foot)) continue;
             Vector2 inward = (point - foot).normalized;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: inward));
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.Id, direction: inward));
         }
     }
 

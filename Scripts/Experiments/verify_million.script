@@ -43,14 +43,20 @@ Check(Count() == population, "加载批次失败");
 int rate = World.world.subspecies.get((long)prototype["Subspecies"]).getMetabolicRate();
 double seconds = WorldCalendar.DaySeconds * 30d;
 double meals = seconds / Math.Max(SimGlobals.m.interval_nutrition_decay, seconds / 4) * rate / ResourceLibrary.wheat.restore_nutrition;
-double expectedRations = population * 12d * (1 - 4d * meals);
+// 母本来自正式出生。婴儿的初始营养低于上限，十二个月足以补足这部分欠账。
+var kind = World.world.subspecies.get((long)prototype["Subspecies"]);
+var asset = AssetManager.actor_library.get((string)prototype["Species"]);
+int full = Math.Max(1, (int)(asset.nutrition_max + kind.base_stats_meta["max_nutrition"]));
+double missing = Math.Max(0, full - ((double?)prototype["Nutrition"] ?? full));
+double refill = Math.Min(12, missing / ResourceLibrary.wheat.restore_nutrition);
+double expectedRations = population * (12d - 4d * (meals * 12 + refill));
 clock.Restart();
 for (int i = 0; i < 4; i++) tick(city, now);
 clock.Stop();
 var yearMs = clock.Elapsed.TotalMilliseconds;
 int afterYear = Count();
 Check(afterYear == population && (long)Read()["Month"] == month &&
-    Math.Abs(Read()["Residents"].Sum(r => (double?)r["Rations"] ?? 0) - expectedRations) < .01, "十二个月内发生多扣、漏扣或减员");
+    Math.Abs(Read()["Residents"].Sum(r => (double?)r["Rations"] ?? 0) - expectedRations) < .01, $"十二个月后 {afterYear} 人，应余 {expectedRations}，实余 {Read()["Residents"].Sum(r => (double?)r["Rations"] ?? 0)}");
 World.world.console.Hide();
 Cultiway.Content.UI.VillageDuties.WindowVillageDuties.Open(city);
 for (int i = 0; i < 50; i++) await Game.NextFrame();

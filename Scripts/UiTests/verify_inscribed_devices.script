@@ -63,6 +63,10 @@ if (!owner.HasCultisys<Magic>())
 owner.GetCultisys<Magic>().level = 4;
 var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 var asm = typeof(ActorExtend).Assembly;
+// 每次都从同一种已学术制符，排除出生自带的随机术、施法前摇和选点差异。
+var skills = (System.Collections.Generic.IEnumerable<Entity>)typeof(ActorExtend)
+    .GetMethod("GetLearnedSkillsInOrder", bf).Invoke(owner, null);
+foreach (var skill in skills.ToArray()) Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
 var learned = asm.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
 learned.GetMethod("TryLearn", bf, null, new[] { typeof(ActorExtend), typeof(string) }, null).Invoke(null, new object[] { owner, "v4.fireball" });
 var workshop = asm.GetType("Cultiway.Content.Crafting.MaterialWorkshop");
@@ -168,6 +172,7 @@ actor.addAggro(enemy);
 enemy.addAggro(actor);
 actor.attack_timer = 999;
 enemy.attack_timer = 999;
+Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(enemy, Cultiway.Content.StatusEffects.Bound, 10f, enemy);
 for (int x = -5; x <= 15; x++)
     for (int y = -5; y <= 5; y++)
         WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x + x, starting.y + y), 80);

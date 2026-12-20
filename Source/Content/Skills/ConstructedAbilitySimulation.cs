@@ -1162,7 +1162,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     }
 
     /// <summary>实际施放和城市工作预估复用同一个身体作用面。</summary>
-    private static void CollectBodyContacts(BodyActionBinding body, AbilityCast cast, List<AbilityCapsule> output, bool includeEnd)
+    internal static void CollectBodyContacts(BodyActionBinding body, AbilityCast cast, List<AbilityCapsule> output, bool includeEnd)
     {
         if (!cast.BodyShapeContactEnabled(includeEnd)) return;
         int first = output.Count;

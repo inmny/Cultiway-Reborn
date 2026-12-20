@@ -58,7 +58,9 @@ internal sealed class SubWorldCombat : IFlightSurface
         }
         internal Action<Vector3> OnMove;
         internal bool Active = true;
-        internal bool Afflicted(double now) => Has("stagger", now) || Has("time", now) || Has("sleeping", now) || Has("bound", now);
+        internal bool Afflicted(double now) => Person?.data != null && CombatControl.Incapacitated(Person) ||
+            Has("stagger", now) || Has("time", now) || Has("sleeping", now) || Has("bound", now) ||
+            Has("stunned", now) || Has("frozen", now) || Has("petrified", now);
         internal bool HasEffects(double now) => statuses.Values.Any(s => !s.Removed && s.Until > now);
         internal bool PendingPulse(double now) => statuses.Values.Any(s => s.Damage > 0 && s.Next <= s.Until && s.Until >= now);
 

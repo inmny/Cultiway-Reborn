@@ -17,7 +17,7 @@ internal static class SunbeamV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchBand, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, TouchBand, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(pos: 1f))],
     };
@@ -31,18 +31,16 @@ internal static class SunbeamV4
         float width = WorldSpellEffects.GroundScale(frame.Size);
         float reach = Reach(width), half = HalfWidth * width;
         Vector2 side = new(-frame.Forward.y, frame.Forward.x);
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-            context.Part.Step.TargetId);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(frame.Position, reach + half, enemies))
+        foreach (var actor in cast.Opponents(frame.Position, reach + half, context.Part.Step.TargetId))
         {
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = actor.Foot;
             Vector2 offset = foot - frame.Position;
             float along = Vector2.Dot(offset, frame.Forward);
             if (along < StartAt || along > reach || Mathf.Abs(Vector2.Dot(offset, side)) > half ||
-                frame.Position.z < foot.z || frame.Position.z > foot.z + SpatialActorPose.Height(actor) ||
+                frame.Position.z < foot.z || frame.Position.z > foot.z + actor.Height ||
                 !cast.Allows(foot)) continue;
             context.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, frame.Position.z),
-                actor.id, direction: frame.Forward));
+                actor.Id, direction: frame.Forward));
         }
     }
 

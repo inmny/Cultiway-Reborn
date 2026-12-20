@@ -46,7 +46,7 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
     {
         Actor actor = change.Receipt.Target;
         var key = (actor.id, change.Receipt.Id);
-        double now = World.world.getCurWorldTime();
+        double now = CombatControl.LocalTime(actor);
         if (change.Phase == StatusVisualPhase.Applied && change.Native != null)
             native[key] = new NativeCue(actor, change.Native, change.Settings, now);
         if (change.Phase == StatusVisualPhase.Removed && change.Early && change.Settings.ShowWhileActive)
@@ -61,7 +61,7 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
         }
         if (PixelFxExport.Recording)
         {
-            var fact = new EffectEvent(EffectEventKind.WorldResult, now, PixelFxMeshView.Shared(SpatialActorPose.Foot(actor)),
+            var fact = new EffectEvent(EffectEventKind.WorldResult, now, PixelFxMeshView.Shared(Foot(actor)),
                 default, change.Amount, -1, 0, 0, actor.id, $"状态 · {change.Phase}");
             PixelFxExport.Note(change.Receipt.Id, 0, fact);
         }
@@ -85,17 +85,18 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
                 if (actor == null || !actor.isAlive()) continue;
 
                 var key = (actor.id, status.id);
-                double started = state.HasStart ? state.StartTime : now - StatusMotion.SettleTime;
+                double localTime = CombatControl.LocalTime(actor);
+                double started = state.HasStart ? state.StartTime : localTime - StatusMotion.SettleTime;
                 Vector2 direction = state.ContactDirection;
                 Vector3 offset = state.ContactOffset;
-                if (previous.TryGetValue(key, out Cue prior))
+                if (previous.TryGetValue(key, out Cue prior) && prior.SameWorld)
                 {
                     started = prior.Started;
                     if (prior.Pulse >= state.PulseTime) direction = prior.Direction;
                     offset = prior.Offset;
                 }
 
-                double until = now + StatusService.Remaining(entity);
+                double until = localTime + StatusService.Remaining(entity);
                 double pulse = state.PulseTime;
                 float scale = state.ScaleMultiplier > 0f ? state.ScaleMultiplier : 1f;
                 if (current.TryGetValue(key, out Cue other))
@@ -129,37 +130,40 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
         ended.Clear();
 
         CollectFormationReserves(now);
-        foreach (var entry in current) Draw(entry.Value, now, -1f, false);
+        foreach (var entry in current) Draw(entry.Value, entry.Value.Time, -1f, false);
         foreach (var entry in previous)
         {
             Cue cue = entry.Value;
-            if (!current.ContainsKey(entry.Key) && cue.HasActor && !results.ContainsKey(entry.Key))
-                releases.Add(new Release(cue, now, detached.Contains(entry.Key)));
+            if (!current.ContainsKey(entry.Key) && cue.HasActor && cue.SameWorld && !results.ContainsKey(entry.Key))
+                releases.Add(new Release(cue, cue.Time, detached.Contains(entry.Key)));
         }
         detached.Clear();
         for (int i = releases.Count - 1; i >= 0; i--)
         {
             Release release = releases[i];
-            float age = (float)(now - release.Time);
-            if (age >= StatusMotion.ReleaseTime || !release.Cue.HasActor) releases.RemoveAt(i);
+            float age = (float)(release.Cue.Time - release.Time);
+            if (age >= StatusMotion.ReleaseTime || !release.Cue.HasActor || !release.Cue.SameWorld) releases.RemoveAt(i);
             else Draw(release.Cue, release.Time, age, release.RemovedEarly);
         }
         (previous, current) = (current, previous);
         foreach (var entry in results)
         {
             Cue cue = entry.Value;
-            if (now >= cue.Until || !cue.HasActor) ended.Add(entry.Key);
-            else Draw(cue, now, -1f, false, entry.Key.Item2);
+            if (!cue.HasActor || !cue.SameWorld || cue.Time >= cue.Until) ended.Add(entry.Key);
+            else Draw(cue, cue.Time, -1f, false, entry.Key.Item2);
         }
         foreach (var key in ended) results.Remove(key);
         ended.Clear();
     }
 
+    private static Vector3 Foot(Actor actor) => ModClass.I.SubWorldManager?.TryProject(actor, out var foot) == true
+        ? foot : SpatialActorPose.Foot(actor);
+
     /// <summary>使用持有者实际位置、比例和离地高度提交画面。</summary>
     private void Draw(Cue cue, double now, float release, bool removedEarly, string resultId = null)
     {
         Actor actor = cue.Actor;
-        Vector3 foot = new(actor.current_position.x, actor.current_position.y, actor.position_height);
+        Vector3 foot = Foot(actor);
         float height = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * actor.actor_scale;
         float width = height * cue.Settings.RadiusRatio * cue.Scale * 2f;
         if (!SpatialVisualEffects.IsRelevant(foot, Mathf.Max(2f, width, height))) return;
@@ -181,7 +185,7 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
                 release, pulse, tint, cue.Direction, PixelFxMeshView.Shared(cue.Offset), cue.ActorId, removedEarly, now);
         else
             StatusMotion.DrawResult(drawing, form, center, width, height, age / cue.Settings.ResultDuration, tint);
-        PixelFxMeshView.Append(drawing, null, Meshes, actor.current_position, actor,
+        PixelFxMeshView.Append(drawing, null, Meshes, foot, cue.GroundActor,
             resultId == null ? $"status:{form}" : $"status-result:{resultId}");
     }
 
@@ -222,6 +226,11 @@ public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComp
         internal readonly double Started = started, Until = until, Pulse = pulse;
         internal readonly Vector2 Direction = direction;
         internal readonly Vector3 Offset = offset;
+        private readonly long worldId = Space(actorId);
+        private static long Space(long id) => ModClass.I.SubWorldManager?.TryGetVisitor(id, out var world, out _) == true ? world : 0;
+        internal bool SameWorld => Space(ActorId) == worldId;
+        internal double Time => CombatControl.LocalTime(Actor);
+        internal Actor GroundActor => worldId == 0 ? Actor : null;
         internal bool HasActor => Actor.data?.id == ActorId && Actor.isAlive();
     }
 

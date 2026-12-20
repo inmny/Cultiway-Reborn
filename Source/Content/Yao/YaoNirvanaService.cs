@@ -39,7 +39,7 @@ public static class YaoNirvanaService
         if (actor.E.HasComponent<Nirvana>()) return;
         if (!actor.HasCultisys<Yao>()) return;
 
-        actor.E.AddComponent(CreatePhase(entry));
+        actor.E.AddComponent(CreatePhase(entry, actor));
         HoldStill(actor.Base);
         YaoWorldLog.NirvanaStarted(actor);
     }
@@ -49,7 +49,7 @@ public static class YaoNirvanaService
     {
         if (actor.E.TryGetComponent(out Nirvana active)) return active;
         return CreatureConsequenceQueue.TryGetPending(actor.E, EffectId, out var pending)
-            ? CreatePhase(pending) : null;
+            ? CreatePhase(pending, actor) : null;
     }
 
     /// <summary>全部档案关系已接回后，为还在涅槃体的角色补上本过程的限制。</summary>
@@ -64,9 +64,9 @@ public static class YaoNirvanaService
         }
     }
 
-    private static Nirvana CreatePhase(in CreatureConsequenceEntry entry)
+    private static Nirvana CreatePhase(in CreatureConsequenceEntry entry, ActorExtend actor)
     {
-        float now = YaoTime.Now;
+        float now = (float)(Core.Combat.CombatControl.LocalTime(actor.Base) * YaoTime.UnitsPerSecond);
         return new Nirvana
         {
             StartedAt = now,
@@ -80,7 +80,7 @@ public static class YaoNirvanaService
     {
         Actor actorBase = actor.Base;
         if (actorBase == null) return;
-        float now = YaoTime.Now;
+        float now = (float)(Core.Combat.CombatControl.LocalTime(actor.Base) * YaoTime.UnitsPerSecond);
 
         // 涅槃体受到的持续伤害按时间与资源评估；这里用剩余生命比例近似完整度。
         nirvana.BodyIntegrity = Mathf.Clamp01(actorBase.getHealthRatio() + 0.35f);
@@ -92,9 +92,10 @@ public static class YaoNirvanaService
             return;
         }
 
+        bool viable = nirvana.BodyIntegrity >= 0.5f;
         actor.E.RemoveComponent<Nirvana>();
         CombatStatusEffects.RemoveStatus(actorBase, StatusEffects.NirvanaStillness, actorBase);
-        if (nirvana.BodyIntegrity >= 0.5f && YaoResourceService.TrySpend(actor, 10f))
+        if (viable && YaoResourceService.TrySpend(actor, 10f))
         {
             // 原地恢复身体与能力。
             actorBase.restoreHealth(actorBase.getMaxHealth());

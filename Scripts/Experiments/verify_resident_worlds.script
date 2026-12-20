@@ -1,6 +1,16 @@
 await Load(initial);
 DebugConfig.setOption(DebugOption.CityInfiniteResources, false);
 var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+// 新建村庄可能尚无仓库。测试食物仍由城市仓储领取，不能只向空列表投粮。
+if (city.getRandomStockpile() == null)
+{
+    var site = World.world.tiles_list.First(t => t.zone_city == city && t.Type.ground && !t.Type.block && !t.hasBuilding());
+    var storage = World.world.buildings.addBuilding("stockpile", site, pCheckForBuild: false);
+    Check(storage != null, "建造样本仓库失败");
+    Config.paused = false;
+    await Game.WaitUntil(() => city.getRandomStockpile() != null, 300);
+    Config.paused = true;
+}
 var model = city.units.First(a => a.isAlive() && a.subspecies != null);
 var m = AccessTools.Field(typeof(Cultiway.ModClass), "SubWorldManager")?.GetValue(Cultiway.ModClass.I)
     ?? AccessTools.Property(typeof(Cultiway.ModClass), "SubWorldManager").GetValue(Cultiway.ModClass.I);
@@ -49,7 +59,8 @@ var species = model.subspecies;
 var food = city.getRandomSuitableFood(species);
 if (food == null || city.getResourcesAmount(food.id) < 6)
 {
-    city.addResourcesToRandomStockpile("wheat", 60);
+    city.addResourcesToRandomStockpile("bread", 30);
+    city.addResourcesToRandomStockpile("wheat", 30);
     food = city.getRandomSuitableFood(species);
 }
 Check(food != null, "样本无可领取口粮");

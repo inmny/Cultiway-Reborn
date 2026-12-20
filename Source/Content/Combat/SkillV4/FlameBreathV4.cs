@@ -24,14 +24,8 @@ internal static class FlameBreathV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private sealed class BreathShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class BreathShape : SpellShape, ISceneBody, IWorldSpellLaunch
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part)
-        {
-            cast.Visuals.UseArt(part.Step.Index, root => new BreathArt(root, cast, part.Step.Index, part.Step.Forward,
-                .6f, part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
-        }
-
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -39,16 +33,16 @@ internal static class FlameBreathV4
             Actor actor = cast.Caster;
             bool atCaster = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
             ActorActionControl stance = null;
-            if (atCaster && part.Recipe.Count == 1)
+            if (cast.Local == null && atCaster && part.Recipe.Count == 1)
             {
                 stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
-            float elevation = Mathf.Clamp(SpatialActorPose.Height(actor) * .73f, .20f, 1.25f);
+            float elevation = Mathf.Clamp(cast.BodyHeight * .73f, .20f, 1.25f);
             BreathArt art = cast.Visuals.UseArt(part.Step.Index, root => new BreathArt(root, cast, part.Step.Index,
                 part.Step.Forward, elevation, part.Recipe.ArtScale, part.Recipe.GrowthSeconds));
-            return new BreathControl(cast, part, art, stance, SpatialActorPose.Foot(actor));
+            return new BreathControl(cast, part, art, stance, cast.Foot);
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
@@ -124,8 +118,7 @@ internal static class FlameBreathV4
             if (time >= CoolAt || age <= time) return;
             Vector3 mouth = Mouth(frame.Position);
             float size = WorldSpellEffects.GroundScale(frame.ContactSize);
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            CombatTargeting.CaptureBodies(frame.Position, FlameBreathCast.Range * size, enemies, touched, bodies);
+            cast.CaptureBodies(frame.Position, FlameBreathCast.Range * size, touched, bodies);
             for (int index = 1; index < FlameBreathCast.Motion.Length; index++)
             {
                 float first = FlameBreathCast.Motion[index - 1].Time, last = FlameBreathCast.Motion[index].Time;

@@ -175,9 +175,7 @@ public static partial class CombatWorldService
             for (int i = 0; i < actorIds.Count; i++)
             {
                 Actor actor = World.world.units.get(actorIds[i]);
-                if (!actor.isRekt() &&
-                    actor.isTask(TacticalCombatSettings.TacticalTaskId))
-                    actor.cancelAllBeh();
+                if (!actor.isRekt() && IsEngaged(actor)) ReleaseActorTakeover(actor);
             }
         }
 
@@ -195,6 +193,8 @@ public static partial class CombatWorldService
     {
         return TacticalCombatSettings.Enabled &&
                !actor.isRekt() &&
+               ModClass.I.SubWorldManager?.IsAway(actor) != true &&
+               !Core.ActorAI.AerialActors.Owns(actor) &&
                actor.current_tile != null &&
                !actor.under_forces &&
                !actor.isInMagnet() &&
@@ -227,7 +227,6 @@ public static partial class CombatWorldService
         activity = default;
         startedAt = 0d;
         if (actor == null ||
-            !actor.isTask(TacticalCombatSettings.TacticalTaskId) ||
             !ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) ||
             !runtime.IsEngaged)
             return false;
@@ -308,6 +307,7 @@ public static partial class CombatWorldService
             runtime.TargetPathFailures = 0;
             runtime.LastProgressAt = CurrentTime;
             runtime.LastProgressPosition = actor.current_position;
+            actor.beh_actor_target = null;
             ResetDisplayedActivity(runtime);
             runtime.TouchRevision();
             CombatMovementService.Clear(
@@ -316,9 +316,6 @@ public static partial class CombatWorldService
                 stopMovement: true,
                 clearBearing: true);
         }
-
-        if (actor.isTask(TacticalCombatSettings.TacticalTaskId))
-            actor.cancelAllBeh();
     }
 
     /// <summary>
@@ -950,19 +947,14 @@ public static partial class CombatWorldService
 
         BaseSimObject enemy = plan.PrimaryEnemy.Object;
         runtime.LostContactSince = 0d;
+        // 第一次接手撤销旧差事，交锋期间由运行时持有执行权，无须持续向原版派发占位任务。
+        if (!runtime.IsEngaged && actor.hasTask()) actor.cancelAllBeh();
         runtime.IsEngaged = true;
         Watch(actor, runtime, enemy.getID());
         UpdateStance(runtime, plan);
         actor.setAttackTarget(enemy);
         actor.beh_actor_target = enemy;
         RallyCompanion?.Invoke(actor);
-        if (!actor.isTask(TacticalCombatSettings.TacticalTaskId))
-        {
-            actor.setTask(
-                TacticalCombatSettings.TacticalTaskId,
-                pClean: false,
-                pCleanJob: true);
-        }
 
         if (UpdateArmyRout(actor, plan.Outcome, false))
         {
@@ -2904,7 +2896,7 @@ public static partial class CombatWorldService
             stopMovement: true,
             clearBearing: true);
         if (!actor.attack_target.isRekt()) actor.clearAttackTarget();
-        if (actor.isTask(TacticalCombatSettings.TacticalTaskId)) actor.cancelAllBeh();
+        actor.beh_actor_target = null;
     }
 
     /// <summary>分别解析移动状态和动作阶段，供任务栏组合展示。</summary>

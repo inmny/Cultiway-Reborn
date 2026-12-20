@@ -25,7 +25,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         ApplyMoveCommands();
         Query.ForEachEntity((ref Position position, ref SubWorldMovement movement, Entity entity) =>
         {
-            if (movement.Animation is { CanTurn: false }) return;
+            if (movement.MovementLocked || movement.Animation is { CanTurn: false }) return;
             // 控制同样约束日常任务、玩家命令和载入时已认领的半步。保留路径，解除后续走。
             if (runtime.Combat != null && entity.TryGetComponent(out SubWorldActor actor) &&
                 runtime.Combat.ReadBody(actor.LocalId)?.Afflicted(runtime.Clock.LocalTime) == true) return;

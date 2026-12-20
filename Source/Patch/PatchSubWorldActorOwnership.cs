@@ -15,11 +15,68 @@ internal static class PatchSubWorldActorOwnership
     [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.getHit))]
     private static bool OnlyActiveWorldMayHit(Actor __instance) => ModClass.I?.SubWorldManager?.IsAway(__instance) != true;
 
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(Actor), nameof(Actor.b2_checkCurrentEnemyTarget))]
-    [HarmonyPatch(typeof(Actor), nameof(Actor.b3_findEnemyTarget))]
-    [HarmonyPatch(typeof(Actor), nameof(Actor.b4_checkTaskVerifier))]
-    [HarmonyPatch(typeof(Actor), nameof(Actor.b6_0_updateDecision))]
-    [HarmonyPatch(typeof(Actor), nameof(Actor.b6_updateAI))]
-    private static bool UseVanillaTasksWhenUnassigned(Actor __instance) => !MainWorldActorTasks.Instance.Owns(__instance);
+    [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b2_checkCurrentEnemyTarget))]
+    private static bool MaintainTarget(Actor __instance) => UseVanillaTasksWhenUnassigned(__instance);
+
+    [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b3_findEnemyTarget))]
+    private static bool SeekTarget(Actor __instance) => UseVanillaTasksWhenUnassigned(__instance);
+
+    [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.b4_checkTaskVerifier))]
+    private static bool CheckTask(Actor __instance) => SelectJob(__instance);
+
+    private static bool UseVanillaTasksWhenUnassigned(Actor __instance)
+    {
+        if (ModClass.I?.SubWorldManager?.IsAway(__instance) == true) return false;
+        if (!AerialActors.Owns(__instance)) return !MainWorldActorTasks.Instance.Owns(__instance);
+        AerialActors.Enroll(__instance);
+        return false;
+    }
+
+    /// <summary>已经接管的活动者在空闲时也只向自主层请求下一项活动。</summary>
+    [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b6_0_updateDecision))]
+    private static bool SelectJob(Actor __instance) => UseVanillaTasksWhenUnassigned(__instance) &&
+        !Wildlife.Owns(__instance) && !Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance);
+
+    [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(Actor), nameof(Actor.b6_updateAI))]
+    private static bool UpdateAction(Actor __instance)
+    {
+        if (!UseVanillaTasksWhenUnassigned(__instance) || Core.Combat.Tactical.CombatWorldService.IsEngaged(__instance)) return false;
+        if (!Wildlife.Owns(__instance)) return true;
+        Wildlife.Decide(__instance);
+        return false;
+    }
+
+    /// <summary>特殊身体的原版受击回调会强行更换任务。受击只提前唤醒当地判断。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Dragon), nameof(Dragon.getHit))]
+    private static bool WakeOnDragonHit(BaseSimObject pSelf, BaseSimObject pAttackedBy) => WakeOnDamage(pSelf, pAttackedBy);
+
+    [HarmonyPatch(typeof(UFO), nameof(UFO.getHit))]
+    private static bool WakeOnDamage(BaseSimObject pSelf, BaseSimObject pAttackedBy)
+    {
+        if (pSelf is not Actor actor || !AerialActors.Owns(actor)) return true;
+        AerialActors.WakeUp(actor, pAttackedBy);
+        return false;
+    }
+
+    /// <summary>液面变化交给同一套起降判断。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Dragon), nameof(Dragon.checkLiquid))]
+    private static bool CheckLocalWater(Dragon __instance) => !AerialActors.Owns(__instance.actor);
+
+    /// <summary>保留玩家唤醒操作，取消原版强制派工。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(UFO), nameof(UFO.click))]
+    private static bool BeamOnClick(BaseSimObject pTarget, ref bool __result)
+    {
+        if (pTarget is not Actor actor || !AerialActors.Owns(actor)) return true;
+        __result = AerialActors.Enroll(actor)?.OrderProjection() == true;
+        return false;
+    }
+
+    [HarmonyPrefix, HarmonyPatch(typeof(Dragon), nameof(Dragon.clickToWakeup))]
+    private static bool WakeOnClick(BaseSimObject pTarget, ref bool __result)
+    {
+        if (pTarget is not Actor actor || !AerialActors.Owns(actor)) return true;
+        AerialActors.WakeUp(actor, null);
+        __result = true;
+        return false;
+    }
 }

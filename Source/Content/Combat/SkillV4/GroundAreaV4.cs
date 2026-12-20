@@ -112,15 +112,15 @@ internal static class GroundAreaV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent contact = context.Result;
-        if (world.Local != null)
+        Actor target = world.ContactPerson(contact.Target);
+        if (world.Local != null && target == null)
         {
             SpellOperations.ApplyStatus(context, "slow", 1.3f);
             return;
         }
-        Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(contact.Point)) return;
-        var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.Caster,
-            world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
+        var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.PresentAuthor,
+            world.CasterPower, ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.26f });
         context.EmitStatus(applied);
     }
@@ -138,8 +138,8 @@ internal static class GroundAreaV4
             return;
         }
         if (body is { Alive: false } || !world.Allows(touch.Point)) return;
-        Actor target = body?.Person ?? World.world.units.get(touch.Target);
-        effect.EmitStatus(VenomDartCast.ApplyPoison(target, world.LocalCaster?.Person ?? world.Caster,
+        Actor target = world.ContactPerson(touch.Target);
+        effect.EmitStatus(VenomDartCast.ApplyPoison(target, world.PresentAuthor,
             world.CasterPower, poisonSeconds, damagePerSecond * world.EffectScale));
     }
 

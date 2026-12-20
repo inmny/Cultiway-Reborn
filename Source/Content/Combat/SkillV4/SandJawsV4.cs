@@ -23,9 +23,11 @@ internal static class SandJawsV4
         Effects = [WorldSpellEffects.Damage(SandJawsCast.Damage, ElementComposition.Static.Earth)],
     };
 
-    private sealed class JawsShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class JawsShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
-        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) =>
+        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) => Bind(cast, part);
+
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index, part.Frame.Size.x).Forward = part.Step.Forward;
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
@@ -75,7 +77,7 @@ internal static class SandJawsV4
         private JawTouch touch;
         private SandJawsDrawing drawing;
 
-        internal bool Open(Vector2 point) => OpenAt(World.world, cast.Order.WorldScope, cast.WorldAbility, point);
+        internal bool Open(Vector2 point) => cast.DryFoot(point, true);
 
         private void Place(Vector2 pivot)
         {
@@ -87,15 +89,14 @@ internal static class SandJawsV4
 
         internal void Advance(Vector2 pivot, float elapsed, List<SpellContact> contacts)
         {
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             if (!Rooted)
             {
                 Place(pivot);
                 Rooted = true;
-                ReadFeet(slot, width, enemies, before);
+                ReadFeet(slot, width, cast, before);
                 foreach (Board board in boards) Sweep(board, 0f, 0f, elapsed, contacts);
             }
-            if (touch.Target == 0) ReadFeet(slot, width, enemies, after);
+            if (touch.Target == 0) ReadFeet(slot, width, cast, after);
             JawTouch first = default;
             foreach (Board board in boards)
             {
@@ -129,14 +130,10 @@ internal static class SandJawsV4
             Vector2 start = board.Position;
             float reach = Mathf.Lerp(Outside, Inside, Mathf.InverseLerp(board.Release, board.End, to));
             Vector2 end = slot - board.Inward * reach;
-            MapBox map = World.world;
-            var scope = cast.Order.WorldScope;
-            string ability = cast.WorldAbility;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            float block = FirstBlock(map, scope, ability, kingdom, cast.Caster.id, board, board.Shape(start),
+            float block = FirstBlock(cast, board, board.Shape(start),
                 board.Shape(end), out Vector2 point, out Vector2 away, out long tile, out string phase);
             JawTouch result = touch.Target != 0 || to <= board.Release ? default :
-                FirstFoot(map, scope, ability, board, start, end, from, to, Mathf.InverseLerp(time, elapsed, from),
+                FirstFoot(cast, board, start, end, from, to, Mathf.InverseLerp(time, elapsed, from),
                     Mathf.InverseLerp(time, elapsed, to), to == elapsed, before, after, block);
             board.Position = Vector2.Lerp(start, end, Mathf.Min(1f, block));
             if (phase == null) return result;

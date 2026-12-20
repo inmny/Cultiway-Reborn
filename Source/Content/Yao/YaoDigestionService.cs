@@ -97,6 +97,7 @@ public static class YaoDigestionService
     {
         if (initialized) return;
         initialized = true;
+        ActorExtend.RegisterActionOnKill(Core.ActorAI.Wildlife.FeedAfterKill);
         ActorExtend.RegisterActionOnDeath(self =>
         {
             if (self.Base == null || self.Base.isRekt() || !self.Base.isAlive()) return;

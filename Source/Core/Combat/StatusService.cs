@@ -139,7 +139,7 @@ internal static class StatusService
         var receipt = Confirm(new StatusReceipt(target, status, pulses.Id, remaining,
             kind: kind, Amount: amount, serial: ++pulses.Serial));
         if (!HeldBy(status, target) || !status.HasComponent<StatusAnimationState>()) return;
-        status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
+        status.GetComponent<StatusAnimationState>().PulseTime = CombatControl.LocalTime(target);
         PublishVisual(new StatusVisualChange(receipt, status.GetComponent<StatusComponent>().Type.SpatialSettings,
             StatusVisualPhase.Pulse, amount));
     }
@@ -328,7 +328,7 @@ internal static class StatusService
         {
             ref StatusAnimationState view = ref status.GetComponent<StatusAnimationState>();
             view.HasStart = true;
-            view.StartTime = World.world.getCurWorldTime();
+            view.StartTime = CombatControl.LocalTime(owner.Base);
         }
         owner.Base.setStatsDirty();
     }

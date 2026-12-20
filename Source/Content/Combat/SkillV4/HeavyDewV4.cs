@@ -29,7 +29,7 @@ internal static class HeavyDewV4
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
             new(SpellEventKind.Ground, SpellOperations.Bind(ContactNearest, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Weaken, SpellOperations.Status("weaken", WeakenTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(Weaken, "weaken", WeakenTime), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     /// <summary>原露团从脚前抬起，每份保留它自己的起点和瞄点。</summary>
@@ -77,10 +77,10 @@ internal static class HeavyDewV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
+        Actor actor = world.ContactPerson(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point)) return;
-        float power = world.Caster.GetExtend().GetPowerLevel();
-        var active = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Weaken, WeakenTime, world.Caster,
+        float power = world.CasterPower;
+        var active = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Weaken, WeakenTime, world.PresentAuthor,
             power, ConstructionStatusApplication.Refresh, new BaseStats { [strings.S.multiplier_damage] = DamageMultiplierDelta });
         context.EmitStatus(active);
     }

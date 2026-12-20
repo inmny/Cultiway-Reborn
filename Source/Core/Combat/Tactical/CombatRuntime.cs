@@ -14,7 +14,6 @@ namespace Cultiway.Core.Combat.Tactical;
 /// </summary>
 public static class TacticalCombatSettings
 {
-    public const string TacticalTaskId = "Cultiway.TacticalCombat";
     public const int PersonalObservationLimit = 16;
     public const int GroupObservationLimit = 64;
     public const int PersonalThreatLimit = 16;

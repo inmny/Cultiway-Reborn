@@ -19,6 +19,16 @@ internal sealed partial class WorldSpellCast
     internal SubWorldCombat Local { get; private set; }
     internal bool FacingRight => LocalCaster?.FacingRight ?? Caster.flip;
     internal Vector3 Foot => LocalCaster?.Foot ?? SpatialActorPose.Foot(caster);
+    /// <summary>当前世界发生实际接触的人物。局部编号与主世界编号可能相同，禁止跨表回退。</summary>
+    internal Actor ContactPerson(long target)
+    {
+        if (Local == null) return World.world.units.get(target);
+        return Local.Find(target) is { Alive: true } person ? person.Person : null;
+    }
+
+    /// <summary>离手后本人若已换层，只使用出手时固定的强度。</summary>
+    internal Actor PresentAuthor => Local == null ? Caster : LocalCaster is { Active: true } ? LocalCaster.Person : null;
+
     internal float BodyHeight => Local == null ? SpatialActorPose.Height(caster) : LocalCaster.Height;
     internal Fighter LocalCaster { get; private set; }
     internal LocalSpellModels Models { get; private set; }
@@ -294,37 +304,7 @@ internal sealed partial class WorldSpellCast
         if ((query & SpellEventKind.Arrived) != 0 && part.Recipe.AfterTravel <= 0 && next.Progress >= 1f && part.Frame.Progress < 1f)
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Arrived, to, direction: next.Forward)));
         if ((query & SpellEventKind.Actor) == 0) return;
-        targetRules ??= new();
-        if (!targetRules.TryGetValue(part.Recipe, out var rule))
-            targetRules.Add(part.Recipe, rule = new TargetRule(part.Recipe));
-        var recipient = rule.Recipient;
-        bool friendly = rule.Friendly;
-        if ((rule.Events & SpellEventKind.Braked) != 0 &&
-            (part.Step.TargetId == LocalCaster.Id || part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource))
-        {
-            contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, LocalCaster.Foot, LocalCaster.Id)));
-            return;
-        }
-        flightBodies ??= new List<FlightBody>();
-        flightBodies.Clear();
-        var interval = MotionInterval(part, next.Age);
-        foreach (var target in Local.Fighters)
-        {
-            if (!target.Alive || (target.Allied(LocalCaster)) != friendly) continue;
-            if (friendly && target == LocalCaster && part.Step.TargetId != LocalCaster.Id) continue;
-            if (recipient != null && (target.Id != part.Step.TargetId || next.Progress < 1f)) continue;
-            if (recipient != null && Vector2.Distance(target.Foot, to) <= .42f && Mathf.Abs(target.Foot.z - to.z) <= 1f)
-            {
-                contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, to, target.Id, direction: next.Forward)));
-                continue;
-            }
-            Vector3 foot = target.Foot;
-            Vector3 previous = Local.Runtime == null ? foot : target.PreviousFoot;
-            var start = Vector3.Lerp(previous, foot, interval.Start);
-            var end = Vector3.Lerp(previous, foot, interval.End);
-            flightBodies.Add(new FlightBody(target.Id, start, target.Height, end - start));
-        }
-        SweepBodies(first, last, from, to, contacts);
+        SweepActors(part, first, last, from, to, next, contacts);
     }
 
     /// <summary>动作统一取本场受击胶囊，后续刃面、锤头和火舌的计算共用。</summary>
@@ -341,6 +321,23 @@ internal sealed partial class WorldSpellCast
         foreach (var target in LocalTargets(centre, radius + 1f))
             if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, target.Height,
                 ActorHitBoundary.Create(target.Foot, target.Height, default)));
+    }
+
+    /// <summary>地表法体与绘制共用当地地格。空洞不可落脚，湿地与熔岩不可作为干地。</summary>
+    internal bool DryFoot(Vector2 point, bool avoidBuildings)
+    {
+        var cell = Vector2Int.FloorToInt(point);
+        if (Local == null)
+        {
+            var tile = World.world.GetTile(cell.x, cell.y);
+            return tile?.Type is { ground: true, block: false, wall: false, liquid: false, lava: false } &&
+                   tile.top_type?.wall != true && Allows(tile) && (!avoidBuildings ||
+                   !tile.Type.mountains && tile.top_type?.block != true && tile.building?.isAlive() != true);
+        }
+        if (Local.Wall(cell)) return false;
+        var grid = Local.Grid;
+        int index = grid.GetIndex(cell.x, cell.y);
+        return !grid.GetTile(index).AirOnly && grid.GetMainType(index) is { ground: true, liquid: false, lava: false };
     }
 
     /// <summary>只向表面类动作提供本场能受地面作用的脚点。</summary>

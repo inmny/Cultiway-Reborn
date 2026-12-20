@@ -167,6 +167,20 @@ internal sealed partial class SubWorldSimulation
             if (runtime.Animals.ContainsKey(visitor.Local)) continue;
             occupied = true;
             if (runtime.Combat?.Engaged(visitor.Local) == true || Accompany(worlds, runtime, visitor.Actor, visitor.Local)) continue;
+            if (Wildlife.Owns(visitor.Actor) && runtime.Layer?.Returning.Contains(visitor.Actor.id) != true &&
+                !runtime.Withdrawals.Contains(visitor.Actor.id) && runtime.TryGetActor(visitor.Local, out var animal))
+            {
+                ref var move = ref animal.GetComponent<SubWorldMovement>();
+                if (!runtime.Tasks.Owns(visitor.Local) && runtime.Clock.LocalTime >= move.NextRoam)
+                {
+                    move.NextRoam = runtime.Clock.LocalTime + 1.5 + (visitor.Actor.id % 13) * .07;
+                    var goal = Wildlife.Wander(visitor.Actor.id, ++move.RoamTurn, runtime.GetTileCenter(move.CurrentTileIndex));
+                    int x = (int)goal.x, y = (int)goal.y;
+                    if (runtime.Grid.Contains(x, y) && runtime.Navigation.IsTerrainPassable(runtime.Grid.GetIndex(x,y)))
+                        runtime.Tasks.TryStart(ActorTaskPlan.Roam, visitor.Local, runtime.Grid.GetIndex(x, y));
+                }
+                continue;
+            }
             if (runtime.Layer?.Returning.Contains(visitor.Actor.id) == true)
             {
                 if (!runtime.Tasks.IsRunning(visitor.Local, ActorTaskPlan.Withdraw)) runtime.TryWithdraw(visitor.Local);

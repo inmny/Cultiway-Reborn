@@ -24,6 +24,7 @@ internal sealed class CombatBalance
 
     private Chain balanceChain, body, mind, silence;
     private double lockUntil, chainStart;
+    private bool HasLock => balanceChain.Hits > 0 || body.Hits > 0 || mind.Hits > 0;
     /// <summary>只平移有实际记录的时点，避免零值在另一座世界变成刚受控。</summary>
     internal CombatBalance Shift(double delta)
     {
@@ -32,7 +33,7 @@ internal sealed class CombatBalance
         if (body.Hits > 0) copy.body.Until += delta;
         if (mind.Hits > 0) copy.mind.Until += delta;
         if (silence.Hits > 0) copy.silence.Until += delta;
-        if (lockUntil != 0)
+        if (HasLock)
         {
             copy.lockUntil += delta;
             copy.chainStart += delta;
@@ -56,7 +57,7 @@ internal sealed class CombatBalance
     {
         ref Chain chain = ref For(group);
         seconds *= chain.Ratio(now);
-        if (group != ControlGroup.Silence && lockUntil > 0 && now < lockUntil + .4d)
+        if (group != ControlGroup.Silence && HasLock && now < lockUntil + .4d)
             seconds = Mathf.Min(seconds, (float)(chainStart + 2.4d - now));
         return seconds;
     }
@@ -64,12 +65,13 @@ internal sealed class CombatBalance
     /// <summary>以实际成立的截止时点累计同组次数和跨组控制时长。</summary>
     internal void Confirm(ControlGroup group, double now, float seconds)
     {
+        bool hadLock = HasLock;
         ref Chain chain = ref For(group);
         if (now + seconds <= chain.Until + .0001d) return;
         chain.Hits = now >= chain.Until + 2d ? 1 : chain.Hits + 1;
         chain.Until = now + seconds;
         if (group == ControlGroup.Silence) return;
-        if (lockUntil == 0 || now >= lockUntil + .4d) chainStart = now;
+        if (!hadLock || now >= lockUntil + .4d) chainStart = now;
         lockUntil = Math.Max(lockUntil, now + seconds);
     }
 
@@ -129,7 +131,7 @@ public static partial class CombatControl
 
     /// <summary>读取时计算自然恢复，不登记常驻更新任务。</summary>
     public static float Remaining(Actor target) => Mathf.Max(0f, Capacity(target) -
-        (target.GetExtend().Balance?.Missing(World.world.getCurWorldTime(), Recovery(target)) ?? 0f));
+        (target.GetExtend().Balance?.Missing(LocalTime(target), Recovery(target)) ?? 0f));
 
     /// <summary>持久加护由状态属性提供，短期发力由整人动作负责。</summary>
     public static float Stability(Actor target) => Mathf.Max(0f, target.stats[BaseStatses.Stability.id]) +
@@ -145,7 +147,7 @@ public static partial class CombatControl
         float level = power ?? actor.GetExtend().GetPowerLevel();
         float strength = Mathf.Min(110f, 5f + magnitude * 4f) * Multiplier(owner.GetPowerLevel() - level, ControlGroup.Balance);
         var balance = owner.Balance ??= new CombatBalance();
-        float loss = balance.Receive(World.world.getCurWorldTime(), strength, Capacity(target), Recovery(target), out bool broken);
+        float loss = balance.Receive(LocalTime(target), strength, Capacity(target), Recovery(target), out bool broken);
         if (loss > 0f) Trace(target, actor, "Poise", loss);
         if (broken)
         {

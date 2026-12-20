@@ -42,7 +42,7 @@ public sealed class NirvanaSystem : QuerySystem<ActorBinder, Nirvana>
         Query.ForEachEntity((ref ActorBinder binder, ref Nirvana _, Entity entity) =>
         {
             Actor actor = binder.Actor;
-            if (actor == null || actor.isRekt()) return;
+            if (actor == null || actor.isRekt() || ModClass.I.SubWorldManager.IsAway(actor)) return;
             if (visited++ < cursor || batch.Count >= ActorsPerBatch) return;
             batch.Add(actor);
         });

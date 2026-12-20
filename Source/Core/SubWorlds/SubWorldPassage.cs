@@ -1,3 +1,4 @@
+using Cultiway.Utils.Extension;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Performance;
@@ -141,6 +142,14 @@ internal sealed partial class SubWorldManager
         if (shield > 0) destination.Layer.Shields[person] = shield;
         if (balance != null) destination.Layer.Balance[person] = balance.Shift(shift);
         from.Combat?.Depart(previous, gate, destination);
+        ShiftPersonal(visitor.Actor, shift);
+        if (destination.Battle.Balance.TryGetValue(person, out var transferred))
+            visitor.Actor.GetExtend().Balance = transferred;
+        if (arrived.Animation != null)
+        {
+            arrived.Animation.Memory.Target = 0;
+            arrived.Animation.Reconsider = 0;
+        }
         from.GateRippleAt = from.Clock.LocalTime;
         destination.GateRippleAt = destination.Clock.LocalTime;
         if (follow) cameraNavigator.ToggleFollow(destination.InstanceId, spatialLayout.Get(destination.InstanceId), next);

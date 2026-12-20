@@ -20,7 +20,7 @@ internal interface ISubWorldEncounter
     /// <summary>视图只查询当前世界仍在场的动作。</summary>
     SubWorldCombat.Fighter ReadBody(long local);
     SubWorldCombat.Fighter TargetOf(long local);
-    void Strike(long local, NativeFlight animation, bool right);
+    void Strike(long local, AerialAction animation, bool right);
     void Capture();
     void Depart(long local, SubWorldPassage door, SubWorldRuntime destination);
 }

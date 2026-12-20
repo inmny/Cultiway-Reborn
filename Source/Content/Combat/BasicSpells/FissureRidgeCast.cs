@@ -55,7 +55,7 @@ internal static class FissureRidgeCast
     internal static bool Grounded(Actor actor) =>
         !actor.isInAir() && !actor.isFlying() && actor.position_height <= .0001f;
 
-    internal static bool FirstBlock(MapBox map, ConstructionWorldScope scope, Vector2 origin, Vector2 forward,
+    internal static bool FirstBlock(System.Predicate<Vector2> open, Vector2 origin, Vector2 forward,
         float halfWidth, float distance, out float limit, out Vector2 contact)
     {
         Vector2 end = origin + forward * distance;
@@ -74,8 +74,8 @@ internal static class FissureRidgeCast
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            if (OpenTile(map.GetTile(column, row), scope)) continue;
             Vector2 centre = new(column + .5f, row + .5f);
+            if (open(centre)) continue;
             if (Vector2.Dot(centre - origin, forward) + halfProjection <= 0f) continue;
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, .5f));
             if (!AbilityPairSweep.Find(first, last, cell, cell, out float fraction, out Vector3 point, out _) ||

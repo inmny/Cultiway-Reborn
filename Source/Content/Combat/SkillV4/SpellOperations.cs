@@ -19,6 +19,16 @@ internal static class SpellOperations
             else native(context);
         };
 
+    /// <summary>两界在场人物通过同一状态服务结算，只有演武替身和临时投影保留场内数值。</summary>
+    internal static Action<SpellEffectContext> OnPerson(Action<SpellEffectContext> apply, string key, float seconds) =>
+        effect =>
+        {
+            var cast = Cast(effect);
+            if (cast.Local != null && cast.ContactPerson(effect.Result.Target) == null)
+                ApplyStatus(effect, key, seconds);
+            else apply(effect);
+        };
+
     internal static void Arrive(SpellEffectContext effect)
     {
         if (Target(effect) is not { Alive: true } target || Vector2.Distance(effect.Result.Point, target.Foot) > .65f) return;
