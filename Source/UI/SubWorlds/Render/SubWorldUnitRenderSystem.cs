@@ -26,6 +26,8 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
     private readonly SubWorldRuntime runtime;
     private readonly Transform unitsRoot;
     private readonly MonoObjPool<GroupSpriteObject> unitPool;
+    /// <summary>地面影子和有高度的身体分别排序。</summary>
+    private readonly MonoObjPool<SubWorldSpriteView> shadows;
     private readonly Dictionary<string, UnitVisualDefinition> definitions = new();
 
     internal SubWorldUnitRenderSystem(SubWorldRuntime runtime, SubWorldRenderState state, Transform parent)
@@ -41,12 +43,14 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                                    throw new InvalidOperationException(
                                        $"原版 UnitRenderer prefab 未找到: {UnitRendererPrefabPath}");
         unitPool = new MonoObjPool<GroupSpriteObject>(prefab, unitsRoot);
+        shadows = SubWorldSpriteView.CreateShadowPool(unitsRoot);
         units.SetActive(false);
     }
 
     void IWorldStateClearable.ClearWorldState()
     {
         unitPool.Clear();
+        shadows.Clear();
         definitions.Clear();
     }
 
@@ -55,8 +59,10 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
         if (unitsRoot.gameObject.activeSelf != state.GameplayVisible)
             unitsRoot.gameObject.SetActive(state.GameplayVisible);
         unitPool.ResetToStart();
+        shadows.ResetToStart();
         if (state.GameplayVisible)
         {
+            bool drawShadows = World.world.quality_changer.shouldRenderUnitShadows();
             Query.ForEachEntity((ref Position position, ref SubWorldActor actor, ref SubWorldVisual visual,
                 ref SubWorldMovement movement, Entity _) =>
             {
@@ -70,6 +76,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     (float)(now - body.MotionStart), runtime.Combat.Engaged(actor.LocalId)) ?? new ActorActionPose(0, 1, 1);
                 bool right = body?.Weapon?.ActionDirection is { } aim
                     ? Content.Visuals.ActorActionDisplay.ResolveFacing(aim, movement.FacingRight) : movement.FacingRight;
+                ActorAsset asset = source?.asset;
                 Sprite sprite = null;
                 float size = source?.actor_scale ?? 0;
                 Vector2 grip = Vector2.zero;
@@ -81,6 +88,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 if (sprite == null)
                 {
                     var definition = GetDefinition(actor.ActorAssetId);
+                    asset ??= definition.Asset;
                     if (size <= 0) size = definition.Scale;
                     bool walk = pose.Frame == ActorActionFrame.Step || moving && pose.Frame != ActorActionFrame.Stand;
                     if (source != null && !source.asset.has_override_sprite) source.checkAnimationContainer();
@@ -103,15 +111,15 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 }
                 if (sprite == null || size <= 0) return;
                 if (body != null) body.Frame = sprite;
-                if (runtime.Animals.TryGetValue(actor.LocalId, out var age) && age.AgeMonths < 24)
+                bool young = runtime.Animals.TryGetValue(actor.LocalId, out var age) && age.AgeMonths < 24;
+                if (young)
                     size *= Mathf.Lerp(.52f, 1f, age.AgeMonths / 24f);
                 float sign = right ? -1 : 1;
                 var foot = position.value;
-                if (source != null && (!source.asset.has_avatar_prefab || movement.Flying))
+                if (drawShadows && asset.shadow && (!asset.has_avatar_prefab || movement.Flying))
                 {
-                    var shadow = SpriteTextureLoader.getSprite("shadows/" + source.asset.shadow_texture);
-                    if (shadow != null) Draw(shadow, new Vector3(foot.x, foot.y, .04f), new Vector2(size, size), 0,
-                        new Color(0, 0, 0, .32f));
+                    var texture = source?.getTextureAsset() ?? asset.texture_asset;
+                    DrawShadow(texture, foot, size, young || source?.isBaby() == true, source?.isEgg() == true);
                 }
                 Vector3 centre = Project(foot);
                 if (movement.Animation?.BeamFrame is { } beam)
@@ -147,10 +155,25 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
             if (runtime.Settlement?.Households > 0)
                 foreach (var person in Content.Autonomy.PopulationRegister.Settlers(runtime))
                 {
+                    if (drawShadows && person.Asset.shadow)
+                        DrawShadow(person.Asset.texture_asset, person.Point, .1f, person.Young, false);
                     Draw(person.Frame, person.Point, new Vector2(person.Right ? -.1f : .1f, .1f), 0, Color.white);
                 }
         }
         unitPool.ClearUnsed();
+        shadows.ClearUnsed();
+    }
+
+    /// <summary>用物种或变种已有的原版影子。只取脚点的平面位置，飞行、跳跃和持物不抬高影子。</summary>
+    private void DrawShadow(ActorTextureSubAsset texture, Vector3 foot, float scale, bool young, bool egg)
+    {
+        if (texture == null || !texture.shadow) return;
+        var sprite = egg ? texture.shadow_sprite_egg : young ? texture.shadow_sprite_baby : texture.shadow_sprite;
+        if (sprite == null) return;
+        var shadow = shadows.GetNext();
+        shadow.Renderer.sprite = sprite;
+        shadow.transform.localPosition = new Vector3(foot.x, foot.y, 0);
+        shadow.transform.localScale = new Vector3(scale, scale, 1);
     }
 
     /// <summary>同一离地高度用于身体和持物，影子保留在地格。</summary>
@@ -193,6 +216,8 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
     /// <summary>保留原始动画。已取得身份的生灵和当地普通动物共用原版图集，各从原帧着色一次。</summary>
     private sealed class UnitVisualDefinition(ActorAsset asset, AnimationContainerUnit animation, Sprite[] idle, Sprite[] walk)
     {
+        /// <summary>当地未启灵动物也从物种取得原版阴影。</summary>
+        internal ActorAsset Asset => asset;
         internal Sprite[] Idle { get; } = idle;
         internal Sprite[] Walk { get; } = walk;
         internal float IdleSpeed { get; } = asset.animation_idle_speed;
