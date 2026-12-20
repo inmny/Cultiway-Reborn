@@ -113,9 +113,7 @@ internal sealed partial class SubWorldSimulation
             internal long Target;
             internal double Next, NextDevice;
             /// <summary>普通近战在动作出手时复验原方向和实际遮挡。</summary>
-            internal long StrikeTarget;
-            internal Vector3 StrikeAim;
-            internal double StrikeAt;
+            internal SceneMelee Strike;
             internal CombatTechniqueHistory History;
             internal int Revision;
             internal readonly Dictionary<string, double> Cooldowns = new();
@@ -191,8 +189,11 @@ internal sealed partial class SubWorldSimulation
             }
         }
 
+        // 常驻人物以空间编号寻址，临时单位用负的场内编号，退出本场即失效。
+        private Fighter Opponent(long key) => key < 0 ? scene.Find(-key) : ReadBody(key);
+
         public Fighter TargetOf(long local) => people.TryGetValue(local, out var p) && p.Body.Alive &&
-            ReadBody(p.Target) is { Alive: true } target ? target : null;
+            Opponent(p.Target) is { Alive: true } target ? target : null;
 
         /// <summary>以动画跨过的原始攻击掩模选区，改变当地地表，伤害与其他攻击共用一次结算。</summary>
         public void Strike(long local, AerialAction animation, bool right)
@@ -214,7 +215,7 @@ internal sealed partial class SubWorldSimulation
             {
                 if (!target.Alive || body.Allied(target) || !animation.Covers(Vector2Int.FloorToInt(target.Foot) - origin, right)) continue;
                 float force = animation.Force(body.Person);
-                Hit(body, target, force, animation.Element, target.Foot);
+                WorldSpellCast.ResolveLocal(scene, target, force, animation.Element, body.Power, target.Foot, body);
                 if (target.Alive && !animation.Vertical && target.Person != null && !target.Person.hasTrait(acid ? "poison_immune" : "fire_proof"))
                     target.Apply(acid ? "poison" : "burn", scene.Time, 3, force * .05f);
             }
@@ -223,7 +224,7 @@ internal sealed partial class SubWorldSimulation
         public Fighter ReadBody(long local) => people.TryGetValue(local, out var p) && p.Body.Active ? p.Body : null;
 
         public bool Engaged(long local) => people.TryGetValue(local, out var p) && p.Body.Alive &&
-            (p.Target != 0 || p.StrikeTarget != 0 || p.Weapon != null || p.Body.Afflicted(scene.Time));
+            (p.Target != 0 || p.Strike.Target != 0 || p.Weapon != null || p.Body.Afflicted(scene.Time));
 
         private void Join()
         {
@@ -279,9 +280,9 @@ internal sealed partial class SubWorldSimulation
                         participant.Actor.addAggro(other);
                 if (manager.TryGetVisitor(order.Target, out var world, out long target) && world == space.InstanceId && people.ContainsKey(target))
                     participant.Target = target;
-                participant.StrikeTarget = scene.FindPerson(order.Strike)?.Id ?? 0;
-                participant.StrikeAim = new Vector3(order.X, order.Y, order.Z);
-                participant.StrikeAt = order.At;
+                participant.Strike.Target = scene.FindPerson(order.Strike)?.Id ?? 0;
+                participant.Strike.Aim = new Vector3(order.X, order.Y, order.Z);
+                participant.Strike.At = order.At;
                 participant.Body.Animate(order.Motion, order.MotionStart, order.Duration);
             }
             space.Battle.Engagements.Clear();
@@ -298,13 +299,22 @@ internal sealed partial class SubWorldSimulation
             if (!victim.Active || victim.Person?.data == null || !victim.Person.isAlive()) return default;
             var actor = victim.Person;
             // 离场来源只提供出手时的强度，不能通过反伤和仇恨把另一层的本人拖入当前战场。
+            if (source?.Principal != null)
+            {
+                power ??= source.Power;
+                source = source.Principal;
+            }
             if (source is { Active: false })
             {
                 power ??= source.Power;
                 source = null;
             }
-            var result = actor.GetExtend().ResolveHit(damage, ref element, source?.Person, kind, false, power,
-                contactPoint: point, contactOwnsFeedback: true);
+            var result = kind == AttackType.Weapon && source?.Person != null
+                ? KnightWeaponStrikeResolver.StrikeInScene(source.Person, actor, damage, source.Foot,
+                    point ?? victim.Foot, scene.Casts.Timeline.Resolving ? scene.Casts.Timeline.ContactTime : scene.Time)
+                : actor.GetExtend().ResolveHit(damage, ref element, source?.Person, kind, false, power,
+                    contactPoint: point, contactOwnsFeedback: true);
+            if (result.SettledCount == 0) return result;
             if (result.ShieldAbsorbed > 0f) victim.Absorptions++;
             if (result.HealthLost > 0) victim.Injuries++;
             victim.Health = actor.data?.health ?? 0;
@@ -402,8 +412,7 @@ internal sealed partial class SubWorldSimulation
                         manager.EffectOrigin(space.InstanceId), fields);
                     p.NextDevice = scene.Time + (shot == null ? .75 : 1.5);
                 }
-                if (p.StrikeTarget != 0 && (p.Body.Afflicted(scene.Time) || scene.Time >= p.StrikeAt))
-                    ConfirmStrike(p);
+                p.Strike.Advance(scene, p.Body);
                 if (p.Weapon != null)
                 {
                     if (p.Weapon.Finished)
@@ -414,7 +423,7 @@ internal sealed partial class SubWorldSimulation
                         p.Follow = null;
                     }
                 }
-                busy |= p.StrikeTarget != 0 || p.Target != 0 || p.Weapon != null || p.Body.PendingPulse(scene.Time) || p.Body.HasEffects(scene.Time);
+                busy |= p.Strike.Target != 0 || p.Target != 0 || p.Weapon != null || p.Body.PendingPulse(scene.Time) || p.Body.HasEffects(scene.Time);
             }
             if (planning) nextPlan = scene.Time + .18;
             space.Battle.ConcurrentCasts = Math.Max(space.Battle.ConcurrentCasts, spells.Count);
@@ -442,10 +451,12 @@ internal sealed partial class SubWorldSimulation
             {
                 var enemy = other.Body;
                 if (!enemy.Alive || body.Allied(enemy) || (body.Foot - enemy.Foot).sqrMagnitude > 400) continue;
-                enemies.Add(new CombatantSnapshot(other.Actor, enemies.Count, other.Local, enemy.Foot,
-                    other.Actor.getHealthRatio(), Mathf.Max(1, enemy.Power), 1f, 1f, true, other.Actor.isFlying(),
-                    false, other.Target == p.Local, scene.ClearPath(body.Foot, enemy.Foot)));
+                enemies.Add(enemy.Snapshot(enemies.Count, other.Local, body, scene));
             }
+            foreach (var enemy in scene.Fighters)
+                if (enemy.Principal != null && enemy.Alive && !body.Allied(enemy) && (body.Foot - enemy.Foot).sqrMagnitude <= 400)
+                    enemies.Add(enemy.Snapshot(enemies.Count, -enemy.Id, body, scene));
+            body.Opponent = null;
             if (space.Layer?.Following.ContainsKey(p.Actor.id) == true || enemies.Count == 0)
             {
                 if (p.Target != 0 && space.Layer?.Following.ContainsKey(p.Actor.id) != true) space.CancelTask(p.Local);
@@ -475,18 +486,19 @@ internal sealed partial class SubWorldSimulation
                 space.CancelTask(p.Local);
             }
             p.Target = picked.Id;
-            if (SpiritBond.IsKeeper(actor) && SpiritBond.Other(actor) is { } companion &&
+            var target = body.Opponent = Opponent(p.Target);
+            if (target == null) return;
+            if (target.Person != null && SpiritBond.IsKeeper(actor) && SpiritBond.Other(actor) is { } companion &&
                 scene.FindPerson(companion.id) is { Alive: true } pet && (body.Foot - pet.Foot).sqrMagnitude <= 36)
-                SpiritBond.Defend(actor, companion, people[p.Target].Actor);
+                SpiritBond.Defend(actor, companion, target.Person);
             if (space.TryGetActor(p.Local, out var subject) && subject.GetComponent<SubWorldMovement>().Animation != null)
                 return;
-            if (p.Weapon != null || scene.FrozenAt(body) || body.Afflicted(scene.Time) || scene.Time < p.Next || p.StrikeTarget != 0) return;
+            if (p.Weapon != null || scene.FrozenAt(body) || body.Afflicted(scene.Time) || scene.Time < p.Next || p.Strike.Target != 0) return;
             foreach (var action in spells)
                 if (action is WorldSpellCast spell && spell.Holds(body)) return;
-            var target = people[p.Target].Body;
             CaptureActions(p, input, target);
             if (input.Actions.Length == 0 && input.WeaponDistance <= 0)
-                input.WeaponDistance = ContactReach(p, target);
+                input.WeaponDistance = SceneMelee.Reach(body, target);
             if (!space.Tasks.Owns(p.Local)) CapturePositions(input, target);
             requests.Add(input);
         }
@@ -541,9 +553,6 @@ internal sealed partial class SubWorldSimulation
             }
         }
 
-        private static float ContactReach(Participant p, Fighter target) =>
-            Mathf.Min(Mathf.Max(1f, p.Actor.stats[S.range]), Mathf.Max(1f, p.Body.Height + target.Height));
-
         /// <summary>并行规划汇合后按原采样顺序复验距离和敌意再提交。</summary>
         private void Execute(Participant p, CombatPlan plan, Fighter target)
         {
@@ -551,23 +560,14 @@ internal sealed partial class SubWorldSimulation
             var body = p.Body;
             if (body.Afflicted(scene.Time) || body.Allied(target)) return;
             var offset = target.Foot - body.Foot;
-            float distance = offset.magnitude;
             body.FacingRight = Visuals.ActorActionDisplay.ResolveFacing(offset, body.FacingRight);
             if (space.TryGetActor(p.Local, out var local))
                 local.GetComponent<SubWorldMovement>().FacingRight = body.FacingRight;
             scene.Attacker = body;
             if (Choose(p, plan, target)) return;
-            p.Next = scene.Time + .35;
-            float reach = ContactReach(p, target);
-            if (distance <= reach + ActorHitBoundary.Radius(target.Height) && scene.ClearPath(body.Foot, target.Foot))
+            if (p.Strike.Begin(scene, body, target, out p.Next))
             {
-                p.Next = scene.Time + Mathf.Max(.22f, 1f / Mathf.Max(.1f, actor.stats[S.attack_speed]));
-                body.Animate(ActorActionId.Unarmed, scene.Time, .36f);
                 if (space.Tasks.Owns(p.Local)) space.CancelTask(p.Local);
-                p.StrikeAt = scene.Time + .14;
-                p.StrikeTarget = target.Id;
-                var aim = offset + Vector3.forward * (.5f * (target.Height - body.Height));
-                p.StrikeAim = aim.sqrMagnitude > .0001f ? aim.normalized : Vector3.right;
                 return;
             }
             if (space.Tasks.Owns(p.Local) || plan.MovementCommand != CombatMovementCommand.Move) return;
@@ -575,29 +575,6 @@ internal sealed partial class SubWorldSimulation
             if (occupied.Contains(tile) || !space.Tasks.TryStart(Core.ActorAI.ActorTaskPlan.Roam, p.Local, tile)) return;
             occupied.Add(tile);
             space.Battle.Pursuits++;
-        }
-
-        /// <summary>刀尖沿起手方向扫到实际射程。前摇中移开的目标可躲开，先碰墙或护面就停止。</summary>
-        private void ConfirmStrike(Participant p)
-        {
-            Fighter target = scene.Find(p.StrikeTarget);
-            p.StrikeTarget = 0;
-            var owner = p.Body;
-            if (target is not { Alive: true } || owner.Allied(target) || owner.Afflicted(scene.Time) ||
-                CombatControl.Incapacitated(p.Actor)) return;
-            float reach = ContactReach(p, target);
-            var start = owner.Foot + Vector3.forward * (.5f * owner.Height);
-            var end = start + p.StrikeAim * reach;
-            float force = Mathf.Max(1, p.Actor.stats[S.damage]);
-            var tip = new AbilityCapsule(0, start, start, .12f, null);
-            var finish = new AbilityCapsule(0, end, end, .12f, null);
-            var body = ActorHitBoundary.Create(target.Foot, target.Height, default);
-            var previous = ActorHitBoundary.Create(target.PreviousFoot, target.Height, default);
-            if (!AbilityPairSweep.Find(tip, finish, previous, body, out float fraction, out var point, out _)) return;
-            float wall = scene.FirstWall(new SpellFlightSegment(start, end), .12f);
-            var guard = scene.FindGuard(owner, start, end, .12f, force);
-            if (guard is { } block && block.Fraction <= fraction && block.Fraction < wall) block.Confirm();
-            else if (fraction < wall) Hit(owner, target, force, ElementComposition.Static.Earth, point);
         }
 
         /// <summary>只在游戏线程采集本人已学的可用能力。规划器只读同一空间的数值快照。</summary>
@@ -672,8 +649,8 @@ internal sealed partial class SubWorldSimulation
                 var order = new SubWorldBattle.Engagement
                 {
                     Person = p.Actor.id, Target = TargetOf(p.Local)?.Person?.id ?? 0,
-                    Strike = scene.Find(p.StrikeTarget)?.Person?.id ?? 0, At = p.StrikeAt,
-                    X = p.StrikeAim.x, Y = p.StrikeAim.y, Z = p.StrikeAim.z,
+                    Strike = scene.Find(p.Strike.Target)?.Person?.id ?? 0, At = p.Strike.At,
+                    X = p.Strike.Aim.x, Y = p.Strike.Aim.y, Z = p.Strike.Aim.z,
                     Motion = p.Body.Motion, Duration = p.Body.MotionDuration, MotionStart = p.Body.MotionStart
                 };
                 foreach (long opponent in p.Actor._aggression_targets)

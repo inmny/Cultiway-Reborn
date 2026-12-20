@@ -109,11 +109,11 @@ async Task<int> Trial(string name, float capacity, bool reverse = false, bool la
             expectedBlock, broken, impacts = impacts.Select(h => new { h.WorldTime, h.Damage.HealthLost }),
             origin = new[] { 73f, center.y, center.z }, ground, scale = face.Radius });
     if (section == "lost")
-        Check(!BodyControlState.IsBusy(defender.id) && endings.Any(e => e.Fact.AbilityId == block.Id),
+        Check(!ActionIsBusy(defender) && endings.Any(e => e.Fact.AbilityId == block.Id),
             "器物失效时立即归还身体，即使原动作尚未到自然结束时点",
             new { cast.Age, block.Lifetime });
     if (!late) await Advance(.92f);
-    Check(!BodyControlState.IsBusy(defender.id) && endings.Any(e => e.Fact.AbilityId == block.Id),
+    Check(!ActionIsBusy(defender) && endings.Any(e => e.Fact.AbilityId == block.Id),
         section == "lost" ? "脱手后的旧动作不再占用身体" : "原动作自然收势并归还控制");
     return lost;
 }

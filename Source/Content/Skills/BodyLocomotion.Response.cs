@@ -26,7 +26,7 @@ internal sealed partial class BodyLocomotion
                 0f, feet.LeftPlanted, feet.RightPlanted);
         response = value;
         current.ResponseDelay = 0f;
-        float massGravity = Mathf.Min(actor.stats["mass"] * SimGlobals.m.gravity, 20f);
+        float massGravity = Mathf.Min((actor?.stats["mass"] ?? 1f) * SimGlobals.m.gravity, 20f);
         responseGravity = .3f * massGravity * massGravity;
         current.Airborne = current.Rise > .000001f || value.Result == BodyActionResult.SupportLost;
         if (!current.Airborne) { current.PlanarSpeed = Vector3.zero; current.VerticalSpeed = 0f; }
@@ -92,14 +92,14 @@ internal sealed partial class BodyLocomotion
     /// <param name="terrain">实际地表。</param>
     private void SetResponseHeight(ref State value, in State previous, AbilityHeightField terrain)
     {
-        float floor = Floor(terrain, value.Root, previous.Root.z + .00001f, value.Height * .16f, value.Height * 1.04f);
+        float floor = SupportFloor(terrain, value.Root, previous.Root.z + .00001f, value.Height * .16f, value.Height * 1.04f);
         value.RequestedZ = value.Root.z;
         if (value.Root.z <= floor)
         {
             value.Root.z = floor;
             value.VerticalSpeed = 0f; value.PlanarSpeed = Vector3.zero;
         }
-        else if (value.Root.z > previous.Root.z && CeilingHeight != null)
+        else if (space == null && value.Root.z > previous.Root.z && CeilingHeight != null)
         {
             float ceiling = CeilingHeight(value.Root, value.Height * .16f, previous.Root.z + value.Height * 1.04f);
             float capped = Mathf.Max(floor, Mathf.Min(value.Root.z, ceiling - value.Height * 1.04f - .00001f));

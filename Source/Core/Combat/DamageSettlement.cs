@@ -58,6 +58,8 @@ internal sealed class DamageObservation
 
     /// <summary>本次接触已指定推力，原版近战应让出同一目标的附带击退。</summary>
     internal bool ReplacesNativeForce;
+    /// <summary>非主图的真实武器接触。同一次观察保留场内起点，禁止借用停放人物的主图坐标。</summary>
+    internal Vector3? SceneOrigin;
 
     /// <summary>原接触的世界时点，修正硬直姿态时沿用这一拍的起点。</summary>
     internal double ContactTime;

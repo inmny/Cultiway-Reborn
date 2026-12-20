@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat.Tactical;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -37,6 +38,16 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal Vector3 Foot { get; private set; }
         /// <summary>临时灵体沿用召唤者的真实敌友关系。</summary>
         internal Fighter Principal;
+        internal Fighter Opponent;
+        internal bool Forced => pushDuration > 0;
+        internal float BonusDamage;
+        internal float Stat(string key) => Person != null ? Person.stats[key] :
+            AssetManager.actor_library.get(Species)?.base_stats[key] ?? 0f;
+
+        internal CombatantSnapshot Snapshot(int index, long key, Fighter viewer, SubWorldCombat scene) =>
+            new(Person, index, key, Foot, Person?.getHealthRatio() ?? (float)Health / Mathf.Max(1, Maximum),
+                Mathf.Max(1, Power), 1f, 1f, true, Person?.isFlying() ?? Foot.z > .1f,
+                false, Opponent == viewer, scene.ClearPath(viewer.Foot, Foot));
         internal readonly bool Friendly;
         /// <summary>离场时冻结旧层内的敌对关系。旧弹道不能借用新层的人际变化。</summary>
         internal HashSet<long> DepartedEnemies;
@@ -414,11 +425,8 @@ internal sealed class SubWorldCombat : IFlightSurface
         if (!Owns(owner) || !owner.Alive || !Contains(point) || Wall(Vector2Int.FloorToInt(point))) return null;
         var fighter = Add(point, owner.Friendly, species, maximum);
         fighter.Principal = owner.Principal ?? owner;
-        double until = Time + duration;
-        Casts.Enroll(() =>
-        {
-            if (!owner.Alive || Time >= until || !fighter.Alive) fighter.Depart();
-        }, () => !fighter.Active);
+        fighter.Armor[^1] = ActorExtend.ArmorResistance(Mathf.Max(0, fighter.Stat(strings.S.armor)));
+        _ = new Content.Combat.SummonDuty(this, owner, fighter, duration);
         return fighter;
     }
 
@@ -451,7 +459,12 @@ internal sealed class SubWorldCombat : IFlightSurface
     /// <summary>每步先交回之前已经排队的结果，回执中的追加请求推迟到下一步。</summary>
     internal void Flush()
     {
-        foreach (var fighter in fighters) if (!FrozenAt(fighter)) fighter.AdvanceForce(this);
+        foreach (var fighter in fighters)
+        {
+            if (!fighter.Active) continue;
+            if (fighter.Principal != null) fighter.PreviousFoot = fighter.Foot;
+            if (!FrozenAt(fighter)) fighter.AdvanceForce(this);
+        }
         int count = pending.Count;
         while (count-- > 0 && !Closed) pending.Dequeue()();
     }

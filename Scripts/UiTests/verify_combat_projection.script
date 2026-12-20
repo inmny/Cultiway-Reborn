@@ -1,3 +1,4 @@
+using Cultiway.Content.KnightCombat;
 // 从真实持有人及原件入场，核对受理、冷却和物品消耗的归属。
 using System;
 using System.Threading.Tasks;
@@ -33,8 +34,8 @@ void Check(bool ok, string name)
 }
 
 // 进场后才装备原件，避免零费飞剑在准备阶段已经被自主战斗借走。
-async Task<object> Trial(ArtifactAbilityAsset asset, ArtifactShapeAsset shape, int stage, int level,
-    bool abort, params ArtifactAtomAsset[] atoms)
+async Task<object> Trial(ArtifactAbilityAsset asset = null, ArtifactShapeAsset shape = null, int stage = 0, int level = 0,
+    bool abort = false, ArtifactAtomAsset[] atoms = null, bool summons = false)
 {
     Game.Resume();
     Config.paused = false;
@@ -109,9 +110,96 @@ async Task<object> Trial(ArtifactAbilityAsset asset, ArtifactShapeAsset shape, i
     var scene = Read(Read(root, "Combat"), "scene");
     var from = Call(scene, "FindPerson", hero.id);
     var to = Call(scene, "FindPerson", foe.id);
+    // 主人定身，放开场地时钟，让敌人与灵体自主选敌、互击。
+    if (summons)
+    {
+        double begin = (double)Read(clock, "LocalTime");
+        Call(from, "Apply", "bound", begin, 7d, 0f);
+        var spawn = (Vector3)Read(to, "Foot") - Vector3.right * 1.2f;
+        var ally = Call(scene, "Summon", spawn, from, Actors.GhostFire.id, 6d, 120);
+        Check(ally != null, "出生格不可达");
+        int hp = foe.getHealth();
+        Call(clock, "SetPaused", false);
+        Config.paused = false;
+        bool selected = false;
+        await Game.WaitUntil(() => {
+            selected |= ReferenceEquals(Read(to, "Opponent"), ally);
+            return (double)Read(clock, "LocalTime") >= begin + 3;
+        }, 1600);
+        Config.paused = true;
+        Check(selected && hp > foe.getHealth() && (long)Read(ally, "Injuries") > 0, "临时参战者未与真实敌手互击");
+        return new { selected, lost = hp - foe.getHealth(), remaining = Read(ally, "Health"), injuries = Read(ally, "Injuries") };
+    }
     var request = Activator.CreateInstance(FindType("Content.Combat.BattleOrder"), Flags, null, new[] {scene, from, to, origin}, null);
     var aim = (ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget), Flags, null,
         new object[] { request, default(Cultiway.Core.Skills.Components.SkillCastRuntimeData) }, null);
+    double now = (double)Read(clock, "LocalTime");
+    var battle = Read(root, "Battle");
+    var oldWounds = Convert.ToSingle(Read(battle, "Wounds"));
+    // 投射物由真实世界时钟推进。接触测量固定双方站位，排除自主闪避和第二轮重复出手。
+    void AdvanceTo(double end)
+    {
+        var batch = Read(scene, "Casts");
+        for (int steps = 0; steps < 3000 && (double)Read(clock, "LocalTime") < end; steps++)
+        {
+            Call(clock, "Accumulate", .025f, false);
+            while ((bool)Read(clock, "HasPendingTick"))
+            {
+                Call(clock, "CompleteTick");
+                Call(scene, "Flush");
+                Call(batch, "AdvanceTo", Read(clock, "LocalTime"));
+            }
+        }
+        Check((double)Read(clock, "LocalTime") >= end, "场地计时未到预期时点");
+    }
+    // 复用同一对跨界访客，先检查真实持枪事件和起手换装。
+    if (asset == null)
+    {
+        var supply = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpaceVigor") ?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SpaceVigor")
+            .SetStats(new BaseStats { [BaseStatses.MaxVigor.id] = 600f }).SetDuration(1000).Build();
+        master.AddComponent(new Knight { level = 8, vigor = 500f });
+        CombatStatusEffects.ApplyStatus(hero, supply, 1000, hero);
+        hero.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: hero), hero);
+        KnightStyleMasteryService.Master(master, KnightStyles.Lancer);
+        KnightTechniqueSkills.LearnStyle(master, KnightStyles.Lancer);
+        hero.setStatsDirty();
+        hero.updateStats();
+        var skills = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(master, skills);
+        var spear = skills.Single(h => h.EntryId == KnightTechniques.SpearBreach.id);
+        int events = 0;
+        var hook = typeof(Actor).GetField("s_action_attack_target", Flags);
+        var old = (AttackAction)hook.GetValue(hero);
+        AttackAction observe = (source, target, cell) =>
+        {
+            Check(source == hero && target == foe && cell == null, "装备事件串到主图");
+            events++;
+            return true;
+        };
+        hook.SetValue(hero, Delegate.Combine(old, observe));
+        int hp = foe.getHealth();
+        var parking = hero.current_position;
+        var batch = Read(scene, "Casts");
+        var actions = Read(batch, "Constructions");
+        try
+        {
+            Check(ActiveAbilityService.TryUse(master, spear, aim, ActiveAbilityUseOrigin.Script), "洞天贯阵刺未受理");
+            var action = Read(from, "Weapon");
+            if (abort) hero.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("sword_iron"), pActor: hero), hero);
+            Call(clock, "SetPaused", false);
+            AdvanceTo(now + 2);
+            Call(clock, "SetPaused", true);
+            var lost = hp - foe.getHealth();
+            var reported = Convert.ToSingle(Read(battle, "Wounds")) - oldWounds;
+            int rewinds = (int)Read(actions, "Rewinds");
+            Check(hero.current_position == parking && (bool)Read(action,"Finished"), "主图位置或收招异常");
+            Check(abort || rewinds > 0, "枪尖提前接触应发生预测回退");
+            Check(events == (abort ? 0 : 1) && (abort ? lost == 0 : lost > 0) && reported == lost,
+                $"装备回调 {events}，实扣 {lost}，场内记录 {reported}，预测回退 {rewinds}");
+            return new { abort, events, lost, reported, rewinds };
+        }
+        finally { hook.SetValue(hero, old); }
+    }
     var composed = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
     {
         Shape = shape, Atoms = atoms, Level = new ItemLevel { Stage = stage, Level = level }, Name = asset.id
@@ -173,25 +261,6 @@ async Task<object> Trial(ArtifactAbilityAsset asset, ArtifactShapeAsset shape, i
         Check(!Borrowed(), "关场后原件仍被占用");
         return new { asset.id, abort, paid };
     }
-    double now = (double)Read(clock, "LocalTime");
-    var battle = Read(root, "Battle");
-    var oldWounds = Convert.ToSingle(Read(battle, "Wounds"));
-    // 投射物由真实世界时钟推进。接触测量固定双方站位，排除自主闪避和第二轮重复出手。
-    void AdvanceTo(double end)
-    {
-        var batch = Read(scene, "Casts");
-        for (int steps = 0; steps < 3000 && (double)Read(clock, "LocalTime") < end; steps++)
-        {
-            Call(clock, "Accumulate", .025f, false);
-            while ((bool)Read(clock, "HasPendingTick"))
-            {
-                Call(clock, "CompleteTick");
-                Call(scene, "Flush");
-                Call(batch, "AdvanceTo", Read(clock, "LocalTime"));
-            }
-        }
-        Check((double)Read(clock, "LocalTime") >= end, "场地计时未到预期时点");
-    }
     Call(clock, "SetPaused", false);
     if (asset == ArtifactAbilities.FivePhasePearlStrike) await Game.WaitUntil(() => (double)Read(clock, "LocalTime") > now + 1.6, 800);
     else AdvanceTo(now + (projection ? 3 : 1.6));
@@ -213,6 +282,15 @@ async Task<object> Trial(ArtifactAbilityAsset asset, ArtifactShapeAsset shape, i
     }
     if (robe) Check((bool)Call(from, "Has", "concealed", (double)Read(clock, "LocalTime")) &&
         before - master.GetCultisys<Xian>().wakan > paid, "隐身或周期维持费未生效");
+    float pursuit = 0f;
+    if (host)
+    {
+        Call(clock, "SetPaused", false);
+        AdvanceTo(now + 5);
+        Call(clock, "SetPaused", true);
+        pursuit = Convert.ToSingle(Read(battle, "Wounds")) - oldWounds;
+        Check(pursuit > loss, "召唤物没有在入场后自主持续攻击");
+    }
     if (Borrowed())
     {
         Call(clock, "SetPaused", false);
@@ -222,10 +300,13 @@ async Task<object> Trial(ArtifactAbilityAsset asset, ArtifactShapeAsset shape, i
     Check(!Borrowed() && !artifact.IsNull, asset.id + " 原件未归还");
     if (host) Check(Spirits() == 0, "召唤物逾期滞留");
     if (robe) Check(!(bool)Call(from, "Has", "concealed", (double)Read(clock, "LocalTime")), "隐身逾期滞留");
-    return new { asset.id, paid, released, items, loss, applications, purged, spirits, returned = !Borrowed() };
+    return new { asset.id, paid, released, items, loss, applications, purged, spirits, pursuit, returned = !Borrowed() };
 }
 
 var results = new List<object>();
+var strike = await Trial();
+var swapped = await Trial(abort: true);
+var duel = await Trial(summons: true);
 var tested = new HashSet<string>();
 async Task CheckDesign(ArtifactShapeAsset shape, int stage, int level, ArtifactAtomAsset[] atoms,
     params ArtifactAbilityAsset[] moves)
@@ -299,10 +380,10 @@ await CheckDesign(ItemShapes.Sword, 1, 3,
     new[] { ArtifactAtoms.SwordSwarm, ArtifactAtoms.Iron, ArtifactAtoms.VoidSilk, ArtifactAtoms.SpatialFold,
         ArtifactAtoms.ResonanceRings, ArtifactAtoms.LayeredRealmMark }, ArtifactAbilities.SplittingSwordArray);
 results.Add(await Trial(ArtifactAbilities.MountainSealFall, ItemShapes.Seal, 3, 8, true,
-    ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern, ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze));
+    new[] { ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern, ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze }));
 var all = ((IEnumerable)Read(Cultiway.Content.Libraries.Manager.ArtifactAbilityLibrary, "All"))
     .Cast<ArtifactAbilityAsset>().Where(a => a.active_use != null).ToList();
 var unsupported = all.Where(a => !(bool)Read(a.active_use, "Spatial")).Select(a => a.id).ToArray();
 Check(tested.SetEquals(all.Select(a => a.id)), "实际运行的场景与主动能力目录不同");
 Check(unsupported.Length == 0, "缺少跨界能力声明 " + string.Join(",", unsupported));
-return new { active = all.Count, unsupported, results };
+return new { active = all.Count, unsupported, results, strike, swapped, duel };

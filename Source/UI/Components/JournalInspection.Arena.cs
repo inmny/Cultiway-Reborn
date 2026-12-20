@@ -100,7 +100,7 @@ internal sealed partial class JournalInspection
         for (int i = 0; i < figures.Count; i++)
         {
             var (body, life, shield, shadow) = figures[i];
-            bool present = i < scene.Fighters.Count;
+            bool present = i < scene.Fighters.Count && scene.Fighters[i].Active;
             if (body.gameObject.activeSelf != present)
             {
                 shadow.gameObject.SetActive(present);
@@ -109,6 +109,13 @@ internal sealed partial class JournalInspection
             }
             if (!present) continue;
             var actor = scene.Fighters[i];
+            if (actor.Principal != null)
+            {
+                var species = AssetManager.actor_library.get(actor.Species);
+                var animation = DynamicActorSpriteCreatorUI.getContainerForUI(species, true, species.texture_asset);
+                var frames = actor.Foot != actor.PreviousFoot ? animation?.walking?.frames : animation?.idle?.frames;
+                body.sprite = frames is { Length: > 0 } ? frames[(int)(scene.Time * 8) % frames.Length] : species.getSpriteIcon();
+            }
             var point = ((Vector2)actor.Foot - spell.View.min) * pixels;
             point.y -= arena.rect.height;
             shadow.rectTransform.anchoredPosition = point;
@@ -183,6 +190,8 @@ internal sealed partial class JournalInspection
     private ActorActionPose Pose(SubWorldCombat.Fighter actor, float age)
     {
         var recipe = spell.Recipe;
+        if (actor.Principal != null)
+            return actor.Pose(age, actor.Motion, actor.MotionDuration, age - (float)actor.MotionStart, false);
         bool hurt = age - actor.LastHit < .25;
         if (!hurt && actor.Id != 1) return new ActorActionPose(0, 1, 1);
         return actor.Pose(age, spell.Weapon?.Motion ?? recipe?.ActorAction ?? ActorActionId.Cast,

@@ -35,6 +35,7 @@ internal sealed class ContactTimeline
     private readonly SortedSet<Entry> events = new();
     private long sequence;
     internal double ContactTime { get; private set; }
+    internal double NextTime => events.Count == 0 ? double.PositiveInfinity : events.Min.At;
     internal bool Resolving { get; private set; }
 
     /// <summary>只由场地提交线程写入。因果上晚出的动作不能回到产生它的触点以前。</summary>

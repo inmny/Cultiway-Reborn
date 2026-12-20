@@ -177,31 +177,38 @@ public sealed partial class ConstructedAbilityService
         until = Mathf.Min(last, until);
         if (!defense.Continuous || !attack.Continuous) from = 1f;
         if (from > until) return;
-        var start = Slice(attack.From, attack.To, from);
-        var shield = Slice(defense.From, defense.To, from);
-        if (!AbilityPairSweep.Find(start, attack.To, shield, defense.To, out float at, out Vector3 point, out Vector3 normal)) return;
-        float fraction = Mathf.Lerp(from, 1f, at);
-        if (fraction > until || (oldGuard || oldAttack) && fraction >= 1f) return;
-        Vector3 end = guard.Body.GuardNormal(guard.Cast.BodyPose.Value);
-        Vector3 facing = Vector3.Slerp(guard.BeforeGuardNormal, end, fraction).normalized;
-        Vector3 incoming = GuardIncoming(attack, fraction, point);
-        if (!(Vector3.Dot(facing, -incoming.normalized) >= guard.Cast.Plan.Body.Guard.MinimumDot)) return;
+        if (!GuardPair(attack.Running.Cast, attack.Running.Direction, attack.From, attack.To, attack.Continuous,
+            defense.From, defense.To, guard.BeforeGuardNormal, guard.Body.GuardNormal(guard.Cast.BodyPose.Value),
+            guard.Cast.Plan.Body.Guard.MinimumDot, from, until, out var fraction, out var point, out var normal,
+            out var facing) || (oldGuard || oldAttack) && fraction >= 1f) return;
         include(new ContactChoice(attack, default, defense, fraction, point, normal, step, bodyGuardFacing: facing,
             guardAttackStage: attackStage));
     }
 
-    /// <summary>射线读沿线朝向；移动或转动的形体读接触点的运动，不用施放者当前位置猜来向。</summary>
-    /// <param name="attack">已经取得实际前后姿态的来招。</param><param name="at">接触进度。</param>
-    /// <param name="point">实际接触位置。</param>
-    private static Vector3 GuardIncoming(in ShapeMotion attack, float at, Vector3 point)
+    /// <summary>格挡与攻击都可以移动。把精确碰撞裁到共同窗口，再用接触点的运动复核正反面。</summary>
+    internal static bool GuardPair(AbilityCast cast, Vector3 direction, in AbilityCapsule start, in AbilityCapsule end,
+        bool continuous, in AbilityCapsule guardStart, in AbilityCapsule guardEnd, Vector3 normalStart, Vector3 normalEnd,
+        float minimumDot, float from, float until, out float fraction, out Vector3 point, out Vector3 normal, out Vector3 facing)
     {
-        var from = attack.From;
-        var to = attack.To;
+        fraction = 0;
+        facing = default;
+        if (!AbilityPairSweep.Find(Slice(start, end, from), end, Slice(guardStart, guardEnd, from), guardEnd,
+                out float at, out point, out normal)) return false;
+        fraction = Mathf.Lerp(from, 1f, at);
+        if (fraction > until) return false;
+        facing = Vector3.Slerp(normalStart, normalEnd, fraction).normalized;
+        Vector3 incoming = GuardIncoming(cast, direction, start, end, continuous, fraction, point);
+        return Vector3.Dot(facing, -incoming.normalized) >= minimumDot;
+    }
+
+    /// <summary>射线读沿线朝向，移动或转动的形体读接触点的运动。</summary>
+    private static Vector3 GuardIncoming(AbilityCast cast, Vector3 direction, in AbilityCapsule from,
+        in AbilityCapsule to, bool continuous, float at, Vector3 point)
+    {
         var shape = Slice(from, to, at);
-        if (attack.Running.Cast.IsRay(to.Node)) return shape.B - shape.A;
-        if (to.Node < 0 && attack.Running.Cast.Plan.Body.Strike.HasValue)
-            return attack.Running.Direction;
-        if (!attack.Continuous) return Vector3.zero;
+        if (cast.IsRay(to.Node)) return shape.B - shape.A;
+        if (to.Node < 0 && cast.Plan.Body.Strike.HasValue) return direction;
+        if (!continuous) return Vector3.zero;
         var turn = new AbilitySweepTurn(from.SweepPose, to.SweepPose);
         if (turn.Active)
         {
@@ -219,7 +226,7 @@ public sealed partial class ConstructedAbilityService
     /// <summary>近身来势使用当前动作实际伤害倍率，再扣除这段已经被拦掉的比例。</summary>
     /// <param name="running">具备可用接触面的真实近身来招。</param><param name="stage">实际攻击段。</param>
     private static float BodyStrikeForce(RunningCast running, int stage) => BodyCorrespondenceForce(running) *
-        running.Cast.ImpactAtStage(-1, stage).DamageScale * running.BodyStrikeScale(stage);
+        running.Cast.ImpactAtStage(-1, stage).DamageScale * running.Cast.BodyStrikeScale(stage);
 
     /// <summary>只对真正拦住的来招扣除双方余量；不伪造人物命中。</summary>
     /// <param name="hit">共同时间选出的真实格挡。</param>
@@ -243,7 +250,7 @@ public sealed partial class ConstructedAbilityService
         if (node < 0)
         {
             after = Mathf.Max(0f, before - spent);
-            attack.ReduceBodyStrike(stage, after / before);
+            attack.Cast.ReduceBodyStrike(stage, after / before);
             ConfirmBodyFeedback(attack, hit.Point);
             if (after == 0f && stage == attack.Cast.BodyStage && !RespondToBodyResult(attack, BodyActionResult.Blocked))
                 attack.Cast.ExhaustBodyStage();

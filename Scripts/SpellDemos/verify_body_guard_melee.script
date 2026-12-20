@@ -46,6 +46,9 @@ async Task<AbilityDefinition> LearnGuard()
     var pavilion = UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();
     pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name == "Designs").onClick.Invoke();
     await Frames();
+    // 目录只实例化可见行，先通过正式搜索框把架掌移到可见区域。
+    ((InputField)Field(Field(pavilion, "_optionMenu"), "_search")).text = "架掌";
+    await Frames();
     pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name.StartsWith("Option") &&
         b.GetComponentInChildren<Text>().text == "架掌").onClick.Invoke();
     await Frames();
@@ -75,7 +78,7 @@ void ReadyGuard(AbilityDefinition guard)
     var handle = new ActiveAbilityHandle("content.constructed", owner.E, guard.Id);
     defender.attack_timer = 0;
     Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(striker, striker.GetSimPos()), ActiveAbilityUseOrigin.Player),
-        "从正式人物能力入口使用已学架掌", new { guard.Id, busy = BodyControlState.IsBusy(defender.id) });
+        "从正式人物能力入口使用已学架掌", new { guard.Id, busy = ActionIsBusy(defender) });
     defender.attack_timer = 999;
 }
 
@@ -189,7 +192,7 @@ async Task<(int Lost, float Remaining, float Spent)> Trial(string name, AbilityD
             hits = hits.Select(h => new { h.Damage.HealthLost, h.ContactWorldTime }), blocks = blocks.Select(Clash), surfaces,
             positions = new[] { defender.current_position.x, defender.current_position.y, striker.current_position.x, striker.current_position.y } });
     await Advance(.60f);
-    Check(!BodyControlState.IsBusy(defender.id) && !BodyControlState.IsBusy(striker.id), "双方收势后都归还身体");
+    Check(!ActionIsBusy(defender) && !ActionIsBusy(striker), "双方收势后都归还身体");
     CombatStatusEffects.ApplyStatus(striker, quiet, 10000, striker);
     striker.updateStats();
     striker.cancelAllBeh();

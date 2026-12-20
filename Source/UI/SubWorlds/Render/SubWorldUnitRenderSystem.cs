@@ -70,12 +70,23 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
                 Actor source = actor.SourceActorId > 0 ? World.world.units.get(actor.SourceActorId) : null;
                 var body = runtime.Combat?.ReadBody(actor.LocalId);
-                bool moving = movement.NextTileIndex >= 0;
+                DrawUnit(actor.LocalId, actor.ActorAssetId, source, body, position.value, movement,
+                    movement.FacingRight, movement.NextTileIndex >= 0);
+            });
+            if (runtime.Combat?.Scene is { } scene)
+                foreach (var body in scene.Fighters)
+                    if (body.Principal != null && body.Alive)
+                        DrawUnit(-body.Id, body.Species, null, body, body.Foot, default,
+                            body.FacingRight, body.Foot != body.PreviousFoot);
+
+            void DrawUnit(long local, string species, Actor source, SubWorldCombat.Fighter body, Vector3 foot,
+                in SubWorldMovement movement, bool facing, bool moving)
+            {
                 double now = runtime.Clock.LocalTime;
                 var pose = body?.Pose(now, body.Weapon?.Motion ?? body.Motion, body.MotionDuration,
-                    (float)(now - body.MotionStart), runtime.Combat.Engaged(actor.LocalId)) ?? new ActorActionPose(0, 1, 1);
+                    (float)(now - body.MotionStart), body.Principal != null || runtime.Combat.Engaged(local)) ?? new ActorActionPose(0, 1, 1);
                 bool right = body?.Weapon?.ActionDirection is { } aim
-                    ? Content.Visuals.ActorActionDisplay.ResolveFacing(aim, movement.FacingRight) : movement.FacingRight;
+                    ? Content.Visuals.ActorActionDisplay.ResolveFacing(aim, facing) : facing;
                 ActorAsset asset = source?.asset;
                 Sprite sprite = null;
                 float size = source?.actor_scale ?? 0;
@@ -87,7 +98,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 }
                 if (sprite == null)
                 {
-                    var definition = GetDefinition(actor.ActorAssetId);
+                    var definition = GetDefinition(species);
                     asset ??= definition.Asset;
                     if (size <= 0) size = definition.Scale;
                     bool walk = pose.Frame == ActorActionFrame.Step || moving && pose.Frame != ActorActionFrame.Stand;
@@ -102,7 +113,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     int frame = (int)(now * (walk ? definition.WalkSpeed : definition.IdleSpeed) % frames.Length);
                     var raw = frames[frame];
                     if (raw == null) return;
-                    sprite = definition.ColorFrame(raw, source, runtime.Seed, actor.LocalId);
+                    sprite = definition.ColorFrame(raw, source, runtime.Seed, local);
                     if (source != null && animation != null)
                     {
                         if (animation.dict_frame_data.TryGetValue(raw.name, out var info)) grip = info.pos_item;
@@ -111,11 +122,10 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 }
                 if (sprite == null || size <= 0) return;
                 if (body != null) body.Frame = sprite;
-                bool young = runtime.Animals.TryGetValue(actor.LocalId, out var age) && age.AgeMonths < 24;
+                bool young = runtime.Animals.TryGetValue(local, out var age) && age.AgeMonths < 24;
                 if (young)
                     size *= Mathf.Lerp(.52f, 1f, age.AgeMonths / 24f);
                 float sign = right ? -1 : 1;
-                var foot = position.value;
                 if (drawShadows && asset.shadow && (!asset.has_avatar_prefab || movement.Flying))
                 {
                     var texture = source?.getTextureAsset() ?? asset.texture_asset;
@@ -151,7 +161,7 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                 }
                 held.z = centre.z - .01f;
                 Draw(weapon, held, new Vector2(scale * sign, scale), angle, Color.white);
-            });
+            }
             if (runtime.Settlement?.Households > 0)
                 foreach (var person in Content.Autonomy.PopulationRegister.Settlers(runtime))
                 {

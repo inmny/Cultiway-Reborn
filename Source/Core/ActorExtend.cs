@@ -644,12 +644,15 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         _skill_cache_dirty = false;
     }
 
+    /// <summary>人物和短期召唤体按同一衰减把面板护甲转换成通用抗性。</summary>
+    internal static float ArmorResistance(float armor) => armor / (armor + DamageCalcHyperParameters.ArmorEffectDecay);
+
     internal void PostUpdateStats()
     {
         var stats = Base.stats;
 
         var armor = Mathf.Max(stats[S.armor], 0);
-        s_armor[ElementIndex.Entropy + 1] = armor / (armor + DamageCalcHyperParameters.ArmorEffectDecay);
+        s_armor[ElementIndex.Entropy + 1] = ArmorResistance(armor);
         float master = 0;
         for (var i = 0; i < 8; i++)
         {

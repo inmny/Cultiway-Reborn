@@ -251,28 +251,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 {
                     stationaryWorldPath = null;
                     PublishBarriers();
-                    while (true)
-                    {
-                        Predict(clock, step);
-                        nextTurn = double.PositiveInfinity;
-                        hit = FindFirst(clock, step);
-                        RefineBodyContact(clock, ref step, ref hit);
-                        float untilTurn = (float)(nextTurn - clock);
-                        if (untilTurn <= 0f || untilTurn >= step || clock + untilTurn <= clock) break;
-                        RestorePrediction();
-                        step = untilTurn;
-                        FrameWorkTrace.Count("motion.split");
-                    }
-                    advance = step * (hit?.Fraction ?? 1f);
-                    if (FrameWorkTrace.PathPredicted is { } observer)
-                        foreach (var shape in shapes)
-                            observer(clock, step, advance, shape.From.A, shape.From.B, shape.To.A, shape.To.B,
-                                shape.To.Radius, shape.To.IsBox || shape.To.Prism != null);
-                    if (hit.HasValue && hit.Value.Fraction < 1f)
-                    {
-                        RestorePrediction(advance, hit.Value);
-                        AdvanceAll(clock + advance, advance, replay: true);
-                    }
+                    advance = AbilityBatch.Predict(new WorldPrediction(this), clock, ref step, out hit);
 
                     if (terrainOnly && hit is { Fraction: 0f, Tile: not null, WorldEffect: 0 } contact &&
                         shapes.Count == 1 && CanReuseStationaryWorldPath(contact.Left))
@@ -1089,11 +1068,15 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
     /// <summary>真实结果同时切换姿态和已经确认的运动，旧步法不能继续补走。</summary>
     /// <param name="running">已经结算接触的施放。</param><param name="result">实际攻击结果。</param>
-    private static bool RespondToBodyResult(RunningCast running, BodyActionResult result)
+    private static bool RespondToBodyResult(RunningCast running, BodyActionResult result) =>
+        RespondToBodyResult(running.Cast, running.Movement, result);
+
+    /// <summary>身体切换到结果动作时，脚步必须同时接续该段。重复中断不能重置进度。</summary>
+    internal static bool RespondToBodyResult(AbilityCast cast, BodyLocomotion movement, BodyActionResult result)
     {
-        bool continuing = result == BodyActionResult.Interrupted && running.Cast.BodyResult == result;
-        if (!running.Cast.RespondToBodyResult(result)) return false;
-        if (!continuing) running.Movement?.BeginResponse(running.Cast.BodyResponse.Value);
+        bool continuing = result == BodyActionResult.Interrupted && cast.BodyResult == result;
+        if (!cast.RespondToBodyResult(result)) return false;
+        if (!continuing) movement?.BeginResponse(cast.BodyResponse.Value);
         return true;
     }
 
@@ -1187,6 +1170,29 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             Predict(clock, step);
             hit = FindFirst(clock, step);
         }
+    }
+
+    /// <summary>主图保留地形、运动转折和独立岛的快速定位，回退与重新推进的顺序由构造批次控制。</summary>
+    private readonly struct WorldPrediction(ConstructedAbilityService service) : IAbilityPrediction<ContactChoice>
+    {
+        public ContactChoice? Sample(double clock, ref float step, out double turn)
+        {
+            service.Predict(clock, step);
+            service.nextTurn = double.PositiveInfinity;
+            var hit = service.FindFirst(clock, step);
+            service.RefineBodyContact(clock, ref step, ref hit);
+            turn = service.nextTurn;
+            if (AbilityBatch.TurnWithin(clock, turn, step)) return hit;
+            if (FrameWorkTrace.PathPredicted is { } observer)
+                foreach (var shape in service.shapes)
+                    observer(clock, step, step * (hit?.Fraction ?? 1f), shape.From.A, shape.From.B, shape.To.A, shape.To.B,
+                        shape.To.Radius, shape.To.IsBox || shape.To.Prism != null);
+            return hit;
+        }
+
+        public float Fraction(in ContactChoice contact) => contact.Fraction;
+        public void Restore(float advance, ContactChoice? contact) => service.RestorePrediction(advance, contact);
+        public void Replay(double until, float advance) => service.AdvanceAll(until, advance, replay: true);
     }
 
     /// <summary>发生更早接触时撤回全部数值前态，尚未确认的变化不会进入世界。</summary>
@@ -1775,7 +1781,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         int number = memory.Count, stage = running.Cast.UsesBodyWindow(node) ? running.Cast.BodyStage : -1;
         AbilityMatter beforeMatter = node < 0 ? null : running.Cast.Matter(node);
         CompiledConstructionImpact impact = running.Cast.Impact(node);
-        float strength = node < 0 ? running.BodyStrikeScale(running.Cast.BodyStage) :
+        float strength = node < 0 ? running.Cast.BodyStrikeScale(running.Cast.BodyStage) :
             running.Cast.ContactAttenuation(node, hit.Left.To.Shape);
         int healthBefore = actor.Actor.data.health;
         if (node >= 0 && running.GroundContact != null)

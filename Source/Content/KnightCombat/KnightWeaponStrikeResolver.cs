@@ -1,3 +1,5 @@
+using Cultiway.Utils.Extension;
+using strings;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -69,6 +71,24 @@ internal static class KnightWeaponStrikeResolver
             ? ResolveStrike(caster, target, multiplier, caster.Base.kingdom, damageOrigin, null,
                 immediate, observer, skipIfShaking) : default;
 
+    /// <summary>当地命中在同一个触时内取回一次受击回执。防御或闪避不能再次按面板伤害补扣。</summary>
+    internal static DamageSettlement StrikeInScene(Actor owner, Actor victim, float amount, Vector3 origin,
+        Vector3 contact, double time)
+    {
+        if (victim.hasStatus("dodge") || !owner.isAlive() || !victim.isAlive() || owner == victim || amount <= 0) return default;
+        var witness = new DamageObservation(owner.id, victim.id)
+        {
+            TargetIdentity = victim.data, ContactPoint = contact, SceneOrigin = origin,
+            ReplacesNativeForce = true, ContactTime = time
+        };
+        var source = owner.GetExtend();
+        float scale = amount / Mathf.Max(1f, owner.stats[S.damage]);
+        if (owner.getWeapon() is { } weapon)
+            StrikeBorrowed(source, weapon, victim, scale, true, witness, skipIfShaking: false);
+        else StrikeUnarmed(source, victim, null, scale, true, witness, skipIfShaking: false);
+        return witness.Result;
+    }
+
     /// <summary>共用一次原版攻击的范围、来源与最终伤害关联。</summary>
     /// <param name="caster">攻击者。</param>
     /// <param name="target">已检查有效性的目标。</param>
@@ -93,12 +113,14 @@ internal static class KnightWeaponStrikeResolver
             DelayedActionsManager.addAction(() => PendingCallbacks.Remove(cleanupScope), 1f);
         }
 
-        Vector3 hitPosition = new(target.current_position.x, target.current_position.y, target.getHeight());
+        bool local = observer?.SceneOrigin != null;
+        Vector3 hitPosition = local ? observer.ContactPoint.Value :
+            new Vector3(target.current_position.x, target.current_position.y, target.getHeight());
         var attack = new AttackData(
             owner,
-            target.current_tile,
+            local ? null : target.current_tile,
             hitPosition,
-            owner.current_position,
+            observer?.SceneOrigin ?? (Vector3)owner.current_position,
             target,
             attackKingdom ?? owner.kingdom,
             AttackType.Weapon,
@@ -110,7 +132,8 @@ internal static class KnightWeaponStrikeResolver
         {
             using (DamageResolutionContext.Enter(damageOrigin, scopeId, immediate ? target.getID() : 0, observer))
             {
-                result = MapBox.checkAttackFor(attack, target);
+                // 场内扫掠已经确认距离和阵营。只跳过主图坐标检查，仍由原版处理暴击、装备和受击事件。
+                result = local ? MapBox.applyAttack(attack, target) : MapBox.checkAttackFor(attack, target);
             }
         }
         finally

@@ -408,6 +408,16 @@ internal sealed partial class WorldSpellCast
         });
     }
 
+    /// <summary>持械、离弦和普通近战共用实体事件。无实体的一方按本身属性结算，不能借主人的武器触发附魔。</summary>
+    internal static DamageSettlement Strike(SubWorldCombat scene, Fighter source, Fighter target, float damage,
+        ElementComposition element, Vector3 point)
+    {
+        if (!scene.Owns(source) || !scene.Owns(target) || !target.Alive || source.Allied(target) || damage <= 0f) return default;
+        if (source.Person != null && target.Person != null && scene.ConfirmHit != null)
+            return scene.ConfirmHit(source, target, damage, element, point, AttackType.Weapon, source.Power);
+        return ResolveLocal(scene, target, damage, element, source.Principal?.Power ?? source.Power, point, source);
+    }
+
     internal static DamageSettlement ResolveLocal(SubWorldCombat local, Fighter target, float damage,
         ElementComposition element, float? power = null, Vector3? point = null, Fighter source = null)
     {

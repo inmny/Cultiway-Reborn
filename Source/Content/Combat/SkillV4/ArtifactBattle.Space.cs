@@ -182,6 +182,9 @@ internal sealed partial class ArtifactBattle
             var unit = scene.Summon(point, holder, species, duration,
                 Mathf.Max(1, Mathf.RoundToInt(holder.Maximum * ArtifactSummonService.HealthShare(strength))));
             if (unit == null) continue;
+            unit.BonusDamage = holder.Stat(strings.S.damage) * ArtifactSummonService.DamageShare(strength);
+            unit.Armor[^1] = ActorExtend.ArmorResistance(Mathf.Max(0,
+                unit.Stat(strings.S.armor) + ArtifactSummonService.ArmorBonus(strength)));
             spirits.Add(unit);
             receive?.Invoke(new SpellEvent(SpellEventKind.Arrived, point, unit.Id));
         }

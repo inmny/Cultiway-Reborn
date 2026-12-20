@@ -17,6 +17,7 @@ internal sealed class CombatCastBatch
     private readonly List<PixelWorldCast> scheduled = new();
     /// <summary>每场单独排触点。原版、洞天、演武都在这个批次内完成确认。</summary>
     internal readonly ContactTimeline Timeline = new();
+    internal readonly CombatConstructionBatch Constructions = new();
     /// <summary>当轮世界动作采集完成才开放时间区间，动作可跨多个构造触点。</summary>
     private readonly List<(double From, Action<ContactTimeline, double, double> Collect)> motions = new();
     private double last = double.NegativeInfinity;
@@ -97,6 +98,7 @@ internal sealed class CombatCastBatch
                 double from = Math.Max(last, motion.From);
                 if (from < now) CollectMotion(from, now, motion.Collect);
             }
+            Constructions.Advance(Timeline, now);
             Timeline.ResolveThrough(now);
             for (int i = count - 1; i >= 0 && entered == generation; i--)
             {
@@ -144,6 +146,7 @@ internal sealed class CombatCastBatch
         motions.Clear();
         Timeline.Discard();
         while (Active.Count > 0) Active[Active.Count - 1].Cancel();
+        Constructions.Clear();
         Fields.Clear();
     }
 }

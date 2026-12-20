@@ -44,13 +44,14 @@ internal static class SceneFlight
         {
             if (!target.Alive || target.Allied(source)) continue;
             var body = ActorHitBoundary.Create(target.Foot, target.Height, default);
-            var previous = scene.Runtime == null ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, default);
+            bool fixedTarget = scene.Runtime == null && target.Principal == null;
+            var previous = fixedTarget ? body : ActorHitBoundary.Create(target.PreviousFoot, target.Height, default);
             float at;
             Vector3 point;
             if (blade.Blade != null)
             {
                 // 在目标的相对坐标中扫过真实三角面，再把首次触点还原到对应时刻。
-                Vector3 travel = target.Foot - (scene.Runtime == null ? target.Foot : target.PreviousFoot);
+                Vector3 travel = fixedTarget ? Vector3.zero : target.Foot - target.PreviousFoot;
                 var firstPose = ArtifactAppearanceRenderer.Project(blade, origin, direction, 0, size, 1);
                 var lastPose = ArtifactAppearanceRenderer.Project(blade, endPoint - travel, direction, 0, size, 1);
                 var sweep = new AbilityMeshSweep(blade.Blade, firstPose, lastPose, null);

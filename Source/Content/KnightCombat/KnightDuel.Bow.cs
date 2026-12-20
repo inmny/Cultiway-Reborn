@@ -56,7 +56,8 @@ internal sealed partial class KnightDuel
             {
                 arrows.Remove(flight);
                 if (victim == null) return;
-                var result = WorldSpellCast.ResolveLocal(scene, victim, damage, ElementComposition.Static.Iron, caster.Power, hit, caster);
+                var result = Equipped ? WorldSpellCast.Strike(scene, caster, victim, damage, ElementComposition.Static.Iron, hit)
+                    : WorldSpellCast.ResolveLocal(scene, victim, damage, ElementComposition.Static.Iron, caster.Power, hit, caster);
                 var touch = new SpellEvent(SpellEventKind.Actor, hit, victim.Id, direction: forward);
                 report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, victim.Foot));
             });

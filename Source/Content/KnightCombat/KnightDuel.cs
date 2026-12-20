@@ -16,7 +16,7 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>将本地参演者绑定到已编译的武器动作。接触和锋势均采样同一份动作。</summary>
-internal sealed partial class KnightDuel : IDisposable
+internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
 {
     private float Height => caster?.Height ?? 1f;
     private readonly CompiledAbility plan;
@@ -99,24 +99,11 @@ internal sealed partial class KnightDuel : IDisposable
         binding = new BodyActionBinding(body, direction, aim, Height);
         action = NewAction();
         movement = Movement(scene);
-        Item held = caster.Person?.getWeapon();
-        long? weaponId = held?.data?.id;
-        scene.Casts.Enroll(() =>
-        {
-            if (!caster.Alive || caster.Weapon != this || Finished) return;
-            if (!action.Finished && held != null && (caster.Person?.getWeapon() != held || held.data?.id != weaponId))
-            {
-                cancelled = true;
-                stroke.Cancel();
-                return;
-            }
-            if (scene.FrozenAt(caster))
-            {
-                started = scene.Time - lastTime;
-                return;
-            }
-            Step(scene, caster.WeaponResult);
-        }, () => !caster.Alive || caster.Weapon != this || Finished);
+        held = caster.Person?.getWeapon();
+        weaponId = held?.data?.id;
+        arena = scene;
+        Clock = started;
+        scene.Casts.Constructions.Add(this);
         if (performer == null && !self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent(scene));
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
         stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
@@ -134,19 +121,61 @@ internal sealed partial class KnightDuel : IDisposable
     private BodyLocomotion Movement(SubWorldCombat scene) => new(caster.Person, plan.Body,
         binding.Frame(start, Height, plan.Body.Support(0)), null, space: scene);
 
-    /// <summary>预测和实战提交同样的姿态输入。数值步和部件路径由构造批次执行。</summary>
-    private void Advance(AbilityCast cast, BodyLocomotion feet, float seconds, bool preview)
+    private Item held;
+    private long? weaponId;
+    private SubWorldCombat arena;
+    private Vector3 predicted;
+    private Vector3 previousNormal;
+    private int priorStage;
+    private bool wasActive;
+    public double Clock { get; set; }
+
+    private bool Equipped => caster.Person?.getWeapon() == held && held?.data?.id == weaponId;
+
+    public bool Available(double now)
     {
-        var move = feet.Commit(cast.Age + seconds, Height, null);
-        if (!preview) caster.Move(move.Root);
-        Vector3 foot = preview ? move.Root : caster.Foot;
-        cast.SetBodyResponseDelay(move.ResponseDelay);
-        var frame = binding.Frame(foot, Height, move.Support);
-        var input = new AbilityInputs(foot, aim, direction, Height);
-        var step = new AbilityStep(cast, input, frame, aim, seconds);
-        if (preview) step.WithEndContacts(nodes, false).Execute();
-        else step.Collect(previousNodes, nodes, ref paths, false).Execute();
+        if (Finished || caster.Weapon != this || !arena.Owns(caster) || !caster.Alive) return false;
+        if (!action.Finished && !Equipped)
+        {
+            cancelled = true;
+            stroke.Cancel();
+            return false;
+        }
+        if (arena.FrozenAt(caster))
+        {
+            started += now - Clock;
+            Clock = now;
+        }
+        return true;
     }
+
+    public float Boundary(float remaining) => action.Finished ? remaining : action.NextStep(remaining);
+
+    private AbilityStep PoseStep(AbilityCast cast, BodyLocomotion.Pose move, float seconds)
+    {
+        cast.SetBodyResponseDelay(move.ResponseDelay);
+        var frame = binding.Frame(move.Root, Height, move.Support);
+        var input = new AbilityInputs(move.Root, aim, direction, Height);
+        return new AbilityStep(cast, input, frame, aim, seconds);
+    }
+
+    public AbilityStep Prepare(float seconds, bool save)
+    {
+        if (save)
+        {
+            action.SavePrediction(seconds, false);
+            previousNormal = guardRemaining > 0 && action.BodyPose is { } poseBefore ? binding.GuardNormal(poseBefore) : direction;
+            priorStage = action.BodyStage;
+            wasActive = action.Phase == AbilityCastPhase.Active;
+            previousNodes.Clear();
+            if (plan.FormCount > 0) action.AppendPredictionContacts(previousNodes, true, false);
+        }
+        var pose = movement.Sample(action.Age + (action.Finished ? 0 : seconds), Height, null);
+        predicted = pose.Root;
+        return PoseStep(action, pose, seconds).Collect(previousNodes, nodes, ref paths, false);
+    }
+
+    public void Restore() => action.RestoreStep();
 
     /// <summary>按原动作的有效攻击段采样持物位置，只布置对手。实际出手时仍需重新扫掠。</summary>
     private Vector3 FindOpponent(SubWorldCombat scene)
@@ -159,7 +188,8 @@ internal sealed partial class KnightDuel : IDisposable
         {
             float dt = probe.NextStep(1f / 60);
             if (dt <= 0) break;
-            Advance(probe, feet, dt, true);
+            var move = feet.Commit(probe.Age + dt, Height, null);
+            PoseStep(probe, move, dt).WithEndContacts(nodes, false).Execute();
             foreach (var node in nodes)
             {
                 if (node.Node < 0 || !probe.AffectsActors(node.Node) || !plan.Nodes[node.Node].GroundedBodyRequired) continue;
@@ -187,54 +217,73 @@ internal sealed partial class KnightDuel : IDisposable
         return best;
     }
 
-    private void Step(SubWorldCombat scene, Action<SpellEvent> report)
+    public void Capture()
     {
-        float time = (float)(scene.Time - started);
-        if (action.Finished && time > plan.Lifetime + 1f) stroke.Cancel();
-        var body = plan.Body;
-        while (!action.Finished && action.Age + .000001f < time)
-        {
-            float step = action.NextStep(time - action.Age);
-            if (step <= 0) break;
-            Advance(action, movement, step, false);
-            if (action.Age >= Preparation && !appliedSelf)
-            {
-                appliedSelf = true;
-                if (plan.Use.SelfStatus is { } status) ApplyStatus(scene, caster, status, report);
-            }
-            float interval = time - lastTime;
-            float from = interval > 0 ? Mathf.Clamp01((action.Age - step - lastTime) / interval) : 1;
-            float until = interval > 0 ? Mathf.Clamp01((action.Age - lastTime) / interval) : 1;
-            if (paths != null) ResolveNodes(scene, report, from, until);
-            previousNodes.Clear();
-            previousNodes.AddRange(nodes);
-            if (action.BodyPose is not { } pose) continue;
-            if (technique.ActiveUse.Flight is { } flight)
-            {
-                if (released < body.StageCount && action.Age >= (released == 0 ? body.ReleaseAt : body.Stages[released].From) &&
-                    (released == 0 || technique.ActiveUse.ReleasesEachStage)) Shoot(pose.Hand, flight, action.Age, released++);
-                continue;
-            }
-            after.Clear();
+        after.Clear();
+        if (action.BodyPose.HasValue && !action.Finished && !technique.ActiveUse.Flight.HasValue)
             ConstructedAbilityService.CollectBodyContacts(binding, action, after, true);
-            if (!grounded && body.WeaponGround && action.Phase == AbilityCastPhase.Active)
-                StrikeGround(scene, report);
-            if (action.Phase == AbilityCastPhase.Active && action.BodyStage >= 0 && action.AffectsActors(-1))
-                foreach (var target in scene.Fighters)
-                    if (target.Alive && !caster.Allied(target) && scene.ClearPath(caster.Foot, target.Foot))
-                        Contact(scene, report, target, from, until);
-            before.Clear();
-            before.AddRange(after);
+    }
+
+    public void Collect(CombatConstructionBatch batch, double from, double until)
+    {
+        if (action.Finished) return;
+        if (paths != null) ResolveNodes(batch, from, until);
+        if (after.Count == 0 || action.Phase != AbilityCastPhase.Active) return;
+        if (!grounded && plan.Body.WeaponGround) StrikeGround(batch);
+        if (action.BodyStage < 0 || !action.BodyContactEnabled || !action.AffectsActors(-1)) return;
+        foreach (var target in arena.Fighters)
+        {
+            if (!target.Alive || caster.Allied(target)) continue;
+            if (target.Weapon is { } guard && guard.Clock == Clock && guard.guardRemaining > 0 && guard.ValidSource &&
+                guard.action.BodyContactEnabled && guard.action.Role(-1) == ConstructionContactRole.Barrier)
+                Clash(batch, guard);
+            Contact(batch, target, from, until);
         }
-        if (testFlight) Receive(scene, time, report);
-        else if (bow != null) Fly(scene, time, report);
-        lastTime = time;
-        if (action.Finished && !returned && (start - caster.Foot).sqrMagnitude > .01f)
+    }
+
+    public void Commit(double at)
+    {
+        if (!returned)
+        {
+            var move = movement.Commit(action.Age, Height, null);
+            if (move.Root != caster.Foot) caster.Move(move.Root);
+            before.Clear();
+            if (action.BodyPose.HasValue)
+                ConstructedAbilityService.CollectBodyContacts(binding, action, before, true);
+        }
+        var report = caster.WeaponResult;
+        if (action.Age >= Preparation && !appliedSelf)
+        {
+            appliedSelf = true;
+            if (plan.Use.SelfStatus is { } status) ApplyStatus(arena, caster, status, report);
+        }
+        var body = plan.Body;
+        if (technique.ActiveUse.Flight is { } flight && action.BodyPose is { } pose && released < body.StageCount &&
+            action.Age >= (released == 0 ? body.ReleaseAt : body.Stages[released].From) &&
+            (released == 0 || technique.ActiveUse.ReleasesEachStage)) Shoot(pose.Hand, flight, action.Age, released++);
+        if (action.Finished && !returned)
         {
             returned = true;
-            scene.Moves++;
+            if ((start - caster.Foot).sqrMagnitude <= .01f) return;
+            arena.Moves++;
             report?.Invoke(new SpellEvent(SpellEventKind.Arrived, caster.Foot, caster.Id, (start - caster.Foot).magnitude, direction));
         }
+    }
+
+    public void CollectFlights(double now)
+    {
+        if (bow == null || arena.FrozenAt(caster)) return;
+        float time = (float)(now - started);
+        if (testFlight) Receive(arena, time);
+        else Fly(arena, time, caster.WeaponResult);
+        lastTime = time;
+    }
+
+    public void Publish(double now)
+    {
+        if (cancelled || arena.FrozenAt(caster)) return;
+        float time = (float)(now - started);
+        if (action.Finished && time > plan.Lifetime + 1f) stroke.Cancel();
         stroke.DrawLocal(action, binding, caster.Foot, time);
     }
 
@@ -259,96 +308,84 @@ internal sealed partial class KnightDuel : IDisposable
     }
 
     /// <summary>武器之外的地波和友方护佑沿用原构造的生效窗口、部件、接触组和实际作用。</summary>
-    private void ResolveNodes(SubWorldCombat scene, Action<SpellEvent> report, float from, float until)
+    private void ResolveNodes(CombatConstructionBatch batch, double from, double until)
     {
         foreach (var path in paths.Paths)
         {
             var shape = path.To;
             int node = shape.Node;
             if (node < 0 || !action.AffectsActors(node)) continue;
-            var impact = action.Impact(node);
-            bool hostile = impact.Targets == Core.Skills.Usage.SkillUseTargetRelation.Hostile;
-            foreach (var actor in scene.Fighters)
+            bool hostile = action.Impact(node).Targets == Core.Skills.Usage.SkillUseTargetRelation.Hostile;
+            int groupId = action.ContactGroup(node);
+            foreach (var actor in arena.Fighters)
             {
                 if (hostile ? caster.Allied(actor) : actor != caster) continue;
-                if (!scene.ClearPath(caster.Foot, actor.Foot)) continue;
-                int groupId = action.ContactGroup(node);
                 if (!actor.Alive || triggered.Contains((groupId, actor.Id))) continue;
-                var prior = BodyAt(scene, actor, from);
-                var body = BodyAt(scene, actor, until);
+                var body = BodyAt(actor, until, true);
+                var prior = path.Continuous ? BodyAt(actor, from, false) : body;
                 if (!AbilityPairSweep.Find(path.From, shape, prior, body, out float at, out Vector3 point, out _)) continue;
-                SpellGroundFootprint? area = null;
+                if (!path.Continuous) at = 1f;
+                Vector3 foot = Vector3.Lerp(prior.A, body.A, at);
+                if (!arena.ClearPath(Vector3.Lerp(caster.Foot, predicted, at), foot)) continue;
                 if (plan.Nodes[node].GroundActorsOnly)
                 {
                     Vector2 centre = action.ContactOrigin(node);
-                    if (actor.Foot.z > .09f || scene.Wall(Vector2Int.FloorToInt(centre)) || !scene.ClearPath(centre, actor.Foot)) continue;
-                    area = SpellGroundFootprint.Circle(centre, shape.Radius, direction);
+                    if (actor.Foot.z > .09f || arena.Wall(Vector2Int.FloorToInt(centre)) || !arena.ClearPath(centre, foot)) continue;
                 }
-                float age = action.Age;
-                int stage = action.BodyStage;
-                float strength = action.ContactAttenuation(node, shape.Shape);
-                var payload = ConstructedAbilityService.NodeDamage(action, node, impact, 1f, strength);
-                Vector2 origin = action.ContactOrigin(node);
-                double when = Math.Min(scene.Time, started + lastTime + (scene.Time - started - lastTime) * Mathf.Lerp(from, until, at));
-                scene.Casts.Timeline.Schedule(when, ContactTimeline.Order.Contact, caster.Id, node, () =>
-                {
-                    if (cancelled || !scene.Owns(caster) || !caster.Alive || !scene.Owns(actor) || !actor.Alive ||
-                        !triggered.Add((groupId, actor.Id))) return;
-                    if (area.HasValue && groundGroups.Add(groupId))
-                    {
-                        stroke.CaptureGroundImpact(origin, direction, age);
-                        report?.Invoke(new SpellEvent(SpellEventKind.Ground, origin, direction: direction, ground: area));
-                    }
-                    action.ConfirmContact(node, at, point, actor.Id);
-                    float damage = payload.Amount * ConstructedAbilityService.ContactDamageScale(impact, actor.Person, scene, actor);
-                    var settled = WorldSpellCast.ResolveLocal(scene, actor, damage, payload.Element, caster.Power, point, caster);
-                    if (settled.HealthLost > 0 || settled.ShieldAbsorbed > 0)
-                    {
-                        var touch = new SpellEvent(SpellEventKind.Actor, point, actor.Id, direction: direction, ground: area);
-                        report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, settled, actor.Foot));
-                        stroke.HitLocal(point, age, stage, settled.HealthLost == 0);
-                    }
-                    Respond(scene, actor, impact, settled, origin, strength, when, report);
-                });
+                batch.Offer(at, caster.Id, node, () => Confirm(actor, node, groupId, shape, point, at));
             }
         }
     }
 
-    private void StrikeGround(SubWorldCombat scene, Action<SpellEvent> report)
+    private void StrikeGround(CombatConstructionBatch batch)
     {
-        foreach (var shape in after)
+        float earliest = float.PositiveInfinity;
+        Vector3 contact = default;
+        bool indexed = false;
+        for (int i = 0; i < after.Count; i++)
         {
-            Vector3 point = shape.A.z < shape.B.z ? shape.A : shape.B;
-            if (point.z > shape.Radius || scene.Wall(Vector2Int.FloorToInt(point))) continue;
-            grounded = true;
-            point.z = 0;
-            float age = action.Age;
-            double at = Math.Min(scene.Time, started + age);
-            scene.Casts.Timeline.Schedule(at, ContactTimeline.Order.Contact, caster.Id, action.BodyStage, () =>
+            var shape = after[i];
+            if (Mathf.Min(shape.A.z, shape.B.z) > shape.Radius) continue;
+            bool continuous = AbilityPredictionPaths.ReadStart(before, i, shape, ref indexed, out var begin);
+            Check(begin.A, shape.A);
+            Check(begin.B, shape.B);
+            void Check(Vector3 a, Vector3 b)
             {
-                if (cancelled || !scene.Owns(caster) || !caster.Alive) return;
-                var wave = technique.ActiveUse.GroundImpact;
-                stroke.CaptureGroundImpact(point, direction, age);
-                if (wave != null)
-                    wave.Release(scene, caster, technique, Strength, point, direction, at, PushTime, report);
-                else report?.Invoke(new SpellEvent(SpellEventKind.Ground, point, direction: direction,
-                    ground: SpellGroundFootprint.Circle(point, stroke.GroundRadius, direction)));
-            });
-            return;
+                if (b.z > shape.Radius) return;
+                float at = !continuous || !wasActive ? 1f : a.z <= begin.Radius ? 0f :
+                    Mathf.InverseLerp(a.z - begin.Radius, b.z - shape.Radius, 0f);
+                if (at >= earliest) return;
+                var point = Vector3.Lerp(a, b, at);
+                if (arena.Wall(Vector2Int.FloorToInt(point))) return;
+                earliest = at;
+                contact = new Vector3(point.x, point.y);
+            }
         }
+        if (float.IsInfinity(earliest)) return;
+        batch.Offer(earliest, caster.Id, action.BodyStage, () =>
+        {
+            if (!ValidSource || grounded) return;
+            grounded = true;
+            stroke.CaptureGroundImpact(contact, direction, action.Age);
+            if (technique.ActiveUse.GroundImpact is { } wave)
+                wave.Release(arena, caster, technique, Strength, contact, direction, Clock, PushTime, caster.WeaponResult);
+            else caster.WeaponResult?.Invoke(new SpellEvent(SpellEventKind.Ground, contact, direction: direction,
+                ground: SpellGroundFootprint.Circle(contact, stroke.GroundRadius, direction)));
+        });
     }
 
     /// <summary>演武和真实来袭都扫过当前防御面，先求接触，再按先后顺序支付。</summary>
     internal bool Guard(Vector3 startPoint, Vector3 endPoint, float radius, out float fraction)
     {
         fraction = float.PositiveInfinity;
-        if (guardRemaining <= 0 || action.Phase != AbilityCastPhase.Active || action.BodyPose is not { } pose) return false;
+        if (!ValidSource || guardRemaining <= 0 || !action.BodyContactEnabled ||
+            action.Role(-1) != ConstructionContactRole.Barrier || action.BodyPose is not { } pose) return false;
         Vector3 towards = (startPoint - endPoint).normalized;
         Vector3 normal = WeaponCombatProfile.For(group).Intercept ? binding.GuardNormal(pose) : direction;
         if (Vector3.Dot(normal, towards) < plan.Body.Guard.MinimumDot) return false;
         var startShape = new AbilityCapsule(0, startPoint, startPoint, radius, "iron");
         var endShape = new AbilityCapsule(0, endPoint, endPoint, radius, "iron");
-        return ConstructedAbilityService.SweepGuard(startShape, endShape, after, ref fraction, out _);
+        return ConstructedAbilityService.SweepGuard(startShape, endShape, before, ref fraction, out _);
     }
 
     internal float BlockAmount(float force) => Mathf.Min(guardRemaining, force);
@@ -358,6 +395,8 @@ internal sealed partial class KnightDuel : IDisposable
     {
         float spent = ConstructedAbilityService.SpendGuard(action, ref guardRemaining, point, force);
         if (spent <= 0) return 0;
+        ConstructedAbilityService.RespondToBodyResult(action, movement, guardRemaining <= 0f
+            ? BodyActionResult.Blocked : BodyActionResult.Contact);
         scene.Intercepts++;
         stroke.HitLocal(point, action.Age, action.BodyStage, true);
         report?.Invoke(new SpellEvent(SpellEventKind.Blocked, point, attacker, spent, direction,
@@ -365,77 +404,142 @@ internal sealed partial class KnightDuel : IDisposable
         return spent;
     }
 
-    /// <summary>演武场空手布置的来袭物也必须穿过实际护面。</summary>
-    private void Receive(SubWorldCombat scene, float time, Action<SpellEvent> report)
+    /// <summary>演武只布置一支来箭，沿用正式投射物的墙、护面与人物接触顺序。</summary>
+    private void Receive(SubWorldCombat scene, float time)
     {
         bow.Begin(time);
-        if (time >= Preparation && incoming.x > caster.Foot.x)
+        if (time >= Preparation && incoming != default)
         {
             var next = Vector3.MoveTowards(incoming, caster.Foot + Vector3.forward * .55f, (time - lastTime) * 14f);
             PatchKnightArrowFollows.DrawWake(bow, next, Vector2.left, default, false);
-            if (Guard(incoming, next, .09f, out float at))
+            SceneFlight.Sweep(scene, enemy, incoming, next, .09f, 8f, 0, (victim, point) =>
             {
-                var point = Vector3.Lerp(incoming, next, at);
-                float absorbed = Block(scene, enemy.Id, point, 8f, report);
-                if (absorbed < 8f) WorldSpellCast.ResolveLocal(scene, caster, 8f - absorbed, ElementComposition.Static.Iron);
                 incoming = default;
-            }
-            else
-            {
-                incoming = next;
-                if (next.x <= caster.Foot.x) WorldSpellCast.ResolveLocal(scene, caster, 8f, ElementComposition.Static.Iron);
-            }
+                if (victim != null) WorldSpellCast.Strike(scene, enemy, victim, 8f, ElementComposition.Static.Iron, point);
+            });
+            incoming = next;
         }
         bow.Publish();
     }
 
     /// <summary>每个动作子段只使用对应时段的受击者位置，避免重复扫过整个世界步。</summary>
-    private static AbilityCapsule BodyAt(SubWorldCombat scene, SubWorldCombat.Fighter target, float fraction)
+    private AbilityCapsule BodyAt(SubWorldCombat.Fighter target, double at, bool end)
     {
-        var point = scene.Runtime == null ? target.Foot : Vector3.Lerp(target.PreviousFoot, target.Foot, fraction);
+        Vector3 point = target.Foot;
+        if (target.Weapon is { } other && other.Clock == Clock && !other.returned && !other.cancelled)
+            point = end ? other.predicted : target.Foot;
+        else if (arena.Runtime != null || target.Principal != null)
+        {
+            float t = 1f - (float)(arena.Time - at) / arena.Clock.Profile.fixed_step;
+            point = Vector3.Lerp(target.PreviousFoot, point, t);
+        }
         return ActorHitBoundary.Create(point, target.Height, Vector3.zero);
     }
 
-    private void Contact(SubWorldCombat scene, Action<SpellEvent> report, SubWorldCombat.Fighter target,
-        float from, float until)
+    /// <summary>双方姿态都已采集后再比较持物。护面抢在身体之前接触才会扣除这一段的余力。</summary>
+    private void Clash(CombatConstructionBatch batch, KnightDuel guard)
+    {
+        int stage = action.BodyStage;
+        if (guard.action.BodyPose is not { } pose || !action.ContactInterval(-1, stage, out float from, out float until) ||
+            !guard.action.ContactInterval(-1, guard.action.BodyStage, out float raised, out float down)) return;
+        float first = Mathf.Max(from, raised), last = Mathf.Min(until, down);
+        if (first > last) return;
+        float earliest = float.PositiveInfinity;
+        Vector3 point = default;
+        for (int i = 0; i < after.Count; i++)
+        {
+            var blade = after[i];
+            bool indexed = false;
+            bool moving = AbilityPredictionPaths.ReadStart(before, i, blade, ref indexed, out var startShape);
+            if (!moving) startShape = blade;
+            bool faceIndexed = false;
+            for (int j = 0; j < guard.after.Count; j++)
+            {
+                var face = guard.after[j];
+                bool present = AbilityPredictionPaths.ReadStart(guard.before, j, face, ref faceIndexed, out var prior);
+                if (!present) prior = face;
+                if (!ConstructedAbilityService.GuardPair(action, direction, startShape, blade, moving, prior, face,
+                    guard.previousNormal, guard.binding.GuardNormal(pose), guard.plan.Body.Guard.MinimumDot,
+                    moving && present ? first : 1f, last, out float at, out var hit, out _, out _) || at >= earliest) continue;
+                earliest = at;
+                point = hit;
+            }
+        }
+        if (float.IsInfinity(earliest) || !arena.ClearPath(caster.Foot, point)) return;
+        batch.Offer(earliest, caster.Id, stage, () =>
+        {
+            if (!ValidSource || !guard.ValidSource || !action.BodyContactEnabled || !guard.action.BodyContactEnabled) return;
+            float force = Strength * plan.Power * action.ImpactAtStage(-1, stage).DamageScale * action.BodyStrikeScale(stage);
+            float spent = guard.Block(arena, caster.Id, point, force, guard.caster.WeaponResult);
+            if (spent <= 0) return;
+            action.ConfirmClash(-1, point, spent);
+            action.ReduceBodyStrike(stage, Mathf.Max(0, force - spent) / force);
+            stroke.HitLocal(point, action.Age, stage, true);
+            if (spent >= force && !ConstructedAbilityService.RespondToBodyResult(action, movement, BodyActionResult.Blocked))
+                action.ExhaustBodyStage();
+        }, ContactTimeline.Order.Surface);
+    }
+
+    private void Contact(CombatConstructionBatch batch, SubWorldCombat.Fighter target, double from, double until)
     {
         int stage = action.BodyStage;
         if (struck.Contains((target.Id, stage))) return;
-        var body = BodyAt(scene, target, until);
-        var prior = BodyAt(scene, target, from);
+        var body = BodyAt(target, until, true);
+        var prior = BodyAt(target, from, false);
         float earliest = float.PositiveInfinity;
         Vector3 point = default;
         bool indexed = false;
         for (int i = 0; i < after.Count; i++)
         {
             var end = after[i];
-            if (!AbilityPredictionPaths.ReadStart(before, i, end, ref indexed, out var begin)) begin = end;
-            if (!AbilityPairSweep.Find(begin, end, prior, body, out float at, out var contact, out _) ||
-                at >= earliest) continue;
+            bool continuous = AbilityPredictionPaths.ReadStart(before, i, end, ref indexed, out var begin);
+            if (!continuous) begin = end;
+            if (!AbilityPairSweep.Find(begin, end, prior, body, out float at, out var contact, out _)) continue;
+            if (!continuous || !wasActive || priorStage != stage) at = 1f;
+            if (at >= earliest || !arena.ClearPath(Vector3.Lerp(caster.Foot, predicted, at), Vector3.Lerp(prior.A, body.A, at))) continue;
             earliest = at;
             point = contact;
         }
-        if (float.IsInfinity(earliest)) return;
-        var impact = action.Impact(-1);
-        Vector2 origin = action.ContactOrigin(-1);
-        float age = action.Age;
-        double when = started + lastTime + (scene.Time - started - lastTime) * Mathf.Lerp(from, until, earliest);
-        scene.Casts.Timeline.Schedule(Math.Min(scene.Time, when), ContactTimeline.Order.Contact,
-            caster.Id, stage, Confirm);
+        if (!float.IsInfinity(earliest))
+            batch.Offer(earliest, caster.Id, stage, () => Confirm(target, -1, stage, default, point, earliest));
+    }
 
-        void Confirm()
+    private bool ValidSource => !cancelled && caster.Weapon == this && Equipped && arena.Owns(caster) && caster.Alive;
+
+    private void Confirm(SubWorldCombat.Fighter target, int node, int key, AbilityCapsule shape, Vector3 point, float fraction)
+    {
+        if (!ValidSource || !arena.Owns(target) || !target.Alive) return;
+        if (node < 0 && !action.BodyContactEnabled) return;
+        if (node < 0 ? !struck.Add((target.Id, key)) : !triggered.Add((key, target.Id))) return;
+        var report = caster.WeaponResult;
+        var impact = action.Impact(node);
+        Vector2 origin = action.ContactOrigin(node);
+        int stage = action.BodyStage;
+        float strength = node < 0 ? action.BodyStrikeScale(stage) : action.ContactAttenuation(node, shape.Shape);
+        float scale = ConstructedAbilityService.ContactDamageScale(impact, target.Person, arena, target);
+        bool weapon = node < 0 || plan.Nodes[node].BorrowedWeaponDamage;
+        var payload = weapon ? (Amount: Strength * plan.Power * scale * strength, Element: impact.Element ?? ElementComposition.Static.Iron)
+            : ConstructedAbilityService.NodeDamage(action, node, impact, scale, strength);
+        SpellGroundFootprint? area = null;
+        if (node >= 0 && plan.Nodes[node].GroundActorsOnly)
         {
-            if (cancelled || !scene.Owns(caster) || !scene.Owns(target) || !caster.Alive || !target.Alive ||
-                !struck.Add((target.Id, stage))) return;
-            float scale = ConstructedAbilityService.ContactDamageScale(impact, target.Person, scene, target);
-            var result = WorldSpellCast.ResolveLocal(scene, target, Strength * plan.Power * scale,
-                impact.Element ?? ElementComposition.Static.Iron, caster.Power, point, caster);
-            Respond(scene, target, impact, result, origin, 1f, when, report);
-            bool blocked = result.HealthLost == 0 && result.ShieldAbsorbed > 0;
-            stroke.HitLocal(point, age, stage, blocked);
-            var touch = new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: direction);
-            report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, result, target.Foot));
+            area = SpellGroundFootprint.Circle(origin, shape.Radius, direction);
+            if (groundGroups.Add(key))
+            {
+                stroke.CaptureGroundImpact(origin, direction, action.Age);
+                report?.Invoke(new SpellEvent(SpellEventKind.Ground, origin, direction: direction, ground: area));
+            }
         }
+        action.ConfirmContact(node, fraction, point, target.Id);
+        var result = weapon ? WorldSpellCast.Strike(arena, caster, target, payload.Amount, payload.Element, point)
+            : WorldSpellCast.ResolveLocal(arena, target, payload.Amount, payload.Element, caster.Power, point, caster);
+        if (node < 0 || result.HealthLost > 0 || result.ShieldAbsorbed > 0)
+        {
+            var touch = new SpellEvent(SpellEventKind.Actor, point, target.Id, direction: direction, ground: area);
+            report?.Invoke(WorldSpellEffects.DamageResult(touch, direction, result, target.Foot));
+            stroke.HitLocal(point, action.Age, stage, result.HealthLost == 0 && result.ShieldAbsorbed > 0);
+        }
+        Respond(arena, target, impact, result, origin, strength, Clock, report);
     }
 
     /// <summary>部件和手持部位按同一接触结果施加状态与受力，不让挡实触发实伤后的击退。</summary>

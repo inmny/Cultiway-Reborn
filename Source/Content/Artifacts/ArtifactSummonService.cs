@@ -61,9 +61,9 @@ public static class ArtifactSummonService
                 controller = context.controller,
                 ability_instance_id = abilityInstanceId,
                 expires_at = expiresAt,
-                damage_ratio = 0.12f * strength,
+                damage_ratio = DamageShare(strength),
                 health_ratio = HealthShare(strength),
-                armor_bonus = 0.5f * strength,
+                armor_bonus = ArmorBonus(strength),
             });
             extend.MarkCultiwayStatsDirty();
             spirit.restoreHealth(Mathf.RoundToInt(controller.stats[S.health] * HealthShare(strength)));
@@ -74,6 +74,8 @@ public static class ArtifactSummonService
         return spawned;
     }
 
+    internal static float DamageShare(float strength) => .12f * strength;
+    internal static float ArmorBonus(float strength) => .5f * strength;
     internal static float HealthShare(float strength) => .18f * strength;
 
     internal static Vector2 Position(Vector2 center, int count, int index)

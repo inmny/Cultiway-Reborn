@@ -330,7 +330,7 @@ public sealed partial class ConstructedAbilityService
         RunningCast running = hit.Left.Running;
         Actor actor = running.Source;
         CompiledConstructionImpact impact = running.Cast.Impact(node);
-        float strength = node < 0 ? running.BodyStrikeScale(running.Cast.BodyStage) :
+        float strength = node < 0 ? running.Cast.BodyStrikeScale(running.Cast.BodyStage) :
             running.Cast.ContactAttenuation(node, hit.Left.To.Shape);
         long generation = worldGeneration;
         bool damaged = Combat.SkillV4.WorldInfluence.CanDamage(building, actor, true) && actor.canAttackTarget(building) && impact.DamageScale > 0f &&

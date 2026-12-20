@@ -110,7 +110,8 @@ internal static class SummonAndPortalV4
         {
             if (cast.Local is { } scene)
             {
-                var unit = scene.Summon(point, cast.LocalCaster, Actors.GhostFire.id, SpiritLife);
+                var unit = scene.Summon(point, cast.LocalCaster, Actors.GhostFire.id, SpiritLife,
+                    Mathf.Max(1, Mathf.RoundToInt(Actors.GhostFire.base_stats[strings.S.health])));
                 if (unit == null) return false;
                 id = unit.Id;
                 return true;
