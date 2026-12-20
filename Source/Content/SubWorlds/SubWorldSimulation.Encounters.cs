@@ -126,7 +126,7 @@ internal sealed partial class SubWorldSimulation
                 long id = Actor.id;
                 Body.SaveEffects(layer, now, arrival);
                 layer.Balance[id] = Body.Balance.Shift(arrival - now);
-                if (Body.Shield > 0) layer.Shields[id] = Body.Shield;
+                if (Body.Shield > 0 && Body.OnAbsorb == null) layer.Shields[id] = Body.Shield;
                 else layer.Shields.Remove(id);
                 if (Next > now) layer.Recovery[id] = arrival + Next - now;
                 else layer.Recovery.Remove(id);
@@ -162,7 +162,7 @@ internal sealed partial class SubWorldSimulation
             if (spells.Any(entry => entry is WorldSpellCast cast && cast.LocalCaster == target.Body && cast.HasReleased))
                 target.Body.DepartedEnemies = new HashSet<long>(people.Values.Where(other => other.Body.Alive && !target.Body.Allied(other.Body))
                     .Select(other => other.Actor.id));
-            target.Body.Active = false;
+            target.Body.Depart();
             target.Target = 0;
             target.Body.OnMove = null;
             target.Follow?.FinishExternal();
@@ -342,7 +342,7 @@ internal sealed partial class SubWorldSimulation
                 if (!body.Active) continue;
                 if (p.Actor.data == null || !space.Owns(generation, p.Local, p.Actor.id) || !p.Actor.isAlive())
                 {
-                    body.Active = false;
+                    body.Depart();
                     body.EndForce();
                     body.OnMove = null;
                     p.Follow?.FinishExternal();
@@ -423,14 +423,14 @@ internal sealed partial class SubWorldSimulation
             foreach (var p in people.Values)
             {
                 if (!p.Body.Active || p.Body.Alive) continue;
-                p.Body.Active = false;
+                p.Body.Depart();
                 p.Follow?.FinishExternal();
                 p.Weapon?.Dispose();
                 p.Body.Weapon = null;
                 space.Battle.Victories++;
                 if (p.Actor.data != null) manager.ReleaseFallen(p.Actor.id);
             }
-            if (!busy && spells.Count == 0 && !scene.Pending) Close();
+            if (!busy && spells.Count == 0 && !scene.Pending && !scene.Casts.HasOwners) Close();
         }
 
         private void Collect(Participant p)

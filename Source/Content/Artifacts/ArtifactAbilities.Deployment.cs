@@ -161,16 +161,14 @@ public partial class ArtifactAbilities
         ref ArtifactAbilityRuntimeEntry _,
         float interval)
     {
-        ArtifactDeployment deployment = context.artifact.GetComponent<ArtifactDeployment>();
-        Vector2 position = ArtifactManifestationTools.ResolveWorldAnchor(
-            context.artifact,
-            deployment.ResolveBodyAnchor());
+        Vector2 position = context.Battle?.Centre ?? (Vector2)ArtifactManifestationTools.ResolveWorldAnchor(
+            context.artifact, context.artifact.GetComponent<ArtifactDeployment>().ResolveBodyAnchor());
         float radius = ability.GetNumber(FieldRadius);
         float statusDuration = ability.GetNumber(StatusDuration);
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
-            var first = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Slow, statusDuration, source, S.multiplier_speed, -.45f);
-            var second = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Weaken, statusDuration, source, S.multiplier_damage, -.12f);
+            var first = result.Apply(target, StatusEffects.Slow, statusDuration, source, S.multiplier_speed, -.45f);
+            var second = result.Apply(target, StatusEffects.Weaken, statusDuration, source, S.multiplier_damage, -.12f);
             result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
         });
         var aim = new ActiveAbilityTarget(null, position);

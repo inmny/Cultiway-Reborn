@@ -27,6 +27,8 @@ internal sealed partial class BodyLocomotion
 
     /// <summary>本次实际人物，只在主线程查询原版通行规则。</summary>
     private readonly Actor actor;
+    /// <summary>局部格网独占通行检查，避开主图同坐标的建筑和水面。</summary>
+    private readonly Core.SubWorlds.Runtime.SubWorldCombat space;
 
     /// <summary>共同动作和已经采集的固定身体。</summary>
     private readonly CompiledBodyAction action;
@@ -119,8 +121,10 @@ internal sealed partial class BodyLocomotion
     /// <param name="joint">实际非人身体，空值为人形。</param>
     /// <param name="mirrorFootwork">本次是否使用步法的另一侧。</param>
     internal BodyLocomotion(Actor actor, CompiledBodyAction action, in BodyFrame frame, AbilityHeightField terrain,
-        BodyJointBinding joint = null, bool mirrorFootwork = false, Vector2 footworkLead = default)
+        BodyJointBinding joint = null, bool mirrorFootwork = false, Vector2 footworkLead = default,
+        Core.SubWorlds.Runtime.SubWorldCombat space = null)
     {
+        this.space = space;
         this.actor = actor;
         this.action = action;
         fit = frame.Fit;
@@ -136,7 +140,7 @@ internal sealed partial class BodyLocomotion
         current = new State
         {
             Root = frame.Foot, Height = frame.Height,
-            FlightGround = Floor(terrain, frame.Foot, frame.Foot.z + .00001f, frame.Height * .16f)
+            FlightGround = SupportFloor(terrain, frame.Foot, frame.Foot.z + .00001f, frame.Height * .16f)
         };
         UpdateFeet(ref current, action.Support(0f), terrain);
         expectedHeight = frame.Foot.z - Ground(terrain, frame.Foot);
@@ -159,7 +163,7 @@ internal sealed partial class BodyLocomotion
     /// <summary>原先站稳的承托消失时才转入下落，制作腾起不冒充失去支撑。</summary>
     /// <param name="terrain">本轮共同地表。</param>
     internal bool LostSupport(AbilityHeightField terrain) => !current.Airborne && !response.HasValue &&
-        Floor(terrain, current.Root, current.Root.z + .0001f, current.Height * .16f, current.Height * 1.04f) <
+        SupportFloor(terrain, current.Root, current.Root.z + .0001f, current.Height * .16f, current.Height * 1.04f) <
         current.Root.z - current.Height * .2f;
 
     /// <summary>空中中断继承已确认的实际速度，不再读取可能已经被碰撞截停的制作曲线。</summary>
@@ -229,7 +233,7 @@ internal sealed partial class BodyLocomotion
             candidate.Airborne = support.Rise > .000001f;
             if (candidate.Airborne && !value.Airborne)
                 candidate.FlightGround =
-                    Floor(terrain, value.Root, value.Root.z + .00001f, height * .16f);
+                    SupportFloor(terrain, value.Root, value.Root.z + .00001f, height * .16f);
             candidate.Root = requested;
             SetHeight(ref candidate, support, terrain);
             UpdateFeet(ref candidate, support, terrain);
@@ -292,7 +296,7 @@ internal sealed partial class BodyLocomotion
         Vector3 Foot(Vector3 anchor, Vector3 local, bool planted)
         {
             Vector3 point = planted ? anchor : root + heading * Map(local) * height;
-            float floor = Floor(terrain, point, Mathf.Max(root.z, anchor.z) + .00001f, height * .035f);
+            float floor = SupportFloor(terrain, point, Mathf.Max(root.z, anchor.z) + .00001f, height * .035f);
             point.z = planted ? floor :
                 airborne ? Mathf.Max(floor, root.z + local.z * height) : floor + local.z * height;
             return point;
@@ -304,6 +308,14 @@ internal sealed partial class BodyLocomotion
     /// <param name="terrain">实际地表。</param>
     private bool Allowed(in State from, in State to, AbilityHeightField terrain)
     {
+        if (space != null)
+        {
+            if (!space.Contains(to.Root) || !space.ClearPath(from.Root, to.Root)) return false;
+            var cell = Vector2Int.FloorToInt(to.Root);
+            if (!to.Airborne && space.Wet(cell) && !space.Wet(Vector2Int.FloorToInt(from.Root)) &&
+                actor?.isWaterCreature() != true) return false;
+            return CanStand(to, terrain);
+        }
         if (!CanTranslate(from.Root, to.Root, to.Height, terrain) ||
             !ConstructedAbilityService.GroundMovementAllowed(actor, from.Root, to.Root, to.Height)) return false;
         WorldTile start = World.world.GetTileSimple((int)from.Root.x, (int)from.Root.y),
@@ -388,7 +400,7 @@ internal sealed partial class BodyLocomotion
     private void SetHeight(ref State value, BodySupportPose support, AbilityHeightField terrain)
     {
         Vector3 previous = value.Root;
-        float floor = Floor(terrain, value.Root,
+        float floor = SupportFloor(terrain, value.Root,
             value.Root.z + (value.Airborne ? .00001f : value.Height * .2f), value.Height * .16f,
             value.Height * 1.04f);
         float baseline = floor;
@@ -397,7 +409,7 @@ internal sealed partial class BodyLocomotion
             action.Flight(value.Age, out float progress, out float until);
             action.Footwork(value.Age, out Vector3 here, out _);
             action.Footwork(until, out Vector3 landing, out _);
-            float destination = Floor(terrain, value.Root + FootworkDelta(landing - here, value.Height),
+            float destination = SupportFloor(terrain, value.Root + FootworkDelta(landing - here, value.Height),
                 value.FlightGround + .00001f, value.Height * .16f, value.Height * 1.04f);
             baseline = Mathf.Lerp(value.FlightGround, destination, Mathf.SmoothStep(0f, 1f, progress));
         }
@@ -405,7 +417,7 @@ internal sealed partial class BodyLocomotion
         value.RequestedZ = baseline + support.Rise * (action.Construction.RiseInWorldUnits ? 1f : value.Height);
         value.Root.z = Mathf.Max(floor, value.RequestedZ);
         value.HeightBlocked = value.RequestedZ < floor;
-        if (value.Root.z > previous.z && CeilingHeight != null)
+        if (space == null && value.Root.z > previous.z && CeilingHeight != null)
         {
             float ceiling = CeilingHeight(value.Root, value.Height * .16f, previous.z + value.Height * 1.04f);
             float capped = Mathf.Max(floor, Mathf.Min(value.Root.z, ceiling - value.Height * 1.04f - .00001f));
@@ -415,6 +427,10 @@ internal sealed partial class BodyLocomotion
 
         value.Rise = (value.Root.z - floor) / value.Height;
     }
+
+    /// <summary>小世界的脚点以本格为零。主世界才查询原版地形和活动建筑。</summary>
+    private float SupportFloor(AbilityHeightField terrain, Vector3 point, float maximum, float radius, float clearance = 0f) =>
+        space == null ? Floor(terrain, point, maximum, radius, clearance) : 0f;
 
     /// <summary>同一地表上叠加实际承托，模型表面不得高于本步可到达高度。</summary>
     /// <param name="terrain">共同地表。</param><param name="point">查询脚下。</param>

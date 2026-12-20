@@ -19,10 +19,10 @@ internal static class ReedSparkV4
         ContactEvents =
         [
             new(SpellEventKind.Released, StartDrawing, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Expired, SpellOperations.Bind(PlantContactV4.Contact, SpellOperations.TouchObject), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, PlantContactV4.Contact, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Ignite, SpellOperations.Structure(SpellEventKind.StatusApplied, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.ObjectContact, Ignite, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .47f;
@@ -49,14 +49,15 @@ internal static class ReedSparkV4
 
     private static void Ignite(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        PlantContactV4.Target plant = PlantContactV4.For(world, context.Part.Step.Index);
-        if (plant?.StillHere != true || ReedSparkCast.IgnitablePlant(plant.Tile, world.Order.WorldScope) != plant.Plant)
-            return;
-        ActionLibrary.addBurningEffectOnTarget(world.Caster.isAlive() ? world.Caster : null, plant.Plant);
-        if (plant.Plant.hasStatus(ReedSparkCast.Burning))
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, context.Result.Point, plant.Id, 1f,
-                context.Result.Direction));
+        var cast = (WorldSpellCast)context.World;
+        SpellOperations.ChangeObject(context, SpellEventKind.StatusApplied, 1, () =>
+        {
+            var plant = PlantContactV4.For(cast, context.Part.Step.Index);
+            if (plant?.StillHere != true || plant.Id != context.Result.Target ||
+                ReedSparkCast.IgnitablePlant(plant.Tile, cast.Order.WorldScope) != plant.Plant) return 0;
+            ActionLibrary.addBurningEffectOnTarget(cast.Caster.isAlive() ? cast.Caster : null, plant.Plant);
+            return plant.Plant.hasStatus(ReedSparkCast.Burning) ? 1 : 0;
+        });
     }
 
     private sealed class SparkShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts

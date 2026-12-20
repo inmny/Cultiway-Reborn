@@ -20,12 +20,12 @@ internal static class TailwindV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(context => WorldSpellEffects.TouchClosestFriend(context, TransferReach, CanHasten), SpellOperations.AtCaster),
+            new(SpellEventKind.Expired, context => WorldSpellEffects.TouchClosestFriend(context, TransferReach, CanHasten),
                 SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(Hasten, SpellOperations.Status("haste", TailwindCast.HasteTime)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, Hasten, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.StatusApplied | SpellEventKind.Arrived),
         ],
     };
@@ -36,45 +36,41 @@ internal static class TailwindV4
     {
         var cast = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        MapBox map = World.world;
-        Actor receiver = map.units.get(touch.Target);
-        if (!WorldSpellEffects.FriendlyWithin(cast, receiver, TransferReach) || !CanHasten(receiver)) return;
-        var status = GiveHaste(cast.Caster, receiver, MoveBonus * cast.EffectScale);
-        if (!status.Changed) return;
-        Vector3 foot = SpatialActorPose.Foot(receiver);
-        context.EmitStatus(status, foot);
+        var target = new SpellOperations.Recipient(cast, touch.Target);
+        if (!SpellOperations.Affect(context, "haste", HasteTime, actor => CanHasten(actor) ?
+            GiveHaste(cast.PresentAuthor, actor, MoveBonus * cast.EffectScale) : default)) return;
+        Vector2 origin = target.Foot, last = origin;
+        double expires = cast.Now + FollowupWindow;
         context.AwaitResult(confirm =>
         {
-            map.StartCoroutine(WaitForStep(map, cast, receiver, foot, confirm));
+            bool done = false;
+            cast.Batch.Enroll(Step, () => done || cast.Ended);
             return true;
+
+            void Step()
+            {
+                if (cast.Ended) return;
+                if (!target.Alive || cast.Now > expires || !(target.Person == null ? target.Body.Has("haste", cast.Now) :
+                    CombatStatusEffects.HasStatus(target.Person, StatusEffects.HasteBlessing)))
+                {
+                    done = true;
+                    confirm(default);
+                    return;
+                }
+                Vector3 foot = target.Foot;
+                Vector2 step = (Vector2)foot - last;
+                if (target.Body != null ? foot.z > .01f : target.Person.under_forces || target.Person.isInAir()) origin = foot;
+                else if (step.sqrMagnitude > .000001f && Vector2.Distance(foot, origin) >= FollowupStep && cast.Allows(foot))
+                {
+                    done = true;
+                    confirm(new SpellEvent(SpellEventKind.Arrived, foot, target.Id, Vector2.Distance(foot, origin), step.normalized));
+                }
+                last = foot;
+            }
         });
     }
 
-    private static IEnumerator WaitForStep(MapBox map, WorldSpellCast cast, Actor receiver, Vector2 origin,
-        Action<SpellEvent> confirm)
-    {
-        ActorData identity = receiver.data;
-        Vector2 last = origin;
-        double expires = map.getCurWorldTime() + FollowupWindow;
-        while (map == World.world && !cast.Ended && receiver.data == identity && receiver.isAlive() &&
-            map.getCurWorldTime() <= expires && CombatStatusEffects.HasStatus(receiver, StatusEffects.HasteBlessing))
-        {
-            Vector3 foot = SpatialActorPose.Foot(receiver);
-            Vector2 step = (Vector2)foot - last;
-            if (receiver.under_forces || receiver.isInAir()) origin = foot;
-            else if (step.sqrMagnitude > .000001f && Vector2.Distance(foot, origin) >= FollowupStep && cast.Allows(foot))
-            {
-                confirm(new SpellEvent(SpellEventKind.Arrived, foot, receiver.id, Vector2.Distance(foot, origin),
-                    step.normalized));
-                yield break;
-            }
-            last = foot;
-            yield return null;
-        }
-        confirm(default);
-    }
-
-    private sealed class WindShape : SpellShape, IWorldSpellLaunch
+    private sealed class WindShape : SpellShape, ISceneLaunch
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -95,24 +91,26 @@ internal static class TailwindV4
         {
             if (brush is not WorldSpellBrush world ||
                 result.Kind is not (SpellEventKind.Expired or SpellEventKind.StatusApplied)) return;
-            Actor receiver = result.Kind == SpellEventKind.StatusApplied ? World.world.units.get(result.Target) : null;
+            bool applied = result.Kind == SpellEventKind.StatusApplied;
+            var local = applied ? world.Cast.Local?.Find(result.Target) : null;
+            Actor receiver = applied && local == null ? world.Cast.ContactPerson(result.Target) : null;
             ActorData identity = receiver?.data;
             Vector3 point = result.Point;
             SpellFrame stopped = frame;
             WindArt art = Art(world, frame.Seed);
             if (identity != null) art.Start(receiver, point);
-            float duration = identity == null ? EmptyTime : frame.Size.z > 1f ? TailwindDrawing.GrandWakeTime : ReleaseTime;
+            float duration = !applied ? EmptyTime : frame.Size.z > 1f ? TailwindDrawing.GrandWakeTime : ReleaseTime;
             world.KeepArt(frame.Seed, duration, age =>
             {
                 Actor body = identity != null && receiver.data == identity && receiver.isAlive() ? receiver : null;
-                art.Draw(stopped, body, point, GatherTime + age, age, identity != null);
+                art.Draw(stopped, body, local is { Alive: true } ? local.Foot : point, GatherTime + age, age, applied);
             });
         }
 
         private static void DrawAt(in SpellFrame frame, ISpellBrush brush, float time)
         {
             if (brush is not WorldSpellBrush world) return;
-            Actor caster = world.Cast.Caster;
+            Actor caster = world.Cast.Local == null ? world.Cast.Caster : null;
             Actor body = (world.Cast.Foot - frame.Position).sqrMagnitude < .04f ? caster : null;
             Art(world, frame.Seed).Draw(frame, body, frame.Position, time, 0f, false);
         }

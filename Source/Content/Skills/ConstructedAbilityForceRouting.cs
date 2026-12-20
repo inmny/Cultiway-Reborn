@@ -383,11 +383,7 @@ public sealed partial class ConstructedAbilityService
     {
         applied = false;
         actual = Vector3.zero;
-        if (target.isImmovable() || !target.asset.can_be_moved_by_powers) return Vector3.zero;
-        if (!CombatControl.AcceptImpulse(target, owner.IsLive ? owner.Actor : null, requested.magnitude,
-                owner.Damage.AttackerPowerLevel)) return Vector3.zero;
-        Vector3 change = requested * target.GetExtend()
-            .ForceResponseScale(owner.IsLive ? owner.Actor : null, owner.Damage.AttackerPowerLevel);
+        Vector3 change = AcceptedImpulse(target, owner.IsLive ? owner.Actor : null, requested, owner.Damage.AttackerPowerLevel);
         if (change == Vector3.zero) return Vector3.zero;
         Vector3 baseline = prior ?? ConstructedActorImpulse.Velocity(target);
         ConstructedActorImpulse.BeginCombatDirected(target, baseline + change, change.z == 0f ? slide : 0f,
@@ -399,5 +395,18 @@ public sealed partial class ConstructedAbilityService
         Cultiway.Content.Persistence.ActorPositionSaveService.Remember(target.GetExtend());
         InterruptContactBody(target);
         return actual;
+    }
+
+    /// <summary>将招式声明的前、侧、上三轴变为本次接触的世界速度。</summary>
+    internal static Vector3 ContactImpulse(Vector2 direction, Vector3 local) => new(
+        direction.x * local.x - direction.y * local.y,
+        direction.y * local.x + direction.x * local.y, local.z);
+
+    /// <summary>主图和入场的真实人物都只结算一次韧性与受力衰减。</summary>
+    internal static Vector3 AcceptedImpulse(Actor target, Actor source, Vector3 requested, float? power)
+    {
+        if (target.isImmovable() || !target.asset.can_be_moved_by_powers ||
+            !CombatControl.AcceptImpulse(target, source, requested.magnitude, power)) return Vector3.zero;
+        return requested * target.GetExtend().ForceResponseScale(source, power);
     }
 }

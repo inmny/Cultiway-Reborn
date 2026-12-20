@@ -69,6 +69,9 @@ internal interface IWorldSpellBody
 /// <summary>接触只读取本场人物、地图和护面的小世界可复用动作。</summary>
 internal interface ISceneBody : IWorldSpellBody { }
 
+/// <summary>起手姿态只从场内坐标取值，可以在任意场地逐帧跟手。</summary>
+internal interface ISceneLaunch : IWorldSpellLaunch { }
+
 /// <summary>有些位移可以把下一段接在已确认的落脚点。</summary>
 internal interface IWaterRoute
 {
@@ -611,7 +614,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
         if (part.Recipe.Source != null) UpdateSourceAim(part);
         if (Local != null)
         {
-            if (part.Step.Shape is ISceneBody and IWorldSpellLaunch bodyLaunch)
+            if (part.Step.Shape is ISceneBody or ISceneLaunch && part.Step.Shape is IWorldSpellLaunch bodyLaunch)
                 bodyLaunch.UpdateLaunch(this, part);
             if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
             return;
@@ -787,13 +790,10 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             !Allows(part.SourceOutlet, part.Step.FollowPermission))) return false;
         if (!part.IsFollowUp && HasPrepaidSource?.Invoke() == false) return false;
         if (projectileRange > 0f && !part.IsFollowUp) part.LimitAim(projectileRange);
-        if (Local != null) return ((ISpellWorld)this).CanPlace(part.Step, part.Volume) &&
-            (!(part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) ||
-             FindFlightWall(part.OpeningAnchor, part.Step.Origin, part.Volume.Half.z, part.Step.FollowPermission) > 1f);
         if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) &&
             FindFlightWall(part.OpeningAnchor, part.Step.Origin, part.Volume.Half.z, part.Step.FollowPermission) <= 1f)
             return false;
-        if (!part.IsFollowUp && reflectionCount == 0 && !detached &&
+        if (Local == null && !part.IsFollowUp && reflectionCount == 0 && !detached &&
             !(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
             (interruptedWaves || casterActionControl?.Interrupted == true || caster.isInMagnet() || CombatControl.BlocksCast(caster)))
             return false;

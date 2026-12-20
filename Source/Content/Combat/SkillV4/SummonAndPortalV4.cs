@@ -59,7 +59,7 @@ internal static class SummonAndPortalV4
         Origin = static (in CastAim _, Vector3 slot) => Centre(slot),
         Windup = .36f,
         Duration = .12f,
-        Effects = [new(SpellEventKind.Released, SpellOperations.Bind(Summon, SpellOperations.Summon), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        Effects = [new(SpellEventKind.Released, Summon, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
     /// <summary>在两端先画门基，实际开门后让独立的门接管通行和画面。</summary>
@@ -69,7 +69,7 @@ internal static class SummonAndPortalV4
         Origin = static (in CastAim aim, Vector3 slot) => Entrance(aim.Source, slot),
         Windup = .42f,
         Duration = .12f,
-        Effects = [new(SpellEventKind.Released, SpellOperations.Bind(Open, SpellOperations.Portal), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Released, Open, SpellRepeat.OncePerPart)],
     };
 
     /// <summary>以实际脚点所在的方格中心作为站立点。</summary>
@@ -102,13 +102,28 @@ internal static class SummonAndPortalV4
     {
         var cast = (WorldSpellCast)effect.World;
         Vector2 point = Centre(effect.Part.Step.Origin);
-        if (PixelWorldCast.Find<SummonedSpirit>(cast.Caster) != null ||
-            !Ground(cast.Caster, point, cast.Order.WorldScope, cast.WorldAbility)) return;
-        var input = new PixelWorldCastInput(cast.Caster, point);
-        if (PixelWorldCast.Start(cast.WorldAbility, input,
-                _ => new SummonedSpirit(point, cast.Order.WorldScope), ownsCaster: false) is SummonedSpirit spirit &&
-            !spirit.Ended)
-            effect.Emit(new SpellEvent(SpellEventKind.Arrived, point, spirit.ActorId));
+        if (!cast.Allows(point)) return;
+        long id = 0;
+        if (cast.ConfirmEffect(effect.Part, Create)) effect.Emit(new SpellEvent(SpellEventKind.Arrived, point, id));
+
+        bool Create()
+        {
+            if (cast.Local is { } scene)
+            {
+                var unit = scene.Summon(point, cast.LocalCaster, Actors.GhostFire.id, SpiritLife);
+                if (unit == null) return false;
+                id = unit.Id;
+                return true;
+            }
+            if (PixelWorldCast.Find<SummonedSpirit>(cast.Caster) != null ||
+                !Ground(cast.Caster, point, cast.Order.WorldScope, cast.WorldAbility)) return false;
+            var input = new PixelWorldCastInput(cast.Caster, point);
+            if (PixelWorldCast.Start(cast.WorldAbility, input,
+                    _ => new SummonedSpirit(point, cast.Order.WorldScope), ownsCaster: false) is not SummonedSpirit { Ended: false } spirit)
+                return false;
+            id = spirit.ActorId;
+            return true;
+        }
     }
 
     /// <summary>按已展示的两个位置建立通行门，维持期间不占施术动作。</summary>
@@ -117,16 +132,30 @@ internal static class SummonAndPortalV4
     {
         var cast = (WorldSpellCast)effect.World;
         Vector2 entry = Centre(effect.Part.Step.Origin), exit = Centre(effect.Part.Step.Aim);
+        if (cast.Local is { } scene)
+        {
+            if ((entry - exit).sqrMagnitude < ClearDistance * ClearDistance ||
+                (entry - (Vector2)cast.Foot).sqrMagnitude > 9f || !cast.DryFoot(entry, true) || !cast.DryFoot(exit, true)) return;
+            foreach (var other in scene.Casts.Active)
+                if (other is OpenPortal gate && gate.Overlaps(cast, entry, exit)) return;
+            var portal = new OpenPortal(entry, exit, null, cast);
+            portal.StartHere();
+            return;
+        }
         if (PixelWorldCast.Find<OpenPortal>(cast.Caster) != null ||
             !CanOpen(cast.Caster, entry, exit, cast.Order.WorldScope, cast.WorldAbility)) return;
         PixelWorldCast.Start(cast.WorldAbility, new PixelWorldCastInput(cast.Caster, exit),
             _ => new OpenPortal(entry, exit, cast.Order.WorldScope), ownsCaster: false);
     }
 
+    internal static bool NeedsPassage(SpellRecipe recipe) => recipe.Shape is RitualShape { Passage: true };
+
     /// <summary>为两招画各自的成形预告，同时复核真正使用的格子。</summary>
     /// <param name="portal">当前形态是否为渡门。</param>
     private sealed class RitualShape(bool portal) : SpellShape, IWorldSpellPlacement
     {
+        internal bool Passage => portal;
+
         /// <summary>从实际阵位量出地面轮廓。</summary>
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.56f, .36f, .03f), frame.Forward, true);
@@ -277,7 +306,7 @@ internal static class SummonAndPortalV4
 
     /// <summary>一对真正可通行的门，使用世界时间并随所属世界一起回收。</summary>
     /// <param name="entry">近端中心。</param><param name="exit">远端中心。</param><param name="scope">施放的活动范围。</param>
-    private sealed class OpenPortal(Vector2 entry, Vector2 exit, ConstructionWorldScope scope) : PixelWorldCast
+    private sealed class OpenPortal(Vector2 entry, Vector2 exit, ConstructionWorldScope scope, WorldSpellCast local = null) : PixelWorldCast
     {
         /// <summary>当前有效的所有门用来避免入口交叠。</summary>
         private static readonly List<OpenPortal> open = new();
@@ -285,7 +314,21 @@ internal static class SummonAndPortalV4
         /// <summary>抵达另一端的人物先退出圆环并短暂停留，才允许再次进门。</summary>
         private readonly Dictionary<long, float> arrived = new();
         private readonly List<long> ready = new();
-        private readonly List<Actor> candidates = new();
+        private readonly List<long> candidates = new();
+        internal override bool CanAdvance => local == null ? base.CanAdvance :
+            local.Local.Owns(local.LocalCaster) && local.LocalCaster.Alive;
+
+        internal bool Overlaps(WorldSpellCast cast, Vector2 a, Vector2 b) => closeTime < 0 &&
+            (local?.LocalCaster == cast.LocalCaster || ContainsNearby(a) || ContainsNearby(b));
+
+        internal void StartHere()
+        {
+            Id = local.Local.NextCast();
+            Enroll(local.Local.Casts, local.Now);
+            try { Begin(default); }
+            catch { Cancel(); throw; }
+        }
+
         private PixelWorldCanvas near, far;
         private Kingdom kingdom;
         private float closeTime = -1f, lastPass = -1f, lastStep = -1f;
@@ -309,9 +352,10 @@ internal static class SummonAndPortalV4
         /// <summary>只在实际开门时建立两个门面并开始接纳友军。</summary>
         protected override void Begin(PixelWorldCastInput input)
         {
-            kingdom = Source.kingdom;
             near = MakeCanvas(entry);
             far = MakeCanvas(exit);
+            if (local != null) return;
+            kingdom = Source.kingdom;
             open.Add(this);
             Report("渡门开启", entry, 0f, (exit - entry).normalized);
             Report("渡门开启", exit, 0f, (entry - exit).normalized);
@@ -320,13 +364,17 @@ internal static class SummonAndPortalV4
         /// <summary>复查两端后处理进出，再按门的实际状态更新画面。</summary>
         protected override void Advance(float elapsed)
         {
-            if (closeTime < 0f && (elapsed >= PortalLife || Source.kingdom != kingdom ||
-                !Ground(Source, entry, scope, Definition) || !Ground(Source, exit, scope, Definition)))
+            bool valid = local == null ? Source.kingdom == kingdom && Ground(Source, entry, scope, Definition) &&
+                Ground(Source, exit, scope, Definition) : local.DryFoot(entry, true) && local.DryFoot(exit, true);
+            if (closeTime < 0f && (elapsed >= PortalLife || !valid))
             {
                 closeTime = elapsed;
                 arrived.Clear();
-                Report("渡门关闭", entry, elapsed, Vector2.zero);
-                Report("渡门关闭", exit, elapsed, Vector2.zero);
+                if (local == null)
+                {
+                    Report("渡门关闭", entry, elapsed, Vector2.zero);
+                    Report("渡门关闭", exit, elapsed, Vector2.zero);
+                }
             }
 
             float size = closeTime < 0f ? Mathf.Lerp(.65f, 1f, Mathf.Clamp01(elapsed / .16f)) :
@@ -356,49 +404,71 @@ internal static class SummonAndPortalV4
             ready.Clear();
             foreach (var value in arrived)
             {
-                Actor actor = Map.units.get(value.Key);
-                if (actor?.data == null || !actor.isAlive() ||
-                    elapsed >= value.Value && !InRange(actor.current_position, entry, LeaveRadius) &&
-                    !InRange(actor.current_position, exit, LeaveRadius))
-                    ready.Add(value.Key);
+                Vector2? point = Position(value.Key);
+                if (point == null || elapsed >= value.Value && !InRange(point.Value, entry, LeaveRadius) &&
+                    !InRange(point.Value, exit, LeaveRadius)) ready.Add(value.Key);
             }
             foreach (long id in ready) arrived.Remove(id);
         }
 
-        /// <summary>先收集近旁人物，再复查脚下路线、友方关系及落脚点，最后提交实际移动。</summary>
+        private Vector2? Position(long id)
+        {
+            if (local != null) return local.Local.Find(id) is { Alive: true } body ? (Vector2)body.Foot : null;
+            var actor = Map.units.get(id);
+            return actor?.data != null && actor.isAlive() ? actor.current_position : null;
+        }
+
+        /// <summary>先收集同一场地的候选，再复查门沿、通行与到达缓冲。仅坐标写回取决于场地。</summary>
         private void Pass(Vector2 from, Vector2 to, float elapsed)
         {
             candidates.Clear();
-            foreach (Actor actor in CombatTargeting.CandidateChunks(from, EntryRadius))
-                if (actor?.data != null && InRange(actor.current_position, from, EntryRadius)) candidates.Add(actor);
-
-            foreach (Actor actor in candidates)
+            if (local != null)
             {
-                if (arrived.ContainsKey(actor.id) || !InRange(actor.current_position, from, EntryRadius) ||
-                    !VoidStepCast.CanStand(actor) || actor.isInMagnet() || TimeStopV4.StopsActor(actor) ||
-                    ActorActionControl.IsBusy(actor.id) ||
-                    !SkillTargetRelationResolver.IsFriendly(Source, actor, kingdom) ||
-                    SkillTargetRelationResolver.HasHostileRelation(actor, Source) ||
-                    !VoidStepCast.RouteIsOpen(actor, Map, actor.current_position, from, scope, Definition) ||
-                    !Ground(actor, to, scope, Definition)) continue;
-
-                PathFinder.Instance.Cancel(actor);
-                actor.stopMovement();
-                actor.setPossessedMovement(false);
-                actor._jump_time = 0f;
-                actor.move_jump_offset = Vector2.zero;
-                actor.current_position = to;
-                actor.setCurrentTile(Map.GetTile((int)to.x, (int)to.y));
-                actor.dirty_current_tile = true;
-                actor.checkIsInLiquid();
-                actor.updatePos();
-
-                arrived[actor.id] = elapsed + .45f;
-                lastPass = elapsed;
-                Vector2 direction = (to - from).normalized;
-                Report("渡门通行 · 离开", from, elapsed, direction, actor.id);
-                Report("渡门通行 · 抵达", to, elapsed, direction, actor.id);
+                foreach (var person in local.LocalTargets(from, EntryRadius, true)) candidates.Add(person.Id);
             }
+            else foreach (Actor actor in CombatTargeting.CandidateChunks(from, EntryRadius))
+                if (actor?.data != null && InRange(actor.current_position, from, EntryRadius)) candidates.Add(actor.id);
+
+            foreach (long id in candidates)
+            {
+                if (arrived.ContainsKey(id) || Position(id) is not { } point || !InRange(point, from, EntryRadius) ||
+                    !Transfer(id, from, to)) continue;
+                arrived[id] = elapsed + .45f;
+                lastPass = elapsed;
+                if (local != null) { local.Local.Moves++; continue; }
+                Vector2 direction = (to - from).normalized;
+                Report("渡门通行 · 离开", from, elapsed, direction, id);
+                Report("渡门通行 · 抵达", to, elapsed, direction, id);
+            }
+        }
+
+        private bool Transfer(long id, Vector2 from, Vector2 to)
+        {
+            if (local != null)
+            {
+                var body = local.Local.Find(id);
+                if (body.Foot.z > .01f || body.Afflicted(local.Now) || body.Weapon != null ||
+                    local.Local.FrozenAt(body) || !local.Local.ClearPath(body.Foot, from)) return false;
+                body.Move(to);
+                return Vector2.Distance(body.Foot, to) < .01f;
+            }
+            var actor = Map.units.get(id);
+            if (!VoidStepCast.CanStand(actor) || actor.isInMagnet() || TimeStopV4.StopsActor(actor) ||
+                ActorActionControl.IsBusy(actor.id) || !SkillTargetRelationResolver.IsFriendly(Source, actor, kingdom) ||
+                SkillTargetRelationResolver.HasHostileRelation(actor, Source) ||
+                !VoidStepCast.RouteIsOpen(actor, Map, actor.current_position, from, scope, Definition) ||
+                !Ground(actor, to, scope, Definition)) return false;
+            PathFinder.Instance.Cancel(actor);
+            actor.stopMovement();
+            actor.setPossessedMovement(false);
+            actor._jump_time = 0f;
+            actor.move_jump_offset = Vector2.zero;
+            actor.current_position = to;
+            actor.setCurrentTile(Map.GetTile((int)to.x, (int)to.y));
+            actor.dirty_current_tile = true;
+            actor.checkIsInLiquid();
+            actor.updatePos();
+            return true;
         }
 
         /// <summary>使用同一个实际圆形边界检查进门和离门。</summary>
@@ -408,7 +478,7 @@ internal static class SummonAndPortalV4
         /// <summary>建立只覆盖当前门面的像素画布，交给施放统一回收。</summary>
         private PixelWorldCanvas MakeCanvas(Vector2 point)
         {
-            var canvas = Own(new PixelWorldCanvas(Root, "渡门", RenderSortingLayerNames.EffectsTop_5,
+            var canvas = Own(new PixelWorldCanvas(local?.Visuals.Root ?? Root, "渡门", RenderSortingLayerNames.EffectsTop_5,
                 5, 48, 56, 12f));
             canvas.Place(point, false);
             return canvas;
@@ -437,7 +507,7 @@ internal static class SummonAndPortalV4
         /// <summary>关闭通行并释放登记，画布由同一个生命周期一并清理。</summary>
         protected override void OnCancel()
         {
-            open.Remove(this);
+            if (local == null) open.Remove(this);
             arrived.Clear();
             candidates.Clear();
         }

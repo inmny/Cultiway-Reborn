@@ -98,7 +98,9 @@ public partial class ArtifactAbilities
             activation_mode = ActiveAbilityActivationMode.Instant,
             ai_weight = 7,
             ResolveEffectRadius = (_, ability) => ability.GetNumber(EffectRadius),
+            Cadence = ChimeCadence,
             CanUse = CanRingChime,
+            CarriesBody = true,
             TryUse = RingSoulShakingChime,
         });
     }
@@ -170,12 +172,15 @@ public partial class ArtifactAbilities
         });
         PurifyingChime.Activate(new ArtifactActiveAbilityProfile
         {
+            Purifies = true,
             channels = ActiveAbilityChannel.Combat | ActiveAbilityChannel.World,
             target_mode = ActiveAbilityTargetMode.Self,
             activation_mode = ActiveAbilityActivationMode.Instant,
             ai_weight = 5,
             ResolveEffectRadius = (_, ability) => ability.GetNumber(EffectRadius),
+            Cadence = ChimeCadence,
             CanUse = CanRingChime,
+            CarriesBody = true,
             TryUse = RingPurifyingChime,
         });
     }
@@ -215,6 +220,7 @@ public partial class ArtifactAbilities
         ArtifactAbilityAsset asset, ArtifactAreaContact contact, ArtifactSectorMaterial material,
         ElementComposition element, float damage = 0f)
     {
+        if (context.Battle != null) return context.Battle.Wave(contact, material, element, damage);
         Vector2 centre = ControllerPosition(context);
         float radius = ability.GetNumber(EffectRadius);
         var waves = ArtifactAreaSector.PrepareCircle(context.artifact, asset.id, Controller(context).id, centre,
@@ -329,6 +335,7 @@ public partial class ArtifactAbilities
             target_mode = ActiveAbilityTargetMode.Self,
             activation_mode = ActiveAbilityActivationMode.Sustained,
             ai_weight = 6,
+            CarriesBody = true,
             TryUse = RaiseGoldenBellBarrier,
         });
     }

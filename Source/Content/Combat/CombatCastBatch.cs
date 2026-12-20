@@ -53,8 +53,9 @@ internal sealed class CombatCastBatch
         finally { motions.Clear(); }
     }
     /// <summary>跟随原动作的推进和归还，宿主只负责登记。收势后不再保留人物引用。</summary>
-    private readonly List<(Action Advance, Func<bool> Done)> actions = new();
-    internal void Enroll(Action advance, Func<bool> done) => actions.Add((advance, done));
+    private readonly List<(Action Advance, Func<bool> Done, IDisposable Owner)> actions = new();
+    internal void Enroll(Action advance, Func<bool> done, IDisposable owner = null) => actions.Add((advance, done, owner));
+    internal bool HasOwners => actions.Exists(static entry => entry.Owner != null);
     private bool advancing;
     private int generation;
 
@@ -98,7 +99,12 @@ internal sealed class CombatCastBatch
             }
             Timeline.ResolveThrough(now);
             for (int i = count - 1; i >= 0 && entered == generation; i--)
-                if (actions[i].Done()) actions.RemoveAt(i);
+            {
+                if (!actions[i].Done()) continue;
+                var owner = actions[i].Owner;
+                actions.RemoveAt(i);
+                owner?.Dispose();
+            }
             foreach (var cast in scheduled)
             {
                 if (entered != generation) return;
@@ -127,7 +133,13 @@ internal sealed class CombatCastBatch
     internal void Clear()
     {
         generation++;
-        actions.Clear();
+        while (actions.Count > 0)
+        {
+            int index = actions.Count - 1;
+            var owner = actions[index].Owner;
+            actions.RemoveAt(index);
+            owner?.Dispose();
+        }
         last = double.NegativeInfinity;
         motions.Clear();
         Timeline.Discard();

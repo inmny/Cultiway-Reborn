@@ -19,11 +19,16 @@ internal static class FoldSailV4
         Duration = .01f,
         AfterTravel = LandingWindow + .96f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Brake, SpellOperations.Brake), SpellRepeat.OncePerPart, emits: SpellEventKind.Braked)],
+        Effects = [new(SpellEventKind.Actor, Brake, SpellRepeat.OncePerPart, emits: SpellEventKind.Braked)],
     };
 
     private static void Brake(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Brake(context, Kept(((WorldSpellCast)context.World).EffectScale));
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         Actor actor = cast.Caster;
         SpellEvent contact = context.Result;

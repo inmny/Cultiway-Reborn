@@ -43,16 +43,16 @@ internal sealed class SpellRehearsal : IDisposable
         session.Dispose();
         return null;
     }
-    internal ArtifactDuel Artifact { get; private set; }
+    internal ArtifactBattle Artifact { get; private set; }
 
     internal static SpellRehearsal TryArtifact(ArtifactAppearance appearance, ArtifactAbilityInstance instance,
         Actor owner, SpellDamageFrequency frequency)
     {
         if (PixelWorldBatch.SupportedShader() == null) return null;
-        var session = new SpellRehearsal(ArtifactDuel.Follow(owner, frequency));
+        var session = new SpellRehearsal(ArtifactBattle.Follow(owner, frequency));
         try
         {
-            session.Artifact = new ArtifactDuel(session.viewport.transform, appearance, instance);
+            session.Artifact = new ArtifactBattle(session.viewport.transform, appearance, instance);
             if (session.Artifact.Ready && session.Restart(false))
             {
                 session.Snapshot(owner);
@@ -227,6 +227,8 @@ internal sealed class SpellRehearsal : IDisposable
         var planned = Vector3.Scale(recipe.Size, SpellScale.Plan(recipe, capacity).Body);
         float distance = band.Max > 0f ? Mathf.Min(7f, Mathf.Lerp(band.Min, band.Max, .8f)) : 1.2f;
         Vector3 start = target - Vector3.right * (distance + recipe.Shape.ContactOffset(planned));
+        bool passage = SummonAndPortalV4.NeedsPassage(recipe);
+        if (passage) start = target - Vector3.right * 7f;
         bool protects = recipe.Contact.Barrier > 0f || recipe.WornProtection || recipe.ConstructedBarrier > 0f;
         bool friendly = WorldSpellCast.FriendlyTarget(recipe);
         bool fromFoot = recipe.Origin == (OriginRule)SpellOrigins.AtSource;
@@ -252,6 +254,11 @@ internal sealed class SpellRehearsal : IDisposable
         if (recipe.Shape is IWaterRoute route) route.PrepareWater(Scene, start, target);
         if (protects) friendly = false;
         var victim = Scene.Add(target, friendly, building ? "building" : "human");
+        if (passage)
+        {
+            var traveller = Scene.Add(start + Vector3.right * .4f, true);
+            traveller.Velocity = Vector3.right * 1.15f;
+        }
         if (recipe.NeedsWall) victim.Move(target - Vector3.right * .62f);
         if (building)
         {
@@ -288,6 +295,13 @@ internal sealed class SpellRehearsal : IDisposable
         if (recipe.SelfTarget && (events & SpellEventKind.Braked) != 0) caster.Velocity = Vector3.right * .65f;
         if ((events & SpellEventKind.Arrived) != 0 && (events & SpellEventKind.Healed) != 0) victim.Health = victim.Maximum / 2;
         if (shield) victim.Shield = 35f;
+        // 向心牵引需要在核心之外观察位移，正中心的目标没有可拉动的距离。
+        if ((events & SpellEventKind.Pulled) != 0 && (events & SpellEventKind.Ground) != 0 &&
+            recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && !fromFoot)
+        {
+            float radius = recipe.Shape.Measure(new SpellFrame(target, Vector2.right, planned, 0, 1, 0)).Half.x;
+            if (radius > .5f) victim.Move(target + Vector3.up * Mathf.Min(radius * .6f, 1.65f));
+        }
         if (recipe.Shape is GroundAreaV4.AreaShape { Ring: true })
         {
             var volume = recipe.Shape.Measure(new SpellFrame(target, Vector2.right, planned, 0, 0, 0));
@@ -423,7 +437,7 @@ internal sealed class SpellRehearsal : IDisposable
                 ticking |= WorldSpellCast.TickEffects(Scene, actor);
             }
             UpdateFacing();
-            if (finishedAt < 0 && !ticking && !Scene.Pending && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
+            if (finishedAt < 0 && !ticking && !Scene.Pending && !Scene.Casts.Active.Exists(static cast => cast is not WorldSpellCast) && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
                 finishedAt = Scene.Time;
         }
         foreground.Clear();

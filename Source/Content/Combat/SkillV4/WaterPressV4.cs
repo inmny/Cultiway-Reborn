@@ -30,11 +30,11 @@ internal static class WaterPressV4
             SpellEventKind.Ground | SpellEventKind.Obstacle),
         ContactEvents =
         [
-            new(SpellEventKind.Ground, SpellOperations.Bind(CollectFoot, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, CollectFoot, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(PushFoot, SpellOperations.Move(1f)), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Actor, PushFoot, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Arrived | SpellEventKind.Blocked | SpellEventKind.Interrupted),
         ],
     };
@@ -56,6 +56,11 @@ internal static class WaterPressV4
     /// <summary>只在实际落地处选一名合格的敌人，发布其真实脚点。</summary>
     private static void CollectFoot(SpellEffectContext effect)
     {
+        if (effect.World is WorldSpellCast { Local: not null })
+        {
+            WorldSpellEffects.ContactNearestFoot(effect, effect.Part.Volume.Reach, effect.Part.Frame.Forward, null);
+            return;
+        }
         var cast = (WorldSpellCast)effect.World;
         Vector2 centre = effect.Result.Point;
         Actor caster = cast.Caster;
@@ -71,51 +76,22 @@ internal static class WaterPressV4
     private static void PushFoot(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        MapBox map = World.world;
-        SpellEvent contact = effect.Result;
-        Actor target = map.units.get(contact.Target);
+        var target = new SpellOperations.Recipient(cast, effect.Result.Target);
         Vector2 centre = effect.Part.Frame.Position;
-        if (target == null || !cast.Allows(centre)) return;
-
-        Vector3 foot = SpatialActorPose.Foot(target);
+        if (!target.Alive || !cast.Allows(centre) || Vector2.Distance(target.Foot, centre) > effect.Part.Volume.Half.x) return;
         var scope = cast.Order.WorldScope;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.Order.AttackKingdom ?? cast.Caster.kingdom);
-        float radius = effect.Part.Volume.Half.x;
-        if (((Vector2)foot - centre).sqrMagnitude > radius * radius || !enemies.Matches(target) || !CanPush(target) ||
-            !CanTouch(target, map, centre, foot, scope, cast.WorldAbility))
-            return;
-
-        float requested = Distance(target, cast.Caster) * cast.EffectScale;
+        if (target.Body == null)
+        {
+            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.Order.AttackKingdom ?? cast.Caster.kingdom);
+            if (!enemies.Matches(target.Person) || !CanPush(target.Person) ||
+                !CanTouch(target.Person, World.world, centre, target.Foot, scope, cast.WorldAbility)) return;
+        }
+        float requested = PushDistance * target.Response * cast.EffectScale;
         if (requested < StopGap) return;
-        Push push = BeginPush(target, map, foot, effect.Part.Frame.Forward, requested, scope, cast.WorldAbility);
-        if (push == null)
-        {
-            effect.Emit(new SpellEvent(SpellEventKind.Blocked, foot, contact.Target));
-            return;
-        }
-        effect.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(ReadPush(map, cast, push, confirm));
-            return true;
-        });
-    }
-
-    /// <summary>水楔退场以后仍能等待受力结束，只从实际停点报告推抵或止步。</summary>
-    private static IEnumerator ReadPush(MapBox map, WorldSpellCast cast, Push push, Action<SpellEvent> confirm)
-    {
-        double startedAt = map.getCurWorldTime();
-        while (World.world == map && !cast.Ended)
-        {
-            if (push.TryRead((float)(map.getCurWorldTime() - startedAt), out PushResult result))
-            {
-                SpellEventKind kind = result.Interrupted ? SpellEventKind.Interrupted :
-                    result.Arrived ? SpellEventKind.Arrived :
-                    result.Stopped ? SpellEventKind.Blocked : SpellEventKind.None;
-                confirm(new SpellEvent(kind, result.Foot, result.Target, Mathf.Max(0f, result.Moved)));
-                yield break;
-            }
-            yield return null;
-        }
+        Vector2 axis = effect.Part.Frame.Forward;
+        float distance = target.Body != null ? requested :
+            AvailableDistance(target.Person, World.world, target.Foot, axis, requested, scope, cast.WorldAbility);
+        SpellOperations.Slide(effect, target, axis, distance, SlideTime, StopGap, SplashTime, requireDistance: requested);
     }
 
     /// <summary>让水楔尖端、实际触地范围和画法读取四代当前的阵位姿态。</summary>

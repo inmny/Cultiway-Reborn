@@ -27,9 +27,9 @@ internal static class DawnLineV4
         Contact = new ContactRule(SweepKinds | SpellEventKind.Arrived, SpellEventKind.Arrived),
         ContactEvents =
         [
-            new(SpellEventKind.Arrived, SpellOperations.Bind(EmitContact, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SweepKinds),
+            new(SpellEventKind.Arrived, EmitContact, SpellRepeat.OncePerPart, emits: SweepKinds),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Heal, SpellOperations.Restore(DawnLineCast.BaseHeal)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, Heal, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>排阵时使用脚位上方的低位发端；蓄势期间复核真实体高。</summary>
@@ -56,6 +56,11 @@ internal static class DawnLineV4
     /// <param name="effect">实际抵达的事件。</param>
     private static void EmitContact(SpellEffectContext effect)
     {
+        if (effect.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Touch(effect);
+            return;
+        }
         Flight flight = FlightFor((WorldSpellCast)effect.World, effect.Part.Step.Index);
         effect.Emit(flight.Contact);
     }
@@ -65,15 +70,15 @@ internal static class DawnLineV4
     private static void Heal(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        Flight flight = FlightFor(cast, effect.Part.Step.Index);
-        SpellEvent contact = effect.Result;
-        Actor target = World.world.units.get(contact.Target);
-        if (target?.data == null || target.data != flight.ContactIdentity ||
-            !flight.CanReceive(target) || !cast.Allows(contact.Point)) return;
-
-        float restored = Restore(target, cast.EffectScale);
-        if (restored > 0f)
-            effect.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, restored));
+        var target = new SpellOperations.Recipient(cast, effect.Result.Target);
+        if (!target.Alive) return;
+        if (target.Body == null)
+        {
+            Flight flight = FlightFor(cast, effect.Part.Step.Index);
+            if (target.Person.data != flight.ContactIdentity || !flight.CanReceive(target.Person)) return;
+        }
+        else if (!target.Body.Allied(cast.LocalCaster)) return;
+        target.Restore(effect, DawnLineCast.BaseHeal * cast.EffectScale, effect.Result.Point);
     }
 
     /// <summary>给共用执行器提供曙线的轮廓及原像素画法。</summary>

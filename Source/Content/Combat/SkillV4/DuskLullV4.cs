@@ -21,7 +21,7 @@ internal static class DuskLullV4
         PursuitSpeed = DuskLullCast.Speed,
         Duration = DuskLullCast.FlightLimit,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(ApplySleep, SpellOperations.Status("sleeping", DuskLullCast.SleepTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, ApplySleep, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtFeet(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .18f;
@@ -36,12 +36,13 @@ internal static class DuskLullV4
 
     private static void ApplySleep(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        Target target = Find(world, context.Part.Step.Index);
-        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, target?.Actor, world.CasterPower);
-        if (target?.CanTarget(world) != true || !world.Allows(context.Result.Point) ||
-            !DuskLullCast.TrySleep(target.Actor)) return;
-        context.EmitStatus(CombatStatusEffects.NativeApplication(target.Actor, "sleeping"), SpatialActorPose.Foot(target.Actor));
+        var cast = (WorldSpellCast)context.World;
+        if (cast.Local == null && Find(cast, context.Part.Step.Index)?.CanTarget(cast) != true) return;
+        SpellOperations.Affect(context, "sleeping", DuskLullCast.SleepTime, actor =>
+        {
+            using var source = new Core.Combat.CombatControl.SourceScope(cast.PresentAuthor, actor, cast.CasterPower);
+            return DuskLullCast.TrySleep(actor) ? CombatStatusEffects.NativeApplication(actor, "sleeping") : default;
+        });
     }
 
     private static Target Find(WorldSpellCast world, int index) =>

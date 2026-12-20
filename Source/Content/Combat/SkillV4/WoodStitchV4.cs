@@ -24,7 +24,7 @@ internal static class WoodStitchV4
         Windup = Windup,
         Duration = Travel,
         Contact = new ContactRule(Stop, Stop),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(HealRecipient, SpellOperations.Restore(Heal)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, HealRecipient, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>默认走掌边；实际准备时随施术者更新。</summary>
@@ -49,16 +49,16 @@ internal static class WoodStitchV4
     /// <summary>结算前复核指定目标，只以实际增加的生命触发开瓣或接续。</summary>
     private static void HealRecipient(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        ThreadState state = State(world, context.Part.Step.Index);
-        Actor actor = state.Recipient;
-        if (!state.CanReach(world) || actor.id != context.Result.Target) return;
-        int before = actor.getHealth();
-        actor.restoreHealth(Mathf.Max(1, Mathf.RoundToInt(Heal * world.EffectScale)));
-        int restored = actor.getHealth() - before;
-        if (restored > 0)
-            context.Emit(new SpellEvent(SpellEventKind.Healed, context.Result.Point, actor.id, restored,
-                context.Result.Direction));
+        var cast = (WorldSpellCast)context.World;
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
+        if (!target.Alive) return;
+        if (target.Body == null)
+        {
+            ThreadState state = State(cast, context.Part.Step.Index);
+            if (!state.CanReach(cast) || state.Recipient != target.Person) return;
+        }
+        else if (!target.Body.Allied(cast.LocalCaster)) return;
+        target.Restore(context, Heal * cast.EffectScale, context.Result.Point);
     }
 
     /// <summary>同一份叶丝只认排阵时指定的原版人物。</summary>

@@ -107,6 +107,7 @@ public partial class ArtifactAbilities
             activation_mode = ActiveAbilityActivationMode.Sustained,
             ai_weight = 7,
             ResolveEffectRadius = (_, ability) => ability.GetNumber(EffectRadius),
+            Formation = ArrayFormation,
             TryUse = LaunchSplittingSwordArray,
         });
     }
@@ -140,7 +141,7 @@ public partial class ArtifactAbilities
             execution,
             controller,
             context.artifact,
-            ArrayFormation(ability),
+            SplittingSwordArray.active_use.Formation(ability),
             ability.GetNumber(EffectRadius),
             ability.GetNumber(EffectDuration)))
         {

@@ -27,6 +27,11 @@ internal static class PlantContactV4
 
     internal static void Contact(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.TouchObject(context);
+            return;
+        }
         var world = (WorldSpellCast)context.World;
         Target locked = For(world, context.Part.Step.Index);
         Vector3 touch = context.Result.Point;

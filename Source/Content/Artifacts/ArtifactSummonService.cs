@@ -33,10 +33,12 @@ public static class ArtifactSummonService
         Action<Actor> appeared = null)
     {
         strength *= context.effect_scale;
+        Vector2 center = new(Mathf.Floor(position.x) + .5f, Mathf.Floor(position.y) + .5f);
+        if (context.Battle != null)
+            return context.Battle.Summon(center, Actors.GhostFire.id, count, duration, strength);
         WorldTile tile = World.world.GetTile(Mathf.FloorToInt(position.x), Mathf.FloorToInt(position.y));
         if (tile == null) return 0;
 
-        Vector2 center = new(Mathf.Floor(position.x) + .5f, Mathf.Floor(position.y) + .5f);
         Actor controller = context.controller.GetComponent<ActorBinder>().Actor;
         double expiresAt = World.world.getCurWorldTime() + duration;
         int spawned = 0;
@@ -44,9 +46,7 @@ public static class ArtifactSummonService
         {
             Actor spirit = World.world.units.spawnNewUnit(Actors.GhostFire.id, tile, pSpawnHeight: 0f);
             if (spirit == null) continue;
-            float angle = i * (2f * Mathf.PI / count);
-            Vector2 offset = count == 1 ? Vector2.zero : new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * .34f;
-            spirit.current_position = center + offset;
+            spirit.current_position = Position(center, count, i);
             spirit.updatePos();
             spirit.joinKingdom(controller.kingdom);
             if (target != null && SkillTargetRelationResolver.IsHostile(controller, target))
@@ -62,16 +62,25 @@ public static class ArtifactSummonService
                 ability_instance_id = abilityInstanceId,
                 expires_at = expiresAt,
                 damage_ratio = 0.12f * strength,
-                health_ratio = 0.18f * strength,
+                health_ratio = HealthShare(strength),
                 armor_bonus = 0.5f * strength,
             });
             extend.MarkCultiwayStatsDirty();
-            spirit.restoreHealth(Mathf.RoundToInt(controller.stats[S.health] * 0.18f * strength));
+            spirit.restoreHealth(Mathf.RoundToInt(controller.stats[S.health] * HealthShare(strength)));
             Visuals.ActorManifestationVisual.Show(spirit, true);
             appeared?.Invoke(spirit);
             spawned++;
         }
         return spawned;
+    }
+
+    internal static float HealthShare(float strength) => .18f * strength;
+
+    internal static Vector2 Position(Vector2 center, int count, int index)
+    {
+        if (count == 1) return center;
+        float angle = index * (2f * Mathf.PI / count);
+        return center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * .34f;
     }
 
     public static bool IsMaintained(in ArtifactSummon summon)

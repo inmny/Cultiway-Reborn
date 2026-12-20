@@ -27,7 +27,7 @@ internal static class DampenRayV4
         Windup = Windup,
         Duration = DampenRayCast.Range / Speed + .10f,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Weaken, SpellOperations.Status("weaken", Duration)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, Weaken, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     /// <summary>起手先放在预估胸高，准备中再读取原姿势。</summary>
@@ -41,12 +41,12 @@ internal static class DampenRayV4
     {
         var world = (WorldSpellCast)context.World;
         RayTarget state = Target(world, context.Part.Step.Index);
-        Actor actor = state.Actor;
-        if (!state.CanReach(world) || actor.id != context.Result.Target ||
-            CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Weaken, out _)) return;
-        var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Weaken, Duration, world.Caster, state.Power,
-            ConstructionStatusApplication.Stack, new BaseStats { [strings.S.multiplier_damage] = DamageMultiplierDelta });
-        context.EmitStatus(applied);
+        if (world.Local == null && (!state.CanReach(world) || state.Actor.id != context.Result.Target)) return;
+        SpellOperations.Affect(context, "weaken", Duration, actor =>
+            CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Weaken, out _) ? default :
+                CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Weaken, Duration, world.PresentAuthor,
+                    world.Local == null ? state.Power : world.CasterPower, ConstructionStatusApplication.Stack,
+                    new BaseStats { [strings.S.multiplier_damage] = DamageMultiplierDelta }));
     }
 
     /// <summary>本份光签召回时仍认同一个原版人物，保存前一帧身体和起手战力。</summary>

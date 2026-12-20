@@ -35,7 +35,7 @@ internal static class FootJumpV4
         Duration = ThunderStompCast.FlightTime,
         AfterTravel = ThunderStompCast.Recovery,
         Contact = new ContactRule(Landing | Stop, Stop),
-        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(ThunderStompCast.BaseDamage, ElementComposition.Static.Lightning)],
     };
 
@@ -52,7 +52,8 @@ internal static class FootJumpV4
     {
         var cast = (WorldSpellCast)effect.World;
         var drawing = cast.Visuals.FindArt<JumpArt>(effect.Part.Step.Index);
-        if (drawing?.Control is not { } jump) return;
+        var jump = drawing?.Control;
+        if (jump == null && cast.Local == null) return;
         WorldSpellEffects.ContactGroundCircle(effect, ThunderStompCast.GroundReach, skipSwimming: true, preferSelected: false,
             accepts: actor => !actor.isInAir() && jump.RouteIsOpen(effect.Result.Point, actor.current_position));
     }

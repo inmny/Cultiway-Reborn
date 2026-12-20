@@ -23,9 +23,9 @@ internal static class DouseMistV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(ContactFire, SpellOperations.TouchFire), emits: SpellEventKind.TileContact),
+            new(SpellEventKind.Ground, ContactFire, emits: SpellEventKind.TileContact),
         ],
-        Effects = [new(SpellEventKind.TileContact, SpellOperations.Bind(Extinguish, SpellOperations.Extinguish), SpellRepeat.OncePerTarget, emits: SpellEventKind.Extinguished)],
+        Effects = [new(SpellEventKind.TileContact, Extinguish, SpellRepeat.OncePerTarget, emits: SpellEventKind.Extinguished)],
     };
 
     /// <summary>保留水幕从缓到快下压的原节奏。</summary>
@@ -48,10 +48,28 @@ internal static class DouseMistV4
         {
             var point = new Vector2(column + .5f, row + .5f);
             if ((point - centre).sqrMagnitude > radius * radius || !world.Allows(point)) continue;
-            WorldTile tile = World.world.GetTileSimple(column, row);
-            if (!tile.isOnFire() && !WorldInfluence.Burning(tile)) continue;
-            context.Emit(new SpellEvent(SpellEventKind.TileContact, point, tile.tile_id));
+            if (TryFire(world, point, false, out int id))
+                context.Emit(new SpellEvent(SpellEventKind.TileContact, point, id, subject: SpellSubject.Tile));
         }
+    }
+
+    /// <summary>检查或清除本场的明火，原版格同时处理余火记录。</summary>
+    private static bool TryFire(WorldSpellCast world, Vector2 point, bool clear, out int id)
+    {
+        if (world.Local is { } scene)
+        {
+            id = scene.Site(point);
+            if (!clear) return scene.Burning.Contains(id);
+            if (!scene.Burning.Remove(id)) return false;
+            scene.Changes++;
+            return true;
+        }
+        WorldTile tile = World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+        id = tile.tile_id;
+        if (!clear) return tile.isOnFire() || WorldInfluence.Burning(tile);
+        if (!WorldInfluence.Quench(tile) && !tile.isOnFire()) return false;
+        tile.stopFire();
+        return !tile.isOnFire();
     }
 
     /// <summary>通过原版入口灭火，回读原版状态后才产生蒸汽和接续事件。</summary>
@@ -59,12 +77,8 @@ internal static class DouseMistV4
     {
         var world = (WorldSpellCast)context.World;
         Vector2 point = context.Result.Point;
-        if (!world.Allows(point)) return;
-        WorldTile tile = World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        if (!WorldInfluence.Quench(tile) && !tile.isOnFire()) return;
-        tile.stopFire();
-        if (!tile.isOnFire())
-            context.Emit(new SpellEvent(SpellEventKind.Extinguished, point, tile.tile_id, 1f, context.Part.Frame.Forward));
+        if (world.Allows(point) && TryFire(world, point, true, out int id))
+            context.Emit(new SpellEvent(SpellEventKind.Extinguished, point, id, 1f, context.Part.Frame.Forward, SpellSubject.Tile));
     }
 
     /// <summary>水幕、贴地水花和灭火蒸汽使用原来那一份画稿。</summary>

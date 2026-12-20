@@ -139,7 +139,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            var burned = CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, duration, burn,
+            var burned = result.Pulse(target, StatusEffects.Burn, duration, burn,
                 ElementComposition.Static.Fire, source);
             result.Status(burned, ArtifactResultMark.Burn);
         }, damageFirst: false);
@@ -258,14 +258,14 @@ public partial class ArtifactAbilities
         float drain = ability.GetNumber(DrainAmount) * context.effect_scale;
         float force = ability.GetNumber(ForceStrength) * context.effect_scale;
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        Actor controller = Controller(context);
+        Actor controller = context.controller.IsNull ? null : Controller(context);
         float totalRecovery = 0f, totalWakan = 0f;
         ArtifactResultWriter confirmed = default;
         var contact = new ArtifactAreaContact((_, target, result) =>
         {
             confirmed = result;
             totalRecovery += recovery;
-            float drawn = CombatResourceEffects.DrainWakan(target, drain);
+            float drawn = result.Drain(target, drain);
             totalWakan += drawn;
             result.Report(SpellEventKind.ResourceDrained, drawn, ArtifactResultMark.Spirit);
         }, damageFirst: false, force: -force, afterPulse: () =>
@@ -273,13 +273,10 @@ public partial class ArtifactAbilities
             using var scope = SkillCasterContextService.Enter(in caster);
             Actor recipient = context.ResolveCarrierActor();
             float healed = RestoreCarrierHealth(context, totalRecovery);
-            float restored = CombatResourceEffects.RestoreWakan(controller, totalWakan * fraction);
+            confirmed.ReturnWakan(controller, totalWakan * fraction);
             if (healed > 0f && recipient != null)
                 confirmed.Report(SpellEventKind.Healed, healed, ArtifactResultMark.Heal,
                     ArtifactResultWriter.Body(recipient), recipient: recipient.id);
-            if (restored > 0f)
-                confirmed.Report(SpellEventKind.ResourceRestored, restored, ArtifactResultMark.Return,
-                    ArtifactResultWriter.Body(controller), recipient: controller.id);
         });
         StartPaidArtifactArea(context, DevouringReturn, ability, interval, "ding_devouring_funnels", contact,
             SoulComposition, damage, spin: -62f);

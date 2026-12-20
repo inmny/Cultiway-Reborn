@@ -24,7 +24,7 @@ internal static class GuideBranchV4
         Duration = ReachTime,
         AfterTravel = PullTime + RecoverTime + .10f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Pulled | SpellEventKind.Blocked, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Pull, SpellOperations.Move(-1.5f)), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
@@ -40,6 +40,18 @@ internal static class GuideBranchV4
 
     private static void Pull(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            var sourceCast = (WorldSpellCast)context.World;
+            var receiver = new SpellOperations.Recipient(sourceCast, context.Result.Target);
+            if (!receiver.Alive) return;
+            Vector2 origin = Local(context.Part) ? sourceCast.Foot : context.Part.Step.Origin;
+            Vector2 offset = origin - (Vector2)receiver.Foot;
+            float requested = Mathf.Min(offset.magnitude - BodyGap, MaxPull * sourceCast.EffectScale * receiver.Response);
+            if (requested >= MinPull) SpellOperations.Slide(context, receiver, offset.normalized, requested, PullTime, MinPull,
+                PullTime + .08f, pull: true);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         var art = cast.Visuals.FindArt<GuideArt>(context.Part.Step.Index);
         if (art?.Ready != true || art.Target.id != context.Result.Target) return;

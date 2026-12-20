@@ -1011,10 +1011,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             var item = new AbilityStep(running.Cast, inputs, body, running.LastTarget, step, refresh);
             if (collectAfter)
-                item = running.Cast.Plan.FormCount > 0
-                    ? item.WithPredictionPaths(running.Before, running.After, running.PredictedPaths ??= new(),
-                        includeReactiveMaterials)
-                    : item.WithEndContacts(running.After, includeReactiveMaterials);
+                item = item.Collect(running.Before, running.After, ref running.PredictedPaths, includeReactiveMaterials);
             steps.Add(item);
             // 关节解算和支撑也计入批次估算，解析式姿态保持轻量。
             work += item.WorkSize;
@@ -1789,9 +1786,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         DamageSettlement primaryDamage = default;
         DamageObservation observation = null;
         float? bodyDamageMultiplier = null;
-        float damageScale = impact.DamageScale;
-        if (impact.IsolatedDamageMultiplier > 0f && CombatTargeting.IsIsolated(actor.Actor, impact.IsolationRadius))
-            damageScale *= impact.IsolatedDamageMultiplier;
+        float damageScale = ContactDamageScale(impact, actor.Actor);
         // 明确发力继承接触前的运动；原版同次命中附带的击退不再重复计入。
         Vector3? priorVelocity = impact.Impulse.HasValue ? ConstructedActorImpulse.Velocity(actor.Actor) : null;
         ForceReceiver? forceReceiver = impact.Impulse.HasValue ? new ForceReceiver(actor.Actor) : null;
@@ -1825,9 +1820,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             var damage = contactOwner.Damage;
             damage.TargetID = actor.Id;
-            damage.Damage = running.Cast.DamageForce(node) * damageScale *
-                strength;
-            damage.Element = running.Cast.FixedDamageElement(node, impact) ?? Composition(beforeMatter.DamageKind);
+            (damage.Damage, damage.Element) = NodeDamage(running.Cast, node, impact, damageScale, strength);
             damage.ContactSound = CombatContactFeedback.SoundFor(beforeMatter);
             Vector3 point = hit.Point;
             point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
@@ -2039,12 +2032,36 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
     }
 
+    /// <summary>受击者所属阵营决定周围是否有援手。倍率来自构造部件。</summary>
+    internal static float ContactDamageScale(CompiledConstructionImpact impact, Actor target,
+        Core.SubWorlds.Runtime.SubWorldCombat space = null, Core.SubWorlds.Runtime.SubWorldCombat.Fighter body = null)
+    {
+        if (impact.IsolatedDamageMultiplier <= 0f) return impact.DamageScale;
+        bool isolated = space == null ? CombatTargeting.IsIsolated(target, impact.IsolationRadius) :
+            !space.Fighters.Any(other => other != body && other.Alive && other.Allied(body) &&
+                Vector2.Distance(other.Foot, body.Foot) <= impact.IsolationRadius);
+        return impact.DamageScale * (isolated ? impact.IsolatedDamageMultiplier : 1f);
+    }
+
+    /// <summary>按接触时刻的实际材料和余力取伤害，避免用整招强度覆盖每个部件。</summary>
+    internal static (float Amount, Core.ElementComposition Element) NodeDamage(AbilityCast cast, int node,
+        CompiledConstructionImpact impact, float damageScale, float strength) =>
+        (cast.DamageForce(node) * damageScale * strength,
+            cast.FixedDamageElement(node, impact) ?? Composition(cast.Matter(node).DamageKind));
+
     /// <summary>起势或接触共用同一状态结算，返回实际成功施加的对象。</summary>
     /// <param name="target">实际接受者。</param><param name="owner">当前归属人物。</param>
     /// <param name="effect">已编译状态。</param><param name="attenuation">接触或传播的实际衰减。</param>
     /// <param name="forceBasis">用于周期伤害的实际作用量。</param>
     private static StatusReceipt ApplyStatus(Actor target, CastAuthority owner, CompiledConstructionStatus effect,
         float attenuation, float forceBasis)
+    {
+        return ApplyDeclaredStatus(target, owner.Actor, owner.Damage.AttackerPowerLevel ?? 0f, effect, attenuation, forceBasis);
+    }
+
+    /// <summary>实战与内景用相同的状态模板、比例属性、持续伤害和强弱替换规则。</summary>
+    internal static StatusReceipt ApplyDeclaredStatus(Actor target, Actor source, float power,
+        CompiledConstructionStatus effect, float attenuation, float forceBasis)
     {
         if (!effect.Asset.AllowsConstructionApplication) return default;
         BaseStats stats = null;
@@ -2071,14 +2088,13 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         if (effect.Application == ConstructionStatusApplication.Strongest)
         {
             applied = CombatStatusEffects.ApplyStrongestStats(target, effect.Asset, effect.Duration, effect.Potency,
-                owner.Actor, stats);
+                source, stats);
         }
         else
         {
             float tickValue = effect.Tick == null ? 0f : forceBasis * attenuation * effect.Tick.ForcePerSecond;
             if (effect.Tick != null && tickValue <= 0f) return default;
-            applied = CombatStatusEffects.ApplyStatusDeclaration(target, effect, owner.Actor,
-                owner.Damage.AttackerPowerLevel ?? 0f, stats, tickValue);
+            applied = CombatStatusEffects.ApplyStatusDeclaration(target, effect, source, power, stats, tickValue);
         }
         if (applied.Changed)
         {
@@ -2190,17 +2206,35 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         stagger = bound = strain = exposure = 0f;
         if (result != ApplyAttackState.Hit || !target.isAlive()) return;
         Actor source = owner.Actor?.data?.id == owner.Id ? owner.Actor : null;
+        ContactReactions(target, source, impact, owner.Damage.AttackerPowerLevel,
+            out stagger, out bound, out strain, out exposure, running, owner, point);
+        if (stagger == 0f && bound == 0f) return;
+        target.stopMovement();
+        if (bound > 0f) ConstructedActorImpulse.HoldHorizontal(target);
+    }
+
+    /// <summary>真实人物状态归本人的状态表。场地只负责停止当前移动与发布本场编号。</summary>
+    internal static void ContactReactions(Actor target, Actor source, CompiledConstructionImpact impact,
+        float? power, out float stagger, out float bound, out float strain, out float exposure,
+        Action<StatusReceipt> report) => ContactReactions(target, source, impact, power,
+            out stagger, out bound, out strain, out exposure, null, null, null, report);
+
+    private static void ContactReactions(Actor target, Actor source, CompiledConstructionImpact impact,
+        float? power, out float stagger, out float bound, out float strain, out float exposure,
+        RunningCast running, CastAuthority owner, Vector3? point, Action<StatusReceipt> report = null)
+    {
+        stagger = bound = strain = exposure = 0f;
         if (impact.StrainSeconds > 0f)
         {
             var state = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.BodyStrain,
-                impact.StrainSeconds, source, owner.Damage.AttackerPowerLevel ?? 0f);
+                impact.StrainSeconds, source, power ?? 0f);
             if (!state.IsNull) strain = state.GetComponent<Core.Components.AliveTimeLimit>().value;
         }
 
         if (impact.ExposureSeconds > 0f)
         {
             var state = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.BodyExposure,
-                impact.ExposureSeconds, source, owner.Damage.AttackerPowerLevel ?? 0f);
+                impact.ExposureSeconds, source, power ?? 0f);
             if (!state.IsNull) exposure = state.GetComponent<Core.Components.AliveTimeLimit>().value;
         }
 
@@ -2208,23 +2242,23 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         if (impact.StaggerSeconds > 0f)
         {
             var receipt = CombatStatusEffects.ApplyConfirmedResult(target, StatusEffects.Stagger,
-                impact.StaggerSeconds, source, owner.Damage.AttackerPowerLevel ?? source?.GetExtend().GetPowerLevel() ?? 0f);
+                impact.StaggerSeconds, source, power ?? source?.GetExtend().GetPowerLevel() ?? 0f);
             stagger = receipt.Remaining;
             if (running != null && point.HasValue) PublishStatusResult(running, owner, receipt, point.Value);
+            if (receipt.Changed) report?.Invoke(receipt);
         }
 
         if (impact.BindSeconds > 0f)
         {
             var receipt = CombatStatusEffects.ApplyConfirmedResult(target, StatusEffects.Bound,
-                impact.BindSeconds, source, owner.Damage.AttackerPowerLevel ?? source?.GetExtend().GetPowerLevel() ?? 0f);
+                impact.BindSeconds, source, power ?? source?.GetExtend().GetPowerLevel() ?? 0f);
             bound = receipt.Remaining;
             if (running != null && point.HasValue) PublishStatusResult(running, owner, receipt, point.Value);
+            if (receipt.Changed) report?.Invoke(receipt);
         }
 
         if (stagger == 0f && bound == 0f) return;
         target.updateStats();
-        target.stopMovement();
-        if (bound > 0f) ConstructedActorImpulse.HoldHorizontal(target);
     }
 
     /// <summary>先解除旧关系，再让实际停顿或束缚连续收势；强制交接只归还原控制。</summary>
@@ -2284,9 +2318,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         Vector3 before = ConstructedActorImpulse.Velocity(target);
         if (impact.Impulse.HasValue)
         {
-            Vector3 local = impact.Impulse.Value * strength;
-            Vector3 change = new(direction.x * local.x - direction.y * local.y,
-                direction.y * local.x + direction.x * local.y, local.z);
+            Vector3 change = ContactImpulse(direction, impact.Impulse.Value * strength);
             ForceReceiver receiver = forceReceiver ?? new ForceReceiver(target);
             return allowRouting && (impact.ForceRouting != null || receiver.Response != null)
                 ? ApplyRoutedForce(running, node, receiver, impact, change, priorVelocity, out applied, queued)

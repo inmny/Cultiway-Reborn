@@ -115,20 +115,15 @@ internal static partial class RollingCobbleCast
     /// <param name="point">实际地图坐标。</param>
     private static AbilityCapsule GroundPoint(Vector2 point) => new(0, point, point, 0f, null);
 
-    internal static bool Push(MapBox map, ConstructionWorldScope scope, Actor target, Vector2 forward, out Vector2 start)
+    internal static float PushReach(MapBox map, ConstructionWorldScope scope, Actor target, Vector2 forward)
     {
-        start = target.current_position;
+        Vector2 start = target.current_position;
         if (target.under_forces || !target.asset.can_be_moved_by_powers || target.isImmovable() ||
-            ActorActionControl.IsBusy(target.id) || !IsDry(TileAt(map, start), scope)) return false;
+            ActorActionControl.IsBusy(target.id) || !IsDry(TileAt(map, start), scope)) return 0f;
 
         Vector2 goal = start + forward * PushDistance;
         float block = FirstBlock(map, scope, GroundPoint(start), GroundPoint(goal), out _);
-        float distance = block <= 1f ? block * PushDistance - StopGap : PushDistance;
-        if (distance <= 0f) return false;
-
-        ConstructedActorImpulse.BeginDirected(target, forward * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        return true;
+        return block <= 1f ? block * PushDistance - StopGap : PushDistance;
     }
 
     /// <summary>排除实际离地、乘船或藏身的人物。</summary>

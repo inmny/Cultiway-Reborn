@@ -33,7 +33,7 @@ internal static class VenomMistV4
         ],
         Effects =
         [
-            new(SpellEventKind.Released | SpellEventKind.Actor, SpellOperations.Bind(ApplyPoisonDamage, SpellOperations.Damage(VenomMistCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Poison)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Released | SpellEventKind.Actor, ApplyPoisonDamage, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -71,21 +71,12 @@ internal static class VenomMistV4
         SpellEvent contact = effect.Result;
         if (contact.Kind == SpellEventKind.Released)
         {
-            sweep.Damage = VenomMistCast.PreparePoisonDamage(world.Caster, world.EffectScale, world.OriginFor(effect.Part));
+            sweep.Damage = world.PrepareHit(effect.Part, VenomMistCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Poison);
             return;
         }
 
         if (!world.Allows(contact.Point)) return;
-        GetHitEvent damage = sweep.Damage;
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f, result =>
-        {
-            if (result.HealthLost > 0)
-                confirmed(new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost));
-            else if (result.ShieldAbsorbed > 0f)
-                confirmed(new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed));
-            else
-                confirmed(default);
-        }));
+        world.QueueHit(effect, sweep.Damage, 1f);
     }
 
     /// <summary>按相对运动扫雾缘，沿用旧版只碰前缘的规则。</summary>

@@ -11,7 +11,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal static partial class RecipientSpellV4
 {
     internal static SpellRecipe NudgeFeather { get; } = WithEffect(new FeatherShape(), 0f, Travel, FlyFeather,
-        new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(NudgeInAir, SpellOperations.Move(1.2f)), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived), AtHand,
+        new EffectRule(SpellEventKind.Actor, NudgeInAir, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived), AtHand,
         extraStops: SpellEventKind.Obstacle);
 
     private static Vector3 FeatherTouch(Actor actor) =>
@@ -25,6 +25,13 @@ internal static partial class RecipientSpellV4
 
     private static void NudgeInAir(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            var person = new SpellOperations.Recipient((WorldSpellCast)context.World, context.Result.Target);
+            var axis = context.Result.DirectionOr(context.Part.Frame.Forward);
+            SpellOperations.Slide(context, person, axis, NudgeSpeed * Travel * person.Response, Travel, .01f, Travel + Fade);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);

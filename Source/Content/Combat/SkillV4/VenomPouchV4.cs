@@ -27,11 +27,11 @@ internal static class VenomPouchV4
         ContactEvents =
         [
             new(SpellEventKind.Released, SavePower, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, TouchFeet, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyPoison, SpellOperations.Status("poison", VenomPouchCast.PoisonDuration, VenomPouchCast.PoisonPerSecond)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, ApplyPoison, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -55,6 +55,11 @@ internal static class VenomPouchV4
         DropContact state = ContactFor(context.Part);
         Vector3 point = context.Result.Point;
         float reach = Radius * WorldSpellEffects.GroundScale(context.Part.Frame.Size);
+        if (cast.Local != null)
+        {
+            WorldSpellEffects.ContactGroundCircle(context, GroundReach, preferSelected: false);
+            return;
+        }
         foreach (var candidate in state.CurrentFeet)
         {
             Vector3 foot = state.LastFeet.TryGetValue(candidate.Key, out Vector3 previous)
@@ -69,10 +74,8 @@ internal static class VenomPouchV4
     private static void ApplyPoison(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
-        if (actor?.data == null || !actor.isAlive() || !cast.Allows(touch.Point)) return;
-        context.EmitStatus(PutPoison(actor, cast.Caster, ContactFor(context.Part).Power, cast.EffectScale));
+        SpellOperations.Affect(context, "poison", PoisonDuration, actor =>
+            PutPoison(actor, cast.PresentAuthor, ContactFor(context.Part).Power, cast.EffectScale), PoisonPerSecond);
     }
 
     private sealed class DropContact

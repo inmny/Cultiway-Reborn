@@ -33,10 +33,10 @@ internal static class WaterOrbV4
         ContactEvents =
         [
             new(SpellEventKind.Released, RememberLaunch, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Ground, SpellOperations.Bind(CollectSplashContacts, SpellOperations.Touch), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Ground, CollectSplashContacts, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.WaterReached),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(SplashDamage, SpellOperations.Damage(WaterOrbCast.Damage, Cultiway.Core.ElementComposition.Static.Water)), SpellRepeat.OncePerTarget, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.Actor, SplashDamage, SpellRepeat.OncePerTarget, emits: SpellEventKind.Damage)],
     };
 
     /// <summary>沿用原起点规则的水弹在聚水时跟随人物，保留已经锁定的阵位。</summary>
@@ -81,11 +81,9 @@ internal static class WaterOrbV4
     private static void RememberLaunch(SpellEffectContext effect)
     {
         var world = (WorldSpellCast)effect.World;
-        if (world.Local != null) return;
-        Actor caster = world.Caster;
-        var payload = CombatDamageEffects.PrepareDamage(caster, WaterOrbCast.Damage * world.EffectScale,
-            ElementComposition.Static.Water, damageOrigin: world.OriginFor(effect.Part));
-        launches.Add(effect.Part, new Launch(caster.id, world.Order.AttackKingdom ?? caster.kingdom,
+        var payload = world.PrepareHit(effect.Part, WaterOrbCast.Damage, ElementComposition.Static.Water);
+        launches.Add(effect.Part, new Launch(world.LocalCaster?.Id ?? world.Caster.id,
+            world.Order.AttackKingdom ?? world.Caster?.kingdom,
             effect.Part.Step.TargetId, payload));
     }
 
@@ -150,17 +148,15 @@ internal static class WaterOrbV4
 
         Vector2 centre = effect.Result.Point;
         float radius = effect.Result.Ground?.Volume.Half.x ?? WaterOrbCast.Radius;
-        foreach (Actor target in CombatTargeting.EnemiesAround(centre, radius, launch.Enemies).Distinct())
+        foreach (var target in world.Opponents(centre, radius, effect.Part.Step.TargetId))
         {
-            Vector2 foot = target.current_position;
-            float height = target.position_height;
-            if (height <= WaterOrbCast.GroundReach && !target.isInAir() && world.Allows(foot) &&
-                (effect.Result.Ground is not { } area || WorldSpellEffects.IncludesGround(area, foot)))
-                effect.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), target.id,
-                    ground: effect.Result.Ground));
+            Vector3 foot = target.Foot;
+            if (foot.z > WaterOrbCast.GroundReach || world.Local == null && target.Person.isInAir() ||
+                !world.Allows(foot) || effect.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot)) continue;
+            effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id, ground: effect.Result.Ground, recipientFoot: foot));
         }
-        WorldTile tile = World.world.GetTile(Mathf.FloorToInt(centre.x), Mathf.FloorToInt(centre.y));
-        if (WaterOrbCast.ReachesShallowWater(tile))
+        var cell = Vector2Int.FloorToInt(centre);
+        if (world.Local?.Wet(cell) ?? WaterOrbCast.ReachesShallowWater(World.world.GetTile(cell.x, cell.y)))
             effect.Emit(new SpellEvent(SpellEventKind.WaterReached, effect.Result.Point));
     }
 
@@ -168,12 +164,8 @@ internal static class WaterOrbV4
     /// <param name="effect">落地时采集的单个敌人触点。</param>
     private static void SplashDamage(SpellEffectContext effect)
     {
-        if (!launches.TryGetValue(effect.Part, out Launch launch)) return;
-        SpellEvent contact = effect.Result;
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(launch.Damage, contact.Target,
-            contact.Point, 1f, result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost, ground: contact.Ground)
-                : default)));
+        if (launches.TryGetValue(effect.Part, out Launch launch))
+            ((WorldSpellCast)effect.World).QueueHit(effect, launch.Damage, 1f);
     }
 
     /// <summary>冻结一发水弹离手时的来源和伤害。</summary>

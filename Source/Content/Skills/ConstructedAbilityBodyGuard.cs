@@ -15,6 +15,32 @@ public sealed partial class ConstructedAbilityService
     private readonly List<int> bodyGuardCandidates = new();
     private readonly List<AbilityCapsule> arrowGuardShapes = new();
 
+    /// <summary>投射物按持物的实际作用面，返回到目前为止最早的接触。</summary>
+    internal static bool SweepGuard(in AbilityCapsule start, in AbilityCapsule end, List<AbilityCapsule> faces,
+        ref float limit, out Vector3 contact)
+    {
+        contact = default;
+        bool found = false;
+        foreach (var face in faces)
+        {
+            if (!AbilityPairSweep.Find(start, end, face, face, out float at, out Vector3 point, out _) || at >= limit) continue;
+            found = true;
+            limit = at;
+            contact = point;
+        }
+        return found;
+    }
+
+    /// <summary>只对确认的交锋结算一次剩余容量。</summary>
+    internal static float SpendGuard(AbilityCast guard, ref float remaining, Vector3 point, float force)
+    {
+        float spent = Mathf.Min(remaining, force);
+        if (spent <= 0f) return 0f;
+        remaining -= spent;
+        guard.ConfirmClash(-1, point, spent);
+        return spent;
+    }
+
     /// <summary>离手箭与已架起的真实盾面交锋。先找到挡点，确认它先于人物命中后再扣承力。</summary>
     internal static bool FindArrowGuard(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long source,
         float force, float limit, out Vector3 point, out Action confirm)
@@ -40,21 +66,16 @@ public sealed partial class ConstructedAbilityService
                 Vector3.Dot(direction, guard.Body.GuardNormal(pose)) < guard.Cast.Plan.Body.Guard.MinimumDot)
                 continue;
             guard.Body.AppendWeaponObstacleShapes(pose, shapes);
-            foreach (var face in shapes)
-            {
-                if (!AbilityPairSweep.Find(a, b, face, face, out float at, out Vector3 hit, out _) || at >= limit) continue;
-                winner = guard;
-                limit = at;
-                touch = hit;
-            }
+            if (!SweepGuard(a, b, shapes, ref limit, out var meet)) continue;
+            winner = guard;
+            touch = meet;
         }
         if (winner == null) return false;
         point = Vector3.Lerp(from, to, limit);
         confirm = () =>
         {
             float before = winner.BodyGuardRemaining;
-            winner.BodyGuardRemaining -= force;
-            winner.Cast.ConfirmClash(-1, touch, force);
+            if (SpendGuard(winner.Cast, ref winner.BodyGuardRemaining, touch, force) <= 0) return;
             ConfirmBodyFeedback(winner, touch);
             ActorActions.Pulse(winner.Source, ActorReactionKind.Guard, direction, LogicTime,
                 Mathf.Clamp(force / before, .25f, 1f));
@@ -212,14 +233,12 @@ public sealed partial class ConstructedAbilityService
         int stage = hit.GuardAttackStage;
         float before = node < 0 ? BodyStrikeForce(attack, stage) : attack.Cast.RemainingForce(node);
         float guardBefore = guard.BodyGuardRemaining;
-        float spent = Mathf.Min(before, guardBefore);
+        float spent = SpendGuard(guard.Cast, ref guard.BodyGuardRemaining, hit.Point, before);
         if (spent <= 0f) return;
         if (attack.Exchange is { } exchange && exchange.Stage == stage && attack.Cast.UsesBodyWindow(node))
             exchange.Result |= Core.Combat.Tactical.CombatExchangeResult.Blocked;
-        guard.BodyGuardRemaining = guardBefore - spent;
         if (hit.LeftRayLength >= 0f && spent >= before) attack.Cast.ClipRay(node, hit.LeftRayLength);
         attack.Cast.ConfirmClash(node, hit.Point, spent);
-        guard.Cast.ConfirmClash(-1, hit.Point, spent);
         float after;
         if (node < 0)
         {

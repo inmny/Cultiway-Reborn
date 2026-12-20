@@ -133,7 +133,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(target, drain),
+            result.Report(SpellEventKind.ResourceDrained, result.Drain(target, drain),
                 ArtifactResultMark.Spirit);
             result.Status(source, target, StatusEffects.Weaken, duration, ArtifactResultMark.Bind, S.multiplier_damage, -.12f);
         });
@@ -311,7 +311,9 @@ public partial class ArtifactAbilities
             activation_mode = ActiveAbilityActivationMode.Sustained,
             ai_weight = 6,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
-            CanUse = CanManifestSpiritHost,
+            CanUse = CanUseWorldTargetInRange,
+            HasSupply = CanManifestSpiritHost,
+            CarriesBody = true,
             TryUse = ManifestSpiritHost,
         });
     }
@@ -355,12 +357,9 @@ public partial class ArtifactAbilities
 
     private static bool CanManifestSpiritHost(
         ArtifactAbilityExecutionContext context,
-        ArtifactAbilityInstance ability,
-        ArtifactAbilityRuntimeEntry runtime,
-        in ActiveAbilityTarget target)
+        ArtifactAbilityInstance ability)
     {
-        if (!CanUseWorldTargetInRange(context, ability, runtime, target)) return false;
-        ArtifactStorageState storage = context.artifact.GetComponent<ArtifactStorageState>();
+        if (!context.artifact.TryGetComponent(out ArtifactStorageState storage)) return false;
         return ArtifactStorageOperations.GetAmount(storage, ArtifactStorageOperations.SoulEssence) >=
                ability.GetNumber(StoredResourceCost);
     }
@@ -372,19 +371,26 @@ public partial class ArtifactAbilities
         in ActiveAbilityTarget target,
         ActiveAbilityUseOrigin origin)
     {
-        Vector3 point = TargetPosition(target);
+        Vector3 point = context.Battle != null ? (Vector3)context.Battle.Centre : TargetPosition(target);
         Vector2 center = new(Mathf.Floor(point.x) + .5f, Mathf.Floor(point.y) + .5f);
         BaseSimObject victim = target.Object;
         float cost = ability.GetNumber(StoredResourceCost);
+        if (context.Battle != null) return Summon();
         if (!SpiritHostConstruction.Start(context, target, origin, center, Summon)) return false;
         ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, center);
         return true;
 
         bool Summon()
         {
+            if (context.artifact.IsNull) return Spawn();
             ref ArtifactStorageState storage = ref context.artifact.GetComponent<ArtifactStorageState>();
             float taken = ArtifactStorageOperations.Take(ref storage, ArtifactStorageOperations.SoulEssence, cost);
-            if (taken >= cost && ArtifactSummonService.SummonSpirits(context, ability.instance_id, center, victim,
+            if (taken >= cost && Spawn()) return true;
+            ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.SoulEssence, taken);
+            return false;
+        }
+
+        bool Spawn() => ArtifactSummonService.SummonSpirits(context, ability.instance_id, center, victim,
                     ability.GetInteger(SummonCount), ability.GetNumber(EffectDuration), ability.GetNumber(StorePerTrigger),
                     spirit =>
                     {
@@ -394,11 +400,7 @@ public partial class ArtifactAbilities
                         ArtifactAreaDrawing.Show(context, SpiritHostManifestation,
                             new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(spirit), spirit.id),
                             ArtifactResultMark.Summon);
-                    }) > 0)
-                return true;
-            ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.SoulEssence, taken);
-            return false;
-        }
+                    }) > 0;
     }
 
     private static void ConfigureBannerAbilityVisuals()

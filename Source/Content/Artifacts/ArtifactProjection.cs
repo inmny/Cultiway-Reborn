@@ -30,7 +30,7 @@ internal readonly struct ArtifactProjection(string id, SpellRecipe recipe, float
             {
                 ref var entry = ref state.abilities[i];
                 var asset = Libraries.Manager.ArtifactAbilityLibrary.get(set.abilities[i].ability_id);
-                if (asset?.active_use?.Projection != null && entry.cooldown_until > 0)
+                if (asset?.active_use?.Spatial == true && entry.cooldown_until > 0)
                     entry.cooldown_until = System.Math.Max(0d, entry.cooldown_until + delta);
             }
         }

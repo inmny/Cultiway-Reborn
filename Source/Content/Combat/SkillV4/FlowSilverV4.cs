@@ -19,7 +19,7 @@ internal static class FlowSilverV4
         Trajectory = Slide,
         Duration = OpenAt + (FlowSilverCast.Range - OpenLead) / Speed,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Obstacle, SpellOperations.Bind(NoteWallFoot, SpellOperations.AtGround), emits: SpellEventKind.Ground)],
+        ContactEvents = [new(SpellEventKind.Obstacle, NoteWallFoot, emits: SpellEventKind.Ground)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
@@ -31,6 +31,11 @@ internal static class FlowSilverV4
 
     private static void NoteWallFoot(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.AtGround(context);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         RibbonArt art = cast.Visuals.FindArt<RibbonArt>(context.Part.Step.Index);
         if (art?.Block.Phase != "流银撞墙") return;

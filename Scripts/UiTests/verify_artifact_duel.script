@@ -80,7 +80,6 @@ foreach(var item in items)
         if (asset.active_use == null) continue;
         var frequency = asm.GetType("Cultiway.Core.Skills.Spells.SpellDamageFrequency");
         string name = ability.ability_id.Split('.').Last();
-        if (name is not ("TreasureTowerPrison" or "FlyingSwordAttack" or "MountainSealFall" or "GoldenBellBarrier" or "FivePhasePearlStrike" or "SplittingSwordArray" or "FireballProjection")) continue;
         exercised.Add(name);
         Do(page,"Demonstrate",ability,actor,Enum.Parse(frequency,"First"));
         var spell = Read(page,"spell");

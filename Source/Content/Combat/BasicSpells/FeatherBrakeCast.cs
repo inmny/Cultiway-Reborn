@@ -51,7 +51,7 @@ ActiveAbilityTargetMode.Object)
 
     internal static Vector3 Brake(Actor actor, Vector3 before, float strength, bool holdDrift = false)
     {
-        float retained = Mathf.Pow(RetainedFall, strength);
+        float retained = Retained(strength);
         float drift = holdDrift ? RetainedDrift : 1f;
         Vector3 next = new(before.x * drift, before.y * drift, before.z * retained);
         ConstructedActorImpulse.BeginDirected(actor, next, 0f, ConstructedAbilityService.BodyTerrain);
@@ -96,4 +96,6 @@ ActiveAbilityTargetMode.Object)
     private static bool Allowed(MapBox map, Vector2 point, in ActiveAbilityTarget request) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)) is { } tile &&
         (request.WorldScope == null || request.WorldScope.IsValid() && request.WorldScope.Allows(AbilityId, tile));
+
+    internal static float Retained(float strength) => Mathf.Pow(RetainedFall, strength);
 }

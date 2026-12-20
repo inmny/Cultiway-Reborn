@@ -17,8 +17,8 @@ internal static class PillarFlakeV4
         Duration = RiseFor,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(StrikeDryTile, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, StrikeDryTile, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth)],
     };
@@ -27,6 +27,12 @@ internal static class PillarFlakeV4
 
     private static void StrikeDryTile(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null } world)
+        {
+            if (context.Result.Point.z <= .01f && world.DryFoot(context.Result.Point, false) &&
+                world.Local.ClearPath(world.Foot, context.Result.Point)) SpellOperations.AtGround(context);
+            return;
+        }
         if (context.Result.Point.z > .01f) return;
         var cast = (WorldSpellCast)context.World;
         WorldTile tile = TileAt(World.world, context.Result.Point);
@@ -43,14 +49,13 @@ internal static class PillarFlakeV4
     {
         var cast = (WorldSpellCast)context.World;
         Vector2 centre = context.Result.Point;
-        Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, context.Part.Volume.Half.x, enemies))
+        foreach (var actor in cast.Opponents(centre, context.Part.Volume.Half.x))
         {
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            if (HasFooting(actor, GroundHeight(actor, foot)) && IsDry(TileAt(World.world, foot), cast.Order) &&
-                IsExposed(World.world, centre, foot, cast.Order, kingdom, cast.Caster.id))
-                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: context.Part.Frame.Forward));
+            Vector3 foot = actor.Foot;
+            if (cast.Local != null ? foot.z <= .01f && cast.DryFoot(foot, false) && cast.Local.ClearPath(centre, foot) :
+                HasFooting(actor.Person, GroundHeight(actor.Person, foot)) && IsDry(TileAt(World.world, foot), cast.Order) &&
+                IsExposed(World.world, centre, foot, cast.Order, cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id))
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.Id, direction: context.Part.Frame.Forward));
         }
     }
 

@@ -29,7 +29,7 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody, ISpellPartArt
         Duration = SweepEnd - ReleaseAt,
         AfterTravel = FinishAt - SweepEnd,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Interrupted, SpellEventKind.Interrupted),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Push, SpellOperations.Move(1.6f)), SpellRepeat.OncePerTarget,
+        Effects = [new(SpellEventKind.Actor, Push, SpellRepeat.OncePerTarget,
             emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
     };
 
@@ -42,34 +42,19 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody, ISpellPartArt
     private static void Push(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        MapBox map = World.world;
-        Actor actor = map.units.get(context.Result.Target);
-        if (actor?.data == null || !actor.isAlive() || !Grounded(actor) || actor.under_forces ||
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
+        var actor = target.Person;
+        if (!target.Alive || target.Foot.z > .01f || target.Body == null && (!Grounded(actor) || actor.under_forces ||
             ConstructedActorImpulse.Owns(actor) || actor.isImmovable() || !actor.asset.can_be_moved_by_powers ||
-            ActorActionControl.IsBusy(actor.id)) return;
-        Vector2 start = actor.current_position;
+            ActorActionControl.IsBusy(actor.id))) return;
         Vector2 axis = context.Result.DirectionOr(context.Part.Frame.Forward);
-        float request = PushDistance * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(cast.Caster));
+        float request = PushDistance * target.Response;
         if (request < StopGap) return;
-        float distance = OpenDistance(actor, map, start, axis, request, Scope(cast));
-        if (distance < StopGap)
+        float distance = target.Body != null ? request : OpenDistance(actor, World.world, target.Foot, axis, request, Scope(cast));
+        SpellOperations.Slide(context, target, axis, distance, SlideTime, StopGap, .30f, stopped: result =>
         {
-            context.Emit(new SpellEvent(SpellEventKind.Blocked, start, actor.id, direction: axis));
-            return;
-        }
-
-        ConstructedActorImpulse.BeginDirected(actor, axis * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, actor, start, axis, SlideTime, .30f,
-                StopGap, true, result =>
-                {
-                    if (result.Kind == SpellEventKind.Arrived && Grounded(actor) && result.Amount < request - StopGap)
-                        context.Emit(new SpellEvent(SpellEventKind.Blocked, result.Point, result.Target, result.Amount, axis));
-                    confirm(result.Kind != SpellEventKind.Arrived || Grounded(actor) ? result : default);
-                }));
-            return true;
+            if (result.Kind == SpellEventKind.Arrived && result.Amount < request - StopGap)
+                context.Emit(new SpellEvent(SpellEventKind.Blocked, result.Point, result.Target, result.Amount, axis));
         });
     }
 

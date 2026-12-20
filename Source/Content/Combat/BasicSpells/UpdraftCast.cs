@@ -29,7 +29,7 @@ internal static class UpdraftCast
     internal const float Cost = 5f, Range = 3.8f;
 
     /// <summary>默认作用量的升高上限、最低可见升高及最长起落时间。</summary>
-    private const float Lift = .50f, MinLift = .06f, MaxFlight = .45f;
+    internal const float Lift = .50f, MinLift = .06f, MaxFlight = .45f;
 
     /// <summary>聚风和落地余尘的世界秒数，以及风柱开始收口的起落进度。</summary>
     internal const float GatherTime = .12f, DustTime = .12f;

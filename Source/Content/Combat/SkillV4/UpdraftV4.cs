@@ -20,11 +20,16 @@ internal static class UpdraftV4
         Duration = .01f,
         AfterTravel = .58f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Raise, SpellOperations.Move(0, 1f)), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, Raise, SpellRepeat.OncePerPart)],
     };
 
     private static void Raise(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Lift(context, UpdraftCast.Lift, UpdraftCast.MaxFlight);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         Actor actor = World.world.units.get(context.Result.Target);
         WindArt art = cast.Visuals.FindArt<WindArt>(context.Part.Step.Index);

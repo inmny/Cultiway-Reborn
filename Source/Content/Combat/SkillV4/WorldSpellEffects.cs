@@ -132,39 +132,29 @@ internal static class WorldSpellEffects
         if (!cast.Allows(point)) return;
         float reach = context.Part.Volume.Half.x;
         float nearest = reach * reach;
-        Actor chosen = null;
-        foreach (Actor actor in CombatTargeting.CandidateChunks(point, reach))
+        long chosen = 0;
+        Vector3 foot = default;
+        if (cast.Local != null)
+        {
+            foreach (var friend in cast.LocalTargets(point, reach, true))
+                if (Vector2.Distance(friend.Foot, cast.Foot) <= range && (friend.Person == null || ready(friend.Person)))
+                    Consider(friend.Id, friend.Foot);
+        }
+        else foreach (Actor actor in CombatTargeting.CandidateChunks(point, reach))
         {
             if (!FriendlyWithin(cast, actor, range) || !ready(actor)) continue;
-            float gap = (SpatialActorPose.Foot(actor) - point).sqrMagnitude;
-            if (gap > nearest || gap == nearest && chosen != null && actor.id >= chosen.id) continue;
-            chosen = actor;
+            Consider(actor.id, SpatialActorPose.Foot(actor));
+        }
+        if (chosen != 0) context.Emit(new SpellEvent(SpellEventKind.Actor, foot, chosen, direction: context.Part.Frame.Forward));
+
+        void Consider(long id, Vector3 position)
+        {
+            float gap = (position - point).sqrMagnitude;
+            if (gap > nearest || gap == nearest && chosen != 0 && id >= chosen || !cast.Allows(position)) return;
+            chosen = id;
+            foot = position;
             nearest = gap;
         }
-        if (chosen != null)
-            context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(chosen), chosen.id,
-                direction: context.Part.Frame.Forward));
-    }
-
-    internal static IEnumerator ConfirmSlide(MapBox map, WorldSpellCast cast, Actor target, Vector2 start,
-        Vector2 direction, float slideTime, float finish, float minimum, bool reportBlocked, Action<SpellEvent> confirm)
-    {
-        ActorData identity = target.data;
-        double began = map.getCurWorldTime();
-        while (map == World.world && !cast.Ended && target.data == identity && target.isAlive() &&
-            map.getCurWorldTime() - began < finish &&
-            (map.getCurWorldTime() - began < slideTime || ConstructedActorImpulse.Owns(target)))
-            yield return null;
-        if (map != World.world || cast.Ended || target.data != identity || !target.isAlive() || target.under_forces)
-        {
-            confirm(default);
-            yield break;
-        }
-        Vector3 foot = SpatialActorPose.Foot(target);
-        float moved = Vector2.Dot((Vector2)foot - start, direction);
-        SpellEventKind kind = moved >= minimum ? SpellEventKind.Arrived :
-            reportBlocked ? SpellEventKind.Blocked : SpellEventKind.None;
-        confirm(new SpellEvent(kind, foot, target.id, moved, direction));
     }
 
     /// <summary>给只在触地时作用的形体提供实际落区。</summary>

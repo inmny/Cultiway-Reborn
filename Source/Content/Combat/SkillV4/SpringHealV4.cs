@@ -21,7 +21,7 @@ internal static class SpringHealV4
         Windup = SpringHealCast.GatherTime - SettleTime,
         Duration = SettleTime,
         SharesEffect = true,
-        Effects = [new(SpellEventKind.Expired, SpellOperations.Bind(HealRecipient, SpellOperations.Restore(0)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Expired, HealRecipient, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>确认锁定的人仍接触本份春息，从原恢复入口取得实际增加量。</summary>
@@ -30,22 +30,21 @@ internal static class SpringHealV4
     {
         if (effect.World is not WorldSpellCast world || world.Order.WorldScope?.IsValid() == false ||
             !world.Allows(effect.Result.Point)) return;
-        Actor caster = world.Caster;
         CastStep step = effect.Part.Step;
-        Actor recipient = step.IsFollowUp ? FindRecipient(step.TargetId) : caster;
-        if (recipient?.data == null || !recipient.isAlive() ||
-            !SkillTargetRelationResolver.IsFriendly(caster, recipient, world.AttackKingdom)) return;
-
-        Vector3 foot = SpatialActorPose.Foot(recipient);
+        long id = step.IsFollowUp ? step.TargetId : world.LocalCaster?.Id ?? world.Caster.id;
+        var recipient = new SpellOperations.Recipient(world, id);
+        if (!recipient.Alive || !(recipient.Body?.Allied(world.LocalCaster) ??
+                SkillTargetRelationResolver.IsFriendly(world.Caster, recipient.Person, world.AttackKingdom))) return;
+        Vector3 foot = recipient.Foot;
         if (!world.Allows(foot)) return;
-        float height = SpatialActorPose.Height(recipient);
+        float height = recipient.Height;
         Vector3 head = foot + Vector3.forward * height;
         if (!effect.Part.Volume.SweepPoint(foot, head, Mathf.Min(.42f, height * .5f), out _)) return;
 
-        var before = SpringHealCast.ReadLife(recipient);
+        var before = recipient.Life;
         float requested = SpringHealCast.RequestRecovery(before, world.EffectScale * effect.Part.Recipe.Potency * step.EffectShare);
         if (effect.Part.Recipe.Arrangement?.EvenShares == true &&
-            !recipient.GetExtend().HasComponent<YuanshenSoulCarrierState>())
+            recipient.Person?.GetExtend().HasComponent<YuanshenSoulCarrierState>() != true)
         {
             // 先把整次治疗折成整数，再分给各拍。小额治疗不会因分得更细而多补。
             float full = SpringHealCast.RequestRecovery((0f, before.Maximum), world.EffectScale);
@@ -54,18 +53,9 @@ internal static class SpringHealV4
             int index = step.FormationIndex;
             requested = total * (index + 1) / count - total * index / count;
         }
-        if (!(requested > 0f)) return;
-        CombatResourceEffects.RestoreHealth(recipient, requested);
-        float restored = SpringHealCast.ReadLife(recipient).Current - before.Current;
-        if (restored > 0f)
-            effect.Emit(new SpellEvent(SpellEventKind.Healed, foot, recipient.id, restored));
+        recipient.Restore(effect, requested, foot);
     }
 
-    /// <summary>取上一招实际触点指向的人物；无人物编号的触点没有受术者。</summary>
-    /// <param name="id">本份接续带来的人物编号。</param>
-    private static Actor FindRecipient(long id) => id != 0 ? World.world.units.get(id) : null;
-
-    /// <summary>用同一组三层叶片绘制收息、展叶和空收。</summary>
     private sealed class GatheringLeaves : SpellShape
     {
         /// <summary>春息围绕脚点和衣摆；治疗目标由效果规则指定。</summary>
@@ -98,7 +88,7 @@ internal static class SpringHealV4
                 result.Kind is not (SpellEventKind.Expired or SpellEventKind.Healed)) return;
 
             bool restored = result.Kind == SpellEventKind.Healed;
-            Actor recipient = world.Cast.Local != null ? null : FindRecipient(result.Target) ?? world.Cast.Caster;
+            Actor recipient = world.Cast.Local != null ? null : world.Cast.ContactPerson(result.Target) ?? world.Cast.Caster;
             float height = recipient == null ? 1f : SpatialActorPose.Height(recipient);
             Vector3 anchor = result.Point;
             Vector3 size = frame.Size;

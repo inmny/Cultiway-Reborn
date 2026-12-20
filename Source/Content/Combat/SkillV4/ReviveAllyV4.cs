@@ -55,7 +55,7 @@ internal static class ReviveAllyV4
         Trajectory = SpellTrajectories.Still,
         Windup = .66f,
         Duration = .025f,
-        Effects = [new(SpellEventKind.Expired, SpellOperations.Bind(Raise, SpellOperations.Revive), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        Effects = [new(SpellEventKind.Expired, Raise, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
     /// <summary>一次已发生的死亡与从原版对象脱离的人物资料。</summary>
@@ -173,6 +173,11 @@ internal static class ReviveAllyV4
     /// <summary>预留灵力，恢复同一人物，并在确认存活后扣费和报告。</summary>
     private static void Raise(SpellEffectContext effect)
     {
+        if (effect.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Revive(effect);
+            return;
+        }
         var cast = (WorldSpellCast)effect.World;
         if (effect.Part.Step.Shape is not ReturnShape { Target: { } fallen } ||
             !CanRaise(cast.Caster, cast.Order, fallen)) return;

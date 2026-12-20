@@ -41,20 +41,8 @@ internal static class RebuffTideV4
             context.Emit(new SpellEvent(SpellEventKind.Blocked, start, touch.Target, direction: direction));
             return;
         }
-        if (body != null)
-        {
-            SpellOperations.Move(distance)(context);
-            return;
-        }
-        MapBox map = World.world;
-        ConstructedActorImpulse.BeginDirected(actor, direction * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, actor, start, direction, SlideTime,
-                FinishAfter, StopGap, true, confirm));
-            return true;
-        });
+        SpellOperations.Slide(context, new SpellOperations.Recipient(cast, touch.Target), direction, distance,
+            SlideTime, StopGap, FinishAfter);
     }
 
     private sealed class TideShape : SpellShape, ISceneBody, IWorldSpellLaunch

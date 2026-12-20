@@ -357,7 +357,6 @@ internal sealed partial class WorldSpellCast
                 ((Vector2)actor.Foot - point).sqrMagnitude <= radius * radius) yield return actor;
     }
 
-    /// <summary>保留原作用量与穿行余力，结算完成后再交回实际扣血和吸收量。</summary>
     /// <summary>冻结该段攻击威力。离场来源和演武对象使用出手者的精通快照。</summary>
     internal GetHitEvent PrepareHit(SpellInstance part, float amount, ElementComposition element)
     {
@@ -379,17 +378,18 @@ internal sealed partial class WorldSpellCast
     }
 
     /// <summary>同一份攻击提交到所属空间。延迟确认仍需原目标在场。</summary>
-    internal void QueueHit(SpellEffectContext context, GetHitEvent damage, float scale)
+    internal void QueueHit(SpellEffectContext context, GetHitEvent damage, float scale,
+        SpellEvent? recipient = null, bool report = true)
     {
-        SpellEvent hit = context.Result;
+        SpellEvent hit = recipient ?? context.Result;
         Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
         if (Local == null)
         {
-            context.AwaitImpact(confirm => CombatDamageEffects.QueueContact(damage, hit.Target, hit.Point, scale, report =>
+            context.AwaitImpact(confirm => CombatDamageEffects.QueueContact(damage, hit.Target, hit.Point, scale, settled =>
             {
                 var actor = ContactPerson(hit.Target);
                 Vector2? foot = actor?.data == null ? hit.RecipientFoot : (Vector2)SpatialActorPose.Foot(actor);
-                confirm(WorldSpellEffects.DamageResult(hit, direction, report, foot));
+                confirm(report ? WorldSpellEffects.DamageResult(hit, direction, settled, foot) : default);
             }));
             return;
         }
@@ -403,7 +403,7 @@ internal sealed partial class WorldSpellCast
             using var origin = DamageResolutionContext.Enter(damage.DamageOrigin, damage.SourceScopeId);
             var settled = ResolveLocal(Local, target, damage.Damage * scale, damage.Element,
                 damage.AttackerPowerLevel ?? CasterPower, hit.Point, LocalCaster);
-            confirm(WorldSpellEffects.DamageResult(hit, direction, settled, target.Foot));
+            confirm(report ? WorldSpellEffects.DamageResult(hit, direction, settled, target.Foot) : default);
             return true;
         });
     }

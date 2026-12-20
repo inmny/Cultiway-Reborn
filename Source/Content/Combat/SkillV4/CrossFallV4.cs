@@ -20,7 +20,7 @@ internal static class CrossFallV4
         Windup = ReleaseAt,
         Duration = DropFor,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Water)],
     };
 
@@ -46,25 +46,26 @@ internal static class CrossFallV4
         var cast = (WorldSpellCast)context.World;
         Vector3 contact = context.Result.Point;
         var footprint = Band(contact, context.Result.Direction, context.Part.Frame.Size);
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        Vector2 start = context.Part.Recipe.Origin == (OriginRule)AboveBand
-            ? cast.Caster.current_position : (Vector2)context.Part.Step.Origin;
-        Actor nearest = null;
+        Vector2 start = context.Part.Recipe.Origin == (OriginRule)AboveBand ? cast.Foot : context.Part.Step.Origin;
+        long nearest = 0;
+        Vector3 point = default;
         float squared = float.PositiveInfinity;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(contact, Reach * footprint.Scale, enemies))
+        foreach (var target in cast.Opponents(contact, Reach * footprint.Scale))
         {
-            Vector2 foot = actor.current_position;
+            Vector2 foot = target.Foot;
             float distance = (foot - (Vector2)contact).sqrMagnitude;
-            if (distance > squared || distance == squared && nearest != null && nearest.id <= actor.id ||
+            if (distance > squared || distance == squared && nearest != 0 && nearest <= target.Id ||
                 !footprint.Contains(foot) || context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot) ||
-                !WallSparkContact.IsGrounded(World.world, actor) ||
-                actor.move_jump_offset.y > 0f || actor.isAffectedByLiquid() || !cast.Allows(foot) ||
-                !GroundLineOpen(World.world, start, foot)) continue;
+                !cast.Allows(foot)) continue;
+            if (cast.Local != null ? target.Foot.z > .01f || !cast.DryFoot(foot, false) || !cast.Local.ClearPath(start, foot) :
+                !WallSparkContact.IsGrounded(World.world, target.Person) || target.Person.move_jump_offset.y > 0f ||
+                target.Person.isAffectedByLiquid() || !GroundLineOpen(World.world, start, foot)) continue;
             squared = distance;
-            nearest = actor;
+            nearest = target.Id;
+            point = target.Foot;
         }
-        if (nearest != null)
-            context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(nearest), nearest.id,
+        if (nearest != 0)
+            context.Emit(new SpellEvent(SpellEventKind.Actor, point, nearest,
                 direction: footprint.Forward, ground: context.Result.Ground));
     }
 

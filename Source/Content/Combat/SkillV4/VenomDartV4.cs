@@ -32,7 +32,7 @@ internal static class VenomDartV4
         Effects =
         [
             WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Poison),
-            new(SpellEventKind.Damage, SpellOperations.Bind(PoisonAfterDamage, SpellOperations.Status("poison", VenomDartCast.PoisonDuration, VenomDartCast.PoisonPerSecond)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Damage, PoisonAfterDamage, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -44,13 +44,14 @@ internal static class VenomDartV4
     private static void PoisonAfterDamage(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        Actor victim = World.world.units.get(hit.Target);
-        if (victim?.data == null || !cast.Allows(victim.current_position) ||
-            !flights.TryGetValue(context.Part, out Flight flight)) return;
-        GetHitEvent attack = flight.Attack;
-        Actor owner = attack.AttackerIsActor ? World.world.units.get(attack.AttackerID) : null;
-        context.EmitStatus(ApplyPoison(victim, owner, attack.AttackerPowerLevel ?? 0f));
+        SpellOperations.Affect(context, "poison", PoisonDuration, victim =>
+        {
+            if (cast.Local != null) return ApplyPoison(victim, cast.PresentAuthor, cast.CasterPower);
+            if (!cast.Allows(victim.current_position) || !flights.TryGetValue(context.Part, out Flight flight)) return default;
+            GetHitEvent attack = flight.Attack;
+            Actor owner = attack.AttackerIsActor ? cast.ContactPerson(attack.AttackerID) : null;
+            return ApplyPoison(victim, owner, attack.AttackerPowerLevel ?? 0f);
+        }, PoisonPerSecond);
     }
 
     private sealed class Flight

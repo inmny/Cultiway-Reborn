@@ -234,7 +234,7 @@ Check((float)Read(recovered, "Shield") == 17f && !(bool)Call(current, "Owns", re
 var rebuilt = Read(Read(restored, "Combat"), "scene");
 var enemy = Call(rebuilt, "FindPerson", pursuer);
 Check(enemy != null, "重新绑定追兵");
-var ally = Call(rebuilt, "Summon", Read(recovered, "Foot"), recovered);
+var ally = Call(rebuilt, "Summon", Read(recovered, "Foot"), recovered, "human", 8d, 120);
 Check(ally != null && (bool)Call(ally, "Allied", recovered) && !(bool)Call(ally, "Allied", enemy), "召唤关系");
 var castType = FindType("Content.Combat.SkillV4.WorldSpellCast");
 var damage = castType.GetMethod("ResolveLocal", Flags | BindingFlags.Static);

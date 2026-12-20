@@ -22,7 +22,7 @@ internal static class RoofPebbleV4
         DurationByStep = static step => Time(step),
         Windup = Release,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Chip, SpellOperations.Structure(SpellEventKind.Damage, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.ObjectContact, Chip, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
@@ -39,14 +39,14 @@ internal static class RoofPebbleV4
     private static void Chip(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        RoofSite site = Site(cast, context.Part.Step.Index);
-        SpellEvent contact = context.Result;
-        if (site == null || !site.Valid(cast) || !cast.Allows(contact.Point) || contact.Target != site.House.id) return;
         int seed = 6 + Mathf.Abs(unchecked((int)(-cast.Id + context.Part.Step.Index)) % 3);
-        Actor actor = cast.Caster.isAlive() ? cast.Caster : null;
-        int damage = HitRoof(site.House, actor, Mathf.RoundToInt(seed * cast.EffectScale));
-        if (damage > 0)
-            context.Emit(new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, damage, contact.Direction));
+        int amount = Mathf.RoundToInt(seed * cast.EffectScale);
+        SpellOperations.ChangeObject(context, SpellEventKind.Damage, amount, () =>
+        {
+            RoofSite site = Site(cast, context.Part.Step.Index);
+            if (site == null || !site.Valid(cast) || context.Result.Target != site.House.id) return 0;
+            return HitRoof(site.House, cast.Caster.isAlive() ? cast.Caster : null, amount);
+        });
     }
 
     private sealed class RoofShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts

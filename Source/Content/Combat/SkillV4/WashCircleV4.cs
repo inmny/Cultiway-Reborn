@@ -22,17 +22,14 @@ internal static class WashCircleV4
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(Wash, SpellOperations.Clear("poison")), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
+            new(SpellEventKind.Actor, Wash, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
         ],
     };
 
     private static void Wash(SpellEffectContext context)
     {
-        var cast = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        Actor actor = World.world.units.get(hit.Target);
-        if (actor?.data == null || !actor.isAlive() || !cast.Allows(hit.Point)) return;
-        context.EmitStatus(CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Poison));
+        SpellOperations.Affect(context, "poison", 0,
+            actor => CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Poison));
     }
 
     private static float Spread(float scale) => Mathf.Lerp(SpreadTime, .89f, scale - 1f);

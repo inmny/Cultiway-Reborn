@@ -27,11 +27,11 @@ internal static class ScourGritV4
         ContactEvents =
         [
             new(SpellEventKind.Released, RememberPower, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Expired, SpellOperations.Bind(SettleGround, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Expired, SettleGround, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(BreakArmor, SpellOperations.Status("armor_break", ScourGritCast.BreakDuration)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
         ],
     };
 
@@ -55,18 +55,17 @@ internal static class ScourGritV4
         bool skims = part.Recipe.Trajectory == (TrajectoryRule)Skim;
         if (skims) point += (Vector3)part.Frame.Forward * State(part).Radius;
         if (point.z > Height + .01f || !cast.Allows(point) ||
-            !GroundCoverageV4.OpenGround(WallSparkContact.TileAt(World.world, point))) return;
+            !cast.DryFoot(point, true)) return;
         context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)point, direction: part.Frame.Forward));
     }
 
     private static void BreakArmor(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
-        if (actor?.data == null || !actor.isAlive() || !WallSparkContact.IsGrounded(World.world, actor) ||
-            !cast.Allows(touch.Point)) return;
-        context.EmitStatus(ApplyBreak(actor, cast.Caster, State(context.Part).Power));
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
+        if (!target.Alive || (target.Body != null ? target.Foot.z > .01f : !WallSparkContact.IsGrounded(World.world, target.Person))) return;
+        SpellOperations.Affect(context, "armor_break", ScourGritCast.BreakDuration,
+            actor => ApplyBreak(actor, cast.PresentAuthor, State(context.Part).Power));
     }
 
     private sealed class GritPass

@@ -12,7 +12,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static class WaterPressEffects
 {
     /// <summary>贴地推移、水花寿命、无抗力推距和挡点前的间隔。</summary>
-    private const float SlideTime = .16f, PushDistance = .82f;
+    internal const float SlideTime = .16f, PushDistance = .82f;
     internal const float SplashTime = .42f, StopGap = .02f;
 
     /// <summary>检查实际地块是否能承接水楔。</summary>
@@ -64,10 +64,10 @@ internal static class WaterPressEffects
         PushDistance * Mathf.Clamp01(target.GetExtend().ForceResponseScale(source));
 
     /// <summary>有墙时先截短推距，再由已有的贴地受力推进人物。</summary>
-    internal static Push BeginPush(Actor target, MapBox map, Vector2 start, Vector2 forward, float requested,
+    internal static float AvailableDistance(Actor target, MapBox map, Vector2 start, Vector2 forward, float requested,
         ConstructionWorldScope scope, string ability)
     {
-        if (requested < StopGap) return null;
+        if (requested < StopGap) return 0;
         bool IsOpen(float length) =>
             WindStepCast.GroundStepPathIsOpen(target, map, start, start + forward * length, scope, ability);
 
@@ -83,44 +83,6 @@ internal static class WaterPressEffects
             }
             distance = Mathf.Max(0f, open - StopGap);
         }
-        if (distance < StopGap) return null;
-
-        ConstructedActorImpulse.BeginDirected(target, forward * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        return new Push(target, target.data, start, forward, requested, distance < requested);
-    }
-
-    /// <summary>只观察已提交的受力，读回同一个人物实际停下的脚点。</summary>
-    internal sealed class Push(Actor target, ActorData data, Vector2 start, Vector2 forward, float requested, bool clipped)
-    {
-        /// <summary>确认受力已结束，或者在水花结束时停止观察。</summary>
-        internal bool TryRead(float age, out PushResult result)
-        {
-            bool alive = target.data == data && !target.isRekt() && target.isAlive();
-            bool moving = alive && ConstructedActorImpulse.Owns(target);
-            result = default;
-            if (moving && age < SplashTime) return false;
-
-            Vector3 foot = alive ? SpatialActorPose.Foot(target) : (Vector3)start;
-            Vector2 offset = (Vector2)foot - start;
-            float moved = Vector2.Dot(offset, forward);
-            float limit = requested + StopGap;
-            bool interrupted = !alive || target.under_forces || foot.z > 0f || offset.sqrMagnitude > limit * limit;
-            bool arrived = !interrupted && !clipped && moved >= StopGap && moved >= requested - StopGap && !moving;
-            result = new PushResult(foot, data.id, moved, arrived, clipped || moved < requested - StopGap, interrupted);
-            return true;
-        }
-    }
-
-    /// <summary>原版人物实际留下的脚点和受力结果。</summary>
-    internal readonly struct PushResult(Vector3 foot, long target, float moved, bool arrived, bool stopped,
-        bool interrupted)
-    {
-        internal readonly Vector3 Foot = foot;
-        internal readonly long Target = target;
-        internal readonly float Moved = moved;
-        internal readonly bool Arrived = arrived;
-        internal readonly bool Stopped = stopped;
-        internal readonly bool Interrupted = interrupted;
+        return distance;
     }
 }

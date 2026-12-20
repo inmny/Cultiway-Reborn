@@ -37,7 +37,7 @@ internal sealed partial class KnightDuel
         {
             var shot = KnightWeaponTechniques.ArrowPath(hand, aim, kind, technique.ActiveUse.Maneuver.Range, cadence, i, count, strong);
             var speed = PatchConstructedProjectileBarrier.ArrowVelocity(hand, shot.Point, shot.Time, shot.Height);
-            arrows.Add(new Flight(hand, speed, age, shot.Time, kind, strong, technique.AiDamageMultiplier * (stage == 2 ? 1.45f : 1f)));
+            arrows.Add(new Flight(hand, speed, age, shot.Time, kind, strong, KnightWeaponTechniques.ArrowStrength(technique.AiDamageMultiplier, stage)));
         }
     }
 

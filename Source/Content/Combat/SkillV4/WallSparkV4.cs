@@ -29,7 +29,7 @@ internal static class WallSparkV4
         Windup = ReleaseAt,
         Duration = Range / Speed,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TraceReturn, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, TraceReturn, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
         Effects = [new(SpellEventKind.Actor, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Lightning), SpellRepeat.OncePerPart,
             emits: SpellEventKind.Damage | SpellEventKind.Blocked)],
     };
@@ -53,6 +53,11 @@ internal static class WallSparkV4
     /// <param name="effect">所选铁墙的真实触点。</param>
     private static void TraceReturn(SpellEffectContext effect)
     {
+        if (effect.World is WorldSpellCast { Local: not null })
+        {
+            WorldSpellEffects.ContactNearestFoot(effect, Reach * WorldSpellEffects.GroundScale(effect.Part.Frame.Size), effect.Result.Direction, null);
+            return;
+        }
         var cast = (WorldSpellCast)effect.World;
         if (FindFlight(cast, effect.Part.Step.Index) is not { } flight ||
             flight.Impact != SpellEventKind.Ground) return;

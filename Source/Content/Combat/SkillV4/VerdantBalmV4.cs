@@ -27,11 +27,11 @@ internal static class VerdantBalmV4
         Contact = new(SpellEventKind.Interrupted, SpellEventKind.Interrupted | SpellEventKind.Expired),
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(ReportTouch, SpellOperations.Arrive), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
+            new(SpellEventKind.Expired, ReportTouch, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
         ],
         Effects =
         [
-            new(SpellEventKind.Arrived, SpellOperations.Bind(Heal, SpellOperations.Restore(RestoreLimit)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed),
+            new(SpellEventKind.Arrived, Heal, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed),
         ],
     };
 
@@ -72,7 +72,8 @@ internal static class VerdantBalmV4
     {
         var world = (WorldSpellCast)effect.World;
         LeafFlight flight = FindFlight(world, effect.Part.Step.Index);
-        if (flight?.Touch is { } point && flight.CanReach(world))
+        if (world.Local != null) SpellOperations.Arrive(effect);
+        else if (flight?.Touch is { } point && flight.CanReach(world))
             effect.Emit(new SpellEvent(SpellEventKind.Arrived, point, flight.Id));
     }
 
@@ -82,38 +83,32 @@ internal static class VerdantBalmV4
     {
         var world = (WorldSpellCast)effect.World;
         LeafFlight flight = FindFlight(world, effect.Part.Step.Index);
-        if (flight == null || effect.Result.Target != flight.Id || !flight.CanReach(world)) return;
-
+        long id = effect.Result.Target;
+        var target = new SpellOperations.Recipient(world, id);
+        if (!Present()) return;
         int total = Mathf.RoundToInt(RestoreLimit * world.EffectScale);
-        if (!Restore(effect, flight, Mathf.Min(RestoreLimit, total), effect.Result.Point) || total <= RestoreLimit)
-            return;
-
-        int remaining = total - RestoreLimit;
-        Vector3 root = (Vector3)flight.RootCentre + Vector3.forward * .1f;
+        if (!Restore(effect, Mathf.Min(RestoreLimit, total), effect.Result.Point) || total <= RestoreLimit) return;
+        Vector3 root = flight == null ? target.Foot : (Vector3)flight.RootCentre + Vector3.forward * .1f;
         var recheck = new SpellRecipe(new RecheckShape())
         {
             Duration = RecheckAfter,
-            Effects = [new(SpellEventKind.Expired, _ =>
+            Effects = [new(SpellEventKind.Expired, next =>
             {
-                if (flight.CanReach(world))
-                    Restore(effect, flight, remaining, VerdantBalmDrawing.ReadContact(flight.Plant));
-            }, SpellRepeat.OncePerPart)],
+                if (Present()) Restore(next, total - RestoreLimit,
+                    flight == null ? target.Foot : VerdantBalmDrawing.ReadContact(flight.Plant));
+            }, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
         };
-        effect.Spawn(recheck, new CastAim(root, root, effect.Part.Frame.Forward, flight.Id));
-    }
+        effect.Spawn(recheck, new CastAim(root, root, effect.Part.Frame.Forward, id));
 
-    /// <summary>调用原版生命接口，并只报告实际增加的生命。</summary>
-    /// <param name="effect">当前阵位的结算入口。</param>
-    /// <param name="flight">已经复查过的原株。</param>
-    /// <param name="limit">这一拍的最高补量。</param>
-    /// <param name="point">这一拍对应的实际枝干位置。</param>
-    private static bool Restore(SpellEffectContext effect, LeafFlight flight, int limit, Vector3 point)
-    {
-        if (limit <= 0) return false;
-        int restored = RestoreHealth(flight.Plant, limit);
-        if (restored <= 0) return false;
-        effect.Emit(new SpellEvent(SpellEventKind.Healed, point, flight.Id, restored));
-        return true;
+        bool Present() => world.Local != null ? target.Alive : flight != null && flight.Id == id && flight.CanReach(world);
+        bool Restore(SpellEffectContext step, int limit, Vector3 point)
+        {
+            if (limit <= 0) return false;
+            int restored = flight == null ? target.Body.Heal(limit, world.Now) : RestoreHealth(flight.Plant, limit);
+            if (restored <= 0) return false;
+            step.Emit(new SpellEvent(SpellEventKind.Healed, point, id, restored));
+            return true;
+        }
     }
 
     /// <summary>一片叶的原株、实际触点和原有巨相尺寸。</summary>

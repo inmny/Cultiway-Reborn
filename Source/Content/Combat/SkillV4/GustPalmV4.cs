@@ -54,37 +54,18 @@ internal static class GustPalmV4
     private static void Push(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        if (cast.Local != null)
-        {
-            SpellOperations.Slide(context, PushDistance, SlideTime, StopGap);
-            return;
-        }
-        MapBox map = World.world;
-        Actor target = map.units.get(hit.Target);
-        if (target?.data == null || !target.isAlive() || !CanPush(target)) return;
-        Vector2 start = target.current_position;
-        Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
-        float distance = SlideLength(map, cast.Order.WorldScope, cast.Caster, target, direction, out float requested);
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
+        if (!target.Alive || target.Body == null && !CanPush(target.Person)) return;
+        Vector2 axis = context.Result.DirectionOr(context.Part.Frame.Forward);
+        float requested = PushDistance * target.Response;
+        float distance = target.Body != null ? requested :
+            SlideLength(World.world, cast.Order.WorldScope, cast.Caster, target.Person, axis, out requested);
         if (requested < StopGap)
         {
-            ActorActions.Pulse(target, ActorReactionKind.Resisted, direction, map.getCurWorldTime());
+            if (target.Body == null) ActorActions.Pulse(target.Person, ActorReactionKind.Resisted, axis, cast.Now);
             return;
         }
-        if (distance < StopGap)
-        {
-            context.Emit(new SpellEvent(SpellEventKind.Blocked, start, target.id));
-            return;
-        }
-        ConstructedActorImpulse.BeginDirected(target, direction * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        ConstructedActorImpulse.ShowReaction(target);
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, target, start, direction, SlideTime,
-                FinishAfter, StopGap, true, confirm));
-            return true;
-        });
+        SpellOperations.Slide(context, target, axis, distance, SlideTime, StopGap, FinishAfter, showReaction: true);
     }
 
     private sealed class PalmShape : SpellShape, IWorldSpellLaunch

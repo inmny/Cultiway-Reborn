@@ -158,7 +158,7 @@ internal static partial class KnightWeaponTechniques
         bool fan = cadence is { Layout: SpellV4Layout.Fan };
         int count = ArrowCount(flight, cadence);
         bool strong = StrongArrow(flight, stage);
-        if (stage == 2) power *= 1.45f;
+        power = ArrowStrength(power, stage);
         string arrowId = context.Technique.id + "." + projectileId + (fan ? ".fan" : stage == 2 ? ".final" : "");
         if (AssetManager.projectiles.get(arrowId) == null)
         {
@@ -184,6 +184,8 @@ internal static partial class KnightWeaponTechniques
         if (count > 1 && !string.IsNullOrEmpty(asset.sound_launch))
             MusicBox.playSound(asset.sound_launch, start.x, start.y, pGameViewOnly: true);
     }
+
+    internal static float ArrowStrength(float power, int stage) => stage == 2 ? power * 1.45f : power;
 
     internal static int ArrowCount(KnightArrowFlight flight, SpellV4Cadence? cadence) =>
         flight == KnightArrowFlight.Rain ? 6 : cadence is { Layout: SpellV4Layout.Fan } fan ? fan.Count :

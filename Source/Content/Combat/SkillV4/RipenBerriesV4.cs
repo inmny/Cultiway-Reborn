@@ -18,8 +18,8 @@ internal static class RipenBerriesV4
         Origin = AtHand,
         Trajectory = Fly,
         Duration = Flight,
-        ContactEvents = [new(SpellEventKind.Expired, SpellOperations.Bind(Contact, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact)],
-        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(SetFruit, SpellOperations.Structure(SpellEventKind.Grown, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
+        ContactEvents = [new(SpellEventKind.Expired, Contact, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact)],
+        Effects = [new(SpellEventKind.ObjectContact, SetFruit, SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .62f;
@@ -33,6 +33,11 @@ internal static class RipenBerriesV4
 
     private static void Contact(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.TouchObject(context);
+            return;
+        }
         var world = (WorldSpellCast)context.World;
         PlantContactV4.Target target = PlantContactV4.For(world, context.Part.Step.Index);
         if (target?.StillHere != true || !world.Allows(target.Center) ||
@@ -44,12 +49,13 @@ internal static class RipenBerriesV4
 
     private static void SetFruit(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        PlantContactV4.Target target = PlantContactV4.For(world, context.Part.Step.Index);
-        if (target?.StillHere != true || !branches.TryGetValue(context.Part, out Branch branch) ||
-            !RipenBerriesCast.TryRipen(target.Plant, branch.StartDelay)) return;
-        SpellEvent touch = context.Result;
-        context.Emit(new SpellEvent(SpellEventKind.Grown, touch.Point, target.Id, 1f, touch.Direction));
+        var cast = (WorldSpellCast)context.World;
+        SpellOperations.ChangeObject(context, SpellEventKind.Grown, 1, () =>
+        {
+            var target = PlantContactV4.For(cast, context.Part.Step.Index);
+            return target?.StillHere == true && target.Id == context.Result.Target && branches.TryGetValue(context.Part, out var branch) &&
+                RipenBerriesCast.TryRipen(target.Plant, branch.StartDelay) ? 1 : 0;
+        });
     }
 
     private sealed class Branch(float startDelay, float side)

@@ -24,11 +24,11 @@ internal static class StoneWedgeV4
         Contact = new ContactRule(Stops, Stops),
         ContactEvents =
         [
-            new(SpellEventKind.ObjectContact, SpellOperations.Bind(TouchFooting, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.ObjectContact, TouchFooting, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.ObjectContact, SpellOperations.Bind(DamageBuilding, SpellOperations.Structure(SpellEventKind.Damage, (int)StoneWedgeCast.Damage)), SpellRepeat.OncePerPart, emits: SpellEventKind.Damage),
+            new(SpellEventKind.ObjectContact, DamageBuilding, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage),
         ],
     };
 
@@ -44,6 +44,11 @@ internal static class StoneWedgeV4
 
     private static void TouchFooting(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.AtGround(context);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         WedgeSite spot = Bound(cast, context.Part.Step.Index);
         if (spot.Grounded)
@@ -53,13 +58,14 @@ internal static class StoneWedgeV4
     private static void DamageBuilding(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        Site site = Bound(cast, context.Part.Step.Index).Site;
-        if (!StillThere(cast, site) || site.Id != context.Result.Target || !WorldInfluence.CanDamage(site.Building, cast.Caster, true)) return;
-        int before = site.Building.getHealth();
-        site.Building.getHit(Mathf.Max(1f, Damage * cast.EffectScale), pAttackType: AttackType.Other, pAttacker: cast.Caster);
-        int lost = before - site.Building.getHealth();
-        if (lost > 0)
-            context.Emit(new SpellEvent(SpellEventKind.Damage, context.Result.Point, site.Id, lost, site.Forward));
+        SpellOperations.ChangeObject(context, SpellEventKind.Damage, Mathf.Max(1, Mathf.RoundToInt(Damage * cast.EffectScale)), () =>
+        {
+            Site site = Bound(cast, context.Part.Step.Index).Site;
+            if (!StillThere(cast, site) || site.Id != context.Result.Target || !WorldInfluence.CanDamage(site.Building, cast.Caster, true)) return 0;
+            int before = site.Building.getHealth();
+            site.Building.getHit(Mathf.Max(1f, Damage * cast.EffectScale), pAttackType: AttackType.Other, pAttacker: cast.Caster);
+            return before - site.Building.getHealth();
+        });
     }
 
     private sealed class WedgeSite(Site site)

@@ -26,7 +26,7 @@ internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Co
 
     /// <summary>从能力定义取得实际投送能力，未提供相应形体的器物不在异地尝试启动。</summary>
     public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
-        TryResolve(caster, handle, out var entry) && entry.Asset.active_use?.Projection != null;
+        TryResolve(caster, handle, out var entry) && entry.Asset.active_use?.Spatial == true;
 
     public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
     {

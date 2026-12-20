@@ -88,6 +88,7 @@ public partial class ArtifactAbilities
             ai_weight = 7,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
+            CarriesBody = true,
             TryUse = SweepGaleFan,
         });
     }
@@ -165,6 +166,7 @@ public partial class ArtifactAbilities
             ai_weight = 8,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
+            CarriesBody = true,
             TryUse = SweepDepartingFire,
         });
     }
@@ -181,10 +183,10 @@ public partial class ArtifactAbilities
         float duration = ability.GetNumber(StatusDuration);
         ElementComposition fire = new(fire: 1f);
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact(applyEffect: null, damageFirst: false, applyStatus: (source, victim) =>
+        var contact = new ArtifactAreaContact(damageFirst: false, applyStatus: (source, victim, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            return CombatStatusEffects.ApplyTickingStatusResult(victim, StatusEffects.Burn, duration, burn, fire, source);
+            return result.Pulse(victim, StatusEffects.Burn, duration, burn, fire, source);
         });
         return StartFanSector(context, DepartingFireFan, ability, ref runtime, target, origin, contact,
             ArtifactSectorMaterial.Flame, fire, damage);
@@ -250,6 +252,8 @@ public partial class ArtifactAbilities
             ai_weight = 5,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
+            CarriesBody = true,
+            Purifies = true,
             TryUse = SweepCleansingWind,
         });
     }
@@ -271,6 +275,7 @@ public partial class ArtifactAbilities
         ActiveAbilityUseOrigin origin, ArtifactAreaContact contact, ArtifactSectorMaterial material,
         ElementComposition element, float damage = 0f)
     {
+        if (context.Battle != null) return context.Battle.Wave(contact, material, element, damage);
         var source = context.controller.GetComponent<ActorBinder>().Actor;
         var sector = ArtifactAreaSector.Prepare(context.artifact, asset.id, source.id, TargetPosition(target),
             ability.GetNumber(AttackRange), ability.GetNumber(ConeAngle), material, target.WorldScope,

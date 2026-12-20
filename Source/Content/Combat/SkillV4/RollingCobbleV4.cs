@@ -21,8 +21,8 @@ internal static class RollingCobbleV4
         Windup = ReleaseAt,
         Duration = (RollingCobbleCast.Range - Radius) / Speed,
         Contact = new ContactRule(Stops, Stops),
-        ContactEvents = [new(SpellEventKind.Obstacle, SpellOperations.Bind(TouchDryGround, SpellOperations.AtGround), emits: SpellEventKind.Ground)],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(PushAtContact, SpellOperations.Move(1.5f)), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+        ContactEvents = [new(SpellEventKind.Obstacle, TouchDryGround, emits: SpellEventKind.Ground)],
+        Effects = [new(SpellEventKind.Actor, PushAtContact, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
     };
 
     private static Vector3 FromGround(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
@@ -31,6 +31,11 @@ internal static class RollingCobbleV4
 
     private static void TouchDryGround(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.AtGround(context);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         CobbleArt art = cast.Visuals.FindArt<CobbleArt>(context.Part.Step.Index);
         Vector3 foot = context.Part.Frame.Position;
@@ -42,18 +47,12 @@ internal static class RollingCobbleV4
     private static void PushAtContact(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        CobbleArt art = cast.Visuals.FindArt<CobbleArt>(context.Part.Step.Index);
-        SpellEvent hit = context.Result;
-        MapBox map = World.world;
-        Actor actor = map.units.get(hit.Target);
-        Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
-        if (actor?.data == null || !actor.isAlive() || !Push(map, art.Scope, actor, direction, out Vector2 start)) return;
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, actor, start, direction, SlideTime,
-                RollingCobbleDrawing.DebrisTime, float.Epsilon, false, confirm));
-            return true;
-        });
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
+        if (!target.Alive) return;
+        Vector2 axis = context.Result.DirectionOr(context.Part.Frame.Forward);
+        var art = cast.Visuals.FindArt<CobbleArt>(context.Part.Step.Index);
+        float distance = target.Body != null ? PushDistance : PushReach(World.world, art.Scope, target.Person, axis);
+        if (distance > 0) SpellOperations.Slide(context, target, axis, distance, SlideTime, float.Epsilon, RollingCobbleDrawing.DebrisTime);
     }
 
     private static AbilityCapsule Stone(Vector3 foot, float radius)

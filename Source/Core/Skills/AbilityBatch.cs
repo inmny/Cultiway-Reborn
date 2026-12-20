@@ -47,6 +47,12 @@ internal struct AbilityStep
         return step;
     }
 
+    /// <summary>只有含构造部件的动作才需要成对的扫掠路径，纯持械只收末端姿态。</summary>
+    internal readonly AbilityStep Collect(List<AbilityCapsule> before, List<AbilityCapsule> after,
+        ref AbilityPredictionPaths paths, bool materials) => cast.Plan.FormCount > 0
+        ? WithPredictionPaths(before, after, paths ??= new(), materials)
+        : WithEndContacts(after, materials);
+
     /// <summary>在同一独占任务内将前后形状配对并计算路径范围。</summary>
     internal readonly AbilityStep WithPredictionPaths(List<AbilityCapsule> before, List<AbilityCapsule> after,
         AbilityPredictionPaths paths, bool materials)

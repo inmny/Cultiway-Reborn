@@ -34,7 +34,7 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
         DurationByStep = static step => Profile(step).Duration + .09f,
         Trajectory = Toss,
         Contact = new ContactRule(Stop, Stop),
-        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, TouchFeet, emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth, repeat: SpellRepeat.OncePerFormationTarget)],
     };
 
@@ -70,6 +70,11 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
 
     private static void TouchFeet(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            WorldSpellEffects.ContactGroundCircle(context, .01f, skipSwimming: true, preferSelected: false);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         Art(cast.Visuals, context.Part).TouchFeet(context);
     }

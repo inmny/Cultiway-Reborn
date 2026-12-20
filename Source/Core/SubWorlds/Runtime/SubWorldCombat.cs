@@ -58,6 +58,15 @@ internal sealed class SubWorldCombat : IFlightSurface
         }
         internal Action<Vector3> OnMove;
         internal bool Active = true;
+        /// <summary>在保存迁出资料前释放仅在当前空间成立的控制权。</summary>
+        internal event Action Leaving;
+        internal void Depart()
+        {
+            if (!Active) return;
+            Active = false;
+            Leaving?.Invoke();
+            Leaving = null;
+        }
         internal bool Afflicted(double now) => Person?.data != null && CombatControl.Incapacitated(Person) ||
             Has("stagger", now) || Has("time", now) || Has("sleeping", now) || Has("bound", now) ||
             Has("stunned", now) || Has("frozen", now) || Has("petrified", now);
@@ -100,6 +109,24 @@ internal sealed class SubWorldCombat : IFlightSurface
         private Vector3 pushStart, pushEnd;
         private double pushTime;
         private float pushHeight, pushDuration;
+        private Skills.ImpulseArc? impulse;
+
+        /// <summary>按人物的实际质量、速度与贴地时长建立受力轨迹，连续命中时继承当前速度。</summary>
+        internal void Impulse(double now, Vector3 change, float slide)
+        {
+            if (change == Vector3.zero) return;
+            var velocity = (impulse?.Speed(Math.Max(0, now - pushTime)) ?? Vector3.zero) + change;
+            EndForce();
+            bool ground = Foot.z <= .0001f && velocity.z <= 0;
+            float mass = Person?.stats["mass"] ?? 1f;
+            float gravity = Mathf.Clamp(mass * SimGlobals.m.gravity, .01f, 20f);
+            if (ground) velocity.z = 0;
+            var arc = new Skills.ImpulseArc(Foot, velocity, ground ? 0f : .3f * gravity * gravity);
+            pushDuration = ground ? Mathf.Max(slide, .01f) : (float)arc.LandingAt(0);
+            if (pushDuration <= 0) return;
+            impulse = arc;
+            pushTime = now;
+        }
         /// <summary>只有运动实际结束，才允许使用到达点接招。被覆盖的推移先交回已走过的部分。</summary>
         private Action<Vector3> onStop;
 
@@ -121,8 +148,17 @@ internal sealed class SubWorldCombat : IFlightSurface
             if (pushDuration <= 0) return;
             if (!Alive) { EndForce(); return; }
             float u = Mathf.Clamp01((float)(scene.Time - pushTime) / pushDuration);
-            Vector3 next = Vector3.Lerp(pushStart, pushEnd, u * (2 - u));
-            next.z += 4 * u * (1 - u) * pushHeight;
+            Vector3 next;
+            if (impulse is { } arc)
+            {
+                next = arc.Position(u * pushDuration);
+                if (u >= 1f) next.z = 0;
+            }
+            else
+            {
+                next = Vector3.Lerp(pushStart, pushEnd, u * (2 - u));
+                next.z += 4 * u * (1 - u) * pushHeight;
+            }
             if (scene.ClearPath(Foot, next)) Move(next);
             else if (u >= 1f) Move((Vector2)Foot);
             if (u >= 1f) EndForce();
@@ -131,6 +167,7 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal void EndForce()
         {
             pushDuration = 0;
+            impulse = null;
             var done = onStop;
             onStop = null;
             done?.Invoke(Foot);
@@ -372,11 +409,16 @@ internal sealed class SubWorldCombat : IFlightSurface
     }
 
     /// <summary>召唤和普通演武沿用同一份生命、阵营和受击规则。</summary>
-    internal Fighter Summon(Vector3 point, Fighter owner)
+    internal Fighter Summon(Vector3 point, Fighter owner, string species, double duration, int maximum = 120)
     {
         if (!Owns(owner) || !owner.Alive || !Contains(point) || Wall(Vector2Int.FloorToInt(point))) return null;
-        var fighter = Add(point, owner.Friendly);
+        var fighter = Add(point, owner.Friendly, species, maximum);
         fighter.Principal = owner.Principal ?? owner;
+        double until = Time + duration;
+        Casts.Enroll(() =>
+        {
+            if (!owner.Alive || Time >= until || !fighter.Alive) fighter.Depart();
+        }, () => !fighter.Active);
         return fighter;
     }
 

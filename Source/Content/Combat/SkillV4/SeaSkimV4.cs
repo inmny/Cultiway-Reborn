@@ -25,12 +25,17 @@ internal static class SeaSkimV4
         Effects =
         [
             WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Water),
-            new(SpellEventKind.Damage, SpellOperations.Bind(SplashBank, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Damage, SplashBank, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
     };
 
     private static void SplashBank(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.AtGround(context);
+            return;
+        }
         if (!parts.TryGetValue(context.Part, out MovingSkimmer skimmer) ||
             !skimmer.Path.TryHitBank(context.Result.Point, out Vector2 bank) ||
             !((WorldSpellCast)context.World).Allows(bank)) return;

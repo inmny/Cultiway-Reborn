@@ -32,7 +32,17 @@ public static partial class ArtifactAbilityLifecycle
 
     /// <summary>支持随身投送的能力在人物所在层计算冷却。</summary>
     internal static double CooldownClock(ArtifactAbilityAsset asset, ArtifactAbilityExecutionContext context) =>
-        asset.active_use?.Projection == null ? Now : ModClass.I.SubWorldManager?.TimeOf(context.ResolveCarrierActor()) ?? Now;
+        asset.active_use?.Spatial != true ? Now : ModClass.I.SubWorldManager?.TimeOf(context.ResolveCarrierActor()) ?? Now;
+
+    /// <summary>各场地在本地时钟跨过维持点后使用同一资源入口。</summary>
+    internal static bool PayMaintenance(ArtifactAbilityLifecycleProfile profile, ArtifactAbilityExecutionContext context,
+        ArtifactAbilityInstance ability)
+    {
+        float cost = ResolveCost(profile.ResolveMaintenanceCost, profile, context, ability);
+        if (!TryBeginResource(profile, context, cost, out var payment)) return false;
+        using (payment) payment?.Commit();
+        return true;
+    }
 
     private static bool CanTrigger(
         ArtifactAbilityAsset asset,
@@ -266,8 +276,7 @@ public static partial class ArtifactAbilityLifecycle
         runtime.next_tick_at = now + profile.tick_interval;
         if (profile.CanTick?.Invoke(context, ability, runtime) == false) return;
 
-        float maintenanceCost = ResolveCost(profile.ResolveMaintenanceCost, profile, context, ability);
-        if (!TryBeginResource(profile, context, maintenanceCost, out SkillCastPayment maintenance))
+        if (!PayMaintenance(profile, context, ability))
         {
             if (runtime.activity_kind != ArtifactAbilityActivityKind.None)
             {
@@ -283,7 +292,6 @@ public static partial class ArtifactAbilityLifecycle
             return;
         }
 
-        using (maintenance) maintenance?.Commit();
         if (profile.OnTick != null)
         {
             SkillCasterContext carrierContext = ArtifactAbilityLifecycle.ResolveSkillContext(context);

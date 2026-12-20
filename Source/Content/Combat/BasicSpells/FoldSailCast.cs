@@ -55,7 +55,7 @@ internal static class FoldSailCast
     internal static float ReduceSlide(Actor actor, float effectScale, bool trimSide, out bool turned)
     {
         float before = Horizontal(actor).magnitude;
-        float kept = 1f - Mathf.Clamp01((1f - SpeedKept) * effectScale);
+        float kept = Kept(effectScale);
         actor.velocity.x *= kept;
         actor.velocity.y *= kept;
         turned = trimSide && actor.velocity.x != 0f && actor.velocity.y != 0f;
@@ -92,4 +92,6 @@ internal static class FoldSailCast
     private static bool Allows(MapBox map, in ActiveAbilityTarget request, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)) is { } tile &&
         request.WorldScope?.IsValid() != false && request.WorldScope?.Allows(AbilityId, tile) != false;
+
+    internal static float Kept(float effectScale) => 1f - Mathf.Clamp01((1f - SpeedKept) * effectScale);
 }

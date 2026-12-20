@@ -29,10 +29,10 @@ internal static class CopperHookV4
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Obstacle, SpellEventKind.None),
         ContactEvents =
         [
-            new(SpellEventKind.Released | SpellEventKind.Expired, SpellOperations.Bind(TrackContacts, SpellOperations.Touch),
+            new(SpellEventKind.Released | SpellEventKind.Expired, TrackContacts,
                 emits: SpellEventKind.Actor | SpellEventKind.Obstacle),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(PreparePull, SpellOperations.Move(-2f)), SpellRepeat.OncePerPart, emits: SpellEventKind.Pulled)],
+        Effects = [new(SpellEventKind.Actor, PreparePull, SpellRepeat.OncePerPart, emits: SpellEventKind.Pulled)],
     };
 
     /// <summary>默认从人物脚点上方甩出低飞钩头。</summary>
@@ -76,6 +76,11 @@ internal static class CopperHookV4
     /// <param name="effect">四代部件的离手或退场事件。</param>
     private static void TrackContacts(SpellEffectContext effect)
     {
+        if (effect.World is WorldSpellCast { Local: not null })
+        {
+            if (effect.Result.Kind == SpellEventKind.Expired) WorldSpellEffects.ContactNearestFoot(effect, effect.Part.Volume.Reach, effect.Part.Frame.Forward, null);
+            return;
+        }
         var cast = (WorldSpellCast)effect.World;
         if (FindFlight(cast, effect.Part.Step.Index) is not { } flight) return;
         if (effect.Result.Kind == SpellEventKind.Released) flight.Release(effect);
@@ -86,6 +91,16 @@ internal static class CopperHookV4
     /// <param name="effect">已确认的首次人物接触。</param>
     private static void PreparePull(SpellEffectContext effect)
     {
+        if (effect.World is WorldSpellCast { Local: not null })
+        {
+            var world = (WorldSpellCast)effect.World;
+            var receiver = new SpellOperations.Recipient(world, effect.Result.Target);
+            if (!receiver.Alive) return;
+            Vector2 inward = ((Vector2)(effect.Part.Step.Origin - receiver.Foot)).normalized;
+            SpellOperations.Slide(effect, receiver, inward, PullDistance * receiver.Response,
+                SlideTime, StopGap, SlideTime + PullReadGrace, pull: true);
+            return;
+        }
         var cast = (WorldSpellCast)effect.World;
         FindFlight(cast, effect.Part.Step.Index)?.HoldPull(effect);
     }

@@ -5,6 +5,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -38,39 +39,68 @@ internal sealed class KnightGroundImpact(float radius, float arc, float? scale, 
         return height <= .09f && distance <= Radius && (Arc >= 360 || Vector2.Dot(direction, forward) >= minimumDot);
     }
 
-    /// <summary>主图沿用实际人物、原伤害事件与路径检测，只有真实失血后才产生滑移。</summary>
     internal void Release(KnightTechniqueContext context, Vector3 point, Vector2 forward,
         Action<SpellEvent, Vector2> confirm)
     {
-        Vector2 center = point;
-        if (!GroundCoverageV4.OpenGround(GroundCoverageV4.At(center))) return;
         Actor source = context.Caster.Base;
-        long cast = KnightTechniqueChains.CurrentCast(source, context.Technique);
+        if (!GroundCoverageV4.OpenGround(GroundCoverageV4.At(point))) return;
+        Resolve(source, context.Technique, source.stats[strings.S.damage], point, forward, confirm);
+    }
+
+    internal void Release(SubWorldCombat scene, SubWorldCombat.Fighter caster, KnightTechniqueAsset technique,
+        float damage, Vector3 point, Vector2 forward, double time, float pushTime, Action<SpellEvent> report) =>
+        Resolve(caster.Person, technique, damage, point, forward, (hit, _) => report?.Invoke(hit), scene, caster, time, pushTime);
+
+    /// <summary>地波在触地的一拍确定范围、元素与衰减。各场只提供可见目标、实伤和受力的写入方式。</summary>
+    private void Resolve(Actor source, KnightTechniqueAsset technique, float power, Vector2 center, Vector2 forward,
+        Action<SpellEvent, Vector2> confirm, SubWorldCombat scene = null, SubWorldCombat.Fighter caster = null,
+        double time = 0, float pushTime = 0)
+    {
         var ground = Area(center, forward);
         confirm(new SpellEvent(SpellEventKind.Ground, center, direction: forward, ground: ground), forward);
-        float strength = Strength(context.Technique, source.stats[strings.S.damage]);
-        var damage = CombatDamageEffects.PrepareEffect(source, strength, ElementComposition.Static.Earth);
-        MapBox map = World.world;
-        ActorData caster = source.data;
-        CombatTargeting.ForEachHostile(source, center, Radius, target =>
+        var damage = CombatDamageEffects.PrepareEffect(source, Strength(technique, power), ElementComposition.Static.Earth,
+            attackerPowerLevel: caster?.Power);
+        MapBox map = scene == null ? World.world : null;
+        ActorData identity = source?.data;
+        long cast = scene == null ? KnightTechniqueChains.CurrentCast(source, technique) : 0;
+        if (scene == null)
+            CombatTargeting.ForEachHostile(source, center, Radius, target => Contact(target, null));
+        else
+            foreach (var body in scene.Fighters)
+                if (body.Alive && !body.Allied(caster)) Contact(body.Person, body);
+
+        void Contact(Actor actor, SubWorldCombat.Fighter body)
         {
-            if (target.isFlying() || requireLanding && target.isInAir() ||
-                !Reach(target.current_position - center, forward, target.position_height, out var direction, out float factor) ||
-                !KnightTechniqueRuntimeService.IsStraightPathClear(center, target.current_position)) return;
-            ActorData identity = target.data;
-            long targetId = target.id;
-            Vector3 struck = target.GetSimPos();
-            CombatDamageEffects.QueueContact(damage, targetId, struck, factor, settled =>
+            var foot = body?.Foot ?? SpatialActorPose.Foot(actor);
+            if (body == null && (actor.isFlying() || requireLanding && actor.isInAir())) return;
+            if (!Reach((Vector2)foot - center, forward, foot.z, out var normal, out float factor)) return;
+            if (!(scene?.ClearPath(center, foot) ?? KnightTechniqueRuntimeService.IsStraightPathClear(center, foot))) return;
+            var targetData = actor?.data;
+            var id = body?.Id ?? actor.id;
+            Vector3 point = body?.Foot ?? actor.GetSimPos();
+            if (scene == null) CombatDamageEffects.QueueContact(damage, id, point, factor, Finish);
+            else Finish(WorldSpellCast.ResolveLocal(scene, body, damage.Damage * factor, damage.Element,
+                caster.Power, point, caster));
+
+            void Finish(DamageSettlement result)
             {
-                if (World.world != map || settled.HealthLost <= 0f) return;
-                if (source.data == caster && source.isAlive() && target.data == identity && target.isAlive())
+                if (scene == null && World.world != map) return;
+                if (result.HealthLost > 0)
                 {
-                    bool moved = ConstructedAbilityService.ApplyLegacyGroundSlide(target, source, direction.x * Slide, direction.y * Slide);
-                    if (moved && trackSlide) KnightTechniqueChains.GroundSlide(source, cast, targetId);
+                    if (body != null)
+                    {
+                        if (body.Alive) body.Push(time, normal * Slide, 0, pushTime);
+                    }
+                    else if (source.data == identity && source.isAlive() && actor.data == targetData && actor.isAlive())
+                    {
+                        bool moved = ConstructedAbilityService.ApplyLegacyGroundSlide(actor, source, normal.x * Slide, normal.y * Slide);
+                        if (moved && trackSlide) KnightTechniqueChains.GroundSlide(source, cast, id);
+                    }
                 }
-                confirm(new SpellEvent(SpellEventKind.Damage, struck, targetId, settled.HealthLost, direction,
-                    ground: ground, recipientFoot: struck), direction);
-            });
-        });
+                var hit = new SpellEvent(SpellEventKind.Actor, point, id, direction: normal, ground: ground);
+                var receipt = WorldSpellEffects.DamageResult(hit, normal, result, point);
+                if (receipt.Kind != SpellEventKind.None) confirm(receipt, normal);
+            }
+        }
     }
 }
