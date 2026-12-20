@@ -12,6 +12,7 @@ namespace Cultiway.Content.Skills
         /// <summary>附近有三维屏障时，画面沿用正式的屏障碰撞规则。</summary>
         internal static bool HasSweepRayBarrierNear(Vector2 centre, float radius)
         {
+            if (barriers.Count == 0) return false;
             barrierIndex.QueryPlane(centre, radius, barrierCandidates);
             foreach (int index in barrierCandidates)
             {

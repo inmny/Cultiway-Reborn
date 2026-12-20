@@ -21,11 +21,15 @@ internal sealed partial class SubWorldSimulation
     internal static void SustainAnimals(SubWorldManager manager, SubWorldRuntime space, float paid)
     {
         var layer = space.Layer;
-        if (layer == null || space.Clock.IsPaused || space.Animals.Count == 0 || paid <= 0) return;
+        if (layer == null || space.Clock.IsPaused || space.Animals.Count == 0) return;
         var plan = layer.Layout;
-        int capacity = plan.Composition.Nodes.Length;
+        Feed(space);
+        if (space.Animals.Count == 0) return;
+        Breed(manager, space);
+        int capacity = Mathf.Max(plan.Composition.Nodes.Length, Mathf.CeilToInt(layer.Capacity * .35f));
         int living = space.Animals.Count(pair => space.TryGetActor(pair.Key, out var e) &&
-            e.GetComponent<SubWorldActor>().SourceActorId > 0);
+            e.GetComponent<SubWorldActor>().SourceActorId > 0 &&
+            World.world.units.get(e.GetComponent<SubWorldActor>().SourceActorId)?.GetExtend().HasCultisys<Yao>() == true);
         float share = paid / space.Animals.Count;
         var residents = space.Animals.ToArray();
         foreach (var pair in residents)
@@ -40,10 +44,12 @@ internal sealed partial class SubWorldSimulation
             var resident = entity.GetComponent<SubWorldActor>();
             var state = pair.Value;
             float food = Mathf.Clamp01(share * 100) * (.4f + climate.Growth + climate.Spirit) * (1 - .5f * climate.Poison);
-            if (resident.SourceActorId == 0)
+            var beast = resident.SourceActorId > 0 ? World.world.units.get(resident.SourceActorId) : null;
+            if (beast == null || !beast.GetExtend().HasCultisys<Yao>())
             {
-                if (!YaoSetting.AwakeningSpeciesIds.Contains(resident.ActorAssetId)) continue;
-                state.Exposure += YaoSetting.ExposureMaxGainPerEvaluation * food;
+                if (state.AgeMonths < 24 || beast?.isBaby() == true || !YaoSetting.AwakeningSpeciesIds.Contains(resident.ActorAssetId)) continue;
+                // 暴露取当地已付供给比例。妖力恢复与启灵分别按自己的上限计算。
+                state.Exposure += YaoSetting.ExposureMaxGainPerEvaluation * Mathf.Clamp01(food / (.002f * 100));
                 if (state.Exposure < YaoSetting.AwakeningMinScore || living >= capacity) continue;
                 if (manager.Awaken(space, entity, state.Exposure))
                 {
@@ -52,7 +58,7 @@ internal sealed partial class SubWorldSimulation
                 }
                 continue;
             }
-            var beast = World.world.units.get(resident.SourceActorId);
+
             if (beast == null || !beast.isAlive() || !beast.TryGetExtend(out var owner) || !owner.HasCultisys<Yao>()) continue;
             ref var yao = ref owner.GetCultisys<Yao>();
             YaoResourceService.Gain(owner, ref yao, food);
@@ -71,18 +77,6 @@ internal sealed partial class SubWorldSimulation
                     beast.setStatsDirty();
                     beast.updateStats();
                 }
-            }
-            // 一对亲代每年只尝试一次补群，亲代双方都必须在同一空间。
-            if (layer.Months % 12 != 0 || space.Animals.Count >= plan.Parts.Length * 3 || food < .25f) continue;
-            foreach (var other in residents)
-            {
-                if (other.Key >= pair.Key || !space.TryGetActor(other.Key, out var mate)) continue;
-                var partner = mate.GetComponent<SubWorldActor>();
-                if (partner.SourceActorId == 0 || partner.ActorAssetId != resident.ActorAssetId) continue;
-                var second = World.world.units.get(partner.SourceActorId);
-                if (second == null || !second.isAlive() || second.isBaby() || beast.isBaby()) continue;
-                if (manager.Offspring(space, tile, beast, second)) layer.Births++;
-                break;
             }
         }
     }

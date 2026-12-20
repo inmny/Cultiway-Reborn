@@ -147,7 +147,7 @@ internal static class RevealGleamV4
             {
                 drawing?.Dispose();
                 drawScale = scale;
-                drawing = new RevealGleamDrawing(root, point, frame.Forward, ShinesOn, PassesTile, reach, band);
+                drawing = new RevealGleamDrawing(root, point, frame.Forward, ShinesOn, PassesTile, reach, band, cast.Local != null);
             }
             drawing.Place(point, frame.Position.z);
             drawing.Draw(gather, front, recovery, time, gleams);

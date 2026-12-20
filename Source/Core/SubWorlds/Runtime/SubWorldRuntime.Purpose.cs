@@ -232,7 +232,7 @@ internal sealed partial class SubWorldRuntime
         foreach (var pair in Animals)
         {
             SubWorldAnimalActivity activity = pair.Value;
-            if (time < activity.NextAt || Tasks.Owns(pair.Key) || !TryGetActor(pair.Key, out Entity entity)) continue;
+            if (Combat?.Engaged(pair.Key) == true || time < activity.NextAt || Tasks.Owns(pair.Key) || !TryGetActor(pair.Key, out Entity entity)) continue;
             int current = entity.GetComponent<SubWorldMovement>().CurrentTileIndex;
             var tiles = ReachableGround(activity.Home, AnimalRange - HabitatStage * 2);
             tiles.Remove(current);
@@ -250,6 +250,12 @@ internal sealed partial class SubWorldRuntime
             !TryGetActor(actor, out Entity entity) ||
             GiveResource?.Invoke(entity.GetComponent<SubWorldActor>().SourceActorId, resource) != true)
             return false;
+        if (resource.RelicNode > 0 && Layer != null)
+        {
+            var node = Layer.Layout.Composition.Nodes[resource.RelicNode - 1];
+            node.Integrity = 0;
+            node.Removed = true;
+        }
         resource.Depleted = true;
         resource.Harvests++;
         resource.Progress = 0;

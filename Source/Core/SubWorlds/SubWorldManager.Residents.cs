@@ -13,11 +13,13 @@ internal sealed partial class SubWorldManager
     internal bool Awaken(SubWorldRuntime space, Entity local, float exposure)
     {
         var resident = local.GetComponent<SubWorldActor>();
-        if (resident.SourceActorId != 0 || !space.Animals.ContainsKey(resident.LocalId)) return false;
-        var actor = CreateResident(space, local, true);
+        if (!space.Animals.ContainsKey(resident.LocalId)) return false;
+        var actor = resident.SourceActorId > 0 ? World.world.units.get(resident.SourceActorId) : CreateResident(space, local, true);
         if (actor == null) return false;
         var owner = actor.GetExtend();
-        owner.GetOrAddComponent<YaoAwakeningPotential>().TotalScore = exposure;
+        if (owner.HasCultisys<Yao>()) return false;
+        ref var potential = ref owner.GetOrAddComponent<YaoAwakeningPotential>();
+        potential.TotalScore = System.Math.Max(potential.TotalScore, exposure);
         bool awakened = YaoAwakeningService.TryAwaken(owner);
         actor.setStatsDirty();
         actor.updateStats();
@@ -25,17 +27,30 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>同地亲代将血脉交给真正的子代。</summary>
-    internal bool Offspring(SubWorldRuntime space, int tile, Actor first, Actor second)
+    internal bool Offspring(SubWorldRuntime space, int tile, SubWorldActor mother, SubWorldActor father)
     {
-        var local = space.AddActor(first.asset.id, space.GetTileCenter(tile), new SubWorldVisual(), new SubWorldMovement(2, tile));
-        var child = CreateResident(space, local, false);
-        if (child == null)
+        var local = space.AddActor(mother.ActorAssetId, space.GetTileCenter(tile), new SubWorldVisual(), new SubWorldMovement(2, tile));
+        if (mother.SourceActorId > 0 && father.SourceActorId > 0)
         {
-            space.RemoveActor(local);
-            return false;
+            var first = World.world.units.get(mother.SourceActorId);
+            var second = World.world.units.get(father.SourceActorId);
+            var child = CreateResident(space, local, false);
+            if (child == null)
+            {
+                space.RemoveActor(local);
+                return false;
+            }
+            YaoInheritanceService.ResolveBirth(child, first, second);
         }
-        space.Animals.Add(local.GetComponent<SubWorldActor>().LocalId, new SubWorldAnimalActivity { Home = tile });
-        YaoInheritanceService.ResolveBirth(child, first, second);
+        var dam = space.Animals[mother.LocalId];
+        var sire = space.Animals[father.LocalId];
+        dam.RememberOrigin(space.InstanceId, mother.LocalId);
+        sire.RememberOrigin(space.InstanceId, father.LocalId);
+        space.Animals.Add(local.GetComponent<SubWorldActor>().LocalId, new SubWorldAnimalActivity
+        {
+            Home = tile, AgeMonths = 0, Mother = dam.BirthId, Father = sire.BirthId,
+            MotherWorld = dam.Origin, FatherWorld = sire.Origin
+        });
         return true;
     }
 

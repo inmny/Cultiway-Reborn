@@ -133,6 +133,8 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     }
 
     /// <summary>提交这一帧的画面。</summary>
+    internal IReadOnlyList<PixelDraw> Figures;
+
     internal void Publish()
     {
         visible = true;
@@ -170,6 +172,17 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         Vector2 pixels = new(width, height);
         Vector2 span = Vector2.Scale(pixels, scale) / density;
         if (!batch.SetCanvas(new Rect(origin - span * .5f, span), pixels, mirror, view)) return;
+        if (Figures != null)
+        {
+            static Vector3 Project(System.Numerics.Vector3 v) => new(v.X, v.Y + .83f * v.Z, 0);
+            foreach (var image in Figures)
+            {
+                var tint = image.Tint;
+                if (tint.A == 0 || image.Image == null) continue;
+                batch.Image(image.Image, Project(image.Position) + (Vector3)(origin - centre), Project(image.Right),
+                    Project(image.Up), new Color32(tint.R, tint.G, tint.B, tint.A), image.Light);
+            }
+        }
         if (background != null)
             batch.Image(background, origin, Vector3.right * (mirror ? -span.x : span.x), Vector3.up * span.y,
                 Color.white, false);

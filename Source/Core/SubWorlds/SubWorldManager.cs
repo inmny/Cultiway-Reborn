@@ -292,6 +292,12 @@ internal sealed partial class SubWorldManager
     internal void Update(float unscaledDeltaTime, bool parentPaused)
     {
         EnsureAcceptingOperations();
+        // 原版和物品服务可直接销毁挂起的躯体。只回收失效的一代，避免对象池复用后误还别人。
+        List<Visitor> expired = null;
+        foreach (var visitor in visitors.Values)
+            if (!visitor.Valid) (expired ??= new()).Add(visitor);
+        if (expired != null)
+            foreach (var visitor in expired) Return(visitor, null);
         tickOrder.Clear();
         foreach (SubWorldRuntime runtime in runtimes.Values)
         {
@@ -321,6 +327,8 @@ internal sealed partial class SubWorldManager
                     FramePriorityGovernor.RunPhase(SimulationDomain.Cultiway, TickPhase, runtime.RunTick);
                 }
                 else runtime.RunTick();
+                if (runtime.Layer != null && runtime.Combat == null && runtime.Clock.LocalTime >= runtime.Layer.NextEncounter)
+                    Content.SubWorlds.SubWorldSimulation.MeetResidents(this, runtime);
                 ProcessWithdrawals(runtime);
                 again |= runtime.Clock.HasPendingTick && round + 1 < runtime.Clock.Profile.max_ticks_per_frame;
             }

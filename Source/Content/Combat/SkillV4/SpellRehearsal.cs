@@ -411,8 +411,8 @@ internal sealed class SpellRehearsal : IDisposable
                     var next = actor.Foot + actor.Velocity * (clock.Profile.fixed_step * speed);
                     if (!Scene.Wall(Vector2Int.FloorToInt(next))) actor.Move(next);
                 }
-                ticking |= Pulse(actor, "burn", ElementComposition.Static.Fire);
-                ticking |= Pulse(actor, "poison", ElementComposition.Static.Poison);
+                ticking |= WorldSpellCast.Pulse(Scene, actor, "burn", ElementComposition.Static.Fire);
+                ticking |= WorldSpellCast.Pulse(Scene, actor, "poison", ElementComposition.Static.Poison);
             }
             UpdateFacing();
             if (finishedAt < 0 && !ticking && !Scene.Pending && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
@@ -463,15 +463,7 @@ internal sealed class SpellRehearsal : IDisposable
         }
     }
 
-    private bool Pulse(SubWorldCombat.Fighter actor, string key, ElementComposition element)
-    {
-        if (!actor.Alive || actor.Status(key) is not { Damage: > 0f } status || status.Next > status.Until + .0001)
-            return false;
-        if (Scene.Time < status.Next) return true;
-        status.Next += 1;
-        if (WorldSpellCast.ResolveLocal(Scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
-        return true;
-    }
+
 
     private void Report(SpellEvent result)
     {

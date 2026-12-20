@@ -144,7 +144,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
     {
         float baseSpeed = Math.Max(0.05f, movement.MoveSpeedTilesPerSecond /
             Math.Max(0.05f, PathfindingConfig.Default.WalkSpeedScale));
-        PathTraversalProfile profile = PathTraversalProfile.StandardGround(baseSpeed);
+        PathTraversalProfile profile = PathTraversalProfile.StandardGround(baseSpeed, movement.Flying);
         PathAgentKey agentKey = new(runtime.Navigation.WorldKey, entity.Id);
         PathRequest request = PathRequest.CreateSubWorld(
             agentKey,
@@ -284,6 +284,8 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         int dx = Math.Abs(nextX - currentX);
         int dy = Math.Abs(nextY - currentY);
         if (dx > 1 || dy > 1 || dx + dy == 0) return false;
+        if (movement.Flying) return runtime.Navigation.CurrentGrid.TryGetTile(nextTile, out var air) &&
+            air.Flags == plannedTileFlags && (!air.Block || (air.Flags & PathTileFlags.AirOnly) != 0);
         if (!runtime.Navigation.IsTerrainPassable(nextTile)) return false;
 
         if (dx == 1 && dy == 1 &&

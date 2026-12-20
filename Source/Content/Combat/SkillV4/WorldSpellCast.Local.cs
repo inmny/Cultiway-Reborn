@@ -23,6 +23,8 @@ internal sealed partial class WorldSpellCast
     internal Fighter LocalCaster { get; private set; }
     internal LocalSpellModels Models { get; private set; }
     internal WorldSpellCast Opponent { get; set; }
+    /// <summary>同一空间所有在场的屏障参与最早接触比较。</summary>
+    internal IReadOnlyList<WorldSpellCast> Concurrent;
     private CastAim originalAim;
     private bool prepaidItem;
     internal float CasterPower => LocalCaster?.Power ?? PowerLevel ?? Caster.GetExtend().GetPowerLevel();
@@ -87,12 +89,16 @@ internal sealed partial class WorldSpellCast
         return null;
     }
 
-    internal static WorldSpellCast ExternalLocal(SubWorldCombat scene, Transform root, SpellRecipe recipe, LocalSpellModels models)
+    internal static WorldSpellCast ExternalLocal(SubWorldCombat scene, Transform root, SpellRecipe recipe, LocalSpellModels models,
+        Fighter source = null, Fighter opponent = null, SpellFieldIndex fields = null)
     {
-        var aim = new CastAim(scene.Fighters[0].Foot, scene.Fighters[1].Foot, Vector2.right, scene.Fighters[1].Id);
+        source ??= scene.Fighters[0];
+        opponent ??= scene.Fighters[1];
+        var direction = ((Vector2)(opponent.Foot - source.Foot)).normalized;
+        var aim = new CastAim(source.Foot, opponent.Foot, direction, opponent.Id);
         var cast = new WorldSpellCast("external", null, default, 0, null)
         {
-            Id = scene.NextCast(), Local = scene, LocalCaster = scene.Fighters[0], Fields = new SpellFieldIndex(),
+            Id = scene.NextCast(), Local = scene, LocalCaster = source, Fields = fields ?? new SpellFieldIndex(), localStart = scene.Time,
             originalAim = aim, Models = models, readyGuards = new()
         };
         cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, scene.Grid.Width, scene.Grid.Height)) { Cast = cast });
@@ -109,6 +115,16 @@ internal sealed partial class WorldSpellCast
         return true;
     }
 
+    internal static bool Pulse(SubWorldCombat scene, SubWorldCombat.Fighter actor, string key, ElementComposition element)
+    {
+        if (!actor.Alive || actor.Status(key) is not { Damage: > 0f } status || status.Next > status.Until + .0001)
+            return false;
+        if (scene.Time < status.Next) return true;
+        status.Next += 1;
+        if (WorldSpellCast.ResolveLocal(scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
+        return true;
+    }
+
     internal void StepLocal()
     {
         Advance((float)(Local.Time - localStart));
@@ -119,11 +135,26 @@ internal sealed partial class WorldSpellCast
     private bool LocalBarrier(SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact)
     {
         contact = default;
-        var other = Opponent?.runner;
+        if (Concurrent == null) return Against(Opponent, part, from, to, radius, out contact);
+        bool found = false;
+        foreach (var cast in Concurrent)
+        {
+            if (cast == this || cast.LocalCaster.Allied(LocalCaster) ||
+                !Against(cast, part, from, to, radius, out var next) || found && next.Fraction >= contact.Fraction) continue;
+            contact = next;
+            found = true;
+        }
+        return found;
+    }
+
+    private bool Against(WorldSpellCast opponent, SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact)
+    {
+        contact = default;
+        var other = opponent?.runner;
         if (other == null) return false;
         bool found = other.FindBarrier(from, to, radius, out var barrier, out float at);
         bool preparing = false;
-        foreach (var pair in Opponent.readyGuards)
+        foreach (var pair in opponent.readyGuards)
         {
             if (pair.Key.Ended || pair.Value <= 0f || !GuardContact(pair.Key, from, to, radius, out float meet) ||
                 found && meet >= at) continue;
@@ -135,12 +166,12 @@ internal sealed partial class WorldSpellCast
         var point = Vector3.Lerp(from, to, at);
         var direction = part.Frame.Forward;
         var kind = (part.Queries & SpellEventKind.Blocked) != 0 ? SpellEventKind.Blocked : SpellEventKind.Obstacle;
-        float amount = Mathf.Min(preparing ? Opponent.readyGuards[barrier] : barrier.Barrier, part.ContactForce);
+        float amount = Mathf.Min(preparing ? opponent.readyGuards[barrier] : barrier.Barrier, part.ContactForce);
         contact = new SpellContact(at, new SpellEvent(kind, point, amount: amount, direction: direction), () =>
         {
             if (preparing)
             {
-                Opponent.readyGuards[barrier] -= amount;
+                opponent.readyGuards[barrier] -= amount;
                 other.Emit(barrier, new SpellEvent(SpellEventKind.Intercepted, point, amount: amount, direction: -direction));
                 return;
             }
@@ -153,7 +184,7 @@ internal sealed partial class WorldSpellCast
             reply.Trajectory = SpellTrajectories.ToAim(.38f);
             reply.Duration = .38f;
             if (!other.Schedule(reply, new CastAim(point, LocalCaster.Foot, -direction, LocalCaster.Id))) return;
-            Opponent.deflected = true;
+            opponent.deflected = true;
             other.Emit(barrier, new SpellEvent(SpellEventKind.Reflected, point, LocalCaster.Id, amount, -direction));
         });
         return true;
@@ -268,7 +299,7 @@ internal sealed partial class WorldSpellCast
         }
         foreach (var target in Local.Fighters)
         {
-            if (!target.Alive || (target.Friendly == LocalCaster.Friendly) != friendly) continue;
+            if (!target.Alive || (target.Allied(LocalCaster)) != friendly) continue;
             if (friendly && target == LocalCaster && part.Step.TargetId != LocalCaster.Id) continue;
             if (recipient != null && (target.Id != part.Step.TargetId || next.Progress < 1f)) continue;
             if (recipient != null && Vector2.Distance(target.Foot, to) <= .42f && Mathf.Abs(target.Foot.z - to.z) <= 1f)
@@ -360,7 +391,7 @@ internal sealed partial class WorldSpellCast
     internal IEnumerable<Fighter> LocalTargets(Vector2 point, float radius, bool friendly = false)
     {
         foreach (var actor in Local.Fighters)
-            if (actor.Alive && (actor.Friendly == LocalCaster.Friendly) == friendly &&
+            if (actor.Alive && (actor.Allied(LocalCaster)) == friendly &&
                 ((Vector2)actor.Foot - point).sqrMagnitude <= radius * radius) yield return actor;
     }
 
@@ -373,16 +404,16 @@ internal sealed partial class WorldSpellCast
         {
             Fighter target = Local.Find(hit.Target);
             if (target == null || !target.Alive) { confirm(default); return; }
-            var settled = ResolveLocal(Local, target, damage * LocalCaster.MasteryMultiplier(element), element, LocalCaster.Power, hit.Point);
+            var settled = ResolveLocal(Local, target, damage * LocalCaster.MasteryMultiplier(element), element, LocalCaster.Power, hit.Point, LocalCaster);
             confirm(WorldSpellEffects.DamageResult(hit, context.Part.Frame.Forward, settled, target.Foot));
         }));
     }
 
     internal static DamageSettlement ResolveLocal(SubWorldCombat local, Fighter target, float damage,
-        ElementComposition element, float power = 0f, Vector3? point = null)
+        ElementComposition element, float power = 0f, Vector3? point = null, Fighter source = null)
     {
         if (!local.Owns(target) || !target.Alive || damage <= 0f) return default;
-        if (local.ConfirmHit != null) return local.ConfirmHit(target, damage, element, point);
+        if (local.ConfirmHit != null) return local.ConfirmHit(source ?? local.Attacker, target, damage, element, point);
         float gap = target.Power - power;
         bool minimum = ActorExtend.ShouldApplyMinimumDamage(damage, gap);
         damage = ActorExtend.ApplyPowerSuppression(damage, gap);
@@ -438,7 +469,7 @@ internal sealed partial class WorldSpellCast
         };
         if (target is { Alive: false }) target = null;
         if (target == null) return null;
-        bool friendly = target.Friendly == LocalCaster.Friendly;
+        bool friendly = target.Allied(LocalCaster);
         if (definition.TargetMode == ActiveAbilityTargetMode.Self && !friendly ||
             definition.TargetMode == ActiveAbilityTargetMode.Object &&
             (definition.Relation == Core.Skills.Usage.SkillUseTargetRelation.Hostile && friendly ||

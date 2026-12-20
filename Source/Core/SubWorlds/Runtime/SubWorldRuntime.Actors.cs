@@ -27,6 +27,8 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     {
         if (localId == 0) localId = ++LastActorId;
         else LastActorId = Math.Max(LastActorId, localId);
+        movement.Flying = AssetManager.actor_library.get(asset)?.flying == true ||
+            sourceActorId > 0 && World.world.units.get(sourceActorId)?.isFlying() == true;
         Entity entity = entityStore.CreateEntity(new Position(position),
             new SubWorldActor(asset, localId, sourceActorId), visual, movement);
         actors.Add(localId, entity);
@@ -53,6 +55,15 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     internal void RemoveActor(Entity entity)
     {
         long id = entity.GetComponent<SubWorldActor>().LocalId;
+        if (Layer != null)
+        {
+            long person = entity.GetComponent<SubWorldActor>().SourceActorId;
+            Layer.Following.Remove(person);
+            Layer.Arrival.Remove(person);
+            Layer.InterruptedHarvest.Remove(person);
+            Layer.Effects.Remove(person);
+            Layer.Recovery.Remove(person);
+        }
         Decisions.Remove(id);
         CancelTask(id);
         DutyRoster.Remove(id);

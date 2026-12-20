@@ -83,6 +83,29 @@ internal readonly struct WonderTerrain
         if (layout?.Composition is not { } plan) return cover;
         float noise = Mathf.PerlinNoise(phase + x * 7 + 11, y * 7 + 11) - .5f;
         float r = Mathf.Sqrt(x * x + y * y) + noise * .13f;
+        if (layout.Pattern != RegionPattern.Legacy)
+        {
+            float border = layout.Boundary(new Vector2(x, y), noise, out int owner);
+            if (border > .018f)
+            {
+                barrier = plan.Space switch
+                {
+                    RegionSpace.Floating => "sky",
+                    RegionSpace.Cavern or RegionSpace.Living or RegionSpace.Rift => "mountains",
+                    _ => "shallow_waters"
+                };
+                return border > .075f ? null : plan.Space == RegionSpace.Floating ? CloudShadow :
+                    plan.Space == RegionSpace.Submerged ? Reef : MistSlope;
+            }
+            if (owner >= 0) surface = (SiteBenefit)layout.Parts[owner].Surface;
+            if (border > -.025f && barrier != "lava2")
+            {
+                barrier = null;
+                return WonderField.Profiles[(int)surface].Band(.86f + border * 2);
+            }
+            if (barrier == "sky") barrier = null;
+            cover ??= WonderField.Profiles[(int)surface].Band(Mathf.Clamp01(.77f + border * 3 + noise * .35f));
+        }
         int index = Region(x, y, out _);
         if (index >= 0)
         {
@@ -115,6 +138,7 @@ internal readonly struct WonderTerrain
                 };
             }
         }
+        if (layout.Pattern != RegionPattern.Legacy) return cover;
         if (plan.Space != RegionSpace.Floating && barrier == "sky") barrier = null;
         if (plan.Space == RegionSpace.Floating && r > .76f + .12f * Mathf.Cos(Mathf.Atan2(y, x) * branches))
         {

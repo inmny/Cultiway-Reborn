@@ -216,15 +216,17 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             notifySource?.Invoke();
             return true;
         }
-        if (Local != null)
+        if (Local != null && (Local.Closed || !LocalCaster.Alive)) return false;
+        if (Local != null && LocalCaster.Person == null)
         {
-            if (Local.Closed || !LocalCaster.Alive || LocalCaster.Resource < part.Recipe.EffectCost || !apply()) return false;
+            if (LocalCaster.Resource < part.Recipe.EffectCost || !apply()) return false;
             LocalCaster.Resource -= part.Recipe.EffectCost;
             part.EffectPaid = true;
             return true;
         }
-        if (caster.data == null || !caster.isAlive() || order.WorldScope?.IsValid() == false) return false;
-        using var payment = ConstructionResources.TryBegin(caster.GetExtend(), ResourceFor(part), part.Recipe.EffectCost);
+        var buyer = LocalCaster?.Person ?? caster;
+        if (buyer?.data == null || !buyer.isAlive() || order.WorldScope?.IsValid() == false) return false;
+        using var payment = ConstructionResources.TryBegin(buyer.GetExtend(), ResourceFor(part), part.Recipe.EffectCost);
         if (payment == null || !apply()) return false;
         part.EffectPaid = true;
         payment.Commit();

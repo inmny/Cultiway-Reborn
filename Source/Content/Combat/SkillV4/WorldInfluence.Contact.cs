@@ -67,7 +67,7 @@ public static partial class WorldInfluence
     {
         var part = effect.Part;
         var world = (WorldSpellCast)effect.World;
-        if (world.Local != null || part.InTransit || world.Order.WorldScope != null) return;
+        if (world.Local != null && world.Local.Runtime == null || part.InTransit || world.Order.WorldScope != null) return;
         var hit = effect.Result;
         var frame = part.Frame;
         if (part.Step.Shape is GroundAreaV4.AreaShape)
@@ -75,7 +75,7 @@ public static partial class WorldInfluence
             var field = world.Ground(part.Step.Index);
             if (field?.Active.Count > 0 && frame.Age >= part.NextSurfaceAt)
             {
-                if (part.Step.Shape is GroundAreaV4.AreaShape surface && surface.Provides(Water) && !surface.Friendly &&
+                if (world.Local == null && part.Step.Shape is GroundAreaV4.AreaShape surface && surface.Provides(Water) && !surface.Friendly &&
                     hit.Kind == SpellEventKind.Released && Allows(WorldImpact.Wet | WorldImpact.Surface))
                     PlaceWater(field, world);
                 Contact(effect, field.Footprint, field.Active);

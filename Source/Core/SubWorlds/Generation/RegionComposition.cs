@@ -60,6 +60,8 @@ internal sealed class RegionNode
     public RegionSource Kind;
     public int Part;
     public float Integrity = 1;
+    /// <summary>被取走的实物需要重新安装。</summary>
+    public bool Removed;
 }
 
 /// <summary>各空间共用的确定性构造。所有可变值归本图所有，子层使用自己的构造。</summary>

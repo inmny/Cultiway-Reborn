@@ -7,6 +7,7 @@ using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
+using SubWorldsCombat = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
@@ -28,10 +29,11 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
     internal static bool Mobile(SpellSourceKind? source) => source is SpellSourceKind.Companion or SpellSourceKind.Device or SpellSourceKind.Dharma;
 
     /// <summary>受理前选择当前可用的对象，后续不能悄悄换成另一件物品或另一只灵兽。</summary>
-    internal static SpellStation Bind(Actor owner, SpellSourceKind kind)
+    private SubWorldsCombat scene;
+    internal static SpellStation Bind(Actor owner, SpellSourceKind kind, SubWorldsCombat scene = null)
     {
         if (owner?.data == null || !owner.isAlive()) return null;
-        var station = new SpellStation(owner, kind);
+        var station = new SpellStation(owner, kind) { scene = scene };
         if (kind == SpellSourceKind.Companion)
         {
             if (!SpiritBond.IsKeeper(owner) || SpiritBond.Other(owner) is not { } beast) return null;
@@ -81,7 +83,9 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
     private bool Resolve(out Vector3 position)
     {
         position = default;
-        if (owner.data?.id != ownerId || !owner.isAlive() || ModClass.I.SubWorldManager.IsAway(owner)) return false;
+        if (owner.data?.id != ownerId || !owner.isAlive()) return false;
+        var caster = scene?.FindPerson(ownerId);
+        if (scene == null ? ModClass.I.SubWorldManager.IsAway(owner) : caster?.Alive != true) return false;
         if (kind == SpellSourceKind.Dharma)
         {
             if (node.OwnerActorId != ownerId || !YuanshenNodeLockService.TryResolve(node, out Entity entity) ||
@@ -89,18 +93,27 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
                 !entity.TryGetComponent(out YuanshenNodeState state) || state.role != YuanshenNodeRole.DharmaForm ||
                 state.action == YuanshenNodeAction.Returning || state.IntegrityRatio <= 0f ||
                 !YuanshenAnchorNetworkService.IsNodeWithinTether(owner.GetExtend(), entity, point.v2)) return false;
-            position = point.value;
+            // 法相在本地依施主的脚点投影，不以入口的主图坐标施放。
+            position = scene == null ? point.value : caster.Foot + point.value - SpatialActorPose.Foot(owner);
             return true;
         }
         Actor body = World.world.units.get(carrier);
         if (body?.data == null || !body.isAlive() || body.current_tile == null || body.isInMagnet() || body.is_unconscious ||
-            ModClass.I.SubWorldManager.IsAway(body) || CombatControl.BlocksCast(body) ||
-            (body.current_position - owner.current_position).sqrMagnitude > 64f) return false;
-        if (kind == SpellSourceKind.Companion) return SpiritBond.TryOutlet(owner, body, out position);
+            CombatControl.BlocksCast(body)) return false;
+        var local = scene?.FindPerson(carrier);
+        if (scene == null ? ModClass.I.SubWorldManager.IsAway(body) : local?.Alive != true) return false;
+        Vector3 foot = local?.Foot ?? SpatialActorPose.Foot(body);
+        if ((foot - (caster?.Foot ?? SpatialActorPose.Foot(owner))).sqrMagnitude > 64f) return false;
+        if (kind == SpellSourceKind.Companion)
+        {
+            if (!SpiritBond.TryOutlet(owner, body, out position, scene != null)) return false;
+            if (local != null) position += local.Foot - SpatialActorPose.Foot(body);
+            return true;
+        }
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice current) || current.Owner != ownerId || current.Carrier != carrier ||
             current.Deployment != deployment || current.Revision != revision || !current.Mobile || !current.Emits(0) ||
             current.Work != DeviceWork.Cast || !body.GetExtend().TryGetComponent(out DeviceCarrier link) || link.Source != item) return false;
-        position = current.Mount(0, body.current_position).Visible;
+        position = current.Mount(0, local == null ? body.current_position : (Vector2)local.Foot).Visible;
         return true;
     }
 }

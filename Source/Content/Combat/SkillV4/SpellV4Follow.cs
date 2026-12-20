@@ -159,7 +159,10 @@ internal sealed class SpellV4Follow
         if (world.Local != null)
         {
             float cost = payOnSchedule || beginPayment != null ? recipe.UpfrontCost : 0f;
-            if (world.LocalCaster.Resource < cost) return false;
+            var buyer = world.LocalCaster.Person;
+            using var localPayment = buyer != null && cost > 0
+                ? Skills.ConstructionResources.TryBegin(buyer.GetExtend(), resource ?? world.FundingResource, cost) : null;
+            if (buyer == null ? world.LocalCaster.Resource < cost : cost > 0 && localPayment == null) return false;
             long identity = definition.TargetMode == ActiveAbilityTargetMode.Point ? 0 : localTarget?.Id ?? 0;
             if (!world.Allows(origin) || !world.Allows(aim) ||
                 !effect.Spawn(recipe, new CastAim(origin, aim, direction, identity), onReleased))
@@ -167,6 +170,7 @@ internal sealed class SpellV4Follow
                 world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
                 return false;
             }
+            localPayment?.Commit();
             world.LocalCaster.Resource -= cost;
             return true;
         }

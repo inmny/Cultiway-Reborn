@@ -113,6 +113,8 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     }
                 }
                 if (dragon) scale = Vector3.one;
+                if (runtime.Animals.TryGetValue(actor.LocalId, out var age) && age.AgeMonths < 24)
+                    scale *= Mathf.Lerp(.52f, 1f, age.AgeMonths / 24f);
                 if (movement.NextTileIndex >= 0 && runtime.Grid.GetX(movement.NextTileIndex) > runtime.Grid.GetX(movement.CurrentTileIndex))
                     scale.x = -scale.x;
                 view.setScale(ref scale);

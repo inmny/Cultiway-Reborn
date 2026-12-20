@@ -15,6 +15,8 @@ internal struct SubWorldMovement : IComponent
         NextTileIndex = -1;
     }
 
+    /// <summary>由实体物种在入场和读档时恢复。</summary>
+    internal bool Flying;
     internal float MoveSpeedTilesPerSecond;
     internal int CurrentTileIndex;
     internal int TargetTileIndex;

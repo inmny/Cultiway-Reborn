@@ -130,6 +130,17 @@ internal static class GroundAreaV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent touch = effect.Result;
         const float poisonSeconds = 3f, damagePerSecond = 3f;
+        if (world.Local?.Find(touch.Target)?.Person is { } resident)
+        {
+            if (!resident.isAlive() || resident.hasTrait(S_Trait.poison_immune) || CombatStatusEffects.HasStatus(resident, StatusEffects.Poison)) return;
+            var receipt = CombatStatusEffects.ApplyContactStatusValues(resident, StatusEffects.Poison, poisonSeconds,
+                world.LocalCaster.Person, world.LocalCaster.Power, ConstructionStatusApplication.Stack, null,
+                tickValue: damagePerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison);
+            if (!receipt.Instance.IsNull)
+                effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target, poisonSeconds,
+                    ground: touch.Ground, recipientFoot: world.Local.Find(touch.Target).Foot).WithStatus(receipt));
+            return;
+        }
         if (world.Local is { } local)
         {
             if (local.Find(touch.Target)?.Has("poison", local.Time) == true) return;
@@ -240,7 +251,7 @@ internal static class GroundAreaV4
                 if (world.Local is { } local)
                 {
                     foreach (var unit in local.Fighters)
-                        if (unit.Alive && (unit.Friendly == world.LocalCaster.Friendly) == friendly && field.HasCellAt(unit.Foot))
+                        if (unit.Alive && (unit.Allied(world.LocalCaster)) == friendly && field.HasCellAt(unit.Foot))
                             Visit(unit.Id, unit.Foot);
                 }
                 else

@@ -32,6 +32,7 @@ internal sealed class RevealGleamDrawing : IDisposable
     private readonly Vector2 direction;
     private readonly Func<Vector2, bool> exposed;
     private readonly Func<int, int, bool> passes;
+    private readonly bool local;
     private readonly List<Vector2> gleamData = new();
     private readonly List<Vector2Int> wallTiles = new();
 
@@ -41,8 +42,9 @@ internal sealed class RevealGleamDrawing : IDisposable
     /// <param name="passes">地块本身是否通光。</param>
     /// <param name="radius">实际扫光半径。</param><param name="band">实际亮带宽度。</param>
     internal RevealGleamDrawing(Transform root, Vector2 centre, Vector2 direction, Func<Vector2, bool> exposed,
-        Func<int, int, bool> passes, float radius, float band)
+        Func<int, int, bool> passes, float radius, float band, bool local = false)
     {
+        this.local = local;
         this.direction = direction;
         this.exposed = exposed;
         this.passes = passes;
@@ -95,7 +97,7 @@ internal sealed class RevealGleamDrawing : IDisposable
         ground.SpellInk(PixelSpellInk.RevealGleam, new Rect(0, 0, size, size),
             new Vector4(direction.x, direction.y, size, Density), new Vector4(radius, band, gather, front),
             new Vector4(recovery, halo), gleamData);
-        if (ConstructedAbilityService.HasSweepRayBarrierNear(centre, radius))
+        if (!local && ConstructedAbilityService.HasSweepRayBarrierNear(centre, radius))
         {
             ground.CutVisibility(new RectInt(0, 0, size, size), pixel =>
             {

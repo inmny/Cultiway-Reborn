@@ -21,6 +21,7 @@ internal sealed partial class SubWorldManager
         var data = new SubWorldSaveData { NextId = nextInstanceId };
         foreach (SubWorldRuntime runtime in runtimes.Values.OrderBy(runtime => runtime.InstanceId))
         {
+            runtime.Combat?.Capture();
             var record = new SubWorldInstanceSaveData
             {
                 Layer = runtime.Layer, Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
@@ -52,8 +53,7 @@ internal sealed partial class SubWorldManager
                 };
                 if (runtime.DutyRoster.TryGetValue(actor.LocalId, out double dutyAt)) snapshot.DutyAt = dutyAt;
                 if (runtime.Animals.TryGetValue(actor.LocalId, out var activity))
-                    snapshot.Activity = new SubWorldAnimalActivity
-                        { Exposure = activity.Exposure, Home = activity.Home, Sequence = activity.Sequence, NextAt = activity.NextAt };
+                    snapshot.Activity = activity.Copy();
                 if (runtime.WithdrawalFailures.TryGetValue(actor.LocalId, out string failure))
                     snapshot.WithdrawalFailure = failure;
                 CaptureVisitor(actor.SourceActorId, snapshot);

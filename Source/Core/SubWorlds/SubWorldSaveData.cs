@@ -160,6 +160,8 @@ internal sealed class SubWorldResourceState
     public int Region;
     /// <summary>真实构造、收获代次和本轮再生的已付份额。</summary>
     public int Form, Harvests;
+    /// <summary>建筑为天然遗物本体时，保存取下的实体部件所属核心。</summary>
+    public int RelicNode;
     public float Progress;
     /// <summary>保存同一资源的采收、构造与恢复进度。</summary>
     internal SubWorldResourceState Copy() => (SubWorldResourceState)MemberwiseClone();
@@ -172,7 +174,31 @@ internal sealed class SubWorldResourceState
 /// <summary>一只本地动物的栖息地和下次活动时间。</summary>
 internal sealed class SubWorldAnimalActivity
 {
+    /// <summary>本地年龄、营养、亲缘与繁育间隔独立于启灵，随存档延续。</summary>
+    public int AgeMonths = 24, RestMonths;
+    public long Mother, Father;
+    public float Nutrition = .75f;
     public float Exposure;
+    /// <summary>父母与同胞从本地稳定身份判断。</summary>
+    public long Origin, BirthId, MotherWorld, FatherWorld;
+
+    internal void RememberOrigin(long world, long local)
+    {
+        if (Origin != 0) return;
+        Origin = world;
+        BirthId = local;
+        if (MotherWorld == 0) MotherWorld = world;
+        if (FatherWorld == 0) FatherWorld = world;
+    }
+
+    internal bool Related(SubWorldAnimalActivity other) =>
+        IsParent(other.Origin, other.BirthId) || other.IsParent(Origin, BirthId) ||
+        IsParent(other.MotherWorld, other.Mother) || IsParent(other.FatherWorld, other.Father);
+
+    private bool IsParent(long space, long id) => id != 0 &&
+        (MotherWorld == space && Mother == id || FatherWorld == space && Father == id);
+
+    internal SubWorldAnimalActivity Copy() => (SubWorldAnimalActivity)MemberwiseClone();
     public int Home;
     public int Sequence;
     public double NextAt;

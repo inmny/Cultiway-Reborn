@@ -1,4 +1,4 @@
-// 独立游戏压缩日历。按年观察同种成年个体和容量，核对三图启灵、成长、出生与供养。
+// 独立游戏压缩日历。按年观察驻留个体和容量，核对三图启灵、成长、出生与供养。
 using System;
 using System.Collections;
 using System.IO;
@@ -50,42 +50,47 @@ for (int scenario=0;scenario<3;scenario++)
     Config.setWorldSpeed("x40",false);
     var places=Sites();
     Check(places.Length>0,"本图没有奇观");
-    var pairedYears = new int[places.Length];
-    var openYears = new int[places.Length];
-    var visitors = (IDictionary)Read(manager, "visitors");
     float start=Time.realtimeSinceStartup;
     int frames=0;
     Config.paused=false;
     int first=(int)Read(places[0],"Months");
     int census = first + 12;
-    while ((int)Read(places[0],"Months") < first+360 && frames++<12000)
+    var history = new List<object>();
+    while ((int)Read(places[0],"Months") < first+1200 && frames++<24000)
     {
         await Game.NextFrame();
         if ((int)Read(places[0],"Months") < census) continue;
         census += 12;
-        for (int i=0; i<places.Length; i++)
-        {
-            object world = Interior(places[i]);
-            var animals = (IDictionary)Read(world,"Animals");
-            int capacity = ((Array)Read(Read(places[i],"Layout"),"Parts")).Length * 3;
-            var residents = visitors.Values.Cast<object>().Where(v=>Read(v,"Runtime")==world)
-                .Select(v=>(Actor)Read(v,"Actor")).Where(a=>a.isAlive() && !a.isBaby());
-            if (!residents.GroupBy(a=>a.asset.id).Any(group=>group.Count()>=2)) continue;
-            pairedYears[i]++;
-            if (animals.Count < capacity) openYears[i]++;
-        }
+        history.Add(places.Select(site => {
+            var space = Interior(site);
+            var layer = Read(space, "Layer");
+            return new { month = Read(layer, "Months"), living = ((IDictionary)Read(space, "Animals")).Count,
+                capacity = Read(layer, "Capacity"), born = Read(layer, "Births"), deaths = Read(layer, "Deaths") };
+        }).ToArray());
     }
     Config.paused=true;
-    Check((int)Read(places[0],"Months") >= first+360,"尚未跑满三十年");
+    Check((int)Read(places[0],"Months") >= first+1200,"尚未跑满一百年");
     foreach (var place in Sites())
     {
         double balance = (double)Read(place,"Received")-(double)Read(place,"Spent")-(float)Read(place,"Reserve");
         Check(Math.Abs(balance)<.001,"供养收支误差过大");
     }
-    counts.Add(new { scenario,seed=MapBox.current_world_seed_id,frames,seconds=Time.realtimeSinceStartup-start,
-        sites=places.Select((s,i)=>new { pairedYears=pairedYears[i],openYears=openYears[i],months=Read(s,"Months"),health=Read(s,"Health"),
-        awakened=Read(Read(Interior(s),"Layer"),"Awakened"),born=Read(Read(Interior(s),"Layer"),"Births"),
-        growth=Read(Read(Interior(s),"Layer"),"Improvements"),loss=(double)Read(s,"Received")-(double)Read(s,"Spent")-(float)Read(s,"Reserve")}).ToArray()});
+    counts.Add(new { scenario, seed = MapBox.current_world_seed_id, frames, seconds = Time.realtimeSinceStartup-start, history,
+        sites = places.Select(site => {
+            var space = Interior(site);
+            var layer = Read(space, "Layer");
+            return new {
+                months = Read(layer, "Months"), health = Read(site, "Health"),
+                living = ((IDictionary)Read(space, "Animals")).Count, awakened = Read(layer, "Awakened"),
+                born = Read(layer, "Births"), matured = Read(layer, "Matured"), deaths = Read(layer, "Deaths"),
+                hunts = Read(layer, "Hunts"), migrations = Read(layer, "Migrations"), growth = Read(layer, "Improvements"),
+                attempts = Read(layer, "PairAttempts"), full = Read(layer, "TooFull"), hungry = Read(layer, "Hungry"),
+                unpaired = Read(layer, "Unpaired"), received = Read(site, "Received"), spent = Read(site, "Spent"),
+                reserve = Read(site, "Reserve"), loss = (double)Read(site,"Received")-(double)Read(site,"Spent")-(float)Read(site,"Reserve")
+            };
+        }).ToArray()});
 }
 Config.setWorldSpeed("x1",false);
-return counts;
+var output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "wonder-years.json");
+File.WriteAllText(output, Newtonsoft.Json.JsonConvert.SerializeObject(counts));
+return new { output, worlds = counts.Count };

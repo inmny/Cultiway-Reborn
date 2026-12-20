@@ -57,7 +57,7 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
                 // 同一台地向下投射短岩壁，较远的云层接住偏移的阴影。
                 if (Island(u, v + .078f)) cloud = TopTileTypes.CloudCliff;
                 else if (Island(u - .06f, v + .17f)) cloud = TopTileTypes.CloudChasm;
-                tiles[Index(x, y)] = new SubWorldTile("mountains", cloud.id);
+                tiles[Index(x, y)] = new SubWorldTile("mountains", cloud.id) { AirOnly = true };
                 continue;
             }
             tiles[Index(x, y)] = barrier == null ? Soil(cover) : new SubWorldTile(barrier);
@@ -80,6 +80,14 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
         {
             var part = plan.Parts[i];
             int x = center + Mathf.RoundToInt(part.X * scale), y = center + Mathf.RoundToInt(part.Y * scale);
+            // 工位邻格在悬崖上也须连通，不能先选中隔着深渊的一小片可走地。
+            for (int row = y - 2; row <= y + 2; row++)
+            for (int col = x - 2; col <= x + 2; col++)
+            {
+                int cell = Index(col, row);
+                if (tiles[cell].MainAssetId != "soil_high") tiles[cell] = Soil(WonderField.Profiles[part.Surface].Bridge());
+                route[cell] = true;
+            }
             Place(x, y, part.Deposit, 4);
             sources.Add(buildings.Count, part);
         }
@@ -100,7 +108,8 @@ internal sealed class WonderWorldGenerator : SubWorldGeneratorAsset
                 int cell = Index(x,y);
                 if (reserved[cell] || route[cell] || tiles[cell].MainAssetId != "soil_high" ||
                     x >= center && x <= center + 10 && y >= center - 8 && y <= center + 1) continue;
-                if (!route[cell - 1] && !route[cell + 1] && !route[cell - size] && !route[cell + size]) continue;
+                // 采收从建筑下缘开始。副产物也要让该格直接接到已铺的通路。
+                if (!route[cell - size]) continue;
                 Place(x, y, part.Deposit);
                 sources.Add(buildings.Count, part);
                 break;

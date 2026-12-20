@@ -59,13 +59,18 @@ internal sealed partial class KnightDuel : IDisposable
         this.root = root;
     }
 
-    internal Rect Start(SubWorldCombat scene, bool shield)
+    private double started;
+    private Vector3 direction;
+    internal Rect Start(SubWorldCombat scene, bool shield, SubWorldCombat.Fighter performer = null,
+        SubWorldCombat.Fighter target = null)
     {
         grounded = returned = appliedSelf = false;
         triggered.Clear();
         knockedAt = -1;
         lastTime = 0;
-        testFlight = plan.Body.Guard.Enabled;
+        started = scene.Time;
+        direction = performer == null ? Vector3.right : (target.Foot - performer.Foot).normalized;
+        testFlight = performer == null && plan.Body.Guard.Enabled;
         struck.Clear();
         released = 0;
         arrows.Clear();
@@ -75,16 +80,16 @@ internal sealed partial class KnightDuel : IDisposable
         var body = plan.Body;
         var use = technique.ActiveUse.Maneuver;
         float distance = Mathf.Max(use.Min + .1f, use.Range > 0f ? use.Range * .72f : body.ContactReach * .8f);
-        start = new Vector3(28.5f, 32.5f, 0f);
-        aim = start + Vector3.right * distance;
+        start = performer?.Foot ?? new Vector3(28.5f, 32.5f, 0f);
+        aim = target?.Foot ?? start + direction * distance;
         bool self = technique.ActiveUse.TargetMode == Core.Skills.ActiveAbilities.ActiveAbilityTargetMode.Self;
         if (self) aim = start;
-        caster = scene.Add(start, true);
-        enemy = scene.Add(self ? start + Vector3.right * 1.25f : aim, false);
+        caster = performer ?? scene.Add(start, true);
+        enemy = target ?? scene.Add(self ? start + Vector3.right * 1.25f : aim, false);
         if (shield) enemy.Shield = 35f;
-        binding = new BodyActionBinding(body, Vector3.right, aim, Height);
+        binding = new BodyActionBinding(body, direction, aim, Height);
         action = NewAction();
-        if (!self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent());
+        if (performer == null && !self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent());
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
         stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
         stroke.OpenLocal(root, start, scene);
@@ -95,7 +100,7 @@ internal sealed partial class KnightDuel : IDisposable
     }
 
     private AbilityCast NewAction() => new(plan, Matrix4x4.TRS(aim, Quaternion.identity, Vector3.one),
-        binding.Frame(start, Height, plan.Body.Support(0)), new AbilityInputs(start, aim, Vector3.right, Height), plan.Power * Strength);
+        binding.Frame(start, Height, plan.Body.Support(0)), new AbilityInputs(start, aim, direction, Height), plan.Power * Strength);
 
     private Vector3 FootAt(float time)
     {
@@ -118,7 +123,7 @@ internal sealed partial class KnightDuel : IDisposable
             if (dt <= 0) break;
             var foot = FootAt(probe.Age + dt);
             probe.UpdateBody(binding.Frame(foot, Height, plan.Body.Support(probe.Age + dt)));
-            probe.UpdateInputs(new AbilityInputs(foot, aim, Vector3.right, Height));
+            probe.UpdateInputs(new AbilityInputs(foot, aim, direction, Height));
             probe.Advance(dt, aim);
             nodes.Clear();
             probe.AppendContacts(nodes, includeEnd: true);
@@ -151,7 +156,7 @@ internal sealed partial class KnightDuel : IDisposable
 
     internal void Step(SubWorldCombat scene, Action<SpellEvent> report)
     {
-        float time = (float)scene.Time;
+        float time = (float)(scene.Time - started);
         if (knockedAt >= 0f)
         {
             float u = Mathf.Clamp01((time - knockedAt) / PushTime);
@@ -169,7 +174,7 @@ internal sealed partial class KnightDuel : IDisposable
             Vector3 foot = FootAt(action.Age + step);
             if (!scene.Wall(Vector2Int.FloorToInt(foot))) caster.Move(foot);
             action.UpdateBody(binding.Frame(caster.Foot, Height, body.Support(action.Age + step)));
-            action.UpdateInputs(new AbilityInputs(caster.Foot, aim, Vector3.right, Height));
+            action.UpdateInputs(new AbilityInputs(caster.Foot, aim, direction, Height));
             action.Advance(step, aim);
             if (action.Age >= Preparation && !appliedSelf)
             {

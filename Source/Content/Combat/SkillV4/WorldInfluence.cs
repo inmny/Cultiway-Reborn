@@ -80,7 +80,7 @@ public static partial class WorldInfluence
     {
         var world = (WorldSpellCast)effect.World;
         var part = effect.Part;
-        if (world.Local != null || part.InTransit || world.Order.WorldScope != null || part.RemainingForce <= 0f) return;
+        if (world.Local != null && world.Local.Runtime == null || part.InTransit || world.Order.WorldScope != null || part.RemainingForce <= 0f) return;
         string material = part.Recipe.Material;
         if (string.IsNullOrEmpty(material)) return;
         // 破坏性的木质落物只传递冲击，疗愈法域才有复苏能力。
@@ -92,6 +92,42 @@ public static partial class WorldInfluence
             power *= Clamp01(effect.Result.Amount);
         if (part.Step.Shape is GroundAreaV4.AreaShape surface && surface.Provides(Water) && material == Earth)
             material = Water;
+        if (world.Local?.Runtime is { } domain)
+        {
+            if (!Allows(WorldImpact.Surface) || skim || power * Rules.Strength < Rules.Threshold) return;
+            if (active == null)
+            {
+                var coverage = new GroundCoverageV4.Field(world, area, part.Step.FollowPermission);
+                coverage.Refresh();
+                active = coverage.Active;
+            }
+            if (domain.Layer == null) return;
+            bool altered = false;
+            foreach (var site in active)
+            {
+                if (!world.Local.Contains(site.Point)) continue;
+                int tile = world.Local.Site(site.Point);
+                if (domain.IsProtectedLocalTile(tile) || domain.Buildings.TryGetAtTile(tile, out _) ||
+                    domain.Grid.GetTile(tile).MainAssetId != "soil_high" || domain.Grid.GetTile(tile).TopAssetId == "road" ||
+                    domain.Layer.Doors.Exists(door => door.Tile == tile)) continue;
+                var top = domain.Grid.GetTopType(tile);
+                if (top == null || top.block) continue;
+                var cover = material switch
+                {
+                    Fire when Allows(WorldImpact.Fire) => TopTileTypes.Cinder,
+                    Ice when Allows(WorldImpact.Freeze) => TopTileTypes.FrostBed,
+                    Water when Allows(WorldImpact.Wet) => TopTileTypes.Reef,
+                    Wood when Allows(WorldImpact.Recover) => TopTileTypes.MossFloor,
+                    _ => null
+                };
+                if (cover == null || top == cover) continue;
+                domain.Grid.SetTile(tile, new Core.SubWorlds.Model.SubWorldTile("soil_high", cover.id));
+                domain.Layer.AffectedTiles++;
+                altered = true;
+            }
+            if (altered) domain.PublishTerrain();
+            return;
+        }
         var changes = Apply(area, material, skim ? Min(.5f, .34f * power) : power, world.Caster,
             tile => world.Allows(tile, part.Step.FollowPermission), active,
             affectResidents: !skim && part.Step.Shape is not GroundAreaV4.AreaShape && (part.Recipe.BlastRadius != null ||

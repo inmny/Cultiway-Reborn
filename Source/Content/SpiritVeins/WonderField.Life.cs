@@ -62,21 +62,43 @@ internal sealed partial class WonderField
             site.Months++;
             if (space.Layer != null)
             {
-                space.Layer.Months++;
-                SubWorldSimulation.SustainAnimals(manager, space, Spend(site, .002f * space.Animals.Count));
-                foreach (var below in manager.Worlds.Where(w => w.Layer?.Parent > 0 && !w.Clock.IsPaused &&
-                             w.Anchor.X == space.Anchor.X && w.Anchor.Y == space.Anchor.Y))
+                // 同一空间只认一个供养来源。每月轮换次序，独立时钟以当地月推进。
+                var layers = manager.Worlds.Where(w => w.Layer != null && !w.Clock.IsPaused &&
+                    (w == space || w.Layer.Parent > 0 && w.Anchor.X == space.Anchor.X && w.Anchor.Y == space.Anchor.Y))
+                    .OrderBy(w => w.InstanceId).ToArray();
+                for (int i = 0; i < layers.Length; i++)
                 {
-                    var child = below.Layer;
-                    child.Months++;
-                    float need = child.Layout.Parts.Length * .006f;
-                    float supply = Spend(site, need);
-                    Sustain(child.Layout, center, supply / need, contamination);
-                    SubWorldSimulation.SustainAnimals(manager, below, Spend(site, .002f * below.Animals.Count));
-                    Regenerate(site, below, child.Layout, contamination);
+                    var current = layers[(i + site.Months) % layers.Length];
+                    var layer = current.Layer;
+                    layer.Fraction += current.Clock.LocalSpeed;
+                    while (layer.Fraction >= 1)
+                    {
+                        layer.Months++;
+                        if (current.Outpost is { Claimed:true, Worksite:0 } && layer.Fortification < 1)
+                        {
+                            float repair = Spend(site, .004f);
+                            layer.Fortification = Mathf.Min(1, layer.Fortification + repair * 10);
+                            if (repair > 0) layer.Repaired++;
+                        }
+                        if (current.Combat != null) layer.Available += Spend(site, Mathf.Max(0f, .15f - layer.Available));
+                        layer.Fraction--;
+                        if (current != space)
+                        {
+                            float need = layer.Layout.Parts.Length * .006f;
+                            Sustain(layer.Layout, center, Spend(site, need) / need, contamination);
+                        }
+                        SubWorldSimulation.SustainAnimals(manager, current, Spend(site, .002f * current.Animals.Count));
+                        Regenerate(site, current, layer.Layout, contamination);
+                        if (layer.Doors.Any(d => !d.Ascending && d.Destination == 0) &&
+                            (layer.Neighbour <= 0 || layer.Neighbour > current.InstanceId))
+                        {
+                            layer.DormantMonths++;
+                            layer.DormantReserve = Mathf.Min(24, layer.DormantReserve + Spend(site, .001f) * 40);
+                        }
+                    }
                 }
             }
-            Regenerate(site, space, plan, contamination);
+            else Regenerate(site, space, plan, contamination);
             int stage = site.Health < .25f ? 2 : site.Health < .65f ? 1 : 0;
             bool moved = Drift(site);
             if (stage == site.Stage && !regionalChange && !moved) continue;
@@ -92,7 +114,7 @@ internal sealed partial class WonderField
         for (int i = 0; i < sources.Length; i++)
         {
             var resource = sources[(i + site.Months) % sources.Length];
-            if (!resource.Depleted) continue;
+            if (!resource.Depleted || resource.RelicNode > 0) continue;
             var form = new NaturalForm(resource.Form);
             if (!form.Valid || site.Health < .28f) continue;
             var plant = form.Ore ? null : PlantHarvest.Describe(form);

@@ -66,6 +66,7 @@ internal sealed partial class WonderField
         bool changed = false;
         foreach (var node in plan.Nodes)
         {
+            if (node.Removed) continue;
             var part = layout.Parts[node.Part];
             var cell = World.world.GetTile(center.x + Mathf.RoundToInt(part.X * layout.Radius),
                 center.y + Mathf.RoundToInt(part.Y * layout.Radius));

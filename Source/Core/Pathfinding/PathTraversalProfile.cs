@@ -43,14 +43,14 @@ public readonly struct PathTraversalProfile
         HasXianCultisys = hasXianCultisys;
     }
 
-    internal static PathTraversalProfile StandardGround(float baseSpeed)
+    internal static PathTraversalProfile StandardGround(float baseSpeed, bool flying = false)
     {
         return new PathTraversalProfile(
             ignoresBlocks: false,
             diesOnBlocks: false,
             isBoat: false,
             isWaterCreature: false,
-            isFlying: false,
+            isFlying: flying,
             isFireImmune: false,
             isDamagedByOcean: false,
             hasFastSwimming: false,

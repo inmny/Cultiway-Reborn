@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
@@ -13,13 +14,18 @@ namespace Cultiway.Core.SubWorlds.Runtime;
 internal sealed class SubWorldCombat
 {
     /// <summary>一份可独立解除、到期和计次的状态。寄印持有这次施加的实例。</summary>
-    internal sealed class LocalStatus(string key, double now)
+    internal sealed class LocalStatus
     {
-        internal readonly string Key = key;
-        internal double Until, Next = now + 1;
-        internal float Damage;
-        internal long Pulses;
-        internal bool Removed;
+        public string Key;
+        public double Until, Next;
+        public float Damage;
+        public long Pulses;
+        public bool Removed;
+
+        internal LocalStatus Shift(double delta) => new()
+        {
+            Key = Key, Until = Until + delta, Next = Next + delta, Damage = Damage, Pulses = Pulses
+        };
     }
 
     /// <summary>同一个存储中的参演人物。编号只供所属场次查找。</summary>
@@ -27,6 +33,17 @@ internal sealed class SubWorldCombat
     {
         private readonly Entity entity;
         internal readonly bool Friendly;
+        /// <summary>正式战斗按当前空间中的双方关系判断。演武场使用初始分组。</summary>
+        internal Actor Person;
+        internal bool Allied(Fighter other) => Person == null || other.Person == null ? Friendly == other.Friendly :
+            Person == other.Person || !(Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(Person, other.Person) ||
+                Skills.Effects.SkillTargetRelationResolver.HasHostileRelation(other.Person, Person));
+        internal Action<Vector3> OnMove;
+        internal bool Active = true;
+        internal bool Afflicted(double now) => Has("stagger", now) || Has("time", now) || Has("sleeping", now) || Has("bound", now);
+        internal bool HasEffects(double now) => statuses.Values.Any(s => !s.Removed && s.Until > now);
+        internal bool PendingPulse(double now) => statuses.Values.Any(s => s.Damage > 0 && s.Next <= s.Until && s.Until >= now);
+
         internal bool FacingRight;
         internal int Maximum;
         internal float Power;
@@ -51,10 +68,29 @@ internal sealed class SubWorldCombat
         internal LocalStatus Apply(string key, double now, double duration, float damage = 0f)
         {
             var status = Status(key);
-            if (status == null || status.Until <= now) statuses[key] = status = new LocalStatus(key, now);
+            if (status == null || status.Until <= now) statuses[key] = status = new LocalStatus { Key = key, Next = now + 1 };
             status.Until = Math.Max(status.Until, now + duration);
             status.Damage = Mathf.Max(status.Damage, damage);
             return status;
+        }
+
+        internal void SaveEffects(SubWorldLayer layer, double now, double arrival)
+        {
+            layer.Effects.Remove(Person.id);
+            foreach (var status in statuses.Values)
+            {
+                if (status.Removed || status.Until <= now) continue;
+                if (!layer.Effects.TryGetValue(Person.id, out var list)) layer.Effects[Person.id] = list = new();
+                list.Add(status.Shift(arrival - now));
+            }
+        }
+
+        internal void RestoreEffects(SubWorldLayer layer, double now)
+        {
+            if (!layer.Effects.TryGetValue(Person.id, out var list)) return;
+            foreach (var effect in list)
+                if (!effect.Removed && effect.Until > now) statuses[effect.Key] = effect.Shift(0);
+            layer.Effects.Remove(Person.id);
         }
 
         internal bool Clear(string key, double now)
@@ -68,7 +104,7 @@ internal sealed class SubWorldCombat
         internal readonly Dictionary<string, float> Reserves = new();
         internal long Id => entity.GetComponent<SubWorldActor>().LocalId;
         internal Vector3 Foot => entity.GetComponent<Position>().value;
-        internal bool Alive => Health > 0;
+        internal bool Alive => Active && Health > 0;
 
         internal Fighter(Entity entity, bool friendly, int maximum)
         {
@@ -77,12 +113,23 @@ internal sealed class SubWorldCombat
             Maximum = Health = maximum;
         }
 
-        internal void Move(Vector3 point) => entity.GetComponent<Position>().value = point;
+        internal void Sync(Vector3 point) => entity.GetComponent<Position>().value = point;
+        internal void Move(Vector3 point)
+        {
+            if (OnMove == null) Sync(point);
+            else OnMove(point);
+        }
 
         internal int Heal(float amount, double now)
         {
             if (!Alive) return 0;
             int restored = Mathf.Clamp(Mathf.RoundToInt(amount), 0, Maximum - Health);
+            if (Person != null)
+            {
+                int before = Person.data.health;
+                Person.restoreHealth(restored);
+                restored = Person.data.health - before;
+            }
             Health += restored;
             if (restored > 0) LastHeal = now;
             return restored;
@@ -94,6 +141,8 @@ internal sealed class SubWorldCombat
     private readonly Queue<Action> pending = new();
     internal IReadOnlyList<Fighter> Fighters => fighters;
     internal readonly SubWorldGrid Grid;
+    internal readonly SubWorldRuntime Runtime;
+    internal Fighter FindPerson(long id) => fighters.Find(f => f.Active && f.Person?.data?.id == id);
     internal readonly HashSet<int> Frozen = new(), Scorched = new(), Burning = new();
     private long serial;
     internal long NextCast() => ++serial;
@@ -106,6 +155,13 @@ internal sealed class SubWorldCombat
     internal float WithdrawClean(Vector2 point, float limit)
     {
         if (!Contains(point)) return 0f;
+        if (Runtime != null)
+        {
+            if (Runtime.Layer == null) return 0;
+            float used = Mathf.Min(limit, Runtime.Layer.Available);
+            Runtime.Layer.Available -= used;
+            return used;
+        }
         int site = Site(point);
         remainingWakan ??= new();
         if (!remainingWakan.TryGetValue(site, out float available)) available = 8f;
@@ -135,9 +191,11 @@ internal sealed class SubWorldCombat
     internal bool Closed { get; private set; }
 
     /// <summary>正式交锋只借用当前实例的地形和时钟，受击直接交给真实身份。</summary>
-    internal Func<Fighter, float, ElementComposition, Vector3?, DamageSettlement> ConfirmHit;
+    internal Fighter Attacker;
+    internal Func<Fighter, Fighter, float, ElementComposition, Vector3?, DamageSettlement> ConfirmHit;
     internal SubWorldCombat(SubWorldRuntime space)
     {
+        Runtime = space;
         Clock = space.Clock;
         Grid = space.Grid;
     }

@@ -16,7 +16,8 @@ internal enum PathTileFlags : ushort
     Ocean = 1 << 4,
     Liquid = 1 << 5,
     DamageUnits = 1 << 6,
-    Fire = 1 << 7
+    Fire = 1 << 7,
+    AirOnly = 1 << 8
 }
 
 /// <summary>

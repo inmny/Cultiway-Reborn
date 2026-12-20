@@ -151,10 +151,6 @@ internal sealed partial class SubWorldRuntime
             Grid.SetTile(tile, new Model.SubWorldTile(current.MainAssetId, "road"));
             changed = true;
         }
-        if (!changed) return;
-        Navigation.PublishTerrainChange();
-        MapRevision++;
-        Revision++;
-        nextDutyCheck = 0;
+        if (changed) PublishTerrain();
     }
 }

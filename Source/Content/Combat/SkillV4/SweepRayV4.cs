@@ -144,7 +144,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody, ISceneSweep, ISp
 
         private SweepRayDrawing Drawing() => drawing ??= new SweepRayDrawing(root, part.Step.Origin, Pivot(part.Step.Origin),
             Aim, side, Half, Recover, new SpellAppearance(part.Recipe.ArtScale, part.Recipe.GrowthSeconds),
-            map, Allows, Clip, Reach);
+            cast.Local == null ? map : null, Allows, Clip, Reach);
 
         internal void Draw(float age)
         {

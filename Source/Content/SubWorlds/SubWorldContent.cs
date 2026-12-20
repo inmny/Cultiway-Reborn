@@ -89,11 +89,19 @@ internal static class SubWorldContent
             int distance = 0;
             if (natural && runtime.TryGetUseTile(candidates[index], out int tile))
                 for (int step = tile; step != entry; step = paths[step]) distance++;
+            var layout = runtime.Layer?.Layout;
+            int region = natural && layout != null ? Array.IndexOf(layout.Parts, regions[candidates[index]]) + 1
+                : natural ? candidates[index] : 0;
+            int relic = 0;
+            if (layout?.Composition != null && region > 0 && region == candidates[index])
+            {
+                int source = layout.Composition.Features[region - 1].Source;
+                var node = layout.Composition.Nodes[source];
+                if (node.Kind == RegionSource.Relic && node.Part == region - 1) relic = source + 1;
+            }
             runtime.Resources.Add(candidates[index], new SubWorldResourceState
             {
-                EntrySteps = distance, Region = natural && runtime.Layer != null
-                    ? Array.IndexOf(runtime.Layer.Layout.Parts, regions[candidates[index]]) + 1
-                    : natural ? candidates[index] : 0,
+                EntrySteps = distance, Region = region, RelicNode = relic,
                 Form = natural ? regions[candidates[index]].Form : 0,
                 Material = natural ? MaterialOf(asset) : materials[random.Next(materials.Length)]
             });
@@ -151,6 +159,20 @@ internal static class SubWorldContent
         long instance = 0;
         if (ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out instance, out long local) == true)
             source += $"/{instance}/{local}";
+        if (resource.RelicNode > 0 && instance > 0)
+        {
+            var layout = ModClass.I.SubWorldManager.Get(instance).Layer.Layout;
+            bool bone = (layout.Parts[resource.Region - 1].Seed & 1) != 0;
+            var part = bone ? ItemShapes.Bone : ItemShapes.Crystal;
+            var sample = MaterialFacts.Harvest(part, $"{source}/relic/{resource.RelicNode}/{resource.Harvests}");
+            var piece = SpecialItemUtils.StartBuild(part, SimulationTime.Now, actor.getName(), 1e6f)
+                .AddTag<TagIngredient>().AddComponent(ItemLevel.FromValue(1)).AddComponent(sample).Build();
+            IngredientColorService.Apply(piece);
+            piece.AddComponent(new EntityName(IngredientNameGenerator.GenerateDefaultName(piece)));
+            actor.GetExtend().AddSpecialItem(piece);
+            Autonomy.SupplyOrders.Offer(actor, piece);
+            return true;
+        }
         var form = new Crafting.NaturalForm(resource.Form);
         if (form.Valid)
         {

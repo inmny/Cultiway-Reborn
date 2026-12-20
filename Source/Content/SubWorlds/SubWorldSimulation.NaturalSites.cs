@@ -3,6 +3,8 @@ using System.Linq;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
+using Cultiway.Content.Crafting;
+using Cultiway.Content.YaoBeasts;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.SubWorlds;
 using Cultiway.Core.SubWorlds.Model;
@@ -83,17 +85,76 @@ internal sealed partial class SubWorldSimulation
         }
     }
 
+    /// <summary>同行者沿本人实际走过的门换层。未到达或封路时继续受当地通行约束。</summary>
+    private static bool Accompany(SubWorldManager worlds, SubWorldRuntime space, Actor actor, long local)
+    {
+        if (space.Layer == null || !actor.TryGetExtend(out var owner)) return false;
+        long keeper;
+        if (owner.TryGetComponent(out DeviceCarrier link) && !link.Source.IsNull &&
+            link.Source.TryGetComponent(out InscribedDevice device) && device.Carrier == actor.id)
+            keeper = device.Owner;
+        else if (!SpiritBond.IsKeeper(actor) && SpiritBond.Other(actor) is { } partner)
+            keeper = partner.id;
+        else return false;
+        if (!worlds.TryGetVisitor(keeper, out long destination, out long guide)) return false;
+        if (space.Tasks.Owns(local)) return true;
+        if (!space.TryGetActor(local, out var body)) return false;
+        int tile = body.GetComponent<SubWorldMovement>().CurrentTileIndex;
+        if (destination == space.InstanceId && space.TryGetActor(guide, out var leader))
+        {
+            int aim = leader.GetComponent<SubWorldMovement>().CurrentTileIndex;
+            if ((space.GetTileCenter(tile) - space.GetTileCenter(aim)).sqrMagnitude > 16)
+                space.Tasks.TryStart(ActorTaskPlan.Roam, local, aim);
+            return true;
+        }
+        var door = space.Layer.Doors.FirstOrDefault(d => d.Destination == destination && !d.Sealed);
+        if (door == null) return false;
+        if (tile == door.Tile) return worlds.Cross(actor.id, door);
+        return space.Tasks.TryStart(ActorTaskPlan.Roam, local, door.Tile);
+    }
+
     /// <summary>一次由一名附近的筑基修士去已知资源点，采完走原路返回。</summary>
     private void UpdateRuin(SubWorldManager worlds, SubWorldRuntime runtime)
     {
         CheckOutpost(runtime);
-        if (runtime.Layer != null) MeetResidents(worlds, runtime);
+        if (runtime.Clock.IsPaused) return;
         bool occupied = false;
         foreach (var visitor in worlds.GetVisitors(runtime).ToArray())
         {
+            if (runtime.Layer is { } layer)
+            {
+                long id = visitor.Actor.id;
+                if (layer.Following.TryGetValue(id, out var pursuit))
+                {
+                    var passage = layer.Doors.FirstOrDefault(d => d.Tile == pursuit.Tile && !d.Sealed &&
+                        d.Destination == pursuit.Destination);
+                    if (passage != null && runtime.Clock.LocalTime < pursuit.Until &&
+                        worlds.TryGetVisitor(pursuit.Target, out long current, out _) && current == passage.Destination)
+                    {
+                        if (runtime.Tasks.Owns(visitor.Local)) continue;
+                        if (worlds.Cross(id, passage))
+                        {
+                            layer.Pursued++;
+                            var destination = worlds.Get(current);
+                            destination.Layer.NextEncounter = 0;
+                            MeetResidents(worlds, destination);
+                            continue;
+                        }
+                    }
+                    runtime.CancelTask(visitor.Local);
+                    layer.Following.Remove(id);
+                }
+                if (layer.Arrival.TryGetValue(id, out var until))
+                {
+                    if (until > runtime.Clock.LocalTime) continue;
+                    layer.Arrival.Remove(id);
+                }
+            }
             if (runtime.Animals.ContainsKey(visitor.Local)) continue;
             occupied = true;
-            if (runtime.AfterStep != null) continue;
+            if (runtime.Combat?.Engaged(visitor.Local) == true || Accompany(worlds, runtime, visitor.Actor, visitor.Local)) continue;
+            if (runtime.Layer != null && runtime.Layer.InterruptedHarvest.Remove(visitor.Actor.id, out int resource) &&
+                runtime.TryGather(visitor.Local, resource)) continue;
             if (runtime.WithdrawalFailures.ContainsKey(visitor.Local))
             {
                 runtime.TryWithdraw(visitor.Local);

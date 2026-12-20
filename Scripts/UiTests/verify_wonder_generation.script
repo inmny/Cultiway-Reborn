@@ -28,6 +28,7 @@ var copies = new object[reference.Length];
 await Task.Run(()=>Parallel.For(0,copies.Length,i=>copies[i]=Plan(i)));
 int largest = reference.Max(value => ((Array)Read(value,"Parts")).Length);
 if (largest < 9) throw new Exception("大格网缺少多分区构造");
+var patterns = new HashSet<string>();
 var carriers = new HashSet<string>();
 var cores = new HashSet<string>();
 var forms = new HashSet<string>();
@@ -38,6 +39,7 @@ for(int index=0;index<copies.Length;index++)
     if(JsonConvert.SerializeObject(reference[index])!=JsonConvert.SerializeObject(copies[index]))
         throw new Exception("不同线程的构造不一致 "+index);
     var plan=Read(reference[index],"Composition");
+    patterns.Add(Read(reference[index],"Pattern").ToString());
     carriers.Add(Read(plan,"Space").ToString());
     gates.Add(Read(plan,"Opening").ToString());
     foreach(object part in (Array)Read(plan,"Features")) forms.Add(Read(part,"Shape").ToString());
@@ -48,6 +50,6 @@ for(int index=0;index<copies.Length;index++)
         values.Add(string.Join("/",new[]{"Heat","Water","Growth","Storm","Poison","Mineral","Stability"}.Select(k=>Read(field,k))));
     }
 }
-if (carriers.Count!=6 || gates.Count!=8 || forms.Count!=12 || cores.Count!=10 || values.Count<8)
+if (patterns.Count!=10 || carriers.Count!=6 || gates.Count!=8 || forms.Count!=12 || cores.Count!=10 || values.Count<8)
     throw new Exception("抽样构造或实际作用缺失");
-return new { samples=copies.Length, largest, carriers, forms, gates, cores, environments=values.Count };
+return new { samples=copies.Length, largest, patterns, carriers, forms, gates, cores, environments=values.Count };

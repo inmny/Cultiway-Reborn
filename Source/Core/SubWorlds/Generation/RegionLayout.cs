@@ -21,7 +21,7 @@ internal sealed class RegionPart
 }
 
 /// <summary>可重放的空间构造。只持有数值，格网、实体及资源消耗各归所在世界。</summary>
-internal sealed class RegionLayout
+internal sealed partial class RegionLayout
 {
     /// <summary>按稳定的局部编号保存。</summary>
     public RegionPart[] Parts;
@@ -94,6 +94,7 @@ internal sealed class RegionLayout
                 Seed = localSeed, Surface = surface
             };
         }
+        layout.Arrange(seed);
         layout.Validate(affinities.Length);
         return layout;
     }
@@ -134,7 +135,7 @@ internal sealed class RegionLayout
     /// <summary>拒绝越界、无效或循环的父链。额外的环路独立保存。</summary>
     internal void Validate(int surfaces)
     {
-        if (Parts == null || Parts.Length < 2 || Parts.Length > 16 || Radius < 8 || Radius > 48 ||
+        if ((uint)Pattern > (uint)RegionPattern.Nested || Parts == null || Parts.Length < 2 || Parts.Length > 16 || Radius < 8 || Radius > 48 ||
             Size < 64 || Size > 128 || (uint)Trim >= surfaces || !(Core > 0 && Core < 1) ||
             !(Math.Abs(Heading) < 20 && Math.Abs(Entry) < 30)) throw new InvalidDataException("地点尺寸或入口无效");
         Composition?.Validate(Parts.Length);

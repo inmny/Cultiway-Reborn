@@ -69,6 +69,11 @@ internal sealed partial class SubWorldSimulation
             new SubWorldCreationParameters(layout.Size, layout.Size) { Layout = layout }, SubWorldPurpose.Ruins, automatic: true);
         var target = manager.Get(id);
         target.Layer.Parent = source.InstanceId;
+        target.Layer.Months = source.Layer.DormantMonths;
+        target.Layer.Forage = new float[layout.Parts.Length];
+        for (int i = 0; i < target.Layer.Forage.Length; i++)
+            target.Layer.Forage[i] = source.Layer.DormantReserve / layout.Parts.Length;
+        source.Layer.DormantReserve = 0;
         int entry = target.SpawnPoints.GetRequired(SubWorldSpawnPointNames.Entry);
         // 上下行端点按世界和局部格成对安装。邻近两处裂隙只付一次建图成本。
         var landings = target.ReachableGround(entry, 7);

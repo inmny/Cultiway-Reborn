@@ -1,0 +1,104 @@
+// 独立世界，补灵后逐月调用正式结算。验证不同倍率、休眠层、两代与收支。
+using System;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Utils.Extension;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+
+
+var space = Interior(Sites().First());
+var layer = Read(space, "Layer");
+var animals = (IDictionary)Read(space, "Animals");
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var breed = assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation").GetMethod("Breed", Flags | BindingFlags.Static);
+var movement = assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+var visual = assembly.GetType("Cultiway.Core.SubWorlds.Objects.SubWorldVisual");
+var activity = assembly.GetType("Cultiway.Core.SubWorlds.SubWorldAnimalActivity");
+void Set(object obj, string key, object value) => obj.GetType().GetField(key, Flags).SetValue(obj, value);
+int mid = (int)Read(Read(space, "Grid"), "Width") / 2;
+var land = ((IEnumerable)Call(space, "ReachableGround", 2 * mid * mid + mid, 6)).Cast<int>().Take(5).ToArray();
+Check(land.Length == 5, "中心需要五个可用格");
+var originals = animals.Keys.Cast<long>().ToDictionary(k => k, k => animals[k]);
+var test = new Dictionary<long,object>();
+foreach (int tile in land)
+{
+    var move = Activator.CreateInstance(movement, Flags, null, new object[] { 2f, tile }, null);
+    Call(space, "AddActor", "rabbit", Call(space, "GetTileCenter", tile), Activator.CreateInstance(visual), move, 0L, 0L);
+    var life = Activator.CreateInstance(activity, true);
+    Set(life, "Home", tile);
+    test.Add((long)Read(space, "LastActorId"), life);
+}
+var initial = (int)Read(layer, "Births");
+var parents = new List<string>();
+try
+{
+    Set(layer, "Months", 12);
+    foreach (bool reverse in new[] {false, true})
+    {
+        animals.Clear();
+        foreach (var id in reverse ? test.Keys.Reverse() : test.Keys.AsEnumerable())
+        {
+            Set(test[id], "RestMonths", 0);
+            Set(test[id], "Nutrition", .4f);
+            animals.Add(id, test[id]);
+        }
+        Set(layer, "Capacity", 10);
+        breed.Invoke(null, new[] {manager, space});
+        Check(animals.Count == 5, "饥饿时繁育");
+        Set(layer, "Capacity", 5);
+        foreach (var adult in test.Values) Set(adult, "Nutrition", .9f);
+        breed.Invoke(null, new[] {manager, space});
+        Check(animals.Count == 5, "满员时繁育");
+        Set(layer, "Capacity", 10);
+        breed.Invoke(null, new[] {manager, space});
+        var births = animals.Keys.Cast<long>().Where(k => !test.ContainsKey(k)).ToArray();
+        Check(births.Length == 2, "五只成年动物只应产生两窝");
+        parents.Add(string.Join(",", births.Select(id => $"{Read(animals[id], "Mother")}/{Read(animals[id], "Father")}")));
+        breed.Invoke(null, new[] {manager, space});
+        Check(animals.Count == 7, "正在休养的亲代重复繁育");
+        foreach (long id in births)
+        {
+            object[] args = {id, null};
+            Call(space, "TryGetActor", args);
+            Call(space, "RemoveActor", args[1]);
+        }
+    }
+    Check(parents[0] == parents[1], "配对随登记顺序变化");
+    return new {parents, births = (int)Read(layer, "Births") - initial};
+}
+finally
+{
+    foreach (var pair in originals) animals[pair.Key] = pair.Value;
+}

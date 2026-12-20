@@ -308,6 +308,10 @@ internal static partial class InscribedDevices
     internal static void Tick(Entity item, double now)
     {
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner <= 0 || device.NextAt > now) return;
+        // 访客由当地战场更新挂点。主图此时既不能从旧位置开火，也不能把离场判成失去装备。
+        var worlds = ModClass.I.SubWorldManager;
+        if (worlds != null && (worlds.TryGetVisitor(device.Owner, out _, out _) ||
+            device.Mobile && worlds.TryGetVisitor(device.Carrier, out _, out _))) return;
         Actor actor = World.world.units.get(device.Owner);
         var body = device.Mobile ? Carrier(item, device.Carrier) : actor;
         if (actor == null || actor.isRekt() || !Usable(actor.GetExtend(), item) || body == null || body.isRekt() ||

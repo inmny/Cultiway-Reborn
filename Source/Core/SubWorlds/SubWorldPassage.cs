@@ -26,6 +26,32 @@ internal sealed class SubWorldLayer
     /// <summary>同一处未展开内景可由两个地域预约，先抵达的一端负责实际开辟。</summary>
     public long Neighbour;
     public int Months, Awakened, Improvements, Births, Battles, Wounds, Bonds, Releases;
+    /// <summary>生态时钟的小数月、分区食物和年度尝试结果。</summary>
+    public float Fraction, Available;
+    public int AffectedTiles, Pursued, Repaired;
+    /// <summary>跨层追击以真实人物身份和门口为准，存读后复核目的地和封闭状态。</summary>
+    public Dictionary<long, Pursuit> Following = new();
+    public sealed class Pursuit
+    {
+        public int Tile;
+        public long Target, Destination;
+        public double Until;
+    }
+    public Dictionary<long, double> Arrival = new();
+    public Dictionary<long, int> InterruptedHarvest = new();
+    public int Territories;
+    public Dictionary<long, double> Recovery = new();
+    /// <summary>仅保存独立的局部状态。真实人物已持有的状态继续随本人保存。</summary>
+    public Dictionary<long, List<SubWorldCombat.LocalStatus>> Effects = new();
+    public float Fortification = 1;
+    public int Defeats, Captures;
+    public long? Contender;
+    public float[] Forage;
+    public int ConcurrentCasts, Pursuits, WeaponUses, Victories;
+    public int Capacity, Deaths, Migrations, Hunts, Matured, PairAttempts, TooFull, Hungry, Unpaired;
+    /// <summary>下层未展开时累计当地生产，首次打开再交给实际地域。</summary>
+    public int DormantMonths;
+    public float DormantReserve;
     public double NextEncounter;
     public double LastImpact = -10;
     public long ImpactAt;
@@ -46,12 +72,15 @@ internal sealed partial class SubWorldManager
         var from = visitor.Runtime;
         var old = visitor.Local;
         var movement = old.GetComponent<SubWorldMovement>();
-        if (movement.CurrentTileIndex != gate.Tile || !from.Navigation.IsTerrainPassable(gate.Tile) ||
+        if (!from.Owns(from.WorldKey, old.GetComponent<SubWorldActor>().LocalId, person) ||
+            movement.CurrentTileIndex != gate.Tile || !from.Navigation.IsTerrainPassable(gate.Tile) ||
             !destination.Navigation.IsTerrainPassable(gate.Arrival)) return false;
         bool follow = cameraNavigator.IsFollowing(old);
         Entity next = destination.AddActor(visitor.Actor.asset.id, destination.GetTileCenter(gate.Arrival),
             old.GetComponent<SubWorldVisual>(), new SubWorldMovement(movement.MoveSpeedTilesPerSecond, gate.Arrival),
             sourceActorId: person);
+        var previous = old.GetComponent<SubWorldActor>().LocalId;
+        from.Animals.TryGetValue(previous, out var animal);
         try { from.RemoveActor(old); }
         catch
         {
@@ -59,6 +88,18 @@ internal sealed partial class SubWorldManager
             throw;
         }
         visitors[person] = new Visitor(destination, visitor.Actor, next, visitor.ReturnX, visitor.ReturnY);
+        if (animal != null)
+        {
+            animal.Home = gate.Arrival;
+            animal.NextAt = destination.Clock.LocalTime + 1;
+            animal.RememberOrigin(from.InstanceId, previous);
+            destination.Animals.Add(next.GetComponent<SubWorldActor>().LocalId, animal);
+        }
+        from.Layer.Following.Remove(person);
+        from.Layer.Arrival.Remove(person);
+        from.Layer.Recovery.Remove(person);
+        from.Layer.Effects.Remove(person);
+        from.Combat?.Depart(previous, gate, destination);
         from.GateRippleAt = from.Clock.LocalTime;
         destination.GateRippleAt = destination.Clock.LocalTime;
         if (follow) cameraNavigator.ToggleFollow(destination.InstanceId, spatialLayout.Get(destination.InstanceId), next);

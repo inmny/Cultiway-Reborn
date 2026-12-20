@@ -150,10 +150,10 @@ internal static class SpiritBond
     }
 
     /// <summary>借兽施法从已结契的实体取吻端或躯干表面。宿主受控、解约或涅槃都会终止候发。</summary>
-    internal static bool TryOutlet(Actor keeper, Actor beast, out UnityEngine.Vector3 position)
+    internal static bool TryOutlet(Actor keeper, Actor beast, out UnityEngine.Vector3 position, bool coLocated = false)
     {
         position = default;
-        if (!IsKeeper(keeper) || Other(keeper) != beast || !Present(keeper) || !Present(beast) ||
+        if (!IsKeeper(keeper) || Other(keeper) != beast || !coLocated && (!Present(keeper) || !Present(beast)) ||
             SkillTargetRelationResolver.HasHostileRelation(keeper, beast) || SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var pet = beast.GetExtend();
         if (!pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||

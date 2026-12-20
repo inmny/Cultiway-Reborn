@@ -138,6 +138,7 @@ internal sealed partial class SubWorldManager
             long local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
             bool following = cameraNavigator.IsFollowing(visitor.Local);
             bool selected = inputRouter.IsSelected(runtime.InstanceId, visitor.Local);
+            if (runtime.Combat?.Engaged(local) == true || runtime.Layer?.Following.ContainsKey(source) == true) continue;
             if (!TryLeave(source)) runtime.FailWithdrawal(local, "NoLanding");
             else if (following && !visitors.ContainsKey(source))
             {
@@ -156,7 +157,7 @@ internal sealed partial class SubWorldManager
     internal bool TryGetVisitor(long id, out long instance, out long local)
     {
         instance = local = 0;
-        if (!visitors.TryGetValue(id, out Visitor visitor)) return false;
+        if (!visitors.TryGetValue(id, out Visitor visitor) || !visitor.Valid) return false;
         instance = visitor.Runtime.InstanceId;
         local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
         return true;
@@ -166,7 +167,7 @@ internal sealed partial class SubWorldManager
     internal IEnumerable<(Actor Actor, long Local)> GetVisitors(SubWorldRuntime runtime)
     {
         foreach (Visitor visitor in visitors.Values)
-            if (visitor.Runtime == runtime)
+            if (visitor.Runtime == runtime && visitor.Valid)
                 yield return (visitor.Actor, visitor.Local.GetComponent<SubWorldActor>().LocalId);
     }
 
@@ -248,9 +249,10 @@ internal sealed partial class SubWorldManager
     /// <summary>撤掉本地人物，让原人物恢复自己的原版批次和当前位置。</summary>
     private void Return(Visitor visitor, WorldTile landing)
     {
-        visitor.Runtime.RemoveActor(visitor.Local);
+        if (!visitors.Remove(visitor.Identity)) return;
+        if (!visitor.Local.IsNull) visitor.Runtime.RemoveActor(visitor.Local);
         Actor actor = visitor.Actor;
-        visitors.Remove(actor.getID());
+        if (actor?.data?.id != visitor.Identity) return;
         if (actor.batch != parked) return;
         parked.remove(actor);
         parked.main.checkAddRemove();
@@ -263,6 +265,8 @@ internal sealed partial class SubWorldManager
     /// <summary>主世界身份与小世界实例对应关系。</summary>
     private sealed class Visitor(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
     {
+        internal readonly long Identity = actor.id;
+        internal bool Valid => Actor?.data?.id == Identity && !Local.IsNull;
         internal readonly SubWorldRuntime Runtime = runtime;
         internal readonly Actor Actor = actor;
         internal readonly Entity Local = local;

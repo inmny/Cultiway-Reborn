@@ -11,6 +11,9 @@ internal struct SubWorldTile
     /// <summary>可选的原版 <see cref="TopTileType"/> Asset ID；空值表示没有 Top terrain。</summary>
     public string TopAssetId;
 
+    /// <summary>悬空地带没有可落脚的表面，但允许飞行者横越。</summary>
+    public bool AirOnly;
+
     /// <summary>
     /// 创建格子资产引用。
     /// </summary>
@@ -18,6 +21,7 @@ internal struct SubWorldTile
     /// <param name="topAssetId">可选的 Top terrain Asset ID。</param>
     public SubWorldTile(string mainAssetId, string topAssetId = null)
     {
+        AirOnly = false;
         MainAssetId = mainAssetId;
         TopAssetId = topAssetId;
     }
