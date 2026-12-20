@@ -57,21 +57,21 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="centre">固定的刃线中点。</param>
         /// <param name="wall">首次接触的是墙顶。</param>
         internal static Vector3 Surface(MapBox map, Vector2 centre, out bool wall,
-            float span = HalfSpan, float width = HalfWidth)
+            float span = HalfSpan, float width = HalfWidth, Core.SubWorlds.Runtime.SubWorldCombat scene = null)
         {
-            Vector3 surface = new(centre.x, centre.y, GroundAt(centre));
+            Vector3 surface = new(centre.x, centre.y, scene == null ? GroundAt(centre) : 0f);
             wall = false;
             Rect band = Footprint(centre, span, width);
             for (int row = Mathf.FloorToInt(band.yMin); row <= Mathf.FloorToInt(band.yMax); row++)
             for (int column = Mathf.FloorToInt(band.xMin); column <= Mathf.FloorToInt(band.xMax); column++)
             {
-                WorldTile tile = map.GetTile(column, row);
-                if (tile == null || !IsWall(tile)) continue;
+                WorldTile tile = scene == null ? map.GetTile(column, row) : null;
+                if (scene == null ? tile == null || !IsWall(tile) : !scene.Wall(new Vector2Int(column, row))) continue;
                 Vector2 point = new(Mathf.Clamp(centre.x, column, column + 1f),
                     Mathf.Clamp(centre.y, row, row + 1f));
-                Vector2? heights = tile.top_type?.wall == true
+                Vector2? heights = tile?.top_type?.wall == true
                     ? Skills.ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
-                float high = heights?.y ??
+                float high = scene != null ? 1.35f : heights?.y ??
                     GroundAt(point) + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (high < surface.z || high == surface.z && wall &&
                     (point - centre).sqrMagnitude >= ((Vector2)surface - centre).sqrMagnitude) continue;

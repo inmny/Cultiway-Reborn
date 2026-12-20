@@ -154,9 +154,9 @@ foreach (var mode in new[] { "normal", "cross", "remote_release", "array_release
             var aim = new Cultiway.Core.Skills.Spells.CastAim(foot, foot, Vector2.right, (long)Read(body, "Id"));
             var origin = Call(manager, "EffectOrigin", Read(root, "InstanceId"));
             var release = startLocal.Invoke(null, new object[] {scene, body, origin, recipe, aim, cleanse,
-                Read(battle, "fields"), false, null});
+                Read(battle, "fields"), false, null, null});
             Check(release != null, "未能施放 " + cleanse);
-            spells.Add(release);
+            Check(spells.Contains(release), "受理后未进入所属战场");
             int priorClears = (int)Read(scene, "Purged");
             time = Now(upper);
             await Game.WaitUntil(() => Now(upper) > time + 2, 350);

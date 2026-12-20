@@ -25,7 +25,7 @@ internal sealed partial class WorldSpellCast
     {
         var saves = ModClass.I.WorldSaves;
         saves.World.Register(new SaveSection<MapBox, FlightSection>("spell_flights", "在途法体", 1,
-            _ => new FlightSection { Flights = active.Select(cast => cast.CaptureFlight()).Where(save => save != null).ToList() },
+            _ => new FlightSection { Flights = Main.Active.OfType<WorldSpellCast>().Select(cast => cast.CaptureFlight()).Where(save => save != null).ToList() },
             (_, flights) => restoring = flights.Flights));
         saves.WorldCleared += () => restoring = null;
         saves.WorldRestored += ResumeMain;
@@ -136,7 +136,7 @@ internal sealed partial class WorldSpellCast
                 {
                     Local = scene, LocalCaster = body, Id = save.Action, Fields = fields, Models = new(),
                     originalAim = new CastAim(first.Origin, first.Aim, first.CastAxis.XY, Resolve(first.Target)),
-                    localStart = scene.Time - save.Time, readyGuards = new()
+                    readyGuards = new()
                 };
                 cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, scene.Grid.Width, scene.Grid.Height)) { Cast = cast });
             }
@@ -151,7 +151,11 @@ internal sealed partial class WorldSpellCast
                 cast.Sources = new SpellSourceRuntime(cast);
                 cast.Sources.Restore(save.Source, recipe);
             }
-            if (scene != null) cast.ResumeArt();
+            if (scene != null)
+            {
+                cast.ResumeArt();
+                cast.Enroll(scene.Casts, scene.Time - save.Time);
+            }
             return cast;
         }
         catch (Exception error)

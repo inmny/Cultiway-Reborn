@@ -9,8 +9,8 @@ namespace Cultiway.Content.Combat.BasicSpells
     internal static partial class ForkedFlameCast
     {
 
-        internal static bool FirstObstruction(Vector3 foot, Vector2 axis, float tip, float radius, MapBox map, Kingdom kingdom,
-            long source, Func<WorldTile, bool> allows, out Vector3 point, out string phase, out float limit)
+        internal static bool FirstObstruction(Vector3 foot, Vector2 axis, float tip, float radius, SkillV4.WorldSpellCast cast,
+             out Vector3 point, out string phase, out float limit)
         {
             Vector3 start = At(foot, axis, RootReach), end = At(foot, axis, tip);
             var from = new AbilityCapsule(0, start, start, radius, null);
@@ -23,9 +23,16 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
             for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
             {
-                WorldTile tile = map.GetTile(column, row);
-                if (allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-                    tile.building?.isAlive() != true) continue;
+                if (cast.Local != null)
+                {
+                    if (!cast.Local.Wall(new Vector2Int(column, row))) continue;
+                }
+                else
+                {
+                    WorldTile tile = World.world.GetTile(column, row);
+                    if (cast.Allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
+                        tile.building?.isAlive() != true) continue;
+                }
                 Vector3 center = new(column + .5f, row + .5f, area.center.z);
                 var wall = new AbilityCapsule(0, center, center, 0f, null,
                     halfExtents: new Vector3(.5f, .5f, area.extents.z + .01f));
@@ -37,7 +44,8 @@ namespace Cultiway.Content.Combat.BasicSpells
                 phase = "岔火墙挡";
             }
 
-            if (ConstructedAbilityService.TryClipForkedFlame(from, to, kingdom, source, out float barrierAt,
+            if (cast.Local == null && ConstructedAbilityService.TryClipForkedFlame(from, to,
+                    cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, out float barrierAt,
                     out Vector3 barrierPoint) && barrierAt < first)
             {
                 first = barrierAt;

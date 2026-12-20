@@ -16,7 +16,7 @@ internal static class UndertowV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, TouchFeet, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [

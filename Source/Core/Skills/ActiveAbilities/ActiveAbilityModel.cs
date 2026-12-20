@@ -350,6 +350,18 @@ public readonly struct ActiveAbilityTarget
     /// <summary>发起任务对本次世界作用的动态边界，空值表示普通使用，不保存进法术。</summary>
     public readonly ConstructionWorldScope WorldScope;
 
+    /// <summary>目标和载体来自独立格网时，携带本次入场的引用。原版对象只供身份和资源使用。</summary>
+    internal readonly Content.Combat.BattleOrder Space;
+
+    /// <summary>由当前在场者绑定目标，不能通过原版人物取停放位置。</summary>
+    internal ActiveAbilityTarget(Content.Combat.BattleOrder space, SkillCastRuntimeData runtimeData)
+        : this(space.Target.Person, space.Target.Foot, runtimeData: runtimeData) => Space = space;
+
+    /// <summary>改变资源来源或强度时保留原有空间绑定。</summary>
+    internal ActiveAbilityTarget WithRuntime(SkillCastRuntimeData runtime) => Space == null
+        ? new ActiveAbilityTarget(Object, Position, SelectionArea, ExplicitTargets, AttackKingdom, runtime, WorldScope)
+        : new ActiveAbilityTarget(Space, runtime);
+
     public ActiveAbilityTarget(
         BaseSimObject target,
         Vector3 position,

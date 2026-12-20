@@ -1,0 +1,185 @@
+// 通过已学入口施加护盾，核对换层、返主世界、旧订单失效及两笔真实伤害。
+using System;
+using Cultiway.Core.Skills;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Cultiway.Core.Skills.ActiveAbilities;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer = Read(root, "Layer");
+var gate = ((IList)Read(layer, "Doors"))[0];
+int portal = (int)Read(gate, "Tile");
+Check((bool)Call(manager, "ObservePassage", root, portal), "开启下层");
+var next = Call(manager, "Get", Read(gate, "Destination"));
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+Actor Place(bool pursuing)
+{
+    var actor = World.world.units.createNewUnit(pursuing ? "orc" : "human", World.world.GetTile(anchor.x, anchor.y - 1), pAdultAge: true);
+    World.world.units.checkContainer();
+    actor.addTrait("super_health");
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Xian>().wakan = 400;
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 5)).Cast<int>().Last() : portal;
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = { null };
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    return actor;
+}
+
+var upper = Read(root, "Clock");
+void Meet(object space)
+{
+    var state = Read(space, "Layer");
+    state.GetType().GetField("NextEncounter", Flags).SetValue(state, 0d);
+    FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+        .Invoke(null, new[] { manager, space });
+}
+var lead = Place(false);
+var rival = Place(true);
+lead.setMana(0);
+lead.addAggro(rival);
+rival.addAggro(lead);
+Meet(root);
+var scene = Read(Read(root, "Combat"), "scene");
+var source = Call(scene, "FindPerson", lead.id);
+var foe = Call(scene, "FindPerson", rival.id);
+Call(foe, "Apply", "bound", (double)Read(upper, "LocalTime"), 100d, 0f);
+var owner = lead.GetExtend();
+Check((bool)learn.Invoke(null, new object[] { owner, "v4.spirit_guard" }), "学习护身罡");
+var handles = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, handles);
+var skill = handles.Single(h => h.EntryId == "v4.spirit_guard");
+var siteOrder = Activator.CreateInstance(FindType("Content.Combat.BattleOrder"), Flags, null, new object[] { scene, source, foe, Call(manager, "EffectOrigin", Read(root, "InstanceId")) }, null);
+var runtime = new Cultiway.Core.Skills.Components.SkillCastRuntimeData { EffectScale = 35f / 30f };
+var order = (ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget), Flags, null, new object[] { siteOrder, runtime }, null);
+Check(ActiveAbilityService.TryUse(owner, skill, order, ActiveAbilityUseOrigin.Script), "授盾失败");
+await Game.WaitUntil(() => Read(owner, "Protection") != null, 200);
+var charge = Read(Read(owner, "Protection"), "Spirit");
+float Amount() => (float)Read(charge, "Remaining");
+double TimeLeft() => (double)Read(charge, "Until") - (double)Call(manager, "TimeOf", lead);
+var before = Amount();
+Check(Math.Abs(before - 35) < .01, $"护盾初值 {before}");
+void MoveTo(object where, int tile)
+{
+    var entity = (Entity)Read(visitors[lead.id], "Local");
+    entity.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(where, "GetTileCenter", tile);
+    object[] args = { null };
+    get.Invoke(entity, args);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(args[0], tile);
+    add.Invoke(entity, args);
+}
+// 叠加两个真实周期和一次独立冷却，进入双倍速的下层。第一跳前返程。
+var api = FindType("Content.Combat.CombatStatusEffects");
+var apply = api.GetMethod("ApplyTickingStatusResult", Flags | BindingFlags.Static);
+Entity Condition(Cultiway.Core.Libraries.StatusEffectAsset type, float amount, Actor sourceActor)
+{
+    var receipt = apply.Invoke(null, new object[] { lead, type, 6f, amount, ElementComposition.Static.Poison, sourceActor });
+    return (Entity)Read(receipt, "Instance");
+}
+lead.setHealth(lead.data.health - 200);
+var poison = Condition(Cultiway.Content.StatusEffects.Poison, 12f, rival);
+var restore = Condition(Cultiway.Content.StatusEffects.Rejuvenating, 40f, lead);
+float Age(Entity status) => status.GetComponent<Cultiway.Core.Components.AliveTimer>().value;
+SkillCooldownService.Start(owner, skill.Source, 8f);
+float Cooldown() => SkillCooldownService.GetRemaining(owner, skill.Source);
+var lower = Read(next, "Clock");
+Check((bool)Call(lower, "TrySetLocalSpeed", 2f), "双倍速未启用");
+MoveTo(root, portal);
+double left = TimeLeft();
+Check((bool)Call(manager, "Cross", lead.id, gate), "下层失败");
+Check(Math.Abs(left - TimeLeft()) < .001 && Amount() == before, "换层重置护盾");
+Check(!ActiveAbilityService.TryUse(owner, skill, order, ActiveAbilityUseOrigin.Script), "旧订单仍能执行");
+double StartTime() => (double)Read(lower, "LocalTime");
+double reference = StartTime();
+await Game.WaitUntil(() => StartTime() >= reference + .2, 120);
+double elapsed = StartTime() - reference;
+Check(Math.Abs(Cooldown() + elapsed - 8) < .001 && Math.Abs(TimeLeft() + elapsed - left) < .001,
+    $"跨层计时异常 {elapsed} {Cooldown()} {TimeLeft()}");
+Check(Math.Abs(Age(poison) - elapsed) < .001 && Math.Abs(Age(restore) - elapsed) < .001, "周期与下层时钟不同步");
+left = TimeLeft();
+foreach (var room in new[] { next, root })
+{
+    object[] exit = { lead.id, 0 };
+    Check((bool)Call(room, "TryExitTile", exit), "无出口");
+    MoveTo(room, (int)exit[1]);
+    Check((bool)Call(manager, "TryLeave", lead.id), "离层失败");
+}
+Check(!visitors.Contains(lead.id) && Math.Abs(left - TimeLeft()) < .001 && Amount() == before, "主图交接失败");
+float remain = Amount();
+int hp = lead.data.health;
+var element = ElementComposition.Static.Fire;
+var resolver = typeof(ActorExtend).GetMethod("ResolveHit", Flags);
+object Hit(float amount) => resolver.Invoke(owner, new object[] { amount, element, null, AttackType.Other, true, (float?)3f, null, (Vector3?)Vector3.one, false, true });
+var first = Hit(10);
+float absorbed = (float)Read(first, "ShieldAbsorbed");
+Check(Math.Abs(absorbed - 10) < .001 && Math.Abs(Amount() + absorbed - remain) < .001 && hp == lead.data.health, "返程后吸收异常");
+var last = Hit(100);
+Check(Amount() == 0 && hp - lead.data.health == 75, "重击未破盾");
+int lost = hp - lead.data.health;
+int afterHit = lead.data.health;
+Check(Math.Abs(Cooldown() + elapsed - 8) < .001 && Math.Abs(Age(poison) - elapsed) < .001 &&
+    Math.Abs(Age(restore) - elapsed) < .001, "出门时重置了状态或冷却");
+var start = World.world.getCurWorldTime();
+Config.paused = false;
+await Game.WaitUntil(() => World.world.getCurWorldTime() > start + 1.05, 400);
+Config.paused = true;
+float age = Age(poison);
+int gain = lead.data.health - afterHit;
+Check(age >= 1 && age < 2 && Math.Abs(age - Age(restore)) < .001 && Math.Abs(age + Cooldown() - 8) < .01,
+    $"返程时钟错误 {age} {Age(restore)} {Cooldown()}");
+var pulse = FindType("Core.Combat.StatusService").GetMethod("PulseSerial", Flags | BindingFlags.Static);
+long Count(Entity status) => (long)pulse.Invoke(null, new object[] { status });
+Check(Count(poison) == 1 && Count(restore) == 1, $"周期回执次数异常 {Count(poison)} / {Count(restore)}");
+return new { before, elapsed, left, age, gain, damagePulses = Count(poison), healingPulses = Count(restore), cooldown = Cooldown(), absorbed, remaining = Amount(), lost };

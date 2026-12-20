@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.AIGC;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
+using UnityEngine;
+using Random = System.Random;
 using Cultiway.Content.Semantics;
 using Cultiway.Core.Components;
 using Cultiway.Core.Performance;
@@ -148,6 +151,42 @@ internal static class SubWorldContent
             habitat.RemoveAt(index);
             SettleAnimal(runtime, tile, "sheep", random);
         }
+    }
+
+    /// <summary>按载体的真实落点和原版爆炸参数结算。先确认当地伤害，再尝试放置可采收遗物。</summary>
+    internal static void Impact(SubWorldRuntime space, Actor source, Vector3 point, TerraformOptions effect, int radius)
+    {
+        var scene = space.Combat?.Scene;
+        var contact = new WorldInfluence.SurfaceContact(space, scene);
+        var centre = Vector2Int.FloorToInt(point);
+        int reach = Mathf.Min(radius, Mathf.FloorToInt(WorldInfluence.Rules.Radius));
+        bool burns = effect.set_fire || effect.explode_and_set_random_fire;
+        string material = burns ? SpellV4Decorations.Fire : SpellV4Decorations.Earth;
+        for (int y = -reach; y <= reach; y++)
+        for (int x = -reach; x <= reach; x++)
+        {
+            if (x * x + y * y > reach * reach || !space.Grid.Contains(centre.x + x, centre.y + y)) continue;
+            int tile = space.Grid.GetIndex(centre.x + x, centre.y + y);
+            if (!effect.damage_buildings && space.Buildings.TryGetAtTile(tile, out _)) continue;
+            contact.Apply(tile, Mathf.Sqrt(effect.damage), material);
+        }
+        contact.Publish();
+        if (scene?.ConfirmHit != null)
+        {
+            foreach (var body in scene.Fighters)
+            {
+                if (!body.Alive || body.Person == source || effect.ignore_kingdoms?.Contains(body.Person?.kingdom?.asset?.id) == true ||
+                    (body.Foot - point).sqrMagnitude > reach * reach) continue;
+                scene.ConfirmHit(null, body, effect.damage, burns ? Core.ElementComposition.Static.Fire :
+                    Core.ElementComposition.Static.Earth, body.Foot, effect.attack_type);
+            }
+        }
+        if (!effect.explode_tile || !WorldInfluence.Allows(WorldImpact.Minerals) || space.Layer == null ||
+            !space.Grid.Contains(centre.x, centre.y)) return;
+        // 遗物复用资源点的使用格、采集和存档。避免堵塞通道或盖住当地来客。
+        int landing = space.Grid.GetIndex(centre.x, centre.y);
+        foreach (int tile in space.ReachableGround(landing, 3))
+            if (space.TryPlaceDeposit("mineral_gems", tile, ItemShapes.Crystal.id)) break;
     }
 
     /// <summary>从现有物品形状创建基础材料，放入真实访客的随身物品。</summary>

@@ -15,20 +15,20 @@ internal static class VeilSelfV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(WorldSpellEffects.TouchCasterAndGround, SpellOperations.AtCaster), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, WorldSpellEffects.TouchCasterAndGround, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(HideCaster, SpellOperations.Status("concealed", VeilSelfCast.Duration)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, SpellOperations.OnPerson(HideCaster, "concealed", VeilSelfCast.Duration), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
         ],
     };
 
     private static void HideCaster(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        Actor caster = cast.Caster;
-        if (!VeilSelfCast.CanStart(caster) || caster.id != context.Result.Target) return;
+        Actor caster = cast.PresentAuthor;
+        if (!VeilSelfCast.CanStart(caster) || cast.ContactPerson(context.Result.Target) != caster) return;
         context.EmitStatus(VeilSelfCast.ConcealSelf(caster, cast.EffectScale));
     }
 

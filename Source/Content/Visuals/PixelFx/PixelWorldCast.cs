@@ -37,8 +37,11 @@ public readonly struct PixelWorldCastInput
 /// <summary>同世界的专属 C# 招式共用时钟、生命周期、图层和观测。</summary>
 public abstract class PixelWorldCast
 {
-    private static readonly List<PixelWorldCast> Active = new();
-    private static readonly List<PixelWorldCast> Scheduled = new();
+    /// <summary>主图和各场地独立持有活动表，施放只向其登记场地归还。</summary>
+    internal static readonly CombatCastBatch Main = new();
+    private static readonly List<PixelWorldCast> Active = Main.Active;
+    private CombatCastBatch owner;
+
     private static PixelWorldCastHost host;
     private static long nextId;
     private readonly List<IDisposable> layers = new();
@@ -115,7 +118,7 @@ public abstract class PixelWorldCast
         var cast = create(input);
         if (cast == null) return null;
         cast.Open(id, input, map, WorldEffectRoot(map));
-        if (!cast.stopped) Active.Add(cast);
+        if (!cast.stopped) cast.Enroll(Main, cast.started);
         return cast;
     }
 
@@ -213,69 +216,62 @@ public abstract class PixelWorldCast
     {
         if (stopped) return;
         stopped = true;
-        Active.Remove(this);
+        owner?.Active.Remove(this);
+        owner = null;
         OnCancel();
         foreach (IDisposable layer in layers) layer.Dispose();
         layers.Clear();
     }
 
-    /// <summary>世界时间只从一个原版回调推进。</summary>
-    internal static void Tick()
+    /// <summary>由所属世界的实际时钟登记。恢复或新增的行动从下一次采样开始推进。</summary>
+    internal void Enroll(CombatCastBatch batch, double start)
     {
-        if (World.world != null) Combat.SkillV4.SpellFieldIndex.Main.BeginFrame(World.world.getCurWorldTime());
-        Scheduled.AddRange(Active);
-        try
-        {
-            foreach (var cast in Scheduled)
-            {
-                try { cast.StepPart(); }
-                catch (Exception error) { UnityEngine.Debug.LogException(error); }
-            }
-            foreach (var cast in Scheduled)
-            {
-                try { cast.PublishPart(); }
-                catch (Exception error) { UnityEngine.Debug.LogException(error); }
-            }
-        }
-        finally { Scheduled.Clear(); }
+        if (owner != null || stopped) throw new InvalidOperationException("重复登记或已经结束的施放");
+        owner = batch;
+        started = start;
+        batch.Active.Add(this);
     }
 
-    /// <summary>从同一个世界时钟推进单招，并统一处理退出。</summary>
+    /// <summary>主图只提供本次模拟时刻。</summary>
+    internal static void Tick()
+    {
+        if (World.world != null) Main.AdvanceTo(World.world.getCurWorldTime());
+    }
+
+    /// <summary>父施放自行拥有的子动作使用父场时钟。</summary>
     internal void TickPart()
     {
-        StepPart();
+        StepPart(Map.getCurWorldTime());
         PublishPart();
     }
 
-    private void PublishPart()
+    /// <summary>每批全部确认之后再交付同一时刻的画面。</summary>
+    internal void PublishPart()
     {
         if (stopped) return;
         try { Present(); }
         catch { Cancel(); throw; }
     }
 
-    private void StepPart()
+    /// <summary>原版对象只在所属地图存续期间有效。</summary>
+    internal virtual bool CanAdvance => Map == World.world && (SourceAlive || SurvivesSource);
+
+    /// <summary>所有世界使用同一推进和异常回收过程。</summary>
+    internal void StepPart(double now)
     {
         if (stopped) return;
-        if (Map != World.world || !SourceAlive && !SurvivesSource)
+        try
         {
-            Cancel();
-            return;
+            if (!CanAdvance) Cancel();
+            else Advance((float)(now - started));
         }
-
-        try { Advance((float)(Map.getCurWorldTime() - started)); }
-        catch
-        {
-            Cancel();
-            throw;
-        }
+        catch { Cancel(); throw; }
     }
 
     /// <summary>换世界时立即清掉当前施放和展示物件。</summary>
     internal static void Clear()
     {
-        while (Active.Count > 0) Active[Active.Count - 1].Cancel();
-        Combat.SkillV4.SpellFieldIndex.Main.Clear();
+        Main.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
     }

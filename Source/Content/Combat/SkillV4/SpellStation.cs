@@ -15,7 +15,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
 {
     /// <summary>借用开始时的主人、宿主与部署代次。</summary>
-    private readonly long ownerId = owner.id;
+    private readonly long ownerId = owner?.id ?? 0;
     private long carrier;
     private Entity item;
     private int deployment, revision;
@@ -42,6 +42,8 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
     /// <summary>从真实归属选择挂点。主图暂停时，场内的器物仍能参与施放。</summary>
     internal static SpellStation Bind(Actor owner, SpellSourceKind kind, SubWorldsCombat scene = null)
     {
+        if (scene is { Runtime: null, Station: { } mount } && mount.Alive && scene.Owns(mount))
+            return new SpellStation(null, kind) { scene = scene, carrier = mount.Id };
         if (owner?.data == null || !owner.isAlive()) return null;
         var station = new SpellStation(owner, kind) { scene = scene };
         if (kind == SpellSourceKind.Companion)
@@ -93,6 +95,13 @@ internal sealed class SpellStation(Actor owner, SpellSourceKind kind)
     private bool Resolve(out Vector3 position)
     {
         position = default;
+        if (scene is { Runtime: null })
+        {
+            var mount = scene.Find(carrier);
+            if (!scene.Owns(mount) || !mount.Alive || mount.Afflicted(scene.Time)) return false;
+            position = mount.Foot + Vector3.forward * (mount.Height * .65f);
+            return true;
+        }
         if (owner.data?.id != ownerId || !owner.isAlive()) return false;
         var caster = scene?.FindPerson(ownerId);
         if (scene == null ? ModClass.I.SubWorldManager.IsAway(owner) : caster?.Alive != true) return false;

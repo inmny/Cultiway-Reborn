@@ -8,7 +8,9 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>只登记实际落地的法域。主线程按附近地块查找，脉冲沿用原域的实时覆盖。</summary>
 internal sealed class SpellFieldIndex
 {
-    internal static readonly SpellFieldIndex Main = new();
+    /// <summary>随地面法域一起归属当前场地的时间区域。</summary>
+    internal readonly TimeStopV4.Areas Stops = new();
+    internal static SpellFieldIndex Main => Visuals.PixelFx.PixelWorldCast.Main.Fields;
 
     // 主图没有洞天固定步的身体快照。只保留本轮和上一轮进入法体粗查的对象，所有阵位共用。
     private Dictionary<long, Vector3> previousFeet = new(), currentFeet = new();
@@ -259,6 +261,7 @@ internal sealed class SpellFieldIndex
     /// <summary>换世界时旧取样点立即失效。</summary>
     internal void Clear()
     {
+        Stops.Fields = System.Array.Empty<TimeStopV4.Field>();
         foreach (var entries in casts.Values)
             foreach (var entry in entries) entry.Removed = true;
         casts.Clear();

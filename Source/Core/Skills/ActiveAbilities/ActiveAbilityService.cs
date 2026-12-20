@@ -100,6 +100,8 @@ public static class ActiveAbilityService
         SkillCasterContext context = SkillCasterContextService.Resolve(caster);
         if (!context.IsValid || !IsAllowedForCarrier(in context, handle) || IsSilenced(in context) ||
             !TryResolveProvider(handle, out IActiveAbilityProvider provider)) return false;
+        if (target.Space is { } space && (provider is not Content.Combat.ISpatialAbility spatial ||
+            !space.Valid(context.Owner.Base) || !spatial.SupportsSpace(context.Owner, handle))) return false;
         using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(caster);
         return provider.CanUse(context.Owner, handle, target);
     }
@@ -114,6 +116,8 @@ public static class ActiveAbilityService
         SkillCasterContext context = SkillCasterContextService.Resolve(caster);
         if (!context.IsValid || !IsAllowedForCarrier(in context, handle) || IsSilenced(in context) ||
             !TryResolveProvider(handle, out IActiveAbilityProvider provider)) return false;
+        if (target.Space is { } space && (provider is not Content.Combat.ISpatialAbility spatial ||
+            !space.Valid(context.Owner.Base) || !spatial.SupportsSpace(context.Owner, handle))) return false;
         using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(caster);
         if (!provider.CanUse(context.Owner, handle, target)) return false;
         bool accepted = provider.TryUse(context.Owner, handle, target, origin);

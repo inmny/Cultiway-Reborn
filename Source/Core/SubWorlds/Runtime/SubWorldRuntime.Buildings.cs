@@ -17,11 +17,37 @@ internal sealed partial class SubWorldRuntime
         id = default;
         BuildingAsset asset = AssetManager.buildings.get(assetId);
         if (!PreviewPlacement(asset, anchorTile, out int variant, out bool flip)) return false;
-        id = LocalObjectIds.Allocate();
+        id = Place(asset, anchorTile, variant, flip);
+        return true;
+    }
+
+    /// <summary>自然形成的采集点沿用建筑的占地和外观检查。开采沿用本层的工单和存档。</summary>
+    internal bool TryPlaceDeposit(string assetId, int tile, string material)
+    {
+        var asset = AssetManager.buildings.get(assetId);
+        if (Layer == null || !ResolvePlacement(asset, tile, out int variant, out bool flip) ||
+            !CanPlaceBuilding(asset, tile, out var bounds)) return false;
+        for (int y = bounds.MinY; y <= bounds.MaxY; y++)
+        for (int x = bounds.MinX; x <= bounds.MaxX; x++)
+        {
+            int site = Grid.GetIndex(x, y);
+            if (Grid.GetTile(site).TopAssetId == "road" || Layer.Doors.Exists(door => door.Tile == site) ||
+                TryGetActorAtTile(site, out _)) return false;
+        }
+        int margin = bounds.MinY - 1;
+        if (!TryUseTile(bounds.MinX, margin, out _) && !TryUseTile(bounds.MaxX, bounds.MaxY + 1, out _)) return false;
+        var id = Place(asset, tile, variant, flip);
+        Resources.Add(id.Value, new SubWorldResourceState { Material = material });
+        return true;
+    }
+
+    private LocalObjectId Place(BuildingAsset asset, int anchorTile, int variant, bool flip)
+    {
+        var id = LocalObjectIds.Allocate();
         AddBuilding(id, asset.id, GetTileCenter(anchorTile), new SubWorldVisual(variant), flip, null, Clock.LocalTime);
         if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
         nextDutyCheck = 0;
-        return true;
+        return id;
     }
 
     /// <summary>检查占地与场地，修士选址和实际动工共用。</summary>
@@ -56,9 +82,14 @@ internal sealed partial class SubWorldRuntime
     /// <summary>预览和落地使用同一候选外观与占地判定。预览只查看下一编号。</summary>
     internal bool PreviewPlacement(BuildingAsset asset, int anchorTile, out int variant, out bool flip)
     {
+        return ResolvePlacement(AllowsBuilding ? asset : null, anchorTile, out variant, out flip);
+    }
+
+    private bool ResolvePlacement(BuildingAsset asset, int anchorTile, out int variant, out bool flip)
+    {
         variant = -1;
         flip = false;
-        if (asset == null || !AllowsBuilding || State != SubWorldRuntimeState.Running ||
+        if (asset == null || State != SubWorldRuntimeState.Running ||
             (uint)anchorTile >= (uint)Grid.TileCount) return false;
         asset.checkSpritesAreLoaded();
         var animations = asset.building_sprites?.animation_data;

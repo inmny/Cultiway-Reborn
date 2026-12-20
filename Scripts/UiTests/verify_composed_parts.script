@@ -429,7 +429,9 @@ double SampleSupply()
     {
         snapshot,
         2,
-        World.world.getCurWorldTime()
+        World.world.getCurWorldTime(),
+        null,
+        Vector2.zero
     };
     devices.GetMethod("Supply", bf).Invoke(null, args);
     return (float)dataType.GetField("Charge", bf).GetValue(args[0]) / (20 - WorldWakanService.GetClean(target));

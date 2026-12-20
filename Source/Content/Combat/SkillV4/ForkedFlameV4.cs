@@ -24,8 +24,12 @@ internal static class ForkedFlameV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
-    private sealed class ForkShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class ForkShape : SpellShape, ISceneBody, IWorldSpellLaunch, IStrikeReach
     {
+        // 正前方只能摸到两支火舌分开前的根部。
+        public (float Min, float Max) StraightReach(Vector3 size) =>
+            (RootReach, Radius * WorldSpellEffects.GroundScale(size) / Mathf.Sin(HalfAngle * Mathf.Deg2Rad));
+
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
@@ -33,9 +37,9 @@ internal static class ForkedFlameV4
             FireArt art = Art(cast.Visuals, part.Step.Index);
             art.Axis = part.Step.Forward;
             Actor actor = cast.Caster;
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = cast.Foot;
             ActorActionControl stance = null;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
             {
                 stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
@@ -107,11 +111,8 @@ internal static class ForkedFlameV4
         private ForkedFlameDrawing drawing;
         private Vector3 foot;
         private float time = ReleaseAt;
-        internal float Linger => (cast.Local != null ? time : Mathf.Max(branches[0].StopAt, branches[1].StopAt)) + drawing.TailTime;
+        internal float Linger => Mathf.Max(branches[0].StopAt, branches[1].StopAt) + drawing.TailTime;
 
-        private WorldTile Tile(Vector2 point) => World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        private bool Allowed(WorldTile tile) => tile != null &&
-            cast.Order.WorldScope?.Allows(cast.WorldAbility, tile) != false;
 
         private void Place(in SpellFrame frame)
         {
@@ -128,10 +129,8 @@ internal static class ForkedFlameV4
             Place(frame);
             float extent = WorldSpellEffects.GroundScale(frame.ContactSize);
             float reach = ForkedFlameCast.Range * extent, radius = Radius * extent;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
             foreach (Branch branch in branches)
-                branch.PreviewReach = cast.Local == null && FirstObstruction(foot, branch.Axis, reach - radius, radius, World.world,
-                    kingdom, cast.Caster.id, Allowed, out _, out _, out float end) ? EdgeAt(end, radius) : reach;
+                branch.PreviewReach = FirstObstruction(foot, branch.Axis, reach - radius, radius, cast, out _, out _, out float end) ? EdgeAt(end, radius) : reach;
             DrawAt(age);
         }
 
@@ -141,17 +140,14 @@ internal static class ForkedFlameV4
             float present = ReleaseAt + frame.LandedAge;
             float scale = WorldSpellEffects.GroundScale(frame.ContactSize);
             float reach = ForkedFlameCast.Range * scale, radius = Radius * scale;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
-            CombatTargeting.CaptureBodies(foot, reach, enemies, touched, bodies);
+            cast.CaptureBodies(foot, reach, touched, bodies);
             found.Clear();
             foreach (Branch branch in branches)
             {
                 if (!float.IsPositiveInfinity(branch.StopAt)) continue;
                 float end = Mathf.Min(present, branch.ReachAt);
                 float first = branch.TipAt(time, reach, radius), last = branch.TipAt(end, reach, radius);
-                bool blocked = FirstObstruction(foot, branch.Axis, last, radius, World.world, kingdom, cast.Caster.id,
-                    Allowed, out Vector3 stop, out string phase, out float limit);
+                bool blocked = FirstObstruction(foot, branch.Axis, last, radius, cast, out Vector3 stop, out string phase, out float limit);
                 float cut = blocked ? Mathf.InverseLerp(first, last, limit) : float.PositiveInfinity;
                 branch.Reach = blocked ? EdgeAt(limit, radius) : last + radius;
                 if (blocked || end >= branch.ReachAt)
@@ -173,7 +169,7 @@ internal static class ForkedFlameV4
                     AbilityCapsule after = old.At(body.Boundary, Mathf.InverseLerp(time, present, end));
                     if (!bounds.Intersects(AbilityContactIndex.Swept(old, after)) ||
                         !AbilityPairSweep.FindWithin(from, to, old, after, 0f, 1f, cut, out float at, out Vector3 hit, out _) ||
-                        !Allowed(Tile(hit)) || !Allowed(Tile(Vector3.Lerp(old.A, after.A, at)))) continue;
+                        !cast.Allows(hit) || !cast.Allows(Vector3.Lerp(old.A, after.A, at))) continue;
                     float clock = Mathf.Lerp(time, end, at), fraction = Mathf.InverseLerp(time, present, clock);
                     if (found.TryGetValue(body.Id, out var priorHit) && priorHit.Fraction <= fraction) continue;
                     found[body.Id] = (fraction, new Meeting(clock, hit, branch.Axis, body.Id));

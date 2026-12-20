@@ -77,6 +77,28 @@ public static partial class WorldInfluence
         return true;
     }
 
+    /// <summary>一次作用只打每座建筑一次。覆盖完成后统一通知寻路和视图。</summary>
+    internal struct SurfaceContact(Core.SubWorlds.Runtime.SubWorldRuntime domain, Core.SubWorlds.Runtime.SubWorldCombat scene)
+    {
+        private HashSet<int> structures;
+        private bool changed;
+
+        internal void Apply(int tile, float power, string material, bool terrain = true)
+        {
+            if (domain.Buildings.TryGetAtTile(tile, out _))
+            {
+                if (ContactBuilding(domain, tile, power * Rules.Strength, material, ref structures) && scene != null)
+                    scene.ObjectChanges++;
+            }
+            else if (terrain && ChangeSurface(domain, tile, material)) changed = true;
+        }
+
+        internal void Publish()
+        {
+            if (changed) domain.PublishTerrain();
+        }
+    }
+
     public static void Select(int index) => Rules = WorldImpactRules.Preset(index);
 
     /// <summary>同地图保存设置与待修复地形。换世界释放所有短时接触。</summary>
@@ -126,21 +148,10 @@ public static partial class WorldInfluence
                 coverage.Refresh();
                 active = coverage.Active;
             }
-            HashSet<int> structures = null;
-            bool altered = false;
+            var contact = new SurfaceContact(domain, world.Local);
             foreach (var site in active)
-            {
-                if (!world.Local.Contains(site.Point)) continue;
-                int tile = world.Local.Site(site.Point);
-                if (domain.Buildings.TryGetAtTile(tile, out _))
-                {
-                    if (ContactBuilding(domain, tile, power * Rules.Strength, material, ref structures)) world.Local.ObjectChanges++;
-                    continue;
-                }
-                if (!ChangeSurface(domain, tile, material)) continue;
-                altered = true;
-            }
-            if (altered) domain.PublishTerrain();
+                if (world.Local.Contains(site.Point)) contact.Apply(world.Local.Site(site.Point), power, material);
+            contact.Publish();
             return;
         }
         var changes = Apply(area, material, skim ? Min(.5f, .34f * power) : power, world.Caster,

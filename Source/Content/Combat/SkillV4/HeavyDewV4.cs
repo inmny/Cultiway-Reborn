@@ -27,7 +27,7 @@ internal static class HeavyDewV4
         ContactEvents =
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(ContactNearest, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, ContactNearest, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(Weaken, "weaken", WeakenTime), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
@@ -53,23 +53,11 @@ internal static class HeavyDewV4
     {
         var world = (WorldSpellCast)context.World;
         Vector3 centre = context.Result.Point;
-        if (!AllowsGround(World.world, centre, world.Order)) return;
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom);
-        Actor nearest = null;
-        float best = float.PositiveInfinity;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, context.Part.Volume.Half.x, enemies))
-        {
-            if (!WallSparkContact.IsGrounded(World.world, actor) || actor.position_height > 0f ||
-                actor.move_jump_offset.y > 0f || actor.isAffectedByLiquid() ||
-                !AllowsGround(World.world, actor.current_position, world.Order)) continue;
-            float distance = (actor.current_position - (Vector2)centre).sqrMagnitude;
-            if (distance > best || distance == best && nearest != null && actor.id >= nearest.id) continue;
-            best = distance;
-            nearest = actor;
-        }
-        if (nearest != null)
-            context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(nearest), nearest.id,
-                direction: context.Part.Frame.Forward));
+        if (world.Local == null ? !AllowsGround(World.world, centre, world.Order) : !world.DryFoot(centre, false)) return;
+        WorldSpellEffects.ContactNearestFoot(context, context.Part.Volume.Half.x, context.Part.Frame.Forward,
+            actor => WallSparkContact.IsGrounded(World.world, actor) && actor.position_height <= 0f &&
+                actor.move_jump_offset.y <= 0f && !actor.isAffectedByLiquid() &&
+                AllowsGround(World.world, actor.current_position, world.Order));
     }
 
     /// <summary>调用原来可刷新的衰弱，只把实际成功的状态交给接续。</summary>

@@ -37,9 +37,9 @@ internal static class RoundThrowV4
         ContactEvents =
         [
             new(SpellEventKind.Released, PrepareFlight, SpellRepeat.OncePerPart),
-            new(SpellEventKind.Ground, SpellOperations.Bind(RingNearest, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, RingNearest, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Stun, SpellOperations.Status("stunned", DroppedBellCast.StunTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(Stun, "stunned", DroppedBellCast.StunTime), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static SpellRecipe Make(SpellShape shape, float windup, TrajectoryRule route,
@@ -79,31 +79,17 @@ internal static class RoundThrowV4
 
     private static void RingNearest(SpellEffectContext context)
     {
-        var cast = (WorldSpellCast)context.World;
-        Vector3 point = context.Result.Point;
         float reach = DroppedBellCast.EchoRadius * WorldSpellEffects.GroundScale(context.Part.Frame.Size);
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        Actor nearest = null;
-        float closest = reach * reach;
-        foreach (Actor candidate in CombatTargeting.EnemiesAround(point, reach, enemies))
-        {
-            if (!DroppedBellCast.IsGrounded(World.world, candidate) || !cast.Allows(candidate.current_position)) continue;
-            float distance = ((Vector2)point - candidate.current_position).sqrMagnitude;
-            if (distance > closest || distance == closest && nearest != null && candidate.id >= nearest.id) continue;
-            nearest = candidate;
-            closest = distance;
-        }
-        if (nearest != null)
-            context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(nearest), nearest.id,
-                direction: context.Result.Direction));
+        WorldSpellEffects.ContactNearestFoot(context, reach, context.Result.Direction,
+            static actor => DroppedBellCast.IsGrounded(World.world, actor));
     }
 
     private static void Stun(SpellEffectContext context)
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
-        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, actor, world.CasterPower);
+        Actor actor = world.ContactPerson(touch.Target);
+        using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.PresentAuthor, actor, world.CasterPower);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(touch.Point) || !DroppedBellCast.TryStun(actor)) return;
         context.EmitStatus(CombatStatusEffects.NativeApplication(actor, WorldboxGame.StatusEffects.Stunned.id));
     }

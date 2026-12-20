@@ -156,38 +156,20 @@ internal sealed class SpellV4Follow
         if (Direction == FollowDirection.ToAim && ((Vector2)(aim - origin)).sqrMagnitude > 1e-6f)
             direction = ((Vector2)(aim - origin)).normalized;
         origin += (Vector3)(direction * Offset);
-        if (world.Local != null)
-        {
-            float cost = payOnSchedule || beginPayment != null ? recipe.UpfrontCost : 0f;
-            var buyer = world.LocalCaster.Person;
-            using var localPayment = buyer != null && cost > 0
-                ? Skills.ConstructionResources.TryBegin(buyer.GetExtend(), resource ?? world.FundingResource, cost) : null;
-            if (buyer == null ? world.LocalCaster.Resource < cost : cost > 0 && localPayment == null) return false;
-            long identity = definition.TargetMode == ActiveAbilityTargetMode.Point ? 0 : localTarget?.Id ?? 0;
-            if (!world.Allows(origin) || !world.Allows(aim) ||
-                !effect.Spawn(recipe, new CastAim(origin, aim, direction, identity), onReleased))
-            {
-                world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
-                return false;
-            }
-            localPayment?.Commit();
-            world.LocalCaster.Resource -= cost;
-            return true;
-        }
         BaseSimObject selected = definition.TargetMode == ActiveAbilityTargetMode.Point ? null : target;
         var order = new ActiveAbilityTarget(selected, aim, attackKingdom: world.AttackKingdom,
             runtimeData: world.Order.RuntimeData, worldScope: world.Order.WorldScope);
         Actor readinessActor = definition.TargetMode == ActiveAbilityTargetMode.Self && target is Actor recipient
             ? recipient : world.Caster;
-        if (definition.Ready?.Invoke(readinessActor) == false ||
+        if (world.Local == null && (definition.Ready?.Invoke(readinessActor) == false ||
             CheckAim && !definition.CanAim(world.Caster, order) ||
-            !CheckAim && definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false ||
+            !CheckAim && definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false) ||
             !world.Allows(origin, permission) || !world.Allows(aim, permission))
         {
             world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");
             return false;
         }
-        if (recipe.Shape is IWorldSpellResolvedAim resolver)
+        if (world.Local == null && recipe.Shape is IWorldSpellResolvedAim resolver)
         {
             var resolved = resolver.ResolveAim(world.Caster, order, out Vector3 point);
             if (resolved == null) return false;
@@ -195,26 +177,35 @@ internal sealed class SpellV4Follow
             recipe = recipe.Copy(resolved);
         }
         resource ??= world.ResourceFor(effect.Part);
-        if (payOnSchedule && recipe.UpfrontCost > 0f)
+        // 预付、物件和人物的后招共用一次排程。只有无身份替身从演武账户取值。
+        var buyer = world.PresentAuthor;
+        bool isolated = world.LocalCaster is { Person: null };
+        float cost = payOnSchedule || beginPayment != null ? recipe.UpfrontCost : 0f;
+        if (isolated) beginPayment = null;
+        else if (payOnSchedule && cost > 0 && buyer != null)
+            beginPayment = () => Skills.ConstructionResources.TryBegin(buyer.GetExtend(), resource, cost);
+        if (cost > 0 && (isolated ? world.LocalCaster.Resource < cost : buyer == null))
         {
-            float cost = recipe.UpfrontCost;
-            beginPayment = () => Skills.ConstructionResources.TryBegin(world.Caster.GetExtend(), resource, cost);
+            world.ReportFollowRejection(effect, definition.Id, "载体失效或资源不足");
+            return false;
         }
         using var payment = beginPayment?.Invoke();
         if (beginPayment != null && payment == null)
         {
-            world.ReportFollowRejection(effect, definition.Id, "载体失效或资源不足");
+            world.ReportFollowRejection(effect, definition.Id, "资源预留失败");
             return false;
         }
         recipe = recipe.Copy();
         recipe.FollowPermission = permission;
         recipe.PaymentResource = resource;
-        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0), onReleased))
+        long identity = definition.TargetMode == ActiveAbilityTargetMode.Point ? 0 : localTarget?.Id ?? selected?.getID() ?? 0;
+        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, identity), onReleased))
         {
             world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
             return false;
         }
         payment?.Commit();
+        if (isolated) world.LocalCaster.Resource -= cost;
         world.ReportFollowAccepted(effect, definition.Id, recipe, origin, direction);
         return true;
     }

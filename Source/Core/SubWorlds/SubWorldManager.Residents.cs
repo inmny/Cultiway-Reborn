@@ -84,6 +84,9 @@ internal sealed partial class SubWorldManager
             if (landed && animation != null && actor.isAlive())
             {
                 // 先在原身份和空间仍有效时确认战果，再撤回。主图入口不能收到第二次坠毁。
+                if (animation.LandingEffect is { } effect)
+                    Content.SubWorlds.SubWorldContent.Impact(visitor.Runtime, actor,
+                        visitor.Local.GetComponent<Components.Position>().value, effect, 5);
                 if (animation.Vertical && TryProject(actor, out var point))
                 {
                     for (int n = 0; n < 24; n++)

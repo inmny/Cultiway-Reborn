@@ -139,7 +139,7 @@ internal sealed class ArtifactDuel : IDisposable
 
     internal Rect Start(SubWorldCombat scene, bool personal)
     {
-        fields = new SpellFieldIndex();
+        fields = scene.Casts.Fields;
         activated = returning = Finished = false;
         launched = 0;
         next = Preparation;
@@ -192,7 +192,6 @@ internal sealed class ArtifactDuel : IDisposable
         }
         for (int i = shots.Count - 1; i >= 0; i--)
         {
-            shots[i].StepLocal();
             if (!shots[i].Settled) continue;
             shots[i].Cancel();
             shots.RemoveAt(i);
@@ -210,7 +209,6 @@ internal sealed class ArtifactDuel : IDisposable
                 var shot = WorldSpellCast.StartLocal(scene, scene.Fighters[0], root, recipe,
                     new CastAim(source, target, Vector2.right, scene.Fighters[1].Id), row.Id, fields);
                 if (shot == null) continue;
-                shot.Opponent = barrier;
                 shot.LocalEffectScale = Value("damage_multiplier") / (pearl ? ArtifactAbilities.PearlBaseMultiplier : recipe.Count);
                 shot.OnPrimaryResult = (result, _) => { if (ArtifactSpellFollow.Accepts(result)) report(result); };
                 shots.Add(shot);

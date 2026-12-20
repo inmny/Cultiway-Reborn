@@ -32,7 +32,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>用人物已经领悟的法术记录受理四代施放。</summary>
 [Dependency(typeof(SkillCastResources), typeof(SkillTrajectories))]
-internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider, IAbilityAimPreview, ICombatStepRoute, ICombatCounterTiming
+internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbilityAimPreview, ICombatStepRoute, ICombatCounterTiming
 {
     /// <summary>已学四代法术在主动能力系统中的来源。</summary>
     internal const string Provider = "content.learned_spell_v4";
@@ -142,6 +142,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     internal static WorldSpellCast StartCast(Actor caster, BasicSpellDefinition spell,
         in ActiveAbilityTarget target, float? powerLevel = null)
     {
+        if (target.Space != null) return target.Space.Launch(caster, spell, target, powerLevel);
         ActiveAbilityTarget order = target;
         var input = new PixelWorldCastInput(caster, spell.AimPoint(caster, order), true,
             order.AttackKingdom, order, powerLevel);
@@ -288,11 +289,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     public bool CanPrepare(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
         => ResolveControlState(caster, handle).CanUse && Resolve(caster, handle).CanPrepareTarget(caster.Base, target);
 
+    public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
+        SpellV4Catalog.RecipeFor(handle.EntryId) != null;
+
     /// <summary>先确认目标和任务仍有效，再按本招登记的条件核对实际瞄准。</summary>
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
         => ResolveControlState(caster, handle).CanUse && target.WorldScope?.IsValid() != false &&
-            Resolve(caster, handle).CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) &&
-            Resolve(caster, handle).CanAim(caster.Base, target);
+            (target.Space != null ? target.Space.Aim(caster.Base, Resolve(caster, handle), out _) :
+                Resolve(caster, handle).CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) &&
+                Resolve(caster, handle).CanAim(caster.Base, target));
 
     /// <summary>正常受理时支付灵力，登记为生效时支付的法术在自己的动作中结算。</summary>
     public bool TryUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin)
@@ -306,7 +311,12 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         runtime.WorldScope = target.WorldScope;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         Vector3 point = target.Position;
-        if (origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
+        if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe != null &&
+            recipe.Shape.ContactOffset(recipe.Size) != 0f &&
+            (!SpellActorActions.AimAtFoot(recipe, caster.Base.current_position, BattleSpellScale.Capacity(caster), ref point) ||
+             !spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom,
+                 worldScope: target.WorldScope)))) return false;
+        if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
         {
             Vector2 foot = caster.Base.current_position;
             var band = SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster));
@@ -318,10 +328,13 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
                 if (!spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom))) return false;
             }
         }
-        var order = new ActiveAbilityTarget(target.Object, point, target.SelectionArea,
-            target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
+        var space = target.Space;
+        var order = space != null ? target.WithRuntime(runtime) : new ActiveAbilityTarget(target.Object, point,
+            target.SelectionArea, target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
         var cast = BeginPaid(caster, handle.Source, spell, recipe, runtime,
-            () => StartCast(caster.Base, spell, order));
+            () => StartCast(caster.Base, spell, order),
+            space == null ? null : () => space.Scene.Owns(space.Source) && space.Source.Alive,
+            space == null ? null : () => space.Scene.Runtime.Battle.Releases++);
         if (cast == null) return false;
         if (target.WorldScope is { TileChanged: { } changed } scope)
         {

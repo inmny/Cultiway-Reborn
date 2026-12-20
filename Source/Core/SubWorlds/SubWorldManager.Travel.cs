@@ -78,6 +78,7 @@ internal sealed partial class SubWorldManager
     {
         if (!actor.TryGetExtend(out var owner)) return;
         owner.Balance = owner.Balance?.Shift(delta);
+        owner.Protection?.Shift(delta);
         foreach (var link in owner.E.GetRelations<StatusRelation>())
         {
             var status = link.status;
@@ -301,7 +302,11 @@ internal sealed partial class SubWorldManager
         if (visitor.Valid && SimulationTime.IsBound)
             ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime);
         var action = visitor.Local.IsNull ? null : visitor.Local.GetComponent<SubWorldMovement>().Animation;
-        if (!visitor.Local.IsNull) visitor.Runtime.RemoveActor(visitor.Local);
+        if (!visitor.Local.IsNull)
+        {
+            visitor.Runtime.Combat?.Depart(visitor.Local.GetComponent<SubWorldActor>().LocalId);
+            visitor.Runtime.RemoveActor(visitor.Local);
+        }
         Actor actor = visitor.Actor;
         if (actor?.data?.id != visitor.Identity) return;
         if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, false);

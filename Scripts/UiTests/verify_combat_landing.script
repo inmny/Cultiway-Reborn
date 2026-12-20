@@ -1,0 +1,135 @@
+// 给空中飞行者致命一击，检查真实落地、地表、遗物和入口见证人。
+using System;
+using Cultiway.Content.Visuals.PixelFx;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Cultiway.Core.Skills.ActiveAbilities;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer = Read(root, "Layer");
+var gate = ((IList)Read(layer, "Doors"))[0];
+int portal = (int)Read(gate, "Tile");
+Check((bool)Call(manager, "ObservePassage", root, portal), "开启下层");
+var next = Call(manager, "Get", Read(gate, "Destination"));
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+var open = new HashSet<int>(((IEnumerable)Call(root, "ReachableGround", portal, 32)).Cast<int>());
+portal = open.OrderByDescending(t => open.Count(n => Vector2.Distance((Vector3)Call(root, "GetTileCenter", n), (Vector3)Call(root, "GetTileCenter", t)) < 4)).First();
+Actor Place(bool pursuing)
+{
+    var actor = World.world.units.createNewUnit(pursuing ? "UFO" : "human", World.world.GetTile(anchor.x, anchor.y - 1), pAdultAge: true);
+    World.world.units.checkContainer();
+    actor.addTrait("super_health");
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Xian>().wakan = 400;
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 2)).Cast<int>().Last() : portal;
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = { null };
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    return actor;
+}
+
+var upper = Read(root, "Clock");
+var lower = Read(next, "Clock");
+var below = Read(next, "Layer");
+void Meet(object space)
+{
+    var state = Read(space, "Layer");
+    state.GetType().GetField("NextEncounter", Flags).SetValue(state, 0d);
+    FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+        .Invoke(null, new[] { manager, space });
+}
+
+var lead = Place(false);
+var ship = Place(true);
+var identity = ship.id;
+var entrance = anchor.building;
+var witness = World.world.units.createNewUnit("human", World.world.GetTile(anchor.x, anchor.y - 1), pAdultAge: true);
+World.world.units.checkContainer();
+var hp = witness.data.health;
+lead.addAggro(ship);
+ship.addAggro(lead);
+Meet(root);
+Call(manager, "ObserveEntrance", entrance);
+var transform = (Transform)Call(manager, "EffectOrigin", Read(root, "InstanceId"));
+var entity = (Entity)Read(visitors[identity], "Local");
+var focus = transform.TransformPoint((Vector3)Call(root, "GetTileCenter", portal) + Vector3.up * 2f);
+void Shot()
+{
+    MoveCamera.instance.focusOn(focus);
+    MoveCamera.instance.forceZoom(10f);
+    World.world.camera.orthographicSize = 10f;
+    World.world.camera.transform.position = new Vector3(focus.x, focus.y, World.world.camera.transform.position.z);
+    World.world.setZoomOrthographic(10f);
+}
+double Now() => (double)Read(upper, "LocalTime");
+for (int i = 0; i < 18; i++) { Shot(); await Game.NextFrame(); }
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "impact");
+var film = PixelFxExport.Begin("坠落", 15, 28, folder);
+double start = Now();
+while (Now() < start + 2) { Shot(); await Game.NextFrame(); }
+var pos = entity.GetComponent<Cultiway.Core.Components.Position>().value;
+var resources = (IDictionary)Read(root, "Resources");
+int initial = resources.Count;
+int affected = (int)Read(layer, "AffectedTiles");
+ship.setHealth(0, pClamp: false);
+float lowest = pos.z;
+while (Now() < start + 5.5) { Shot(); await Game.NextFrame(); if (!entity.IsNull) lowest = Math.Min(lowest, entity.GetComponent<Cultiway.Core.Components.Position>().value.z); }
+PixelFxExport.End();
+await Game.WaitUntil(() => !PixelFxExport.Recording, 5000);
+Call(upper, "SetPaused", true);
+Check(pos.z > 0 && lowest < pos.z && !visitors.Contains(identity), "坠落后仍在场");
+Check(hp == witness.data.health && entrance == anchor.building, "入口遭受异地作用");
+Check(resources.Count == initial + 1 && (int)Read(layer, "AffectedTiles") > affected, "未确认地表或遗物");
+return new { film, altitude = pos.z, lowest, returned = !visitors.Contains(identity), main = hp - witness.data.health, building = entrance == anchor.building, loot = resources.Count - initial, ground = (int)Read(layer, "AffectedTiles") - affected };

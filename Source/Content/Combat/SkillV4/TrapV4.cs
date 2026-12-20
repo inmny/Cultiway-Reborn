@@ -43,7 +43,7 @@ internal static class TrapV4
             static (art, point, direction, age, time) => art.Open(point, direction, age / FumePodCast.PuffFor, time),
             FumePodCast.FoldFor, FumePodCast.PuffFor),
         FumePodCast.WaitFor,
-        new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(ApplyPoison, SpellOperations.Status("poison", FumePodCast.PoisonFor, FumePodCast.PoisonPerSecond)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied));
+        new EffectRule(SpellEventKind.Actor, SpellOperations.OnPerson(ApplyPoison, "poison", FumePodCast.PoisonFor, FumePodCast.PoisonPerSecond), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied));
 
     /// <summary>基础陷阱在指定位置伏地，组合词条可给它别的起点、数量与路线。</summary>
     private static SpellRecipe Build(SpellShape shape, float seconds, EffectRule effect) => new(shape)
@@ -61,11 +61,11 @@ internal static class TrapV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
+        Actor actor = world.ContactPerson(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point) || actor.hasTrait(S_Trait.poison_immune) ||
             CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _)) return;
         context.EmitStatus(CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Poison, FumePodCast.PoisonFor,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
+            world.PresentAuthor, world.CasterPower, ConstructionStatusApplication.Stack, null,
             tickValue: FumePodCast.PoisonPerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison));
     }
 

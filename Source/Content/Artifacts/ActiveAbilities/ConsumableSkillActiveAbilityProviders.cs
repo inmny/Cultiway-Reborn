@@ -22,7 +22,7 @@ namespace Cultiway.Content.Artifacts.ActiveAbilities;
 /// <summary>
 /// 将封存 SkillContainer 的一次性物品适配为统一主动能力。具体载体只负责权限、参数和消耗表现。
 /// </summary>
-internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityProvider, IActiveAbilityTargetAdvisor, IAbilityAimPreview
+internal abstract class ConsumableSkillActiveAbilityProvider : Combat.ISpatialAbility, IActiveAbilityTargetAdvisor, IAbilityAimPreview
 {
     public abstract string Id { get; }
     protected virtual bool UsesMana => false;
@@ -83,12 +83,15 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         return SkillCastCost.GetAffordableStepLimit(caster, payload.Skill, SkillCastFundingSource.Prepaid) > 0;
     }
 
+    public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
+        TryResolve(caster, handle, out var payload) && V4Recipe(payload) != null;
+
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
     {
         if (!TryResolve(caster, handle, out SkillPayload payload)) return false;
         return V4Recipe(payload) is { } spell
             ? CanUseV4(caster, spell, target)
-            : TryCreatePlan(caster, payload.Skill, target, out _);
+            : target.Space == null && TryCreatePlan(caster, payload.Skill, target, out _);
     }
 
     public abstract int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target);
@@ -188,7 +191,8 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
 
     private static bool CanUseV4(ActorExtend caster, BasicSpellDefinition spell, in ActiveAbilityTarget target) =>
         V4Ready(caster, spell) && target.WorldScope?.IsValid() != false &&
-        spell.CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) && spell.CanAim(caster.Base, target);
+        (target.Space != null ? target.Space.Aim(caster.Base, spell, out _) :
+            spell.CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) && spell.CanAim(caster.Base, target));
 
     /// <summary>准备阶段锁住原件，第一拍真正出手时花掉纸张并发布一次预付通知。</summary>
     private bool StartPrepaidSpell(ActorExtend caster, Entity item, SkillPayload payload, BasicSpellDefinition spell,
@@ -200,8 +204,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         runtime.Origin = origin;
         runtime.WorldScope = target.WorldScope;
         runtime.EffectScale = runtime.ResolveEffectScale() * strength / SkillContext.DefaultStrength;
-        var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea, target.ExplicitTargets,
-            target.AttackKingdom, runtime, target.WorldScope);
+        var order = target.WithRuntime(runtime);
         var cast = LearnedSpellV4Abilities.StartCast(actor, spell, order, payload.PowerLevel);
         if (cast == null) return false;
 

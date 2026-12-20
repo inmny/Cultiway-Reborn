@@ -64,22 +64,9 @@ internal static class LightningV4
 
         Vector2 centre = effect.Result.Point;
         if (!Allows(world, centre)) return;
-        if (world.Local != null)
-        {
-            foreach (var actor in world.LocalTargets(centre, Radius(effect.Part.Frame.Size)))
-                if (actor.Foot.z <= LightningCast.GroundHeight)
-                    strike.Footpoints.Add(new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id));
-            return;
-        }
-        Actor caster = world.Caster;
-        var enemies = new CombatTargeting.CastEnemies(caster.id, world.Order.AttackKingdom ?? caster.kingdom,
-            effect.Part.Step.TargetId);
-        foreach (Actor target in CombatTargeting.EnemiesAround(centre, Radius(effect.Part.Frame.Size), enemies))
-        {
-            Vector2 foot = target.current_position;
-            if (target.position_height <= LightningCast.GroundHeight && Allows(world, foot))
-                strike.Footpoints.Add(new SpellEvent(SpellEventKind.Actor, foot, target.id));
-        }
+        foreach (var target in world.Opponents(centre, Radius(effect.Part.Frame.Size), effect.Part.Step.TargetId))
+            if (target.Foot.z <= LightningCast.GroundHeight && Allows(world, target.Foot))
+                strike.Footpoints.Add(new SpellEvent(SpellEventKind.Actor, target.Foot, target.Id));
     }
 
     /// <summary>沿原来的垂直通路结算挡雷，只有剩余雷力才接地并交给原版地表处理。</summary>
@@ -92,30 +79,21 @@ internal static class LightningV4
 
         SpellFrame frame = effect.Part.Frame;
         Strike strike = StrikeFor(world, frame.Seed);
-        if (world.Local != null)
-        {
-            strike.Flashed = 0f;
-            strike.Radius = Radius(frame.Size);
-            strike.GroundFraction = 1f;
-            effect.Emit(new SpellEvent(SpellEventKind.Ground, centre, amount: strike.GroundFraction));
-            return;
-        }
-        Actor caster = world.Caster;
-        Kingdom kingdom = world.Order.AttackKingdom ?? caster.kingdom;
-        strike.Damage = CombatDamageEffects.PrepareDamage(caster, LightningSkills.Basic.Damage * world.EffectScale,
-            ElementComposition.Static.Lightning, damageOrigin: world.OriginFor(effect.Part));
+        Actor caster = world.PresentAuthor;
+        Kingdom kingdom = world.Order.AttackKingdom ?? caster?.kingdom;
+        strike.Damage = world.PrepareHit(effect.Part, LightningSkills.Basic.Damage, ElementComposition.Static.Lightning);
         float power = strike.Damage.Damage;
         if (!(power > 0f)) return;
 
         strike.Flashed = 0f;
         float remaining = ConstructedAbilityService.ConductOverhead(centre, effect.Part.Recipe.Source?.Height ?? LightningSkills.Basic.Height * frame.Size.z,
-            kingdom, caster.id, power, (point, absorbed) =>
+            kingdom, caster?.id ?? 0, power, (point, absorbed) =>
             {
                 strike.Shields.Add(point);
                 effect.Emit(new SpellEvent(SpellEventKind.Blocked, point, amount: absorbed));
-            });
+            }, world);
         Vector3 impact = remaining > 0f ? centre : strike.Shields[strike.Shields.Count - 1];
-        SpatialCombatFeedback.Sound(CombatContactFeedback.Lightning, impact);
+        if (world.Local == null) SpatialCombatFeedback.Sound(CombatContactFeedback.Lightning, impact);
         if (remaining <= 0f) return;
 
         strike.GroundFraction = Mathf.Clamp01(remaining / power);
@@ -146,14 +124,7 @@ internal static class LightningV4
         SpellEvent contact = effect.Result;
         if (!Allows(world, contact.Point)) return;
         Strike strike = StrikeFor(world, effect.Part.Frame.Seed);
-        if (world.Local != null)
-        {
-            WorldSpellEffects.ApplyDamage(effect, LightningSkills.Basic.Damage * strike.GroundFraction, ElementComposition.Static.Lightning);
-            return;
-        }
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(strike.Damage, contact.Target, contact.Point,
-            strike.GroundFraction, result => confirmed(WorldSpellEffects.DamageResult(contact,
-                effect.Part.Frame.Forward, result, contact.Point))));
+        world.QueueHit(effect, strike.Damage, strike.GroundFraction);
     }
 
     /// <summary>同时核对四代施放和原落雷地表操作的许可。</summary>

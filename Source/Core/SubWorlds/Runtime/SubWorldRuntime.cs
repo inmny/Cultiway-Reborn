@@ -22,7 +22,7 @@ internal interface ISubWorldEncounter
     SubWorldCombat.Fighter TargetOf(long local);
     void Strike(long local, AerialAction animation, bool right);
     void Capture();
-    void Depart(long local, SubWorldPassage door, SubWorldRuntime destination);
+    void Depart(long local, SubWorldPassage door = null, SubWorldRuntime destination = null);
 }
 
 /// <summary>

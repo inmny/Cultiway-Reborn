@@ -1,0 +1,254 @@
+// 主图一对百、洞天双阵、深层巨龙和人物志演武同步推进，独立暂停与退出。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Cultiway.UI;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Visuals.PixelFx;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+var reports = new List<object>();
+{
+    LocalizedTextManager.instance.setLanguage("cz");
+    Game.Resume();
+    Config.paused = false;
+    ScrollWindow.hideAllEvent(false);
+    Config.current_map_template = "continent";
+    var previous = World.world.map_stats;
+    Randy.resetSeed(7212);
+    World.world.generateNewMap();
+    await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+    for (int i = 0; i < 60; i++) await Game.NextFrame();
+    Config.paused = true;
+    var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+    var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+    var site = ((IList)Read(field, "Sites"))[0];
+    var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+        (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+    var layer = Read(root, "Layer");
+    var gate = ((IList)Read(layer, "Doors"))[0];
+    int portal = (int)Read(gate, "Tile");
+    int doorTile = portal;
+    Check((bool)Call(manager, "ObservePassage", root, portal), "开启下层");
+    var deep = Call(manager, "Get", Read(gate, "Destination"));
+    var lower = Read(deep, "Clock");
+    // 各场都沿实际通路选择无遮挡的远点。控制目标，避免把自主走位的差别算成弹道误差。
+    var survey = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[] { root }, null);
+    // 出口附近可能贴着山壁。无障碍读档样本还要给整圈待发留出空间，避免把合法拦截误判为读档丢剑。
+    {
+        var open = new HashSet<int>(((IEnumerable)Call(root, "ReachableGround", portal, 32)).Cast<int>());
+        int width = (int)Read(Read(root, "Grid"), "Width");
+        portal = open.OrderByDescending(t => Enumerable.Range(-4, 9).Sum(x =>
+            Enumerable.Range(-4, 9).Count(y => open.Contains(t + x + y * width)))).ThenBy(t => t).First();
+    }
+    var start = (Vector3)Call(root, "GetTileCenter", portal);
+    int destination = ((IEnumerable)Call(root, "ReachableGround", portal, 3)).Cast<int>()
+        .Where(i => (bool)Call(survey, "ClearPath", start, Call(root, "GetTileCenter", i)))
+        .OrderByDescending(i => Vector3.Distance(start, (Vector3)Call(root, "GetTileCenter", i))).First();
+    var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+    var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+    var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+    var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+    var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+    var visitors = (IDictionary)Read(manager, "visitors");
+    Actor Place(bool pursuing, string ability, WorldTile ground = null, string species = null)
+    {
+        var actor = World.world.units.createNewUnit(species ?? (pursuing ? "orc" : "human"), ground ?? World.world.GetTile(anchor.x, anchor.y - 1), pAdultAge: true);
+        World.world.units.checkContainer();
+        actor.addTrait("super_health");
+        var owner = actor.GetExtend();
+        owner.NewCultisys(Cultisyses.Xian);
+        foreach (var previousSkill in ((IEnumerable<Entity>)Call(owner, "GetLearnedSkillsInOrder")).ToArray())
+            Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, previousSkill);
+        owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+        Check((bool)learn.Invoke(null, new object[] { owner, ability }), "学习");
+        owner.SetPowerLevel(3);
+        owner.MarkCultiwayStatsDirty();
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.setHealth(actor.getMaxHealth());
+        owner.GetCultisys<Xian>().wakan = 400;
+        if (ground != null) { actor.setCurrentTilePosition(ground); return actor; }
+        Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+        int tile = species != null ? doorTile : pursuing ? destination : portal;
+        var resident = (Entity)Read(visitors[actor.id], "Local");
+        resident.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+        object[] values = { null };
+        get.Invoke(resident, values);
+        movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+        add.Invoke(resident, values);
+        return actor;
+    }
+    var upper = Read(root, "Clock");
+    void Meet(object space)
+    {
+        var state = Read(space, "Layer");
+        state.GetType().GetField("NextEncounter", Flags).SetValue(state, 0d);
+        FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+            .Invoke(null, new[] { manager, space });
+    }
+    void Engage(Actor first, Actor second)
+    {
+        first.addAggro(second);
+        second.addAggro(first);
+        Meet(root);
+    }
+    int Wounds(object data) => (int)Read(data, "Wounds");
+    double Now(object clock) => (double)Read(clock, "LocalTime");
+    var designType = FindType("Content.Combat.SkillV4.SpellV4Design");
+    var design = Newtonsoft.Json.Linq.JObject.FromObject(new
+    {
+        Rules = 3,
+        Basis = "v4.spirit_blade",
+        Affixes = Array.Empty<string>(),
+        Swarm = new { Window = 2450, Beat = 50, Wave = 5, Shift = 400, Spacing = 130, Extent = 5, Distribute = false }
+    }).ToObject(designType);
+    var author = FindType("Content.Combat.SkillV4.SpellV4Creations");
+    author.GetMethod("Restore", Flags | BindingFlags.Static).Invoke(null, new[] { design });
+    string skill = (string)designType.GetMethod("Identity", Flags).Invoke(design, null);
+    string folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "three-spaces");
+    var cam = World.world.camera;
+    void Shot(Vector3 point)
+    {
+        MoveCamera.instance.focusOn(point);
+        MoveCamera.instance.forceZoom(11f);
+        cam.orthographicSize = 11f;
+        cam.transform.position = new Vector3(point.x, point.y, cam.transform.position.z);
+        World.world.setZoomOrthographic(11f);
+    }
+    async System.Threading.Tasks.Task End()
+    {
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 9000);
+        Check(PixelFxExport.LastError == null, PixelFxExport.LastError);
+    }
+    var widthMain = World.world.tiles_list.Max(tile => tile.x);
+    var home = World.world.tiles_list.First(t => t.x > 15 && t.y > 15 && t.x < widthMain - 22 &&
+        Enumerable.Range(-1, 11).All(i => World.world.GetTile(t.x + i, t.y) is { } h && h.Type.ground && !h.Type.block && !h.hasBuilding()));
+    var dragon = Place(false, "v4.spirit_blade", null, "dragon");
+    var prey = Place(false, "v4.spirit_blade", null, "orc");
+    Check((bool)Call(manager, "Cross", dragon.id, gate), "巨龙未入下层");
+    Check((bool)Call(manager, "Cross", prey.id, gate), "深层对手未入场");
+    dragon.addAggro(prey);
+    prey.addAggro(dragon);
+    Meet(deep);
+    var deepEntity = (Entity)Read(visitors[dragon.id], "Local");
+    object[] flight = { null };
+    get.Invoke(deepEntity, flight);
+    var animation = Read(flight[0], "Animation");
+    var hero = Place(false, skill, home);
+    hero.GetExtend().GetCultisys<Xian>().wakan = 3000;
+    var crowd = new List<Actor>();
+    for (int i = 0; i < 100; i++)
+    {
+        var enemy = World.world.units.createNewUnit("orc", World.world.GetTile(home.x + 4 + i % 6, home.y), pAdultAge: true);
+        enemy.addAggro(hero);
+        hero.addAggro(enemy);
+        crowd.Add(enemy);
+    }
+    World.world.units.checkContainer();
+    var a = Place(false, skill);
+    var b = Place(false, skill);
+    var rival = Place(true, "v4.ice_lance");
+    b.addAggro(rival);
+    rival.addAggro(b);
+    Engage(a, rival);
+    var battle = Read(root, "Combat");
+    var scene = Read(battle, "scene");
+    var transform = (Transform)Call(manager, "EffectOrigin", Read(root, "InstanceId"));
+    var target = Call(scene, "FindPerson", rival.id);
+    Call(target, "Apply", "bound", Now(upper), 10d, 0f);
+    var flags = Flags | BindingFlags.Static;
+    var lookup = FindType("Content.Combat.SkillV4.SpellV4Catalog").GetMethod("RecipeFor", flags);
+    var recipe = lookup.Invoke(null, new object[] { skill });
+    var api = FindType("Content.Combat.SkillV4.SpellRehearsal");
+    using var preview = (IDisposable)api.GetMethod("TryCreate", flags).Invoke(null, new[] { recipe });
+    var simulated = Read(preview, "Scene");
+    Call(manager, "FocusMainWorld");
+    var focus = new Vector3(home.x, home.y) + new Vector3(4, 1);
+    for (int i = 0; i < 20; i++) { Shot(focus); await Game.NextFrame(); }
+    var handles = new List<ActiveAbilityHandle>();
+    bool Issue(Actor actor)
+    {
+        actor.GetExtend().GetCultisys<Xian>().wakan = 3000;
+        actor.attack_timer = 0;
+        handles.Clear();
+        ActiveAbilityService.Collect(actor.GetExtend(), handles);
+        var body = Call(scene, "FindPerson", actor.id);
+        var siteOrder = Activator.CreateInstance(FindType("Content.Combat.BattleOrder"), Flags, null, new object[] { scene, body, target, transform }, null);
+        var order = (ActiveAbilityTarget)Activator.CreateInstance(typeof(ActiveAbilityTarget), Flags, null, new object[] { siteOrder, default(Cultiway.Core.Skills.Components.SkillCastRuntimeData) }, null);
+        return ActiveAbilityService.TryUse(actor.GetExtend(), handles.First(h => h.EntryId == skill), order, ActiveAbilityUseOrigin.Script);
+    }
+    var main = PixelFxExport.Begin("四地并行", 22, 25, folder);
+    bool one = Issue(a), two = Issue(b);
+    double mainStart = World.world.getCurWorldTime();
+    double since = Now(upper);
+    Call(lower, "SetPaused", true);
+    double frozen = Now(lower);
+    Config.paused = false;
+    int high = 0;
+    int Peak() => ((IEnumerable)Read(battle, "spells")).Cast<object>().Sum(cast => ((IList)Read(Read(cast, "runner"), "Parts")).Count);
+    while (World.world.getCurWorldTime() < mainStart + 1.2)
+    {
+        Call(preview, "Advance", .05f);
+        high = Math.Max(high, Peak());
+        Shot(focus);
+        await Game.NextFrame();
+    }
+    bool isolated = Now(lower) == frozen && Now(upper) > since;
+    Call(lower, "SetPaused", false);
+    while (World.world.getCurWorldTime() < mainStart + 4)
+    {
+        Call(preview, "Advance", .05f);
+        Shot(focus);
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+    await End();
+    var beforeClose = Now(upper);
+    var testShots = Read(simulated, "Released");
+    preview.Dispose();
+    await Game.WaitUntil(() => Now(upper) > beforeClose + .3, 300);
+    var advanced = Now(lower) > frozen;
+    Check(one && two && high >= 100, "双阵同时受理");
+    Check(isolated && advanced && (bool)Read(simulated, "Closed") && (int)testShots > 0, "场地停表、释放或退出异常");
+    Check((int)Read(animation, "Attacks") > 0, "深层未接敌");
+    foreach (var space in (IEnumerable)Read(manager, "Worlds")) Call(Read(space, "Clock"), "SetPaused", true);
+    reports.Add(new
+    {
+        main,
+        one,
+        two,
+        high,
+        isolated,
+        advanced,
+        closed = Read(simulated, "Closed"),
+        testShots,
+        deep = Read(animation, "Attacks"),
+        sources = Read(scene, "Released"),
+        loss = Wounds(layer),
+        crowd = crowd.Count,
+        affected = crowd.Count(x => x.data == null || !x.isAlive() || x.getHealthRatio() < 1)
+    });
+}
+return reports;

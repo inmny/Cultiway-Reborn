@@ -131,16 +131,11 @@ internal sealed partial class WorldSpellCast
         {
             Vector3 end = origin + ray * distance;
             float at = FindFlightWall(new SpellFlightSegment(origin, end), .12f, world);
-            if (world.Local != null)
-            {
-                if (world.Opponent != null && world.Opponent.runner.FindBarrier(origin, end, .1f, out _, out float block))
-                    at = Min(at, block);
-            }
-            else
+            if (world.FindScreen(origin, end, .1f, out var hit)) at = Min(at, hit.Fraction);
+            if (world.Local == null)
             {
                 var caster = world.Caster;
                 var kingdom = world.AttackKingdom ?? caster.kingdom;
-                if (FindBarrier(caster, caster.id, kingdom, origin, end, .1f, out var hit)) at = Min(at, hit.Fraction);
                 var start = new AbilityCapsule(0, origin, origin, .1f, null);
                 var finish = new AbilityCapsule(0, end, end, .1f, null);
                 if (ConstructedAbilityService.TryClipCrossBlades(start, finish, kingdom, caster.id, out float block, out _))

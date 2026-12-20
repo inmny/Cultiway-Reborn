@@ -67,7 +67,7 @@ internal sealed partial class KnightDuel
                 hit = contact;
             }
             float damage = Strength * flight.Power;
-            var guard = scene.FindGuard?.Invoke(caster, flight.Last, point, .09f, damage);
+            var guard = scene.FindGuard(caster, flight.Last, point, .09f, damage);
             bool blocked = guard.HasValue && guard.Value.Fraction < first;
             Vector3 end = blocked ? guard.Value.Result.Point : victim != null ? hit : point;
             if (!scene.ClearPath(flight.Last, end)) arrows.RemoveAt(i);

@@ -1,3 +1,4 @@
+using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -81,7 +82,7 @@ internal static class WearableGuardV4
             root => create(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    internal abstract class Guard(WorldSpellCast cast, Dictionary<long, ISpellDamageGuard> active, float capacity)
+    internal abstract class Guard(WorldSpellCast cast, Dictionary<long, ISpellDamageGuard> active, float capacity, float duration)
         : IWorldSpellSurface, ISpellDamageGuard
     {
         protected readonly MapBox Map = World.world;
@@ -89,6 +90,7 @@ internal static class WearableGuardV4
         protected long WearerId { get; private set; }
         protected Core.SubWorlds.Runtime.SubWorldCombat.Fighter LocalWearer { get; private set; }
         protected float Age => (float)((cast.Local?.Time ?? Map.getCurWorldTime()) - startedAt);
+        protected float LocalRemaining => LocalWearer.ShieldAt(cast.Local.Time);
         protected abstract void LocalHit(Vector3 point, float absorbed);
 
         internal void AttachLocal(SpellEffectContext context)
@@ -97,21 +99,34 @@ internal static class WearableGuardV4
             if (wearer == null || wearer.OnAbsorb != null) return;
             LocalWearer = wearer;
             startedAt = cast.Local.Time;
-            wearer.Shield = Strength = capacity * cast.EffectScale;
+            Strength = capacity * cast.EffectScale;
+            if (wearer.Person != null) wearer.Protection = Install(wearer.Person, Strength);
+            else wearer.Shield = Strength;
             wearer.OnAbsorb = (amount, point) =>
             {
                 LocalHit(point, amount);
                 context.Emit(new SpellEvent(SpellEventKind.Blocked, point, wearer.Id, amount, Vector2.right, SpellSubject.Actor));
             };
-            wearer.Apply("guard", cast.Local.Time, context.Part.Recipe.AfterTravel);
-            context.Emit(SpellOperations.Applied(wearer, "guard", context.Part.Recipe.AfterTravel));
+            wearer.Apply("guard", cast.Local.Time, duration);
+            context.Emit(SpellOperations.Applied(wearer, "guard", duration));
         }
         protected bool Live => Map == World.world && Wearer?.data != null && Wearer.data == identity &&
-            Wearer.id == WearerId && Wearer.isAlive();
+            Wearer.id == WearerId && Wearer.isAlive() && !ModClass.I.SubWorldManager.IsAway(Wearer);
         protected bool InScope => Live && cast.Order.WorldScope?.IsValid() != false && cast.Allows(Wearer.current_position);
         protected SpellEffectContext Activation;
-        protected float Remaining;
-        public float Available => InScope ? Remaining : 0f;
+        private Core.Combat.PersonalProtection.Charge charge;
+        protected ref float Remaining => ref charge.Remaining;
+
+        /// <summary>实际容量只存在于本人，两个世界的画稿都观察同一个数值。</summary>
+        private Core.Combat.PersonalProtection.Charge Install(Actor actor, float strength)
+        {
+            var state = actor.GetExtend().Protection ??= new Core.Combat.PersonalProtection();
+            charge = new Core.Combat.PersonalProtection.Charge { Remaining = strength, Until = startedAt + duration };
+            if (active == SpiritGuardDamageHook.SpiritGuards) state.Spirit = charge;
+            else state.Clay = charge;
+            return charge;
+        }
+        public float Available => InScope && charge != null && Age < duration ? Remaining : 0f;
         internal float Strength { get; private set; }
         internal bool Delivered, Incoming;
         public bool IsPresent => Wearer != null;
@@ -126,7 +141,7 @@ internal static class WearableGuardV4
             identity = actor.data;
             Activation = context;
             startedAt = Map.getCurWorldTime();
-            Remaining = Strength = capacity * cast.EffectScale;
+            Install(actor, Strength = capacity * cast.EffectScale);
             return true;
         }
 

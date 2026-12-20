@@ -69,6 +69,7 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal Sprite Frame;
         /// <summary>保留构造执行器的当前握点，动作结束即释放。</summary>
         internal Content.KnightCombat.KnightDuel Weapon;
+        internal Action<SpellEvent> WeaponResult;
 
         /// <summary>局部战场与人物详情共用同一套出手、收势和独立受击姿态。</summary>
         internal ActorActionPose Pose(double now, ActorActionId motion, float preparation, float age, bool ready)
@@ -131,7 +132,11 @@ internal sealed class SubWorldCombat : IFlightSurface
         internal Func<ElementComposition, float> MasteryMultiplier = static _ => 1f;
         internal readonly float[] Armor = new float[9];
         internal int Health;
+        /// <summary>无身份的参演者和早期存档的简单防护。</summary>
         internal float Shield;
+        /// <summary>真实人物的护持由原身份保存，场内只取同一份容量。</summary>
+        internal PersonalProtection.Charge Protection;
+        internal float ShieldAt(double now) => Protection == null ? Shield : now < Protection.Until ? Protection.Remaining : 0f;
         internal Action<float, Vector3> OnAbsorb;
         internal int Growth;
         internal Vector3 Velocity;
@@ -220,6 +225,8 @@ internal sealed class SubWorldCombat : IFlightSurface
     internal readonly SubWorldRuntime Runtime;
     internal Fighter FindPerson(long id) => fighters.Find(f => f.Active && f.Person?.data?.id == id);
     internal readonly HashSet<int> Frozen = new(), Scorched = new(), Burning = new();
+    /// <summary>当前实例和演武均与主图共用施放队列，独占本场数据。</summary>
+    internal readonly Content.Combat.CombatCastBatch Casts = new();
     private long serial;
     internal long NextCast() => Runtime == null ? ++serial : ++Runtime.Battle.LastAction;
     internal readonly Dictionary<int, string> Materials = new();
@@ -246,7 +253,10 @@ internal sealed class SubWorldCombat : IFlightSurface
         return amount;
     }
     internal Fighter Structure;
-    internal double FrozenUntil;
+    /// <summary>演武布景提供的同阵营载体，正式空间由实际契约和器物选择。</summary>
+    internal Fighter Station;
+    /// <summary>按照本场已确认的区域判断人物，不冻结场外其他行动。</summary>
+    internal bool FrozenAt(Fighter body) => Content.Combat.SkillV4.TimeStopV4.Stops(Casts.Fields.Stops, body, body.Foot, Time);
     internal int Changes, Purged, Moves, ObjectChanges, UsedItems;
     internal float Recovered, Drained;
 
@@ -268,8 +278,31 @@ internal sealed class SubWorldCombat : IFlightSurface
 
     /// <summary>正式交锋只借用当前实例的地形和时钟，受击直接交给真实身份。</summary>
     internal Fighter Attacker;
-    /// <summary>取得真实持物上第一个可以挡实的面。</summary>
-    internal Func<Fighter, Vector3, Vector3, float, float, SpellContact?> FindGuard;
+    /// <summary>演武、箭矢和当地来客共用同一个护面查询。先选最近有效面，确认时才消耗。</summary>
+    internal SpellContact? FindGuard(Fighter shooter, Vector3 from, Vector3 to, float radius, float force)
+    {
+        if (force <= 0f) return null;
+        Fighter defender = null;
+        float first = float.PositiveInfinity;
+        foreach (var body in fighters)
+        {
+            if (body.Weapon == null || !body.Alive || body.Allied(shooter) ||
+                !body.Weapon.Guard(from, to, radius, out float fraction) || fraction >= first) continue;
+            first = fraction;
+            defender = body;
+        }
+        if (defender == null) return null;
+        Vector3 point = Vector3.Lerp(from, to, first);
+        var guard = defender.Weapon;
+        return new SpellContact(first, new SpellEvent(SpellEventKind.Blocked, point, defender.Id,
+            guard.BlockAmount(force), (to - from).normalized), () =>
+        {
+            if (Closed || defender.Weapon != guard || !defender.Alive) return;
+            float blocked = guard.Block(this, shooter.Id, point, force, defender.WeaponResult);
+            if (blocked > 0 && Runtime != null) Runtime.Battle.GuardContacts++;
+        });
+    }
+
     internal delegate DamageSettlement Settle(Fighter source, Fighter victim, float amount,
         ElementComposition element, Vector3? point, AttackType kind = AttackType.Other, float? power = null);
     internal Settle ConfirmHit;
@@ -363,7 +396,7 @@ internal sealed class SubWorldCombat : IFlightSurface
     /// <summary>每步先交回之前已经排队的结果，回执中的追加请求推迟到下一步。</summary>
     internal void Flush()
     {
-        foreach (var fighter in fighters) fighter.AdvanceForce(this);
+        foreach (var fighter in fighters) if (!FrozenAt(fighter)) fighter.AdvanceForce(this);
         int count = pending.Count;
         while (count-- > 0 && !Closed) pending.Dequeue()();
     }
@@ -378,6 +411,7 @@ internal sealed class SubWorldCombat : IFlightSurface
     internal void Close()
     {
         Closed = true;
+        Casts.Clear();
         pending.Clear();
         fighters.Clear();
     }

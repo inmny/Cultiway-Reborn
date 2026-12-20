@@ -50,20 +50,23 @@ internal static class RebuffTideCast
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor) &&
         !ActorActionControl.IsBusy(actor.id);
 
-    internal static float LaneFront(Actor caster, Vector2 origin, Vector2 forward, float lane, float size,
-        ConstructionWorldScope scope, string ability)
+    internal static float LaneFront(SkillV4.WorldSpellCast cast, Vector2 origin, Vector2 forward, float lane, float size)
     {
         Vector2 side = new(-forward.y, forward.x);
         Vector2 start = origin + side * (lane * HalfWidth * size) + forward * Near;
-        return WindStepCast.GroundStepPathIsOpen(caster, World.world, origin, start, scope, ability)
-            ? Near + OpenDistance(caster, start, forward, (Far - .34f * lane * lane) * size - Near, scope, ability)
+        return PathOpen(cast, cast.Caster, origin, start)
+            ? Near + OpenDistance(cast, cast.Caster, start, forward, (Far - .34f * lane * lane) * size - Near)
             : Near;
     }
 
-    internal static float OpenDistance(Actor actor, Vector2 start, Vector2 forward, float requested,
-        ConstructionWorldScope scope, string ability, bool checkSupport = false)
+    internal static bool PathOpen(SkillV4.WorldSpellCast cast, Actor actor, Vector2 start, Vector2 end) =>
+        cast.Local != null ? cast.Local.ClearPath(start, end) && cast.DryFoot(end, true) :
+            WindStepCast.GroundStepPathIsOpen(actor, World.world, start, end, cast.Order.WorldScope, cast.WorldAbility);
+
+    internal static float OpenDistance(SkillV4.WorldSpellCast cast, Actor actor, Vector2 start, Vector2 forward,
+        float requested, bool checkSupport = false)
     {
-        if (checkSupport)
+        if (checkSupport && cast.Local == null)
         {
             var terrain = ConstructedAbilityService.BodyTerrain;
             float height = SpatialActorPose.Height(actor);
@@ -93,8 +96,7 @@ internal static class RebuffTideCast
         }
         return Mathf.Max(0f, open - StopGap);
 
-        bool Open(float distance) => WindStepCast.GroundStepPathIsOpen(actor, World.world,
-            start, start + forward * distance, scope, ability);
+        bool Open(float distance) => PathOpen(cast, actor, start, start + forward * distance);
     }
 
     /// <summary>鞋底必须贴在原版地面，划船、飘浮及搭乘中的人物不参与。</summary>

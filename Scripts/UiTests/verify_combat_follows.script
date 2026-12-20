@@ -1,0 +1,43 @@
+// 飞剑、冰枪和火球共用同一组词条，按实伤和挡实分别确认接续。
+using System;
+using System.Reflection;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using Cultiway.Core.Skills.Spells;
+if (!UnityEngine.Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("隔离场次");
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var designType = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design");
+var catalog = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog");
+var compile = catalog.GetMethod("CompileDesign", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+var result = new List<object>();
+var api = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellRehearsal");
+const BindingFlags all = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+Game.Resume();
+Config.paused = true;
+foreach (var id in new[] { "v4.spirit_blade", "v4.fireball", "v4.ice_lance" })
+    foreach (var barrier in new[] { false, true })
+    {
+        var design = JObject.FromObject(new
+        {
+            Rules = 3, Basis = id, Affixes = new[] { "orbit_release" },
+            Stages = new[]
+            {
+                new { On = SpellEventKind.Damage, Spell = "v4.lightning" },
+                new { On = SpellEventKind.Damage, Spell = "v4.frost_bank" },
+                new { On = SpellEventKind.Blocked, Spell = "v4.returning_disc" }
+            }
+        }).ToObject(designType);
+        var compiled = compile.Invoke(null, new[] { design });
+        var recipe = (SpellRecipe)compiled.GetType().GetProperty("Recipe", all).GetValue(compiled);
+        using var session = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new object[] { recipe });
+        if (barrier) api.GetMethod("Restart", all).Invoke(session, new object[] { true, false });
+        var scene = api.GetProperty("Scene", all).GetValue(session);
+        int Stat(string key) => (int)scene.GetType().GetField(key, all).GetValue(scene);
+        for (int i = 0; i < 150 && !(bool)api.GetProperty("Finished", all).GetValue(session); i++) api.GetMethod("Advance", all).Invoke(session, new object[] { .1f });
+        if (barrier ? Stat("Intercepts") == 0 || Stat("FollowUps") != 1 || Stat("HealthLost") > 0 :
+            Stat("FollowUps") != 2 || Stat("HealthLost") == 0 || Stat("Applications") == 0)
+            throw new Exception(id + " 接续次数或作用错误");
+        result.Add(new { id, barrier, hits = Stat("HealthLost"), blocks = Stat("Intercepts"), follow = Stat("FollowUps"), shots = Stat("Released"), status = Stat("Applications"), missing = Stat("MissingTarget"), slots = Stat("UnavailableSlot") });
+        await Game.NextFrame();
+    }
+return result;

@@ -16,17 +16,19 @@ internal static class MoonCrescentV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchCrescent, SpellOperations.Touch), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, TouchCrescent, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg)],
     };
 
-    private static Kingdom EnemiesOf(WorldSpellCast cast) => cast.AttackKingdom ?? cast.Caster.kingdom;
+    private static bool OnLand(WorldSpellCast cast, Vector2 point) => cast.Local != null
+        ? cast.DryFoot(point, false) : IsLand(TileAt(World.world, point), cast.Order);
 
     private static bool Exposed(WorldSpellCast cast, Vector2 centre, Vector2 point) =>
-        cast.Allows(point) && IsLand(TileAt(World.world, point), cast.Order) &&
-        ClearPath(World.world, centre, point, EnemiesOf(cast), cast.Caster.id, cast.Order);
+        cast.Allows(point) && OnLand(cast, point) && (cast.Local != null
+            ? cast.Local.ClearPath(centre, point) && !cast.FindScreen(centre, point, 0f, out _)
+            : ClearPath(World.world, centre, point, cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, cast.Order));
 
     private static MoonCrescentShape Band(in SpellFrame frame, float scale) =>
         new(frame.Position, frame.Forward, scale);
@@ -36,10 +38,10 @@ internal static class MoonCrescentV4
         var cast = (WorldSpellCast)context.World;
         SpellFrame frame = context.Part.Frame;
         Vector2 centre = frame.Position;
-        if (frame.Position.z > .03f || !cast.Allows(centre) || !IsLand(TileAt(World.world, centre), cast.Order))
+        if (frame.Position.z > .03f || !cast.Allows(centre) || !OnLand(cast, centre))
             return;
         if (context.Part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still &&
-            !ClearPath(World.world, cast.Caster.current_position, centre, EnemiesOf(cast), cast.Caster.id, cast.Order))
+            !Exposed(cast, cast.Foot, centre))
             return;
 
         float scale = WorldSpellEffects.GroundScale(frame.Size);
@@ -49,16 +51,15 @@ internal static class MoonCrescentV4
         var ground = GroundCoverageV4.Resolve(cast, circle, context.Part.Step.FollowPermission, GroundCoverageV4.Surface.Ground,
             point => band.TrySample(point, out _, out _) && Exposed(cast, centre, point));
         if (Exposed(cast, centre, spine))
-            context.Emit(new SpellEvent(SpellEventKind.Ground, spine, TileAt(World.world, spine).tile_id,
+            context.Emit(new SpellEvent(SpellEventKind.Ground, spine, cast.Local?.Site(spine) ?? TileAt(World.world, spine).tile_id,
                 direction: band.Forward, ground: ground));
         else WorldInfluence.Contact(context, ground);
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, EnemiesOf(cast));
-        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, MoonCrescentShape.Reach * scale, enemies))
+        foreach (var target in cast.Opponents(centre, MoonCrescentShape.Reach * scale))
         {
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            if (foot.z <= GroundReach && !actor.isInAir() && band.TrySample(foot, out _, out _) &&
+            Vector3 foot = target.Foot;
+            if (foot.z <= GroundReach && (cast.Local != null || !target.Person.isInAir()) && band.TrySample(foot, out _, out _) &&
                 Exposed(cast, centre, foot) && WorldSpellEffects.IncludesGround(ground, foot))
-                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: band.Forward, ground: ground));
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id, direction: band.Forward, ground: ground));
         }
     }
 
@@ -67,6 +68,8 @@ internal static class MoonCrescentV4
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             step.Aim.z <= .03f && IsLand(TileAt(World.world, step.Aim),
                 new ActiveAbilityTarget(null, step.Aim, worldScope: cast.Order.WorldScope));
+
+        public override float ContactOffset(Vector3 size) => MoonCrescentShape.SpineRadius * WorldSpellEffects.GroundScale(size);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, MoonCrescentShape.Reach);

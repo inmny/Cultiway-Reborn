@@ -57,6 +57,8 @@ Actor Place(bool pursuing)
     actor.addTrait("super_health");
     var owner = actor.GetExtend();
     owner.NewCultisys(Cultisyses.Xian);
+    foreach (var previousSkill in ((IEnumerable<Entity>)Call(owner, "GetLearnedSkillsInOrder")).ToArray())
+        Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, previousSkill);
     owner.GetCultisys<Xian>().level = XianLevels.Jindan;
     Check((bool)learn.Invoke(null, new object[] {owner, pursuing ? "v4.ice_lance" : "v4.fireball"}), "学习");
     owner.SetPowerLevel(3);
@@ -65,8 +67,14 @@ Actor Place(bool pursuing)
     actor.updateStats();
     actor.setHealth(actor.getMaxHealth());
     owner.GetCultisys<Xian>().wakan = 400;
+    actor.setMana(0);
     Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
-    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 5)).Cast<int>().Last() : portal;
+    // 两方必须有实际的直射通路，随机门位的山墙不能影响跨层时钟对照。
+    var terrain = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null, new object[]{root}, null);
+    var origin = (Vector3)Call(root,"GetTileCenter",portal);
+    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 5)).Cast<int>()
+        .Where(t => (bool)Call(terrain,"ClearPath",origin,Call(root,"GetTileCenter",t)))
+        .OrderByDescending(t => Vector3.Distance(origin,(Vector3)Call(root,"GetTileCenter",t))).First() : portal;
     var local = (Entity)Read(visitors[actor.id], "Local");
     local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
     object[] values = {null};
@@ -165,7 +173,12 @@ Check(!(bool)Read(body, "Active"), "旧层仍可命中离场者");
 var movedLedger = Read(lead.GetExtend(), "Balance");
 Check(Math.Abs(Limit(movedLedger, Now(lower)) - .55f) < .001f &&
       Limit(movedLedger, Now(lower) + 12.1) == 1f, "换层重置了递减或将绝对时刻带入了下层");
-await Game.WaitUntil(() => Read(visitors[rival.id], "Runtime") == next, 1200);
+async System.Threading.Tasks.Task WaitBattle(Func<bool> ready, string label)
+{
+    for (int frame = 0; frame < 1200 && !ready(); frame++) await Game.NextFrame();
+    Check(ready(), $"{label} 超时，伤害 {Wounds(layer)} / {Wounds(below)}，时间 {Now(upper)} / {Now(lower)}");
+}
+await WaitBattle(() => Read(visitors[rival.id], "Runtime") == next, "跨门追击");
 Check(Read(visitors[lead.id], "Runtime") == next, "双方进入同一层");
 var current = Read(Read(next, "Combat"), "scene");
 var moved = Call(current, "FindPerson", lead.id);
@@ -175,17 +188,17 @@ Check(!(bool)Call(current, "Owns", body), "同号旧对象串入新层");
 var a = Place(false);
 var b = Place(true);
 Engage(a, b);
-await Game.WaitUntil(() => Wounds(layer) > 0 && Wounds(below) > 0, 1200);
+await WaitBattle(() => Wounds(layer) > 0 && Wounds(below) > 0, "上下两处接敌");
 int upperBefore = Wounds(layer), lowerBefore = Wounds(below);
 double frozen = Now(lower);
 Call(lower, "SetPaused", true);
 try
 {
-    await Game.WaitUntil(() => Wounds(layer) > upperBefore, 1200);
+    await WaitBattle(() => Wounds(layer) > upperBefore, "下层暂停期间上层交战");
     Check(Now(lower) == frozen && Wounds(below) == lowerBefore, "暂停层仍在推进");
 }
 finally { Call(lower, "SetPaused", false); }
-await Game.WaitUntil(() => Wounds(below) > lowerBefore, 1200);
+await WaitBattle(() => Wounds(below) > lowerBefore, "下层恢复");
 Check((int)Read(layer, "Pursued") == 1 && ((IDictionary)Read(layer, "Following")).Count == 0,
     "只有一次追击且待办清空");
 // 用正式存档覆盖暂停中的交锋。换图后只按持久身份重新取得当地对象。

@@ -179,7 +179,10 @@ internal static partial class SpellV4Catalog
         if (recipe.Count != 1 || recipe.SingleActivation || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition))
             return result.ToArray();
         if (recipe.Shape is IWorldSpellReturningProjectile) result.Add(ReturnSweep);
-        if (recipe.Shape is IWorldSpellOpeningProjectile) result.AddRange([OrbitRelease, DeepOrbitRelease]);
+        // 能从新起点沿给定方向离手，且在任意场地自行扫掠的法体可以使用同一候发轨迹。
+        if (recipe.Shape is IWorldSpellOpeningProjectile ||
+            recipe.Shape is ISceneContacts and IWorldSpellDirectionalFollow && Launches(recipe))
+            result.AddRange([OrbitRelease, DeepOrbitRelease]);
         bool standardFlight = Launches(recipe) && recipe.DurationByStep == null &&
             recipe.Shape is not (IWorldSpellContacts or IWorldSpellLaunch);
         if (standardFlight)
@@ -217,14 +220,20 @@ internal static partial class SpellV4Catalog
     internal static bool OwnsMotion(BasicSpellDefinition definition, SpellRecipe recipe) =>
         recipe.NeedsMotion || recipe.Shape is IWorldSpellMotion && GroupFor(definition, recipe) == GroupMode.None;
 
-    /// <summary>共用阵位使用实际离手位置，原术接管的运动和按路程计时的轨迹继续生效。</summary>
-    private static void FormProjectiles(BasicSpellDefinition definition, SpellRecipe basis, SpellRecipe recipe)
+    /// <summary>离手后参与墙面与屏障的相交、停止和回执，保留原始接触强度。</summary>
+    private static void EnableFlightBarriers(SpellRecipe recipe)
     {
-        if (recipe.Source == null) recipe.Origin = SpellOrigins.AboveSource(1.12f);
         var contact = recipe.Contact;
         const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
         recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
             contact.Barrier, contact.RepeatContacts, contact.Force);
+    }
+
+    /// <summary>共用阵位使用实际离手位置，原术接管的运动和按路程计时的轨迹继续生效。</summary>
+    private static void FormProjectiles(BasicSpellDefinition definition, SpellRecipe basis, SpellRecipe recipe)
+    {
+        if (recipe.Source == null) recipe.Origin = SpellOrigins.AboveSource(1.12f);
+        EnableFlightBarriers(recipe);
         if (recipe.FlightRoute != SpellFlightRoute.Native || recipe.Trajectory != basis.Trajectory) return;
         if (basis.ElevatedTrajectory != null) recipe.Trajectory = basis.ElevatedTrajectory;
         else if (GroupFor(definition, basis) == GroupMode.RoutedFlight &&
@@ -362,6 +371,7 @@ internal static partial class SpellV4Catalog
             recipe.Windup = Mathf.Max(recipe.Windup, .15f + swarm.Shift * .001f);
             if (mode is GroupMode.NativeFlight or GroupMode.RoutedFlight) FormProjectiles(main.Definition, main.Recipe, recipe);
         }
+        if (recipe.Penetrations > 0 || recipe.Opening.Seconds > 0f && Launches(recipe)) EnableFlightBarriers(recipe);
         int intrinsicRules = recipe.Effects.Count;
         SpellRecipe followRecipe = null;
         float followCost = 0f;
@@ -393,13 +403,6 @@ internal static partial class SpellV4Catalog
             followCost = follow.Cost;
         }
 
-        if (recipe.Penetrations > 0)
-        {
-            var contact = recipe.Contact;
-            const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
-            recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
-                contact.Barrier, contact.RepeatContacts, contact.Force);
-        }
         if ((recipe.Changes & ScaleChange.Divide) != 0 && (recipe.Swarm?.Guided == true ||
             recipe.FlightRoute == SpellFlightRoute.Return || recipe.Swarm?.Path.Contains(SpellFlightRoute.Return) == true))
             throw new InvalidDataException("分化后的法体不能再占用原来的归阵位置");

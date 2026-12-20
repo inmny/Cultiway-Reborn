@@ -113,6 +113,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     public void Dispose()
     {
         Balance = null;
+        Protection = null;
         if (!e.IsNull)
         {
             ModClass.I.CommandBuffer.AddTag<TagRecycle>(e.Id);
@@ -301,6 +302,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     /// <summary>当前身体在本世界的受控记录，不随存档复制。</summary>
     internal CombatBalance Balance;
+    /// <summary>个人护持跟随身份，屏障和画面归各自所在世界。</summary>
+    internal PersonalProtection Protection;
 
     public float GetPowerLevel()
     {

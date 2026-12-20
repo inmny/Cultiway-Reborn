@@ -19,7 +19,7 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>通过专用执行逻辑向玩家和 AI 公开角色已经学会的骑士战技。</summary>
-internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, IAbilityAimPreview
+internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, IAbilityAimPreview
 {
     internal const string ProviderId = "content.knight_techniques";
 
@@ -118,8 +118,20 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
         result.Mark(end, false);
     }
 
+    public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
+        TryResolveHandle(caster, handle, out _, out _) && Describe(caster, handle).Plan?.Body != null;
+
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
     {
+        if (target.Space is { } order)
+        {
+            if (!order.Valid(caster.Base) || !Readiness(caster, handle, false).CanUse ||
+                !TryResolveHandle(caster, handle, out var move, out _)) return false;
+            var plan = Describe(caster, handle).Plan;
+            float distance = Vector3.Distance(order.Source.Foot, order.Target.Foot);
+            return plan?.Body != null && (plan.Body.Guard.Enabled ||
+                distance >= move.ActiveUse.Maneuver.Min && distance <= move.ActiveUse.Maneuver.Range);
+        }
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !KnightTechniqueRuntimeService.CanAct(caster) ||
             !SkillCooldownService.IsReady(caster, CooldownContainer(caster, handle, technique, container)) ||
@@ -222,14 +234,34 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider, I
         ActiveAbilityUseOrigin origin)
     {
         if (!CanUse(caster, handle, target) ||
-            !TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
-            !TryResolveContext(caster, technique, target, true, out KnightTechniqueContext context)) return false;
+            !TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container)) return false;
+        KnightTechniqueContext context = default;
+        if (target.Space == null && !TryResolveContext(caster, technique, target, true, out context)) return false;
         using SkillCastPayment payment =
             SkillCastCost.TryBeginStep(caster, container, SkillCastFundingSource.CasterResources);
         if (payment == null) return false;
         var variant = Variant(handle);
-        var construction = variant?.Knight.Motion ?? technique.ActiveUse.ConstructionFor(context.WeaponAsset.group_id);
-        bool started = construction == null
+        var group = caster.Base.getWeaponAsset().group_id;
+        var construction = variant?.Knight.Motion ?? technique.ActiveUse.ConstructionFor(group);
+        bool started;
+        if (target.Space is { } order)
+        {
+            if (construction == null) return false;
+            var weapon = new KnightDuel(technique, group, AbilityCompiler.Compile(construction), order.Root, variant?.Design.Cadence)
+            {
+                Strength = Mathf.Max(1, caster.Base.stats[S.damage])
+            };
+            weapon.Start(order.Scene, false, order.Source, order.Target);
+            if (variant?.Recipe != null)
+                order.Follow = WorldSpellCast.ExternalLocal(order.Scene, order.Root, variant.Recipe, new LocalSpellModels(),
+                    order.Source, order.Target);
+            order.Source.Animate(weapon.Motion, order.Scene.Time, weapon.Preparation);
+            order.Source.Weapon = weapon;
+            order.ReadyAt = order.Scene.Time + weapon.Preparation;
+            order.Scene.Runtime.Battle.WeaponUses++;
+            started = true;
+        }
+        else started = construction == null
             ? technique.ActiveUse.TryUse(context, origin)
             : UseConstruction(context, construction, origin, payment, container.Id, variant);
         if (!started) return false;

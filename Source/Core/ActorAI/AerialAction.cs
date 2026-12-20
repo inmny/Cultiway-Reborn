@@ -13,6 +13,8 @@ internal sealed class AerialAction
     /// <summary>使用预制体自带的垂直光束，动画引用在恢复后重新取得。</summary>
     public bool Vertical;
     private SpriteAnimation hull, beam;
+    /// <summary>离地载体坠毁时借用原有地形作用定义，落点由当次下落决定。</summary>
+    internal TerraformOptions LandingEffect => Vertical ? AssetManager.terraform.get("ufo_explosion") : null;
     internal bool Projecting => Vertical && State == DragonState.LandAttack;
     /// <summary>从可用的运动及投送方式组装行为。</summary>
     internal CreatureAbility Abilities => CreatureAbility.Fly | (Vertical ? CreatureAbility.Project :

@@ -14,7 +14,7 @@ internal static class ClayGuardV4
         (root, cast, seed) => new ClayGuard(root, cast, seed));
 
     private sealed class ClayGuard(Transform root, WorldSpellCast cast, int seed)
-        : WearableGuardV4.Guard(cast, SpiritGuardDamageHook.ClayGuards, Capacity)
+        : WearableGuardV4.Guard(cast, SpiritGuardDamageHook.ClayGuards, Capacity, Duration)
     {
         private readonly List<ClayHit> hits = new();
         private ClayGuardDrawing drawing;
@@ -80,7 +80,7 @@ internal static class ClayGuardV4
             if (LocalWearer != null)
             {
                 drawing.Place(LocalWearer.Foot, frame.Forward);
-                if (releasedAt < 0 && (LocalWearer.Shield <= 0 || Age >= Duration)) releasedAt = Age;
+                if (releasedAt < 0 && (LocalRemaining <= 0 || Age >= Duration)) releasedAt = Age;
                 drawing.Draw(Age, releasedAt, Strength, hits);
                 return;
             }

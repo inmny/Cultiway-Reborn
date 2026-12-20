@@ -6,13 +6,25 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>招式按实际用途选择起手。词条和派生配方继承基础动作。</summary>
 internal static class SpellActorActions
 {
+    /// <summary>有中空区域的地面形体用有效刃带对准目标，近于最小半径时交给其他招式。</summary>
+    internal static bool AimAtFoot(SpellRecipe recipe, UnityEngine.Vector2 source, float capacity, ref UnityEngine.Vector3 point)
+    {
+        if (recipe.SelfTarget || recipe.Shape.ContactOffset(recipe.Size) == 0f) return true;
+        var size = UnityEngine.Vector3.Scale(recipe.Size, SpellScale.Plan(recipe, capacity).Body);
+        float offset = recipe.Shape.ContactOffset(size);
+        var delta = (UnityEngine.Vector2)point - source;
+        if (delta.magnitude <= offset) return false;
+        point -= (UnityEngine.Vector3)(delta.normalized * offset);
+        return true;
+    }
+
     /// <summary>近招沿正前方真正能够首触的距离。点选距离还可以包含拐弯后的路程。</summary>
     internal static (float Min, float Max) StraightReach(SpellRecipe recipe, float capacity = 1f)
     {
         if (recipe.Shape is IStrikeReach strike)
         {
             var band = strike.StraightReach(UnityEngine.Vector3.Scale(recipe.Size, SpellScale.Plan(recipe, capacity).Body));
-            return (band.Min, UnityEngine.Mathf.Min(recipe.Range, band.Max));
+            return (band.Min, recipe.SelfTarget ? band.Max : UnityEngine.Mathf.Min(recipe.Range, band.Max));
         }
         return (0f, recipe.Range);
     }

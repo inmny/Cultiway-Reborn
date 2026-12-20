@@ -43,7 +43,7 @@ internal static class HangingBladeV4
         return Vector3.Lerp(step.Origin, step.Aim, progress * progress);
     }
 
-    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellContacts,
+    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, ISceneContacts,
         IRadialLanding, ISpellSweepWarning
     {
         public float Radius => ImpactRadius;
@@ -70,19 +70,21 @@ internal static class HangingBladeV4
             List<SpellContact> contacts)
         {
             Vector3 from = part.Frame.Position, to = next.Position;
-            float groundFrom = GroundAt(from), groundTo = GroundAt(to);
-            Vector3 surface = Surface(World.world, to, out bool wall, HalfSpan * next.Size.x, HalfWidth * next.Size.y);
+            float groundFrom = cast.Local == null ? GroundAt(from) : 0f;
+            float groundTo = cast.Local == null ? GroundAt(to) : 0f;
+            Vector3 surface = Surface(World.world, to, out bool wall, HalfSpan * next.Size.x, HalfWidth * next.Size.y, cast.Local);
             float fromZ = groundFrom + from.z, toZ = groundTo + to.z;
             bool reaches = toZ <= surface.z && toZ <= fromZ;
             float limit = reaches ? Mathf.InverseLerp(fromZ, toZ, surface.z) : 1f;
             Vector3 end = Vector3.Lerp(from, to, limit);
             AbilityCapsule startBlade = Blade(from, fromZ, part.Frame.Size);
             AbilityCapsule endBlade = Blade(end, Mathf.Lerp(fromZ, toZ, limit), next.Size);
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            bool blocked = ConstructedAbilityService.ReadHangingBladeBarrier(startBlade, endBlade, kingdom,
-                cast.Caster.id, out float fraction, out Vector3 hit, out Action<float> confirm);
-            if (WorldSpellCast.FindBarrier(cast.Caster, cast.Caster.id, kingdom, from, end,
-                HalfWidth * next.Size.y, out var screen) && (!blocked || screen.Fraction < fraction))
+            float fraction = 1f;
+            Vector3 hit = default;
+            Action<float> confirm = null;
+            bool blocked = cast.Local == null && ConstructedAbilityService.ReadHangingBladeBarrier(startBlade, endBlade,
+                cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, out fraction, out hit, out confirm);
+            if (cast.FindScreen(from, end, HalfWidth * next.Size.y, out var screen) && (!blocked || screen.Fraction < fraction))
             {
                 blocked = true;
                 fraction = screen.Fraction;
@@ -91,15 +93,14 @@ internal static class HangingBladeV4
             }
             if (blocked)
             {
-                var impact = CombatDamageEffects.PrepareDamage(cast.Caster, BaseDamage * cast.EffectScale,
-                    ElementComposition.Static.Iron, damageOrigin: cast.OriginFor(part));
+                var impact = cast.PrepareHit(part, BaseDamage, ElementComposition.Static.Iron);
                 contacts.Add(new SpellContact(limit * fraction,
                     new SpellEvent(SpellEventKind.Obstacle, hit, direction: Vector2.right), () => confirm(impact.Damage)));
                 return SpellEventKind.None;
             }
             if (!reaches) return SpellEventKind.None;
-            surface.z -= GroundAt(surface);
-            bool ground = !wall && cast.Allows(surface) && IsOpenGround(World.world, surface);
+            if (cast.Local == null) surface.z -= GroundAt(surface);
+            bool ground = !wall && cast.Allows(surface) && (cast.Local == null ? IsOpenGround(World.world, surface) : cast.DryFoot(surface, true));
             contacts.Add(new SpellContact(limit, new SpellEvent(ground ? SpellEventKind.Ground : SpellEventKind.Obstacle,
                 surface, direction: next.Forward,
                 ground: ground ? WorldSpellEffects.LandingFootprint(part, surface, next.Forward) : null)));

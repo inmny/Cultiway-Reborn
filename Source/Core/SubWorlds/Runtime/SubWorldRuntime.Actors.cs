@@ -61,7 +61,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
                 motion.MoveSpeedTilesPerSecond = Mathf.Max(.5f, actor.stats["speed"] * PathfindingConfig.Default.WalkSpeedScale);
                 if (self != null) self.Maximum = actor.getMaxHealth();
             }
-            motion.MovementLocked = Core.Combat.CombatControl.BlocksMovement(actor);
+            motion.MovementLocked = Core.Combat.CombatControl.BlocksMovement(actor) || self != null && Combat.Scene.FrozenAt(self);
             if (actor.TryGetExtend(out var owner))
             {
                 statusTicks.Advance(owner.E, Clock.Profile.fixed_step);
@@ -81,7 +81,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
             if (animation == null) continue;
             ref var position = ref entry.Value.GetComponent<Position>();
             var target = Combat?.TargetOf(entry.Key);
-            if (Core.Combat.CombatControl.Incapacitated(actor)) continue;
+            if (Core.Combat.CombatControl.Incapacitated(actor) || self != null && Combat.Scene.FrozenAt(self)) continue;
             bool canLand = Navigation.IsTerrainPassable(motion.CurrentTileIndex);
             var memory = animation.Memory;
             if (Clock.LocalTime >= animation.Reconsider || (target?.Person?.id ?? 0) != memory.Target && target != null)

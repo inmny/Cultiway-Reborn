@@ -20,12 +20,12 @@ internal static class SpellOperations
         };
 
     /// <summary>两界在场人物通过同一状态服务结算，只有演武替身和临时投影保留场内数值。</summary>
-    internal static Action<SpellEffectContext> OnPerson(Action<SpellEffectContext> apply, string key, float seconds) =>
+    internal static Action<SpellEffectContext> OnPerson(Action<SpellEffectContext> apply, string key, float seconds, float pulse = 0f) =>
         effect =>
         {
             var cast = Cast(effect);
             if (cast.Local != null && cast.ContactPerson(effect.Result.Target) == null)
-                ApplyStatus(effect, key, seconds);
+                ApplyStatus(effect, key, seconds, pulse * cast.EffectScale);
             else apply(effect);
         };
 
@@ -63,17 +63,6 @@ internal static class SpellOperations
             return (target.Foot - effect.Part.Step.Aim).sqrMagnitude < .0001f;
         })) return;
         effect.Emit(new SpellEvent(SpellEventKind.Arrived, target.Foot, target.Id));
-    }
-
-    internal static void Freeze(SpellEffectContext effect)
-    {
-        var cast = Cast(effect);
-        cast.Local.FrozenUntil = cast.Local.Time + effect.Part.Duration;
-        foreach (var target in cast.LocalTargets(effect.Part.Volume.Centre, effect.Part.Volume.Half.x))
-        {
-            target.Apply("time", cast.Local.Time, effect.Part.Duration);
-            effect.Emit(Applied(target, "time", effect.Part.Duration));
-        }
     }
 
     internal static void TouchFire(SpellEffectContext effect)
