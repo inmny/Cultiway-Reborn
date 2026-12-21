@@ -1,0 +1,32 @@
+// 在真实世界快照上校验极小预算、封闭、开门与跨线程请求。
+await Load(@"__SOURCE__");
+var map=World.world;
+var profile=AccessTools.Method(typeof(Cultiway.Core.Pathfinding.PathRequest),"CreateMainWorld");
+var grid=registry.Assembly.GetType("Cultiway.Core.Pathfinding.PathNavigationGridService");
+var finder=Cultiway.Core.Pathfinding.PathFinder.Instance;
+var here=map.GetTileSimple(12,16);
+var goal=map.GetTileSimple(112,104);
+var walker=map.units.createNewUnit("human",here,pAdultAge:true,pSpawnWithItems:false);
+walker.stopForce();
+walker.setCurrentTile(here);
+var original=TileLibrary.mountains.block;
+try
+{
+    TileLibrary.mountains.block=true;
+    for(int y=0;y<128;y++) map.GetTileSimple(38,y).setTileTypes(TileLibrary.mountains,null,true);
+    void Refresh()=>AccessTools.Method(grid,"BuildForCurrentWorld").Invoke(null,null);
+    Cultiway.Core.Pathfinding.PathRequest Request() => (Cultiway.Core.Pathfinding.PathRequest)profile.Invoke(null,new object[]{walker,goal,false,false,false,0});
+    var settings=new Cultiway.Core.Pathfinding.PathfindingConfig{MaxNodesLong=2,SegmentTargetSteps=64};
+    var planner=new Cultiway.Core.Pathfinding.PortalAwarePathGenerator(null,settings);
+    Refresh();
+    var limited=planner.GenerateSegment(Request(),default);
+    settings.MaxNodesLong=70000;
+    var closed=planner.GenerateSegment(Request(),default);
+    map.GetTileSimple(38,97).setTileTypes(TileLibrary.soil_low,null,true);
+    Refresh();
+    var request=Request();
+    var answers=await Task.WhenAll(Enumerable.Range(0,8).Select(i=>Task.Run(()=>planner.GenerateSegment(request,default))));
+    var results=answers.Select(a=>new {a.ReachedTarget,steps=a.Steps.Count,a.ExpandedNodes,door=a.Steps.Any(step=>step.TileId==97*128+38)}).ToArray();
+    return new{limited=limited.FailureReason.ToString(),closed=closed.FailureReason.ToString(),closed.ExpandedNodes,results};
+}
+finally {TileLibrary.mountains.block=original;}

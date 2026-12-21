@@ -102,55 +102,19 @@ internal static class PatchAboutFly
         return list;
     }
 
-    [HarmonyPriority(Priority.First)]
-    [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.updatePathMovement))]
-    private static bool updatePathMovement_prefix(Actor __instance)
+    /// <summary>按真实距离和落脚能力选择远行方式，消费时再次确认资格。</summary>
+    internal static MovementMethod TravelMode(Actor actor, WorldTile goal)
     {
-        if (__instance.has_attack_target || (__instance.hasTask() && __instance.ai.task.in_combat))
-        {
-            return true;
-        }
+        if (actor?.current_tile == null || goal?.Type == null || actor.asset.is_boat ||
+            actor.has_attack_target || actor.hasTask() && actor.ai.task.in_combat ||
+            actor.under_forces || check_is_flying(actor) ||
+            (actor.current_position - (Vector2)goal.posV3).sqrMagnitude < ContentSetting.MinFlyDist * ContentSetting.MinFlyDist ||
+            goal.Type.block || goal.Type.lava || goal.isOnFire() && !actor.isImmuneToFire())
+            return MovementMethod.Walk;
 
-        if (check_is_flying(__instance)) return true;
-        if (!can_goTo_fast(__instance)) return true;
-        var steps = PathFinder.Instance.TryViewAll(__instance);
-        if (steps == null || steps.Count == 0) return true;
-
-        var len = 0f;
-        var last_tile = __instance.current_tile;
-        foreach (var step in steps)
-        {
-            WorldTile tile = TileTraversalInfo.ResolveTile(step.TileId);
-            len += Toolbox.DistTile(last_tile, tile);
-            last_tile = tile;
-            if (len >= ContentSetting.MinFlyDist) break;
-        }
-
-        if (len < ContentSetting.MinFlyDist) return true;
-
-        var ae = __instance.GetExtend();
-        if (ae.TryGetComponent(out Xian xian) && xian.CurrLevel >= XianSetting.TransportLevel)
-        {
-            // 放一个特效
-            __instance.setCurrentTilePosition(__instance.tile_target);
-            __instance.stopMovement();
-            PathFinder.Instance.Cancel(__instance);
-
-            return false;
-        }
-
-        if (CanStartCultiwayFlight(__instance))
-        {
-            var target = __instance.tile_target;
-            if (target == null) return true;
-
-            StartCultiwayFlight(__instance);
-            PathFinder.Instance.RequestDirectPath(__instance, target);
-            __instance.moveTo(target);
-            return false;
-        }
-
-        return true;
+        if (actor.GetExtend().TryGetComponent(out Xian xian) && xian.CurrLevel >= XianSetting.TransportLevel)
+            return MovementMethod.Transport;
+        return CanStartCultiwayFlight(actor) ? MovementMethod.Flight : MovementMethod.Walk;
     }
 
     public static bool CanStartCultiwayFlight(Actor actor)
@@ -174,19 +138,6 @@ internal static class PatchAboutFly
         ArtifactVehicleService.BoardNearbyPassengers(actor);
         actor.precalcMovementSpeed(true);
         return true;
-    }
-
-    private static bool can_goTo_fast(Actor actor)
-    {
-        var ae = actor.GetExtend();
-        if (ae.TryGetComponent(out Xian xian))
-        {
-            if (xian.CurrLevel >= XianSetting.TransportLevel) return true;
-            if (xian.CurrLevel >= XianSetting.WeaponFlyLevel &&
-                (actor.hasWeapon() || xian.CurrLevel >= XianSetting.CloudFlyLevel)) return true;
-        }
-
-        return ArtifactVehicleService.TryResolve(actor, out _);
     }
 
     [HarmonyTranspiler, HarmonyPatch(typeof(Actor), nameof(Actor.b1_checkUnderForce))]
@@ -272,6 +223,18 @@ internal static class PatchAboutFly
     private static IEnumerable<CodeInstruction> precalcMovementSpeed_transpiler(IEnumerable<CodeInstruction> codes)
     {
         var list = codes.ToList();
+
+        // 原版陆地分支只对有适应标签的格子取倍率。保留液体、飞行、任务和临近目标减速。
+        var tag = AccessTools.Field(typeof(TileTypeBase), nameof(TileTypeBase.ignore_walk_multiplier_if_tag));
+        var multiplier = AccessTools.Field(typeof(TileTypeBase), nameof(TileTypeBase.walk_multiplier));
+        int first = list.FindIndex(code => code.LoadsField(tag));
+        int last = list.FindIndex(code => code.LoadsField(multiplier));
+        if (first < 0 || last < first) throw new InvalidOperationException("无法定位地形步速计算");
+        list.RemoveRange(first, last - first + 1);
+        list.InsertRange(first, [
+            new(OpCodes.Ldarg_0),
+            new(OpCodes.Call, AccessTools.Method(typeof(GroundTravel), nameof(GroundTravel.WalkMultiplier)))
+        ]);
 
         var insert_idx = list.FindIndex(x => x.opcode == OpCodes.Stloc_3) + 1;
         list.InsertRange(insert_idx, [

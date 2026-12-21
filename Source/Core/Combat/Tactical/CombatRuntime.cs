@@ -285,6 +285,8 @@ internal sealed class CombatMovementOrder
     internal long EngagementTargetId;
     internal Vector2 EngagementBearing;
     internal bool HasEngagementBearing;
+    /// <summary>只有当前命令可以取消自己的行程。</summary>
+    internal long Submission;
     internal WorldTile GoalTile;
     internal double GoalIssuedAt;
     internal double RetargetAfter;
@@ -296,6 +298,7 @@ internal sealed class CombatMovementOrder
     {
         TargetId = 0;
         Kind = CombatMovementKind.None;
+        Submission = 0;
         GoalTile = null;
         GoalIssuedAt = 0d;
         RetargetAfter = 0d;

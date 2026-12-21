@@ -1,0 +1,9 @@
+// 接同一组亿人登记和出行。显化时交接名额和行程脚点。
+var traveller=walks.First(w=>!(bool)Field(w,"Inside") && !(bool)Field(w,"Retired"));
+var foot=(UnityEngine.Vector2)Field(traveller,"Position");
+var reason=Enum.Parse(AccessTools.Inner(registry,"Activation"),"Interaction");
+var body=(Actor)Run("Reveal",city,traveller,Field(traveller,"Row"),reason);
+Check(body!=null && (body.current_position-foot).sqrMagnitude<.001f,"途中显化丢失脚点");
+var remaining=towns.Sum(c=>(long)(int)Run("Count",c));
+Check(remaining==total-1 && (bool)Field(traveller,"Retired"),"名额交接不守恒");
+return new{total,remaining,actor=body.id,foot=foot.ToString()};

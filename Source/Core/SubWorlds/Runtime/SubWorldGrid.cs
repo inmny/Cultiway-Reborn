@@ -165,6 +165,9 @@ internal sealed class SubWorldGrid
         return topType != null ? topType : mainTypes[index];
     }
 
+    /// <summary>导航与绘制各自消费地形变化。</summary>
+    internal Action<int> TerrainChanged;
+
     /// <summary>
     /// 修改一个格子的 Asset ID，并同步刷新其原版 Asset 直接引用。
     /// </summary>
@@ -177,6 +180,7 @@ internal sealed class SubWorldGrid
         mapData.Tiles[index] = tile;
         mainTypes[index] = mainType;
         topTypes[index] = topType;
+        TerrainChanged?.Invoke(index);
         if (!allTilesDirty) MarkTileAndNeighboursDirty(index);
     }
 

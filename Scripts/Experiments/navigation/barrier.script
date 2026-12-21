@@ -1,0 +1,70 @@
+// 实体岩垒测试。起墙后暂停其寿命，分别推进移动和恢复时钟，避免等墙消失过关。
+await Load(@"__SOURCE__");
+var map=World.world;
+Actor Spawn(string id,int x)
+{
+    var point=map.GetTileSimple(x,74);
+    var a=map.units.createNewUnit(id,point,pAdultAge:true,pSpawnWithItems:false);
+    a.finishScale();
+    a.stopForce();
+    a.cancelAllBeh();
+    a.stopMovement();
+    a.current_position=(UnityEngine.Vector2)point.posV3;
+    a.setCurrentTile(point);
+    return a;
+}
+var caster=Spawn("human",74);
+var walker=Spawn("orc",65);
+map.units.checkContainer();
+caster.addAggro(walker);
+walker.addAggro(caster);
+var wall=registry.Assembly.GetType("Cultiway.Content.Combat.BasicSpells.StoneWallCast");
+var raise=AccessTools.Method(wall,"RaiseTracked");
+var aim=new Cultiway.Core.Skills.ActiveAbilities.ActiveAbilityTarget(null,map.GetTileSimple(70,74).posV3);
+var look=Activator.CreateInstance(raise.GetParameters()[4].ParameterType,AccessTools.all,null,new object[]{1f,0f},null);
+var args=new object[]{caster,aim,UnityEngine.Vector2.right,1f,look,false,0L};
+if(!(bool)raise.Invoke(null,args)) return new {error="起墙失败"};
+var start=map.getCurWorldTime();
+Config.paused=false;
+await Game.WaitUntil(()=>map.getCurWorldTime()>=start+.3,300);
+Config.paused=true;
+await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1800);
+walker.cancelAllBeh();
+walker.stopMovement();
+walker.setCurrentTile(map.GetTileSimple(65,74));
+walker.current_position=(UnityEngine.Vector2)walker.current_tile.posV3;
+var runtime=registry.Assembly.GetType("Cultiway.Core.Skills.SkillRuntime");
+var bridge=AccessTools.Field(runtime,"Barriers").GetValue(null);
+var restrict=AccessTools.Method(registry.Assembly.GetType("Cultiway.Core.Skills.ISkillBarrierBridge"),"RestrictGroundActor");
+var move=AccessTools.Method(registry.Assembly.GetType("Cultiway.Patch.PatchAboutPathfinding"),"UpdateMovementOptimized");
+var speed=AccessTools.Field(typeof(Actor),"_current_combined_movement_speed");
+var clock=registry.Assembly.GetType("Cultiway.Core.Performance.SimulationTime");
+var goal=map.GetTileSimple(78,74);
+walker.goTo(goal);
+var finder=Cultiway.Core.Pathfinding.PathFinder.Instance;
+var before=finder.GetDiagnostics();
+float clearance=0;
+bool blocked=false;
+var trace=new List<string>();
+for(int i=0;i<140;i++)
+{
+    AccessTools.Method(clock,"BeginTick").Invoke(null,new object[]{map,i*.1f});
+    try {finder.Tick();} finally {AccessTools.Method(clock,"CancelTick").Invoke(null,null);}
+    if(!walker.is_moving && walker.tile_target!=null) walker.updatePathMovement();
+    if(walker.is_moving)
+    {
+        speed.SetValue(walker,5f);
+        move.Invoke(null,new object[]{walker,.1f,0f});
+    }
+    var p=walker.current_position;
+    if(trace.Count<60 && (trace.Count==0 || trace.Last()!=p.ToString())) trace.Add(p.ToString());
+    if(p.x>68 && p.x<71 && !walker.is_moving)
+    {
+        var ahead=p+UnityEngine.Vector2.right;
+        if((UnityEngine.Vector2)restrict.Invoke(bridge,new object[]{walker,p,ahead}) != ahead) blocked=true;
+    }
+    if(Math.Abs(p.x-70.5f)<.51f) clearance=Math.Max(clearance,Math.Abs(p.y-74.5f));
+    if((p-(UnityEngine.Vector2)goal.posV3).sqrMagnitude<.01f) break;
+    await Game.NextFrame();
+}
+return new{blocked,clearance,arrived=(walker.current_position-(UnityEngine.Vector2)goal.posV3).sqrMagnitude<.01f,foot=walker.current_position.ToString(),before,after=finder.GetDiagnostics(),trace};

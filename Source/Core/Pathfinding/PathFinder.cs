@@ -21,7 +21,10 @@ public class PathFinder
     private readonly ConcurrentDictionary<PathAgentKey, PathSession> sessions = new();
     private readonly ConcurrentDictionary<PathAgentKey, PathRequestOptions> lastRequests = new();
     private readonly ConcurrentDictionary<PathAgentKey, long> submissionTokens = new();
-    private readonly object sessionOwnershipLock = new();
+    // 原版移动回调可能重入。其他世界认领路径时不应等待主图人物、船和车站的操作。
+    private readonly object mainGate = new();
+    private readonly object localGate = new();
+    private object Gate(PathWorldKey world) => world.Kind == PathWorldKind.MainWorld ? mainGate : localGate;
     private readonly ConcurrentQueue<ScheduledPathWork> starvedQueue = new();
     private readonly ConcurrentQueue<ScheduledPathWork> initialQueue = new();
     private readonly ConcurrentQueue<ScheduledPathWork> continuationQueue = new();
@@ -46,6 +49,7 @@ public class PathFinder
     private long expandedNodes;
     private long firstStepTicks;
     private long firstStepCount;
+    private long sharedSegments;
     private long nextSubmissionToken;
 
     public PathFinder()
@@ -104,11 +108,10 @@ public class PathFinder
         PathRequest request = PathRequest.CreateMainWorld(
             actor, target, pathOnWater, walkOnBlocks, walkOnLava, limitRegions);
         PathAgentKey agentKey = request.AgentKey;
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             PathfindingProfiler.Measurement reuseMeasurement = PathfindingProfiler.Start();
-            if (TryReuseActiveRequest(agentKey, request.TargetTileId, pathOnWater, walkOnBlocks, walkOnLava,
-                    limitRegions))
+            if (sessions.TryGetValue(agentKey, out PathSession existing) && existing.CanReuse(request))
             {
                 reuseMeasurement.Complete(PathfindingBenchmarkMetric.Reuse);
                 return new PathSubmissionResult(
@@ -149,7 +152,7 @@ public class PathFinder
             return new PathSubmissionResult(PathSubmissionKind.Rejected, PathFailureReason.InvalidTarget);
         }
 
-        lock (sessionOwnershipLock)
+        lock (Gate(request.AgentKey.World))
         {
             PathSubmissionResult result = Submit(request);
             return result.Accepted
@@ -198,22 +201,12 @@ public class PathFinder
         return new PathSubmissionResult(PathSubmissionKind.Created);
     }
 
-    private bool TryReuseActiveRequest(PathAgentKey agentKey, int targetTileId, bool pathOnWater,
-        bool walkOnBlocks, bool walkOnLava, int limitRegions)
-    {
-        if (!agentKey.IsValid || !sessions.TryGetValue(agentKey, out PathSession session))
-        {
-            return false;
-        }
-
-        return session.CanReuse(targetTileId, pathOnWater, walkOnBlocks, walkOnLava, limitRegions);
-    }
-
     private void Schedule(PathSession session, PathWorkPriority priority)
     {
-        lock (sessionOwnershipLock)
+        if (session == null) return;
+        lock (Gate(session.AgentKey.World))
         {
-            if (session == null || shuttingDown || clearing) return;
+            if (shuttingDown || clearing) return;
             EnsureWorkersStarted();
             if (!session.TrySchedule(priority, out ScheduledPathWork work)) return;
             PathfindingProfiler.Measurement enqueueMeasurement = PathfindingProfiler.Start(session.BenchmarkSession);
@@ -301,8 +294,14 @@ public class PathFinder
         }
     }
 
+    private int dequeueTurn;
+
     private bool TryDequeue(out ScheduledPathWork work)
     {
+        // 持续涌入的初始请求不能饿死另一世界的续段。
+        int turn = Interlocked.Increment(ref dequeueTurn) & 7;
+        if (turn == 0 && continuationQueue.TryDequeue(out work)) return true;
+        if (turn == 4 && initialQueue.TryDequeue(out work)) return true;
         return starvedQueue.TryDequeue(out work) || initialQueue.TryDequeue(out work) ||
                continuationQueue.TryDequeue(out work);
     }
@@ -340,6 +339,9 @@ public class PathFinder
                 break;
             case PathGenerationKind.RegionCorridor:
                 Interlocked.Increment(ref corridorSegments);
+                break;
+            case PathGenerationKind.Shared:
+                Interlocked.Increment(ref sharedSegments);
                 break;
             case PathGenerationKind.Portal:
                 Interlocked.Increment(ref portalSegments);
@@ -402,9 +404,9 @@ public class PathFinder
             return;
         }
 
-        PathRequest request = PathRequest.CreateMainWorld(
+        PathRequest request = PathRequest.CaptureMainWorld(
             actor, target, options.PathOnWater, options.WalkOnBlocks, options.WalkOnLava,
-            options.RegionLimit);
+            options.RegionLimit, retry.Session.AvoidBarrier ? BlockedEdges.Capture(actor) : null);
         if (request.AgentKey.World != agentKey.World)
         {
             retry.Session.FailRetry(retry.Version, PathFailureReason.ClearWorld);
@@ -471,22 +473,26 @@ public class PathFinder
         return true;
     }
 
-    public void RequestDirectPath(Actor actor, WorldTile target)
+    public void RequestDirectPath(Actor actor, WorldTile target) => SubmitDirect(actor, target, MovementMethod.Walk);
+
+    internal PathSubmissionResult SubmitDirect(Actor actor, WorldTile target, MovementMethod method)
     {
-        if (!CanAcceptRequest(actor, target, out _)) return;
-        PathRequest request = PathRequest.CreateMainWorld(actor, target, true, true, true, 0);
+        if (!CanAcceptRequest(actor, target, out var reason))
+            return new PathSubmissionResult(PathSubmissionKind.Rejected, reason);
+        bool bypass = method == MovementMethod.Walk;
+        PathRequest request = PathRequest.CreateMainWorld(actor, target, bypass, bypass, bypass, 0);
         PathAgentKey agentKey = request.AgentKey;
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
-            lastRequests[agentKey] = new PathRequestOptions(target, true, true, true, 0);
+            lastRequests[agentKey] = new PathRequestOptions(target, bypass, bypass, bypass, 0);
             var direct = PathSession.CreateDirect(request,
-                new PathStep(target, MovementMethod.Walk, TraversalEstimate.Direct));
+                new PathStep(target, method, TraversalEstimate.Direct));
             if (sessions.TryGetValue(agentKey, out PathSession old))
             {
                 old.Cancel(PathFailureReason.CancelledByNewRequest);
             }
             sessions[agentKey] = direct;
-            RecordSubmission(agentKey);
+            return new PathSubmissionResult(PathSubmissionKind.Created, submissionToken: RecordSubmission(agentKey));
         }
     }
 
@@ -539,16 +545,18 @@ public class PathFinder
     public PathPollResult OpenReadyCursor(Actor actor, out ReadyPathCursor cursor)
     {
         PathAgentKey agentKey = ResolveMainWorldAgentKey(actor);
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
-            return OpenReadyCursor(agentKey, false, 0, out cursor);
+            return submissionTokens.TryGetValue(agentKey, out long token)
+                ? OpenReadyCursor(agentKey, true, token, out cursor)
+                : OpenReadyCursor(agentKey, false, 0, out cursor);
         }
     }
 
     /// <summary>按提交 handle 打开游标；token 不匹配时旧调用方只能看到 NoRequest。</summary>
     public PathPollResult OpenReadyCursor(PathHandle handle, out ReadyPathCursor cursor)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(handle.Agent.World))
         {
             cursor = default;
             if (!handle.IsValid || !submissionTokens.TryGetValue(handle.Agent, out long currentToken) ||
@@ -662,7 +670,7 @@ public class PathFinder
     public bool Cancel(PathHandle handle, PathFailureReason reason = PathFailureReason.CancelledByNewRequest)
     {
         if (!handle.IsValid) return false;
-        lock (sessionOwnershipLock)
+        lock (Gate(handle.Agent.World))
         {
             bool owned = ((ICollection<KeyValuePair<PathAgentKey, long>>)submissionTokens)
                 .Remove(new KeyValuePair<PathAgentKey, long>(handle.Agent, handle.SubmissionToken));
@@ -676,7 +684,7 @@ public class PathFinder
         PathFailureReason reason = PathFailureReason.CancelledByNewRequest)
     {
         if (!agentKey.IsValid) return;
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             submissionTokens.TryRemove(agentKey, out _);
             PathfindingProfiler.Measurement measurement = PathfindingProfiler.Start();
@@ -699,7 +707,7 @@ public class PathFinder
     {
         PathAgentKey agentKey = ResolveMainWorldAgentKey(actor);
         submissionToken = 0;
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             return agentKey.IsValid && submissionTokens.TryGetValue(agentKey, out submissionToken) &&
                    sessions.ContainsKey(agentKey);
@@ -708,7 +716,7 @@ public class PathFinder
 
     private bool CleanupSession(PathAgentKey agentKey, PathSession session, PathStream stream)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             if (!IsCurrent(agentKey, session) || !session.TryDetach(stream))
             {
@@ -728,7 +736,7 @@ public class PathFinder
         PathWorldKey world = PathNavigationGridService.Current?.WorldKey ??
                              PathWorldKey.MainWorld(SimulationTime.Generation);
         PathAgentKey agentKey = new(world, actorId);
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             if (sessions.TryRemove(agentKey, out PathSession session))
             {
@@ -743,7 +751,7 @@ public class PathFinder
     public void CancelWorld(PathWorldKey world,
         PathFailureReason reason = PathFailureReason.ClearWorld)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(world))
         {
             foreach (KeyValuePair<PathAgentKey, PathSession> pair in sessions)
             {
@@ -760,7 +768,8 @@ public class PathFinder
 
     public void Clear()
     {
-        lock (sessionOwnershipLock)
+        lock (mainGate)
+        lock (localGate)
         {
             clearing = true;
             try
@@ -797,16 +806,13 @@ public class PathFinder
 
     internal bool TryRequestRecover(Actor actor, WorldTile overrideTarget = null)
     {
-        if (actor?.data == null || !TryGetLastRequestOptions(actor, out PathRequestOptions options)) return false;
+        if (actor?.data == null) return false;
+        bool remembered = TryGetLastRequestOptions(actor, out PathRequestOptions options);
         WorldTile target = overrideTarget ?? actor.tile_target ?? options.Target;
         if (!CanAcceptRequest(actor, target, out _)) return false;
-        PathRequest request = PathRequest.CreateMainWorld(
-            actor, target, options.PathOnWater, options.WalkOnBlocks, options.WalkOnLava,
-            options.RegionLimit);
-        lock (sessionOwnershipLock)
-        {
-            return Submit(request).Accepted;
-        }
+        // 读档只保存了最终目的地。重新走正式提交，恢复 tile_target、所有权和合法移动方式。
+        return actor.goTo(target, remembered ? options.PathOnWater : actor.isWaterCreature(),
+            options.WalkOnBlocks, options.WalkOnLava, options.RegionLimit) == ai.ExecuteEvent.True;
     }
 
     /// <summary>为一次外部寻路命令生成单调递增的所有权令牌。</summary>
@@ -851,6 +857,7 @@ public class PathFinder
             .Append(" straight=").Append(Interlocked.Read(ref straightSegments))
             .Append(" corridor=").Append(Interlocked.Read(ref corridorSegments))
             .Append(" portal=").Append(Interlocked.Read(ref portalSegments))
+            .Append(" shared=").Append(Interlocked.Read(ref sharedSegments))
             .Append(" expanded=").Append(Interlocked.Read(ref expandedNodes))
             .Append(" first_ms=").Append(firstMilliseconds.ToString("0.00"));
         return builder.ToString();
@@ -864,7 +871,7 @@ public class PathFinder
     private bool IsCursorCurrent(PathAgentKey agentKey, PathSession session, PathStream stream,
         bool tokenBound, long submissionToken)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             return IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken);
         }
@@ -881,7 +888,7 @@ public class PathFinder
     private PathPollResult PollCursor(PathAgentKey agentKey, PathSession session, PathStream stream,
         bool tokenBound, long submissionToken)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             return IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken)
                 ? GetPollResult(agentKey, session, stream)
@@ -892,7 +899,7 @@ public class PathFinder
     private void ConsumeCursor(PathAgentKey agentKey, PathSession session, PathStream stream,
         bool tokenBound, long submissionToken)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             if (IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken))
             {
@@ -904,7 +911,7 @@ public class PathFinder
     private bool TryClaimCursorStep(PathAgentKey agentKey, PathSession session, PathStream stream,
         bool tokenBound, long submissionToken, out PathStep claimedStep)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             claimedStep = default;
             if (!IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken)) return false;
@@ -919,7 +926,7 @@ public class PathFinder
     private bool AcknowledgeCursor(PathAgentKey agentKey, PathSession session, PathStream stream,
         bool tokenBound, long submissionToken)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             return IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken) &&
                    CleanupSession(agentKey, session, stream);
@@ -929,17 +936,17 @@ public class PathFinder
     private bool ScheduleRecoveryCursor(PathAgentKey agentKey, PathSession session, PathStream stream,
         bool tokenBound, long submissionToken, Actor actor, PathFailureReason reason)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             return IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken) &&
                    ScheduleRecovery(agentKey, session, stream, actor, reason);
         }
     }
 
-    private bool TryExecuteCursorStep<T>(PathAgentKey agentKey, PathSession session, PathStream stream,
-        bool tokenBound, long submissionToken, Func<PathStep, T> action, out T result)
+    private bool TryExecuteCursorStep<TState, T>(PathAgentKey agentKey, PathSession session, PathStream stream,
+        bool tokenBound, long submissionToken, TState state, Func<TState, PathStep, PathAccess, T> action, out T result)
     {
-        lock (sessionOwnershipLock)
+        lock (Gate(agentKey.World))
         {
             if (action == null ||
                 !IsCursorCurrentLocked(agentKey, session, stream, tokenBound, submissionToken) ||
@@ -949,7 +956,7 @@ public class PathFinder
                 return false;
             }
 
-            result = action(step);
+            result = action(state, step, session.Access);
             return true;
         }
     }
@@ -1068,10 +1075,19 @@ public class PathFinder
 
         public bool TryExecuteCurrentStep<T>(Func<PathStep, T> action, out T result)
         {
+            if (action != null)
+                return TryExecuteCurrentStep(action, static (call, step, _) => call(step), out result);
+            result = default;
+            return false;
+        }
+
+        /// <summary>直接传递当前行动者，避免每个人物的每一步分配闭包。</summary>
+        internal bool TryExecuteCurrentStep<TState, T>(TState state, Func<TState, PathStep, PathAccess, T> action, out T result)
+        {
             if (owner != null)
             {
                 return owner.TryExecuteCursorStep(
-                    agentKey, session, stream, tokenBound, submissionToken, action, out result);
+                    agentKey, session, stream, tokenBound, submissionToken, state, action, out result);
             }
 
             result = default;
@@ -1195,6 +1211,7 @@ internal sealed class PathSession
     private int continuationStartTileId;
     private float continuationStamina;
     private float continuationHealth;
+    private float continuationHitDelay;
     private bool hasMoreSegments = true;
     private bool queued;
     private bool running;
@@ -1208,7 +1225,11 @@ internal sealed class PathSession
     private int retryCount;
     private int retryVersion;
     private PathFailureReason lastFailure;
+    private int barrierStops;
+    internal bool AvoidBarrier => Volatile.Read(ref barrierStops) > 0;
     private bool firstStepPublished;
+
+    internal PathAccess Access => Volatile.Read(ref request).Access;
 
     internal PathSession(PathRequest request, PathfindingProfiler.Session benchmarkSession = null)
     {
@@ -1219,6 +1240,7 @@ internal sealed class PathSession
         continuationStartTileId = request.StartTileId;
         continuationStamina = request.ActorCurrentStamina;
         continuationHealth = request.ActorCurrentHealth;
+        continuationHitDelay = request.Ground.HitDelay;
         requestCancellation = new CancellationTokenSource();
         BenchmarkSession = benchmarkSession;
     }
@@ -1265,14 +1287,15 @@ internal sealed class PathSession
         return session;
     }
 
-    internal bool CanReuse(int targetTileId, bool pathOnWater, bool walkOnBlocks, bool walkOnLava,
-        int regionLimit)
+    internal bool CanReuse(PathRequest next)
     {
         lock (syncRoot)
         {
             if (cancelled || state is PathSessionState.Failed or PathSessionState.Cancelled) return false;
-            return request.HasSameTargetAndOptions(targetTileId, pathOnWater, walkOnBlocks, walkOnLava,
-                       regionLimit) &&
+            return request.HasSameTargetAndOptions(next.TargetTileId, next.PathOnWater, next.WalkOnBlocks,
+                       next.WalkOnLava, next.RegionLimit) &&
+                   request.Profile.SameCosts(next.Profile) && request.Ground.Matches(next.Ground) &&
+                   request.TransportCountry == next.TransportCountry && request.TransportMilitary == next.TransportMilitary &&
                    (state != PathSessionState.Completed || stream.HasPendingSteps);
         }
     }
@@ -1287,11 +1310,13 @@ internal sealed class PathSession
             stream.Cancel(PathFailureReason.CancelledByNewRequest);
             stream = new PathStream();
             request = replacement;
+            barrierStops = 0;
             requestStartedAt = Stopwatch.GetTimestamp();
             firstStepPublished = false;
             continuationStartTileId = replacement.StartTileId;
             continuationStamina = replacement.ActorCurrentStamina;
             continuationHealth = replacement.ActorCurrentHealth;
+            continuationHitDelay = replacement.Ground.HitDelay;
             hasMoreSegments = true;
             state = PathSessionState.Queued;
             retryCount = 0;
@@ -1356,8 +1381,12 @@ internal sealed class PathSession
             state = PathSessionState.Searching;
             requestCancellation ??= new CancellationTokenSource();
             activeCancellation = requestCancellation;
-            PathRequest segmentRequest = request.WithStart(continuationStartTileId,
-                continuationStamina, continuationHealth);
+            PathRequest segmentRequest = continuationStartTileId == request.StartTileId &&
+                                         continuationStamina == request.ActorCurrentStamina &&
+                                         continuationHealth == request.ActorCurrentHealth &&
+                                         continuationHitDelay == request.Ground.HitDelay
+                ? request
+                : request.WithStart(continuationStartTileId, continuationStamina, continuationHealth, continuationHitDelay);
             context = new PathWorkContext(requestGeneration, segmentRequest, activeCancellation);
             return true;
         }
@@ -1407,10 +1436,7 @@ internal sealed class PathSession
             }
 
             long firstStepElapsed = 0;
-            for (int i = 0; i < result.Steps.Count; i++)
-            {
-                stream.AddStep(result.Steps[i]);
-            }
+            stream.Publish(result.Steps);
 
             if (!firstStepPublished && result.Steps.Count > 0)
             {
@@ -1423,6 +1449,7 @@ internal sealed class PathSession
             continuationStamina = float.IsNaN(result.EndStamina)
                 ? context.Request.ActorCurrentStamina
                 : result.EndStamina;
+            continuationHitDelay = result.EndHitDelay;
             continuationHealth = float.IsNaN(result.EndHealth)
                 ? context.Request.ActorCurrentHealth
                 : result.EndHealth;
@@ -1481,6 +1508,7 @@ internal sealed class PathSession
         {
             retry = default;
             if (cancelled || !ReferenceEquals(stream, expectedStream)) return false;
+            if (reason == PathFailureReason.BarrierContact && ++barrierStops > 3) return false;
             requestGeneration++;
             RenewCancellationLocked();
             stream.Cancel(reason);
@@ -1532,6 +1560,7 @@ internal sealed class PathSession
                 continuationStartTileId = refreshedRequest.StartTileId;
                 continuationStamina = refreshedRequest.ActorCurrentStamina;
                 continuationHealth = refreshedRequest.ActorCurrentHealth;
+                continuationHitDelay = refreshedRequest.Ground.HitDelay;
             }
 
             state = PathSessionState.Streaming;
@@ -1647,7 +1676,7 @@ internal sealed class PathSession
         {
             PathFailureReason.Unreachable => true,
             PathFailureReason.SearchLimitExceeded => true,
-            PathFailureReason.StepBlocked => true,
+            PathFailureReason.StepBlocked or PathFailureReason.BarrierContact => true,
             PathFailureReason.UnsafeStep => true,
             PathFailureReason.PortalUnavailable => true,
             PathFailureReason.TransportFailed => true,

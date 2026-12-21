@@ -1,0 +1,147 @@
+// 接 population_world.script。暂停自主换任务，只推进正式寻路和移动，按脚点计数。
+var finder = Cultiway.Core.Pathfinding.PathFinder.Instance;
+var speed = AccessTools.Field(typeof(Actor), "_current_combined_movement_speed");
+var movement = (Action<Actor,float,float>)Delegate.CreateDelegate(typeof(Action<Actor,float,float>),
+    AccessTools.Method(registry.Assembly.GetType("Cultiway.Patch.PatchAboutPathfinding"), "UpdateMovementOptimized"));
+var timeType = registry.Assembly.GetType("Cultiway.Core.Performance.SimulationTime");
+var begin = (Action<MapBox,float>)Delegate.CreateDelegate(typeof(Action<MapBox,float>),AccessTools.Method(timeType,"BeginTick"));
+var reset = (Action)Delegate.CreateDelegate(typeof(Action),AccessTools.Method(timeType,"CancelTick"));
+var results = new List<object>();
+async Task Route(string label, int count)
+{
+    await Load(@"__SOURCE__");
+    Randy.resetSeed(932);
+    var map = World.world;
+    // 常规山地有意允许攀爬。试验期间给测试格加真阻挡，结束恢复原资产。
+    bool original = TileLibrary.mountains.block;
+    try
+    {
+    TileLibrary.mountains.block = true;
+    WorldTile At(int x,int y) => map.GetTileSimple(x,y);
+    bool boat = label == "sea";
+    bool fly = label == "fly" || label == "jump" || label == "sword";
+    bool wall = label == "wall";
+    bool swim = label == "swim";
+    bool sample = label == "commute";
+    bool fire = label == "fire";
+    bool dual = label == "armies";
+    bool corner = label == "corner";
+    for (int x=8;x<=118;x++)
+    for (int y=12;y<=116;y++)
+    {
+        var tile = At(x,y);
+        bool cliff = !swim && !sample && !wall && !fire && (x == 59 && y>=26 && y<=101 && (boat || y!=84) ||
+            dual && x==79 && y>44 && y<106);
+        if (corner) cliff = x==29 && y==60 || x==28 && y==61;
+        tile.setTileTypes(boat ? cliff ? TileLibrary.soil_low : TileLibrary.shallow_waters :
+            swim && x>=42 && x<=44 ? TileLibrary.shallow_waters : cliff ? TileLibrary.mountains : TileLibrary.soil_low, null, true);
+        if (fire && (x>=51 && x<57 && y>40 && y<78 || x==28 && y==60)) tile.startFire(true);
+    }
+    AccessTools.Method(registry.Assembly.GetType("Cultiway.Core.Pathfinding.PathNavigationGridService"),"BuildForCurrentWorld").Invoke(null,null);
+    if (sample)
+    {
+        var seed = new System.Random(1984);
+        for (int i=0;i<10600-count;i++)
+        {
+            map.units.createNewUnit("human",At(seed.Next(8,120),seed.Next(8,120)),pAdultAge:true,pSpawnWithItems:false);
+            if(i%250==249) await Game.NextFrame();
+        }
+    }
+    var actors = new List<Actor>();
+    var goals = new List<WorldTile>();
+    for (int i=0;i<count;i++)
+    {
+        bool right = dual && i%2!=0;
+        int row = corner || fly ? 60 : 60 + i%17;
+        var start = At(right ? 102 : 28-i/17%16,row);
+        var end = corner ? At(31,63) : At(right ? 25 : 101,dual || sample ? row : 60);
+        var actor = map.units.createNewUnit(boat?"boat_transport_human":"human",start,pAdultAge:true,pSpawnWithItems:false);
+        actor.finishScale();
+        actor.stopForce();
+        actor.cancelAllBeh();
+        actor.stopMovement();
+        actor.setCurrentTile(start);
+        actor.current_position = (UnityEngine.Vector2)start.posV3;
+        if (fly)
+        {
+            if (label=="sword")
+                actor.equipment.setItem(map.items.generateItem(AssetManager.items.get("sword_iron"),pActor:actor),actor);
+            var extend = actor.GetExtend();
+            if (!extend.HasCultisys<Xian>()) extend.NewCultisys(Cultisyses.Xian);
+            extend.GetCultisys<Xian>().level=label=="jump" ? 5 : label=="sword" ? 1 : 3;
+            extend.GetCultisys<Xian>().wakan=10000;
+        }
+        actors.Add(actor);
+        goals.Add(end);
+    }
+    map.units.checkContainer();
+    finder.Tick();
+    var before=finder.GetDiagnostics();
+    var timer=System.Diagnostics.Stopwatch.StartNew();
+    for(int i=0;i<count;i++) actors[i].goTo(goals[i],boat);
+    var submit=timer.Elapsed.TotalMilliseconds;
+    var arrived = new int[count];
+    var bad = new HashSet<int>();
+    var flames = new HashSet<int>();
+    var first = new int[count];
+    var away = new HashSet<int>();
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    int completed=0;
+    int flying=0,swimming=0;
+    for(int step=1;step<=420 && completed<count;step++)
+    {
+        if(wall && step==46)
+            for(int y=26;y<=95;y++) At(62,y).setTileTypes(TileLibrary.mountains,null,true);
+        begin(map,step*.1f);
+        try { finder.Tick(); }
+        finally { reset(); }
+        for(int i=0;i<count;i++)
+        {
+            if(arrived[i]!=0) continue;
+            var actor=actors[i];
+            var old=actor.current_position;
+            if(!actor.is_moving && actor.tile_target!=null) actor.updatePathMovement();
+            if(actor.is_moving)
+            {
+                speed.SetValue(actor,5f);
+                movement(actor,.1f,0f);
+            }
+            var p=actor.current_position;
+            if(first[i]==0 && p!=old) first[i]=step;
+            if(actor.isFlying()) flying++;
+            int x=UnityEngine.Mathf.FloorToInt(p.x), y=UnityEngine.Mathf.FloorToInt(p.y);
+            var tile=At(x,y);
+            if(swim && tile.Type.liquid) swimming++;
+            if(!fly && (boat ? !tile.isGoodForBoat() : tile.Type.block)) bad.Add(i);
+            if(corner && p.x>28.5f && p.x<29.5f && p.y>60.5f && p.y<61.5f) bad.Add(i);
+            if(tile.isOnFire() && x>40) flames.Add(i);
+            if(fire && x>57 && !tile.isOnFire()) away.Add(i);
+            if((p-(UnityEngine.Vector2)goals[i].posV3).sqrMagnitude<.01f)
+            {
+                arrived[i]=step;
+                completed++;
+            }
+        }
+        if(step%4==0 || step==1)
+        {
+            watch.Stop();
+            if(boat) System.Threading.Thread.Sleep(2);
+            else await Game.NextFrame();
+            watch.Start();
+        }
+    }
+    int Quantile(int[] a,double q) => a.OrderBy(n=>n==0?421:n).ElementAt((int)Math.Ceiling(count*q)-1);
+    results.Add(new {label,count,completed,invalid=bad.Count,flames=flames.Count,escaped=away.Count,flying,swimming,
+        first95=Quantile(first,.95),arrival50=Quantile(arrived,.5),arrival95=Quantile(arrived,.95),
+        submit,loop=watch.Elapsed.TotalMilliseconds,elapsed=timer.Elapsed.TotalMilliseconds,before,after=finder.GetDiagnostics(),
+        block=TileLibrary.mountains.block,moving=actors[0].is_moving,goal=actors[0].tile_target?.tile_id,next=actors[0].next_step_position.ToString(),foot=actors[0].current_position.ToString(),target=goals[0].posV3.ToString()});
+    }
+    finally { TileLibrary.mountains.block=original; }
+}
+foreach(var key in new[]{"corner","wall","fire","armies","crowd","fly","jump","sea","sword","swim","commute"})
+{
+    try { await Route(key,key=="commute"?128:key=="crowd"?1000:key=="armies"?128:key=="fire"?100:key=="wall"?64:key=="sea"?16:1); }
+    catch(Exception e) {results.Add(new{key,error=e.ToString()});}
+    File.WriteAllText(Path.Combine(@"__FOLDER__","routes.json"),Newtonsoft.Json.JsonConvert.SerializeObject(results));
+}
+return results;

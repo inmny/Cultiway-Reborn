@@ -4,5 +4,7 @@ public enum MovementMethod
 {
     Walk,
     Swim,
-    Portal
+    Portal,
+    Flight,
+    Transport
 }

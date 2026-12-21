@@ -17,7 +17,8 @@ internal enum PathTileFlags : ushort
     Liquid = 1 << 5,
     DamageUnits = 1 << 6,
     Fire = 1 << 7,
-    AirOnly = 1 << 8
+    AirOnly = 1 << 8,
+    Navigable = 1 << 9
 }
 
 /// <summary>
@@ -25,18 +26,21 @@ internal enum PathTileFlags : ushort
 /// </summary>
 internal readonly struct PathTileSnapshot
 {
-    internal PathTileSnapshot(PathTileFlags flags, float damage, float walkMultiplier, int regionId)
+    internal PathTileSnapshot(PathTileFlags flags, float damage, float walkMultiplier, int regionId, string adaptation = null)
     {
         Flags = flags;
         Damage = damage;
         WalkMultiplier = walkMultiplier;
         RegionId = regionId;
+        Adaptation = adaptation;
     }
 
     internal PathTileFlags Flags { get; }
     internal float Damage { get; }
     internal float WalkMultiplier { get; }
     internal int RegionId { get; }
+    /// <summary>具备此标签的人物忽略步速变化。</summary>
+    internal string Adaptation { get; }
     internal bool Exists => (Flags & PathTileFlags.Exists) != 0;
     internal bool HasType => (Flags & PathTileFlags.HasType) != 0;
     internal bool Block => (Flags & PathTileFlags.Block) != 0;
@@ -55,12 +59,14 @@ internal readonly struct PathTileSnapshot
         }
 
         PathTileFlags flags = PathTileFlags.Exists | PathTileFlags.HasType;
+        if (type.layer_type == TileLayerType.Ocean) flags |= PathTileFlags.Navigable;
         if (type.block) flags |= PathTileFlags.Block;
         if (type.lava) flags |= PathTileFlags.Lava;
         if (type.ocean) flags |= PathTileFlags.Ocean;
         if (type.liquid) flags |= PathTileFlags.Liquid;
         if (type.damage_units) flags |= PathTileFlags.DamageUnits;
-        return new PathTileSnapshot(flags, type.damage, type.walk_multiplier, -1);
+        return new PathTileSnapshot(flags, type.damage, type.walk_multiplier, -1,
+            string.IsNullOrEmpty(type.ignore_walk_multiplier_if_tag) ? null : type.ignore_walk_multiplier_if_tag);
     }
 
     /// <summary>在模拟线程上提取一个地块的寻路语义。</summary>
@@ -71,18 +77,8 @@ internal readonly struct PathTileSnapshot
             return default;
         }
 
-        PathTileFlags flags = PathTileFlags.Exists;
-        TileTypeBase type = tile.Type;
-        if (type != null)
-        {
-            flags |= PathTileFlags.HasType;
-            if (type.block) flags |= PathTileFlags.Block;
-            if (type.lava) flags |= PathTileFlags.Lava;
-            if (type.ocean) flags |= PathTileFlags.Ocean;
-            if (type.liquid) flags |= PathTileFlags.Liquid;
-            if (type.damage_units) flags |= PathTileFlags.DamageUnits;
-        }
-
+        var terrain = Capture(tile.Type);
+        PathTileFlags flags = terrain.Flags;
         try
         {
             if (tile.isOnFire()) flags |= PathTileFlags.Fire;
@@ -94,9 +90,9 @@ internal readonly struct PathTileSnapshot
 
         return new PathTileSnapshot(
             flags,
-            type?.damage ?? 0f,
-            type?.walk_multiplier ?? 1f,
-            tile.region?.id ?? -1);
+            terrain.Damage,
+            terrain.WalkMultiplier,
+            tile.region?.id ?? -1, terrain.Adaptation);
     }
 }
 
@@ -226,6 +222,36 @@ internal sealed class PathNavigationGrid
     private readonly float[] damage;
     private readonly float[] walkMultipliers;
     private readonly int[] regionIds;
+    /// <summary>每个世界只登记实际出现的适应标签，格子保存小编号。</summary>
+    private readonly ushort[] adaptationIds;
+    /// <summary>仅在写入世界地块时按需追加，已发布的标签编号保持不变。</summary>
+    private string[] adaptationNames = Array.Empty<string>();
+
+    /// <summary>仅在提交时读取人物的特性，后台只比较名称。</summary>
+    internal string[] AdaptationsFor(Actor actor)
+    {
+        List<string> matches = null;
+        foreach (string name in Volatile.Read(ref adaptationNames))
+        {
+            if (!actor.hasTag(name)) continue;
+            matches ??= new List<string>();
+            matches.Add(name);
+        }
+        return matches?.ToArray();
+    }
+
+    /// <summary>写入者先公布名称，再发布格号。</summary>
+    private ushort Intern(string name)
+    {
+        if (name == null) return 0;
+        int index = Array.IndexOf(adaptationNames, name);
+        if (index >= 0) return (ushort)(index + 1);
+        var names = new string[adaptationNames.Length + 1];
+        adaptationNames.CopyTo(names, 0);
+        names[names.Length - 1] = name;
+        Volatile.Write(ref adaptationNames, names);
+        return checked((ushort)names.Length);
+    }
     private PathRegionTopology topology;
     private int topologyRevision;
     private long revision;
@@ -243,9 +269,11 @@ internal sealed class PathNavigationGrid
         damage = new float[tileCount];
         walkMultipliers = new float[tileCount];
         regionIds = new int[tileCount];
+        adaptationIds = new ushort[tileCount];
         revision = 1;
     }
 
+    internal SharedApproach Approaches { get; } = new();
     internal int Identity { get; }
     internal PathWorldKey WorldKey { get; }
     internal int Generation { get; }
@@ -278,11 +306,12 @@ internal sealed class PathNavigationGrid
             return false;
         }
 
+        int tag = Volatile.Read(ref adaptationIds[tileId]);
         tile = new PathTileSnapshot(
             currentFlags,
             Volatile.Read(ref damage[tileId]),
             Volatile.Read(ref walkMultipliers[tileId]),
-            Volatile.Read(ref regionIds[tileId]));
+            Volatile.Read(ref regionIds[tileId]), tag == 0 ? null : Volatile.Read(ref adaptationNames)[tag - 1]);
         return true;
     }
 
@@ -337,7 +366,6 @@ internal sealed class PathNavigationGrid
         for (int i = 0; i < tileCount; i++)
         {
             PathTileSnapshot tile = tiles[i];
-            if (tile.WalkMultiplier > grid.MaxWalkMultiplier) grid.MaxWalkMultiplier = tile.WalkMultiplier;
             grid.WriteTile(i, tile);
         }
         grid.revision = Math.Max(1L, revision);
@@ -372,14 +400,19 @@ internal sealed class PathNavigationGrid
             return;
         }
 
+        bool revised = false;
         for (int i = 0; i < dirtyTileIds.Count; i++)
         {
             int tileId = dirtyTileIds[i];
             if ((uint)tileId >= (uint)TileCount) continue;
-            WriteTile(tileId, PathTileSnapshot.Capture(worldTiles[tileId]));
+            var next = PathTileSnapshot.Capture(worldTiles[tileId]);
+            if (TryGetTile(tileId, out var old) && old.Flags == next.Flags && old.RegionId == next.RegionId &&
+                old.Damage == next.Damage && old.WalkMultiplier == next.WalkMultiplier && old.Adaptation == next.Adaptation) continue;
+            WriteTile(tileId, next);
+            revised = true;
         }
 
-        Interlocked.Increment(ref revision);
+        if (revised) Interlocked.Increment(ref revision);
     }
 
     internal void ReplaceTopology(MapBox world)
@@ -391,12 +424,21 @@ internal sealed class PathNavigationGrid
         Interlocked.Increment(ref revision);
     }
 
+    /// <summary>世界持有者一次发布一批修改。正在消费的路线只需重新核对即将走的边。</summary>
+    internal void UpdateTiles(IEnumerable<int> changes, Func<int, PathTileSnapshot> capture)
+    {
+        foreach (int id in changes) WriteTile(id, capture(id));
+        Interlocked.Increment(ref revision);
+    }
+
     private void WriteTile(int tileId, PathTileSnapshot tile)
     {
+        if (tile.WalkMultiplier > MaxWalkMultiplier) MaxWalkMultiplier = tile.WalkMultiplier;
         // flags 最后发布；读到新 flags 的线程也能看到此前写入的成本和区域数据。
         Volatile.Write(ref damage[tileId], tile.Damage);
         Volatile.Write(ref walkMultipliers[tileId], tile.WalkMultiplier);
         Volatile.Write(ref regionIds[tileId], tile.RegionId);
+        Volatile.Write(ref adaptationIds[tileId], Intern(tile.Adaptation));
         Volatile.Write(ref flags[tileId], (int)tile.Flags);
     }
 }

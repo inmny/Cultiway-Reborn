@@ -134,13 +134,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             return;
         }
 
-        if (movement.Handle.IsValid)
-        {
-            if (!IsRequestSnapshotStale(ref movement)) return;
-            CancelHandle(movement.Handle, PathFailureReason.StepBlocked);
-            movement.ClearRoute();
-        }
-
+        if (movement.Handle.IsValid) return;
         SubmitPath(entity, routeStartTile, ref movement);
     }
 
@@ -173,13 +167,6 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
 
     private void PollRoute(ref SubWorldMovement movement)
     {
-        if (IsRequestSnapshotStale(ref movement))
-        {
-            CancelHandle(movement.Handle, PathFailureReason.StepBlocked);
-            movement.ClearRoute();
-            return;
-        }
-
         PathPollResult poll = PathFinder.Instance.OpenReadyCursor(
             movement.Handle, out PathFinder.ReadyPathCursor cursor);
         switch (poll.Kind)
@@ -213,6 +200,12 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
                 }
                 return;
             case PathPollKind.Failed:
+                if (movement.NavigationRevision != runtime.Navigation.NavigationRevision)
+                {
+                    CancelHandle(movement.Handle);
+                    movement.ClearRoute();
+                    return;
+                }
                 FailFutureRoute(ref movement, poll.FailureReason);
                 return;
             case PathPollKind.Cancelled:
@@ -235,8 +228,8 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             Vector3 delta = destination - position.value;
             if (Math.Abs(delta.x) > .001f) movement.FacingRight = delta.x > 0;
             float distance = delta.magnitude;
-            float speed = Math.Max(0.01f, movement.MoveSpeedTilesPerSecond *
-                runtime.Navigation.GetWalkMultiplier(destinationTile));
+            float multiplier = movement.Flying ? 1f : runtime.Navigation.GetWalkMultiplier(destinationTile);
+            float speed = Math.Max(0.01f, movement.MoveSpeedTilesPerSecond * multiplier);
             float movementBudget = speed * remainingTime;
             if (distance > movementBudget)
             {
@@ -271,37 +264,13 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         }
     }
 
-    private bool IsRequestSnapshotStale(ref SubWorldMovement movement)
-    {
-        return movement.NavigationRevision != runtime.Navigation.CurrentGrid.Revision;
-    }
-
     private bool IsStepLocallyValid(ref SubWorldMovement movement, int nextTile,
         PathTileFlags plannedTileFlags)
     {
-        if ((uint)nextTile >= (uint)runtime.Grid.TileCount) return false;
-
-        int currentTile = movement.CurrentTileIndex;
-        int currentX = runtime.Grid.GetX(currentTile);
-        int currentY = runtime.Grid.GetY(currentTile);
-        int nextX = runtime.Grid.GetX(nextTile);
-        int nextY = runtime.Grid.GetY(nextTile);
-        int dx = Math.Abs(nextX - currentX);
-        int dy = Math.Abs(nextY - currentY);
-        if (dx > 1 || dy > 1 || dx + dy == 0) return false;
-        if (movement.Flying) return runtime.Navigation.CurrentGrid.TryGetTile(nextTile, out var air) &&
-            air.Flags == plannedTileFlags && (!air.Block || (air.Flags & PathTileFlags.AirOnly) != 0);
-        if (!runtime.Navigation.IsTerrainPassable(nextTile)) return false;
-
-        if (dx == 1 && dy == 1 &&
-            (!runtime.Navigation.IsTerrainPassable(runtime.Grid.GetIndex(nextX, currentY)) ||
-             !runtime.Navigation.IsTerrainPassable(runtime.Grid.GetIndex(currentX, nextY))))
-        {
-            return false;
-        }
-
-        return runtime.Navigation.CurrentGrid.TryGetTile(nextTile, out PathTileSnapshot tile) &&
-               tile.Flags == plannedTileFlags;
+        var grid = runtime.Navigation.CurrentGrid;
+        var access = new PathAccess(PathTraversalProfile.StandardGround(1, movement.Flying), false, false, false, true);
+        return access.AllowsStep(grid, movement.CurrentTileIndex, nextTile) &&
+               grid.TryGetTile(nextTile, out var tile) && tile.Flags == plannedTileFlags;
     }
 
     private void FailFutureRoute(ref SubWorldMovement movement, PathFailureReason reason)

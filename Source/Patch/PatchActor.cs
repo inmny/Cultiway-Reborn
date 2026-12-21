@@ -544,6 +544,39 @@ internal static class PatchActor
         }
     }
 
+    /// <summary>只给原版地块持续伤害补齐离屏冷却。海水、建筑、燃烧和战斗沿用各自入口。</summary>
+    [HarmonyTranspiler, HarmonyPatch(typeof(Actor), nameof(Actor.u5_curTileAction))]
+    private static IEnumerable<CodeInstruction> TerrainHitInterval(IEnumerable<CodeInstruction> instructions)
+    {
+        var amount = AccessTools.Field(typeof(TileTypeBase), nameof(TileTypeBase.damage));
+        var hit = AccessTools.Method(typeof(BaseSimObject), nameof(BaseSimObject.getHit));
+        bool terrain = false;
+        bool patched = false;
+        foreach (var code in instructions)
+        {
+            if (code.LoadsField(amount)) terrain = true;
+            if (terrain && code.Calls(hit))
+            {
+                code.opcode = OpCodes.Call;
+                code.operand = AccessTools.Method(typeof(PatchActor), nameof(ApplyTerrainHit));
+                patched = true;
+                terrain = false;
+            }
+            yield return code;
+        }
+        if (!patched) throw new InvalidOperationException("无法定位地形受击入口");
+    }
+
+    /// <summary>原版已检查飞行、免疫与闪红冷却。受击动画的长短不再额外改变地形节拍。</summary>
+    private static void ApplyTerrainHit(BaseSimObject target, float damage, bool flash, AttackType type,
+        BaseSimObject attacker, bool skipIfShake, bool metallic, bool reduce)
+    {
+        var owner = target.a.GetExtend();
+        if (World.world.getRealTimeElapsedSince(owner.LastTerrainHit) < GroundTravel.HitInterval) return;
+        owner.LastTerrainHit = World.world.getCurSessionTime();
+        target.getHit(damage, flash, type, attacker, false, metallic, reduce);
+    }
+
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.setCurrentTile))]
     private static void setCurrentTile_prefix(Actor __instance, WorldTile pTile)
     {

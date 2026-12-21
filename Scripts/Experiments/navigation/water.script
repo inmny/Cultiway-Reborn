@@ -1,0 +1,150 @@
+// 先走原版提交和实际移动，再从新快照分别测量冷搜索、共享准备和热查询。
+await Load(@"__SOURCE__");
+Randy.resetSeed(932);
+var map = World.world;
+var finder = Cultiway.Core.Pathfinding.PathFinder.Instance;
+var planner = new Cultiway.Core.Pathfinding.PortalAwarePathGenerator(null, Cultiway.Core.Pathfinding.PathfindingConfig.Default);
+var capture = AccessTools.Method(typeof(Cultiway.Core.Pathfinding.PathRequest), "CreateMainWorld");
+var refresh = AccessTools.Method(registry.Assembly.GetType("Cultiway.Core.Pathfinding.PathNavigationGridService"), "BuildForCurrentWorld");
+var speed = AccessTools.Field(typeof(Actor), "_current_combined_movement_speed");
+var movement = (Action<Actor,float,float>)Delegate.CreateDelegate(typeof(Action<Actor,float,float>),
+    AccessTools.Method(registry.Assembly.GetType("Cultiway.Patch.PatchAboutPathfinding"), "UpdateMovementOptimized"));
+var start = map.GetTileSimple(60,64);
+var goal = map.GetTileSimple(64,64);
+Actor Walker()
+{
+    var actor = map.units.createNewUnit("human", start, pAdultAge:true, pSpawnWithItems:false);
+    actor.finishScale();
+    actor.stopForce();
+    actor.cancelAllBeh();
+    return actor;
+}
+var normal = Walker();
+var swift = Walker();
+map.units.checkContainer();
+void Reset(Actor actor, int stamina)
+{
+    finder.Cancel(actor);
+    actor.stopMovement();
+    actor.setCurrentTile(start);
+    actor.current_position = (UnityEngine.Vector2)start.posV3;
+    actor.stats["speed"] = 9;
+    actor.stats["stamina"] = 96;
+    if (actor==swift) actor.stats.addTag("fast_swimming");
+    actor.setStamina(stamina);
+}
+var rows = new List<object>();
+foreach (int length in new[]{7,25,45,65,91,105})
+{
+    for (int x=4; x<124; x++)
+    for (int y=4; y<124; y++)
+        map.GetTileSimple(x,y).setTileTypes(x>60 && x<64 && Math.Abs(y-64)<=length/2
+            ? TileLibrary.shallow_waters : TileLibrary.soil_low, null, true);
+    refresh.Invoke(null,null);
+    finder.Tick();
+    var trials = new List<object>();
+    for (int attempt=1; attempt<=15; attempt++)
+    {
+        if (attempt>=14) refresh.Invoke(null,null);
+        var actor = attempt==12 || attempt==15 ? swift : normal;
+        int stamina = attempt==11 || attempt==14 ? 3 : 96;
+        Reset(actor,stamina);
+        var snapshot = (Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,new object[]{actor,goal,false,false,false,0});
+        Check(snapshot.ActorHasFastSwimming==(actor==swift) && snapshot.ActorCurrentStamina==stamina &&
+            snapshot.ActorMaxStamina==96 && snapshot.ActorBaseSpeed==9, "移动快照与预设不符");
+        actor.goTo(goal);
+        List<Cultiway.Core.Pathfinding.PathStep> steps = null;
+        for (int wait=0; wait<120; wait++)
+        {
+            finder.Tick();
+            steps = finder.TryViewAll(actor);
+            if (steps?.Count>0) break;
+            await Game.NextFrame();
+        }
+        if (attempt!=1 && attempt<8 || attempt==9) continue;
+        bool arrived=false;
+        var wet = new HashSet<int>();
+        int ticks=0;
+        for (; ticks<400 && steps?.Count>0; ticks++)
+        {
+            if (!actor.is_moving && actor.tile_target!=null) actor.updatePathMovement();
+            if (actor.is_moving)
+            {
+                speed.SetValue(actor,5f);
+                movement(actor,.1f,0f);
+            }
+            var foot = actor.current_position;
+            var tile = map.GetTileSimple((int)foot.x,(int)foot.y);
+            if (tile.Type.liquid) wet.Add(tile.tile_id);
+            if ((foot-(UnityEngine.Vector2)goal.posV3).sqrMagnitude<.01f)
+            {
+                arrived=true;
+                break;
+            }
+        }
+        trials.Add(new {attempt,stamina,fast=snapshot.ActorHasFastSwimming,
+            path=steps?.Select(step=>step.TileId).ToArray(),steps=steps?.Count,
+            swim=steps?.Count(s=>s.Method==Cultiway.Core.Pathfinding.MovementMethod.Swim),wet=wet.Count,arrived,ticks});
+        finder.Cancel(actor);
+    }
+    Reset(normal,96);
+    var timings = new List<object>();
+    for (int batch=0; batch<3; batch++)
+    {
+        refresh.Invoke(null,null);
+        var request = (Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,new object[]{normal,goal,false,false,false,0});
+        var timer = new System.Diagnostics.Stopwatch();
+        foreach (int count in new[]{7,1,64})
+        {
+            int expanded=0,shared=0,completed=0;
+            timer.Restart();
+            for (int i=0; i<count; i++)
+            {
+                var result = planner.GenerateSegment(request,default);
+                expanded+=result.ExpandedNodes;
+                if (result.ReachedTarget) completed++;
+                if (result.Kind==Cultiway.Core.Pathfinding.PathGenerationKind.Shared) shared++;
+            }
+            timer.Stop();
+            timings.Add(new {batch,count,completed,expanded,shared,ms=timer.Elapsed.TotalMilliseconds});
+        }
+        await Game.NextFrame();
+    }
+    // 换起点迫使同一目标实际建场，再让多种体力和游速同时读取。
+    refresh.Invoke(null,null);
+    Cultiway.Core.Pathfinding.PathRequest Request(int x, int y, Actor actor, int stamina)
+    {
+        Reset(actor,stamina);
+        actor.setCurrentTile(map.GetTileSimple(x,y));
+        return (Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,new object[]{actor,goal,false,false,false,0});
+    }
+    var approach = Request(59,64,normal,96);
+    for (int i=0; i<7; i++) planner.GenerateSegment(approach,default);
+    var main = Request(60,64,normal,96);
+    var built = planner.GenerateSegment(main,default);
+    var requests = new [] { main, Request(60,64,normal,3), Request(60,64,swift,96),
+        Request(59,63,normal,96), Request(58,65,normal,3), Request(60,64,swift,0) };
+    var parallel = await Task.WhenAll(requests.Select(q=>Task.Run(()=>planner.GenerateSegment(q,default))));
+    var checks = new List<object>();
+    for (int i=0; i<requests.Length; i++)
+    {
+        var q = requests[i];
+        var warm = planner.GenerateSegment(q,default);
+        var a = parallel[i];
+        var expected = new Cultiway.Core.Pathfinding.PortalAwarePathGenerator(null,
+            new Cultiway.Core.Pathfinding.PathfindingConfig()).GenerateSegment(q,default);
+        var tiles = expected.Steps.Select(step=>step.TileId);
+        bool same = a.ReachedTarget && warm.ReachedTarget && expected.ReachedTarget &&
+            tiles.SequenceEqual(a.Steps.Select(s=>s.TileId)) && tiles.SequenceEqual(warm.Steps.Select(s=>s.TileId)) &&
+            expected.EndHealth==warm.EndHealth && expected.EndStamina==warm.EndStamina;
+        checks.Add(new {same,steps=a.Steps.Count,kind=warm.Kind.ToString(),warm.EndStamina,warm.EndHealth});
+    }
+    // 只改变三格地形，用实际脏格通知检验旧的渡水结果是否会过期。
+    for (int x=61; x<=63; x++) map.GetTileSimple(x,66).setTileTypes(TileLibrary.soil_low,null,true);
+    finder.Tick();
+    var bridge = planner.GenerateSegment(Request(60,64,normal,96),default);
+    bool crossed = bridge.ReachedTarget && bridge.Steps.All(s=>s.Method==Cultiway.Core.Pathfinding.MovementMethod.Walk)
+        && bridge.Steps.Any(s=>s.TileId==map.GetTileSimple(62,66).tile_id);
+    rows.Add(new {length,trials,timings,checks,crossed,buildWork=built.ExpandedNodes});
+}
+return rows;

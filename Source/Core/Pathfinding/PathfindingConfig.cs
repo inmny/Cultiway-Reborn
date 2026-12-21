@@ -27,10 +27,10 @@ public class PathfindingConfig
     public float FireRiskCost { get; set; } = 30f;
     public float OceanRiskCost { get; set; } = 4f;
     public float LavaRiskCost { get; set; } = 120f;
-    public float TerrainDamageRiskCost { get; set; } = 60f;
+    /// <summary>地块扣除相当于全部剩余生命时的基础风险秒数，按实际损失比例折算。</summary>
+    public float TerrainDamageRiskCost { get; set; } = 120f;
     public float WaterStaminaDrainPerSecond { get; set; } = 10f;
     public float DrowningDamagePerSecond { get; set; } = 2f;
-    public float DamageUnitsTicksPerSecond { get; set; } = 3.333f;
     public float ExhaustedSwimSpeedScale { get; set; } = 0.4f;
     public float XianEnvironmentalDamageFloor { get; set; } = 0.01f;
 }

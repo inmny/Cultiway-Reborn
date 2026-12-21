@@ -1,0 +1,68 @@
+// 两个洞天持有相同本地编号。只推进各自真实移动系统。
+await Load(@"__SOURCE__");
+var assembly = registry.Assembly;
+object Get(object obj,string key) => AccessTools.Property(obj.GetType(),key).GetValue(obj);
+object Call(object obj,string key,params object[] args) => AccessTools.Method(obj.GetType(),key).Invoke(obj,args);
+var manager=Get(Cultiway.ModClass.I,"SubWorldManager");
+var sandbox=Enum.ToObject(assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"),0);
+string test=(string)AccessTools.Field(manager.GetType(),"TestSubWorldTemplateId").GetRawConstantValue();
+var motion=assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+var visual=assembly.GetType("Cultiway.Core.SubWorlds.Objects.SubWorldVisual");
+var tileType=assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+var actors=new List<(object space,object clock,object system,Friflo.Engine.ECS.Entity entity,int goal)>();
+object Soil(bool hole)
+{
+    var tile=Activator.CreateInstance(tileType,new object[]{"soil_low",null});
+    AccessTools.Field(tileType,"AirOnly").SetValue(tile,hole);
+    return tile;
+}
+try
+{
+    for(int i=0;i<2;i++)
+    {
+        int y=7+i*16;
+        long id=(long)Call(manager,"CreateFromWorld",test,32,32,null,sandbox,0L);
+        var space=Call(manager,"Get",id);
+        var grid=Get(space,"Grid");
+        for(int col=0;col<32;col++)
+        for(int row=y-6;row<=y+6;row++) Call(grid,"SetTile",row*32+col,Soil(false));
+        Call(space,"PublishTerrain");
+        var clock=Get(space,"Clock");
+        Call(clock,"SetPaused",false);
+        var system=AccessTools.Field(space.GetType(),"movementSystem").GetValue(space);
+        var body=Activator.CreateInstance(motion,AccessTools.all,null,new object[]{6f,y*32+1},null);
+        var entity=(Friflo.Engine.ECS.Entity)Call(space,"AddActor","wolf",new UnityEngine.Vector3(1.5f,y+.5f,0),Activator.CreateInstance(visual),body,1024L,0L);
+        int goal=y*32+30;
+        Call(system,"StartMove",entity,goal);
+        actors.Add((space,clock,system,entity,goal));
+    }
+    string Stats()=>Cultiway.Core.Pathfinding.PathFinder.Instance.GetDiagnostics();
+    var before=Stats();
+    var changes=new System.Diagnostics.Stopwatch();
+    int edits=0,invalid=0;
+    var arrived=new int[2];
+    var timer=System.Diagnostics.Stopwatch.StartNew();
+    for(int t=1;t<=1200 && arrived.Any(step=>step==0);t++)
+    {
+        for(int i=0;i<2;i++)
+        {
+            var entry=actors[i];
+            if(t<=90 && t%3==0)
+            {
+                changes.Start();
+                Call(entry.space,"SetTile",30*32+t/3,Soil(true));
+                changes.Stop();
+                edits++;
+            }
+            if(t==4 && i==1) Call(entry.space,"SetTile",entry.goal-8,Soil(true));
+            Call(entry.clock,"Accumulate",.1f,false);
+            Call(entry.space,"RunTick");
+            var pos=entry.entity.GetComponent<Cultiway.Core.Components.Position>().value;
+            if(i==1 && (int)pos.x==22 && (int)pos.y==23) invalid++;
+            if(arrived[i]==0 && Math.Abs(pos.x-30.5f)<.01f && Math.Abs(pos.y-(entry.goal/32+.5f))<.01f) arrived[i]=t;
+        }
+        if(t%4==0 || t==1) await Game.NextFrame();
+    }
+    return new {before,after=Stats(),edits,editMs=changes.Elapsed.TotalMilliseconds,elapsed=timer.Elapsed.TotalMilliseconds,invalid,arrived};
+}
+catch(Exception e) {return new {error=e.ToString()};}

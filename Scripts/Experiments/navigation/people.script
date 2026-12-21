@@ -1,0 +1,73 @@
+// 在同一城内分配个人、重排名册、逐步通勤，再于实际脚点结算两次独立事件。
+await Load(@"__SOURCE__");
+var city = World.world.cities.list.OrderByDescending(c => c.units.Count).First();
+var model = city.units.First(a => a.isAlive() && a.subspecies != null);
+
+double now = World.world.getCurWorldTime();
+var rows = new JArray();
+for (int i = 0; i < 100; i++)
+    rows.Add(new JObject
+    {
+        ["Species"] = model.asset.id, ["Subspecies"] = model.subspecies.id,
+        ["Year"] = WorldCalendar.Year(now) - 19 - i, ["Adult"] = 15, ["Lifespan"] = 110,
+        ["Home"] = -1000 - i, ["People"] = 500000, ["Rations"] = 12000000
+    });
+var ledger = new JObject { ["Residents"] = rows, ["Flour"] = 50000000, ["Month"] = (long)AccessTools.Method(typeof(WorldCalendar), "MonthIndex").Invoke(null, new object[] { now }) };
+var towns = World.world.cities.list.Where(c=>c.isAlive()).Take(2).ToArray();
+foreach(var town in towns)
+{
+    town.data.set("Cultiway.Residents.V1", ledger.ToString());
+    town.status.housing_total=51000000;
+}
+Run("Clear");
+Cultiway.Content.VillageMilitary.VillageMilitaryService.Get(city).Policy.WorkMonths = 4095;
+object Field(object value, string key) => AccessTools.Field(value.GetType(), key).GetValue(value);
+var timer = System.Diagnostics.Stopwatch.StartNew();
+var census = Run("Local", city);
+var district = Run("Locate", city, now);
+var network = Field(district, "Network");
+var doors = (System.Collections.IDictionary)Field(network, "Doors");
+Check(doors.Count > 0, "无可达入口");
+var walks = ((System.Collections.IList)Field(district, "Routes")).Cast<object>().ToArray();
+var sources = walks.ToDictionary(w => w, w => Field(w, "Row"));
+var list = (System.Collections.IList)Field(census, "Residents");
+object first = list[0];
+list.RemoveAt(0);
+list.Add(first);
+Run("Store", city, census);
+Run("Locate", city, now);
+Check(walks.All(w => Field(w, "Row") == sources[w]), "重排序时改变来源");
+var points = walks.ToDictionary(w => w, w => (UnityEngine.Vector2)Field(w, "Position"));
+var inside = walks.ToDictionary(w => w, w => (bool)Field(w, "Inside"));
+var last = new Dictionary<int, double>();
+var work = new HashSet<object>();
+var returned = new HashSet<object>();
+int departures = 0, deliveries = 0;
+for (int step = 1; step <= 320; step++)
+{
+    double time = now + step * .2;
+    Run("Locate", city, time);
+    foreach (var person in walks)
+    {
+        var point = (UnityEngine.Vector2)Field(person, "Position");
+        Check((points[person] - point).magnitude <= .665f, "路人跳位");
+        points[person] = point;
+        bool indoors = (bool)Field(person, "Inside");
+        if (inside[person] && !indoors)
+        {
+            int gate = ((WorldTile)Field(person, "Tile")).tile_id;
+            Check(!last.TryGetValue(gate, out double previous) || time - previous >= .51, "同门拥堵");
+            last[gate] = time;
+            departures++;
+        }
+        inside[person] = indoors;
+        var phase = Field(person, "Phase").ToString();
+        if (phase == "Work") work.Add(person);
+        if (phase == "Deliver") deliveries++;
+        if (indoors && work.Contains(person)) returned.Add(person);
+    }
+}
+Check(departures > 0 && returned.Count > 0 && (int)Run("Jobs", city) == 0, "缺少回家过程或重复结算工位");
+var commute=timer.Elapsed.TotalMilliseconds;
+var total=towns.Sum(c=>(long)(int)Run("Count",c));
+Check(total==100000000,"登记变化");

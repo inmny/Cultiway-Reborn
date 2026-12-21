@@ -1,0 +1,87 @@
+int CheckHit(WorldTile tile,int stage)
+{
+    var actor = Spawn(tile,stage);
+    AccessTools.Field(typeof(Actor),"_update_done").SetValue(actor,false);
+    AccessTools.Field(typeof(Actor),"_last_color_effect_timestamp").SetValue(actor,-1000d);
+    var before = actor.getHealth();
+    using ((IDisposable)enter.Invoke(null,new object[]{Cultiway.Core.Combat.DamageOrigin.Primary,0L,actor.data.id,null}))
+        action.Invoke(actor,null);
+    return before-actor.getHealth();
+}
+foreach (string scene in new[]{"foot","summit","pass","short","long","flight"})
+{
+    bool narrow = scene=="pass";
+    int radius = scene=="short" ? 3 : scene=="long" ? 12 : 55;
+    for (int y=8; y<119; y++)
+    for (int x=8; x<119; x++)
+    {
+        bool outside = narrow && (y<61 || y>67 || x<58 || x>69);
+        bool ridge = Math.Abs(y-64)<=radius;
+        var type = outside ? TileLibrary.lava3 : ridge && x==63 ? TileLibrary.mountains :
+            ridge && x==64 ? TileLibrary.summit : TileLibrary.soil_low;
+        At(x,y).setTileTypes(type,null,true);
+    }
+    refresh.Invoke(null,null);
+    finder.Tick();
+    var start = At(scene=="flight" ? 50 : 62,64);
+    var end = At(scene=="foot" ? 63 : scene=="summit" || narrow ? 64 : scene=="flight" ? 78 : 65,64);
+    foreach (int stage in scene=="flight" ? new[]{1,3} : new[]{-1,0,1,2,3})
+    {
+        var actor = Spawn(start,stage);
+        if (scene=="flight" && stage==1)
+            actor.equipment.setItem(map.items.generateItem(AssetManager.items.get("sword_iron"),pActor:actor),actor);
+        var q = (Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,new object[]{actor,end,false,false,false,0});
+        var route = planner.GenerateSegment(q,default);
+        var samples = new double[9];
+        var timer = new System.Diagnostics.Stopwatch();
+        for (int j=0; j<samples.Length; j++)
+        {
+            timer.Restart();
+            planner.GenerateSegment(q,default);
+            timer.Stop();
+            samples[j] = timer.Elapsed.TotalMilliseconds;
+        }
+        actor.goTo(end);
+        var visited = new HashSet<int>();
+        bool reached = false, airborne = false;
+        int moving = 0;
+        for (int i=0; i<500; i++)
+        {
+            finder.Tick();
+            if (!actor.is_moving && actor.tile_target!=null) actor.updatePathMovement();
+            if (actor.is_moving)
+            {
+                actor.precalcMovementSpeed(true);
+                movement(actor,.05f,0f);
+                moving++;
+            }
+            var foot = actor.current_position;
+            airborne |= actor.isFlying();
+            var tile = At((int)foot.x,(int)foot.y);
+            if (tile.Type.damage_units && !actor.isFlying()) visited.Add(tile.tile_id);
+            if ((foot-(UnityEngine.Vector2)end.posV3).sqrMagnitude<.01f)
+            {
+                reached = true;
+                break;
+            }
+            if (i%8==0) await Game.NextFrame();
+            if (i>100 && !actor.is_moving && !finder.IsActorPathing(actor)) break;
+        }
+        finder.Cancel(actor);
+        var speeds = new List<float>();
+        var probe = Spawn(At(62,65),stage);
+        foreach (var tile in new[]{At(62,65),At(63,65),At(64,65)})
+        {
+            probe.setCurrentTile(tile);
+            probe.precalcMovementSpeed(true);
+            speeds.Add((float)currentSpeed.GetValue(probe));
+        }
+        results.Add(new {scene,stage,power=q.ActorPowerLevel,route.ExpandedNodes,reason=route.FailureReason.ToString(),
+            steps=route.Steps.Count,planSeconds=route.Steps.Sum(s=>s.Estimate.TimeSeconds),
+            planLoss=route.Steps.Sum(s=>s.Estimate.HealthCost),risk=route.Steps.Sum(s=>s.Estimate.RiskCost),
+            reached,airborne,visited=visited.Count,moving,plain=speeds[0],mountain=speeds[1],peak=speeds[2],
+            mountainLoss=CheckHit(At(63,65),stage),peakLoss=CheckHit(At(64,65),stage),medianMs=samples.OrderBy(n=>n).ElementAt(4)});
+    }
+    await Game.NextFrame();
+}
+return results;

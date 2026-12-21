@@ -76,7 +76,7 @@ internal static class CombatMovementService
         WorldTile desired = plan.Position.Tile;
         movement.PendingStop = false;
 
-        if (desired == actor.current_tile)
+        if (desired == actor.current_tile && PathGoal.Reached(actor, desired.tile_id))
         {
             RequestSmoothStop(actor, runtime);
             return;
@@ -87,6 +87,7 @@ internal static class CombatMovementService
                      movement.GoalTile == null ||
                      movement.TargetId != targetId ||
                      movement.Kind != kind;
+        if (!force && moving && !IsOwnedPath(actor, movement)) force = true;
         if (!force && movement.GoalTile == desired && moving)
         {
             CombatDiagnostics.RecordMovementRetained(actor.getID(), desired, movement.GoalTile);
@@ -113,6 +114,7 @@ internal static class CombatMovementService
 
         movement.TargetId = targetId;
         movement.Kind = kind;
+        PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out movement.Submission);
         movement.GoalTile = desired;
         movement.GoalIssuedAt = now;
         movement.RetargetAfter = now + ResolveMinimumLifetime(actor, plan.Role, kind, targetId);
@@ -173,7 +175,7 @@ internal static class CombatMovementService
         bool stopMovement,
         bool clearBearing)
     {
-        if (stopMovement && IsOwnedPath(actor, runtime.Movement)) StopPath(actor);
+        if (stopMovement && IsOwnedPath(actor, runtime.Movement)) StopPath(actor, runtime.Movement);
         runtime.Movement.Clear(clearBearing);
         runtime.MovementPausedUntil = 0d;
     }
@@ -284,20 +286,22 @@ internal static class CombatMovementService
 
     private static void CompleteStop(Actor actor, CombatActorRuntime runtime)
     {
-        if (IsOwnedPath(actor, runtime.Movement)) StopPath(actor);
+        if (IsOwnedPath(actor, runtime.Movement)) StopPath(actor, runtime.Movement);
         runtime.Movement.Clear(clearBearing: false);
         CombatDiagnostics.RecordMovementStopped(actor.getID(), actor.current_tile);
     }
 
-    private static void StopPath(Actor actor)
+    private static void StopPath(Actor actor, CombatMovementOrder movement)
     {
-        PathFinder.Instance.Cancel(actor);
+        if (movement.Submission > 0 && !PathFinder.Instance.CancelOwned(actor, movement.Submission)) return;
         actor.stopMovement();
     }
 
     private static bool IsOwnedPath(Actor actor, CombatMovementOrder movement)
     {
-        return movement.GoalTile != null && actor.tile_target == movement.GoalTile;
+        if (movement.GoalTile == null || actor.tile_target != movement.GoalTile) return false;
+        PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out long token);
+        return token == movement.Submission;
     }
 
     private static CombatMovementKind ResolveMovementKind(CombatPlan plan)
