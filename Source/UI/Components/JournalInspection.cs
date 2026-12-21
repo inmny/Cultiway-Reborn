@@ -29,6 +29,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
     private float clock;
     private Tab catalogTitle;
     private bool browsing;
+    /// <summary>在全幅页打开资料时暂时收起整页，结束后恢复原来的阅读位置。</summary>
+    private bool resumeSpread;
     private object selectedEntry;
 
     /// <summary>同一对象切换目录和详情时，保留演武时点或器身转角。</summary>
@@ -241,6 +243,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
     private void Present(string name, string kind, Sprite icon, string action = null, Action apply = null)
     {
         Tooltip.hideTooltipNow();
+        resumeSpread = journal.Spread != null && journal.Spread.gameObject.activeSelf;
+        if (resumeSpread) journal.Spread.gameObject.SetActive(false);
         journal.Details.gameObject.SetActive(false);
         journal.Stage.gameObject.SetActive(false);
         gameObject.SetActive(true);
@@ -443,8 +447,13 @@ internal sealed partial class JournalInspection : MonoBehaviour
         if (!gameObject.activeSelf) return;
         Tooltip.hideTooltipNow();
         gameObject.SetActive(false);
-        journal.Stage.gameObject.SetActive(true);
-        journal.Details.gameObject.SetActive(true);
+        if (resumeSpread) journal.ShowSpread(true);
+        else
+        {
+            journal.Stage.gameObject.SetActive(true);
+            journal.Details.gameObject.SetActive(true);
+        }
+        resumeSpread = false;
     }
 
     private void OnDisable()

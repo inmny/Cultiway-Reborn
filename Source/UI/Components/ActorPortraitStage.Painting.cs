@@ -93,6 +93,12 @@ internal sealed partial class ActorPortraitStage
         PaintPose(Time.unscaledTime);
     }
 
+    /// <summary>卷内人物图复用本人已染色图集，不创建另一份贴图。</summary>
+    internal Texture Painting => showNative ? null : painting.texture;
+
+    /// <summary>站立与盘坐各占图集两行。</summary>
+    internal static Rect PoseFrame(int frame) => new(frame % 8 / 8f, (3 - frame / 8) / 4f, 1 / 8f, 1 / 4f);
+
     /// <summary>按真实时间切帧，静止帧不重复刷新网格。</summary>
     private void PaintPose(float time)
     {
@@ -100,7 +106,7 @@ internal sealed partial class ActorPortraitStage
         int frame = Mathf.FloorToInt(time * 5) % 16 + (sitting ? 16 : 0);
         if (frame == paintedFrame) return;
         paintedFrame = frame;
-        painting.uvRect = new Rect(frame % 8 / 8f, (3 - frame / 8) / 4f, 1 / 8f, 1 / 4f);
+        painting.uvRect = PoseFrame(frame);
     }
 
     /// <summary>释放当前人的临时染色图，保留公共未着色图集。</summary>

@@ -10,12 +10,14 @@ public partial class WindowNewCreatureInfo
     /// <summary>跨人物只记编号。重新打开时按当前世界重新找人和有效章节。</summary>
     private readonly Stack<(long Person, CreatureInfoSection Section, string Chapter, int Offset, Action Restore)> trail = new();
     internal static readonly Dictionary<string, (string Id, string Title)> PracticeSources = new();
-    private UiJournal.Tab previousActor;
+    private UiJournal.Tab previousActor, spreadBack;
     private UiJournal.Tab recent;
+    internal static bool HasParent => _instance.trail.Count > 0;
     internal static Actor ViewedActor => _instance?.actor;
 
     private void BuildLinks(UiJournal layout)
     {
+        spreadBack = new UiJournal.Tab(layout.Spread, "JournalBack", 20, 15, 72, 25, null, GoBack);
         previousActor = new UiJournal.Tab(layout.Stage, "JournalBack", 12, 5, layout.Stage.rect.width - 24, 30,
             null, GoBack);
         recent = new UiJournal.Tab(layout.Stage, "Recent", 10, 8, layout.Stage.rect.width - 20, 20, null,
@@ -37,6 +39,7 @@ public partial class WindowNewCreatureInfo
             ? ActorOverview.T("Back") : parent.getName());
         bool showRecent = trail.Count == 0 && section == CreatureInfoSection.Overview;
         recent.Button.gameObject.SetActive(showRecent);
+        spreadBack.Text.text = previousActor.Text.text;
         previousActor.Select(false);
         UiJournal.Slice(recent.Button.image, UiInk.Wash);
         recent.Text.color = UiJournal.Style.Ivory;
@@ -47,10 +50,13 @@ public partial class WindowNewCreatureInfo
     {
         if (actor == null || actor.isRekt()) return null;
         var previous = Capture(null);
+        long selectedId = SelectedUnit.unit?.id ?? 0;
         var history = trail.ToArray();
         return () =>
         {
-            if (actor == null || actor.id != previous.Person || actor.isRekt()) return;
+            if (actor == null || actor.isRekt() || actor.id != previous.Person && actor.id != selectedId) return;
+            // 原版历史先恢复地图上的选中人物，再由人物志找回卷内追访的人物。
+            if (actor.id != previous.Person && World.world.units.get(previous.Person) == null) return;
             trail.Clear();
             for (int i = history.Length - 1; i >= 0; i--) trail.Push(history[i]);
             trail.Push(previous);
@@ -69,13 +75,13 @@ public partial class WindowNewCreatureInfo
     }
 
     /// <summary>在当前卷册里读亲友资料，地图选中对象仍归原版管理。</summary>
-    internal static void Visit(Actor other)
+    internal static void Visit(Actor other, CreatureInfoSection target = CreatureInfoSection.Overview)
     {
         var window = _instance;
         if (other == null || other.isRekt() || other == window.actor) return;
         window.trail.Push(window.Capture(null));
         window.BindActor(other);
-        window.SelectSection(CreatureInfoSection.Overview);
+        window.SelectSection(target);
     }
 
     /// <summary>只在总览打开所学的当次同步调用中提供定位。</summary>

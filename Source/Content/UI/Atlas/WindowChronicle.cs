@@ -38,6 +38,24 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
     private Task<Passage[]> pending;
     private float queryAt;
     private int chunk;
+    /// <summary>人物卷和天下史册共用段落的相关人物、地点及作品，按身份去重。</summary>
+    internal static Witness[] References(Passage passage, string subject, int limit)
+    {
+        var witnesses = passage.Evidence.Reverse().SelectMany(f => f.Parties);
+        if (passage.Origin is { } origin) witnesses = new[] { origin.Lead }.Concat(witnesses);
+        return witnesses.Where(p => p.Key != subject && !string.IsNullOrWhiteSpace(p.Name) &&
+                !p.Key.StartsWith("batch:", StringComparison.Ordinal))
+            .GroupBy(p => p.Key).Select(g => g.First()).Take(limit).ToArray();
+    }
+
+    /// <summary>对参与者使用其所在视角的事件题名。</summary>
+    internal static string EventTitle(Fact fact, string person)
+    {
+        if (fact.Kind == "Born" && person != null && fact.Parties.Any(p => p.Role == "parent" && p.Key == person)) return T("Child");
+        string verb = T(fact.Kind).Split('|')[0];
+        return fact.Lead.Key != person && fact.Lead.Name.Length > 0 ? fact.Lead.Name + " · " + verb : verb;
+    }
+
     private static string T(string key) => ("Cultiway.Chronicle." + key).Localize();
 
     internal static void Open(Witness who = default)
@@ -242,7 +260,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
             rows[i].Text.text = byCentury ? passage.Text.Split('·')[0] :
                 anchor.At.Year + " · " + (anchor.Lead.Name.Length > 0 ? anchor.Lead.Name : T("Unnamed")) + " · " + T(anchor.Kind).Split('|')[0];
             if (!byCentury && anchor.Kind == "Born" && focus.Key != null && anchor.Parties.Any(p => p.Role == "parent" && p.Key == focus.Key))
-                rows[i].Text.text = anchor.At.Year + " · " + T("Child");
+                rows[i].Text.text = anchor.At.Year + " · " + EventTitle(anchor, focus.Key);
             if (!string.IsNullOrEmpty(passage.Heading))
                 rows[i].Text.text = passage.Evidence[0].At.Year + " · " + passage.Heading;
             rows[i].Text.supportRichText = false;
@@ -264,15 +282,8 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         caption.text = book.Summarized > 0 ? T("Gap") : evidence;
         if (passage.Evidence.Count > 4) caption.text = passage.Evidence[0].At.Year + " — " + selected.At.Year + "  ·  " + passage.Evidence.Count + " " + T("Recent");
         if (selected?.At.Space > 0 && passage.Evidence.Count == 1) caption.text += "   ·   " + selected.At.Local.ToString("0.#") + " s";
-        var witnesses = passage.Evidence.Reverse().SelectMany(f => f.Parties);
-        if (passage.Origin is { } origin)
-        {
-            caption.text += "  ·  " + T("Origin") + " #" + origin.Id;
-            witnesses = new[] { origin.Lead }.Concat(witnesses);
-        }
-        references = witnesses
-            .Where(p => p.Key != focus.Key && !string.IsNullOrWhiteSpace(p.Name) && !p.Key.StartsWith("batch:", StringComparison.Ordinal))
-            .GroupBy(p => p.Key).Select(g => g.First()).Take(links.Length).ToArray();
+        if (passage.Origin is { } origin) caption.text += "  ·  " + T("Origin") + " #" + origin.Id;
+        references = References(passage, focus.Key, links.Length);
         for (int i = 0; i < links.Length; i++)
         {
             links[i].Button.gameObject.SetActive(i < references.Length);

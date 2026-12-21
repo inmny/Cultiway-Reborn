@@ -245,6 +245,16 @@ internal sealed class UiJournal
             state = Label(row.transform, "State", 51, 24, 177, 17, Caption, Style.Jade);
         }
 
+        /// <summary>在原有年标旁用墨迹标出正在阅读的事实。</summary>
+        internal void Highlight(bool selected)
+        {
+            var image = button.image;
+            Slice(image, UiInk.Row);
+            if (!selected) image.color = Color.clear;
+            title.color = selected ? Style.Ivory : UiTheme.Current.Ink.Ivory;
+            state.color = selected ? Style.Gold : UiTheme.Current.Ink.Muted;
+        }
+
         internal void Bind(Sprite sprite, string name, string summary, UnityAction select)
         {
             press.Bind(select);

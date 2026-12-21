@@ -14,12 +14,12 @@ internal static class ActorChronicle
     /// <summary>记录稳定编号和当时的称呼。人物离世、术式失传后仍能读到旧事。</summary>
     internal sealed class Moment
     {
-        public double Time;
-        public string Kind;
-        public string Subject;
-        public string Name;
-        public int Rank;
-        public long Person;
+        public double Time { get; set; }
+        public string Kind { get; set; }
+        public string Subject { get; set; }
+        public string Name { get; set; }
+        public int Rank { get; set; }
+        public long Person { get; set; }
     }
 
     internal static List<Moment> Legacy(ActorData data)
@@ -34,23 +34,6 @@ internal static class ActorChronicle
         {
             return new();
         }
-    }
-
-    /// <summary>旧人物保留原有条目，新事实从稳定身份读取，离场不需要复制。</summary>
-    internal static List<Moment> Read(Actor actor)
-    {
-        var entries = Legacy(actor.data);
-        string key = WorldChronicle.Person(actor.id);
-        foreach (var f in WorldChronicle.Book.Read(key, 512).Reverse())
-        {
-            if (f.Lead.Key != key || f.Kind is not ("Study" or "Failed" or "JoinMaster" or "Graduate" or "Create" or "Advance" or "Granted")) continue;
-            var teacher = f.Role("teacher");
-            long id = 0;
-            if (teacher.Key != null) long.TryParse(teacher.Key.Substring(6), out id);
-            entries.Add(new Moment { Time = f.At.Time, Kind = f.Kind, Subject = f.Subject,
-                Name = f.Role("work").Name ?? teacher.Name, Rank = f.Value, Person = id });
-        }
-        return entries;
     }
 
     /// <summary>相同目标的不同尝试保留证据，在阅读时合叙。</summary>

@@ -46,6 +46,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private Actor actor;
     private ActorOverview overview;
     private ActorPortraitStage portrait;
+    internal static Texture PortraitPainting => _instance.portrait.Painting;
     internal static RectTransform PortraitStage => (RectTransform)_instance.portrait.transform;
     internal static JournalInspection Inspection => _instance.inspection;
     private JournalInspection inspection;
@@ -220,8 +221,8 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         portrait.SetPractice(key == CreatureInfoSection.Practice);
         RefreshLinks();
         choices.Clear();
-        foreach (var entry in available)
-            if (entry.section == key) choices.Add(entry);
+        foreach (var entry in available.Where(e => e.section == key).OrderByDescending(e => e.layout == CreaturePageLayout.Spread))
+            choices.Add(entry);
         bool home = key == CreatureInfoSection.Overview;
         overview.Root.gameObject.SetActive(home);
         selectedIndex = pageId == null ? 0 : Mathf.Max(0, choices.FindIndex(entry => entry.id == pageId));
@@ -270,6 +271,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         inspection.Close();
         selectedIndex = index;
         var selected = choices[index];
+        spreadBack.Button.gameObject.SetActive(trail.Count > 0);
         bool chapter = selected.layout == CreaturePageLayout.Chapter;
         journal.ShowSpread(selected.layout == CreaturePageLayout.Spread);
         if (chapter) chapters.Show(index, choices.Count, i => ChapterTitle(choices[i]));
@@ -288,6 +290,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
             selected.setup_action?.Invoke(target);
             pages.Add(selected.id, target);
         }
+        spreadBack.Button.transform.SetAsLastSibling();
         target.gameObject.SetActive(true);
         LayoutRebuilder.ForceRebuildLayoutImmediate(pageHost);
         selected.show_action?.Invoke(target, actor);

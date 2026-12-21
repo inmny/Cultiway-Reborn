@@ -228,7 +228,7 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 - 编辑窗口参照[创法与炼器](../Doc/系统/UI/人物志与图鉴.md#创法与炼器)。宽参数页使用 `UiJournalEditor` 固定预览和确认区，术式推演复用 `JournalInspection.ShowDraft`。可选项和校验交给玩法规则，明确确认后才写回。
 - 右侧多页内容用 `UiJournalChapters`。按当前实体筛选可用页，将切页回调与标题解析器交给控件。内容插入 `Content`，只为访问过的页实例化一次。页面保存世界引用或悬停回调时实现 `IWorldBoundCreatureInfoPage`，归还池化条目时清理回调。
 - 人物扩展页面在玩法登记处用 `RegisterPage(CreatureInfoSection, ...)` 声明所属分组。首屏数据通过 `ActorProfileReader` 读取。新玩法不应在导航层增加按页面名称判断的分支。
-- 人物志跨页查看使用 `WindowNewCreatureInfo.VisitChapter`，跨人物用 `Visit`，显示人物从 `ViewedActor` 读取。`ActorJournalPage` 分页绑定四行，生平使用 `SetupTimeline`。展示能力时使用 `ActiveAbilityService.Inspect`，会写入角色状态的提供方另行实现 `IAbilityInspection`。
+- 人物志跨页查看使用 `WindowNewCreatureInfo.VisitChapter`，跨人物用 `Visit`，显示人物从 `ViewedActor` 读取。`ActorJournalPage` 分页绑定能力，关系图与生平采用 `CreaturePageLayout.Spread`、`JournalSpread` 及 `IJournalReading`，年表沿用 `UiJournal.Entry`。展示能力时使用 `ActiveAbilityService.Inspect`，会写入角色状态的提供方另行实现 `IAbilityInspection`。
 - 卷册内的图标与摘要行可用 `UiJournal.Entry`。使用 `JournalInspection.Build` 为每本卷册创建一份查看页，保留原列表的选择和滚动位置。预览只绑定当前对象，关闭窗口和换世界时调用 `Close`。查看与使用物品分开，操作前重新核实所属关系和可用条件。
 - 卷册图鉴使用 `UiJournalCatalog<T>` 的分页、搜索和对照行。业务层提供稳定标识和可见格子的资料，完整器身和演武在 `JournalInspection.SelectEntry` 中绑定。切换视图沿用当前演示，选择失效、关窗或清世界时归还画面。
 - 经营窗口的主区域优先展示真实地块、编组或当前制度场景。名称与主要读数用 10 至 11 号字，次要说明用 9 号字，长说明可放在提示里。选项、当前生效状态和确认区分开，改动在确认前可撤回。
