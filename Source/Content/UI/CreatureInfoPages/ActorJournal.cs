@@ -71,7 +71,9 @@ internal static class ActorJournal
         foreach (var entry in Autonomy.People.History(actor.id))
             entries.Add(entry.Event.StartsWith("injury/", StringComparison.Ordinal)
                 ? new ActorChronicle.Moment { Time = entry.Time, Kind = "SevereWound", Name = entry.Value.ToString() }
-                : new ActorChronicle.Moment { Time = entry.Time, Kind = "Participation", Name = entry.Event + " · " + entry.Value });
+                : entry.Event.StartsWith("arrival/", StringComparison.Ordinal)
+                    ? new ActorChronicle.Moment { Time = entry.Time, Kind = "Arrived", Name = entry.Event.Split(new[]{'/'},3).Last() }
+                    : new ActorChronicle.Moment { Time = entry.Time, Kind = "Participation", Name = entry.Event + " · " + entry.Value });
         var owner = actor.GetExtend();
         if (owner.HasMaster())
         {
@@ -100,6 +102,8 @@ internal static class ActorJournal
     {
         var list = ActorJournalPage.Begin(page, T("None"));
         var owner = actor.GetExtend();
+        var subject = Core.Chronicles.WorldChronicle.ActorRef(actor);
+        list.Biography(T("Biography"), () => Atlas.WindowChronicle.Open(subject));
         foreach (var entry in Events(actor))
         {
             string detail = Date.getDate(entry.Time);

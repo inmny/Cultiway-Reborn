@@ -1,0 +1,54 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Content.UI.Atlas;
+using Cultiway.Core.Chronicles;
+using UnityEngine.UI;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+LocalizedTextManager.instance.setLanguage("cz");
+Config.paused=true;
+async Task Frames(int count=15) { for(int i=0;i<count;i++) await Game.NextFrame(); }
+var book=WorldChronicle.Book;
+var total=book.Total;
+ScrollWindow.hideAllEvent(false);
+await Frames();
+ScrollWindow.showWindow(WindowChronicle.Id);
+await Frames(45);
+var window=ScrollWindow.getCurrentWindow();
+Button Btn(string name) => window.GetComponentsInChildren<Button>().FirstOrDefault(b=>b.name==name);
+string TextOf(string name) => window.GetComponentsInChildren<Text>().FirstOrDefault(t=>t.name==name)?.text;
+async Task Press(string name) { var button=Btn(name);if(button==null || !button.interactable) throw new Exception(name);button.onClick.Invoke();await Frames(); }
+var recent=TextOf("Passage");
+Screen.Capture("chronicle-recent.png");
+await Frames();
+if(Btn("Follow0")!=null)
+{
+    await Press("Follow0");
+    await Press("Watch");
+    Screen.Capture("chronicle-person.png");
+    await Frames();
+    await Press("Prose");
+    await Press("Watch");
+    await Press("All");
+}
+if (Btn("Older").interactable)
+{
+    await Press("Older");
+    await Press("Newer");
+}
+var search=window.GetComponentsInChildren<InputField>().First();
+var oldQuery=search.text;
+search.text="陆怀真";
+await Game.WaitUntil(()=>TextOf("Passage")?.Contains("陆怀真")==true,450);
+var match=TextOf("Passage");
+if(book.Read(query:"陆怀真").Length>0 && !match.Contains("陆怀真")) throw new Exception("搜索结果未命中 "+match);
+search.text=oldQuery;
+await Frames(45);
+await Press("Periods");
+Screen.Capture("chronicle-century.png");
+var century=TextOf("Passage");
+await Frames();
+ScrollWindow.hideAllEvent(false);
+await Frames(25);
+if(book.Total!=total || string.IsNullOrEmpty(century)) throw new Exception("观察改写事实或百年史为空");
+return new {total,after=book.Total,recent,century,match};

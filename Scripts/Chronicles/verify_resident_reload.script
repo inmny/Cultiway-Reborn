@@ -1,0 +1,33 @@
+// 紧接 verify_residents 执行。只在副本导出，读回同一张图。
+using System;
+using System.IO;
+using System.Linq;
+using Cultiway.Content.Autonomy;
+using Cultiway.Core.Chronicles;
+using Stopwatch=System.Diagnostics.Stopwatch;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused=true;
+var map=World.world;
+long first=map.map_stats.id_unit-100000000;
+if (People.History(first).Count()!=2 || People.History(first+99999999).Count()!=1) throw new Exception("请先装入亿人样本");
+var directory=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"chronicle-population");
+Directory.CreateDirectory(directory);
+var old=map.map_stats;
+var clock=Stopwatch.StartNew();
+SaveManager.saveWorldToDirectory(directory);
+var save=clock.Elapsed.TotalMilliseconds;
+long bytes=new FileInfo(Path.Combine(directory,"map.wbox")).Length;
+clock.Restart();
+map.save_manager.loadWorld(directory);
+await Game.WaitUntil(()=>map.map_stats!=old && !SmoothLoader.isLoading(),3600);
+Config.paused=true;
+var load=clock.Elapsed.TotalMilliseconds;
+int read=0;
+for(int j=0;j<10000;j++)
+{
+    int offset=(int)((long)j*15485863%100000000);
+    var entries=People.History(first+offset).ToArray();
+    if(entries.Length!=(offset<1000000?2:1) || entries.Any(x=>x.Value!=offset%251)) throw new Exception("读档后经历错位");
+    read++;
+}
+return new {bytes,save,load,read,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()};

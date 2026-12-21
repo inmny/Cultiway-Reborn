@@ -103,6 +103,15 @@ internal sealed partial class WonderField
             bool moved = Drift(site);
             if (stage == site.Stage && !regionalChange && !moved) continue;
             ChangeCover(site, space, stage);
+            if (site.Stage != stage && Core.Chronicles.WorldChronicle.Active)
+            {
+                var point = World.world.tiles_list[site.Tile];
+                double now = World.world.getCurWorldTime();
+                var at = new Core.Chronicles.HistoryStamp(now, Core.WorldCalendar.Year(now), 0, now, point.x, point.y);
+                string kind = stage < site.Stage ? "Recover" : stage == 2 ? "Dry" : "Decline";
+                Core.Chronicles.WorldChronicle.Book.Append(new Core.Chronicles.Fact(at, kind,
+                    new[] { Core.Chronicles.WorldChronicle.Place(space.InstanceId) }, value:stage));
+            }
             site.Stage = space.HabitatStage = stage;
         }
     }

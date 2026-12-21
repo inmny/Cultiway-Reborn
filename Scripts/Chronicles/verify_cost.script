@@ -1,0 +1,35 @@
+using System;
+using System.Linq;
+using Cultiway.Core.Chronicles;
+using Stopwatch=System.Diagnostics.Stopwatch;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+var pen=Narrator.Current;
+var book=new Chronicle();
+var heap=GC.GetTotalMemory(true);
+var clock=Stopwatch.StartNew();
+for(int i=0;i<50000;i++)
+{
+    var participants=new[]{new Witness("actor:"+(i%1103),"林"+(i%1103)),new Witness("object:"+i,"长剑","item"),new Witness("sect:"+i%9,"青云宗","sect")};
+    book.Append(new Fact(new HistoryStamp(i,i/100+1),"Forge",participants,value:1,major:i%4==0));
+    if(i%10000==0) await Game.NextFrame();
+}
+double elapsed=clock.Elapsed.TotalMilliseconds;
+long resident=GC.GetTotalMemory(true)-heap;
+clock.Restart();
+var archive=book.Capture();
+double save=clock.Elapsed.TotalMilliseconds;
+clock.Restart();
+var again=book.Capture();
+double repeat=clock.Elapsed.TotalMilliseconds;
+var bytes=archive.Ordinary.Concat(archive.Milestones).Concat(archive.Earlier).Sum(block=>block.Length);
+clock.Restart();
+var copy=Chronicle.Restore(archive);
+double load=clock.Elapsed.TotalMilliseconds;
+clock.Restart();
+long touched=0;
+for(int i=0;i<10000;i++) touched+=copy.Read("actor:"+(i%1103)).Length;
+double read=clock.Elapsed.TotalMilliseconds;
+clock.Restart();
+for(int i=0;i<250;i++) pen.Write(copy.Read("actor:" + i));
+double prose=clock.Elapsed.TotalMilliseconds;
+return new {book.Total,book.Count,book.Summarized,resident,elapsed,save,repeat,bytes,load,touched,read,prose};

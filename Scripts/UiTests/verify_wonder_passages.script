@@ -82,4 +82,8 @@ Config.setWorldSpeed("x1",false);
 var returned = World.world.units.get(actor);
 int gain = returned.GetExtend().GetItems().Count() - inventory;
 Check(gain == 1 && returned.isAlive(), $"真实材料带回一次，实际增量 {gain}，存活 {returned.isAlive()}，下层交战 {Read(Read(Call(manager, "Get", childId), "Layer"), "Battles")}");
-return new { actor,rootId,childId,gain };
+var facts = Cultiway.Core.Chronicles.WorldChronicle.Book.Read("actor:" + actor, 128).Reverse()
+    .Where(f => f.Kind == "Enter" || f.Kind == "Exit").ToArray();
+Check(facts.Any(f=>f.At.Space==childId && f.Kind=="Enter") && facts.Any(f=>f.At.Space==childId && f.Kind=="Exit") &&
+    facts.First().At.Space==rootId && facts.Last().At.Space==rootId && facts.Last().Kind=="Exit", "出入境史料与实际行程不符");
+return new { actor,rootId,childId,gain,journey=facts.Select(f=>new {f.Kind,f.At.Space,f.At.Local}).ToArray() };

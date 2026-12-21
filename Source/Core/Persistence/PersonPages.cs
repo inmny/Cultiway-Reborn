@@ -26,6 +26,18 @@ internal sealed class PersonPages : IDisposable
     private const int BatchBytes = 16 * 1024 * 1024;
     private const int BatchCount = 12;
     internal IEnumerable<string> Keys => columns.Keys;
+    /// <summary>参与经历按页反查，查询一个人只检查该页实际出现过的经历。</summary>
+    private readonly Dictionary<long, HashSet<string>> histories = new();
+
+    internal IEnumerable<string> HistoryFields(long id) => histories.TryGetValue(id / Width, out var keys)
+        ? keys : Array.Empty<string>();
+
+    private void LinkHistory(string key, long page)
+    {
+        if (!key.StartsWith("history.", StringComparison.Ordinal)) return;
+        if (!histories.TryGetValue(page, out var keys)) histories.Add(page, keys = new());
+        keys.Add(key);
+    }
 
     /// <summary>只追加的历史超过预算后写入当前进程临时文件。查询线程各自只保留最近读取的一个片段。</summary>
     internal sealed class Backing : IDisposable
@@ -188,7 +200,11 @@ internal sealed class PersonPages : IDisposable
         foreach (var change in changes)
         {
             if (change.Parts.Length == 0) pages.Remove(change.Page);
-            else pages[change.Page] = change.Parts;
+            else
+            {
+                pages[change.Page] = change.Parts;
+                LinkHistory(key, change.Page);
+            }
             long block = change.Page / BlockPages;
             dirty.Add(block);
             directory.Remove(block);
@@ -522,6 +538,7 @@ internal sealed class PersonPages : IDisposable
                 default: throw new InvalidDataException("未知人物列格式");
             }
             Retain(field, part);
+            LinkHistory(field, page);
             if (!columns.TryGetValue(field, out var pages)) columns.Add(field, pages = new());
             if (!pages.TryGetValue(page, out var previous)) pages.Add(page, new[] { part });
             else

@@ -102,14 +102,10 @@ public class BehCraftTalisman : BehaviourActionActor
             Entity engravedSkill = copy.SkillContainer = ConsumableSpellSnapshot.Capture(copy.SkillContainer);
             clone.AddRelation(new SkillMasterRelation { SkillContainer = engravedSkill });
         });
-        if (Testing.SimulationLab.Active is { } lab)
-        {
-            lab.Finished(item, pObject, "talisman");
-            lab.Session.Record("made.talisman", pObject.id, item.Pid, outputCount);
-            lab.Session.Add("output.talisman", outputCount);
-        }
         result.Feedback.Publish(ArtifactVisualChannels.CraftResult);
         Crafting.Workload.Complete(pObject, "seal");
+        ProductionLifecycle.PublishCompleted(new ProductionCompletedEvent(ae, ArtifactProductionProcesses.TalismanCrafting,
+            engravedSkill, item, item.TryGetComponent(out ItemLevel final) ? final : default, outputCount));
         return BehResult.Continue;
     }
 

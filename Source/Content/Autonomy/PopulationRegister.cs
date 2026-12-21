@@ -444,6 +444,7 @@ internal static partial class PopulationRegister
             census.Aged += aged;
             census.Starved += naturalLoss - aged;
             RecordDeaths(naturalLoss);
+            HistoryFacts.CityLoss(city, naturalLoss);
         }
     }
 

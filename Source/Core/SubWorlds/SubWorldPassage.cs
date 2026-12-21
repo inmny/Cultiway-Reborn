@@ -119,6 +119,7 @@ internal sealed partial class SubWorldManager
         from.Layer.Shields.TryGetValue(person, out float shield);
         from.Layer.Balance.TryGetValue(person, out var balance);
         from.Layer.Recovery.TryGetValue(person, out double recovery);
+        var departure = Chronicles.WorldChronicle.Stamp(visitor.Actor);
         try { from.RemoveActor(old); }
         catch
         {
@@ -143,6 +144,8 @@ internal sealed partial class SubWorldManager
         if (balance != null) destination.Layer.Balance[person] = balance.Shift(shift);
         from.Combat?.Depart(previous, gate, destination);
         ShiftPersonal(visitor.Actor, shift);
+        Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit", departure);
+        Chronicles.WorldChronicle.Travel(visitor.Actor, "Enter");
         if (destination.Battle.Balance.TryGetValue(person, out var transferred))
             visitor.Actor.GetExtend().Balance = transferred;
         if (arrived.Animation != null)

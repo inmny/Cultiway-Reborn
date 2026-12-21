@@ -1,0 +1,89 @@
+// 编纂测试。这里的数据是可控的事件输入，脱离正式世界，不生成完成的故事文本。
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+LocalizedTextManager.instance.setLanguage("cz");
+Config.paused=true;
+var pen=Narrator.Current;
+var archive = new Chronicle();
+var initial = WorldChronicle.Book.Total;
+void Check(bool valid,string message){ if(!valid) throw new Exception(message); }
+Witness P(int n, string role="") => new Witness("actor:"+n,new[]{"陈安","陈远","陆怀真","沈青玄","姚秋白","韩牧"}[n],role);
+Witness Place(string name) => new Witness("place:"+name,name,"place");
+Witness Relic(string name) => new Witness("object:9",name,"item");
+Witness Volume(string name) => new Witness("book:"+name,name,"work");
+var clan = new Witness("clan:1","临海陈氏","clan");
+var sect = new Witness("sect:1","青崖宗","sect");
+var home = Place("临海");
+var peak = Place("青崖山");
+var scroll = Volume("寒潮剑录");
+var blade = Relic("青锋剑");
+var broken = Relic("断潮剑");
+var siege = new Witness("war:9","临海之役");
+var cave = new Witness("space:1","栖霞洞天","place");
+Fact E(int year,string kind,Witness who,string what="",int value=0,Witness[] with=null,long cause=0,double local=0,string process="")
+{
+    var stamp=new HistoryStamp(year*10,year,local==0?0:1,local,25,35);
+    return archive.Append(new Fact(stamp,kind,new[]{who}.Concat(with??Array.Empty<Witness>()).ToArray(),what,value,process,cause));
+}
+E(1,"Born",P(0),with:new[]{home});
+E(17,"Work",P(0),"耕作",with:new[]{home});
+E(26,"Born",P(1),with:new[]{P(0,"parent"),home});
+E(41,"Family",P(0),with:new[]{clan});
+E(48,"Settle",P(0),"平川");
+E(51,"Forge",P(2),with:new[]{blade,peak});
+E(54,"JoinMaster",P(1),with:new[]{P(2,"teacher"),clan});
+E(56,"Study",P(1),with:new[]{P(2,"teacher"),scroll,clan});
+E(57,"Advance",P(1),"炼气",with:new[]{clan});
+E(58,"JoinMaster",P(3),with:new[]{P(1,"teacher")});
+E(62,"Study",P(3),with:new[]{P(1,"teacher"),scroll});
+E(65,"Failed",P(3),"筑基");
+E(66,"Failed",P(3),"筑基");
+E(68,"Failed",P(3),"筑基");
+E(69,"Death",P(0),with:new[]{clan});
+E(70,"Advance",P(3),"筑基");
+E(72,"Death",P(2),with:new[]{peak});
+E(73,"Inherit",P(3),with:new[]{blade});
+E(81,"Improve",P(3),with:new[]{new Witness(scroll.Key,scroll.Name,"original"),Volume("寒潮剑录续篇")});
+E(92,"Discover",P(3),"栖霞洞天",with:new[]{peak,cave});
+E(95,"Found",P(3),with:new[]{sect,peak});
+E(98,"JoinSect",P(4),with:new[]{sect});
+E(99,"Study",P(4),with:new[]{P(3,"teacher"),Volume("寒潮剑录续篇"),sect});
+E(108,"Enter",P(3),with:new[]{cave},local:12);
+E(111,"Death",P(1),with:new[]{clan,home});
+E(118,"Exit",P(3),with:new[]{cave},local:3612);
+E(121,"War",siege,with:new[]{sect,home},process:"war9");
+E(122,"Kill",P(3),with:new[]{P(5,"victim"),blade,home,siege},process:"war9");
+E(122,"Damage",blade,with:new[]{home,siege},process:"war9");
+E(124,"Peace",siege,value:42,with:new[]{home,sect},process:"war9");
+E(126,"Repair",P(3),with:new[]{broken});
+E(131,"Give",P(3),with:new[]{broken,P(4,"recipient")});
+E(132,"Decline",peak);
+E(134,"Dry",peak);
+E(135,"End",sect,with:new[]{peak});
+E(140,"Discover",P(4),"寒潮剑录续篇",with:new[]{Volume("寒潮剑录续篇"),peak});
+E(154,"Recover",peak);
+var output=new List<object>();
+void View(string key)
+{
+    var facts=archive.Read(key);
+    var story=pen.Write(facts,key);
+    var proof=story.SelectMany(p=>p.Evidence).Select(f=>f.Id).Distinct().ToArray();
+    Check(proof.OrderBy(i=>i).SequenceEqual(facts.Select(f=>f.Id).OrderBy(i=>i)),key+" 缺少事实");
+    output.Add(new {key,proof,story=string.Join("",story.Select(p=>p.Text))});
+}
+foreach(var key in new[]{P(0).Key,P(1).Key,P(3).Key,scroll.Key,"book:寒潮剑录续篇",blade.Key,clan.Key,sect.Key,siege.Key,peak.Key,cave.Key,home.Key})View(key);
+var all=archive.Read(P(3).Key);
+var prose=pen.Write(all,P(3).Key);
+var words=string.Concat(prose.Select(p=>p.Text));
+Check(words.Contains("3次") && words.Contains("筑基") && words.Contains("栖霞洞天"),"重复与跨界");
+var background=pen.WriteAsync(all,P(3).Key,Prose.Life,CancellationToken.None);
+await Game.WaitUntil(()=>background.IsCompleted,180);
+Check(words==string.Concat(background.Result.Select(p=>p.Text)),"后台编纂和同步不一致");
+var styles=new[]{Prose.Brief,Prose.Annals,Prose.Life}.Select(style=>string.Join("",pen.Write(all,P(3).Key,style).Select(p=>p.Text))).ToArray();
+Check(styles.Distinct().Count()==3 && initial==WorldChronicle.Book.Total,"语体或隔离");
+return new { facts=archive.Total, output, styles,periods=archive.Periods().Select(i=>pen.Century(archive,i,154).Text).ToArray() };

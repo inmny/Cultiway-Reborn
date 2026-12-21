@@ -39,6 +39,7 @@ internal static partial class PopulationRegister
         book.Lost += deaths;
         World.world.map_stats.deaths_plague += deaths;
         RecordDeaths(deaths);
+        HistoryFacts.CityLoss(city, deaths);
     }
 
     /// <summary>只登记由城册确实分配了编号的出生。原版出生仍由 BabyHelper 入账。</summary>

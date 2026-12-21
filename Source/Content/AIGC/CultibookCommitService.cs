@@ -131,6 +131,7 @@ internal static class CultibookCommitService
             extend.SetMainCultibook(registered);
             extend.AddMainCultibookMastery(100f);
             bookExtend.Master(registered, 100f);
+            HistoryFacts.Teaching(actor, registered.id, registered.Name, original?.id, original?.Name);
             return CultibookCommitResult.Succeeded(registered);
         }
         catch (Exception exception)

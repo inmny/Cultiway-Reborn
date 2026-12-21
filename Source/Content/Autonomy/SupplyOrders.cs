@@ -235,6 +235,8 @@ internal static class SupplyOrders
         if (Value(order.Request, buyer, order.Goods) <= 0) return BehResult.Stop;
         var owner = buyer.GetExtend();
         owner.AddSpecialItem(order.Goods);
+        if (actor != buyer) HistoryFacts.Item(actor, order.Goods, "Give", recipient: buyer);
+        else HistoryFacts.Item(actor, order.Goods, "Collect");
         bool material = order.Request.Formula || order.Request.Forging;
         if (order.Goods.HasComponent<Artifact>()) Artifacts.ArtifactLoadoutPlanner.Refresh(owner, true, 0);
         if (order.Goods.HasComponent<Elixir>()) Medicine.TryUse(owner);

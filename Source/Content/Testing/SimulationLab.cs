@@ -114,10 +114,13 @@ public sealed partial class SimulationLab
 
     private void Produced(ProductionCompletedEvent evt)
     {
-        Finished(evt.Product, evt.Producer.Base, evt.Product.TryGetComponent(out Elixir pill)
-            ? "pill." + pill.Type.effect_type : "artifact");
-        Session.Record("made." + evt.Process, evt.Producer.Base.id, evt.Product.Pid, evt.OutputCount);
-        Session.Add("output." + evt.Process, evt.OutputCount);
+        bool talisman = evt.Process == ArtifactProductionProcesses.TalismanCrafting;
+        string category = talisman ? "talisman" : evt.Process;
+        string product = evt.Product.TryGetComponent(out Elixir pill) ? "pill." + pill.Type.effect_type :
+            talisman ? "talisman" : "artifact";
+        Finished(evt.Product, evt.Producer.Base, product);
+        Session.Record("made." + category, evt.Producer.Base.id, evt.Product.Pid, evt.OutputCount);
+        Session.Add("output." + category, evt.OutputCount);
     }
 
     private void Paid(long actor, IReadOnlyList<SkillCastPaymentEntry> rows) => Session.Record("payment", actor);

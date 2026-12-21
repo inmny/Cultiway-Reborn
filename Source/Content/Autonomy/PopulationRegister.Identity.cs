@@ -253,6 +253,13 @@ internal static partial class PopulationRegister
     {
         if (child?.data == null || parent?.data == null || child.city == null || !child.asset.civ) return;
         nativeBorn++;
+        if (Core.Chronicles.WorldChronicle.CanWrite(child))
+        {
+            var family = Core.Chronicles.WorldChronicle.Context(child);
+            family.Add(Core.Chronicles.WorldChronicle.ActorRef(parent,"parent"));
+            if (partner?.data != null) family.Add(Core.Chronicles.WorldChronicle.ActorRef(partner,"parent"));
+            Core.Chronicles.WorldChronicle.Book.Append(new Core.Chronicles.Fact(Core.Chronicles.WorldChronicle.Stamp(child),"Born",family.ToArray()));
+        }
         ReadyToLeave(child);
         uint seed = Mix(parent.id, partner?.id ?? 0, child.id);
         if (Favoured(parent, seed)) GrantGift(child, seed);

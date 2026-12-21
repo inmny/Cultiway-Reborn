@@ -22,6 +22,7 @@ public static class SectTreasureService
         int reward = SectTreasureMetrics.GetContributionReward(item);
         sect.AddContribution(actor, reward);
 
+        HistoryFacts.Item(actor, item, "Offer");
         SectVerifyLog.Log("SectTreasureContribute", $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(actor)} item={item.Id} reward={reward} used={SectTreasureMetrics.GetUsedCapacity(sect)}/{SectTreasureMetrics.GetCapacity(sect)}");
         return true;
     }
@@ -51,6 +52,7 @@ public static class SectTreasureService
             actor.GetExtend().EquipArtifact(item);
         }
 
+        HistoryFacts.Item(actor, item, category.withdrawalMode == SpecialItemWithdrawalMode.Transfer ? "Claim" : "Borrow");
         SectVerifyLog.Log("SectTreasureClaim", $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(actor)} item={item.Id} category={category.id} mode={category.withdrawalMode} cost={cost}");
         return true;
     }
@@ -65,6 +67,7 @@ public static class SectTreasureService
         actor.GetExtend().UnequipArtifact(item);
         sect.Treasures.Add(item);
         item.RemoveComponent<SectTreasureLoan>();
+        HistoryFacts.Item(actor, item, "Return");
         SectVerifyLog.Log("SectTreasureReturn", $"sect={SectVerifyLog.Sect(sect)} actor={SectVerifyLog.Actor(actor)} item={item.Id}");
         return true;
     }

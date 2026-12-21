@@ -1,10 +1,12 @@
+using System.Linq;
 using System.Collections.Generic;
 using Cultiway.Core.Progression;
 using Newtonsoft.Json;
+using Cultiway.Core.Chronicles;
 
 namespace Cultiway.Core;
 
-/// <summary>人物随原版单位存档的近期大事。只有实际结算才写入，打开人物志只读。</summary>
+/// <summary>旧人物存档与统一档案的读取入口。只有实际结算才写入，打开人物志只读。</summary>
 internal static class ActorChronicle
 {
     private const string Key = "cw.biography.v1";
@@ -20,9 +22,9 @@ internal static class ActorChronicle
         public long Person;
     }
 
-    internal static List<Moment> Read(Actor actor)
+    internal static List<Moment> Legacy(ActorData data)
     {
-        actor.data.get(Key, out string json);
+        data.get(Key, out string json);
         if (string.IsNullOrEmpty(json)) return new();
         try
         {
@@ -34,16 +36,39 @@ internal static class ActorChronicle
         }
     }
 
-    /// <summary>重复传授同一功法、连续尝试同一瓶颈只保留最近一次。</summary>
+    /// <summary>旧人物保留原有条目，新事实从稳定身份读取，离场不需要复制。</summary>
+    internal static List<Moment> Read(Actor actor)
+    {
+        var entries = Legacy(actor.data);
+        string key = WorldChronicle.Person(actor.id);
+        foreach (var f in WorldChronicle.Book.Read(key, 512).Reverse())
+        {
+            if (f.Lead.Key != key || f.Kind is not ("Study" or "Failed" or "JoinMaster" or "Graduate" or "Create" or "Advance" or "Granted")) continue;
+            var teacher = f.Role("teacher");
+            long id = 0;
+            if (teacher.Key != null) long.TryParse(teacher.Key.Substring(6), out id);
+            entries.Add(new Moment { Time = f.At.Time, Kind = f.Kind, Subject = f.Subject,
+                Name = f.Role("work").Name ?? teacher.Name, Rank = f.Value, Person = id });
+        }
+        return entries;
+    }
+
+    /// <summary>相同目标的不同尝试保留证据，在阅读时合叙。</summary>
     internal static void Add(Actor actor, string kind, string subject = null, string name = null, int rank = 0, Actor person = null)
     {
-        if (actor?.data == null || World.world == null) return;
-        var entries = Read(actor);
-        if (kind is "Study" or "Failed")
-            entries.RemoveAll(x => x.Kind == kind && x.Subject == subject && x.Rank == rank && x.Person == (person?.id ?? 0));
-        entries.Add(new Moment { Time = World.world.getCurWorldTime(), Kind = kind, Subject = subject,
-            Name = name ?? person?.getName(), Rank = rank, Person = person?.id ?? 0 });
-        actor.data.set(Key, JsonConvert.SerializeObject(entries, Formatting.None));
+        if (!WorldChronicle.CanWrite(actor)) return;
+        var parties = WorldChronicle.Context(actor);
+        if (person?.data != null) parties.Add(WorldChronicle.ActorRef(person, "teacher"));
+        if (kind is "Study" or "Create" && !string.IsNullOrEmpty(subject))
+            parties.Add(new Witness((kind == "Study" ? "book:" : "spell:") + subject, name, "work"));
+        if (kind is "Granted" or "Failed" or "Advance")
+        {
+            var system = ProgressionService.RegisteredCultisyses.FirstOrDefault(p => p.id == subject);
+            if (system != null && rank >= 0 && rank < system.LevelNumber)
+                parties.Add(new Witness("level:" + subject + "/" + rank, system.GetLevelName(rank), "level"));
+        }
+        WorldChronicle.Book.Append(new Fact(WorldChronicle.Stamp(actor), kind, parties.ToArray(), subject, rank,
+            major: kind is "Advance" or "Create"));
     }
 
     /// <summary>恢复数据时没有新突破，正式进阶提交会注明自然突破或直接授予。</summary>

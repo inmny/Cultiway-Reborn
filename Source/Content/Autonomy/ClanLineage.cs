@@ -53,6 +53,7 @@ internal static class ClanLineage
             {
                 if (child == null || !child.isAlive() || child.hasClan() || child.city != member.city || child.isBaby()) continue;
                 clan = World.world.clans.newClan(member, true);
+                if (clan != null) HistoryFacts.Membership(member, "Family");
                 break;
             }
         }
