@@ -88,12 +88,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 kind: PathGenerationKind.Portal);
         }
 
-        if (request.AgentKey.World.Kind != PathWorldKind.SubWorld &&
-            TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
-                config.SegmentTargetSteps, out PathStep[] straightSteps, out int straightEnd))
+        int horizon = request.AgentKey.World.Kind == PathWorldKind.SubWorld
+            ? config.RegionCorridorLookaheadTiles : config.SegmentTargetSteps;
+        if (request.RegionLimit > 0 && request.RegionLimit < horizon / 4)
+            horizon = request.RegionLimit * 4;
+        if (TryBuildStraightSegment(request, request.StartTileId, objectiveTileId, grid, profile,
+                horizon, out PathStep[] straightSteps, out int straightEnd))
         {
             bool reachedObjective = straightEnd == objectiveTileId;
-            if (usePortal && reachedObjective && straightSteps.Length < config.SegmentTargetSteps)
+            if (usePortal && reachedObjective)
             {
                 straightSteps = AppendPortal(straightSteps, portal);
                 straightEnd = portal.Exit.TileId;
@@ -106,8 +109,12 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 kind: PathGenerationKind.StraightLine);
         }
 
+        int fieldWork = 0;
+        if (!usePortal && grid.Approaches.TryRead(request, token, out var path, out fieldWork) &&
+            TryFollowField(request, grid, profile, path, out var shared))
+            return BuildSuccess(shared, true, objectiveTileId, profile, fieldWork, PathGenerationKind.Shared);
+
         int objectiveDistance = grid.ManhattanDistance(request.StartTileId, objectiveTileId);
-        int searchTarget = objectiveTileId;
         int maxNodes;
         float heuristicWeight;
         RegionCorridor corridor = null;
@@ -132,7 +139,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         {
             maxNodes = config.MaxNodesLong;
             heuristicWeight = config.LongRangeHeuristicWeight;
-            ResolveLongRangeSearch(request, grid, objectiveTileId, out searchTarget, out corridor);
+            corridor = ResolveCorridor(request, grid, objectiveTileId);
             generationKind = corridor == null ? PathGenerationKind.Search : PathGenerationKind.RegionCorridor;
         }
 
@@ -142,17 +149,34 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         }
 
         SearchWorkspace workspace = workspaces.Value;
-        LocalPathResult local = TryBuildLocalPath(request, request.StartTileId, searchTarget, grid, profile,
+        LocalPathResult local = TryBuildLocalPath(request, request.StartTileId, objectiveTileId, grid, profile,
             maxNodes, heuristicWeight, corridor, workspace, token);
-        int totalExpandedNodes = local.ExpandedNodes;
+        int totalExpandedNodes = fieldWork + local.ExpandedNodes;
         if (!local.IsSuccess && corridor != null)
         {
             RegionCorridor widened = corridor.Expand();
-            local = TryBuildLocalPath(request, request.StartTileId, searchTarget, grid, profile,
+            local = TryBuildLocalPath(request, request.StartTileId, objectiveTileId, grid, profile,
                 maxNodes, heuristicWeight, widened, workspace, token);
             totalExpandedNodes += local.ExpandedNodes;
         }
 
+        if (!local.IsSuccess && corridor != null)
+        {
+            local = TryBuildLocalPath(request, request.StartTileId, objectiveTileId, grid, profile,
+                maxNodes, heuristicWeight, null, workspace, token);
+            totalExpandedNodes += local.ExpandedNodes;
+            generationKind = PathGenerationKind.Search;
+        }
+        if (!local.IsSuccess && usePortal)
+        {
+            // 接驳站无法到达时仍要给普通路线一次机会。
+            usePortal = false;
+            objectiveTileId = request.TargetTileId;
+            local = TryBuildLocalPath(request, request.StartTileId, objectiveTileId, grid, profile,
+                config.MaxNodesLong, config.LongRangeHeuristicWeight, null, workspace, token);
+            totalExpandedNodes += local.ExpandedNodes;
+            generationKind = PathGenerationKind.Search;
+        }
         if (!local.IsSuccess)
         {
             return PathGenerationResult.Fail(local.HitNodeLimit
@@ -160,16 +184,14 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 : PathFailureReason.Unreachable, expandedNodes: totalExpandedNodes);
         }
 
-        PathStep[] segment = TrimSegment(local.Steps, config.SegmentTargetSteps);
+        PathStep[] segment = local.Steps;
         if (segment.Length == 0)
         {
             return PathGenerationResult.Fail(PathFailureReason.Unreachable, expandedNodes: totalExpandedNodes);
         }
 
         int endTileId = segment[segment.Length - 1].TileId;
-        bool reachedObjectiveBySearch = local.Steps.Length <= config.SegmentTargetSteps &&
-                                        endTileId == objectiveTileId;
-        if (usePortal && reachedObjectiveBySearch && segment.Length < config.SegmentTargetSteps)
+        if (usePortal && endTileId == objectiveTileId)
         {
             segment = AppendPortal(segment, portal);
             endTileId = portal.Exit.TileId;
@@ -179,6 +201,26 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         bool reachedFinalTarget = !usePortal && endTileId == request.TargetTileId;
         return BuildSuccess(segment, reachedFinalTarget, endTileId, profile, totalExpandedNodes,
             generationKind);
+    }
+
+    /// <summary>共享方向不共享体力、伤害或通行许可。发生变更时交还个体求解器。</summary>
+    private static bool TryFollowField(PathRequest request, PathNavigationGrid grid, MovementProfile profile,
+        int[] path, out PathStep[] steps)
+    {
+        int from = request.StartTileId;
+        var state = TraversalState.Start(profile);
+        steps = new PathStep[path.Length];
+        for (int i = 0; i < path.Length; i++)
+        {
+            int to = path[i];
+            if (!request.Access.AllowsStep(grid, from, to, true) || !grid.TryGetTile(to, out var tile)) return false;
+            var method = DecideMethod(tile, profile);
+            var estimate = EstimateTraversal(tile, grid.ManhattanDistance(from, to) == 2, method, state, profile);
+            steps[i] = new PathStep(to, method, estimate, plannedTileFlags: tile.Flags);
+            state = state.Advance(estimate, profile);
+            from = to;
+        }
+        return from == request.TargetTileId;
     }
 
     private static PathGenerationResult BuildSuccess(PathStep[] steps, bool reachedTarget, int endTileId,
@@ -195,87 +237,19 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             state.Stamina, state.Health);
     }
 
-    private void ResolveLongRangeSearch(PathRequest request, PathNavigationGrid grid, int objectiveTileId,
-        out int searchTarget, out RegionCorridor corridor)
+    /// <summary>区域只缩小搜索范围，真实目标始终参与寻路，出口由逐格搜索确定。</summary>
+    private RegionCorridor ResolveCorridor(PathRequest request, PathNavigationGrid grid, int objectiveTileId)
     {
-        searchTarget = ResolveGeometricWaypoint(grid, request.StartTileId, objectiveTileId,
-            config.RegionCorridorLookaheadTiles);
-        corridor = null;
         PathRegionTopology topology = grid.Topology;
         if (topology == null || topology.Generation != grid.Generation ||
             !grid.TryGetTile(request.StartTileId, out PathTileSnapshot start) ||
             !grid.TryGetTile(objectiveTileId, out PathTileSnapshot target) ||
             start.RegionId < 0 || target.RegionId < 0)
-        {
-            return;
-        }
+            return null;
 
-        int traversalClass = ResolveTraversalClass(request);
-        int[] route = regionRouteCache.GetOrBuild(grid.Identity, topology, start.RegionId, target.RegionId,
-            traversalClass);
-        if (route == null || route.Length == 0)
-        {
-            return;
-        }
-
-        int lookaheadTarget = ResolveRegionLookahead(grid, topology, request.StartTileId, route,
-            config.RegionCorridorLookaheadTiles);
-        if (lookaheadTarget >= 0 && lookaheadTarget != request.StartTileId)
-        {
-            searchTarget = lookaheadTarget;
-        }
-
-        corridor = RegionCorridor.Create(topology, route);
-    }
-
-    private static int ResolveRegionLookahead(PathNavigationGrid grid, PathRegionTopology topology,
-        int startTileId, int[] route, int lookaheadTiles)
-    {
-        int selected = -1;
-        for (int i = 1; i < route.Length; i++)
-        {
-            if (!topology.TryGetRegion(route[i], out PathRegionSnapshot region) || region.CenterTileId < 0)
-            {
-                continue;
-            }
-
-            selected = region.CenterTileId;
-            if (grid.ManhattanDistance(startTileId, selected) >= lookaheadTiles)
-            {
-                break;
-            }
-        }
-
-        return selected;
-    }
-
-    private static int ResolveGeometricWaypoint(PathNavigationGrid grid, int startTileId, int targetTileId,
-        int lookaheadTiles)
-    {
-        int distance = grid.ManhattanDistance(startTileId, targetTileId);
-        if (distance <= Math.Max(1, lookaheadTiles)) return targetTileId;
-        int startX = grid.XOf(startTileId);
-        int startY = grid.YOf(startTileId);
-        int targetX = grid.XOf(targetTileId);
-        int targetY = grid.YOf(targetTileId);
-        float ratio = Math.Max(1, lookaheadTiles) / (float)distance;
-        int x = Mathf.RoundToInt(startX + (targetX - startX) * ratio);
-        int y = Mathf.RoundToInt(startY + (targetY - startY) * ratio);
-        if (grid.TryGetTileAt(x, y, out int tileId, out _)) return tileId;
-
-        for (int radius = 1; radius <= 3; radius++)
-        {
-            for (int dy = -radius; dy <= radius; dy++)
-            {
-                for (int dx = -radius; dx <= radius; dx++)
-                {
-                    if (Math.Abs(dx) != radius && Math.Abs(dy) != radius) continue;
-                    if (grid.TryGetTileAt(x + dx, y + dy, out tileId, out _)) return tileId;
-                }
-            }
-        }
-
-        return targetTileId;
+        var route = regionRouteCache.GetOrBuild(grid.Identity, topology, start.RegionId, target.RegionId,
+            ResolveTraversalClass(request));
+        return route is { Length: > 0 } ? RegionCorridor.Create(topology, route) : null;
     }
 
     private bool TryChoosePortal(PathRequest request, PathNavigationGrid grid, MovementProfile profile,
@@ -304,7 +278,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         int startY = grid.YOf(request.StartTileId);
         for (int i = 0; i < portals.Length; i++)
         {
-            if (portals[i].TileId < 0) continue;
+            if (!grid.TryGetTile(portals[i].TileId, out var entryTile) || !request.Access.Allows(entryTile)) continue;
+            bool eligible = false;
+            foreach (var connection in portals[i].Connections)
+                if (connection.Accepts(request.TransportCountry, request.TransportMilitary))
+                {
+                    eligible = true;
+                    break;
+                }
+            if (!eligible) continue;
             int distance = Math.Abs(startX - portals[i].X) + Math.Abs(startY - portals[i].Y);
             for (int slot = 0; slot < candidateCount; slot++)
             {
@@ -336,6 +318,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 PortalConnection connection = entry.Connections[connectionIndex];
                 if (!connection.Accepts(request.TransportCountry, request.TransportMilitary)) continue;
                 if (!TryFindPortal(portals, connection.TargetId, out PathPortalSnapshot exit)) continue;
+                if (!grid.TryGetTile(exit.TileId, out var exitTile) || !request.Access.Allows(exitTile)) continue;
                 int exitDistance = Math.Abs(targetX - exit.X) + Math.Abs(targetY - exit.Y);
                 if (exitDistance + 4 >= directDistance) continue;
                 float estimate = profile.EstimateOpenTerrainCost(entryDistance) + entry.WaitTime +
@@ -379,21 +362,11 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         return result;
     }
 
-    private static PathStep[] TrimSegment(PathStep[] steps, int maximum)
-    {
-        maximum = Math.Max(1, maximum);
-        if (steps.Length <= maximum) return steps;
-        var result = new PathStep[maximum];
-        Array.Copy(steps, result, maximum);
-        return result;
-    }
-
     private static bool TryBuildStraightSegment(PathRequest request, int startTileId, int targetTileId,
         PathNavigationGrid grid, MovementProfile profile, int maximumSteps, out PathStep[] steps,
         out int endTileId)
     {
         maximumSteps = Math.Max(1, maximumSteps);
-        var buffer = new PathStep[maximumSteps];
         int count = 0;
         int x = grid.XOf(startTileId);
         int y = grid.YOf(startTileId);
@@ -401,6 +374,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         int targetY = grid.YOf(targetTileId);
         int dx = Math.Abs(targetX - x);
         int dy = Math.Abs(targetY - y);
+        maximumSteps = Math.Min(maximumSteps, Math.Max(dx, dy));
+        var buffer = new PathStep[maximumSteps];
         int sx = x < targetX ? 1 : -1;
         int sy = y < targetY ? 1 : -1;
         int error = dx - dy;
@@ -425,7 +400,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             }
 
             if (!grid.TryGetTileAt(x, y, out int nextTileId, out PathTileSnapshot next) ||
-                !IsFastTileSafe(next, profile, request))
+                !request.Access.Allows(next, true) || request.BlockedEdges?.Contains(currentTileId, nextTileId) == true)
             {
                 steps = null;
                 endTileId = startTileId;
@@ -435,8 +410,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             bool diagonal = previousX != x && previousY != y;
             if (diagonal && (!grid.TryGetTileAt(x, previousY, out _, out PathTileSnapshot sideX) ||
                              !grid.TryGetTileAt(previousX, y, out _, out PathTileSnapshot sideY) ||
-                             !IsFastTileSafe(sideX, profile, request) ||
-                             !IsFastTileSafe(sideY, profile, request)))
+                             !request.Access.Allows(sideX, true) ||
+                             !request.Access.Allows(sideY, true)))
             {
                 steps = null;
                 endTileId = startTileId;
@@ -458,32 +433,9 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             return startTileId == targetTileId;
         }
 
-        if (count == buffer.Length)
-        {
-            steps = buffer;
-        }
-        else
-        {
-            steps = new PathStep[count];
-            Array.Copy(buffer, steps, count);
-        }
+        steps = buffer;
 
         endTileId = currentTileId;
-        return true;
-    }
-
-    private static bool IsFastTileSafe(PathTileSnapshot tile, MovementProfile profile,
-        PathRequest request)
-    {
-        if (!tile.Exists || !tile.HasType) return false;
-        if ((tile.Flags & PathTileFlags.AirOnly) != 0) return profile.IsFlying;
-        if (request.SearchRules.HardBlockTerrain && tile.Block) return false;
-        if (profile.IsBoat) return tile.Ocean && !tile.Lava && !tile.Block;
-        if (tile.Block && !profile.IgnoreBlocks && !profile.IsFlying) return false;
-        if (tile.Lava && !profile.AllowLava) return false;
-        if (tile.IsOnFire && !profile.IsFireImmune) return false;
-        if (tile.DamageUnits) return false;
-        if (tile.Liquid && !profile.IsFlying && !profile.IsWaterCreature && !profile.PreferWater) return false;
         return true;
     }
 
@@ -498,7 +450,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
         if (!grid.TryGetTile(startTileId, out _) ||
             !grid.TryGetTile(targetTileId, out PathTileSnapshot targetTile) ||
-            !CanSearchTile(targetTile, profile, request))
+            !request.Access.Allows(targetTile))
         {
             return LocalPathResult.Fail(false, 0);
         }
@@ -511,6 +463,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         workspace.AddStart(startNode);
 
         int expanded = 0;
+        int closest = -1;
+        float remaining = grid.OctileDistance(startTileId, targetTileId);
         while (workspace.TryDequeue(out int currentIndex) && expanded < maxNodes)
         {
             if ((expanded & 31) == 0) token.ThrowIfCancellationRequested();
@@ -522,6 +476,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 return LocalPathResult.Success(workspace.BuildPath(currentIndex), current.G, expanded);
             }
 
+            if (corridor == null && request.AgentKey.World.Kind == PathWorldKind.MainWorld && remaining > 0)
+            {
+                float distance = grid.OctileDistance(current.TileId, targetTileId);
+                if (distance < remaining)
+                {
+                    remaining = distance;
+                    closest = currentIndex;
+                }
+            }
             int currentX = grid.XOf(current.TileId);
             int currentY = grid.YOf(current.TileId);
             for (int offsetY = -1; offsetY <= 1; offsetY++)
@@ -531,7 +494,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                     if (offsetX == 0 && offsetY == 0) continue;
                     if (!grid.TryGetTileAt(currentX + offsetX, currentY + offsetY,
                             out int neighbourId, out PathTileSnapshot neighbour) || !neighbour.HasType ||
-                        !CanSearchTile(neighbour, profile, request))
+                        !request.Access.Allows(neighbour) || request.BlockedEdges?.Contains(current.TileId, neighbourId) == true)
                     {
                         continue;
                     }
@@ -547,8 +510,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                              out PathTileSnapshot sideX) ||
                          !grid.TryGetTileAt(currentX, currentY + offsetY, out _,
                              out PathTileSnapshot sideY) ||
-                         !CanSearchTile(sideX, profile, request) ||
-                         !CanSearchTile(sideY, profile, request)))
+                         !request.Access.Allows(sideX) ||
+                         !request.Access.Allows(sideY)))
                     {
                         continue;
                     }
@@ -567,13 +530,10 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         }
 
         bool hitLimit = expanded >= maxNodes || workspace.CapacityHit;
+        // 超长路只交付已验证且明显接近目的地的前缀。穷尽可达集时仍报告无路。
+        if (hitLimit && closest >= 0 && grid.OctileDistance(startTileId, targetTileId) - remaining >= 32f)
+            return LocalPathResult.Success(workspace.BuildPath(closest), workspace.GetNode(closest).G, expanded);
         return LocalPathResult.Fail(hitLimit, expanded);
-    }
-
-    private static bool CanSearchTile(PathTileSnapshot tile, MovementProfile profile, PathRequest request)
-    {
-        if (!tile.Exists || !tile.HasType) return false;
-        return !request.SearchRules.HardBlockTerrain || IsFastTileSafe(tile, profile, request);
     }
 
     private static TraversalEstimate EstimateTraversal(PathTileSnapshot to, bool diagonal,
@@ -600,7 +560,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             }
         }
 
-        if (to.Ocean || to.Liquid && !to.Lava)
+        if (!profile.IsBoat && (to.Ocean || to.Liquid && !to.Lava))
         {
             hazards |= HazardFlags.Ocean;
             if (!profile.IsWaterCreature && !profile.IsFlying)
@@ -789,6 +749,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         private int nodeLimit;
         private int heapCount;
         private int stamp;
+        private int usedSlots;
         private int slotMask;
         private int maxLabels;
 
@@ -801,16 +762,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 ? Math.Max(64, maxNodes * 8 + 8)
                 : Math.Max(64, maxNodes * maxLabels + 8);
             nodeLimit = nodeCapacity;
-            if (nodes.Length < nodeCapacity) nodes = new SearchNode[nodeCapacity];
-            if (heap.Length < nodeCapacity) heap = new int[nodeCapacity];
-
-            int slotCapacity = NextPowerOfTwo(Math.Max(128, maxNodes * 8));
-            if (slotStamps.Length < slotCapacity)
+            if (nodes.Length == 0)
             {
-                slotStamps = new int[slotCapacity];
-                slotKeys = new int[slotCapacity];
-                slotCounts = new byte[slotCapacity];
+                nodes = new SearchNode[128];
+                heap = new int[128];
+                slotStamps = new int[256];
+                slotKeys = new int[256];
+                slotCounts = new byte[256];
             }
+            usedSlots = 0;
 
             if (slotLabels.Length < slotStamps.Length * maxLabels)
             {
@@ -960,13 +920,43 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
         private int Allocate(SearchNode node)
         {
+            if (nodeCount == nodes.Length)
+            {
+                int capacity = Math.Min(nodeLimit, nodes.Length * 2);
+                Array.Resize(ref nodes, capacity);
+                Array.Resize(ref heap, capacity);
+            }
             int index = nodeCount++;
             nodes[index] = node;
             return index;
         }
 
+        /// <summary>按真正接触的格子倍增哈希表。重排时保留各格的体力与生命标签。</summary>
+        private void GrowSlots()
+        {
+            var stamps = slotStamps;
+            var keys = slotKeys;
+            var counts = slotCounts;
+            var labels = slotLabels;
+            int size = stamps.Length * 2;
+            slotMask = size - 1;
+            slotStamps = new int[size];
+            slotKeys = new int[size];
+            slotCounts = new byte[size];
+            slotLabels = new int[size * maxLabels];
+            usedSlots = 0;
+            for (int i = 0; i < stamps.Length; i++)
+            {
+                if (stamps[i] != stamp) continue;
+                int at = FindSlot(keys[i]);
+                slotCounts[at] = counts[i];
+                Array.Copy(labels, i * maxLabels, slotLabels, at * maxLabels, counts[i]);
+            }
+        }
+
         private int FindSlot(int tileId)
         {
+            if (usedSlots * 3 >= slotStamps.Length * 2) GrowSlots();
             int slot = unchecked(tileId * -1640531527) & slotMask;
             while (slotStamps[slot] == stamp && slotKeys[slot] != tileId)
             {
@@ -975,6 +965,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
             if (slotStamps[slot] != stamp)
             {
+                usedSlots++;
                 slotStamps[slot] = stamp;
                 slotKeys[slot] = tileId;
                 slotCounts[slot] = 0;
@@ -1016,16 +1007,6 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                    first.State.Risk <= second.State.Risk + 0.001f;
         }
 
-        private static int NextPowerOfTwo(int value)
-        {
-            value--;
-            value |= value >> 1;
-            value |= value >> 2;
-            value |= value >> 4;
-            value |= value >> 8;
-            value |= value >> 16;
-            return value + 1;
-        }
     }
 
     private sealed class RegionCorridor
@@ -1364,7 +1345,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 speed *= Config.ExhaustedSwimSpeedScale;
             }
 
-            if (IsBoat && tile.HasType && !tile.Ocean) speed *= 0.05f;
+
             return Mathf.Max(speed, 0.01f);
         }
 

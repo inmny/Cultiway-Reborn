@@ -30,7 +30,7 @@ namespace Cultiway.Patch
         private const PathTileFlags RuntimeTileFlags = PathTileFlags.HasType | PathTileFlags.Block |
                                                        PathTileFlags.Lava | PathTileFlags.Ocean |
                                                        PathTileFlags.Liquid | PathTileFlags.DamageUnits |
-                                                       PathTileFlags.Fire;
+                                                       PathTileFlags.Navigable | PathTileFlags.Fire;
         private static readonly ConcurrentDictionary<long, CalibrationState> CalibrationStates = new();
 
         /**寻路调整方案
@@ -81,13 +81,11 @@ namespace Cultiway.Patch
 
             long requestStartedAt = measurement.StartSegment();
             bool wasMoving = __instance.is_moving;
-            PathSubmissionResult submission = PathFinder.Instance.RequestPathDetailed(
-                __instance,
-                pTile,
-                pPathOnWater,
-                pWalkOnBlocks,
-                pWalkOnLava,
-                pLimitPathfindingRegions);
+            MovementMethod travel = Content.Patch.PatchAboutFly.TravelMode(__instance, pTile);
+            PathSubmissionResult submission = travel == MovementMethod.Walk
+                ? PathFinder.Instance.RequestPathDetailed(__instance, pTile, pPathOnWater, pWalkOnBlocks,
+                    pWalkOnLava, pLimitPathfindingRegions)
+                : PathFinder.Instance.SubmitDirect(__instance, pTile, travel);
             measurement.CompleteSegment(GoToTraceSegment.Request, requestStartedAt);
             if (submission.Accepted && !wasMoving && submission.Kind != PathSubmissionKind.Reused)
             {
@@ -133,8 +131,7 @@ namespace Cultiway.Patch
         {
             if (poll.Kind == PathPollKind.StepReady)
             {
-                if (!cursor.TryExecuteCurrentStep(
-                        step => HandleStep(actor, step), out PathProcessResult stepResult))
+                if (!cursor.TryExecuteCurrentStep(actor, HandleStep, out PathProcessResult stepResult))
                 {
                     actor.setNotMoving();
                     actor.timer_action = 0.05f;
@@ -726,8 +723,26 @@ namespace Cultiway.Patch
         }
 
 
-        private static PathProcessResult HandleStep(Actor actor, PathStep step)
+        private static PathProcessResult HandleStep(Actor actor, PathStep step, PathAccess access)
         {
+            if (step.Method is MovementMethod.Flight or MovementMethod.Transport)
+            {
+                var goal = TileTraversalInfo.ResolveTile(step.TileId);
+                if (goal == null || actor.tile_target != goal || Content.Patch.PatchAboutFly.TravelMode(actor, goal) != step.Method)
+                    return PathProcessResult.Abort(PathFailureReason.StepBlocked);
+                if (step.Method == MovementMethod.Transport)
+                {
+                    actor.setCurrentTilePosition(goal);
+                    actor.stopMovement();
+                }
+                else
+                {
+                    if (!Content.Patch.PatchAboutFly.StartCultiwayFlight(actor))
+                        return PathProcessResult.Abort(PathFailureReason.StepBlocked);
+                    actor.moveTo(goal);
+                }
+                return PathProcessResult.Consumed();
+            }
             if (step.Method == MovementMethod.Portal)
             {
                 return HandlePortal(actor, step);
@@ -735,8 +750,8 @@ namespace Cultiway.Patch
 
             return step.Method switch
             {
-                MovementMethod.Walk => TryMove(actor, step),
-                MovementMethod.Swim => TryMove(actor, step),
+                MovementMethod.Walk => TryMove(actor, step, access),
+                MovementMethod.Swim => TryMove(actor, step, access),
                 _ => PathProcessResult.Deferred()
             };
         }
@@ -980,7 +995,7 @@ namespace Cultiway.Patch
             PortalManager.RemoveDeadBuildings();
         }
 
-        private static PathProcessResult TryMove(Actor actor, PathStep step)
+        private static PathProcessResult TryMove(Actor actor, PathStep step, PathAccess access)
         {
             if (actor?.data == null || actor.asset == null)
             {
@@ -1006,7 +1021,8 @@ namespace Cultiway.Patch
                 return PathProcessResult.Abort(PathFailureReason.UnsafeStep);
             }
 
-            if ((step.Hazards & HazardFlags.Direct) == 0 && HasPathRelevantTerrainChanged(step, tile))
+            if ((step.Hazards & HazardFlags.Direct) == 0 &&
+                (HasPathRelevantTerrainChanged(step, tile) || !ValidEdge(currentTile, tile, access)))
             {
                 return PathProcessResult.Abort(PathFailureReason.StepBlocked);
             }
@@ -1053,6 +1069,17 @@ namespace Cultiway.Patch
             }
 
             return PathProcessResult.Consumed();
+        }
+
+        /// <summary>直接核对当前地形，包含本帧刚封住的斜角。移动中换目标时允许重合首步。</summary>
+        private static bool ValidEdge(WorldTile from, WorldTile to, PathAccess access)
+        {
+            int dx = to.x - from.x, dy = to.y - from.y;
+            if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return false;
+            if (dx == 0 || dy == 0) return true;
+            var map = World.world;
+            return access.Allows(PathTileSnapshot.Capture(map.GetTileSimple(to.x, from.y))) &&
+                   access.Allows(PathTileSnapshot.Capture(map.GetTileSimple(from.x, to.y)));
         }
 
         /// <summary>检查路径生成后发生的地形语义变化，变化后的成本与风险交给重新寻路评估。</summary>

@@ -1,14 +1,14 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 
 namespace Cultiway.Core.Pathfinding;
 
 public sealed class PathStream : IPathStreamWriter
 {
-    private readonly ConcurrentQueue<PathStep> _steps = new();
+    // 按搜索结果移交整块只读数组。读者只推进下标，长路不拆散为逐格的并发队列节点。
+    private readonly Queue<IReadOnlyList<PathStep>> segments = new();
+    private int offset;
     private int _status;
     private int _pendingCount;
     private PathFailureReason _failureReason;
@@ -17,28 +17,60 @@ public sealed class PathStream : IPathStreamWriter
     public void AddStep(PathStep step)
     {
         if (!step.HasTile || IsFinalized) return;
-        Interlocked.Increment(ref _pendingCount);
-        _steps.Enqueue(step);
+        Publish(new[] { step });
     }
 
-    public bool TryDequeue(out PathStep step)
+    internal void Publish(IReadOnlyList<PathStep> steps)
     {
-        if (!_steps.TryDequeue(out step))
+        if (steps.Count == 0) return;
+        lock (segments)
         {
-            return false;
+            if (IsFinalized) return;
+            segments.Enqueue(steps);
+            _pendingCount += steps.Count;
         }
+    }
 
-        Interlocked.Decrement(ref _pendingCount);
-        return true;
+    public bool TryDequeue(out PathStep step) => Read(true, out step);
+    public bool TryPeek(out PathStep step) => Read(false, out step);
+
+    private bool Read(bool consume, out PathStep step)
+    {
+        lock (segments)
+        {
+            if (segments.Count == 0)
+            {
+                step = default;
+                return false;
+            }
+            var segment = segments.Peek();
+            step = segment[offset];
+            if (consume)
+            {
+                _pendingCount--;
+                if (++offset == segment.Count)
+                {
+                    segments.Dequeue();
+                    offset = 0;
+                }
+            }
+            return true;
+        }
     }
 
     public List<PathStep> TryViewAll()
     {
-        return _steps.ToList();
-    }
-    public bool TryPeek(out PathStep step)
-    {
-        return _steps.TryPeek(out step);
+        lock (segments)
+        {
+            var result = new List<PathStep>(_pendingCount);
+            int start = offset;
+            foreach (var segment in segments)
+            {
+                for (int i = start; i < segment.Count; i++) result.Add(segment[i]);
+                start = 0;
+            }
+            return result;
+        }
     }
 
     public void Complete()
@@ -82,7 +114,7 @@ public sealed class PathStream : IPathStreamWriter
         }
     }
 
-    public bool HasPendingSteps => !_steps.IsEmpty;
+    public bool HasPendingSteps => PendingCount > 0;
     public int PendingCount => Volatile.Read(ref _pendingCount);
     public PathRequestState State
     {
@@ -100,7 +132,7 @@ public sealed class PathStream : IPathStreamWriter
         }
     }
     public bool IsFinalized => Volatile.Read(ref _status) != 0;
-    public bool IsFinished => IsFinalized && _steps.IsEmpty;
+    public bool IsFinished => IsFinalized && PendingCount == 0;
     public bool IsFaulted => Volatile.Read(ref _status) == 3;
     public bool IsCancelled => Volatile.Read(ref _status) == 2;
     public PathFailureReason FailureReason => _failureReason;

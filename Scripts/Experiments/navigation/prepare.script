@@ -1,0 +1,46 @@
+// 只生成一次，两个版本读取相同的双城存档。保留原有文明种族和国家。
+await Load(@"__FIX__/skills-rebuild-current");
+Randy.resetSeed(3715);
+var map = World.world;
+var home = map.cities.list.First();
+var model = home.units.First(a=>a.isAlive() && a.asset.civ);
+foreach (var tile in map.tiles_list)
+{
+    if (tile.x<4 || tile.x>=124 || tile.y<4 || tile.y>=124 || tile.hasBuilding()) continue;
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var site = map.GetTileSimple(25,25);
+var founder = map.units.createNewUnit(model.asset.id,site,pSubspecies:model.subspecies,pAdultAge:true,pSpawnWithItems:false);
+founder.setKingdom(home.kingdom);
+var outpost = map.cities.buildNewCity(founder,site.zone);
+founder.joinCity(outpost);
+foreach (var city in new[]{home,outpost})
+{
+    var center = city.getTile();
+    for(int i=0;i<18;i++)
+    {
+        var adult = map.units.createNewUnit(model.asset.id,center,pSubspecies:model.subspecies,pAdultAge:true,pSpawnWithItems:false);
+        adult.setKingdom(home.kingdom);
+        adult.joinCity(city);
+    }
+    for(int dx=-8;dx<=8;dx+=8)
+    for(int dy=-8;dy<=8;dy+=8)
+    {
+        var tile=map.GetTileSimple(center.x+dx,center.y+dy);
+        if(tile.zone.city==city && !tile.hasBuilding())
+            map.buildings.addBuilding(dx==0 && dy==0?"windmill_human_0":"house_human_3",tile,pCheckForBuild:false);
+    }
+}
+map.units.checkContainer();
+map.buildings.checkContainer();
+Config.setWorldSpeed("x1",false);
+Config.paused=false;
+var start=map.getCurWorldTime();
+await Game.WaitUntil(()=>map.getCurWorldTime()>start+1.2,1800);
+Config.paused=true;
+await Game.WaitUntil(()=>(bool)engine.GetProperty("IsAtCycleBoundary").GetValue(simulation),1800);
+Directory.CreateDirectory(initial);
+SaveManager.saveWorldToDirectory(initial);
+await Load(initial);
+return new { gpu=UnityEngine.SystemInfo.graphicsDeviceName, width=MapBox.width, cities=map.cities.list.Select(c=>new{c.id,c.name,x=c.getTile().x,y=c.getTile().y,count=c.units.Count,buildings=c.zones.SelectMany(z=>z.tiles).Count(t=>t.hasBuilding())}).ToArray() };

@@ -17,7 +17,8 @@ internal enum PathTileFlags : ushort
     Liquid = 1 << 5,
     DamageUnits = 1 << 6,
     Fire = 1 << 7,
-    AirOnly = 1 << 8
+    AirOnly = 1 << 8,
+    Navigable = 1 << 9
 }
 
 /// <summary>
@@ -55,6 +56,7 @@ internal readonly struct PathTileSnapshot
         }
 
         PathTileFlags flags = PathTileFlags.Exists | PathTileFlags.HasType;
+        if (type.layer_type == TileLayerType.Ocean) flags |= PathTileFlags.Navigable;
         if (type.block) flags |= PathTileFlags.Block;
         if (type.lava) flags |= PathTileFlags.Lava;
         if (type.ocean) flags |= PathTileFlags.Ocean;
@@ -71,18 +73,8 @@ internal readonly struct PathTileSnapshot
             return default;
         }
 
-        PathTileFlags flags = PathTileFlags.Exists;
-        TileTypeBase type = tile.Type;
-        if (type != null)
-        {
-            flags |= PathTileFlags.HasType;
-            if (type.block) flags |= PathTileFlags.Block;
-            if (type.lava) flags |= PathTileFlags.Lava;
-            if (type.ocean) flags |= PathTileFlags.Ocean;
-            if (type.liquid) flags |= PathTileFlags.Liquid;
-            if (type.damage_units) flags |= PathTileFlags.DamageUnits;
-        }
-
+        var terrain = Capture(tile.Type);
+        PathTileFlags flags = terrain.Flags;
         try
         {
             if (tile.isOnFire()) flags |= PathTileFlags.Fire;
@@ -94,8 +86,8 @@ internal readonly struct PathTileSnapshot
 
         return new PathTileSnapshot(
             flags,
-            type?.damage ?? 0f,
-            type?.walk_multiplier ?? 1f,
+            terrain.Damage,
+            terrain.WalkMultiplier,
             tile.region?.id ?? -1);
     }
 }
@@ -246,6 +238,7 @@ internal sealed class PathNavigationGrid
         revision = 1;
     }
 
+    internal SharedApproach Approaches { get; } = new();
     internal int Identity { get; }
     internal PathWorldKey WorldKey { get; }
     internal int Generation { get; }
@@ -337,7 +330,6 @@ internal sealed class PathNavigationGrid
         for (int i = 0; i < tileCount; i++)
         {
             PathTileSnapshot tile = tiles[i];
-            if (tile.WalkMultiplier > grid.MaxWalkMultiplier) grid.MaxWalkMultiplier = tile.WalkMultiplier;
             grid.WriteTile(i, tile);
         }
         grid.revision = Math.Max(1L, revision);
@@ -372,14 +364,19 @@ internal sealed class PathNavigationGrid
             return;
         }
 
+        bool revised = false;
         for (int i = 0; i < dirtyTileIds.Count; i++)
         {
             int tileId = dirtyTileIds[i];
             if ((uint)tileId >= (uint)TileCount) continue;
-            WriteTile(tileId, PathTileSnapshot.Capture(worldTiles[tileId]));
+            var next = PathTileSnapshot.Capture(worldTiles[tileId]);
+            if (TryGetTile(tileId, out var old) && old.Flags == next.Flags && old.RegionId == next.RegionId &&
+                old.Damage == next.Damage && old.WalkMultiplier == next.WalkMultiplier) continue;
+            WriteTile(tileId, next);
+            revised = true;
         }
 
-        Interlocked.Increment(ref revision);
+        if (revised) Interlocked.Increment(ref revision);
     }
 
     internal void ReplaceTopology(MapBox world)
@@ -391,8 +388,16 @@ internal sealed class PathNavigationGrid
         Interlocked.Increment(ref revision);
     }
 
+    /// <summary>世界持有者一次发布一批修改。正在消费的路线只需重新核对即将走的边。</summary>
+    internal void UpdateTiles(IEnumerable<int> changes, Func<int, PathTileSnapshot> capture)
+    {
+        foreach (int id in changes) WriteTile(id, capture(id));
+        Interlocked.Increment(ref revision);
+    }
+
     private void WriteTile(int tileId, PathTileSnapshot tile)
     {
+        if (tile.WalkMultiplier > MaxWalkMultiplier) MaxWalkMultiplier = tile.WalkMultiplier;
         // flags 最后发布；读到新 flags 的线程也能看到此前写入的成本和区域数据。
         Volatile.Write(ref damage[tileId], tile.Damage);
         Volatile.Write(ref walkMultipliers[tileId], tile.WalkMultiplier);

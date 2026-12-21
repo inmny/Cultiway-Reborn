@@ -81,7 +81,8 @@ public enum PathFailureReason
     GeneratorException,
     CancelledByNewRequest,
     ActorDead,
-    ClearWorld
+    ClearWorld,
+    BarrierContact
 }
 
 public readonly struct PathPollResult

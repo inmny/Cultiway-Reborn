@@ -45,7 +45,8 @@ internal sealed partial class SubWorldRuntime
     {
         var id = LocalObjectIds.Allocate();
         AddBuilding(id, asset.id, GetTileCenter(anchorTile), new SubWorldVisual(variant), flip, null, Clock.LocalTime);
-        if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
+        if (Navigation.BlocksBuilding != null && Buildings.TryGetBounds(id, out var bounds))
+            Navigation.PublishBounds(bounds);
         nextDutyCheck = 0;
         return id;
     }
@@ -149,12 +150,13 @@ internal sealed partial class SubWorldRuntime
         if (!AllowsBuilding || IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
         LocalObjectId id = entity.GetComponent<SubWorldBuilding>().LocalObjectId;
         if (Resources.ContainsKey(id.Value) || Outpost?.Hall == id.Value) return false;
+        bool occupied = Buildings.TryGetBounds(id, out var bounds);
         Buildings.Unregister(id);
         DutyPosts.Remove(id.Value);
         nextDutyCheck = 0;
         Tasks.RemoveTarget(id.Value);
         entity.DeleteEntity();
-        if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
+        if (occupied && Navigation.BlocksBuilding != null) Navigation.PublishBounds(bounds);
         return true;
     }
 

@@ -64,5 +64,6 @@ public enum PathGenerationKind
     Search,
     StraightLine,
     RegionCorridor,
-    Portal
+    Portal,
+    Shared
 }

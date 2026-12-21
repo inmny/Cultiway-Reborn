@@ -12,7 +12,7 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
 {
     internal static MainWorldActorTasks Instance { get; } = new();
     private readonly ActorTaskRunner runner;
-    private readonly Dictionary<long, (long Version, int Tile)> moves = new();
+    private readonly Dictionary<long, (long Version, int Tile, long Submission)> moves = new();
     /// <summary>主世界差事等待完成的通知。</summary>
     private readonly Dictionary<long, Action<ActorTaskResult>> journeys = new();
     private readonly List<long> poll = new();
@@ -92,13 +92,15 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
         poll.Sort();
         foreach (long id in poll)
         {
-            var request = moves[id];
+            if (!moves.TryGetValue(id, out var request)) continue;
             Actor actor = World.world.units.get(id);
             bool alive = actor != null && actor.isAlive() && !ControllableUnit.isControllingUnit(actor);
-            if (alive && !actor.is_moving && actor.tile_target != null) actor.updatePathMovement();
-            bool arrived = alive && actor.current_tile != null && TileIndex(actor.current_tile) == request.Tile &&
-                           !actor.is_moving;
-            if (alive && !arrived && (actor.tile_target != null || actor.isUsingPath() || actor.is_moving)) continue;
+            bool superseded = alive && PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out long token) &&
+                              token != request.Submission;
+            if (alive && !superseded && !actor.is_moving && actor.tile_target != null) actor.updatePathMovement();
+            bool arrived = alive && !superseded && !actor.is_moving &&
+                           PathGoal.Reached(actor, request.Tile);
+            if (alive && !superseded && !arrived && (actor.tile_target != null || actor.isUsingPath() || actor.is_moving)) continue;
             moves.Remove(id);
             runner.PostMove(id, request.Version, arrived ? ActorMoveResult.Arrived : ActorMoveResult.Failed);
         }
@@ -112,7 +114,10 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
         Actor actor = World.world.units.get(id);
         if (actor == null || !actor.isAlive() || actor.current_tile == null ||
             ControllableUnit.isControllingUnit(actor)) return false;
-        tile = TileIndex(actor.current_tile);
+        var foot = World.world.GetTile(UnityEngine.Mathf.FloorToInt(actor.current_position.x),
+            UnityEngine.Mathf.FloorToInt(actor.current_position.y));
+        if (foot == null) return false;
+        tile = TileIndex(foot);
         return true;
     }
 
@@ -124,14 +129,18 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
         WorldTile anchor = building?.current_tile;
         if (anchor == null || !building.isUsable()) return false;
         BuildingFundament footprint = building.asset.fundament;
+        WorldTile nearest = null;
+        Actor owner = World.world.units.get(actor);
         for (int x = anchor.x - footprint.left; x <= anchor.x + footprint.right; x++)
         {
             WorldTile point = World.world.GetTile(x, anchor.y - footprint.bottom - 1);
             if (point == null || !point.Type.ground || point.Type.block || point.hasBuilding()) continue;
-            tile = TileIndex(point);
-            return true;
+            if (nearest == null || owner != null && ((UnityEngine.Vector2)point.posV3 - owner.current_position).sqrMagnitude <
+                ((UnityEngine.Vector2)nearest.posV3 - owner.current_position).sqrMagnitude) nearest = point;
         }
-        return false;
+        if (nearest == null) return false;
+        tile = TileIndex(nearest);
+        return true;
     }
 
     /// <inheritdoc />
@@ -141,17 +150,23 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
         if (actor == null || (uint)tile >= (uint)(MapBox.width * MapBox.height)) return false;
         WorldTile point = World.world.GetTileSimple(tile % MapBox.width, tile / MapBox.width);
         if (actor.goTo(point) != ExecuteEvent.True) return false;
-        moves.Add(id, (version, tile));
+        PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out long token);
+        moves[id] = (version, tile, token);
         return true;
     }
 
     /// <inheritdoc />
     public void StopMove(long id)
     {
-        moves.Remove(id);
+        if (!moves.Remove(id, out var request)) return;
         Actor actor = World.world.units.get(id);
         if (actor == null || !actor.isAlive()) return;
-        PathFinder.Instance.Cancel(actor);
+        if (request.Submission > 0)
+        {
+            if (!PathFinder.Instance.CancelOwned(actor, request.Submission)) return;
+        }
+        else if (PathFinder.Instance.TryGetCurrentSubmissionToken(actor, out _) ||
+                 actor.tile_target == null || TileIndex(actor.tile_target) != request.Tile) return;
         actor.stopMovement();
     }
 

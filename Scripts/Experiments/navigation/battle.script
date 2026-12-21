@@ -1,0 +1,47 @@
+// 复杂地形下两队宿敌。只在起点互设目标并下达一次接敌命令，随后交给游戏推进。
+await Load(@"__SOURCE__");
+Randy.resetSeed(440);
+var map=World.world;
+var teams=new List<Actor>();
+for(int y=36;y<96;y++)
+    if(y<61 || y>67) map.GetTileSimple(64,y).setTileTypes(TileLibrary.mountains,null);
+for(int i=0;i<48;i++)
+{
+    var a=map.units.createNewUnit(i%2==0?"human":"orc",map.GetTileSimple(i%2==0?59:69,52+i/2),pAdultAge:true,pSpawnWithItems:false);
+    a.finishScale();
+    a.stopForce();
+    teams.Add(a);
+}
+map.units.checkContainer();
+for(int i=0;i<teams.Count;i++)
+{
+    var a=teams[i];
+    a.addAggro(teams[i^1]);
+    a.setAttackTarget(teams[i^1]);
+    a.goTo(teams[i^1].current_tile);
+}
+var touched=new HashSet<int>();
+var hurt=new HashSet<int>();
+var ids=teams.Select(a=>a.id).ToArray();
+var frames=new List<double>();
+Config.setWorldSpeed("x1",false);
+Config.paused=false;
+var start=map.getCurWorldTime();
+var timer=System.Diagnostics.Stopwatch.StartNew();
+while(map.getCurWorldTime()<start+15 && timer.Elapsed.TotalSeconds<50)
+{
+    double now=timer.Elapsed.TotalMilliseconds;
+    await Game.NextFrame();
+    frames.Add(timer.Elapsed.TotalMilliseconds-now);
+    for(int i=0;i<teams.Count;i++)
+    {
+        var a=teams[i];
+        if(a.data?.id!=ids[i] || !a.isAlive() || a.getHealth()<a.getMaxHealth()) hurt.Add(i);
+        if(touched.Contains(i)||a.data?.id!=ids[i]||!a.isAlive()) continue;
+        for(int j=1-i%2;j<teams.Count;j+=2)
+            if(teams[j].data?.id==ids[j] && teams[j].isAlive() && (a.current_position-teams[j].current_position).sqrMagnitude<=4) {touched.Add(i);break;}
+    }
+}
+Config.paused=true;
+frames.Sort();
+return new{near=touched.Count,hurt=hurt.Count,dead=teams.Where((a,i)=>!a.isAlive() || a.data?.id!=ids[i]).Count(),seconds=map.getCurWorldTime()-start,frames=frames.Count,median=frames[frames.Count/2],p95=frames[frames.Count*95/100]};

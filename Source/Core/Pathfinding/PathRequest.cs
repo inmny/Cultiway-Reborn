@@ -22,7 +22,8 @@ public sealed class PathRequest
         bool walkOnLava,
         int regionLimit,
         long transportCountry = 0,
-        bool transportMilitary = false)
+        bool transportMilitary = false,
+        BlockedEdges blockedEdges = null)
     {
         AgentKey = agentKey;
         StartTileId = startTileId;
@@ -31,6 +32,7 @@ public sealed class PathRequest
         WorldGeneration = navigationGrid?.Generation ?? agentKey.World.Generation;
         NavigationRevision = navigationGrid?.Revision ?? -1;
         Profile = profile;
+        Access = new PathAccess(profile, walkOnBlocks, walkOnLava, pathOnWater, searchRules.HardBlockTerrain);
         SearchRules = searchRules;
         PathOnWater = pathOnWater;
         WalkOnBlocks = walkOnBlocks;
@@ -38,6 +40,7 @@ public sealed class PathRequest
         RegionLimit = regionLimit;
         TransportCountry = transportCountry;
         TransportMilitary = transportMilitary;
+        BlockedEdges = blockedEdges;
     }
 
     public PathAgentKey AgentKey { get; }
@@ -56,6 +59,8 @@ public sealed class PathRequest
     internal int WorldGeneration { get; }
     internal long NavigationRevision { get; }
     internal PathTraversalProfile Profile { get; }
+    internal BlockedEdges BlockedEdges { get; }
+    internal PathAccess Access { get; }
     internal PathSearchRules SearchRules { get; }
 
     public bool ActorIgnoresBlocks => Profile.IgnoresBlocks;
@@ -83,6 +88,10 @@ public sealed class PathRequest
 
     internal static PathRequest CreateMainWorld(Actor actor, WorldTile target, bool pathOnWater,
         bool walkOnBlocks, bool walkOnLava, int regionLimit)
+        => CaptureMainWorld(actor, target, pathOnWater, walkOnBlocks, walkOnLava, regionLimit, null);
+
+    internal static PathRequest CaptureMainWorld(Actor actor, WorldTile target, bool pathOnWater,
+        bool walkOnBlocks, bool walkOnLava, int regionLimit, BlockedEdges blocked)
     {
         PathNavigationGrid grid = PathNavigationGridService.Current;
         PathWorldKey worldKey = grid?.WorldKey ?? PathWorldKey.MainWorld(SimulationTime.Generation);
@@ -121,7 +130,7 @@ public sealed class PathRequest
             regionLimit,
             actor != null && actor.hasCity() && actor.isSapient() && !actor.isFighting() &&
                 !ControllableUnit.isControllingUnit(actor) ? actor.kingdom.id : 0,
-            actor?.army != null);
+            actor?.army != null, blocked);
     }
 
     internal static PathRequest CreateSubWorld(
@@ -178,7 +187,7 @@ public sealed class PathRequest
             WalkOnLava,
             RegionLimit,
             TransportCountry,
-            TransportMilitary);
+            TransportMilitary, BlockedEdges);
     }
 
     internal bool HasSameTargetAndOptions(int targetTileId, bool pathOnWater, bool walkOnBlocks,

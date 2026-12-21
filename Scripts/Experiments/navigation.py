@@ -1,0 +1,112 @@
+"""在已启动的独立游戏运行导航验收。不同版本可读取同一份起始存档。"""
+
+import argparse
+from pathlib import Path
+import run
+from run import HERE, ROOT, dev, digest, read, write
+
+
+SCENES = ('urban-1', 'urban-2', 'worlds', 'routes', 'people', 'rail', 'battle', 'train',
+          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal')
+FIXTURES = ROOT / 'Scripts/WorldSaveTests/Fixtures'
+
+
+def source_for(scene):
+    """复用现有实验的地图装载、原版批次、铁路读档和碰撞断言。"""
+    if scene == 'train':
+        script = read(ROOT / 'Scripts/WorldSaveTests/runtime/verify_transport_world_save.script')
+        return script.replace('__FIXTURE__', str(FIXTURES / 'train-format-1'))
+    if scene.startswith('urban-'):
+        script = read(HERE / 'performance/cities.script')
+        script = script.replace('__CASE__', 'active').replace('0,800,2800,5600,10600', '10600')
+        script = script.replace('seed.Next(8,248)', 'seed.Next(8,120)').replace('?128:', '?64:')
+    elif scene == 'turn':
+        script = read(HERE / 'performance/verify_execution.script')
+    elif scene == 'rail':
+        # 使用铁路实验的实际铺轨、座位和断轨。双城输入没有原实验要求的货仓。
+        rail = read(HERE / 'ecology/rail.script')
+        script = rail[:rail.index('    // 真实车辆')] + rail[rail.index('    track[track.Count/2]'):]
+        script = script.replace('partial,loaded,broken', 'partial,broken')
+    elif scene in ('reveal', 'people'):
+        script = read(HERE / 'navigation/people.script')
+        if scene == 'reveal':
+            script += read(HERE / 'navigation/reveal.script')
+        else:
+            journey = read(HERE / 'ecology/journey.script')
+            journey = journey[journey.index('var map = World.world;'):]
+            script += journey.replace('return new{from,to',
+                'return new{total,commute,journeys=walks.Length,departures,work=work.Count,returned=returned.Count,from,to')
+    else:
+        script = read(HERE / 'navigation' / f'{scene}.script')
+    return read(HERE / 'population_world.script') + '\n' + script
+
+
+def verify(scene, value):
+    """移动失败和诊断一并落盘，不能把脚本正常返回当作到达。"""
+    if isinstance(value, dict) and ('error' in value or value.get('passed') is False):
+        return False
+    if scene == 'routes':
+        if len(value) != 11 or any('error' in row or row['completed'] != row['count']
+                                   or row['invalid'] or row['flames'] for row in value):
+            return False
+        routes = {row['label']: row for row in value}
+        return (routes['fly']['flying'] > 0 and routes['sword']['flying'] > 0
+                and routes['swim']['swimming'] > 0 and routes['jump']['arrival95'] <= 2)
+    if scene == 'worlds':
+        return all(value['arrived']) and not value['invalid']
+    if scene == 'transfer':
+        return value['free'] and value['planned'] and value['arrived']
+    if scene == 'barrier':
+        return value['blocked'] and value['clearance'] >= 2 and value['arrived']
+    if scene == 'search':
+        return (value['closed'] == 'Unreachable' and value['limited'] == 'SearchLimitExceeded'
+                and len(value['results']) == 8
+                and all(item['door'] and item['ReachedTarget'] for item in value['results']))
+    if scene == 'battle':
+        return value['near'] > 0 and value['hurt'] > 0 and value['seconds'] >= 15
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--source', type=Path, help='复用已有双城档，省略时只生成一次')
+    parser.add_argument('--name', default='default')
+    parser.add_argument('--cases', nargs='+', choices=SCENES, default=SCENES)
+    parser.add_argument('--baseline', action='store_true', help='保留旧版未达结果用于对照')
+    parser.add_argument('--game-root', type=Path, help='使用指定工作树已启动的独立游戏，实验脚本仍来自本目录')
+    args = parser.parse_args()
+    if args.game_root:
+        run.ROOT = args.game_root.resolve()
+        run.DEV = run.ROOT / '.agents/skills/develop/scripts/dev.py'
+        if not run.DEV.is_file():
+            parser.error('指定工作树没有独立游戏工具')
+    folder = args.output.resolve()
+    folder.mkdir(exist_ok=True, parents=True)
+    source = args.source.resolve() if args.source else folder / 'world'
+    cases = list(args.cases)
+    if args.baseline:
+        cases = [scene for scene in cases if scene not in ('ownership', 'search')]
+    if not args.source and not (source / 'map.wbox').exists():
+        cases.insert(0, 'prepare')
+    failures = []
+    for scene in cases:
+        script = folder / (scene + '.script')
+        code = source_for(scene).replace('__FOLDER__', str(folder)).replace('__FIX__', str(FIXTURES))
+        script.write_text(code.replace('__SOURCE__', str(source)).replace('__LIVE__', str(source)), encoding='utf-8')
+        value = dev(args.name, 'run', script, '--timeout', 400)['result']['Result']
+        if scene.startswith('urban-'):
+            (folder / 'raw.json').replace(folder / f'{scene}.json')
+        else:
+            write(folder / f'{scene}.json', value)
+        passed = verify(scene, value)
+        print(scene, '通过' if passed else '需检查', flush=True)
+        if not passed:
+            failures.append(scene)
+    write(folder / 'navigation.json', dict(source=digest(source), cases=cases, failures=failures))
+    if failures and not args.baseline:
+        raise SystemExit('未通过 ' + ', '.join(failures))
+
+
+if __name__ == '__main__':
+    main()

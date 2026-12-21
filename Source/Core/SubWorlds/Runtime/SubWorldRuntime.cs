@@ -278,7 +278,7 @@ internal sealed partial class SubWorldRuntime
     /// <summary>同一次地表变化共用一次导航、画面和任务版本更新。</summary>
     internal void PublishTerrain()
     {
-        Navigation.PublishTerrainChange();
+        Navigation.PublishPending();
         MapRevision++;
         nextDutyCheck = 0;
         Revision++;

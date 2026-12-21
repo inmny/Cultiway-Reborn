@@ -190,7 +190,7 @@ internal readonly struct PathSearchRules
     internal static PathSearchRules MainWorld => new(
         true,
         false,
-        false,
+        true,
         0,
         PathRetryMode.TimedMainWorld);
 

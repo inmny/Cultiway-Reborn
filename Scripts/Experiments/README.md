@@ -283,3 +283,7 @@ python3 Scripts/Experiments/compare_performance.py before after comparison.json 
 ```
 
 固定首轮用 0.09、0.10、0.11 三档体型，暂停随机变更体型，守方留在原地。各轮输出 `opening.json`，比较前检查输入、受理次数、接触数量和每笔完整内容。`-check` 才订阅额外计数并按原串行路径复算，`fronts.json` 最多保留前 16,384 个求交组的时段和包围中心。固定复核组还要对齐改后正式组的接触数据。`space` 验证换图复用、两个索引、嵌套工作和时间边界，`execution` 包含实际跨格转弯，`membership` 检查地块与组织。`profile` 含方法计时，单独对照。工作量和各轮原始帧随 `comparison.json` 一起保留。完整口径见[阶段记录](../../Doc/规划/批量模拟与战场时间.md)。
+
+### 共用空间导航
+
+先启动独立游戏，用 `python3 Scripts/Experiments/navigation.py <输出目录>` 生成双城输入并运行九组场景。`--source <双城存档目录>` 复用第一次的 `world`，`--cases routes worlds barrier` 可单跑部分。复核旧版时从新版工作树运行同一脚本，传 `--game-root <旧版工作树> --baseline` 选择已经启动的旧版副本。两版分别输出到独立目录，核对 `navigation.json` 的输入指纹。旧版模式保留失败并跳过新增的所有权与工作区专测。脚本会载入试验地图，运行期间由工具控制暂停。口径见[共用空间导航](../../Doc/规划/共用空间导航.md)。

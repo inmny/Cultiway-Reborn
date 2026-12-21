@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Core.Performance;
+using Cultiway.Core.Pathfinding;
 using UnityEngine;
 
 namespace Cultiway.Patch;
@@ -115,6 +116,21 @@ internal static partial class PatchAboutPathfinding
         if (allowed == to) return false;
         actor.current_position = allowed;
         actor.dirty_current_tile = true;
+        // moveTo 可能已经把逻辑格设在墙后。只允许当前实走路线从最后安全脚点改道。
+        if (actor.tile_target != null && !actor.isFollowingLocalPath() && actor.current_path_global == null &&
+            PathFinder.Instance.IsActorPathing(actor))
+        {
+            var foot = World.world.GetTile(Mathf.FloorToInt(allowed.x), Mathf.FloorToInt(allowed.y));
+            if (foot != null)
+            {
+                actor.setCurrentTile(foot);
+                if (PathFinder.Instance.ScheduleRecovery(actor, PathFailureReason.BarrierContact))
+                {
+                    actor.setNotMoving();
+                    return true;
+                }
+            }
+        }
         actor.stopMovement();
         return true;
     }

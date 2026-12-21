@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.ActorAI;
+using Cultiway.Core.Pathfinding;
 
 namespace Cultiway.Content.Autonomy;
 
@@ -61,7 +62,7 @@ internal static partial class PopulationRegister
                         edges[at++] = other + 1;
             }
             // 工作者只读整型邻接表与入口编号，独占各自结果。同步完成后才发布到街区。
-            void Fill(int i) => directions[i] = Paths(edges, stops[i]);
+            void Fill(int i) => directions[i] = ReverseRoutes.Build(new ReverseRoutes.Streets(edges), stops[i], default, out _);
             PersonBatch.Compute(stops.Length, 1, Tiles.Count >= 512 ? stops.Length : 1, (start, end) =>
             {
                 for (int i = start; i < end; i++) Fill(i);
@@ -108,32 +109,6 @@ internal static partial class PopulationRegister
             Homes.Add(door);
             Doors.Add(door.tile_id, house);
             stops[(int)Destination.Home].Add(Index[door.tile_id]);
-        }
-
-        /// <summary>从所有相同用途的站点反向扩散，到达本格时指向自己。</summary>
-        private static int[] Paths(int[] edges, List<int> seeds)
-        {
-            if (seeds.Count == 0) return null;
-            var next = new int[edges.Length / 4];
-            var queue = new Queue<int>();
-            foreach (int seed in seeds)
-            {
-                if (next[seed] != 0) continue;
-                next[seed] = seed + 1;
-                queue.Enqueue(seed);
-            }
-            while (queue.Count > 0)
-            {
-                int at = queue.Dequeue();
-                for (int i = at * 4; i < at * 4 + 4 && edges[i] != 0; i++)
-                {
-                    int near = edges[i] - 1;
-                    if (next[near] > 0) continue;
-                    next[near] = at + 1;
-                    queue.Enqueue(near);
-                }
-            }
-            return next;
         }
 
         /// <summary>地块被施工占用时由当前位置寻找可用邻居。</summary>

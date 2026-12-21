@@ -1,0 +1,31 @@
+// 从正式在途存档恢复旅客。在站台调用实际下车回调，检查最后一段步行。
+void PauseRestored() => Config.paused=true;
+Cultiway.ModClass.I.WorldSaves.WorldRestored += PauseRestored;
+try { await Load(@"__FIX__/train-format-1"); }
+finally { Cultiway.ModClass.I.WorldSaves.WorldRestored -= PauseRestored; }
+var map=World.world;
+var passenger=map.units.get(57);
+var train=map.units.get(56).getActorComponent<Cultiway.Content.ActorComponents.Train>();
+var station=map.buildings.get(197).current_tile;
+var goal=map.tiles_list.First(t=>t.Type.ground && !t.Type.block && !t.hasBuilding() &&
+    t.y==station.y && Math.Abs(t.x-station.x)==9);
+passenger.data.set("cw.railway.goal",goal.tile_id);
+Check(train.Carrier.hasPassenger(passenger),"没有从存档读到旅客");
+var service=registry.Assembly.GetType("Cultiway.Content.Railways.TrainPassengerService");
+AccessTools.Method(service,"Disembark").Invoke(null,new object[]{passenger,train.Carrier,station,true});
+var move=AccessTools.Method(registry.Assembly.GetType("Cultiway.Patch.PatchAboutPathfinding"),"UpdateMovementOptimized");
+var speed=AccessTools.Field(typeof(Actor),"_current_combined_movement_speed");
+var start=passenger.current_position;
+bool planned=Cultiway.Core.Pathfinding.PathFinder.Instance.IsActorPathing(passenger);
+for(int i=0;i<120;i++)
+{
+    if(!passenger.is_moving && passenger.tile_target!=null) passenger.updatePathMovement();
+    if(passenger.is_moving)
+    {
+        speed.SetValue(passenger,5f);
+        move.Invoke(null,new object[]{passenger,.1f,0f});
+    }
+    if((passenger.current_position-(UnityEngine.Vector2)goal.posV3).sqrMagnitude<.01f) break;
+    if(i%4==0) await Game.NextFrame();
+}
+return new{free=!passenger.is_inside_boat && !train.Carrier.hasPassenger(passenger),planned,start=start.ToString(),foot=passenger.current_position.ToString(),goal=goal.posV3.ToString(),arrived=(passenger.current_position-(UnityEngine.Vector2)goal.posV3).sqrMagnitude<.01f};
