@@ -46,9 +46,14 @@ internal sealed partial class JournalInspection : MonoBehaviour
     internal void Browse(bool showList = true)
     {
         browsing = true;
-        catalogTitle.Text.text = title.text + "  ·  " + subtitle.text;
+        catalogTitle.Text.text = trialLabel ?? title.text + "  ·  " + subtitle.text;
         if ((creation != null || artifact != null) && spell == null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
-        catalogTitle.Button.gameObject.SetActive(showList);
+        catalogTitle.Button.gameObject.SetActive(showList || journal.Volume == UiVolume.Rehearsal);
+        if (journal.Volume == UiVolume.Rehearsal)
+        {
+            catalogTitle.Button.interactable = showList;
+            rhythm.Button.gameObject.SetActive(showList && trial != null);
+        }
         journal.Details.gameObject.SetActive(showList);
         details.gameObject.SetActive(!showList);
     }
@@ -88,9 +93,21 @@ internal sealed partial class JournalInspection : MonoBehaviour
         stage = Pane(journal.Stage);
         details = Pane(journal.Details);
         float width = stage.rect.width;
-        var dusk = Art(stage, "Dusk", -100, -3, width + 162, 262, UiResources.Shade);
-        dusk.color = Style.Dusk;
+        bool pavilion = journal.Volume == UiVolume.Rehearsal;
+        if (journal.Volume == null)
+        {
+            var dusk = Art(stage, "Dusk", -100, -3, width + 162, 262, UiResources.Shade);
+            dusk.color = Style.Dusk;
+        }
         note = Label(stage, "Mode", 0, 8, width, 19, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
+        if (journal.Volume != null)
+        {
+            float y = pavilion ? 270 : 8;
+            Art(stage, "ScoreStrip", 8, y, width - 16, 21, UiInk.Wash);
+            Place(note.rectTransform, 18, y, width - 36, 21);
+            note.transform.SetAsLastSibling();
+            note.color = Style.Ivory;
+        }
         still = Block(stage, "Still", (width - 110) / 2, 70, 110, 110, Color.white);
         still.preserveAspect = true;
         picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
@@ -126,7 +143,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             }
         };
         catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
-        catalogTitle.Button.image.sprite = UiResources.GetSprite(UiResources.Inscription);
+        catalogTitle.Button.image.sprite = UiResources.GetSprite(pavilion ? UiInk.Pine : UiResources.Inscription);
         catalogTitle.Text.color = Style.Gold;
         catalogTitle.Text.rectTransform.offsetMin = new Vector2(40, 0);
         catalogTitle.Text.rectTransform.offsetMax = new Vector2(-40, 0);
@@ -135,6 +152,25 @@ internal sealed partial class JournalInspection : MonoBehaviour
         middle = Command(stage, "Middle", 52, 218, 50, () => Control(1));
         right = Command(stage, "Right", 104, 218, 50, () => Control(2));
         fourth = Command(stage, "Fourth", 156, 218, 50, () => Control(3));
+        if (journal.Volume != null)
+        {
+            float step = Mathf.Floor(width / 4);
+            int index = 0;
+            foreach (var button in new[] { left, middle, right, fourth })
+            {
+                Place((RectTransform)button.transform, 2 + index++ * step, pavilion ? 296 : 235, step - 4, 25);
+                Slice(button.image, UiInk.Pine);
+                button.GetComponentInChildren<Text>().color = Style.Ivory;
+            }
+            if (pavilion)
+            {
+                Place((RectTransform)catalogTitle.Button.transform, 2, 6, 142, 25);
+                catalogTitle.Text.rectTransform.offsetMin = new Vector2(8, 0);
+                catalogTitle.Text.rectTransform.offsetMax = new Vector2(-8, 0);
+                BuildIndexControls();
+                catalogTitle.Text.color = Style.Ivory;
+            }
+        }
         factsPane = Block(details, "Facts", 0, 0, details.rect.width, 214, Color.clear).rectTransform;
         Art(factsPane, "Socket", 9, 8, 44, 44, UiResources.Socket);
         emblem = Block(factsPane, "Icon", 16, 15, 30, 30, Color.white);
@@ -178,7 +214,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
             var line = i + start < lines.Count ? lines[i + start] : default;
             keys[i].text = line.Key;
             values[i].text = line.Value;
-            values[i].color = line.Link == null ? Style.Ivory : Style.Jade;
+            var palette = journal.Volume.HasValue ? UiTheme.Current.Ink : Style;
+            values[i].color = line.Link == null ? palette.Ivory : palette.Jade;
             var button = values[i].GetComponent<Button>();
             button?.onClick.RemoveAllListeners();
             UiTooltip.Clear(values[i].gameObject);
@@ -224,7 +261,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         else if (spell != null)
         {
             picture.texture = spell.Image;
-            Place(picture.rectTransform, 0, 55, journal.Stage.rect.width, journal.Stage.rect.width / 1.2f);
+            PlaceArena();
             paused = slow = false;
             looping = true;
             spell.Advance(0);
@@ -233,6 +270,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         else note.text = kind;
         Controls();
         ShowPage(0);
+        UiInkVolume.Turn(details);
     }
 
     /// <summary>演武和实物展示共用卷心，切回时按当前方向继续。</summary>
@@ -245,10 +283,19 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Controls()
     {
+        if (spell == null && journal.Volume.HasValue)
+            foreach (var button in new[] { left, middle, right, fourth }) Slice(button.image, UiInk.Pine);
         picture.raycastTarget = spell == null && (artifact != null || creation?.Interactive == true);
         if (spell != null)
         {
             RefreshArena();
+            if (journal.Volume != null)
+            {
+                Slice(left.image, paused ? UiInk.Red : UiInk.Pine);
+                Slice(middle.image, slow ? UiInk.Red : UiInk.Pine);
+                Slice(right.image, looping && artifact == null && creation == null ? UiInk.Red : UiInk.Pine);
+                Slice(fourth.image, spell.PersonalShield || spell.Blocked ? UiInk.Red : UiInk.Pine);
+            }
             Caption(left, T(spell.Finished ? "Replay" : paused ? "Play" : "Pause"));
             Caption(middle, slow ? "0.5×" : "1×");
             Caption(right, artifact != null || creation != null ? T("BackModel") : T(looping ? "Loop" : "Once"));
@@ -298,7 +345,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
                 sealedDemo = null;
                 picture.uvRect = new Rect(0, 0, 1, 1);
                 picture.texture = spell.Image;
-                Place(picture.rectTransform, 0, 55, stage.rect.width, stage.rect.width / 1.2f);
+                PlaceArena();
                 if (spell.Finished) spell.Restart(spell.Blocked, spell.PersonalShield);
                 paused = slow = false;
                 looping = true;
@@ -397,6 +444,9 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void OnDisable()
     {
+        bookmark = null;
+        trial = null;
+        recordKey = trialLabel = null;
         selectedEntry = null;
         browsing = false;
         catalogTitle.Button.gameObject.SetActive(false);

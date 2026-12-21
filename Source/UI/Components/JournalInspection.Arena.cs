@@ -20,11 +20,26 @@ internal sealed partial class JournalInspection
     private (int Lost, int Added, int Blocked, int Follow, int Shield, int Status, int Cleared, int Tiles, int Gained, int Spent, int Moved, int Objects, int MissingTarget, int UnavailableSlot) displayed;
     private SubWorldCombat shownScene;
 
+    /// <summary>地块、人物和前景必须共用原始画布的宽高比和同一原点。</summary>
+    private void PlaceArena()
+    {
+        float width = stage.rect.width;
+        float top = 55;
+        if (journal.Volume.HasValue)
+        {
+            bool large = journal.Volume == UiVolume.Rehearsal;
+            width = large ? 282 : 234;
+            top = large ? 33 : 34;
+        }
+        Place(picture.rectTransform, (stage.rect.width - width) / 2, top, width, width / 1.2f);
+    }
+
     /// <summary>只在换人时解析原版整身图。人物、血条与法术共用同一取景框。</summary>
     private void BindArena()
     {
+        spell.SetPaper(journal.Volume.HasValue && !showGround);
         var frame = picture.rectTransform;
-        arena = Block(stage, "Duel", 0, -frame.anchoredPosition.y - frame.rect.height * .5f, frame.rect.width, frame.rect.height, Color.clear).rectTransform;
+        arena = Block(stage, "Duel", frame.anchoredPosition.x - frame.rect.width * .5f, -frame.anchoredPosition.y - frame.rect.height * .5f, frame.rect.width, frame.rect.height, Color.clear).rectTransform;
         arena.SetSiblingIndex(frame.GetSiblingIndex());
         arena.gameObject.AddComponent<RectMask2D>();
         var ground = new GameObject("Ground", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();

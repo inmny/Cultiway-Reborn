@@ -285,3 +285,16 @@ Cultiway.Table.Status,状态,Status
 Cultiway.Table.Time,剩余时间,Time left
 Cultiway.Table.Harmful,负面状态,Harmful
 Cultiway.Table.Other,其他状态,Other effects
+Cultiway.Profile.Portrait,人物画,Portrait
+Cultiway.Profile.Painting,切换到丹青人物,Show illustrated portrait
+Cultiway.Profile.Costume,切换到本人装束,Show actual outfit
+Cultiway.Inspect.Marked,收藏,Stars
+Cultiway.Inspect.Bookmarked,已收藏,Starred
+Cultiway.Inspect.NoMarks,本界还没有收藏的术法,No bookmarks in this world
+Cultiway.Inspect.TryTogether,试齐发,Volley
+Cultiway.Inspect.TrySequence,试逐发,Sequence
+Cultiway.Inspect.Sequence,逐发,Sequence
+Cultiway.Inspect.Together,齐发,Volley
+Cultiway.Inspect.TerrainView,地貌,Terrain
+Cultiway.Inspect.VisitPavilion,万法阁,Pavilion
+Cultiway.Profile.Worn,佩器 · {0},Equipped · {0}

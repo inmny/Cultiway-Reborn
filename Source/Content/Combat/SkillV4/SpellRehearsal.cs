@@ -145,6 +145,13 @@ internal sealed class SpellRehearsal : IDisposable
         }
     }
     internal SubWorldCombat Scene { get; private set; }
+    /// <summary>改变普通地表的画法，重新提交当前画面，保留施法进度和所有回执。</summary>
+    internal void SetPaper(bool paper)
+    {
+        if (viewport.Paper == paper) return;
+        viewport.Paper = paper;
+        viewport.Draw(View, foreground, Scene);
+    }
     internal bool Painted => viewport.Painted;
     internal RenderTexture Ground => viewport.Ground;
     internal RenderTexture Image => viewport.Image;

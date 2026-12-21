@@ -11,13 +11,15 @@ internal sealed class UiResourceMeter
 
     internal UiResourceMeter(Transform parent, float x, float y, float total)
     {
+        bool ink = UiInk.OnPaper(parent);
         const int labelWidth = 48;
         title = UiJournal.Label(parent, "Resource", x, y, labelWidth, 18, UiJournalStyle.Caption, UiJournal.Style.Ivory);
         amount = UiJournal.Label(parent, "Amount", x + total - 80, y, 80, 18, UiJournalStyle.Caption,
             UiJournal.Style.Ivory, TextAnchor.MiddleRight);
         float width = total - labelWidth - 80;
         var track = UiJournal.Art(parent, "Track", x + labelWidth, y + 2, width, 14, UiResources.Channel);
-        fill = UiJournal.Art(track.transform, "Fill", 9, 4, width - 18, 6, UiResources.Liquid);
+        fill = ink ? UiJournal.Art(track.transform, "Fill", 1, 1, width - 2, 12, UiResources.Liquid)
+            : UiJournal.Art(track.transform, "Fill", 9, 4, width - 18, 6, UiResources.Liquid);
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Horizontal;
         fill.fillOrigin = (int)Image.OriginHorizontal.Left;

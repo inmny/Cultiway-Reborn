@@ -141,7 +141,13 @@ internal sealed class UiOptionMenu
         UiTooltip.Set(_close.gameObject, config.CloseTooltipTitle, config.CloseTooltipDescription);
         if (config.JournalDetails != null)
         {
-            _title.color = UiJournal.Style.Gold;
+            if (UiInk.OnPaper(parent))
+            {
+                _frame.Background.enabled = true;
+                UiJournal.Slice(_frame.Background, UiInk.Sheet);
+                _empty.Text.color = UiTheme.Current.Ink.Muted;
+            }
+            _title.color = UiInk.OnPaper(parent) ? UiTheme.Current.Ink.Gold : UiJournal.Style.Gold;
             UiJournal.StyleSearch(_search);
             UiJournal.SetTabSurface(_close.GetComponent<Image>(), true);
             _close.transform.Find("Icon").gameObject.SetActive(false);
@@ -239,7 +245,11 @@ internal sealed class UiOptionMenu
         UiElements.SetButtonIcon(button, node.Group ? UiIcons.Favorite : selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
         if (option?.Preview?.Invoke() is Sprite sprite) icon.sprite = sprite;
         if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, selected);
-        else UiJournal.SetKeySurface(button.GetComponent<Image>(), selected);
+        else
+        {
+            UiJournal.SetKeySurface(button.GetComponent<Image>(), selected);
+            if (UiInk.OnPaper(button.transform)) label.color = selected ? UiJournal.Style.Ivory : UiTheme.Current.Ink.Ivory;
+        }
     }
 
     private float CellWidth => tree.Grouped ? (_cellWidth + GridSpacing) * _config.ColumnCount - GridSpacing : _cellWidth;

@@ -254,7 +254,7 @@ public class Manager : ICanInit
             Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
-        WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowWanfaPavilion.WindowSize);
+        WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowSpellWorkshop.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowSpellWorkshop.ClearWorldState);
         WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Utils.Extension;
 using Cultiway.Content.Crafting;
 using Cultiway.Content.Visuals.Nature;
 using Friflo.Engine.ECS;
@@ -8,10 +9,10 @@ using UnityEngine.UI;
 namespace Cultiway.UI;
 
 /// <summary>独立的原版人物展示区，只在可见时推进光点与随身法宝，不改动地图单位。</summary>
-internal sealed class ActorPortraitStage : MonoBehaviour
+internal sealed partial class ActorPortraitStage : MonoBehaviour
 {
     /// <summary>月下山谷站台在展示区内的位置。</summary>
-    private const float FootLevel = .802f;
+    private const float FootLevel = .746f;
     private UnitAvatarLoader avatar;
     private RawImage specimen;
     private Actor plant;
@@ -34,6 +35,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         for (int i = 0; i < stars.Length; i++)
             stars[i] = UiJournal.Block(frame, "Firefly", 0, 0, i % 3 == 0 ? 2 : 1, 1, UiJournal.Style.Gold);
         holder = UiJournal.Block(frame, "Portrait", 0, 0, width, height, Color.clear).rectTransform;
+        SetupPainting();
         for (int i = 0; i < treasures.Length; i++)
         {
             var icon = UiJournal.Block(frame, "Equipped", 0, 0, 52, 52, Color.white);
@@ -45,7 +47,8 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         var plate = UiJournal.Art(frame, "Inscription", 0, height - 37, width, 29, UiResources.Inscription);
         float inset = plate.sprite.border.x / plate.pixelsPerUnit;
         nameplate = UiJournal.Label(frame, "ActorName", inset, height - 36, width - 2 * inset, 27,
-            UiJournalStyle.Title, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
+            UiJournalStyle.Body, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
+        nameplate.color = UiJournal.Style.Ivory;
     }
 
     /// <summary>用原版肖像的着色与动画容器读取本人整身帧，暂停世界时同样有效。</summary>
@@ -86,7 +89,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
             return;
         }
         avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
-        avatar.avatarSize = 3.55f;
+        avatar.avatarSize = 4.65f;
         // 带个人衣料的居民需要由原版人物读取本人的贴图路径，通用姿态重载只会取第一套衣服。
         actor.data.get(Content.Autonomy.PopulationRegister.ClothingKey, out int clothing, -1);
         if (clothing < 0 && actor.isAlive() && !actor.asset.has_override_sprite && !actor.asset.has_override_avatar_frames &&
@@ -101,12 +104,22 @@ internal sealed class ActorPortraitStage : MonoBehaviour
         else avatar.load(actor);
         ((RectTransform)avatar.transform).anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + 7 * avatar.transform.localScale.y);
         foreach (Graphic graphic in avatar.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+        BindPainting(actor);
     }
 
     /// <summary>仅展示已有器物。切回总览时刷新，原版肖像保留动画进度。</summary>
     internal void SetArtifacts(Actor owner, IReadOnlyList<(Entity Item, Sprite Icon)> icons)
     {
         count = Mathf.Min(icons.Count, treasures.Length);
+        if (plant == null)
+        {
+            nameplate.text = count == 0 ? owner.asset.getLocalizedName() : string.Format(
+                "Cultiway.Profile.Worn".Localize(), string.Join(" · ", Names()));
+        }
+        IEnumerable<string> Names()
+        {
+            for (int i = 0; i < count; i++) yield return CreatureInfoPages.InventoryPage.Name(icons[i].Item);
+        }
         for (int i = 0; i < treasures.Length; i++)
         {
             var button = treasures[i].GetComponent<Button>();
@@ -122,6 +135,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     /// <summary>原版加载器持有单位强引用，关闭时连同其临时动画池一起释放。</summary>
     internal void Clear()
     {
+        ClearPainting();
         if (specimen != null)
         {
             Destroy(specimen.texture);
@@ -163,6 +177,7 @@ internal sealed class ActorPortraitStage : MonoBehaviour
     {
         if (plant != null) DrawPlant();
         float time = Time.unscaledTime;
+        PaintPose(time);
         for (int i = 0; i < stars.Length; i++)
         {
             float phase = Mathf.Repeat(i * .618f + time * (.07f + i % 4 * .016f), 1);

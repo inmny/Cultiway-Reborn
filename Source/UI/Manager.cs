@@ -832,7 +832,7 @@ public class Manager
                 SpriteTextureLoader.getSprite("ui/icons/iconDamage")
             )
         );
-        WindowNewCreatureInfo.CreateAndInit("Cultiway.UI.WindowNewCreatureInfo");
+        WindowNewCreatureInfo.CreateAndInit("Cultiway.UI.WindowNewCreatureInfo", UiInk.Size(UiVolume.Portrait));
         GeoRegionWindow.Init();
         SectWindow.Init();
         SelectedGeoRegionTab.Init();

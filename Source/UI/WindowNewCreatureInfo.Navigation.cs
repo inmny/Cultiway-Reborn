@@ -18,7 +18,7 @@ public partial class WindowNewCreatureInfo
     {
         previousActor = new UiJournal.Tab(layout.Stage, "JournalBack", 12, 5, layout.Stage.rect.width - 24, 30,
             null, GoBack);
-        recent = new UiJournal.Tab(layout.Stage, "Recent", 0, 5, layout.Stage.rect.width, 30, null,
+        recent = new UiJournal.Tab(layout.Stage, "Recent", 10, 8, layout.Stage.rect.width - 20, 20, null,
             () => SelectSection(CreatureInfoSection.Life));
     }
 
@@ -37,6 +37,9 @@ public partial class WindowNewCreatureInfo
             ? ActorOverview.T("Back") : parent.getName());
         bool showRecent = trail.Count == 0 && section == CreatureInfoSection.Overview;
         recent.Button.gameObject.SetActive(showRecent);
+        previousActor.Select(false);
+        UiJournal.Slice(recent.Button.image, UiInk.Wash);
+        recent.Text.color = UiJournal.Style.Ivory;
         if (showRecent) recent.Text.text = RecentEvent?.Invoke(actor) ?? actor.getBirthday();
     }
 

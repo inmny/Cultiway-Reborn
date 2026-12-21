@@ -19,7 +19,7 @@ namespace Cultiway.Content.UI.KingdomPolicies;
 public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPolicies>
 {
     public const string Id = "Cultiway.UI.KingdomPolicies";
-    public static readonly Vector2 WindowSize = new(640, 380);
+    public static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Register);
     private static WindowKingdomPolicies instance;
     private static long kingdomId, cityId;
     private static bool bindRequested;
@@ -32,6 +32,12 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     private RectTransform ageRow, body;
     private UiOptionMenu menu;
     private Tab cityChoice, configure, apply, cancel, on, off, changes, map;
+    /// <summary>核阅时固定草案，只有盖印会把已核阅的内容写入国家。</summary>
+    private UiModal review;
+    private KingdomPolicyData signedDraft, original;
+    private Text reviewTitle, reviewEffect, stamp;
+    private Tab revise, issue;
+    private readonly List<Text> changeset = new();
     private float nextRefresh;
     private Card selected = Card.GrainMilling;
     private string notice;
@@ -65,7 +71,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             bindRequested = true;
         }
         ScrollWindow.showWindow(Id);
-        if (bindRequested) instance?.ReloadDraft();
+        if (bindRequested && instance != null) instance.ReloadDraft();
     }
 
     /// <summary>山河志的已颁制度与窗口共用图标和选中位置。</summary>
@@ -85,20 +91,19 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
-        UiMapSheet.Management(context);
-        var host = ArtBook.Panel(BackgroundTransform, "KingdomPolicies", 582, 332);
-        host.localPosition = Vector3.down * 6;
+        UiWideWindowFit.Attach(BackgroundTransform);
+        var volume = UiInkVolume.Open(context, UiVolume.Register);
+        var host = ArtBook.Panel(volume.Paper, "KingdomPolicies", 582, 332);
         var owner = host.gameObject.AddComponent<CanvasGroup>();
-        Art(host, "BannerFrame", 0, 0, 34, 34, UiResources.Socket);
-        cloth = Block(host, "Cloth", 3, 3, 28, 28, Color.white);
+        cloth = Block(host, "Cloth", 3, 0, 28, 28, Color.white);
         cloth.preserveAspect = true;
-        flag = Block(host, "Banner", 5, 5, 24, 24, Color.white);
+        flag = Block(host, "Banner", 5, 2, 24, 24, Color.white);
         flag.preserveAspect = true;
-        heading = Label(host, "Name", 42, 1, 176, 30, 16, Style.Gold);
-        scope = Label(host, "Scope", 230, 3, 220, 25, 10, Style.Ivory);
-        map = new Tab(host, "Map", 474, 3, 106, 24, UiIcons.World,
+        heading = Label(host, "Name", 35, 0, 118, 30, 17, Style.Ivory);
+        scope = Label(host, "Scope", 153, 3, 110, 25, 10, Style.Muted, TextAnchor.MiddleRight);
+        map = new Tab(host, "Map", 1, 304, 96, 25, UiIcons.World,
             () => WorldAtlas.FromEditor(WorldAtlas.Layer.Kingdom, kingdomId));
-        Rule(host, 0, 34, 582);
+        Rule(host, 0, 32, 264);
         float y = 36;
         foreach (var entry in entries)
         {
@@ -107,49 +112,54 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
                 Card.WorkCalendar => "Service", _ => null };
             if (group != null)
             {
-                Art(host, group, 0, y, 148, 17, UiResources.Inscription);
-                groups.Add((Label(host, "Group", 16, y, 116, 17, 10, Style.Gold, TextAnchor.MiddleCenter), group));
+                groups.Add((Label(host, "Group", 2, y, 126, 17, 10, Style.Gold), group));
+                Block(host, "Line", 89, y + 8, 175, 1, UiTheme.Current.Ink.Divider);
                 y += 17;
             }
-            var row = Art(host, card.ToString(), 2, y, 191, 19, UiResources.LitLeaf);
-            Action(row, () => { selected = card; notice = null; Refresh(); });
-            Art(row.transform, "Symbol", 8, 0, 19, 19, ArtBook.Folder + entry.icon);
-            bool tenure = card == Card.PrivateFarms;
-            var name = Label(row.transform, "Name", 32, 0, tenure ? 111 : 132, 19, 10, Style.Ivory);
-            var mark = Label(row.transform, "State", tenure ? 145 : 165, 0, tenure ? 42 : 22, 19, 11,
-                Style.Jade, TextAnchor.MiddleCenter);
+            var row = Art(host, card.ToString(), 0, y, 264, 19, UiResources.LitLeaf);
+            Action(row, () => { selected = card; notice = null; Refresh(); UiInkVolume.Turn(body); });
+            Art(row.transform, "Symbol", 10, 1, 17, 17, ArtBook.Folder + entry.icon);
+            var name = Label(row.transform, "Name", 34, 0, 150, 19, 10, Style.Ivory);
+            var mark = Label(row.transform, "State", 185, 0, 67, 19, 9, Style.Jade, TextAnchor.MiddleRight);
             rows.Add(card, (row, name, mark));
             y += 19;
         }
-        Block(host, "Divider", 200, 42, 1, 248, Style.Divider);
-        body = ArtBook.Panel(host, "Policy", 369, 260);
-        Place(body, 213, 37, 369, 260);
-        policyName = Label(body, "Title", 0, 0, 369, 22, 14, Style.Gold, TextAnchor.MiddleCenter);
-        scene = ArtBook.Picture(body, 0, 23, 369, 119, 3);
-        flow = CivicFlow.Create(body, 0, 143, 369, 3);
-        explanation = Label(body, "Rule", 0, 184, 369, 24, 10, Style.Ivory, TextAnchor.MiddleCenter);
-        effect = Label(body, "Impact", 0, 210, 209, 22, 10, Style.Gold);
-        ageRow = ArtBook.Panel(body, "Admission", 209, 24);
-        Place(ageRow, 0, 209, 209, 24);
-        schoolAgeLabel = Label(ageRow, "AgeLabel", 0, 0, 99, 24, 10, Style.Gold);
+        body = ArtBook.Panel(host, "Policy", 267, 298);
+        Place(body, 315, 0, 267, 298);
+        policyName = Label(body, "Title", 0, 0, 192, 31, 16, Style.Ivory);
+        var seal = Art(body, "Seal", 199, 1, 46, 23, UiInk.Seal);
+        stamp = Label(seal.transform, "State", 4, 1, 38, 21, 9, Style.Ivory, TextAnchor.MiddleCenter);
+        stamp.color = Style.Ivory;
+        scene = ArtBook.Picture(body, 0, 36, 267, 95, 3);
+        Rule(body, 0, 138, 267);
+        flow = CivicFlow.Create(body, 0, 143, 267, 3);
+        Rule(body, 0, 187, 267);
+        explanation = Label(body, "Rule", 0, 191, 267, 36, 10, Style.Ivory);
+        explanation.horizontalOverflow = HorizontalWrapMode.Wrap;
+        effect = Label(body, "Impact", 0, 232, 149, 27, 9, Style.Gold);
+        ageRow = ArtBook.Panel(body, "Admission", 154, 24);
+        Place(ageRow, 0, 232, 154, 24);
+        schoolAgeLabel = Label(ageRow, "AgeLabel", 0, 0, 59, 24, 9, Style.Gold);
         schoolAge = UiElements.CreateInput(ageRow, "Age", "6", "6", 62, 22);
         schoolAge.contentType = InputField.ContentType.IntegerNumber;
         schoolAge.characterLimit = 3;
-        UiNumberStep.Attach(schoolAge, 108, 1, 100);
-        Place((RectTransform)schoolAge.transform.parent, 100, 0, 108, 24);
+        UiNumberStep.Attach(schoolAge, 91, 1, 100);
+        Place((RectTransform)schoolAge.transform.parent, 60, 0, 91, 24);
         schoolAge.onValueChanged.AddListener(_ => { notice = null; Refresh(); });
-        on = new Tab(body, "On", 213, 208, 76, 24, null, () => Change(true));
-        off = new Tab(body, "Off", 293, 208, 76, 24, null, () => Change(false));
-        cityChoice = new Tab(body, "City", 0, 235, 209, 23, null, ShowCities);
-        configure = new Tab(body, "Configure", 213, 235, 156, 23, null, OpenDetails);
-        Rule(host, 0, 299, 582);
-        changes = new Tab(host, "Changes", 0, 304, 112, 26, ArtBook.Folder + "book", ShowChanges);
-        feedback = Label(host, "ChangesSummary", 120, 304, 247, 26, 10, Style.Ivory);
-        cancel = new Tab(host, "Cancel", 369, 304, 92, 26, null, ReloadDraft);
-        apply = new Tab(host, "Apply", 466, 304, 116, 26, null, ApplyDraft);
+        on = new Tab(body, "On", 155, 232, 54, 24, null, () => Change(true));
+        off = new Tab(body, "Off", 213, 232, 54, 24, null, () => Change(false));
+        cityChoice = new Tab(body, "City", 0, 266, 145, 23, null, ShowCities);
+        configure = new Tab(body, "Configure", 151, 266, 116, 23, null, OpenDetails);
+        Rule(host, 0, 299, 264);
+        Rule(host, 315, 299, 267);
+        changes = new Tab(host, "Changes", 315, 304, 90, 26, ArtBook.Folder + "book", ShowChanges);
+        feedback = Label(host, "ChangesSummary", 102, 304, 162, 26, 10, Style.Ivory, TextAnchor.MiddleRight);
+        cancel = new Tab(host, "Cancel", 411, 304, 60, 26, null, ReloadDraft);
+        apply = new Tab(host, "Apply", 477, 304, 105, 26, null, Review);
+        BuildReview(volume.Paper, owner);
         menu = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig
         {
-            JournalDetails = body, PanelWidth = 358, MaxVisibleRows = 4, ColumnCount = 1,
+            JournalDetails = body, PanelWidth = 266, MaxVisibleRows = 4, ColumnCount = 1,
             SearchPlaceholder = T("SearchCity"), EmptyText = T("NoCity"), CloseText = T("Close"),
             CloseTooltipTitle = T("Close"), CloseTooltipDescription = T("Close")
         });
@@ -206,6 +216,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
 
     private void ReloadDraft()
     {
+        CloseReview();
         bindRequested = false;
         var kingdom = Kingdom;
         draft = kingdom != null && kingdom.isAlive() ? KingdomPolicyService.Get(kingdom).Copy() : null;
@@ -214,16 +225,82 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         Refresh();
     }
 
+    /// <summary>固定十一行，核阅界面按实际修改数居中收拢。</summary>
+    private void BuildReview(RectTransform paper, CanvasGroup owner)
+    {
+        var cover = Block(paper, "Review", 0, 0, paper.rect.width, paper.rect.height, Style.Dusk);
+        cover.raycastTarget = true;
+        var page = Art(cover.transform, "Sheet", 0, 0, 326, 300, UiInk.Sheet).rectTransform;
+        reviewTitle = Label(page, "Title", 18, 10, 290, 23, 14, Style.Ivory);
+        Rule(page, 18, 36, 290);
+        for (int i = 0; i < entries.Length; i++)
+            changeset.Add(Label(page, "Change", 18, 40 + i * 18, 290, 18, 10, Style.Ivory));
+        reviewEffect = Label(page, "Loyalty", 18, 0, 290, 22, 10, Style.Gold);
+        revise = new Tab(page, "Revise", 0, 0, 118, 26, null, CloseReview);
+        issue = new Tab(page, "Issue", 0, 0, 118, 26, null, ApplyDraft);
+        review = new UiModal(cover.gameObject, owner);
+    }
+
+    /// <summary>冻结核阅时的两份制度。即使有其他操作同时修改国策，也需重新核阅。</summary>
+    private void Review()
+    {
+        if (draft == null || modified.Count == 0 || Kingdom == null || !Kingdom.isAlive()) return;
+        if (!int.TryParse(schoolAge.text, out int age) || age is < 1 or > 100) return;
+        original = KingdomPolicyService.Get(Kingdom).Copy();
+        signedDraft = draft.Copy();
+        signedDraft.SchoolAdmissionAge = age;
+        float bottom = 42 + modified.Count * 18;
+        var page = (RectTransform)reviewTitle.transform.parent;
+        Place(page, 157, (WindowSize.y - bottom - 66) / 2, 326, bottom + 66);
+        reviewTitle.text = Kingdom.name + " · " + T("Review");
+        for (int i = 0; i < changeset.Count; i++)
+        {
+            changeset[i].gameObject.SetActive(i < modified.Count);
+            if (i >= modified.Count) continue;
+            var card = modified[i];
+            string Value(KingdomPolicyData data) => Choice(card, data.Has(card)) +
+                (card == Card.Education ? "  " + data.SchoolAdmissionAge : "");
+            changeset[i].text = RowName(card) + "      " + Value(original) + "  →  " + Value(signedDraft);
+        }
+        Place(reviewEffect.rectTransform, 18, bottom, 290, 22);
+        reviewEffect.text = ArtBook.F("Loyalty", original.LoyaltyTotal, signedDraft.LoyaltyTotal);
+        Place((RectTransform)revise.Button.transform, 18, bottom + 27, 118, 26);
+        Place((RectTransform)issue.Button.transform, 190, bottom + 27, 118, 26);
+        revise.Text.text = T("Revise");
+        issue.Text.text = T("Seal");
+        issue.Select(true);
+        review.Show();
+        UiInkVolume.Turn(page);
+    }
+
+    /// <summary>关窗或放弃核阅都丢弃暂存快照。</summary>
+    private void CloseReview()
+    {
+        review?.Hide();
+        original = signedDraft = null;
+    }
+
     private void ApplyDraft()
     {
         var kingdom = Kingdom;
         if (kingdom == null || !kingdom.isAlive() || draft == null) return;
-        var proposed = draft.Copy();
-        if (!int.TryParse(schoolAge.text, out proposed.SchoolAdmissionAge) || !proposed.IsValid()) return;
+        var live = KingdomPolicyService.Get(kingdom);
+        var proposed = signedDraft;
+        if (proposed == null) return;
+        bool changed = live.Cards != original.Cards || live.SchoolAdmissionAge != original.SchoolAdmissionAge;
+        CloseReview();
+        if (changed)
+        {
+            ReloadDraft();
+            notice = T("Changed");
+            Refresh();
+            return;
+        }
         if (KingdomPolicyService.Apply(kingdom, proposed))
         {
             draft = KingdomPolicyService.Get(kingdom).Copy();
             notice = ArtBook.T("Enacted");
+            UiInkVolume.Impress((RectTransform)stamp.transform.parent);
         }
         Refresh();
     }
@@ -241,6 +318,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         map.Select(false, valid);
         if (!valid)
         {
+            CloseReview();
             menu.Hide();
             body.gameObject.SetActive(false);
             foreach (var item in rows.Values) item.row.gameObject.SetActive(false);
@@ -271,10 +349,12 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             view.row.gameObject.SetActive(true);
             view.row.color = selected == card ? Color.white : Color.clear;
             view.name.text = RowName(card);
-            view.name.color = selected == card ? Style.Gold : Style.Ivory;
-            view.mark.text = dirty ? "◆" : card == Card.PrivateFarms ? Choice(card, active) : active ? "●" : "○";
-            view.mark.color = dirty ? Style.Gold : active || card == Card.PrivateFarms ? Style.Jade : Style.Muted;
+            var palette = selected == card ? Style : UiTheme.Current.Ink;
+            view.name.color = palette.Ivory;
+            view.mark.text = (dirty ? "◆ " : "") + Choice(card, active);
+            view.mark.color = dirty ? palette.Gold : active || card == Card.PrivateFarms ? palette.Jade : palette.Muted;
             if (selected != card) continue;
+            stamp.text = dirty ? T("Proposed") : Choice(card, active);
             var showing = card == Card.PrivateFarms && !active ? Card.PublicFarms : card;
             policyName.text = T(showing + ".Name");
             ArtBook.Scene(scene, showing == Card.PublicFarms ? 0 : entry.scene);
@@ -306,17 +386,22 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         SetKeySurface(configure.Button.GetComponent<Image>(), false);
         changes.Text.text = ArtBook.F("Pending", modified.Count);
         changes.Select(modified.Count > 0, modified.Count > 0);
-        feedback.color = legal ? Style.Ivory : Style.Health;
+        feedback.color = legal ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Health;
         feedback.text = legal ? notice ?? ArtBook.F("Loyalty", live.LoyaltyTotal, draft.LoyaltyTotal) : T("InvalidAdmissionAge");
         cancel.Text.text = ArtBook.T("Revert");
         cancel.Select(false, modified.Count > 0);
-        apply.Text.text = ArtBook.T("Issue");
+        apply.Text.text = T("Review");
         apply.Select(true, legal && modified.Count > 0);
     }
 
-    public override void OnNormalEnable() { if (bindRequested || draft == null) ReloadDraft(); else Refresh(); }
+    public override void OnNormalEnable()
+    {
+        if (bindRequested || draft == null) ReloadDraft();
+        else Refresh();
+        UiInkVolume.Turn(body);
+    }
     private void Update() { if (Time.unscaledTime >= nextRefresh && Config.game_loaded) Refresh(); }
-    private void OnDisable() { menu?.Clear(); cities.Clear(); }
+    private void OnDisable() { CloseReview(); menu?.Clear(); cities.Clear(); }
     public static void ClearWorldState()
     {
         kingdomId = cityId = 0;

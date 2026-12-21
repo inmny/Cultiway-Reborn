@@ -56,8 +56,18 @@ internal sealed partial class JournalInspection
         route = Block(stage, "Route", 0, 0, width, 216, Color.clear).rectTransform;
         previousPath = Command(route, "PreviousPath", 0, 2, 39, () => ChangePath(-1));
         nextPath = Command(route, "NextPath", width - 39, 2, 39, () => ChangePath(1));
+        if (journal.Volume.HasValue)
+        {
+            Art(route, "RealmLabel", 47, 131, width - 94, 42, UiInk.Wash);
+            Art(route, "Steps", 0, 190, width, 29, UiInk.Wash);
+        }
         rank = Label(route, "RealmName", 6, 131, width - 12, 22, UiJournalStyle.Title, Style.Gold, TextAnchor.MiddleCenter);
         recordName = Label(route, "RecordName", 5, 153, width - 10, 17, UiJournalStyle.Body, Style.Jade, TextAnchor.MiddleCenter);
+        if (journal.Volume.HasValue)
+        {
+            rank.color = Style.Gold;
+            recordName.color = Style.Ivory;
+        }
         Rule(route, 16, 182, width - 32);
         recordHost = Block(details, "Record", 1, 1, details.rect.width - 2, 214, Color.clear).rectTransform;
         recordHost.gameObject.AddComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 3, 3);

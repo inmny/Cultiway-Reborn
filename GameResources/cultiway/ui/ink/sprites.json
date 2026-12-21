@@ -1,0 +1,107 @@
+{
+  "Default": {
+    "PixelsPerUnit": 1,
+    "PivotY": 0.5
+  },
+  "Specific": [
+    {
+      "Path": "sand.png",
+      "BorderL": 6,
+      "BorderB": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "pine.png",
+      "BorderL": 6,
+      "BorderB": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "red.png",
+      "BorderL": 6,
+      "BorderB": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "recess.png",
+      "BorderL": 6,
+      "BorderB": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "inkstroke.png",
+      "BorderL": 16,
+      "BorderB": 4,
+      "BorderR": 16,
+      "BorderT": 4,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "rowstroke.png",
+      "BorderL": 16,
+      "BorderB": 4,
+      "BorderR": 16,
+      "BorderT": 4,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "actor_axis.png",
+      "BorderL": 0,
+      "BorderB": 48,
+      "BorderR": 0,
+      "BorderT": 48,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "spells_axis.png",
+      "BorderL": 0,
+      "BorderB": 48,
+      "BorderR": 0,
+      "BorderT": 48,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "meter.png",
+      "BorderL": 2,
+      "BorderB": 3,
+      "BorderR": 2,
+      "BorderT": 3,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "sheet.png",
+      "BorderL": 10,
+      "BorderB": 10,
+      "BorderR": 10,
+      "BorderT": 10,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "seal.png",
+      "BorderL": 4,
+      "BorderB": 4,
+      "BorderR": 4,
+      "BorderT": 4,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    }
+  ]
+}

@@ -136,6 +136,7 @@ internal sealed partial class JournalInspection
             if (technique != null || KnightTechniqueCatalog.TryGet(special.EntryId, out technique))
             {
                 ShowTechnique(technique, version, WindowNewCreatureInfo.ViewedActor ?? SelectedUnit.unit, name);
+                OfferIndex(special.EntryId, true);
                 return;
             }
         }
@@ -149,12 +150,21 @@ internal sealed partial class JournalInspection
                 resource = requirement.ResourceAssetIds.Count == 1 ? requirement.ResourceAssetIds[0].Localize() :
                     SkillCastResourceFormatter.Format(requirement);
             ShowSpell(definition, name, resource, origin, creator, WindowNewCreatureInfo.ViewedActor ?? SelectedUnit.unit);
+            OfferIndex(id, false);
             return;
         }
         Add(T("Source"), origin);
         Add(T("Resource"), SkillCastResourceFormatter.Format(skill.CastResourceRequirement));
         if (entity.TryGetComponent(out ItemLevel level)) Add(T("Grade"), level.GetName());
         Present(name ?? LMTools.GetOrFallback(id, T("Spell")), T("Spell"), ActorSkillRow.DisplayIcon(skill));
+    }
+
+    /// <summary>按成品编号翻到万法阁的对应页，保留人物志的阅读位置。</summary>
+    private void OfferIndex(string id, bool technique)
+    {
+        if (journal.Volume != UiVolume.Portrait) return;
+        use = () => WindowWanfaPavilion.Visit(id, technique);
+        Caption(execute, T("VisitPavilion"));
     }
 
     internal void ShowTechnique(KnightTechniqueAsset technique, CompiledSpellV4 version, Actor performer = null, string name = null)
@@ -537,7 +547,7 @@ internal sealed partial class JournalInspection
         paused = slow = false;
         looping = true;
         picture.texture = spell.Image;
-        UiJournal.Place(picture.rectTransform, 0, 55, journal.Stage.rect.width, journal.Stage.rect.width / 1.2f);
+        PlaceArena();
         spell.Advance(0);
         BindArena();
         Controls();

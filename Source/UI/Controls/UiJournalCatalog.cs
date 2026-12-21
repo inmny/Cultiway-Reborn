@@ -56,7 +56,9 @@ internal sealed class UiJournalCatalog<T>
     private int offset;
     private readonly bool canCompare;
     private bool comparing;
-    private int Capacity => comparing ? 4 : cells.Length;
+    /// <summary>绘卷目录每行一术，物品格和原有目录沿用原先容量。</summary>
+    private readonly bool ledger;
+    private int Capacity => comparing ? (ledger ? 8 : 4) : cells.Length;
     internal string Query => search.text.Trim();
     internal string Selected => selection;
     internal bool Matches(string value) => value?.IndexOf(Query, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -64,8 +66,9 @@ internal sealed class UiJournalCatalog<T>
     /// <summary>紧凑模式嵌入人物志的章节，顶部给物品分类留出一行。</summary>
     internal UiJournalCatalog(RectTransform host, string cellName, Func<T, string> key, Func<T, Face> describe,
         Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false, Action cancel = null,
-        Func<T, UiItemDrag.Offer?> drag = null)
+        Func<T, UiItemDrag.Offer?> drag = null, bool ledger = false)
     {
+        this.ledger = comparing = ledger;
         this.key = key;
         this.describe = describe;
         this.refresh = refresh;
@@ -196,6 +199,7 @@ internal sealed class UiJournalCatalog<T>
     private sealed class Cell
     {
         private readonly Image root, socket, icon;
+        private readonly bool ink;
         private readonly UiBoundPress press;
         internal void EnableDrag(Func<UiItemDrag.Offer?> read)
         {
@@ -206,6 +210,7 @@ internal sealed class UiJournalCatalog<T>
 
         internal Cell(Transform host, string id, Action pick)
         {
+            ink = UiInk.OnPaper(host);
             root = Block(host, id, 0, 0, 1, 1, Color.clear);
             Action(root, pick.Invoke);
             press = root.gameObject.AddComponent<UiBoundPress>();
@@ -227,26 +232,37 @@ internal sealed class UiJournalCatalog<T>
                 root.sprite = null;
                 root.color = Color.clear;
             }
-            socket.color = selected ? Style.Jade : Color.white;
+            if (ink)
+            {
+                socket.enabled = !row;
+                Slice(socket, selected ? UiInk.Pine : UiInk.Inset);
+                if (row && !selected) root.color = Color.clear;
+            }
+            else socket.color = selected ? Style.Jade : Color.white;
             Place(root.rectTransform, x + 1, y + 1, w - 2, h - 2);
             float size = Mathf.Min(37, h - (row ? 4 : 17));
             float left = row ? 6 : (w - size) / 2 - 1;
             Place(socket.rectTransform, left, 1, size, size);
             Place(icon.rectTransform, left + 4, 5, size - 8, size - 8);
             Place(mark.rectTransform, left + size - 9, 0, 16, 15);
+            if (row && ink) Place(icon.rectTransform, left, 1, size, size);
             icon.sprite = face.Icon;
             icon.enabled = face.Icon != null;
             mark.text = face.Mark;
-            mark.color = face.Tint ?? Style.Gold;
+            mark.color = face.Tint ?? (ink && !selected ? UiTheme.Current.Ink.Gold : Style.Gold);
             title.text = face.Name;
-            title.color = selected ? Style.Jade : Style.Ivory;
+            var palette = ink && !(selected && row) ? UiTheme.Current.Ink : Style;
+            title.color = selected ? palette.Jade : palette.Ivory;
+            summary.color = palette.Muted;
             title.alignment = row ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-            if (row) Place(title.rectTransform, 50, 0, 85, h - 2);
+            if (row && ink) Place(title.rectTransform, size + 9, 0, 112, h - 2);
+            else if (row) Place(title.rectTransform, 50, 0, 85, h - 2);
             else Place(title.rectTransform, 1, size, w - 4, h - size - 2);
             summary.enabled = row;
             if (row)
             {
-                Place(summary.rectTransform, 137, 0, w - 149, h - 2);
+                float right = ink ? size + 123 : 137;
+                Place(summary.rectTransform, right, 0, w - right - 10, h - 2);
                 summary.text = face.Summary;
             }
             if (face.Hover == null) UiTooltip.Set(root.gameObject, face.Name, face.Summary);

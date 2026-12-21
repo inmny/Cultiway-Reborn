@@ -33,35 +33,43 @@ internal sealed class UiWindowContext
     }
 
     /// <summary>替换本窗口的装饰。原生按钮、动画、提示与历史回调继续工作。</summary>
-    internal void ApplyJournalFrame()
+    internal void ApplyJournalFrame(bool ink = false)
     {
         var window = Background.parent;
         var frame = (RectTransform)Background;
         float center = frame.rect.width / 2;
         frame.GetComponent<Image>().color = Color.clear;
-        // 原版窄窗只有标题文字，宽窗另有可直接复用的题签底板。
-        Image plate = frame.Find("TitleBackground")?.GetComponent<Image>() ??
-                      UiJournal.Art(frame, "TitleBackground", 0, 0, 248, 42, UiResources.Plaque);
-        Text title = Find<Text>(frame, "Title");
-        Replace(plate, UiResources.Plaque);
-        UiJournal.Place(plate.rectTransform, center - 124, -28, 248, 42);
-        UiJournal.Place(title.rectTransform, center - 52, -18, 104, 23);
-        title.alignment = TextAnchor.MiddleCenter;
-        title.color = UiTheme.Current.Journal.Gold;
-        title.fontSize = UiJournalStyle.Title;
-        UiJournal.Fit(title, UiJournalStyle.Caption);
-        plate.transform.SetAsLastSibling();
-        title.transform.SetAsLastSibling();
-
+        if (ink)
+        {
+            // 卷内主标题随内容变化。原版标题继续由本地化与窗口历史持有。
+            if (frame.Find("TitleBackground") is Transform header) header.GetComponent<Image>().color = Color.clear;
+            Find<Text>(frame, "Title").enabled = false;
+        }
+        else
+        {
+            // 原版窄窗只有标题文字，宽窗另有可直接复用的题签底板。
+            Image plate = frame.Find("TitleBackground")?.GetComponent<Image>() ??
+                          UiJournal.Art(frame, "TitleBackground", 0, 0, 248, 42, UiResources.Plaque);
+            Text title = Find<Text>(frame, "Title");
+            Replace(plate, UiResources.Plaque);
+            UiJournal.Place(plate.rectTransform, center - 124, -28, 248, 42);
+            UiJournal.Place(title.rectTransform, center - 52, -18, 104, 23);
+            title.alignment = TextAnchor.MiddleCenter;
+            title.color = UiTheme.Current.Journal.Gold;
+            title.fontSize = UiJournalStyle.Title;
+            UiJournal.Fit(title, UiJournalStyle.Caption);
+            plate.transform.SetAsLastSibling();
+            title.transform.SetAsLastSibling();
+        }
         var close = Find<Image>(window, "CloseBackground");
         close.color = Color.clear;
-        Replace(Find<Image>(close.transform, "Close Button/Icon"), UiResources.Dismiss);
+        Replace(Find<Image>(close.transform, "Close Button/Icon"), ink ? UiInk.Folder + "close" : UiResources.Dismiss);
         var back = Find<RectTransform>(window, "BackButtonContainer");
         var arrow = Find<Image>(back, "BackButtonBackground");
         arrow.color = Color.clear;
-        Replace(Find<Image>(arrow.transform, "Button/Icon"), UiResources.Back);
+        Replace(Find<Image>(arrow.transform, "Button/Icon"), ink ? UiInk.Folder + "back" : UiResources.Back);
         var previous = Find<Image>(back, "PreviousWindowIcon");
-        Replace(previous, UiResources.Socket);
+        Replace(previous, ink ? UiInk.Socket : UiResources.Socket);
         Find<Image>(previous.transform, "Button").color = Color.clear;
 
         var point = frame.InverseTransformPoint(close.rectTransform.TransformPoint(close.rectTransform.rect.center));

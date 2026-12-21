@@ -144,8 +144,8 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
         var selected = tabs.First();
         var edges = selected.canvasRenderer.GetMesh().vertices.Select(vertex => vertex.x)
             .Distinct().OrderBy(x => x).ToArray();
-        Check(edges.Length==4 && Mathf.Approximately(edges[1]-edges[0],14) && Mathf.Approximately(edges[3]-edges[2],14),
-            id+" 玉饰实际边界异常 "+string.Join(",",edges));
+        Check(edges.Length==4 && Mathf.Approximately(edges[1]-edges[0],6) && Mathf.Approximately(edges[3]-edges[2],6),
+            id+" 水墨卷册六格切角边界异常 "+string.Join(",",edges));
         chapterWidths.Add(selected.rectTransform.rect.width);
     }
     if(id=="Combat")

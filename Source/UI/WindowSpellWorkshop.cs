@@ -48,6 +48,9 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
     private static string Detail(string key) => LMTools.GetOrKey(SpellV4Summary.Prefix + key);
     private static string Trait(string key) => LMTools.GetOrKey("Cultiway.SkillV4.Interaction." + key);
 
+    /// <summary>编辑器保留自身参数区宽度，独立于万法阁的绘卷尺寸。</summary>
+    internal static readonly Vector2 WindowSize = new(600, 280);
+
     internal static void Open(string id, string group)
     {
         pending = SpellV4Creations.DesignOf(id)?.CopyForEdit() ?? new SpellV4Design

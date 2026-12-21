@@ -30,7 +30,7 @@ internal sealed class ActorProfile
 internal sealed class ActorOverview
 {
     internal readonly RectTransform Root;
-    private readonly Text realm, identity, age, caption, empty;
+    private readonly Text fullName, realm, identity, age, caption, empty;
     private readonly Image emblem;
     private readonly UiResourceMeter health, reserve;
     private readonly Text[] keys = new Text[4], values = new Text[4];
@@ -49,12 +49,13 @@ internal sealed class ActorOverview
         this.openPractice = openPractice;
         Root = Block(host, "Overview", 0, 0, UiJournalStyle.DetailWidth, host.GetComponent<RectTransform>().rect.height,
             Color.clear).rectTransform;
-        Art(Root, "PathSetting", 9, 8, 44, 44, UiResources.Socket);
-        emblem = Block(Root, "Path", 16, 15, 30, 30, Color.white);
+        fullName = Label(Root, "FullName", 12, 0, 124, 29, 21, Style.Ivory);
+        Rule(Root, 15, 54, 230);
+        emblem = Block(Root, "Path", 204, 9, 38, 38, Color.white);
         emblem.preserveAspect = true;
-        realm = Label(Root, "Realm", 62, 10, 130, 22, UiJournalStyle.Title, Style.Gold);
-        age = Label(Root, "Age", 193, 10, 51, 22, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
-        identity = Label(Root, "Origin", 62, 30, 182, 26, UiJournalStyle.Caption, Style.Muted);
+        realm = Label(Root, "Realm", 12, 29, 106, 22, 12, Style.Gold);
+        age = Label(Root, "Age", 136, 6, 59, 18, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
+        identity = Label(Root, "Origin", 120, 27, 83, 25, UiJournalStyle.Caption, Style.Muted);
         identity.horizontalOverflow = HorizontalWrapMode.Wrap;
 
         health = new UiResourceMeter(Root, 16, 61, 228);
@@ -81,7 +82,7 @@ internal sealed class ActorOverview
         caption = Label(Root, "Learned", 16, 197, 143, 17, UiJournalStyle.Body, Style.Gold);
         var button = Art(Root, "OpenSpells", 175, 196, 70, 18, UiResources.Rest);
         more = Action(button, () => openSpells());
-        moreLabel = Label(button.transform, "All", 0, 0, 69, 18, UiJournalStyle.Caption, Style.Jade, TextAnchor.MiddleRight);
+        moreLabel = Label(button.transform, "All", 0, 0, 69, 18, UiJournalStyle.Caption, Style.Jade, TextAnchor.MiddleCenter);
         empty = Label(Root, "NoSpells", 16, 215, 226, 28, UiJournalStyle.Caption, Style.Muted);
         for (int i = 0; i < slots.Length; i++)
         {
@@ -98,6 +99,7 @@ internal sealed class ActorOverview
     {
         var ae = actor.GetExtend();
         Clear();
+        fullName.text = actor.getName();
         realm.text = profile.Realm ?? actor.asset.getLocalizedName();
         age.text = string.Format(T("Years"), actor.getAge());
         emblem.sprite = profile.EmblemImage ?? UiResources.GetSprite(profile.Emblem ?? "cultiway/icons/iconTab") ??
@@ -128,7 +130,7 @@ internal sealed class ActorOverview
                 var action = profile.Harvest[i];
                 Line(i + 2, action.Label, action.Value);
                 if (action.Run == null) continue;
-                values[i + 2].color = Style.Jade;
+                values[i + 2].color = UiTheme.Current.Ink.Jade;
                 values[i + 2].raycastTarget = true;
                 chapters[i].onClick.AddListener(() =>
                 {
@@ -154,7 +156,7 @@ internal sealed class ActorOverview
             Line(1, "Progress", profile.Requirement ?? profile.Progress);
             if (profile.Requirement != null)
             {
-                values[1].color = Style.Gold;
+                values[1].color = UiTheme.Current.Ink.Gold;
                 UiTooltip.Set(values[1].gameObject, profile.Progress, profile.Requirement);
             }
             for (int i = 0; i < 2; i++)
@@ -167,7 +169,7 @@ internal sealed class ActorOverview
                 var (fact, chapter) = profile.Facts[i];
                 if (chapter != null)
                 {
-                    values[i + 2].color = Style.Jade;
+                    values[i + 2].color = UiTheme.Current.Ink.Jade;
                     values[i + 2].raycastTarget = true;
                     chapters[i].onClick.AddListener(() => openPractice(chapter));
                 }
@@ -213,18 +215,19 @@ internal sealed class ActorOverview
     /// <summary>主动释放悬停回调对原技能的引用。</summary>
     internal void Clear()
     {
+        fullName.text = "";
         UiTooltip.Clear(values[1].gameObject);
         for (int i = 0; i < chapters.Length; i++)
         {
             chapters[i].onClick.RemoveAllListeners();
-            values[i + 2].color = Style.Ivory;
+            values[i + 2].color = UiTheme.Current.Ink.Ivory;
             values[i + 2].raycastTarget = false;
         }
         openPath.onClick.RemoveAllListeners();
         openRealm.onClick.RemoveAllListeners();
         openProgress.onClick.RemoveAllListeners();
         emblem.raycastTarget = realm.raycastTarget = values[1].raycastTarget = false;
-        values[1].color = Style.Ivory;
+        values[1].color = UiTheme.Current.Ink.Ivory;
         foreach (var icon in slots)
         {
             icon.GetComponent<Button>().onClick.RemoveAllListeners();

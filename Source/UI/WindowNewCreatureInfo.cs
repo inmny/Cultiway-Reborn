@@ -84,7 +84,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         var context = UiWindowContext.Bind(BackgroundTransform);
         PageScrollbarTemplate = context.ScrollbarTemplate;
         UiWideWindowFit.Attach(BackgroundTransform);
-        var layout = new UiJournal(context, UiResources.MoonValley);
+        var layout = new UiJournal(context, UiVolume.Portrait);
         layout.Remember(CaptureReading);
         portrait = layout.Stage.gameObject.AddComponent<ActorPortraitStage>();
         portrait.Setup();
@@ -92,13 +92,13 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells),
             page => VisitChapter(page));
         var nav = layout.Navigation;
-        float step = UiJournalStyle.NavigationStep;
-        float y = (nav.rect.height - groups.Length * step) / 2;
+        float step = (nav.rect.width - 24) / groups.Length;
+        float x = 12;
         foreach (var group in groups)
         {
-            sections.Add(new UiJournal.Tab(nav, group.Id, 5, y + 2, nav.rect.width - 10, step - 4,
+            sections.Add(new UiJournal.Tab(nav, group.Id, x, 7, step - 3, 30,
                 "cultiway/icons/" + group.Icon, () => SelectNavigation(group.Key)));
-            y += step;
+            x += step;
         }
         chapters = new UiJournalChapters(layout.Details, SelectPage);
         inspection = JournalInspection.Build(layout);
@@ -220,6 +220,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         if (actor == null || actor.isRekt()) return;
         inspection.Close();
         section = key;
+        portrait.SetPractice(key == CreatureInfoSection.Practice);
         RefreshLinks();
         choices.Clear();
         foreach (var entry in available)
@@ -265,6 +266,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         var profile = ReadProfile?.Invoke(actor) ?? new ActorProfile();
         portrait.SetArtifacts(actor, profile.Artifacts);
         overview.Bind(actor, profile);
+        UiInkVolume.Turn(overview.Root);
     }
 
     /// <summary>切换同组详情，内容继续走原有注册回调。</summary>
@@ -285,6 +287,8 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         target.gameObject.SetActive(true);
         LayoutRebuilder.ForceRebuildLayoutImmediate(pageHost);
         selected.show_action?.Invoke(target, actor);
+        UiInkVolume.BindPage(target.transform);
+        UiInkVolume.Turn(pageHost);
     }
 
     [Hotfixable]

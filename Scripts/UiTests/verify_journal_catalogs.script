@@ -137,6 +137,8 @@ ScrollWindow.showWindow(WindowWanfaPavilion.Id);
 await Frames(36);
 Click("Navigation/Basis");
 string spells=Page();
+Check(Root().Find("Details").GetComponentsInChildren<Button>().Count(b=>b.name.StartsWith("Spell"))==8,"首屏应展示八行法术");
+Click("Details/Compare");
 Check(Root().Find("Details").GetComponentsInChildren<Button>().Count(b=>b.name.StartsWith("Spell"))==12,"万法阁没有限制可见格子数");
 await Capture("spells");
 Click("Details/Next");
