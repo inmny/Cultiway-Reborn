@@ -7,7 +7,7 @@ from run import HERE, ROOT, dev, digest, read, write
 
 
 SCENES = ('urban-1', 'urban-2', 'worlds', 'routes', 'people', 'rail', 'battle', 'train',
-          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water')
+          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water', 'terrain', 'exposure')
 FIXTURES = ROOT / 'Scripts/WorldSaveTests/Fixtures'
 
 
@@ -20,6 +20,8 @@ def source_for(scene):
         script = read(HERE / 'performance/cities.script')
         script = script.replace('__CASE__', 'active').replace('0,800,2800,5600,10600', '10600')
         script = script.replace('seed.Next(8,248)', 'seed.Next(8,120)').replace('?128:', '?64:')
+    elif scene in ('terrain', 'exposure'):
+        script = read(HERE / 'navigation/terrain_setup.script') + read(HERE / 'navigation' / f'{scene}.script')
     elif scene == 'turn':
         script = read(HERE / 'performance/verify_execution.script')
     elif scene == 'rail':
@@ -45,6 +47,43 @@ def verify(scene, value):
     """移动失败和诊断一并落盘，不能把脚本正常返回当作到达。"""
     if isinstance(value, dict) and ('error' in value or value.get('passed') is False):
         return False
+    if scene == 'terrain':
+        if len(value) != 27 or any(not row['reached'] for row in value):
+            return False
+        for row in value:
+            if row['scene'] == 'flight':
+                if not row['airborne']:
+                    return False
+                continue
+            mortal = row['stage'] < 0
+            expected = 1 if row['scene'] == 'foot' else 2
+            if mortal and row['scene'] in ('short', 'long'):
+                expected = 0
+            if row['visited'] != expected or row['airborne']:
+                return False
+            if (row['mountainLoss'], row['peakLoss']) != ((1, 2) if mortal else (0, 0)):
+                return False
+            if abs(row['mountain']/row['plain']-.45) > .001 or abs(row['peak']/row['plain']-.35) > .001:
+                return False
+        return True
+    if scene == 'exposure':
+        if not value['lethalBlocked'] or not value['immuneAllowed']:
+            return False
+        samples = value['exposures']
+        if len(samples) != 6 or any(
+                row['plan'] != row['actual'] or row['splitLoss'] != row['actual'] or
+                abs(row['seconds'] - row['ticks'] * .05) > .051 for row in samples):
+            return False
+        if any(row['actual'] != (15 if row['stage'] < 0 else 0) for row in samples):
+            return False
+        choices = {row['label']: row for row in value['choices']}
+        if len(choices) != 8 or any(not row['reached'] or not row['same'] or not row['ok']
+                                    for row in choices.values()):
+            return False
+        return (all(choices[key]['visited'] == 0 for key in ('normal', 'weak', 'hurt'))
+                and all(choices[key]['visited'] == 2 for key in ('urgent', 'strong', 'safe'))
+                and choices['sand']['seconds'] > choices['adapt']['seconds']
+                and choices['sand']['walked'] > choices['adapt']['walked'])
     if scene == 'water':
         if [row['length'] for row in value] != [7, 25, 45, 65, 91, 105]:
             return False
@@ -108,7 +147,7 @@ def main():
     source = args.source.resolve() if args.source else folder / 'world'
     cases = list(args.cases)
     if args.baseline:
-        cases = [scene for scene in cases if scene not in ('ownership', 'search')]
+        cases = [scene for scene in cases if scene not in ('ownership', 'search', 'exposure')]
     if not args.source and not (source / 'map.wbox').exists():
         cases.insert(0, 'prepare')
     failures = []

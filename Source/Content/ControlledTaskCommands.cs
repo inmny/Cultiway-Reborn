@@ -14,6 +14,7 @@ using Cultiway.Content.Sects;
 using Cultiway.Core;
 using Cultiway.Core.ControlledTasks;
 using Cultiway.Core.Progression;
+using Cultiway.Core.Pathfinding;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content;
@@ -220,8 +221,14 @@ public sealed class ControlledTaskCommands : ExtendLibrary<ControlledTaskCommand
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.TargetBlocked");
         if (tile.Type.lava && actor.asset.die_in_lava && !actor.isImmuneToFire())
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.TargetDangerous");
-        if (tile.Type.damage_units || (tile.isOnFire() && !actor.isImmuneToFire()))
+        if (tile.isOnFire() && !actor.isImmuneToFire())
             return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.TargetDangerous");
+        if (tile.Type.damage_units)
+        {
+            var request = PathRequest.CreateMainWorld(actor, tile, false, false, false, 0);
+            if (!PortalAwarePathGenerator.CanEnterTarget(request, PathTileSnapshot.Capture(tile)))
+                return ControlledTaskAvailability.Unavailable("Cultiway.ControlledTask.Reason.TargetDangerous");
+        }
         return ControlledTaskAvailability.Available;
     }
 

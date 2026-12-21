@@ -100,11 +100,12 @@ internal sealed class SharedApproach
         private Solution[] solutions;
 
         /// <summary>只留影响选路的数值和最终格号，不持有人物、任务和流。</summary>
-        private sealed class Solution(int start, PathTraversalProfile profile, int[] tiles)
+        private sealed class Solution(int start, PathTraversalProfile profile, GroundTravel ground, int[] tiles)
         {
             internal readonly int Start = start;
             internal readonly PathTraversalProfile Profile = profile;
             internal readonly int[] Tiles = tiles;
+            internal readonly GroundTravel Ground = ground;
         }
 
         /// <summary>同一格的普通过河、疲惫和善泳者可以同时保留结果。</summary>
@@ -134,7 +135,7 @@ internal sealed class SharedApproach
         {
             var solution = Volatile.Read(ref solutions[Slot(request)]);
             if (solution == null || solution.Start != request.StartTileId ||
-                !solution.Profile.SameCosts(request.Profile)) return null;
+                !solution.Profile.SameCosts(request.Profile) || !solution.Ground.Matches(request.Ground)) return null;
             return solution.Tiles;
         }
 
@@ -145,7 +146,7 @@ internal sealed class SharedApproach
                 request.NavigationGrid.Revision != Revision) return;
             var tiles = new int[steps.Length];
             for (int i = 0; i < steps.Length; i++) tiles[i] = steps[i].TileId;
-            Volatile.Write(ref solutions[Slot(request)], new Solution(request.StartTileId, request.Profile, tiles));
+            Volatile.Write(ref solutions[Slot(request)], new Solution(request.StartTileId, request.Profile, request.Ground, tiles));
         }
     }
 
@@ -281,7 +282,7 @@ internal sealed class SharedApproach
             for (int i = 0; i < cells.Length; i++)
             {
                 if (!grid.TryGetTile(Global(i), out var tile) || !access.Allows(tile)) continue;
-                cells[i] = tile.IsOnFire || tile.DamageUnits ? Cell.Hazard : Cell.Open;
+                cells[i] = tile.IsOnFire ? Cell.Hazard : Cell.Open;
             }
         }
 

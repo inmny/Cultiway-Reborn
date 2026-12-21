@@ -300,6 +300,8 @@ namespace Cultiway.Patch
             if (adjacentStep)
             {
                 actor.current_tile = tile;
+                // 旧指令留下的重定位标记会在慢步走到格界前把所属格改回起点。
+                actor.dirty_current_tile = false;
             }
             else if ((float)Toolbox.SquaredDistTile(actor.current_tile, tile) > 4f)
             {
@@ -549,6 +551,11 @@ namespace Cultiway.Patch
 
                 if (CombatWorldService.TryCompletePendingMovementStop(actor)) return;
 
+                // 原版校位可能改变逻辑格，只有真实走到该格心后才能据此领取下一步。
+                var arrived = actor._next_step_tile;
+                if (arrived != null && arrived != actor.current_tile && destination == (Vector2)arrived.posV3)
+                    actor.setCurrentTile(arrived);
+                float previousSpeed = actor._current_combined_movement_speed;
                 ContinuePathMovementFromSmooth(actor, ref customPathCursor);
 
                 if (!actor.is_moving)
@@ -557,6 +564,12 @@ namespace Cultiway.Patch
                 }
 
                 walkedDistance += walked;
+                // 跨格时按已花时间折算剩余步长，不把平地的速度带进慢地形。
+                if (previousSpeed != actor._current_combined_movement_speed && previousSpeed > 0f)
+                {
+                    walkedDistance *= actor._current_combined_movement_speed / previousSpeed;
+                    movementBudget = actor._current_combined_movement_speed * elapsed;
+                }
                 if (walked > 0f && movementBudget > walkedDistance && actor.current_position.Equals(destination))
                     MovementTurns.Main.Corner(actor, origin, elapsed, walkedDistance / movementBudget);
             }
@@ -1068,6 +1081,10 @@ namespace Cultiway.Patch
                 actor.moveTo(tile);
             }
 
+            if (actor.is_moving && currentTile.Type != tileType &&
+                (currentTile.Type.walk_multiplier != tileType.walk_multiplier ||
+                 currentTile.Type.ignore_walk_multiplier_if_tag != tileType.ignore_walk_multiplier_if_tag))
+                actor.precalcMovementSpeed(true);
             return PathProcessResult.Consumed();
         }
 

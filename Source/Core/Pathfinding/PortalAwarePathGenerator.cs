@@ -56,7 +56,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         if (request.StartTileId == request.TargetTileId)
         {
             return PathGenerationResult.Success(Array.Empty<PathStep>(), true, request.TargetTileId,
-                endStamina: request.ActorCurrentStamina, endHealth: request.ActorCurrentHealth);
+                endStamina: request.ActorCurrentStamina, endHealth: request.ActorCurrentHealth,
+                endHitDelay: request.Ground.HitDelay);
         }
 
         try
@@ -226,7 +227,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             {
                 // 比较移动倍率，避免把相同速度下的斜步时间舍入差异当成地形减速。
                 if (estimate.Hazards != HazardFlags.None ||
-                    !profile.IsBoat && tile.WalkMultiplier < grid.MaxWalkMultiplier) return false;
+                    !profile.IsBoat && profile.GetSpeed(tile, method, state) < profile.BestCaseSpeed) return false;
                 duration += estimate.TimeSeconds;
             }
             steps[i] = new PathStep(to, method, estimate, plannedTileFlags: tile.Flags);
@@ -237,7 +238,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         {
             // 踏入一次危险格至少需付这笔代价。若抄近路仍可能更便宜，就让个人搜索权衡。
             float direct = grid.OctileDistance(request.StartTileId, request.TargetTileId) / profile.BestCaseSpeed;
-            if (duration >= direct + Mathf.Min(profile.FireRiskCost, profile.TerrainDamageRiskCost)) return false;
+            if (duration >= direct + profile.FireRiskCost) return false;
         }
         return from == request.TargetTileId;
     }
@@ -253,7 +254,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         }
 
         return PathGenerationResult.Success(steps, reachedTarget, endTileId, expandedNodes, kind,
-            state.Stamina, state.Health);
+            state.Stamina, state.Health, state.HitDelay);
     }
 
     /// <summary>区域只缩小搜索范围，真实目标始终参与寻路，出口由逐格搜索确定。</summary>
@@ -482,13 +483,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         }
 
         maxNodes = Math.Max(1, maxNodes);
-        // 隔水相望的短途可能要沿岸远绕。只在确实遇到耗体力地形时启用长途额度。
+        // 隔水或隔险地的短途可能要远绕。只在遇到真实损耗时启用长途额度。
         int reserve = request.AgentKey.World.Kind == PathWorldKind.MainWorld && request.SearchRules.MaxExpandedNodes == 0
             ? Math.Max(maxNodes, profile.DetourLimit) : maxNodes;
         workspace.Begin(reserve, profile.MaxLabelsPerTile);
         TraversalState initialState = TraversalState.Start(profile);
+        // 不论从哪侧进入，都要走完目标格。把最低进入成本计入所有尚未抵达的候选。
+        float arrival = profile.MinimumEntrySurcharge(targetTile);
         var startNode = new SearchNode(startTileId, -1, MovementMethod.Walk, default, default, initialState,
-            0f, Heuristic(grid, startTileId, targetTileId, profile) * heuristicWeight);
+            0f, Heuristic(grid, startTileId, targetTileId, profile) * heuristicWeight + arrival);
         workspace.AddStart(startNode);
 
         int expanded = 0;
@@ -548,10 +551,11 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                     MovementMethod method = DecideMethod(neighbour, profile);
                     TraversalEstimate estimate = EstimateTraversal(neighbour, diagonal,
                         method, current.State, profile);
-                    if (estimate.StaminaCost > 0f) maxNodes = reserve;
+                    if (estimate.StaminaCost > 0f || estimate.HealthCost > 0f) maxNodes = reserve;
                     TraversalState nextState = current.State.Advance(estimate, profile);
                     float g = current.G + profile.CostOf(estimate, nextState);
-                    float h = Heuristic(grid, neighbourId, targetTileId, profile) * heuristicWeight;
+                    float h = neighbourId == targetTileId ? 0f :
+                        Heuristic(grid, neighbourId, targetTileId, profile) * heuristicWeight + arrival;
                     var candidate = new SearchNode(neighbourId, currentIndex, method, estimate, neighbour.Flags,
                         nextState, g, h);
                     workspace.TryAdd(candidate);
@@ -564,6 +568,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         if (hitLimit && closest >= 0 && grid.OctileDistance(startTileId, targetTileId) - remaining >= 32f)
             return LocalPathResult.Success(workspace.BuildPath(closest), workspace.GetNode(closest).G, expanded);
         return LocalPathResult.Fail(hitLimit, expanded);
+    }
+
+    /// <summary>指令选点按同一套通行与暴露规则复核，排除仅进入目标一格就足以致命的情况。</summary>
+    internal static bool CanEnterTarget(PathRequest request, PathTileSnapshot tile)
+    {
+        if (!request.Access.Allows(tile)) return false;
+        var profile = MovementProfile.Build(request, PathfindingConfig.Default);
+        var entry = EstimateTraversal(tile, false, DecideMethod(tile, profile), TraversalState.Start(profile), profile);
+        return entry.HealthCost < profile.CurrentHealth;
     }
 
     private static TraversalEstimate EstimateTraversal(PathTileSnapshot to, bool diagonal,
@@ -628,12 +641,14 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             riskCost += profile.FireRiskCost;
         }
 
-        if (to.DamageUnits && (!to.Lava || profile.IsLavaDamaging))
+        // 先结算每一击的整数损伤，再乘以实际暴露次数。跨格保留上一击的冷却。
+        if (profile.Exposed(to))
         {
             hazards |= HazardFlags.TerrainDamage;
-            float damage = time * to.Damage * profile.TerrainDamageTicksPerSecond;
-            healthCost += profile.EstimateEnvironmentalDamage(damage);
-            riskCost += profile.TerrainDamageRiskCost;
+            int count = GroundTravel.Hits(time, state.HitDelay);
+            float loss = count * (float)profile.Ground.LossPerHit(to.Damage);
+            healthCost += loss;
+            riskCost += profile.Ground.Risk(loss, state.Health, profile.TerrainDamageRiskCost);
         }
 
         if (state.Health - healthCost <= profile.LowHealthThreshold)
@@ -713,23 +728,26 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
     private readonly struct TraversalState
     {
-        private TraversalState(float stamina, float health, float risk, bool drained = false)
+        private TraversalState(float stamina, float health, float risk, float hitDelay, bool drained = false)
         {
             Stamina = stamina;
             Health = health;
             Risk = risk;
             Drained = drained;
+            HitDelay = hitDelay;
         }
 
         /// <summary>沿路是否实际花过体力。</summary>
         internal bool Drained { get; }
+        /// <summary>地形下一次可以造成伤害前还剩多少秒。</summary>
+        internal float HitDelay { get; }
         internal float Stamina { get; }
         internal float Health { get; }
         internal float Risk { get; }
 
         internal static TraversalState Start(MovementProfile profile)
         {
-            return new TraversalState(profile.CurrentStamina, profile.CurrentHealth, 0f);
+            return new TraversalState(profile.CurrentStamina, profile.CurrentHealth, 0f, profile.Ground.HitDelay);
         }
 
         internal TraversalState Advance(TraversalEstimate estimate, MovementProfile profile)
@@ -737,8 +755,11 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             float stamina = Mathf.Clamp(Stamina - estimate.StaminaCost +
                                          estimate.TimeSeconds * profile.StaminaRegenPerSecond,
                 0f, profile.MaxStamina);
+            float delay = HitDelay - estimate.TimeSeconds;
+            if ((estimate.Hazards & HazardFlags.TerrainDamage) != 0)
+                delay += GroundTravel.Hits(estimate.TimeSeconds, HitDelay) * GroundTravel.HitInterval;
             return new TraversalState(stamina, Health - estimate.HealthCost, Risk + estimate.RiskCost,
-                Drained || estimate.StaminaCost > 0f);
+                Mathf.Max(0f, delay), Drained || estimate.StaminaCost > 0f);
         }
     }
 
@@ -1266,7 +1287,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         internal bool HasFastSwimming { get; private set; }
         internal bool PreferWater { get; private set; }
         internal bool AllowLava { get; private set; }
-        /// <summary>短路遇到水面后的最大搜索量。</summary>
+        /// <summary>短途遇到资源损耗后的最大搜索量。</summary>
         internal int DetourLimit => Config.MaxNodesLong;
         internal int MaxLabelsPerTile { get; private set; }
         internal float CurrentStamina { get; private set; }
@@ -1283,7 +1304,9 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         internal float WaterStaminaDrainPerSecond { get; private set; }
         internal float DrowningDamagePerSecond { get; private set; }
         internal float WaterDamagePerSecond { get; private set; }
-        internal float TerrainDamageTicksPerSecond { get; private set; }
+        /// <summary>出发时的地形适应与环境防护。</summary>
+        internal GroundTravel Ground { get; private set; }
+        private float baseWalkSpeed;
         internal float BlockDamagePerSecond { get; private set; }
         internal float BlockRiskCost { get; private set; }
         internal float FireRiskCost { get; private set; }
@@ -1318,7 +1341,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 WaterStaminaDrainPerSecond = request.ActorHasFastSwimming || request.ActorIsFlying ||
                     request.ActorIsWaterCreature || request.ActorIsBoat ? 0f : config.WaterStaminaDrainPerSecond,
                 DrowningDamagePerSecond = config.DrowningDamagePerSecond,
-                TerrainDamageTicksPerSecond = config.DamageUnitsTicksPerSecond,
+                Ground = request.Ground,
                 BlockDamagePerSecond = 3.333f,
                 BlockRiskCost = request.WalkOnBlocks ? config.BlockRiskCost * 0.2f : config.BlockRiskCost,
                 FireRiskCost = config.FireRiskCost,
@@ -1334,7 +1357,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 ? request.ActorWaterDamagePerSecond
                 : profile.MaxHealth * 0.1f * 3.333f;
             float baseSpeed = request.ActorBaseSpeed;
-            profile.WalkSpeed = Mathf.Max(0.1f, baseSpeed * config.WalkSpeedScale);
+            profile.baseWalkSpeed = Mathf.Max(.1f, baseSpeed * config.WalkSpeedScale);
+            profile.WalkSpeed = profile.Ground.Speed(profile.baseWalkSpeed, 1f, null);
             profile.SwimSpeed = profile.IsFlying || profile.IsWaterCreature ? profile.WalkSpeed :
                 Mathf.Max(0.05f, profile.WalkSpeed * config.SwimSpeedScale);
             profile.SailSpeed = Mathf.Max(0.05f, profile.WalkSpeed * config.SailSpeedScale);
@@ -1349,11 +1373,10 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 profile.OceanRiskCost *= 0.25f;
                 profile.LavaRiskCost *= 0.15f;
                 profile.FireRiskCost *= 0.25f;
-                profile.TerrainDamageRiskCost *= 0.25f;
             }
 
             profile.BestCaseSpeed = profile.IsBoat ? profile.SailSpeed :
-                Mathf.Max(profile.SwimSpeed, profile.WalkSpeed * request.NavigationGrid.MaxWalkMultiplier);
+                Mathf.Max(profile.SwimSpeed, profile.Ground.Speed(profile.baseWalkSpeed, request.NavigationGrid.MaxWalkMultiplier, null));
             return profile;
         }
 
@@ -1368,7 +1391,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
             if (tile.HasType && !IsFlying && !IsWaterCreature && method == MovementMethod.Walk)
             {
-                speed *= Mathf.Max(tile.WalkMultiplier, 0.05f);
+                speed = Ground.Speed(baseWalkSpeed, tile.WalkMultiplier, tile.Adaptation);
             }
 
             if (tile.Lava && !IsFlying && !IsWaterCreature)
@@ -1383,6 +1406,19 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
 
             return Mathf.Max(speed, 0.01f);
+        }
+
+        /// <summary>对应原版当前地块作用，离地时没有接触伤害。</summary>
+        internal bool Exposed(PathTileSnapshot tile) => tile.DamageUnits && !IsFlying &&
+            (!tile.Lava || IsLavaDamaging);
+
+        /// <summary>最后一步的最小额外开销。即使带着完整冷却进入，也躲不开整段暴露。</summary>
+        internal float MinimumEntrySurcharge(PathTileSnapshot target)
+        {
+            if (!Exposed(target) || target.Liquid) return 0f;
+            float time = 1f / GetSpeed(target, MovementMethod.Walk, TraversalState.Start(this));
+            float loss = GroundTravel.Hits(time, GroundTravel.HitInterval) * (float)Ground.LossPerHit(target.Damage);
+            return Mathf.Max(0f, time - 1f / BestCaseSpeed) + Ground.Risk(loss, CurrentHealth, TerrainDamageRiskCost);
         }
 
         internal float EstimateOpenTerrainCost(int distance)
@@ -1402,13 +1438,14 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
         internal float CostOf(TraversalEstimate estimate, TraversalState nextState)
         {
-            float cost = estimate.TimeSeconds + estimate.StaminaCost * Config.StaminaCostWeight +
-                         estimate.HealthCost * Config.HealthCostWeight + estimate.RiskCost;
+            float cost = estimate.TimeSeconds + estimate.StaminaCost * Config.StaminaCostWeight + estimate.RiskCost;
+            if ((estimate.Hazards & HazardFlags.TerrainDamage) == 0)
+                cost += estimate.HealthCost * Config.HealthCostWeight;
             if (nextState.Health <= 0f)
             {
                 cost += Config.DeathRiskCost;
             }
-            else if (nextState.Health <= LowHealthThreshold)
+            else if (estimate.HealthCost > 0f && nextState.Health <= LowHealthThreshold)
             {
                 float missing = Mathf.Clamp01((LowHealthThreshold - nextState.Health) / LowHealthThreshold);
                 cost += Config.LowHealthRiskCost * (0.25f + missing);

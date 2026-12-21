@@ -1211,6 +1211,7 @@ internal sealed class PathSession
     private int continuationStartTileId;
     private float continuationStamina;
     private float continuationHealth;
+    private float continuationHitDelay;
     private bool hasMoreSegments = true;
     private bool queued;
     private bool running;
@@ -1239,6 +1240,7 @@ internal sealed class PathSession
         continuationStartTileId = request.StartTileId;
         continuationStamina = request.ActorCurrentStamina;
         continuationHealth = request.ActorCurrentHealth;
+        continuationHitDelay = request.Ground.HitDelay;
         requestCancellation = new CancellationTokenSource();
         BenchmarkSession = benchmarkSession;
     }
@@ -1292,7 +1294,7 @@ internal sealed class PathSession
             if (cancelled || state is PathSessionState.Failed or PathSessionState.Cancelled) return false;
             return request.HasSameTargetAndOptions(next.TargetTileId, next.PathOnWater, next.WalkOnBlocks,
                        next.WalkOnLava, next.RegionLimit) &&
-                   request.Profile.SameCosts(next.Profile) &&
+                   request.Profile.SameCosts(next.Profile) && request.Ground.Matches(next.Ground) &&
                    request.TransportCountry == next.TransportCountry && request.TransportMilitary == next.TransportMilitary &&
                    (state != PathSessionState.Completed || stream.HasPendingSteps);
         }
@@ -1314,6 +1316,7 @@ internal sealed class PathSession
             continuationStartTileId = replacement.StartTileId;
             continuationStamina = replacement.ActorCurrentStamina;
             continuationHealth = replacement.ActorCurrentHealth;
+            continuationHitDelay = replacement.Ground.HitDelay;
             hasMoreSegments = true;
             state = PathSessionState.Queued;
             retryCount = 0;
@@ -1380,9 +1383,10 @@ internal sealed class PathSession
             activeCancellation = requestCancellation;
             PathRequest segmentRequest = continuationStartTileId == request.StartTileId &&
                                          continuationStamina == request.ActorCurrentStamina &&
-                                         continuationHealth == request.ActorCurrentHealth
+                                         continuationHealth == request.ActorCurrentHealth &&
+                                         continuationHitDelay == request.Ground.HitDelay
                 ? request
-                : request.WithStart(continuationStartTileId, continuationStamina, continuationHealth);
+                : request.WithStart(continuationStartTileId, continuationStamina, continuationHealth, continuationHitDelay);
             context = new PathWorkContext(requestGeneration, segmentRequest, activeCancellation);
             return true;
         }
@@ -1445,6 +1449,7 @@ internal sealed class PathSession
             continuationStamina = float.IsNaN(result.EndStamina)
                 ? context.Request.ActorCurrentStamina
                 : result.EndStamina;
+            continuationHitDelay = result.EndHitDelay;
             continuationHealth = float.IsNaN(result.EndHealth)
                 ? context.Request.ActorCurrentHealth
                 : result.EndHealth;
@@ -1555,6 +1560,7 @@ internal sealed class PathSession
                 continuationStartTileId = refreshedRequest.StartTileId;
                 continuationStamina = refreshedRequest.ActorCurrentStamina;
                 continuationHealth = refreshedRequest.ActorCurrentHealth;
+                continuationHitDelay = refreshedRequest.Ground.HitDelay;
             }
 
             state = PathSessionState.Streaming;

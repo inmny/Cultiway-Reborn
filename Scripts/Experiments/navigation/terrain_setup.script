@@ -1,0 +1,45 @@
+// 同一双城存档。固定出发属性，移动按原版速度推进，地形单次受击另取独立人物结算。
+await Load(@"__SOURCE__");
+Randy.resetSeed(932);
+var map = World.world;
+var finder = Cultiway.Core.Pathfinding.PathFinder.Instance;
+var planner = new Cultiway.Core.Pathfinding.PortalAwarePathGenerator(null, new Cultiway.Core.Pathfinding.PathfindingConfig());
+var capture = AccessTools.Method(typeof(Cultiway.Core.Pathfinding.PathRequest), "CreateMainWorld");
+var refresh = AccessTools.Method(registry.Assembly.GetType("Cultiway.Core.Pathfinding.PathNavigationGridService"), "BuildForCurrentWorld");
+var movement = (Action<Actor,float,float>)Delegate.CreateDelegate(typeof(Action<Actor,float,float>),
+    AccessTools.Method(registry.Assembly.GetType("Cultiway.Patch.PatchAboutPathfinding"), "UpdateMovementOptimized"));
+var currentSpeed = AccessTools.Field(typeof(Actor), "_current_combined_movement_speed");
+var enter = AccessTools.Method(typeof(Cultiway.Core.Combat.DamageResolutionContext), "Enter");
+var action = AccessTools.Method(typeof(Actor), "u5_curTileAction");
+var results = new List<object>();
+WorldTile At(int x,int y) => map.GetTileSimple(x,y);
+Actor Spawn(WorldTile tile,int stage)
+{
+    // 出生时有概率已获得其他体系的战力。筛选干净的起始样本后再赋予测试境界。
+    Actor actor = null;
+    for (int i=0; i<32; i++)
+    {
+        actor = map.units.createNewUnit("human",tile,pAdultAge:true,pSpawnWithItems:false);
+        if (actor.GetExtend().GetPowerLevel()==0 && !actor.GetExtend().HasCultisys<Xian>()) break;
+        actor = null;
+    }
+    Check(actor!=null,"未取得无初始战力的人类");
+    actor.stopForce();
+    actor.finishScale();
+    actor.cancelAllBeh();
+    actor.stopMovement();
+    actor.setCurrentTile(tile);
+    actor.current_position = (UnityEngine.Vector2)tile.posV3;
+    var ae = actor.GetExtend();
+    if (stage>=0)
+    {
+        if (!ae.HasCultisys<Xian>()) ae.NewCultisys(Cultisyses.Xian);
+        ae.GetCultisys<Xian>().level = stage;
+        ae.SetPowerLevel(Cultisyses.Xian.PowerLevels[stage]);
+    }
+    map.units.checkContainer();
+    actor.stats["speed"] = 9;
+    actor.stats["health"] = 120;
+    actor.data.health = 120;
+    return actor;
+}

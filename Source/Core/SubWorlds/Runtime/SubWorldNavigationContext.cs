@@ -61,7 +61,7 @@ internal sealed class SubWorldNavigationContext
     internal float GetWalkMultiplier(int tileIndex)
     {
         return CurrentGrid.TryGetTile(tileIndex, out PathTileSnapshot tile)
-            ? Math.Max(0.05f, tile.WalkMultiplier)
+            ? GroundTravel.Multiplier(tile.WalkMultiplier, false)
             : 0.05f;
     }
 

@@ -224,6 +224,18 @@ internal static class PatchAboutFly
     {
         var list = codes.ToList();
 
+        // 原版陆地分支只对有适应标签的格子取倍率。保留液体、飞行、任务和临近目标减速。
+        var tag = AccessTools.Field(typeof(TileTypeBase), nameof(TileTypeBase.ignore_walk_multiplier_if_tag));
+        var multiplier = AccessTools.Field(typeof(TileTypeBase), nameof(TileTypeBase.walk_multiplier));
+        int first = list.FindIndex(code => code.LoadsField(tag));
+        int last = list.FindIndex(code => code.LoadsField(multiplier));
+        if (first < 0 || last < first) throw new InvalidOperationException("无法定位地形步速计算");
+        list.RemoveRange(first, last - first + 1);
+        list.InsertRange(first, [
+            new(OpCodes.Ldarg_0),
+            new(OpCodes.Call, AccessTools.Method(typeof(GroundTravel), nameof(GroundTravel.WalkMultiplier)))
+        ]);
+
         var insert_idx = list.FindIndex(x => x.opcode == OpCodes.Stloc_3) + 1;
         list.InsertRange(insert_idx, [
             new(OpCodes.Ldloc_3),

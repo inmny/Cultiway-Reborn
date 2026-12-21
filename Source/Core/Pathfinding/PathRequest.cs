@@ -23,7 +23,7 @@ public sealed class PathRequest
         int regionLimit,
         long transportCountry = 0,
         bool transportMilitary = false,
-        BlockedEdges blockedEdges = null)
+        BlockedEdges blockedEdges = null, GroundTravel ground = default)
     {
         AgentKey = agentKey;
         StartTileId = startTileId;
@@ -32,6 +32,7 @@ public sealed class PathRequest
         WorldGeneration = navigationGrid?.Generation ?? agentKey.World.Generation;
         NavigationRevision = navigationGrid?.Revision ?? -1;
         Profile = profile;
+        Ground = ground;
         Access = new PathAccess(profile, walkOnBlocks, walkOnLava, pathOnWater, searchRules.HardBlockTerrain);
         SearchRules = searchRules;
         PathOnWater = pathOnWater;
@@ -59,6 +60,7 @@ public sealed class PathRequest
     internal int WorldGeneration { get; }
     internal long NavigationRevision { get; }
     internal PathTraversalProfile Profile { get; }
+    internal GroundTravel Ground { get; }
     internal BlockedEdges BlockedEdges { get; }
     internal PathAccess Access { get; }
     internal PathSearchRules SearchRules { get; }
@@ -97,7 +99,7 @@ public sealed class PathRequest
         PathWorldKey worldKey = grid?.WorldKey ?? PathWorldKey.MainWorld(SimulationTime.Generation);
         var agentKey = new PathAgentKey(worldKey, actor?.data?.id ?? 0);
         ActorMovementSnapshot movement = SnapshotActorMovement(actor);
-        ActorExtendSnapshot extend = SnapshotActorExtend(actor);
+        ActorExtendSnapshot extend = SnapshotActorExtend(actor, grid);
         var profile = new PathTraversalProfile(
             movement.IgnoresBlocks,
             movement.DiesOnBlocks,
@@ -130,7 +132,7 @@ public sealed class PathRequest
             regionLimit,
             actor != null && actor.hasCity() && actor.isSapient() && !actor.isFighting() &&
                 !ControllableUnit.isControllingUnit(actor) ? actor.kingdom.id : 0,
-            actor?.army != null, blocked);
+            actor?.army != null, blocked, extend.Ground);
     }
 
     internal static PathRequest CreateSubWorld(
@@ -154,7 +156,7 @@ public sealed class PathRequest
     }
 
     /// <summary>为下一局部分段绑定起点和资源估值，世界快照保持不变。</summary>
-    internal PathRequest WithStart(int startTileId, float currentStamina, float currentHealth)
+    internal PathRequest WithStart(int startTileId, float currentStamina, float currentHealth, float hitDelay)
     {
         var profile = new PathTraversalProfile(
             Profile.IgnoresBlocks,
@@ -187,7 +189,7 @@ public sealed class PathRequest
             WalkOnLava,
             RegionLimit,
             TransportCountry,
-            TransportMilitary, BlockedEdges);
+            TransportMilitary, BlockedEdges, new GroundTravel(Ground, hitDelay));
     }
 
     internal bool HasSameTargetAndOptions(int targetTileId, bool pathOnWater, bool walkOnBlocks,
@@ -239,7 +241,7 @@ public sealed class PathRequest
         }
     }
 
-    private static ActorExtendSnapshot SnapshotActorExtend(Actor actor)
+    private static ActorExtendSnapshot SnapshotActorExtend(Actor actor, PathNavigationGrid grid)
     {
         if (actor == null)
         {
@@ -251,7 +253,7 @@ public sealed class PathRequest
             lock (EntityStoreLock.GlobalLock)
             {
                 ActorExtend ae = actor.GetExtend();
-                return new ActorExtendSnapshot(ae?.GetPowerLevel() ?? 0f, ae != null && ae.HasCultisys<Xian>());
+                return new ActorExtendSnapshot(ae.GetPowerLevel(), ae.HasCultisys<Xian>(), new GroundTravel(ae, grid));
             }
         }
         catch (Exception e)
@@ -263,14 +265,16 @@ public sealed class PathRequest
 
     private readonly struct ActorExtendSnapshot
     {
-        internal ActorExtendSnapshot(float powerLevel, bool hasXianCultisys)
+        internal ActorExtendSnapshot(float powerLevel, bool hasXianCultisys, GroundTravel ground)
         {
             PowerLevel = powerLevel;
             HasXianCultisys = hasXianCultisys;
+            Ground = ground;
         }
 
         internal float PowerLevel { get; }
         internal bool HasXianCultisys { get; }
+        internal GroundTravel Ground { get; }
     }
 
     private readonly struct ActorMovementSnapshot

@@ -1,0 +1,140 @@
+// 同一条上山路径同步推进位置和原版受击，包含实际受击动画和跨格冷却。
+var original = map.game_stats.data.gameTime;
+var nextSegment = AccessTools.Method(typeof(Cultiway.Core.Pathfinding.PathRequest), "WithStart");
+var validate = AccessTools.Method(typeof(ControlledTaskCommands),"ValidateMovementTarget");
+bool CanSelect(Actor unit, WorldTile destination)
+{
+    var decision = validate.Invoke(null, new object[]{unit, destination});
+    return (bool)AccessTools.Property(decision.GetType(),"Enabled").GetValue(decision);
+}
+try
+{
+    for (int x=8;x<119;x++)
+    for (int y=8;y<119;y++)
+        At(x,y).setTileTypes(x==63 ? TileLibrary.mountains : x==64 ? TileLibrary.summit : TileLibrary.soil_low,null,true);
+    refresh.Invoke(null,null);
+    finder.Tick();
+    foreach (int stage in new[]{-1,0,2})
+    foreach (bool visible in new[]{false,true})
+    {
+        var actor = Spawn(At(62,64),stage);
+        var end = At(64,64);
+        var q = (Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,new object[]{actor,end,false,false,false,0});
+        var route = planner.GenerateSegment(q,default);
+
+        Check(route.ReachedTarget,"无法规划上山");
+        // 在同一条路的山脚交接一次，后段要继承前一格剩余的受击冷却和移动条件。
+        var first = planner.GenerateSegment((Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,
+            new object[]{actor, At(63,64), false, false, false, 0}), default);
+        Check(first.ReachedTarget && first.EndHitDelay>0, "首段没有保留受击冷却");
+        var remaining = (Cultiway.Core.Pathfinding.PathRequest)nextSegment.Invoke(q, new object[]{
+            first.EndTileId, first.EndStamina, first.EndHealth, first.EndHitDelay});
+        var second = planner.GenerateSegment(remaining, default);
+        Check(second.ReachedTarget && second.Steps.Count==1, "分段登山失败");
+        var splitLoss = q.ActorCurrentHealth - second.EndHealth;
+        var splitTime = first.Steps.Concat(second.Steps).Sum(s=>s.Estimate.TimeSeconds);
+        Check(Math.Abs(splitTime-route.Steps.Sum(s=>s.Estimate.TimeSeconds))<.0001f &&
+              Math.Abs(second.EndHitDelay-route.EndHitDelay)<.0001f, "分段后地表节拍改变");
+        actor.goTo(end);
+        for (int i=0; i<80; i++)
+        {
+            finder.Tick();
+            if (finder.TryViewAll(actor)?.Count>0) break;
+            await Game.NextFrame();
+        }
+        AccessTools.Field(typeof(Actor),"is_visible").SetValue(actor,visible);
+        AccessTools.Field(typeof(Actor),"_update_done").SetValue(actor,false);
+        AccessTools.Field(typeof(Actor),"_last_color_effect_timestamp").SetValue(actor,-1000d);
+        actor.stats["speed"] = 9;
+        int hp = actor.getHealth();
+        int n=0;
+        var hits=new List<int>();
+        for (; n<150; n++)
+        {
+            map.game_stats.data.gameTime = original + n*.05;
+            if (!actor.is_moving && actor.tile_target!=null) actor.updatePathMovement();
+            if (!actor.is_moving) break;
+            actor.updateShake(.05f);
+            int was=actor.getHealth();
+            using ((IDisposable)enter.Invoke(null,new object[]{Cultiway.Core.Combat.DamageOrigin.Primary,0L,actor.data.id,null}))
+                action.Invoke(actor,null);
+            if (actor.getHealth()!=was) hits.Add(n);
+            actor.precalcMovementSpeed(false);
+            movement(actor,.05f,0f);
+            if ((actor.current_position-(UnityEngine.Vector2)end.posV3).sqrMagnitude < .0001f) break;
+        }
+        Check((actor.current_position-(UnityEngine.Vector2)end.posV3).sqrMagnitude<.0001f,"未走到山顶格心");
+        results.Add(new {stage,visible,splitLoss,splitTime,plan=route.Steps.Sum(s=>s.Estimate.HealthCost),actual=hp-actor.getHealth(),
+            seconds=route.Steps.Sum(s=>s.Estimate.TimeSeconds),ticks=n+1,hits=string.Join(",",hits),foot=actor.current_position.ToString()});
+        finder.Cancel(actor);
+        map.game_stats.data.gameTime = original;
+    }
+}
+finally {map.game_stats.data.gameTime=original;}
+var exposures = results.ToArray();
+results.Clear();
+
+// 过同一条山脊，替换人物和任务。命令下发后只推进寻路和移动。
+for (int x=8; x<119; x++)
+for (int y=8; y<119; y++)
+    At(x,y).setTileTypes(Math.Abs(y-64)>12 ? TileLibrary.soil_low :
+        x==63 ? TileLibrary.mountains : x==64 ? TileLibrary.summit : TileLibrary.soil_low,null,true);
+refresh.Invoke(null,null);
+finder.Tick();
+foreach (string label in new[]{"normal","urgent","hurt","strong","weak","safe","sand","adapt"})
+{
+    bool sand = label=="sand" || label=="adapt";
+    if (sand)
+    {
+        At(63,64).setTileTypes(TileLibrary.sand,null,true);
+        finder.Tick();
+    }
+    var actor = Spawn(At(62,64),label=="safe" ? 0 : -1);
+    var end = At(sand ? 63 : 65,64);
+    if (label=="urgent" || label=="hurt") actor.setTask("fighting");
+    if (label=="weak" || label=="hurt") actor.data.health=24;
+    if (label=="strong")
+    {
+        actor.stats["health"]=300;
+        actor.data.health=300;
+    }
+    if (label=="adapt") actor.stats.addTag("walk_adaptation_sand");
+    var q=(Cultiway.Core.Pathfinding.PathRequest)capture.Invoke(null,new object[]{actor,end,false,false,false,0});
+    var route = planner.GenerateSegment(q,default);
+    var warmPlanner = new Cultiway.Core.Pathfinding.PortalAwarePathGenerator(null,Cultiway.Core.Pathfinding.PathfindingConfig.Default);
+    for(int n=0;n<10;n++) warmPlanner.GenerateSegment(q,default);
+    var warm = warmPlanner.GenerateSegment(q,default);
+    bool ok = CanSelect(actor, At(64,64));
+    actor.goTo(end);
+    for (int n=0;n<50 && !(finder.TryViewAll(actor)?.Count>0);n++)
+    {
+        await Game.NextFrame();
+        finder.Tick();
+    }
+    if (label=="adapt") actor.stats.addTag("walk_adaptation_sand");
+    actor.stats["speed"]=9;
+    int walked=0;
+    var visited=new HashSet<int>();
+    bool reached=false;
+    for (; walked<500; walked++)
+    {
+        if (!actor.is_moving && actor.tile_target!=null) actor.updatePathMovement();
+        if (!actor.is_moving) break;
+        actor.precalcMovementSpeed(true);
+        movement(actor,.05f,0f);
+        var pos=actor.current_position;
+        var tile=At((int)pos.x,(int)pos.y);
+        if(tile.Type.damage_units)visited.Add(tile.tile_id);
+        if((pos-(UnityEngine.Vector2)end.posV3).sqrMagnitude<.0001f){reached=true;break;}
+    }
+    finder.Cancel(actor);
+    results.Add(new{label,steps=route.Steps.Count,plan=route.Steps.Sum(s=>s.Estimate.HealthCost),seconds=route.Steps.Sum(s=>s.Estimate.TimeSeconds),
+        same=route.Steps.Select(s=>s.TileId).SequenceEqual(warm.Steps.Select(s=>s.TileId)),kind=warm.Kind.ToString(),
+        task=actor.ai.task?.id,ok,walked,visited=visited.Count,reached});
+}
+var wounded = Spawn(At(63,64), -1);
+wounded.data.health = 6;
+var protectedUnit = Spawn(At(63,64), 0);
+protectedUnit.data.health = 6;
+return new {exposures, choices=results, lethalBlocked=!CanSelect(wounded,At(64,64)),
+    immuneAllowed=CanSelect(protectedUnit,At(64,64))};

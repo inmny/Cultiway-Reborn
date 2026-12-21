@@ -26,18 +26,21 @@ internal enum PathTileFlags : ushort
 /// </summary>
 internal readonly struct PathTileSnapshot
 {
-    internal PathTileSnapshot(PathTileFlags flags, float damage, float walkMultiplier, int regionId)
+    internal PathTileSnapshot(PathTileFlags flags, float damage, float walkMultiplier, int regionId, string adaptation = null)
     {
         Flags = flags;
         Damage = damage;
         WalkMultiplier = walkMultiplier;
         RegionId = regionId;
+        Adaptation = adaptation;
     }
 
     internal PathTileFlags Flags { get; }
     internal float Damage { get; }
     internal float WalkMultiplier { get; }
     internal int RegionId { get; }
+    /// <summary>具备此标签的人物忽略步速变化。</summary>
+    internal string Adaptation { get; }
     internal bool Exists => (Flags & PathTileFlags.Exists) != 0;
     internal bool HasType => (Flags & PathTileFlags.HasType) != 0;
     internal bool Block => (Flags & PathTileFlags.Block) != 0;
@@ -62,7 +65,8 @@ internal readonly struct PathTileSnapshot
         if (type.ocean) flags |= PathTileFlags.Ocean;
         if (type.liquid) flags |= PathTileFlags.Liquid;
         if (type.damage_units) flags |= PathTileFlags.DamageUnits;
-        return new PathTileSnapshot(flags, type.damage, type.walk_multiplier, -1);
+        return new PathTileSnapshot(flags, type.damage, type.walk_multiplier, -1,
+            string.IsNullOrEmpty(type.ignore_walk_multiplier_if_tag) ? null : type.ignore_walk_multiplier_if_tag);
     }
 
     /// <summary>在模拟线程上提取一个地块的寻路语义。</summary>
@@ -88,7 +92,7 @@ internal readonly struct PathTileSnapshot
             flags,
             terrain.Damage,
             terrain.WalkMultiplier,
-            tile.region?.id ?? -1);
+            tile.region?.id ?? -1, terrain.Adaptation);
     }
 }
 
@@ -218,6 +222,36 @@ internal sealed class PathNavigationGrid
     private readonly float[] damage;
     private readonly float[] walkMultipliers;
     private readonly int[] regionIds;
+    /// <summary>每个世界只登记实际出现的适应标签，格子保存小编号。</summary>
+    private readonly ushort[] adaptationIds;
+    /// <summary>仅在写入世界地块时按需追加，已发布的标签编号保持不变。</summary>
+    private string[] adaptationNames = Array.Empty<string>();
+
+    /// <summary>仅在提交时读取人物的特性，后台只比较名称。</summary>
+    internal string[] AdaptationsFor(Actor actor)
+    {
+        List<string> matches = null;
+        foreach (string name in Volatile.Read(ref adaptationNames))
+        {
+            if (!actor.hasTag(name)) continue;
+            matches ??= new List<string>();
+            matches.Add(name);
+        }
+        return matches?.ToArray();
+    }
+
+    /// <summary>写入者先公布名称，再发布格号。</summary>
+    private ushort Intern(string name)
+    {
+        if (name == null) return 0;
+        int index = Array.IndexOf(adaptationNames, name);
+        if (index >= 0) return (ushort)(index + 1);
+        var names = new string[adaptationNames.Length + 1];
+        adaptationNames.CopyTo(names, 0);
+        names[names.Length - 1] = name;
+        Volatile.Write(ref adaptationNames, names);
+        return checked((ushort)names.Length);
+    }
     private PathRegionTopology topology;
     private int topologyRevision;
     private long revision;
@@ -235,6 +269,7 @@ internal sealed class PathNavigationGrid
         damage = new float[tileCount];
         walkMultipliers = new float[tileCount];
         regionIds = new int[tileCount];
+        adaptationIds = new ushort[tileCount];
         revision = 1;
     }
 
@@ -271,11 +306,12 @@ internal sealed class PathNavigationGrid
             return false;
         }
 
+        int tag = Volatile.Read(ref adaptationIds[tileId]);
         tile = new PathTileSnapshot(
             currentFlags,
             Volatile.Read(ref damage[tileId]),
             Volatile.Read(ref walkMultipliers[tileId]),
-            Volatile.Read(ref regionIds[tileId]));
+            Volatile.Read(ref regionIds[tileId]), tag == 0 ? null : Volatile.Read(ref adaptationNames)[tag - 1]);
         return true;
     }
 
@@ -371,7 +407,7 @@ internal sealed class PathNavigationGrid
             if ((uint)tileId >= (uint)TileCount) continue;
             var next = PathTileSnapshot.Capture(worldTiles[tileId]);
             if (TryGetTile(tileId, out var old) && old.Flags == next.Flags && old.RegionId == next.RegionId &&
-                old.Damage == next.Damage && old.WalkMultiplier == next.WalkMultiplier) continue;
+                old.Damage == next.Damage && old.WalkMultiplier == next.WalkMultiplier && old.Adaptation == next.Adaptation) continue;
             WriteTile(tileId, next);
             revised = true;
         }
@@ -402,6 +438,7 @@ internal sealed class PathNavigationGrid
         Volatile.Write(ref damage[tileId], tile.Damage);
         Volatile.Write(ref walkMultipliers[tileId], tile.WalkMultiplier);
         Volatile.Write(ref regionIds[tileId], tile.RegionId);
+        Volatile.Write(ref adaptationIds[tileId], Intern(tile.Adaptation));
         Volatile.Write(ref flags[tileId], (int)tile.Flags);
     }
 }

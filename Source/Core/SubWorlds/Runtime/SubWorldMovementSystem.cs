@@ -228,8 +228,8 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             Vector3 delta = destination - position.value;
             if (Math.Abs(delta.x) > .001f) movement.FacingRight = delta.x > 0;
             float distance = delta.magnitude;
-            float speed = Math.Max(0.01f, movement.MoveSpeedTilesPerSecond *
-                runtime.Navigation.GetWalkMultiplier(destinationTile));
+            float multiplier = movement.Flying ? 1f : runtime.Navigation.GetWalkMultiplier(destinationTile);
+            float speed = Math.Max(0.01f, movement.MoveSpeedTilesPerSecond * multiplier);
             float movementBudget = speed * remainingTime;
             if (distance > movementBudget)
             {

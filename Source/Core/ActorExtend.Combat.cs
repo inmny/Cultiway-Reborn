@@ -29,6 +29,9 @@ namespace Cultiway.Core;
 
 public partial class ActorExtend
 {
+    /// <summary>本次在场期间上一次地块持续伤害的游戏时刻，独立于人物是否显示闪红。</summary>
+    internal double LastTerrainHit = double.NegativeInfinity;
+
     /// <summary>通知已经实际扣除的生命及确认位置，原目标已回收时身份为空。</summary>
     internal static event Action<Actor, BaseSimObject, int, Vector3?> HealthLossConfirmed;
     /// <summary>只有实际消耗的盾量才通知寄托于护盾持有者的效果。</summary>
@@ -665,7 +668,7 @@ public partial class ActorExtend
             if (damage >= 1)
             {
                 var damage_ratio = GetDamageReductionPassRatio(armor, ref damage_composition, damage_debug);
-                damage = Mathf.Clamp(damage * damage_ratio, 0, int.MaxValue >> 2);
+                damage = ApplyResistance(damage, damage_ratio);
             }
         }
         else if (damage_debug != null)
@@ -686,6 +689,10 @@ public partial class ActorExtend
 
         return damage;
     }
+
+    /// <summary>战斗和地表行程都在单次压制后应用相同的抗性比例。</summary>
+    internal static float ApplyResistance(float damage, float ratio) =>
+        Mathf.Clamp(damage * ratio, 0, int.MaxValue >> 2);
 
     internal static float ApplyPowerSuppression(float damage, float gap) => gap <= 0f ? damage :
         Mathf.Log(Mathf.Max(damage, 1), Mathf.Pow(DamageCalcHyperParameters.PowerBase, gap));
