@@ -45,14 +45,27 @@ internal sealed partial class ActorPortraitStage
         if ((actor.asset.id != SA.human && actor.asset != Actors.EasternHuman) || !actor.isAdult() || actor.kingdom == null ||
             !actor.isAlive() || actor.isLying() || actor.isTouchingLiquid() || actor.subspecies?.mutation_skin_asset != null ||
             !actor.GetExtend().HasCultisys<Xian>()) return;
-        var figure = UiResources.GetSprite(UiInk.Folder + (actor.isSexFemale() ? "scholar_f" : "scholar_m"));
-        var phenotype = AssetManager.phenotype_library.getAssetByPhenotypeIndex(actor.data.phenotype_index);
-        if (figure == null || phenotype == null) return;
-        Color32 skin = phenotype.colors[Mathf.Clamp(actor.data.phenotype_shade, 0, phenotype.colors.Length - 1)];
-        Color dye = actor.kingdom.getColor().getColorMainSecond();
+        var texture = Paint(actor.isSexFemale(), actor.data.phenotype_index, actor.data.phenotype_shade,
+            actor.kingdom.getColor().getColorMainSecond());
+        if (texture == null) return;
+        painting.texture = texture;
+        brushWeapon.sprite = actor.hasWeapon() ? EquippedWeaponVisualService.ResolveSprite(actor, actor.getWeaponAsset()) : null;
+        if (brushWeapon.sprite != null)
+            brushWeapon.rectTransform.localRotation = Quaternion.Euler(0, 0, 65 + EquippedWeaponVisualService.ResolveSpriteAngle(brushWeapon.sprite));
+        switchAppearance.gameObject.SetActive(true);
+        DisplayAppearance();
+    }
+
+    /// <summary>故人与在场人物用同一图集、肤色和衣染，贴图由当前页面持有。</summary>
+    internal static Texture2D Paint(bool female, int phenotypeIndex, int shade, Color dye)
+    {
+        var figure = UiResources.GetSprite(UiInk.Folder + (female ? "scholar_f" : "scholar_m"));
+        var phenotype = AssetManager.phenotype_library.getAssetByPhenotypeIndex(phenotypeIndex);
+        if (figure == null || phenotype == null) return null;
+        Color32 skin = phenotype.colors[Mathf.Clamp(shade, 0, phenotype.colors.Length - 1)];
         // 读取整幅图集，透明边缘也属于帧。Unity 会裁短 sprite.textureRect。
         var source = figure.texture;
-        if (!source.isReadable || source.width != 512 || source.height != 224) return;
+        if (!source.isReadable || source.width != 512 || source.height != 224) return null;
         var pixels = source.GetPixels32();
         for (int i = 0; i < pixels.Length; i++)
         {
@@ -67,12 +80,7 @@ internal sealed partial class ActorPortraitStage
         var texture = new Texture2D(512, 224, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
-        painting.texture = texture;
-        brushWeapon.sprite = actor.hasWeapon() ? EquippedWeaponVisualService.ResolveSprite(actor, actor.getWeaponAsset()) : null;
-        if (brushWeapon.sprite != null)
-            brushWeapon.rectTransform.localRotation = Quaternion.Euler(0, 0, 65 + EquippedWeaponVisualService.ResolveSpriteAngle(brushWeapon.sprite));
-        switchAppearance.gameObject.SetActive(true);
-        DisplayAppearance();
+        return texture;
     }
 
     /// <summary>修炼页展示静坐姿态，离开时恢复站立。</summary>

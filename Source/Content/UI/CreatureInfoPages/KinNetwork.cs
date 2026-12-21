@@ -6,6 +6,7 @@ using Friflo.Engine.ECS;
 using Cultiway.UI.CreatureInfoPages;
 using Cultiway.Content.Persistence;
 using Cultiway.Core;
+using Cultiway.Core.Chronicles;
 using Cultiway.Core.Components;
 using Cultiway.UI;
 using Cultiway.Utils.Extension;
@@ -49,6 +50,11 @@ internal sealed class KinNetwork
         internal readonly long Id = id;
         internal string Name, Chapter, Detail, Role;
         internal Sprite Picture;
+        internal Texture2D Owned;
+        internal Fact Departure;
+        internal int Year = int.MaxValue;
+        internal string OldName;
+        internal bool Gone => Departure != null;
         internal Vector2 Position;
         internal Node From;
         internal int Level, Depth, Group;
@@ -87,13 +93,27 @@ internal sealed class KinNetwork
         {
             if (Name == null)
             {
-                var unit = World.world.units.get(Id);
-                if (unit != null && unit.isAlive())
+                var frame = Departure;
+                if (frame == null && Year != int.MaxValue)
+                    frame = WorldChronicle.Book.Memories(Id, Year)
+                        .Where(f => f.Kind == "Portrait" && Chronicle.PersonId(f.Lead) == Id)
+                        .OrderByDescending(f => f.At.Time).FirstOrDefault();
+                if (frame != null)
                 {
-                    Name = unit.getName();
-                    Picture = ActorPortraitStage.Frame(unit) ?? unit.asset.getSpriteIcon();
+                    Name = People.PastName(Id, frame);
+                    Picture = People.Portrait(Id, frame).Render(Id, out Owned);
                 }
-                else (Name, Picture) = PopulationRegister.Card(Id);
+                else if (Year == int.MaxValue)
+                {
+                    var unit = World.world.units.get(Id);
+                    if (unit != null && unit.isAlive())
+                    {
+                        Name = unit.getName();
+                        Picture = ActorPortraitStage.Frame(unit) ?? unit.asset.getSpriteIcon();
+                    }
+                    else (Name, Picture) = PopulationRegister.Card(Id);
+                }
+                if (string.IsNullOrEmpty(Name)) Name = string.IsNullOrEmpty(OldName) ? null : OldName;
                 Name ??= T("UnavailablePerson");
                 Picture ??= UiResources.GetSprite("cultiway/icons/iconMasterApprentice");
             }
@@ -115,17 +135,31 @@ internal sealed class KinNetwork
     internal readonly HashSet<long> Expanded = new();
     internal Rect Bounds;
     internal int Filter;
+    private readonly int until;
     private readonly Dictionary<long, Node> known = new();
     private readonly PopulationRegister.Descendants family = new();
     private readonly HashSet<(long, long, int, bool)> lines = new();
     private readonly HashSet<long> reached = new();
 
     /// <summary>只读当前人的一圈作为初始视图。</summary>
-    internal KinNetwork(Actor actor)
+    internal KinNetwork(long id, int year = int.MaxValue)
     {
-        Root = new Node(actor.id) { Name = actor.getName(), Picture = ActorPortraitStage.Frame(actor) ?? actor.asset.getSpriteIcon() };
-        known.Add(actor.id, Root);
+        until = year;
+        Root = new Node(id) { Year = year, Departure = People.Departure(id,year) };
+        Root.Describe();
+        known.Add(id, Root);
         Read(Root);
+    }
+
+    /// <summary>只回收自己从留影创建的图片，原版缓存由游戏持有。</summary>
+    internal void Release()
+    {
+        foreach (var node in known.Values)
+            if (node.Owned != null)
+            {
+                UnityEngine.Object.Destroy(node.Picture);
+                UnityEngine.Object.Destroy(node.Owned);
+            }
     }
 
     /// <summary>打开节点时保存这一圈的完整关系。筛选和重复展开只用缓存。</summary>
@@ -148,7 +182,13 @@ internal sealed class KinNetwork
     {
         bool probe = output == null;
         var actor = World.world.units.get(node.Id);
-        if (actor != null && !actor.isAlive()) return false;
+        if (actor != null && !actor.isAlive()) actor = null;
+        foreach (var link in People.FormerRelations(node.Id, until))
+        {
+            if (Filter != 0 && probe && new Link(link.Other,link.Role).Group != Filter) continue;
+            if (Add(link.Other,link.Role,pastName:link.Name)) return true;
+        }
+        if (until != int.MaxValue) return false;
         ActorExtend owner = null;
         actor?.TryGetExtend(out owner);
         var entity = owner?.E ?? WorldObjectSaveService.Holder(node.Id);
@@ -173,7 +213,7 @@ internal sealed class KinNetwork
         }
         if ((!probe || Filter == 0 || Filter == 3) && actor != null && YaoBeasts.SpiritBond.Other(actor) is { } partner &&
             Add(partner.id, YaoBeasts.SpiritBond.IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper")) return true;
-        if (node == Root && owner?.sect != null)
+        if (!node.Gone && node == Root && owner?.sect != null)
         {
             Organization(-1, owner.sect.name, "Sect", "iconSect", nameof(SectPage));
             Add(owner.sect.GetLeaderActor()?.id ?? owner.sect.data.LeaderActorID, "SectHead");
@@ -189,15 +229,16 @@ internal sealed class KinNetwork
 
         string Transmission(MasterApprenticeRelation relation) => probe ? null : string.Format(T("Transmission"),
             relation.TransferredCultibookCount, relation.TransferredSkillCount);
-        bool Add(long id, string role, string detail = null)
+        bool Add(long id, string role, string detail = null, string pastName = null)
         {
             if (id <= 0 || id == node.Id) return false;
             var link = new Link(id, role, detail);
             if (probe && lines.Contains(link.Key(node.Id))) return false;
             if (!known.ContainsKey(id))
             {
-                if (World.world.units.get(id)?.isAlive() != true && !PopulationRegister.InDirectory(id)) return false;
-                if (!probe) known.Add(id, new Node(id));
+                var departed = World.world.units.get(id)?.isAlive() == true ? null : People.Departure(id,until);
+                if (departed == null && World.world.units.get(id)?.isAlive() != true && !PopulationRegister.InDirectory(id) && string.IsNullOrEmpty(pastName) && until == int.MaxValue) return false;
+                if (!probe) known.Add(id, new Node(id) { Year = until, Departure = departed, OldName = pastName });
             }
             output?.Add(link);
             return probe;
@@ -254,6 +295,7 @@ internal sealed class KinNetwork
                 if (!reached.Contains(other.Id)) Visit(other, source, link);
                 if (other.From == source && !other.Roles.Contains(link.Role)) other.Roles.Add(link.Role);
                 var key = link.Key(source.Id);
+                if (other.From == source && other.Detail == null) other.Detail = link.Detail;
                 if (!lines.Add(key)) continue;
                 var a = known[key.Start];
                 var b = known[key.End];

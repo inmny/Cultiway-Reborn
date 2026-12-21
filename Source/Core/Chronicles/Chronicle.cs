@@ -126,8 +126,11 @@ public sealed partial class Chronicle
         if (string.IsNullOrEmpty(key)) return;
         lock (sync)
         {
-            if (enabled) watched.Add(key);
-            else watched.Remove(key);
+            if (enabled ? !watched.Add(key) : !watched.Remove(key)) return;
+            WatchMemories(key, enabled);
+            if (past.TryGetValue(key.GetHashCode(), out var affected))
+                foreach (var volume in affected) volume.Protected = watched.Any(volume.Includes);
+            if (!enabled) Trim();
         }
     }
 
@@ -252,7 +255,8 @@ public sealed partial class Chronicle
             }
             if (volumes.Count == 0 || result.Count == limit && result[limit - 1].Id > volumes[volumes.Count - 1].Last)
                 return result.ToArray();
-            older = volumes.ToArray();
+            older = string.IsNullOrEmpty(key) ? volumes.ToArray() :
+                past.TryGetValue(key.GetHashCode(), out var indexed) ? indexed.ToArray() : Array.Empty<Volume>();
         }
         int found = 0;
         for (int i = older.Length - 1; i >= 0 && found < limit; i--)

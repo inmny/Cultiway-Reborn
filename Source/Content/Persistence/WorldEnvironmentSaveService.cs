@@ -38,8 +38,8 @@ internal static class WorldEnvironmentSaveService
         world.Register(new SaveSection<MapBox, Dictionary<int, int>>("ore-belts", "已开采矿带", 1,
             _ => new Dictionary<int, int>(Crafting.MineralDeposits.Mined), (_, data) => Crafting.MineralDeposits.Restore(data)));
         world.Register(new SaveSection<MapBox, KnightFamilySaveData>("knight-family", "骑士血统谱系", 1,
-            _ => new KnightFamilySaveData { Parents = KnightBloodline.CaptureWorldSave() },
-            (_, data) => KnightBloodline.RestoreWorldSave(data.Parents)) { BeforeActors = true });
+            _ => new KnightFamilySaveData { Parents = Autonomy.Ancestry.CaptureWorldSave() },
+            (_, data) => Autonomy.Ancestry.RestoreWorldSave(data.Parents)) { BeforeActors = true });
         world.Register(new SaveSection<MapBox, YaoBeasts.YaoDigestionService.WorldSaveState>("yao-essence", "尸体精华", 1,
             _ => YaoBeasts.YaoDigestionService.CaptureWorldSave(), (_, data) => YaoBeasts.YaoDigestionService.RestoreWorldSave(data)));
         world.Register(new SaveSection<MapBox, YaoBeasts.YaoTribulationService.WorldSaveState>("yao-tribulation", "妖兽渡劫记录", 1,

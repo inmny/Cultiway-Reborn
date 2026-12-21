@@ -118,7 +118,7 @@ internal static class HistoryFacts
                 if (!string.IsNullOrEmpty(lot.Batch) && lot.Batch != material.Parent && parties.Count < 255)
                     parties.Add(new Witness("batch:" + lot.Batch, lot.Part, "ingredient"));
         var purposes = request > 0 ? new[] { new HistoryLink(request, HistoryRelation.Purpose) } : null;
-        return WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, parties.ToArray(), value: count, major: important, links: purposes)).Id;
+        return WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, parties.ToArray(), value: count, major: important || kind is "Forge" or "Give" or "Inherit" or "Repair", links: purposes)).Id;
     }
 
     internal static void Membership(Actor actor, string kind)
@@ -126,7 +126,7 @@ internal static class HistoryFacts
         if (!CanWrite(actor)) return;
         string process = kind is "FoundingPlan" or "Found" ? "found/" + actor.id : null;
         WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, Context(actor).ToArray(), process: process,
-            major: kind is "Found" or "Succeed" or "Family"));
+            major: kind is "Found" or "Succeed" or "Family" or "JoinSect" or "Leave"));
     }
 
     internal static void Teaching(Actor author, string key, string name, string original, string previous)
@@ -142,6 +142,7 @@ internal static class HistoryFacts
     internal static void Died(Actor actor, AttackType cause)
     {
         if (!CanWrite(actor)) return;
+        Autonomy.People.ConfirmDeath(actor, cause);
         var killer = actor.attackedBy;
         if (!actor.asset.civ && !actor.isFavorite() && !WorldChronicle.Book.Watching(Person(actor.id)) &&
             (killer.isRekt() || !killer.isActor() || !killer.a.asset.civ)) return;

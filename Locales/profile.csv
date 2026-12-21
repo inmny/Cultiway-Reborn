@@ -345,3 +345,21 @@ Cultiway.Profile.KinGrandchild,孙辈,Grandchild
 Cultiway.Profile.KinGreatGrandchild,曾孙辈,Great-grandchild
 Cultiway.Profile.KinAncestor,上溯{0}代,Ancestor {0} generations back
 Cultiway.Profile.KinDescendant,下传{0}代,Descendant {0} generations on
+Cultiway.Profile.LateMark,故,†
+Cultiway.Profile.LatePerson,故人,Departed
+Cultiway.Profile.ViewRecord,入卷,Read
+Cultiway.Profile.Provenance,追溯流传,Trace
+Cultiway.Profile.Afterlife,身后影响,Legacy
+Cultiway.Profile.AppearanceBook,留影,Portraits
+Cultiway.Profile.SourceBook,天下史册,Chronicle
+Cultiway.Profile.NoPortrait,未留肖像,Portrait lost
+Cultiway.Profile.PortraitAt,{0}年  ·  {1}岁,Year {0}  ·  Age {1}
+Cultiway.Profile.PictureIndex,旧影  {0} / {1},Portrait {0} / {1}
+Cultiway.Profile.AllYears,历代,All years
+Cultiway.Profile.PastYear,{0}年,Year {0}
+Cultiway.Profile.PinPerson,留作纪念,Remember
+Cultiway.Profile.Remembered,已纪念,Pinned
+Cultiway.UI.Memorial,故人志,Memorial
+Cultiway.Profile.HistoryBudget,限额 {0}M,Limit {0}M
+Cultiway.Profile.ReduceHistory,历史封卷预算。调低会永久清理超额旧卷，纪念卷保留。,Lower limits discard old volumes. Pinned volumes are kept.
+Cultiway.Profile.Associate,旧交,Acquaintance

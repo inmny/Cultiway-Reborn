@@ -48,7 +48,8 @@ internal sealed class KinScroll : JournalSpread
             {
                 person = item;
                 icon.sprite = item.Picture;
-                name.text = item.Name;
+                icon.color = item.Gone ? new Color(.78f,.74f,.68f,.83f) : Color.white;
+                name.text = item.Gone ? T("LateMark") + " " + item.Name : item.Name;
                 root.gameObject.SetActive(true);
             }
             root.anchoredPosition = p;
@@ -90,6 +91,7 @@ internal sealed class KinScroll : JournalSpread
     private Tab inspect, follow, forces, toggle, next, fold;
     private UiViewportInput input;
     private KinNetwork map;
+    private bool historical;
     private Node chosen;
     private bool confirmed;
     private Vector2 pan;
@@ -148,7 +150,9 @@ internal sealed class KinScroll : JournalSpread
         var view = page.GetComponent<KinScroll>();
         view.ClearWorldBinding();
         view.BindHeading(actor, "Relations");
-        view.map = new KinNetwork(actor);
+        view.historical = false;
+        view.forces.Button.gameObject.SetActive(true);
+        view.map = new KinNetwork(actor.id);
         view.drawing.texture = WindowNewCreatureInfo.PortraitPainting;
         view.figure.sprite = view.map.Root.Picture;
         view.forces.Text.text = nameof(ForcePage).Localize();
@@ -157,6 +161,21 @@ internal sealed class KinScroll : JournalSpread
         view.next.Text.text = T("NextKin");
         view.fold.Text.text = T("FoldAllKin");
         view.Filter(0);
+    }
+
+    /// <summary>旧谱只取有凭据的年代，不能将今日的身份投射到过去。</summary>
+    internal void Past(long id, int year)
+    {
+        ClearWorldBinding();
+        historical = true;
+        map = new KinNetwork(id,year);
+        BindHeading(map.Root.Name, "Relations",false);
+        figure.sprite = map.Root.Picture;
+        forces.Button.gameObject.SetActive(false);
+        follow.Text.text = T("Refocus");
+        next.Text.text = T("NextKin");
+        fold.Text.text = T("FoldAllKin");
+        Filter(0);
     }
 
     /// <summary>静止时只有中心人物的站立帧在播放。</summary>
@@ -370,7 +389,12 @@ internal sealed class KinScroll : JournalSpread
             found = node;
         }
         if (found == null) return;
-        if (found == map.Root && scale >= .59f) { WindowNewCreatureInfo.VisitChapter("Chronicle"); return; }
+        if (found == map.Root && scale >= .59f)
+        {
+            if (historical) WindowMemorial.Open(map.Root.Id,1);
+            else WindowNewCreatureInfo.VisitChapter("Chronicle");
+            return;
+        }
         bool repeat = chosen == found && confirmed;
         chosen = found == map.Root ? null : found;
         confirmed = true;
@@ -416,13 +440,18 @@ internal sealed class KinScroll : JournalSpread
         toggle.Select(false, person && !leaf);
         follow.Select(false, person);
         inspect.Select(false, chosen != null);
-        inspect.Text.text = T(person ? "VisitPerson" : "InspectGroup");
+        inspect.Text.text = T(chosen?.Gone == true || historical ? "ViewRecord" : person ? "VisitPerson" : "InspectGroup");
     }
 
     /// <summary>只有明确访问人物时才允许唤醒城册实体。</summary>
     private void Open(bool focus)
     {
-        if (chosen == null || WindowNewCreatureInfo.ViewedActor?.id != map.Root.Id) return;
+        if (chosen == null || !historical && WindowNewCreatureInfo.ViewedActor?.id != map.Root.Id) return;
+        if (chosen.Gone || historical)
+        {
+            WindowMemorial.Open(chosen.Id, focus ? 2 : 0);
+            return;
+        }
         if (chosen.Chapter != null) { WindowNewCreatureInfo.VisitChapter(chosen.Chapter); return; }
         var target = World.world.units.get(chosen.Id) ?? Autonomy.People.Activate(chosen.Id);
         if (target == null || target.isRekt()) { details.text = T("UnavailablePerson"); return; }
@@ -465,6 +494,7 @@ internal sealed class KinScroll : JournalSpread
         figure.sprite = null;
         drawing.texture = null;
         ink.Begin();
+        map?.Release();
         map = null;
     }
 }

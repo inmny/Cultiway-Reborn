@@ -22,6 +22,8 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
     private static Witness next;
     private readonly Tab[] rows = new Tab[PageSize], links = new Tab[6];
     private readonly Stack<long> cursors = new();
+    private Tab memorial, storage;
+    private UiModal limits;
     private Tab prev, older, watch, locate, world, periods, follows, style;
     private Text heading, body, caption, page;
     private InputField search;
@@ -66,11 +68,20 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
 
     protected override void Init()
     {
-        var host = BackgroundTransform;
-        UiMapSheet.Management(UiWindowContext.Bind(host));
+        UiMapSheet.Management(UiWindowContext.Bind(BackgroundTransform));
+        var area = ((RectTransform)BackgroundTransform).rect;
+        var host = Block(BackgroundTransform, "Book", 0, 0, area.width, area.height, Color.clear).rectTransform;
+        var controls = host.gameObject.AddComponent<CanvasGroup>();
+        string Profile(string key) => Cultiway.UI.CreatureInfoPages.ActorOverview.T(key);
+        limits = UiJournalEditor.Confirm(BackgroundTransform, controls, Profile("ReduceHistory"),
+            ("Light", "64 MiB", () => SetBudget(64)), ("Normal", "256 MiB", () => SetBudget(256)),
+            ("Large", "1 GiB", () => SetBudget(1024)), ("Cancel", Profile("Back"), () => limits.Hide()));
         var mountains = Art(host, "Landscape", 223, 16, 323, 95, UiResources.MoonValley);
         mountains.color = new Color(1, 1, 1, .55f);
         Art(host, "Ink", 223, 49, 323, 78, UiResources.Wash);
+        memorial = new Tab(host,"ReadPerson",461,31,78,26,null,()=>CreatureInfoPages.WindowMemorial.Open(Chronicle.PersonId(focus)));
+        memorial.Text.text = Cultiway.UI.CreatureInfoPages.ActorOverview.T("AppearanceBook");
+        storage = new Tab(host,"HistoryBudget",453,31,86,26,null,limits.Show);
         heading = Label(host, "Subject", 230, 25, 308, 40, 16, Style.Gold, TextAnchor.MiddleCenter);
         search = UiSearchField.Create(host, "Find", "", T("Search"), 193, 22).Input;
         StyleSearch(search);
@@ -104,7 +115,10 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         Rule(host, 230, 268, 310);
         watch = new Tab(host, "Watch", 228, 277, 102, 25, null, () =>
         {
-            book.Watch(focus.Key, !book.Watching(focus.Key));
+            bool enabled = !book.Watching(focus.Key);
+            book.Watch(focus.Key, enabled);
+            if (enabled && Chronicle.PersonId(focus) > 0 && World.world.units.get(Chronicle.PersonId(focus)) is { } actor && actor.isAlive())
+                Autonomy.People.Remember(actor, null, true);
             ShowWatch();
         });
         style = new Tab(host, "Prose", 333, 277, 102, 25, null, () => { prose = (Prose)(((int)prose + 1) % StyleCount); Refresh(); });
@@ -133,11 +147,26 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         world.Select(person.Key == null && !century && !following);
         periods.Select(century);
         follows.Select(following);
+        bool personal = Chronicle.PersonId(focus) > 0;
+        memorial.Button.gameObject.SetActive(personal);
+        storage.Button.gameObject.SetActive(!InVolume);
+        ShowBudget();
+        Place(heading.rectTransform,230,25,personal || !InVolume ? 217 : 308,40);
         heading.supportRichText = false;
         heading.text = person.Name ?? T(century ? "Century" : following ? "Watch" : "Title");
         ShowWatch();
         cursors.Clear();
         chunk = 0;
+        Refresh();
+    }
+
+    private void ShowBudget() => storage.Text.text = string.Format(Cultiway.UI.CreatureInfoPages.ActorOverview.T("HistoryBudget"), book.HistoryBudget >> 20);
+
+    private void SetBudget(long mib)
+    {
+        limits.Hide();
+        book.HistoryBudget = mib << 20;
+        ShowBudget();
         Refresh();
     }
 
@@ -303,6 +332,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
 
     public override void OnNormalDisable()
     {
+        limits.Hide();
         CancelRead();
         reading = null;
         chapters = null;

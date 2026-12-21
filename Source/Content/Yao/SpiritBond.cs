@@ -73,6 +73,7 @@ internal static class SpiritBond
         beast.data.set(Month, WorldCalendar.MonthIndex(World.world.getCurWorldTime()));
         beast.data.set(Missed, 0);
         beast.data.set(Candidate, 0L);
+        Autonomy.People.Relationship(keeper, beast.id, "SpiritCompanion", false);
         Testing.SimulationLab.Active?.Session.Add("bond.signed");
         return true;
     }
@@ -81,6 +82,7 @@ internal static class SpiritBond
     internal static void Release(Actor actor)
     {
         if (actor?.data == null || Id(actor) == 0) return;
+        Autonomy.People.Relationship(actor, Id(actor), IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper", true);
         var other = World.world.units.get(Id(actor));
         if (other?.data != null && Id(other) == actor.id) other.data.set(Partner, 0L);
         if (other == null) Autonomy.PopulationRegister.ReleaseContract(Id(actor), actor.id);

@@ -57,7 +57,7 @@ internal static class ActorChronicle
             _ => null
         };
         WorldChronicle.Book.Append(new Fact(WorldChronicle.Stamp(actor), kind, parties.ToArray(), subject, rank,
-            process, major: kind is "Advance" or "Create", reason: reason));
+            process, major: kind is "Advance" or "Granted" or "Create" or "JoinMaster" or "Graduate", reason: reason));
     }
 
     /// <summary>恢复数据时没有新突破，正式进阶提交会注明自然突破或直接授予。</summary>
@@ -66,5 +66,6 @@ internal static class ActorChronicle
         if (change.Kind != ProgressionKind.Major || change.ToLevel <= change.FromLevel) return;
         Add(change.Actor.Base, change.Mode == ProgressionMode.Grant ? "Granted" : "Advance",
             change.Cultisys.id, rank: change.ToLevel);
+        Content.Autonomy.People.Remember(change.Actor.Base, change.Cultisys.GetLevelName(change.ToLevel));
     }
 }

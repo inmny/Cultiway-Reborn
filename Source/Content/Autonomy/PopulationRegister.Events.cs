@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core;
+using Cultiway.Core.Chronicles;
+using Cultiway.Core.Persistence;
 using Newtonsoft.Json;
 
 namespace Cultiway.Content.Autonomy;
@@ -12,6 +14,19 @@ public static partial class People
     /// <summary>为一组已确认的联系人登记一对一的互相关系。数组按人物顺序给出对方的原版编号。</summary>
     public static bool Pair(City city, long first, string relation, int[] partners) =>
         PopulationRegister.Pair(city, first, relation, partners);
+
+    /// <summary>大编号使用首号和批内偏移，仍走相同的双向核验与存档。</summary>
+    public static bool Pair(City city, long first, string relation, long[] partners)
+    {
+        if (partners == null || first <= 0 || first > long.MaxValue - partners.Length) return false;
+        var offsets = new int[partners.Length];
+        for (int i = 0; i < partners.Length; i++)
+        {
+            if (partners[i] < first || partners[i] >= first + partners.Length) return false;
+            offsets[i] = (int)(partners[i] - first);
+        }
+        return PopulationRegister.Pair(city, first, relation, offsets, first);
+    }
 
     /// <summary>共享事件有唯一名称。后续批次可以继续写同一场事件，禁止覆盖已经结算的个人结果。</summary>
     public static bool Record(City city, long first, string key, int[] outcomes) =>
@@ -40,17 +55,17 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>先核验双方和编号范围，再一次提交双向列。不存在单方成功的中间状态。</summary>
-    internal static bool Pair(City city, long first, string relation, int[] partners)
+    internal static bool Pair(City city, long first, string relation, int[] partners, long basis = 0)
     {
         if (string.IsNullOrWhiteSpace(relation) || partners == null || !Registered(city, first, partners.Length)) return false;
         string field = "relation." + relation;
         if (Pages.Range(field, first, first + partners.Length).Any()) return false;
         for (int i = 0; i < partners.Length; i++)
         {
-            long partner = partners[i] - first;
-            if (partner < 0 || partner >= partners.Length || partner == i || partners[partner] != first + i) return false;
+            long partner = basis + partners[i] - first;
+            if (partner < 0 || partner >= partners.Length || partner == i || basis + partners[partner] != first + i) return false;
         }
-        Pages.Write(field, first, partners.Length, numbers: partners);
+        Pages.Write(field, first, partners.Length, numbers: partners, basis: basis);
         return true;
     }
 
@@ -107,23 +122,67 @@ internal static partial class PopulationRegister
     }
 
     /// <summary>人物死亡后解除双方的有效边，保留已发生的履历。</summary>
-    internal static void EndLinks(long first, long end)
+    internal static void EndLinks(long person, bool confirmed) => EndLinks(new List<Members> { new(person, 1) }, confirmed);
+
+    private static void EndLinks(List<Members> runs, bool confirmed = true)
     {
         foreach (string field in Pages.Keys)
         {
             if (field.StartsWith("history.", StringComparison.Ordinal)) continue;
-            bool paired = field.StartsWith("relation.", StringComparison.Ordinal);
-            foreach (var part in Pages.Range(field, first, end).ToArray())
+            if (field.StartsWith("relation.", StringComparison.Ordinal))
             {
-                long from = Math.Max(first, part.First), to = Math.Min(end, part.End);
-                if (paired)
-                    for (long id = from; id < to; id++)
-                    {
-                        int other = part.Number(id);
-                        if (other < first || other >= end) Pages.Write(field, other, 1, erase: true);
-                    }
+                EndPairs(field, runs, confirmed);
+                continue;
+            }
+            foreach (var run in runs)
+            foreach (var part in Pages.Range(field, run.First, run.End).ToArray())
+            {
+                long from = Math.Max(run.First, part.First), to = Math.Min(run.End, part.End);
                 Pages.Write(field, from, (int)(to - from), erase: true);
             }
+        }
+    }
+
+    /// <summary>先标记同一批中的两端，按受影响的页一次切分。两人同时离世时各自只留一个偏移。</summary>
+    private static void EndPairs(string field, List<Members> runs, bool confirmed)
+    {
+        const int width = PersonPages.Width;
+        var marks = new Dictionary<long, int[]>();
+        foreach (var run in runs)
+        foreach (var part in Pages.Range(field, run.First, run.End))
+        {
+            long end = Math.Min(run.End, part.End);
+            for (long id = Math.Max(run.First, part.First); id < end; id++)
+            {
+                long other = part.Basis + part.Number(id);
+                Mark(id, other);
+                Mark(other, id);
+            }
+        }
+        if (marks.Count == 0) return;
+        if (confirmed && WorldChronicle.Active)
+        {
+            var at = WorldChronicle.Stamp(null);
+            string relation = field.Substring("relation.".Length);
+            foreach (var entry in marks)
+            {
+                var values = entry.Value;
+                int first = Array.FindIndex(values, delta => delta != 0);
+                int length = Array.FindLastIndex(values, delta => delta != 0) - first + 1;
+                var data = new byte[length * sizeof(int)];
+                Buffer.BlockCopy(values, first * sizeof(int), data, 0, data.Length);
+                var owner = new Witness(WorldChronicle.Person(entry.Key * width + first), null);
+                WorldChronicle.Book.Remember(new Fact(at, "Contacts", new[] { owner },
+                    Convert.ToBase64String(data), length, relation), Chronicle.Retention.Lineage);
+            }
+        }
+        Pages.EraseMarked(field, marks);
+
+        void Mark(long id, long other)
+        {
+            long page = id / width;
+            if (!marks.TryGetValue(page, out var values)) marks[page] = values = new int[width];
+            values[id % width] = checked((int)(other - id));
         }
     }
 }

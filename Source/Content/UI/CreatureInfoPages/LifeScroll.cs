@@ -39,10 +39,12 @@ internal sealed class LifeScroll : JournalSpread
     private Prose style;
     private Action view;
 
-    internal static void Setup(CreatureInfoPage page) => page.gameObject.AddComponent<LifeScroll>().Build();
+    internal static void Setup(CreatureInfoPage page) => Setup(page,WindowNewCreatureInfo.PageScrollbarTemplate);
+
+    internal static void Setup(CreatureInfoPage page, Transform scrollbar) => page.gameObject.AddComponent<LifeScroll>().Build(scrollbar);
     private static string History(string key) => ("Cultiway.Chronicle." + key).Localize();
 
-    private void Build()
+    private void Build(Transform scrollbar)
     {
         BuildPaper();
         for (int i = 0; i < modes.Length; i++)
@@ -71,7 +73,7 @@ internal sealed class LifeScroll : JournalSpread
         date = Label(article, "Date", 7, 29, 295, 17, 10, Style.Gold, TextAnchor.MiddleCenter);
         scroll = UiScrollPane.CreateVertical(article, "Reading", 304, 92);
         Place(scroll.Root, 1, 46, 304, 92);
-        scroll.AttachOriginalScrollbar(WindowNewCreatureInfo.PageScrollbarTemplate);
+        scroll.AttachOriginalScrollbar(scrollbar);
         body = Label(scroll.Content, "Passage", 0, 0, 280, 88, 12, Style.Ivory, TextAnchor.UpperLeft);
         body.supportRichText = false;
         body.resizeTextForBestFit = false;
@@ -102,13 +104,26 @@ internal sealed class LifeScroll : JournalSpread
         self.ClearWorldBinding();
         self.BindHeading(actor, "Life");
         self.actor = actor;
-        self.focus = WorldChronicle.ActorRef(actor);
-        self.book = WorldChronicle.Book;
-        self.facts = Autonomy.People.Biography(actor.id, actor.getName());
-        self.archive.Text.text = History("Title");
-        self.selected = 0;
-        self.BindDates();
-        self.Read(Prose.Life);
+        self.Begin(WorldChronicle.ActorRef(actor),Autonomy.People.Biography(actor.id, actor.getName()));
+    }
+
+    /// <summary>故人生平和身后影响沿用相同的年表、文体与异步排版。</summary>
+    internal void Past(Witness subject, Fact[] rows, bool legacy)
+    {
+        ClearWorldBinding();
+        BindHeading(subject.Name, legacy ? "Afterlife" : "Life", false);
+        Begin(subject,rows);
+    }
+
+    private void Begin(Witness subject, Fact[] records)
+    {
+        focus = subject;
+        book = WorldChronicle.Book;
+        facts = records;
+        archive.Text.text = History("Title");
+        selected = 0;
+        BindDates();
+        Read(Prose.Life);
     }
 
     /// <summary>切换文体沿用选中的事实，叙事任务与史册共用缓存和撤销机制。</summary>
@@ -136,7 +151,7 @@ internal sealed class LifeScroll : JournalSpread
         if (pending?.IsCompleted != true) return;
         var completed = pending;
         pending = null;
-        if (book != WorldChronicle.Book || actor == null || actor.isRekt() || completed.IsCanceled) return;
+        if (book != WorldChronicle.Book || actor != null && actor.isRekt() || completed.IsCanceled) return;
         story = completed.GetAwaiter().GetResult();
         ShowSelected();
     }
@@ -155,7 +170,7 @@ internal sealed class LifeScroll : JournalSpread
             int index = page * rows.Length + i;
             if (index >= facts.Length) { rows[i].Clear(); continue; }
             var fact = facts[index];
-            var link = ActorJournal.Link(actor, fact);
+            var link = actor == null ? WindowMemorial.Link(fact, focus) : ActorJournal.Link(actor, fact);
             string label = ActorJournal.Describe(fact, focus.Key);
             rows[i].Bind(link.Icon, label, Date.getDate(fact.At.Time), () => Select(index));
             rows[i].Highlight(index == selected);
@@ -240,10 +255,17 @@ internal sealed class LifeScroll : JournalSpread
     private void Visit(Witness person)
     {
         if (book != WorldChronicle.Book) return;
+        if (actor == null)
+        {
+            if (Chronicle.PersonId(person) is long other && other > 0 && Autonomy.People.Departure(other) != null)
+                WindowMemorial.Open(other);
+            else WindowChronicle.Open(person);
+            return;
+        }
         foreach (var fact in story.ElementAtOrDefault(section)?.Evidence ?? new[] { facts[selected] })
         {
             if (fact.Role("level").Key != person.Key && fact.Role("work").Key != person.Key) continue;
-            var link = ActorJournal.Link(actor, fact);
+            var link = actor == null ? WindowMemorial.Link(fact, focus) : ActorJournal.Link(actor, fact);
             if (link.Open == null) continue;
             selected = Array.IndexOf(facts, fact);
             BindDates();
@@ -252,6 +274,8 @@ internal sealed class LifeScroll : JournalSpread
         }
         if (person.Key.StartsWith("actor:", StringComparison.Ordinal) && long.TryParse(person.Key.Substring(6), out long id) &&
             World.world.units.get(id) is { } target && !target.isRekt()) WindowNewCreatureInfo.Visit(target);
+        else if (Chronicle.PersonId(person) > 0 && Autonomy.People.Departure(Chronicle.PersonId(person)) != null)
+            WindowMemorial.Open(Chronicle.PersonId(person));
         else WindowChronicle.Open(person);
     }
 
@@ -284,7 +308,7 @@ internal sealed class LifeScroll : JournalSpread
     private void OnDisable() => Cancel();
     private void OnEnable()
     {
-        if (actor != null && book == WorldChronicle.Book && story.Length == 0) Read(style);
+        if (book != null && book == WorldChronicle.Book && story.Length == 0) Read(style);
     }
 
     public override void ClearWorldBinding()
@@ -294,6 +318,7 @@ internal sealed class LifeScroll : JournalSpread
         actor = null;
         book = null;
         focus = default;
+        selected = section = 0;
         facts = Array.Empty<Fact>();
         story = Array.Empty<Passage>();
         parties = Array.Empty<Witness>();

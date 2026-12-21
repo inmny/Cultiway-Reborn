@@ -157,6 +157,7 @@ internal static partial class PopulationRegister
             };
             child.Grow(count);
             child.Ancestry = new[] { new Descent { First = child.IdAt(0), Father = father, Mother = mother, Length = count } };
+            Lineage(Core.Chronicles.WorldChronicle.Stamp(null), child.IdAt(0), father, mother, count, true);
             babies.Add(child);
         }
     }

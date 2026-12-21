@@ -17,6 +17,10 @@ public sealed class ChronicleArchive
     public string[] Ordinary;
     public string[] Milestones;
     public string[] Earlier;
+    /// <summary>按保留级别分别封卷，旧档缺省为空。</summary>
+    public string[][] Memories;
+    public long MemorySerial, HistoryBudget;
+    public long[] Reduced;
 }
 
 public sealed partial class Chronicle
@@ -37,9 +41,12 @@ public sealed partial class Chronicle
     private sealed class Volume(Block block)
     {
         internal readonly string Data = block.Pack();
+        internal readonly int Count = block.Items.Count;
+        internal bool Protected;
+        internal long[] Pages;
         internal readonly long First = block.Items[0].Id;
         internal readonly long Last = block.Items[block.Items.Count - 1].Id;
-        private readonly int[] names = block.Items.SelectMany(Keys).Select(k => k.GetHashCode()).Distinct().OrderBy(x => x).ToArray();
+        internal readonly int[] names = block.Items.SelectMany(Keys).Select(k => k.GetHashCode()).Distinct().OrderBy(x => x).ToArray();
         internal bool Includes(string key) => string.IsNullOrEmpty(key) || Array.BinarySearch(names, key.GetHashCode()) >= 0;
     }
 
@@ -61,6 +68,31 @@ public sealed partial class Chronicle
     }
 
     private readonly List<Volume> volumes = new();
+    // 旧卷按键直接定位，哈希碰撞仍按原始见证人复核。
+    private readonly Dictionary<int, List<Volume>> past = new();
+    private void IndexVolume(Block block)
+    {
+        var volume = new Volume(block) { Protected = block.Items.Any(x => x.Parties.Any(p => watched.Contains(p.Key))) };
+        volumes.Add(volume);
+        archived += volume.Count;
+        earlierBytes += volume.Data.Length;
+        foreach (int hash in volume.names)
+        {
+            if (!past.TryGetValue(hash, out var list)) past[hash] = list = new List<Volume>();
+            list.Add(volume);
+        }
+    }
+
+    private void Unindex(Volume volume)
+    {
+        foreach (int hash in volume.names)
+        {
+            var list = past[hash];
+            list.Remove(volume);
+            if (list.Count == 0) past.Remove(hash);
+        }
+    }
+
     private long archived;
     public long Summarized { get { lock (sync) return sequence - facts.Count - archived; } }
 
@@ -74,8 +106,20 @@ public sealed partial class Chronicle
                 var oldest = shelf.Blocks.Dequeue();
                 if (fact.Major)
                 {
-                    volumes.Add(new Volume(oldest));
-                    archived += oldest.Items.Count;
+                    IndexVolume(oldest);
+                    Trim();
+                }
+                // 退到世纪合计前，按本人、活动和阶段保留有意义的最后一次结果。
+                if (!fact.Major)
+                {
+                    foreach (var group in oldest.Items.Where(x => PersonId(x.Lead) > 0 && x.Kind is
+                        "Study" or "Failed" or "FoundingPlan" or "Settle" or "Graduate" or "JoinMaster" or "Born")
+                        .GroupBy(x => (x.Lead.Key, x.Kind, x.Subject, x.Process, x.At.Year / 20)))
+                    {
+                        var point = group.Last();
+                        Remember(new Fact(point.At, "TurningPoint", point.Parties.ToArray(), point.Subject, point.Value,
+                            point.Kind, reason: point.Id.ToString()), Retention.Lineage);
+                    }
                 }
                 foreach (var old in oldest.Items) Evict(old);
             }
@@ -189,6 +233,7 @@ public sealed partial class Chronicle
                 Milestones = milestones.Blocks.Select(b => b.Pack()).ToArray()
             };
             foreach (var pair in centuries) archive.Periods.Add(pair.Key, new(pair.Value));
+            SaveMemories(archive);
             return archive;
         }
     }
@@ -215,16 +260,14 @@ public sealed partial class Chronicle
             }
         }
         long previous = 0;
-        foreach (var text in archive.Earlier ?? Array.Empty<string>())
+        foreach (var block in DecodeBlocks(archive.Earlier ?? Array.Empty<string>()))
         {
-            var block = Block.Unpack(text, true);
             foreach (var entry in block.Items)
             {
                 if (entry.Id <= previous || entry.Id > archive.Last) throw new InvalidDataException("史册旧卷错位");
                 previous = entry.Id;
             }
-            book.volumes.Add(new Volume(block));
-            book.archived += block.Items.Count;
+            book.IndexVolume(block);
         }
         Load(book.ordinary, archive.Ordinary, false);
         Load(book.milestones, archive.Milestones, true);
@@ -232,6 +275,8 @@ public sealed partial class Chronicle
             throw new InvalidDataException("史册旧卷重复");
         foreach (var f in book.ordinary.Blocks.Concat(book.milestones.Blocks).SelectMany(b => b.Items).OrderBy(f => f.Id))
             book.Index(f);
+        book.LoadMemories(archive);
+        book.Trim();
         return book;
     }
 }

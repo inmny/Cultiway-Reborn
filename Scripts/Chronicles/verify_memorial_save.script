@@ -1,0 +1,29 @@
+using System;
+using System.Linq;
+using System.IO;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Game.Resume();
+Config.paused=true;
+var book=WorldChronicle.Book;
+var author=book.Read(query:"顾长风").SelectMany(f=>f.Parties).First(p=>p.Name=="顾长风" && book.Watching(p.Key));
+var id=Chronicle.PersonId(author);
+var clock=System.Diagnostics.Stopwatch.StartNew();
+for (int year=1; year<=10000; year++)
+{
+    var at=new HistoryStamp(year*360,year,year%3,year*20);
+    var witness=new Witness(WorldChronicle.Person(24000000000L+year),"旧历"+year);
+    book.Append(new Fact(at,"Found",new[]{witness},major:true));
+    var cohort=new Witness(WorldChronicle.Person(25000000000L+year*1000000L),"城册");
+    book.Remember(new Fact(at,"Descent",new[]{cohort,new Witness(WorldChronicle.Person(24000000000L+year),"父","parent")},value:1000000,process:"house"),Chronicle.Retention.Lineage);
+    if (year%1000==0) await Game.NextFrame();
+}
+var write=clock.ElapsedMilliseconds;
+var folder=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"memorial-save");
+Directory.CreateDirectory(folder);
+clock.Restart();
+SaveManager.saveWorldToDirectory(folder);
+var save=clock.ElapsedMilliseconds;
+File.WriteAllText(Path.Combine(folder,"subject.txt"),id.ToString());
+return new {folder,id,book.Total,book.SealedBytes,write,save,bytes=new FileInfo(Path.Combine(folder,"map.wbox")).Length};

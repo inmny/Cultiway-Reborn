@@ -82,6 +82,7 @@ public class Manager : ICanInit
         var laboratory = PowerButtonCreator.CreateSimpleButton("Cultiway.Lab.Title",
             () => ScrollWindow.showWindow(WindowSimulationLab.Id), CivicArt.Icon("clock"));
         Cultiway.UI.Manager.AddButton(TabButtonType.DEBUG, PowerTabSections.DebugMain, 50, "debug.simulation", laboratory);
+        WindowMemorial.CreateAndInit(WindowMemorial.Id, UiInk.Size(UiVolume.Portrait));
         WindowChronicle.CreateAndInit(WindowChronicle.Id, new Vector2(566, 322));
         var chronicle = PowerButtonCreator.CreateSimpleButton("Cultiway.Chronicle.Title", () => WindowChronicle.Open(),
             CivicArt.Icon("book"));

@@ -31,9 +31,15 @@ internal abstract class JournalSpread : MonoBehaviour, IWorldBoundCreatureInfoPa
     /// <summary>翻回上一次查看的人物时保留系统提供的返回按钮。</summary>
     protected void BindHeading(Actor actor, string key)
     {
-        int left = WindowNewCreatureInfo.HasParent ? 99 : 25;
+        BindHeading(actor.getName(),key,WindowNewCreatureInfo.HasParent);
+    }
+
+    /// <summary>历史人物无需生成在场演员也能署名。</summary>
+    protected void BindHeading(string name, string key, bool back)
+    {
+        int left = back ? 99 : 25;
         Place(title.rectTransform, left, 12, 236 - left, 31);
-        title.text = actor.getName() + "  ·  " + ActorOverview.T(key);
+        title.text = name + "  ·  " + ActorOverview.T(key);
     }
 
     /// <summary>只保存卷内的位置。</summary>

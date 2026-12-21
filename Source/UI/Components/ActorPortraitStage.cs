@@ -59,6 +59,12 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         if (actor.kingdom == null || actor.asset.has_override_sprite || actor.asset.is_boat) return null;
         var data = new ActorAvatarData();
         data.setData(actor);
+        return Frame(data);
+    }
+
+    /// <summary>当前立绘和历史人物都由相同的原版容器染色。</summary>
+    internal static Sprite Frame(ActorAvatarData data)
+    {
         var animation = DynamicActorSpriteCreatorUI.getContainerForUI(data.asset, data.is_adult,
             data.getTextureAsset(), data.mutation_skin_asset, data.is_egg, data.egg_asset);
         return animation?.walking?.frames is { Length: > 0 } frames ? data.getColoredSprite(frames[0], animation) : null;

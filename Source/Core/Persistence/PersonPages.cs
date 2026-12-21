@@ -111,6 +111,8 @@ internal sealed class PersonPages : IDisposable
     internal sealed class Piece
     {
         public long First;
+        /// <summary>大编号关系以首号加页内差值保存，旧列基址为零。</summary>
+        internal long Basis;
         public int Count;
         public JObject Value;
         public int[] Numbers;
@@ -130,7 +132,7 @@ internal sealed class PersonPages : IDisposable
         internal Piece Slice(long first, long end)
         {
             int count = checked((int)(end - first));
-            var slice = new Piece { First = first, Count = count, Value = Value };
+            var slice = new Piece { First = first, Count = count, Value = Value, Basis = Basis };
             if (!Numeric) return slice;
             int offset = (int)(first - First);
             if (Numbers == null)
@@ -149,7 +151,7 @@ internal sealed class PersonPages : IDisposable
                 if (value < low) low = value;
                 if (value > high) high = value;
             }
-            if (count >= 64) slice.Summary = new Bounds(sum, low, high);
+            if (Basis == 0 && count >= 64) slice.Summary = new Bounds(sum, low, high);
             if (low < 0 || high > byte.MaxValue)
             {
                 slice.Numbers = new int[count];
@@ -165,7 +167,7 @@ internal sealed class PersonPages : IDisposable
     }
 
     /// <summary>覆盖连续人物。先分好页并复制外部数组，调用者后续修改数组不会污染人物。</summary>
-    internal void Write(string key, long first, int count, JObject data = null, int[] numbers = null, bool erase = false)
+    internal void Write(string key, long first, int count, JObject data = null, int[] numbers = null, bool erase = false, long basis = 0)
     {
         if (first <= 0 || count < 1 || first > long.MaxValue - count || numbers != null && numbers.Length != count)
             throw new ArgumentOutOfRangeException(nameof(count));
@@ -174,7 +176,7 @@ internal sealed class PersonPages : IDisposable
             if (erase) return;
             columns.Add(key, pages = new());
         }
-        var input = new Piece { First = first, Count = count, Value = data, Numbers = numbers };
+        var input = new Piece { First = first, Count = count, Value = data, Numbers = numbers, Basis = basis };
         // 先完成跨页切片和可能失败的临时写入。整批准备好后才替换，读者始终看到完整的一代。
         var changes = new List<(long Page, Piece[] Parts)>();
         for (long at = first; at < input.End;)
@@ -197,6 +199,37 @@ internal sealed class PersonPages : IDisposable
             changes.Add((page, result.ToArray()));
             at = end;
         }
+        Publish(key, pages, changes);
+    }
+
+    /// <summary>同时解除同一列中的离散关系。非零位置表示除名，保留旧查询借用的原页。</summary>
+    internal void EraseMarked(string key, Dictionary<long, int[]> marks)
+    {
+        if (marks.Count == 0 || !columns.TryGetValue(key, out var pages)) return;
+        var changes = new List<(long Page, Piece[] Parts)>();
+        foreach (var entry in marks)
+        {
+            if (!pages.TryGetValue(entry.Key, out var pieces)) continue;
+            long start = entry.Key * Width;
+            var retained = new List<Piece>();
+            foreach (var part in pieces)
+            {
+                long at = part.First;
+                while (at < part.End)
+                {
+                    while (at < part.End && entry.Value[at - start] != 0) at++;
+                    long first = at;
+                    while (at < part.End && entry.Value[at - start] == 0) at++;
+                    if (first < at) retained.Add(first == part.First && at == part.End ? part : part.Slice(first, at));
+                }
+            }
+            changes.Add((entry.Key, retained.ToArray()));
+        }
+        Publish(key, pages, changes);
+    }
+
+    private void Publish(string key, Dictionary<long, Piece[]> pages, List<(long Page, Piece[] Parts)> changes)
+    {
         foreach (var change in changes)
         {
             if (change.Parts.Length == 0) pages.Remove(change.Page);
@@ -295,12 +328,14 @@ internal sealed class PersonPages : IDisposable
                     writer.Write(part.Count);
                     if (part.Small != null || part.Disk != null)
                     {
-                        writer.Write((byte)2);
+                        writer.Write((byte)(part.Basis == 0 ? 2 : 4));
+                        if (part.Basis != 0) writer.Write(part.Basis);
                         writer.Write(part.Small ?? part.Disk.Read(part), 0, part.Count);
                     }
                     else if (part.Numbers != null)
                     {
-                        writer.Write((byte)1);
+                        writer.Write((byte)(part.Basis == 0 ? 1 : 3));
+                        if (part.Basis != 0) writer.Write(part.Basis);
                         int length = part.Count * sizeof(int);
                         Buffer.BlockCopy(part.Numbers, 0, raw, 0, length);
                         writer.Write(raw, 0, length);
@@ -521,7 +556,14 @@ internal sealed class PersonPages : IDisposable
             if (first <= 0 || page / BlockPages != block || count <= 0 || count > Width - first % Width)
                 throw new InvalidDataException("人物页越界");
             var part = new Piece { First = first, Count = count };
-            switch (reader.ReadByte())
+            int encoding = reader.ReadByte();
+            if (encoding is 3 or 4)
+            {
+                part.Basis = reader.ReadInt64();
+                if (part.Basis <= 0 || !field.StartsWith("relation.", StringComparison.Ordinal)) throw new InvalidDataException("关系首号无效");
+                encoding -= 2;
+            }
+            switch (encoding)
             {
                 case 0:
                     string json = reader.ReadString();

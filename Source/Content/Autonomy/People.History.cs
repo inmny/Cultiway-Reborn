@@ -16,12 +16,29 @@ public static partial class People
         string key = WorldChronicle.Person(id);
         var facts = WorldChronicle.Book.Read(key, 1024).ToList();
         var live = World.world.units.get(id);
-        var data = live?.data ?? Read(id);
+        var departed = Departure(id);
+        if (departed != null) live = null;
+        var data = departed == null ? live?.data ?? Read(id) : null;
+        if (departed != null) knownName ??= PastName(id,departed);
         string name = knownName ?? data?.name ?? facts.SelectMany(e => e.Parties).FirstOrDefault(p => p.Key == key).Name;
         var person = new Witness(key, name);
-        if (data != null)
+        var legacy = data != null ? ActorChronicle.Legacy(data) : null;
+        if (departed != null)
         {
-            foreach (var old in ActorChronicle.Legacy(data))
+            var portrait = Portrait(id,departed);
+            legacy = portrait.Legacy;
+            facts.RemoveAll(f => f.At.Time > departed.At.Time);
+            if (portrait.Appeared >= 0 && !facts.Any(f => f.Kind == "Born" && f.Lead.Key == key))
+                facts.Add(new Fact(new HistoryStamp(portrait.Appeared,WorldCalendar.Year(portrait.Appeared)),"Appear",new[]{person}));
+            if (!facts.Any(f => f.Kind == "Death" && f.Lead.Key == key || f.Kind == "Kill" && f.Role("victim").Key == key))
+            {
+                if (!Enum.TryParse(departed.Reason, out AttackType cause)) cause = AttackType.Other;
+                facts.Add(new Fact(departed.At,"Death",new[]{person},value:(int)cause));
+            }
+        }
+        if (legacy != null)
+        {
+            foreach (var old in legacy)
             {
                 var parties = new List<Witness> { person };
                 if (old.Person > 0) parties.Add(new Witness(WorldChronicle.Person(old.Person),
@@ -35,6 +52,9 @@ public static partial class People
                 }
                 facts.Add(new Fact(new HistoryStamp(old.Time, WorldCalendar.Year(old.Time)), old.Kind, parties.ToArray(), old.Subject, old.Rank));
             }
+        }
+        if (data != null)
+        {
             if (!facts.Any(f => f.Kind == "Born" && f.Lead.Key == key))
             {
                 data.get("Cultiway.Residents.Year", out int year, int.MinValue);
@@ -53,7 +73,9 @@ public static partial class People
                 long master = Persistence.WorldObjectSaveService.PersonId(relation.Master);
                 double joined = relation.ApprenticeTime;
                 string masterKey = WorldChronicle.Person(master);
-                if (master > 0 && joined > 0 && !facts.Any(f => f.Kind == "JoinMaster" && f.Lead.Key == key &&
+                // 新世界暂停在首帧时，零点就是本次拜师的真实时间。旧档缺少日期时仍只列关系。
+                bool dated = joined > 0 || joined == 0 && World.world.getCurWorldTime() == 0;
+                if (master > 0 && dated && !facts.Any(f => f.Kind == "JoinMaster" && f.Lead.Key == key &&
                     f.Role("teacher").Key == masterKey && Math.Abs(f.At.Time - joined) < 1))
                 {
                     var teacher = new Witness(masterKey, owner.GetMaster()?.getName() ?? Read(master)?.name, "teacher");
@@ -67,6 +89,14 @@ public static partial class People
                 if (!facts.Any(f => f.Kind == "JoinSect" && f.Lead.Key == key && f.Role("sect").Key == sect.Key && Math.Abs(f.At.Time - joined) < 1))
                     facts.Add(new Fact(new HistoryStamp(joined, WorldCalendar.Year(joined)), "JoinSect", new[] { person, sect }));
             }
+        }
+        foreach (var retired in WorldChronicle.Book.Memories(id))
+        {
+            if (departed != null && retired.At.Time > departed.At.Time) continue;
+            if (retired.Kind != "TurningPoint" || !long.TryParse(retired.Reason, out long sourceId)) continue;
+            if (facts.Any(f => f.Id == sourceId)) continue;
+            var source = new Fact(retired.At, retired.Process, retired.Parties.ToArray(), retired.Subject, retired.Value);
+            facts.Add(new Fact(sourceId, source, false));
         }
         foreach (var entry in History(id))
         {

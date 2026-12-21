@@ -1,0 +1,157 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Content;
+using Cultiway.Content.Autonomy;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.UI.CreatureInfoPages;
+using Cultiway.Utils.Extension;
+using Cultiway.UI;
+using HarmonyLib;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused=true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+async Task Frames(int frames=24) { for(int i=0;i<frames;i++)await Game.NextFrame(); }
+await Frames(40);
+void Check(bool valid,string why) { if(!valid) throw new Exception(why); }
+var world=World.world;
+var book=WorldChronicle.Book;
+var site=world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block);
+double initial=world.getCurWorldTime();
+void Year(int n) => world.map_stats.world_time=initial+360*WorldCalendar.DaySeconds*n;
+Actor Make(string name,bool adult=true)
+{
+    var actor=world.units.createNewUnit("human",site,pAdultAge:adult);
+    actor.setName(name);
+    actor.GetExtend().GetOrAddComponent<ElementRoot>()=new ElementRoot(new[]{0f,1.5f,2.5f,0f,0f,0f,0f,1f});
+    return actor;
+}
+Witness Who(Actor actor,string role="")=>new Witness(WorldChronicle.Person(actor.id),actor.getName(),role);
+void Teach(Actor master,Actor pupil)
+{
+    pupil.GetExtend().E.AddRelation(new MasterApprenticeRelation {Master=master.GetExtend().E,ApprenticeTime=(float)world.getCurWorldTime(),TransferredCultibookCount=2});
+    book.Append(new Fact(WorldChronicle.Stamp(pupil),"JoinMaster",new[]{Who(pupil),Who(master,"teacher")},major:true));
+}
+void Die(Actor unit) => AccessTools.Method(typeof(Actor),"die").Invoke(unit,new object[]{false,AttackType.Age,true,true});
+var elder=Make("柳长生");
+var teacher=Make("顾长风",false);
+var other=Make("秦照夜");
+world.units.checkContainer();
+long id=teacher.id;
+var name=Who(teacher);
+Year(9);
+People.Remember(teacher,"少年",true);
+Teach(elder,teacher);
+Year(25);
+AccessTools.Method(typeof(Actor),"calcAgeStates").Invoke(teacher,null);
+Cultisyses.Xian.GrantToRealm(teacher.GetExtend(),XianLevels.Jindan);
+Year(40);
+book.Append(new Fact(WorldChronicle.Stamp(teacher),"Graduate",new[]{name,Who(elder,"teacher")},major:true));
+var blade=new Witness("object:blade-"+id,"寒江剑","item");
+Year(62);
+book.Append(new Fact(WorldChronicle.Stamp(teacher),"Forge",new[]{name,blade},major:true));
+Year(81);
+Die(elder);
+Year(105);
+var student=Make("沈青玄");
+var junior=Make("陆微澜");
+world.units.checkContainer();
+Teach(teacher,student);
+Teach(teacher,junior);
+Year(129);
+var heir=Who(student);
+book.Append(new Fact(WorldChronicle.Stamp(student),"Graduate",new[]{heir,Who(teacher,"teacher")},major:true));
+Year(135);
+book.Append(new Fact(WorldChronicle.Stamp(teacher),"Give",new[]{name,blade,Who(student,"recipient")},major:true));
+Year(158);
+Cultisyses.Xian.GrantToRealm(teacher.GetExtend(),XianLevels.Yuanying);
+Year(201);
+Die(teacher);
+Year(233);
+book.Append(new Fact(WorldChronicle.Stamp(student),"Found",new[]{heir,new Witness("sect:mount-"+id,"青崖宗","sect")},major:true));
+Year(272);
+book.Append(new Fact(WorldChronicle.Stamp(student),"Give",new[]{heir,blade,Who(other,"recipient")},major:true));
+Year(291);
+book.Append(new Fact(WorldChronicle.Stamp(other),"Repair",new[]{Who(other),blade},major:true));
+world.units.checkContainer();
+long total=book.Total;
+int living=world.units.Count;
+SelectedUnit.select(student);
+WindowNewCreatureInfo.Show();
+await Frames(60);
+Button ButtonOf(string key)=>ScrollWindow.getCurrentWindow().GetComponentsInChildren<Button>().FirstOrDefault(b=>b.name==key);
+void Press(string key)
+{
+    var button=ButtonOf(key);
+    Check(button!=null && button.interactable,"不可操作 "+key+" "+ScrollWindow.getCurrentWindow().name);
+    var rect=(RectTransform)button.transform;
+    var camera=button.image.canvas.rootCanvas.worldCamera;
+    var ev=new PointerEventData(EventSystem.current){position=RectTransformUtility.WorldToScreenPoint(camera,rect.TransformPoint(rect.rect.center)),eligibleForClick=true};
+    var hits=new List<RaycastResult>();
+    EventSystem.current.RaycastAll(ev,hits);
+    Check(hits.Count>0 && hits[0].gameObject.GetComponentInParent<Button>()==button,"按钮被挡 "+key);
+    ExecuteEvents.Execute(button.gameObject,ev,ExecuteEvents.pointerDownHandler);
+    ExecuteEvents.Execute(button.gameObject,ev,ExecuteEvents.pointerUpHandler);
+    ExecuteEvents.Execute(button.gameObject,ev,ExecuteEvents.pointerClickHandler);
+}
+var log=new List<string>();
+async Task Shot(string label)
+{
+    await Frames(45);
+    Screen.Capture("history-"+label+".png");
+    await Frames(3);
+    log.Add(label);
+}
+bool Contains(string name)=>ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t=>t.text.Contains(name));
+Press("Relations");await Shot("origin");
+Check(Contains("顾长风"),"故人没有进入关系图");
+Press("NextKin");await Shot("lineage");
+Check(Contains("柳长生"),"祖师未留存");
+Press("VisitPerson");await Shot("portrait");
+Check(Contains("顾长风")&&Contains("故人"),"未进入故人志");
+Press("Memorize");await Shot("pin");
+Check(book.Watching(name.Key),"未保护人物");
+Press("Appearance");await Shot("costume");
+Press("Appearance");await Shot("painting");
+int frames=0;
+while(ButtonOf("EarlierPortrait").interactable && frames<10){Press("EarlierPortrait"); await Shot("earlier-"+(++frames));}
+Check(frames>=3&&Contains("少年"),"早期形象缺失");
+Press("LaterPortrait");await Shot("grown");
+Press("Life");await Shot("life");
+Press("ProseBiography");await Shot("biography");
+Press("Later");await Shot("timeline");
+Press("PrevPassage");await Shot("chapter");
+Press("Relations");await Shot("kin");
+Press("KinYear");await Shot("past");
+Press("KinYear");await Shot("younger");
+Press("Afterlife");await Shot("legacy");
+Check(Contains("青崖宗")||Contains("沈青玄"),"未记身后传承");
+Press("PrevPassage");await Shot("handed");
+Press("PrevPassage");await Shot("sect");
+Press("AppearanceBook");await Shot("recall");
+Press("OpenChronicle");await Shot("chronicle");
+Check(ButtonOf("ReadPerson")!=null,"史册没有人物入口");
+Press("ReadPerson");await Shot("reverse");
+Press("OpenChronicle");await Frames(35);
+Press("All");await Frames(30);
+Press("HistoryBudget");await Frames(3);
+Press("Large");await Frames(3);
+Check(book.HistoryBudget==1073741824L,"容量未切换");
+Press("HistoryBudget");await Frames(3);
+Press("Normal");await Frames(3);
+Check(book.HistoryBudget==268435456L,"容量未恢复");
+Check(world.units.Count==living && SelectedUnit.unit==student && book.Total==total,"读卷改变人物或世界史");
+ScrollWindow.hideAllEvent(false);
+await Frames(30);
+return new {id,living,frames,log};
