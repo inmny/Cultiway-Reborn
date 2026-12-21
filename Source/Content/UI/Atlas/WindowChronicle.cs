@@ -27,6 +27,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
     private InputField search;
     private Witness focus;
     private bool byCentury, onlyWatched;
+    private static readonly int StyleCount = Enum.GetValues(typeof(Prose)).Length;
     private Prose prose;
     private Chronicle book;
     private Fact selected;
@@ -88,7 +89,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
             book.Watch(focus.Key, !book.Watching(focus.Key));
             ShowWatch();
         });
-        style = new Tab(host, "Prose", 333, 277, 102, 25, null, () => { prose = (Prose)(((int)prose + 1) % 3); Refresh(); });
+        style = new Tab(host, "Prose", 333, 277, 102, 25, null, () => { prose = (Prose)(((int)prose + 1) % StyleCount); Refresh(); });
         locate = new Tab(host, "Locate", 438, 277, 103, 25, null, Locate);
     }
 
@@ -191,7 +192,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         var finished = pending;
         pending = null;
         var result = finished.GetAwaiter().GetResult();
-        if (!InVolume || prose != Prose.Life) Array.Reverse(result);
+        if (!InVolume || prose == Prose.Annals) Array.Reverse(result);
         if (InVolume)
         {
             chapters = result;
@@ -258,7 +259,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         selected = passage.Evidence.LastOrDefault();
         var story = reading.Take(Math.Min(PageSize, reading.Length)).Select(p => p.Text);
         string full = string.Join("", story);
-        body.text = InVolume && prose == Prose.Life && full.Length < 165 && reading.Length <= 6 ? full : passage.Text;
+        body.text = InVolume && prose != Prose.Annals && full.Length < 165 && reading.Length <= 6 ? full : passage.Text;
         string evidence = string.Join("  ·  ", passage.Evidence.Take(4).Where(f => f.Id > 0).Select(f => "#" + f.Id));
         caption.text = book.Summarized > 0 ? T("Gap") : evidence;
         if (passage.Evidence.Count > 4) caption.text = passage.Evidence[0].At.Year + " — " + selected.At.Year + "  ·  " + passage.Evidence.Count + " " + T("Recent");

@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Core.Chronicles;
 
-/// <summary>相同事实的三种详略。</summary>
-public enum Prose { Brief, Annals, Life }
+/// <summary>简述、编年、叙事和史传共用相同事实。</summary>
+public enum Prose { Brief, Annals, Life, Biography }
 
 /// <summary>一段文字同时带回可核验的证据。</summary>
 public sealed class Passage(string text, Fact[] evidence, string heading = null, Fact origin = null)
@@ -51,38 +52,20 @@ public sealed partial class Narrator
         foreach (string kind in kinds.Split(' ')) verbs.Add(kind, (Prefix + kind).Localize().Split('|'));
     }
 
-    /// <summary>用当前语言的动词查询事实类型，三个文风共享同一索引。</summary>
+    /// <summary>用当前语言的动词查询事实类型，不同文风共享同一索引。</summary>
     internal ISet<string> Matching(string query) => string.IsNullOrEmpty(query) ? null :
         new HashSet<string>(verbs.Where(pair => pair.Value.Any(form => form.Contains(query))).Select(pair => pair.Key));
 
     private string Verb(Fact f, Prose style)
     {
         if (!verbs.TryGetValue(f.Kind, out var forms)) return f.Kind;
-        return forms[Math.Min(forms.Length - 1, (int)style)];
+        return forms[Math.Min(forms.Length - 1, style == Prose.Biography ? 1 : (int)style)];
     }
 
     /// <summary>只在重复对象、同一目标且没有切换过程时合句。</summary>
     private static bool Same(Fact a, Fact b) => a.Kind == b.Kind && a.Subject == b.Subject && a.Value == b.Value &&
         a.Process == b.Process && a.Lead.Key == b.Lead.Key && a.Lead.Name == b.Lead.Name && a.At.Space == b.At.Space &&
         a.Role("teacher").Key == b.Role("teacher").Key && a.Role("place").Key == b.Role("place").Key;
-
-    /// <summary>识别重复尝试，按真实授受方向、往返和修复的关联键找前事。</summary>
-    private static string Relation(Fact f)
-    {
-        string target = f.Role("work").Key ?? f.Role("item").Key;
-        if (f.Kind == "Damage" && target == null) target = f.Lead.Key;
-        return f.Kind switch
-        {
-            "Failed" or "Advance" => "progress/" + f.Lead.Key + "/" + f.Subject + "/" + f.Value,
-            "Enter" or "Exit" => "visit/" + f.Lead.Key + "/" + f.At.Space,
-            "War" or "Peace" => "war/" + f.Lead.Key,
-            "Borrow" or "Return" when target != null => "loan/" + f.Lead.Key + "/" + target,
-            "Damage" or "Repair" => "repair/" + (target ?? f.Lead.Key),
-            "Decline" or "Dry" or "Recover" => "recovery/" + f.Lead.Key,
-            "Study" or "Improve" when target != null => "learn/" + target,
-            _ => null
-        };
-    }
 
     private static string GivenName(Witness who) => string.IsNullOrWhiteSpace(who.Name) ? "佚名" : who.Name;
 
@@ -105,11 +88,11 @@ public sealed partial class Narrator
         } ?? "";
     }
 
-    private string Clause(Fact f, string viewpoint, Prose style, bool omit)
+    private string Clause(Fact f, string viewpoint, Prose style, bool omit, string verbChoice = null, bool includePlace = true)
     {
         string subject = GivenName(f.Lead);
         string name = omit ? "" : subject;
-        string verb = Verb(f, style);
+        string verb = verbChoice ?? Verb(f, style);
         string obj = ObjectOf(f);
         string place = f.Role("place").Name;
         string teacher = f.Role("teacher").Name;
@@ -126,7 +109,8 @@ public sealed partial class Narrator
                 if (f.Kind == "Study") return $"{teacher}传《{obj}》于{subject}";
             }
             if (viewpoint == f.Role("victim").Key && f.Kind == "Cut") return $"{obj}被{subject}伐去";
-            if (viewpoint == f.Role("victim").Key) return $"{GivenName(f.Role("victim"))}死于{subject}之手";
+            if (viewpoint == f.Role("victim").Key && f.Kind == "Kill")
+                return GivenName(f.Role("victim")) + (string.IsNullOrWhiteSpace(f.Lead.Name) ? "在交锋中丧命" : $"死于{subject}之手");
             if (viewpoint == f.Role("item").Key)
             {
                 if (f.Kind is "Craft" or "Forge" or "Alchemy") return $"{obj}出自{subject}之手";
@@ -134,7 +118,7 @@ public sealed partial class Narrator
                 if (f.Kind is "Borrow" or "Claim" or "Inherit") return $"{obj}由{subject}{Verb(f, Prose.Brief)}";
             }
         }
-        string where = style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
+        string where = includePlace && style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
             ? "在" + place : "";
         if (f.Kind == "Request") return name + where + "求取" + (f.Subject switch
         {
@@ -203,123 +187,80 @@ public sealed partial class Narrator
         return name + where + verb + obj;
     }
 
-    /// <summary>日期只从发生时刻取。省主语限定在同一段内、同一行动者。</summary>
-    private string Date(int year, int prior, Prose style)
-    {
-        if (!chinese) return $"Year {year} · ";
-        if (prior == 0 || style == Prose.Brief) return year + "年，";
-        int years = year - prior;
-        if (years == 0) return "同年，";
-        if (years == 1) return style == Prose.Annals ? "翌年，" : "次年，";
-        return years is > 1 and < 10 ? years + "年后，" : year + "年，";
-    }
-
     /// <summary>只组织传入的证据，缺失的前因不作推断。允许同一事件在多种视角里重排主语。</summary>
     public Passage[] Write(IEnumerable<Fact> events, string viewpoint = null, Prose style = Prose.Life, Chronicle archive = null)
     {
-        var sorted = events.OrderBy(f => f.At.Time).ThenBy(f => f.Id).ToArray();
-        if (chinese && style == Prose.Life && !string.IsNullOrEmpty(viewpoint)) return Life(sorted, viewpoint, archive);
-        var paragraphs = new List<Passage>();
-        var starts = new Dictionary<string, Fact>();
-        int prior = 0;
-        string previousLead = null;
-        int streak = 0;
+        var sorted = events is Fact[] single && single.Length <= 1 ? single :
+            events.OrderBy(f => f.At.Time).ThenBy(f => f.Id).ToArray();
+        if (style == Prose.Brief && !string.IsNullOrEmpty(viewpoint)) sorted = Highlights(sorted, viewpoint);
+        if (chinese && style != Prose.Annals && !string.IsNullOrEmpty(viewpoint))
+            return Life(sorted, viewpoint, style, archive);
+        // 天下列表的游标严格按一条一行推进。编年始终保留全名、日期和动作。
+        var passages = new Passage[sorted.Length];
         for (int i = 0; i < sorted.Length; i++)
         {
             var f = sorted[i];
-            var evidence = new List<Fact> { f };
-            string key = Relation(f);
-            Fact earlier = null;
-            if (key != null) starts.TryGetValue(key, out earlier);
-            int year = f.At.Year;
-            bool personal = viewpoint == f.Lead.Key && viewpoint.StartsWith("actor:", StringComparison.Ordinal);
-            bool omit = personal && style == Prose.Life && previousLead == viewpoint && streak < 2 && year - prior < 15;
-            string text = Date(year, viewpoint == null || year - prior >= 3 ? 0 : prior, style);
-            previousLead = personal ? f.Lead.Key : null;
-            streak = omit ? streak + 1 : 0;
-            if (chinese && style != Prose.Brief && f.Kind is "Failed" or "Study" or "Work" or "Train" or "Fight")
-            {
-                while (i + 1 < sorted.Length && Same(f, sorted[i + 1])) evidence.Add(sorted[++i]);
-            }
-            int n = evidence.Count;
-            int span = evidence[n - 1].At.Year - year;
-            if (span > 0) text = $"{year}年至{year + span}年，";
-            if (n > 1 && f.Kind == "Failed") text += $"{GivenName(f.Lead)}先后{n}次冲击{ObjectOf(f)}，均未成功";
-            else text += Clause(f, viewpoint, style, omit) + (n > 1 ? $"，前后共{n}次" : "");
-            if (key != null && f.Kind is "Failed" or "War" or "Borrow" or "Damage" or "Enter" or "Decline" or "Dry" or "Study")
-                starts[key] = evidence[n - 1];
-            if (chinese && style != Prose.Brief && earlier != null && earlier.Kind != f.Kind &&
-                f.Kind is "Advance" or "Peace" or "Return" or "Repair" or "Exit" or "Recover" or "Improve")
-            {
-                int delta = year - earlier.At.Year;
-                if (f.Kind == "Exit" && f.At.Local >= earlier.At.Local)
-                {
-                    if (delta > 0) text += $"，距入境已隔{delta}年";
-                    else if (f.At.Local > earlier.At.Local && style == Prose.Annals) text += "，此行未曾跨年";
-                }
-                else if (f.Kind == "Advance" && delta > 0 && earlier.At.Year == prior)
-                {
-                    text = $"{year}年，{(omit ? "" : GivenName(f.Lead))}终于{Verb(f, style)}{ObjectOf(f)}";
-                }
-                else if (delta > 0 && earlier.At.Year != prior)
-                {
-                    string from = earlier.Kind switch
-                    {
-                        "War" => "开战",
-                        "Failed" => "上次冲关未成",
-                        "Borrow" => "借取此物",
-                        "Damage" => "受损",
-                        "Study" => "上次传习",
-                        "Dry" => "灵机枯竭",
-                        _ => "开始衰退"
-                    };
-                    text += $"，距{from}已有{delta}年";
-                }
-                evidence.Insert(0, earlier);
-                starts.Remove(key);
-            }
-            if (chinese && style == Prose.Life && f.Kind == "Repair" && earlier != null && earlier.Kind == "Damage" &&
-                earlier.Lead.Key == f.Role("item").Key && earlier.Lead.Name != ObjectOf(f))
-                text = $"{year}年，{GivenName(f.Lead)}修复了这件旧物，见载时已改称{ObjectOf(f)}";
-            if (chinese && style != Prose.Brief && i + 1 < sorted.Length && sorted[i + 1].Cause == f.Id && f.Id > 0 &&
-                sorted[i + 1].At.Year == year && sorted[i + 1].Lead.Key == f.Lead.Key && Relation(sorted[i + 1]) == null)
-            {
-                var next = sorted[++i];
-                text += "，遂" + Clause(next, viewpoint, style, true);
-                evidence.Add(next);
-            }
-            if (chinese && style == Prose.Life && n == 1 && evidence.Count == 1 && f.Kind != "Death" &&
-                (viewpoint == null || viewpoint == f.Lead.Key))
-            {
-                // 同一年、同一行动者的短句合叙。相邻只表示先后，不添因果。
-                while (i + 1 < sorted.Length && evidence.Count < 4 && text.Length < 60)
-                {
-                    var next = sorted[i + 1];
-                    if (next.At.Year != year || next.Lead.Key != f.Lead.Key || next.Lead.Name != f.Lead.Name ||
-                        next.At.Space != f.At.Space || next.Cause != 0 || Relation(next) != null ||
-                        next.Kind is "Work" or "Train" or "Fight" or "Death" or "War" or "Loss" or "Migrate") break;
-                    string clause = Clause(next, viewpoint, style, true);
-                    var previous = evidence[evidence.Count - 1];
-                    if (previous.Role("place").Key == next.Role("place").Key && next.Role("place").Name is { Length: > 0 } common &&
-                        clause.StartsWith("在" + common, StringComparison.Ordinal)) clause = clause.Substring(1 + common.Length);
-                    if (next.Kind == previous.Kind && next.Kind is "Granted" or "Create" or "Forge" or "Alchemy")
-                        text += "、" + ObjectOf(next);
-                    else text += evidence.Count > 1 ? "，又" + clause : "，随后" + clause;
-                    evidence.Add(next);
-                    i++;
-                }
-            }
-            prior = year + span;
-            paragraphs.Add(new Passage(text + (chinese ? "。" : "."), evidence.ToArray()));
+            string date = chinese ? f.At.Year + "年，" : $"Year {f.At.Year} · ";
+            passages[i] = new Passage(date + Clause(f, viewpoint, style, false) + (chinese ? "。" : "."), new[] { f });
         }
-        return paragraphs.ToArray();
+        return passages;
     }
 
-    /// <summary>较长传记在调用线程发布快照，写作线程不接触任何游戏对象。</summary>
+    /// <summary>每个语言实例按史册弱引用分开缓存。翻页可反转返回数组，缓存只共享只读段落。</summary>
+    private readonly ConditionalWeakTable<Chronicle, ReadingCache> volumes = new();
+
+    private sealed class ReadingCache
+    {
+        private readonly Queue<(string View, Prose Style, Fact[] Input, Passage[] Text)> recent = new();
+        private long revision;
+        private int retained;
+
+        internal Passage[] Find(long version, string view, Prose style, Fact[] input)
+        {
+            lock (recent)
+            {
+                if (version != revision) return null;
+                foreach (var row in recent)
+                    if (row.View == view && row.Style == style && row.Input.Length == input.Length &&
+                        row.Input.SequenceEqual(input)) return (Passage[])row.Text.Clone();
+                return null;
+            }
+        }
+
+        internal void Remember(long version, string view, Prose style, Fact[] input, Passage[] text)
+        {
+            lock (recent)
+            {
+                if (version < revision) return;
+                if (version != revision)
+                {
+                    recent.Clear();
+                    retained = 0;
+                    revision = version;
+                }
+                while (recent.Count >= 16 || retained + input.Length > 1024) retained -= recent.Dequeue().Input.Length;
+                recent.Enqueue((view, style, input, (Passage[])text.Clone()));
+                retained += input.Length;
+            }
+        }
+    }
+
     public Task<Passage[]> WriteAsync(Fact[] facts, string viewpoint, Prose style, CancellationToken token, Chronicle archive = null)
     {
+        if (token.IsCancellationRequested) return Task.FromCanceled<Passage[]>(token);
+        var cache = archive != null && !string.IsNullOrEmpty(viewpoint) && facts.Length is > 0 and <= 1024
+            ? volumes.GetValue(archive, _ => new ReadingCache()) : null;
+        long revision = archive?.Total ?? 0;
+        var hit = cache?.Find(revision, viewpoint, style, facts);
+        if (hit != null) return Task.FromResult(hit);
         var snapshot = (Fact[])facts.Clone();
-        return Task.Run(() => Write(snapshot, viewpoint, style, archive), token);
+        return Task.Run(() =>
+        {
+            var text = Write(snapshot, viewpoint, style, archive);
+            token.ThrowIfCancellationRequested();
+            if (cache != null && revision == archive.Total) cache.Remember(revision, viewpoint, style, snapshot, text);
+            return text;
+        }, token);
     }
 
     /// <summary>按实际纪年和已归档数量生成世纪卷首，选取重要事实作为卷内链接。</summary>

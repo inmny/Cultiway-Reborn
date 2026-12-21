@@ -27,7 +27,14 @@ if(Btn("Follow0")!=null)
     await Press("Watch");
     Screen.Capture("chronicle-person.png");
     await Frames();
-    await Press("Prose");
+    var modes=new System.Collections.Generic.HashSet<string>();
+    for(int i=0;i<4;i++)
+    {
+        modes.Add(Btn("Prose").GetComponentInChildren<Text>().text);
+        await Press("Prose");
+        if(string.IsNullOrWhiteSpace(TextOf("Passage"))) throw new Exception("切换文体后正文为空");
+    }
+    if(modes.Count!=4) throw new Exception("未能轮阅四种文体");
     await Press("Watch");
     await Press("All");
 }

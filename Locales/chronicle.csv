@@ -14,7 +14,7 @@ Cultiway.Chronicle.Gap,早年部分细节已归入时期统计,Earlier details h
 Cultiway.Chronicle.Search,查人物、地名、器物或事件,Search records
 Cultiway.Chronicle.Study,习得|学成|修习,studied
 Cultiway.Chronicle.Failed,冲关未成|冲关未果|尝试突破未果,failed to advance
-Cultiway.Chronicle.Advance,突破至|晋入|迈入,advanced to
+Cultiway.Chronicle.Advance,突破至|晋入|迈入|晋入,advanced to
 Cultiway.Chronicle.Granted,获授|受赐|获授,was granted
 Cultiway.Chronicle.Create,创法|自创|创出,devised
 Cultiway.Chronicle.JoinMaster,拜入|从师|投师,became a pupil of
@@ -26,11 +26,11 @@ Cultiway.Chronicle.Leave,离开|离开|辞别,left
 Cultiway.Chronicle.End,解散|至此解散|走向解散,disbanded
 Cultiway.Chronicle.Born,出生|生于此年|降生,was born
 Cultiway.Chronicle.Death,离世|卒|辞世,died
-Cultiway.Chronicle.Kill,击杀|斩杀|斩杀了,killed
-Cultiway.Chronicle.Wound,重伤|身负重伤|受了重伤,was severely wounded
+Cultiway.Chronicle.Kill,击杀|斩杀|斩杀了|击杀了,killed
+Cultiway.Chronicle.Wound,重伤|身负重伤|受了重伤|身负重伤,was severely wounded
 Cultiway.Chronicle.Craft,制成|制得|制成,made
-Cultiway.Chronicle.Forge,炼成|铸成|炼得,forged
-Cultiway.Chronicle.Alchemy,炼丹|炼成|开炉炼得,brewed
+Cultiway.Chronicle.Forge,炼成|铸成|炼得|炼成,forged
+Cultiway.Chronicle.Alchemy,炼丹|炼成|开炉炼得|炼得,brewed
 Cultiway.Chronicle.Claim,领用|领得|从库中领得,claimed
 Cultiway.Chronicle.Borrow,借取|借得|借出使用,borrowed
 Cultiway.Chronicle.Give,交付|交出|交付,delivered
@@ -40,8 +40,8 @@ Cultiway.Chronicle.Damage,损坏|受损|遭到损坏,was damaged
 Cultiway.Chronicle.Repair,修复|修复|修补了,repaired
 Cultiway.Chronicle.Inherit,继承|承继|继承,inherited
 Cultiway.Chronicle.Improve,改良|修订|改进,revised
-Cultiway.Chronicle.Enter,进入|入|进入,entered
-Cultiway.Chronicle.Exit,离开|离开|离开,left
+Cultiway.Chronicle.Enter,进入|入|进入|踏入,entered
+Cultiway.Chronicle.Exit,离开|离开|离开|走出,left
 Cultiway.Chronicle.Decline,衰退|渐衰|开始衰退,declined
 Cultiway.Chronicle.Dry,枯竭|灵机枯竭|陷入枯竭,was depleted
 Cultiway.Chronicle.Recover,复苏|重焕生机|逐渐恢复,recovered
@@ -57,11 +57,12 @@ Cultiway.Chronicle.Participate,参与|参与|参加,took part in
 Cultiway.Chronicle.Compose,著书|撰成|写成,wrote
 Cultiway.Chronicle.War,开战|战起|爆发,began
 Cultiway.Chronicle.Peace,停战|战事告终|结束,ended
-Cultiway.Chronicle.Collect,领取|领取|取回,collected
+Cultiway.Chronicle.Collect,领取|领取|取回|领得,collected
 Cultiway.UI.Chronicle Title,天下史册,Chronicles
 Cultiway.Chronicle.Title Description,翻阅大事和百年史，追查人物与器物的来历。,Browse events and centuries
 Cultiway.Chronicle.Brief,简明,Brief
-Cultiway.Chronicle.Annals,史传,Annals
+Cultiway.Chronicle.Annals,编年,Annals
+Cultiway.Chronicle.Biography,史传,Biography
 Cultiway.Chronicle.Life,叙事,Narrative
 Cultiway.Chronicle.Appear,始见|初见于记载|初见于记载,first appeared
 Cultiway.Chronicle.Details,详见纪事,See records
@@ -72,7 +73,7 @@ Cultiway.Chronicle.Inscribe,制符|绘成|绘成,inscribed
 Cultiway.Chronicle.Cut,砍伐|伐去|砍伐,cut down
 Cultiway.Chronicle.Child,添丁,Child born
 Cultiway.Chronicle.Request,求取|求取|求取,requested
-Cultiway.Chronicle.Gather,采得|采得|采得,gathered
+Cultiway.Chronicle.Gather,采得|采得|采得|采集到,gathered
 Cultiway.Chronicle.Process,加工|制得|制得,processed
 Cultiway.Chronicle.Consume,服用|服用|服下,took
 Cultiway.Chronicle.Course,药力散尽|药力散尽|药力散尽,finished a course of

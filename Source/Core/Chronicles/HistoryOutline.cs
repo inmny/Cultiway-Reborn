@@ -19,10 +19,10 @@ public sealed class HistoryOutline
         /// <summary>一次行动的收尾时刻，用于将穿插经历放回传记。</summary>
         internal Fact Last => Events[Events.Count - 1];
         /// <summary>转折优先，其次看实际证据和重要性。</summary>
-        private static int Weight(Fact fact) => (fact.Major ? 5 : 0) + (fact.Cause != 0 || fact.Links.Count > 0 ? 1 : 0) +
+        internal static int Weight(Fact fact) => (fact.Major ? 5 : 0) + (fact.Cause != 0 || fact.Links.Count > 0 ? 1 : 0) +
             (fact.Kind switch
             {
-                "Advance" or "Found" or "Succeed" or "Improve" or "End" or "Peace" or "Death" => 4,
+                "Advance" or "Found" or "Family" or "Succeed" or "Improve" or "End" or "Peace" or "Death" => 4,
                 "Study" or "Compose" or "Forge" or "Repair" or "Recover" or "Inherit" => 2,
                 _ => 0
             });
@@ -42,6 +42,7 @@ public sealed class HistoryOutline
         string key = f.Lead.Key;
         var item = f.Role("item").Key;
         if (f.Kind == "Loot" && key == view) return key + "/loot/" + f.Role("previous").Key;
+        if (f.Kind == "Loot" && f.Role("previous").Key == view) return key + "/former/" + view;
         if (item != null && f.Kind is not ("Kill" or "Gather")) return item;
         string teacher = f.Role("teacher").Key;
         if (teacher != null) return key + "/teacher/" + teacher;
@@ -58,9 +59,25 @@ public sealed class HistoryOutline
         };
     }
 
+    /// <summary>受伤记在伤者卷中。只按真实对手身份归入出手者的战事，不以姓名匹配战果。</summary>
+    internal static Witness Combatant(Fact f, string view)
+    {
+        if (f.Kind is "Kill" or "Loot" && f.Lead.Key == view) return f.Lead;
+        if (f.Kind == "Wound" && f.Role("opponent").Key == view) return f.Role("opponent");
+        return default;
+    }
+
     /// <summary>保留跨期主线的关联，按人生时间切回连续片段。两段短小经历可同章读完。</summary>
     internal static IEnumerable<Episode> Chapters(Fact[] sorted, string view)
     {
+        // 一两笔没有可跨越的中间经历，直接保留相邻材料，依旧逐笔检查施受和合句资格。
+        if (sorted.Length <= 2)
+        {
+            var pair = new Episode();
+            foreach (var record in sorted) pair.Add(record);
+            if (sorted.Length > 0) yield return pair;
+            yield break;
+        }
         var topics = new Dictionary<Fact, Episode>();
         foreach (var topic in Group(sorted, view))
             foreach (var fact in topic.Events) topics[fact] = topic;
@@ -106,11 +123,16 @@ public sealed class HistoryOutline
                     continue;
                 }
             }
-            if (f.Lead.Key == view && f.Kind is "Kill" or "Loot" && f.Role("item").Key != view)
+            var fighter = Combatant(f, view);
+            if (fighter.Key != null)
             {
                 int stop = i + 1;
-                while (stop < sorted.Length && sorted[stop].Lead.Key == view && sorted[stop].Kind is "Kill" or "Loot" &&
-                       sorted[stop].At.Space == f.At.Space && stop - i < 128) stop++;
+                while (stop < sorted.Length && stop - i < 128)
+                {
+                    var next = sorted[stop];
+                    if (next.At.Space != f.At.Space || Combatant(next, view).Name != fighter.Name) break;
+                    stop++;
+                }
                 if (stop - i > 1)
                 {
                     if (chapter != null) yield return chapter;
@@ -128,7 +150,11 @@ public sealed class HistoryOutline
                 bool shared = last.Lead.Key == f.Lead.Key && f.Lead.Key == view && last.Lead.Name == f.Lead.Name;
                 bool shortLife = shared && chapter.Events.Count <= 2 && topics[f].Events.Count == 1 &&
                     f.At.Year - last.At.Year <= 20 && !last.Major && last.Kind != "Death";
-                if (!shortLife)
+                // 各件战利品可能引用不同的原料或炼制回执。原主视角按在场双方归段。
+                bool transfer = last.Kind == "Loot" && last.Role("previous").Key == view &&
+                    f.Lead.Key == last.Lead.Key && f.At.Year == last.At.Year && f.At.Space == last.At.Space &&
+                    (f.Kind == "Loot" && f.Role("previous").Key == view || f.Kind == "Kill" && f.Role("victim").Key == view);
+                if (!shortLife && !transfer)
                 {
                     yield return chapter;
                     chapter = null;
@@ -141,14 +167,14 @@ public sealed class HistoryOutline
     }
 
     /// <summary>完整往返的结束位置。未归、换地、重要相遇单列。</summary>
-    private static int VisitEnd(Fact[] rows, int start, string view)
+    internal static int VisitEnd(IReadOnlyList<Fact> rows, int start, string view)
     {
         int end = start;
         bool inside = false;
-        for (int i = start; i < rows.Length && i < start + 128; i++)
+        for (int i = start; i < rows.Count && i < start + 128; i++)
         {
             var row = rows[i];
-            if (row.Lead.Key != view || row.Major) break;
+            if (row.Lead.Key != view || row.Lead.Name != rows[start].Lead.Name || row.Major) break;
             if (inside && (row.At.Space != rows[end].At.Space || row.Role("place").Key != rows[end].Role("place").Key)) break;
             if (!inside && row.Kind == "Enter") inside = true;
             else if (inside && row.Kind == "Exit") { inside = false; end = i + 1; }
