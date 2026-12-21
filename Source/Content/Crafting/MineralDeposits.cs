@@ -106,6 +106,7 @@ internal static class MineralDeposits
             .AddComponent(new EntityName(form.Name + " · " + form.PartName(true))).Build();
         IngredientColorService.Apply(piece);
         actor.GetExtend().AddSpecialItem(piece);
+        HistoryFacts.Item(actor, piece, "Gather");
         Autonomy.SupplyOrders.Offer(actor, piece);
     }
 

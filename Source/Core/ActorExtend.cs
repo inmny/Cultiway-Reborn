@@ -800,6 +800,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
             }
 
             AddSpecialItem(item);
+            InventoryLifecycle.Commit(Base, item, "Loot", dead_unit);
         }
 
         action_on_kill?.Invoke(this, dead_unit, dead_kingdom);

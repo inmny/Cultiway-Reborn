@@ -54,7 +54,7 @@ internal static class ActorChronicle
     }
 
     /// <summary>相同目标的不同尝试保留证据，在阅读时合叙。</summary>
-    internal static void Add(Actor actor, string kind, string subject = null, string name = null, int rank = 0, Actor person = null)
+    internal static void Add(Actor actor, string kind, string subject = null, string name = null, int rank = 0, Actor person = null, string reason = null)
     {
         if (!WorldChronicle.CanWrite(actor)) return;
         var parties = WorldChronicle.Context(actor);
@@ -67,8 +67,14 @@ internal static class ActorChronicle
             if (system != null && rank >= 0 && rank < system.LevelNumber)
                 parties.Add(new Witness("level:" + subject + "/" + rank, system.GetLevelName(rank), "level"));
         }
+        string process = kind switch
+        {
+            "Advance" or "Failed" => $"advance/{actor.id}/{subject}",
+            "JoinMaster" or "Graduate" or "Study" when person?.data != null => $"teaching/{person.id}/{actor.id}",
+            _ => null
+        };
         WorldChronicle.Book.Append(new Fact(WorldChronicle.Stamp(actor), kind, parties.ToArray(), subject, rank,
-            major: kind is "Advance" or "Create"));
+            process, major: kind is "Advance" or "Create", reason: reason));
     }
 
     /// <summary>恢复数据时没有新突破，正式进阶提交会注明自然突破或直接授予。</summary>

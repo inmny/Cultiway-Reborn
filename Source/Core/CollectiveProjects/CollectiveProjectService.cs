@@ -745,10 +745,15 @@ public static partial class CollectiveProjectService
         }
     }
 
+    /// <summary>在锁外通知已经通过验收的工程与实际执行者。</summary>
+    internal static event Action<CollectiveProjectView, long> Completed;
+
     /// <summary>完成工程、记录历史并释放去重槽位。</summary>
     private static void CompleteProject(long projectId, long token, double now)
     {
         ExecutionRelease release;
+        CollectiveProjectView completed;
+        long executor;
         lock (Sync)
         {
             if (!Projects.TryGetValue(projectId, out ProjectRecord project) ||
@@ -765,8 +770,11 @@ public static partial class CollectiveProjectService
                 project.TargetTileId,
                 now,
                 ResolveHistoryRetention(project)));
+            completed = project.ToView();
+            executor = project.ExecutingActorId;
         }
         NotifyExecutionRelease(in release);
+        Completed?.Invoke(completed, executor);
     }
 
     /// <summary>把一个项目切换为终态并清理其认领和去重记录。</summary>

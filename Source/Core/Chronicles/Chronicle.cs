@@ -23,6 +23,18 @@ public readonly struct HistoryStamp(double time, int year, long space = 0, doubl
     public readonly int Y = y;
 }
 
+/// <summary>关联说明证据能支持的最强说法。延续仅表示同一过程，不能推断动机。</summary>
+public enum HistoryRelation : byte { Trigger, Purpose, Dependency, Source, Continuation, Obstacle, Inheritance, Impact }
+
+/// <summary>同一存档内指向前事的稀疏引用。</summary>
+public readonly struct HistoryLink(long id, HistoryRelation relation)
+{
+    /// <summary>前事在本册中的序号。</summary>
+    public readonly long Id = id;
+    /// <summary>本次结果与前事之间的关系。</summary>
+    public readonly HistoryRelation Relation = relation;
+}
+
 /// <summary>一份已结算事实。首位是行动者，其他人、实物及地点以角色区分。</summary>
 public sealed class Fact
 {
@@ -33,13 +45,18 @@ public sealed class Fact
     public int Value { get; }
     public string Process { get; }
     public long Cause { get; }
+    /// <summary>玩法返回的原因键，允许为空。</summary>
+    public string Reason { get; }
+    /// <summary>只保存有证据的前事，旧存档的直接原因仍可单独读取。</summary>
+    public IReadOnlyList<HistoryLink> Links { get; }
     public bool Major { get; }
     public IReadOnlyList<Witness> Parties { get; }
     public Witness Lead => Parties[0];
 
     /// <summary>只接受已经脱离游戏对象的值，调用方可在提交后复用数组。</summary>
     public Fact(HistoryStamp at, string kind, Witness[] parties, string subject = "", int value = 0,
-        string process = "", long cause = 0, bool major = false)
+        string process = "", long cause = 0, bool major = false, string reason = null,
+        HistoryLink[] links = null)
     {
         if (string.IsNullOrEmpty(kind) || parties == null || parties.Length == 0 || parties.Length > 255 ||
             parties.Any(p => string.IsNullOrEmpty(p.Key))) throw new ArgumentException("缺少历史类型或参与身份");
@@ -49,12 +66,15 @@ public sealed class Fact
         Subject = subject ?? "";
         Value = value;
         Process = process ?? "";
+        Reason = reason ?? "";
+        if (links?.Length > 255) throw new ArgumentException("单次回执的前事过多");
+        Links = links is { Length: > 0 } ? Array.AsReadOnly((HistoryLink[])links.Clone()) : Array.Empty<HistoryLink>();
         Cause = cause;
         Major = major;
     }
 
     /// <summary>归档时分配序号，原始回执与已发布的快照都保持不变。</summary>
-    internal Fact(long id, Fact source, bool major)
+    internal Fact(long id, Fact source, bool major, IReadOnlyList<HistoryLink> links = null)
     {
         Id = id;
         At = source.At;
@@ -63,6 +83,8 @@ public sealed class Fact
         Subject = source.Subject;
         Value = source.Value;
         Process = source.Process;
+        Reason = source.Reason;
+        Links = links ?? source.Links;
         Cause = source.Cause;
         Major = major;
     }
@@ -114,9 +136,10 @@ public sealed partial class Chronicle
     {
         lock (sync)
         {
-            if (value.Cause < 0 || value.Cause > sequence) throw new ArgumentOutOfRangeException(nameof(value.Cause));
+            Validate(value);
             bool major = value.Major || watched.Count > 0 && value.Parties.Any(p => watched.Contains(p.Key));
-            var fact = new Fact(++sequence, value, major);
+            var fact = new Fact(sequence + 1, value, major, ResolveLinks(value));
+            sequence = fact.Id;
             Index(fact);
             int era = CenturyOf(fact.At.Year);
             if (!centuries.TryGetValue(era, out var totals)) centuries.Add(era, totals = new());
@@ -133,7 +156,7 @@ public sealed partial class Chronicle
         lock (sync)
         {
             foreach (var item in batch)
-                if (item == null || item.Cause < 0 || item.Cause > sequence) throw new ArgumentException("无效历史批次");
+                Validate(item);
             foreach (var item in batch) Append(item);
         }
     }
@@ -188,6 +211,7 @@ public sealed partial class Chronicle
 
     public Fact Find(long id)
     {
+        Volume found = null;
         lock (sync)
         {
             if (facts.TryGetValue(id, out var fact)) return fact;
@@ -198,10 +222,10 @@ public sealed partial class Chronicle
                 var volume = volumes[middle];
                 if (volume.First > id) right = middle - 1;
                 else if (volume.Last < id) left = middle + 1;
-                else return Open(volume).Items.Find(e => e.Id == id);
+                else { found = volume; break; }
             }
-            return null;
         }
+        return found == null ? null : Open(found).Items.Find(e => e.Id == id);
     }
 
     /// <summary>按序号倒序翻页。已封存的旧卷在锁外读取，不阻塞新事实提交。</summary>

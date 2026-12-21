@@ -175,7 +175,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         }
         if (facts.Length > 0) last = facts[facts.Length - 1].Id;
         request = new CancellationTokenSource();
-        pending = narrator.WriteAsync(facts, focus.Key, prose, request.Token);
+        pending = narrator.WriteAsync(facts, focus.Key, prose, request.Token, book);
     }
 
     private bool Match(Fact f) => string.IsNullOrEmpty(search.text) || f.Subject.Contains(search.text) ||
@@ -190,7 +190,8 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         if (pending?.IsCompleted != true) return;
         var finished = pending;
         pending = null;
-        var result = finished.GetAwaiter().GetResult().Reverse().ToArray();
+        var result = finished.GetAwaiter().GetResult();
+        if (!InVolume || prose != Prose.Life) Array.Reverse(result);
         if (InVolume)
         {
             chapters = result;
@@ -241,6 +242,8 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
                 anchor.At.Year + " · " + (anchor.Lead.Name.Length > 0 ? anchor.Lead.Name : T("Unnamed")) + " · " + T(anchor.Kind).Split('|')[0];
             if (!byCentury && anchor.Kind == "Born" && focus.Key != null && anchor.Parties.Any(p => p.Role == "parent" && p.Key == focus.Key))
                 rows[i].Text.text = anchor.At.Year + " · " + T("Child");
+            if (!string.IsNullOrEmpty(passage.Heading))
+                rows[i].Text.text = passage.Evidence[0].At.Year + " · " + passage.Heading;
             rows[i].Text.supportRichText = false;
         }
         if (reading.Length == 0) { body.text = T("Empty"); return; }
@@ -253,14 +256,21 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         for (int i = 0; i < rows.Length; i++) rows[i].Select(i == index);
         var passage = reading[index];
         selected = passage.Evidence.LastOrDefault();
-        var story = reading.Take(Math.Min(PageSize, reading.Length)).Reverse().Select(p => p.Text);
+        var story = reading.Take(Math.Min(PageSize, reading.Length)).Select(p => p.Text);
         string full = string.Join("", story);
         body.text = InVolume && prose == Prose.Life && full.Length < 165 && reading.Length <= 6 ? full : passage.Text;
         string evidence = string.Join("  ·  ", passage.Evidence.Take(4).Where(f => f.Id > 0).Select(f => "#" + f.Id));
         caption.text = book.Summarized > 0 ? T("Gap") : evidence;
         if (passage.Evidence.Count > 4) caption.text = passage.Evidence[0].At.Year + " — " + selected.At.Year + "  ·  " + passage.Evidence.Count + " " + T("Recent");
         if (selected?.At.Space > 0 && passage.Evidence.Count == 1) caption.text += "   ·   " + selected.At.Local.ToString("0.#") + " s";
-        references = passage.Evidence.Reverse().SelectMany(f => f.Parties).Where(p => p.Key != focus.Key && p.Name.Length > 0)
+        var witnesses = passage.Evidence.Reverse().SelectMany(f => f.Parties);
+        if (passage.Origin is { } origin)
+        {
+            caption.text += "  ·  " + T("Origin") + " #" + origin.Id;
+            witnesses = new[] { origin.Lead }.Concat(witnesses);
+        }
+        references = witnesses
+            .Where(p => p.Key != focus.Key && !string.IsNullOrWhiteSpace(p.Name) && !p.Key.StartsWith("batch:", StringComparison.Ordinal))
             .GroupBy(p => p.Key).Select(g => g.First()).Take(links.Length).ToArray();
         for (int i = 0; i < links.Length; i++)
         {

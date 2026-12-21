@@ -9,8 +9,8 @@ var heap=GC.GetTotalMemory(true);
 var clock=Stopwatch.StartNew();
 for(int i=0;i<50000;i++)
 {
-    var participants=new[]{new Witness("actor:"+(i%1103),"林"+(i%1103)),new Witness("object:"+i,"长剑","item"),new Witness("sect:"+i%9,"青云宗","sect")};
-    book.Append(new Fact(new HistoryStamp(i,i/100+1),"Forge",participants,value:1,major:i%4==0));
+    var participants=new[]{new Witness("actor:"+(i%1103),"林"+(i%1103)),new Witness("object:"+(i%4000),"长剑","item"),new Witness("sect:"+i%9,"青云宗","sect")};
+    book.Append(new Fact(new HistoryStamp(i,i/100+1),i<4000?"Forge":"Repair",participants,value:1,major:i%4==0));
     if(i%10000==0) await Game.NextFrame();
 }
 double elapsed=clock.Elapsed.TotalMilliseconds;
@@ -30,6 +30,8 @@ long touched=0;
 for(int i=0;i<10000;i++) touched+=copy.Read("actor:"+(i%1103)).Length;
 double read=clock.Elapsed.TotalMilliseconds;
 clock.Restart();
-for(int i=0;i<250;i++) pen.Write(copy.Read("actor:" + i));
+for(int i=0;i<250;i++) pen.Write(copy.Read("actor:" + i),"actor:"+i);
 double prose=clock.Elapsed.TotalMilliseconds;
-return new {book.Total,book.Count,book.Summarized,resident,elapsed,save,repeat,bytes,load,touched,read,prose};
+int linked=copy.Read(limit:copy.Count).Count(f=>f.Links.Count>0);
+if (linked<30000) throw new Exception("实物关联未命中 "+linked);
+return new {linked,book.Total,book.Count,book.Summarized,resident,elapsed,save,repeat,bytes,load,touched,read,prose};

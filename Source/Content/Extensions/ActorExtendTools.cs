@@ -58,6 +58,13 @@ public static class ActorExtendTools
         var experiment = Testing.SimulationLab.Active;
         experiment?.Used(elixir_entity, "consume");
         long item = experiment == null ? 0 : elixir_entity.Pid;
+        string formula = elixir.elixir_id;
+        long dose = HistoryFacts.Item(ae.Base, elixir_entity, "Consume");
+        if (dose > 0 && ae.E.TryGetComponent(out Crafting.ElixirCourse course) && course.Dose == 0 && course.Formula == formula)
+        {
+            course.Dose = dose;
+            ae.E.Set(course);
+        }
         elixir_entity.DeleteEntity();
         experiment?.Session.Record("elixir.consumed", ae.Base.id, item);
         return true;

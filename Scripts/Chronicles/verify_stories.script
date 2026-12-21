@@ -81,6 +81,8 @@ var all=archive.Read(P(3).Key);
 var prose=pen.Write(all,P(3).Key);
 var words=string.Concat(prose.Select(p=>p.Text));
 Check(words.Contains("3次") && words.Contains("筑基") && words.Contains("栖霞洞天"),"重复与跨界");
+Check(prose.SelectMany(p=>p.Evidence).Select(e=>e.Id).SequenceEqual(all.Reverse().Select(e=>e.Id)),"主线穿插出现时间倒置");
+Check(words.Contains("从陈远处学得") && !words.Contains("为师报仇"),"授业回顾或动机越界");
 var background=pen.WriteAsync(all,P(3).Key,Prose.Life,CancellationToken.None);
 await Game.WaitUntil(()=>background.IsCompleted,180);
 Check(words==string.Concat(background.Result.Select(p=>p.Text)),"后台编纂和同步不一致");

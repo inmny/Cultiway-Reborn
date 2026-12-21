@@ -5,6 +5,8 @@ using Cultiway.Content.Persistence;
 using Cultiway.Core;
 using Cultiway.Core.Chronicles;
 using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
+using Cultiway.Core.CollectiveProjects;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using static Cultiway.Core.Chronicles.WorldChronicle;
@@ -14,7 +16,69 @@ namespace Cultiway.Content;
 /// <summary>把已经完成的玩法交接转换成史料，保留物权、师承与地点的独立身份。</summary>
 internal static class HistoryFacts
 {
-    internal static void Initialize() => ProductionLifecycle.RegisterCompleted(Produced);
+    /// <summary>订阅实际结算，避免读档、预测和演武产生史料。</summary>
+    internal static void Initialize()
+    {
+        ProductionLifecycle.RegisterCompleted(Produced);
+        InventoryLifecycle.Committed += Transfer;
+        ActorExtend.HealthLossConfirmed += Wounded;
+        StatusService.Changed += StatusChanged;
+        CollectiveProjectService.Completed += Completed;
+    }
+
+    /// <summary>仅对实际接受的物资差事建立目标。</summary>
+    internal static long Request(Actor actor, bool formula, bool forging)
+    {
+        if (!CanWrite(actor)) return 0;
+        string goal = formula && forging ? "Materials" : forging ? "Metal" : "Herb";
+        return WorldChronicle.Book.Append(new Fact(Stamp(actor), "Request", Context(actor).ToArray(), goal)).Id;
+    }
+
+    /// <summary>以在途订单为用途，交付不等于实际使用。</summary>
+    private static void Transfer(Actor actor, Entity item, string kind, Actor recipient, long request) =>
+        Item(actor, item, kind, recipient: recipient, request: request);
+
+    /// <summary>低血量门槛只在真实失血跨过时记录一次。</summary>
+    private static void Wounded(Actor actor, BaseSimObject attacker, int lost, UnityEngine.Vector3? point)
+    {
+        if (actor?.data == null || !actor.asset.civ || !actor.isAlive() || lost <= 0) return;
+        int hp = actor.getHealth();
+        float threshold = actor.getMaxHealth() * .2f;
+        if (hp <= 0 || hp > threshold || hp + lost <= threshold || !CanWrite(actor)) return;
+        var parties = Context(actor);
+        if (!attacker.isRekt() && attacker.isActor() && attacker.a != actor && CanWrite(attacker.a))
+            parties.Add(ActorRef(attacker.a, "opponent"));
+        WorldChronicle.Book.Append(new Fact(Stamp(actor), "Wound", parties.ToArray(), value: lost, process: "health/" + actor.id));
+    }
+
+    /// <summary>净化和性命垂危时的实际救治值得单独记载。普通周期跳字不入卷。</summary>
+    private static void StatusChanged(StatusReceipt change)
+    {
+        var actor = change.Target;
+        if (change.Kind is not (StatusChangeKind.Cleansed or StatusChangeKind.Healing) ||
+            !CanWrite(actor) || !actor.asset.civ || !actor.isAlive()) return;
+        if (change.Kind == StatusChangeKind.Healing)
+        {
+            float threshold = actor.getMaxHealth() * .2f;
+            if (actor.getHealth() <= threshold || actor.getHealth() - change.Amount > threshold) return;
+            WorldChronicle.Book.Append(new Fact(Stamp(actor), "Relief", Context(actor).ToArray(),
+                value: (int)change.Amount, process: "health/" + actor.id));
+        }
+        else if (change.Removed > 0 && !string.IsNullOrEmpty(change.Id))
+            WorldChronicle.Book.Append(new Fact(Stamp(actor), "Cleanse", Context(actor).ToArray(), value: change.Removed, reason: change.Id));
+    }
+
+    /// <summary>工程验收通过后才记发起组织和施行者。</summary>
+    private static void Completed(CollectiveProjectView work, long executor)
+    {
+        var actor = World.world.units.get(executor);
+        if (!CanWrite(actor)) return;
+        var parties = Context(actor);
+        if (work.Owner.ProviderId == CollectiveProjects.CityCollectiveProjectOwnerAdapter.ProviderId &&
+            World.world.cities.get(work.Owner.OwnerId) is { } city)
+            parties.Add(new Witness("city:" + city.id, city.name, "owner"));
+        WorldChronicle.Book.Append(new Fact(Stamp(actor), "Project", parties.ToArray(), reason: work.DefinitionId));
+    }
 
     private static void Produced(ProductionCompletedEvent result)
     {
@@ -28,9 +92,9 @@ internal static class HistoryFacts
         Item(result.Producer?.Base, result.Product, kind, result.OutputCount, result.FinalLevel.Stage >= 2);
     }
 
-    internal static void Item(Actor actor, Entity item, string kind, int count = 1, bool important = false, Actor recipient = null)
+    internal static long Item(Actor actor, Entity item, string kind, int count = 1, bool important = false, Actor recipient = null, long request = 0)
     {
-        if (!CanWrite(actor) || item.IsNull) return;
+        if (!CanWrite(actor) || item.IsNull) return 0;
         if (!item.TryGetComponent(out WorldSaveIdentity identity))
         {
             identity = new WorldSaveIdentity { Id = Guid.NewGuid().ToString("N") };
@@ -40,17 +104,28 @@ internal static class HistoryFacts
         string name = item.TryGetComponent(out EntityName title) ? title.value : "";
         if (string.IsNullOrEmpty(name) && item.TryGetComponent(out ItemShape shape)) name = shape.shape_id.Localize();
         parties.Add(new Witness("object:" + identity.Id, name, "item"));
-        if (kind is "Forge" or "Alchemy" or "Inscribe" && item.TryGetComponent(out CraftIngredients inputs) && inputs.Inputs != null)
+        if (recipient?.data != null) parties.Add(ActorRef(recipient, kind == "Loot" ? "previous" : "recipient"));
+        bool output = kind is "Gather" or "Process";
+        if (item.TryGetComponent(out MaterialLot material) && !string.IsNullOrEmpty(material.Batch))
+        {
+            parties.Add(new Witness("batch:" + material.Batch, material.Part, output ? "output" : "batch"));
+            if (output && !string.IsNullOrEmpty(material.Parent))
+                parties.Add(new Witness("batch:" + material.Parent, material.Part, "ingredient"));
+        }
+        if (kind is "Forge" or "Alchemy" or "Inscribe" or "Craft" or "Process" &&
+            item.TryGetComponent(out CraftIngredients inputs) && inputs.Inputs != null)
             foreach (var lot in inputs.Inputs)
-                if (!string.IsNullOrEmpty(lot.Batch) && parties.Count < 255)
+                if (!string.IsNullOrEmpty(lot.Batch) && lot.Batch != material.Parent && parties.Count < 255)
                     parties.Add(new Witness("batch:" + lot.Batch, lot.Part, "ingredient"));
-        if (recipient?.data != null) parties.Add(ActorRef(recipient, "recipient"));
-        WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, parties.ToArray(), value: count, major: important));
+        var purposes = request > 0 ? new[] { new HistoryLink(request, HistoryRelation.Purpose) } : null;
+        return WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, parties.ToArray(), value: count, major: important, links: purposes)).Id;
     }
 
     internal static void Membership(Actor actor, string kind)
     {
-        if (CanWrite(actor)) WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, Context(actor).ToArray(),
+        if (!CanWrite(actor)) return;
+        string process = kind is "FoundingPlan" or "Found" ? "found/" + actor.id : null;
+        WorldChronicle.Book.Append(new Fact(Stamp(actor), kind, Context(actor).ToArray(), process: process,
             major: kind is "Found" or "Succeed" or "Family"));
     }
 

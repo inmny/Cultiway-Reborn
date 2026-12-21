@@ -26,7 +26,7 @@ Cultiway.Chronicle.Leave,离开|离开|辞别,left
 Cultiway.Chronicle.End,解散|至此解散|走向解散,disbanded
 Cultiway.Chronicle.Born,出生|生于此年|降生,was born
 Cultiway.Chronicle.Death,离世|卒|辞世,died
-Cultiway.Chronicle.Kill,击杀|斩杀|击败并斩杀,killed
+Cultiway.Chronicle.Kill,击杀|斩杀|斩杀了,killed
 Cultiway.Chronicle.Wound,重伤|身负重伤|受了重伤,was severely wounded
 Cultiway.Chronicle.Craft,制成|制得|制成,made
 Cultiway.Chronicle.Forge,炼成|铸成|炼得,forged
@@ -71,3 +71,13 @@ Cultiway.Profile.Arrived,迁居{0},Moved to {0}
 Cultiway.Chronicle.Inscribe,制符|绘成|绘成,inscribed
 Cultiway.Chronicle.Cut,砍伐|伐去|砍伐,cut down
 Cultiway.Chronicle.Child,添丁,Child born
+Cultiway.Chronicle.Request,求取|求取|求取,requested
+Cultiway.Chronicle.Gather,采得|采得|采得,gathered
+Cultiway.Chronicle.Process,加工|制得|制得,processed
+Cultiway.Chronicle.Consume,服用|服用|服下,took
+Cultiway.Chronicle.Course,药力散尽|药力散尽|药力散尽,finished a course of
+Cultiway.Chronicle.FoundingPlan,有意开宗|有意立派|有意开山立派,intended to found a sect
+Cultiway.Chronicle.Project,完成工程|完成工程|完成了一项公共工程,completed a project
+Cultiway.Chronicle.Cleanse,祛除不利状态|祛除不利状态|解去身上一重不利状态,was cleansed
+Cultiway.Chronicle.Relief,伤情好转|伤势稍缓|伤势已有所好转,began to recover
+Cultiway.Chronicle.Loot,缴获|缴获|缴获,seized

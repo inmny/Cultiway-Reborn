@@ -72,4 +72,5 @@ var annals=narrator.Write(list,key).Select(p=>p.Text).ToArray();
 var report=narrator.Write(combat).Select(p=>p.Text).ToArray();
 Check(list.Any(f=>f.Kind=="Found") && list.Any(f=>f.Kind=="JoinSect"),"开宗与入门");
 Check(combat.Length==2 && combat[0].Kind=="Peace" && combat[1].Kind=="War","战争起止 "+string.Join(" ",report)+" 当前时间 "+map.getCurWorldTime()+" 止战 "+war.hasEnded());
+Check(combat[0].Links.Any(l=>l.Id==combat[1].Id && l.Relation==HistoryRelation.Continuation),"战事衔接");
 return new {annals,report,history.Total,people=history.Read(WorldChronicle.Person(founder.id)).Length};

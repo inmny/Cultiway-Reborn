@@ -36,4 +36,15 @@ for(int i=0;i<140;i++) loaded.Append(new Fact(new HistoryStamp(220,201),"Found",
 var archived=Chronicle.Restore(loaded.Capture());
 Check(archived.Find(1)?.Lead.Name=="陆平" && archived.Read("space:8",1000).Last().Id==1 &&
     archived.Read("actor:1",1,before:2)[0].Id==1 && archived.Find(2)==null,"旧卷和热区的交叉分页");
+var isolated = new Chronicle();
+var batch = new Witness("batch:7", "赤铜", "output");
+var own = isolated.Append(new Fact(new HistoryStamp(2,1), "Craft", new[]{pair[0],batch},process:"order"));
+var other = isolated.Append(new Fact(new HistoryStamp(4,1), "Study", pair));
+var next = isolated.Append(new Fact(new HistoryStamp(6,1), "Forge", new[]{pair[0],new Witness(batch.Key,batch.Name,"ingredient")},
+    reason:"confirmed", links:new[]{new HistoryLink(other.Id,HistoryRelation.Purpose)}));
+var fresh = Chronicle.Restore(isolated.Capture()).Find(next.Id);
+Check(fresh.Reason=="confirmed" && fresh.Links.Count==2 && fresh.Links[1].Id==own.Id && fresh.Links[1].Relation==HistoryRelation.Dependency,"多条前事读回");
+try { isolated.Commit(new[]{event1,new Fact(new HistoryStamp(10,2),"Study",pair,links:new[]{new HistoryLink(4,HistoryRelation.Trigger)})}); }
+catch(ArgumentException) {}
+Check(isolated.Total==3 && archived.Find(1)!=own,"隔离和整批撤销");
 return new { stages = new[]{2,3,4,5,7,8,9},elapsedMs=timer.Elapsed.TotalMilliseconds,archived.Total,archived.Count,archived.Summarized,kept=loaded.Find(1).Lead.Name,rejected };

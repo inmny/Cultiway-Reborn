@@ -74,6 +74,8 @@ internal readonly struct ElixirProfile
 /// <summary>服用后只有人物持有余量。剂量到期即结算，溢出不返还，离身丹丸不会再次给药。</summary>
 internal struct ElixirCourse : IComponent
 {
+    /// <summary>首剂实收的史册序号，随疗程保存。</summary>
+    public long Dose;
     public string Formula;
     public MedicineKind Kind;
     public float Potency;
@@ -203,6 +205,18 @@ internal sealed class ElixirCourseSystem : QuerySystem<ActorBinder, ElixirCourse
             {
                 while (course.Portions > 0 && course.NextAt <= now) course.Settle(actor.GetExtend());
                 if (course.Portions > 0) { entity.Set(course); continue; }
+                if (course.Applied > 0 && course.Dose > 0 && Core.Chronicles.WorldChronicle.CanWrite(actor))
+                {
+                    var book = Core.Chronicles.WorldChronicle.Book;
+                    var first = book.Find(course.Dose);
+                    if (first?.Kind == "Consume" && first.Lead.Key == Core.Chronicles.WorldChronicle.Person(actor.id))
+                    {
+                        var parties = Core.Chronicles.WorldChronicle.Context(actor);
+                        parties.Add(first.Role("item"));
+                        book.Append(new Core.Chronicles.Fact(Core.Chronicles.WorldChronicle.Stamp(actor), "Course",
+                            parties.ToArray(), cause: course.Dose));
+                    }
+                }
             }
             if (!entity.IsNull) entity.RemoveComponent<ElixirCourse>();
         }

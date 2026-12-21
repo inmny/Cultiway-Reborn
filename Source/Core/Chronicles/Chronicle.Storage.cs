@@ -98,6 +98,8 @@ public sealed partial class Chronicle
             using (var gzip = new GZipStream(stream, CompressionLevel.Fastest, true))
             using (var output = new BinaryWriter(gzip, Encoding.UTF8))
             {
+                // 正数是首版块长。新版的标识放在块内，旧卷无须全量重新打包。
+                output.Write(-2);
                 output.Write(Items.Count);
                 foreach (var f in Items)
                 {
@@ -113,6 +115,13 @@ public sealed partial class Chronicle
                     output.Write(f.Value);
                     output.Write(f.Process);
                     output.Write(f.Cause);
+                    output.Write(f.Reason);
+                    output.Write((byte)f.Links.Count);
+                    for (int i = 0; i < f.Links.Count; i++)
+                    {
+                        output.Write(f.Links[i].Id);
+                        output.Write((byte)f.Links[i].Relation);
+                    }
                     output.Write((byte)f.Parties.Count);
                     foreach (var person in f.Parties)
                     {
@@ -132,6 +141,8 @@ public sealed partial class Chronicle
             using var gzip = new GZipStream(bytes, CompressionMode.Decompress);
             using var input = new BinaryReader(gzip, Encoding.UTF8);
             int count = input.ReadInt32();
+            bool extended = count == -2;
+            if (extended) count = input.ReadInt32();
             if (count < 1 || count > BlockSize) throw new InvalidDataException("史册块长度错误");
             for (int i = 0; i < count; i++)
             {
@@ -143,10 +154,19 @@ public sealed partial class Chronicle
                 string process = input.ReadString();
                 long cause = input.ReadInt64();
                 if (cause < 0 || cause >= id) throw new InvalidDataException("史册因果倒置");
+                string reason = extended ? input.ReadString() : "";
+                int length = extended ? input.ReadByte() : 0;
+                var links = length == 0 ? null : new HistoryLink[length];
+                for (int j = 0; j < length; j++)
+                {
+                    var link = new HistoryLink(input.ReadInt64(), (HistoryRelation)input.ReadByte());
+                    if (!ValidLink(link, id - 1)) throw new InvalidDataException("史册前事无效");
+                    links[j] = link;
+                }
                 var parties = new Witness[input.ReadByte()];
                 for (int p = 0; p < parties.Length; p++)
                     parties[p] = new Witness(input.ReadString(), input.ReadString(), input.ReadString());
-                block.Items.Add(new Fact(id, new Fact(at, kind, parties, subject, amount, process, cause), major));
+                block.Items.Add(new Fact(id, new Fact(at, kind, parties, subject, amount, process, cause, reason: reason, links: links), major));
             }
             if (gzip.ReadByte() != -1) throw new InvalidDataException("史册块末尾有多余数据");
             return block;

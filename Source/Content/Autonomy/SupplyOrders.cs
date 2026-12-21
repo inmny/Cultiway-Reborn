@@ -20,6 +20,8 @@ internal static class SupplyOrders
     /// <summary>请求来自缺料的人物，交付后由其下一次真实工作选择决定开工。</summary>
     private sealed class Need(long buyer, long city, bool formula, bool forging, double expires)
     {
+        /// <summary>正式派单后留存请求序号，过期的意向不写史。</summary>
+        internal long Receipt;
         internal readonly long Buyer = buyer;
         internal readonly long City = city;
         internal readonly bool Formula = formula;
@@ -188,6 +190,8 @@ internal static class SupplyOrders
     /// <summary>建立一条限时差事。实际开工时再由生产会话锁定材料。</summary>
     private static void Assign(long actor, Need need, Entity item)
     {
+        if ((need.Formula || need.Forging) && need.Receipt == 0)
+            need.Receipt = HistoryFacts.Request(World.world.units.get(need.Buyer), need.Formula, need.Forging);
         var order = new Delivery(need, item, SimulationTime.DiagnosticTime + 90);
         deliveries.Add(actor, order);
         claims.Add(item, actor);
@@ -235,8 +239,8 @@ internal static class SupplyOrders
         if (Value(order.Request, buyer, order.Goods) <= 0) return BehResult.Stop;
         var owner = buyer.GetExtend();
         owner.AddSpecialItem(order.Goods);
-        if (actor != buyer) HistoryFacts.Item(actor, order.Goods, "Give", recipient: buyer);
-        else HistoryFacts.Item(actor, order.Goods, "Collect");
+        Core.InventoryLifecycle.Commit(actor, order.Goods, actor == buyer ? "Collect" : "Give",
+            actor == buyer ? null : buyer, order.Request.Receipt);
         bool material = order.Request.Formula || order.Request.Forging;
         if (order.Goods.HasComponent<Artifact>()) Artifacts.ArtifactLoadoutPlanner.Refresh(owner, true, 0);
         if (order.Goods.HasComponent<Elixir>()) Medicine.TryUse(owner);

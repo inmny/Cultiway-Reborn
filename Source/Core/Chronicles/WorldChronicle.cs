@@ -49,7 +49,8 @@ public static class WorldChronicle
     {
         if (!CanWrite(actor)) return;
         var stamp = departure ?? Stamp(actor);
-        if (stamp.Space > 0) Book.Append(new Fact(stamp, kind, new[] { ActorRef(actor), Place(stamp.Space) }));
+        if (stamp.Space > 0) Book.Append(new Fact(stamp, kind, new[] { ActorRef(actor), Place(stamp.Space) },
+            process: $"visit/{actor.id}/{stamp.Space}"));
     }
 
     /// <summary>取当时关系，家乡与实际发生地点分开。</summary>

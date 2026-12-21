@@ -1,0 +1,68 @@
+using System;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+using Cultiway.Content.UI.Atlas;
+using Cultiway.UI;
+using UnityEngine.UI;
+using System.Threading.Tasks;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused=true;
+LocalizedTextManager.instance.setLanguage("cz");
+Game.Resume();
+ScrollWindow.hideAllEvent(false);
+var old=WorldChronicle.Book;
+World.world.save_manager.loadWorld(@"__SAMPLE__");
+await Game.WaitUntil(()=>!SmoothLoader.isLoading() && old!=WorldChronicle.Book,3600);
+Config.paused=true;
+async Task Frames(int n) {for(int j=0;j<n;j++) await Game.NextFrame();}
+await Frames(40);
+var book=WorldChronicle.Book;
+var pen=Narrator.Current;
+int year=WorldCalendar.Year(World.world.getCurWorldTime());
+var centuries=book.Periods().Select(n=>pen.Century(book,n,year).Text).ToArray();
+long beforeReload=long.Parse("__TOTAL__");
+var all=book.Read(limit:book.Count).Where(f=>f.Id<=beforeReload).ToArray();
+if(all.Length!=beforeReload) throw new Exception("史料缺失");
+var clock=System.Diagnostics.Stopwatch.StartNew();
+var best=all.SelectMany(f=>f.Parties).Where(w=>w.Key.StartsWith("actor:")||w.Key.StartsWith("city:")||w.Key.StartsWith("space:")||w.Key.StartsWith("sect:")||w.Key.StartsWith("clan:")||w.Key.StartsWith("object:"))
+ .GroupBy(w=>w.Key).OrderByDescending(g=>g.Count()).Take(220).Select(g=>{
+ string key=g.Key;
+ var rows=book.Read(key,1024,before:beforeReload+1);
+ var life=pen.Write(rows,key,Prose.Life,book);
+ return new {key,who=g.First().Name,seen=g.Select(x=>x.Name).Distinct().ToArray(),kinds=rows.Select(f=>f.Kind).Distinct().Count(),count=rows.Length,
+    texts=life.Select(p=>new {head=p.Heading,text=p.Text,origin=p.Origin?.Id,proof=p.Evidence.Select(e=>e.Id).ToArray()}).ToArray()};
+ }).OrderByDescending(x=>x.kinds).ToArray();
+clock.Stop();
+var skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray();
+if(book.Total==0 || skipped.Length!=0) throw new Exception("未读回史册 "+string.Join("/",skipped));
+var record=all.FirstOrDefault(f=>f.Lead.Key==best.First(u=>u.key.StartsWith("actor:")).key);
+if(record!=null)
+{
+    HarmonyLib.AccessTools.Method(typeof(WindowChronicle),"Open").Invoke(null,new object[]{record.Lead});
+    await Frames(45);
+    var active=ScrollWindow.getCurrentWindow();
+    var tabs=active.GetComponentsInChildren<Button>().Where(b=>b.name.StartsWith("Record")).ToArray();
+    var chosen=tabs.FirstOrDefault(b=>b.GetComponentInChildren<Text>().text.Contains("往返")) ?? tabs.LastOrDefault();
+    chosen?.onClick.Invoke();
+    await Frames(6);
+    Screen.Capture("chronicle-life.png");
+    await Frames(6);
+    ScrollWindow.getCurrentWindow().GetComponentsInChildren<Button>().First(b=>b.name=="Periods").onClick.Invoke();
+    await Frames(15);
+    Screen.Capture("chronicle-years.png");
+    await Frames(6);
+    ScrollWindow.hideAllEvent(false);
+    await Frames(20);
+}
+foreach(var view in best)
+{
+    var ids=view.texts.SelectMany(t=>t.proof).ToArray();
+    if(ids.Length!=view.count || ids.Distinct().Count()!=ids.Length || ids.Any(i=>book.Find(i)==null))
+        throw new Exception("编纂证据重复或遗漏 "+view.key);
+}
+var report=new {ms=clock.Elapsed.TotalMilliseconds,year,book.Total,centuries,best,skipped,records=all.Select(f=>new {f.Id,f.Kind,f.Cause,links=f.Links.Select(l=>new{l.Id,type=l.Relation.ToString()}).ToArray(),text=pen.Write(new[]{f},null,Prose.Annals).First().Text,year=f.At.Year,f.At.Space,f.At.Local,name=f.Lead.Name,actor=f.Lead.Key,roles=f.Parties.Select(p=>new{p.Role,p.Key,p.Name}).ToArray()}).ToArray()};
+
+System.IO.File.WriteAllText(System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"world-stories.json"),Newtonsoft.Json.JsonConvert.SerializeObject(report));
+return new {book.Total,year,skipped,views=best.Length};

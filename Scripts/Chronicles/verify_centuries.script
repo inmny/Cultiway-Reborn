@@ -20,8 +20,11 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
 LocalizedTextManager.instance.setLanguage("cz");
 string template = "continent";
+// 三份独立配置只改变创世、日历和观测长度。
 string scenario = "mixed";
-int seed = int.Parse("82417");
+int seed = 82417;
+float daySeconds = .18f;
+int duration = 300;
 string folder = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
 if (File.Exists(Path.Combine(folder, "start.json"))) throw new InvalidOperationException("请保留上一次运行，指定新的调查目录");
 // 开发者账户会在模组载入时打开这些选项，必须在建图前关闭。
@@ -50,7 +53,7 @@ Config.paused = true;
 var map = World.world;
 string[] enabledBoosts = boosts.Where(b=>DebugConfig.isOn(b)).Select(b=>b.ToString()).ToArray();
 if (enabledBoosts.Length != 0) throw new InvalidOperationException("创世后开发加成仍开启");
-if (!WorldCalendar.SetDaySeconds(.18f))
+if (!WorldCalendar.SetDaySeconds(daySeconds))
     throw new InvalidOperationException("无法设置短日对照");
 var sites = map.zone_calculator.zones.Where(z => z.canStartCityHere() && z.isGoodForNewCity())
     .Select(z => z.centerTile).Where(t => t.main_type.ground && !t.Type.block && !t.Type.damage_units).ToList();
@@ -106,7 +109,7 @@ Config.time_scale_asset.render_skip=true;
 Config.paused=false;
 try
 {
-    while(Year()<begin+205 && timer.Elapsed.TotalSeconds<430)
+    while(Year()<begin+duration && timer.Elapsed.TotalSeconds<1400)
     {
         await Game.NextFrame();
         if(Year()>=last+10)
@@ -122,10 +125,23 @@ finally
     Config.paused=true;
     Config.setWorldSpeed("x1",false);
 }
+timer.Stop();
+if(Year()<begin+duration) throw new Exception("观测未跑足，停在第"+Year()+"年");
+var stopwatch=Stopwatch.StartNew();
+var stored=book.Capture();
+var captureMs=stopwatch.Elapsed.TotalMilliseconds;
+long encoded=stored.Ordinary.Concat(stored.Milestones).Concat(stored.Earlier).Sum(v=>(long)v.Length);
 var pen=Narrator.Current;
 var centuries=book.Periods().Select(n=>pen.Century(book,n,Year()).Text).ToArray();
 var best=book.Read(limit:book.Count).Where(f=>f.Lead.Key.StartsWith("actor:")).GroupBy(f=>f.Lead.Key).OrderByDescending(g=>g.Select(x=>x.Kind).Distinct().Count()).Take(8).Select(g=>new { person=g.Key,life=pen.Write(book.Read(g.Key),g.Key).Select(p=>p.Text).ToArray() }).ToArray();
 var path=Path.Combine(folder,"chronicle-long");
 Directory.CreateDirectory(path);
+stopwatch.Restart();
 SaveManager.saveWorldToDirectory(path);
-return new {begin,end=Year(),towns,founders,marks,elapsed=timer.Elapsed.TotalSeconds,book.Total,book.Count,centuries,best,path};
+var saveMs=stopwatch.Elapsed.TotalMilliseconds;
+var mapBytes=new FileInfo(Path.Combine(path,"map.wbox")).Length;
+var all=book.Read(limit:book.Count);
+var links=all.Sum(e=>e.Links.Count+(e.Cause>0?1:0));
+var kinds=all.GroupBy(f=>f.Kind).ToDictionary(g=>g.Key,g=>g.Count());
+return new {scenario,seed,daySeconds,begin,end=Year(),towns,founders,marks,elapsed=timer.Elapsed.TotalSeconds,
+    population=map.getCivWorldPopulation(),book.Total,book.Count,book.Summarized,links,kinds,captureMs,encoded,saveMs,mapBytes,centuries,best,path};

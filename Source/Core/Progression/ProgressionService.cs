@@ -414,7 +414,7 @@ public static class ProgressionService
                 if (mode == ProgressionMode.Natural)
                     Apply(transition.FailureEffects, actor, cultisys, resolution.Payload);
                 if (mode == ProgressionMode.Natural && transition.Kind == ProgressionKind.Major)
-                    ActorChronicle.Add(actor.Base, "Failed", cultisys.id, rank: transition.TargetLevel);
+                    ActorChronicle.Add(actor.Base, "Failed", cultisys.id, rank: transition.TargetLevel, reason: resolution.Reason);
                 actor.MarkCultiwayStatsDirty();
                 return new ProgressionResult(ProgressionResultCode.Failed, transition.Id, fromLevel,
                     actor.GetCultisys<T>().CurrLevel, resolution.Reason);

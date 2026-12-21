@@ -160,6 +160,7 @@ internal static partial class MaterialWorkshop
             input.DeleteEntity();
             output = products[0];
             Testing.SimulationLab.Active?.Session.Record("processed." + form, actor.id, output.Pid);
+            HistoryFacts.Item(actor, output, "Process");
             return true;
         }
         catch

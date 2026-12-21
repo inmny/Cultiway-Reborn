@@ -11,14 +11,18 @@ namespace Cultiway.Core.Chronicles;
 public enum Prose { Brief, Annals, Life }
 
 /// <summary>一段文字同时带回可核验的证据。</summary>
-public sealed class Passage(string text, Fact[] evidence)
+public sealed class Passage(string text, Fact[] evidence, string heading = null, Fact origin = null)
 {
+    /// <summary>按本段转折生成的小标题。</summary>
+    public string Heading { get; } = heading;
+    /// <summary>其他人卷中的原物来历，与本卷的独立条数分开。</summary>
+    public Fact Origin { get; } = origin;
     public string Text { get; } = text;
     public IReadOnlyList<Fact> Evidence { get; } = Array.AsReadOnly(evidence);
 }
 
 /// <summary>先冻结本地化词汇。编排和写作只用纯数据，无需当前世界或联网。</summary>
-public sealed class Narrator
+public sealed partial class Narrator
 {
     private const string Prefix = "Cultiway.Chronicle.";
     private readonly Dictionary<string, string[]> verbs = new();
@@ -42,7 +46,8 @@ public sealed class Narrator
         chinese = language == "中文";
         const string kinds = "Appear Born JoinMaster Study Graduate Failed Advance Granted Create JoinSect Found Succeed Leave End " +
             "Death Kill Wound Craft Forge Alchemy Borrow Claim Give Return Offer Damage Repair Inherit Improve Enter Exit " +
-            "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate";
+            "Inscribe Cut Collect Compose War Peace Decline Dry Recover Migrate Family Discover Fight Loss Settle Work Train Participate " +
+            "Request Gather Process Consume Course FoundingPlan Project Cleanse Relief Loot";
         foreach (string kind in kinds.Split(' ')) verbs.Add(kind, (Prefix + kind).Localize().Split('|'));
     }
 
@@ -131,6 +136,15 @@ public sealed class Narrator
         }
         string where = style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
             ? "在" + place : "";
+        if (f.Kind == "Request") return name + where + "求取" + (f.Subject switch
+        {
+            "Herb" => "药材", "Metal" => "炼器材料", _ => "炼制所需的材料"
+        });
+        if (f.Kind == "Loot" && f.Role("previous").Name is { Length: > 0 } previous)
+            return name + "从" + previous + "身上取得" + obj;
+        if (f.Kind == "Course") return name + "所服的" + obj + "已分次化开";
+        if (f.Kind == "Wound" && f.Role("opponent").Name is { Length: > 0 } enemy)
+            return name + where + "被" + enemy + "重创";
         if (f.Kind == "Cut" && obj.Length == 0) return name + where + "伐去一株灵植";
         if (f.Kind == "Damage" && f.Role("item").Key != null) return name + "所用的" + obj + "受损";
         if (f.Kind == "Discover" && f.Role("work").Name is { Length: > 0 } bookName) obj = "《" + bookName.Trim('《', '》') + "》";
@@ -163,7 +177,15 @@ public sealed class Narrator
         if (f.Kind == "Born") return name + (string.IsNullOrEmpty(place) ? "出生" : "生于" + place);
         if (f.Kind == "JoinMaster") return string.IsNullOrEmpty(obj) ? name + "拜师" : name + "拜" + obj + "为师";
         if (f.Kind == "Graduate") return name + (string.IsNullOrEmpty(teacher) ? "出师" : $"自{teacher}门下出师");
-        if (f.Kind == "Failed") return name + where + "冲击" + obj + (style == Prose.Annals ? "未果" : "未成");
+        if (f.Kind == "Failed")
+        {
+            string reason = f.Reason switch
+            {
+                "xian.jindan_missing" => "未有金丹", "xian.yuanying_missing" => "元婴未成",
+                "xian.yuanshen_missing" => "元神未成", "yao.preparation_missing" => "准备不足", _ => ""
+            };
+            return name + where + "冲击" + obj + (reason.Length > 0 ? "，因" + reason + "未能如愿" : style == Prose.Annals ? "未果" : "未成");
+        }
         if (f.Kind == "Succeed") return name + "接掌" + obj;
         if (f.Kind == "Family") return name + "立族，号" + obj;
         if (f.Kind == "Loss") return name + "有" + f.Value + "人离世";
@@ -175,7 +197,7 @@ public sealed class Narrator
         }
         if (f.Kind is "Borrow" or "Claim" && f.Role("sect").Name is { Length: > 0 } sect) name += "向" + sect;
         if (f.Kind == "Give" && !string.IsNullOrEmpty(recipient)) return $"{name}将{obj}交给{recipient}";
-        if (f.Kind == "Kill" && string.IsNullOrWhiteSpace(obj)) return name + where + "有过一次击杀记录";
+        if (f.Kind == "Kill" && string.IsNullOrWhiteSpace(obj)) return name + where + "击杀了一名对手";
         if (f.Kind == "Kill" && f.Role("item").Name is { Length: > 0 } weapon) where += "持" + weapon;
         if (f.Kind is "Forge" or "Alchemy" or "Craft" or "Inscribe" && f.Value > 1) obj += "（共" + f.Value + "份）";
         return name + where + verb + obj;
@@ -192,45 +214,11 @@ public sealed class Narrator
         return years is > 1 and < 10 ? years + "年后，" : year + "年，";
     }
 
-    /// <summary>从相邻的真实出入配对、同一方的交锋和子嗣出生提炼一段经历。</summary>
-    private static Passage Summarize(Fact[] all, int index, string view)
-    {
-        var first = all[index];
-        int end = index;
-        string action;
-        if (first.Kind == "Enter" && first.Lead.Key == view)
-        {
-            while (end + 1 < all.Length && all[end].Kind == "Enter" && all[end + 1].Kind == "Exit" &&
-                   all[end].Lead.Key == view && all[end + 1].Lead.Key == view &&
-                   first.At.Space == all[end].At.Space && first.At.Space == all[end + 1].At.Space) end += 2;
-            if (end - index < 4) return null;
-            action = $"{GivenName(first.Lead)}先后{(end - index) / 2}次进出{GivenName(first.Role("place"))}";
-        }
-        else if (first.Kind == "Kill" && first.Lead.Key == view && string.IsNullOrWhiteSpace(first.Role("victim").Name))
-        {
-            while (end < all.Length && all[end].Kind == "Kill" && all[end].Lead.Key == view &&
-                   string.IsNullOrWhiteSpace(all[end].Role("victim").Name) && all[end].At.Space == first.At.Space) end++;
-            if (end - index < 2) return null;
-            action = $"{GivenName(first.Lead)}有{end - index}次击杀见于记载";
-        }
-        else if (first.Kind == "Born" && first.Lead.Key != view)
-        {
-            while (end < all.Length && all[end].Kind == "Born" && all[end].Parties.Any(p => p.Role == "parent" && p.Key == view)) end++;
-            if (end - index < 2) return null;
-            action = $"{GivenName(first.Parties.First(p => p.Key == view))}添了{end - index}个孩子";
-        }
-        else return null;
-        int startYear = first.At.Year, endYear = all[end - 1].At.Year;
-        string when = startYear == endYear ? startYear + "年" : $"{startYear}年至{endYear}年";
-        var proof = new Fact[end - index];
-        Array.Copy(all, index, proof, 0, proof.Length);
-        return new Passage(when + "，" + action + "。", proof);
-    }
-
     /// <summary>只组织传入的证据，缺失的前因不作推断。允许同一事件在多种视角里重排主语。</summary>
-    public Passage[] Write(IEnumerable<Fact> events, string viewpoint = null, Prose style = Prose.Life)
+    public Passage[] Write(IEnumerable<Fact> events, string viewpoint = null, Prose style = Prose.Life, Chronicle archive = null)
     {
         var sorted = events.OrderBy(f => f.At.Time).ThenBy(f => f.Id).ToArray();
+        if (chinese && style == Prose.Life && !string.IsNullOrEmpty(viewpoint)) return Life(sorted, viewpoint, archive);
         var paragraphs = new List<Passage>();
         var starts = new Dictionary<string, Fact>();
         int prior = 0;
@@ -238,15 +226,6 @@ public sealed class Narrator
         int streak = 0;
         for (int i = 0; i < sorted.Length; i++)
         {
-            if (chinese && style == Prose.Life && viewpoint != null && Summarize(sorted, i, viewpoint) is { } summary)
-            {
-                paragraphs.Add(summary);
-                previousLead = null;
-                streak = 0;
-                i += summary.Evidence.Count - 1;
-                prior = sorted[i].At.Year;
-                continue;
-            }
             var f = sorted[i];
             var evidence = new List<Fact> { f };
             string key = Relation(f);
@@ -337,10 +316,10 @@ public sealed class Narrator
     }
 
     /// <summary>较长传记在调用线程发布快照，写作线程不接触任何游戏对象。</summary>
-    public Task<Passage[]> WriteAsync(Fact[] facts, string viewpoint, Prose style, CancellationToken token)
+    public Task<Passage[]> WriteAsync(Fact[] facts, string viewpoint, Prose style, CancellationToken token, Chronicle archive = null)
     {
         var snapshot = (Fact[])facts.Clone();
-        return Task.Run(() => Write(snapshot, viewpoint, style), token);
+        return Task.Run(() => Write(snapshot, viewpoint, style, archive), token);
     }
 
     /// <summary>按实际纪年和已归档数量生成世纪卷首，选取重要事实作为卷内链接。</summary>

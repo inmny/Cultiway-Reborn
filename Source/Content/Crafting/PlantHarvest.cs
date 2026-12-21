@@ -306,6 +306,7 @@ internal static class PlantHarvest
             if (source.TryGetComponent(out ElementRoot root)) flower.AddComponent(root);
             IngredientColorService.Apply(flower);
             collector.GetExtend().AddSpecialItem(flower);
+            HistoryFacts.Item(collector, flower, "Gather");
             Autonomy.SupplyOrders.Offer(collector, flower);
             if (!side) Reset(plant, kind);
             return true;
