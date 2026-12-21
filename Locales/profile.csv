@@ -328,3 +328,20 @@ Cultiway.Profile.Years,年表,Dates
 Cultiway.Profile.Passages,篇章,Part
 Cultiway.Profile.Reading,正在展卷,Opening…
 Cultiway.Profile.Evidence,本段取自 {0} 条纪事,{0} records
+Cultiway.Profile.UnfoldKin,展开,Expand
+Cultiway.Profile.FoldKin,收起,Fold
+Cultiway.Profile.NextKin,展一代,Go deeper
+Cultiway.Profile.FoldAllKin,收拢,Fold all
+Cultiway.Profile.NoMoreKin,此支已到末端,End of branch
+Cultiway.Profile.KinPath,{0} 的{1},{0} · {1}
+Cultiway.Profile.KinGrandTeacher,师祖,Grandmaster
+Cultiway.Profile.KinElderTeacher,太师祖,Great-grandmaster
+Cultiway.Profile.KinGrandPupil,徒孙,Second-generation disciple
+Cultiway.Profile.KinLaterPupil,{0}代弟子,Disciple generation {0}
+Cultiway.Profile.KinEarlierTeacher,上溯{0}代师祖,Teacher {0} generations back
+Cultiway.Profile.KinGrandparent,祖辈,Grandparent
+Cultiway.Profile.KinGreatGrandparent,曾祖辈,Great-grandparent
+Cultiway.Profile.KinGrandchild,孙辈,Grandchild
+Cultiway.Profile.KinGreatGrandchild,曾孙辈,Great-grandchild
+Cultiway.Profile.KinAncestor,上溯{0}代,Ancestor {0} generations back
+Cultiway.Profile.KinDescendant,下传{0}代,Descendant {0} generations on

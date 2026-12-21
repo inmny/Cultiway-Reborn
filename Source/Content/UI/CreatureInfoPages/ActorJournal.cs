@@ -110,59 +110,6 @@ internal static class ActorJournal
             Describe(recent, WorldChronicle.Person(actor.id))) + "  >";
     }
 
-    /// <summary>师徒按关系反向索引查询。血亲沿原版家庭记录读取。</summary>
-    internal static void Relations(KinScroll list, Actor actor)
-    {
-        var owner = actor.GetExtend();
-        void Person(Actor other, string role, string extra = null)
-        {
-            if (other == null || other.isRekt() || other == actor) return;
-            list.Person(other.id, other.getName(), role, extra);
-        }
-        void Kin(Friflo.Engine.ECS.Entity entity, string role, MasterApprenticeRelation relation)
-        {
-            string detail = string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount);
-            if (entity.TryGetComponent(out ActorBinder binder)) { Person(binder.Actor, role, detail); return; }
-            long id = Persistence.WorldObjectSaveService.PersonId(entity);
-            if (Autonomy.People.Read(id) is not { } data) return;
-            list.Person(id, data.name, role, detail);
-        }
-        if (owner.HasMaster())
-        {
-            var link = owner.GetMasterRelation();
-            Kin(link.Master, "Teacher", link);
-        }
-        foreach (var entity in owner.E.GetIncomingLinks<MasterApprenticeRelation>().Entities)
-            if (entity.TryGetRelation<MasterApprenticeRelation, Friflo.Engine.ECS.Entity>(owner.E, out var relation))
-                Kin(entity, relation.IsSuccessor ? "Successor" : "Student", relation);
-        void Registered(long id, string role)
-        {
-            if (id <= 0 || Autonomy.People.Read(id) is not { } data) return;
-            list.Person(id, data.name, role);
-        }
-        if (owner.sect != null)
-        {
-            list.Organization(owner.sect.name, "Sect", "iconSect", nameof(SectPage));
-            if (owner.sect.GetLeaderActor() is { } leader) Person(leader, "SectHead");
-            else Registered(owner.sect.data.LeaderActorID, "SectHead");
-        }
-        if (actor.clan != null)
-        {
-            list.Organization(actor.clan.name, "Clan", "cultilog/log_cat_sect", nameof(ForcePage));
-            var steward = Autonomy.ClanLineage.Steward(actor.clan);
-            Person(steward, steward == actor.clan.getChief() ? "ClanChief" : "ClanSteward");
-            Person(Autonomy.ClanLineage.Successor(actor.clan), "ClanHeir");
-        }
-        if (YaoBeasts.SpiritBond.Other(actor) is { } partner)
-            Person(partner, YaoBeasts.SpiritBond.IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper");
-        foreach (var parent in actor.getParents()) Person(parent, "Parent");
-        if (World.world.units.get(actor.data.parent_id_1) == null) Registered(actor.data.parent_id_1, "Parent");
-        if (World.world.units.get(actor.data.parent_id_2) == null) Registered(actor.data.parent_id_2, "Parent");
-        if (actor.lover != null) Person(actor.lover, "Partner");
-        else Registered(Autonomy.PopulationRegister.SpouseOf(actor.id), "Partner");
-        foreach (var child in actor.getChildren(false)) Person(child, "Child");
-    }
-
     /// <summary>已学容器包含暂未装备对应兵器的战技。装备与其他来源再由统一能力入口补齐。</summary>
     private static void Abilities(CreatureInfoPage page, Actor actor)
     {

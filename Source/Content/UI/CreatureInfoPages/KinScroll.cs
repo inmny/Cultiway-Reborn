@@ -2,110 +2,105 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.UI;
-using Cultiway.UI.CreatureInfoPages;
 using Cultiway.UI.Prefab;
+using Cultiway.UI.CreatureInfoPages;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.UI;
 using static Cultiway.UI.UiJournal;
 using static Cultiway.UI.CreatureInfoPages.ActorOverview;
+using Node = Cultiway.Content.UI.CreatureInfoPages.KinNetwork.Node;
 
 namespace Cultiway.Content.UI.CreatureInfoPages;
 
-/// <summary>一次只取当前人物的直接关系。同一人的不同身份合在一个节点，沿节点换中心时复用人物志历史。</summary>
+/// <summary>沿亲族、师承和交游逐支查阅。窗口只持有本次展开的视图，回程按编号重读。</summary>
 internal sealed class KinScroll : JournalSpread
 {
-    /// <summary>身份与关联说明分开保存，名册人物只在明确访问时激活。</summary>
-    private sealed class Node(long id, string name, string chapter = null, string icon = null)
+    /// <summary>只给当前尺度下能辨认的人物分配原版人物帧与题签。</summary>
+    private sealed class Portrait
     {
-        internal readonly long Id = id;
-        internal readonly string Name = name, Chapter = chapter, Icon = icon;
-        internal readonly List<string> Roles = new();
-        internal string Detail;
-        internal Sprite Picture;
-        internal Vector2 Position;
-        internal string Key => Chapter ?? Id.ToString();
-    }
+        private readonly RectTransform root;
+        private readonly Image icon, wash;
+        private readonly Text name, role;
+        private readonly Outline backing;
+        private Node person;
 
-    /// <summary>只为视口内的支线创建控件。铜线沿同一方向共用竖干。</summary>
-    private sealed class Branch
-    {
-        internal readonly RectTransform Root;
-        internal readonly Image Icon, Line, Background, Stud;
-        internal readonly Text Name, Role;
-        internal Node Item;
-
-        internal Branch(RectTransform field)
+        internal Portrait(RectTransform view)
         {
-            Line = Block(field, "Branch", 0, 0, 1, 1, Ink.Divider);
-            Stud = Art(field, "Joint", 0, 0, 9, 9, UiInk.Gem);
-            Root = Block(field, "Person", 0, 0, 136, 46, Color.clear).rectTransform;
-            Background = Art(Root, "Ink", 0, 0, 136, 46, UiInk.Row);
-            Icon = Block(Root, "Portrait", 0, 0, 43, 43, Color.white);
-            Icon.preserveAspect = true;
-            Name = Label(Root, "Name", 0, 0, 84, 22, 13, Style.Ivory, TextAnchor.MiddleCenter);
-            Name.supportRichText = false;
-            Role = Label(Root, "Role", 0, 0, 84, 16, 10, Style.Jade, TextAnchor.MiddleCenter);
-            foreach (var rect in new[] { Icon.rectTransform, Name.rectTransform, Role.rectTransform })
-                rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+            root = Block(view, "Person", 0, 0, 0, 0, Color.clear).rectTransform;
+            root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
+            icon = Block(root, "Portrait", -13, -13, 26, 26, Color.white);
+            icon.preserveAspect = true;
+            wash = Art(root, "Caption", -36, 13, 72, 16, UiInk.Wash);
+            name = Label(root, "Name", -34, 13, 68, 16, 11, Style.Ivory, TextAnchor.MiddleCenter);
+            backing = name.gameObject.AddComponent<Outline>();
+            backing.effectColor = new Color32(247, 232, 195, 238);
+            backing.effectDistance = new Vector2(1, 1);
+            role = Label(root, "Role", 19, -9, 37, 18, 9, Style.Jade, TextAnchor.MiddleCenter);
+            name.supportRichText = role.supportRichText = false;
         }
 
-        internal void Bind(Node item, bool selected)
+        /// <summary>站立图借自总览，周围人物只用单帧。缩远时收起称谓。</summary>
+        internal void Bind(Node item, Vector2 p, float size, bool selected, bool centre, bool labels, bool roles)
         {
-            Item = item;
-            bool left = item.Position.x < 0;
-            float x = item.Position.x, y = item.Position.y;
-            Root.anchoredPosition = new Vector2(x, y);
-            Root.gameObject.SetActive(true);
-            Line.enabled = Stud.enabled = true;
-            Line.rectTransform.anchoredPosition = new Vector2(left ? -100 : 100, y);
-            Line.rectTransform.sizeDelta = new Vector2(38, selected ? 2 : 1);
-            Line.color = selected ? Ink.Gold : Ink.Divider;
-            Stud.rectTransform.anchoredPosition = new Vector2(left ? -81 : 81, y);
-            Icon.rectTransform.anchoredPosition = new Vector2(left ? -44 : 44, 0);
-            Icon.sprite = item.Picture;
-            Name.rectTransform.anchoredPosition = new Vector2(left ? 19 : -19, 8);
-            Role.rectTransform.anchoredPosition = new Vector2(left ? 19 : -19, -11);
-            Name.text = item.Name;
-            Role.text = string.Join(" · ", item.Roles.Select(T));
-            Background.enabled = selected;
-            Name.color = selected ? Style.Ivory : Ink.Ivory;
-            Role.color = selected ? Style.Gold : Ink.Jade;
+            item.Describe();
+            if (person != item)
+            {
+                person = item;
+                icon.sprite = item.Picture;
+                name.text = item.Name;
+                root.gameObject.SetActive(true);
+            }
+            root.anchoredPosition = p;
+            bool distant = size < .42f;
+            root.localScale = Vector3.one * (distant ? .82f : size);
+            icon.enabled = !centre && !distant;
+            name.enabled = labels;
+            wash.enabled = labels && (centre || selected);
+            backing.enabled = labels && !wash.enabled;
+            name.color = wash.enabled ? Style.Ivory : Ink.Ivory;
+            role.enabled = roles && !centre;
+            if (role.enabled)
+            {
+                role.text = item.Role;
+                role.color = item.Group == 2 ? Ink.Gold : Ink.Jade;
+            }
+            float y = distant ? -17 : centre ? -34 : -21;
+            name.rectTransform.anchoredPosition = wash.rectTransform.anchoredPosition = new Vector2(0, y);
         }
 
         internal void Clear()
         {
-            Root.gameObject.SetActive(false);
-            Icon.sprite = null;
-            Line.enabled = Stud.enabled = false;
-            Item = null;
+            if (person == null) return;
+            root.gameObject.SetActive(false);
+            icon.sprite = null;
+            person = null;
         }
     }
 
-    /// <summary>分组与当前观察的关系。切换人物时整批丢弃。</summary>
-    private readonly List<Node> all = new(), left = new(), right = new();
-    private readonly Dictionary<long, Node> people = new();
-    private readonly List<Branch> visible = new();
+    /// <summary>画心与工具栏在切换分支时复用。</summary>
+    private readonly List<Portrait> visible = new();
     private readonly Tab[] filters = new Tab[4];
-    private readonly Image[] trunks = new Image[4];
+    private readonly HashSet<Node> path = new();
     private RectTransform graph, footer;
+    private KinDrawing ink;
     private Image figure;
-    /// <summary>图集由总览持有，关系图只借用站立帧。</summary>
     private RawImage drawing;
-    private Text caption, selection, details, empty, zoom;
-    private Tab inspect, follow, forces;
+    private Text selection, details, empty, zoom;
+    private Tab inspect, follow, forces, toggle, next, fold;
     private UiViewportInput input;
+    private KinNetwork map;
     private Node chosen;
     private bool confirmed;
-    private long owner;
-    private int filter;
     private Vector2 pan;
     private float scale = 1;
-    private const float Step = 55;
+    private const float MinScale = .035f;
+    private int shownPercent;
 
+    /// <summary>复用人物志页面实例。</summary>
     internal static void Setup(CreatureInfoPage page) => page.gameObject.AddComponent<KinScroll>().Build();
 
-    /// <summary>卷内共用视口负责拖动、缩放和短按的区分，所有图形共用一个原点。</summary>
+    /// <summary>接入卷内视口和返回签，按钮与地图输入分开。</summary>
     private void Build()
     {
         BuildPaper();
@@ -122,256 +117,354 @@ internal sealed class KinScroll : JournalSpread
         input = frame.gameObject.AddComponent<UiViewportInput>();
         input.TransformView = TransformView;
         input.Pick = Pick;
-        graph = Block(frame.transform, "Branches", 283, 87, 0, 0, Color.clear).rectTransform;
-        graph.anchorMin = graph.anchorMax = new Vector2(.5f, .5f);
-        for (int i = 0; i < trunks.Length; i++) trunks[i] = Block(graph, "Stem", 0, 0, 1, 1, Ink.Divider);
-        Art(graph, "Foot", -45, 13, 90, 10, UiInk.Wash).color = new Color(1, 1, 1, .22f);
-        figure = Block(graph, "Centre", -37, -48, 74, 74, Color.white);
+        graph = frame.rectTransform;
+        ink = KinDrawing.Create(graph);
+        figure = Block(graph, "Centre", 0, 0, 39, 39, Color.white);
         figure.preserveAspect = true;
         drawing = new GameObject("Painting", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         drawing.transform.SetParent(graph, false);
         drawing.raycastTarget = false;
-        Place(drawing.rectTransform, -48, -58, 96, 84);
-        Art(graph, "NameInk", -59, 22, 118, 25, UiInk.Wash);
-        caption = Label(graph, "CentreName", -52, 22, 104, 25, 14, Style.Ivory, TextAnchor.MiddleCenter);
-        caption.supportRichText = false;
-        caption.color = Style.Ivory;
-        empty = Label(graph, "NoLinks", -137, 51, 274, 24, 11, Style.Muted, TextAnchor.MiddleCenter);
-        footer = Block(Paper, "Selection", 23, 234, 372, 39, Color.clear).rectTransform;
-        selection = Label(footer, "Subject", 0, 0, 193, 21, 12, Style.Gold);
-        selection.supportRichText = false;
-        details = Label(footer, "Transmission", 0, 20, 193, 16, 10, Style.Muted);
-        details.supportRichText = false;
-        follow = new Tab(footer, "Refocus", 199, 6, 81, 26, null, () => Open(true));
-        inspect = new Tab(footer, "VisitPerson", 284, 6, 82, 26, null, () => Open(false));
-        new Tab(Paper, "ZoomOut", 415, 240, 30, 26, null, () => TransformView(.8f, Vector2.zero, Vector2.zero)).Text.text = "−";
-        zoom = new Tab(Paper, "Recenter", 448, 240, 93, 26, null, Home).Text;
-        new Tab(Paper, "ZoomIn", 544, 240, 31, 26, null, () => TransformView(1.25f, Vector2.zero, Vector2.zero)).Text.text = "+";
+        Place(drawing.rectTransform, 0, 0, 57, 50);
+        figure.rectTransform.anchorMin = figure.rectTransform.anchorMax = new Vector2(.5f, .5f);
+        drawing.rectTransform.anchorMin = drawing.rectTransform.anchorMax = new Vector2(.5f, .5f);
+        empty = Label(graph, "NoLinks", 120, 136, 326, 24, 11, Style.Muted, TextAnchor.MiddleCenter);
+        footer = Block(Paper, "Selection", 22, 234, 558, 39, Color.clear).rectTransform;
+        selection = Label(footer, "Subject", 0, 0, 151, 21, 12, Style.Gold);
+        details = Label(footer, "Transmission", 0, 20, 151, 16, 10, Style.Muted);
+        selection.supportRichText = details.supportRichText = false;
+        toggle = new Tab(footer, "Branch", 155, 6, 48, 26, null, Toggle);
+        follow = new Tab(footer, "Refocus", 206, 6, 62, 26, null, () => Open(true));
+        inspect = new Tab(footer, "VisitPerson", 271, 6, 62, 26, null, () => Open(false));
+        next = new Tab(footer, "NextKin", 343, 6, 54, 26, null, () => { map.Next(); Rebuild(); });
+        fold = new Tab(footer, "FoldAllKin", 400, 6, 46, 26, null, () => Filter(map.Filter));
+        new Tab(footer, "ZoomOut", 453, 6, 25, 26, null, () => TransformView(.8f, Vector2.zero, Vector2.zero)).Text.text = "−";
+        zoom = new Tab(footer, "Recenter", 480, 6, 51, 26, null, Home).Text;
+        new Tab(footer, "ZoomIn", 533, 6, 25, 26, null, () => TransformView(1.25f, Vector2.zero, Vector2.zero)).Text.text = "+";
     }
 
-    /// <summary>分组只影响可见边，不改变原人物的实体关系。</summary>
-    private static int Group(string role) => role switch
-    {
-        "Teacher" or "Student" or "Successor" => 1,
-        "Partner" or "Parent" or "Child" or "Clan" or "ClanChief" or "ClanSteward" or "ClanHeir" => 2,
-        _ => 3
-    };
-
-    internal void Person(long id, string name, string role, string extra = null)
-    {
-        if (id <= 0 || id == owner) return;
-        if (!people.TryGetValue(id, out var item))
-        {
-            people.Add(id, item = new Node(id, name));
-            all.Add(item);
-        }
-        if (!item.Roles.Contains(role)) item.Roles.Add(role);
-        item.Detail ??= extra;
-    }
-
-    internal void Organization(string name, string role, string icon, string chapter)
-    {
-        var item = new Node(0, name, chapter, icon);
-        item.Roles.Add(role);
-        all.Add(item);
-    }
-
+    /// <summary>每次换人重新取得所属世界的关系和绘图资料。</summary>
     internal static void Show(CreatureInfoPage page, Actor actor)
     {
         var view = page.GetComponent<KinScroll>();
         view.ClearWorldBinding();
         view.BindHeading(actor, "Relations");
-        view.owner = actor.id;
-        view.caption.text = actor.getName();
+        view.map = new KinNetwork(actor);
         view.drawing.texture = WindowNewCreatureInfo.PortraitPainting;
-        view.drawing.enabled = view.drawing.texture != null;
-        view.figure.enabled = !view.drawing.enabled;
-        view.figure.sprite = view.figure.enabled ? Portrait(actor) : null;
+        view.figure.sprite = view.map.Root.Picture;
         view.forces.Text.text = nameof(ForcePage).Localize();
         view.forces.Select(false, WindowNewCreatureInfo.HasChapter(nameof(ForcePage)));
-        ActorJournal.Relations(view, actor);
+        view.follow.Text.text = T("Refocus");
+        view.next.Text.text = T("NextKin");
+        view.fold.Text.text = T("FoldAllKin");
         view.Filter(0);
     }
 
+    /// <summary>静止时只有中心人物的站立帧在播放。</summary>
     private void Update()
     {
         if (drawing.enabled) drawing.uvRect = ActorPortraitStage.PoseFrame(Mathf.FloorToInt(Time.unscaledTime * 5) % 16);
     }
 
-    private static Sprite Portrait(Actor unit) => ActorPortraitStage.Frame(unit) ?? unit.asset.getSpriteIcon();
-
-    /// <summary>师长与父母在左，弟子和子女在右。并列身份按现有分支较少的一侧落位。</summary>
+    /// <summary>切换关系类别，回到第一代。</summary>
     private void Filter(int index)
     {
-        filter = index;
-        left.Clear();
-        right.Clear();
+        map.Filter = index;
+        map.Expanded.Clear();
+        chosen = null;
+        confirmed = false;
+        Rebuild();
+    }
+
+    /// <summary>整代展开适配全幅，单支展开尽量保留选中者原屏幕位置。</summary>
+    private void Rebuild(bool anchor = false)
+    {
+        Vector2 pivot = chosen == null ? default : Project(chosen);
+        map.Build();
         for (int i = 0; i < filters.Length; i++)
         {
             int group = i;
-            filters[i].Text.text = T(filters[i].Button.name) + (i == 0 ? " · " + all.Count : "");
-            filters[i].Select(i == index, i == 0 || all.Any(n => n.Roles.Any(r => Group(r) == group)));
+            filters[i].Text.text = T(filters[i].Button.name) + (i == 0 ? " · " + (map.Nodes.Count - 1) : "");
+            filters[i].Select(i == map.Filter, i == 0 || map.Root.Links.Any(r => r.Group == group));
         }
-        foreach (var item in all)
-        {
-            string role = item.Roles.FirstOrDefault(r => index == 0 || Group(r) == index);
-            if (role == null) continue;
-            bool prior = role switch
-            {
-                "Parent" or "Teacher" or "SectHead" or "ClanChief" or "SpiritKeeper" => true,
-                "Student" or "Successor" or "Child" or "SpiritCompanion" or "ClanHeir" => false,
-                _ => left.Count <= right.Count
-            };
-            (prior ? left : right).Add(item);
-        }
-        Layout(left, -1, 0);
-        Layout(right, 1, 2);
-        empty.text = all.Count == 0 ? T("NoKin") : "";
-        confirmed = false;
-        chosen = left.FirstOrDefault() ?? right.FirstOrDefault();
-        Home();
+        empty.text = map.Nodes.Count == 1 ? T("NoKin") : "";
+        if (chosen == null || !map.Nodes.Contains(chosen)) chosen = map.Nodes.Skip(1).FirstOrDefault();
+        next.Select(false, map.Nodes.Any(n => !map.Expanded.Contains(n.Id) && n.Branch));
+        fold.Select(false, map.Expanded.Count > 1);
         ShowSelection();
-        UiInkVolume.Turn((RectTransform)input.transform);
+        if (anchor && chosen != null)
+        {
+            scale = Mathf.Min(scale, Mathf.Max(.63f, FitScale()));
+            pan = pivot - chosen.Position * scale;
+            ClampPan();
+            DrawView();
+        }
+        else Home();
+        UiInkVolume.Turn(graph);
     }
 
-    private void Layout(List<Node> nodes, int side, int stem)
+    /// <summary>再次选择人物或点击展开签会收放这一支。</summary>
+    private void Toggle()
     {
-        int range = nodes.Count >= 3 ? 1 : 0;
-        for (int i = 0; i < nodes.Count; i++)
-            nodes[i].Position = new Vector2(side * 187, nodes.Count == 2 ? 28 - i * Step : (range - i) * Step);
-        trunks[stem].enabled = nodes.Count > 0;
-        trunks[stem + 1].enabled = nodes.Count > 1;
-        if (nodes.Count == 0) return;
-        trunks[stem].rectTransform.anchoredPosition = new Vector2(side * 55, 0);
-        trunks[stem].rectTransform.sizeDelta = new Vector2(53, 1);
-        float top = nodes[0].Position.y, end = nodes[nodes.Count - 1].Position.y;
-        trunks[stem + 1].rectTransform.anchoredPosition = new Vector2(side * 81, (top + end) * .5f);
-        trunks[stem + 1].rectTransform.sizeDelta = new Vector2(1, top - end);
+        if (chosen == null || !chosen.Branch) return;
+        if (!map.Expanded.Remove(chosen.Id)) map.Expanded.Add(chosen.Id);
+        Rebuild(true);
     }
 
-    /// <summary>指针锚点缩放，允许上下拖到最后一位亲属。</summary>
+    /// <summary>以鼠标所在处缩放。</summary>
     private void TransformView(float factor, Vector2 anchor, Vector2 movement)
     {
-        float next = Mathf.Clamp(scale * factor, .7f, 2f);
-        pan = anchor + (pan - anchor) * (next / scale) + movement;
-        scale = next;
+        float ratio = Mathf.Clamp(scale * factor, MinScale, 2f);
+        pan = anchor + (pan - anchor) * (ratio / scale) + movement;
+        scale = ratio;
+        ClampPan();
         DrawView();
     }
+
+    /// <summary>留少量余地，防止靠边的名字或玉扣被切掉。</summary>
+    private void ClampPan()
+    {
+        var bounds = map.Bounds;
+        var centre = -bounds.center * scale;
+        float dx = Mathf.Max(0, bounds.width * scale / 2 - 270);
+        float dy = Mathf.Max(0, bounds.height * scale / 2 - 79);
+        pan.x = Mathf.Clamp(pan.x, centre.x - dx, centre.x + dx);
+        pan.y = Mathf.Clamp(pan.y, centre.y - dy, centre.y + dy);
+    }
+
+    /// <summary>缩至画心可以容纳的尺度，人数少时保持原生像素尺寸。</summary>
+    private float FitScale() => Mathf.Max(MinScale, Mathf.Min(1, Mathf.Min(550 / map.Bounds.width, 168 / map.Bounds.height)));
 
     private void Home()
     {
-        scale = 1;
-        pan = Vector2.zero;
+        scale = FitScale();
+        pan = -map.Bounds.center * scale;
         DrawView();
     }
 
+    private Vector2 Project(Node node)
+    {
+        var p = pan + node.Position * scale;
+        return new Vector2(Mathf.Round(p.x), Mathf.Round(p.y));
+    }
+
+    /// <summary>先画普通连线，再描当前路径，最后盖上玉扣和人物。最远处只画节点。</summary>
     private void DrawView()
     {
-        float horizontal = Mathf.Max(0, 268 * scale - 283);
-        float vertical = Mathf.Max(0, 85 * scale - 87);
-        float end = Mathf.Max(85, (Math.Max(left.Count, right.Count) - 2) * Step + 30);
-        pan.x = Mathf.Round(Mathf.Clamp(pan.x, -horizontal, horizontal));
-        pan.y = Mathf.Round(Mathf.Clamp(pan.y, -vertical, Mathf.Max(vertical, end * scale - 87)));
-        graph.anchoredPosition = pan;
-        graph.localScale = Vector3.one * scale;
-        zoom.text = T("Recenter") + " · " + Mathf.RoundToInt(100 * scale) + "%";
-        int slots = 0;
-        Draw(left);
-        Draw(right);
-        for (int i = slots; i < visible.Count; i++) visible[i].Clear();
-        void Draw(List<Node> nodes)
+        ink.Begin();
+        int percent = Mathf.RoundToInt(100 * scale);
+        if (percent != shownPercent)
         {
-            if (nodes.Count == 0) return;
-            float first = nodes[0].Position.y + pan.y / scale;
-            float limit = 87 / scale + 24;
-            int offset = Mathf.Max(0, Mathf.CeilToInt((first - limit) / Step));
-            for (int i = offset; i < nodes.Count && first - i * Step >= -limit; i++)
+            shownPercent = percent;
+            zoom.text = percent + "%";
+        }
+        foreach (var edge in map.Edges) DrawEdge(edge, false);
+        foreach (var edge in map.Edges) DrawEdge(edge, true);
+        int slot = 0;
+        captions.Clear();
+        float size = Mathf.Min(1.5f, scale);
+        foreach (var node in map.Nodes)
+        {
+            var p = Project(node);
+            if (Mathf.Abs(p.x) > 283 + 57 * size || Mathf.Abs(p.y) > 87 + 43 * size) continue;
+            bool selected = node == chosen, centre = node == map.Root;
+            float radius = Mathf.Max(1.5f, Mathf.Round((centre ? 24 : 15) * size));
+            Color accent = selected ? Ink.Health : centre || map.Expanded.Contains(node.Id) ? Ink.Jade : Ink.Muted;
+            ink.Mark(p, p, radius, accent);
+            if (scale < .42f)
             {
-                var item = nodes[i];
-                if (slots == visible.Count) visible.Add(new Branch(graph));
-                if (item.Picture == null)
+                if (centre || selected || node.Rings > 0)
                 {
-                    var unit = item.Id == 0 ? null : World.world.units.get(item.Id);
-                    item.Picture = unit != null && !unit.isRekt() ? Portrait(unit) :
-                        UiResources.GetSprite("cultiway/icons/" + (item.Icon ?? "iconMasterApprentice"));
+                    ink.Mark(p, p, radius + 1, Style.Gold);
+                    ink.Mark(p, p, radius, accent);
                 }
-                visible[slots++].Bind(item, item == chosen);
+                continue;
             }
+            ink.Mark(p, p, radius - 1, Style.Gold);
+            ink.Mark(p, p, radius - 2, centre ? Ink.Jade : new Color32(247, 232, 192, 255));
+            if (node.Branch)
+            {
+                var sign = p + new Vector2(radius * .83f, radius * .7f);
+                float r = Mathf.Max(4, 5 * size);
+                ink.Mark(sign, sign, r, selected ? Ink.Health : Ink.Jade);
+                var bar = Vector2.right * (r - 2);
+                ink.Mark(sign - bar, sign + bar, 1.3f, Style.Ivory);
+                if (!map.Expanded.Contains(node.Id))
+                {
+                    bar = Vector2.up * (r - 2);
+                    ink.Mark(sign - bar, sign + bar, 1.3f, Style.Ivory);
+                }
+            }
+            if (slot == visible.Count) visible.Add(new Portrait(graph));
+            visible[slot++].Bind(node, p, size, selected, centre, scale >= .53f || selected || centre, scale >= .94f && map.Nodes.Count <= 8);
+        }
+        if (scale < .42f)
+        {
+            // 远景只标出中心、所选和各簇主干，优先保留所选人物的全名。
+            if (chosen != null) Caption(chosen);
+            Caption(map.Root);
+            if (scale >= .18f)
+                foreach (var node in map.Nodes)
+                    if (node.Rings > 0 && node != chosen && node != map.Root) Caption(node);
+        }
+        for (int i = slot; i < visible.Count; i++) visible[i].Clear();
+        var position = Project(map.Root);
+        figure.rectTransform.anchoredPosition = drawing.rectTransform.anchoredPosition = position;
+        figure.rectTransform.localScale = drawing.rectTransform.localScale = Vector3.one * size;
+        drawing.enabled = scale >= .42f && drawing.texture != null;
+        figure.enabled = scale >= .42f && !drawing.enabled;
+
+        void Caption(Node node)
+        {
+            var p = Project(node);
+            if (Mathf.Abs(p.x) > 260 || p.y < -67 || p.y > 85) return;
+            foreach (var prior in captions)
+                if (Mathf.Abs(p.x - prior.x) < 59 && Mathf.Abs(p.y - prior.y) < 15) return;
+            captions.Add(p);
+            if (slot == visible.Count) visible.Add(new Portrait(graph));
+            visible[slot++].Bind(node, p, size, node == chosen, node == map.Root, true, false);
         }
     }
 
+    /// <summary>远景题签避让使用的屏幕位置。</summary>
+    private readonly List<Vector2> captions = new();
+
+    /// <summary>朱线标明来路，师承取青，血亲取铜。双重身份与反向传承沿各自方向略错开。</summary>
+    private void DrawEdge(KinNetwork.Edge edge, bool highlight)
+    {
+        bool direct = edge.Start.From == edge.End || edge.End.From == edge.Start;
+        bool incident = edge.Start == chosen || edge.End == chosen;
+        bool active = path.Contains(edge.Start) && path.Contains(edge.End) && direct || incident && confirmed;
+        // 总览按支系显示主干；多师、双亲等跨支关系在选中任一端时完整显示。
+        if (map.Nodes.Count > 60 && !direct && !incident) return;
+        if (active != highlight) return;
+        Vector2 a = Project(edge.Start), b = Project(edge.End);
+        if (Mathf.Min(a.x, b.x) > 285 || Mathf.Max(a.x, b.x) < -285 ||
+            Mathf.Min(a.y, b.y) > 89 || Mathf.Max(a.y, b.y) < -89) return;
+        var along = (b - a).normalized;
+        var normal = Vector2.Perpendicular(along);
+        var offset = normal * (edge.Group == 2 ? -2 : 2) * scale;
+        var tint = active ? Ink.Health : edge.Group == 1 ? Ink.Jade : edge.Group == 2 ? Ink.Divider : Ink.Muted;
+        bool longLink = (a - b).sqrMagnitude > 180 * 180 * scale * scale;
+        tint.a = active ? 1 : map.Nodes.Count > 30 && longLink ? .14f : scale >= .65f ? .76f : .47f;
+        ink.Mark(a + offset, b + offset, active ? 1.6f : 1, tint);
+        if (!edge.Directed || scale < .55f || !active && map.Nodes.Count > 30) return;
+        var tip = Vector2.Lerp(a, b, .54f) + offset;
+        var tail = tip - along * 4;
+        ink.Mark(tip, tail + normal * 2.4f, 1.25f, tint);
+        ink.Mark(tip, tail - normal * 2.4f, 1.25f, tint);
+    }
+
+    /// <summary>远景点选放大到人物，近景支持点按头像、姓名和右上角收放签。</summary>
     private void Pick(Vector2 point)
     {
-        Vector2 local = (point - pan) / scale;
-        foreach (var node in visible)
+        Node found = null;
+        float best = float.MaxValue;
+        float size = Mathf.Min(1.5f, scale);
+        foreach (var node in map.Nodes)
         {
-            if (node.Item == null) continue;
-            Vector2 delta = local - node.Item.Position;
-            if (Mathf.Abs(delta.x) > 68 || Mathf.Abs(delta.y) > 23) continue;
-            if (chosen == node.Item && confirmed) { Open(true); return; }
-            confirmed = true;
-            chosen = node.Item;
-            ShowSelection();
-            DrawView();
-            UiInkVolume.Turn(footer);
+            var d = point - Project(node);
+            float radius = Mathf.Max(5, (node == map.Root ? 25 : 20) * size);
+            bool label = scale >= .59f && Mathf.Abs(d.x) <= 35 * size && d.y < -12 * size && d.y > -31 * size;
+            if (d.sqrMagnitude >= best || d.sqrMagnitude > radius * radius && !label) continue;
+            best = d.sqrMagnitude;
+            found = node;
+        }
+        if (found == null) return;
+        if (found == map.Root && scale >= .59f) { WindowNewCreatureInfo.VisitChapter("Chronicle"); return; }
+        bool repeat = chosen == found && confirmed;
+        chosen = found == map.Root ? null : found;
+        confirmed = true;
+        if (scale < .59f)
+        {
+            scale = 1;
+            pan = -found.Position;
+            ClampPan();
+        }
+        else if (found.Branch && (repeat || (point - Project(found) - new Vector2(12, 10)*size).sqrMagnitude <= 49 * size * size))
+        {
+            Toggle();
             return;
         }
-        if (Mathf.Abs(local.x) <= 48 && Mathf.Abs(local.y) < 47) WindowNewCreatureInfo.VisitChapter("Chronicle");
+        ShowSelection();
+        DrawView();
+        UiInkVolume.Turn(footer);
     }
 
-
+    /// <summary>多代关系写明称谓相对谁，避免把徒孙标成卷主的弟子。</summary>
     private void ShowSelection()
     {
+        path.Clear();
+        for (var node = chosen; node != null; node = node.From) path.Add(node);
         bool person = chosen?.Id > 0;
-        selection.text = chosen == null ? caption.text : chosen.Name + " · " + string.Join(" · ", chosen.Roles.Select(T));
-        details.text = chosen?.Detail ?? (chosen == null ? "" : string.Format(T("KinCount"), left.Count + right.Count));
-        follow.Button.gameObject.SetActive(person);
-        follow.Text.text = T("Refocus");
-        inspect.Button.gameObject.SetActive(chosen != null);
+        chosen?.Describe();
+        chosen?.From.Describe();
+        selection.text = chosen == null ? map.Root.Name : chosen.Name + " · " + chosen.Title();
+        bool leaf = person && !chosen.Branch;
+        details.text = chosen == null ? "" : chosen.Detail ?? (leaf ? T("NoMoreKin") : string.Format(T("KinCount"), map.Nodes.Count - 1));
+        if (chosen?.Depth > 1)
+        {
+            var elders = map.Edges.Where(e => e.End == chosen && e.Directed && e.Group == chosen.Group)
+                .Select(e => e.Start).Distinct().Take(2).ToArray();
+            if (elders.Length > 1 && chosen.Group <= 2 && elders.Contains(chosen.From))
+            {
+                foreach (var elder in elders) elder.Describe();
+                details.text = T(chosen.Group == 1 ? "Teacher" : "Parent") + "  " + string.Join(" · ", elders.Select(n => n.Name));
+            }
+            else details.text = string.Format(T("KinPath"), chosen.From.Name, chosen.Role);
+        }
+        toggle.Text.text = T(person && map.Expanded.Contains(chosen.Id) && !leaf ? "FoldKin" : "UnfoldKin");
+        toggle.Select(false, person && !leaf);
+        follow.Select(false, person);
+        inspect.Select(false, chosen != null);
         inspect.Text.text = T(person ? "VisitPerson" : "InspectGroup");
     }
 
-    /// <summary>只在用户要求打开时解析当前实体，不能把失效编号跳转到另一个世界。</summary>
+    /// <summary>只有明确访问人物时才允许唤醒城册实体。</summary>
     private void Open(bool focus)
     {
-        if (chosen == null || WindowNewCreatureInfo.ViewedActor?.id != owner) return;
+        if (chosen == null || WindowNewCreatureInfo.ViewedActor?.id != map.Root.Id) return;
         if (chosen.Chapter != null) { WindowNewCreatureInfo.VisitChapter(chosen.Chapter); return; }
         var target = World.world.units.get(chosen.Id) ?? Autonomy.People.Activate(chosen.Id);
         if (target == null || target.isRekt()) { details.text = T("UnavailablePerson"); return; }
         WindowNewCreatureInfo.Visit(target, focus ? CreatureInfoSection.Relations : CreatureInfoSection.Overview);
     }
 
+    /// <summary>卷内历史只保留编号与镜头。返回后丢弃失去关联的分支。</summary>
     public override Action Remember()
     {
-        var key = chosen?.Key;
+        long id = chosen?.Id ?? 0;
         bool picked = confirmed;
         var position = pan;
         float ratio = scale;
-        int group = filter;
+        int group = map.Filter;
+        var branches = map.Expanded.ToArray();
         return () =>
         {
-            if (!isActiveAndEnabled) return;
-            Filter(group);
+            if (!isActiveAndEnabled || map == null) return;
+            map.Filter = group;
+            map.Expanded.Clear();
+            map.Expanded.UnionWith(branches);
+            Rebuild();
             confirmed = picked;
-            chosen = left.Concat(right).FirstOrDefault(n => n.Key == key) ?? chosen;
+            chosen = map.Nodes.Find(n => n.Id == id) ?? chosen;
             pan = position;
             scale = ratio;
-            DrawView();
+            ClampPan();
             ShowSelection();
+            DrawView();
         };
     }
 
+    /// <summary>关卷释放图和当前世界的图片。</summary>
     public override void ClearWorldBinding()
     {
         input.Cancel();
-        foreach (var branch in visible) branch.Clear();
+        foreach (var item in visible) item.Clear();
+        path.Clear();
         chosen = null;
         figure.sprite = null;
         drawing.texture = null;
-        owner = 0;
-        people.Clear();
-        all.Clear();
-        left.Clear();
-        right.Clear();
+        ink.Begin();
+        map = null;
     }
 }

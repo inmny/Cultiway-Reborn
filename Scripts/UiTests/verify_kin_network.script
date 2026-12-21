@@ -1,0 +1,206 @@
+using System;
+using System.Linq;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.UI;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只在独立游戏验证");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+async Task Wait(int frames = 18)
+{
+    for (int i=0; i<frames; i++) await Game.NextFrame();
+}
+await Wait(30);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block);
+Actor Create(string name)
+{
+    var unit = World.world.units.createNewUnit("human", tile, pAdultAge:true);
+    unit.setName(name);
+    return unit;
+}
+var people = "沈青玄 顾长风 唐月白 林琅 叶小满 江映川 柳长生 谢知秋 乔雪 陆微澜 李清和 秦照夜 许观澜 明溪 莫问舟 柳长生 沈临川 林清照 沈伯远 苏绣 沈清禾 沈南星 沈照 沈兰 沈云 沈晏 朱槿 沈归鸿 沈含章 沈知夏".Split(' ').Select(Create).ToArray();
+World.world.units.checkContainer();
+var actor = people[0];
+var owner = actor.GetExtend();
+owner.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 0f, 1.5f, 2.5f, 0f, 0f, 0f, 0f, 1f });
+Cultisyses.Xian.GrantToRealm(owner, XianLevels.Jindan);
+actor.setStatsDirty();
+actor.updateStats();
+void Teach(int teacher, int student) => people[student].GetExtend().E.AddRelation(new MasterApprenticeRelation
+{
+    Master = people[teacher].GetExtend().E,
+    TransferredCultibookCount = 2,
+    IsSuccessor = student == 4
+});
+void Born(int kid, int father, int mother = -1)
+{
+    people[kid].data.parent_id_1 = people[father].id;
+    if (mother >= 0) people[kid].data.parent_id_2 = people[mother].id;
+}
+Teach(1,0); Teach(2,0); Teach(0,3); Teach(0,4); Teach(0,5);
+Teach(6,1); Teach(6,2); Teach(7,2); Teach(3,8); Teach(4,8); Teach(4,9); Teach(5,10);
+Teach(11,6); Teach(11,7); Teach(12,7); Teach(8,13); Teach(9,14); Teach(10,15);
+Born(0,16,17); Born(16,18,19); Born(20,16,17); Born(21,16); Born(22,0); Born(23,0);
+Born(24,22); Born(25,22); Born(26,23); Born(27,18,19); Born(28,20); Born(29,26);
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Wait(45);
+var flags = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+var info = (WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance", BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
+void Check(bool ok,string why) { if (!ok) throw new Exception(why); }
+object Field(object instance,string name) => instance.GetType().GetField(name, flags).GetValue(instance);
+var camera = info.GetComponentInParent<Canvas>().rootCanvas.worldCamera;
+PointerEventData Hit(RectTransform rect, Vector2 offset)
+{
+    var ev = new PointerEventData(EventSystem.current) { position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center + offset)), eligibleForClick = true };
+    var hits = new List<RaycastResult>();
+    EventSystem.current.RaycastAll(ev,hits);
+    Check(hits.Count>0 && hits[0].gameObject.transform.IsChildOf(rect),"遮挡 " + rect.name + " " + ev.position);
+    ev.pointerPressRaycast = hits[0];
+    return ev;
+}
+void Click(RectTransform rect,Vector2 offset)
+{
+    var ev = Hit(rect,offset);
+    ExecuteEvents.Execute(rect.gameObject,ev,ExecuteEvents.pointerDownHandler);
+    ExecuteEvents.Execute(rect.gameObject,ev,ExecuteEvents.pointerUpHandler);
+    ExecuteEvents.Execute(rect.gameObject,ev,ExecuteEvents.pointerClickHandler);
+}
+void ButtonPress(string key)
+{
+    var button=info.GetComponentsInChildren<Button>().First(b=>b.name==key);
+    Check(button.interactable,"按钮不可用 " + key);
+    Click((RectTransform)button.transform, Vector2.zero);
+}
+async Task Shot(string name)
+{
+    await Wait(22);
+    Screen.Capture("lineage-"+name+".png");
+    await Wait(3);
+}
+ButtonPress("Relations");
+await Shot("all");
+var view = info.GetComponentsInChildren<MonoBehaviour>().First(b=>b.GetType().Name=="KinScroll");
+var rect = (RectTransform)Field(view,"graph");
+object Map() => Field(view,"map");
+object[] Nodes() => ((IEnumerable)Field(Map(),"Nodes")).Cast<object>().ToArray();
+bool Has(int id) => Nodes().Any(n=>(long)Field(n,"Id")==people[id].id);
+Vector2 Point(int id)
+{
+    var node = Nodes().Single(n=>(long)Field(n,"Id")==people[id].id);
+    return (Vector2)view.GetType().GetMethod("Project",flags).Invoke(view,new[]{node});
+}
+ButtonPress("Teaching");
+await Shot("master");
+Check(Nodes().Length==6,"双师与三弟子");
+ButtonPress("NextKin");
+await Shot("two");
+Check(Nodes().Length==11 && Has(8),"共享徒孙的编号应合并");
+Click(rect,Point(3));
+await Wait();
+ButtonPress("Branch");
+await Shot("fold");
+Check(Has(8) && !((HashSet<long>)Field(Map(),"Expanded")).Contains(people[3].id),"收起一支后徒孙失联");
+ButtonPress("Branch");
+await Wait();
+ButtonPress("NextKin");
+await Shot("three");
+Check(Nodes().Length==16 && Has(6) && Has(15),"同名与三代");
+Click(rect,Point(8));
+await Shot("shared");
+Check(rect.parent.GetComponentsInChildren<Text>().Any(t => t.text.Contains("徒孙")), "同向传承辈分");
+ButtonPress("Refocus");
+await Shot("focus");
+ButtonPress("JournalBack");
+await Shot("back");
+Check(Nodes().Length==16 && (long)Field(Field(view,"chosen"),"Id")==people[8].id,"未恢复原图");
+ButtonPress("Family");
+await Shot("family");
+ButtonPress("NextKin");
+await Shot("ancestors");
+Check(Has(18)&&Has(20)&&Has(25),"双亲、同辈与孙辈");
+ButtonPress("NextKin");
+await Shot("descendants");
+Check(Nodes().Length == 15 && Has(29) && Has(27),"曾孙与旁系");
+Click(rect,Point(29));
+await Wait();
+Check(rect.parent.GetComponentsInChildren<Text>().Any(t => t.text.Contains("曾孙辈")), "血缘辈分");
+ButtonPress("FoldAllKin");
+await Shot("home");
+Check(Nodes().Length==5,"收拢一代");
+ScrollWindow.hideAllEvent(false);
+await Wait();
+
+// 让师承成环，并让一百五十人同时有两位师父。仍由原有的反向索引提供关系。
+var extra = new List<Actor>();
+for (int i = 0; i < 480; i++)
+{
+    var item = Create("云门" + i);
+    extra.Add(item);
+    var master = i < 30 ? people[3 + i % 3] : extra[(i - 30) % 30];
+    item.GetExtend().E.AddRelation(new MasterApprenticeRelation { Master = master.GetExtend().E });
+    if (i >= 30 && i % 3 == 0)
+        item.GetExtend().E.AddRelation(new MasterApprenticeRelation { Master = extra[(i - 29) % 30].GetExtend().E });
+    if (i % 30 == 0) await Wait(1);
+}
+Teach(13,1);
+World.world.units.checkContainer();
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Wait(45);
+ButtonPress("Relations");
+await Wait();
+ButtonPress("Teaching");
+await Wait();
+ButtonPress("NextKin");
+await Wait();
+Check(Nodes().Length == 42, "未展开师门第一批");
+var watch = System.Diagnostics.Stopwatch.StartNew();
+ButtonPress("NextKin");
+watch.Stop();
+var expandMs = watch.Elapsed.TotalMilliseconds;
+await Shot("school");
+var count = Nodes().Length;
+Check(count == 496 && Nodes().Select(n => (long)Field(n,"Id")).Distinct().Count() == count, "循环或共享支系重复");
+var anchor = Point(3);
+Click(rect, anchor);
+await Wait();
+var drag = Hit(rect, Vector2.zero);
+ExecuteEvents.Execute(rect.gameObject, drag, ExecuteEvents.pointerDownHandler);
+ExecuteEvents.Execute(rect.gameObject, drag, ExecuteEvents.beginDragHandler);
+var samples = new List<double>();
+for (int i = 0; i < 90; i++)
+{
+    drag.position += new Vector2(i < 45 ? -8 : 8, 3 * Mathf.Sin(i * .2f));
+    watch.Restart();
+    ExecuteEvents.Execute(rect.gameObject, drag, ExecuteEvents.dragHandler);
+    watch.Stop();
+    samples.Add(watch.Elapsed.TotalMilliseconds);
+    await Game.NextFrame();
+}
+ExecuteEvents.Execute(rect.gameObject, drag, ExecuteEvents.pointerUpHandler);
+Check(!drag.eligibleForClick && Nodes().Length == count, "平移改变了展开内容");
+var pool = ((IList)Field(view,"visible")).Count;
+Check(pool < count, "全图建立了人物控件");
+ButtonPress("FoldAllKin");
+await Wait();
+Check(Nodes().Length == 6, "收拢后仍保留深层节点");
+ScrollWindow.hideAllEvent(false);
+await Wait();
+samples.Sort();
+return new { teachers = 16, family = 15, count, pool, expandMs, medianMs = samples[45], p95Ms = samples[85] };
