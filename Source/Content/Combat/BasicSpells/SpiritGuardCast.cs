@@ -38,10 +38,26 @@ internal sealed class SpiritGuardDamageHook : ICanInit
         AttackType attackType, ref float damage)
     {
         if (damage <= 0f) return;
-        if (SpiritGuards.TryGetValue(self.Base.id, out var guard))
+        var spaces = ModClass.I.SubWorldManager;
+        bool away = spaces.TryGetVisitor(self.Base.id, out long instance, out long local);
+        var body = away ? spaces.Get(instance)?.Combat?.ReadBody(local) : null;
+        if (!away && SpiritGuards.TryGetValue(self.Base.id, out var guard) && guard.Available > 0f)
             guard.Absorb(self, attacker, ref damage);
-        else if (ClayGuards.TryGetValue(self.Base.id, out var clay))
+        else if (!away && ClayGuards.TryGetValue(self.Base.id, out var clay) && clay.Available > 0f)
             clay.Absorb(self, attacker, ref damage);
+        else if (self.Protection is { } protection && protection.Available(spaces.TimeOf(self.Base)) is { } charge)
+        {
+            if (charge == protection.Clay && CombatDamageEffects.IsResolvingReaction) return;
+            float absorbed = charge.Absorb(self, spaces.TimeOf(self.Base), ref damage);
+            if (body?.Protection == charge && absorbed > 0f)
+                body.OnAbsorb?.Invoke(absorbed, ShieldAbsorptionScope.ContactFor(self) ?? body.Foot);
+        }
+        else if (body is { Protection: null, Shield: > 0f })
+        {
+            // 已保存的早期场内盾，以及没有法术持有者的额外盾值。
+            float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref body.Shield, self);
+            if (absorbed > 0f) body.OnAbsorb?.Invoke(absorbed, ShieldAbsorptionScope.ContactFor(self) ?? body.Foot);
+        }
     }
 }
 

@@ -1,4 +1,6 @@
 using System;
+using Cultiway.Content.Skills;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.Combat;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
@@ -9,14 +11,74 @@ using Fighter = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat.Fighter;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>需要原版人物、建筑或地块对象的作用，在注册处绑定相同操作的局部存储实现。</summary>
+/// <summary>法体从所属空间取得目标，按其实际身份、位置和结算结果提交作用。</summary>
 internal static class SpellOperations
 {
-    internal static Action<SpellEffectContext> Bind(Action<SpellEffectContext> native, Action<SpellEffectContext> local) =>
-        context =>
+    /// <summary>目标在当前空间中的身份与脚点。延迟回执同时核对原人物数据和进入场次。</summary>
+    internal readonly struct Recipient
+    {
+        internal readonly long Id;
+        internal readonly Actor Person;
+        internal readonly Fighter Body;
+        private readonly ActorData identity;
+        private readonly WorldSpellCast cast;
+        internal Recipient(WorldSpellCast cast, long id)
         {
-            if (context.World is WorldSpellCast { Local: not null }) local(context);
-            else native(context);
+            this.cast = cast;
+            Id = id;
+            Body = cast.Local?.Find(id);
+            Person = cast.ContactPerson(id);
+            identity = Person?.data;
+        }
+
+        internal bool Alive => cast.Local != null ? cast.Local.Owns(Body) && Body.Alive && Body.Person == Person :
+            identity != null && Person.data == identity && Person.isAlive();
+        internal Vector3 Foot => Body?.Foot ?? SpatialActorPose.Foot(Person);
+        internal float Height => Body?.Height ?? SpatialActorPose.Height(Person);
+        internal (float Current, float Maximum) Life => Person == null ? (Body.Health, Body.Maximum) : SpringHealCast.ReadLife(Person);
+        internal float Response => Body == null ? Mathf.Clamp01(Person.GetExtend().ForceResponseScale(cast.PresentAuthor)) :
+            Body.Allied(cast.LocalCaster) ? 1f : CombatControl.Multiplier(Body.Power - cast.CasterPower, ControlGroup.Motion);
+        internal object Lifetime => (object)Body ?? identity;
+
+        /// <summary>按原生命池实收。真实人物在洞天仍可恢复元神的生命池。</summary>
+        internal void Restore(SpellEffectContext effect, float requested, Vector3 point)
+        {
+            if (!Alive || requested <= 0 || !cast.Allows(point)) return;
+            float gain = 0;
+            var actor = Person;
+            var body = Body;
+            var world = cast;
+            if (!world.ConfirmEffect(effect.Part, Apply)) return;
+            effect.Emit(new SpellEvent(SpellEventKind.Healed, point, Id, gain, effect.Result.Direction,
+                recipientFoot: Foot));
+
+            bool Apply()
+            {
+                if (actor == null) gain = body.Heal(requested, world.Now);
+                else
+                {
+                    float before = SpringHealCast.ReadLife(actor).Current;
+                    CombatResourceEffects.RestoreHealth(actor, requested);
+                    gain = SpringHealCast.ReadLife(actor).Current - before;
+                    if (body != null && gain > 0)
+                    {
+                        body.Health = actor.data.health;
+                        body.LastHeal = world.Now;
+                    }
+                }
+                return gain > 0;
+            }
+        }
+    }
+
+    /// <summary>两界在场人物通过同一状态服务结算，只有演武替身和临时投影保留场内数值。</summary>
+    internal static Action<SpellEffectContext> OnPerson(Action<SpellEffectContext> apply, string key, float seconds, float pulse = 0f) =>
+        effect =>
+        {
+            var cast = Cast(effect);
+            if (cast.Local != null && cast.ContactPerson(effect.Result.Target) == null)
+                ApplyStatus(effect, key, seconds, pulse * cast.EffectScale);
+            else apply(effect);
         };
 
     internal static void Arrive(SpellEffectContext effect)
@@ -27,82 +89,10 @@ internal static class SpellOperations
 
     internal static void Revive(SpellEffectContext effect)
     {
-        if (Target(effect) is not { Alive: false } target) return;
+        if (Target(effect) is not { Active: true, Alive: false, Person: null } target) return;
         var cast = Cast(effect);
         if (!cast.ConfirmEffect(effect.Part, () => { target.Health = Mathf.Max(1, Mathf.RoundToInt(target.Maximum * .35f)); return true; })) return;
         effect.Emit(new SpellEvent(SpellEventKind.Arrived, target.Foot, target.Id, target.Health));
-    }
-
-    internal static void Summon(SpellEffectContext effect)
-    {
-        var cast = Cast(effect);
-        if (!cast.Allows(effect.Part.Step.Aim)) return;
-        Fighter ally = null;
-        if (!cast.ConfirmEffect(effect.Part, () => (ally = cast.Local.Add(effect.Part.Step.Aim, cast.LocalCaster.Friendly)) != null)) return;
-        effect.Emit(new SpellEvent(SpellEventKind.Arrived, ally.Foot, ally.Id));
-    }
-
-    internal static void Portal(SpellEffectContext effect)
-    {
-        var cast = Cast(effect);
-        if (!cast.Allows(effect.Part.Step.Aim)) return;
-        var target = cast.LocalCaster;
-        if (!cast.ConfirmEffect(effect.Part, () => { target.Move(effect.Part.Step.Aim); return true; })) return;
-        effect.Emit(new SpellEvent(SpellEventKind.Arrived, target.Foot, target.Id));
-    }
-
-    internal static void Freeze(SpellEffectContext effect)
-    {
-        var cast = Cast(effect);
-        cast.Local.FrozenUntil = cast.Local.Time + effect.Part.Duration;
-        foreach (var target in cast.LocalTargets(effect.Part.Volume.Centre, effect.Part.Volume.Half.x))
-        {
-            target.Apply("time", cast.Local.Time, effect.Part.Duration);
-            effect.Emit(Applied(target, "time", effect.Part.Duration));
-        }
-    }
-
-    internal static void TouchFire(SpellEffectContext effect)
-    {
-        var scene = Cast(effect).Local;
-        int cell = scene.Site(effect.Result.Point);
-        if (scene.Burning.Contains(cell)) effect.Emit(new SpellEvent(SpellEventKind.TileContact, effect.Result.Point, cell));
-    }
-
-    internal static void Extinguish(SpellEffectContext effect)
-    {
-        var scene = Cast(effect).Local;
-        if (!scene.Burning.Remove((int)effect.Result.Target)) return;
-        scene.Changes++;
-        effect.Emit(new SpellEvent(SpellEventKind.Extinguished, effect.Result.Point, effect.Result.Target, subject: SpellSubject.Tile));
-    }
-
-    internal static void Pull(SpellEffectContext effect)
-    {
-        var cast = Cast(effect);
-        var centre = effect.Part.Volume.Centre;
-        foreach (var target in cast.LocalTargets(centre, effect.Part.Volume.Reach))
-        {
-            var foot = target.Foot;
-            var end = Vector3.MoveTowards(foot, (Vector2)centre, .6f);
-            if (foot == end || cast.Local.Wall(Vector2Int.FloorToInt(end))) continue;
-            target.Move(end);
-            effect.Emit(new SpellEvent(SpellEventKind.Pulled, end, target.Id, Vector3.Distance(foot, end), from: foot));
-        }
-    }
-
-    internal static void DrainLife(SpellEffectContext effect)
-    {
-        var cast = Cast(effect);
-        var caster = cast.LocalCaster;
-        int gain = caster.Heal(effect.Result.Amount, cast.Local.Time);
-        if (gain > 0) effect.Emit(new SpellEvent(SpellEventKind.Healed, caster.Foot, caster.Id, gain));
-    }
-
-    internal static void Ignite(SpellEffectContext effect)
-    {
-        var scene = Cast(effect).Local;
-        if (scene.Burning.Add(scene.Site(effect.Result.Point))) scene.Changes++;
     }
 
     private static WorldSpellCast Cast(SpellEffectContext effect) => (WorldSpellCast)effect.World;
@@ -119,84 +109,176 @@ internal static class SpellOperations
             WorldSpellEffects.ApplyDamage(effect, amount * effect.Part.Step.EffectShare, element);
     };
 
-    internal static Action<SpellEffectContext> Restore(float amount) => effect =>
-    {
-        if (Target(effect) is not { Alive: true } target) return;
-        var cast = Cast(effect);
-        float scale = cast.EffectScale * effect.Part.Recipe.Potency * effect.Part.Step.EffectShare;
-        float requested = amount > 0 ? amount * scale : SpringHealCast.RequestRecovery((target.Health, target.Maximum), scale);
-        int added = 0;
-        if (cast.ConfirmEffect(effect.Part, () => (added = target.Heal(requested, cast.Local.Time)) > 0))
-            effect.Emit(new SpellEvent(SpellEventKind.Healed, target.Foot, target.Id, added, recipientFoot: target.Foot));
-    };
-
     internal static SpellEvent Applied(Fighter target, string key, float seconds, SpellGroundFootprint? ground = null) =>
         new SpellEvent(SpellEventKind.StatusApplied, target.Foot, target.Id, seconds,
             ground: ground, recipientFoot: target.Foot).WithStatus(new Core.Combat.StatusReceipt(null, default, key, seconds));
 
-    internal static Action<SpellEffectContext> Status(string key, float seconds, float pulse = 0) => effect =>
-        ApplyStatus(effect, key, seconds, pulse * Cast(effect).EffectScale);
-
-    internal static void ApplyStatus(SpellEffectContext effect, string key, float seconds, float damage = 0)
+    /// <summary>使用真实人物的状态实例。无人物的参演者只持有本场的一份状态。</summary>
+    internal static bool Affect(SpellEffectContext effect, string key, float seconds,
+        Func<Actor, StatusReceipt> attach, float pulse = 0)
     {
-        if (Target(effect) is not { Alive: true } target) return;
         var cast = Cast(effect);
+        var target = new Recipient(cast, effect.Result.Target);
+        if (!target.Alive || !cast.Allows(effect.Result.Point)) return false;
+        if (target.Person == null)
+        {
+            if (seconds > 0) return ApplyStatus(effect, key, seconds, pulse * cast.EffectScale);
+            return Clear(effect, key, SpellEventKind.StatusCleared);
+        }
+        StatusReceipt receipt = default;
+        if (!cast.ConfirmEffect(effect.Part, () => (receipt = attach(target.Person)).Changed)) return false;
+        effect.EmitStatus(receipt, target.Foot);
+        return true;
+    }
+
+    internal static bool ApplyStatus(SpellEffectContext effect, string key, float seconds, float damage = 0)
+    {
+        if (Target(effect) is not { Alive: true } target) return false;
+        var cast = Cast(effect);
+        if (target.Person != null && damage > 0 && key is "poison" or "burn")
+        {
+            StatusReceipt result = default;
+            bool ApplyPulse()
+            {
+                result = key == "poison"
+                    ? VenomDartCast.ApplyPoison(target.Person, cast.LocalCaster.Person, cast.CasterPower, seconds, damage)
+                    : CombatStatusEffects.ApplyTickingStatusResult(target.Person, StatusEffects.Burn, seconds, damage,
+                        ElementComposition.Static.Fire, cast.LocalCaster.Person);
+                return result.Changed;
+            }
+            if (!cast.ConfirmEffect(effect.Part, ApplyPulse)) return false;
+            effect.EmitStatus(result);
+            return true;
+        }
         double now = cast.Local.Time;
-        var group = target.Friendly == cast.LocalCaster.Friendly ? ControlGroup.None : CombatControl.NativeGroup(key);
+        var group = target.Allied(cast.LocalCaster) ? ControlGroup.None : CombatControl.NativeGroup(key);
         seconds = CombatControl.Duration(target.Balance, group, seconds, target.Power - cast.CasterPower, now);
-        if (seconds <= 0f || target.Status(key)?.Until >= now + seconds) return;
-        if (!cast.ConfirmEffect(effect.Part, () => target.Apply(key, now, seconds, damage) != null)) return;
+        if (seconds <= 0f || target.Status(key)?.Until >= now + seconds) return false;
+        if (!cast.ConfirmEffect(effect.Part, () => target.Apply(key, now, seconds, damage) != null)) return false;
         if (group != ControlGroup.None) target.Balance.Confirm(group, now, seconds);
         var hit = effect.Result;
         effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, target.Id, seconds,
             effect.Part.Frame.Forward, ground: hit.Ground, recipientFoot: target.Foot)
             .WithStatus(new Core.Combat.StatusReceipt(null, default, key, seconds)));
+        return true;
     }
 
-    internal static Action<SpellEffectContext> Clear(string key) => effect =>
+    /// <summary>真实人物先解除本人持有的状态。临时对象和无正式状态的效果仍从场内取回执。</summary>
+    internal static bool Clear(SpellEffectContext effect, string key, SpellEventKind kind)
     {
         var cast = Cast(effect);
-        if (Target(effect) is not { Alive: true } target ||
-            !cast.ConfirmEffect(effect.Part, () => target.Clear(key, cast.Local.Time))) return;
-        effect.Emit(new SpellEvent(SpellEventKind.StatusCleared, target.Foot, target.Id, 1,
-            effect.Part.Frame.Forward, recipientFoot: target.Foot));
-    };
+        if (Target(effect) is not { Alive: true } target) return false;
+        var asset = key switch
+        {
+            "poison" => StatusEffects.Poison, "burn" => StatusEffects.Burn,
+            "haste" => StatusEffects.HasteBlessing, "weakness" => StatusEffects.Weaken,
+            "concealed" => StatusEffects.Concealed, _ => null
+        };
+        StatusReceipt receipt = default;
+        bool Remove()
+        {
+            if (asset != null && target.Person != null)
+                receipt = CombatStatusEffects.RemoveStatusResult(target.Person, asset);
+            return receipt.Changed || target.Clear(key, cast.Local.Time);
+        }
+        if (!cast.ConfirmEffect(effect.Part, Remove)) return false;
+        if (receipt.Changed && kind == SpellEventKind.StatusCleared) effect.EmitStatus(receipt, target.Foot);
+        else effect.Emit(new SpellEvent(kind, target.Foot, target.Id, Mathf.Max(1, receipt.Removed),
+            effect.Part.Frame.Forward, SpellSubject.Actor, recipientFoot: target.Foot).WithStatus(receipt));
+        return true;
+    }
 
-    /// <summary>一次实际位移。沿每段检查阻挡，移动到最后可以落脚的位置。</summary>
-    internal static Action<SpellEffectContext> Move(float distance, float lift = 0) => effect =>
+    /// <summary>场地提供可达距离和实际位移。方向、起止拍、受阻与接招统一看原人物实际走过的距离。</summary>
+    internal static void Slide(SpellEffectContext effect, Recipient target, Vector2 axis, float distance,
+        float seconds, float minimum, float finish, bool pull = false, bool showReaction = false,
+        Action<SpellEvent> stopped = null, float requireDistance = 0f)
     {
         var cast = Cast(effect);
-        if (Target(effect) is not { Alive: true } target) return;
-        Vector3 from = target.Foot;
-        if (target.Friendly != cast.LocalCaster.Friendly)
+        if (!target.Alive || axis.sqrMagnitude < .000001f) return;
+        Vector3 start = target.Foot;
+        double began = cast.Now;
+        if (target.Body != null)
         {
-            float ratio = CombatControl.Multiplier(target.Power - cast.CasterPower, ControlGroup.Motion);
-            distance *= ratio;
-            lift *= ratio;
+            if (cast.Local.FrozenAt(target.Body)) return;
+            float clear = cast.Local.FirstWall(new SpellFlightSegment(start, start + (Vector3)axis * distance), 0);
+            if (clear <= 1f) distance = Mathf.Max(0, distance * clear - minimum);
         }
-        Vector2 axis = distance < 0 ? ((Vector2)(from - cast.Foot)).normalized : effect.Result.DirectionOr(effect.Part.Frame.Forward);
-        float travel = distance < 0 ? -Mathf.Min(-distance, Mathf.Max(0f, Vector2.Distance(from, cast.Foot) - .65f)) : distance;
-        Vector3 end = from;
-        int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(travel) * 5));
-        for (int i = 1; i <= steps; i++)
+        if (distance < minimum)
         {
-            var point = from + (Vector3)axis * (travel * i / steps);
-            if (cast.Local.Wall(Vector2Int.FloorToInt(point))) break;
-            end = point;
+            Complete(new SpellEvent(SpellEventKind.Blocked, start, target.Id, direction: axis), hit => effect.Emit(hit));
+            return;
         }
-        end.z = Mathf.Max(0, end.z + lift);
-        if (end == from || !cast.ConfirmEffect(effect.Part, () => { target.Move(end); return true; })) return;
-        effect.Emit(new SpellEvent(distance < 0 ? SpellEventKind.Pulled : SpellEventKind.Arrived,
-            end, target.Id, Vector3.Distance(from, end), axis, from: from, recipientFoot: end));
-    };
+        effect.AwaitResult(confirm => cast.ConfirmEffect(effect.Part, () =>
+        {
+            if (target.Body != null)
+                target.Body.Push(began, axis * distance, 0, seconds, point => Report(point, confirm));
+            else
+            {
+                ConstructedActorImpulse.BeginDirected(target.Person, axis * (distance / seconds), seconds,
+                    ConstructedAbilityService.BodyTerrain);
+                if (showReaction) ConstructedActorImpulse.ShowReaction(target.Person);
+                bool done = false;
+                cast.Batch.Enroll(() =>
+                {
+                    if (cast.Ended) return;
+                    double age = cast.Now - began;
+                    if (target.Alive && age < finish && (age < seconds || ConstructedActorImpulse.Owns(target.Person))) return;
+                    done = true;
+                    Report(target.Alive ? target.Foot : start, confirm);
+                }, () => done || cast.Ended);
+            }
+            return true;
+        }));
 
-    internal static void Brake(SpellEffectContext effect)
+        void Report(Vector3 point, Action<SpellEvent> confirm)
+        {
+            if (cast.Ended) return;
+            if (!target.Alive || target.Body == null && target.Person.under_forces)
+            {
+                Complete(default, confirm);
+                return;
+            }
+            float moved = Vector2.Dot(point - start, axis);
+            var kind = moved < minimum || moved + minimum < requireDistance ? SpellEventKind.Blocked :
+                pull ? SpellEventKind.Pulled : SpellEventKind.Arrived;
+            if (requireDistance > 0f && (point.z > .01f || Vector2.Distance(point, start) > requireDistance + minimum))
+                kind = SpellEventKind.Interrupted;
+            Complete(new SpellEvent(kind, point, target.Id, Mathf.Max(0, moved), axis, from: start, recipientFoot: point), confirm);
+        }
+
+        void Complete(SpellEvent result, Action<SpellEvent> confirm)
+        {
+            stopped?.Invoke(result);
+            confirm(result);
+        }
+    }
+
+    /// <summary>垂直作用交给场内同一受力过程，抛升后自然落回地面。向下施力只作用于离地目标。</summary>
+    internal static void Lift(SpellEffectContext effect, float height, float seconds)
+    {
+        var cast = Cast(effect);
+        var target = new Recipient(cast, effect.Result.Target);
+        if (!target.Alive || target.Body == null || cast.Local.FrozenAt(target.Body)) return;
+        Vector3 start = target.Foot;
+        float rise = Mathf.Max(0, height * target.Response * cast.EffectScale);
+        if (height > 0 ? rise <= 0 || start.z > .035f : start.z <= 0) return;
+        Vector2 axis = effect.Result.DirectionOr(effect.Part.Frame.Forward);
+        if (!cast.ConfirmEffect(effect.Part, () =>
+        {
+            target.Body.Push(cast.Now, Vector2.zero, rise, seconds);
+            return true;
+        })) return;
+        effect.Emit(new SpellEvent(SpellEventKind.Arrived, start, target.Id, rise > 0 ? rise : start.z,
+            axis, from: start, recipientFoot: start));
+    }
+
+    internal static void Brake(SpellEffectContext effect, float retain = 0, SpellEventKind result = SpellEventKind.Braked)
     {
         var cast = Cast(effect);
         if (Target(effect) is not { Alive: true } target || target.Velocity.sqrMagnitude < .001f) return;
         var motion = target.Velocity;
-        if (!cast.ConfirmEffect(effect.Part, () => { target.Velocity = default; return true; })) return;
-        effect.Emit(new SpellEvent(SpellEventKind.Braked, target.Foot, target.Id, motion.magnitude, motion.normalized));
+        if (retain >= 1 || !cast.ConfirmEffect(effect.Part, () => { target.Velocity *= retain; return true; })) return;
+        effect.Emit(new SpellEvent(result, target.Foot, target.Id, motion.magnitude * (1 - retain), motion.normalized));
     }
 
     /// <summary>以法体量出的落区为边界，只将实际覆盖的脚点送给效果规则。</summary>
@@ -225,13 +307,6 @@ internal static class SpellOperations
         }
     }
 
-    internal static void AtCaster(SpellEffectContext effect)
-    {
-        var caster = Cast(effect).LocalCaster;
-        if ((caster.Foot - effect.Result.Point).sqrMagnitude > effect.Part.Volume.Half.sqrMagnitude) return;
-        effect.Emit(new SpellEvent(SpellEventKind.Actor, caster.Foot, caster.Id, direction: effect.Part.Step.Forward));
-    }
-
     internal static void AtGround(SpellEffectContext effect)
     {
         var cast = Cast(effect);
@@ -250,27 +325,47 @@ internal static class SpellOperations
             direction: effect.Part.Step.Forward, subject: SpellSubject.Object));
     }
 
-    internal static Action<SpellEffectContext> Structure(SpellEventKind kind, int amount = 1) => effect =>
+    /// <summary>一处提交物件变化，统一认领编号、真实收支、按效果付款和后招回执。</summary>
+    internal static void ChangeObject(SpellEffectContext effect, SpellEventKind kind, int amount,
+        Func<float> writeBuilding, int reserve = 0)
     {
         var cast = Cast(effect);
-        var target = cast.Local.Structure;
-        if (target == null || target.Id != effect.Result.Target || !target.Alive) return;
-        int change = 0;
+        var hit = effect.Result;
+        if (!cast.Allows(hit.Point)) return;
+        float change = 0;
         if (!cast.ConfirmEffect(effect.Part, Apply)) return;
-        cast.Local.ObjectChanges++;
-        effect.Emit(new SpellEvent(kind, target.Foot, target.Id, change, effect.Part.Step.Forward, SpellSubject.Object));
+        if (cast.Local != null) cast.Local.ObjectChanges++;
+        effect.Emit(new SpellEvent(kind, hit.Point, hit.Target, change, hit.Direction, SpellSubject.Object));
+
         bool Apply()
         {
-            if (kind == SpellEventKind.Extinguished) change = target.Clear("burn", cast.Local.Time) ? 1 : 0;
-            else if (kind == SpellEventKind.StatusApplied) target.Apply("burn", cast.Local.Time, change = amount);
-            else if (kind == SpellEventKind.Damage)
+            if (cast.Local == null) return (change = writeBuilding()) > 0;
+            var target = cast.Local.Structure;
+            if (target == null || target.Id != hit.Target || !target.Alive) return false;
+            switch (kind)
             {
-                change = Math.Min(amount, target.Health);
-                target.Health -= change;
+                case SpellEventKind.Extinguished:
+                    change = target.Clear("burn", cast.Now) ? 1 : 0;
+                    break;
+                case SpellEventKind.StatusApplied:
+                    if (target.Has("burn", cast.Now)) return false;
+                    target.Apply("burn", cast.Now, amount);
+                    change = amount;
+                    break;
+                case SpellEventKind.Damage:
+                    int lost = Mathf.Clamp(amount, 0, Mathf.Max(0, target.Health - reserve));
+                    target.Health -= lost;
+                    change = lost;
+                    break;
+                case SpellEventKind.Grown:
+                    target.Growth += amount;
+                    change = amount;
+                    break;
+                case SpellEventKind.Repaired:
+                    change = target.Heal(amount, cast.Now);
+                    break;
             }
-            else if (kind == SpellEventKind.Grown) target.Growth += change = amount;
-            else change = target.Heal(amount, cast.Local.Time);
             return change > 0;
         }
-    };
+    }
 }

@@ -195,6 +195,11 @@ public struct ArtifactAbilityRuntimeEntry
     [Ignore]
     internal ArtifactSpellFollow spell_follow;
 
+    /// <summary>场地持有的持续效果。允许原有装备事件和属性读取，不让主图时钟重复扣费。</summary>
+    [Ignore]
+    internal Combat.SkillV4.ArtifactBattle scene_activity;
+    internal readonly bool Acting => activity_kind != ArtifactAbilityActivityKind.None || scene_activity != null;
+
     /// <summary>持续活动的权威作用点；部署、投影和定点领域共用。</summary>
     public Vector3 activity_position;
 

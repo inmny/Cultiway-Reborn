@@ -68,7 +68,7 @@ internal static class StoneAndCharmV4
             Windup = charm ? .19f : .30f,
             Duration = charm ? .42f : .16f,
             Contact = new ContactRule(stops, stops, force: charm ? 1f : 0f),
-            Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(touch => Apply(touch, charm), SpellOperations.Status(charm ? "charmed" : "petrified", charm ? CharmTime : StoneTime)), SpellRepeat.OncePerPart,
+            Effects = [new(SpellEventKind.Actor, touch => Apply(touch, charm), SpellRepeat.OncePerPart,
                 emits: SpellEventKind.StatusApplied)],
         };
     }
@@ -118,13 +118,23 @@ internal static class StoneAndCharmV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
-        Actor target = ReadTarget(world, hit.Target, charm);
+        Actor target = world.Local == null ? ReadTarget(world, hit.Target, charm) : world.ContactPerson(hit.Target);
+        if (world.Local != null && target == null)
+        {
+            SpellOperations.ApplyStatus(context, charm ? "charmed" : "petrified", charm ? CharmTime : StoneTime);
+            return;
+        }
         if (target == null) return;
 
         using var sourceScope = new Core.Combat.CombatControl.SourceScope(world.Caster, target, world.CasterPower);
         string id = charm ? CharmId : StoneId;
         float duration = charm ? CharmTime : StoneTime;
         if (!target.addStatusEffect(id, duration, false) || ActiveStatus(target, id) is not { } status) return;
+        if (world.Local != null)
+        {
+            context.EmitStatus(CombatStatusEffects.NativeApplication(target, id));
+            return;
+        }
         if (charm)
         {
             charms.Remove(target);

@@ -586,8 +586,11 @@ internal static class PatchActor
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.die))]
-    private static void killHimself_prefix(Actor __instance, bool pDestroy)
+    private static void killHimself_prefix(Actor __instance, ref bool pDestroy)
     {
+        // 当地已完成飞行者的落地和死亡帧，避免原版再在主图门口执行坠毁。
+        if (ModClass.I?.SubWorldManager?.IsAway(__instance) == true && Core.ActorAI.AerialActors.Owns(__instance))
+            pDestroy = true;
         if (__instance.isAlive() || pDestroy)
         {
             var ae = __instance.GetExtend();

@@ -8,7 +8,34 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>只登记实际落地的法域。主线程按附近地块查找，脉冲沿用原域的实时覆盖。</summary>
 internal sealed class SpellFieldIndex
 {
-    internal static readonly SpellFieldIndex Main = new();
+    /// <summary>随地面法域一起归属当前场地的时间区域。</summary>
+    internal readonly TimeStopV4.Areas Stops = new();
+    internal static SpellFieldIndex Main => Visuals.PixelFx.PixelWorldCast.Main.Fields;
+
+    // 主图没有洞天固定步的身体快照。只保留本轮和上一轮进入法体粗查的对象，所有阵位共用。
+    private Dictionary<long, Vector3> previousFeet = new(), currentFeet = new();
+    private double sampledAt = double.NegativeInfinity;
+
+    internal void BeginFrame(double time)
+    {
+        if (time == sampledAt) return;
+        sampledAt = time;
+        (previousFeet, currentFeet) = (currentFeet, previousFeet);
+        currentFeet.Clear();
+    }
+
+    /// <summary>瞬移和换层没有中间运动，下一次粗查从新脚点开始。</summary>
+    internal void ForgetFoot(long id)
+    {
+        previousFeet.Remove(id);
+        currentFeet.Remove(id);
+    }
+
+    internal Vector3 PreviousFoot(Actor actor, Vector3 foot)
+    {
+        currentFeet[actor.id] = foot;
+        return previousFeet.TryGetValue(actor.id, out var previous) ? previous : foot;
+    }
 
     /// <summary>只访问当前分区，重叠阵位取最危险的一片。实际命中仍由各自的地面节拍决定。</summary>
     internal float CostAt(Actor actor, Vector2 foot)
@@ -78,7 +105,7 @@ internal sealed class SpellFieldIndex
         /// <param name="world">寻找法域的施放。</param>
         internal bool Friendly(WorldSpellCast world)
         {
-            if (world.Local != null) return world.Local == cast.Local && world.LocalCaster.Friendly == cast.LocalCaster.Friendly;
+            if (world.Local != null) return world.Local == cast.Local && world.LocalCaster.Allied(cast.LocalCaster);
             Actor caster = world.Caster;
             if (cast == world || caster.id == owner) return true;
             Kingdom side = world.AttackKingdom ?? caster.kingdom;
@@ -234,9 +261,13 @@ internal sealed class SpellFieldIndex
     /// <summary>换世界时旧取样点立即失效。</summary>
     internal void Clear()
     {
+        Stops.Fields = System.Array.Empty<TimeStopV4.Field>();
         foreach (var entries in casts.Values)
             foreach (var entry in entries) entry.Removed = true;
         casts.Clear();
         blocks.Clear();
+        previousFeet.Clear();
+        currentFeet.Clear();
+        sampledAt = double.NegativeInfinity;
     }
 }

@@ -47,6 +47,12 @@ internal struct AbilityStep
         return step;
     }
 
+    /// <summary>只有含构造部件的动作才需要成对的扫掠路径，纯持械只收末端姿态。</summary>
+    internal readonly AbilityStep Collect(List<AbilityCapsule> before, List<AbilityCapsule> after,
+        ref AbilityPredictionPaths paths, bool materials) => cast.Plan.FormCount > 0
+        ? WithPredictionPaths(before, after, paths ??= new(), materials)
+        : WithEndContacts(after, materials);
+
     /// <summary>在同一独占任务内将前后形状配对并计算路径范围。</summary>
     internal readonly AbilityStep WithPredictionPaths(List<AbilityCapsule> before, List<AbilityCapsule> after,
         AbilityPredictionPaths paths, bool materials)
@@ -70,9 +76,45 @@ internal struct AbilityStep
     }
 }
 
+/// <summary>场地给出接触和下一次环境转折。撤回只涉及预测态，外部写入留给确认步骤。</summary>
+internal interface IAbilityPrediction<T> where T : struct
+{
+    T? Sample(double clock, ref float step, out double turn);
+    float Fraction(in T contact);
+    void Restore(float advance, T? contact);
+    void Replay(double until, float advance);
+}
+
 /// <summary>使用现有工作池批量推进构造，不创建新的线程池或在工作任务内嵌套调度。</summary>
 internal static class AbilityBatch
 {
+    internal static bool TurnWithin(double clock, double turn, float step)
+    {
+        float until = (float)(turn - clock);
+        return until > 0f && until < step && clock + until > clock;
+    }
+
+    /// <summary>所有场地先截到运动转折，再撤回过早接触之后的预测，整批只重算到第一处接触。</summary>
+    internal static float Predict<T, TSpace>(TSpace space, double clock, ref float step, out T? contact)
+        where T : struct where TSpace : IAbilityPrediction<T>
+    {
+        while (true)
+        {
+            contact = space.Sample(clock, ref step, out double turn);
+            if (!TurnWithin(clock, turn, step)) break;
+            space.Restore(0f, null);
+            step = (float)(turn - clock);
+            FrameWorkTrace.Count("motion.split");
+        }
+        if (contact is not { } hit) return step;
+        float fraction = Mathf.Clamp01(space.Fraction(in hit));
+        if (fraction >= 1f) return step;
+        float advance = step * fraction;
+        space.Restore(advance, hit);
+        space.Replay(clock + advance, advance);
+        return advance;
+    }
+
     /// <summary>每份任务连续处理的施放数，沿用先前数值基线的粒度。</summary>
     private const int Grain = 32;
 

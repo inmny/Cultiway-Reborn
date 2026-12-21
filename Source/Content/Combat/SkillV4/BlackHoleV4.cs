@@ -26,7 +26,7 @@ internal static class BlackHoleV4
     private const float CoreDamage = 8f;
 
     /// <summary>重叠黑洞共用人物自己的生效间隔，人物对象换人后随数据一起释放。</summary>
-    private static readonly ConditionalWeakTable<ActorData, PulseHistory> history = new();
+    private static readonly ConditionalWeakTable<object, PulseHistory> history = new();
 
     /// <summary>技能栏的点选入口与预览范围。</summary>
     internal static BasicSpellDefinition Definition { get; } = new(Id, "Cultiway.SkillV4.BlackHole",
@@ -51,13 +51,13 @@ internal static class BlackHoleV4
         Contact = new(SpellEventKind.Obstacle, SpellEventKind.Obstacle),
         ContactEvents =
         [
-            new(SpellEventKind.Released | SpellEventKind.Pulse, SpellOperations.Bind(Pulse, context => { SpellOperations.Pull(context); SpellOperations.Touch(context); }),
+            new(SpellEventKind.Released | SpellEventKind.Pulse, Pulse,
                 emits: SpellEventKind.Ground | SpellEventKind.Actor | SpellEventKind.Pulled | SpellEventKind.Obstacle,
                 cooldown: .01f),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(StrikeCore, SpellOperations.Damage(CoreDamage, new Cultiway.Core.ElementComposition(entropy: 1f))), emits: SpellEventKind.Damage | SpellEventKind.Blocked),
+            new(SpellEventKind.Actor, StrikeCore, emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
 
@@ -70,52 +70,51 @@ internal static class BlackHoleV4
     /// <param name="cast">实际施放。</param>
     /// <param name="point">暗核中心。</param>
     private static bool CentreIsOpen(WorldSpellCast cast, Vector2 point) =>
-        cast.Allows(point) && GroundCoverageV4.OpenGround(GroundCoverageV4.At(point));
+        cast.Allows(point) && cast.DryFoot(point, true);
 
     /// <summary>按这一拍的实际位置采集敌人，再逐个拉近，最后从拉动后的脚点确认是否触到内圈。</summary>
     /// <param name="effect">本次地面脉冲。</param>
     private static void Pulse(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        MapBox map = World.world;
         Vector3 centre = effect.Result.Point;
         if (effect.Part.Frame.Age >= effect.Part.Duration || !CentreIsOpen(cast, centre)) return;
 
         float radius = effect.Part.Volume.Half.x;
         float core = radius * (CoreRadius / Radius);
-        double now = map.getCurWorldTime();
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        Actor[] targets = CombatTargeting.EnemiesAround(centre, radius, enemies).ToArray();
+        double now = cast.Now;
+        var targets = cast.Opponents(centre, radius).ToArray();
         effect.Emit(new SpellEvent(SpellEventKind.Ground, centre, amount: radius));
 
         // 绊流会逐格检查短拉的路线。让它沿路使用黑洞自己的地块许可。
         ConstructionWorldScope scope = cast.Order.WorldScope;
         var pullScope = scope == null ? null :
             new ConstructionWorldScope(scope.IsValid, (_, tile) => scope.Allows(cast.WorldAbility, tile));
-        foreach (Actor target in targets)
+        foreach (var candidate in targets)
         {
-            if (target.data == null || target.isFlying()) continue;
-            Vector3 foot = SpatialActorPose.Foot(target);
+            var target = new SpellOperations.Recipient(cast, candidate.Id);
+            if (!target.Alive || target.Person?.isFlying() == true) continue;
+            Vector3 foot = target.Foot;
             if (foot.z > .01f || !GroundCoverageV4.Clear(cast, centre, foot)) continue;
 
-            PulseHistory timing = history.GetOrCreateValue(target.data);
+            PulseHistory timing = history.GetOrCreateValue(target.Lifetime);
             Vector2 inward = (Vector2)(centre - foot);
             if (inward.sqrMagnitude > core * core && Ready(now, timing.PulledAt) &&
-                UndertowCast.TryPull(map, pullScope, cast.Caster, target, centre, out var pull))
+                UndertowCast.TryPull(cast, pullScope, target.Id, centre, out var pull))
             {
                 timing.PulledAt = now;
                 if (pull.Distance >= UndertowCast.MinPull)
-                    effect.Emit(new SpellEvent(SpellEventKind.Pulled, pull.Stop, target.id, pull.Distance,
+                    effect.Emit(new SpellEvent(SpellEventKind.Pulled, pull.Stop, target.Id, pull.Distance,
                         pull.Direction, from: (Vector3)pull.Start));
                 if (pull.Blocked)
-                    effect.Emit(new SpellEvent(SpellEventKind.Obstacle, pull.Stop, target.id,
+                    effect.Emit(new SpellEvent(SpellEventKind.Obstacle, pull.Stop, target.Id,
                         direction: pull.Direction, subject: SpellSubject.Actor));
-                foot = SpatialActorPose.Foot(target);
+                foot = target.Foot;
                 inward = (Vector2)(centre - foot);
             }
 
             if (inward.sqrMagnitude <= core * core)
-                effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.id,
+                effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id,
                     direction: inward.normalized));
         }
     }
@@ -126,18 +125,17 @@ internal static class BlackHoleV4
     {
         var cast = (WorldSpellCast)effect.World;
         Vector3 centre = effect.Part.Frame.Position;
-        Actor target = World.world.units.get(effect.Result.Target);
-        if (effect.Part.Ended || !CentreIsOpen(cast, centre) || target?.data == null || target.isFlying()) return;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        if (!enemies.Matches(target)) return;
-
-        Vector3 foot = SpatialActorPose.Foot(target);
+        var target = new SpellOperations.Recipient(cast, effect.Result.Target);
+        if (effect.Part.Ended || !CentreIsOpen(cast, centre) || !target.Alive || target.Person?.isFlying() == true) return;
+        if (target.Body != null ? target.Body.Allied(cast.LocalCaster) :
+            !new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom).Matches(target.Person)) return;
+        Vector3 foot = target.Foot;
         float core = effect.Part.Volume.Half.x * (CoreRadius / Radius);
         if (foot.z > .01f || ((Vector2)(foot - centre)).sqrMagnitude > core * core ||
             !GroundCoverageV4.Clear(cast, centre, foot) || !cast.Allows(effect.Result.Point)) return;
 
-        PulseHistory timing = history.GetOrCreateValue(target.data);
-        double now = World.world.getCurWorldTime();
+        PulseHistory timing = history.GetOrCreateValue(target.Lifetime);
+        double now = cast.Now;
         if (!Ready(now, timing.StruckAt)) return;
         timing.StruckAt = now;
         WorldSpellEffects.ApplyDamage(effect, CoreDamage, new ElementComposition(entropy: 1f));
@@ -156,7 +154,7 @@ internal static class BlackHoleV4
     }
 
     /// <summary>提供真实作用轮廓，并把世界结果交给本招的画法。</summary>
-    private sealed class VortexShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts
+    private sealed class VortexShape : SpellShape, IWorldSpellPlacement, ISceneContacts
     {
         /// <summary>外圈就是最大牵引范围。</summary>
         /// <param name="frame">本份黑洞此时的位置和大小。</param>

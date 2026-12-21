@@ -14,7 +14,7 @@ internal static class SnuffGleamV4
 {
     private const SpellEventKind Stops = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Interrupted;
     private static readonly ConditionalWeakTable<WorldSpellCast, Dictionary<int, Target>> targets = new();
-    private static readonly EffectRule clearBoost = new(SpellEventKind.Actor, SpellOperations.Bind(RemoveBoost, SpellOperations.Clear("boost")),
+    private static readonly EffectRule clearBoost = new(SpellEventKind.Actor, RemoveBoost,
         SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared);
 
     internal static SpellRecipe Recipe { get; } = new(new RibbonShape())
@@ -34,10 +34,10 @@ internal static class SnuffGleamV4
 
     private static void RemoveBoost(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        Target target = Find(world, context.Part.Step.Index);
-        if (target?.HoldsBoost(world) != true || !world.Allows(context.Result.Point)) return;
-        context.EmitStatus(CombatStatusEffects.RemoveVanillaResult(target.Actor, SnuffGleamCast.BoostId));
+        var cast = (WorldSpellCast)context.World;
+        if (cast.Local == null && Find(cast, context.Part.Step.Index)?.HoldsBoost(cast) != true) return;
+        SpellOperations.Affect(context, "boost", 0,
+            actor => CombatStatusEffects.RemoveVanillaResult(actor, SnuffGleamCast.BoostId));
     }
 
     private static ActiveAbilityTarget AimAt(WorldSpellCast world, Actor actor) => new(actor, actor.current_position,

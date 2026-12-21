@@ -29,7 +29,7 @@ internal static class FrostFoldV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Slow, SpellOperations.Status("slow", FrostFoldCast.SlowTime)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(Slow, "slow", FrostFoldCast.SlowTime), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 StartFold(in CastAim aim, Vector3 slot) =>
@@ -42,11 +42,11 @@ internal static class FrostFoldV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
-        Actor actor = World.world.units.get(hit.Target);
+        Actor actor = world.ContactPerson(hit.Target);
         if (actor?.data == null || !world.Allows(hit.Point) ||
             CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Slow, out _)) return;
         var status = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Slow, FrostFoldCast.SlowTime,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, FrostFoldCast.SlowStats);
+            world.PresentAuthor, world.CasterPower, ConstructionStatusApplication.Stack, FrostFoldCast.SlowStats);
         context.EmitStatus(status);
     }
 

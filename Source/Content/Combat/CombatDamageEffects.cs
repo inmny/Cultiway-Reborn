@@ -50,7 +50,9 @@ public static class CombatDamageEffects
         hit.ContactPoint = point;
         hit.Damage *= scale;
         hit.Observation = new DamageObservation(hit.AttackerID, target, settled) { Pending = true };
-        return EventSystemHub.TryPublish(hit);
+        if (!Visuals.PixelFx.PixelWorldCast.Main.Timeline.Resolving) return EventSystemHub.TryPublish(hit);
+        Core.EventSystem.Systems.GetHitEventSystem.Resolve(hit);
+        return true;
     }
 
     /// <summary>按元素组成计入施术者精通，留下这次新法术在交锋和命中时共用的伤害。</summary>

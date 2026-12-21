@@ -1,0 +1,99 @@
+// 独立游戏压缩日历。依次检查自然运行、受控断供、读档、恢复与撤离。
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+string Fingerprint() => Newtonsoft.Json.JsonConvert.SerializeObject(Sites().Select(s => new
+{
+    layout = Read(s, "Layout"), door = Read(s, "Entrance"), stage = Read(s, "Stage"),
+    contents = Read(Interior(s), "Resources"), animals = ((IDictionary)Read(Interior(s), "Animals")).Count
+}));
+var notes = new List<object>();
+var site = Sites().First(s => Read(s, "Benefit").ToString() == "Growth");
+int center = (int)Read(site, "Tile");
+int Month() => (int)Read(site, "Months");
+async System.Threading.Tasks.Task Advance(int months, bool? feed)
+{
+    int from = Month();
+    Config.paused = false;
+    for (int i = 0; i < 8000 && Month() - from < months; i++)
+    {
+        if (feed.HasValue)
+        {
+            WorldWakanService.SetClean(center, feed.Value ? 10 : 0);
+            WorldWakanService.SetDirty(center, feed.Value ? 0 : 80);
+        }
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+    Check(Month() - from >= months, "世界未推进完指定月份");
+    foreach (var place in Sites())
+    {
+        double balance = (double)Read(place, "Received") - (double)Read(place, "Spent") - (float)Read(place, "Reserve");
+        Check(Math.Abs(balance) < .001, "各地点实收与消耗不守恒");
+    }
+    notes.Add(new { month = Month(), health = Read(site, "Health"), stage = Read(site, "Stage") });
+}
+WorldCalendar.SetDaySeconds(.1f);
+Config.setWorldSpeed("x40", false);
+await Advance(120, null);
+Check(((IDictionary)Read(Interior(site), "Animals")).Values.Cast<object>().Any(a => (int)Read(a, "Sequence") > 0), "动物未活动");
+await Advance(32, false);
+Check((int)Read(site, "Stage") == 2, "断供后未枯竭");
+var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ecology-save");
+Directory.CreateDirectory(directory);
+string before = Fingerprint();
+SaveManager.saveWorldToDirectory(directory);
+var previous = World.world.map_stats;
+World.world.save_manager.loadWorld(directory);
+await Game.WaitUntil(() => World.world.map_stats != previous && !SmoothLoader.isLoading() && WorldboxGame.I.SpiritVeins.IsReady, 3600);
+Config.paused = true;
+Check(!Cultiway.ModClass.I.WorldSaves.LastReport.RequiresBackup && before == Fingerprint(), "读档改变分区或存量");
+site = Sites().Single(s => (int)Read(s, "Tile") == center);
+Config.setWorldSpeed("x10", false);
+await Advance(50, true);
+Check((int)Read(site, "Stage") < 2, "复供无效");
+Config.setWorldSpeed("x1", false);
+var tile = World.world.tiles_list[center];
+var person = World.world.units.createNewUnit("human", World.world.GetTile(tile.x, tile.y - 1), pAdultAge: true);
+World.world.units.checkContainer();
+long id = (long)Read(Interior(site), "InstanceId");
+Check((bool)Call(manager, "TryEnter", id, person), "无法进入");
+tile.building.startDestroyBuilding();
+Config.paused = false;
+await Game.WaitUntil(() => tile.building == null, 600);
+Call(Field(), "Refresh");
+Config.paused = true;
+Check(person.isAlive() && !(bool)Call(manager, "IsAway", person) && Worlds().All(w => (long)Read(w, "InstanceId") != id),
+    "断门后没有归还访客或清除内景");
+return notes;

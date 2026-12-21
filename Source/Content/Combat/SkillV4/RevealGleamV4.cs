@@ -18,17 +18,13 @@ internal static class RevealGleamV4
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ClearConcealed, SpellOperations.Clear("concealed")), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
+            new(SpellEventKind.Actor, ClearConcealed, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
         ],
     };
 
     private static void ClearConcealed(SpellEffectContext context)
     {
-        var cast = (WorldSpellCast)context.World;
-        SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
-        if (actor?.data == null || !actor.isAlive() || !cast.Allows(touch.Point)) return;
-        context.EmitStatus(Reveal(actor));
+        SpellOperations.Affect(context, "concealed", 0, Reveal);
     }
 
     private static float SweepTime(float scale) => Mathf.Lerp(SweepFor, .95f, Mathf.InverseLerp(1f, 1.8f, scale));
@@ -147,7 +143,7 @@ internal static class RevealGleamV4
             {
                 drawing?.Dispose();
                 drawScale = scale;
-                drawing = new RevealGleamDrawing(root, point, frame.Forward, ShinesOn, PassesTile, reach, band);
+                drawing = new RevealGleamDrawing(root, point, frame.Forward, ShinesOn, PassesTile, reach, band, cast.Local != null);
             }
             drawing.Place(point, frame.Position.z);
             drawing.Draw(gather, front, recovery, time, gleams);

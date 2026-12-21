@@ -320,27 +320,25 @@ internal static partial class ArtifactSpatialAttackExecution
             target = context.TargetObj;
         }
 
-        Vector2 desiredDirection = ArtifactSpatialMotionTools.DirectionTo(
-            position.v2,
-            target.current_position,
-            motion.direction);
         context.TargetPos = target.GetSimPos();
-        context.TargetDir = desiredDirection;
-        float speed = ResolvePursuitSpeed(ref motion, desiredDirection, deltaTime);
+        context.TargetDir = Pursue(ref motion, ref position, ref rotation, target.current_position,
+            motion.spatial_model ? TargetHeight(target) : 0f, deltaTime);
+    }
+
+    /// <summary>主图、洞天和演武的追剑都按当前夹角加速，靠近目标时约束转弯半径。</summary>
+    internal static Vector2 Pursue(ref ArtifactSpatialAttackMotion motion, ref Position position, ref Rotation rotation,
+        Vector2 target, float height, float deltaTime)
+    {
+        Vector2 desired = ArtifactSpatialMotionTools.DirectionTo(position.v2, target, motion.direction);
+        float speed = ResolvePursuitSpeed(ref motion, desired, deltaTime);
         if (motion.spatial_model)
         {
-            speed = LimitTurnSpeed(speed, motion.turn_rate, Vector2.Distance(position.v2, target.current_position));
+            speed = LimitTurnSpeed(speed, motion.turn_rate, Vector2.Distance(position.v2, target));
             motion.current_speed = speed;
-            AimHeight(ref position, ref rotation, TargetHeight(target), speed, deltaTime);
+            AimHeight(ref position, ref rotation, height, speed, deltaTime);
         }
-        ArtifactSpatialMotionTools.Advance(
-            ref position,
-            ref rotation,
-            ref motion.direction,
-            desiredDirection,
-            speed,
-            motion.turn_rate,
-            deltaTime);
+        ArtifactSpatialMotionTools.Advance(ref position, ref rotation, ref motion.direction, desired, speed, motion.turn_rate, deltaTime);
+        return desired;
     }
 
     private static void UpdatePiercing(

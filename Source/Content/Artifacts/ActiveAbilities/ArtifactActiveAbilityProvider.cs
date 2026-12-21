@@ -14,7 +14,7 @@ namespace Cultiway.Content.Artifacts.ActiveAbilities;
 /// <summary>
 /// 将每件已装备法器上的主动能力实例分别暴露给统一主动能力系统。
 /// </summary>
-internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider, Core.Combat.Tactical.ICombatCounterTiming
+internal sealed class ArtifactActiveAbilityProvider : Combat.ISpatialAbility, Core.Combat.Tactical.ICombatCounterTiming
 {
     /// <summary>器物启动至少留出原有起势时间。真正的能力受理、冷却和借用由原物品复核。</summary>
     float Core.Combat.Tactical.ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target) =>
@@ -23,6 +23,10 @@ internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider, Co
     public const string ProviderId = "content.artifact";
 
     public string Id => ProviderId;
+
+    /// <summary>从能力定义取得实际投送能力，未提供相应形体的器物不在异地尝试启动。</summary>
+    public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
+        TryResolve(caster, handle, out var entry) && entry.Asset.active_use?.Spatial == true;
 
     public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
     {
@@ -78,7 +82,8 @@ internal sealed class ArtifactActiveAbilityProvider : IActiveAbilityProvider, Co
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
 
         ArtifactAbilityExecutionContext context = new(caster.E, handle.Source, resolved.Relation.state);
-        float cooldown = ArtifactAbilityLifecycle.GetCooldownRemaining(resolved.Runtime);
+        float cooldown = Mathf.Max(0f, (float)(resolved.Runtime.cooldown_until -
+            ArtifactAbilityLifecycle.CooldownClock(resolved.Asset, context)));
         if (resolved.Runtime.activity_kind != ArtifactAbilityActivityKind.None)
         {
             return new ActiveAbilityControlState(

@@ -25,6 +25,12 @@ public abstract class SubWorldGeneratorAsset : Asset
 /// <summary>保存生成器构造完成、等待 Runtime 接管的初始场景。</summary>
 internal sealed class SubWorldGeneratedScene
 {
+    /// <summary>生成器明确给出的可用建筑编号和来源分区。</summary>
+    internal System.Collections.Generic.Dictionary<int, RegionPart> ResourceRegions { get; set; }
+
+    /// <summary>可复建的原建筑编号。</summary>
+    internal int Relic { get; set; }
+
     internal SubWorldGeneratedScene(
         SubWorldMapData mapData,
         SubWorldSpawnPoint[] spawnPoints,

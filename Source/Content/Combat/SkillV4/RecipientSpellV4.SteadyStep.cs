@@ -18,7 +18,7 @@ internal static partial class RecipientSpellV4
 
     internal static SpellRecipe SteadyStep { get; } = WithEffect(new SteadyShape(),
         ContactTime - SlideContact, SlideContact, FollowSlide,
-        new EffectRule(SpellEventKind.Actor, SpellOperations.Bind(Steady, SpellOperations.Brake), SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
+        new EffectRule(SpellEventKind.Actor, Steady, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived),
         AtSlide);
 
     private static Vector3 AtSlide(in CastAim aim, Vector3 slot) => slot;
@@ -28,6 +28,11 @@ internal static partial class RecipientSpellV4
 
     private static void Steady(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Brake(context, result: SpellEventKind.Arrived);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
         if (!slides.TryGetValue(context.Part, out HeldSlide slide) || slide.Receiver.id != hit.Target ||

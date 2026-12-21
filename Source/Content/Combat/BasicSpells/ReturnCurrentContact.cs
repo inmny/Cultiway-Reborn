@@ -7,7 +7,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static partial class ReturnCurrentCast
 {
 
-    internal static bool FirstEnemy(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+    internal static bool FirstEnemy(SkillV4.WorldSpellCast cast, in AbilityCapsule first,
         in AbilityCapsule last, Dictionary<long, AbilityCapsule> previous, Dictionary<long, AbilityCapsule> current,
         float begin, float end, bool latest, float wall, out long target, out float touch, out Vector3 point)
     {
@@ -31,8 +31,8 @@ internal static partial class ReturnCurrentCast
             Vector3 head = Vector3.Lerp(first.A, last.A, fraction);
             Vector3 foot = Vector3.Lerp(before.A, after.A, fraction);
             foot.z = head.z;
-            if (!IsOpen(TileAt(map, foot), scope) || !IsOpen(TileAt(map, spot), scope) ||
-                FirstWall(map, scope, new AbilityCapsule(0, head, head, 0f, null),
+            if (!Open(cast, foot) || !Open(cast, spot) ||
+                FirstWall(cast, new AbilityCapsule(0, head, head, 0f, null),
                     new AbilityCapsule(0, foot, foot, 0f, null), out _, out _) <= 1f) continue;
 
             target = pair.Key;
@@ -42,24 +42,27 @@ internal static partial class ReturnCurrentCast
         return target != 0;
     }
 
-    internal static void CaptureGrounded(MapBox map, ConstructionWorldScope scope, Vector2 origin,
-        float length, CombatTargeting.CastEnemies enemies, HashSet<long> noExclusions,
+    internal static void CaptureGrounded(SkillV4.WorldSpellCast cast, Vector2 origin,
+        float length, HashSet<long> noExclusions,
         List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> output)
     {
         output.Clear();
-        CombatTargeting.CaptureBodies(origin, length, enemies, noExclusions, bodies);
+        cast.CaptureBodies(origin, length, noExclusions, bodies);
         foreach (CombatTargeting.TargetBody body in bodies)
         {
-            Actor actor = map.units.get(body.Id);
-            WorldTile tile = TileAt(map, actor.current_position);
-            if (actor.isInAir() || actor.position_height > .03f || actor.asset.is_boat || actor.isInsideSomething() ||
-                tile?.Type is not { ground: true, liquid: false, lava: false } || !IsOpen(tile, scope)) continue;
-
+            Actor actor = cast.ContactPerson(body.Id);
+            if (cast.Local != null)
+            {
+                var foot = cast.Local.Find(body.Id).Foot;
+                if (foot.z > .03f || !cast.DryFoot(foot, true) || actor?.asset.is_boat == true) continue;
+            }
+            else if (actor == null || actor.isInAir() || actor.position_height > .03f || actor.asset.is_boat ||
+                actor.isInsideSomething() || !cast.DryFoot(actor.current_position, false) || !Open(cast, actor.current_position)) continue;
             output[body.Id] = body.Boundary;
         }
     }
 
-    internal static float FirstWall(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+    internal static float FirstWall(SkillV4.WorldSpellCast cast, in AbilityCapsule first,
         in AbilityCapsule last, out Vector3 point, out long id)
     {
         Bounds area = AbilityContactIndex.Swept(first, last);
@@ -70,8 +73,8 @@ internal static partial class ReturnCurrentCast
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = map.GetTile(column, row);
-            if (IsOpen(tile, scope)) continue;
+            var position = new Vector2Int(column, row);
+            if (Open(cast, position)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, first.A.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
@@ -83,10 +86,16 @@ internal static partial class ReturnCurrentCast
 
             earliest = at;
             point = surface;
-            id = tile?.tile_id ?? 0;
+            id = cast.Local == null ? World.world.GetTile(column, row)?.tile_id ?? 0 :
+                cast.Local.Contains(position) ? cast.Local.Site(position) : 0;
         }
         return earliest;
     }
+
+    /// <summary>去程、回程、画面都用本场同一处障碍。</summary>
+    internal static bool Open(SkillV4.WorldSpellCast cast, Vector2 point) => cast.Local == null
+        ? IsOpen(TileAt(World.world, point), cast.Order.WorldScope)
+        : !cast.Local.Wall(Vector2Int.FloorToInt(point));
 
     /// <summary>取地图位置下实际覆盖的一格。</summary>
     /// <param name="map">本次施放的原版地图。</param>

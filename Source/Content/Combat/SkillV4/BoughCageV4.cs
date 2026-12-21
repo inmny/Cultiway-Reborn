@@ -22,11 +22,11 @@ internal static class BoughCageV4
         Duration = CloseAt - SlideAt,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFoot, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, TouchFoot, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(BindFoot, SpellOperations.Status("bound", HoldFor)), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Actor, BindFoot, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.StatusApplied | SpellEventKind.Ground),
         ],
     };
@@ -35,30 +35,36 @@ internal static class BoughCageV4
     {
         var cast = (WorldSpellCast)context.World;
         SpellFrame frame = context.Part.Frame;
-        if (!targets.GetValue(cast, static _ => new()).TryGetValue(frame.Seed, out CageTarget aim) ||
-            !aim.Present(cast) || frame.Position.z > .03f || !cast.Allows(frame.Position)) return;
-
-        Vector3 foot = SpatialActorPose.Foot(aim.Actor);
+        if (frame.Position.z > .03f || !cast.Allows(frame.Position)) return;
+        var target = new SpellOperations.Recipient(cast, context.Part.Step.TargetId);
+        if (!target.Alive) return;
+        if (cast.Local == null && (!targets.GetValue(cast, static _ => new()).TryGetValue(frame.Seed, out CageTarget aim) ||
+            !aim.Present(cast) || aim.Actor != target.Person)) return;
+        Vector3 foot = target.Foot;
         Vector2 offset = foot - frame.Position;
         if (Mathf.Abs(offset.x) > HalfWidth * frame.Size.x || Mathf.Abs(offset.y) > HalfDepth * frame.Size.y) return;
-        Vector2 source = cast.Caster.current_position;
-        if (!cast.Allows(foot) || IsBlocked(World.world, cast.Caster, cast.Order, source, frame.Position) ||
-            offset.sqrMagnitude > 0f && IsBlocked(World.world, cast.Caster, cast.Order, source, foot)) return;
-        context.Emit(new SpellEvent(SpellEventKind.Actor, foot, aim.Actor.id, direction: frame.Forward));
+        Vector2 source = cast.Foot;
+        bool Blocked(Vector2 point) => cast.Local != null ? !cast.Local.ClearPath(source, point) :
+            IsBlocked(World.world, cast.Caster, cast.Order, source, point);
+        if (!cast.Allows(foot) || Blocked(frame.Position) || offset.sqrMagnitude > 0f && Blocked(foot)) return;
+        context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id, direction: frame.Forward));
     }
 
     private static void BindFoot(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        CageTarget aim = targets.GetValue(cast, static _ => new())[context.Part.Step.Index];
-        if (!aim.Present(cast) || aim.Actor.id != context.Result.Target) return;
-        var applied = CombatStatusEffects.ApplyConfirmedResult(aim.Actor, StatusEffects.Bound, HoldFor, cast.Caster,
-            cast.Caster.GetExtend().GetPowerLevel());
-        aim.Binding = applied.Instance;
-        if (!aim.Holding()) return;
-        SpellEvent hit = context.Result;
-        context.EmitStatus(applied);
-        context.Emit(new SpellEvent(SpellEventKind.Ground, hit.Point, hit.Target, applied.Remaining, hit.Direction));
+        targets.GetValue(cast, static _ => new()).TryGetValue(context.Part.Step.Index, out var aim);
+        if (cast.Local == null && (aim?.Present(cast) != true || aim.Actor.id != context.Result.Target)) return;
+        float duration = HoldFor;
+        if (!SpellOperations.Affect(context, "bound", duration, actor =>
+        {
+            var applied = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.Bound, HoldFor, cast.PresentAuthor, cast.CasterPower);
+            if (aim != null) aim.Binding = applied.Instance;
+            duration = applied.Remaining;
+            return applied;
+        })) return;
+        var hit = context.Result;
+        context.Emit(new SpellEvent(SpellEventKind.Ground, hit.Point, hit.Target, duration, hit.Direction));
     }
 
     private static bool Eligible(WorldSpellCast cast, Actor actor) => CanTarget(cast.Caster,

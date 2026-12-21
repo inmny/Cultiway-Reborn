@@ -21,13 +21,16 @@ namespace Cultiway.Content.Skills;
 public sealed partial class ConstructedAbilityService
 {
     /// <summary>只保存已确认姿态，预测及回退期间不发布临时形状。</summary>
-    private static readonly List<BarrierContact> barriers = new();
+    private static List<BarrierContact> barriers => simulation.barriersInWorld;
+    private readonly List<BarrierContact> barriersInWorld = new();
 
     /// <summary>屏障复用共同空间索引，不为每个来袭对象遍历所有施放。</summary>
-    private static readonly AbilityContactIndex barrierIndex = new();
+    private static AbilityContactIndex barrierIndex => simulation.barrierIndexInWorld;
+    private readonly AbilityContactIndex barrierIndexInWorld = new();
 
     /// <summary>发布和查询分别复用缓冲，不逐人物分配形状列表。</summary>
-    private static readonly List<AbilityCapsule> barrierShapes = new();
+    private static List<AbilityCapsule> barrierShapes => simulation.barrierShapesInWorld;
+    private readonly List<AbilityCapsule> barrierShapesInWorld = new();
 
     /// <summary>当前路径可能接触的实际屏障。</summary>
     [ThreadStatic] private static List<int> barrierCandidates;
@@ -352,13 +355,13 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>定点放电检查垂直通路上的屏障，返回实际抵达地面的剩余作用量。</summary>
     internal static float ConductOverhead(Vector2 centre, float height, Kingdom kingdom, long actorId,
-        float force, Action<Vector3, float> contact) =>
-        ConductAlong(new Vector3(centre.x, centre.y, height), centre, kingdom, actorId, force, contact);
+        float force, Action<Vector3, float> contact, WorldSpellCast origin = null) =>
+        ConductAlong(new Vector3(centre.x, centre.y, height), centre, kingdom, actorId, force, contact, origin);
 
     internal static float ConductAlong(Vector3 from, Vector3 to, Kingdom kingdom, long actorId,
-        float force, Action<Vector3, float> contact)
+        float force, Action<Vector3, float> contact, WorldSpellCast origin = null)
     {
-        while (force > 0f && FindConductionFace(from, to, kingdom, actorId, out ConductionFace face))
+        while (force > 0f && FindConductionFace(from, to, kingdom, actorId, out ConductionFace face, origin))
         {
             float absorbed = Mathf.Min(force, face.Capacity);
             if (absorbed <= 0f) break;
@@ -380,8 +383,21 @@ public sealed partial class ConstructedAbilityService
     }
 
     private static bool FindConductionFace(Vector3 from, Vector3 to, Kingdom kingdom, long actorId,
-        out ConductionFace face)
+        out ConductionFace face, WorldSpellCast origin = null)
     {
+        if (origin?.Local is { } space)
+        {
+            bool screened = origin.FindScreen(from, to, 0f, out var wallHit);
+            var guard = space.FindGuard(origin.LocalCaster, from, to, 0f, float.MaxValue);
+            if (guard is { } block && block.Result.Amount > 0f && (!screened || block.Fraction < wallHit.Fraction))
+            {
+                face = new ConductionFace(block.Fraction, block.Result.Point, block.Result.Amount, amount =>
+                    space.FindGuard(origin.LocalCaster, from, to, 0f, amount)?.Confirm());
+                return true;
+            }
+            face = screened ? new ConductionFace(wallHit.Fraction, wallHit.Point, wallHit.Part.Barrier, wallHit.Confirm) : default;
+            return screened;
+        }
         Vector3 top = BarrierWorldPoint(from), ground = BarrierWorldPoint(to);
         var start = new AbilityCapsule(0, top, top, 0f, null);
         var end = new AbilityCapsule(0, ground, ground, 0f, null);

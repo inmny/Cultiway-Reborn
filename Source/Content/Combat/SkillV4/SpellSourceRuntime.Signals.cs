@@ -52,7 +52,8 @@ internal sealed partial class SpellSourceRuntime
                 result.Kind is StatusChangeKind.Cleansed or StatusChangeKind.Dispelled;
             foreach (var mark in binding.Marks)
             {
-                if (!mark.Valid || mark.Terminal || result.Target != mark.Actor || mark.Identity != result.Target.id ||
+                var owner = mark.LocalHost?.Person ?? mark.Actor;
+                if (!mark.Valid || mark.Terminal || result.Target != owner || mark.LocalHost == null && mark.Identity != result.Target.id ||
                     (mark.Linked ? mark.Status != result.Instance :
                         mark.Native == null || mark.Native.asset?.id != result.Id || !result.Instance.IsNull)) continue;
                 if (!matches) { mark.Valid = false; continue; }

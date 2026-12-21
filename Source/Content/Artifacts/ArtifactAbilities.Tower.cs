@@ -133,8 +133,8 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            var first = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Imprisoned, duration, source);
-            var second = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Silence, duration, source);
+            var first = result.Apply(target, StatusEffects.Imprisoned, duration, source);
+            var second = result.Apply(target, StatusEffects.Silence, duration, source);
             result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
         }, damageFirst: false);
         StartPaidArtifactArea(context, TreasureTowerPrison, ability, interval, "tower_prison", contact,

@@ -1,0 +1,132 @@
+// 同一场演武交给原有的法宝、武技和法术入口。换两次登记顺序，核对实扣和消耗顺序。
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using System.Reflection;
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能使用独立调试环境");
+Config.paused=true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n=6){for(int i=0;i<n;i++)await Game.NextFrame();}
+ScrollWindow.hideAllEvent(false); await Frames(16);
+var actor=World.world.units.createNewUnit("human",World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground)),pAdultAge:true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner=actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan=1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"),pActor:actor),actor);
+if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{0,0,1,0,0,0,0,0}));
+if (!owner.HasCultisys<Magic>()) owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level=4;
+var items = new List<Friflo.Engine.ECS.Entity>();
+var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var asm = typeof(ActorExtend).Assembly;
+void Give(string name, ArtifactShapeAsset shape, params ArtifactAtomAsset[] atoms)
+{
+    var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = shape, Atoms = atoms, Level = new ItemLevel { Stage=shape==ItemShapes.Bell?2:3, Level=shape==ItemShapes.Bell?4:8 }, Name = name
+    });
+    var item = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+    owner.AddSpecialItem(item);
+    items.Add(item);
+    if (name=="青冥") owner.EquipArtifact(item,locked:true,mode:ArtifactEquipMode.Standby,priority:100);
+}
+Give("青冥", ItemShapes.Sword, ArtifactAtoms.SwordBreaker, ArtifactAtoms.EarthCore, ArtifactAtoms.VoidStone, ArtifactAtoms.LayeredRealmMark);
+actor.updateStats();
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(36);
+// 详情页持有演武场。用局部时钟取样，确认退出后回到器身。
+var page = typeof(WindowNewCreatureInfo).GetProperty("Inspection",bf)?.GetValue(null) ?? typeof(WindowNewCreatureInfo).GetField("Inspection",bf).GetValue(null);
+object Read(object instance,string name) => instance.GetType().GetField(name,bf)?.GetValue(instance) ?? instance.GetType().GetProperty(name,bf)?.GetValue(instance);
+void Do(object instance,string name,params object[] args) => instance.GetType().GetMethod(name,bf).Invoke(instance,args);
+int oldHP = actor.data.health;
+var oldWakan = owner.GetCultisys<Xian>().wakan;
+
+Config.ui_main_hidden=false;
+var reports = new List<string>();
+var item = items.Single();
+var flying = item.GetComponent<ArtifactAbilitySet>().abilities.First(a => a.ability_id.EndsWith("FlyingSwordAttack"));
+var frequency = asm.GetType("Cultiway.Core.Skills.Spells.SpellDamageFrequency");
+var technique=KnightTechniqueCatalog.GetByWeaponGroup("spear").First(t=>t.id.EndsWith("SpearBreach"));
+var api = asm.GetType("Cultiway.Content.Combat.SkillV4.SpellRehearsal");
+var fire = asm.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog").GetMethod("RecipeFor",bf).Invoke(null, new object[]{"v4.fireball"});
+var start = asm.GetType("Cultiway.Content.Combat.SkillV4.WorldSpellCast").GetMethod("StartLocal",bf);
+string expected = null;
+foreach (bool reverse in new[] {false, true})
+{
+    Do(page,"ShowItem",item,actor,null,null);
+    Do(page,"Demonstrate",flying,null,Enum.Parse(frequency,"First"));
+    var spell = Read(page,"spell");
+    Do(page,"Control",0);
+    var scene = Read(spell,"Scene");
+    var fighters=(System.Collections.IList)Read(scene,"Fighters");
+    var shooter=fighters[0];
+    var victim=fighters[1];
+    var foot=(Vector3)Read(victim,"Foot");
+    var source=(Vector3)Read(shooter,"Foot");
+    var mount=((Component)Read(spell,"viewport")).transform;
+    var batch=Read(scene,"Casts");
+    // 留足生命，三次来袭都能完整到达，避免更长的实际刃面抢先击杀。
+    victim.GetType().GetField("Maximum", bf).SetValue(victim, 10000);
+    victim.GetType().GetField("Health", bf).SetValue(victim, 10000);
+    victim.GetType().GetField("Shield",bf).SetValue(victim,40f);
+    var absorptions = new List<float>();
+    Action<float,Vector3> spend=(amount,point)=>absorptions.Add(amount);
+    victim.GetType().GetField("OnAbsorb",bf).SetValue(victim,spend);
+    var build = api.GetMethod("TryTechnique",bf);
+    using var copy = (IDisposable)build.Invoke(null,new object[]{technique,"spear",null});
+    var original = Read(copy,"Weapon");
+    using var weapon = (IDisposable)Activator.CreateInstance(original.GetType(),bf,null,new object[]{technique,"spear",Read(original,"plan"),mount,null},null);
+    var trace=new List<string>();
+    void Arm()
+    {
+        shooter.GetType().GetField("Weapon",bf).SetValue(shooter,weapon);
+        Action<SpellEvent> contact = hit => trace.Add("枪/"+hit.Kind+"/"+hit.Amount);
+        shooter.GetType().GetField("WeaponResult",bf).SetValue(shooter,contact);
+        Do(weapon,"Start",scene,false,shooter,victim);
+    }
+    void Launch()
+    {
+        var aim=new CastAim(source,foot,Vector2.right,(long)Read(victim,"Id"));
+        var cast=start.Invoke(null,new object[]{scene,shooter,mount,fire,aim,"fire",Read(batch,"Fields"),false,null,null});
+        Action<SpellEvent,Vector2> onHit = (hit,_)=>{if(hit.Kind==SpellEventKind.Damage || hit.Kind==SpellEventKind.Actor)trace.Add("火/"+hit.Kind+"/"+hit.Amount);};
+        cast.GetType().GetProperty("OnPrimaryResult",bf).SetValue(cast,onHit);
+    }
+    if(reverse){ Launch(); Arm(); } else { Arm(); Launch(); }
+    for (int i = 0; i < 70; i++) Do(spell, "Advance", .04f);
+    if (absorptions.Count != 2 || Math.Abs(40 - absorptions.Sum()) > .001f ||
+        !trace.Any(t => t.StartsWith("枪/Blocked/")) || !trace.Any(t => t.StartsWith("火/Damage/")) ||
+        (float)Read(Read(spell, "Artifact"), "feedback") <= 0 || (int)Read(scene, "HealthLost") <= 16)
+        throw new Exception("未完成三方接触 " + string.Join(",", trace));
+    string signature = string.Join(",",trace)+" shield="+string.Join(",",absorptions)+" hp="+Read(scene,"HealthLost")+" shots="+Read(scene,"Released")+" time="+Read(Read(spell,"Artifact"),"feedback");
+    reports.Add(signature);
+    if(expected!=null && expected!=signature)throw new Exception(expected+" differs from "+signature);
+    expected=signature;
+    Do(page,"Close");
+}
+ScrollWindow.hideAllEvent(false);
+if (oldHP != actor.data.health || oldWakan != owner.GetCultisys<Xian>().wakan)
+    throw new Exception("演武影响本人");
+return reports;

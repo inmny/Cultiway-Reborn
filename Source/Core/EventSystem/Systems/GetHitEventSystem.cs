@@ -51,7 +51,8 @@ public class GetHitEventSystem : GenericEventSystem<GetHitEvent>
         using (DamageResolutionContext.Enter(evt.DamageOrigin, evt.SourceScopeId))
         {
             var element = evt.Element;
-            UnityEngine.Vector3 contact = !string.IsNullOrEmpty(evt.ContactSound) ? actor.GetSimPos() : default;
+            bool playSound = evt.Observation?.SceneOrigin == null && !string.IsNullOrEmpty(evt.ContactSound);
+            UnityEngine.Vector3 contact = playSound ? actor.GetSimPos() : default;
             var result = actor.GetExtend().ResolveHit(evt.Damage, ref element, attacker,
                 ignore_damage_reduction: evt.IgnoreDamageReduction,
                 attack_type_for_vanilla: evt.AttackType,
@@ -59,7 +60,7 @@ public class GetHitEventSystem : GenericEventSystem<GetHitEvent>
                 metallic_weapon: evt.MetallicWeapon,
                 contactPoint: evt.ContactPoint, usesDefenseSurface: evt.UsesDefenseSurface,
                 contactOwnsFeedback: evt.ContactOwnsFeedback);
-            if (result.HealthLost > 0) SpatialCombatFeedback.Sound(evt.ContactSound, contact);
+            if (playSound && result.HealthLost > 0) SpatialCombatFeedback.Sound(evt.ContactSound, contact);
             return result;
         }
     }

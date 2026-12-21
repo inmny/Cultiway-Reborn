@@ -17,11 +17,11 @@ internal static class GustPalmV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFan, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(Push, SpellOperations.Move(2f)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, Push, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Arrived | SpellEventKind.Blocked),
         ],
     };
@@ -33,50 +33,39 @@ internal static class GustPalmV4
         Vector2 origin = frame.Position;
         if (frame.Position.z > .03f || !cast.Allows(origin)) return;
         float scale = WorldSpellEffects.GroundScale(frame.Size);
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-            context.Part.Step.TargetId);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(origin, GustPalmCast.Range * scale, enemies))
+        foreach (var actor in cast.Opponents(origin, GustPalmCast.Range * scale, context.Part.Step.TargetId))
         {
-            Vector2 foot = actor.current_position;
+            Vector2 foot = actor.Foot;
             Vector2 offset = foot - origin;
-            if (!CanPush(actor) || !InFan(Vector2.Dot(offset, frame.Forward), Vector2.Dot(offset, frame.Side), scale) ||
-                !cast.Allows(foot) || TileLimit(World.world, cast.Order.WorldScope, origin, foot, false) < 1f ||
-                !CanTranslate(cast.Caster, origin, foot)) continue;
-            float height = Mathf.Clamp(SpatialActorPose.Height(actor) * .40f, .23f, .60f);
-            context.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), actor.id,
-                direction: frame.Forward));
+            if (!InFan(Vector2.Dot(offset, frame.Forward), Vector2.Dot(offset, frame.Side), scale) ||
+                !cast.Allows(foot)) continue;
+            if (cast.Local != null)
+            {
+                if (actor.Foot.z > .03f || !cast.Local.ClearPath(origin, foot)) continue;
+            }
+            else if (!CanPush(actor.Person) || TileLimit(World.world, cast.Order.WorldScope, origin, foot, false) < 1f ||
+                     !CanTranslate(cast.Caster, origin, foot)) continue;
+            float height = Mathf.Clamp(actor.Height * .40f, .23f, .60f);
+            context.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), actor.Id,
+                direction: frame.Forward, recipientFoot: foot));
         }
     }
 
     private static void Push(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        MapBox map = World.world;
-        Actor target = map.units.get(hit.Target);
-        if (target?.data == null || !target.isAlive() || !CanPush(target)) return;
-        Vector2 start = target.current_position;
-        Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
-        float distance = SlideLength(map, cast.Order.WorldScope, cast.Caster, target, direction, out float requested);
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
+        if (!target.Alive || target.Body == null && !CanPush(target.Person)) return;
+        Vector2 axis = context.Result.DirectionOr(context.Part.Frame.Forward);
+        float requested = PushDistance * target.Response;
+        float distance = target.Body != null ? requested :
+            SlideLength(World.world, cast.Order.WorldScope, cast.Caster, target.Person, axis, out requested);
         if (requested < StopGap)
         {
-            ActorActions.Pulse(target, ActorReactionKind.Resisted, direction, map.getCurWorldTime());
+            if (target.Body == null) ActorActions.Pulse(target.Person, ActorReactionKind.Resisted, axis, cast.Now);
             return;
         }
-        if (distance < StopGap)
-        {
-            context.Emit(new SpellEvent(SpellEventKind.Blocked, start, target.id));
-            return;
-        }
-        ConstructedActorImpulse.BeginDirected(target, direction * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        ConstructedActorImpulse.ShowReaction(target);
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, target, start, direction, SlideTime,
-                FinishAfter, StopGap, true, confirm));
-            return true;
-        });
+        SpellOperations.Slide(context, target, axis, distance, SlideTime, StopGap, FinishAfter, showReaction: true);
     }
 
     private sealed class PalmShape : SpellShape, IWorldSpellLaunch

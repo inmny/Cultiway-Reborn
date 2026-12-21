@@ -48,20 +48,36 @@ internal static class UndertowCast
         !TimeStopV4.StopsActor(actor) && !ActorActionControl.IsBusy(actor.id) &&
         TileIsOpen(TileAt(map, actor.current_position), scope);
 
-    internal static bool TryPull(MapBox map, ConstructionWorldScope scope, Actor caster, Actor target, Vector2 centre,
+    /// <summary>短拉和黑洞共用距离、中心空隙和挡路判定。移动只提交给目标所在的场地。</summary>
+    internal static bool TryPull(WorldSpellCast cast, ConstructionWorldScope scope, long id, Vector2 centre,
         out PullResult result)
     {
         result = default;
-        if (!CanPull(map, scope, target)) return false;
-        Vector2 start = target.current_position, inward = centre - start;
+        var recipient = new SpellOperations.Recipient(cast, id);
+        if (!recipient.Alive) return false;
+        var target = recipient.Person;
+        var scene = cast.Local;
+        var map = World.world;
+        if (scene == null ? !CanPull(map, scope, target) : recipient.Foot.z > .01f ||
+            scene.FrozenAt(recipient.Body) || !cast.DryFoot(recipient.Foot, false)) return false;
+        Vector2 start = recipient.Foot, inward = centre - start;
         float distance = inward.magnitude;
-        float pull = Mathf.Min(distance - CentreGap, MaxPull * Mathf.Clamp01(target.GetExtend().ForceResponseScale(caster)));
+        float response = scene == null ? target.GetExtend().ForceResponseScale(cast.Caster) :
+            Core.Combat.CombatControl.Multiplier(recipient.Body.Power - cast.CasterPower, Core.Combat.ControlGroup.Motion);
+        float pull = Mathf.Min(distance - CentreGap, MaxPull * Mathf.Clamp01(response));
         if (pull < MinPull) return false;
         inward /= distance;
         Vector2 goal = start + inward * pull;
-        Vector2 stop = FindStop(map, scope, target, start, goal);
+        Vector2 stop = scene == null ? FindStop(map, scope, target, start, goal) :
+            scene.ClearPath(start, goal) && cast.DryFoot(goal, false) ? goal : start;
         bool blocked = !stop.Equals(goal);
-        if ((stop - start).sqrMagnitude >= MinPull * MinPull)
+        if (scene != null)
+        {
+            if (stop != start) recipient.Body.Move(stop);
+            stop = recipient.Foot;
+            blocked |= (stop - goal).sqrMagnitude > .0001f;
+        }
+        else if ((stop - start).sqrMagnitude >= MinPull * MinPull)
         {
             target.current_position = stop;
             target.setCurrentTile(TileAt(map, stop));

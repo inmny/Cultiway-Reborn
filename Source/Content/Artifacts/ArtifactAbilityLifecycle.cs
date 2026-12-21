@@ -230,10 +230,10 @@ public static partial class ArtifactAbilityLifecycle
         ArtifactAbilityAsset asset,
         ArtifactAbilityExecutionContext context,
         ArtifactAbilityInstance ability,
-        ref ArtifactAbilityRuntimeEntry runtime)
+        ref ArtifactAbilityRuntimeEntry runtime, bool beginActivity = true)
     {
         Testing.SimulationLab.Active?.Used(context.artifact, "active");
-        CommitTrigger(asset, context, ability, ref runtime, true);
+        CommitTrigger(asset, context, ability, ref runtime, beginActivity);
     }
 
     /// <summary>

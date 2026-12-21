@@ -32,7 +32,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>用人物已经领悟的法术记录受理四代施放。</summary>
 [Dependency(typeof(SkillCastResources), typeof(SkillTrajectories))]
-internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider, IAbilityAimPreview, ICombatStepRoute, ICombatCounterTiming
+internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbilityAimPreview, ICombatStepRoute, ICombatCounterTiming
 {
     /// <summary>已学四代法术在主动能力系统中的来源。</summary>
     internal const string Provider = "content.learned_spell_v4";
@@ -126,7 +126,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     internal static bool CanUseMana(BasicSpellDefinition spell) =>
         !spell.PayOnEffect && (spell.Channel & ActiveAbilityChannel.Combat) != 0;
 
-    private static bool IsMagicRecipe(Entity skill) =>
+    internal static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
 
     /// <summary>只有单次主效能由一份载体承担，后招另付。不接受多笔独立效果共用一张纸。</summary>
@@ -142,6 +142,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     internal static WorldSpellCast StartCast(Actor caster, BasicSpellDefinition spell,
         in ActiveAbilityTarget target, float? powerLevel = null)
     {
+        if (target.Space != null) return target.Space.Launch(caster, spell, target, powerLevel);
         ActiveAbilityTarget order = target;
         var input = new PixelWorldCastInput(caster, spell.AimPoint(caster, order), true,
             order.AttackKingdom, order, powerLevel);
@@ -288,11 +289,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     public bool CanPrepare(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
         => ResolveControlState(caster, handle).CanUse && Resolve(caster, handle).CanPrepareTarget(caster.Base, target);
 
+    public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle) =>
+        SpellV4Catalog.RecipeFor(handle.EntryId) != null;
+
     /// <summary>先确认目标和任务仍有效，再按本招登记的条件核对实际瞄准。</summary>
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
         => ResolveControlState(caster, handle).CanUse && target.WorldScope?.IsValid() != false &&
-            Resolve(caster, handle).CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) &&
-            Resolve(caster, handle).CanAim(caster.Base, target);
+            (target.Space != null ? target.Space.Aim(caster.Base, Resolve(caster, handle), out _) :
+                Resolve(caster, handle).CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) &&
+                Resolve(caster, handle).CanAim(caster.Base, target));
 
     /// <summary>正常受理时支付灵力，登记为生效时支付的法术在自己的动作中结算。</summary>
     public bool TryUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin)
@@ -306,7 +311,12 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         runtime.WorldScope = target.WorldScope;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         Vector3 point = target.Position;
-        if (origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
+        if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe != null &&
+            recipe.Shape.ContactOffset(recipe.Size) != 0f &&
+            (!SpellActorActions.AimAtFoot(recipe, caster.Base.current_position, BattleSpellScale.Capacity(caster), ref point) ||
+             !spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom,
+                 worldScope: target.WorldScope)))) return false;
+        if (target.Space == null && origin == ActiveAbilityUseOrigin.Autonomous && recipe is { CloseStrike: true })
         {
             Vector2 foot = caster.Base.current_position;
             var band = SpellActorActions.StraightReach(recipe, BattleSpellScale.Capacity(caster));
@@ -318,16 +328,14 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
                 if (!spell.CanAim(caster.Base, new ActiveAbilityTarget(null, point, attackKingdom: target.AttackKingdom))) return false;
             }
         }
-        var order = new ActiveAbilityTarget(target.Object, point, target.SelectionArea,
-            target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
-        Entity skill = handle.Source;
-        string resource = IsMagicRecipe(skill) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
-        float upfront = recipe?.UpfrontCost ?? spell.Cost;
-        using var payment = upfront > 0f ? ConstructionResources.TryBegin(caster, resource, upfront) : null;
-        if (upfront > 0f && payment == null) return false;
-        var cast = StartCast(caster.Base, spell, order);
+        var space = target.Space;
+        var order = space != null ? target.WithRuntime(runtime) : new ActiveAbilityTarget(target.Object, point,
+            target.SelectionArea, target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
+        var cast = BeginPaid(caster, handle.Source, spell, recipe, runtime,
+            () => StartCast(caster.Base, spell, order),
+            space == null ? null : () => space.Scene.Owns(space.Source) && space.Source.Alive,
+            space == null ? null : () => space.Scene.Runtime.Battle.Releases++);
         if (cast == null) return false;
-        cast.FundingResource = resource;
         if (target.WorldScope is { TileChanged: { } changed } scope)
         {
             cast.OnPrimaryResult += (result, _) =>
@@ -337,10 +345,32 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             };
             cast.OnEnded += scope.Finished;
         }
-        if (spell.PayOnEffect) cast.OnEffectPaid = () => NotifyRelease(caster, skill, runtime);
-        else cast.OnReleased = () => NotifyRelease(caster, skill, runtime);
-        payment?.Commit();
         return true;
+    }
+
+    /// <summary>主图与洞天共用资源来源、受理前预留、失败退还和实际释放通知。</summary>
+    internal static WorldSpellCast BeginPaid(ActorExtend caster, Entity skill, BasicSpellDefinition spell,
+        SpellRecipe recipe, SkillCastRuntimeData runtime, Func<WorldSpellCast> start, Func<bool> present = null,
+        Action released = null)
+    {
+        string resource = IsMagicRecipe(skill) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
+        float cost = recipe?.UpfrontCost ?? spell.Cost;
+        using var payment = cost > 0f ? ConstructionResources.TryBegin(caster, resource, cost) : null;
+        if (cost > 0f && payment == null) return null;
+        var cast = start();
+        if (cast == null) return null;
+        cast.FundingResource = resource;
+        if (spell.PayOnEffect) cast.OnEffectPaid = Confirm;
+        else cast.OnReleased = Confirm;
+        payment?.Commit();
+        return cast;
+
+        void Confirm()
+        {
+            if (present?.Invoke() == false) return;
+            released?.Invoke();
+            NotifyRelease(caster, skill, runtime);
+        }
     }
 
     /// <summary>正常施放和外部接续都在成品实际释放后回报这门已学法术。</summary>

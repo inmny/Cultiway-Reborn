@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat.SkillV4;
 using System.Collections.Generic;
 using Cultiway.Core.Skills;
 using PixelFx;
@@ -12,7 +13,7 @@ internal static partial class CrawlingBoltCast
     /// <param name="first">查询的前态。</param>
     /// <param name="last">查询的后态。</param>
     /// <param name="point">挡路格上实际接触的地图位置。</param>
-    internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+    internal static float FirstBlock(WorldSpellCast cast, in AbilityCapsule first,
         in AbilityCapsule last, out Vector2 point)
     {
         float nearest = float.PositiveInfinity;
@@ -24,7 +25,7 @@ internal static partial class CrawlingBoltCast
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            if (OpenTile(map.GetTile(column, row), scope)) continue;
+            if (cast.DryFoot(new Vector2(column, row), false)) continue;
             Vector3 centre = new(column + .5f, row + .5f, HalfWidth);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,
                 halfExtents: new Vector3(.5f, .5f, HalfWidth));
@@ -53,16 +54,7 @@ internal static partial class CrawlingBoltCast
     private static Vector2 CellSurface(Vector2 point, int column, int row) =>
         new(Mathf.Clamp(point.x, column, column + 1f), Mathf.Clamp(point.y, row, row + 1f));
 
-    /// <summary>地块类型、地图和任务许可是判定与地面画布共同的裁剪边界。</summary>
-    /// <param name="tile">原版地块，地图外为空。</param>
-    private static bool OpenTile(WorldTile tile, ConstructionWorldScope scope) =>
-        tile?.Type is { ground: true, block: false, wall: false, liquid: false, lava: false } &&
-        tile.top_type?.wall != true && scope?.Allows(AbilityId, tile) != false;
-
-    internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, Vector2 point) =>
-        OpenTile(map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)), scope);
-
-    internal static bool FindBody(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+    internal static bool FindBody(WorldSpellCast cast, in AbilityCapsule first,
         in AbilityCapsule last, in AbilityCapsule before, in AbilityCapsule after, float block,
         out float fraction, out Vector3 point)
     {
@@ -70,7 +62,7 @@ internal static partial class CrawlingBoltCast
                 out fraction, out point, out _)) return false;
         Vector2 head = Vector3.Lerp(first.A, last.A, fraction);
         Vector2 foot = Vector3.Lerp(before.A, after.A, fraction);
-        return OpenAt(map, scope, foot) && OpenAt(map, scope, point) &&
-               FirstBlock(map, scope, Front(head, 0f), Front(foot, 0f), out _) > 1f;
+        return cast.DryFoot(foot, false) && cast.DryFoot(point, false) &&
+               FirstBlock(cast, Front(head, 0f), Front(foot, 0f), out _) > 1f;
     }
 }

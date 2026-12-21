@@ -22,7 +22,7 @@ internal static class WindPruneV4
         Windup = ReleaseAt,
         Duration = FlightLimit,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Prune, SpellOperations.Structure(SpellEventKind.Damage, Damage)), SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        Effects = [new(SpellEventKind.ObjectContact, Prune, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
     };
 
     /// <summary>排阵时用预估掌高，蓄势时再回到真实手前。</summary>
@@ -46,16 +46,18 @@ internal static class WindPruneV4
     /// <summary>确认原树实际掉血后回报，留一点生命并沿用原剪枝正常受击。</summary>
     private static void Prune(SpellEffectContext effect)
     {
-        var world = (WorldSpellCast)effect.World;
-        PruneTarget target = targets.GetValue(world, static _ => new())[effect.Part.Step.Index];
-        if (!target.Exists(world) || target.Id != effect.Result.Target) return;
-        int before = target.Tree.getHealth();
-        int amount = Mathf.Min(Mathf.RoundToInt(Damage * world.EffectScale), before - 1);
-        if (amount <= 0) return;
-        target.Tree.getHit(amount, pFlash: false, pAttackType: AttackType.Other, pSkipIfShake: false, pCheckDamageReduction: false);
-        int removed = before - target.Tree.getHealth();
-        if (removed > 0)
-            effect.Emit(new SpellEvent(SpellEventKind.Damage, effect.Result.Point, target.Id, removed, effect.Result.Direction));
+        var cast = (WorldSpellCast)effect.World;
+        int amount = Mathf.RoundToInt(Damage * cast.EffectScale);
+        SpellOperations.ChangeObject(effect, SpellEventKind.Damage, amount, () =>
+        {
+            var target = targets.GetValue(cast, static _ => new())[effect.Part.Step.Index];
+            if (!target.Exists(cast) || target.Id != effect.Result.Target) return 0;
+            int before = target.Tree.getHealth();
+            int cut = Mathf.Min(amount, before - 1);
+            if (cut <= 0) return 0;
+            target.Tree.getHit(cut, pFlash: false, pAttackType: AttackType.Other, pSkipIfShake: false, pCheckDamageReduction: false);
+            return before - target.Tree.getHealth();
+        }, reserve: 1);
     }
 
     /// <summary>一个阵位认同一棵树，保留根格和资料以识别中途换树。</summary>

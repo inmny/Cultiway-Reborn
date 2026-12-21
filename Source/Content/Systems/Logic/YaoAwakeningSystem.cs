@@ -58,6 +58,7 @@ public sealed class YaoAwakeningSystem : QuerySystem<YaoAwakeningPotential, Acto
 
             // 同一编号重新显化时，上一批的绑定可能已经退场，禁止在查询中补建扩展。
             if (!actor.TryGetExtend(out var owner) || owner.E != entity) return;
+            if (ModClass.I.SubWorldManager?.IsAway(actor) == true) return;
             YaoAwakeningService.AccrueExposure(owner, ref potential);
 
             if (YaoAwakeningService.MeetsAwakeningThresholds(owner, ref potential))

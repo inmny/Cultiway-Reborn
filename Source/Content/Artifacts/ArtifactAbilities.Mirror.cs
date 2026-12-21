@@ -189,16 +189,7 @@ public partial class ArtifactAbilities
         int maxCount = ability.GetInteger(EffectCount);
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
-            if (CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly))
-            {
-                result.Status(CombatStatusEffects.CleanseResult(target, maxCount),
-                    ArtifactResultMark.Cleanse);
-                return;
-            }
-            result.Status(CombatStatusEffects.RemoveStatusResult(target, StatusEffects.Concealed),
-                ArtifactResultMark.Reveal);
-            result.Status(CombatStatusEffects.DispelResult(target, maxCount),
-                ArtifactResultMark.Dispel);
+            result.Reveal(source, target, maxCount);
         }, revealsConcealment: true);
         StartPaidArtifactArea(context, TruthRevealingMirror, ability, interval, "truth_mirror", contact,
             Cultiway.Core.ElementComposition.Static.empty);
@@ -263,6 +254,7 @@ public partial class ArtifactAbilities
             ai_weight = 7,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanTargetHostileActor,
+            CarriesBody = true,
             TryUse = ApplySoulCapturingStasis,
         });
     }
@@ -274,7 +266,7 @@ public partial class ArtifactAbilities
         in ActiveAbilityTarget target,
         ActiveAbilityUseOrigin origin)
     {
-        Actor victim = target.Object.a;
+        Actor victim = target.Object?.a;
         float drain = ability.GetNumber(DrainAmount) * context.effect_scale;
         float ratio = ability.GetNumber(RestoreRatio);
         float duration = ability.GetNumber(StatusDuration);
@@ -282,17 +274,15 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, recipient, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            float drawn = CombatResourceEffects.DrainWakan(recipient, drain);
-            float restored = CombatResourceEffects.RestoreWakan(source, drawn * ratio);
-            var first = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Daze, duration, source);
-            var second = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Silence, duration, source);
+            float drawn = result.Drain(recipient, drain);
+            result.ReturnWakan(source, drawn * ratio);
+            var first = result.Apply(recipient, StatusEffects.Daze, duration, source);
+            var second = result.Apply(recipient, StatusEffects.Silence, duration, source);
             result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
             result.Report(SpellEventKind.ResourceDrained, drawn, ArtifactResultMark.Spirit);
-            result.Report(SpellEventKind.ResourceRestored, restored, ArtifactResultMark.Return,
-                ArtifactResultWriter.Body(source), recipient: source.id);
         });
-        float radius = Mathf.Clamp(SpatialActorPose.Height(victim) * .80f, .45f, 3f);
-        return ArtifactAreaConstruction.Start(context, SoulCapturingStasis, target, origin, victim.current_position,
+        float radius = Mathf.Clamp((context.Battle?.TargetHeight ?? SpatialActorPose.Height(victim)) * .80f, .45f, 3f);
+        return ArtifactAreaConstruction.Start(context, SoulCapturingStasis, target, origin, context.Battle?.Centre ?? victim.current_position,
             radius, .58f, contact, "soul_stasis_mirror", Cultiway.Core.ElementComposition.Static.empty,
             strike: .045f, selectedTargetOnly: true, visualInstance: ability.instance_id);
     }

@@ -37,13 +37,22 @@ public readonly struct PixelWorldCastInput
 /// <summary>同世界的专属 C# 招式共用时钟、生命周期、图层和观测。</summary>
 public abstract class PixelWorldCast
 {
-    private static readonly List<PixelWorldCast> Active = new();
-    private static readonly List<PixelWorldCast> Scheduled = new();
-    private static PixelWorldCastHost host;
+    /// <summary>主图和各场地独立持有活动表，施放只向其登记场地归还。</summary>
+    internal static readonly CombatCastBatch Main = new();
+    private static readonly List<PixelWorldCast> Active = Main.Active;
+    private CombatCastBatch owner;
+
+    private static Transform host;
+    internal double StartedAt => started;
+    internal double StepTime { get; private set; }
+    internal CombatCastBatch Batch => owner;
+    internal virtual void SettleStep() { }
     private static long nextId;
     private readonly List<IDisposable> layers = new();
     private readonly List<PixelWorldFact> facts = new();
     private double started;
+    /// <summary>恢复到原来的模拟时点，首次更新只推进读档后经过的时间。</summary>
+    protected void ResumeClock(float seconds) => started = Map.getCurWorldTime() - seconds;
     private ActorData sourceData;
     private long sourceId;
     private bool stopped;
@@ -113,7 +122,7 @@ public abstract class PixelWorldCast
         var cast = create(input);
         if (cast == null) return null;
         cast.Open(id, input, map, WorldEffectRoot(map));
-        if (!cast.stopped) Active.Add(cast);
+        if (!cast.stopped) cast.Enroll(Main, cast.started);
         return cast;
     }
 
@@ -124,7 +133,7 @@ public abstract class PixelWorldCast
         {
             var node = new GameObject("Cultiway.WorldEffects");
             node.transform.SetParent(map.transform, false);
-            host = node.AddComponent<PixelWorldCastHost>();
+            host = node.transform;
         }
         return host.transform;
     }
@@ -139,19 +148,23 @@ public abstract class PixelWorldCast
     }
 
     /// <summary>只从真实战斗结算点传回结果。编号可标明同一招中的实际阵位。</summary>
+    private double ResultTime => owner?.Timeline is { Resolving: true } timeline ? timeline.ContactTime : Map.getCurWorldTime();
+
     protected void ReportResult(SpellResultKind kind, Vector2 point, Vector2 direction, long target = 0,
         float amount = 0f, int? group = null, float height = 0f) =>
         ReportResult(kind, point, direction, target, amount, group, null, height);
 
     private protected void ReportResult(SpellResultKind kind, Vector2 point, Vector2 direction, long target,
         float amount, int? group, Func<Vector2, SpellFrontContact> frontContact, float height = 0f) =>
-        ResultObserver?.Invoke(new SpellResult(kind, point, direction, Map.getCurWorldTime(), group ?? resultGroup,
+        ResultObserver?.Invoke(new SpellResult(kind, point, direction, ResultTime, group ?? resultGroup,
             target, amount, frontContact, height));
 
     /// <summary>同一套来源、世界时间和失败回收也用于组内招式。</summary>
     private void Open(string id, PixelWorldCastInput input, MapBox map, Transform root)
     {
-        Id = --nextId;
+        // 读档保留原动作号，并让新动作跳过已恢复的编号。
+        if (Id >= 0) Id = --nextId;
+        else nextId = Math.Min(nextId, Id);
         Definition = id;
         Source = input.Source;
         sourceData = Source.data;
@@ -189,7 +202,7 @@ public abstract class PixelWorldCast
         int health = 0, float shield = 0, EffectEventKind kind = EffectEventKind.Marker, float? strength = null,
         float height = 0f)
     {
-        double now = Map.getCurWorldTime();
+        double now = ResultTime;
         facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield, height, strength ?? health));
         var value = new EffectEvent(kind == EffectEventKind.Marker && target != 0 ? EffectEventKind.Contact : kind,
             now, new Point(point.x, point.y, height), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
@@ -209,79 +222,55 @@ public abstract class PixelWorldCast
     {
         if (stopped) return;
         stopped = true;
-        Active.Remove(this);
+        owner?.Active.Remove(this);
+        owner = null;
         OnCancel();
         foreach (IDisposable layer in layers) layer.Dispose();
         layers.Clear();
     }
 
-    /// <summary>世界时间只从一个原版回调推进。</summary>
-    internal static void Tick()
+    /// <summary>由所属世界的实际时钟登记。恢复或新增的行动从下一次采样开始推进。</summary>
+    internal void Enroll(CombatCastBatch batch, double start)
     {
-        Scheduled.AddRange(Active);
-        try
-        {
-            foreach (var cast in Scheduled)
-            {
-                try { cast.StepPart(); }
-                catch (Exception error) { UnityEngine.Debug.LogException(error); }
-            }
-            foreach (var cast in Scheduled)
-            {
-                try { cast.PublishPart(); }
-                catch (Exception error) { UnityEngine.Debug.LogException(error); }
-            }
-        }
-        finally { Scheduled.Clear(); }
+        if (owner != null || stopped) throw new InvalidOperationException("重复登记或已经结束的施放");
+        owner = batch;
+        started = start;
+        batch.Active.Add(this);
     }
 
-    /// <summary>从同一个世界时钟推进单招，并统一处理退出。</summary>
-    internal void TickPart()
-    {
-        StepPart();
-        PublishPart();
-    }
-
-    private void PublishPart()
+    /// <summary>每批全部确认之后再交付同一时刻的画面。</summary>
+    internal void PublishPart()
     {
         if (stopped) return;
         try { Present(); }
         catch { Cancel(); throw; }
     }
 
-    private void StepPart()
+    /// <summary>原版对象只在所属地图存续期间有效。</summary>
+    internal virtual bool CanAdvance => Map == World.world && (SourceAlive || SurvivesSource);
+
+    /// <summary>所有世界使用同一推进和异常回收过程。</summary>
+    internal void StepPart(double now)
     {
         if (stopped) return;
-        if (Map != World.world || !SourceAlive && !SurvivesSource)
+        try
         {
-            Cancel();
-            return;
+            if (!CanAdvance) Cancel();
+            else
+            {
+                StepTime = now;
+                Advance((float)(now - started));
+            }
         }
-
-        try { Advance((float)(Map.getCurWorldTime() - started)); }
-        catch
-        {
-            Cancel();
-            throw;
-        }
+        catch { Cancel(); throw; }
     }
 
     /// <summary>换世界时立即清掉当前施放和展示物件。</summary>
     internal static void Clear()
     {
-        while (Active.Count > 0) Active[Active.Count - 1].Cancel();
-        Combat.SkillV4.SpellFieldIndex.Main.Clear();
+        Main.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
-    }
-}
-
-/// <summary>专属招式的唯一原版帧回调。</summary>
-internal sealed class PixelWorldCastHost : MonoBehaviour
-{
-    private void LateUpdate()
-    {
-        PixelWorldCast.Tick();
     }
 }
 

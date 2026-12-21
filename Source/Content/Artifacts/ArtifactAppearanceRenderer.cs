@@ -201,13 +201,18 @@ public static class ArtifactAppearanceRenderer
         model = null;
         span = default;
         if (!TryGetMesh(item, out ArtifactAppearanceMesh mesh)) return false;
-        ArtifactAppearance appearance = item.GetComponent<ArtifactAppearance>();
-        string key = appearance.GetCacheKey();
         span = mesh.Max - mesh.Min;
-        if (SpatialCache.TryGetValue(key, out model)) return true;
+        model = SpatialMesh(item.GetComponent<ArtifactAppearance>(), mesh);
+        return true;
+    }
+
+    private static SpatialVisualMesh SpatialMesh(ArtifactAppearance appearance, ArtifactAppearanceMesh mesh)
+    {
+        string key = appearance.GetCacheKey();
+        if (SpatialCache.TryGetValue(key, out var model)) return model;
         model = BuildSpatialMesh(mesh, appearance, key, ward: false);
         SpatialCache.Add(key, model);
-        return true;
+        return model;
     }
 
     internal static bool TryGetBellWardMesh(Entity item, out SpatialVisualMesh model)
@@ -386,12 +391,18 @@ public static class ArtifactAppearanceRenderer
     internal static bool TryGetBladeGeometry(Entity item, out ArtifactFlightGeometry geometry)
     {
         geometry = default;
-        if (!TryGetMesh(item, out ArtifactAppearanceMesh mesh) ||
-            !TryGetSpatialMesh(item, out SpatialVisualMesh model, out Vector3 dimensions)) return false;
+        return item.TryGetComponent(out ArtifactAppearance appearance) && TryGetBladeGeometry(appearance, out geometry);
+    }
+
+    /// <summary>演武的装备副本和主图原件按同一份构造及真实刃面建立碰撞数据。</summary>
+    internal static bool TryGetBladeGeometry(ArtifactAppearance appearance, out ArtifactFlightGeometry geometry)
+    {
+        geometry = default;
+        if (!TryGetMesh(appearance, out var mesh)) return false;
         var blade = mesh.Blade.FaceCount > 0 ? mesh.Blade : null;
-        var definition = ArtifactAppearanceCatalogLoader.Current.Templates[item.GetComponent<ArtifactAppearance>().template_key];
-        geometry = BladeGeometry(model, Span(dimensions), definition, blade?.Bounds.min ?? mesh.Min,
-            blade?.Bounds.max ?? mesh.Max, blade);
+        var definition = ArtifactAppearanceCatalogLoader.Current.Templates[appearance.template_key];
+        geometry = BladeGeometry(SpatialMesh(appearance, mesh), Span(mesh.Max - mesh.Min), definition,
+            blade?.Bounds.min ?? mesh.Min, blade?.Bounds.max ?? mesh.Max, blade);
         return true;
     }
 

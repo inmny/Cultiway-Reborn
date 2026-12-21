@@ -113,6 +113,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     public void Dispose()
     {
         Balance = null;
+        Protection = null;
         if (!e.IsNull)
         {
             ModClass.I.CommandBuffer.AddTag<TagRecycle>(e.Id);
@@ -301,6 +302,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     /// <summary>当前身体在本世界的受控记录，不随存档复制。</summary>
     internal CombatBalance Balance;
+    /// <summary>个人护持跟随身份，屏障和画面归各自所在世界。</summary>
+    internal PersonalProtection Protection;
 
     public float GetPowerLevel()
     {
@@ -641,12 +644,15 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         _skill_cache_dirty = false;
     }
 
+    /// <summary>人物和短期召唤体按同一衰减把面板护甲转换成通用抗性。</summary>
+    internal static float ArmorResistance(float armor) => armor / (armor + DamageCalcHyperParameters.ArmorEffectDecay);
+
     internal void PostUpdateStats()
     {
         var stats = Base.stats;
 
         var armor = Mathf.Max(stats[S.armor], 0);
-        s_armor[ElementIndex.Entropy + 1] = armor / (armor + DamageCalcHyperParameters.ArmorEffectDecay);
+        s_armor[ElementIndex.Entropy + 1] = ArmorResistance(armor);
         float master = 0;
         for (var i = 0; i < 8; i++)
         {

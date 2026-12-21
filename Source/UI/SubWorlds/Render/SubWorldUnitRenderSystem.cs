@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Content.Combat;
+using Cultiway.Content.CreatureCompositions.Visuals;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Components;
-using Cultiway.Core.SubWorlds.Model;
+using Cultiway.Core.SubWorlds.Generation;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
@@ -22,6 +26,8 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
     private readonly SubWorldRuntime runtime;
     private readonly Transform unitsRoot;
     private readonly MonoObjPool<GroupSpriteObject> unitPool;
+    /// <summary>地面影子和有高度的身体分别排序。</summary>
+    private readonly MonoObjPool<SubWorldSpriteView> shadows;
     private readonly Dictionary<string, UnitVisualDefinition> definitions = new();
 
     internal SubWorldUnitRenderSystem(SubWorldRuntime runtime, SubWorldRenderState state, Transform parent)
@@ -37,12 +43,14 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                                    throw new InvalidOperationException(
                                        $"原版 UnitRenderer prefab 未找到: {UnitRendererPrefabPath}");
         unitPool = new MonoObjPool<GroupSpriteObject>(prefab, unitsRoot);
+        shadows = SubWorldSpriteView.CreateShadowPool(unitsRoot);
         units.SetActive(false);
     }
 
     void IWorldStateClearable.ClearWorldState()
     {
         unitPool.Clear();
+        shadows.Clear();
         definitions.Clear();
     }
 
@@ -51,55 +59,146 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
         if (unitsRoot.gameObject.activeSelf != state.GameplayVisible)
             unitsRoot.gameObject.SetActive(state.GameplayVisible);
         unitPool.ResetToStart();
+        shadows.ResetToStart();
         if (state.GameplayVisible)
         {
+            bool drawShadows = World.world.quality_changer.shouldRenderUnitShadows();
             Query.ForEachEntity((ref Position position, ref SubWorldActor actor, ref SubWorldVisual visual,
                 ref SubWorldMovement movement, Entity _) =>
             {
                 if (visual.State != SubWorldVisualState.Default)
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
-                UnitVisualDefinition definition = GetDefinition(actor.ActorAssetId);
-                GroupSpriteObject view = unitPool.GetNext();
-                Sprite[] frames = definition.Idle;
-                float speed = definition.IdleSpeed;
-                if (movement.NextTileIndex >= 0 && definition.Walk.Length > 0)
+                Actor source = actor.SourceActorId > 0 ? World.world.units.get(actor.SourceActorId) : null;
+                var body = runtime.Combat?.ReadBody(actor.LocalId);
+                DrawUnit(actor.LocalId, actor.ActorAssetId, source, body, position.value, movement,
+                    movement.FacingRight, movement.NextTileIndex >= 0);
+            });
+            if (runtime.Combat?.Scene is { } scene)
+                foreach (var body in scene.Fighters)
+                    if (body.Principal != null && body.Alive)
+                        DrawUnit(-body.Id, body.Species, null, body, body.Foot, default,
+                            body.FacingRight, body.Foot != body.PreviousFoot);
+
+            void DrawUnit(long local, string species, Actor source, SubWorldCombat.Fighter body, Vector3 foot,
+                in SubWorldMovement movement, bool facing, bool moving)
+            {
+                double now = runtime.Clock.LocalTime;
+                var pose = body?.Pose(now, body.Weapon?.Motion ?? body.Motion, body.MotionDuration,
+                    (float)(now - body.MotionStart), body.Principal != null || runtime.Combat.Engaged(local)) ?? new ActorActionPose(0, 1, 1);
+                bool right = body?.Weapon?.ActionDirection is { } aim
+                    ? Content.Visuals.ActorActionDisplay.ResolveFacing(aim, facing) : facing;
+                ActorAsset asset = source?.asset;
+                Sprite sprite = null;
+                float size = source?.actor_scale ?? 0;
+                Vector2 grip = Vector2.zero;
+                if (source != null && source.asset.has_avatar_prefab)
                 {
-                    frames = definition.Walk;
-                    speed = definition.WalkSpeed;
+                    sprite = movement.Animation?.Frame ?? source.getSpriteAnimation()?.currentSpriteGraphic;
+                    if (movement.Animation is { Vertical: false }) right = !right;
                 }
-                int frame = (int)(runtime.Clock.LocalTime * speed % frames.Length);
-                Sprite sprite = frames[frame];
-                if (actor.SourceActorId > 0 && World.world.units.get(actor.SourceActorId) is Actor source)
+                if (sprite == null)
                 {
-                    // 用原人物的头部、肤色与体型生成画面，原版模板帧只用于选动作。
-                    var animation = source.animation_container;
-                    if (animation != null && source.kingdom != null)
+                    var definition = GetDefinition(species);
+                    asset ??= definition.Asset;
+                    if (size <= 0) size = definition.Scale;
+                    bool walk = pose.Frame == ActorActionFrame.Step || moving && pose.Frame != ActorActionFrame.Stand;
+                    if (source != null && !source.asset.has_override_sprite) source.checkAnimationContainer();
+                    var animation = source?.animation_container;
+                    var frames = walk && definition.Walk.Length > 0 ? definition.Walk : definition.Idle;
+                    if (animation != null)
                     {
-                        var sourceFrames = movement.NextTileIndex >= 0 && animation.walking?.frames is { Length: > 0 }
-                            ? animation.walking.frames : animation.idle?.frames;
-                        if (sourceFrames is { Length: > 0 })
-                            sprite = DynamicActorSpriteCreatorUI.getUnitSpriteForUI(source,
-                                sourceFrames[frame % sourceFrames.Length]);
+                        if (walk && animation.walking?.frames is { Length: > 0 }) frames = animation.walking.frames;
+                        else if (animation.idle?.frames is { Length: > 0 }) frames = animation.idle.frames;
+                    }
+                    int frame = (int)(now * (walk ? definition.WalkSpeed : definition.IdleSpeed) % frames.Length);
+                    var raw = frames[frame];
+                    if (raw == null) return;
+                    sprite = definition.ColorFrame(raw, source, runtime.Seed, local);
+                    if (source != null && animation != null)
+                    {
+                        if (animation.dict_frame_data.TryGetValue(raw.name, out var info)) grip = info.pos_item;
+                        sprite = CreatureAppearanceService.ComposeActorFrame(source, sprite, raw)?.Sprite ?? sprite;
                     }
                 }
-                view.setSprite(sprite);
-                Vector3 renderPosition = position.value;
-                view.setPosOnly(ref renderPosition);
-                Vector3 scale = new(definition.Scale, definition.Scale, 1f);
-                view.setScale(ref scale);
-            });
+                if (sprite == null || size <= 0) return;
+                if (body != null) body.Frame = sprite;
+                bool young = runtime.Animals.TryGetValue(local, out var age) && age.AgeMonths < 24;
+                if (young)
+                    size *= Mathf.Lerp(.52f, 1f, age.AgeMonths / 24f);
+                float sign = right ? -1 : 1;
+                if (drawShadows && asset.shadow && (!asset.has_avatar_prefab || movement.Flying))
+                {
+                    var texture = source?.getTextureAsset() ?? asset.texture_asset;
+                    DrawShadow(texture, foot, size, young || source?.isBaby() == true, source?.isEgg() == true);
+                }
+                Vector3 centre = Project(foot);
+                if (movement.Animation?.BeamFrame is { } beam)
+                    Draw(beam, centre + Vector3.forward * .02f, new Vector2(size, size), 0, Color.white);
+                centre.x -= sign * pose.Reach * sprite.bounds.size.y * size;
+                Color color = body == null ? Color.white : now - body.LastHit < .13 ? new Color32(255, 132, 104, 255) :
+                    now - body.LastHeal < .2 ? new Color32(175, 255, 177, 255) : body.Has("poison", now) ?
+                        new Color32(185, 235, 128, 255) : body.Has("slow", now) ? new Color32(150, 218, 255, 255) : Color.white;
+                Draw(sprite, centre, new Vector2(sign * size * pose.Scale.x, size * pose.Scale.y), sign * pose.Lean, color);
+                var item = source?.getWeapon()?.getAsset();
+                if (item == null || !source.asset.use_tool_items ||
+                    ((IHandRenderer)item).getSprites() is not { Length: > 0 }) return;
+                Sprite weapon = EquippedWeaponVisualService.ResolveSprite(source, item);
+                if (weapon == null) return;
+                Vector3 held = centre + Quaternion.Euler(0, 0, sign * pose.Lean) * new Vector3(sign * grip.x * size, grip.y * size);
+                float angle = sign * (pose.Lean + pose.ItemAngle);
+                float scale = size;
+                if (body?.Weapon is { } active)
+                {
+                    Vector3 hand = Project(active.Hand), tip = Project(active.Tip);
+                    Vector2 line = tip - hand;
+                    if (line.sqrMagnitude > .001f)
+                    {
+                        held = Vector3.Lerp(hand, tip, .42f);
+                        angle = Mathf.Atan2(line.y, line.x) * Mathf.Rad2Deg + EquippedWeaponVisualService.ResolveSpriteAngle(weapon);
+                        scale = line.magnitude * 1.4f / Mathf.Max(1f, weapon.bounds.size.magnitude);
+                        sign = 1;
+                    }
+                }
+                held.z = centre.z - .01f;
+                Draw(weapon, held, new Vector2(scale * sign, scale), angle, Color.white);
+            }
             if (runtime.Settlement?.Households > 0)
                 foreach (var person in Content.Autonomy.PopulationRegister.Settlers(runtime))
                 {
-                    var view = unitPool.GetNext();
-                    view.setSprite(person.Frame);
-                    var position = person.Point;
-                    view.setPosOnly(ref position);
-                    var size = new Vector3(person.Right ? -.1f : .1f, .1f, 1f);
-                    view.setScale(ref size);
+                    if (drawShadows && person.Asset.shadow)
+                        DrawShadow(person.Asset.texture_asset, person.Point, .1f, person.Young, false);
+                    Draw(person.Frame, person.Point, new Vector2(person.Right ? -.1f : .1f, .1f), 0, Color.white);
                 }
         }
         unitPool.ClearUnsed();
+        shadows.ClearUnsed();
+    }
+
+    /// <summary>用物种或变种已有的原版影子。只取脚点的平面位置，飞行、跳跃和持物不抬高影子。</summary>
+    private void DrawShadow(ActorTextureSubAsset texture, Vector3 foot, float scale, bool young, bool egg)
+    {
+        if (texture == null || !texture.shadow) return;
+        var sprite = egg ? texture.shadow_sprite_egg : young ? texture.shadow_sprite_baby : texture.shadow_sprite;
+        if (sprite == null) return;
+        var shadow = shadows.GetNext();
+        shadow.Renderer.sprite = sprite;
+        shadow.transform.localPosition = new Vector3(foot.x, foot.y, 0);
+        shadow.transform.localScale = new Vector3(scale, scale, 1);
+    }
+
+    /// <summary>同一离地高度用于身体和持物，影子保留在地格。</summary>
+    private static Vector3 Project(Vector3 point) => new(point.x, point.y + point.z, -point.z);
+
+    /// <summary>各层共用现有对象池，每次覆盖上一个使用者的角度和染色。</summary>
+    private void Draw(Sprite sprite, Vector3 point, Vector2 size, float tilt, Color color)
+    {
+        var view = unitPool.GetNext();
+        view.setSprite(sprite);
+        view.setPosOnly(ref point);
+        view.setScale(size.x, size.y);
+        Vector3 rotation = new(0, 0, tilt);
+        view.setRotation(ref rotation);
+        view.setColor(ref color);
     }
 
     private UnitVisualDefinition GetDefinition(string actorAssetId)
@@ -110,29 +209,49 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                                     $"SubWorld 单位 Actor Asset 未注册: {actorAssetId}");
         AnimationContainerUnit animation = DynamicActorSpriteCreatorUI.getContainerForUI(
             actorAsset, true, actorAsset.texture_asset);
-        Sprite[] idle = animation.idle.frames;
-        Sprite[] walk = animation.walking?.frames ?? Array.Empty<Sprite>();
-        if (runtime.Purpose == SubWorldPurpose.Ecology && actorAsset.use_phenotypes)
+        // 飞行生灵可能只有行进、游泳或独立单帧。已启灵者随后由本人的表型接管。
+        Sprite[] walk = animation?.walking?.frames ?? animation?.swimming?.frames ?? Array.Empty<Sprite>();
+        Sprite[] idle = animation?.idle?.frames;
+        if (idle == null || idle.Length == 0) idle = walk.Length > 0 ? walk : animation?.sprites.Values.ToArray();
+        if (idle == null || idle.Length == 0)
         {
-            var color = WildKingdomsManager.neutral.getColor();
-            int phenotype = actorAsset.getDefaultPhenotypeAsset().phenotype_index;
-            Sprite Resolve(Sprite frame) => DynamicActorSpriteCreatorUI.getUnitSpriteForUI(
-                actorAsset, frame, animation, true, default, phenotype, 0, color, 0L, 0);
-            idle = Array.ConvertAll(idle, Resolve);
-            walk = Array.ConvertAll(walk, Resolve);
+            idle = [actorAsset.getSpriteIcon()];
+            animation = null;
         }
-        definition = new UnitVisualDefinition(idle, walk, actorAsset.animation_idle_speed,
-            actorAsset.animation_walk_speed, actorAsset.base_stats["scale"]);
+        definition = new UnitVisualDefinition(actorAsset, animation, idle, walk);
         definitions.Add(actorAssetId, definition);
         return definition;
     }
 
-    private sealed class UnitVisualDefinition(Sprite[] idle, Sprite[] walk, float idleSpeed, float walkSpeed, float scale)
+    /// <summary>保留原始动画。已取得身份的生灵和当地普通动物共用原版图集，各从原帧着色一次。</summary>
+    private sealed class UnitVisualDefinition(ActorAsset asset, AnimationContainerUnit animation, Sprite[] idle, Sprite[] walk)
     {
+        /// <summary>当地未启灵动物也从物种取得原版阴影。</summary>
+        internal ActorAsset Asset => asset;
         internal Sprite[] Idle { get; } = idle;
         internal Sprite[] Walk { get; } = walk;
-        internal float IdleSpeed { get; } = idleSpeed;
-        internal float WalkSpeed { get; } = walkSpeed;
-        internal float Scale { get; } = scale;
+        internal float IdleSpeed { get; } = asset.animation_idle_speed;
+        internal float WalkSpeed { get; } = asset.animation_walk_speed;
+        internal float Scale { get; } = asset.base_stats["scale"];
+
+        /// <summary>无身份时用存档已有的世界种子和当地编号固定毛色，不消耗世界随机数。</summary>
+        internal Sprite ColorFrame(Sprite raw, Actor source, int seed, long local)
+        {
+            if (!asset.need_colored_sprite) return raw;
+            if (source?.animation_container != null && source.kingdom != null)
+                return source.calculateColoredSprite(raw) ?? raw;
+            if (animation == null) return raw;
+            int phenotype = source?.data?.phenotype_index ?? 0;
+            int shade = source?.data?.phenotype_shade ?? 0;
+            if (phenotype == 0 && asset.use_phenotypes && asset.phenotypes_list is { Count: > 0 } colors)
+            {
+                int variant = RegionLayout.Fork(seed, local.GetHashCode());
+                phenotype = AssetManager.phenotype_library.get(colors[variant % colors.Count]).phenotype_index;
+                shade = variant / colors.Count % 4;
+            }
+            return DynamicActorSpriteCreatorUI.getUnitSpriteForUI(asset, raw, animation, source?.isAdult() ?? true,
+                source?.data?.sex ?? default, phenotype, shade, source?.kingdom?.getColor() ?? WildKingdomsManager.neutral.getColor(),
+                source?.id ?? 0L, source?.data?.head ?? 0);
+        }
     }
 }

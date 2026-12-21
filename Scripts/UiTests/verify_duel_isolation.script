@@ -21,6 +21,18 @@ using var session = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, ne
     catalog.GetMethod("RecipeFor", all).Invoke(null, new object[] { "v4.fireball" }) });
 var old = Read(session, "Scene");
 var previous = ((IList)Read(old, "Fighters"))[0];
+// 路径在 (7,6) 只穿过 0.01 格。正反两个方向的扫掠都要找得到，越过墙顶应畅通。
+var grid = Field(old, "Grid");
+var tileType = typeof(ActorExtend).Assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+var corner = Call(grid, "GetIndex", 7, 6);
+Call(grid, "SetTile", corner, Activator.CreateInstance(tileType, new object[] { TileLibrary.mountains.id, null }));
+var start = new Vector3(5.5f, 5.49f, 0);
+var end = new Vector3(8.5f, 8.49f, 0);
+Check((bool)Call(old, "ClearPath", start, end), "本模组可通行的山地挡住弹道");
+Call(grid, "SetTile", corner, Activator.CreateInstance(tileType, new object[] { TileLibrary.soil_high.id, TopTileLibrary.wall_iron.id }));
+Check(!(bool)Call(old, "ClearPath", start, end) && !(bool)Call(old, "ClearPath", end, start), "贴地斜穿漏掉墙角");
+Check((bool)Call(old, "ClearPath", start + Vector3.forward * 2, end + Vector3.forward * 2), "飞越墙角被误拦");
+Check(!(bool)Call(old, "ClearPath", new Vector3(7.5f, 6.5f, 3), new Vector3(7.5f, 6.5f, .5f)), "同格下坠漏过墙顶");
 bool stray = false;
 Action stale = () => stray = true;
 Call(old, "Enqueue", stale);
@@ -37,6 +49,23 @@ float other = (float)Field(opponent, "Resource");
 for (int i = 0; i < 60; i++) Call(session, "Advance", .033f);
 Check((int)Field(current, "Intercepts") == 1 && (int)Field(current, "HealthLost") == 0, "水帘没有挡实");
 Check((float)Field(opponent, "Resource") == other && (float)Field(payer, "Resource") == funds, "释放后重复扣费");
+// 火球在弧顶可越墙，刚离手时轨迹较低，应在墙前消失。
+foreach (bool high in new[] {true, false})
+{
+    Call(session, "Restart", false, false);
+    var walled = Read(session, "Scene");
+    var pair = (IList)Read(walled, "Fighters");
+    var origin = (Vector3)Read(pair[0], "Foot");
+    var aim = (Vector3)Read(pair[1], "Foot");
+    var crossing = high ? Vector3.Lerp(origin, aim, .5f) : origin + Vector3.right;
+    var field = Field(walled, "Grid");
+    var wall = Activator.CreateInstance(tileType, new object[] { TileLibrary.soil_high.id, TopTileLibrary.wall_iron.id });
+    Call(field, "SetTile", Call(walled, "Site", (Vector2)crossing), wall);
+    for (int i = 0; i < 100 && !(bool)Read(session, "Finished"); i++) Call(session, "Advance", .05f);
+    int lost = (int)Field(walled, "HealthLost");
+    Check((int)Field(walled, "Released") > 0 && (high ? lost > 0 : lost == 0) && (bool)Read(session, "Finished"),
+        $"火球轨迹异常，起点 {origin}，墙 {crossing}，目标 {aim}，弧顶 {high}，实伤 {lost}");
+}
 Call(session, "Restart", false, false);
 var scene = Read(session, "Scene");
 var target = ((IList)Read(scene, "Fighters"))[1];
@@ -83,7 +112,7 @@ foreach (bool scroll in new[] { false, true })
     var fireball = catalog.GetMethod("RecipeFor", all).Invoke(null, new object[] { "v4.fireball" });
     using var item = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new[] { fireball });
     var paper = Activator.CreateInstance(activation, all, null, new object[] { "v4.fireball", 1, scroll, Color.yellow, .8f }, null);
-    Call(item, "Seal", paper);
+    Call(item, "Seal", paper, 1f);
     object beforeRelease = Read(item, "Scene");
     Call(item, "Advance", .033f);
     Call(item, "Restart", false, false);

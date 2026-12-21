@@ -56,7 +56,7 @@ internal static partial class KnightWeaponTechniques
                 LimitContacts(motion.Body, "ground", 1);
                 StopHammer(motion.Body);
                 range = 3.35f;
-                width = KnightHammerImpact.Radius;
+                width = KnightGroundImpact.Slam.Radius;
                 openSide = true;
                 use = KnightManeuver.Ground;
                 break;
@@ -130,7 +130,7 @@ internal static partial class KnightWeaponTechniques
                 motion = HammerDive();
                 minimum = 2.75f;
                 range = 6.0f;
-                width = KnightHammerImpact.DiveRadius;
+                width = KnightGroundImpact.Dive.Radius;
                 use = KnightManeuver.Skyfall;
                 break;
             default:
@@ -141,7 +141,8 @@ internal static partial class KnightWeaponTechniques
         motion.Cooldown = skill.Cooldown;
         var profile = Profile(skill, motion, minimum, range, width, readsWindup, motion.Body.WeaponGround);
         profile.Maneuver = new KnightManeuverUse(use, minimum, range, readsWindup, openSide);
-        if (motion.Body.WeaponGround) profile.GroundImpact = KnightHammerImpact.Release;
+        if (motion.Body.WeaponGround)
+            profile.GroundImpact = use == KnightManeuver.Skyfall ? KnightGroundImpact.Dive : KnightGroundImpact.Slam;
         skill.EquipmentCondition = context => context.WeaponAsset.group_id == "hammer";
         return profile;
     }

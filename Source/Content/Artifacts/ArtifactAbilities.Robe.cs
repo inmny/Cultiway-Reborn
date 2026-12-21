@@ -140,7 +140,7 @@ public partial class ArtifactAbilities
             OnActivityEnded = EndHeavenlyConcealment,
             ContributeStats = (context, ability, runtime, stats) =>
             {
-                if (runtime.activity_kind != ArtifactAbilityActivityKind.None &&
+                if (runtime.Acting &&
                     ArtifactAbilityLifecycle.IsActivityCarrier(context, in runtime))
                 {
                     stats[S.speed] += ability.GetNumber(SpeedBonus) * context.effect_scale;
@@ -148,12 +148,12 @@ public partial class ArtifactAbilities
             },
         });
         HeavenlyConcealment.Handle<ArtifactIncomingDamageEvent>(
-            (context, _, runtime, evt) => runtime.activity_kind != ArtifactAbilityActivityKind.None &&
+            (context, _, runtime, evt) => runtime.Acting &&
                                           ArtifactAbilityLifecycle.IsActivityCarrier(context, in runtime) &&
                                           evt.Damage > 0f,
             ApplyHeavenlyConcealmentReduction);
         HeavenlyConcealment.Handle<ArtifactDamageDealtEvent>(
-            (context, _, runtime, evt) => runtime.activity_kind != ArtifactAbilityActivityKind.None &&
+            (context, _, runtime, evt) => runtime.Acting &&
                                           ArtifactAbilityLifecycle.IsActivityCarrier(context, in runtime) &&
                                           evt.Damage > 0f,
             BreakHeavenlyConcealment);
@@ -163,6 +163,7 @@ public partial class ArtifactAbilities
             target_mode = ActiveAbilityTargetMode.Self,
             activation_mode = ActiveAbilityActivationMode.Sustained,
             ai_weight = 5,
+            CarriesBody = true,
             TryUse = BeginHeavenlyConcealment,
         });
     }
@@ -174,6 +175,8 @@ public partial class ArtifactAbilities
         in ActiveAbilityTarget _,
         ActiveAbilityUseOrigin __)
     {
+        if (context.Battle != null)
+            return context.Battle.Sustain("concealed", ability.GetNumber(EffectDuration));
         Actor carrier = context.ResolveCarrierActor();
         Actor controller = Controller(context);
         if (CombatStatusEffects.TryApplyStatus(carrier, StatusEffects.Concealed, ability.GetNumber(EffectDuration), controller))
@@ -193,6 +196,11 @@ public partial class ArtifactAbilities
         ref ArtifactAbilityRuntimeEntry runtime,
         ArtifactDamageDealtEvent _)
     {
+        if (runtime.scene_activity is { } activity)
+        {
+            activity.Interrupt();
+            return;
+        }
         ArtifactAbilityLifecycle.InterruptActivity(context, ability, ref runtime);
         ArtifactAbilityVisuals.Emit(context, ability, runtime, "veil_reveal");
     }
@@ -220,6 +228,11 @@ public partial class ArtifactAbilities
         float incoming = evt.Damage;
         evt.Damage *= 1f - reduction;
         if (evt.Damage >= incoming) return;
+        if (runtime.scene_activity is { } activity)
+        {
+            activity.Deflect(incoming - evt.Damage, evt.ContactPoint);
+            return;
+        }
         Actor carrier = context.ResolveCarrierActor();
         Vector3 towardAttacker = evt.Attacker == null || evt.Attacker.isRekt()
             ? Vector3.zero

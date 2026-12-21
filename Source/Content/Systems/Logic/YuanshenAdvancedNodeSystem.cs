@@ -83,7 +83,8 @@ public sealed class YuanshenAdvancedNodeSystem : BaseSystem, IWorldStateClearabl
                     returns.Add(new NodeRequest(owner, node));
                     return;
                 }
-                if (state.role is YuanshenNodeRole.DharmaForm or YuanshenNodeRole.Avatar)
+                if (!ModClass.I.SubWorldManager.IsAway(owner.Base) &&
+                    state.role is YuanshenNodeRole.DharmaForm or YuanshenNodeRole.Avatar)
                     UpdateExplicitCombat(owner, node, ref advanced, position.v2, deltaTime);
             });
 

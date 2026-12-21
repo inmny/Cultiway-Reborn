@@ -1,0 +1,52 @@
+// 正确落区必须实伤。月牙圆心、焰环中空、岔火两支之间和悬剑旁边必须无伤。
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+await Game.NextFrame();
+Config.paused = true;
+var module = typeof(ActorExtend).Assembly;
+const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+Type Find(string name) => module.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var catalog = Find("SpellV4Catalog");
+var api = Find("SpellRehearsal");
+var list = (IEnumerable)catalog.GetProperty("Recipes", all).GetValue(null);
+var observed = new List<object>();
+
+object Read(object value, string key) => value.GetType().GetProperty(key, all)?.GetValue(value) ?? value.GetType().GetField(key, all).GetValue(value);
+foreach (object pair in list)
+{
+    var def = pair.GetType().GetField("Item1").GetValue(pair);
+    var recipe = (SpellRecipe)pair.GetType().GetField("Item2").GetValue(pair);
+    string id = (string)Read(def, "Id");
+    if (id != "v4.moon_crescent" && id != "v4.flame_ring" && id != "v4.forked_flame" && id != "v4.hanging_blade") continue;
+    using var session = (IDisposable)api.GetMethod("TryCreate", all).Invoke(null, new object[] { recipe });
+    var scene = Read(session, "Scene");
+    var fighters = (IList)Read(scene, "Fighters");
+    var mark = (Vector3)Read(fighters[1], "Foot");
+    var source = (Vector3)Read(fighters[0], "Foot");
+    Vector3 gap = id switch
+    {
+        "v4.hanging_blade" => mark + Vector3.up * 3f,
+        "v4.moon_crescent" => mark - Vector3.right * 1.56f,
+        "v4.flame_ring" => source + Vector3.right * .8f,
+        _ => source + Vector3.right * 2f
+    };
+    var second = scene.GetType().GetMethod("Add", all).Invoke(scene, new object[] { gap, false, "human", 120 });
+    for (int i = 0; i < 200 && !(bool)Read(session, "Finished"); i++)
+        api.GetMethod("Advance", all).Invoke(session, new object[] { .08f });
+    int Loss(object fighter) => (int)Read(fighter, "Maximum") - (int)Read(fighter, "Health");
+    if (Loss(fighters[1]) <= 0 || Loss(second) != 0) throw new Exception(id + " 接触与空隙不一致");
+    observed.Add(new { id, inside = Loss(fighters[1]), outside = Loss(second) });
+    await Game.NextFrame();
+}
+if (observed.Count != 4) throw new Exception("缺少受检形体");
+return observed;

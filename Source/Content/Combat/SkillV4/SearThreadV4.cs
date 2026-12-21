@@ -29,7 +29,7 @@ internal static class SearThreadV4
         Trajectory = SpellTrajectories.Advance(SearThreadCast.Range / Travel),
         Duration = Travel,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Burn, SpellOperations.Status("burn", BurnDuration, BurnPerSecond)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(Burn, "burn", BurnDuration, BurnPerSecond), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtFoot(in CastAim aim, Vector3 slot) =>
@@ -39,10 +39,10 @@ internal static class SearThreadV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent contact = context.Result;
-        Actor actor = World.world.units.get(contact.Target);
+        Actor actor = world.ContactPerson(contact.Target);
         if (actor?.data == null || !world.Allows(contact.Point) || QuenchAllyCast.HasActiveBurning(actor)) return;
         var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Burn, BurnDuration,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
+            world.PresentAuthor, world.CasterPower, ConstructionStatusApplication.Stack, null,
             tickValue: BurnPerSecond, tickElement: ElementComposition.Static.Fire);
         context.EmitStatus(applied);
     }

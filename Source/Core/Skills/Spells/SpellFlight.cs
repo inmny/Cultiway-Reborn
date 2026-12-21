@@ -131,6 +131,12 @@ internal static class SpellFlight
         velocity.sqrMagnitude > .001f ? origin + velocity * (duration / 3f) : fallback;
 }
 
+/// <summary>查询当前空间的地格。越界或权限拒绝在入格处立刻停止。</summary>
+internal interface IFlightSurface
+{
+    bool AllowsFlight(Vector2Int cell, out bool solid);
+}
+
 /// <summary>一段投射运动的两端。接触参数沿此段取实际停点。</summary>
 internal readonly struct SpellFlightSegment(Vector3 from, Vector3 to)
 {
@@ -138,4 +144,71 @@ internal readonly struct SpellFlightSegment(Vector3 from, Vector3 to)
     internal Vector3 To { get; } = to;
     internal Vector3 At(float fraction) => Vector3.LerpUnclamped(From, To, fraction);
     internal static bool BeforeBarrier(float contact, float barrier) => contact < barrier - .0001f;
+
+    /// <summary>沿射线列出经过的地格及进出时刻。相邻格只共用边界，斜穿短角也保留。</summary>
+    internal struct Cells
+    {
+        private readonly Vector2Int end, step;
+        private readonly Vector2 stride;
+        private Vector2 boundary;
+        private bool started;
+        internal Vector2Int Cell;
+        internal float Enter, Exit;
+
+        internal Cells(in SpellFlightSegment flight) : this()
+        {
+            Cell = Vector2Int.FloorToInt(flight.From);
+            end = Vector2Int.FloorToInt(flight.To);
+            Vector3 travel = flight.To - flight.From;
+            step = new Vector2Int(System.Math.Sign(travel.x), System.Math.Sign(travel.y));
+            stride = new Vector2(step.x == 0 ? 0 : Mathf.Abs(1 / travel.x), step.y == 0 ? 0 : Mathf.Abs(1 / travel.y));
+            boundary.x = Cell.x == end.x ? float.PositiveInfinity : (Cell.x + (step.x > 0 ? 1 : 0) - flight.From.x) / travel.x;
+            boundary.y = Cell.y == end.y ? float.PositiveInfinity : (Cell.y + (step.y > 0 ? 1 : 0) - flight.From.y) / travel.y;
+        }
+
+        internal bool Next()
+        {
+            if (started)
+            {
+                if (Cell == end) return false;
+                float at = Mathf.Min(boundary.x, boundary.y);
+                Enter = Exit;
+                if (boundary.x == at)
+                {
+                    Cell.x += step.x;
+                    boundary.x = Cell.x == end.x ? float.PositiveInfinity : boundary.x + stride.x;
+                }
+                if (boundary.y == at)
+                {
+                    Cell.y += step.y;
+                    boundary.y = Cell.y == end.y ? float.PositiveInfinity : boundary.y + stride.y;
+                }
+            }
+            started = true;
+            Exit = Mathf.Min(1f, Mathf.Min(boundary.x, boundary.y));
+            return true;
+        }
+    }
+
+    /// <summary>主图、洞天与演武共用经过的地格和真实入墙高度，查询器只给地形与权限。</summary>
+    internal float FirstWall<T>(float halfHeight, T surface) where T : IFlightSurface
+    {
+        var cells = new Cells(this);
+        while (cells.Next())
+        {
+            if (!surface.AllowsFlight(cells.Cell, out bool solid)) return cells.Enter;
+            if (!solid) continue;
+            float at = WallContact(cells, halfHeight);
+            if (at <= 1f) return at;
+        }
+        return float.PositiveInfinity;
+    }
+
+    /// <summary>下落中的法体会从墙顶进入逻辑格。返回首次碰到墙面的时刻。</summary>
+    internal float WallContact(in Cells cells, float halfHeight)
+    {
+        float top = 1.35f + halfHeight;
+        if (At(cells.Enter).z <= top) return cells.Enter;
+        return At(cells.Exit).z <= top ? Mathf.InverseLerp(From.z, To.z, top) : float.PositiveInfinity;
+    }
 }

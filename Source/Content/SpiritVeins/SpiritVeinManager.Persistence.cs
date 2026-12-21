@@ -29,6 +29,7 @@ public sealed partial class SpiritVeinManager
             Branches = branches.Select(SpiritVeinBranchSaveData.Capture).ToList(),
             Sections = sections.Select(SpiritVeinSectionSaveData.Capture).ToList(),
             Grounds = grounds.Select(GatheringGroundSaveData.Capture).ToList(),
+            Wonders = Wonders.Sites.ToList(),
             Eyes = eyes.Select(SpiritVeinEyeSaveData.Capture).ToList(),
             Field = SpiritVeinFieldSaveData.Capture(field), PendingTiles = pendingTerrainTileIds.ToArray(),
             PendingMonths = pendingTerrainMonths, SupplyCursor = supplyCursor
@@ -68,6 +69,7 @@ public sealed partial class SpiritVeinManager
         sections.AddRange(restoredSections);
         grounds.AddRange(restoredGrounds);
         eyes.AddRange(restoredEyes);
+        Wonders.Restore(data.Wonders);
         field = restoredField;
         worldSeedId = MapBox.current_world_seed_id;
         width = data.Width;

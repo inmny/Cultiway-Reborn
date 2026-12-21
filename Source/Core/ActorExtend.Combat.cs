@@ -520,37 +520,8 @@ public partial class ActorExtend
             damage_debug.MinimumDamageEligible = should_apply_minimum_damage;
             damage_debug.DamageBeforePowerSuppression = damage;
         }
-        if (!ignore_damage_reduction)
-        {
-            damage = ApplyPowerSuppression(damage, power_level_gap);
-
-            if (damage_debug != null)
-            {
-                damage_debug.DamageAfterPowerSuppression = damage;
-                damage_debug.DamageBeforeResistance = damage;
-            }
-
-            if (damage >= 1)
-            {
-                var damage_ratio = GetDamageReductionPassRatio(s_armor, ref damage_composition, damage_debug);
-                damage = Mathf.Clamp(damage * damage_ratio, 0, int.MaxValue >> 2);
-            }
-        }
-        else if (damage_debug != null)
-        {
-            damage_debug.DamageAfterPowerSuppression = damage;
-            damage_debug.DamageBeforeResistance = damage;
-        }
-
-        if (damage_debug != null) damage_debug.DamageAfterResistance = damage;
-        var damage_before_minimum = damage;
-        damage = ApplyMinimumDamage(damage, should_apply_minimum_damage);
-        if (damage_debug != null)
-        {
-            damage_debug.DamageBeforeMinimum = damage_before_minimum;
-            damage_debug.DamageAfterMinimum = damage;
-            damage_debug.MinimumDamageAppliedBeforeIneffective = damage > damage_before_minimum;
-        }
+        damage = ReduceIncoming(damage, power_level_gap, should_apply_minimum_damage,
+            s_armor, ref damage_composition, damage_debug, ignore_damage_reduction);
 
         var ineffective_hit_chance = GetIneffectiveHitChance(damage, power_level_gap);
         var ineffective_hit = ineffective_hit_chance > 0f && Randy.randomChance(ineffective_hit_chance);
@@ -594,7 +565,7 @@ public partial class ActorExtend
                 damage_debug.DamageBeforeVanillaSpecial = damage_before_vanilla_special;
                 damage_debug.VanillaSpecialFinalDamage = final_damage;
             }
-            damage_before_minimum = damage;
+            var damage_before_minimum = damage;
             damage = ApplyMinimumDamage(damage, should_apply_minimum_damage);
             if (damage_debug != null)
             {
@@ -674,6 +645,46 @@ public partial class ActorExtend
             Base.shouldIgnoreTarget(spatialAttacker) ||
             !Base.canAttackTarget(spatialAttacker, pCheckForFactions: false)) return;
         Base.setAttackTarget(spatialAttacker);
+    }
+
+    /// <summary>实体和演武副本共用境界压制、元素抗性、数值上限与最低伤害，生命与护盾仍由归属方结算。</summary>
+    internal static float ReduceIncoming(float damage, float power_level_gap, bool should_apply_minimum_damage,
+        float[] armor, ref ElementComposition damage_composition, CombatDamageDebugRecord damage_debug = null,
+        bool ignore_damage_reduction = false)
+    {
+        if (!ignore_damage_reduction)
+        {
+            damage = ApplyPowerSuppression(damage, power_level_gap);
+
+            if (damage_debug != null)
+            {
+                damage_debug.DamageAfterPowerSuppression = damage;
+                damage_debug.DamageBeforeResistance = damage;
+            }
+
+            if (damage >= 1)
+            {
+                var damage_ratio = GetDamageReductionPassRatio(armor, ref damage_composition, damage_debug);
+                damage = Mathf.Clamp(damage * damage_ratio, 0, int.MaxValue >> 2);
+            }
+        }
+        else if (damage_debug != null)
+        {
+            damage_debug.DamageAfterPowerSuppression = damage;
+            damage_debug.DamageBeforeResistance = damage;
+        }
+
+        if (damage_debug != null) damage_debug.DamageAfterResistance = damage;
+        var damage_before_minimum = damage;
+        damage = ApplyMinimumDamage(damage, should_apply_minimum_damage);
+        if (damage_debug != null)
+        {
+            damage_debug.DamageBeforeMinimum = damage_before_minimum;
+            damage_debug.DamageAfterMinimum = damage;
+            damage_debug.MinimumDamageAppliedBeforeIneffective = damage > damage_before_minimum;
+        }
+
+        return damage;
     }
 
     internal static float ApplyPowerSuppression(float damage, float gap) => gap <= 0f ? damage :

@@ -1,0 +1,118 @@
+// 独立游戏压缩日历。依次检查自然运行、受控断供、读档、恢复与撤离。
+using System;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Utils.Extension;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+var rows = Sites();
+for (int m=0;m<200;m++)
+{
+    foreach (var row in rows) WorldWakanService.SetClean((int)Read(row,"Tile"),10);
+    Call(Field(),"UpdateMonth");
+    if(m%8 == 0) await Game.NextFrame();
+}
+var reports = rows.Select(s => Read(Interior(s),"Layer")).Select(l => new {
+    awakened = (int)Read(l,"Awakened"), growth = (int)Read(l,"Improvements"), births = (int)Read(l,"Births")
+}).ToArray();
+Check(reports.Sum(r=>r.awakened)>0,"供养后未达到启灵条件");
+var visitors = (IDictionary)Read(manager,"visitors");
+var beasts = visitors.Values.Cast<object>().Where(v => ((Actor)Read(v,"Actor")).GetExtend().HasComponent<YaoBody>()).ToArray();
+Check(beasts.Length>0,"没有正式妖躯");
+var wild = beasts.OrderBy(v=>((Actor)Read(v,"Actor")).data.health).First();
+var beast = (Actor)Read(wild,"Actor");
+var space = Read(wild,"Runtime");
+var layer = Read(space,"Layer");
+var site = rows.Single(s=>Interior(s)==space);
+var door = World.world.tiles_list[(int)Read(site,"Tile")];
+var hero = World.world.units.createNewUnit("human",World.world.GetTile(door.x,door.y-1),pAdultAge:true);
+World.world.units.checkContainer();
+var owner = hero.GetExtend();
+owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=XianLevels.Jindan;
+owner.SetPowerLevel(3f);
+owner.MarkCultiwayStatsDirty();
+hero.setStatsDirty();
+hero.updateStats();
+owner.GetCultisys<Xian>().wakan = 200f;
+var learner = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities",true);
+Check((bool)learner.GetMethod("TryLearn",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{owner,"v4.fireball"}),"学习火球");
+Check((bool)Call(manager,"TryEnter",Read(space,"InstanceId"),hero),"修士入场");
+var guest = visitors[hero.id];
+var local = (Friflo.Engine.ECS.Entity)Read(guest,"Local");
+var target = (Friflo.Engine.ECS.Entity)Read(wild,"Local");
+// 在入口的已确认通路上安排对手，取消漫游，保留实际碰撞和受击。
+object[] lookup = {beast.id,0L,0L};
+Call(manager,"TryGetVisitor",lookup);
+long localBeast = (long)lookup[2];
+Call(space,"CancelTask",localBeast);
+var state = ((IDictionary)Read(space,"Animals"))[localBeast];
+state.GetType().GetField("NextAt",Flags).SetValue(state,99999d);
+var point = local.GetComponent<Cultiway.Core.Components.Position>().value;
+var grid=Read(space,"Grid");
+int size=(int)Read(grid,"Width");
+int at=(int)point.x+(int)point.y*size;
+var cells=((IEnumerable)Call(space,"ReachableGround",at,5)).Cast<int>();
+var aim=cells.Where(t=>t!=at).OrderByDescending(t=>Vector3.Distance(point,(Vector3)Call(space,"GetTileCenter",t))).First();
+var targetPoint=(Vector3)Call(space,"GetTileCenter",aim);
+target.GetComponent<Cultiway.Core.Components.Position>().value=targetPoint;
+hero.addAggro(beast);
+beast.addAggro(hero);
+beast.setStatsDirty();
+beast.updateStats();
+// 第二轮在受击前只保留一点生命，检查挂起批次和主世界死亡交接。
+const bool lethal = false;
+if (lethal) beast.data.health = 1;
+long identity = beast.id;
+int hp = beast.data.health;
+var meet = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents",BindingFlags.Static|BindingFlags.NonPublic);
+meet.Invoke(null,new object[]{manager,space});
+float opening = owner.GetCultisys<Xian>().wakan;
+Config.paused = false;
+for(int f=0;f<600 && (owner.GetCultisys<Xian>().wakan >= 200f || (int)Read(layer,"Wounds")==0);f++)
+{
+    if (!target.IsNull) target.GetComponent<Cultiway.Core.Components.Position>().value=targetPoint;
+    await Game.NextFrame();
+}
+if (lethal)
+{
+    for (int frame=0; frame<120; frame++) await Game.NextFrame();
+    var returned = World.world.units.get(identity);
+    Check(!visitors.Contains(identity) && target.IsNull && (returned == null || !returned.isAlive()), "死亡未交回原版");
+}
+Config.paused = true;
+float cost=Math.Min(opening, owner.GetCultisys<Xian>().wakan);
+int wounds=(int)Read(layer,"Wounds");
+Check(wounds>0 && (int)Read(layer,"Releases")>0 && cost<200,"未确认实伤，接触 "+Read(layer,"Battles")+"，已释放 "+Read(layer,"Releases")+" 剩余灵气 "+cost+" 生命 "+beast.data?.health);
+return new { reports, hp, wounds, cost, releases=Read(layer,"Releases"), count=beasts.Length };

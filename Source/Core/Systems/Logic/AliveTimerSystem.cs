@@ -8,7 +8,7 @@ public class AliveTimerSystem : QuerySystem<AliveTimer>
 {
     public AliveTimerSystem()
     {
-        Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive>());
+        Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagResidentTime>());
     }
     protected override void OnUpdate()
     {

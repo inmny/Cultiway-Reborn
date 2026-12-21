@@ -50,14 +50,14 @@ internal sealed partial class SubWorldSimulation
         nextVisit = time + 1;
 
         var domains = new Dictionary<long, SubWorldRuntime>();
-        foreach (SubWorldRuntime runtime in worlds.Worlds)
+        foreach (SubWorldRuntime runtime in worlds.Worlds.ToArray())
         {
             if (runtime.Settlement != null)
             {
                 domains[runtime.SectId] = runtime;
                 UpdateDomain(worlds, runtime, WorldboxGame.I.Sects.get(runtime.SectId));
             }
-            else if (runtime.Automatic && runtime.Purpose == SubWorldPurpose.Ruins)
+            else if (runtime.Automatic && runtime.Resources.Count > 0)
                 UpdateRuin(worlds, runtime);
         }
         if (time < nextCreation || WorldboxGame.I.SpiritVeins?.IsReady != true) return;

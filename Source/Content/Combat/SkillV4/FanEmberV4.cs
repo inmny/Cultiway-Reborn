@@ -16,14 +16,15 @@ internal static class FanEmberV4
         Duration = Unfold,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchFan, SpellOperations.Touch), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
     private static bool Dry(WorldSpellCast cast, Vector2 point) => cast.Allows(point) &&
-        FanEmberFootprint.Open(WallSparkContact.TileAt(World.world, point), cast.Order.WorldScope);
+        (cast.Local != null ? cast.DryFoot(point, true) :
+            FanEmberFootprint.Open(WallSparkContact.TileAt(World.world, point), cast.Order.WorldScope));
 
     private static void TouchFan(SpellEffectContext context)
     {
@@ -33,7 +34,7 @@ internal static class FanEmberV4
 
         float reach = FanEmberCast.Range * WorldSpellEffects.GroundScale(frame.Size);
         var fan = new FanEmberFootprint(frame.Position, frame.Forward, reach, false);
-        fan.ReadGround(World.world, cast.Order.WorldScope);
+        fan.ReadGround(World.world, cast.Order.WorldScope, cast.Local);
         Vector2 edge = fan.Forward * fan.Edge(0f);
         bool Covers(Vector2 point)
         {
@@ -50,15 +51,13 @@ internal static class FanEmberV4
         if (Covers(tip)) context.Emit(new SpellEvent(SpellEventKind.Ground, tip, direction: fan.Forward, ground: ground));
         else WorldInfluence.Contact(context, ground);
 
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
-            context.Part.Step.TargetId);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(fan.Origin, reach, enemies))
+        foreach (var actor in cast.Opponents(fan.Origin, reach, context.Part.Step.TargetId))
         {
-            Vector2 foot = actor.current_position;
-            Vector2 offset = foot - fan.Origin;
-            if (!WallSparkContact.IsGrounded(World.world, actor) || !Covers(foot) ||
-                !WorldSpellEffects.IncludesGround(ground, foot)) continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: offset.normalized, ground: ground));
+            Vector2 foot = actor.Foot;
+            if (actor.Foot.z > .03f || !Covers(foot) || !WorldSpellEffects.IncludesGround(ground, foot)) continue;
+            if (cast.Local == null && !WallSparkContact.IsGrounded(World.world, actor.Person)) continue;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.Id, direction: (foot - fan.Origin).normalized,
+                ground: ground, recipientFoot: foot));
         }
     }
 
@@ -126,7 +125,7 @@ internal static class FanEmberV4
                 else small = new FanEmberDrawing(root, footprint, seed);
             }
             footprint.Place(frame.Position, frame.Forward);
-            footprint.ReadGround(World.world, cast.Order.WorldScope);
+            footprint.ReadGround(World.world, cast.Order.WorldScope, cast.Local);
             small?.Place(frame.Position.z);
             large?.Place(frame.Position.z);
             small?.Draw(load, travel, cooling);

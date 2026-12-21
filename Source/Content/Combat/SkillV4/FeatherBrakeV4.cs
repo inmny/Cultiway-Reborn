@@ -18,11 +18,16 @@ internal static class FeatherBrakeV4
         AfterTravel = GrandFeatherTime + .07f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | SpellEventKind.Expired,
             SpellEventKind.Expired),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(BrakeFeet, SpellOperations.Brake), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, BrakeFeet, SpellRepeat.OncePerPart)],
     };
 
     private static void BrakeFeet(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Brake(context, Retained(((WorldSpellCast)context.World).EffectScale));
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         BrakeArt art = cast.Visuals.FindArt<BrakeArt>(context.Part.Step.Index);
         Actor actor = art?.Recipient;

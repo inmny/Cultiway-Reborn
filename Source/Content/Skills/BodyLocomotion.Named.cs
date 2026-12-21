@@ -27,7 +27,7 @@ internal sealed partial class BodyLocomotion
             bool kept = planted && old.Feet?[i].Planted == true;
             Vector3 point = kept ? old.Feet[i].Point :
                 value.Root + heading * Map(naturalFeet[i].Point + request.Point) * value.Height;
-            float floor = Floor(terrain, point, Mathf.Max(value.Root.z, point.z) + .00001f, 0f);
+            float floor = SupportFloor(terrain, point, Mathf.Max(value.Root.z, point.z) + .00001f, 0f);
             // 滚动后原足面中心可以高于地面，踩实的是足缘，不能把中心再次压到地面。
             if (!kept && old.Feet != null) point.z = value.Airborne ? Mathf.Max(floor, point.z) : floor + request.Point.z * value.Height;
             Matrix4x4? plant = planted ? old.Feet == null ? naturalFeet[i].Plant : old.Feet[i].Planted ? old.Feet[i].Plant : null : null;

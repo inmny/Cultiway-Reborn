@@ -19,7 +19,7 @@ internal static class GeyserLiftV4
         Duration = .01f,
         AfterTravel = 1.55f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(LiftBody, SpellOperations.Move(0, 1.4f)), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, LiftBody, SpellRepeat.OncePerPart)],
     };
 
     private static ActiveAbilityTarget Remap(WorldSpellCast cast)
@@ -32,6 +32,11 @@ internal static class GeyserLiftV4
 
     private static void LiftBody(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Lift(context, Lift, EmptyFlight);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         var art = cast.Visuals.FindArt<SpringArt>(context.Part.Step.Index);
         Actor actor = World.world.units.get(context.Result.Target);

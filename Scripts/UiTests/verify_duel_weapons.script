@@ -37,15 +37,34 @@ foreach (var technique in KnightTechniqueCatalog.GetByWeaponGroup(group))
     if(session==null) throw new Exception(technique.id+" 未受理");
     var scene = api.GetProperty("Scene",all).GetValue(session);
     var step=api.GetMethod("Advance",all);
+    var participants = (System.Collections.IList)scene.GetType().GetProperty("Fighters", all).GetValue(scene);
+    var footProperty = participants[1].GetType().GetProperty("Foot", all);
+    Vector3 TargetFoot() => (Vector3)footProperty.GetValue(participants[1]);
+    Vector3 initial = TargetFoot();
+    float peak = 0;
+    bool testedSide = false;
     int Stat(string field) => (int)scene.GetType().GetField(field,all).GetValue(scene);
     for(int i=0;i<320 && !(bool)api.GetProperty("Finished",all).GetValue(session);i++)
     {
         step.Invoke(session,new object[]{.034f});
+        peak = Mathf.Max(peak, TargetFoot().z);
+        if (guard && !testedSide)
+        {
+            var action = api.GetProperty("Weapon", all).GetValue(session);
+            var check = action.GetType().GetMethod("Guard", all);
+            var body = ((System.Collections.IList)scene.GetType().GetProperty("Fighters", all).GetValue(scene))[0];
+            Vector3 centre = (Vector3)body.GetType().GetProperty("Foot", all).GetValue(body) + Vector3.forward * .55f;
+            Vector3 start = centre + Vector3.right * 4f, end = centre - Vector3.right * 4f;
+            testedSide = (bool)check.Invoke(action, new object[] { start, end, .09f, 0f });
+            if (testedSide && (bool)check.Invoke(action, new object[] { end, start, .09f, 0f }))
+                throw new Exception("同一拍的背向来箭也被盾面接住");
+        }
         if(i%48==0)await Game.NextFrame();
     }
     if(!(bool)api.GetProperty("Finished",all).GetValue(session)) throw new Exception(technique.id+" 未收束");
     if (!(bool)api.GetProperty("Painted",all).GetValue(session)) throw new Exception(technique.id + " 未绘制");
     if (variant != null && Stat("FollowUps") != 1) throw new Exception(technique.id + " 未接炎柱");
+    if (guard && !testedSide) throw new Exception("未取到正向护面");
     if (guard && Stat("Intercepts") != 1) throw new Exception(technique.id + " 未挡实");
     int hp = Stat("HealthLost"), applied = Stat("Applications"), moved = Stat("Moves"), block = Stat("Intercepts");
     if (hp + applied + moved + block == 0) throw new Exception(technique.id + " 没有作用记录");
@@ -60,7 +79,13 @@ foreach (var technique in KnightTechniqueCatalog.GetByWeaponGroup(group))
             (bool)facing.GetValue(people[0]) || !(bool)facing.GetValue(people[1]) || !mirrored)
             throw new Exception("贯阵刺穿过目标后，收枪和两人朝向未同步");
     }
-    results.Add(new { group, technique.id, follow, guard, hp, applied, moved, block, next = Stat("FollowUps") });
+    var shift = TargetFoot() - initial;
+    if (technique.id.EndsWith("AxeHook") && shift.x >= -.1f) throw new Exception("钩拉没有把对手拉回");
+    if (technique.id.EndsWith("AxeRise") && (peak <= .1f || Mathf.Abs(shift.z) > .001f))
+        throw new Exception("上挑没有完成起落");
+    if (technique.id.EndsWith("HammerSweep") && Mathf.Abs(shift.y) < .1f) throw new Exception("横扫丢失侧向受力");
+    results.Add(new { group, technique.id, follow, guard, hp, applied, moved, block, next = Stat("FollowUps"),
+        peak, dx = shift.x, dy = shift.y, dz = shift.z });
 }
 if (results.Count == 0) throw new Exception("战技目录为空");
 return results;

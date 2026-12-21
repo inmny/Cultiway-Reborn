@@ -42,11 +42,11 @@ internal static class ReturnCurrentV4
             return new AbilityCapsule(0, point, point, radius, null);
         }
 
-        internal void Send(ConstructionWorldScope scope, float elapsed, float radius, List<SpellContact> contacts)
+        internal void Send(WorldSpellCast cast, float elapsed, float radius, List<SpellContact> contacts)
         {
             float until = Mathf.Min(elapsed, Length / OutSpeed);
             float next = Mathf.Min(Length, OutSpeed * until);
-            float wall = FirstWall(World.world, scope, Front(Distance, radius), Front(next, radius),
+            float wall = FirstWall(cast, Front(Distance, radius), Front(next, radius),
                 out Vector3 surface, out long tile);
             if (wall <= 1f)
             {
@@ -60,7 +60,7 @@ internal static class ReturnCurrentV4
                 Distance = next;
                 if (elapsed < Length / OutSpeed) return;
                 TurnAt = until;
-                GroundedTurn = GroundCoverageV4.OpenGround(TileAt(World.world, Point(Distance)));
+                GroundedTurn = cast.Local != null ? cast.DryFoot(Point(Distance), false) : GroundCoverageV4.OpenGround(TileAt(World.world, Point(Distance)));
                 if (GroundedTurn)
                     contacts.Add(new SpellContact(Mathf.InverseLerp(Time, elapsed, TurnAt),
                         new SpellEvent(SpellEventKind.Ground, (Vector2)Point(Distance), direction: -Axis)));
@@ -68,7 +68,7 @@ internal static class ReturnCurrentV4
             TurnDistance = Distance;
         }
 
-        internal void Return(ConstructionWorldScope scope, float elapsed, float radius, List<SpellContact> contacts)
+        internal void Return(WorldSpellCast cast, float elapsed, float radius, List<SpellContact> contacts)
         {
             float start = Mathf.Max(Time, TurnAt);
             float home = TurnAt + TurnDistance / BackSpeed;
@@ -76,8 +76,8 @@ internal static class ReturnCurrentV4
             float next = Mathf.Max(0f, TurnDistance - (until - TurnAt) * BackSpeed);
             float begin = Mathf.InverseLerp(Time, elapsed, start), finish = Mathf.InverseLerp(Time, elapsed, until);
             AbilityCapsule first = Front(Distance, radius), last = Front(next, radius);
-            float wall = FirstWall(World.world, scope, first, last, out Vector3 surface, out long tile);
-            if (TurnDistance > 0f && FirstEnemy(World.world, scope, first, last, Before, After, begin, finish,
+            float wall = FirstWall(cast, first, last, out Vector3 surface, out long tile);
+            if (TurnDistance > 0f && FirstEnemy(cast, first, last, Before, After, begin, finish,
                     until >= elapsed, wall, out long target, out float at, out Vector3 point))
                 contacts.Add(new SpellContact(Mathf.Lerp(begin, finish, at),
                     new SpellEvent(SpellEventKind.Actor, point, target, direction: -Axis)));
@@ -91,17 +91,17 @@ internal static class ReturnCurrentV4
         }
     }
 
-    private sealed class CurrentShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWaterRoute
+    private sealed class CurrentShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IWaterRoute
     {
         public void PrepareWater(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector2 start, Vector2 aim) =>
-            scene.Channel(start, aim, false);
+            scene.Channel(start, aim, true);
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource &&
                 part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still)
             {
-                Vector2 foot = cast.Caster.current_position;
+                Vector2 foot = cast.Foot;
                 Vector2 axis = ((Vector2)part.Step.Aim - foot).normalized;
                 part.MoveOrigin(new Vector3(foot.x, foot.y, Height), axis);
             }
@@ -111,15 +111,13 @@ internal static class ReturnCurrentV4
             List<SpellContact> contacts)
         {
             if (next.LandedAge < 0f) return SpellEventKind.None;
-            var scope = cast.Order.WorldScope;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
             if (!currents.TryGetValue(part, out Current current))
             {
                 Vector2 origin = next.Position;
                 bool native = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource &&
                     part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still;
                 float reach = native ? Vector2.Distance(origin, part.Step.Aim)
-                    : Vector2.Distance(cast.Caster.current_position, cast.Order.Position);
+                    : Vector2.Distance(cast.Foot, cast.OrderedPoint);
                 current = new Current
                 {
                     Origin = new Vector3(origin.x, origin.y, Height + (native ? 0f : Mathf.Max(0f, next.Position.z))),
@@ -128,14 +126,14 @@ internal static class ReturnCurrentV4
                 };
                 currents.Add(part, current);
                 Art(cast.Visuals, part.Step.Index).Current = current;
-                CaptureGrounded(World.world, scope, current.Origin, current.Length, enemies, noExclusions,
+                CaptureGrounded(cast, current.Origin, current.Length, noExclusions,
                     current.Bodies, current.Before);
             }
-            CaptureGrounded(World.world, scope, current.Origin, current.Length, enemies, noExclusions,
+            CaptureGrounded(cast, current.Origin, current.Length, noExclusions,
                 current.Bodies, current.After);
             float radius = Radius * next.Size.x;
-            if (current.TurnAt < 0f) current.Send(scope, next.LandedAge, radius, contacts);
-            if (current.TurnAt >= 0f) current.Return(scope, next.LandedAge, radius, contacts);
+            if (current.TurnAt < 0f) current.Send(cast, next.LandedAge, radius, contacts);
+            if (current.TurnAt >= 0f) current.Return(cast, next.LandedAge, radius, contacts);
             current.Time = next.LandedAge;
             (current.Before, current.After) = (current.After, current.Before);
             return SpellEventKind.None;
@@ -184,14 +182,14 @@ internal static class ReturnCurrentV4
                 Drawing?.Dispose();
                 visual = frame.Size.z;
                 Drawing = new ReturnCurrentDrawing(root, origin, axis, length, seed, point =>
-                    cast.Local != null ? cast.Local.Wet(Vector2Int.FloorToInt(point)) : !grounded && lift > Height || IsOpen(TileAt(World.world, point), cast.Order.WorldScope),
+                    !grounded && lift > Height || Open(cast, point),
                     new SpellAppearance(visual, 0f));
             }
             if (!grounded || Current == null)
                 Drawing.Place(origin, axis, length);
             grounded = Current != null;
             if (!grounded)
-                Drawing.Show(cast.Local == null ? approach : Mathf.PingPong(frame.Age * OutSpeed, Mathf.Max(.1f, length)), 0f, false, frame.Age);
+                Drawing.Show(approach, 0f, false, frame.Age);
             else
                 Drawing.Show(Current.Distance, Current.TurnDistance, Current.TurnAt >= 0f, Current.Time,
                     Current.GroundedTurn ? Current.Time - Current.TurnAt : -1f);

@@ -26,7 +26,7 @@ internal static class ArmorFadeV4
         Trajectory = FollowFoot,
         Duration = Flight,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(BreakArmor, SpellOperations.Status("armor_break", ArmorFadeCast.Duration)), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
     };
 
     private static Vector3 AtTarget(in CastAim aim, Vector3 slot) => slot;
@@ -41,14 +41,16 @@ internal static class ArmorFadeV4
     {
         var world = (WorldSpellCast)context.World;
         Person person = Find(world, context.Part.Frame.Seed);
-        if (person?.StillHere != true || !person.CanTarget(world) || !world.Allows(context.Result.Point)) return;
-        var caster = world.Caster.GetExtend();
-        float duration = ArmorFadeCast.Duration * SkillCasterContextService.Resolve(caster).EffectScale;
-        var applied = CombatStatusEffects.ApplyConfirmedResult(person.Actor, StatusEffects.ArmorBreak,
-            duration, world.Caster, caster.GetPowerLevel());
-        if (!applied.Changed) return;
-        person.Applied = applied.Instance;
-        context.EmitStatus(applied, SpatialActorPose.Foot(person.Actor));
+        if (world.Local == null && (person?.StillHere != true || !person.CanTarget(world))) return;
+        float scale = world.Local == null ? SkillCasterContextService.Resolve(world.Caster.GetExtend()).EffectScale : world.EffectScale;
+        float duration = ArmorFadeCast.Duration * scale;
+        SpellOperations.Affect(context, "armor_break", duration, actor =>
+        {
+            var applied = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.ArmorBreak,
+                duration, world.PresentAuthor, world.CasterPower);
+            if (person != null && applied.Changed) person.Applied = applied.Instance;
+            return applied;
+        });
     }
 
     private sealed class Person(Actor actor, Actor caster)

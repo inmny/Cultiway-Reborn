@@ -17,6 +17,9 @@ internal sealed class SubWorldSaveData
 /// <summary>一个小世界的真实地图、局部时间与本地对象。</summary>
 internal sealed class SubWorldInstanceSaveData
 {
+    /// <summary>旧档缺省，无层间通道。</summary>
+    public SubWorldLayer Layer;
+    public SubWorldBattle Battle;
     /// <summary>实例记录版本。</summary>
     public int Version = 1;
     /// <summary>稳定实例编号。</summary>
@@ -30,6 +33,10 @@ internal sealed class SubWorldInstanceSaveData
     public bool Automatic;
     /// <summary>宗门驻地正在进行的建设与当前设施。</summary>
     public SubWorldSettlement Settlement;
+    /// <summary>局部驻点共用洞天的工地资料，宗门本部独立。</summary>
+    public SubWorldSettlement Outpost;
+    /// <summary>当地草木和动物的生境阶段。</summary>
+    public int HabitatStage;
     /// <summary>本地建筑的岗位标记和有限资源。</summary>
     public List<int> DutyPosts = new();
     public Dictionary<int, SubWorldResourceState> Resources = new();
@@ -70,6 +77,8 @@ internal sealed class SubWorldSettlement
 {
     /// <summary>主世界开辟者的稳定编号和宗门名称。</summary>
     public long Founder;
+    /// <summary>宗门编号零也可以是合法的第一家宗门。</summary>
+    public bool Claimed;
     public string Name;
     /// <summary>门、正殿、库房、藏书阁及住房的本地建筑编号。</summary>
     public int Gate = 1;
@@ -107,6 +116,10 @@ internal sealed class SubWorldSettlement
 /// <summary>本地人物当前状态，不保存寻路后台句柄。</summary>
 internal sealed class SubWorldActorSaveData
 {
+    /// <summary>旧档按原人物朝向恢复。</summary>
+    public bool? FacingRight;
+    /// <summary>只保存当前阶段与已运行的时长，重建时再解析帧。</summary>
+    public ActorAI.AerialAction Animation;
     /// <summary>本地人物编号。</summary>
     public long Id;
     /// <summary>若为访客，保存原人物编号和返回点。</summary>
@@ -148,13 +161,49 @@ internal sealed class SubWorldActorSaveData
 /// <summary>一处遗迹材料的固定种类和是否已被拿走。</summary>
 internal sealed class SubWorldResourceState
 {
+    /// <summary>生成时的区域编号。零为普通遗迹。</summary>
+    public int Region;
+    /// <summary>真实构造、收获代次和本轮再生的已付份额。</summary>
+    public int Form, Harvests;
+    /// <summary>建筑为天然遗物本体时，保存取下的实体部件所属核心。</summary>
+    public int RelicNode;
+    public float Progress;
+    /// <summary>保存同一资源的采收、构造与恢复进度。</summary>
+    internal SubWorldResourceState Copy() => (SubWorldResourceState)MemberwiseClone();
     public string Material;
     public bool Depleted;
+    /// <summary>布置时从门口到使用格的步数。旧记录同为零时沿用编号顺序。</summary>
+    public int EntrySteps;
 }
 
 /// <summary>一只本地动物的栖息地和下次活动时间。</summary>
 internal sealed class SubWorldAnimalActivity
 {
+    /// <summary>本地年龄、营养、亲缘与繁育间隔独立于启灵，随存档延续。</summary>
+    public int AgeMonths = 24, RestMonths;
+    public long Mother, Father;
+    public float Nutrition = .75f;
+    public float Exposure;
+    /// <summary>父母与同胞从本地稳定身份判断。</summary>
+    public long Origin, BirthId, MotherWorld, FatherWorld;
+
+    internal void RememberOrigin(long world, long local)
+    {
+        if (Origin != 0) return;
+        Origin = world;
+        BirthId = local;
+        if (MotherWorld == 0) MotherWorld = world;
+        if (FatherWorld == 0) FatherWorld = world;
+    }
+
+    internal bool Related(SubWorldAnimalActivity other) =>
+        IsParent(other.Origin, other.BirthId) || other.IsParent(Origin, BirthId) ||
+        IsParent(other.MotherWorld, other.Mother) || IsParent(other.FatherWorld, other.Father);
+
+    private bool IsParent(long space, long id) => id != 0 &&
+        (MotherWorld == space && Mother == id || FatherWorld == space && Father == id);
+
+    internal SubWorldAnimalActivity Copy() => (SubWorldAnimalActivity)MemberwiseClone();
     public int Home;
     public int Sequence;
     public double NextAt;
@@ -163,6 +212,8 @@ internal sealed class SubWorldAnimalActivity
 /// <summary>本地建筑的稳定身份与显示阶段。</summary>
 internal sealed class SubWorldBuildingSaveData
 {
+    /// <summary>本地建筑受损值。</summary>
+    public int Damage;
     /// <summary>本地稳定编号。</summary>
     public int Id;
     /// <summary>建筑资产编号。</summary>

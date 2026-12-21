@@ -26,6 +26,9 @@ public sealed class CultivationEnvironmentRule
     /// <summary>返回地块的 0..1 环境质量；零表示只能作为无合适地点时的回退位置。</summary>
     public CultivationTileQualityResolver GetTileQuality;
 
+    /// <summary>可借用的天然条件，在同一次选址和到场结算中读取。</summary>
+    internal SpiritVeins.SiteBenefit? Benefit;
+
     /// <summary>根据角色和当前环境质量计算方式倍率。</summary>
     public CultivationEnvironmentMultiplierResolver GetMultiplier;
 
@@ -56,12 +59,14 @@ public sealed class CultivationEnvironmentRule
     /// <summary>选址时是否允许原版标记为会伤害单位的地块。</summary>
     public bool AllowDamagingTerrain;
 
-    /// <summary>安全地解析地块质量，并统一限制在 0..1。</summary>
+    /// <summary>基础环境归一化到 0..1，匹配的奇观可把质量额外提高至 1.25。</summary>
     public float ResolveQuality(ActorExtend actor, WorldTile tile)
     {
-        return tile == null || GetTileQuality == null
-            ? 0f
-            : UnityEngine.Mathf.Clamp01(GetTileQuality(actor, tile));
+        if (tile == null || GetTileQuality == null) return 0f;
+        float quality = UnityEngine.Mathf.Clamp01(GetTileQuality(actor, tile));
+        if (Benefit is not { } benefit) return quality;
+        float strength = SpiritVeins.WonderField.Strength(tile, benefit);
+        return Math.Max(quality, strength) + .25f * strength;
     }
 
     /// <summary>按角色当前地块解析环境倍率。</summary>

@@ -25,6 +25,10 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         ApplyMoveCommands();
         Query.ForEachEntity((ref Position position, ref SubWorldMovement movement, Entity entity) =>
         {
+            if (movement.MovementLocked || movement.Animation is { CanTurn: false }) return;
+            // 控制同样约束日常任务、玩家命令和载入时已认领的半步。保留路径，解除后续走。
+            if (runtime.Combat != null && entity.TryGetComponent(out SubWorldActor actor) &&
+                runtime.Combat.ReadBody(actor.LocalId)?.Afflicted(runtime.Clock.LocalTime) == true) return;
             int destination = movement.TargetTileIndex;
             UpdateEntity(entity, ref position, ref movement);
             if (destination >= 0 && movement.TargetTileIndex < 0)
@@ -144,7 +148,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
     {
         float baseSpeed = Math.Max(0.05f, movement.MoveSpeedTilesPerSecond /
             Math.Max(0.05f, PathfindingConfig.Default.WalkSpeedScale));
-        PathTraversalProfile profile = PathTraversalProfile.StandardGround(baseSpeed);
+        PathTraversalProfile profile = PathTraversalProfile.StandardGround(baseSpeed, movement.Flying);
         PathAgentKey agentKey = new(runtime.Navigation.WorldKey, entity.Id);
         PathRequest request = PathRequest.CreateSubWorld(
             agentKey,
@@ -229,6 +233,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             int y = runtime.Grid.GetY(destinationTile);
             Vector3 destination = new(x + 0.5f, y + 0.5f, position.z);
             Vector3 delta = destination - position.value;
+            if (Math.Abs(delta.x) > .001f) movement.FacingRight = delta.x > 0;
             float distance = delta.magnitude;
             float speed = Math.Max(0.01f, movement.MoveSpeedTilesPerSecond *
                 runtime.Navigation.GetWalkMultiplier(destinationTile));
@@ -284,6 +289,8 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         int dx = Math.Abs(nextX - currentX);
         int dy = Math.Abs(nextY - currentY);
         if (dx > 1 || dy > 1 || dx + dy == 0) return false;
+        if (movement.Flying) return runtime.Navigation.CurrentGrid.TryGetTile(nextTile, out var air) &&
+            air.Flags == plannedTileFlags && (!air.Block || (air.Flags & PathTileFlags.AirOnly) != 0);
         if (!runtime.Navigation.IsTerrainPassable(nextTile)) return false;
 
         if (dx == 1 && dy == 1 &&

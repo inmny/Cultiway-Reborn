@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
@@ -36,15 +38,14 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
             flights.Add(flight));
 
         if (flights.Count == 0 || Tick.deltaTime <= 0) return;
-        int steps = Core.Performance.SimulationTime.MotionSteps(Tick.deltaTime);
-        float delta = Tick.deltaTime / steps;
-        for (int i = 0; i < steps; i++)
-            AdvanceAll(delta, (float)(Core.Performance.SimulationTime.Now - (steps - i - 1) * delta));
+        PixelWorldCast.Main.Include(World.world.getCurWorldTime() - Tick.deltaTime, AdvanceAll);
     }
 
-    /// <summary>按同一时段更新阵列和单件法宝，再处理该段实际命中的对象。</summary>
-    private void AdvanceAll(float delta, float now)
+    /// <summary>按场地给出的短段推进，确认后再读取下一段运动。</summary>
+    private void AdvanceAll(ContactTimeline timeline, double from, double until)
     {
+        float delta = (float)(until - from);
+        float now = (float)until;
         try
         {
             foreach (Entity flight in flights)
@@ -71,14 +72,30 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
             foreach (var contact in contacts)
             {
                 Entity blade = contact.Blade;
-                foreach (var hit in contact.Hits)
+                bool stopped = false;
+                bool Live() => !stopped && !blade.IsNull && !blade.Tags.Has<TagRecycle>() &&
+                    blade.GetComponent<ColliderConfig>().Enabled;
+                double At(float fraction) => from + (until - from) * fraction;
+                void Check(float fraction)
                 {
-                    if (blade.IsNull || blade.Tags.Has<TagRecycle>()) break;
-                    if (contact.Block is { } wall && !SpellFlightSegment.BeforeBarrier(hit.Fraction, wall.Fraction)) continue;
-                    ArtifactSpatialAttackExecution.ConfirmContact(blade, hit);
+                    if (!Live() || !ConstructedAbilityService.FindBladeBarrier(blade, out var next)) return;
+                    if (next.Fraction > fraction)
+                    {
+                        timeline.Schedule(At(next.Fraction), ContactTimeline.Order.Surface, blade.Id, 0,
+                            () => Check(next.Fraction));
+                        return;
+                    }
+                    stopped = true;
+                    ArtifactSpatialAttackExecution.Block(blade, next);
                 }
-                if (contact.Block is { } block && !blade.IsNull && !blade.Tags.Has<TagRecycle>())
-                    ArtifactSpatialAttackExecution.Block(blade, block);
+                if (contact.Block is { } wall)
+                    timeline.Schedule(At(wall.Fraction), ContactTimeline.Order.Surface, blade.Id, 0,
+                        () => Check(wall.Fraction));
+                foreach (var hit in contact.Hits)
+                    timeline.Schedule(At(hit.Fraction), ContactTimeline.Order.Contact, blade.Id, 0, () =>
+                    {
+                        if (Live() && !hit.Target.isRekt()) ArtifactSpatialAttackExecution.ConfirmContact(blade, hit);
+                    });
             }
         }
         finally

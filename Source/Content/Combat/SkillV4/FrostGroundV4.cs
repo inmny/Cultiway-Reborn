@@ -19,9 +19,9 @@ internal static class FrostGroundV4
         ContactEvents =
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(GatherFeet, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, GatherFeet, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Slow, SpellOperations.Status("slow", FrostGroundCast.SlowTime)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(Slow, "slow", FrostGroundCast.SlowTime), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied)],
     };
 
     private static void GatherFeet(SpellEffectContext context) =>
@@ -37,13 +37,13 @@ internal static class FrostGroundV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        Actor actor = World.world.units.get(touch.Target);
+        Actor actor = world.ContactPerson(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point)) return;
         var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Slow, FrostGroundCast.SlowTime,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
+            world.PresentAuthor, world.CasterPower, ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = FrostGroundCast.SpeedChange });
         if (!applied.Changed) return;
-        world.Visuals.FindArt<FrostPicture>(context.Part.Frame.Seed)?.Mark(actor, world.Caster, applied.Instance);
+        if (world.Local == null) world.Visuals.FindArt<FrostPicture>(context.Part.Frame.Seed)?.Mark(actor, world.PresentAuthor, applied.Instance);
         context.EmitStatus(applied);
     }
 

@@ -36,10 +36,10 @@ internal static class HoppingCoalV4
         Windup = ReleaseAt,
         Duration = FlightTime,
         Contact = new ContactRule(FlightContacts, FlightContacts),
-        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(FindVictim, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, FindVictim, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyFire, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Actor, ApplyFire, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -74,13 +74,18 @@ internal static class HoppingCoalV4
     private static void FindVictim(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        if (!shots.TryGetValue(effect.Part, out CoalShot shot)) return;
+
 
         Vector3 point = effect.Result.Point;
         Vector3 size = effect.Part.Frame.Size;
         float reach = Radius * Mathf.Max(size.x, size.y);
-        Actor victim = ClosestEnemy(World.world, point, reach, shot.Enemies, cast.Order.WorldScope,
-            ability: cast.WorldAbility);
+        if (cast.Local != null)
+        {
+            WorldSpellEffects.ContactNearestFoot(effect, reach, effect.Part.Frame.Forward, null);
+            return;
+        }
+        if (!shots.TryGetValue(effect.Part, out var shot)) return;
+        Actor victim = ClosestEnemy(World.world, point, reach, shot.Enemies, cast.Order.WorldScope, ability: cast.WorldAbility);
         if (victim == null) return;
 
         Vector2 foot = victim.current_position;
@@ -92,15 +97,10 @@ internal static class HoppingCoalV4
     private static void ApplyFire(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        SpellEvent contact = effect.Result;
-        if (!shots.TryGetValue(effect.Part, out CoalShot shot) || !cast.Allows(contact.Point)) return;
-
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(shot.Damage, contact.Target, contact.Point, 1f,
-            result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
+        if (!cast.Allows(effect.Result.Point)) return;
+        var payload = shots.TryGetValue(effect.Part, out var shot) ? shot.Damage :
+            cast.PrepareHit(effect.Part, BaseDamage, ElementComposition.Static.Fire);
+        cast.QueueHit(effect, payload, 1f);
     }
 
     /// <summary>接触结束后，已排队的人物事件仍可读取蓄势时确定的敌我和伤害。</summary>

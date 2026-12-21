@@ -29,8 +29,14 @@ internal static class PixelFxSkillSprites
         if (drawing.Count == 0 || drawing[0].Image == null) return null;
         PixelDraw draw = drawing[0];
         Rgba32 tint = draw.Tint.WithAlpha((byte)(draw.Tint.A * progress));
-        var key = (draw.Image, tint.Packed);
-        if (!sprites.TryGetValue(key, out Sprite sprite)) sprites.Add(key, sprite = CreateSprite(draw.Image, tint));
+        return GetOrCreate(draw.Image, tint);
+    }
+
+    /// <summary>复用同一张像素画稿与材质色，供地图标记和目录共用。</summary>
+    internal static Sprite GetOrCreate(PixelImage image, Rgba32 tint)
+    {
+        var key = (image, tint.Packed);
+        if (!sprites.TryGetValue(key, out Sprite sprite)) sprites.Add(key, sprite = CreateSprite(image, tint));
         return sprite;
     }
 

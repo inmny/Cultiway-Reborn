@@ -28,12 +28,12 @@ internal static class VenomMistV4
         PulseInterval = 1f / 60f,
         ContactEvents =
         [
-            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(SweepFront, SpellOperations.Touch),
+            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, SweepFront,
                 emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Released | SpellEventKind.Actor, SpellOperations.Bind(ApplyPoisonDamage, SpellOperations.Damage(VenomMistCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Poison)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Released | SpellEventKind.Actor, ApplyPoisonDamage, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -55,9 +55,7 @@ internal static class VenomMistV4
         MistSweep sweep = sweeps.GetValue(effect.Part, static _ => new MistSweep());
         if (effect.Result.Kind == SpellEventKind.Released)
         {
-            Actor caster = world.Caster;
-            sweep.Start(effect.Part.Frame, new CombatTargeting.CastEnemies(caster.id,
-                world.Order.AttackKingdom ?? caster.kingdom, effect.Part.Step.TargetId));
+            sweep.Start(effect.Part.Frame, world, effect.Part.Step.TargetId);
             return;
         }
 
@@ -73,21 +71,12 @@ internal static class VenomMistV4
         SpellEvent contact = effect.Result;
         if (contact.Kind == SpellEventKind.Released)
         {
-            sweep.Damage = VenomMistCast.PreparePoisonDamage(world.Caster, world.EffectScale, world.OriginFor(effect.Part));
+            sweep.Damage = world.PrepareHit(effect.Part, VenomMistCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Poison);
             return;
         }
 
         if (!world.Allows(contact.Point)) return;
-        GetHitEvent damage = sweep.Damage;
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f, result =>
-        {
-            if (result.HealthLost > 0)
-                confirmed(new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost));
-            else if (result.ShieldAbsorbed > 0f)
-                confirmed(new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed));
-            else
-                confirmed(default);
-        }));
+        world.QueueHit(effect, sweep.Damage, 1f);
     }
 
     /// <summary>按相对运动扫雾缘，沿用旧版只碰前缘的规则。</summary>
@@ -99,19 +88,20 @@ internal static class VenomMistV4
 
         /// <summary>上次采集的雾心、尺寸和选敌条件。</summary>
         private SpellFrame last;
-        private CombatTargeting.CastEnemies enemies;
+        private long named;
 
         /// <summary>离手时确定的毒伤。</summary>
         internal GetHitEvent Damage;
 
         /// <summary>记录离手位置和附近敌人的脚点。</summary>
         /// <param name="frame">离手时的形态。</param>
-        /// <param name="targets">这份雾的选敌条件。</param>
-        internal void Start(in SpellFrame frame, CombatTargeting.CastEnemies targets)
+        /// <param name="world">本次作用的空间。</param>
+        /// <param name="target">点名目标。</param>
+        internal void Start(in SpellFrame frame, WorldSpellCast world, long target)
         {
             last = frame;
-            enemies = targets;
-            Capture(frame.Position, FullRadius(frame.Size) + 1f);
+            named = target;
+            Capture(world, frame.Position, FullRadius(frame.Size) + 1f);
         }
 
         /// <summary>扫过本次推进的前缘，停雾时截断最后一段路。</summary>
@@ -127,7 +117,7 @@ internal static class VenomMistV4
             Vector2 origin = last.Position, destination = next.Position;
             Vector2 drift = (destination - origin) * portion;
             float radius = Mathf.Max(FullRadius(last.Size), FullRadius(next.Size));
-            Capture((origin + destination) * .5f, radius + 1f + Vector2.Distance(origin, destination) * .5f);
+            Capture(world, (origin + destination) * .5f, radius + 1f + Vector2.Distance(origin, destination) * .5f);
             float inner = VenomMistCast.FrontAt(last.Age, FullRadius(last.Size));
             float outer = VenomMistCast.FrontAt(end, FullRadius(Vector3.Lerp(last.Size, next.Size, portion)));
             foreach (var enemy in current)
@@ -150,12 +140,12 @@ internal static class VenomMistV4
         /// <summary>采集脚点后再接触，避免受击影响原版人物枚举。</summary>
         /// <param name="centre">本段扫过区域的中心。</param>
         /// <param name="radius">包含扫掠前后位置的查找半径。</param>
-        private void Capture(Vector2 centre, float radius)
+        private void Capture(WorldSpellCast world, Vector2 centre, float radius)
         {
             (previous, current) = (current, previous);
             current.Clear();
-            foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies))
-                if (!touched.Contains(actor.id)) current[actor.id] = actor.current_position;
+            foreach (var actor in world.Opponents(centre, radius, named))
+                if (!touched.Contains(actor.Id)) current[actor.Id] = actor.Foot;
         }
     }
 

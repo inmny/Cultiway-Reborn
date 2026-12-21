@@ -21,7 +21,7 @@ internal static class SandMeteorV4
         Windup = FallAt,
         Duration = FallLimit - FallAt,
         Contact = new ContactRule(Stops | SpellEventKind.Actor, Stops),
-        ContactEvents = [new(SpellEventKind.Ground, SpellOperations.Bind(TouchGroundedEnemies, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
+        ContactEvents = [new(SpellEventKind.Ground, TouchGroundedEnemies, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor)],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Earth)],
     };
 
@@ -47,17 +47,15 @@ internal static class SandMeteorV4
     {
         var cast = (WorldSpellCast)context.World;
         Vector3 surface = context.Result.Point;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        var terrain = ConstructedAbilityService.BodyTerrain;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(surface, Reach(context.Part.Frame.Size), enemies))
+        foreach (var target in cast.Opponents(surface, Reach(context.Part.Frame.Size)))
         {
-            Vector2 foot = actor.current_position;
-            float height = actor.position_height;
-            if (height > GroundReach || actor.isInAir() || actor.under_forces || actor.isAffectedByLiquid() ||
-                context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot) ||
-                !OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, terrain, surface, foot)) continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, new Vector3(foot.x, foot.y, height), actor.id,
-                direction: (foot - (Vector2)surface).normalized, ground: context.Result.Ground));
+            Vector3 foot = target.Foot;
+            if (foot.z > GroundReach || context.Result.Ground is { } area && !WorldSpellEffects.IncludesGround(area, foot)) continue;
+            if (cast.Local != null ? !cast.DryFoot(foot, false) || !cast.Local.ClearPath(surface, foot) :
+                target.Person.isInAir() || target.Person.under_forces || target.Person.isAffectedByLiquid() ||
+                !OpenPath(World.world, cast.Order.WorldScope, cast.WorldAbility, ConstructedAbilityService.BodyTerrain, surface, foot)) continue;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id,
+                direction: ((Vector2)(foot - surface)).normalized, ground: context.Result.Ground));
         }
     }
 

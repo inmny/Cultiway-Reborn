@@ -54,7 +54,7 @@ internal sealed class FlameRingDrawing : IDisposable
     }
 
     /// <summary>先取实墙裁口与贴地脚线，再画各自起落的火簇和最后的零星火屑。</summary>
-    /// <param name="map">用于截断地面火环的地图。</param>
+    /// <param name="world">用于截断地面火环的地图。</param>
     /// <param name="position">环心的地图位置和离地高度。</param>
     /// <param name="forward">决定环带长短轴的前向。</param>
     /// <param name="size">横向、前向和高度倍率。</param>
@@ -62,7 +62,7 @@ internal sealed class FlameRingDrawing : IDisposable
     /// <param name="press">压红的进度。</param>
     /// <param name="rise">上折的进度。</param>
     /// <param name="after">峰值之后经过的世界秒数。</param>
-    internal void Draw(MapBox map, Vector3 position, Vector2 forward, Vector3 size, float elapsed,
+    internal void Draw(SkillV4.WorldSpellCast world, Vector3 position, Vector2 forward, Vector3 size, float elapsed,
         float press, float rise, float after)
     {
         time = elapsed;
@@ -81,7 +81,7 @@ internal sealed class FlameRingDrawing : IDisposable
                 Vector2 direction = Outward[index];
                 float scale = ring.ScaleAlong(direction);
                 fitted[index] = direction * scale;
-                stops[index] = position.z <= .0001f && ring.FindWall(map, direction, OuterRadius * scale, out float stop)
+                stops[index] = position.z <= .0001f && ring.FindWall(world, direction, OuterRadius * scale, out float stop)
                     ? stop / scale : OuterRadius;
             }
 

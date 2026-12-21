@@ -1,0 +1,99 @@
+// 真实身份入场，预置敌意、起点与已学术。跨门后由当地任务、寻路和战斗继续推进。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer = Read(root, "Layer");
+var gate = ((IList)Read(layer, "Doors"))[0];
+int portal = (int)Read(gate, "Tile");
+Check((bool)Call(manager, "ObservePassage", root, portal), "开启下层");
+var next = Call(manager, "Get", Read(gate, "Destination"));
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+Actor Place(bool pursuing)
+{
+    var actor = World.world.units.createNewUnit(pursuing ? "orc" : "human", World.world.GetTile(anchor.x, anchor.y-1), pAdultAge:true);
+    World.world.units.checkContainer();
+    actor.addTrait("super_health");
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+    Check((bool)learn.Invoke(null, new object[] {owner, pursuing ? "v4.ice_lance" : "v4.fireball"}), "学习");
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Xian>().wakan = 400;
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    int tile = pursuing ? ((IEnumerable)Call(root, "ReachableGround", portal, 5)).Cast<int>().Last() : portal;
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    local.GetComponent<Cultiway.Core.Components.Position>().value = (Vector3)Call(root, "GetTileCenter", tile);
+    object[] values = {null};
+    get.Invoke(local, values);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(values[0], tile);
+    add.Invoke(local, values);
+    return actor;
+}
+var lead = Place(false);
+var rival = Place(true);
+lead.addAggro(rival);
+rival.addAggro(lead);
+layer.GetType().GetField("NextEncounter", Flags).SetValue(layer, 0d);
+FindType("Content.SubWorlds.SubWorldSimulation").GetMethod("MeetResidents", Flags | BindingFlags.Static)
+    .Invoke(null, new object[]{ manager, root });
+var scene = Read(Read(root, "Combat"), "scene");
+var body = Call(scene, "FindPerson", lead.id);
+Call(body, "Apply", "slow", Read(scene, "Time"), 20d, 0f);
+Check((bool)Call(manager, "Cross", lead.id, gate), "先行者过门");
+Config.setWorldSpeed("x1", false);
+Config.paused = false;
+var below = Read(next, "Layer");
+await Game.WaitUntil(() => (int)Read(below, "Wounds") > 0, 1200);
+Config.paused = true;
+foreach (var actor in new[]{ lead, rival })
+{
+    Check(Read(visitors[actor.id], "Runtime") == next && Read(visitors[actor.id], "Actor") == actor, "同一身份进入下层");
+}
+var current = Read(Read(next, "Combat"), "scene");
+Check((bool)Call(Call(current, "FindPerson", lead.id), "Has", "slow", Read(current, "Time")), "保留减速剩余时长");
+Check((int)Read(layer, "Pursued") == 1 && ((IDictionary)Read(layer, "Following")).Count == 0, "只能追过同一道门一次");
+return new { pursued = Read(layer, "Pursued"), wounds = Read(below, "Wounds"), releases = Read(below, "Releases") };

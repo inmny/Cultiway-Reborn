@@ -83,6 +83,7 @@ internal sealed class GeoRegionsReadyGenerateSpiritVeinsEventSystem :
             SpiritVeinManager manager = WorldboxGame.I?.SpiritVeins ??
                                          throw new InvalidOperationException("SpiritVeinManager 尚未初始化");
             manager.Install(result, current.Terrain);
+            manager.Wonders.Populate(manager);
             ModClass.I.TileExtendManager.CompleteWorldInitialization(current.Tiles);
             current.Cancellation.Dispose();
             work = null;

@@ -1,0 +1,136 @@
+// 真实身份入场，预置敌意、起点与已学术。跨门后由当地任务、寻路和战斗继续推进。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+
+// 数值检查与实机人物分开。先看相同输入的单线程与工作池结果，再看原版出生入口。
+var sense = FindType("Core.ActorAI.CreatureNeeds");
+var abilities = FindType("Core.ActorAI.CreatureAbility");
+var memory = Activator.CreateInstance(FindType("Core.ActorAI.CreatureMemory"),true);
+bool Remember(double at, long target, Vector2? position, bool valid) =>
+    (bool)Call(memory,"Remember",at,Vector2.zero,target,position,valid);
+Check(!Remember(1, 53, new Vector2(6, 0), true) && Remember(2, 0, null, true) &&
+      !Remember(4, 0, null, true) && (long)Read(memory,"Target") == 0,"丢失后搜寻期限");
+Remember(5, 53, new Vector2(6, 0), true);
+Check(!Remember(5.1, 0, null, false),"已经离场仍在追击");
+object Needs(int i, string skills, float life, float tired, Vector2? enemy, bool ground = true) =>
+    Activator.CreateInstance(sense, Flags, null, new object[] { (long)i, 1, Enum.Parse(abilities, skills), life,
+        tired, enemy, ground, false, false }, null);
+var samples = new[] {
+    Needs(0, "Fly, Dive", 1, 0, new Vector2(9, 0)),
+    Needs(1, "Fly, Dive", 1, 0, new Vector2(4, 0)),
+    Needs(2, "Fly, Project", 1, 0, new Vector2(4, 0)),
+    Needs(3, "Fly, Project", 1, 0, new Vector2(2, 0)),
+    Needs(4, "Fly, Dive", .1f, 0, new Vector2(9, 0)),
+    Needs(5, "Fly, Rest", 1, 2, null),
+    Needs(6, "Fly, Rest", 1, 2, null, false) };
+var expected = new[] { "Dive", "Strike", "Approach", "Strike", "Withdraw", "Rest", "Roam" };
+var actual = samples.Select(x => Call(x, "Choose").ToString()).ToArray();
+Check(actual.SequenceEqual(expected), string.Join(" / ", actual));
+var parallel = new string[1024];
+var choose = sense.GetMethod("Choose", Flags);
+Action<int,int> score = (begin, end) => {
+    for(int i = begin; i < end; ++i) parallel[i] = choose.Invoke(samples[i % samples.Length], null).ToString();
+};
+FindType("Core.ActorAI.PersonBatch").GetMethod("Compute", Flags | BindingFlags.Static)
+    .Invoke(null, new object[] { parallel.Length, 16, 4, score });
+Check(parallel.Select((v,i) => v == expected[i % expected.Length]).All(x => x),"并行选择分歧");
+// 验证主图和内景共用的攻击方向、实体掩模和着地前提。
+var host = FindType("Core.ActorAI.AerialActors");
+var active = (IDictionary)host.GetField("active",Flags | BindingFlags.Static).GetValue(null);
+var at = World.world.tiles_list.First(t => t.Type.ground && !t.hasBuilding() && t.x > 30 && t.y > 30);
+var dragon = World.world.units.createNewUnit("dragon", at, pAdultAge:true);
+World.world.units.checkContainer();
+var order = new List<string>();
+Config.paused = false;
+var first = World.world.getCurWorldTime();
+int native = 0;
+for(int i = 0; i < 480 && World.world.getCurWorldTime() < first + 4; i++)
+{
+    await Game.NextFrame();
+    if(!active.Contains(dragon.id)) continue;
+    var action = Read(active[dragon.id], "Action");
+    var state = Read(action,"State").ToString();
+    if (order.LastOrDefault() != state) order.Add(state);
+    if (dragon.ai.task != null) native++;
+}
+Config.paused = true;
+Check(active.Contains(dragon.id) && order.Count > 0, "自主飞行未接手");
+Check(native == 0, "仍有原版任务 " + dragon.ai.task?.id + " / " + native);
+var aerial = Read(active[dragon.id], "Action");
+var stateField = aerial.GetType().GetField("State", Flags);
+var prior = stateField.GetValue(aerial);
+int samplesChecked = 0;
+try
+{
+    foreach (var state in new[] { "Slide", "LandAttack" })
+    foreach (bool right in new[] { true, false })
+    {
+        stateField.SetValue(aerial, Enum.Parse(stateField.FieldType, state));
+        var cells = new HashSet<Vector2Int>((IEnumerable<Vector2Int>)Call(aerial, "Coverage", right));
+        if (state == "Slide")
+            Check(cells.Count == 140 && cells.All(cell => right ? cell.x > 0 : cell.x < 0), "掠袭朝向");
+        for (int y = -10; y <= 10; y++)
+        for (int x = -41; x <= 41; x++)
+        {
+            var offset = new Vector2Int(x,y);
+            Check(cells.Contains(offset) == (bool)Call(aerial, "Covers", offset, right), "人物与地块掩模不同");
+            samplesChecked++;
+        }
+    }
+}
+finally { stateField.SetValue(aerial, prior); }
+// 使用真实可食植被，不直接调用觅食函数。与第一处飞行者保持距离。
+var patch = World.world.tiles_list.First(t => t.Type.ground && !t.Type.block && !t.hasBuilding() &&
+    !t.Type.damage_units && (t.posV3 - at.posV3).sqrMagnitude > 3600);
+var plant = World.world.buildings.addBuilding("desert_plant", patch, pCheckForBuild: false);
+var rabbit = World.world.units.createNewUnit("rabbit", patch, pAdultAge: true);
+World.world.units.checkContainer();
+rabbit.setNutrition(10);
+int consumed = rabbit.data.food_consumed;
+int nativeJobs = 0;
+Config.paused = false;
+var begun = World.world.getCurWorldTime();
+for (int f = 0; f < 600 && World.world.getCurWorldTime() < begun + 4; f++)
+{
+    await Game.NextFrame();
+    if (rabbit.ai.task != null) nativeJobs++;
+    if (rabbit.data.food_consumed > consumed) break;
+}
+Config.paused = true;
+Check(rabbit.data.food_consumed == consumed + 1 && rabbit.data.nutrition > 10 && nativeJobs == 0,
+    $"野生动物进食异常，食量 {rabbit.data.food_consumed-consumed} 营养 {rabbit.data.nutrition} 任务 {nativeJobs}");
+return new { order, native, actual, decisions = parallel.Length, memoryExpired = true, samplesChecked,
+    nativeJobs, meals = rabbit.data.food_consumed - consumed, nutrition = rabbit.data.nutrition };

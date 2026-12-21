@@ -5,6 +5,22 @@ namespace Cultiway.Core.Skills;
 /// <summary>内部作用实例沿用同一身体、姿态及控制，只有实际作用和接触限额分段。</summary>
 public sealed partial class AbilityCast
 {
+    /// <summary>最近一次被架挡的近身攻击段与留下的力度比例。</summary>
+    private int guardedBodyStage = -1;
+    private float guardedBodyScale;
+
+    /// <summary>后续独立攻击段不继承前一段的格挡损耗。</summary>
+    /// <param name="stage">实际攻击段。</param>
+    internal float BodyStrikeScale(int stage) => guardedBodyStage == stage ? guardedBodyScale : 1f;
+
+    /// <summary>同一段连续遭遇多个实际防御面时，从已剩下的力度继续扣除。</summary>
+    /// <param name="stage">实际攻击段。</param><param name="fraction">这次挡下后实际保留的比例。</param>
+    internal void ReduceBodyStrike(int stage, float fraction)
+    {
+        guardedBodyScale = BodyStrikeScale(stage) * fraction;
+        guardedBodyStage = stage;
+    }
+
     /// <summary>最后开始的作用及预测副本；结果收势或中断后保持原实例。</summary>
     private int bodyStage, savedBodyStage;
     /// <summary>本次限额耗尽的作用及预测副本，不结束后续已声明窗口。</summary>

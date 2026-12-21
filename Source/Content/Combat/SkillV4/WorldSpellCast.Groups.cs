@@ -20,7 +20,7 @@ internal sealed partial class WorldSpellCast : ISpellGroupTargets, ISpellFormati
         if (Local != null)
         {
             var actor = Local.Find(step.TargetId);
-            if (actor == null || !actor.Alive || actor.Friendly == LocalCaster.Friendly) return;
+            if (actor == null || !actor.Alive || actor.Allied(LocalCaster)) return;
             target = actor.Foot;
             owner = LocalCaster.Foot;
         }

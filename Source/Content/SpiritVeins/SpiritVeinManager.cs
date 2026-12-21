@@ -6,6 +6,8 @@ namespace Cultiway.Content.SpiritVeins;
 /// <summary>统一管理当前世界的龙脉对象、内部结构和运行状态。</summary>
 public sealed partial class SpiritVeinManager : CoreSystemManager<SpiritVein, SpiritVeinData>
 {
+    /// <summary>本世界的自然地貌及其影响地块。</summary>
+    internal WonderField Wonders { get; } = new();
     private readonly List<SpiritVein> veins = new();
     private readonly List<SpiritVeinBranch> branches = new();
     private readonly List<SpiritVeinSection> sections = new();
@@ -109,6 +111,7 @@ public sealed partial class SpiritVeinManager : CoreSystemManager<SpiritVein, Sp
 
         nextId = 1;
         base.clear();
+        Wonders.Restore(null);
         veins.Clear();
         branches.Clear();
         sections.Clear();

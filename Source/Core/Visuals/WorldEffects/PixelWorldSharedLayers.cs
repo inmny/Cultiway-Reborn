@@ -16,6 +16,8 @@ internal static class PixelWorldSharedLayers
         internal readonly (Transform Parent, string SortingLayer, int Order) Key;
         internal readonly List<PixelWorldCanvas> Canvases = new();
         internal readonly PixelWorldBatch Batch;
+        /// <summary>局部网格由父变换定位，相机裁剪使用同一局部坐标。</summary>
+        internal readonly Vector2 Origin;
         /// <summary>本帧落在人物前层的透明像素素材。</summary>
         internal readonly List<IReadOnlyList<SpatialVisualMeshInstance>> ImageGroups = new();
         internal bool Dirty = true;
@@ -23,6 +25,7 @@ internal static class PixelWorldSharedLayers
         internal Layer((Transform Parent, string SortingLayer, int Order) key, Shader shader)
         {
             Key = key;
+            if (key.Parent.TryGetComponent<PixelWorldOrigin>(out _)) Origin = key.Parent.position;
             Batch = new PixelWorldBatch(key.Parent, shader, $"特效共用画层 · {key.SortingLayer} {key.Order}",
                 key.SortingLayer, key.Order);
         }
@@ -128,11 +131,12 @@ internal static class PixelWorldSharedLayers
         {
             if (layer.Key.Parent == null || !layer.Key.Parent.gameObject.activeInHierarchy) continue;
             if (!moved && !layer.Dirty) continue;
+            var clip = new Rect(view.position - layer.Origin, view.size);
             layer.Batch.Begin();
             foreach (var group in layer.ImageGroups)
                 foreach (SpatialVisualMeshInstance image in group)
-                    PaintImage(layer.Batch, image, view);
-            foreach (PixelWorldCanvas canvas in layer.Canvases) canvas.Submit(layer.Batch, view);
+                    PaintImage(layer.Batch, image, clip);
+            foreach (PixelWorldCanvas canvas in layer.Canvases) canvas.Submit(layer.Batch, clip);
             meshBytes += layer.Batch.Publish();
             layer.Dirty = false;
         }

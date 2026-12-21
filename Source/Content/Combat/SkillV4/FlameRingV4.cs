@@ -13,7 +13,7 @@ internal static class FlameRingV4
     private const float PeakTime = PressTime + RiseTime;
 
     /// <summary>在峰值处检查环带，可与不同的命中效果搭配。</summary>
-    private static readonly EffectRule RingContacts = new(SpellEventKind.Pulse, SpellOperations.Bind(CollectContacts, SpellOperations.Touch),
+    private static readonly EffectRule RingContacts = new(SpellEventKind.Pulse, CollectContacts,
         SpellRepeat.OncePerPart, emits: SpellEventKind.Actor | SpellEventKind.Obstacle);
 
     /// <summary>默认压红、上翻时只打一次，之后留出内塌和火屑收势。</summary>
@@ -26,7 +26,7 @@ internal static class FlameRingV4
         ContactEvents = [RingContacts],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyFire, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Fire), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -47,35 +47,17 @@ internal static class FlameRingV4
 
         SpellFrame frame = effect.Part.Frame;
         var ring = new FlameRingFootprint(centre, frame.Forward, frame.Size);
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id,
-            world.AttackKingdom ?? world.Caster.kingdom, effect.Part.Step.TargetId);
-        foreach (var (target, point, direction, blocked) in ring.Contacts(World.world, enemies, world.Allows))
+        foreach (var (target, point, direction, blocked) in ring.Contacts(world, effect.Part.Step.TargetId))
             effect.Emit(new SpellEvent(blocked ? SpellEventKind.Obstacle : SpellEventKind.Actor, point, target,
                 direction: direction));
     }
 
-    /// <summary>地面敌人的真实接触进入标准火伤结算，随后报告实际扣血或完全由护盾接下的伤害。</summary>
-    /// <param name="effect">已通过环带和墙面检查的人物接触。</param>
-    private static void ApplyFire(SpellEffectContext effect)
-    {
-        var world = (WorldSpellCast)effect.World;
-        SpellEvent contact = effect.Result;
-        if (!world.Allows(contact.Point)) return;
-        var damage = CombatDamageEffects.PrepareDamage(world.Caster, BaseDamage * world.EffectScale * effect.Part.Step.EffectShare,
-            ElementComposition.Static.Fire, damageOrigin: world.OriginFor(effect.Part));
-        if (!(damage.Damage > 0f)) return;
-
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
-            result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost, contact.Direction)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
-    }
 
     /// <summary>沿每份法术当前的位置、朝向和尺寸画出原版三层焰环。</summary>
-    private sealed class RingShape : SpellShape
+    private sealed class RingShape : SpellShape, IStrikeReach
     {
+        public (float Min, float Max) StraightReach(Vector3 size) => (InnerRadius * size.y, OuterRadius * size.y);
+
         /// <summary>提供供阵位检查和装饰使用的环外缘尺寸。</summary>
         /// <param name="frame">本份当前的位置和尺寸。</param>
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -90,7 +72,7 @@ internal static class FlameRingV4
             if (brush is not WorldSpellBrush world || frame.Age >= PeakTime + FinishAfter) return;
             int seed = unchecked((int)world.Cast.Id - frame.Seed);
             FlameRingDrawing art = world.UseArt(frame.Seed, root => new FlameRingDrawing(root, seed));
-            art.Draw(World.world, frame.Position, frame.Forward, frame.Size, frame.Age,
+            art.Draw(world.Cast, frame.Position, frame.Forward, frame.Size, frame.Age,
                 Mathf.Clamp01(frame.Age / PressTime), Mathf.Clamp01((frame.Age - PressTime) / RiseTime),
                 Mathf.Max(0f, frame.Age - PeakTime));
         }

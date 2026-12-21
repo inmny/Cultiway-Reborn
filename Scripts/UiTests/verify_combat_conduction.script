@@ -1,0 +1,55 @@
+// 落雷在湿地导电。按同一通路逐层增加屏障，确认传导与剩余伤害。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+using Newtonsoft.Json.Linq;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Game.Resume();
+Config.paused = true;
+var assembly = typeof(ActorExtend).Assembly;
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type Find(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Read(object obj, string name) => obj.GetType().GetField(name, flags)?.GetValue(obj) ?? obj.GetType().GetProperty(name, flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, flags).Invoke(obj, args);
+var api = Find("SpellRehearsal");
+var records = new List<object>();
+int previous = int.MaxValue;
+foreach (int faces in new[] { 0, 1, 2, 4 })
+{
+    var design = JObject.FromObject(new { Rules = 3, Basis = "v4.lightning", Affixes = new[] { "conduct_through_water", "remote_release" } }).ToObject(Find("SpellV4Design"));
+    var compiled = Find("SpellV4Catalog").GetMethod("CompileDesign", flags).Invoke(null, new[] { design });
+    var recipe = Read(compiled, "Recipe");
+    using var session = (IDisposable)api.GetMethod("TryCreate", flags).Invoke(null, new[] { recipe });
+    var scene = Read(session, "Scene");
+    var fighters = (IList)Read(scene, "Fighters");
+    var mark = fighters[1];
+    var foot = (Vector3)Read(mark, "Foot");
+    var mount = ((Component)Read(session, "viewport")).transform;
+    var wet = Call(scene, "Add", foot + Vector3.right * 3f, false, "human", 120);
+    var dry = Call(scene, "Add", foot + Vector3.left * 3f, false, "human", 120);
+    Call(scene, "Channel", (Vector2)foot, (Vector2)(foot + Vector3.right * 4f), false);
+    for (int i = 0; i < faces; i++)
+    {
+        var ice = Find("SpellV4Catalog").GetMethod("RecipeFor", flags).Invoke(null, new object[] { "v4.ice_screen" });
+        var aim = new CastAim(foot + Vector3.left * 1.5f, foot, Vector2.right);
+        var wall = Find("WorldSpellCast").GetMethod("StartLocal", flags).Invoke(null, new object[] { scene, mark, mount, ice, aim, "v4.ice_screen", Read(Read(scene, "Casts"), "Fields"), false, null, null });
+        if (wall == null) throw new Exception("冰屏未受理");
+    }
+    for (int step = 0; step < 140 && !(bool)Read(session, "Finished"); step++) Call(session, "Advance", .04f);
+    int direct = 120 - (int)Read(mark, "Health");
+    int wetLoss = 120 - (int)Read(wet, "Health");
+    int hits = (int)Read(scene, "Intercepts");
+    if ((int)Read(dry, "Health") != 120 || faces == 0 && wetLoss <= 0 ||
+        faces > 0 && hits == 0 || faces == 4 && (direct != 0 || wetLoss != 0) ||
+        faces < 4 && (direct <= 0 || direct >= previous)) throw new Exception("屏障余力或导电范围异常");
+    previous = direct;
+    records.Add(new { faces, loss = 120 - (int)Read(mark, "Health"), wet = 120 - (int)Read(wet, "Health"), dry = 120 - (int)Read(dry, "Health"), hits = Read(scene, "Intercepts"), released = Read(scene, "Released") });
+    await Game.NextFrame();
+}
+return records;

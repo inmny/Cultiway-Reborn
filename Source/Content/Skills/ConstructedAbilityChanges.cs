@@ -18,7 +18,9 @@ public sealed partial class ConstructedAbilityService
     /// <param name="actor">已经由相应玩法确认改变的人物。</param>
     public static void NotifyActorChanged(Actor actor)
     {
-        if (simulation == null || actor?.data == null) return;
+        if (actor?.data == null) return;
+        Combat.SkillV4.SpellFieldIndex.Main.ForgetFoot(actor.data.id);
+        if (simulation == null) return;
         selectionSurfaces.Remove(actor.data.id);
         castingSurfaces.Remove(actor.data.id);
         if (!simulation.actorsSampled)

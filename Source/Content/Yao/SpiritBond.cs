@@ -48,9 +48,16 @@ internal static class SpiritBond
     /// <summary>首次供养支付成功后建立双向关系。保留妖兽种族和原有形体。</summary>
     internal static bool TryBind(Actor keeper, Actor beast)
     {
-        if (keeper == beast || !Present(keeper) || !Present(beast) || beast.isSapient() || beast.city != null ||
+        if (!Present(keeper) || !Present(beast)) return false;
+        return BindNearby(keeper, beast, (keeper.current_position - beast.current_position).sqrMagnitude);
+    }
+
+    /// <summary>按同一活动空间的实际距离结契，主图与小世界共用支付和双方记录。</summary>
+    internal static bool BindNearby(Actor keeper, Actor beast, float distanceSquared)
+    {
+        if (keeper == beast || !keeper.isAlive() || !beast.isAlive() || keeper.isBaby() || beast.isBaby() || beast.isSapient() || beast.city != null ||
             !keeper.isSapient() || keeper.has_attack_target || beast.has_attack_target || Bound(keeper) ||
-            Bound(beast) || (keeper.current_position - beast.current_position).sqrMagnitude > 36 ||
+            Bound(beast) || distanceSquared > 36 ||
             SkillTargetRelationResolver.HasHostileRelation(keeper, beast) ||
             SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var source = keeper.GetExtend();
@@ -134,19 +141,27 @@ internal static class SpiritBond
             if (missed >= 2) { Release(beast); return; }
         }
         Actor enemy = Core.Combat.Tactical.CombatWorldService.Opportunity(keeper) ?? keeper.attack_target as Actor;
-        if (beast.has_attack_target || enemy == null || enemy == beast ||
-            !enemy.isAlive() || ModClass.I.SubWorldManager.IsAway(enemy) ||
-            !SkillTargetRelationResolver.IsHostile(keeper, enemy) || SkillTargetRelationResolver.IsFriendly(beast, enemy)) return;
-        beast.addAggro(enemy);
+        if (beast.has_attack_target || enemy == null || ModClass.I.SubWorldManager.IsAway(enemy) ||
+            !SkillTargetRelationResolver.IsHostile(keeper, enemy) || !Defend(keeper, beast, enemy)) return;
         beast.setAttackTarget(enemy);
+    }
+
+    /// <summary>由所在空间确认距离与敌意。灵兽只加入真实交战，禁止伤害同伴。</summary>
+    internal static bool Defend(Actor keeper, Actor beast, Actor enemy)
+    {
+        if (enemy == beast || enemy == keeper || !enemy.isAlive() || !beast.isAlive() ||
+            Other(beast) != keeper || !IsKeeper(keeper) || SkillTargetRelationResolver.IsFriendly(beast, enemy)) return false;
+        if (beast.isInAggroList(enemy)) return true;
+        beast.addAggro(enemy);
         Testing.SimulationLab.Active?.Session.Add("bond.defend");
+        return true;
     }
 
     /// <summary>借兽施法从已结契的实体取吻端或躯干表面。宿主受控、解约或涅槃都会终止候发。</summary>
-    internal static bool TryOutlet(Actor keeper, Actor beast, out UnityEngine.Vector3 position)
+    internal static bool TryOutlet(Actor keeper, Actor beast, out UnityEngine.Vector3 position, bool coLocated = false)
     {
         position = default;
-        if (!IsKeeper(keeper) || Other(keeper) != beast || !Present(keeper) || !Present(beast) ||
+        if (!IsKeeper(keeper) || Other(keeper) != beast || !coLocated && (!Present(keeper) || !Present(beast)) ||
             SkillTargetRelationResolver.HasHostileRelation(keeper, beast) || SkillTargetRelationResolver.HasHostileRelation(beast, keeper)) return false;
         var pet = beast.GetExtend();
         if (!pet.HasCultisys<Yao>() || !pet.HasComponent<YaoBody>() || pet.HasComponent<YaoTribulation>() ||

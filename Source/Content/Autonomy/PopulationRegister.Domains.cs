@@ -43,7 +43,7 @@ internal static partial class PopulationRegister
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SubWorldRuntime, VillageRoutes> villageRoutes = new();
 
     /// <summary>只取真实迁入的人。按原型与当地作息在已交付住房及其道路之间往返。</summary>
-    internal static IEnumerable<(UnityEngine.Vector3 Point, UnityEngine.Sprite Frame, bool Right)> Settlers(SubWorldRuntime runtime)
+    internal static IEnumerable<(UnityEngine.Vector3 Point, UnityEngine.Sprite Frame, bool Right, ActorAsset Asset, bool Young)> Settlers(SubWorldRuntime runtime)
     {
         var state = runtime.Settlement;
         if (state == null || state.Households == 0 || state.Homes.Count == 0) yield break;
@@ -87,10 +87,11 @@ internal static partial class PopulationRegister
                 var end = runtime.GetTileCenter(path[at + 1]);
                 var point = UnityEngine.Vector3.Lerp(start, end, (float)(travel - at));
                 long id = row.IdAt(i);
-                var look = Look(model, row.PersonalSeed(id), book.Month / 12 + 1 - row.Year < row.Adult, row.AppearanceFor(id), id);
+                bool young = book.Month / 12 + 1 - row.Year < row.Adult;
+                var look = Look(model, row.PersonalSeed(id), young, row.AppearanceFor(id), id);
                 if (look == null) continue;
                 var frames = phase >= distance && !returning ? look.Idle : look.Moving;
-                yield return (point, frames[(int)(clock * 5 % frames.Length)], end.x > start.x ^ returning);
+                yield return (point, frames[(int)(clock * 5 % frames.Length)], end.x > start.x ^ returning, model.asset, young);
             }
         }
     }

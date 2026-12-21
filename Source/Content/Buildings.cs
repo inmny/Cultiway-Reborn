@@ -82,6 +82,7 @@ public partial class Buildings : ExtendLibrary<BuildingAsset, Buildings>
         SetupBiomePlants();
         SetupTrainStation();
         SetupTeleportArray();
+        SetupNaturalGates();
         SetupSectBuildings();
     }
 

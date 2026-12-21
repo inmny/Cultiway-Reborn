@@ -24,7 +24,7 @@ internal static class ThunderKnockV4
         Duration = .01f,
         AfterTravel = .18f,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(StaggerAt, SpellOperations.Status("stagger", ThunderKnockCast.StaggerTime)), SpellRepeat.OncePerTarget,
+        Effects = [new(SpellEventKind.Actor, SpellOperations.OnPerson(StaggerAt, "stagger", ThunderKnockCast.StaggerTime), SpellRepeat.OncePerTarget,
             emits: SpellEventKind.StatusApplied | SpellEventKind.Intercepted)],
     };
 
@@ -34,15 +34,15 @@ internal static class ThunderKnockV4
     {
         var cast = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        Actor target = World.world.units.get(touch.Target);
+        Actor target = cast.ContactPerson(touch.Target);
         if (target?.data == null || !cast.Allows(touch.Point)) return;
-        var applied = ApplyStagger(target, cast.Caster, cast.CasterPower, out bool interrupted);
+        var applied = ApplyStagger(target, cast.PresentAuthor, cast.CasterPower, out bool interrupted);
         context.EmitStatus(applied);
         if (interrupted)
-            context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, target.id, applied.Remaining, touch.Direction));
+            context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, touch.Target, applied.Remaining, touch.Direction));
     }
 
-    private sealed class KnockShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class KnockShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {
@@ -53,7 +53,7 @@ internal static class ThunderKnockV4
         {
             Art(cast.Visuals, part.Step.Index).Direction = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromFoot)
-                part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
@@ -104,14 +104,12 @@ internal static class ThunderKnockV4
         internal bool Placed;
         private Vector2 origin;
         private float clock;
-        private readonly ConstructionWorldScope scope = cast.Order.WorldScope is { } original
-            ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> before = new();
         private ThunderKnockDrawing drawing;
         private ThunderKnockGrandDrawing grand;
 
-        internal bool Open(Vector2 point) => OpenAt(World.world, scope, point);
+        internal bool Open(Vector2 point) => cast.DryFoot(point, true);
         private bool Visible(Vector2 point) => !Placed || Open(point);
         private static float Form(float time) => Mathf.Clamp01(time / OpenTime);
         private AbilityCapsule Front(float time, float width) => FaceAt(origin + Direction * (Speed * time),
@@ -128,9 +126,8 @@ internal static class ThunderKnockV4
             float end = (reach - EdgeRadius) / Speed;
             float until = Mathf.Min(end, frame.LandedAge);
             if (until <= clock) return;
-            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom);
-            CombatTargeting.CaptureBodies(origin, reach + .85f, enemies, noExclusions, bodies);
+            Kingdom kingdom = cast.AttackKingdom ?? cast.Caster?.kingdom;
+            cast.CaptureBodies(origin, reach + .85f, noExclusions, bodies);
             bool stopped = clock < OpenTime && Sweep(clock, Mathf.Min(until, OpenTime), until, width, kingdom, contacts);
             if (!stopped && until > OpenTime) stopped = Sweep(Mathf.Max(clock, OpenTime), until, until, width, kingdom, contacts);
             if (!stopped && until >= end)
@@ -143,10 +140,9 @@ internal static class ThunderKnockV4
 
         private bool Sweep(float from, float to, float until, float width, Kingdom kingdom, List<SpellContact> contacts)
         {
-            MapBox map = World.world;
             AbilityCapsule first = Front(from, width), last = Front(to, width);
-            float block = FirstWall(map, scope, first, last, out Vector3 point, out _);
-            if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, cast.Caster.id,
+            float block = FirstWall(cast, first, last, out Vector3 point, out _);
+            if (cast.Local == null && ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, cast.Caster.id,
                     out float barrier, out Vector3 surface) && barrier < block)
             {
                 block = barrier;
@@ -158,7 +154,7 @@ internal static class ThunderKnockV4
             {
                 if (!before.TryGetValue(body.Id, out AbilityCapsule previous)) previous = body.Boundary;
                 AbilityCapsule early = previous.At(body.Boundary, begin), late = previous.At(body.Boundary, end);
-                if (!FindBody(map, scope, map.units.get(body.Id), first, last, early, late, 0f, block,
+                if (!FindBody(cast, body.Id, first, last, early, late, 0f, block,
                         out float at, out Vector3 hit) ||
                     at > block || at == block && (victim == 0 || body.Id >= victim)) continue;
                 block = at;

@@ -154,10 +154,11 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            float taken = CombatResourceEffects.DrainWakan(target, drain);
-            ref ArtifactStorageState storage = ref artifact.GetComponent<ArtifactStorageState>();
-            float stored = ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.AbsorbedPower, Mathf.Max(taken, minimum));
+            float taken = result.Drain(target, drain);
             result.Report(SpellEventKind.ResourceDrained, taken, ArtifactResultMark.Spirit);
+            if (artifact.IsNull) return;
+            ref var storage = ref artifact.GetComponent<ArtifactStorageState>();
+            float stored = ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.AbsorbedPower, Mathf.Max(taken, minimum));
             result.Report(SpellEventKind.ResourceRestored, stored, ArtifactResultMark.Store);
         }, damageFirst: false, force: -force);
         StartPaidArtifactArea(context, HeavenSwallowingGourd, ability, interval, "gourd_vortex", contact,
@@ -340,6 +341,7 @@ public partial class ArtifactAbilities
             ai_weight = 7,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
+            CarriesBody = true,
             TryUse = ReleaseFiveEssence,
         });
     }
@@ -352,26 +354,31 @@ public partial class ArtifactAbilities
         ActiveAbilityUseOrigin origin)
     {
         var artifact = context.artifact;
-        var storage = artifact.GetComponent<ArtifactStorageState>();
-        float stored = Mathf.Max(0f, Mathf.Min(ability.GetNumber(StoredResourceCost),
+        var storage = artifact.IsNull ? default : artifact.GetComponent<ArtifactStorageState>();
+        float stored = artifact.IsNull ? 0f : Mathf.Max(0f, Mathf.Min(ability.GetNumber(StoredResourceCost),
             ArtifactStorageOperations.GetAmount(in storage, ArtifactStorageOperations.AbsorbedPower)));
         float damage = SkillContext.DefaultStrength *
                        (ability.GetNumber(DamageMultiplier) + stored * ability.GetNumber(StoredPowerBonus));
         float duration = ability.GetNumber(StatusDuration);
-        EssenceElement element = ResolveFiveEssence(artifact.GetComponent<ArtifactMaterialData>());
+        EssenceElement element = artifact.IsNull ? EssenceElement.None : ResolveFiveEssence(artifact.GetComponent<ArtifactMaterialData>());
         var surface = EssenceMaterial(element);
+        var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
+        var contact = new ArtifactAreaContact(damageFirst: false, applyStatus: (source, victim, result) =>
+        {
+            using var scope = SkillCasterContextService.Enter(in caster);
+            return ApplyFiveEssenceStatus(result, source, victim, element, duration, damage * .16f);
+        });
+        if (context.Battle != null)
+        {
+            if (!context.Battle.Wave(contact, surface, MaterialComposition(context), damage, SpendStoredPower)) return false;
+            return true;
+        }
         var sourceActor = context.controller.GetComponent<ActorBinder>().Actor;
         var sector = ArtifactAreaSector.Prepare(artifact, FiveEssenceOutpouring.id, sourceActor.id, TargetPosition(target),
             ability.GetNumber(AttackRange), ability.GetNumber(ConeAngle), surface, target.WorldScope,
             "mouth", "focus", alternateOutlet: "center");
         if (sector == null) return false;
-        var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact(applyEffect: null, damageFirst: false, sector: sector, applyStatus: (source, victim) =>
-        {
-            using var scope = SkillCasterContextService.Enter(in caster);
-            return ApplyFiveEssenceStatus(source, victim, element, duration, damage * .16f);
-        });
-
+        contact = contact.WithSector(sector);
         if (!ArtifactAreaConstruction.Start(context, FiveEssenceOutpouring, target, origin, sector.Mouth,
                 sector.Radius, ability.GetNumber(EffectDuration), contact, "gourd_vortex",
                 MaterialComposition(context), damage, strike: ArtifactAreaSector.Strike, commitEffect: SpendStoredPower)) return false;
@@ -417,15 +424,15 @@ public partial class ArtifactAbilities
     }
 
     private static StatusReceipt ApplyFiveEssenceStatus(
-        Actor source, Actor target, EssenceElement element, float duration, float tickDamage) => element switch
+        ArtifactResultWriter result, Actor source, Actor target, EssenceElement element, float duration, float tickDamage) => element switch
     {
-        EssenceElement.Fire => CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, duration, tickDamage,
+        EssenceElement.Fire => result.Pulse(target, StatusEffects.Burn, duration, tickDamage,
             new ElementComposition(fire: 1f), source),
-        EssenceElement.Wood => CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Poison, duration, tickDamage,
+        EssenceElement.Wood => result.Pulse(target, StatusEffects.Poison, duration, tickDamage,
             new ElementComposition(wood: 1f), source),
-        EssenceElement.Water => CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Slow, duration, source),
-        EssenceElement.Earth => CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Daze, duration * .35f, source),
-        EssenceElement.Iron => CombatStatusEffects.ApplyStatusResult(target, StatusEffects.ArmorBreak, duration, source),
+        EssenceElement.Water => result.Apply(target, StatusEffects.Slow, duration, source),
+        EssenceElement.Earth => result.Apply(target, StatusEffects.Daze, duration * .35f, source),
+        EssenceElement.Iron => result.Apply(target, StatusEffects.ArmorBreak, duration, source),
         _ => default,
     };
 

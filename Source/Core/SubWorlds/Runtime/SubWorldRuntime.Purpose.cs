@@ -17,20 +17,27 @@ internal sealed partial class SubWorldRuntime
     /// <summary>动物在出生格附近能活动的距离。</summary>
     internal const int AnimalRange = 8;
 
+    /// <summary>可选自然空间的当地结构与各个出入口。</summary>
+    internal SubWorldLayer Layer { get; set; }
+
     /// <summary>实例创建时选择的用途与驻点所属宗门。</summary>
     internal SubWorldPurpose Purpose { get; set; }
     internal long SectId { get; set; }
     internal bool AllowsVisitors => Purpose != SubWorldPurpose.Ecology;
-    internal bool AllowsBuilding => Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox or SubWorldPurpose.SectDomain;
+    internal bool AllowsBuilding => Outpost != null || Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox or SubWorldPurpose.SectDomain;
     /// <summary>正式实例的行为由世界自行安排。</summary>
     internal bool Automatic { get; set; }
     /// <summary>正式宗门洞天的本地位置与存档数据。</summary>
     internal SubWorldSettlement Settlement { get; set; }
+    /// <summary>只有已规划的局部工地才需要建立驻点。</summary>
+    internal SubWorldSettlement Outpost { get; set; }
+    /// <summary>供养更新后改变本地植被外观与栖息范围。</summary>
+    internal int HabitatStage { get; set; }
 
     /// <summary>以本地建筑编号登记岗位和遗迹材料。</summary>
     internal HashSet<int> DutyPosts { get; } = new();
     internal Dictionary<int, SubWorldResourceState> Resources { get; } = new();
-    internal Func<long, string, bool> GiveResource { get; set; }
+    internal Func<long, SubWorldResourceState, bool> GiveResource { get; set; }
 
     /// <summary>用本地角色编号登记轮休时间、动物活动和撤离状态。</summary>
     internal Dictionary<long, double> DutyRoster { get; } = new();
@@ -77,17 +84,28 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>派发指定资源点，只允许真实访客采集。</summary>
     internal bool TryGather(long actor, int target) =>
-        Purpose == SubWorldPurpose.Ruins && Resources.TryGetValue(target, out var resource) && !resource.Depleted &&
+        Resources.TryGetValue(target, out var resource) && !resource.Depleted &&
         TryGetActor(actor, out Entity entity) && entity.GetComponent<SubWorldActor>().SourceActorId > 0 &&
         !Tasks.IsRunning(actor, ActorTaskPlan.Withdraw) && !WithdrawalFailures.ContainsKey(actor) &&
         Tasks.TryStart(ActorTaskPlan.Gather, actor, target);
+
+    /// <summary>出发和到达都核对开放通道，防止途中断路后从旧出口穿过。</summary>
+    internal bool TryExitTile(long source, out int tile)
+    {
+        if (Layer?.Parent > 0)
+        {
+            tile = ModClass.I.SubWorldManager.ReturnGate(this, source)?.Tile ?? -1;
+            return tile >= 0;
+        }
+        return SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out tile);
+    }
 
     /// <summary>结束旧任务并让本地访客前往出口。</summary>
     internal bool TryWithdraw(long actor)
     {
         if (!AllowsVisitors || !TryGetActor(actor, out Entity entity) ||
             entity.GetComponent<SubWorldActor>().SourceActorId <= 0 ||
-            !SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out int exit)) return false;
+            !TryExitTile(entity.GetComponent<SubWorldActor>().SourceActorId, out int exit)) return false;
         CancelTask(actor);
         movementSystem.Stop(entity);
         return Tasks.TryStart(ActorTaskPlan.Withdraw, actor, exit, int.MaxValue);
@@ -146,7 +164,7 @@ internal sealed partial class SubWorldRuntime
     {
         if (Settlement != null) RechargeSpring();
         if (Purpose is (SubWorldPurpose.Station or SubWorldPurpose.SectDomain) && time >= nextDutyCheck) AssignDuty(time);
-        if (Purpose == SubWorldPurpose.Ecology) AssignRoaming(time);
+        if (Animals.Count > 0) AssignRoaming(time);
     }
 
     /// <summary>准备空岗和角色位置，按角色分块计算建议，再依序登记占位。</summary>
@@ -214,13 +232,13 @@ internal sealed partial class SubWorldRuntime
         foreach (var pair in Animals)
         {
             SubWorldAnimalActivity activity = pair.Value;
-            if (time < activity.NextAt || Tasks.Owns(pair.Key) || !TryGetActor(pair.Key, out Entity entity)) continue;
+            if (Combat?.Engaged(pair.Key) == true || time < activity.NextAt || Tasks.Owns(pair.Key) || !TryGetActor(pair.Key, out Entity entity)) continue;
             int current = entity.GetComponent<SubWorldMovement>().CurrentTileIndex;
-            var tiles = ReachableGround(activity.Home, AnimalRange);
+            var tiles = ReachableGround(activity.Home, AnimalRange - HabitatStage * 2);
             tiles.Remove(current);
             var random = new Random(unchecked(Seed * 397 ^ (int)pair.Key * 31 ^ ++activity.Sequence));
             // 落点在栖息地内。移动失败时，下一轮仍按计划唤醒。
-            activity.NextAt = time + random.Next(2, 6);
+            activity.NextAt = time + random.Next(2, 6) + HabitatStage * 2;
             if (tiles.Count > 0) Tasks.TryStart(ActorTaskPlan.Roam, pair.Key, tiles[random.Next(tiles.Count)]);
         }
     }
@@ -230,9 +248,17 @@ internal sealed partial class SubWorldRuntime
     {
         if (!Resources.TryGetValue((int)target, out var resource) || resource.Depleted ||
             !TryGetActor(actor, out Entity entity) ||
-            GiveResource?.Invoke(entity.GetComponent<SubWorldActor>().SourceActorId, resource.Material) != true)
+            GiveResource?.Invoke(entity.GetComponent<SubWorldActor>().SourceActorId, resource) != true)
             return false;
+        if (resource.RelicNode > 0 && Layer != null)
+        {
+            var node = Layer.Layout.Composition.Nodes[resource.RelicNode - 1];
+            node.Integrity = 0;
+            node.Removed = true;
+        }
         resource.Depleted = true;
+        resource.Harvests++;
+        resource.Progress = 0;
         return true;
     }
 

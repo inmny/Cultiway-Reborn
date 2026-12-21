@@ -1,6 +1,8 @@
+using Cultiway.Utils.Extension;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.ActorAI;
+using Cultiway.Core.Components;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Performance;
 using Cultiway.Core.SubWorlds.Generation;
@@ -55,6 +57,48 @@ internal sealed partial class SubWorldManager
     /// <summary>原版人物仍保留身份，但此时由小世界负责行动。</summary>
     internal bool IsAway(Actor actor) => actor?.data != null && visitors.ContainsKey(actor.getID());
 
+    /// <summary>真实身份的时钟随所在空间切换，离场记录不再拥有时间。</summary>
+    internal double TimeOf(Actor actor) => actor?.data != null && visitors.TryGetValue(actor.id, out var guest) &&
+        guest.Valid && guest.Actor == actor ? guest.Runtime.Clock.LocalTime : World.world.getCurWorldTime();
+
+    /// <summary>把真实访客的脚位投到所属视图。仅供画面使用，战斗查询仍用当地坐标。</summary>
+    internal bool TryProject(Actor actor, out Vector3 foot)
+    {
+        foot = default;
+        if (actor?.data == null || !visitors.TryGetValue(actor.id, out var current) || !current.Valid ||
+            current.Actor != actor || !worldViews.TryGetValue(current.Runtime.InstanceId, out var view)) return false;
+        var local = current.Local.GetComponent<Position>().value;
+        var point = view.Origin.TransformPoint(new Vector3(local.x, local.y));
+        foot = new Vector3(point.x, point.y, local.z);
+        return true;
+    }
+
+    /// <summary>随身物件按同一时差换算截止时刻。读档恢复本地记录时不重复换算。</summary>
+    internal static event Action<ActorExtend, double> PersonalClockShifted;
+
+    /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
+    private static void ShiftPersonal(Actor actor, double delta)
+    {
+        if (!actor.TryGetExtend(out var owner)) return;
+        owner.Balance = owner.Balance?.Shift(delta);
+        owner.Protection?.Shift(delta);
+        PersonalClockShifted?.Invoke(owner, delta);
+        foreach (var link in owner.E.GetRelations<StatusRelation>())
+        {
+            var status = link.status;
+            if (status.IsNull || !status.HasComponent<StatusAnimationState>() ||
+                status.GetIncomingLinks<StatusRelation>().Count != 1) continue;
+            ref var view = ref status.GetComponent<StatusAnimationState>();
+            if (view.HasStart) view.StartTime += delta;
+            if (view.PulseTime != 0) view.PulseTime += delta;
+        }
+        if (!owner.HasComponent<Content.Components.Nirvana>()) return;
+        ref var phase = ref owner.E.GetComponent<Content.Components.Nirvana>();
+        float shift = (float)(delta * Content.YaoBeasts.YaoTime.UnitsPerSecond);
+        phase.StartedAt += shift;
+        phase.ExpiresAt += shift;
+    }
+
     /// <summary>把现有原版建筑设为一个小世界的入口。</summary>
     internal bool TrySetEntrance(long instanceId, Building building)
     {
@@ -95,6 +139,7 @@ internal sealed partial class SubWorldManager
         Entity local = runtime.AddActor(actor.asset.id, runtime.GetTileCenter(tile), new SubWorldVisual(),
             new SubWorldMovement(speed, tile), sourceActorId: id);
         bool following = MoveCamera.isCameraFollowingUnit(actor);
+        ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime());
         Suspend(runtime, actor, local, origin.x, origin.y);
         runtime.GateRippleAt = runtime.Clock.LocalTime;
         if (following)
@@ -109,9 +154,18 @@ internal sealed partial class SubWorldManager
     internal bool TryLeave(long id)
     {
         if (!visitors.TryGetValue(id, out Visitor visitor) ||
-            !visitor.Runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out int exit) ||
+            !visitor.Runtime.TryExitTile(id, out int exit) ||
             visitor.Local.GetComponent<SubWorldMovement>().CurrentTileIndex != exit) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
+        if (visitor.Runtime.Layer is { Parent: > 0 })
+        {
+            var gate = ReturnGate(visitor.Runtime, id);
+            if (gate == null) return false;
+            if (!Cross(id, gate)) return false;
+            var next = visitors[id];
+            next.Runtime.TryWithdraw(next.Local.GetComponent<SubWorldActor>().LocalId);
+            return true;
+        }
         WorldTile landing = GetLanding(visitor);
         if (landing == null) return false;
         visitor.Runtime.GateRippleAt = visitor.Runtime.Clock.LocalTime;
@@ -129,8 +183,9 @@ internal sealed partial class SubWorldManager
             long local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
             bool following = cameraNavigator.IsFollowing(visitor.Local);
             bool selected = inputRouter.IsSelected(runtime.InstanceId, visitor.Local);
+            if (runtime.Combat?.Engaged(local) == true || runtime.Layer?.Following.ContainsKey(source) == true) continue;
             if (!TryLeave(source)) runtime.FailWithdrawal(local, "NoLanding");
-            else if (following)
+            else if (following && !visitors.ContainsKey(source))
             {
                 cameraNavigator.Reset();
                 MoveCamera.instance.focusOnAndFollow(visitor.Actor, null, null);
@@ -140,14 +195,14 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>通过现有访客关系将材料交给保有身份的原人物。</summary>
-    private bool GiveResource(long source, string material) =>
+    private bool GiveResource(long source, SubWorldResourceState material) =>
         visitors.TryGetValue(source, out Visitor visitor) && giveResource?.Invoke(visitor.Actor, material) == true;
 
     /// <summary>查询本地人物是否来自主世界，供世界操作入口使用。</summary>
     internal bool TryGetVisitor(long id, out long instance, out long local)
     {
         instance = local = 0;
-        if (!visitors.TryGetValue(id, out Visitor visitor)) return false;
+        if (!visitors.TryGetValue(id, out Visitor visitor) || !visitor.Valid) return false;
         instance = visitor.Runtime.InstanceId;
         local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
         return true;
@@ -157,7 +212,7 @@ internal sealed partial class SubWorldManager
     internal IEnumerable<(Actor Actor, long Local)> GetVisitors(SubWorldRuntime runtime)
     {
         foreach (Visitor visitor in visitors.Values)
-            if (visitor.Runtime == runtime)
+            if (visitor.Runtime == runtime && visitor.Valid)
                 yield return (visitor.Actor, visitor.Local.GetComponent<SubWorldActor>().LocalId);
     }
 
@@ -184,6 +239,13 @@ internal sealed partial class SubWorldManager
     /// <summary>把原人物从所有原版生物更新批次移到独立暂存批次。</summary>
     private void Suspend(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
     {
+        ref var motion = ref local.GetComponent<SubWorldMovement>();
+        var previousFlight = AerialActors.Depart(actor);
+        motion.Animation ??= previousFlight;
+        if ((runtime.Layer != null || runtime.IndependentBattle != null) &&
+            runtime.Battle.Balance.TryGetValue(actor.id, out var restored)) actor.GetExtend().Balance = restored;
+        motion.BindAppearance(actor);
+        Content.Combat.SkillV4.SpellFieldIndex.Main.ForgetFoot(actor.id);
         MainWorldActorTasks.Instance.Depart(actor);
         if (ControllableUnit.isControllingUnit(actor)) ControllableUnit.clear(false);
         actor.cancelAllBeh();
@@ -192,6 +254,7 @@ internal sealed partial class SubWorldManager
         World.world.units.getJobManager().removeObject(actor, actor.batch);
         parked.add(actor);
         visitors.Add(actor.getID(), new Visitor(runtime, actor, local, x, y));
+        if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, true);
     }
 
     /// <summary>销毁实例前先确定所有人物可落脚，再统一归还。</summary>
@@ -239,14 +302,29 @@ internal sealed partial class SubWorldManager
     /// <summary>撤掉本地人物，让原人物恢复自己的原版批次和当前位置。</summary>
     private void Return(Visitor visitor, WorldTile landing)
     {
-        visitor.Runtime.RemoveActor(visitor.Local);
+        if (!visitors.Remove(visitor.Identity)) return;
+        if (visitor.Valid && SimulationTime.IsBound)
+            ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime);
+        var action = visitor.Local.IsNull ? null : visitor.Local.GetComponent<SubWorldMovement>().Animation;
+        if (!visitor.Local.IsNull)
+        {
+            visitor.Runtime.Combat?.Depart(visitor.Local.GetComponent<SubWorldActor>().LocalId);
+            visitor.Runtime.RemoveActor(visitor.Local);
+        }
         Actor actor = visitor.Actor;
-        visitors.Remove(actor.getID());
+        if (actor?.data?.id != visitor.Identity) return;
+        if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, false);
         if (actor.batch != parked) return;
         parked.remove(actor);
         parked.main.checkAddRemove();
         if (landing != null) actor.setCurrentTilePosition(landing);
         World.world.units.getJobManager().addNewObject(actor);
+        if (action != null && actor.isAlive() && actor.hasHealth())
+        {
+            action.Memory.Target = 0;
+            action.Memory.Intent = CreatureIntent.Roam;
+            AerialActors.Enroll(actor, action);
+        }
         actor.dirty_current_tile = true;
         actor.updatePos();
     }
@@ -254,6 +332,8 @@ internal sealed partial class SubWorldManager
     /// <summary>主世界身份与小世界实例对应关系。</summary>
     private sealed class Visitor(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
     {
+        internal readonly long Identity = actor.id;
+        internal bool Valid => Actor?.data?.id == Identity && !Local.IsNull;
         internal readonly SubWorldRuntime Runtime = runtime;
         internal readonly Actor Actor = actor;
         internal readonly Entity Local = local;

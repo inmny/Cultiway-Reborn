@@ -71,5 +71,8 @@ foreach(object pair in list)
 if (observed.Count == 0) throw new Exception("基础术目录为空");
 if (World.world.getCurWorldTime() != startTime) throw new Exception("演武期间主世界时钟有推进");
 if (live.Count != started || saved.Any(entry => entry.unit.data != entry.data || entry.unit.getHealth() != entry.h))
-    throw new Exception("演武期间主世界人物或施法有变动");
+{
+    int changed = saved.Count(entry => entry.unit.data != entry.data || entry.unit.getHealth() != entry.h);
+    throw new Exception($"演武期间主世界变动人数 {changed}，施法从 {started} 变为 {live.Count}");
+}
 return new { observed };

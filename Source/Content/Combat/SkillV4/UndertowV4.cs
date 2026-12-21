@@ -16,11 +16,11 @@ internal static class UndertowV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(TouchFeet, SpellOperations.Touch), SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
+            new(SpellEventKind.Ground, TouchFeet, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(PullInward, SpellOperations.Move(-1f)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, PullInward, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Pulled | SpellEventKind.Blocked),
         ],
     };
@@ -36,8 +36,7 @@ internal static class UndertowV4
     {
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
-        Actor actor = World.world.units.get(hit.Target);
-        if (!cast.Allows(hit.Point) || !TryPull(World.world, cast.Order.WorldScope, cast.Caster, actor,
+        if (!cast.Allows(hit.Point) || !TryPull(cast, cast.Order.WorldScope, hit.Target,
                 context.Part.Frame.Position, out PullResult result)) return;
         if (result.Distance >= MinPull)
             context.Emit(new SpellEvent(SpellEventKind.Pulled, result.Stop, hit.Target, result.Distance, result.Direction));

@@ -16,22 +16,20 @@ internal static class WashCircleV4
 
     internal static SpellRecipe Recipe { get; } = new(new WashShape())
     {
+        Relation = Core.Skills.Usage.SkillUseTargetRelation.Friendly,
         Duration = .01f,
         AfterTravel = .89f + .52f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground, SpellEventKind.None),
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(Wash, SpellOperations.Clear("poison")), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
+            new(SpellEventKind.Actor, Wash, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusCleared),
         ],
     };
 
     private static void Wash(SpellEffectContext context)
     {
-        var cast = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        Actor actor = World.world.units.get(hit.Target);
-        if (actor?.data == null || !actor.isAlive() || !cast.Allows(hit.Point)) return;
-        context.EmitStatus(CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Poison));
+        SpellOperations.Affect(context, "poison", 0,
+            actor => CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Poison));
     }
 
     private static float Spread(float scale) => Mathf.Lerp(SpreadTime, .89f, scale - 1f);
@@ -40,7 +38,7 @@ internal static class WashCircleV4
     private static float FlowAngle(Vector2 forward, int seed) =>
         Mathf.Atan2(forward.y, forward.x) + .6f * PixelMotion.Noise(seed, 0);
 
-    private sealed class WashShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts
+    private sealed class WashShape : SpellShape, IWorldSpellPlacement, ISceneContacts
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             cast.Allows(step.Aim) && CanSpreadAt(cast.Caster, step.Aim, cast.Order);
@@ -51,7 +49,7 @@ internal static class WashCircleV4
             List<SpellContact> contacts)
         {
             if (next.LandedAge < 0f || next.Position.z > .01f ||
-                !CanSpreadAt(cast.Caster, next.Position, cast.Order)) return SpellEventKind.None;
+                (cast.Local == null ? !CanSpreadAt(cast.Caster, next.Position, cast.Order) : !cast.Allows(next.Position))) return SpellEventKind.None;
             float scale = WorldSpellEffects.GroundScale(next.Size);
             float previous = part.Frame.Age - part.Duration;
             if (previous >= Spread(scale) + Face(scale)) return SpellEventKind.None;
@@ -95,26 +93,41 @@ internal static class WashCircleV4
             float reach = Radius * scale;
             float spread = Spread(scale);
             float angle = FlowAngle(forward, seed);
-            var kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
-            ReadClosedGround(World.world, centre, reach, cast.Order, blocks);
-            CombatTargeting.ForEachActor(cast.Caster, centre, reach, CombatTargeting.TargetDisposition.Any, actor =>
+            if (cast.Local == null)
             {
-                if (touched.Contains(actor.id) || !SkillTargetRelationResolver.IsFriendly(cast.Caster, actor, kingdom)) return;
-                Vector3 foot = SpatialActorPose.Foot(actor);
-                if (!FootReachesWater(actor, foot)) return;
+                var kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+                ReadClosedGround(World.world, centre, reach, cast.Order, blocks);
+                CombatTargeting.ForEachActor(cast.Caster, centre, reach, CombatTargeting.TargetDisposition.Any, actor =>
+                {
+                    if (!SkillTargetRelationResolver.IsFriendly(cast.Caster, actor, kingdom)) return;
+                    var foot = SpatialActorPose.Foot(actor);
+                    if (FootReachesWater(actor, foot)) Visit(actor.id, foot);
+                });
+            }
+            else
+            {
+                foreach (var body in cast.LocalTargets(centre, reach, friendly: true))
+                    if (body.Foot.z <= .12f && body.Person?.asset.is_boat != true) Visit(body.Id, body.Foot);
+            }
+
+            bool Reaches(Vector2 foot) => cast.Local != null ? GroundCoverageV4.Clear(cast, centre, foot) :
+                CanFlow(centre, foot, blocks, cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id);
+
+            void Visit(long id, Vector3 foot)
+            {
+                if (touched.Contains(id)) return;
                 Vector2 offset = (Vector2)foot - centre;
                 float at = Arrival(offset.magnitude / reach, Mathf.Atan2(offset.y, offset.x) - angle, spread);
                 if (offset.sqrMagnitude > reach * reach || at > elapsed || at + Face(scale) <= previous ||
-                    !cast.Allows(foot) || !CanFlow(centre, foot, blocks, kingdom, cast.Caster.id)) return;
-                touched.Add(actor.id);
+                    !cast.Allows(foot) || !Reaches(foot)) return;
+                touched.Add(id);
                 Vector2 flow = offset.sqrMagnitude > .000001f ? offset.normalized : forward;
                 contacts.Add(new SpellContact(Mathf.InverseLerp(previous, elapsed, at),
-                    new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: flow)));
-            });
+                    new SpellEvent(SpellEventKind.Actor, foot, id, direction: flow)));
+            }
             float front = Arrival(.9f, Mathf.Atan2(forward.y, forward.x) - angle, spread);
             Vector2 lip = centre + forward * (reach * .9f);
-            if (front > previous && front <= elapsed && cast.Allows(lip) &&
-                CanFlow(centre, lip, blocks, kingdom, cast.Caster.id))
+            if (front > previous && front <= elapsed && cast.Allows(lip) && Reaches(lip))
                 contacts.Add(new SpellContact(Mathf.InverseLerp(previous, elapsed, front),
                     new SpellEvent(SpellEventKind.Ground, lip, direction: forward)));
         }
@@ -140,6 +153,15 @@ internal static class WashCircleV4
             Vector2 point = (Vector2)frame.Position + Vector2.up * frame.Position.z;
             blocks.Clear();
             if (landed && cast.Local == null) ReadClosedGround(World.world, point, reach, cast.Order, blocks);
+            else if (landed)
+            {
+                for (int y = Mathf.FloorToInt(point.y - reach); y <= Mathf.FloorToInt(point.y + reach); y++)
+                for (int x = Mathf.FloorToInt(point.x - reach); x <= Mathf.FloorToInt(point.x + reach); x++)
+                {
+                    var cell = new Vector2Int(x, y);
+                    if (cast.Local.Wall(cell)) blocks.Add(cell);
+                }
+            }
             if (drawing == null || Mathf.Abs(lastScale - scale) > .025f)
             {
                 drawing?.Dispose();

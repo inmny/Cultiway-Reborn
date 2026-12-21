@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Model;
+using Cultiway.Core.SubWorlds.Generation;
+using Cultiway.Content.Visuals.Nature;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
@@ -19,10 +21,10 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
     private readonly SubWorldRenderState state;
     private readonly SubWorldRuntime runtime;
     private readonly Transform buildingsRoot;
-    private readonly MonoObjPool<SubWorldBuildingView> pool;
-    private readonly MonoObjPool<SubWorldBuildingView> shadows;
+    private readonly MonoObjPool<SubWorldSpriteView> pool;
+    private readonly MonoObjPool<SubWorldSpriteView> shadows;
     /// <summary>复用原版图标，标出眼下可采集的遗迹建筑。</summary>
-    private readonly MonoObjPool<SubWorldBuildingView> markers;
+    private readonly MonoObjPool<SubWorldSpriteView> markers;
     private readonly Dictionary<string, BuildingAsset> assets = new(StringComparer.Ordinal);
 
     internal SubWorldBuildingRenderSystem(SubWorldRuntime runtime, SubWorldRenderState state, Transform parent)
@@ -37,34 +39,25 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         prefabObject.transform.SetParent(buildingsRoot, false);
         SpriteRenderer renderer = prefabObject.AddComponent<SpriteRenderer>();
         renderer.sortingLayerName = S_SortingLayer.Objects;
-        var prefab = prefabObject.AddComponent<SubWorldBuildingView>();
+        var prefab = prefabObject.AddComponent<SubWorldSpriteView>();
         prefab.Bind(renderer);
         prefabObject.SetActive(false);
-        pool = new MonoObjPool<SubWorldBuildingView>(prefab, buildingsRoot);
-        GameObject shadowObject = new("SubWorldBuildingShadow", typeof(SpriteRenderer));
-        shadowObject.transform.SetParent(buildingsRoot, false);
-        SpriteRenderer shadow = shadowObject.GetComponent<SpriteRenderer>();
-        var originalShadow = Resources.Load<QuantumSprite>("civ/p_shadow").GetComponent<SpriteRenderer>();
-        shadow.sortingLayerID = originalShadow.sortingLayerID;
-        shadow.sortingOrder = originalShadow.sortingOrder;
-        shadow.sharedMaterial = originalShadow.sharedMaterial;
-        shadow.color = originalShadow.color;
-        shadowObject.SetActive(false);
-        var shadowPrefab = shadowObject.AddComponent<SubWorldBuildingView>();
-        shadowPrefab.Bind(shadow);
-        shadows = new MonoObjPool<SubWorldBuildingView>(shadowPrefab, buildingsRoot);
-        if (runtime.Purpose == SubWorldPurpose.Ruins)
+        pool = new MonoObjPool<SubWorldSpriteView>(prefab, buildingsRoot);
+        shadows = SubWorldSpriteView.CreateShadowPool(buildingsRoot);
+        if (runtime.Resources.Count > 0 || runtime.Purpose == SubWorldPurpose.Ruins)
         {
             var markerObject = new GameObject("ResourceMarker", typeof(SpriteRenderer));
             markerObject.transform.SetParent(buildingsRoot, false);
             var markerRenderer = markerObject.GetComponent<SpriteRenderer>();
-            markerRenderer.sprite = UiResources.GetSprite(UiIcons.Gift);
+            markerRenderer.sprite = runtime.VisualProfile.resource_glint
+                ? Core.PixelFx.PixelFxSkillSprites.GetOrCreate(Content.Visuals.CultivationInk.Star, new PixelFx.Rgba32(255, 235, 142))
+                : UiResources.GetSprite(UiIcons.Gift);
             markerRenderer.sortingLayerName = S_SortingLayer.Objects;
             markerRenderer.sortingOrder = 100;
-            var marker = markerObject.AddComponent<SubWorldBuildingView>();
+            var marker = markerObject.AddComponent<SubWorldSpriteView>();
             marker.Bind(markerRenderer);
             markerObject.SetActive(false);
-            markers = new MonoObjPool<SubWorldBuildingView>(marker, buildingsRoot);
+            markers = new MonoObjPool<SubWorldSpriteView>(marker, buildingsRoot);
         }
         buildings.SetActive(false);
     }
@@ -90,23 +83,59 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
             float zoomScale = state.KeepLocalDetail ? 1f : quality.getTweenBuildingsValue();
             bool drawShadows = quality.shouldRenderBuildingShadows();
             // 宗门殿阁用原版的调色标记画屋瓦，洞天使用青蓝瓦，房舍自带的颜色照常显示。
-            ColorAsset domainColor = runtime.Settlement == null ? null : AssetManager.kingdom_colors_library.get("navy");
+            ColorAsset domainColor = runtime.Settlement == null && runtime.Outpost == null ? null : AssetManager.kingdom_colors_library.get("navy");
             Query.ForEachEntity((ref Position position, ref SubWorldBuilding building, ref SubWorldVisual visual,
                 Entity _) =>
             {
                 BuildingAsset asset = GetAsset(building.BuildingAssetId);
                 Sprite main = SelectSprite(asset, visual, building, runtime.Clock.LocalTime);
                 if (main == null) return;
+                var original = main;
+                int stage = runtime.HabitatStage;
+                if (runtime.Resources.TryGetValue(building.LocalObjectId.Value, out var harvest))
+                {
+                    var form = new Content.Crafting.NaturalForm(harvest.Form);
+                    if (form.Valid) main = Content.Visuals.Nature.NaturalPictures.HarvestSite(form,
+                        harvest.Depleted, harvest.Progress) ?? main;
+                }
 
-                SubWorldBuildingView view = pool.GetNext();
+                if (runtime.Layer != null && harvest?.Region > 0)
+                {
+                    var layout = runtime.Layer.Layout;
+                    var plan = layout.Composition;
+                    int index = harvest.Region - 1;
+                    var feature = plan.Features[index];
+                    var node = plan.Nodes[feature.Source];
+                    stage = feature.Stage;
+                    if (node.Part == index && node.Integrity > .05f && building.LocalObjectId.Value == harvest.Region)
+                    {
+                        var model = pool.GetNext();
+                        int variant = layout.Parts[index].Seed % 12;
+                        var key = (node.Kind, variant, stage);
+                        bool relic = node.Kind == RegionSource.Relic;
+                        var sprite = NaturalPictures.Composed(key, () => new NaturalModel(node.Kind, variant, stage),
+                            relic ? 8f : 10f, relic ? 96 : 64);
+                        model.Renderer.sprite = sprite;
+                        model.Renderer.color = Color.white;
+                        model.Renderer.flipX = false;
+                        model.Renderer.sharedMaterial = LibraryMaterials.instance.dict[BuildingRendererSettings.cur_default_material];
+                        model.transform.localScale = Vector3.one * zoomScale;
+                        model.transform.localPosition = new Vector3(position.x,position.y + .5f,.1f);
+                    }
+                }
+                SubWorldSpriteView view = pool.GetNext();
                 ColorAsset color = building.Color == null
                     ? domainColor : AssetManager.kingdom_colors_library.get(building.Color);
-                view.Renderer.sprite = asset.atlas_asset == null ? main :
+                view.Renderer.sprite = main != original || asset.atlas_asset == null ? main :
                     DynamicSprites.getRecoloredBuilding(main, color, asset.atlas_asset);
                 string material = visual.State == SubWorldVisualState.Ruin || !BuildingRendererSettings.wobbly_material_enabled
                     ? BuildingRendererSettings.cur_default_material : asset.material;
                 if (LibraryMaterials.instance.dict.TryGetValue(material, out Material sharedMaterial))
                     view.Renderer.sharedMaterial = sharedMaterial;
+                // 当地林冠和矿体的成色随供养改变，原有建筑保留本色。
+                view.Renderer.color = stage > 0 && (harvest != null ||
+                    asset.building_type is BuildingType.Building_Tree or BuildingType.Building_Plant)
+                    ? Color.Lerp(Color.white, new Color(.85f, .48f, .35f), stage * .46f) : Color.white;
                 view.Renderer.flipX = building.Flip;
                 Vector3 point = new(position.x, position.y, -0.2f + asset.bonus_z);
                 Vector3 scale = new(asset.scale_base.x * zoomScale, asset.scale_base.y * zoomScale, 1f);
@@ -116,15 +145,22 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 if (markers != null && runtime.Resources.TryGetValue(building.LocalObjectId.Value, out var resource) &&
                     !resource.Depleted)
                 {
-                    SubWorldBuildingView marker = markers.GetNext();
+                    SubWorldSpriteView marker = markers.GetNext();
                     var size = marker.Renderer.sprite.bounds.size;
-                    marker.transform.localScale = Vector3.one * (0.8f / Mathf.Max(size.x, size.y));
-                    marker.transform.localPosition = point + Vector3.up * (main.bounds.max.y * scale.y + 0.65f);
+                    float width = .8f, lift = .65f;
+                    if (runtime.VisualProfile.resource_glint)
+                    {
+                        float phase = (float)(runtime.Clock.LocalTime % 1024) * 3 + building.LocalObjectId.Value;
+                        width = 1.1f + .48f * Mathf.Sin(phase);
+                        lift = .24f + .1f * Mathf.Cos(phase);
+                    }
+                    marker.transform.localScale = Vector3.one * (width / Mathf.Max(size.x, size.y));
+                    marker.transform.localPosition = point + Vector3.up * (main.bounds.max.y * scale.y + lift);
                 }
 
-                Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, main) : null;
+                Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, original) : null;
                 if (shadow == null) return;
-                SubWorldBuildingView shadowView = shadows.GetNext();
+                SubWorldSpriteView shadowView = shadows.GetNext();
                 shadowView.Renderer.sprite = shadow;
                 shadowView.transform.localPosition = point;
                 shadowView.transform.localScale = scale;
@@ -175,16 +211,4 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         return frames[frame];
     }
 
-}
-
-internal sealed class SubWorldBuildingView : MonoBehaviour
-{
-    private SpriteRenderer renderer;
-
-    internal SpriteRenderer Renderer => renderer ??= GetComponent<SpriteRenderer>();
-
-    internal void Bind(SpriteRenderer value)
-    {
-        renderer = value;
-    }
 }

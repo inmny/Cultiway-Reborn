@@ -241,7 +241,7 @@ public partial class ArtifactAbilities
         ArtifactAbilityInstance ability, float interval, string form, ArtifactAreaContact contact,
         ElementComposition element, float damage = 0f, float spin = 0f, Vector2? center = null, float dissolve = .25f)
     {
-        Vector2 position = center ?? (Vector2)context.artifact.GetComponent<ArtifactDeployment>().origin;
+        Vector2 position = center ?? context.Battle?.Centre ?? (Vector2)context.artifact.GetComponent<ArtifactDeployment>().origin;
         var aim = new ActiveAbilityTarget(null, position);
         ArtifactAreaConstruction.Start(context, asset, aim, ActiveAbilityUseOrigin.Reaction, position,
             ability.GetNumber(EffectRadius), interval - .01f, contact, form, element, damage, strike: .025f, spin: spin, dissolve: dissolve,
@@ -278,6 +278,7 @@ public partial class ArtifactAbilities
 
     private static ElementComposition MaterialComposition(ArtifactAbilityExecutionContext context)
     {
+        if (context.artifact.IsNull) return ElementComposition.Static.Earth;
         return ArtifactMaterialEffects.ResolveMaterialComposition(
             context.artifact.GetComponent<ArtifactMaterialData>());
     }

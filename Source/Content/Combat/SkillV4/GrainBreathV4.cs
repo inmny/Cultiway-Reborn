@@ -17,9 +17,9 @@ internal static class GrainBreathV4
         Duration = Flight,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(PlantContactV4.Contact, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Expired, PlantContactV4.Contact, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(Grow, SpellOperations.Structure(SpellEventKind.Grown, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
+        Effects = [new(SpellEventKind.ObjectContact, Grow, SpellRepeat.OncePerPart, emits: SpellEventKind.Grown)],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .48f;
@@ -33,11 +33,14 @@ internal static class GrainBreathV4
 
     private static void Grow(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        PlantContactV4.Target crop = PlantContactV4.For(world, context.Part.Step.Index);
-        if (crop?.StillHere != true || !GrainBreathCast.CanGrow(crop.Tile, crop.Plant, world.Order.WorldScope)) return;
-        if (GrainBreathCast.AdvanceOneStep(crop.Plant) != 1) return;
-        context.Emit(new SpellEvent(SpellEventKind.Grown, context.Result.Point, crop.Id, 1f, context.Result.Direction));
+        var cast = (WorldSpellCast)context.World;
+        SpellOperations.ChangeObject(context, SpellEventKind.Grown, 1, () =>
+        {
+            var crop = PlantContactV4.For(cast, context.Part.Step.Index);
+            if (crop?.StillHere != true || crop.Id != context.Result.Target ||
+                !GrainBreathCast.CanGrow(crop.Tile, crop.Plant, cast.Order.WorldScope)) return 0;
+            return GrainBreathCast.AdvanceOneStep(crop.Plant);
+        });
     }
 
     private sealed class WindShape : SpellShape, IWorldSpellLaunch, IWorldSpellPlacement

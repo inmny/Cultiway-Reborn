@@ -6,14 +6,11 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells
 {
     /// <summary>把实际横缝和地块遮挡结果交给结算与绘制。</summary>
-    /// <param name="map">施放所属的地图。</param>
+    /// <param name="cast">施放所属的地图。</param>
     /// <param name="centre">点选的干地位置。</param>
     /// <param name="facing">从人物脚点指向选点的单位方向。</param>
-    /// <param name="source">用于判定岩垒敌我的实际人物。</param>
-    /// <param name="scope">任务允许的地块。</param>
     /// <param name="scale">本次作用长度和宽度的倍率。</param>
-    internal sealed class FlareCrackBand(MapBox map, Vector2 centre, Vector2 facing, Actor source,
-        ConstructionWorldScope scope, float scale)
+    internal sealed class FlareCrackBand(SkillV4.WorldSpellCast cast, Vector2 centre, Vector2 facing, float scale)
     {
         /// <summary>未遇墙时的半长、半宽和采集人物所需的外接半径。</summary>
         internal const float HalfLength = 2.5f, HalfWidth = .35f, QueryRadius = 2.53f;
@@ -91,8 +88,9 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = Mathf.FloorToInt(low.y); row <= Mathf.FloorToInt(high.y); row++)
             for (int column = Mathf.FloorToInt(low.x); column <= Mathf.FloorToInt(high.x); column++)
             {
-                if (IsDry(map.GetTile(column, row), scope)) continue;
                 Vector2 tileCentre = new(column + .5f, row + .5f);
+                if (cast.Local != null ? cast.DryFoot(tileCentre, true) :
+                    IsDry(World.world.GetTile(column, row), cast.Order.WorldScope)) continue;
                 if (Vector2.Dot(tileCentre - Centre, direction) + tileRadius <= 0f) continue;
 
                 var tile = new AbilityCapsule(0, tileCentre, tileCentre, 0f, null,
@@ -101,7 +99,11 @@ namespace Cultiway.Content.Combat.BasicSpells
                     limit = Mathf.Min(limit, fraction);
             }
 
-            if (ConstructedAbilityService.TryClipFlareCrack(startEdge, endEdge, source, out float wall))
+            if (cast.Local != null)
+            {
+                if (cast.FindScreen(Centre, end, Width, out var barrier)) limit = Mathf.Min(limit, barrier.Fraction);
+            }
+            else if (ConstructedAbilityService.TryClipFlareCrack(startEdge, endEdge, cast.Caster, out float wall))
                 limit = Mathf.Min(limit, wall);
             return limit * Length;
         }

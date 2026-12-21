@@ -17,11 +17,11 @@ internal static partial class BuildingSpellV4
         Trajectory = FlowRinse,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchEave, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Expired, TouchEave, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
         Effects =
         [
-            new(SpellEventKind.ObjectContact, SpellOperations.Bind(PutOutHouse, SpellOperations.Structure(SpellEventKind.Extinguished, 1)), SpellRepeat.OncePerPart, emits: SpellEventKind.Extinguished),
+            new(SpellEventKind.ObjectContact, PutOutHouse, SpellRepeat.OncePerPart, emits: SpellEventKind.Extinguished),
         ],
     };
 
@@ -47,6 +47,11 @@ internal static partial class BuildingSpellV4
 
     private static void TouchEave(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.TouchObject(context);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         SpellInstance part = context.Part;
         if (!sites.GetValue(cast, static _ => new()).TryGetValue(part.Step.Index, out TimberSite site) ||
@@ -63,11 +68,12 @@ internal static partial class BuildingSpellV4
     private static void PutOutHouse(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        if (!sites.GetValue(cast, static _ => new()).TryGetValue(context.Part.Step.Index, out TimberSite site) ||
-            !site.StillHere || !CanReachHouse(cast, site.Tile) ||
-            ActiveBurn(site.Building) is not { } burn || !Extinguish(site.Building, burn)) return;
-        context.Emit(new SpellEvent(SpellEventKind.Extinguished, (Vector2)site.Building.current_tile.posV3,
-            site.Building.getID(), 1f, context.Result.Direction));
+        SpellOperations.ChangeObject(context, SpellEventKind.Extinguished, 1, () =>
+        {
+            return sites.GetValue(cast, static _ => new()).TryGetValue(context.Part.Step.Index, out var site) &&
+                site.StillHere && site.Building.getID() == context.Result.Target && CanReachHouse(cast, site.Tile) &&
+                ActiveBurn(site.Building) is { } burn && Extinguish(site.Building, burn) ? 1 : 0;
+        });
     }
 
     private sealed class RinseShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch

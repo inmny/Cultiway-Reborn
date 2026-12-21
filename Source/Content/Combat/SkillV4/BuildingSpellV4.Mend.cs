@@ -21,11 +21,11 @@ internal static partial class BuildingSpellV4
         Duration = PlaceFor,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchTimber, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Expired, TouchTimber, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
         Effects =
         [
-            new(SpellEventKind.ObjectContact, SpellOperations.Bind(Mend, SpellOperations.Structure(SpellEventKind.Repaired, MendTimberCast.RepairLimit)), SpellRepeat.OncePerPart, emits: SpellEventKind.Repaired),
+            new(SpellEventKind.ObjectContact, Mend, SpellRepeat.OncePerPart, emits: SpellEventKind.Repaired),
         ],
     };
 
@@ -38,6 +38,11 @@ internal static partial class BuildingSpellV4
 
     private static void TouchTimber(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.TouchObject(context);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         SpellInstance part = context.Part;
         if (!sites.GetValue(cast, static _ => new()).TryGetValue(part.Step.Index, out TimberSite site) ||
@@ -55,12 +60,12 @@ internal static partial class BuildingSpellV4
     private static void Mend(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        if (!sites.GetValue(cast, static _ => new()).TryGetValue(context.Part.Step.Index, out TimberSite site) ||
-            !site.StillHere || !CanRepair(cast.Caster, site.Tile, cast.Order.WorldScope)) return;
-        int repaired = Repair(site.Building, RepairLimit);
-        if (repaired > 0)
-            context.Emit(new SpellEvent(SpellEventKind.Repaired, context.Result.Point, site.Building.getID(), repaired,
-                context.Result.Direction));
+        SpellOperations.ChangeObject(context, SpellEventKind.Repaired, RepairLimit, () =>
+        {
+            if (!sites.GetValue(cast, static _ => new()).TryGetValue(context.Part.Step.Index, out var site) ||
+                !site.StillHere || site.Building.getID() != context.Result.Target || !CanRepair(cast.Caster, site.Tile, cast.Order.WorldScope)) return 0;
+            return Repair(site.Building, RepairLimit);
+        });
     }
 
     private static bool Bind(WorldSpellCast cast, in CastStep step, Func<WorldSpellCast, WorldTile, bool> canReach)

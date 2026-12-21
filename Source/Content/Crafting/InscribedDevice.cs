@@ -12,6 +12,7 @@ using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Performance;
+using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Components;
@@ -283,14 +284,15 @@ internal static partial class InscribedDevices
     }
 
     // 每经一段线路损耗一成。只从连通节点取用，按缺额限制本次抽取量。
-    private static void Supply(ref InscribedDevice device, int index, double now)
+    private static void Supply(ref InscribedDevice device, int index, double now, SubWorldCombat scene = null, Vector2 point = default)
     {
         float efficiency = 1f;
         for (int j = index; j > 0; j = device.Parents[j]) efficiency *= .9f;
         var node = device.Nodes[index];
         var part = device.Conductor(index);
         float demand = Mathf.Min((device.Capacity - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
-        float taken = WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(node.x, node.y), demand);
+        float taken = scene == null ? WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(node.x, node.y), demand) :
+            scene.WithdrawClean(point, demand);
         if (taken <= 0) return;
         device.Charge = Mathf.Min(device.Capacity, device.Charge + taken * efficiency);
         device.Dissipated += taken * (1f - efficiency);
@@ -308,6 +310,10 @@ internal static partial class InscribedDevices
     internal static void Tick(Entity item, double now)
     {
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner <= 0 || device.NextAt > now) return;
+        // 访客由当地战场更新挂点。主图此时既不能从旧位置开火，也不能把离场判成失去装备。
+        var worlds = ModClass.I.SubWorldManager;
+        if (worlds != null && (worlds.TryGetVisitor(device.Owner, out _, out _) ||
+            device.Mobile && worlds.TryGetVisitor(device.Carrier, out _, out _))) return;
         Actor actor = World.world.units.get(device.Owner);
         var body = device.Mobile ? Carrier(item, device.Carrier) : actor;
         if (actor == null || actor.isRekt() || !Usable(actor.GetExtend(), item) || body == null || body.isRekt() ||
@@ -448,17 +454,25 @@ internal static partial class InscribedDevices
         var shot = WorldSpellCast.Project(spell.Id, recipe, actor, source, order, spell.Id, CanRelease,
             () => device.Mobile ? body.current_position : source, range: spell.Range, allowDistant: true);
         if (shot == null) return;
+        TrackShot(item, device, outletIndex, spell, shot, CanRelease);
+    }
+
+    /// <summary>正式阵器与随行机架共用一次实际付款、磨损和收尾。</summary>
+    private static void TrackShot(Entity item, InscribedDevice device, int outletIndex, BasicSpellDefinition spell,
+        WorldSpellCast shot, Func<bool> canRelease, SubWorldCombat scene = null)
+    {
         pending[item] = shot;
         void Pay()
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice current) || current.Deployment != device.Deployment ||
-                current.Owner != actor.id || current.Carrier != device.Carrier) return;
-            Commit(ref current, outletIndex, spell.Cost, SimulationTime.Now);
+                current.Owner != device.Owner || current.Carrier != device.Carrier) return;
+            Commit(ref current, outletIndex, spell.Cost, scene?.Time ?? SimulationTime.Now);
+            if (scene != null) scene.Runtime.Battle.DeviceReleases++;
             item.Set(current);
         }
         if (spell.PayOnEffect)
         {
-            shot.EffectSource = CanRelease;
+            shot.EffectSource = canRelease;
             shot.OnEffectPaid = Pay;
         }
         else shot.OnReleased = Pay;
@@ -466,6 +480,45 @@ internal static partial class InscribedDevices
         {
             if (pending.TryGetValue(item, out var active) && active == shot) pending.Remove(item);
         };
+    }
+
+    /// <summary>随行设备从本层真实机架投送封存术。主人或载体离层后，未出手的部分立即失效。</summary>
+    internal static WorldSpellCast LaunchInScene(Entity item, SubWorldCombat scene, SubWorldCombat.Fighter carrier,
+        Transform root, SpellFieldIndex fields)
+    {
+        if (!Cultiway.Const.GeneralSettings.EnableSkillSystems || pending.ContainsKey(item) || item.IsNull ||
+            !item.TryGetComponent(out InscribedDevice device) || !device.Mobile || device.Carrier != carrier.Person.id ||
+            device.Work != DeviceWork.Cast || device.Cargo != null || !device.Emits(0) ||
+            scene.FindPerson(device.Owner) is not { Alive: true } owner || !owner.Person.GetExtend().GetItems().Contains(item) ||
+            Spell(item) is not { Role: BasicSpellRole.Attack or BasicSpellRole.Control } spell ||
+            spell.Ready?.Invoke(owner.Person) == false) return null;
+        var point = device.Mount(0, carrier.Foot).World;
+        if (device.Charge < device.Capacity) Supply(ref device, 0, scene.Time, scene, point);
+        item.Set(device);
+        if (device.Charge < spell.Cost) return null;
+        float best = Mathf.Min(16f, spell.Range);
+        SubWorldCombat.Fighter enemy = null;
+        foreach (var other in scene.Fighters)
+        {
+            if (!other.Alive || other == carrier || owner.Allied(other)) continue;
+            float distance = Vector2.Distance(point, other.Foot);
+            if (distance > best || !scene.ClearPath(point, other.Foot)) continue;
+            best = distance;
+            enemy = other;
+        }
+        if (enemy == null) return null;
+        var aim = new CastAim(point, enemy.Foot, enemy.Foot - point, enemy.Id);
+        var shot = WorldSpellCast.StartLocal(scene, owner, root, SpellV4Catalog.RecipeFor(spell.Id), aim, spell.Id, fields);
+        if (shot == null) return null;
+        bool Valid() => scene.Owns(owner) && owner.Alive && scene.Owns(carrier) && carrier.Alive &&
+            !item.IsNull && item.TryGetComponent(out InscribedDevice current) && current.Owner == device.Owner &&
+            current.Carrier == device.Carrier && current.Deployment == device.Deployment && current.Revision == device.Revision &&
+            current.Emits(0) && current.Charge >= spell.Cost && owner.Person.GetExtend().GetItems().Contains(item);
+        shot.LocalEffectScale = MaterialWorkshop.InscriptionScale(item);
+        shot.HasPrepaidSource = Valid;
+        shot.ReleaseCaster();
+        TrackShot(item, device, 0, spell, shot, Valid, scene);
+        return shot;
     }
 
     /// <summary>清除仅属于本次地图的待发引用。</summary>

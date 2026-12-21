@@ -27,7 +27,7 @@ internal static class GleamMendV4
         Windup = GatherTime,
         Duration = FlightTime,
         Contact = new ContactRule(FlightStops, FlightStops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Restore, SpellOperations.Restore(Heal)), SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
+        Effects = [new(SpellEventKind.Actor, Restore, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
     /// <summary>排阵时以来源为起点；实际掌侧位置在蓄势中随人物更新。</summary>
@@ -74,19 +74,15 @@ internal static class GleamMendV4
     private static void Restore(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        CastStep step = effect.Part.Step;
-        SpellEvent contact = effect.Result;
-        RecipientTrack track = FindTrack(cast, step.Index);
-        if (contact.Target != step.TargetId || !track.CanReceive(cast) || !cast.Allows(contact.Point)) return;
-
-        Actor recipient = track.Recipient;
-        int before = recipient.getHealth();
-        int amount = Mathf.Min(Mathf.RoundToInt(Heal * cast.EffectScale), recipient.getMaxHealth() - before);
-        if (amount <= 0) return;
-        recipient.restoreHealth(amount);
-        int restored = recipient.getHealth() - before;
-        if (restored > 0)
-            effect.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, restored));
+        var target = new SpellOperations.Recipient(cast, effect.Result.Target);
+        if (!target.Alive) return;
+        if (target.Body == null)
+        {
+            RecipientTrack track = FindTrack(cast, effect.Part.Step.Index);
+            if (target.Id != effect.Part.Step.TargetId || !track.CanReceive(cast)) return;
+        }
+        else if (!target.Body.Allied(cast.LocalCaster)) return;
+        target.Restore(effect, Heal * cast.EffectScale, effect.Result.Point);
     }
 
     /// <summary>保存光萤开始聚翼时的人物身份，以及前后两步扫掠所需的身体边界。</summary>

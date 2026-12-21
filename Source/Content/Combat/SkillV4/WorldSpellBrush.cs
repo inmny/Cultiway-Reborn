@@ -23,6 +23,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     private const float Density = 12f;
     private const float WaterRise = .17f, WaterDrain = .24f;
     private readonly Transform root;
+    internal Transform Root => root;
     private readonly Rect worldArea;
     private readonly PixelWorldCanvas canvas;
     private BodyBrush behind;
@@ -369,6 +370,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         foreach (int seed in retired) pictures.Remove(seed);
         retired.Clear();
         behind?.Surface.Publish();
+        if (Cast?.Local?.Runtime != null) canvas.Figures = Cast.Models.Draws;
         canvas.Publish();
     }
 

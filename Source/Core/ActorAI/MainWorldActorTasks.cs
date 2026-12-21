@@ -73,7 +73,12 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
     }
 
     /// <summary>在换地图前释放主世界任务。</summary>
-    internal void Clear() => runner.Clear();
+    internal void Clear()
+    {
+        AerialActors.Clear();
+        Wildlife.Clear();
+        runner.Clear();
+    }
 
     /// <inheritdoc />
     protected override void OnUpdateGroup() => Tick(SimulationTime.Now);
@@ -81,6 +86,7 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
     /// <summary>提取已有移动的完成反馈，推进已唤醒的任务。</summary>
     internal void Tick(double time)
     {
+        AerialActors.Tick(time, runner);
         poll.Clear();
         poll.AddRange(moves.Keys);
         poll.Sort();

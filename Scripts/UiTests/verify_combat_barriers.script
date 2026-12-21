@@ -1,0 +1,72 @@
+// 相同十二飞剑用两个举盾时点，另设空场、单冰屏和单盾作对照。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+using Newtonsoft.Json.Linq;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Game.Resume();
+Config.paused = true;
+var assembly = typeof(ActorExtend).Assembly;
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type Find(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Read(object obj, string name) => obj.GetType().GetField(name, flags)?.GetValue(obj) ?? obj.GetType().GetProperty(name, flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, flags).Invoke(obj, args);
+var api = Find("SpellRehearsal");
+var design = JObject.FromObject(new { Rules = 3, Basis = "v4.spirit_blade", Swarm = new { Window = 1100, Beat = 100, Wave = 1, Shift = 400, Spacing = 130, Extent = 5, Distribute = false }, Stages = new[] { new { On = SpellEventKind.Damage, Spell = "v4.fire_pillar" } } }).ToObject(Find("SpellV4Design"));
+var compiled = Find("SpellV4Catalog").GetMethod("CompileDesign", flags).Invoke(null, new[] { design });
+var recipe = Read(compiled, "Recipe");
+var records = new List<object>();
+foreach (int delay in new[] { 0, 60 })
+    foreach (var test in new[] { "open", "ice", "guard", "both" })
+    {
+        using var session = (IDisposable)api.GetMethod("TryCreate", flags).Invoke(null, new[] { recipe });
+        var scene = Read(session, "Scene");
+        var fighters = (IList)Read(scene, "Fighters");
+        var shooter = fighters[0];
+        var mark = fighters[1];
+        var foot = (Vector3)Read(mark, "Foot");
+        var caster = (Vector3)Read(shooter, "Foot");
+        var mount = ((Component)Read(session, "viewport")).transform;
+        if (test == "ice" || test == "both")
+        {
+            var ice = Find("SpellV4Catalog").GetMethod("RecipeFor", flags).Invoke(null, new object[] { "v4.ice_screen" });
+            var aim = new CastAim(foot, foot + Vector3.left * 2.8f, Vector2.left);
+            var wall = Find("WorldSpellCast").GetMethod("StartLocal", flags).Invoke(null, new object[] { scene, mark, mount, ice, aim, "v4.ice_screen", Read(Read(scene, "Casts"), "Fields"), false, null, null });
+            if (wall == null) throw new Exception("冰屏未受理");
+        }
+        using var holder = (IDisposable)api.GetMethod("TryTechnique", flags).Invoke(null, new object[] { KnightTechniqueCatalog.GetByWeaponGroup("shield").First(t => t.id.EndsWith("ShieldBrace")), "shield", null });
+        var guard = Read(holder, "Weapon");
+        ((IDisposable)guard).Dispose();
+        object person = null;
+        if (test == "guard" || test == "both")
+        {
+            person = Call(scene, "Add", foot + Vector3.left * 1.1f, false, "human", 120);
+
+        }
+        int guardHits = 0;
+        Action<SpellEvent> report = hit => { if (hit.Kind == SpellEventKind.Blocked) guardHits++; };
+        if (person != null) person.GetType().GetField("WeaponResult", flags).SetValue(person, report);
+        for (int step = 0; step < 310; step++)
+        {
+            if (person != null && step == delay)
+            {
+                Call(guard, "Start", scene, false, person, shooter);
+                person.GetType().GetField("Weapon", flags).SetValue(person, guard);
+            }
+            Call(session, "Advance", 1f / 60);
+            if ((bool)Read(session, "Finished")) break;
+        }
+        if ((int)Read(scene, "FollowUps") != 1) throw new Exception(test + " 首伤接续次数错误");
+        if (test == "both" && (delay == 0 ? guardHits > 0 || (int)Read(mark, "Health") >= 120 :
+            guardHits == 0 || (int)Read(mark, "Health") != 120 || (int)Read(scene, "Intercepts") <= guardHits))
+            throw new Exception("冰屏、持盾、后排的结算次序异常");
+        records.Add(new { test, delay, guardHits, lost = 120 - (int)Read(mark, "Health"), front = person == null ? 0 : 120 - (int)Read(person, "Health"), hits = Read(scene, "Intercepts"), follows = Read(scene, "FollowUps"), released = Read(scene, "Released") });
+        await Game.NextFrame();
+    }
+return records;

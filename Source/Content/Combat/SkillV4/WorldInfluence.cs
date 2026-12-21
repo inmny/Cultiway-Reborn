@@ -53,11 +53,58 @@ public static partial class WorldInfluence
     public static int Broken { get; private set; }
     public static int Repaired { get; private set; }
     public static bool Allows(WorldImpact flag) => (Rules.Allowed & flag) == flag;
+    /// <summary>飞行生物与法术读取相同的保护区、建筑和表土权限。</summary>
+    internal static bool ChangeSurface(Core.SubWorlds.Runtime.SubWorldRuntime domain, int tile, string material)
+    {
+        if (domain.Layer == null || !Allows(WorldImpact.Surface)) return false;
+        if (domain.IsProtectedLocalTile(tile) || domain.Buildings.TryGetAtTile(tile, out _) ||
+            domain.Grid.GetTile(tile).MainAssetId != "soil_high" || domain.Grid.GetTile(tile).TopAssetId == "road" ||
+            domain.Layer.Doors.Exists(door => door.Tile == tile)) return false;
+        var top = domain.Grid.GetTopType(tile);
+        if (top == null || top.block) return false;
+        var cover = material switch
+        {
+            Poison when Allows(WorldImpact.Pollution) => TopTileTypes.Mire,
+            Fire when Allows(WorldImpact.Fire) => TopTileTypes.Cinder,
+            Ice when Allows(WorldImpact.Freeze) => TopTileTypes.FrostBed,
+            Water when Allows(WorldImpact.Wet) => TopTileTypes.Reef,
+            Wood when Allows(WorldImpact.Recover) => TopTileTypes.MossFloor,
+            _ => null
+        };
+        if (cover == null || top == cover) return false;
+        domain.Grid.SetTile(tile, new Core.SubWorlds.Model.SubWorldTile("soil_high", cover.id));
+        domain.Layer.AffectedTiles++;
+        return true;
+    }
+
+    /// <summary>一次作用只打每座建筑一次。覆盖完成后统一通知寻路和视图。</summary>
+    internal struct SurfaceContact(Core.SubWorlds.Runtime.SubWorldRuntime domain, Core.SubWorlds.Runtime.SubWorldCombat scene)
+    {
+        private HashSet<int> structures;
+        private bool changed;
+
+        internal void Apply(int tile, float power, string material, bool terrain = true)
+        {
+            if (domain.Buildings.TryGetAtTile(tile, out _))
+            {
+                if (ContactBuilding(domain, tile, power * Rules.Strength, material, ref structures) && scene != null)
+                    scene.ObjectChanges++;
+            }
+            else if (terrain && ChangeSurface(domain, tile, material)) changed = true;
+        }
+
+        internal void Publish()
+        {
+            if (changed) domain.PublishTerrain();
+        }
+    }
+
     public static void Select(int index) => Rules = WorldImpactRules.Preset(index);
 
     /// <summary>同地图保存设置与待修复地形。换世界释放所有短时接触。</summary>
     internal static void Initialize()
     {
+        WorldSpellCast.RegisterFlights();
         ModClass.I.WorldSaves.WorldCleared += Clear;
         ModClass.I.WorldSaves.WorldRestored += () => { if (!restored) Select(1); };
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, Archive>("spell_land", "术法与世界", 1,
@@ -80,7 +127,7 @@ public static partial class WorldInfluence
     {
         var world = (WorldSpellCast)effect.World;
         var part = effect.Part;
-        if (world.Local != null || part.InTransit || world.Order.WorldScope != null || part.RemainingForce <= 0f) return;
+        if (world.Local != null && world.Local.Runtime == null || part.InTransit || world.Order.WorldScope != null || part.RemainingForce <= 0f) return;
         string material = part.Recipe.Material;
         if (string.IsNullOrEmpty(material)) return;
         // 破坏性的木质落物只传递冲击，疗愈法域才有复苏能力。
@@ -92,6 +139,21 @@ public static partial class WorldInfluence
             power *= Clamp01(effect.Result.Amount);
         if (part.Step.Shape is GroundAreaV4.AreaShape surface && surface.Provides(Water) && material == Earth)
             material = Water;
+        if (world.Local?.Runtime is { } domain)
+        {
+            if (skim || power * Rules.Strength < Rules.Threshold) return;
+            if (active == null)
+            {
+                var coverage = new GroundCoverageV4.Field(world, area, part.Step.FollowPermission);
+                coverage.Refresh();
+                active = coverage.Active;
+            }
+            var contact = new SurfaceContact(domain, world.Local);
+            foreach (var site in active)
+                if (world.Local.Contains(site.Point)) contact.Apply(world.Local.Site(site.Point), power, material);
+            contact.Publish();
+            return;
+        }
         var changes = Apply(area, material, skim ? Min(.5f, .34f * power) : power, world.Caster,
             tile => world.Allows(tile, part.Step.FollowPermission), active,
             affectResidents: !skim && part.Step.Shape is not GroundAreaV4.AreaShape && (part.Recipe.BlastRadius != null ||

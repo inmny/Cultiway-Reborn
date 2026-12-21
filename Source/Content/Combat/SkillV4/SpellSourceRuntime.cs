@@ -116,8 +116,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
             recipe.Material, recipe.Source) { Pending = steps.Count, Aim = aim };
         if (SpellStation.Mobile(recipe.Source.Kind))
         {
-            if (world.Local != null) return false;
-            group.Station = SpellStation.Bind(world.Caster, recipe.Source.Kind);
+            group.Station = SpellStation.Bind(world.LocalCaster?.Person ?? world.Caster, recipe.Source.Kind, world.Local);
             if (group.Station == null) return false;
         }
         if (recipe.Source.Kind == SpellSourceKind.Avatar)

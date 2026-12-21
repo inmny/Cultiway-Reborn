@@ -87,12 +87,13 @@ internal static partial class VenomDartCast
         return nearest;
     }
 
-    internal static StatusReceipt ApplyPoison(Actor victim, Actor owner, float power)
+    internal static StatusReceipt ApplyPoison(Actor victim, Actor owner, float power,
+        float duration = PoisonDuration, float damage = PoisonPerSecond)
     {
         if (victim?.data == null || !victim.isAlive() || victim.hasTrait(S_Trait.poison_immune) ||
             CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out _)) return default;
-        return CombatStatusEffects.ApplyContactStatusValues(victim, StatusEffects.Poison, PoisonDuration, owner, power,
-            ConstructionStatusApplication.Stack, null, tickValue: PoisonPerSecond,
+        return CombatStatusEffects.ApplyContactStatusValues(victim, StatusEffects.Poison, duration, owner, power,
+            ConstructionStatusApplication.Stack, null, tickValue: damage,
             tickElement: ElementComposition.Static.Poison);
     }
 }

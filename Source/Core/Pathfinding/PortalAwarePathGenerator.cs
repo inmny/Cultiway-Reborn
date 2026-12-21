@@ -476,6 +476,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         PathRequest request)
     {
         if (!tile.Exists || !tile.HasType) return false;
+        if ((tile.Flags & PathTileFlags.AirOnly) != 0) return profile.IsFlying;
         if (request.SearchRules.HardBlockTerrain && tile.Block) return false;
         if (profile.IsBoat) return tile.Ocean && !tile.Lava && !tile.Block;
         if (tile.Block && !profile.IgnoreBlocks && !profile.IsFlying) return false;
@@ -586,7 +587,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         float healthCost = 0f;
         float riskCost = 0f;
 
-        if (to.Block)
+        if (to.Block && (to.Flags & PathTileFlags.AirOnly) == 0)
         {
             hazards |= HazardFlags.Block;
             if (!profile.IgnoreBlocks)

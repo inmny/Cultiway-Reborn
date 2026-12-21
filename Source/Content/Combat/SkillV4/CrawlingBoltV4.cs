@@ -25,11 +25,14 @@ internal static class CrawlingBoltV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
+        public void Bind(WorldSpellCast cast, SpellInstance part) =>
+            Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
+
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            Art(cast.Visuals, part.Step.Index).Forward = part.Step.Forward;
+            Bind(cast, part);
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromFoot)
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
         }
@@ -86,14 +89,12 @@ internal static class CrawlingBoltV4
         private readonly List<CombatTargeting.TargetBody> bodies = new();
         private readonly Dictionary<long, AbilityCapsule> before = new();
         private readonly HashSet<long> touched = new();
-        private readonly ConstructionWorldScope scope = cast.Order.WorldScope is { } original
-            ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
         private CrawlingBoltDrawing drawing;
         private Vector2 origin;
         private int segment;
         private float stopAt = -1f;
 
-        internal bool Open(Vector2 point) => OpenAt(World.world, scope, point);
+        internal bool Open(Vector2 point) => cast.DryFoot(point, false);
 
         internal void Advance(in SpellFrame frame, List<SpellContact> contacts)
         {
@@ -105,8 +106,7 @@ internal static class CrawlingBoltV4
                 Placed = true;
             }
             float until = ReleaseAt + frame.LandedAge;
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            CombatTargeting.CaptureBodies(origin, CrawlingBoltCast.Range * frame.Size.y, enemies, touched, bodies);
+            cast.CaptureBodies(origin, CrawlingBoltCast.Range * frame.Size.y, touched, bodies);
             float from = Clock;
             while (from < until && stopAt < 0f)
             {
@@ -131,7 +131,7 @@ internal static class CrawlingBoltV4
             var start = path.Sample(segment, from);
             var end = path.Sample(segment, to);
             AbilityCapsule first = Front(start.Point, start.Width), last = Front(end.Point, end.Width);
-            float block = FirstBlock(World.world, scope, first, last, out Vector2 wall);
+            float block = FirstBlock(cast, first, last, out Vector2 wall);
             float beginFrame = Mathf.InverseLerp(Clock, until, from), endFrame = Mathf.InverseLerp(Clock, until, to);
             Vector2 direction = (end.Point - start.Point).normalized;
             foreach (var body in bodies)
@@ -140,7 +140,7 @@ internal static class CrawlingBoltV4
                 AbilityCapsule current = body.Boundary;
                 if (!before.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
                 AbilityCapsule early = previous.At(current, beginFrame), late = previous.At(current, endFrame);
-                if (FindBody(World.world, scope, first, last, early, late, block, out float fraction, out Vector3 point) &&
+                if (FindBody(cast, first, last, early, late, block, out float fraction, out Vector3 point) &&
                     touched.Add(body.Id))
                     contacts.Add(new SpellContact(Mathf.Lerp(beginFrame, endFrame, fraction),
                         new SpellEvent(SpellEventKind.Actor, point, body.Id, direction: direction)));

@@ -12,11 +12,36 @@ using UnityEngine;
 
 namespace Cultiway.Core.SubWorlds.Runtime;
 
+/// <summary>空间在移动交接时通知正在进行的战斗。空闲时不分配战斗状态。</summary>
+internal interface ISubWorldEncounter
+{
+    SubWorldCombat Scene { get; }
+    bool Engaged(long local);
+    /// <summary>视图只查询当前世界仍在场的动作。</summary>
+    SubWorldCombat.Fighter ReadBody(long local);
+    SubWorldCombat.Fighter TargetOf(long local);
+    void Strike(long local, AerialAction animation, bool right);
+    void Capture();
+    void Depart(long local, SubWorldPassage door = null, SubWorldRuntime destination = null);
+}
+
 /// <summary>
 /// 拥有一个小世界实例的地图、ECS、时钟和边界队列。
 /// </summary>
 internal sealed partial class SubWorldRuntime
 {
+    /// <summary>当前世界挂载的持续行为，在完整步结束时结算，卸载时统一回收。</summary>
+    internal PathWorldKey WorldKey => Navigation.WorldKey;
+    /// <summary>异步结果需同时复核空间世代、实体归属和个人身份。</summary>
+    internal bool Owns(PathWorldKey key, long local, long person) => key == WorldKey &&
+        TryGetActor(local, out var entity) && entity.GetComponent<SubWorldActor>().SourceActorId == person;
+
+    /// <summary>自然空间原有存档继承战斗字段，其他可进入空间按需分配。</summary>
+    internal SubWorldBattle IndependentBattle;
+    internal SubWorldBattle Battle => Layer ?? (IndependentBattle ??= new SubWorldBattle());
+    internal ISubWorldEncounter Combat;
+    internal Action AfterStep;
+    internal Action OnRetire;
     private const int MaxCommandsPerBoundary = 32;
 
     private readonly EntityStore entityStore;
@@ -64,6 +89,8 @@ internal sealed partial class SubWorldRuntime
         systemRoot = new SystemRoot(entityStore, $"SubWorld.{instanceId}");
         LocalObjectIds = new SubWorldLocalObjectIdAllocator();
         Buildings = new SubWorldBuildingSpatialIndex(this, Grid.TileCount);
+        if (template.ground_paths)
+            Navigation.BlocksBuilding = BlocksGround;
         movementSystem = new SubWorldMovementSystem(this);
         systemRoot.Add(movementSystem);
         Tasks = new ActorTaskRunner(this);
@@ -86,7 +113,7 @@ internal sealed partial class SubWorldRuntime
     internal int Seed { get; }
 
     /// <summary>实例在主世界中的入口锚点。</summary>
-    internal SubWorldAnchor Anchor { get; }
+    internal SubWorldAnchor Anchor { get; set; }
 
     /// <summary>主世界入口使用的原版建筑编号。</summary>
     internal long EntranceId { get; set; }
@@ -157,6 +184,7 @@ internal sealed partial class SubWorldRuntime
             if (placement.DebugControllable) SetDebugControllableActor(actor);
         }
 
+        if (Navigation.BlocksBuilding != null) Navigation.PublishTerrainChange();
         sceneInitialized = true;
     }
 
@@ -198,7 +226,7 @@ internal sealed partial class SubWorldRuntime
             throw new InvalidOperationException($"SubWorld Runtime 尚未完成场景物化: instance={InstanceId}");
         if (Settlement != null)
         {
-            Navigation.BlocksBuilding = tile => !Grid.GetTerrainType(tile).ground || Buildings.TryGetAtTile(tile, out _);
+            Navigation.BlocksBuilding = BlocksGround;
             Navigation.PublishTerrainChange();
         }
         State = SubWorldRuntimeState.Running;
@@ -218,9 +246,10 @@ internal sealed partial class SubWorldRuntime
         Clock.Accumulate(unscaledDeltaTime, parentPaused);
     }
 
-    /// <summary>
-    /// 执行一个完整固定 tick，并在所有系统完成后提交时钟。
-    /// </summary>
+    private bool BlocksGround(int tile) => Buildings.TryGetAtTile(tile, out _) ||
+        !Grid.GetTile(tile).AirOnly && (!Grid.GetTerrainType(tile).ground || Grid.GetTerrainType(tile).damage_units);
+
+    /// <summary>执行一个完整固定步，并在所有系统完成后提交时钟。</summary>
     internal void RunTick()
     {
         var tick = new UpdateTick(Clock.Profile.fixed_step, (float)Clock.NextLocalTime);
@@ -228,6 +257,8 @@ internal sealed partial class SubWorldRuntime
         Tasks.Tick(Clock.NextLocalTime);
         systemRoot.Update(tick);
         Clock.CompleteTick();
+        TickResidents();
+        AfterStep?.Invoke();
     }
 
     /// <summary>记录一次会使旧命令或路径结果失效的结构变更。</summary>
@@ -241,6 +272,12 @@ internal sealed partial class SubWorldRuntime
     {
         if (IsProtectedLocalTile(tileIndex)) return;
         Grid.SetTile(tileIndex, tile);
+        PublishTerrain();
+    }
+
+    /// <summary>同一次地表变化共用一次导航、画面和任务版本更新。</summary>
+    internal void PublishTerrain()
+    {
         Navigation.PublishTerrainChange();
         MapRevision++;
         nextDutyCheck = 0;
@@ -252,6 +289,8 @@ internal sealed partial class SubWorldRuntime
     /// </summary>
     internal void Destroy()
     {
+        OnRetire?.Invoke();
+        AfterStep = OnRetire = null;
         if (State == SubWorldRuntimeState.Collapsed) return;
         PathFinder.Instance.CancelWorld(Navigation.WorldKey, PathFailureReason.ClearWorld);
         Tasks.Clear();

@@ -167,6 +167,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanPrepare = CanPrepareFlyingSword,
             CanUse = CanLaunchFlyingSword,
+            CarriesBody = true,
             TryUse = LaunchFlyingSword,
         });
     }

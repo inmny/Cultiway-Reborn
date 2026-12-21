@@ -21,7 +21,7 @@ internal static class WaterSurgeV4
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(TouchWater, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached),
+            new(SpellEventKind.Expired, TouchWater, SpellRepeat.OncePerPart, emits: SpellEventKind.WaterReached),
         ],
         Effects = [WorldSpellEffects.Damage(Damage, ElementComposition.Static.Water)],
     };
@@ -36,9 +36,10 @@ internal static class WaterSurgeV4
         Vector3 front = context.Result.Point;
         var world = (WorldSpellCast)context.World;
         if (front.z > .04f || !world.Allows(front)) return;
-        WorldTile tile = World.world.GetTileSimple(Mathf.FloorToInt(front.x), Mathf.FloorToInt(front.y));
-        if (tile.isTemporaryFrozen() ||
-            tile.main_type != TileLibrary.shallow_waters && tile.main_type != TileLibrary.pit_shallow_waters) return;
+        var cell = Vector2Int.FloorToInt(front);
+        var tile = world.Local == null ? World.world.GetTileSimple(cell.x, cell.y) : null;
+        if (world.Local is { } scene ? !scene.Wet(cell) || scene.Frozen.Contains(scene.Site(front)) :
+            tile.isTemporaryFrozen() || tile.main_type != TileLibrary.shallow_waters && tile.main_type != TileLibrary.pit_shallow_waters) return;
         context.Emit(new SpellEvent(SpellEventKind.WaterReached, front, direction: context.Part.Frame.Forward));
     }
 

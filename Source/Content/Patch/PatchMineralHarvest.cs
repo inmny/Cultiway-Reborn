@@ -31,6 +31,12 @@ internal static class PatchMineralHarvest
         for (int i = 0; i < count; i++)
         {
             var rock = visible[i];
+            if (rock.asset.type == "type_cultiway_natural_gate" && !rock.isOnRemove())
+            {
+                var gate = WorldboxGame.I?.SpiritVeins?.Wonders.GateSprite(rock, data.main_sprites[i]);
+                if (gate != null) data.main_sprites[i] = data.colored_sprites[i] = gate;
+                continue;
+            }
             if (rock.asset.building_type != BuildingType.Building_Mineral || rock.isOnRemove()) continue;
             var form = MineralDeposits.Read(rock);
             if (!form.Valid) continue;

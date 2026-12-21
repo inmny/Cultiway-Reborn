@@ -51,6 +51,8 @@ internal interface ISpellDetailBrush
 /// <summary>基础法术只定义空间形状以及各尺寸各阶段的画法。</summary>
 public abstract class SpellShape
 {
+    /// <summary>作用带中心相对阵位的前向距离。自动瞄准与演武布景共用，主动点地时保留原坐标。</summary>
+    public virtual float ContactOffset(Vector3 size) => 0f;
     public abstract SpellVolume Measure(in SpellFrame frame);
     public abstract void Draw(in SpellFrame frame, ISpellBrush brush);
     public virtual void DrawPreparation(in SpellFrame frame, ISpellBrush brush) { }

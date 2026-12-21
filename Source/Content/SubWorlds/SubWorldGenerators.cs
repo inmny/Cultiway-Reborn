@@ -18,6 +18,9 @@ public sealed class SubWorldGenerators : ExtendLibrary<SubWorldGeneratorAsset, S
     /// <summary>宗门洞天的泉谷与云台。</summary>
     public static SubWorldGeneratorAsset CloudTerrace { get; private set; }
 
+    /// <summary>由主世界地貌派生的奇观内境。</summary>
+    public static SubWorldGeneratorAsset Hinterland { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.SubWorld.Generator";
 
@@ -27,6 +30,7 @@ public sealed class SubWorldGenerators : ExtendLibrary<SubWorldGeneratorAsset, S
         {
             nameof(NaturalWorld) => new NaturalWorldGeneratorAsset(),
             nameof(RuinedDaoGround) => new RuinedDaoGroundGeneratorAsset(),
+            nameof(Hinterland) => new WonderWorldGenerator(),
             nameof(CloudTerrace) => new CloudTerraceGenerator(),
             _ => base.CreateAsset(property)
         };

@@ -20,11 +20,16 @@ internal static class DowndraftV4
         Duration = .01f,
         AfterTravel = PressTime + LandingWatch + .02f,
         Contact = new ContactRule(Events, SpellEventKind.Expired),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Press, SpellOperations.Move(0, -1f)), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, Press, SpellRepeat.OncePerPart)],
     };
 
     private static void Press(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.Lift(context, 0f, PressTime);
+            return;
+        }
         var cast = (WorldSpellCast)context.World;
         CloudArt cloud = cast.Visuals.FindArt<CloudArt>(context.Part.Step.Index);
         Actor target = World.world.units.get(context.Result.Target);

@@ -24,7 +24,7 @@ internal static class WarmLanternV4
         Trajectory = FlyToSeat,
         Duration = TravelTime,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(HoldAndClear, SpellOperations.Clear("weakness")), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
+        Effects = [new(SpellEventKind.Actor, HoldAndClear, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
     };
 
     internal static bool CanSend(Actor caster, ActiveAbilityTarget target) =>
@@ -53,33 +53,29 @@ internal static class WarmLanternV4
     private static void HoldAndClear(SpellEffectContext context)
     {
         var world = (WorldSpellCast)context.World;
-        Recipient target = Find(world, context.Part.Step.Index);
-        if (target?.Valid(world) != true) return;
-        MapBox map = World.world;
-        Vector2 direction = context.Result.Direction;
+        var target = new SpellOperations.Recipient(world, context.Result.Target);
+        var locked = Find(world, context.Part.Step.Index);
+        bool Valid() => target.Alive && (target.Body != null || locked?.Valid(world) == true);
+        if (!Valid()) return;
+        double ready = world.Now + HoldTime;
         context.AwaitResult(complete =>
         {
-            map.StartCoroutine(ClearAfterHold(world, map, target, direction, complete));
+            bool done = false;
+            world.Batch.Enroll(Step, () => done || world.Ended);
             return true;
-        });
-    }
 
-    private static IEnumerator ClearAfterHold(WorldSpellCast world, MapBox map, Recipient target,
-        Vector2 direction, Action<SpellEvent> complete)
-    {
-        double ready = map.getCurWorldTime() + HoldTime;
-        while (map == World.world && !world.Ended && target.Valid(world) && map.getCurWorldTime() < ready)
-            yield return null;
-        if (map != World.world || world.Ended || !target.Valid(world))
-        {
-            complete(default);
-            yield break;
-        }
-        LanternPose pose = ReadLanternPose(target.Actor);
-        if (world.Allows(pose.Shoulder) && CombatStatusEffects.TryGetActiveStatus(target.Actor, StatusEffects.Weaken,
-                out var weakness) && CombatStatusEffects.DetachSharedStatus(target.Actor, weakness))
-            complete(new SpellEvent(SpellEventKind.StatusCleared, pose.Shoulder, target.Actor.id, 1f, direction));
-        else complete(default);
+            void Step()
+            {
+                if (world.Ended || Valid() && world.Now < ready) return;
+                done = true;
+                if (!Valid()) { complete(default); return; }
+                Vector3 point = target.Body != null ? target.Foot : ReadLanternPose(target.Person).Shoulder;
+                bool removed = world.Allows(point) && (target.Person == null ? target.Body.Clear("weakness", world.Now) :
+                    CombatStatusEffects.TryGetActiveStatus(target.Person, StatusEffects.Weaken, out var weakness) &&
+                    CombatStatusEffects.DetachSharedStatus(target.Person, weakness));
+                complete(removed ? new SpellEvent(SpellEventKind.StatusCleared, point, target.Id, 1f, context.Result.Direction) : default);
+            }
+        });
     }
 
     private static AbilityCapsule ReadBody(Actor actor) =>

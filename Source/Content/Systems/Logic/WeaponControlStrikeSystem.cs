@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Visuals.PixelFx;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Skills;
@@ -66,13 +67,13 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
         strikes.Clear();
         Query.ForEachEntity((ref WeaponControlStrike _, Entity strike) => strikes.Add(strike));
         if (strikes.Count == 0 || Tick.deltaTime <= 0) return;
-        int steps = Core.Performance.SimulationTime.MotionSteps(Tick.deltaTime);
-        for (int i = 0; i < steps && strikes.Count > 0; i++) AdvanceAll(Tick.deltaTime / steps);
+        PixelWorldCast.Main.Include(World.world.getCurWorldTime() - Tick.deltaTime, AdvanceAll);
     }
 
-    /// <summary>每个短段先收集接触再确认，收回的兵器退出本轮。</summary>
-    private void AdvanceAll(float delta)
+    /// <summary>按场地给出的短段推进，确认后再读取下一段运动。</summary>
+    private void AdvanceAll(ContactTimeline timeline, double from, double until)
     {
+        float delta = (float)(until - from);
         try
         {
             for (int i = 0; i < strikes.Count; i++)
@@ -89,7 +90,9 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
 
             sweep.Resolve();
             foreach (var contact in contacts)
-                foreach (var hit in contact.Hits) Confirm(contact.Strike, hit.Target);
+                foreach (var hit in contact.Hits)
+                    timeline.Schedule(from + (until - from) * hit.Fraction, ContactTimeline.Order.Contact,
+                        contact.Strike.Id, 0, () => Confirm(contact.Strike, hit.Target));
         }
         finally
         {

@@ -29,6 +29,8 @@ internal sealed class SpiritVeinWorldSaveData
     public List<GatheringGroundSaveData> Grounds = new();
     /// <summary>灵眼。</summary>
     public List<SpiritVeinEyeSaveData> Eyes = new();
+    /// <summary>旧世界为空，只在创建地图时放置。</summary>
+    public List<NaturalSite> Wonders;
     /// <summary>地块到脉域的归属。</summary>
     public SpiritVeinFieldSaveData Field;
 }

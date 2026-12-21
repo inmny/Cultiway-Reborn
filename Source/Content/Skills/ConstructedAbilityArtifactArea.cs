@@ -1,5 +1,9 @@
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.SubWorlds.Runtime;
+using Fighter = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat.Fighter;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
@@ -48,105 +52,122 @@ public sealed partial class ConstructedAbilityService
     {
         CastAuthority owner = running.Owner(node);
         if (!MatchesArtifactArea(owner, target, contact)) return default;
-        Actor source = owner.Actor;
-        long generation = worldGeneration, targetId = target.id;
-        if (contact.ApplyEffect != null || contact.ApplyStatus != null || contact.ApplyConfirmed != null)
-        {
-            bool dealsDamage = contact.Damage > 0f;
-            if (!contact.DamageFirst)
-            {
-                running.CompleteArtifactPulse ??= contact.AfterPulse;
-                ApplyEffect();
-            }
-            DamageSettlement settled = dealsDamage && generation == worldGeneration && target.data?.id == targetId
-                ? SettleAreaDamage(owner, targetId, contact.Damage) : default;
-            Vector3 movement = Vector3.zero;
-            bool moved = false;
-            if (generation == worldGeneration && target.data?.id == targetId && target.isAlive())
-            {
-                if (contact.DamageFirst)
-                {
-                    running.CompleteArtifactPulse ??= contact.AfterPulse;
-                    ApplyEffect();
-                }
-                if (contact.Force != 0f)
-                {
-                    moved = ApplyArtifactAreaForce(running, node, source, target, contact.Force, out movement);
-                    Vector2 applied = movement;
-                    if (moved && applied.sqrMagnitude > 0f && contact.Force < 0f)
-                        contact.Beat?.Report(new SpellEvent(SpellEventKind.Pulled,
-                            ArtifactResultWriter.Body(target), targetId, applied.magnitude, applied.normalized));
-                }
-            }
-            return new ConstructedTargetResponse(targetId, movement, moved, 0f, 0f,
-                additionalDamage: dealsDamage, damage: settled);
+        return ResolveArea(running, node, target, point, contact, owner, null, null, null, default, default, null);
+    }
 
-            void ApplyEffect()
-            {
-                contact.ApplyEffect?.Invoke(source, target);
-                contact.ApplyConfirmed?.Invoke(source, target, new ArtifactResultWriter(contact.Beat,
-                    ArtifactResultWriter.Body(target), targetId, (Vector2)running.Direction, running.SpellResult));
-                if (contact.ApplyStatus?.Invoke(source, target) is { Changed: true } receipt)
-                    ConfirmSectorStatus(running, node, ArtifactSectorHit.Status, point, receipt);
-            }
-        }
+    /// <summary>格网只提供命中的身份、方向和写入点，借用原件者走相同的效果、净化、力道和伤害顺序。</summary>
+    internal static ConstructedTargetResponse ApplyField(SubWorldCombat scene, Fighter source, Fighter body,
+        Vector3 point, Vector2 direction, ArtifactAreaContact contact, ElementComposition element,
+        int node, System.Action<SpellEvent, Vector2> publish) =>
+        ResolveArea(null, node, body.Person, point, contact, null, scene, source, body, direction, element, publish);
 
-        if (contact.CleanseCount is { } count)
+    private static ConstructedTargetResponse ResolveArea(RunningCast running, int node, Actor target, Vector3 point,
+        ArtifactAreaContact contact, CastAuthority owner, SubWorldCombat scene, Fighter holder, Fighter body,
+        Vector2 forward, ElementComposition element, System.Action<SpellEvent, Vector2> publish)
+    {
+        Actor source = holder == null ? owner.Actor : holder.Person;
+        long generation = worldGeneration, id = body?.Id ?? target.id;
+        bool Live() => scene == null ? generation == worldGeneration && target.data?.id == id && target.isAlive() :
+            scene.Owns(body) && body.Alive && scene.Owns(holder);
+        bool scripted = contact.ApplyConfirmed != null || contact.ApplyStatus != null;
+        var writer = new ArtifactResultWriter(contact.Beat, body == null ? ArtifactResultWriter.Body(target) : point,
+            id, running == null ? forward : (Vector2)running.Direction, publish ?? running?.SpellResult, body, scene, holder);
+        if (contact.CleanseCount is { } limit)
         {
-            if (contact.Waves is { } waves) count = waves.CleanseLimit(targetId, count, node);
-            if (count <= 0) return default;
-            bool friendly = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly);
-            bool hostile = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile);
-            var removed = friendly ? CombatStatusEffects.CleanseResult(target, count) :
-                hostile ? CombatStatusEffects.DispelResult(target, count) : default;
-            if (removed.Changed)
+            limit = contact.Waves?.CleanseLimit(id, limit, node) ?? limit;
+            if (limit <= 0) return default;
+            bool friendly = body?.Allied(holder) ?? CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly);
+            if (target == null)
             {
-                if (contact.Waves != null)
+                if (body.Clear("poison", scene.Time))
                 {
-                    contact.Waves.RecordCleanse(targetId, removed.Removed);
-                    ConfirmSectorStatus(running, node, friendly ? ArtifactSectorHit.Cleansed : ArtifactSectorHit.Dispelled,
-                        point, removed);
+                    contact.Waves?.RecordCleanse(id, 1);
+                    publish(new SpellEvent(SpellEventKind.StatusCleared, point, id, 1, forward), forward);
                 }
-                else
-                {
-                    new ArtifactResultWriter(contact.Beat, ArtifactResultWriter.Body(target), targetId,
-                        running.Direction, running.SpellResult).Status(removed,
-                        friendly ? ArtifactResultMark.Cleanse : ArtifactResultMark.Dispel);
-                }
+                return default;
             }
+            bool hostile = body != null ? !friendly : CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile);
+            var removed = friendly ? CombatStatusEffects.CleanseResult(target, limit) :
+                hostile ? CombatStatusEffects.DispelResult(target, limit) : default;
+            if (!removed.Changed) return default;
+            contact.Waves?.RecordCleanse(id, removed.Removed);
+            if (contact.Waves != null && running != null)
+                ConfirmSectorStatus(running, node, friendly ? ArtifactSectorHit.Cleansed : ArtifactSectorHit.Dispelled, point, removed);
+            else writer.Status(removed, friendly ? ArtifactResultMark.Cleanse : ArtifactResultMark.Dispel);
             return default;
         }
 
+        bool dealsDamage = contact.Damage > 0f;
         DamageSettlement result = default;
-        if (contact.DamageFirst && contact.Damage > 0f)
-        {
-            result = SettleAreaDamage(owner, targetId, contact.Damage);
-            if (generation != worldGeneration || target.data?.id != targetId || !target.isAlive())
-                return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f,
-                    additionalDamage: true, damage: result);
-        }
-
+        Vector3 change = default;
+        float daze = 0;
         bool pushed = false;
-        float daze = 0f;
-        Vector3 change = Vector3.zero;
-        if (contact.Waves?.FirstImpact(targetId) != false)
+        if (dealsDamage && contact.DamageFirst) Damage();
+        if (Live() && scripted)
         {
-            pushed = ApplyArtifactAreaForce(running, node, source, target, contact.Force, out change);
-            var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Daze, contact.Daze, source,
-                owner.Damage.AttackerPowerLevel ?? source.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Strongest,
-                pushed ? impactDazeStats : null);
-            daze = applied.Remaining;
-            if (applied.Changed)
+            if (running != null) running.CompleteArtifactPulse ??= contact.AfterPulse;
+            contact.ApplyConfirmed?.Invoke(source, target, writer);
+            if (contact.ApplyStatus?.Invoke(source, target, writer) is { Changed: true } status)
             {
-                if (contact.Waves != null) ConfirmSectorStatus(running, node, ArtifactSectorHit.Status, point, applied);
-                else PublishStatusResult(running, owner, applied, point);
+                if (running != null) ConfirmSectorStatus(running, node, ArtifactSectorHit.Status, point, status);
+                else writer.Status(status, ArtifactResultMark.Ordinary);
             }
         }
-        if (!contact.DamageFirst && contact.Damage > 0f && generation == worldGeneration &&
-            target.data?.id == targetId && target.isAlive())
-            result = SettleAreaDamage(owner, targetId, contact.Damage);
-        return new ConstructedTargetResponse(targetId, change, pushed, daze, 0f,
-            additionalDamage: contact.Damage > 0f, damage: result);
+        if (dealsDamage && !contact.DamageFirst && scripted && Live()) Damage();
+        if (Live() && (scripted || contact.Waves?.FirstImpact(id) != false))
+        {
+            if (contact.Force != 0f)
+            {
+                if (body == null) pushed = ApplyArtifactAreaForce(running, node, source, target, contact.Force, out change);
+                else
+                {
+                    change = forward * contact.Force;
+                    body.Push(scene.Time, change, 0, .24f);
+                    pushed = true;
+                }
+                if (pushed && change.sqrMagnitude > 0f && contact.Force < 0f)
+                {
+                    var pull = new SpellEvent(SpellEventKind.Pulled, body?.Foot ?? ArtifactResultWriter.Body(target),
+                        id, change.magnitude, change.normalized);
+                    if (body == null) contact.Beat?.Report(pull);
+                    else publish(pull, change.normalized);
+                }
+            }
+            if (!scripted && contact.Daze > 0f)
+            {
+                if (target != null)
+                {
+                    var status = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Daze, contact.Daze, source,
+                        holder?.Power ?? owner?.Damage.AttackerPowerLevel ?? source.GetExtend().GetPowerLevel(),
+                        ConstructionStatusApplication.Strongest, pushed ? impactDazeStats : null);
+                    daze = status.Remaining;
+                    if (status.Changed)
+                    {
+                        if (body != null) writer.Status(status, ArtifactResultMark.Bind);
+                        else if (contact.Waves != null) ConfirmSectorStatus(running, node, ArtifactSectorHit.Status, point, status);
+                        else PublishStatusResult(running, owner, status, point);
+                    }
+                }
+                else if (body.Apply("stagger", scene.Time, contact.Daze) != null)
+                {
+                    daze = contact.Daze;
+                    publish(SpellOperations.Applied(body, "stagger", daze), forward);
+                }
+            }
+        }
+        if (dealsDamage && !contact.DamageFirst && !scripted && Live()) Damage();
+        return new ConstructedTargetResponse(id, change, pushed, daze, 0f, additionalDamage: dealsDamage, damage: result);
+
+        void Damage()
+        {
+            if (scene == null) result = SettleAreaDamage(owner, id, contact.Damage);
+            else
+            {
+                result = WorldSpellCast.ResolveLocal(scene, body, contact.Damage, element, holder.Power, point, holder);
+                var touch = new SpellEvent(SpellEventKind.Actor, point, id, direction: forward);
+                publish(WorldSpellEffects.DamageResult(touch, forward, result, body.Foot), forward);
+            }
+        }
     }
 
     /// <summary>等本轮所有目标确认后再返还，保持原总量和单次取整。</summary>

@@ -43,16 +43,16 @@ internal sealed class SpellRehearsal : IDisposable
         session.Dispose();
         return null;
     }
-    internal ArtifactDuel Artifact { get; private set; }
+    internal ArtifactBattle Artifact { get; private set; }
 
     internal static SpellRehearsal TryArtifact(ArtifactAppearance appearance, ArtifactAbilityInstance instance,
         Actor owner, SpellDamageFrequency frequency)
     {
         if (PixelWorldBatch.SupportedShader() == null) return null;
-        var session = new SpellRehearsal(ArtifactDuel.Follow(owner, frequency));
+        var session = new SpellRehearsal(ArtifactBattle.Follow(owner, frequency));
         try
         {
-            session.Artifact = new ArtifactDuel(session.viewport.transform, appearance, instance);
+            session.Artifact = new ArtifactBattle(session.viewport.transform, appearance, instance);
             if (session.Artifact.Ready && session.Restart(false))
             {
                 session.Snapshot(owner);
@@ -177,6 +177,7 @@ internal sealed class SpellRehearsal : IDisposable
     /// <summary>从固定地面坐标重建一场。水帘本身也是一次独立施放。</summary>
     internal bool Restart(bool blocked, bool shield = false)
     {
+        if (disposed) return false;
         End();
         viewport.ResetPaint();
         models.Begin();
@@ -188,6 +189,7 @@ internal sealed class SpellRehearsal : IDisposable
         if (Artifact != null)
         {
             sceneView = Artifact.Start(Scene, shield);
+            Scene.Casts.Enroll(() => Artifact.Step(Scene, Report), () => Artifact.Finished);
             var holder = Scene.Fighters[0];
             configure?.Invoke(holder);
             var foe = Scene.Fighters[1];
@@ -199,7 +201,7 @@ internal sealed class SpellRehearsal : IDisposable
                 var point = Blocked ? foe.Foot - Vector3.right * 2 : holder.Foot;
                 counter = WorldSpellCast.StartLocal(Scene, foe, viewport.transform,
                     Blocked ? IceScreenV4.Recipe : SpellV4Content.Fireball,
-                    new CastAim(foe.Foot, point, Vector2.left, Blocked ? 0 : holder.Id), "counter", new SpellFieldIndex());
+                    new CastAim(foe.Foot, point, Vector2.left, Blocked ? 0 : holder.Id), "counter", Scene.Casts.Fields);
                 if (counter == null) return false;
             }
             return true;
@@ -207,6 +209,8 @@ internal sealed class SpellRehearsal : IDisposable
         if (Weapon != null)
         {
             sceneView = Weapon.Start(Scene, shield);
+            Scene.Fighters[0].Weapon = Weapon;
+            Scene.Fighters[0].WeaponResult = Report;
             FaceEachOther(Scene.Fighters[1]);
             if (Scene.Fighters[0].Resource < techniqueCost) return false;
             Scene.Fighters[0].Resource -= techniqueCost;
@@ -222,7 +226,9 @@ internal sealed class SpellRehearsal : IDisposable
         var band = SpellActorActions.StraightReach(recipe, capacity);
         var planned = Vector3.Scale(recipe.Size, SpellScale.Plan(recipe, capacity).Body);
         float distance = band.Max > 0f ? Mathf.Min(7f, Mathf.Lerp(band.Min, band.Max, .8f)) : 1.2f;
-        Vector3 start = target - Vector3.right * distance;
+        Vector3 start = target - Vector3.right * (distance + recipe.Shape.ContactOffset(planned));
+        bool passage = SummonAndPortalV4.NeedsPassage(recipe);
+        if (passage) start = target - Vector3.right * 7f;
         bool protects = recipe.Contact.Barrier > 0f || recipe.WornProtection || recipe.ConstructedBarrier > 0f;
         bool friendly = WorldSpellCast.FriendlyTarget(recipe);
         bool fromFoot = recipe.Origin == (OriginRule)SpellOrigins.AtSource;
@@ -248,6 +254,11 @@ internal sealed class SpellRehearsal : IDisposable
         if (recipe.Shape is IWaterRoute route) route.PrepareWater(Scene, start, target);
         if (protects) friendly = false;
         var victim = Scene.Add(target, friendly, building ? "building" : "human");
+        if (passage)
+        {
+            var traveller = Scene.Add(start + Vector3.right * .4f, true);
+            traveller.Velocity = Vector3.right * 1.15f;
+        }
         if (recipe.NeedsWall) victim.Move(target - Vector3.right * .62f);
         if (building)
         {
@@ -284,6 +295,13 @@ internal sealed class SpellRehearsal : IDisposable
         if (recipe.SelfTarget && (events & SpellEventKind.Braked) != 0) caster.Velocity = Vector3.right * .65f;
         if ((events & SpellEventKind.Arrived) != 0 && (events & SpellEventKind.Healed) != 0) victim.Health = victim.Maximum / 2;
         if (shield) victim.Shield = 35f;
+        // 向心牵引需要在核心之外观察位移，正中心的目标没有可拉动的距离。
+        if ((events & SpellEventKind.Pulled) != 0 && (events & SpellEventKind.Ground) != 0 &&
+            recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && !fromFoot)
+        {
+            float radius = recipe.Shape.Measure(new SpellFrame(target, Vector2.right, planned, 0, 1, 0)).Half.x;
+            if (radius > .5f) victim.Move(target + Vector3.up * Mathf.Min(radius * .6f, 1.65f));
+        }
         if (recipe.Shape is GroundAreaV4.AreaShape { Ring: true })
         {
             var volume = recipe.Shape.Measure(new SpellFrame(target, Vector2.right, planned, 0, 0, 0));
@@ -299,10 +317,20 @@ internal sealed class SpellRehearsal : IDisposable
         }
         Vector2 normal = new(.8f, -.6f);
         Vector3 centre = (start + target) * .5f;
+        if (!SpellActorActions.AimAtFoot(recipe, start, capacity, ref target)) return false;
         var aim = recipe.WornProtection || recipe.SelfTarget && recipe.Shape is not ISpellTravel ? new CastAim(start, start, Vector2.right, caster.Id) :
             protects ? new CastAim(start, centre, normal) : new CastAim(start, target, Vector2.right, victim.Id);
+        if (SpellStation.Mobile(recipe.Source?.Kind))
+        {
+            // 角色间距和载体高度只改变布景，真实射程仍由出手时复查。
+            var mount = Vector3.MoveTowards(aim.Target, start + new Vector3(.85f, -1.4f), recipe.Source.Reach * .85f);
+            if (recipe.Source.Reach < .5f) mount.z += 1.8f;
+            Scene.Station = Scene.Add(mount, caster.Friendly);
+            Scene.Station.Principal = caster;
+            Scene.Station.FacingRight = true;
+        }
         FaceEachOther(victim);
-        var fields = new SpellFieldIndex();
+        var fields = Scene.Casts.Fields;
         PrepareLinks(recipe, Scene, target);
         if (recipe.Source?.Kind == SpellSourceKind.Borrow)
         {
@@ -318,7 +346,7 @@ internal sealed class SpellRehearsal : IDisposable
                     Scene.Clock.Accumulate(Scene.Clock.Profile.fixed_step, true);
                     Scene.Clock.CompleteTick();
                     Scene.Flush();
-                    terrain.StepLocal();
+                    Scene.Casts.AdvanceTo(Scene.Time);
                 }
                 break;
             }
@@ -337,8 +365,6 @@ internal sealed class SpellRehearsal : IDisposable
             counter = WorldSpellCast.StartLocal(Scene, victim, viewport.transform,
                 attacks ? Incoming(recipe) : SpellV4Content.WaterVeil, reply, "counter", fields);
             if (counter == null) return false;
-            primary.Opponent = counter;
-            counter.Opponent = primary;
         }
         Vector3 size = Vector3.Scale(planned, recipe.Growth);
         var sample = new SpellFrame(target, Vector2.right, size, 0, 1, 0);
@@ -397,25 +423,21 @@ internal sealed class SpellRehearsal : IDisposable
         {
             clock.CompleteTick();
             Scene.Flush();
-            terrain?.StepLocal();
-            if (Scene.Time >= Scene.FrozenUntil) counter?.StepLocal();
-            Artifact?.Step(Scene, counter, Report);
-            Weapon?.Step(Scene, Report);
-            primary?.StepLocal();
+            Scene.Casts.AdvanceTo(Scene.Time);
+            if (Artifact?.Finished == true || Weapon?.Finished == true) primary?.FinishExternal();
             bool ticking = false;
             foreach (var actor in Scene.Fighters)
             {
-                if (actor.Alive && actor.Velocity != Vector3.zero && Scene.Time >= Scene.FrozenUntil)
+                if (actor.Alive && actor.Velocity != Vector3.zero && !Scene.FrozenAt(actor))
                 {
                     float speed = actor.Has("slow", Scene.Time) ? .74f : 1f;
                     var next = actor.Foot + actor.Velocity * (clock.Profile.fixed_step * speed);
                     if (!Scene.Wall(Vector2Int.FloorToInt(next))) actor.Move(next);
                 }
-                ticking |= Pulse(actor, "burn", ElementComposition.Static.Fire);
-                ticking |= Pulse(actor, "poison", ElementComposition.Static.Poison);
+                ticking |= WorldSpellCast.TickEffects(Scene, actor);
             }
             UpdateFacing();
-            if (finishedAt < 0 && !ticking && !Scene.Pending && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
+            if (finishedAt < 0 && !ticking && !Scene.Casts.HasOwners && !Scene.Pending && !Scene.Casts.Active.Exists(static cast => cast is not WorldSpellCast) && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
                 finishedAt = Scene.Time;
         }
         foreground.Clear();
@@ -458,20 +480,12 @@ internal sealed class SpellRehearsal : IDisposable
         for (int i = 1; i < Scene.Fighters.Count; i++)
         {
             var actor = Scene.Fighters[i];
-            if (actor == Scene.Structure || !actor.Alive) continue;
+            if (actor == Scene.Structure || actor.Principal != null || !actor.Alive) continue;
             actor.FacingRight = ActorActionDisplay.ResolveFacing(caster.Foot - actor.Foot, actor.FacingRight);
         }
     }
 
-    private bool Pulse(SubWorldCombat.Fighter actor, string key, ElementComposition element)
-    {
-        if (!actor.Alive || actor.Status(key) is not { Damage: > 0f } status || status.Next > status.Until + .0001)
-            return false;
-        if (Scene.Time < status.Next) return true;
-        status.Next += 1;
-        if (WorldSpellCast.ResolveLocal(Scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
-        return true;
-    }
+
 
     private void Report(SpellEvent result)
     {
@@ -490,8 +504,11 @@ internal sealed class SpellRehearsal : IDisposable
         primary = counter = terrain = null;
     }
 
+    private bool disposed;
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         End();
         Artifact?.Dispose();
         viewport.Release();

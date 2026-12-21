@@ -57,7 +57,7 @@ internal static class MineralDeposits
         if (WorldWakanService.IsInitialized && WorldWakanService.GetDirty(tile) > 1) matrix = 3;
         var form = NaturalForm.Create(true, body, facet, gem, matrix, vein, local.Next(16));
         if (tile.isFrozen()) form = form.Evolve(1);
-        if (lava) form = form.Evolve(3);
+        if (lava || SpiritVeins.WonderField.Strength(tile, SpiritVeins.SiteBenefit.Heat) > 0) form = form.Evolve(3);
         rock.data.get("cultiway.charged", out bool charged, false);
         if (charged) form = form.Evolve(2);
         rock.data.set(NaturalForm.Key, form.Code);
@@ -89,7 +89,7 @@ internal static class MineralDeposits
     }
 
     /// <summary>原矿的晶格、伴生金属、孔隙和夹杂决定工序资格与入炉性质。</summary>
-    private static void Give(Actor actor, NaturalForm form, string source)
+    internal static void Give(Actor actor, NaturalForm form, string source)
     {
         bool intact = form.Body != 3 || form.Crown != 2;
         var shape = intact ? ItemShapes.Crystal : ItemShapes.Stone;

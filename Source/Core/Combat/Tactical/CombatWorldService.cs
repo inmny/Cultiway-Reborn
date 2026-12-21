@@ -175,9 +175,7 @@ public static partial class CombatWorldService
             for (int i = 0; i < actorIds.Count; i++)
             {
                 Actor actor = World.world.units.get(actorIds[i]);
-                if (!actor.isRekt() &&
-                    actor.isTask(TacticalCombatSettings.TacticalTaskId))
-                    actor.cancelAllBeh();
+                if (!actor.isRekt() && IsEngaged(actor)) ReleaseActorTakeover(actor);
             }
         }
 
@@ -195,6 +193,8 @@ public static partial class CombatWorldService
     {
         return TacticalCombatSettings.Enabled &&
                !actor.isRekt() &&
+               ModClass.I.SubWorldManager?.IsAway(actor) != true &&
+               !Core.ActorAI.AerialActors.Owns(actor) &&
                actor.current_tile != null &&
                !actor.under_forces &&
                !actor.isInMagnet() &&
@@ -227,7 +227,6 @@ public static partial class CombatWorldService
         activity = default;
         startedAt = 0d;
         if (actor == null ||
-            !actor.isTask(TacticalCombatSettings.TacticalTaskId) ||
             !ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) ||
             !runtime.IsEngaged)
             return false;
@@ -308,6 +307,7 @@ public static partial class CombatWorldService
             runtime.TargetPathFailures = 0;
             runtime.LastProgressAt = CurrentTime;
             runtime.LastProgressPosition = actor.current_position;
+            actor.beh_actor_target = null;
             ResetDisplayedActivity(runtime);
             runtime.TouchRevision();
             CombatMovementService.Clear(
@@ -316,9 +316,6 @@ public static partial class CombatWorldService
                 stopMovement: true,
                 clearBearing: true);
         }
-
-        if (actor.isTask(TacticalCombatSettings.TacticalTaskId))
-            actor.cancelAllBeh();
     }
 
     /// <summary>
@@ -950,19 +947,14 @@ public static partial class CombatWorldService
 
         BaseSimObject enemy = plan.PrimaryEnemy.Object;
         runtime.LostContactSince = 0d;
+        // 第一次接手撤销旧差事，交锋期间由运行时持有执行权，无须持续向原版派发占位任务。
+        if (!runtime.IsEngaged && actor.hasTask()) actor.cancelAllBeh();
         runtime.IsEngaged = true;
         Watch(actor, runtime, enemy.getID());
         UpdateStance(runtime, plan);
         actor.setAttackTarget(enemy);
         actor.beh_actor_target = enemy;
         RallyCompanion?.Invoke(actor);
-        if (!actor.isTask(TacticalCombatSettings.TacticalTaskId))
-        {
-            actor.setTask(
-                TacticalCombatSettings.TacticalTaskId,
-                pClean: false,
-                pCleanJob: true);
-        }
 
         if (UpdateArmyRout(actor, plan.Outcome, false))
         {
@@ -1956,6 +1948,36 @@ public static partial class CombatWorldService
         }
     }
 
+    /// <summary>两侧、截击和脱围点只依赖战场快照。由所在世界筛选可达性和占位。</summary>
+    internal static void SampleFootwork(Vector2 from, Vector2 enemyPosition, Vector2 targetLead,
+        IReadOnlyList<CombatActionCandidate> actions, IReadOnlyList<CombatantSnapshot> enemies, Action<Vector2> add)
+    {
+        Vector2 ahead = enemyPosition + targetLead;
+        float range = float.MaxValue;
+        foreach (var action in actions)
+            if (action.IsTechnique && action.Profile.BaseWeight > 0f && action.Profile.TargetMode != ActiveAbilityTargetMode.Self)
+                range = Mathf.Min(range, action.Profile.PreferredRange);
+        range = Mathf.Clamp(range, 1.2f, 6f);
+        Vector2 forward = (enemyPosition - from).normalized;
+        Vector2 side = new(-forward.y, forward.x);
+        add(ahead - forward * (.55f * range) + side * range);
+        add(ahead - forward * (.55f * range) - side * range);
+        add(ahead - forward * range);
+        add(from + side * 3.5f);
+        add(from - side * 3.5f);
+        if (enemies.Count >= 3)
+        {
+            Vector2 pressure = default;
+            foreach (var enemy in enemies)
+            {
+                Vector2 offset = enemy.Position - from;
+                pressure += offset / Mathf.Max(1f, offset.sqrMagnitude);
+            }
+            add(from - pressure.normalized * 5f);
+            add(ahead + forward * 3.5f);
+        }
+    }
+
     private static CombatPositionCandidate[] BuildPositionCandidates(
         Actor actor,
         CombatantSnapshot primaryEnemy,
@@ -2004,31 +2026,7 @@ public static partial class CombatWorldService
         if (techniqueFootwork && !retreatFirst)
         {
             // 在同一个候选预算内试两翼、截击点和脱围方向。保持原来的地块和障碍筛选。
-            float range = float.MaxValue;
-            foreach (var action in actions)
-                if (action.IsTechnique && action.Profile.BaseWeight > 0f && action.Profile.TargetMode != ActiveAbilityTargetMode.Self)
-                    range = Mathf.Min(range, action.Profile.PreferredRange);
-            range = Mathf.Clamp(range, 1.2f, 6f);
-            Vector2 from = actor.current_position;
-            Vector2 ahead = primaryEnemy.Position + targetLead;
-            Vector2 forward = (primaryEnemy.Position - from).normalized;
-            Vector2 side = new(-forward.y, forward.x);
-            AddFlank(ahead - forward * (.55f * range) + side * range);
-            AddFlank(ahead - forward * (.55f * range) - side * range);
-            AddFlank(ahead - forward * range);
-            AddFlank(from + side * 3.5f);
-            AddFlank(from - side * 3.5f);
-            if (enemies.Count >= 3)
-            {
-                Vector2 pressure = default;
-                foreach (var enemy in enemies)
-                {
-                    Vector2 offset = enemy.Position - from;
-                    pressure += offset / Mathf.Max(1f, offset.sqrMagnitude);
-                }
-                AddFlank(from - pressure.normalized * 5f);
-                AddFlank(ahead + forward * 3.5f);
-            }
+            SampleFootwork(actor.current_position, primaryEnemy.Position, targetLead, actions, enemies, AddFlank);
             void AddFlank(Vector2 point)
             {
                 if (result.Count >= cap) return;
@@ -2898,7 +2896,7 @@ public static partial class CombatWorldService
             stopMovement: true,
             clearBearing: true);
         if (!actor.attack_target.isRekt()) actor.clearAttackTarget();
-        if (actor.isTask(TacticalCombatSettings.TacticalTaskId)) actor.cancelAllBeh();
+        actor.beh_actor_target = null;
     }
 
     /// <summary>分别解析移动状态和动作阶段，供任务栏组合展示。</summary>

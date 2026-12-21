@@ -30,6 +30,8 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
     internal readonly Entity Artifact;
     /// <summary>沿已有世界本体关系取得的独占执行。</summary>
     private readonly Entity execution;
+    /// <summary>外层已停放的原件只需占用关系，不改变主图坐标。</summary>
+    private bool parked;
 
     /// <summary>记录已取得的真实借用。</summary>
     /// <param name="owner">实际人物。</param><param name="artifact">原法宝。</param><param name="execution">实际执行。</param>
@@ -71,14 +73,17 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
 
     /// <summary>在实际支付前取得原本体，转换旧随身坐标时保留当前真实空间位置。</summary>
     /// <param name="owner">实际控制者。</param><param name="artifact">本人真实装备。</param>
-    internal static ConstructedArtifactCarrier TryAcquire(ActorExtend owner, Entity artifact)
+    internal static ConstructedArtifactCarrier TryAcquire(ActorExtend owner, Entity artifact, bool parked = false)
     {
-        if (!CanBorrow(owner, artifact)) return null;
-        ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out SpatialVisualMeshInstance before);
+        if (parked ? !Controlled(owner, artifact, true) || ArtifactAbilityLifecycle.HasOtherActiveAbility(artifact, null) :
+            !CanBorrow(owner, artifact)) return null;
+        SpatialVisualMeshInstance before = default;
+        if (!parked) ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out before);
         Entity execution = ModClass.I.W.CreateEntity(new SkillExecution(),
             new ConstructedCarrierSession());
         if (!SkillExecutionLifecycle.TryBorrowBody(execution, artifact))
         { SkillExecutionLifecycle.RequestEnd(execution); return null; }
+        if (parked) return new ConstructedArtifactCarrier(owner, artifact, execution) { parked = true };
         // 随身布局与独立本体的旧存储坐标不同；只转换表示，法宝不在取得控制时跳动。
         ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out SpatialVisualMeshInstance after);
         Vector3 shift = (Vector3)ConstructedAbilityService.CarrierFrame(before).GetColumn(3) -
@@ -89,10 +94,10 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
 
     /// <summary>每次共同采集确认原身份、实际控制关系和本次独占凭据。</summary>
     internal bool IsValid => owner.Base.data?.id == ownerId && owner.Base.isAlive() &&
-        Controlled(owner, Artifact) && !execution.IsNull &&
+        Controlled(owner, Artifact, parked) && !execution.IsNull &&
         execution.TryGetComponent(out SkillExecution state) && !state.end_requested &&
         Artifact.TryGetComponent(out SkillExecutionBodyLease lease) && lease.execution == execution &&
-        ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out _);
+        (parked || ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out _));
 
     /// <summary>只读取真实模型的当前空间位置和朝向，原法宝继续由原显示维护。</summary>
     internal Matrix4x4 Pose
@@ -124,7 +129,7 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
         bool owns = !Artifact.IsNull && Artifact.TryGetComponent(out SkillExecutionBodyLease lease) &&
             lease.execution == execution;
         SpatialVisualMeshInstance before = default;
-        bool sampled = owns && ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out before);
+        bool sampled = !parked && owns && ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out before);
         SkillExecutionLifecycle.ReleaseBodies(execution);
         if (sampled && ArtifactAppearanceRenderer.UsesFollowerLayout(Artifact) &&
             ArtifactAppearanceRenderer.TryGetSpatialPose(Artifact, out SpatialVisualMeshInstance after))
@@ -138,10 +143,10 @@ internal sealed class ConstructedArtifactCarrier : IDisposable
 
     /// <summary>实际装备和调度仍属于当前人物，冷待命或移除后立即失去资格。</summary>
     /// <param name="owner">实际人物。</param><param name="artifact">需要确认的原物件。</param>
-    private static bool Controlled(ActorExtend owner, Entity artifact)
+    private static bool Controlled(ActorExtend owner, Entity artifact, bool parked = false)
     {
         if (owner.E.IsNull || !artifact.IsAvailable() || !artifact.HasComponent<Artifact>() ||
-            !artifact.HasComponent<ArtifactManifestation>() ||
+            !parked && !artifact.HasComponent<ArtifactManifestation>() ||
             !artifact.TryGetComponent(out ArtifactAbilityRuntime runtime) || runtime.controller != owner.E) return false;
         bool carried = false;
         var inventory = owner.E.GetRelations<InventoryRelation>();

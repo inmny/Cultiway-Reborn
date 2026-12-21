@@ -1,0 +1,68 @@
+// 同拍多剑争夺一面容量有限的冰屏。改变内部遍历顺序及外层取帧长度。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+using Newtonsoft.Json.Linq;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立环境");
+Game.Resume();
+Config.paused = true;
+var assembly = typeof(ActorExtend).Assembly;
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type Find(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+object Read(object obj, string name) => obj.GetType().GetField(name, flags)?.GetValue(obj) ?? obj.GetType().GetProperty(name, flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, flags).Invoke(obj, args);
+var api = Find("SpellRehearsal");
+var catalog = Find("SpellV4Catalog").GetMethod("RecipeFor", flags);
+var blade = catalog.Invoke(null, new object[] { "v4.spirit_blade" });
+var ice = catalog.Invoke(null, new object[] { "v4.ice_screen" });
+var records = new List<object>();
+string reference = null;
+foreach (bool reverse in new[] { false, true })
+foreach (float delta in new[] { 1f / 60, 1f / 15 })
+{
+    using var session = (IDisposable)api.GetMethod("TryCreate", flags).Invoke(null, new[] { blade });
+    var scene = Read(session, "Scene");
+    var fighters = (IList)Read(scene, "Fighters");
+    var shooter = fighters[0];
+    var mark = fighters[1];
+    var foot = (Vector3)Read(mark, "Foot");
+    var source = (Vector3)Read(shooter, "Foot");
+    var mount = ((Component)Read(session, "viewport")).transform;
+    var batch = Read(scene, "Casts");
+    var active = Read(batch, "Active");
+    var start = Find("WorldSpellCast").GetMethod("StartLocal", flags);
+    var order = new List<string>();
+    void Observe(object cast, int id)
+    {
+        Action<SpellEvent,Vector2> onHit = (hit, _) =>
+        {
+            if (hit.Kind is SpellEventKind.Damage or SpellEventKind.Blocked or SpellEventKind.Obstacle)
+                order.Add($"{id}/{hit.Kind}/{hit.Amount}");
+        };
+        cast.GetType().GetProperty("OnPrimaryResult",flags).SetValue(cast,onHit);
+    }
+    Observe(Read(session,"primary"),0);
+    object Launch(object actor, object recipe, CastAim aim) => start.Invoke(null, new object[]
+        { scene, actor, mount, recipe, aim, "probe", Read(batch,"Fields"), false, null, null });
+    var wall = Launch(mark, ice, new CastAim(foot, foot + Vector3.left * 2.8f, Vector2.left));
+    if (wall == null) throw new Exception("冰屏未受理");
+    for (int i = 1; i < 8; i++)
+        Observe(Launch(shooter, blade, new CastAim(source, foot, Vector2.right, (long)Read(mark,"Id"))), i);
+    if (reverse) active.GetType().GetMethod("Reverse",Type.EmptyTypes).Invoke(active,null);
+    for (int frame = 0; frame < 300 && !(bool)Read(session,"Finished"); frame++) Call(session,"Advance",delta);
+    string trace = string.Join(",",order);
+    int blocks = (int)Read(scene,"Intercepts");
+    int lost = 120 - (int)Read(mark,"Health");
+    records.Add(new { reverse, delta, blocks, lost, trace });
+    if (reference != null && reference != trace) throw new Exception(reference+" != "+trace);
+    if (blocks != 4 || lost != 64 || order.Count != 8) throw new Exception($"拦截 {blocks}，后排损失 {lost}，{trace}");
+    reference = trace;
+    await Game.NextFrame();
+}
+return records;

@@ -192,6 +192,7 @@ public partial class ArtifactAbilities
             ai_weight = 8,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanUseWorldTargetInRange,
+            Projection = ProjectPearls,
             TryUse = BeginFivePhasePearlStrike,
         });
     }
@@ -232,6 +233,19 @@ public partial class ArtifactAbilities
     internal static int PearlShotCount(ArtifactAbilityInstance ability) =>
         Mathf.Max(PearlShots.Length, ability.GetInteger(PulseCount));
 
+    private static ArtifactProjection[] ProjectPearls(ArtifactAbilityInstance ability)
+    {
+        var formation = PearlFormation(ability);
+        var rows = new ArtifactProjection[formation.Count];
+        float scale = ability.GetNumber(DamageMultiplier) / PearlBaseMultiplier;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = PearlShots[i % PearlShots.Length];
+            rows[i] = new ArtifactProjection(row.Id, formation.Assign(row.Recipe, i), row.Range, scale);
+        }
+        return rows;
+    }
+
     /// <summary>珠面就绪后一次排好全部候发位。只有确实离阵的法体才报告出手和接触。</summary>
     private static void PulseFivePhasePearlStrike(
         ArtifactAbilityExecutionContext context,
@@ -251,18 +265,19 @@ public partial class ArtifactAbilities
         if (follow == null) return;
         var original = follow.Order;
         var data = original.RuntimeData;
-        data.EffectScale = ability.GetNumber(DamageMultiplier) / PearlBaseMultiplier;
+        var shots = ProjectPearls(ability);
+        data.EffectScale = shots[0].Scale;
         var order = new ActiveAbilityTarget(null, target, attackKingdom: original.AttackKingdom,
             runtimeData: data, worldScope: original.WorldScope);
         var formation = PearlFormation(ability);
         int first = formation.Count - remaining;
         for (int index = first; index < formation.Count; index++)
         {
-            var (id, basis, range) = PearlShots[index % PearlShots.Length];
-            var shot = WorldSpellCast.Project(id, formation.Assign(basis, index), carrier, source, order,
+            var plan = shots[index];
+            var shot = WorldSpellCast.Project(plan.Id, plan.Recipe, carrier, source, order,
                 FivePhasePearlStrike.id, () => !body.Closing,
                 () => body.TrySampleOutlet(World.world.getCurWorldTime(), out var outlet) ? outlet : null,
-                range: range);
+                range: plan.Range);
             if (shot == null) continue;
             follow.TrackProjectile(shot, () => body.Pulse(World.world.getCurWorldTime()));
         }

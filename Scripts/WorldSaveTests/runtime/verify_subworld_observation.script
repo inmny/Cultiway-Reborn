@@ -58,7 +58,9 @@ Config.paused = true;
 var simulationType = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation");
 var canPlace = simulationType.GetMethod("CanPlaceEntrance", BindingFlags.Static | BindingFlags.NonPublic);
 var gateAsset = AssetManager.buildings.get("monolith");
-object initialRuin = Instances("Ruins").SingleOrDefault();
+object[] AncientRuins() => Instances("Ruins").Where(w =>
+    (string)Get(w, "TemplateId") == Cultiway.Content.SubWorlds.SubWorldTemplates.RuinedDaoGround.id).ToArray();
+object initialRuin = AncientRuins().SingleOrDefault();
 WorldTile ruinPoint = initialRuin == null ? null : World.world.buildings.get((long)Get(initialRuin, "EntranceId"))?.current_tile;
 var gateSite = WorldboxGame.I.SpiritVeins.Eyes.Select(eye => World.world.tiles_list[eye.TileId])
     .SelectMany(eye => Enumerable.Range(-8, 17).SelectMany(dx => Enumerable.Range(-8, 17)
@@ -196,11 +198,11 @@ ResumeWorld();
 object reloaded = Domain();
 double before = (double)Get(Get(reloaded, "Clock"), "LocalTime");
 await Game.WaitUntil(() => (double)Get(Get(reloaded, "Clock"), "LocalTime") > before + 3, 1400);
-Check(Instances("Ecology").Length == 1 && Instances("Ruins").Length == 1 && Instances("SectDomain").Length == 1,
+Check(Instances("Ecology").Length == 1 && AncientRuins().Length == 1 && Instances("SectDomain").Length == 1,
     "生态、遗迹和洞天读档后继续运行，实例未重复生成");
 
 Config.paused = true;
-object ruin = Instances("Ruins").Single();
+object ruin = AncientRuins().Single();
 var ruinGate = World.world.buildings.get((long)Get(ruin, "EntranceId"));
 Actor gatherer = Spawn(World.world.GetTile(ruinGate.current_tile.x, ruinGate.current_tile.y - 1));
 var visitingSect = WorldboxGame.I.Sects.newObject();

@@ -21,64 +21,55 @@ internal static class RebuffTideV4
         AfterTravel = FinishAfter,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Ground | SpellEventKind.Interrupted,
             SpellEventKind.Interrupted),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Push, SpellOperations.Move(2f)), emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
+        Effects = [new(SpellEventKind.Actor, Push, emits: SpellEventKind.Arrived | SpellEventKind.Blocked)],
     };
 
     private static void Push(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
-        MapBox map = World.world;
-        Actor actor = map.units.get(touch.Target);
-        if (actor?.data == null || !actor.isAlive() || !CanPush(actor)) return;
-        float requested = Mathf.Lerp(.83f, .66f, touch.Amount) * cast.EffectScale *
-            Mathf.Clamp01(actor.GetExtend().ForceResponseScale(cast.Caster));
+        var body = cast.Local?.Find(touch.Target);
+        Actor actor = cast.ContactPerson(touch.Target);
+        if (body == null && actor?.data == null || actor != null && (!actor.isAlive() || !CanPush(actor))) return;
+        float response = actor == null ? 1f : Mathf.Clamp01(actor.GetExtend().ForceResponseScale(cast.PresentAuthor));
+        float requested = Mathf.Lerp(.83f, .66f, touch.Amount) * cast.EffectScale * response;
         if (requested < StopGap) return;
-        Vector2 start = actor.current_position, direction = touch.Direction;
-        float distance = OpenDistance(actor, start, direction, requested, cast.Order.WorldScope, cast.WorldAbility, true);
+        Vector2 start = body != null ? (Vector2)body.Foot : actor.current_position, direction = touch.Direction;
+        float distance = OpenDistance(cast, actor, start, direction, requested, true);
         if (distance < StopGap)
         {
-            context.Emit(new SpellEvent(SpellEventKind.Blocked, start, actor.id, direction: direction));
+            context.Emit(new SpellEvent(SpellEventKind.Blocked, start, touch.Target, direction: direction));
             return;
         }
-        ConstructedActorImpulse.BeginDirected(actor, direction * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, actor, start, direction, SlideTime,
-                FinishAfter, StopGap, true, confirm));
-            return true;
-        });
+        SpellOperations.Slide(context, new SpellOperations.Recipient(cast, touch.Target), direction, distance,
+            SlideTime, StopGap, FinishAfter);
     }
 
-    private sealed class TideShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class TideShape : SpellShape, ISceneBody, IWorldSpellLaunch
     {
-        public void Bind(WorldSpellCast cast, SpellInstance part)
-        {
-            Art(cast.Visuals, part.Step.Index).Axis = part.Step.Forward;
-        }
-
         public bool CanSchedule(SpellRecipe recipe) => true;
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             ActorActionControl stance = null;
             Actor actor = cast.Caster;
-            if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
+            if (cast.Local == null && !part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
             {
                 if (!CanStart(actor)) return null;
                 stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
-            return new TideControl(cast, part, Art(cast.Visuals, part.Step.Index), stance, actor.current_position);
+            var art = Art(cast.Visuals, part.Step.Index);
+            art.Axis = part.Step.Forward;
+            return new TideControl(cast, part, art, stance, cast.Foot);
         }
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Art(cast.Visuals, part.Step.Index).Axis = part.Step.Forward;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
-                part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
+                part.MoveOrigin(cast.Foot, part.Step.Forward);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, .30f);
@@ -116,8 +107,7 @@ internal static class RebuffTideV4
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {
             if (next.LandedAge < 0f) return;
-            if (next.Position.z > .035f || !WindStepCast.GroundStepPathIsOpen(cast.Caster, World.world,
-                next.Position, next.Position, cast.Order.WorldScope, cast.WorldAbility))
+            if (next.Position.z > .035f || !PathOpen(cast, cast.Caster, next.Position, next.Position))
             {
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
                 return;
@@ -138,7 +128,7 @@ internal static class RebuffTideV4
         internal bool Released { get; private set; }
 
         private float Front(Vector2 point, Vector2 axis, float size, float lane) =>
-            LaneFront(cast.Caster, point, axis, lane, size, cast.Order.WorldScope, cast.WorldAbility);
+            LaneFront(cast, point, axis, lane, size);
 
         private void Prepare(in SpellFrame frame)
         {
@@ -169,15 +159,15 @@ internal static class RebuffTideV4
             });
             if (ground.Cells.Count > 0)
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point + axis * centre, direction: axis, ground: ground)));
-            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-            foreach (Actor actor in CombatTargeting.EnemiesAround(point, RebuffTideCast.Range * size, enemies))
+            foreach (var (id, foot) in cast.GroundTargets(point, RebuffTideCast.Range * size, false))
             {
-                Vector2 offset = actor.current_position - point;
+                Vector2 offset = (Vector2)foot - point;
                 float depth = Vector2.Dot(offset, axis), lane = Vector2.Dot(offset, side) / (HalfWidth * size);
-                if (!Grounded(actor) || !WorldSpellEffects.IncludesGround(ground, actor.current_position) ||
+                if ((cast.Local == null ? !Grounded(cast.ContactPerson(id)) : foot.z > .03f) ||
+                    !WorldSpellEffects.IncludesGround(ground, foot) ||
                     depth < Near || Mathf.Abs(lane) > 1f || depth > Front(point, axis, size, lane))
                     continue;
-                contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, actor.current_position, actor.id,
+                contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, foot, id,
                     Mathf.Abs(lane), axis, ground: ground)));
             }
         }

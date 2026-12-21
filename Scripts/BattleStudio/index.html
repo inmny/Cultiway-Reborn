@@ -33,7 +33,9 @@
           <div class="topline"><span id="caption"></span><button id="switch"></button></div>
           <div class="subtitles"><span id="ours"></span><span id="theirs"></span></div>
           <div class="controls">
-            <button id="play" aria-label="播放或暂停">▶</button><span id="time"></span
+            <button id="previousFrame" aria-label="上一帧" title="上一帧">‹</button>
+            <button id="play" aria-label="播放或暂停">▶</button>
+            <button id="nextFrame" aria-label="下一帧" title="下一帧">›</button><span id="time"></span
             ><input aria-label="回放进度" id="seek" type="range" min="0" max="1000" value="0" /><select
               aria-label="播放速度"
               id="speed"
@@ -48,6 +50,11 @@
         <section id="result" class="panel">
           <div class="row">
             <h2>实战记录</h2>
+            <select id="traceMode" aria-label="查看实战记录">
+              <option value="actions">我方出招</option>
+              <option value="contacts">双方接触</option>
+              <option value="effects">实际结果</option>
+            </select>
             <span id="totals"></span><button id="compare" hidden></button><button id="reuse">载入此局</button>
           </div>
           <div id="timeline"></div>

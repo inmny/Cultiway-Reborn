@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat.SkillV4;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
@@ -93,22 +94,22 @@ internal static partial class SandJawsCast
             Target != 0 && (other.Target == 0 || Time < other.Time || Time == other.Time && Target < other.Target);
     }
 
-    internal static void ReadFeet(Vector2 slot, float width, CombatTargeting.CastEnemies enemies,
+    internal static void ReadFeet(Vector2 slot, float width, WorldSpellCast cast,
         Dictionary<long, Vector2> output)
     {
         output.Clear();
         float reach = Mathf.Max(2.5f, new Vector2(Outside + Nose, .83f * width).magnitude + FootRadius);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(slot, reach, enemies))
+        foreach (var target in cast.Opponents(slot, reach))
         {
-            if (!actor.isInAir() && !actor.isFlying() &&
-                !actor.isInsideSomething() && !actor.asset.is_boat &&
-                actor.position_height <= GroundTolerance && actor.move_jump_offset.y <= GroundTolerance)
-                output[actor.id] = actor.current_position;
+            var actor = target.Person;
+            if (target.Foot.z > GroundTolerance || actor?.asset.is_boat == true) continue;
+            if (cast.Local == null && (actor.isInAir() || actor.isFlying() || actor.isInsideSomething() ||
+                actor.move_jump_offset.y > GroundTolerance)) continue;
+            output[target.Id] = target.Foot;
         }
     }
 
-    internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, string ability, Kingdom kingdom,
-        long source, Board board, in AbilityCapsule from, in AbilityCapsule to, out Vector2 point,
+    internal static float FirstBlock(WorldSpellCast cast, Board board, in AbilityCapsule from, in AbilityCapsule to, out Vector2 point,
         out Vector2 away, out long tileId, out string phase)
     {
         float first = float.PositiveInfinity;
@@ -121,8 +122,7 @@ internal static partial class SandJawsCast
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = map.GetTile(column, row);
-            if (IsDry(tile) && scope?.Allows(ability, tile) != false) continue;
+            if (cast.DryFoot(new Vector2(column, row), true)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, 0f);
             var solid = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
@@ -137,11 +137,13 @@ internal static partial class SandJawsCast
                 away.x == 0f ? Mathf.Clamp(edge.x, -.5f, .5f) : away.x * .5f,
                 away.y == 0f ? Mathf.Clamp(edge.y, -.5f, .5f) : away.y * .5f);
             first = at;
+            var tile = cast.Local == null ? World.world.GetTile(column, row) : null;
             tileId = tile?.tile_id ?? 0;
             phase = IsSolid(tile) ? "砂铰墙挡" : "砂铰到地界";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, source,
+        if (cast.Local == null && ConstructedAbilityService.TryClipCrossBlades(from, to,
+                cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id,
                 out float barrier, out Vector3 surface) && barrier < first)
         {
             first = barrier;
@@ -153,7 +155,7 @@ internal static partial class SandJawsCast
         return first;
     }
 
-    internal static Touch FirstFoot(MapBox map, ConstructionWorldScope scope, string ability, Board board,
+    internal static Touch FirstFoot(WorldSpellCast cast, Board board,
         Vector2 start, Vector2 end, float from, float to, float feetFrom, float feetTo, bool measuredAtEnd,
         Dictionary<long, Vector2> previousFeet, Dictionary<long, Vector2> feet, float block)
     {
@@ -168,7 +170,7 @@ internal static partial class SandJawsCast
             if (!previousFeet.TryGetValue(pair.Key, out Vector2 previous))
             {
                 if (!measuredAtEnd || block <= 1f) continue;
-                if (OpenAt(map, scope, ability, current) && AbilityPairSweep.Find(last, last, Foot(current), Foot(current),
+                if (cast.DryFoot(current, true) && AbilityPairSweep.Find(last, last, Foot(current), Foot(current),
                         out _, out Vector3 landed, out _))
                 {
                     var touch = new Touch(board, landed, to, pair.Key);
@@ -182,7 +184,7 @@ internal static partial class SandJawsCast
             if (!area.Intersects(AbilityContactIndex.Swept(before, after)) ||
                 !AbilityPairSweep.FindWithin(first, last, before, after, 0f, Mathf.Min(block, 1f), block,
                     out float at, out Vector3 point, out _) ||
-                !OpenAt(map, scope, ability, Vector3.Lerp(before.A, after.A, at))) continue;
+                !cast.DryFoot(Vector3.Lerp(before.A, after.A, at), true)) continue;
             var candidate = new Touch(board, point, Mathf.Lerp(from, to, at), pair.Key);
             if (candidate.Precedes(best)) best = candidate;
         }
@@ -192,12 +194,6 @@ internal static partial class SandJawsCast
     /// <summary>把脚掌放在原版脚位的贴地高度上。</summary>
     /// <param name="position">实际地图脚位。</param>
     private static AbilityCapsule Foot(Vector2 position) => new(0, position, position, FootRadius, null);
-
-    internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, string ability, Vector2 position)
-    {
-        WorldTile tile = TileAt(map, position);
-        return IsDry(tile) && scope?.Allows(ability, tile) != false;
-    }
 
     /// <summary>从实际地图位置找原版地块。</summary>
     /// <param name="map">本次施放所在的地图。</param>

@@ -21,7 +21,7 @@ internal static class ShadowSiphonV4
         AfterTravel = .025f,
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg),
-            new(SpellEventKind.Damage, SpellOperations.Bind(SendReturn, SpellOperations.DrainLife), SpellRepeat.OncePerPart)],
+            new(SpellEventKind.Damage, SendReturn, SpellRepeat.OncePerPart)],
     };
 
     private static Vector3 NearFoot(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .08f;
@@ -38,11 +38,11 @@ internal static class ShadowSiphonV4
     private static void SendReturn(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        Actor source = cast.Caster;
-        if (source?.data == null || !source.isAlive()) return;
-        ActorData identity = source.data;
+        var source = new SpellOperations.Recipient(cast, cast.LocalCaster?.Id ?? cast.Caster.id);
+        if (!source.Alive) return;
         SpellEvent hit = context.Result;
-        Vector3 receiver = ReturnPoint(source);
+        Vector3 Anchor() => source.Foot + Vector3.forward * (source.Height * .32f);
+        Vector3 receiver = Anchor();
         Vector2 outward = hit.DirectionOr(context.Part.Frame.Forward);
         float seconds = Mathf.Clamp(Vector2.Distance(hit.Point, receiver) / 14f, .16f, .28f);
         float restore = Mathf.Min(MaxRestore, hit.Amount);
@@ -50,7 +50,7 @@ internal static class ShadowSiphonV4
         {
             Origin = SpellOrigins.AtSource,
             Trajectory = (in CastStep step, float age) =>
-                ReturnPath(step.Origin, source.data == identity ? ReturnPoint(source) : receiver, outward,
+                ReturnPath(step.Origin, source.Alive ? Anchor() : receiver, outward,
                     Mathf.Clamp01(age / seconds)),
             Windup = CondenseTime,
             Duration = seconds,
@@ -58,14 +58,9 @@ internal static class ShadowSiphonV4
             GrowthSeconds = context.Part.Recipe.GrowthSeconds,
             Effects = [new(SpellEventKind.Expired, effect =>
             {
-                if (source.data != identity || !source.isAlive() || !cast.Allows(effect.Result.Point)) return;
-                float before = SpringHealCast.ReadLife(source).Current;
-                CombatResourceEffects.RestoreHealth(source, restore);
-                float gained = SpringHealCast.ReadLife(source).Current - before;
-                if (gained > 0f) effect.Emit(new SpellEvent(SpellEventKind.Healed, effect.Result.Point, source.id,
-                    gained, effect.Part.Frame.Forward));
+                source.Restore(effect, restore, effect.Result.Point);
             }, emits: SpellEventKind.Healed)],
-        }, new CastAim(hit.Point, receiver, -outward, source.id));
+        }, new CastAim(hit.Point, receiver, -outward, source.Id));
     }
 
     private sealed class ShadowShape(bool returning) : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts, ISpellPartArt

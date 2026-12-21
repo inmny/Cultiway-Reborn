@@ -69,6 +69,15 @@ public readonly struct ArtifactAbilityExecutionContext
     public readonly Entity artifact;
     public readonly ArtifactControlState control_state;
     internal readonly ArtifactSpellFollow Follow;
+    /// <summary>已借用的场内器身。周期能力使用这一轮冻结的部署位置。</summary>
+    internal readonly Combat.SkillV4.ArtifactBattle Battle;
+
+    internal ArtifactAbilityExecutionContext(ArtifactAbilityExecutionContext context, Combat.SkillV4.ArtifactBattle battle)
+    {
+        this = context;
+        Battle = battle;
+        if (controller.IsNull) effect_scale = 1f;
+    }
 
     public ArtifactAbilityExecutionContext(
         Entity controller,
@@ -311,6 +320,17 @@ public sealed class ArtifactActiveAbilityProfile
     public ArtifactActiveAbilityPrepareCondition CanPrepare;
     public ArtifactActiveAbilityCondition CanUse;
     public ArtifactActiveAbilityHandler TryUse;
+    /// <summary>一次器物投送实际用到的法体。原件、场内挂点和演武模型沿用同一份编排。</summary>
+    internal Func<ArtifactAbilityInstance, ArtifactProjection[]> Projection;
+    /// <summary>从原件的运动、接触和维持契约确定能否离开主图。消耗库存、生成社会身份的能力另需当地服务。</summary>
+    internal bool CarriesBody;
+    /// <summary>资源先验在申请控制权和扣款之前复核，实际消耗留到生效时。</summary>
+    internal Func<ArtifactAbilityExecutionContext, ArtifactAbilityInstance, bool> HasSupply;
+    internal Func<ArtifactAbilityInstance, Skills.ArtifactWaveCadence> Cadence;
+    internal bool Purifies;
+    /// <summary>通过成品编排生成阵位，也供原件启动。</summary>
+    internal Func<ArtifactAbilityInstance, Core.Skills.Spells.SpellSwarm> Formation;
+    internal bool Spatial => Projection != null || CarriesBody;
 }
 
 /// <summary>
@@ -392,6 +412,8 @@ public class ArtifactAbilityAsset : Asset
     public ArtifactAbilityAsset Activate(ArtifactActiveAbilityProfile profile)
     {
         active_use = profile ?? throw new ArgumentNullException(nameof(profile));
+        if (profile.Formation != null || lifecycle.tick_requires_activity && lifecycle.OnTick != null &&
+            profile.ResolveEffectRadius != null) profile.CarriesBody = true;
         if (profile.TryUse == null) throw new ArgumentException($"法器主动能力 {id} 缺少执行入口");
         return this;
     }
@@ -468,6 +490,7 @@ public class ArtifactAbilityAsset : Asset
         BaseSimObject target)
     {
         return ArtifactAbilityLifecycle.CanStartActive(this, context, ability, runtime) &&
+               active_use.HasSupply?.Invoke(context, ability) != false &&
                (active_use.CanPrepare?.Invoke(context, ability, runtime, target) ?? true);
     }
 
@@ -477,8 +500,17 @@ public class ArtifactAbilityAsset : Asset
         ArtifactAbilityRuntimeEntry runtime,
         in ActiveAbilityTarget target)
     {
-        return ArtifactAbilityLifecycle.CanStartActive(this, context, ability, runtime) &&
-               (active_use.CanUse?.Invoke(context, ability, runtime, target) ?? true);
+        if (!ArtifactAbilityLifecycle.CanStartActive(this, context, ability, runtime) ||
+            active_use.HasSupply?.Invoke(context, ability) == false) return false;
+        if (target.Space is { } space)
+        {
+            float range = active_use.ResolveRange?.Invoke(context, ability) ?? 0f;
+            if (!active_use.Spatial || !space.Valid(context.ResolveCarrierActor())) return false;
+            if (active_use.target_mode != ActiveAbilityTargetMode.Self && Vector2.Distance(space.Source.Foot, space.Target.Foot) > range)
+                return false;
+            return active_use.Projection != null || Combat.SkillV4.ArtifactBattle.CanStart(context, space, this);
+        }
+        return active_use.CanUse?.Invoke(context, ability, runtime, target) ?? true;
     }
 
     internal bool TryUseActive(
@@ -497,25 +529,31 @@ public class ArtifactAbilityAsset : Asset
             var orderRuntime = target.RuntimeData;
             orderRuntime.Origin = origin;
             orderRuntime.WorldScope = target.WorldScope;
-            var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea,
-                target.ExplicitTargets, target.AttackKingdom, orderRuntime, target.WorldScope);
+            var order = target.WithRuntime(orderRuntime);
             var follow = new ArtifactSpellFollow(id, context, order);
-            if (!active_use.TryUse(new ArtifactAbilityExecutionContext(context, follow), ability, ref runtime, target, origin))
+            var executionContext = new ArtifactAbilityExecutionContext(context, follow);
+            bool launched = target.Space == null
+                ? active_use.TryUse(executionContext, ability, ref runtime, target, origin)
+                : active_use.Projection != null
+                    ? ArtifactProjection.Launch(active_use.Projection(ability), executionContext, order, ability.ability_id)
+                    : Combat.SkillV4.ArtifactBattle.Launch(executionContext, ability, target.Space);
+            if (!launched)
             {
                 follow.Cancel();
                 return false;
             }
             payment?.Commit();
-            ArtifactAbilityLifecycle.CommitActive(this, context, ability, ref runtime);
+            ArtifactAbilityLifecycle.CommitActive(this, context, ability, ref runtime, target.Space == null);
             runtime.spell_follow?.Cancel();
             runtime.spell_follow = runtime.activity_kind == ArtifactAbilityActivityKind.None ? null : follow;
-            if (runtime.spell_follow == null) follow.Finish();
+            if (runtime.spell_follow == null && (target.Space == null || !active_use.CarriesBody)) follow.Finish();
             Entity execution = runtime.active_execution;
             if (!execution.IsNull && (execution.HasComponent<ArtifactSpatialAttackMotion>() ||
                 execution.HasComponent<ArtifactSwordArrayExecutionState>()))
                 execution.AddComponent(new ArtifactBladeFollow { Follow = follow });
         }
 
+        if (target.Space != null) return true;
         Vector3 targetPosition = target.Object != null && !target.Object.isRekt()
             ? target.Object.GetSimPos()
             : target.Position;

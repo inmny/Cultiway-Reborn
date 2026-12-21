@@ -22,12 +22,12 @@ internal static class DuneFanV4
         Duration = Travel,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(CollectContacts, SpellOperations.Touch), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, CollectContacts, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground | SpellEventKind.Obstacle | SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyEarthDamage, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Earth)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, SpellOperations.Damage(BaseDamage, Cultiway.Core.ElementComposition.Static.Earth), SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
         ],
     };
@@ -45,7 +45,7 @@ internal static class DuneFanV4
     /// <param name="world">本次施放的地图权限。</param>
     /// <param name="frame">本份砂扇的位置与尺寸。</param>
     private static DuneFanFootprint ReadFootprint(WorldSpellCast world, in SpellFrame frame) =>
-        new(World.world, frame.Position, FanScale(frame), tile => world.Allows(new Vector2(tile.x, tile.y)));
+        new(world, frame.Position, FanScale(frame));
 
     /// <summary>用最后一帧的扇面找中央落点、挡点和接地敌人，每个敌人只发一次触点。</summary>
     /// <param name="effect">这份砂扇展开到头时的事件。</param>
@@ -55,7 +55,7 @@ internal static class DuneFanV4
         SpellFrame frame = effect.Part.Frame;
         Vector2 origin = frame.Position;
         if (frame.Position.z > GroundHeight || !world.Allows(origin)) return;
-        if (!OpenGroundAt(origin))
+        if (world.Local != null ? !world.DryFoot(origin, false) : !OpenGroundAt(origin))
         {
             effect.Emit(new SpellEvent(SpellEventKind.Obstacle, origin));
             return;
@@ -77,29 +77,12 @@ internal static class DuneFanV4
         }
         else effect.Emit(new SpellEvent(SpellEventKind.Ground, front, ground: ground));
 
-        Actor caster = world.Caster;
-        var enemies = new CombatTargeting.CastEnemies(caster.id, world.Order.AttackKingdom ?? caster.kingdom,
-            effect.Part.Step.TargetId);
         var seen = new HashSet<long>();
-        foreach (var (target, point, _, stopped) in footprint.Contacts(frame.Forward, enemies))
+        foreach (var (target, point, _, stopped) in footprint.Contacts(frame.Forward, world, effect.Part.Step.TargetId))
             if (seen.Add(target) && (stopped || WorldSpellEffects.IncludesGround(ground, point)))
                 effect.Emit(new SpellEvent(stopped ? SpellEventKind.Obstacle : SpellEventKind.Actor, point, target, ground: stopped ? null : ground));
     }
 
-    /// <summary>按真实脚点请求土伤，收到标准结算后才报告扣血或护盾吸收。</summary>
-    /// <param name="effect">已确认的人物接触。</param>
-    private static void ApplyEarthDamage(SpellEffectContext effect)
-    {
-        var world = (WorldSpellCast)effect.World;
-        SpellEvent contact = effect.Result;
-        if (!world.Allows(contact.Point)) return;
-        var damage = CombatDamageEffects.PrepareDamage(world.Caster, BaseDamage * world.EffectScale,
-            ElementComposition.Static.Earth, damageOrigin: world.OriginFor(effect.Part));
-        if (!(damage.Damage > 0f)) return;
-
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
-            result => confirmed(WorldSpellEffects.DamageResult(contact, effect.Part.Frame.Forward, result, contact.Point))));
-    }
 
     /// <summary>沿四代的轨迹更新原砂扇画法，结算后让余砂在最后的位置散尽。</summary>
     private sealed class FanShape : SpellShape, IWorldSpellPlacement

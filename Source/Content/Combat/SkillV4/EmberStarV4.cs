@@ -32,17 +32,17 @@ internal static class EmberStarV4
         Contact = new(SpellEventKind.Interrupted, SpellEventKind.Interrupted),
         ContactEvents =
         [
-            new(SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(CollectCollapse, SpellOperations.Touch),
+            new(SpellEventKind.Pulse | SpellEventKind.Expired, CollectCollapse,
                 emits: SpellEventKind.Ground | SpellEventKind.Actor),
         ],
         Effects =
         [
-            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(ApplyPull, SpellOperations.Pull),
+            new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, ApplyPull,
                 emits: SpellEventKind.Pulled),
-            new(SpellEventKind.Actor, SpellOperations.Bind(ApplyBlastDamage, SpellOperations.Damage(EmberStarCast.BaseDamage, Cultiway.Core.ElementComposition.Static.Fire)), SpellRepeat.OncePerTarget,
+            new(SpellEventKind.Actor, ApplyBlastDamage, SpellRepeat.OncePerTarget,
                 emits: SpellEventKind.Damage | SpellEventKind.Blocked),
-            new(SpellEventKind.Pulse | SpellEventKind.Expired, SpellOperations.Bind(IgniteGround, SpellOperations.Ignite)),
-            new(SpellEventKind.Pulse, SpellOperations.Bind(ApplyResidualHeat, SpellOperations.Ignite)),
+            new(SpellEventKind.Pulse | SpellEventKind.Expired, IgniteGround),
+            new(SpellEventKind.Pulse, ApplyResidualHeat),
         ],
     };
 
@@ -73,7 +73,7 @@ internal static class EmberStarV4
         {
             Vector3 point = part.Recipe.Trajectory(part.Step, collapse);
             if (!charge.CanPull() || !charge.Cast.Allows(point, part.Step.FollowPermission) ||
-                !GroundCoverageV4.OpenGround(GroundCoverageV4.At(point)) || !charge.ConfirmPayment()) return;
+                !charge.Cast.DryFoot(point, true) || !charge.ConfirmPayment()) return;
             charge.Collapse(part.FrameAt(point, collapse));
             effect.Emit(new SpellEvent(SpellEventKind.Ground, charge.Centre, amount: charge.Radius));
         }
@@ -82,13 +82,13 @@ internal static class EmberStarV4
             BlastFront(charge.Radius, age - charge.BurstAt);
         if (front <= charge.Front) return;
         charge.Front = front;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(charge.Centre, front, charge.Enemies))
+        foreach (var actor in charge.Cast.Opponents(charge.Centre, front, part.Step.TargetId))
         {
-            Vector2 point = actor.current_position;
-            if (actor.position_height > 1.4f || !charge.Cast.Allows(point) || !charge.Hits.Add(actor.id)) continue;
+            Vector2 point = actor.Foot;
+            if (actor.Foot.z > 1.4f || !charge.Cast.Allows(point) || !charge.Hits.Add(actor.Id)) continue;
             float distance = Vector2.Distance(point, charge.Centre) / charge.Radius;
             effect.Emit(new SpellEvent(SpellEventKind.Actor,
-                new Vector3(point.x, point.y, actor.position_height), actor.id, BlastStrength(distance)));
+                new Vector3(point.x, point.y, actor.Foot.z), actor.Id, BlastStrength(distance)));
         }
     }
 
@@ -107,8 +107,22 @@ internal static class EmberStarV4
         if (!charge.AllowsPull(centre, radius)) return;
         charge.NextPull = frame.Age + PullInterval;
         float progress = frame.Age / collapse;
+        float speed = Mathf.Lerp(2.5f, 6.2f, progress);
+        float duration = Mathf.Min(PullInterval, remaining);
+        if (charge.Cast.Local is { } scene)
+        {
+            foreach (var body in charge.Cast.LocalTargets(centre, radius))
+            {
+                Vector2 inward = centre - (Vector2)body.Foot;
+                if (body.Foot.z > .03f || inward.sqrMagnitude < .0001f || !scene.ClearPath(body.Foot, centre) ||
+                    !charge.ConfirmPayment()) continue;
+                charge.RememberPull(body.Id, body.Foot, centre);
+                body.Push(charge.Cast.Now, Vector2.ClampMagnitude(inward, speed * duration), 0, duration);
+            }
+            return;
+        }
         EventSystemHub.Publish(new CombatGroundPull(charge.SourceId, charge.Kingdom, effect.Part.Step.TargetId,
-            centre, radius, Mathf.Lerp(2.5f, 6.2f, progress), Mathf.Min(PullInterval, remaining),
+            centre, radius, speed, duration,
             charge.Damage.AttackerPowerLevel, () => charge.CanPull() && charge.AllowsPull(centre, radius),
             (id, point) => charge.RememberPull(id, point, centre), charge.ConfirmPayment));
     }
@@ -118,14 +132,7 @@ internal static class EmberStarV4
     private static void ApplyBlastDamage(SpellEffectContext effect)
     {
         CoreCharge charge = ChargeFor(effect.Part);
-        SpellEvent contact = effect.Result;
-        if (!charge.Cast.Allows(contact.Point)) return;
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(charge.Damage, contact.Target, contact.Point,
-            contact.Amount, result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
+        if (charge.Cast.Allows(effect.Result.Point)) charge.Cast.QueueHit(effect, charge.Damage, effect.Result.Amount);
     }
 
     /// <summary>只在爆区扩大时提交新的点火范围，沿用原来的地块与建筑保护。</summary>
@@ -135,6 +142,18 @@ internal static class EmberStarV4
         CoreCharge charge = ChargeFor(effect.Part);
         if (charge.Front <= charge.IgnitedFront || !charge.Cast.Allows(charge.Centre)) return;
         charge.IgnitedFront = charge.Front;
+        if (charge.Cast.Local is { } scene)
+        {
+            float radius = charge.Front * HeatReach;
+            for (int y = Mathf.FloorToInt(charge.Centre.y - radius); y <= charge.Centre.y + radius; y++)
+            for (int x = Mathf.FloorToInt(charge.Centre.x - radius); x <= charge.Centre.x + radius; x++)
+            {
+                Vector2 point = new(x + .5f, y + .5f);
+                if ((point - charge.Centre).sqrMagnitude <= radius * radius && charge.Cast.DryFoot(point, false) &&
+                    scene.ClearPath(charge.Centre, point) && scene.Burning.Add(scene.Site(point))) scene.Changes++;
+            }
+            return;
+        }
         EventSystemHub.Publish(new CombatIgnition(charge.SourceId, charge.Kingdom, charge.Centre,
             new CombatFootprint(charge.Forward, 1f), charge.Front * HeatReach, 0f, charge.Cast.Order.WorldScope,
             charge.Combustion, null, null));
@@ -149,14 +168,13 @@ internal static class EmberStarV4
         float age = effect.Part.Frame.Age - charge.BurstAt;
         if (age < charge.NextHeat || age >= HeatLifetime || !charge.Cast.Allows(charge.Centre)) return;
         charge.NextHeat = age + HeatInterval;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(charge.Centre, charge.Radius * HeatReach, charge.Enemies))
+        var cast = charge.Cast;
+        foreach (var actor in cast.Opponents(charge.Centre, charge.Radius * HeatReach, effect.Part.Step.TargetId))
         {
-            if (actor.position_height > .25f || actor.current_tile?.Type.liquid != false ||
-                !charge.Cast.Allows(actor.current_position)) continue;
-            long id = actor.id;
-            Vector3 point = SpatialActorPose.Foot(actor);
-            effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(charge.Damage, id, point, HeatStrength,
-                _ => confirmed(default)));
+            if (actor.Foot.z > .25f || !cast.Allows(actor.Foot) ||
+                (cast.Local?.Wet(Vector2Int.FloorToInt(actor.Foot)) ?? actor.Person.current_tile?.Type.liquid != false)) continue;
+            cast.QueueHit(effect, charge.Damage, HeatStrength,
+                new SpellEvent(SpellEventKind.Actor, actor.Foot, actor.Id), report: false);
         }
     }
 
@@ -167,7 +185,7 @@ internal static class EmberStarV4
             throw new InvalidOperationException("烬星阵位还未准备");
 
     /// <summary>从四代的尺寸与轨迹读取烬星的原画法。</summary>
-    private sealed class StarShape : SpellShape, IWorldSpellContactFollow, IWorldSpellBody
+    private sealed class StarShape : SpellShape, IWorldSpellContactFollow, ISceneBody
     {
         /// <summary>可换阵位和轨迹，每份仍由真实扣血打断。</summary>
         /// <param name="recipe">四代合成后的配方。</param>
@@ -252,7 +270,7 @@ internal static class EmberStarV4
         internal WorldSpellCast Cast { get; }
         internal long SourceId { get; }
         internal Kingdom Kingdom { get; }
-        internal CombatTargeting.CastEnemies Enemies { get; }
+        private readonly long initialInjuries;
 
         /// <summary>这份坍缩首次触及的敌人和已经处理的地块。</summary>
         internal readonly HashSet<long> Hits = new();
@@ -276,24 +294,24 @@ internal static class EmberStarV4
         {
             this.part = part;
             Cast = world;
-            SourceId = world.Caster.id;
-            Kingdom = world.AttackKingdom ?? world.Caster.kingdom;
-            Enemies = new CombatTargeting.CastEnemies(SourceId, Kingdom, part.Step.TargetId);
-            ActorExtend.HealthLossConfirmed += OnHealthLost;
+            SourceId = world.LocalCaster?.Id ?? world.Caster.id;
+            Kingdom = world.AttackKingdom ?? world.Caster?.kingdom;
+            initialInjuries = world.LocalCaster?.Injuries ?? 0;
+            if (world.Local == null) ActorExtend.HealthLossConfirmed += OnHealthLost;
         }
 
         /// <summary>首次牵引前确认许可并结算原灵力费用和恢复时间。</summary>
         public bool CanRelease()
         {
             if (!CanPull() || !((ISpellWorld)Cast).CanPlace(part.Step, part.Volume)) return false;
-            Damage = PrepareFireDamage(Cast.Caster, Cast.EffectScale, Cast.OriginFor(part));
+            Damage = Cast.PrepareHit(part, BaseDamage, ElementComposition.Static.Fire);
             return true;
         }
 
         internal bool ConfirmPayment()
         {
             if (part.EffectPaid) return true;
-            if (!CanPull() || !Cast.ConfirmEffect(part, () => EmberStarSkills.BeginRecovery(Cast.Caster.GetExtend())))
+            if (!CanPull() || !Cast.ConfirmEffect(part, () => Cast.Local != null || EmberStarSkills.BeginRecovery(Cast.Caster.GetExtend())))
                 return false;
             return true;
         }
@@ -305,6 +323,7 @@ internal static class EmberStarV4
         public void CollectContacts(in SpellFrame next, List<SpellContact> results, WorldSpellBrush brush)
         {
             this.brush = brush;
+            if (Cast.LocalCaster is { } author && author.Injuries != initialInjuries) interrupted = true;
             if (!Collapsed && (interrupted || !Cast.Allows(part.Recipe.Trajectory(part.Step,
                     Mathf.Min(next.Age, CollapseAfter(part.Recipe.Duration))))))
                 results.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position)));
@@ -321,7 +340,7 @@ internal static class EmberStarV4
         }
 
         /// <summary>参与实际受力结算前再次检查阵位和任务。</summary>
-        internal bool CanPull() => !ended && !interrupted && !Collapsed && Cast.Caster.isAlive() &&
+        internal bool CanPull() => !ended && !interrupted && !Collapsed && (Cast.LocalCaster?.Alive ?? Cast.Caster.isAlive()) &&
             Cast.Order.WorldScope?.IsValid() != false;
 
         /// <summary>牵引入口对整片范围作用，有任务边界时确保整个牵引区都获准。</summary>
@@ -340,7 +359,7 @@ internal static class EmberStarV4
             Radius = BlastRadius * GroundScale(frame.Size);
             Forward = frame.Forward;
             BurstAt = frame.Age;
-            ActorExtend.HealthLossConfirmed -= OnHealthLost;
+            if (Cast.Local == null) ActorExtend.HealthLossConfirmed -= OnHealthLost;
 
             float visual = part.Recipe.ArtScale;
             float scale = GroundScale(frame.Size) * visual;
@@ -368,10 +387,10 @@ internal static class EmberStarV4
             foreach (var entry in pulledFrom)
             {
                 if (confirmedPulls.Contains(entry.Key)) continue;
-                Actor actor = World.world.units.get(entry.Key);
-                if (actor?.isAlive() != true) continue;
+                var actor = new SpellOperations.Recipient(Cast, entry.Key);
+                if (!actor.Alive) continue;
                 var (point, centre) = entry.Value;
-                Vector2 current = actor.current_position;
+                Vector2 current = actor.Foot;
                 if ((current - centre).sqrMagnitude >= (point - centre).sqrMagnitude - .02f) continue;
                 confirmedPulls.Add(entry.Key);
                 effect.Emit(new SpellEvent(SpellEventKind.Pulled, current, entry.Key));
@@ -382,7 +401,7 @@ internal static class EmberStarV4
         public void Dispose()
         {
             ended = true;
-            ActorExtend.HealthLossConfirmed -= OnHealthLost;
+            if (Cast.Local == null) ActorExtend.HealthLossConfirmed -= OnHealthLost;
         }
     }
 }

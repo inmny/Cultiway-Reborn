@@ -91,6 +91,7 @@ internal sealed class SubWorldWorldInputRouter
         {
             manager.SelectFromWorldView(runtime.InstanceId);
             if (Config.isEditor && !runtime.Automatic && toolWorld == runtime.InstanceId && UseTool(runtime, tile)) return;
+            if (manager.ObservePassage(runtime, tile)) return;
             runtime.TryGetActorAtTile(tile, out selectedLocal);
             selectedWorld = runtime.InstanceId;
             Inspect(runtime, tile);

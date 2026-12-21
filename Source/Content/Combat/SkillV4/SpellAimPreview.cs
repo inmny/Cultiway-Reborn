@@ -137,9 +137,9 @@ internal sealed partial class WorldSpellCast
     /// <summary>人物收势后只显示仍在作用的最新法体，余光和未离手的下一拍不计入。</summary>
     internal static float RemainingEffect(Actor actor)
     {
-        for (int i = active.Count - 1; i >= 0; --i)
+        for (int i = Main.Active.Count - 1; i >= 0; --i)
         {
-            var cast = active[i];
+            if (Main.Active[i] is not WorldSpellCast cast) continue;
             if (cast.caster != actor || cast.reflectionCount != 0) continue;
             foreach (var part in cast.runner.Parts)
             {

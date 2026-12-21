@@ -16,20 +16,20 @@ internal static class StoneSkinV4
         Duration = .01f,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(WorldSpellEffects.TouchCasterAndGround, SpellOperations.AtCaster), SpellRepeat.OncePerPart,
+            new(SpellEventKind.Expired, WorldSpellEffects.TouchCasterAndGround, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Actor | SpellEventKind.Ground),
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, SpellOperations.Bind(GuardCaster, SpellOperations.Status("stone_skin", StoneSkinCast.Duration)), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, SpellOperations.OnPerson(GuardCaster, "stone_skin", StoneSkinCast.Duration), SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
         ],
     };
 
     private static void GuardCaster(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        Actor person = cast.Caster;
-        if (person?.data == null || person.id != context.Result.Target || !CanStart(person)) return;
+        Actor person = cast.PresentAuthor;
+        if (person?.data == null || cast.ContactPerson(context.Result.Target) != person || !CanStart(person)) return;
         context.EmitStatus(GiveArmor(person, person, Duration, ArmorBonus * cast.EffectScale));
     }
 

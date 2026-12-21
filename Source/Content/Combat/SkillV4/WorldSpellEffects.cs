@@ -109,15 +109,14 @@ internal static class WorldSpellEffects
         Vector3 point = context.Result.Point;
         Vector2 direction = context.Part.Frame.Forward;
         if (!cast.Allows(point)) return;
-        if (point.z <= .01f && GroundCoverageV4.OpenGround(World.world.GetTile(Mathf.FloorToInt(point.x),
-                Mathf.FloorToInt(point.y))))
+        if (point.z <= .01f && (cast.Local != null ? cast.DryFoot(point, true) :
+            GroundCoverageV4.OpenGround(World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)))))
             context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)point, direction: direction));
-        Actor caster = cast.Caster;
-        if (caster?.data == null || !caster.isAlive()) return;
-        Vector3 foot = SpatialActorPose.Foot(caster);
+        if (!(cast.LocalCaster?.Alive ?? cast.Caster?.isAlive() == true)) return;
+        Vector3 foot = cast.Foot;
         float radius = context.Part.Volume.Half.x;
         if ((foot - point).sqrMagnitude <= radius * radius && cast.Allows(foot))
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, caster.id, direction: direction));
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, cast.LocalCaster?.Id ?? cast.Caster.id, direction: direction));
     }
 
     internal static bool FriendlyWithin(WorldSpellCast cast, Actor actor, float range) =>
@@ -133,39 +132,29 @@ internal static class WorldSpellEffects
         if (!cast.Allows(point)) return;
         float reach = context.Part.Volume.Half.x;
         float nearest = reach * reach;
-        Actor chosen = null;
-        foreach (Actor actor in CombatTargeting.CandidateChunks(point, reach))
+        long chosen = 0;
+        Vector3 foot = default;
+        if (cast.Local != null)
+        {
+            foreach (var friend in cast.LocalTargets(point, reach, true))
+                if (Vector2.Distance(friend.Foot, cast.Foot) <= range && (friend.Person == null || ready(friend.Person)))
+                    Consider(friend.Id, friend.Foot);
+        }
+        else foreach (Actor actor in CombatTargeting.CandidateChunks(point, reach))
         {
             if (!FriendlyWithin(cast, actor, range) || !ready(actor)) continue;
-            float gap = (SpatialActorPose.Foot(actor) - point).sqrMagnitude;
-            if (gap > nearest || gap == nearest && chosen != null && actor.id >= chosen.id) continue;
-            chosen = actor;
+            Consider(actor.id, SpatialActorPose.Foot(actor));
+        }
+        if (chosen != 0) context.Emit(new SpellEvent(SpellEventKind.Actor, foot, chosen, direction: context.Part.Frame.Forward));
+
+        void Consider(long id, Vector3 position)
+        {
+            float gap = (position - point).sqrMagnitude;
+            if (gap > nearest || gap == nearest && chosen != 0 && id >= chosen || !cast.Allows(position)) return;
+            chosen = id;
+            foot = position;
             nearest = gap;
         }
-        if (chosen != null)
-            context.Emit(new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(chosen), chosen.id,
-                direction: context.Part.Frame.Forward));
-    }
-
-    internal static IEnumerator ConfirmSlide(MapBox map, WorldSpellCast cast, Actor target, Vector2 start,
-        Vector2 direction, float slideTime, float finish, float minimum, bool reportBlocked, Action<SpellEvent> confirm)
-    {
-        ActorData identity = target.data;
-        double began = map.getCurWorldTime();
-        while (map == World.world && !cast.Ended && target.data == identity && target.isAlive() &&
-            map.getCurWorldTime() - began < finish &&
-            (map.getCurWorldTime() - began < slideTime || ConstructedActorImpulse.Owns(target)))
-            yield return null;
-        if (map != World.world || cast.Ended || target.data != identity || !target.isAlive() || target.under_forces)
-        {
-            confirm(default);
-            yield break;
-        }
-        Vector3 foot = SpatialActorPose.Foot(target);
-        float moved = Vector2.Dot((Vector2)foot - start, direction);
-        SpellEventKind kind = moved >= minimum ? SpellEventKind.Arrived :
-            reportBlocked ? SpellEventKind.Blocked : SpellEventKind.None;
-        confirm(new SpellEvent(kind, foot, target.id, moved, direction));
     }
 
     /// <summary>给只在触地时作用的形体提供实际落区。</summary>
@@ -195,32 +184,42 @@ internal static class WorldSpellEffects
             WorldInfluence.Contact(context, ground);
             context.Part.NextSurfaceAt = context.Part.Frame.Age + .4f;
         }
-        if (world.Local != null)
+        long selected = preferSelected ? context.Part.Step.TargetId : 0L;
+        foreach (var target in world.Opponents(point, radius, selected))
         {
-            foreach (var target in world.LocalTargets(point, radius))
-            {
-                var foot = target.Foot;
-                if ((relativeHeight ? Mathf.Abs(foot.z - point.z) : foot.z) > footHeight || !IncludesGround(ground, foot)) continue;
-                Vector2 away = foot - point;
-                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id,
-                    direction: away.sqrMagnitude > 1e-6f ? away.normalized : context.Part.Frame.Forward,
-                    ground: ground, recipientFoot: foot));
-            }
-            return;
-        }
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom,
-            preferSelected ? context.Part.Step.TargetId : 0L);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(point, radius, enemies))
-        {
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            float difference = relativeHeight ? Mathf.Abs(foot.z - context.Result.Point.z) : foot.z;
-            if (difference > footHeight || (skipSwimming && actor.isAffectedByLiquid()) ||
-                accepts?.Invoke(actor) == false || !world.Allows(foot) || !IncludesGround(ground, foot)) continue;
-            Vector2 outward = (Vector2)(foot - point);
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id,
+            Vector3 foot = target.Foot;
+            float difference = relativeHeight ? Mathf.Abs(foot.z - point.z) : foot.z;
+            if (difference > footHeight || !world.Allows(foot) || !IncludesGround(ground, foot)) continue;
+            if (skipSwimming && (world.Local?.Wet(Vector2Int.FloorToInt(foot)) ?? target.Person.isAffectedByLiquid())) continue;
+            if (world.Local == null && accepts?.Invoke(target.Person) == false) continue;
+            Vector2 outward = foot - point;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id,
                 direction: outward.sqrMagnitude > 1e-6f ? outward.normalized : context.Part.Frame.Forward,
                 ground: ground, recipientFoot: foot));
         }
+    }
+
+    /// <summary>回声与点落物只选一个真正符合条件的脚点。同距时以场内身份定序。</summary>
+    internal static void ContactNearestFoot(SpellEffectContext context, float radius, Vector2 direction,
+        Predicate<Actor> grounded)
+    {
+        var cast = (WorldSpellCast)context.World;
+        Vector2 centre = context.Result.Point;
+        long nearest = 0;
+        Vector3 foot = default;
+        float best = radius * radius;
+        foreach (var target in cast.Opponents(centre, radius))
+        {
+            if (!cast.Allows(target.Foot) || (cast.Local == null ? !grounded(target.Person) :
+                target.Foot.z > .0001f || !cast.DryFoot(target.Foot, false))) continue;
+            float distance = ((Vector2)target.Foot - centre).sqrMagnitude;
+            if (distance > best || distance == best && nearest != 0 && target.Id >= nearest) continue;
+            best = distance;
+            nearest = target.Id;
+            foot = target.Foot;
+        }
+        if (nearest != 0)
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, nearest, direction: direction, recipientFoot: foot));
     }
 
     /// <summary>将本次真正生效的地格交给整阵，包括没有人物的阵位。</summary>
@@ -259,21 +258,7 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         if (!world.Allows(touch.Point)) return;
-        amount *= context.Part.Recipe.Potency;
-        if (world.Local != null)
-        {
-            world.QueueLocal(context, amount, element);
-            return;
-        }
-        var hit = CombatDamageEffects.PrepareDamage(world.Caster, amount * world.EffectScale * context.Part.RemainingForce, element,
-            damageOrigin: world.OriginFor(context.Part));
-        Vector2 direction = touch.DirectionOr(context.Part.Frame.Forward);
-        context.AwaitImpact(confirm => CombatDamageEffects.QueueContact(hit, touch.Target, touch.Point, 1f, report =>
-        {
-            Actor actor = World.world.units.get(touch.Target);
-            Vector2? foot = actor?.data == null ? touch.RecipientFoot : (Vector2)SpatialActorPose.Foot(actor);
-            confirm(DamageResult(touch, direction, report, foot));
-        }));
+        world.QueueHit(context, world.PrepareHit(context.Part, amount, element), 1f);
     }
 
     /// <summary>穿行与接续共用已经确认的生命差和护盾吸收量。</summary>

@@ -139,7 +139,7 @@ internal static class StatusService
         var receipt = Confirm(new StatusReceipt(target, status, pulses.Id, remaining,
             kind: kind, Amount: amount, serial: ++pulses.Serial));
         if (!HeldBy(status, target) || !status.HasComponent<StatusAnimationState>()) return;
-        status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
+        status.GetComponent<StatusAnimationState>().PulseTime = CombatControl.LocalTime(target);
         PublishVisual(new StatusVisualChange(receipt, status.GetComponent<StatusComponent>().Type.SpatialSettings,
             StatusVisualPhase.Pulse, amount));
     }
@@ -320,11 +320,15 @@ internal static class StatusService
     private static void Attach(ActorExtend owner, Entity status)
     {
         owner.E.AddRelation(new StatusRelation { status = status });
+        if (ModClass.I.SubWorldManager?.IsAway(owner.Base) == true && status.GetIncomingLinks<StatusRelation>().Count == 1)
+            status.AddTag<Systems.Logic.TagResidentTime>();
+        else if (status.Tags.Has<Systems.Logic.TagResidentTime>())
+            status.RemoveTag<Systems.Logic.TagResidentTime>();
         if (status.HasComponent<StatusAnimationState>())
         {
             ref StatusAnimationState view = ref status.GetComponent<StatusAnimationState>();
             view.HasStart = true;
-            view.StartTime = World.world.getCurWorldTime();
+            view.StartTime = CombatControl.LocalTime(owner.Base);
         }
         owner.Base.setStatsDirty();
     }

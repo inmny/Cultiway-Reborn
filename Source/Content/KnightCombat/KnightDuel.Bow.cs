@@ -37,14 +37,13 @@ internal sealed partial class KnightDuel
         {
             var shot = KnightWeaponTechniques.ArrowPath(hand, aim, kind, technique.ActiveUse.Maneuver.Range, cadence, i, count, strong);
             var speed = PatchConstructedProjectileBarrier.ArrowVelocity(hand, shot.Point, shot.Time, shot.Height);
-            arrows.Add(new Flight(hand, speed, age, shot.Time, kind, strong, technique.AiDamageMultiplier * (stage == 2 ? 1.45f : 1f)));
+            arrows.Add(new Flight(hand, speed, age, shot.Time, kind, strong, KnightWeaponTechniques.ArrowStrength(technique.AiDamageMultiplier, stage)));
         }
     }
 
     private void Fly(SubWorldCombat scene, float time, Action<SpellEvent> report)
     {
         bow.Begin(time);
-        var body = ActorHitBoundary.Create(enemy.Foot, Height, Vector3.zero);
         for (int i = arrows.Count - 1; i >= 0; i--)
         {
             Flight flight = arrows[i];
@@ -52,16 +51,17 @@ internal sealed partial class KnightDuel
             Vector3 point = flight.At(t);
             Vector2 forward = ((Vector2)(point - flight.Last)).normalized;
             PatchKnightArrowFollows.DrawWake(bow, point, forward, flight.Kind, flight.Strong);
-            var from = new AbilityCapsule(0, flight.Last, flight.Last, .09f, "iron");
-            var to = new AbilityCapsule(0, point, point, .09f, "iron");
-            if (enemy.Alive && AbilityPairSweep.Find(from, to, body, body, out _, out Vector3 hit, out _))
+            float damage = Strength * flight.Power;
+            SceneFlight.Sweep(scene, caster, flight.Last, point, .09f, damage, i, (victim, hit) =>
             {
-                var result = WorldSpellCast.ResolveLocal(scene, enemy, Strength * flight.Power, ElementComposition.Static.Iron);
-                var touch = new SpellEvent(SpellEventKind.Actor, hit, enemy.Id, direction: forward);
-                report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, enemy.Foot));
-                arrows.RemoveAt(i);
-            }
-            else if (t >= flight.Duration) arrows.RemoveAt(i);
+                arrows.Remove(flight);
+                if (victim == null) return;
+                var result = Equipped ? WorldSpellCast.Strike(scene, caster, victim, damage, ElementComposition.Static.Iron, hit)
+                    : WorldSpellCast.ResolveLocal(scene, victim, damage, ElementComposition.Static.Iron, caster.Power, hit, caster);
+                var touch = new SpellEvent(SpellEventKind.Actor, hit, victim.Id, direction: forward);
+                report?.Invoke(WorldSpellEffects.DamageResult(touch, forward, result, victim.Foot));
+            });
+            if (t >= flight.Duration) arrows.RemoveAt(i);
             else flight.Last = point;
         }
         bow.Publish();

@@ -40,6 +40,7 @@ public sealed class YuanshenNodeTaskSystem
             task.update_elapsed %= UpdateInterval;
             Actor ownerBase = World.world?.units?.get(state.owner_actor_id);
             if (ownerBase == null || ownerBase.isRekt()) return;
+            if (state.role == YuanshenNodeRole.DharmaForm && ModClass.I.SubWorldManager.IsAway(ownerBase)) return;
             ActorExtend owner = ownerBase.GetExtend();
             double now = World.world?.getCurWorldTime() ?? 0d;
             if (task.expires_at > 0d && task.expires_at <= now)

@@ -1,0 +1,104 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Core;
+using Cultiway.Content;
+using Cultiway.Content.KnightCombat;
+using UnityEngine;
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立游戏");
+Game.Resume();
+Config.paused = true;
+await Game.NextFrame();
+const BindingFlags all = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+object Read(object o, string key) => o.GetType().GetField(key, all)?.GetValue(o) ?? o.GetType().GetProperty(key, all)?.GetValue(o);
+object Call(object o, string name, params object[] args) => o.GetType().GetMethod(name, all).Invoke(o, args);
+void Set(object o, string key, object value) => o.GetType().GetField(key, all).SetValue(o, value);
+var assembly = typeof(ActorExtend).Assembly;
+void Check(bool ok, string name) { if (!ok) throw new Exception(name); }
+
+// 同时起手，只改变两人的初始距离。枪尖先触人和先撞盾都只许确认一次。
+var api = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellRehearsal");
+var create = api.GetMethod("TryTechnique", all);
+using var shield = (IDisposable)create.Invoke(null, new object[] { KnightTechniques.ShieldBrace, "shield", null });
+var template = Read(shield, "Weapon");
+var results = new List<object>();
+foreach (float gap in new[] { 2f, 3f, 4f, 5f, 6f })
+{
+    using var spear = (IDisposable)create.Invoke(null, new object[] { KnightTechniques.SpearBreach, "spear", null });
+    var scene = Read(spear, "Scene");
+    var bodies = (IList)Read(scene, "Fighters");
+    var defender = bodies[1];
+    Call(defender, "Move", (Vector3)Read(bodies[0], "Foot") + Vector3.right * gap);
+    var root = ((Component)Read(spear, "viewport")).transform;
+    using var guard = (IDisposable)Activator.CreateInstance(template.GetType(), all, null,
+        new object[] { KnightTechniques.ShieldBrace, "shield", Read(template, "plan"), root, null}, null);
+    Set(defender, "Weapon", guard);
+    Call(guard, "Start", scene, false, defender, bodies[0]);
+    for (int i = 0;i < 80; i++) Call(spear, "Advance", .035f);
+    var rewind = Read(Read(Read(scene, "Casts"), "Constructions"), "Rewinds");
+    int blocked = (int)Read(scene, "Intercepts"), damage = (int)Read(scene, "HealthLost");
+    Check((int)rewind > 0, "预测未退到接触点");
+    Check(gap == 2f ? blocked == 0 && damage > 0 : blocked == 1 && damage == 0,
+        $"枪盾接触次序异常 {gap} 格，挡实 {blocked}，扣血 {damage}");
+    results.Add(new { gap, blocked, damage, rewind });
+}
+
+
+// 固定目标和同盟，只有召唤体能移动与出手。先封路，开路后在途中定身。
+object Trial()
+{
+    var sceneType = assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldCombat");
+    var tileType = assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+    var scene = Activator.CreateInstance(sceneType, all, null, new object[] { 32, 1000f }, null);
+    var clock = Read(scene, "Clock");
+    var batch = Read(scene, "Casts");
+    var grid = Read(scene, "Grid");
+    void Step(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Call(clock, "Accumulate", .035f, true);
+            while ((bool)Read(clock, "HasPendingTick"))
+            {
+                Call(clock, "CompleteTick");
+                Call(scene, "Flush");
+                Call(batch, "AdvanceTo", Read(scene, "Time"));
+            }
+        }
+    }
+    var start = new Vector3(10.5f, 12.5f, 0);
+    var owner = Call(scene, "Add", start - Vector3.right, true, "human", 120);
+    var foe = Call(scene, "Add", start + 5 * Vector3.right, false, "human", 120);
+    var ally = Call(scene, "Add", start + Vector3.right, true, "human", 120);
+    object Summon(double lifetime) => Call(scene, "Summon", start, owner, Actors.GhostFire.id, lifetime, 70);
+    int Health(object body) => (int)Read(body, "Health");
+    var spirit = Summon(6d);
+    var barrier = Call(scene, "Site", (Vector2)start + Vector2.right * 2);
+    void Wall(string surface) => Call(grid, "SetTile", barrier, Activator.CreateInstance(tileType, new object[] { TileLibrary.soil_high.id, surface }));
+    Wall(TopTileLibrary.wall_iron.id);
+    Step(46);
+    Check(Health(foe) == 120 && (Vector3)Read(spirit, "Foot") == start, "穿墙");
+    Wall(null);
+    Step(8);
+    var midway = (Vector3)Read(spirit, "Foot");
+    Call(spirit, "Apply", "bound", Read(scene, "Time"), .75d, 0f);
+    Step(18);
+    Check(midway.x > start.x && midway == (Vector3)Read(spirit, "Foot") && Health(foe) == 120, "追击或定身");
+    Step(73);
+    int lost = 120 - Health(foe);
+    Check(lost > 0 && Health(owner) == 120 && Health(ally) == 120, "没有攻击敌人或误伤友军");
+    Step(28);
+    Check(!(bool)Read(spirit, "Active") && !(bool)Read(batch, "HasOwners"), "寿尽未撤");
+    var fallen = Summon(6d);
+    Set(fallen, "Health", 0);
+    Step(2);
+    Check(!(bool)Read(fallen, "Active"), "阵亡未撤");
+    var recalled = Summon(6d);
+    Call(owner, "Depart");
+    Step(45);
+    Check(!(bool)Read(recalled, "Active") && !(bool)Read(batch, "HasOwners"), "主人离场未撤");
+    Call(scene, "Close");
+    return new { distance = midway.x - start.x, lost, closed = Read(scene, "Closed") };
+}
+return new { duels = results, summons = Trial() };

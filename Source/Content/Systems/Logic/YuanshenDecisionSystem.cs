@@ -51,7 +51,7 @@ public sealed class YuanshenDecisionSystem : QuerySystem<ActorBinder, Yuanshen, 
     private void Think(ActorExtend actor)
     {
         Actor owner = actor.Base;
-        if (actor.HasComponent<YuanshenBodilessTransitState>()) return;
+        if (ModClass.I.SubWorldManager.IsAway(owner) || actor.HasComponent<YuanshenBodilessTransitState>()) return;
         bool recoveryTookOver = TryHandleBodyRecovery(actor);
         if (HasLiveCombatTarget(owner))
         {

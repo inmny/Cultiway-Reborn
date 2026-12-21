@@ -152,10 +152,9 @@ public partial class ArtifactAbilities
         float _)
     {
         if (runtime.GetBoolean(ImpactDone) ||
-            World.world.getCurWorldTime() - runtime.activity_started_at < ability.GetNumber(ImpactDelay)) return;
+            (context.Battle?.Time ?? World.world.getCurWorldTime()) - runtime.activity_started_at < ability.GetNumber(ImpactDelay)) return;
 
-        ArtifactDeployment deployment = context.artifact.GetComponent<ArtifactDeployment>();
-        Vector3 position = deployment.origin;
+        Vector3 position = context.Battle?.Centre ?? context.artifact.GetComponent<ArtifactDeployment>().origin;
         float strength = ability.GetNumber(DamageMultiplier);
         var contact = new ArtifactAreaContact(ability.GetNumber(StatusDuration),
             ability.GetNumber(ForceStrength) * context.effect_scale, damageFirst: true);
@@ -163,10 +162,11 @@ public partial class ArtifactAbilities
         if (!ArtifactAreaConstruction.Start(context, MountainSealFall, aim, ActiveAbilityUseOrigin.Reaction,
                 position, ability.GetNumber(EffectRadius), .42f, contact, "seal_crush", ElementComposition.Static.Earth,
                 SkillContext.DefaultStrength * strength, matter: "earth", strike: .025f,
-                drawing: ArtifactCombatDrawing.Find(context.artifact))) return;
+                drawing: context.Battle == null ? ArtifactCombatDrawing.Find(context.artifact) : null)) return;
 
         runtime.SetBoolean(ImpactDone, true);
-        ArtifactManifestationTools.AlignDeploymentAnchor(context.artifact, deployment);
+        if (context.Battle != null) return;
+        ArtifactManifestationTools.AlignDeploymentAnchor(context.artifact, context.artifact.GetComponent<ArtifactDeployment>());
         ArtifactAbilityVisuals.Emit(
             context,
             ability,
@@ -318,7 +318,7 @@ public partial class ArtifactAbilities
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
             result.Status(source, target, StatusEffects.Silence, duration, ArtifactResultMark.Bind);
-            result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(target, drain),
+            result.Report(SpellEventKind.ResourceDrained, result.Drain(target, drain),
                 ArtifactResultMark.Spirit);
         }, damageFirst: false);
         StartPaidArtifactArea(context, SpellBanningEdict, ability, interval, "edict_seal", contact,
@@ -380,6 +380,7 @@ public partial class ArtifactAbilities
             ai_weight = 6,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
             CanUse = CanTargetHostileActor,
+            CarriesBody = true,
             TryUse = ApplyMeridianSealing,
         });
     }
@@ -391,7 +392,7 @@ public partial class ArtifactAbilities
         in ActiveAbilityTarget target,
         ActiveAbilityUseOrigin origin)
     {
-        Actor victim = target.Object.a;
+        Actor victim = target.Object?.a;
         float strength = ability.GetNumber(StatusStrength);
         float duration = ability.GetNumber(StatusDuration);
         float drain = ability.GetNumber(DrainAmount) * context.effect_scale;
@@ -399,15 +400,15 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, recipient, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            var first = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Slow, duration, source, S.multiplier_speed, -strength);
-            var second = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Weaken, duration, source, S.multiplier_damage, -strength);
+            var first = result.Apply(recipient, StatusEffects.Slow, duration, source, S.multiplier_speed, -strength);
+            var second = result.Apply(recipient, StatusEffects.Weaken, duration, source, S.multiplier_damage, -strength);
             result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
-            result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(recipient, drain),
+            result.Report(SpellEventKind.ResourceDrained, result.Drain(recipient, drain),
                 ArtifactResultMark.Spirit);
         });
-        float radius = Mathf.Clamp(SpatialActorPose.Height(victim) * .68f, .38f, 3f);
+        float radius = Mathf.Clamp((context.Battle?.TargetHeight ?? SpatialActorPose.Height(victim)) * .68f, .38f, 3f);
         return ArtifactAreaConstruction.Start(context, MeridianSealing, target, origin,
-            victim.current_position, radius, .53f, contact, "meridian_seal", ElementComposition.Static.empty,
+            context.Battle?.Centre ?? victim.current_position, radius, .53f, contact, "meridian_seal", ElementComposition.Static.empty,
             strike: .045f, selectedTargetOnly: true, visualInstance: ability.instance_id);
     }
 

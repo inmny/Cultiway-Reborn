@@ -21,7 +21,11 @@ internal static class TimeStopV4
     private const float EdgeTolerance = .0001f;
 
     /// <summary>主线程在释放和收尾时换数组。原版人物更新可能并行，只读已发布的内容。</summary>
-    private static volatile Field[] fields = Array.Empty<Field>();
+    internal sealed class Areas
+    {
+        /// <summary>一场内所有仍在作用的区域，工作线程只读已发布的数组。</summary>
+        internal volatile Field[] Fields = Array.Empty<Field>();
+    }
 
     /// <summary>技能栏指定地点后，通过四代入口施放。</summary>
     internal static BasicSpellDefinition Definition => SpellV4Content.Register(Id, "TimeStop", "entropy", Recipe, 16f, Radius);
@@ -34,86 +38,83 @@ internal static class TimeStopV4
         Windup = .38f,
         Duration = Duration,
         PublicDecorations = [SpellV4Decorations.Time],
-        Effects = [new(SpellEventKind.Released, SpellOperations.Bind(Start, SpellOperations.Freeze), SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Released, Start, SpellRepeat.OncePerPart)],
     };
 
     /// <summary>一处区域对应唯一的实际法术实例、施术人物资料和地图。</summary>
-    private sealed class Field(SpellInstance part, MapBox map, ActorData caster, SpellVolume area, double endsAt)
+    internal sealed class Field(SpellInstance part, object caster, SpellVolume area, double endsAt)
     {
-        /// <summary>只有该实例的收尾可以移除本条记录。</summary>
+        /// <summary>只有原始实例可以移除这片区域。</summary>
         internal readonly SpellInstance Part = part;
-
-        /// <summary>同一人物对象被回收换人后，旧资料不会给新人物豁免。</summary>
-        internal readonly ActorData Caster = caster;
-
-        /// <summary>真实冻结边界的平面截面。</summary>
+        /// <summary>被回收重用的编号不能继承豁免。</summary>
+        internal readonly object Caster = caster;
+        /// <summary>绘制与碰撞共用区域。</summary>
         internal readonly SpellVolume Area = area;
-
-        /// <summary>原地图和本次区域的到期时点。</summary>
-        internal bool Active(MapBox current, double now) => map == current && now < endsAt;
+        /// <summary>到期时间来自发布时所在世界。</summary>
+        internal readonly double EndsAt = endsAt;
     }
 
-    /// <summary>每次实际释放后登记对应区域，并交还施术者的下一次出手。</summary>
+    /// <summary>按释放当刻的空间和剩余寿命建立领域，离开区域即恢复。</summary>
     private static void Start(SpellEffectContext effect)
     {
         var cast = (WorldSpellCast)effect.World;
-        MapBox map = World.world;
-        SpellInstance part = effect.Part;
+        var part = effect.Part;
         float age = Mathf.Max(0f, cast.Visuals.Clock - part.PausedSeconds - part.Step.Start);
-        double endsAt = map.getCurWorldTime() + Mathf.Max(0f, part.Duration - age);
-        Field[] before = fields;
+        var areas = cast.Fields.Stops;
+        var before = areas.Fields;
         var next = new Field[before.Length + 1];
         Array.Copy(before, next, before.Length);
-        next[before.Length] = new Field(part, map, cast.Caster.data, part.Volume, endsAt);
-        fields = next;
+        object identity = (object)cast.LocalCaster ?? cast.Caster.data;
+        next[before.Length] = new Field(part, identity, part.Volume, cast.Now + Mathf.Max(0f, part.Duration - age));
+        areas.Fields = next;
+        if (cast.Local != null)
+            foreach (var body in cast.LocalTargets(part.Volume.Centre, part.Volume.Half.x))
+                if (Stops(areas, body, body.Foot, cast.Now))
+                    effect.Emit(SpellOperations.Applied(body, "time", part.Duration));
         if (!part.IsFollowUp) cast.ReleaseCaster();
     }
 
-    /// <summary>结束或中止一份区域后，其他区域仍按原来的时点维持。</summary>
-    internal static void End(SpellInstance part)
+    /// <summary>中断时只移除当前帧所属的区域。</summary>
+    internal static void End(Areas areas, SpellInstance part)
     {
-        Field[] before = fields;
+        var before = areas.Fields;
         int index = 0;
         while (index < before.Length && before[index].Part != part) index++;
         if (index == before.Length) return;
         var next = new Field[before.Length - 1];
-        Array.Copy(before, 0, next, 0, index);
+        Array.Copy(before, next, index);
         Array.Copy(before, index + 1, next, index, next.Length - index);
-        fields = next;
+        areas.Fields = next;
     }
 
-    /// <summary>清图时立即释放所有区域，等待普通施放清理回收画面和实例。</summary>
-    internal static void Clear() => fields = Array.Empty<Field>();
+    /// <summary>清场期间卸下已发布的区域。</summary>
+    internal static void Clear() => SpellFieldIndex.Main.Stops.Fields = Array.Empty<Field>();
 
-    /// <summary>按人物此刻的位置判断。只免除本区域的施术者。</summary>
-    internal static bool StopsActor(Actor actor)
+    /// <summary>原版行动只受本世界领域约束。</summary>
+    internal static bool StopsActor(Actor actor) => actor?.data != null && actor.isAlive() &&
+        SpellFieldIndex.Main.Stops.Fields.Length > 0 && ModClass.I.SubWorldManager?.IsAway(actor) != true &&
+        Stops(SpellFieldIndex.Main.Stops, actor.data, actor.current_position, World.world.getCurWorldTime());
+
+    /// <summary>每个区域仅豁免自己的施术者。</summary>
+    internal static bool Stops(Areas areas, object identity, Vector3 position, double now)
     {
-        Field[] snapshot = fields;
-        if (snapshot.Length == 0 || actor?.data == null || !actor.isAlive()) return false;
-        MapBox map = World.world;
-        double now = map.getCurWorldTime();
-        foreach (Field field in snapshot)
+        foreach (var field in areas.Fields)
         {
-            if (!field.Active(map, now) || actor.data == field.Caster) continue;
-            SpellVolume area = field.Area;
-            Vector3 point = new(actor.current_position.x, actor.current_position.y, area.Centre.z);
-            if (area.SweepPoint(point, point, 0f, out _)) return true;
+            if (now >= field.EndsAt || identity == field.Caster) continue;
+            position.z = field.Area.Centre.z;
+            if (field.Area.SweepPoint(position, position, 0f, out _)) return true;
         }
         return false;
     }
 
-    /// <summary>返回真实路径上最早的入圈位置。区域从地面向上作用，不受飞行高度限制。</summary>
-    internal static float TravelFraction(Vector3 from, Vector3 to)
+    /// <summary>按轨迹进入的第一道边缘截断本次飞行，保留其余行程。</summary>
+    internal static float TravelFraction(Areas areas, Vector3 from, Vector3 to, double now)
     {
-        Field[] snapshot = fields;
-        if (snapshot.Length == 0) return 1f;
-        MapBox map = World.world;
-        double now = map.getCurWorldTime();
         float first = 1f;
-        foreach (Field field in snapshot)
+        foreach (var field in areas.Fields)
         {
-            if (!field.Active(map, now)) continue;
-            SpellVolume area = field.Area;
+            if (now >= field.EndsAt) continue;
+            var area = field.Area;
             from.z = to.z = area.Centre.z;
             if (area.SweepPoint(from, from, EdgeTolerance, out _)) return 0f;
             if (area.SweepPoint(from, to, 0f, out float at)) first = Mathf.Min(first, at);

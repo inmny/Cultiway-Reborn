@@ -19,6 +19,8 @@ internal struct SubWorldBuilding : IComponent
         AppearanceTime = appearanceTime;
     }
 
+    /// <summary>已受的实伤。沿用当前建筑原型最大耐久，未受损的旧档为零。</summary>
+    internal int Damage;
     internal LocalObjectId LocalObjectId;
     internal string BuildingAssetId;
     /// <summary>沿用原版建筑的朝向规则。</summary>

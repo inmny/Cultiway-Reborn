@@ -14,7 +14,7 @@ internal static class SpiritGuardV4
         (root, cast, seed) => new SpiritGuard(root, cast, seed));
 
     private sealed class SpiritGuard(Transform root, WorldSpellCast cast, int seed)
-        : WearableGuardV4.Guard(cast, SpiritGuardDamageHook.SpiritGuards, Capacity)
+        : WearableGuardV4.Guard(cast, SpiritGuardDamageHook.SpiritGuards, Capacity, Duration)
     {
         private readonly List<GuardHit> hits = new();
         private SpiritGuardDrawing drawing;
@@ -89,8 +89,8 @@ internal static class SpiritGuardV4
             drawing ??= new SpiritGuardDrawing(root, seed, new SpellAppearance(frame.Size.z, 0f));
             if (LocalWearer != null)
             {
-                if (brokenAt < 0 && (LocalWearer.Shield <= 0 || Age >= Duration)) brokenAt = Age;
-                drawing.Draw(Age, new SpiritGuardPicture(LocalWearer.Foot, 1f, Strength, LocalWearer.Shield,
+                if (brokenAt < 0 && (LocalRemaining <= 0 || Age >= Duration)) brokenAt = Age;
+                drawing.Draw(Age, new SpiritGuardPicture(LocalWearer.Foot, 1f, Strength, LocalRemaining,
                     brokenAt, false, frame.Forward, Vector2.right, LocalWearer.Foot, LocalWearer.Foot), hits);
                 return;
             }

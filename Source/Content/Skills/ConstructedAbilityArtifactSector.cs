@@ -67,6 +67,24 @@ internal sealed class ArtifactAreaSector
         Drawing = new ArtifactSectorDrawing(this, item, ability, source, pose, pivot, turn, swings, material);
     }
 
+    /// <summary>独立场地只替换格网与绘制根，前沿到时、相对扫掠和实际落区由同一份扇面计算。</summary>
+    internal ArtifactAreaSector(Core.SubWorlds.Runtime.SubWorldCombat scene, Vector3 mouth, Vector2 direction,
+        float radius, float angle, ArtifactSectorMaterial material, int beat)
+    {
+        Beat = beat;
+        Mouth = Outlet = mouth;
+        Radius = radius;
+        Direction = direction;
+        Angle = angle;
+        speed = material.FrontSpeed;
+        Travel = TravelTime(radius, speed);
+        Tail = material.TailSeconds;
+        var area = IsRadial ? SpellGroundFootprint.Circle(mouth, radius, direction) :
+            SpellGroundFootprint.Sector(mouth, radius, direction, angle);
+        Coverage = new GroundCoverageV4.Field(area, null, material.StopsAtWalls ?
+            GroundCoverageV4.Surface.OpenAir : GroundCoverageV4.Surface.ThroughWalls, scene);
+    }
+
     /// <summary>从实际模型读取出口。有转轴的器形先把挥动后的转轴至外缘对准瞄点。</summary>
     internal static ArtifactAreaSector Prepare(Entity item, string ability, long source, Vector2 target,
         float radius, float angle, ArtifactSectorMaterial material, ConstructionWorldScope scope,
@@ -136,7 +154,7 @@ internal sealed class ArtifactAreaSector
                Coverage.HasCellAt(point);
     }
 
-    private static float TravelTime(float distance, float speed) =>
+    internal static float TravelTime(float distance, float speed) =>
         Mathf.Min(5f, distance) / (.67f * speed) + Mathf.Max(0f, distance - 5f) / speed;
 
     internal static float Lifetime(float radius, ArtifactSectorMaterial material, float duration) =>
@@ -144,11 +162,14 @@ internal sealed class ArtifactAreaSector
 
     internal float ArrivedAt(float distance) => Strike + TravelTime(distance, speed);
 
-    internal float FrontAtAge(float age)
+    internal float FrontAtAge(float age) => FrontAtAge(age, Radius, speed);
+
+    /// <summary>按相同的近段加速和远段速度换算实际前沿。</summary>
+    internal static float FrontAtAge(float age, float radius, float speed)
     {
         float elapsed = Mathf.Max(0f, age - Strike);
         float near = 5f / (.67f * speed);
-        return Mathf.Min(Radius, elapsed <= near ? elapsed * .67f * speed : 5f + (elapsed - near) * speed);
+        return Mathf.Min(radius, elapsed <= near ? elapsed * .67f * speed : 5f + (elapsed - near) * speed);
     }
 
     /// <summary>用同一步的人物脚点路径与传播前沿求交，取第一次能到达的交点。</summary>

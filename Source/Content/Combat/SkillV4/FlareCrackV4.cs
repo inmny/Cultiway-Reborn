@@ -14,14 +14,14 @@ internal static class FlareCrackV4
         Duration = RiseTime,
         ContactEvents =
         [
-            new(SpellEventKind.Expired, SpellOperations.Bind(LandOnDryGround, SpellOperations.AtGround), SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(TouchAlongBand, SpellOperations.Touch), emits: SpellEventKind.Actor),
+            new(SpellEventKind.Expired, LandOnDryGround, SpellRepeat.OncePerPart, emits: SpellEventKind.Ground),
+            new(SpellEventKind.Ground, TouchAlongBand, emits: SpellEventKind.Actor),
         ],
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
     };
 
     private static bool Dry(WorldSpellCast world, Vector2 point) =>
-        world.Allows(point) && FlareCrackBand.IsDry(World.world, point, world.Order.WorldScope);
+        world.Local != null ? world.DryFoot(point, true) : world.Allows(point) && FlareCrackBand.IsDry(World.world, point, world.Order.WorldScope);
 
     private static void LandOnDryGround(SpellEffectContext context)
     {
@@ -43,19 +43,18 @@ internal static class FlareCrackV4
         var cast = (WorldSpellCast)context.World;
         SpellFrame frame = context.Part.Frame;
         if (context.Result.Ground is not { } area) return;
-        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(area.Volume.Centre, area.Volume.Reach, enemies))
+        foreach (var target in cast.Opponents(area.Volume.Centre, area.Volume.Reach))
         {
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            if (Grounded(actor) && GroundCoverageV4.Contains(area.Volume, foot, 0f) &&
+            Vector3 foot = target.Foot;
+            if ((cast.Local == null ? Grounded(target.Person) : foot.z <= .0001f) && GroundCoverageV4.Contains(area.Volume, foot, 0f) &&
                 WorldSpellEffects.IncludesGround(area, foot) && Dry(cast, foot))
-                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: frame.Side, ground: area));
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, target.Id, direction: frame.Side, ground: area));
         }
     }
 
     private static FlareCrackBand MakeBand(WorldSpellCast cast, Vector3 point, Vector2 facing, Vector3 size)
     {
-        var band = new FlareCrackBand(World.world, point, facing, cast.Caster, cast.Order.WorldScope,
+        var band = new FlareCrackBand(cast, point, facing,
             WorldSpellEffects.GroundScale(size));
         band.Clip();
         return band;

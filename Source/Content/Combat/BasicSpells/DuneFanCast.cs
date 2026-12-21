@@ -68,11 +68,10 @@ internal sealed class DuneFanFootprint
     private readonly List<AbilityCapsule> barriers = new();
 
     /// <summary>采集当前地图上的不通行格，供扇面中的各条射线重复使用。</summary>
-    /// <param name="map">砂扇所处的地图。</param>
+    /// <param name="world">砂扇所在场地。</param>
     /// <param name="origin">这份砂扇的地面起点。</param>
     /// <param name="scale">扇面沿地面的大小倍率。</param>
-    /// <param name="allows">允许砂扇经过的地块。</param>
-    internal DuneFanFootprint(MapBox map, Vector2 origin, float scale, Func<WorldTile, bool> allows)
+    internal DuneFanFootprint(SkillV4.WorldSpellCast world, Vector2 origin, float scale)
     {
         this.origin = origin;
         inner = DuneFanCast.InnerRange * scale;
@@ -80,8 +79,9 @@ internal sealed class DuneFanFootprint
         for (int row = Mathf.CeilToInt(origin.y - outer) - 1; row <= Mathf.FloorToInt(origin.y + outer); row++)
         for (int column = Mathf.CeilToInt(origin.x - outer) - 1; column <= Mathf.FloorToInt(origin.x + outer); column++)
         {
-            WorldTile tile = map.GetTile(column, row);
-            if (DuneFanCast.OpenGround(tile) && allows(tile)) continue;
+            Vector2 cell = new(column, row);
+            if (world.Allows(cell) && (world.Local == null ? DuneFanCast.OpenGround(World.world.GetTile(column, row)) :
+                world.DryFoot(cell, false))) continue;
             Vector3 centre = new(column + .5f, row + .5f, 0f);
             barriers.Add(new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f));
         }
@@ -93,14 +93,15 @@ internal sealed class DuneFanFootprint
 
     /// <summary>找出扇内敌人的真实脚点或挡住它的第一个格边。</summary>
     /// <param name="forward">扇面的中央方向。</param>
-    /// <param name="enemies">本次施放的选敌条件。</param>
+    /// <param name="world">场内目标来源。</param>
+    /// <param name="named">原始点选编号。</param>
     internal IEnumerable<(long Target, Vector2 Point, Vector2 Axis, bool Blocked)> Contacts(
-        Vector2 forward, CombatTargeting.CastEnemies enemies)
+        Vector2 forward, SkillV4.WorldSpellCast world, long named)
     {
-        foreach (Actor actor in CombatTargeting.EnemiesAround(origin, outer, enemies))
+        foreach (var actor in world.Opponents(origin, outer, named))
         {
-            if (!DuneFanCast.IsGrounded(actor)) continue;
-            Vector2 foot = actor.current_position;
+            if (world.Local != null ? actor.Foot.z > .01f : !DuneFanCast.IsGrounded(actor.Person)) continue;
+            Vector2 foot = actor.Foot;
             Vector2 offset = foot - origin;
             float distance = offset.magnitude;
             if (distance < inner || Vector2.Dot(offset, forward) < distance * FanCos) continue;
@@ -108,7 +109,7 @@ internal sealed class DuneFanFootprint
             Vector2 axis = offset / distance;
             float reach = BlockReach(axis, distance);
             bool blocked = !float.IsPositiveInfinity(reach);
-            yield return (actor.id, blocked ? origin + axis * reach : foot, axis, blocked);
+            yield return (actor.Id, blocked ? origin + axis * reach : foot, axis, blocked);
         }
     }
 

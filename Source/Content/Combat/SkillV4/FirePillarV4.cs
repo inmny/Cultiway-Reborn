@@ -45,27 +45,18 @@ internal static class FirePillarV4
         Vector3 centre = effect.Result.Point;
         if (!world.Allows(centre, effect.Part.Step.FollowPermission)) return;
 
-        if (world.Local != null)
-        {
-            WorldSpellEffects.ContactGroundCircle(effect, effect.Part.Volume.Half.z * 2f, relativeHeight: true);
-            return;
-        }
-        Actor caster = world.Caster;
-        var enemies = new CombatTargeting.CastEnemies(caster.id,
-            world.Order.AttackKingdom ?? caster.kingdom, effect.Part.Step.TargetId);
         SpellVolume volume = effect.Part.Volume;
         float radius = volume.Half.x;
-        if (effect.Part.Step.Shape is GroundBurstV4.Placed burst && !burst.Fits(centre, radius)) return;
+        if (world.Local == null && effect.Part.Step.Shape is GroundBurstV4.Placed burst && !burst.Fits(centre, radius)) return;
         var ground = WorldSpellEffects.ConfirmGround(effect, effect.Result.Ground ??
             SpellGroundFootprint.Circle(centre, radius, effect.Part.Frame.Forward));
         float top = volume.Centre.z + volume.Half.z;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies)
-                     .Distinct().OrderBy(actor => actor.id))
+        foreach (var actor in world.Opponents(centre, radius, effect.Part.Step.TargetId).Distinct().OrderBy(actor => actor.Id))
         {
-            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector3 foot = actor.Foot;
             if (foot.z < centre.z || foot.z > top || !world.Allows(foot, effect.Part.Step.FollowPermission)) continue;
             if (!WorldSpellEffects.IncludesGround(ground, foot)) continue;
-            effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, ground: ground, recipientFoot: foot));
+            effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.Id, ground: ground, recipientFoot: foot));
         }
     }
 
@@ -76,29 +67,14 @@ internal static class FirePillarV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent contact = effect.Result;
         if (!world.Allows(contact.Point, effect.Part.Step.FollowPermission)) return;
-        if (world.Local != null)
-        {
-            WorldSpellEffects.ApplyDamage(effect, FirePillarEffects.Damage, Core.ElementComposition.Static.Fire);
-            return;
-        }
-        var ground = contact.Ground;
-
-        Actor caster = world.Caster;
-        var damage = FirePillarEffects.PrepareDamage(caster, world.EffectScale, world.OriginFor(effect.Part));
-        if (!(damage.Damage > 0f)) return;
-        if (FirePillarEffects.TryBlock(effect.Part.Frame.Position, contact.Point, world.Order.AttackKingdom ?? caster.kingdom,
-                caster.id, damage.Damage, out Vector3 point))
+        var damage = world.PrepareHit(effect.Part, FirePillarEffects.Damage, Core.ElementComposition.Static.Fire);
+        if (damage.Damage <= 0f) return;
+        if (world.TryBlockImpact(effect.Part, effect.Part.Frame.Position, contact.Point, damage.Damage, out var point))
         {
             effect.Emit(new SpellEvent(SpellEventKind.Blocked, point, contact.Target));
             return;
         }
-
-        effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
-            result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost, ground: ground)
-                : result.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
-                    : default)));
+        world.QueueHit(effect, damage, 1f);
     }
 
     /// <summary>把四代的位置和阶段交给独立的原炎柱画法。</summary>

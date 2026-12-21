@@ -22,7 +22,7 @@ internal static class VineTetherV4
         Duration = FlightTime,
         AfterTravel = SlideTime + RecoilTime + .08f,
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(Pull, SpellOperations.Move(-2f)), SpellRepeat.OncePerPart,
+        Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart,
             emits: SpellEventKind.Pulled | SpellEventKind.Blocked)],
     };
 
@@ -34,37 +34,18 @@ internal static class VineTetherV4
     private static void Pull(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
+        var target = new SpellOperations.Recipient(cast, context.Result.Target);
         var art = cast.Visuals.FindArt<VineArt>(context.Part.Step.Index);
-        Actor target = art?.Target;
-        if (target?.data == null || target.id != context.Result.Target || !CanPull(target)) return;
-        Vector2 begin = target.current_position;
-        Vector2 offset = (UsesHand(context.Part) ? cast.Caster.current_position : (Vector2)context.Part.Step.Origin) - begin;
+        if (!target.Alive || target.Body == null && (art?.Target != target.Person || !CanPull(target.Person))) return;
+        Vector2 source = UsesHand(context.Part) ? cast.Foot : context.Part.Step.Origin;
+        Vector2 offset = source - (Vector2)target.Foot;
         Vector2 axis = offset.normalized;
-        float wanted = Mathf.Min(offset.magnitude - BodyGap,
-            MaxPull * cast.EffectScale * Mathf.Clamp01(target.GetExtend().ForceResponseScale(cast.Caster)));
+        float wanted = Mathf.Min(offset.magnitude - BodyGap, MaxPull * cast.EffectScale * target.Response);
         if (wanted < StopGap) return;
-        MapBox map = World.world;
-        float distance = PullDistance(target, map, begin, axis, wanted, art.Scope);
-        if (distance < StopGap)
-        {
-            context.Emit(new SpellEvent(SpellEventKind.Blocked, begin, target.id, direction: axis));
-            return;
-        }
-        ConstructedActorImpulse.BeginDirected(target, axis * (distance / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
-        art.Pulling = true;
-        context.AwaitResult(confirm =>
-        {
-            map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, target, begin, axis, SlideTime,
-                SlideTime + .08f, StopGap, true, result =>
-                {
-                    art.Pulling = false;
-                    confirm(result.Kind == SpellEventKind.Arrived
-                        ? new SpellEvent(SpellEventKind.Pulled, result.Point, result.Target, result.Amount, result.Direction)
-                        : result);
-                }));
-            return true;
-        });
+        float distance = target.Body != null ? wanted : PullDistance(target.Person, World.world, target.Foot, axis, wanted, art.Scope);
+        if (art != null) art.Pulling = true;
+        SpellOperations.Slide(context, target, axis, distance, SlideTime, StopGap, SlideTime + .08f,
+            pull: true, stopped: _ => { if (art != null) art.Pulling = false; });
     }
 
     private sealed class VineShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt

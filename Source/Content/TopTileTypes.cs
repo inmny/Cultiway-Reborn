@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Cultiway.Content
 {
-    public class TopTileTypes : ExtendLibrary<TopTileType, TopTileTypes>
+    public partial class TopTileTypes : ExtendLibrary<TopTileType, TopTileTypes>
     {
         private const int RuntimeAtlasPadding = 3;
 
@@ -257,7 +257,7 @@ namespace Cultiway.Content
             if (!Directory.Exists(tilesRoot)) return;
 
             List<TileSpriteSource> sources = LoadTileSpriteSources(tilesRoot);
-            if (sources.Count == 0) return;
+            AddWonderTiles(sources);
 
             int maxWidth = sources.Max(source => source.Width);
             int maxHeight = sources.Max(source => source.Height);

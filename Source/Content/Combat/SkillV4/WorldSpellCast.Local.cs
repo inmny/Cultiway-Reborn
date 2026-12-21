@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
@@ -19,13 +20,26 @@ internal sealed partial class WorldSpellCast
     internal SubWorldCombat Local { get; private set; }
     internal bool FacingRight => LocalCaster?.FacingRight ?? Caster.flip;
     internal Vector3 Foot => LocalCaster?.Foot ?? SpatialActorPose.Foot(caster);
-    internal float BodyHeight => Local == null ? SpatialActorPose.Height(caster) : 1f;
+    /// <summary>当前世界发生实际接触的人物。局部编号与主世界编号可能相同，禁止跨表回退。</summary>
+    internal Actor ContactPerson(long target)
+    {
+        if (Local == null) return World.world.units.get(target);
+        return Local.Find(target) is { Alive: true } person ? person.Person : null;
+    }
+
+    /// <summary>离手后本人若已换层，只使用出手时固定的强度。</summary>
+    internal Actor PresentAuthor => Local == null ? Caster : LocalCaster is { Active: true } ? LocalCaster.Person : null;
+
+    internal float BodyHeight => Local == null ? SpatialActorPose.Height(caster) : LocalCaster.Height;
     internal Fighter LocalCaster { get; private set; }
     internal LocalSpellModels Models { get; private set; }
-    internal WorldSpellCast Opponent { get; set; }
+    /// <summary>离手的成员可继续飞行，持有者失效时禁止继续准备。</summary>
+    internal override bool CanAdvance => Local == null ? base.CanAdvance :
+        !Local.Closed && (Local.Owns(LocalCaster) && LocalCaster.Alive || HasReleased);
+
     private CastAim originalAim;
     private bool prepaidItem;
-    internal float CasterPower => LocalCaster?.Power ?? PowerLevel ?? Caster.GetExtend().GetPowerLevel();
+    internal float CasterPower => PowerLevel ?? LocalCaster?.Power ?? Caster.GetExtend().GetPowerLevel();
     private bool deflected;
     private Dictionary<SpellInstance, float> readyGuards;
 
@@ -51,20 +65,19 @@ internal sealed partial class WorldSpellCast
         part.RemainingForce *= remaining / 48f;
         readyGuards.Remove(part);
     }
-    private double localStart;
     internal bool HasReleased => firstWaveReleased;
-    internal bool Settled => runner.Completed && !brush.HasAftermath;
+    internal bool Settled => Ended || runner.Completed && !brush.HasAftermath;
 
     /// <summary>受理整份编排后才扣除起手费用。所有后招继续交给同一个执行器。</summary>
     internal static WorldSpellCast StartLocal(SubWorldCombat local, Fighter actor, Transform root,
         SpellRecipe recipe, in CastAim aim, string id, SpellFieldIndex fields, bool prepaid = false,
-        LocalSpellModels models = null)
+        LocalSpellModels models = null, float? power = null)
     {
-        if (!local.Owns(actor) || !actor.Alive || recipe == null || !prepaid && actor.Resource < recipe.UpfrontCost)
+        if (!local.Owns(actor) || !actor.Alive || recipe == null || !prepaid && actor.Person == null && actor.Resource < recipe.UpfrontCost)
             return null;
-        var cast = new WorldSpellCast(id, null, default, 0, null)
+        var cast = new WorldSpellCast(id, null, default, 0, power)
         {
-            Id = local.NextCast(), Local = local, prepaidItem = prepaid, localStart = local.Time,
+            Id = local.NextCast(), Local = local, prepaidItem = prepaid,
             LocalCaster = actor, originalAim = aim, Fields = fields, Models = models ?? new(), readyGuards = new()
         };
         cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, local.Grid.Width, local.Grid.Height)) { Cast = cast });
@@ -73,8 +86,9 @@ internal sealed partial class WorldSpellCast
             if (cast.runner.Schedule(recipe, aim))
             {
                 if (prepaid)
-                    cast.OnReleased = () => local.UsedItems++;
-                else actor.Resource -= recipe.UpfrontCost;
+                    cast.OnReleased = () => { if (!cast.detached) local.UsedItems++; };
+                else if (actor.Person == null) actor.Resource -= recipe.UpfrontCost;
+                cast.Enroll(local.Casts, local.Time);
                 return cast;
             }
         }
@@ -87,43 +101,75 @@ internal sealed partial class WorldSpellCast
         return null;
     }
 
-    internal static WorldSpellCast ExternalLocal(SubWorldCombat scene, Transform root, SpellRecipe recipe, LocalSpellModels models)
+    internal static WorldSpellCast ExternalLocal(SubWorldCombat scene, Transform root, SpellRecipe recipe, LocalSpellModels models,
+        Fighter source = null, Fighter opponent = null, SpellFieldIndex fields = null)
     {
-        var aim = new CastAim(scene.Fighters[0].Foot, scene.Fighters[1].Foot, Vector2.right, scene.Fighters[1].Id);
+        source ??= scene.Fighters[0];
+        opponent ??= scene.Fighters[1];
+        var direction = ((Vector2)(opponent.Foot - source.Foot)).normalized;
+        var aim = new CastAim(source.Foot, opponent.Foot, direction, opponent.Id);
         var cast = new WorldSpellCast("external", null, default, 0, null)
         {
-            Id = scene.NextCast(), Local = scene, LocalCaster = scene.Fighters[0], Fields = new SpellFieldIndex(),
-            originalAim = aim, Models = models, readyGuards = new()
+            Id = scene.NextCast(), Local = scene, LocalCaster = source, Fields = scene.Casts.Fields,
+            originalAim = aim, Models = models, readyGuards = new(), detached = true
         };
         cast.brush = cast.Own(new WorldSpellBrush(root, new Rect(0, 0, scene.Grid.Width, scene.Grid.Height)) { Cast = cast });
         cast.externalSource = cast.runner.ExternalSource(recipe, aim);
+        cast.externalOpen = true;
+        cast.Enroll(scene.Casts, scene.Time);
         return cast;
     }
 
-    internal bool BlockLocalFlight(Vector3 from, Vector3 to, float force, out Vector3 contact)
-    {
-        contact = to;
-        if (!runner.FindBarrier(from, to, .13f, out var barrier, out float fraction)) return false;
-        contact = Vector3.Lerp(from, to, fraction);
-        runner.Intercept(barrier, contact, force, to - from);
-        return true;
-    }
+    /// <summary>演武和真实内景用同一本地时钟结算伤害，施加和移除仍由各自状态实例决定。</summary>
+    internal static bool TickEffects(SubWorldCombat scene, Fighter actor) =>
+        Pulse(scene, actor, "burn", ElementComposition.Static.Fire) |
+        Pulse(scene, actor, "poison", ElementComposition.Static.Poison);
 
-    internal void StepLocal()
+    private static bool Pulse(SubWorldCombat scene, SubWorldCombat.Fighter actor, string key, ElementComposition element)
     {
-        Advance((float)(Local.Time - localStart));
-        if (!Ended) Present();
+        if (actor.Status(key) is not { Damage: > 0f } status) return false;
+        while (actor.Alive && !status.Removed && status.Next <= status.Until + .0001d && status.Next <= scene.Time)
+        {
+            status.Next += 1;
+            if (ResolveLocal(scene, actor, status.Damage, element).HealthLost > 0) status.Pulses++;
+        }
+        return actor.Alive && !status.Removed && status.Next <= status.Until + .0001d;
     }
 
     /// <summary>只在最早的碰撞被执行器确认时消耗对方屏障，空挥和被抢先截住都不扣容量。</summary>
-    private bool LocalBarrier(SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact)
+    private bool LocalBarrier(SpellInstance part, Vector3 from, Vector3 to, float radius, out SpellContact contact, float? impact = null)
+    {
+        return FindSurface(Local, LocalCaster, from, to, radius, impact ?? part.ContactForce, out contact, this, part, impact.HasValue);
+    }
+
+    /// <summary>箭、器身和法体按同一顺序检查人物护面、待发拦截与场内屏障。</summary>
+    internal static bool FindSurface(SubWorldCombat scene, Fighter source, Vector3 from, Vector3 to,
+        float radius, float force, out SpellContact contact, WorldSpellCast incoming = null,
+        SpellInstance part = null, bool direct = true)
+    {
+        var guard = scene.FindGuard(source, from, to, radius, force);
+        bool found = guard.HasValue;
+        contact = guard.GetValueOrDefault();
+        foreach (var entry in scene.Casts.Active)
+        {
+            if (entry is not WorldSpellCast cast || cast == incoming || cast.Ended || cast.LocalCaster.Allied(source) ||
+                !Against(cast, incoming, source, part, from, to, radius, force, direct, out var next) ||
+                found && next.Fraction >= contact.Fraction) continue;
+            contact = next;
+            found = true;
+        }
+        return found;
+    }
+
+    private static bool Against(WorldSpellCast opponent, WorldSpellCast incoming, Fighter source, SpellInstance part,
+        Vector3 from, Vector3 to, float radius, float force, bool direct, out SpellContact contact)
     {
         contact = default;
-        var other = Opponent?.runner;
+        var other = opponent?.runner;
         if (other == null) return false;
         bool found = other.FindBarrier(from, to, radius, out var barrier, out float at);
         bool preparing = false;
-        foreach (var pair in Opponent.readyGuards)
+        foreach (var pair in opponent.readyGuards)
         {
             if (pair.Key.Ended || pair.Value <= 0f || !GuardContact(pair.Key, from, to, radius, out float meet) ||
                 found && meet >= at) continue;
@@ -133,28 +179,28 @@ internal sealed partial class WorldSpellCast
         }
         if (!found) return false;
         var point = Vector3.Lerp(from, to, at);
-        var direction = part.Frame.Forward;
-        var kind = (part.Queries & SpellEventKind.Blocked) != 0 ? SpellEventKind.Blocked : SpellEventKind.Obstacle;
-        float amount = Mathf.Min(preparing ? Opponent.readyGuards[barrier] : barrier.Barrier, part.ContactForce);
+        Vector2 direction = part?.Frame.Forward ?? ((Vector2)(to - from)).normalized;
+        var kind = part == null || (part.Queries & SpellEventKind.Blocked) != 0 ? SpellEventKind.Blocked : SpellEventKind.Obstacle;
+        float amount = Mathf.Min(preparing ? opponent.readyGuards[barrier] : barrier.Barrier, force);
         contact = new SpellContact(at, new SpellEvent(kind, point, amount: amount, direction: direction), () =>
         {
             if (preparing)
             {
-                Opponent.readyGuards[barrier] -= amount;
+                opponent.readyGuards[barrier] -= amount;
                 other.Emit(barrier, new SpellEvent(SpellEventKind.Intercepted, point, amount: amount, direction: -direction));
                 return;
             }
-            other.Intercept(barrier, point, part.ContactForce, -direction);
-            if (deflected || !barrier.Recipe.Reflects || amount <= 0) return;
+            other.Intercept(barrier, point, force, -direction);
+            if (direct || incoming == null || incoming.deflected || !barrier.Recipe.Reflects || amount <= 0) return;
             var reply = part.Recipe.Copy();
             reply.Source = null;
             reply.Origin = SpellOrigins.AtSource;
             reply.Windup = 0;
             reply.Trajectory = SpellTrajectories.ToAim(.38f);
             reply.Duration = .38f;
-            if (!other.Schedule(reply, new CastAim(point, LocalCaster.Foot, -direction, LocalCaster.Id))) return;
-            Opponent.deflected = true;
-            other.Emit(barrier, new SpellEvent(SpellEventKind.Reflected, point, LocalCaster.Id, amount, -direction));
+            if (!other.Schedule(reply, new CastAim(point, source.Foot, -direction, source.Id))) return;
+            opponent.deflected = true;
+            other.Emit(barrier, new SpellEvent(SpellEventKind.Reflected, point, source.Id, amount, -direction));
         });
         return true;
     }
@@ -177,7 +223,7 @@ internal sealed partial class WorldSpellCast
             (events & (SpellEventKind.Healed | SpellEventKind.ResourceRestored)) != 0;
     }
 
-    private void CollectLocal(SpellInstance part, SpellEventKind query, SpellVolume first, SpellVolume last,
+    private bool CollectSceneMotion(SpellInstance part, SpellEventKind query, SpellVolume first, SpellVolume last,
         Vector3 from, in SpellFrame next, List<SpellContact> contacts)
     {
         if (part.Recipe.NeedsWall && Local.Structure is { } wall &&
@@ -185,45 +231,20 @@ internal sealed partial class WorldSpellCast
         {
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, next.Position, wall.Id,
                 direction: -next.Forward, subject: SpellSubject.Object)));
-            return;
+            return true;
         }
         if (part.Step.Shape is ISceneSweep sweep)
         {
             sweep.SweepLocal(this, part, next, contacts);
-            return;
+            return true;
         }
         Vector3 to = next.Position;
-        // 贴地出手后由法体内部推进的波前，沿当前施放的局部朝向扫掠。
-        if (part.Recipe.AfterTravel > 0 && part.Recipe.Duration <= .011f &&
-            part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still &&
-            (query & SpellEventKind.Actor) != 0 && part.Step.Shape is not (ISpellTravel or GroundAreaV4.AreaShape) &&
-            !part.Recipe.WornProtection && last.Reach < Vector2.Distance(part.Step.Origin, part.Step.Aim))
-        {
-            if (next.LandedAge < 0) return;
-            var launch = part.Step.Origin;
-            float reach = Mathf.Min(part.Recipe.Range, Vector2.Distance(launch, part.Step.Aim));
-            float speed = Mathf.Max(1f, reach / Mathf.Max(.05f, part.Recipe.AfterTravel * .65f));
-            Vector3 oldOffset = (Vector3)part.Step.Forward * Mathf.Clamp(part.Frame.LandedAge * speed, 0f, reach);
-            Vector3 offset = (Vector3)part.Step.Forward * Mathf.Clamp(next.LandedAge * speed, 0f, reach);
-            first = new SpellVolume(first.Centre + oldOffset, first.Half, first.Forward, first.Round);
-            last = new SpellVolume(last.Centre + offset, last.Half, last.Forward, last.Round);
-            from += oldOffset;
-            to += offset;
-        }
         if (part.Step.Shape is ISpellPartArt) brush.ContinueArt<IDisposable>(part.Step.Index);
-        if (((query | part.Queries) & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0 &&
-            LocalBarrier(part, from, to, Mathf.Max(SpellScale.Horizontal(first.Half), SpellScale.Horizontal(last.Half)), out var barrier)) contacts.Add(barrier);
-        if ((query & SpellEventKind.Obstacle) != 0)
-        {
-            float at = FindFlightWall(from, to, Mathf.Max(first.Half.z, last.Half.z), part.Step.FollowPermission);
-            if (at <= 1f) contacts.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle,
-                Vector3.Lerp(from, to, at), direction: next.Forward)));
-        }
         if (part.Recipe.WornProtection)
         {
             if (next.Progress >= 1f && !part.HasTouched(LocalCaster.Id) && (LocalCaster.Foot - to).sqrMagnitude < .25f)
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, LocalCaster.Foot, LocalCaster.Id)));
-            return;
+            return true;
         }
         if ((query & SpellEventKind.Split) != 0 && next.Progress >= 1f)
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Split, to, direction: next.Forward)));
@@ -239,7 +260,7 @@ internal sealed partial class WorldSpellCast
             if (Local.Wall(cell) && to.z < 1.35f)
             {
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Obstacle, LocalCaster.Foot, LocalCaster.Id)));
-                return;
+                return true;
             }
             LocalCaster.Move(to);
             if (next.Progress >= 1f && part.Frame.Progress < 1f)
@@ -250,51 +271,11 @@ internal sealed partial class WorldSpellCast
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Arrived, to, LocalCaster.Id,
                         Vector2.Distance(to, part.Step.Origin), next.Forward)));
             }
-            return;
+            return true;
         }
         if ((query & SpellEventKind.Arrived) != 0 && part.Recipe.AfterTravel <= 0 && next.Progress >= 1f && part.Frame.Progress < 1f)
             contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Arrived, to, direction: next.Forward)));
-        if ((query & SpellEventKind.Actor) == 0) return;
-        targetRules ??= new();
-        if (!targetRules.TryGetValue(part.Recipe, out var rule))
-            targetRules.Add(part.Recipe, rule = new TargetRule(part.Recipe));
-        var recipient = rule.Recipient;
-        bool friendly = rule.Friendly;
-        if ((rule.Events & SpellEventKind.Braked) != 0 &&
-            (part.Step.TargetId == LocalCaster.Id || part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource))
-        {
-            contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, LocalCaster.Foot, LocalCaster.Id)));
-            return;
-        }
-        foreach (var target in Local.Fighters)
-        {
-            if (!target.Alive || (target.Friendly == LocalCaster.Friendly) != friendly) continue;
-            if (friendly && target == LocalCaster && part.Step.TargetId != LocalCaster.Id) continue;
-            if (recipient != null && (target.Id != part.Step.TargetId || next.Progress < 1f)) continue;
-            if (recipient != null && Vector2.Distance(target.Foot, to) <= .42f && Mathf.Abs(target.Foot.z - to.z) <= 1f)
-            {
-                contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, to, target.Id, direction: next.Forward)));
-                continue;
-            }
-            Vector3 foot = target.Foot;
-            // 贴地法体扫脚点，高处的弹道扫胸口和头部之间最近的一点。
-            float closest = Mathf.Clamp(last.Centre.z - foot.z, .08f, .92f);
-            if (SweepBody(first, last, from, to, target.Id, foot + Vector3.forward * (closest - .5f), 1f) is { } hit) contacts.Add(hit);
-        }
-    }
-
-    /// <summary>人物的胶囊近似、相对位移和触点排序在两个世界相同。</summary>
-    private static SpellContact? SweepBody(SpellVolume first, SpellVolume last, Vector3 from, Vector3 to, long id,
-        Vector3 foot, float height)
-    {
-        Vector3 body = foot + Vector3.forward * (height * .5f);
-        float thickness = Mathf.Min(.42f, height * .5f);
-        if (!first.SweepPoint(body, body - (to - from), thickness, out float at))
-        {
-            if (!last.SweepPoint(body, body, thickness, out _)) return null;
-            at = 1f;
-        }
-        return new SpellContact(at, new SpellEvent(SpellEventKind.Actor, Vector3.Lerp(from, to, at), id));
+        return false;
     }
 
     /// <summary>动作统一取本场受击胶囊，后续刃面、锤头和火舌的计算共用。</summary>
@@ -309,24 +290,36 @@ internal sealed partial class WorldSpellCast
         }
         bodies.Clear();
         foreach (var target in LocalTargets(centre, radius + 1f))
-            if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, 1f,
-                ActorHitBoundary.Create(target.Foot, 1f, default)));
+            if (!excluded.Contains(target.Id)) bodies.Add(new CombatTargeting.TargetBody(target.Id, target.Height,
+                ActorHitBoundary.Create(target.Foot, target.Height, default)));
+    }
+
+    /// <summary>地表法体与绘制共用当地地格。空洞不可落脚，湿地与熔岩不可作为干地。</summary>
+    internal bool DryFoot(Vector2 point, bool avoidBuildings)
+    {
+        var cell = Vector2Int.FloorToInt(point);
+        if (Local == null)
+        {
+            var tile = World.world.GetTile(cell.x, cell.y);
+            return tile?.Type is { ground: true, block: false, wall: false, liquid: false, lava: false } &&
+                   tile.top_type?.wall != true && Allows(tile) && (!avoidBuildings ||
+                   !tile.Type.mountains && tile.top_type?.block != true && tile.building?.isAlive() != true);
+        }
+        if (Local.Wall(cell)) return false;
+        var grid = Local.Grid;
+        int index = grid.GetIndex(cell.x, cell.y);
+        return !grid.GetTile(index).AirOnly && grid.GetMainType(index) is { ground: true, liquid: false, lava: false };
     }
 
     /// <summary>只向表面类动作提供本场能受地面作用的脚点。</summary>
     internal IEnumerable<(long Id, Vector3 Foot)> GroundTargets(Vector2 centre, float radius, bool dry, long named = 0)
     {
-        if (Local != null)
+        foreach (var target in Opponents(centre, radius, named))
         {
-            foreach (var target in LocalTargets(centre, radius))
-                if (!dry || target.Foot.z <= .03f && !Local.Wet(Vector2Int.FloorToInt(target.Foot)))
-                    yield return (target.Id, target.Foot);
-            yield break;
+            if (dry && (Local != null ? target.Foot.z > .03f || Local.Wet(Vector2Int.FloorToInt(target.Foot)) :
+                target.Person.isInAir() || target.Person.isAffectedByLiquid())) continue;
+            yield return (target.Id, target.Foot);
         }
-        var enemies = new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom, named);
-        foreach (Actor target in CombatTargeting.EnemiesAround(centre, radius, enemies))
-            if (!dry || !target.isInAir() && !target.isAffectedByLiquid())
-                yield return (target.id, SpatialActorPose.Foot(target));
     }
 
     /// <summary>演武中的护面和墙仅截住挡点后方的近身接触，按最早接触确认一次。</summary>
@@ -360,33 +353,79 @@ internal sealed partial class WorldSpellCast
     internal IEnumerable<Fighter> LocalTargets(Vector2 point, float radius, bool friendly = false)
     {
         foreach (var actor in Local.Fighters)
-            if (actor.Alive && (actor.Friendly == LocalCaster.Friendly) == friendly &&
+            if (actor.Alive && (actor.Allied(LocalCaster)) == friendly &&
                 ((Vector2)actor.Foot - point).sqrMagnitude <= radius * radius) yield return actor;
     }
 
-    /// <summary>保留原作用量与穿行余力，结算完成后再交回实际扣血和吸收量。</summary>
-    internal void QueueLocal(SpellEffectContext context, float amount, ElementComposition element)
+    /// <summary>冻结该段攻击威力。离场来源和演武对象使用出手者的精通快照。</summary>
+    internal GetHitEvent PrepareHit(SpellInstance part, float amount, ElementComposition element)
     {
-        SpellEvent hit = context.Result;
-        float damage = amount * EffectScale * context.Part.RemainingForce;
-        context.AwaitImpact(confirm => Local.Enqueue(() =>
+        float damage = amount * part.Recipe.Potency * EffectScale * part.RemainingForce;
+        var author = PresentAuthor;
+        if (author == null && LocalCaster != null) damage *= LocalCaster.MasteryMultiplier(element);
+        return CombatDamageEffects.PrepareDamage(author, damage, element, PowerLevel ?? LocalCaster?.Power, OriginFor(part));
+    }
+
+    /// <summary>直接作用沿命中点检查屏障。只在确认受阻时消耗容量。</summary>
+    internal bool TryBlockImpact(SpellInstance part, Vector3 origin, Vector3 foot, float force, out Vector3 point)
+    {
+        if (Local == null) return FirePillarEffects.TryBlock(origin, foot, AttackKingdom ?? caster.kingdom, caster.id, force, out point);
+        point = default;
+        if (!LocalBarrier(part, origin, foot, 0f, out var contact, force)) return false;
+        point = contact.Result.Point;
+        contact.Confirm();
+        return true;
+    }
+
+    /// <summary>同一份攻击提交到所属空间。延迟确认仍需原目标在场。</summary>
+    internal void QueueHit(SpellEffectContext context, GetHitEvent damage, float scale,
+        SpellEvent? recipient = null, bool report = true)
+    {
+        SpellEvent hit = recipient ?? context.Result;
+        Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
+        if (Local == null)
         {
-            Fighter target = Local.Find(hit.Target);
-            if (target == null || !target.Alive) { confirm(default); return; }
-            var settled = ResolveLocal(Local, target, damage * LocalCaster.MasteryMultiplier(element), element, LocalCaster.Power, hit.Point);
-            confirm(WorldSpellEffects.DamageResult(hit, context.Part.Frame.Forward, settled, target.Foot));
-        }));
+            context.AwaitImpact(confirm => CombatDamageEffects.QueueContact(damage, hit.Target, hit.Point, scale, settled =>
+            {
+                var actor = ContactPerson(hit.Target);
+                Vector2? foot = actor?.data == null ? hit.RecipientFoot : (Vector2)SpatialActorPose.Foot(actor);
+                confirm(report ? WorldSpellEffects.DamageResult(hit, direction, settled, foot) : default);
+            }));
+            return;
+        }
+        var target = Local.Find(hit.Target);
+        context.AwaitImpact(confirm =>
+        {
+            if (!context.Part.Released && !LocalCaster.Alive || !Local.Owns(target) || !target.Alive)
+            {
+                return false;
+            }
+            using var origin = DamageResolutionContext.Enter(damage.DamageOrigin, damage.SourceScopeId);
+            var settled = ResolveLocal(Local, target, damage.Damage * scale, damage.Element,
+                damage.AttackerPowerLevel ?? CasterPower, hit.Point, LocalCaster);
+            confirm(report ? WorldSpellEffects.DamageResult(hit, direction, settled, target.Foot) : default);
+            return true;
+        });
+    }
+
+    /// <summary>持械、离弦和普通近战共用实体事件。无实体的一方按本身属性结算，不能借主人的武器触发附魔。</summary>
+    internal static DamageSettlement Strike(SubWorldCombat scene, Fighter source, Fighter target, float damage,
+        ElementComposition element, Vector3 point)
+    {
+        if (!scene.Owns(source) || !scene.Owns(target) || !target.Alive || source.Allied(target) || damage <= 0f) return default;
+        if (source.Person != null && target.Person != null && scene.ConfirmHit != null)
+            return scene.ConfirmHit(source, target, damage, element, point, AttackType.Weapon, source.Power);
+        return ResolveLocal(scene, target, damage, element, source.Principal?.Power ?? source.Power, point, source);
     }
 
     internal static DamageSettlement ResolveLocal(SubWorldCombat local, Fighter target, float damage,
-        ElementComposition element, float power = 0f, Vector3? point = null)
+        ElementComposition element, float? power = null, Vector3? point = null, Fighter source = null)
     {
         if (!local.Owns(target) || !target.Alive || damage <= 0f) return default;
-        float gap = target.Power - power;
+        if (target.Person != null && local.ConfirmHit != null) return local.ConfirmHit(source ?? local.Attacker, target, damage, element, point, power: power);
+        float gap = target.Power - (power ?? 0f);
         bool minimum = ActorExtend.ShouldApplyMinimumDamage(damage, gap);
-        damage = ActorExtend.ApplyPowerSuppression(damage, gap);
-        if (damage >= 1f) damage *= ActorExtend.GetDamageReductionPassRatio(target.Armor, ref element, null);
-        damage = ActorExtend.ApplyMinimumDamage(damage, minimum);
+        damage = ActorExtend.ReduceIncoming(damage, gap, minimum, target.Armor, ref element);
         float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref target.Shield);
         int lost = Mathf.Clamp(Mathf.RoundToInt(damage), 0, target.Health);
         target.Health -= lost;
@@ -437,7 +476,7 @@ internal sealed partial class WorldSpellCast
         };
         if (target is { Alive: false }) target = null;
         if (target == null) return null;
-        bool friendly = target.Friendly == LocalCaster.Friendly;
+        bool friendly = target.Allied(LocalCaster);
         if (definition.TargetMode == ActiveAbilityTargetMode.Self && !friendly ||
             definition.TargetMode == ActiveAbilityTargetMode.Object &&
             (definition.Relation == Core.Skills.Usage.SkillUseTargetRelation.Hostile && friendly ||

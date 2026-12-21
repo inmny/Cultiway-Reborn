@@ -17,9 +17,9 @@ internal static class SproutPulseV4
         [
             new(SpellEventKind.Expired, WorldSpellEffects.TouchGroundAtEnd, SpellRepeat.OncePerPart,
                 emits: SpellEventKind.Ground),
-            new(SpellEventKind.Ground, SpellOperations.Bind(ContactCrops, SpellOperations.TouchObject), SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
+            new(SpellEventKind.Ground, ContactCrops, SpellRepeat.OncePerPart, emits: SpellEventKind.ObjectContact),
         ],
-        Effects = [new(SpellEventKind.ObjectContact, SpellOperations.Bind(GrowCrop, SpellOperations.Structure(SpellEventKind.Grown, 1)), SpellRepeat.OncePerTarget, emits: SpellEventKind.Grown)],
+        Effects = [new(SpellEventKind.ObjectContact, GrowCrop, SpellRepeat.OncePerTarget, emits: SpellEventKind.Grown)],
     };
 
     private static bool CanGrow(WorldTile tile) =>
@@ -27,6 +27,11 @@ internal static class SproutPulseV4
 
     private static void ContactCrops(SpellEffectContext context)
     {
+        if (context.World is WorldSpellCast { Local: not null })
+        {
+            SpellOperations.TouchObject(context);
+            return;
+        }
         var world = (WorldSpellCast)context.World;
         Vector2 center = context.Result.Point;
         float radius = context.Part.Volume.Half.x;
@@ -43,13 +48,13 @@ internal static class SproutPulseV4
 
     private static void GrowCrop(SpellEffectContext context)
     {
-        var world = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        WorldTile tile = World.world.GetTile(Mathf.FloorToInt(hit.Point.x), Mathf.FloorToInt(hit.Point.y));
-        if (!World.world_era.flag_crops_grow || !world.Allows(hit.Point) || !CanGrow(tile) ||
-            tile.building.id != hit.Target || !SproutPulseCast.ApplyGrowth(tile.building, SproutPulseCast.GrowthFraction,
-                out float added)) return;
-        context.Emit(new SpellEvent(SpellEventKind.Grown, hit.Point, hit.Target, added, hit.Direction));
+        SpellOperations.ChangeObject(context, SpellEventKind.Grown, 1, () =>
+        {
+            var hit = context.Result;
+            WorldTile tile = World.world.GetTile(Mathf.FloorToInt(hit.Point.x), Mathf.FloorToInt(hit.Point.y));
+            return World.world_era.flag_crops_grow && CanGrow(tile) && tile.building.id == hit.Target &&
+                SproutPulseCast.ApplyGrowth(tile.building, SproutPulseCast.GrowthFraction, out float added) ? added : 0;
+        });
     }
 
     private sealed class SproutShape : SpellShape

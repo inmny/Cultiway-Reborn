@@ -23,6 +23,27 @@ internal sealed class SpellDamageGate(SpellDamageFrequency frequency)
         return false;
     }
 
+    /// <summary>首伤与逐目标首伤保持已经消费的额度，逐笔触发无需恢复计数。</summary>
+    internal void Capture(System.Func<SpellFlightArchive.Trigger> add, System.Func<long, long> identity)
+    {
+        if (frequency == SpellDamageFrequency.First && seen) add().Hit = true;
+        if (targets == null) return;
+        foreach (var pair in targets)
+        {
+            var record = add();
+            record.Hit = true;
+            record.Subject = pair.Subject;
+            record.Target = pair.Subject == SpellSubject.Actor ? identity(pair.Target) : pair.Target;
+        }
+    }
+
+    internal void Restore(SpellFlightArchive.Trigger item, System.Func<long, long> resolve)
+    {
+        seen = true;
+        if (frequency == SpellDamageFrequency.FirstPerTarget)
+            (targets ??= new()).Add((item.Subject, item.Subject == SpellSubject.Actor ? resolve(item.Target) : item.Target));
+    }
+
     internal static bool IsDamage(SpellEvent result) => result.Kind == SpellEventKind.Damage &&
         result.Amount > 0f && result.Target > 0 && result.Subject is SpellSubject.Actor or SpellSubject.Object;
 }

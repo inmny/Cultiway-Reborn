@@ -1,0 +1,111 @@
+// 在独立副本中新建有足够陆地的常规世界，检查地表、门后空间和散修自主采集。
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+var map = World.world;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var sites = ((IEnumerable)Read(field, "Sites")).Cast<object>().ToArray();
+var spaces = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+Check(sites.Select(s => Read(s, "Benefit")).Distinct().Count() == 3, "常规地图三种地貌");
+var visitors = new Dictionary<Actor, (long Space, int Items, int Pending)>();
+int Remaining(object space) => ((IDictionary)Read(space, "Resources")).Values.Cast<object>()
+    .Count(node => !(bool)Read(node, "Depleted"));
+foreach (object site in sites)
+{
+    var door = map.tiles_list[(int)Read(site, "Tile")];
+    var space = spaces.Single(w => (long)Read(w, "EntranceId") == door.building.getID());
+    foreach (var other in spaces.Where(w => w != space && (long)Read(w, "EntranceId") > 0))
+    {
+        var point = map.buildings.get((long)Read(other, "EntranceId")).current_tile;
+        Check(Math.Max(Math.Abs(point.x - door.x), Math.Abs(point.y - door.y)) >= 20, "相邻门址不遮挡");
+    }
+    var gate = door.building.asset;
+    MapAction.createRoadTile(door);
+    Check(door.building != null && !door.building.isOnRemove() && !door.Type.road, "道路应绕开正在使用的入口");
+    Check(gate.id != "statue" && gate.building_sprites.animation_data[0].main.Length > 0, "奇观有独立入口");
+    Check((bool)Call(manager, "ObserveEntrance", door.building), "点击入口可观察内景");
+    Call(manager, "FocusMainWorld");
+    int pending = Remaining(space);
+    var parts = (Array)Read(Read(site, "Layout"), "Parts");
+    var nodes = ((IDictionary)Read(space, "Resources")).Values.Cast<object>().ToArray();
+    Check(pending >= parts.Length && nodes.All(n => (int)Read(n, "EntrySteps") > 0) &&
+        nodes.Select(n => (int)Read(n, "Region")).Distinct().OrderBy(i => i).SequenceEqual(Enumerable.Range(1, parts.Length)),
+        "每个分区至少有一处可达资源，产物可以独立领取");
+    Check(((IDictionary)Read(space, "Animals")).Count > 0, "资源和动物共存");
+    foreach (var node in nodes)
+    {
+        int region = (int)Read(node, "Region");
+        Check((int)Read(node, "Form") != 0 && (int)Read(node, "Form") == (int)Read(parts.GetValue(region - 1), "Form"),
+            "分区到内景保留实际构造");
+    }
+    var ground = map.tiles_list.Count(t => Mathf.Abs(t.x - door.x) <= 19 && Mathf.Abs(t.y - door.y) <= 19 &&
+        t.top_type?.id.StartsWith("Cultiway.") == true);
+    Check(ground > 0, "原版表土包含奇观地块");
+    var approach = map.GetTileSimple(door.x, door.y - 1);
+    var actor = map.units.createNewUnit("human", approach, pAdultAge: true);
+    map.units.checkContainer();
+    actor.GetExtend().AddComponent(new Xian { level = XianLevels.XianBase });
+    visitors.Add(actor, ((long)Read(space, "InstanceId"), actor.GetExtend().GetItems().Count(), pending));
+}
+var entered = new HashSet<Actor>();
+var returned = new HashSet<Actor>();
+var records = new List<object>();
+var arrivals = new Dictionary<Actor, double>();
+double start = map.getCurWorldTime();
+while (returned.Count < visitors.Count && map.getCurWorldTime() - start < 70)
+{
+    await Game.NextFrame();
+    foreach (var pair in visitors)
+    {
+        var actor = pair.Key;
+        if (returned.Contains(actor)) continue;
+        if ((bool)Call(manager, "IsAway", actor))
+        {
+            if (!entered.Add(actor)) continue;
+            arrivals.Add(actor, map.getCurWorldTime() - start);
+            object[] identity = { actor.getID(), 0L, 0L };
+            Check((bool)Call(manager, "TryGetVisitor", identity) && (long)identity[1] == pair.Value.Space, "实际进门");
+            continue;
+        }
+        if (!entered.Contains(actor)) continue;
+        var space = spaces.Single(w => (long)Read(w, "InstanceId") == pair.Value.Space);
+        int gain = actor.GetExtend().GetItems().Count() - pair.Value.Items;
+        Check(gain == 1 && Remaining(space) + 1 == pair.Value.Pending, "一次采集只耗一处，返回携带一份，实际 "+gain+"，库存 "+Remaining(space)+"/"+pair.Value.Pending+"，次数 "+string.Join(",", ((IDictionary)Read(space,"Resources")).Values.Cast<object>().Select(v=>Read(v,"Harvests"))));
+        var used = ((IDictionary)Read(space, "Resources")).Values.Cast<object>().Single(n => (bool)Read(n, "Depleted"));
+        int form = (int)Read(used, "Form");
+        Check(actor.GetExtend().GetItems().Any(t => t.TryGetComponent(out MaterialLot lot) && lot.NaturalCode == form),
+            "带回材料与原分区构造一致");
+        returned.Add(actor);
+        records.Add(new { template = Read(space, "TemplateId"), actor.id, gain, arrival = arrivals[actor], seconds = map.getCurWorldTime() - start });
+    }
+}
+Config.paused = true;
+Check(returned.Count == sites.Length, "未完成出入的散修 " + string.Join(", ", visitors.Keys
+    .Where(a => !returned.Contains(a)).Select(a => $"{visitors[a].Space} 界，{a.id}，进门 {entered.Contains(a)}，存活 {a.isAlive()}，在界 {(bool)Call(manager, "IsAway", a)}，随身 {a.GetExtend().GetItems().Count()}")));
+return records;

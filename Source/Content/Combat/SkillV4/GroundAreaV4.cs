@@ -112,15 +112,15 @@ internal static class GroundAreaV4
     {
         var world = (WorldSpellCast)context.World;
         SpellEvent contact = context.Result;
-        if (world.Local != null)
+        Actor target = world.ContactPerson(contact.Target);
+        if (world.Local != null && target == null)
         {
             SpellOperations.ApplyStatus(context, "slow", 1.3f);
             return;
         }
-        Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(contact.Point)) return;
-        var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.Caster,
-            world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
+        var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.PresentAuthor,
+            world.CasterPower, ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.26f });
         context.EmitStatus(applied);
     }
@@ -130,18 +130,17 @@ internal static class GroundAreaV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent touch = effect.Result;
         const float poisonSeconds = 3f, damagePerSecond = 3f;
-        if (world.Local is { } local)
+        var body = world.Local?.Find(touch.Target);
+        if (world.Local != null && body?.Person == null)
         {
-            if (local.Find(touch.Target)?.Has("poison", local.Time) == true) return;
-            SpellOperations.ApplyStatus(effect, "poison", poisonSeconds, damagePerSecond * world.EffectScale);
+            if (body is { Alive: true } && !body.Has("poison", world.Local.Time))
+                SpellOperations.ApplyStatus(effect, "poison", poisonSeconds, damagePerSecond * world.EffectScale);
             return;
         }
-        Actor target = World.world.units.get(touch.Target);
-        if (target?.data == null || !target.isAlive() || !world.Allows(touch.Point) || target.hasTrait(S_Trait.poison_immune) ||
-            CombatStatusEffects.HasStatus(target, StatusEffects.Poison)) return;
-        effect.EmitStatus(CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Poison, poisonSeconds, world.Caster,
-            world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
-            tickValue: damagePerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison));
+        if (body is { Alive: false } || !world.Allows(touch.Point)) return;
+        Actor target = world.ContactPerson(touch.Target);
+        effect.EmitStatus(VenomDartCast.ApplyPoison(target, world.PresentAuthor,
+            world.CasterPower, poisonSeconds, damagePerSecond * world.EffectScale));
     }
 
     /// <summary>同一份逻辑覆盖供预警、脚点查找、地面材质和本拍雷路读取。</summary>
@@ -240,7 +239,7 @@ internal static class GroundAreaV4
                 if (world.Local is { } local)
                 {
                     foreach (var unit in local.Fighters)
-                        if (unit.Alive && (unit.Friendly == world.LocalCaster.Friendly) == friendly && field.HasCellAt(unit.Foot))
+                        if (unit.Alive && (unit.Allied(world.LocalCaster)) == friendly && field.HasCellAt(unit.Foot))
                             Visit(unit.Id, unit.Foot);
                 }
                 else

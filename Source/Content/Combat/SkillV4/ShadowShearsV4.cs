@@ -21,7 +21,7 @@ internal static class ShadowShearsV4
         Windup = Gather,
         Duration = Travel,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, SpellOperations.Bind(SnipHaste, SpellOperations.Clear("haste")), SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
+        Effects = [new(SpellEventKind.Actor, SnipHaste, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusCleared)],
     };
 
     internal static bool CanAim(Actor source, ActiveAbilityTarget order) =>
@@ -30,12 +30,13 @@ internal static class ShadowShearsV4
     private static void SnipHaste(SpellEffectContext context)
     {
         var cast = (WorldSpellCast)context.World;
-        SpellEvent hit = context.Result;
-        Actor actor = World.world.units.get(hit.Target);
         var art = cast.Visuals.FindArt<ShearsArt>(context.Part.Step.Index);
-        if (actor?.data == null || art == null || art.Identity != actor.data ||
-            !HasOriginalHaste(actor, art.Haste)) return;
-        context.EmitStatus(CombatStatusEffects.RemoveInstanceResult(actor, art.Haste));
+        SpellOperations.Affect(context, "haste", 0, actor =>
+        {
+            if (cast.Local != null) return CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.HasteBlessing);
+            if (art == null || art.Identity != actor.data || !HasOriginalHaste(actor, art.Haste)) return default;
+            return CombatStatusEffects.RemoveInstanceResult(actor, art.Haste);
+        });
     }
 
     private sealed class ShearsShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt

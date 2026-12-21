@@ -54,6 +54,8 @@ internal sealed class SubWorldNavigationContext
             PathTileSnapshot tile = PathTileSnapshot.Capture(grid.GetTerrainType(index));
             if (BlocksBuilding?.Invoke(index) == true)
                 tile = new PathTileSnapshot(tile.Flags | PathTileFlags.Block, tile.Damage, tile.WalkMultiplier, tile.RegionId);
+            else if (grid.GetTile(index).AirOnly)
+                tile = new PathTileSnapshot(tile.Flags | PathTileFlags.Block | PathTileFlags.AirOnly, 0, 1, tile.RegionId);
             tiles[index] = tile;
         }
 

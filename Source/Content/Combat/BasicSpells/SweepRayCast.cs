@@ -62,15 +62,14 @@ internal static partial class SweepRayCast
     }
 
     internal static bool TryContact(long id, in AbilityCapsule body, float at, Vector3 pivot, Edge edge,
-        float sweepReach, MapBox map, Func<WorldTile, bool> allowed, Func<Vector3, Vector2, float, float> clip,
+        float sweepReach, Func<Vector3, bool> allowed, Func<Vector3, Vector2, float, float> clip,
         out Contact contact)
     {
         contact = default;
         if (edge.Reach <= StartAt) return false;
         AbilityCapsule blade = Boundary(pivot, edge);
         if (!AbilityPairSweep.Find(blade, blade, body, body, out _, out Vector3 point, out _)) return false;
-        if (((Vector2)(point - pivot)).sqrMagnitude > sweepReach * sweepReach || !allowed(TileAt(map, point)) ||
-            !allowed(TileAt(map, body.A))) return false;
+        if (((Vector2)(point - pivot)).sqrMagnitude > sweepReach * sweepReach || !allowed(point) || !allowed(body.A)) return false;
 
         Vector2 toward = (Vector2)(body.A - pivot);
         float distance = toward.magnitude;

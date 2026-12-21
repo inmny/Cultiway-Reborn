@@ -29,9 +29,9 @@ internal sealed partial class SubWorldManager
     private readonly SubWorldNavigationSection navigationSection;
     private readonly SubWorldWorldInputRouter inputRouter;
     /// <summary>生成器放完地图对象后，由玩法内容布置资源和动物。</summary>
-    private readonly Action<SubWorldRuntime> populatePurpose;
+    private readonly Action<SubWorldRuntime, SubWorldGeneratedScene> populatePurpose;
     /// <summary>向访客的原版人物背包发放本次采集的材料。</summary>
-    private readonly Func<Actor, string, bool> giveResource;
+    private readonly Func<Actor, SubWorldResourceState, bool> giveResource;
     /// <summary>使用已存在的修炼结算服务，返回实际吸收量。</summary>
     private readonly Func<Actor, float, float> cultivate;
     private long nextInstanceId;
@@ -41,8 +41,8 @@ internal sealed partial class SubWorldManager
     /// 使用项目共享的 ECS 并行执行器创建 Manager。
     /// </summary>
     /// <param name="jobRunner">项目共享的 ECS 并行任务执行器。</param>
-    internal SubWorldManager(ParallelJobRunner jobRunner, Action<SubWorldRuntime> populatePurpose = null,
-        Func<Actor, string, bool> giveResource = null, Func<Actor, float, float> cultivate = null)
+    internal SubWorldManager(ParallelJobRunner jobRunner, Action<SubWorldRuntime, SubWorldGeneratedScene> populatePurpose = null,
+        Func<Actor, SubWorldResourceState, bool> giveResource = null, Func<Actor, float, float> cultivate = null)
     {
         this.jobRunner = jobRunner ?? throw new ArgumentNullException(nameof(jobRunner));
         this.populatePurpose = populatePurpose;
@@ -132,13 +132,14 @@ internal sealed partial class SubWorldManager
                 visualProfile,
                 jobRunner)
             {
+                Layer = creationParameters.Layout?.Composition == null ? null : new SubWorldLayer { Layout = creationParameters.Layout },
                 Purpose = purpose, SectId = sectId, GiveResource = GiveResource,
                 Automatic = automatic, CultivateAtSpring = cultivate,
                 Settlement = purpose == SubWorldPurpose.SectDomain ? new SubWorldSettlement() : null,
                 TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(instanceId, actor, reason)
             };
             runtime.InitializeScene(scene);
-            populatePurpose?.Invoke(runtime);
+            populatePurpose?.Invoke(runtime, scene);
             runtime.Start();
             SubWorldSpatialSlot slot = spatialLayout.Allocate(instanceId, runtime.Grid.Width, runtime.Grid.Height);
             slotAllocated = true;
@@ -240,7 +241,38 @@ internal sealed partial class SubWorldManager
     internal bool Destroy(long instanceId)
     {
         if (!runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
+        if (acceptingOperations && runtime.Layer != null)
+        {
+            var children = new List<long>();
+            foreach (var item in runtimes.Values)
+                if (item.Layer?.Parent == instanceId) children.Add(item.InstanceId);
+            foreach (long child in children)
+            {
+                // 两座奇观共用的下层仍有入口时，连同供养归属交给幸存的一端。
+                var space = runtimes[child];
+                var fallback = space.Layer.Doors.Find(d => d.Ascending && !d.Sealed && d.Destination != instanceId &&
+                    runtimes.TryGetValue(d.Destination, out var next) && next.Layer?.Parent == 0 &&
+                    World.world.buildings.get(next.EntranceId)?.isUsable() == true);
+                if (fallback == null)
+                {
+                    if (!Destroy(child)) return false;
+                    continue;
+                }
+                space.Layer.Parent = fallback.Destination;
+                var host = runtimes[fallback.Destination];
+                foreach (var item in runtimes.Values)
+                    if (item.Layer?.Parent > 0 && item.Anchor.X == runtime.Anchor.X && item.Anchor.Y == runtime.Anchor.Y)
+                        item.Anchor = host.Anchor;
+            }
+        }
         if (!TryReturnVisitors(runtime, !acceptingOperations)) return false;
+        if (acceptingOperations && runtime.Layer != null)
+            foreach (var item in runtimes.Values)
+            {
+                if (item.Layer == null) continue;
+                item.Layer.Doors.RemoveAll(d => d.Destination == instanceId);
+                if (item.Layer.Neighbour == instanceId) item.Layer.Neighbour = 0;
+            }
         if (acceptingOperations) Content.Autonomy.PopulationRegister.DepartDomain(runtime);
         worldViews[instanceId].Destroy();
         worldViews.Remove(instanceId);
@@ -260,6 +292,12 @@ internal sealed partial class SubWorldManager
     internal void Update(float unscaledDeltaTime, bool parentPaused)
     {
         EnsureAcceptingOperations();
+        // 原版和物品服务可直接销毁挂起的躯体。只回收失效的一代，避免对象池复用后误还别人。
+        List<Visitor> expired = null;
+        foreach (var visitor in visitors.Values)
+            if (!visitor.Valid) (expired ??= new()).Add(visitor);
+        if (expired != null)
+            foreach (var visitor in expired) Return(visitor, null);
         tickOrder.Clear();
         foreach (SubWorldRuntime runtime in runtimes.Values)
         {
@@ -289,6 +327,9 @@ internal sealed partial class SubWorldManager
                     FramePriorityGovernor.RunPhase(SimulationDomain.Cultiway, TickPhase, runtime.RunTick);
                 }
                 else runtime.RunTick();
+                if (runtime.AllowsVisitors && visitors.Count > 0 && runtime.Combat == null && runtime.Clock.LocalTime >= runtime.Battle.NextEncounter)
+                    Content.SubWorlds.SubWorldSimulation.MeetResidents(this, runtime);
+                Content.SubWorlds.SubWorldSimulation.AdvancePursuit(this, runtime);
                 ProcessWithdrawals(runtime);
                 again |= runtime.Clock.HasPendingTick && round + 1 < runtime.Clock.Profile.max_ticks_per_frame;
             }
@@ -323,6 +364,8 @@ internal sealed partial class SubWorldManager
     }
 
     /// <summary>地图标记与场景渲染共用实例的实际占地，局部坐标以该区域左下角为原点。</summary>
+    internal Transform EffectOrigin(long id) => worldViews[id].Origin;
+
     internal Rect WorldBounds(long instanceId) => spatialLayout.Get(instanceId).WorldBounds;
 
     /// <summary>聚焦指定小世界的地图中心。</summary>

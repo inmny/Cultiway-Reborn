@@ -1,0 +1,96 @@
+// 独立游戏压缩日历。按年观察驻留个体和容量，核对三图启灵、成长、出生与供养。
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Core;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string key, params object[] args) => obj.GetType().GetMethod(key, Flags).Invoke(obj, args);
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var last = World.world.map_stats;
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != last && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+object Field() => Read(WorldboxGame.I.SpiritVeins, "Wonders");
+object[] Sites() => ((IEnumerable)Read(Field(), "Sites")).Cast<object>().ToArray();
+object[] Worlds() => ((IEnumerable)Read(manager, "Worlds")).Cast<object>().ToArray();
+object Interior(object site) => Worlds().Single(w => (long)Read(w, "EntranceId") == (long)Read(site, "Entrance"));
+WorldCalendar.SetDaySeconds(.1f);
+Config.setWorldSpeed("x40",false);
+var counts = new List<object>();
+for (int scenario=0;scenario<3;scenario++)
+{
+    if (scenario>0)
+    {
+        var old = World.world.map_stats;
+        Config.current_map_template = scenario == 1 ? "islands" : "continent";
+        World.world.generateNewMap();
+        await Game.WaitUntil(()=>World.world.map_stats != old && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(),3600);
+        for(int i=0;i<65;i++) await Game.NextFrame();
+    }
+    WorldCalendar.SetDaySeconds(.1f);
+    Config.setWorldSpeed("x40",false);
+    var places=Sites();
+    Check(places.Length>0,"本图没有奇观");
+    float start=Time.realtimeSinceStartup;
+    int frames=0;
+    Config.paused=false;
+    int first=(int)Read(places[0],"Months");
+    int census = first + 12;
+    var history = new List<object>();
+    while ((int)Read(places[0],"Months") < first+1200 && frames++<24000)
+    {
+        await Game.NextFrame();
+        if ((int)Read(places[0],"Months") < census) continue;
+        census += 12;
+        history.Add(places.Select(site => {
+            var space = Interior(site);
+            var layer = Read(space, "Layer");
+            return new { month = Read(layer, "Months"), living = ((IDictionary)Read(space, "Animals")).Count,
+                capacity = Read(layer, "Capacity"), born = Read(layer, "Births"), deaths = Read(layer, "Deaths") };
+        }).ToArray());
+    }
+    Config.paused=true;
+    Check((int)Read(places[0],"Months") >= first+1200,"尚未跑满一百年");
+    foreach (var place in Sites())
+    {
+        double balance = (double)Read(place,"Received")-(double)Read(place,"Spent")-(float)Read(place,"Reserve");
+        Check(Math.Abs(balance)<.001,"供养收支误差过大");
+    }
+    counts.Add(new { scenario, seed = MapBox.current_world_seed_id, frames, seconds = Time.realtimeSinceStartup-start, history,
+        sites = places.Select(site => {
+            var space = Interior(site);
+            var layer = Read(space, "Layer");
+            return new {
+                months = Read(layer, "Months"), health = Read(site, "Health"),
+                living = ((IDictionary)Read(space, "Animals")).Count, awakened = Read(layer, "Awakened"),
+                born = Read(layer, "Births"), matured = Read(layer, "Matured"), deaths = Read(layer, "Deaths"),
+                hunts = Read(layer, "Hunts"), migrations = Read(layer, "Migrations"), growth = Read(layer, "Improvements"),
+                attempts = Read(layer, "PairAttempts"), full = Read(layer, "TooFull"), hungry = Read(layer, "Hungry"),
+                unpaired = Read(layer, "Unpaired"), received = Read(site, "Received"), spent = Read(site, "Spent"),
+                reserve = Read(site, "Reserve"), loss = (double)Read(site,"Received")-(double)Read(site,"Spent")-(float)Read(site,"Reserve")
+            };
+        }).ToArray()});
+}
+Config.setWorldSpeed("x1",false);
+var output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "wonder-years.json");
+File.WriteAllText(output, Newtonsoft.Json.JsonConvert.SerializeObject(counts));
+return new { output, worlds = counts.Count };
