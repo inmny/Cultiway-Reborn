@@ -70,6 +70,17 @@ Check(!details.Find("Overview/Origin").GetComponent<Text>().text.Contains("nomad
 Check(info.GetComponentsInChildren<Text>().Any(t=>t.text=="太虚剑典"),"功法未显示");
 Check(details.GetComponentsInChildren<Text>().Any(t=>t.text=="灵气"),"修士资源不匹配");
 await Capture("hero");
+Btn("Directory").onClick.Invoke();
+await Capture("actor-contents");
+var contents=bg.Find("Journal/Contents");
+var findPage=contents.Find("FindPage").GetComponent<InputField>();
+findPage.text="不存在的章节";
+Check(!contents.GetComponentsInChildren<Button>().Any(button=>button.name.StartsWith("Open_")),"目录有残留章节");
+findPage.text="灵根";
+Btn("Open_ElementRootPage").onClick.Invoke();
+Check(Current()=="ElementRootPage"&&!contents.gameObject.activeSelf,"目录没有直接定位到章节");
+Btn("Overview").onClick.Invoke();
+await Frames();
 foreach (var link in new[] { (row: 2, page: "ElementRootPage"), (row: 3, page: "CultibookPage") })
 {
     var value = details.Find("Overview").GetComponentsInChildren<Text>().Where(t => t.name == "Value" && t.transform.parent == details.Find("Overview")).ElementAt(link.row);
@@ -101,7 +112,7 @@ Btn("Fourth").onClick.Invoke();
 await Frames(15);
 await Capture("obstacle");
 Btn("Middle").onClick.Invoke();
-Btn("DismissDetail").onClick.Invoke();
+Btn("Overview").onClick.Invoke();
 Check(picture.texture==null && stage.gameObject.activeInHierarchy,"退出后仍持有法术画布");
 stage.GetComponentsInChildren<Button>().First(button=>button.name=="Equipped").onClick.Invoke();
 await Capture("sword");
@@ -112,12 +123,15 @@ await Capture("anchors");
 Btn("DismissDetail").onClick.Invoke();
 Btn("OpenSpells").onClick.Invoke();await Frames();
 Check(Current()=="SkillPage","查看全部未打开法术页 "+Current());
-Check(info.GetComponentsInChildren<Cultiway.UI.Prefab.ActorSkillRow>().All(row=>row.transform.Find("Icon").GetComponent<Image>().sprite!=null),"法术行图标缺失");
-var skillRows = info.GetComponentsInChildren<Cultiway.UI.Prefab.ActorSkillRow>();
+var skillRows = details.GetComponentsInChildren<Button>().Where(b=>b.name.StartsWith("Learned")).ToArray();
+Check(skillRows.Length>=5 && skillRows.All(row=>row.transform.Find("Icon").GetComponent<Image>().sprite!=null),"法术图标缺失");
 for (int i=0;i<5;i++)
 {
-    if(i==0) skillRows[i].transform.Find("Icon").GetComponent<Button>().onClick.Invoke();
-    else skillRows[i].GetComponent<Button>().onClick.Invoke();
+    skillRows[i].onClick.Invoke();
+    Check(Current()=="SkillPage", "换术时丢失目录");
+    var originalTexture=picture.texture;
+    Btn("ReadFacts").onClick.Invoke();
+    Check(inspection.Find("Details").gameObject.activeInHierarchy && picture.texture==originalTexture,"查看详情重置了演武");
     Check(picture.texture is RenderTexture,"列表演示缺失 "+InspectTitle());
     if(i==0)Check(firstSpell==InspectTitle(),"同一法术的标题不一致");
     await Frames(20);
@@ -137,7 +151,7 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
     Check(id=="Overview" ? Current()=="" : Current()!=""&&!Current().Contains(","),"页面重叠或未打开 "+id);
     if(id=="Practice" || id=="Items" || id=="SkillPage")
     {
-        var tabs = details.Find("Chapters").GetComponentsInChildren<Button>()
+        var tabs = id=="SkillPage" ? new[]{Btn("All").image} : details.Find("Chapters").GetComponentsInChildren<Button>()
             .Where(button => button.name=="Chapter").Select(button => button.image).ToArray();
         Check(tabs.Length > 0 && tabs.All(image => image.type == Image.Type.Sliced && image.hasBorder),
             id+" 页签缺少九宫格切片");

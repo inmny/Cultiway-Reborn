@@ -66,7 +66,7 @@ internal sealed class SpellIndex
             return () => { Browse(section, false); catalog.Restore(point); };
         });
         catalog = new UiJournalCatalog<SpellEntry>(layout.Details, "Spell", entry => entry.Id, Describe,
-            Filter, item => Show(item, false), item => Show(item, true), inspection.Close, ledger: true);
+            Filter, Show, Show, inspection.Close, ledger: true);
     }
 
     internal void Open(string id, bool technique)
@@ -150,9 +150,9 @@ internal sealed class SpellIndex
         entry.Technique?.ResolveIcon() ?? UiResources.GetSprite("cultiway/icons/" + entry.Spell?.Icon) ?? UiResources.GetSprite(UiIcons.Spell),
         entry.Name, entry.Summary, Library.Marked(entry.Id) ? "★" : null);
 
-    private void Show(SpellEntry entry, bool docked)
+    private void Show(SpellEntry entry)
     {
-        inspection.SelectEntry(entry, docked, () =>
+        inspection.SelectSpell(entry, () =>
         {
             if (entry.Technique != null) inspection.ShowTechnique(entry.Technique, entry.Variant);
             else inspection.ShowSpell(entry.Spell);

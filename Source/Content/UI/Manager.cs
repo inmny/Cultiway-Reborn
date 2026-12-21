@@ -251,7 +251,8 @@ public class Manager : ICanInit
             actor => actor.GetExtend().GetLearnedSkillsInOrder().Count > 0 ||
                      SourceGrantedSkillService.HasAny(actor.GetExtend()) ||
                      Core.Skills.ConstructionEditing.Access.List(actor.GetExtend()).Count > 0,
-            Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show);
+            Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show,
+            _ => "Cultiway.Profile.SkillPage".Localize(), CreaturePageLayout.Catalog);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
         WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowSpellWorkshop.WindowSize);

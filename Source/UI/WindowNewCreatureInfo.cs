@@ -53,18 +53,6 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private CreatureInfoSection section;
     private int selectedIndex;
 
-    /// <summary>每个分组只声明一次名称和图标。</summary>
-    private static readonly (CreatureInfoSection Key, string Id, string Icon)[] groups =
-    {
-        (CreatureInfoSection.Overview, "Overview", "iconTab"),
-        (CreatureInfoSection.Practice, "Practice", "iconCultivation"),
-        (CreatureInfoSection.Spells, "SkillPage", "world_tools/iconWanfaPavilion"),
-        (CreatureInfoSection.Items, "Items", "world_tools/iconBaibaoPavilion"),
-        (CreatureInfoSection.Combat, "Combat", "iconKnight"),
-        (CreatureInfoSection.Relations, "Relations", "iconMasterApprentice"),
-        (CreatureInfoSection.Life, "Life", "cultilog/log_cat_book")
-    };
-
     public static void Show() => ScrollWindow.showWindow(WindowId);
 
     /// <summary>随身物品复用背包的装备、服药和归属复核。只为本次打开指定起始页。</summary>
@@ -91,17 +79,11 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         BuildLinks(layout);
         overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells),
             page => VisitChapter(page));
-        var nav = layout.Navigation;
-        float step = (nav.rect.width - 24) / groups.Length;
-        float x = 12;
-        foreach (var group in groups)
-        {
-            sections.Add(new UiJournal.Tab(nav, group.Id, x, 7, step - 3, 30,
-                "cultiway/icons/" + group.Icon, () => SelectNavigation(group.Key)));
-            x += step;
-        }
+        journal = layout;
+        BuildNavigation(layout);
         chapters = new UiJournalChapters(layout.Details, SelectPage);
         inspection = JournalInspection.Build(layout);
+        BuildDirectory(layout);
         RegisterPage(CreatureInfoSection.Practice, nameof(ElementRootPage), a => a.GetExtend().HasElementRoot(), ElementRootPage.Setup,
             ElementRootPage.Show, ElementRootPage.GetTitle);
         RegisterPage(CreatureInfoSection.Combat, nameof(StatusEffectPage), a => a.GetExtend().GetStatuses().Count > 0, StatusEffectPage.Setup,
@@ -148,11 +130,12 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     /// <summary>在玩法入口就近声明分组，旧扩展不指定时归入关系。</summary>
     public static void RegisterPage(CreatureInfoSection section, string id, Func<Actor, bool> condition,
         Action<CreatureInfoPage> setup_action, Action<CreatureInfoPage, Actor> show_action,
-        Func<ActorExtend, string> title_resolver = null)
+        Func<ActorExtend, string> title_resolver = null, CreaturePageLayout layout = CreaturePageLayout.Chapter)
     {
-        if (section == CreatureInfoSection.Overview) throw new ArgumentException(nameof(section));
+        if (section == CreatureInfoSection.Overview || !groups.Exists(group => group.Key == section)) throw new ArgumentException(nameof(section));
         _page_registrations.Add(new PageRegistration
         {
+            layout = layout,
             section = section,
             id = id,
             condition = condition,
@@ -162,10 +145,19 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         });
     }
 
-    public override void OnNormalDisable() => ClearWorldBinding();
+    public override void OnNormalDisable()
+    {
+        if (actor != null && !actor.isRekt())
+        {
+            lastPerson = actor.id;
+            lastChapter = choices.Count > 0 ? choices[selectedIndex].id : null;
+        }
+        ClearWorldBinding();
+    }
     internal static void ClearWorldState()
     {
         inventoryOwner = null;
+        if (_instance != null) _instance.lastPerson = 0;
         _instance?.ClearWorldBinding();
     }
 
@@ -178,6 +170,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
 
     private void UnbindActor()
     {
+        HideDirectory();
         inspection?.Close();
         actor = null;
         available.Clear();
@@ -196,10 +189,13 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     public override void OnNormalEnable()
     {
         trail.Clear();
+        LoadPins();
         BindActor(SelectedUnit.unit);
         bool bag = actor == inventoryOwner && ControllableUnit.isControllingUnit(actor) && HasChapter(nameof(InventoryPage));
         inventoryOwner = null;
         if (bag) SelectSection(CreatureInfoSection.Items, nameof(InventoryPage));
+        else if (actor != null && actor.id == lastPerson && lastChapter != null && HasChapter(lastChapter))
+            SelectSection(available.Find(entry => entry.id == lastChapter).section, lastChapter);
         else SelectSection(CreatureInfoSection.Overview);
     }
 
@@ -210,7 +206,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         if (actor == null || actor.isRekt()) return;
         foreach (var entry in _page_registrations)
             if (entry.condition(actor)) available.Add(entry);
-        for (int i = 0; i < groups.Length; i++) sections[i].Text.text = ActorOverview.T(groups[i].Id);
+
         portrait.Bind(actor);
     }
 
@@ -218,6 +214,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private void SelectSection(CreatureInfoSection key, string pageId = null)
     {
         if (actor == null || actor.isRekt()) return;
+        HideDirectory();
         inspection.Close();
         section = key;
         portrait.SetPractice(key == CreatureInfoSection.Practice);
@@ -225,14 +222,10 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
         choices.Clear();
         foreach (var entry in available)
             if (entry.section == key) choices.Add(entry);
-        for (int i = 0; i < groups.Length; i++)
-        {
-            var group = groups[i].Key;
-            sections[i].Select(group == key, group == CreatureInfoSection.Overview || available.Any(e => e.section == group));
-        }
         bool home = key == CreatureInfoSection.Overview;
         overview.Root.gameObject.SetActive(home);
         selectedIndex = pageId == null ? 0 : Mathf.Max(0, choices.FindIndex(entry => entry.id == pageId));
+        if (home) RefreshNavigation();
         UpdatePage();
     }
 
@@ -261,6 +254,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
             SelectPage(selectedIndex);
             return;
         }
+        journal.ShowSpread(false);
         chapters.Hide();
         foreach (var page in pages.Values) page.gameObject.SetActive(false);
         var profile = ReadProfile?.Invoke(actor) ?? new ActorProfile();
@@ -273,21 +267,32 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     private void SelectPage(int index)
     {
         if (actor == null || actor.isRekt() || index < 0 || index >= choices.Count) return;
+        inspection.Close();
         selectedIndex = index;
-        chapters.Show(index, choices.Count, i => choices[i].title_resolver?.Invoke(actor.GetExtend()) ?? choices[i].id.Localize());
-        RectTransform pageHost = chapters.Content;
         var selected = choices[index];
+        bool chapter = selected.layout == CreaturePageLayout.Chapter;
+        journal.ShowSpread(selected.layout == CreaturePageLayout.Spread);
+        if (chapter) chapters.Show(index, choices.Count, i => ChapterTitle(choices[i]));
+        else chapters.Hide();
+        RectTransform pageHost = selected.layout switch
+        {
+            CreaturePageLayout.Catalog => journal.Details,
+            CreaturePageLayout.Spread => journal.Spread,
+            _ => chapters.Content
+        };
         foreach (var page in pages.Values) page.gameObject.SetActive(false);
         if (!pages.TryGetValue(selected.id, out var target))
         {
             target = CreatureInfoPage.Instantiate(pageHost, pName: selected.id);
+            if (!chapter) UiJournal.Place((RectTransform)target.transform, 0, 0, pageHost.rect.width, pageHost.rect.height);
             selected.setup_action?.Invoke(target);
             pages.Add(selected.id, target);
         }
         target.gameObject.SetActive(true);
         LayoutRebuilder.ForceRebuildLayoutImmediate(pageHost);
         selected.show_action?.Invoke(target, actor);
-        UiInkVolume.BindPage(target.transform);
+        if (chapter) UiInkVolume.BindPage(target.transform);
+        RefreshNavigation();
         UiInkVolume.Turn(pageHost);
     }
 
@@ -309,6 +314,7 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
 
     private struct PageRegistration
     {
+        public CreaturePageLayout layout;
         public CreatureInfoSection             section;
         public string                          id;
         public Func<Actor, bool>               condition;

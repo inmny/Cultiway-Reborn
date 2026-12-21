@@ -23,10 +23,10 @@ public partial class WindowNewCreatureInfo
     }
 
     /// <summary>直接选择导航项结束本人的章节往返，保留跨人物的上一级。</summary>
-    private void SelectNavigation(CreatureInfoSection key)
+    private void SelectNavigation(CreatureInfoSection key, string chapter = null)
     {
         while (trail.Count > 0 && trail.Peek().Person == actor.id) trail.Pop();
-        SelectSection(key);
+        SelectSection(key, chapter);
     }
 
     private void RefreshLinks()
@@ -76,6 +76,18 @@ public partial class WindowNewCreatureInfo
         window.trail.Push(window.Capture(null));
         window.BindActor(other);
         window.SelectSection(CreatureInfoSection.Overview);
+    }
+
+    /// <summary>只在总览打开所学的当次同步调用中提供定位。</summary>
+    internal static string SkillFocus => _instance.skillFocus;
+    private string skillFocus;
+
+    /// <summary>从人物总览进入已学目录，并选中原术。</summary>
+    internal static void VisitSkill(string key)
+    {
+        _instance.skillFocus = key;
+        try { VisitChapter(nameof(SkillPage)); }
+        finally { _instance.skillFocus = null; }
     }
 
     internal static bool HasChapter(string id) => _instance.available.Exists(entry => entry.id == id);

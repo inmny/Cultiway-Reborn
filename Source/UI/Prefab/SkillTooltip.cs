@@ -22,6 +22,10 @@ namespace Cultiway.UI.Prefab;
 
 public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
 {
+    /// <summary>人物、魔网和术式目录共用相同的图标解析。</summary>
+    internal static Sprite DisplayIcon(SkillContainer skill) =>
+        skill.Asset?.ResolveIcon(skill.AnimationIndex) ?? UiResources.GetSprite(UiIcons.Spell);
+
     private sealed class ViewModel
     {
         public string Name;

@@ -298,3 +298,18 @@ Cultiway.Inspect.Together,齐发,Volley
 Cultiway.Inspect.TerrainView,地貌,Terrain
 Cultiway.Inspect.VisitPavilion,万法阁,Pavilion
 Cultiway.Profile.Worn,佩器 · {0},Equipped · {0}
+Cultiway.Profile.Directory,目录,Index
+Cultiway.Profile.EditPins,编排底签,Pin pages
+Cultiway.Profile.FinishPins,编排完成,Done
+Cultiway.Profile.ChoosePin,点下方书签放置,Choose a tab below
+Cultiway.Profile.ResetPins,恢复默认,Reset
+Cultiway.Profile.Shelf.Self,自身,Self
+Cultiway.Profile.Shelf.Training,修行,Practice
+Cultiway.Profile.Shelf.Belongings,身外,Belongings
+Cultiway.Profile.Shelf.Society,世间,World
+Cultiway.Inspect.Details,术式详情,Details
+Cultiway.Inspect.Rows,列表,List
+Cultiway.Inspect.SealMark,创,✦
+Cultiway.Catalog.MatchCount,共 {0} 项,{0} entries
+Cultiway.Profile.FindPage,查找分组或章节,Find a section or page
+Cultiway.Profile.NoPages,暂无相符的章节,No matching pages

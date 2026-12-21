@@ -110,6 +110,7 @@ internal sealed partial class JournalInspection
     private void RefreshArena()
     {
         SubWorldCombat scene = spell.Scene;
+        if (onShelf) UpdateSequence();
         if (figures.Count < scene.Fighters.Count) AddFigures();
         float pixels = arena.rect.width / spell.View.width;
         for (int i = 0; i < figures.Count; i++)

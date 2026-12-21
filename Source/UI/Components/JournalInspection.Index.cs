@@ -80,6 +80,7 @@ internal sealed partial class JournalInspection
         Controls();
         bool together = trial.Design.Cadence.Value.Together;
         catalogTitle.Text.text = trialLabel = title.text + " · " + T(together ? "Together" : "Sequence") + " ×" + trial.Recipe.Count;
+        DescribeSequence(trial.Design);
         trial = SpellV4Catalog.PreviewCadence(recordKey, !together);
         RhythmLabel();
     }

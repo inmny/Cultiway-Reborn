@@ -21,6 +21,26 @@ internal sealed class SpellRehearsal : IDisposable
     private readonly SpellRecipe recipe;
     private float techniqueCost;
     internal SpellRecipe Recipe => recipe;
+    /// <summary>本次演武主招的确认事件和最近一次真正出手的后招。</summary>
+    internal SpellEventKind Events { get; private set; }
+    internal string LastFollow { get; private set; }
+    internal SpellEventKind LastTrigger { get; private set; }
+
+    /// <summary>复用战斗的实伤资格。试挡吸尽伤害时不能点亮实伤。</summary>
+    private void ObserveResult(SpellEvent result)
+    {
+        if (result.Kind != SpellEventKind.Damage || SpellDamageGate.IsDamage(result)) Events |= result.Kind;
+    }
+
+    private void ObservePrimary()
+    {
+        primary.OnPrincipalEvent = ObserveResult;
+        primary.OnFollowRelease = (id, trigger) =>
+        {
+            LastFollow = id;
+            LastTrigger = trigger;
+        };
+    }
     internal KnightDuel Weapon { get; private set; }
 
     internal static SpellRehearsal TryTechnique(KnightTechniqueAsset technique, string group, CompiledSpellV4 variant = null)
@@ -191,6 +211,8 @@ internal sealed class SpellRehearsal : IDisposable
         viewport.ResetPaint();
         models.Begin();
         paper?.Reset();
+        LastTrigger = Events = SpellEventKind.None;
+        LastFollow = null;
         finishedAt = -1;
         Blocked = blocked && CanBlock;
         PersonalShield = shield;
@@ -228,6 +250,7 @@ internal sealed class SpellRehearsal : IDisposable
             if (recipe != null)
             {
                 primary = WorldSpellCast.ExternalLocal(Scene, viewport.transform, recipe, models);
+                ObservePrimary();
             }
             return true;
         }
@@ -362,6 +385,7 @@ internal sealed class SpellRehearsal : IDisposable
         }
         primary = WorldSpellCast.StartLocal(Scene, caster, viewport.transform, recipe, aim, "primary", fields, paper != null, models);
         if (primary == null) return false;
+        ObservePrimary();
         primary.LocalEffectScale = inscriptionScale;
         bool needsBarrier = recipe.Contact.Query == SpellEventKind.Obstacle &&
             (events & SpellEventKind.Blocked) != 0;
@@ -501,6 +525,7 @@ internal sealed class SpellRehearsal : IDisposable
 
     private void Report(SpellEvent result)
     {
+        ObserveResult(result);
         if (result.Kind != SpellEventKind.None) primary?.SubmitExternal(result);
     }
 

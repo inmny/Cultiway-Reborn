@@ -14,7 +14,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 {
     private UiJournal journal;
     private Text title, subtitle, note, pageNumber;
-    private Image emblem, still;
+    private Image emblem, still, scoreStrip;
     private RawImage picture;
     private RectTransform stage, details, factsPane;
     private readonly List<(string Key, string Value, Action Link)> lines = new();
@@ -37,6 +37,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         if (!Equals(entry, selectedEntry) || !gameObject.activeSelf)
         {
             bind();
+            if (!gameObject.activeSelf) return;
             selectedEntry = entry;
         }
         Browse(docked);
@@ -48,14 +49,16 @@ internal sealed partial class JournalInspection : MonoBehaviour
         browsing = true;
         catalogTitle.Text.text = trialLabel ?? title.text + "  ·  " + subtitle.text;
         if ((creation != null || artifact != null) && spell == null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
-        catalogTitle.Button.gameObject.SetActive(showList || journal.Volume == UiVolume.Rehearsal);
+        catalogTitle.Button.gameObject.SetActive(showList || journal.Volume == UiVolume.Rehearsal || onShelf);
+        if (onShelf) SetShelfView(showList);
         if (journal.Volume == UiVolume.Rehearsal)
         {
-            catalogTitle.Button.interactable = showList;
+            catalogTitle.Button.interactable = showList && !onShelf;
             rhythm.Button.gameObject.SetActive(showList && trial != null);
         }
         journal.Details.gameObject.SetActive(showList);
         details.gameObject.SetActive(!showList);
+        if (!showList) UiInkVolume.Turn(details);
     }
 
     /// <summary>目录附加的来源和研究记录也参与详情翻页。</summary>
@@ -103,7 +106,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         if (journal.Volume != null)
         {
             float y = pavilion ? 270 : 8;
-            Art(stage, "ScoreStrip", 8, y, width - 16, 21, UiInk.Wash);
+            scoreStrip = Art(stage, "ScoreStrip", 8, y, width - 16, 21, UiInk.Wash);
             Place(note.rectTransform, 18, y, width - 36, 21);
             note.transform.SetAsLastSibling();
             note.color = Style.Ivory;
@@ -171,6 +174,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
                 catalogTitle.Text.color = Style.Ivory;
             }
         }
+        if (journal.Volume.HasValue) BuildShelf();
         factsPane = Block(details, "Facts", 0, 0, details.rect.width, 214, Color.clear).rectTransform;
         Art(factsPane, "Socket", 9, 8, 44, 44, UiResources.Socket);
         emblem = Block(factsPane, "Icon", 16, 15, 30, 30, Color.white);
@@ -388,6 +392,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Update()
     {
+        if (suspended) return;
         if (creation != null && spell == null) creation.Draw(picture, Time.unscaledDeltaTime);
         if (spell == null || paused) return;
         clock += Time.unscaledDeltaTime;
@@ -444,6 +449,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void OnDisable()
     {
+        ResetShelf();
         bookmark = null;
         trial = null;
         recordKey = trialLabel = null;

@@ -22,6 +22,16 @@ internal sealed class UiJournal
     /// <summary>左侧导航、中央展示与详情插槽，坐标从各栏左上角起算。</summary>
     public readonly RectTransform Navigation, Stage, Details;
 
+    /// <summary>全幅页面与目录共用画心，保留卷轴和底签。</summary>
+    internal readonly RectTransform Spread;
+    /// <summary>全幅时收起左右栏，避免隐藏的按钮接收输入。</summary>
+    internal void ShowSpread(bool open)
+    {
+        Spread.gameObject.SetActive(open);
+        Stage.gameObject.SetActive(!open);
+        Details.gameObject.SetActive(!open);
+    }
+
     /// <summary>按当前卷面布置展示区。物品详情和演武仍与普通卷册共用插槽。</summary>
     internal UiJournal(UiWindowContext context, UiVolume volume)
     {
@@ -30,6 +40,10 @@ internal sealed class UiJournal
         {
             Navigation = Art(paper, "Navigation", 10, 277, 580, 40, UiInk.Folder + "silk").rectTransform;
             Navigation.GetComponent<Image>().type = Image.Type.Tiled;
+            Spread = Block(paper, "Spread", 0, 0, 600, 277, Color.clear).rectTransform;
+            Spread.gameObject.AddComponent<RectMask2D>();
+            Art(Spread, "Paper", 0, 0, 600, 324, UiInk.Folder + "actor_paper").raycastTarget = true;
+            Spread.gameObject.SetActive(false);
             Stage = Block(paper, "Stage", 18, 8, 246, 268, Color.clear).rectTransform;
             Details = Block(paper, "Details", 312, 16, DetailWidth, 256, Color.clear).rectTransform;
         }
@@ -286,6 +300,13 @@ internal sealed class UiJournal
             label.offsetMin = new Vector2(left, 0);
             label.offsetMax = new Vector2(-right, 0);
             if (paper) Text.color = UiTheme.Current.Ink.Ivory;
+        }
+
+        /// <summary>复用同一处图标槽，避免换签改变文字起点。</summary>
+        internal void SetIcon(string path, int size = 17)
+        {
+            symbol.sprite = UiResources.GetSprite(path);
+            symbol.rectTransform.sizeDelta = new Vector2(size, size);
         }
 
         /// <summary>空分组保留位置，但不允许打开空白内容。</summary>

@@ -156,7 +156,7 @@ internal sealed partial class JournalInspection
         Add(T("Source"), origin);
         Add(T("Resource"), SkillCastResourceFormatter.Format(skill.CastResourceRequirement));
         if (entity.TryGetComponent(out ItemLevel level)) Add(T("Grade"), level.GetName());
-        Present(name ?? LMTools.GetOrFallback(id, T("Spell")), T("Spell"), ActorSkillRow.DisplayIcon(skill));
+        Present(name ?? LMTools.GetOrFallback(id, T("Spell")), T("Spell"), SkillTooltip.DisplayIcon(skill));
     }
 
     /// <summary>按成品编号翻到万法阁的对应页，保留人物志的阅读位置。</summary>
@@ -174,12 +174,18 @@ internal sealed partial class JournalInspection
         arenaActor = performer;
         Add(T("Vigor"), (version?.Knight.Cost ?? technique.VigorCost).ToString("0.##"));
         Add(T("Cooldown"), string.Format(T("Seconds"), technique.Cooldown));
-        if (version?.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
-            Add(T("MayFollow"), LMTools.GetOrKey(follow.Label));
+        if (version != null)
+        {
+            var summary = new SpellV4Summary(version.Id, version.Design);
+            if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
+            Add(T("MayFollow"), summary.Follow);
+        }
         if (group != null) spell = SpellRehearsal.TryTechnique(technique, group, version);
         spell?.Snapshot(performer);
         Add(T("Effect"), technique.ResolveDescription());
         Present(name ?? technique.ResolveName(), T("Technique"), technique.ResolveIcon());
+        mainLabel = technique.ResolveName();
+        currentDesign = version?.Design;
     }
 
     internal void ShowSpell(BasicSpellDefinition definition, string name = null, string resource = null,
@@ -214,6 +220,8 @@ internal sealed partial class JournalInspection
         Sprite icon = UiResources.GetSprite("cultiway/icons/" + definition.Icon) ?? UiResources.GetSprite(UiIcons.Spell);
         string subtitle = label == basis ? element : element + "  ·  " + basis;
         Present(label, subtitle, icon);
+        mainLabel = basis;
+        currentDesign = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
     }
 
     internal void ShowItem(Entity item, Actor owner, string action = null, Action apply = null)

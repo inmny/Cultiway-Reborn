@@ -45,6 +45,10 @@ foreach(string affix in new[]{"", "remote_release", "array_release", "gate_relea
         float absorbed=(float)scene.GetType().GetField("Absorbed",all).GetValue(scene);
         if (variant == 0 ? lost < 46 : lost != 0 || (variant == 1 ? blocks == 0 : absorbed <= 0)) throw new Exception($"火球 {variant} 扣血 {lost} 拦截 {blocks} 吸收 {absorbed}");
         if(Stat("FollowUps")!=(variant==0 ? 1:0)) throw new Exception(affix+" 触发次数错误");
+        var events = (SpellEventKind)api.GetProperty("Events", all).GetValue(session);
+        var follow = (string)api.GetProperty("LastFollow", all).GetValue(session);
+        if ((events & SpellEventKind.Damage) != (variant == 0 ? SpellEventKind.Damage : SpellEventKind.None) ||
+            follow != (variant == 0 ? "v4.fire_pillar" : null)) throw new Exception(affix + " 演武题签与实际扣血或接招不符");
         observed.Add(new{affix,follows=Stat("FollowUps"),variant,lost,blocks,absorbed,healed=Stat("HealthRestored"),applied=Stat("Applications")});
     }
 }

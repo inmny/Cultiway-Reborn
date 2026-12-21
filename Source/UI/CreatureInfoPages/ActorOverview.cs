@@ -199,8 +199,8 @@ internal sealed class ActorOverview
             if (i >= learned.Count) continue;
             var skill = learned[i];
             if (!skill.TryGetComponent(out SkillContainer container)) continue;
-            icon.sprite = ActorSkillRow.DisplayIcon(container);
-            icon.GetComponent<Button>().onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowSkill(skill));
+            icon.sprite = SkillTooltip.DisplayIcon(container);
+            icon.GetComponent<Button>().onClick.AddListener(() => WindowNewCreatureInfo.VisitSkill(skill.Id.ToString()));
             UiTooltip.Set(icon.gameObject, () => { if (!skill.IsNull) SkillTooltip.Show(icon.gameObject, skill); });
             icon.GetComponent<TipButton>().showOnClick = false;
         }

@@ -49,7 +49,9 @@ internal sealed class UiJournalCatalog<T>
     private readonly InputField search;
     private readonly Tab mode, previous, next;
     private readonly Text count, empty;
-    private readonly Cell[] cells = new Cell[12];
+    private readonly Cell[] cells;
+    /// <summary>人物志在分类签下容纳五列四行，宽卷保留图标题名。</summary>
+    private readonly bool learned;
     private const float Width = 240;
     private readonly float inset, top, space;
     private string selection;
@@ -58,7 +60,7 @@ internal sealed class UiJournalCatalog<T>
     private bool comparing;
     /// <summary>绘卷目录每行一术，物品格和原有目录沿用原先容量。</summary>
     private readonly bool ledger;
-    private int Capacity => comparing ? (ledger ? 8 : 4) : cells.Length;
+    private int Capacity => comparing ? (learned ? 6 : ledger ? 8 : 4) : cells.Length;
     internal string Query => search.text.Trim();
     internal string Selected => selection;
     internal bool Matches(string value) => value?.IndexOf(Query, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -66,8 +68,10 @@ internal sealed class UiJournalCatalog<T>
     /// <summary>紧凑模式嵌入人物志的章节，顶部给物品分类留出一行。</summary>
     internal UiJournalCatalog(RectTransform host, string cellName, Func<T, string> key, Func<T, Face> describe,
         Action refresh, Action<T> inspect, Action<T> preview = null, Action emptyPreview = null, bool compact = false, Action cancel = null,
-        Func<T, UiItemDrag.Offer?> drag = null, bool ledger = false)
+        Func<T, UiItemDrag.Offer?> drag = null, bool ledger = false, bool learned = false)
     {
+        this.learned = learned;
+        cells = new Cell[learned ? 20 : 12];
         this.ledger = comparing = ledger;
         this.key = key;
         this.describe = describe;
@@ -77,8 +81,8 @@ internal sealed class UiJournalCatalog<T>
         this.emptyPreview = emptyPreview;
         inset = compact ? 2 : 10;
         float x = inset;
-        float y = compact ? 25 : 8;
-        float bottom = compact ? 180 : 218;
+        float y = learned ? 32 : compact ? 25 : 8;
+        float bottom = learned ? 227 : compact ? 180 : 218;
         top = y + 32;
         space = bottom - top - 2;
         search = UiSearchField.Create(host, "Search", "", "", Width - 64, 24).Input;
@@ -165,12 +169,18 @@ internal sealed class UiJournalCatalog<T>
 
     private void Paint()
     {
-        mode.Text.text = (!canCompare ? "Cultiway.Catalog.Back" : comparing ? "Cultiway.Catalog.Grid" : "Cultiway.Catalog.Compare").Localize();
+        mode.Text.text = (!canCompare ? "Cultiway.Catalog.Back" : comparing ? "Cultiway.Catalog.Grid" : learned || ledger ? "Cultiway.Inspect.Rows" : "Cultiway.Catalog.Compare").Localize();
         mode.Select(comparing);
+        if (learned)
+        {
+            previous.Button.gameObject.SetActive(items.Count > Capacity);
+            next.Button.gameObject.SetActive(items.Count > Capacity);
+        }
         previous.Select(false, offset > 0);
         next.Select(false, offset + Capacity < items.Count);
-        count.text = items.Count == 0 ? "" : $"{offset / Capacity + 1} / {(items.Count + Capacity - 1) / Capacity}  ·  {items.Count}";
-        float height = space / (comparing ? Capacity : 3);
+        count.text = items.Count == 0 ? "" : learned && items.Count <= Capacity ? string.Format("Cultiway.Catalog.MatchCount".Localize(), items.Count) : $"{offset / Capacity + 1} / {(items.Count + Capacity - 1) / Capacity}  ·  {items.Count}";
+        int columns = learned ? 5 : 4;
+        float height = space / (comparing ? Capacity : cells.Length / columns);
         for (int i = 0; i < cells.Length; i++)
         {
             if (i >= Capacity || offset + i >= items.Count)
@@ -179,9 +189,9 @@ internal sealed class UiJournalCatalog<T>
                 continue;
             }
             T item = items[offset + i];
-            float x = inset + (comparing ? 0 : i % 4 * Width / 4);
+            float x = inset + (comparing ? 0 : i % columns * Width / columns);
             cells[i].Show(key(item), describe(item), selection == key(item), comparing, x,
-                top + (comparing ? i : i / 4) * height, comparing ? Width : Width / 4, height);
+                top + (comparing ? i : i / columns) * height, comparing ? Width : Width / columns, height, learned && !comparing);
         }
     }
 
@@ -222,7 +232,7 @@ internal sealed class UiJournalCatalog<T>
             mark = Label(root.transform, "Mark", 0, 0, 16, 15, UiJournalStyle.Caption, Style.Gold, TextAnchor.MiddleCenter);
         }
 
-        internal void Show(string id, Face face, bool selected, bool row, float x, float y, float w, float h)
+        internal void Show(string id, Face face, bool selected, bool row, float x, float y, float w, float h, bool iconOnly)
         {
             press.Bind(id);
             root.gameObject.SetActive(true);
@@ -240,7 +250,8 @@ internal sealed class UiJournalCatalog<T>
             }
             else socket.color = selected ? Style.Jade : Color.white;
             Place(root.rectTransform, x + 1, y + 1, w - 2, h - 2);
-            float size = Mathf.Min(37, h - (row ? 4 : 17));
+            float size = Mathf.Floor(Mathf.Min(37, h - (row || iconOnly ? 4 : 17)));
+            title.enabled = !iconOnly;
             float left = row ? 6 : (w - size) / 2 - 1;
             Place(socket.rectTransform, left, 1, size, size);
             Place(icon.rectTransform, left + 4, 5, size - 8, size - 8);
@@ -257,7 +268,7 @@ internal sealed class UiJournalCatalog<T>
             title.alignment = row ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
             if (row && ink) Place(title.rectTransform, size + 9, 0, 112, h - 2);
             else if (row) Place(title.rectTransform, 50, 0, 85, h - 2);
-            else Place(title.rectTransform, 1, size, w - 4, h - size - 2);
+            else if (!iconOnly) Place(title.rectTransform, 1, size, w - 4, h - size - 2);
             summary.enabled = row;
             if (row)
             {

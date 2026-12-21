@@ -125,7 +125,7 @@ internal static class ActorJournal
                         if (skill.IsNull || !skill.TryGetComponent(out SkillContainer data)) continue;
                         if (data.SkillEntityAssetID != entry.Subject &&
                             !(skill.TryGetComponent(out SpecializedActiveAbility special) && special.EntryId == entry.Subject)) continue;
-                        icon = ActorSkillRow.DisplayIcon(data);
+                        icon = SkillTooltip.DisplayIcon(data);
                         open = () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, T("Created"));
                         break;
                     }
@@ -234,7 +234,7 @@ internal static class ActorJournal
                 var grant = granted.Find(g => g.SkillContainer == source);
                 string origin = string.IsNullOrEmpty(grant.DetailLocaleKey) ? T("Innate") : grant.DetailLocaleKey.Localize();
                 string title = source.HasName ? source.Name.value : LMTools.GetOrFallback(container.Asset?.NamingBaseKey ?? container.SkillEntityAssetID, origin);
-                list.Add(ActorSkillRow.DisplayIcon(container), title, origin, () => WindowNewCreatureInfo.Inspection.ShowSkill(source, origin));
+                list.Add(SkillTooltip.DisplayIcon(container), title, origin, () => WindowNewCreatureInfo.Inspection.ShowSkill(source, origin));
                 continue;
             }
             var ability = ActiveAbilityService.Describe(caster, handle);
@@ -260,7 +260,7 @@ internal static class ActorJournal
                 else if (creator != null && !creator.isRekt()) source += "  ·  " + creator.getName();
             }
             string name = skill.HasName ? skill.Name.value : LMTools.GetOrFallback(data.Asset?.NamingBaseKey ?? data.SkillEntityAssetID, source);
-            list.Add(ActorSkillRow.DisplayIcon(data), name, source, () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, source));
+            list.Add(SkillTooltip.DisplayIcon(data), name, source, () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, source));
         }
         list.Render();
     }
