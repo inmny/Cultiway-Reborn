@@ -81,18 +81,80 @@ internal sealed class SharedApproach
     private readonly Entry[] entries = new Entry[Capacity];
     private int cursor;
 
-    private sealed class Entry(int goal, long revision, bool boat)
+    /// <summary>同一目标的几何下界和少量已按个人条件算完的路线，随网格版本一同淘汰。</summary>
+    internal sealed class Entry(int goal, long revision, bool boat, int startTile)
     {
+        /// <summary>终点和通行图共同标识一组请求。</summary>
         internal readonly int Goal = goal;
         internal readonly long Revision = revision;
         internal readonly bool Boat = boat;
-        internal int Requests;
+        /// <summary>同一个起点反复出发时直接复用完整解。</summary>
+        internal readonly int FirstStart = startTile;
+        /// <summary>仅在登记终点的锁内递增，到达门槛后封顶。</summary>
+        private int requests;
+        /// <summary>同一时刻只允许一个线程建表。</summary>
+        internal int Building;
         internal int[] Next;
+
+        /// <summary>每个起点只查一个槽位。碰撞只会多算一次，发布后不再改动格号数组。</summary>
+        private Solution[] solutions;
+
+        /// <summary>只留影响选路的数值和最终格号，不持有人物、任务和流。</summary>
+        private sealed class Solution(int start, PathTraversalProfile profile, int[] tiles)
+        {
+            internal readonly int Start = start;
+            internal readonly PathTraversalProfile Profile = profile;
+            internal readonly int[] Tiles = tiles;
+        }
+
+        /// <summary>同一格的普通过河、疲惫和善泳者可以同时保留结果。</summary>
+        private int Slot(PathRequest request)
+        {
+            int hash = request.StartTileId;
+            hash ^= hash >> 6;
+            hash = hash * 397 ^ (int)request.ActorCurrentStamina;
+            if (request.ActorHasFastSwimming) hash ^= 31;
+            return (hash & int.MaxValue) % solutions.Length;
+        }
+
+        /// <summary>达到门槛前一轮就可保存完整解。计数和分配都由终点登记锁保护。</summary>
+        internal bool Register(out Entry pending)
+        {
+            if (requests < Threshold)
+            {
+                requests++;
+                if (requests == Threshold - 1) solutions = new Solution[64];
+            }
+            pending = solutions != null ? this : null;
+            return requests == Threshold;
+        }
+
+        /// <summary>槽位相同还须精确匹配能力与资源。</summary>
+        internal int[] Read(PathRequest request)
+        {
+            var solution = Volatile.Read(ref solutions[Slot(request)]);
+            if (solution == null || solution.Start != request.StartTileId ||
+                !solution.Profile.SameCosts(request.Profile)) return null;
+            return solution.Tiles;
+        }
+
+        /// <summary>只保留本版网格上算到终点的短路线。</summary>
+        internal void Store(PathRequest request, PathStep[] steps)
+        {
+            if (steps.Length > Radius * 2 || steps[steps.Length - 1].TileId != Goal ||
+                request.NavigationGrid.Revision != Revision) return;
+            var tiles = new int[steps.Length];
+            for (int i = 0; i < steps.Length; i++) tiles[i] = steps[i].TileId;
+            Volatile.Write(ref solutions[Slot(request)], new Solution(request.StartTileId, request.Profile, tiles));
+        }
     }
 
-    /// <summary>所有共享步都须无危险且无需个体作出体力取舍。能力特殊者继续独立计算。</summary>
-    internal bool TryRead(PathRequest request, CancellationToken token, out int[] path, out int expanded)
+    /// <summary>先找已验证的完整解，再查几何捷径。涉及个体取舍时由正向搜索填写完整解。</summary>
+    internal bool TryRead(PathRequest request, CancellationToken token, out int[] path, out int expanded,
+        out Entry pending, out bool priced)
     {
+        pending = null;
+        priced = false;
         path = null;
         expanded = 0;
         var grid = request.NavigationGrid;
@@ -101,7 +163,7 @@ internal sealed class SharedApproach
             request.ActorIsWaterCreature && !request.ActorIsBoat || request.PathOnWater && !request.ActorIsBoat ||
             request.ActorIsFireImmune || request.WalkOnLava || request.BlockedEdges != null ||
             grid.OctileDistance(request.StartTileId, goal) > Radius) return false;
-        var window = new Window(grid, goal, request.ActorIsBoat);
+        var window = new Window(grid, goal, request.Access);
         int start = window.Local(request.StartTileId);
         if (!window.Open(start) || !window.Open(window.Local(goal))) return false;
         Entry entry = null;
@@ -116,32 +178,49 @@ internal sealed class SharedApproach
             }
             if (entry == null)
             {
-                entry = new Entry(goal, revision, request.ActorIsBoat);
+                entry = new Entry(goal, revision, request.ActorIsBoat, request.StartTileId);
                 entries[cursor] = entry;
                 cursor = (cursor + 1) % Capacity;
             }
+            if (!entry.Register(out pending)) return false;
         }
+        path = entry.Read(request);
+        if (path != null)
+        {
+            priced = true;
+            return grid.Revision == revision;
+        }
+        // 善泳者的水路可能快于平地。单一起点重复请求也无需构建整张表。
+        if (request.ActorHasFastSwimming) return false;
         var next = Volatile.Read(ref entry.Next);
         if (next == null)
         {
-            if (Interlocked.Increment(ref entry.Requests) != Threshold) return false;
+            if (entry.FirstStart == request.StartTileId || Interlocked.CompareExchange(ref entry.Building, 1, 0) != 0)
+                return false;
             try
             {
+                if (Volatile.Read(ref entry.Next) != null) return false;
                 window.Prepare();
                 next = ReverseRoutes.Build(window, new[] {window.Local(goal)}, token, out expanded);
                 if (grid.Revision != revision) return false;
                 Volatile.Write(ref entry.Next, next);
             }
-            catch (OperationCanceledException)
+            finally
             {
-                Interlocked.Exchange(ref entry.Requests, 0);
-                throw;
+                Volatile.Write(ref entry.Building, 0);
             }
         }
+
+        // 窗口外的路径至少要先走到最近的开放边界外，再折返终点。
         int count = 0;
         int end = window.Local(goal);
+        float distance = 0;
         for (int at = start; at != end; at = next[at] - 1)
+        {
             if (next[at] == 0 || ++count > Radius * 2) return false;
+            distance += window.StepDistance(at, next[at] - 1);
+        }
+        if (distance >= window.OutsideBound(start)) return false;
         path = new int[count];
         for (int i = 0, at = start; i < count; i++)
         {
@@ -155,13 +234,15 @@ internal sealed class SharedApproach
     private struct Window : ReverseRoutes.IEdges
     {
         private readonly PathNavigationGrid grid;
-        private readonly bool boat;
-        private bool[] allowed;
+        private readonly PathAccess access;
+        /// <summary>可通过的危险格仍允许斜向擦边，是否实际踏入交给个人搜索。</summary>
+        private enum Cell : byte { Closed, Hazard, Open }
+        private Cell[] cells;
         private readonly int x0, y0, width, height;
-        internal Window(PathNavigationGrid grid, int goal, bool boat)
+        internal Window(PathNavigationGrid grid, int goal, PathAccess access)
         {
             this.grid = grid;
-            this.boat = boat;
+            this.access = access;
             int x = grid.XOf(goal), y = grid.YOf(goal);
             x0 = Math.Max(0, x - Radius);
             y0 = Math.Max(0, y - Radius);
@@ -170,32 +251,53 @@ internal sealed class SharedApproach
         }
         public int Count => width * height;
         public int Directions => 8;
-        public int MaxCost => 14;
+        // 在窗口容许的步数内更接近真实斜距，避免长对角误差积累。
+        public int MaxCost => 239;
         internal int Global(int node) => (y0 + node / width) * grid.Width + x0 + node % width;
         internal int Local(int tile) => (grid.YOf(tile) - y0) * width + grid.XOf(tile) - x0;
+        /// <summary>窗口中的相邻格只可能正走或斜走。</summary>
+        internal float StepDistance(int from, int to)
+        {
+            int offset = Math.Abs(from - to);
+            return offset == 1 || offset == width ? 1f : PathNavigationGrid.DiagonalDistance;
+        }
+
+        /// <summary>地图本身的边缘没有出口，只有裁剪过的一侧才存在绕路可能。</summary>
+        internal int OutsideBound(int start)
+        {
+            int x = start % width, y = start / width;
+            int nearest = width + height;
+            if (x0 > 0) nearest = Math.Min(nearest, x + 1);
+            if (y0 > 0) nearest = Math.Min(nearest, y + 1);
+            if (x0 + width < grid.Width) nearest = Math.Min(nearest, width - x);
+            if (y0 + height < grid.Height) nearest = Math.Min(nearest, height - y);
+            return nearest + Radius + 1;
+        }
+
+        /// <summary>按通行许可取图，水面保留为候选。</summary>
         internal void Prepare()
         {
-            var cells = new bool[Count];
-            for (int i = 0; i < cells.Length; i++) cells[i] = Open(i);
-            allowed = cells;
+            cells = new Cell[Count];
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (!grid.TryGetTile(Global(i), out var tile) || !access.Allows(tile)) continue;
+                cells[i] = tile.IsOnFire || tile.DamageUnits ? Cell.Hazard : Cell.Open;
+            }
         }
-        internal bool Open(int node)
-        {
-            if (allowed != null) return allowed[node];
-            if (!grid.TryGetTile(Global(node), out var tile) || !tile.HasType || tile.Block || tile.IsOnFire ||
-                tile.Lava || tile.DamageUnits || (tile.Flags & PathTileFlags.AirOnly) != 0) return false;
-            return boat ? (tile.Flags & PathTileFlags.Navigable) != 0 : !tile.Liquid && !tile.Ocean && tile.WalkMultiplier >= .99f;
-        }
+
+        internal bool Open(int node) => grid.TryGetTile(Global(node), out var tile) && access.Allows(tile);
+
         public int Incoming(int node, int direction, out int cost)
         {
             int offset = direction >= 4 ? direction + 1 : direction;
             int dx = offset % 3 - 1, dy = offset / 3 - 1;
             int x = node % width + dx, y = node / width + dy;
             bool diagonal = dx != 0 && dy != 0;
-            cost = diagonal ? 14 : 10;
+            cost = diagonal ? MaxCost : 169;
             if ((uint)x >= (uint)width || (uint)y >= (uint)height) return -1;
             int from = y * width + x;
-            if (!Open(from) || diagonal && (!Open(node + dx) || !Open(from - dx))) return -1;
+            if (cells[node] != Cell.Open || cells[from] == Cell.Closed) return -1;
+            if (diagonal && (cells[node + dx] == Cell.Closed || cells[from - dx] == Cell.Closed)) return -1;
             return from;
         }
     }

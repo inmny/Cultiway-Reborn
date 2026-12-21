@@ -7,7 +7,7 @@ from run import HERE, ROOT, dev, digest, read, write
 
 
 SCENES = ('urban-1', 'urban-2', 'worlds', 'routes', 'people', 'rail', 'battle', 'train',
-          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal')
+          'transfer', 'ownership', 'search', 'turn', 'barrier', 'reveal', 'water')
 FIXTURES = ROOT / 'Scripts/WorldSaveTests/Fixtures'
 
 
@@ -45,6 +45,28 @@ def verify(scene, value):
     """移动失败和诊断一并落盘，不能把脚本正常返回当作到达。"""
     if isinstance(value, dict) and ('error' in value or value.get('passed') is False):
         return False
+    if scene == 'water':
+        if [row['length'] for row in value] != [7, 25, 45, 65, 91, 105]:
+            return False
+        for row in value:
+            if not row['crossed'] or len(row['checks']) != 6:
+                return False
+            if any(not check['same'] or check['kind'] != 'Shared' for check in row['checks']):
+                return False
+            trials = {item['attempt']: item for item in row['trials']}
+            if any(not item['arrived'] or item['wet'] != item['swim'] for item in trials.values()):
+                return False
+            if any(trials[a]['path'] != trials[b]['path'] for a, b in
+                   [(1, 8), (1, 10), (1, 13), (11, 14), (12, 15)]):
+                return False
+            if trials[11]['wet'] or trials[12]['wet'] != 3:
+                return False
+            if trials[1]['wet'] != (0 if row['length'] == 7 else 3):
+                return False
+            if any(t['completed'] != t['count'] or (t['count'] == 64 and t['shared'] != 64)
+                   for t in row['timings']):
+                return False
+        return True
     if scene == 'routes':
         if len(value) != 11 or any('error' in row or row['completed'] != row['count']
                                    or row['invalid'] or row['flames'] for row in value):

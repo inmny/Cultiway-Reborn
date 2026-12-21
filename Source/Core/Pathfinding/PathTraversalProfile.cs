@@ -43,6 +43,20 @@ public readonly struct PathTraversalProfile
         HasXianCultisys = hasXianCultisys;
     }
 
+    /// <summary>同一人物再次提交时，移动能力和耗费依据也可能改变。</summary>
+    internal bool SameCosts(PathTraversalProfile other)
+    {
+        return IgnoresBlocks == other.IgnoresBlocks && DiesOnBlocks == other.DiesOnBlocks &&
+               IsBoat == other.IsBoat && IsWaterCreature == other.IsWaterCreature &&
+               IsFlying == other.IsFlying && IsFireImmune == other.IsFireImmune &&
+               IsDamagedByOcean == other.IsDamagedByOcean && HasFastSwimming == other.HasFastSwimming &&
+               IsLavaDamaging == other.IsLavaDamaging && BaseSpeed == other.BaseSpeed &&
+               CurrentStamina == other.CurrentStamina && MaxStamina == other.MaxStamina &&
+               CurrentHealth == other.CurrentHealth && MaxHealth == other.MaxHealth &&
+               WaterDamagePerSecond == other.WaterDamagePerSecond && StaminaRegenPerSecond == other.StaminaRegenPerSecond &&
+               PowerLevel == other.PowerLevel && HasXianCultisys == other.HasXianCultisys;
+    }
+
     internal static PathTraversalProfile StandardGround(float baseSpeed, bool flying = false)
     {
         return new PathTraversalProfile(

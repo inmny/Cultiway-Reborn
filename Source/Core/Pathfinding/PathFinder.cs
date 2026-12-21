@@ -1292,10 +1292,7 @@ internal sealed class PathSession
             if (cancelled || state is PathSessionState.Failed or PathSessionState.Cancelled) return false;
             return request.HasSameTargetAndOptions(next.TargetTileId, next.PathOnWater, next.WalkOnBlocks,
                        next.WalkOnLava, next.RegionLimit) &&
-                   request.ActorIsFlying == next.ActorIsFlying && request.ActorIsBoat == next.ActorIsBoat &&
-                   request.ActorIsWaterCreature == next.ActorIsWaterCreature &&
-                   request.ActorIgnoresBlocks == next.ActorIgnoresBlocks &&
-                   request.ActorIsFireImmune == next.ActorIsFireImmune &&
+                   request.Profile.SameCosts(next.Profile) &&
                    request.TransportCountry == next.TransportCountry && request.TransportMilitary == next.TransportMilitary &&
                    (state != PathSessionState.Completed || stream.HasPendingSteps);
         }

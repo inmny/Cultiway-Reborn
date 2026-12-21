@@ -110,8 +110,10 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         }
 
         int fieldWork = 0;
-        if (!usePortal && grid.Approaches.TryRead(request, token, out var path, out fieldWork) &&
-            TryFollowField(request, grid, profile, path, out var shared))
+        SharedApproach.Entry pending = null;
+        if (!usePortal && config == PathfindingConfig.Default &&
+            grid.Approaches.TryRead(request, token, out var path, out fieldWork, out pending, out bool priced) &&
+            TryFollowField(request, grid, profile, path, priced, out var shared))
             return BuildSuccess(shared, true, objectiveTileId, profile, fieldWork, PathGenerationKind.Shared);
 
         int objectiveDistance = grid.ManhattanDistance(request.StartTileId, objectiveTileId);
@@ -190,6 +192,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             return PathGenerationResult.Fail(PathFailureReason.Unreachable, expandedNodes: totalExpandedNodes);
         }
 
+        pending?.Store(request, segment);
         int endTileId = segment[segment.Length - 1].TileId;
         if (usePortal && endTileId == objectiveTileId)
         {
@@ -205,20 +208,36 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
     /// <summary>共享方向不共享体力、伤害或通行许可。发生变更时交还个体求解器。</summary>
     private static bool TryFollowField(PathRequest request, PathNavigationGrid grid, MovementProfile profile,
-        int[] path, out PathStep[] steps)
+        int[] path, bool priced, out PathStep[] steps)
     {
         int from = request.StartTileId;
         var state = TraversalState.Start(profile);
+        float duration = 0;
         steps = new PathStep[path.Length];
         for (int i = 0; i < path.Length; i++)
         {
             int to = path[i];
-            if (!request.Access.AllowsStep(grid, from, to, true) || !grid.TryGetTile(to, out var tile)) return false;
+            if (!request.Access.AllowsStep(grid, from, to) || !grid.TryGetTile(to, out var tile)) return false;
             var method = DecideMethod(tile, profile);
-            var estimate = EstimateTraversal(tile, grid.ManhattanDistance(from, to) == 2, method, state, profile);
+            bool diagonal = grid.ManhattanDistance(from, to) == 2;
+            var estimate = EstimateTraversal(tile, diagonal, method, state, profile);
+            // 只有逐步达到理论最低代价的几何捷径才可直接采用，其他路线须先由个人搜索比较。
+            if (!priced)
+            {
+                // 比较移动倍率，避免把相同速度下的斜步时间舍入差异当成地形减速。
+                if (estimate.Hazards != HazardFlags.None ||
+                    !profile.IsBoat && tile.WalkMultiplier < grid.MaxWalkMultiplier) return false;
+                duration += estimate.TimeSeconds;
+            }
             steps[i] = new PathStep(to, method, estimate, plannedTileFlags: tile.Flags);
             state = state.Advance(estimate, profile);
             from = to;
+        }
+        if (!priced)
+        {
+            // 踏入一次危险格至少需付这笔代价。若抄近路仍可能更便宜，就让个人搜索权衡。
+            float direct = grid.OctileDistance(request.StartTileId, request.TargetTileId) / profile.BestCaseSpeed;
+            if (duration >= direct + Mathf.Min(profile.FireRiskCost, profile.TerrainDamageRiskCost)) return false;
         }
         return from == request.TargetTileId;
     }
@@ -421,6 +440,13 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             MovementMethod method = DecideMethod(next, profile);
             TraversalEstimate estimate = EstimateTraversal(next, diagonal, method,
                 state, profile);
+            // 偏好水路仍要估计能否游完，不能让直线捷径绕过体力和溺水判断。
+            if (estimate.StaminaCost > 0f || estimate.HealthCost > 0f)
+            {
+                steps = null;
+                endTileId = startTileId;
+                return false;
+            }
             state = state.Advance(estimate, profile);
             buffer[count++] = new PathStep(nextTileId, method, estimate, plannedTileFlags: next.Flags);
             currentTileId = nextTileId;
@@ -456,7 +482,10 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         }
 
         maxNodes = Math.Max(1, maxNodes);
-        workspace.Begin(maxNodes, profile.MaxLabelsPerTile);
+        // 隔水相望的短途可能要沿岸远绕。只在确实遇到耗体力地形时启用长途额度。
+        int reserve = request.AgentKey.World.Kind == PathWorldKind.MainWorld && request.SearchRules.MaxExpandedNodes == 0
+            ? Math.Max(maxNodes, profile.DetourLimit) : maxNodes;
+        workspace.Begin(reserve, profile.MaxLabelsPerTile);
         TraversalState initialState = TraversalState.Start(profile);
         var startNode = new SearchNode(startTileId, -1, MovementMethod.Walk, default, default, initialState,
             0f, Heuristic(grid, startTileId, targetTileId, profile) * heuristicWeight);
@@ -519,6 +548,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                     MovementMethod method = DecideMethod(neighbour, profile);
                     TraversalEstimate estimate = EstimateTraversal(neighbour, diagonal,
                         method, current.State, profile);
+                    if (estimate.StaminaCost > 0f) maxNodes = reserve;
                     TraversalState nextState = current.State.Advance(estimate, profile);
                     float g = current.G + profile.CostOf(estimate, nextState);
                     float h = Heuristic(grid, neighbourId, targetTileId, profile) * heuristicWeight;
@@ -563,13 +593,15 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         if (!profile.IsBoat && (to.Ocean || to.Liquid && !to.Lava))
         {
             hazards |= HazardFlags.Ocean;
-            if (!profile.IsWaterCreature && !profile.IsFlying)
+            if (profile.WaterStaminaDrainPerSecond > 0f)
             {
                 hazards |= HazardFlags.StaminaDrain;
-                staminaCost += time * profile.WaterStaminaDrainPerSecond;
-                riskCost += profile.OceanRiskCost;
+                staminaCost = time * profile.WaterStaminaDrainPerSecond;
+                // 连续涉水使余力逐步降低。接近力竭时加重风险，真正耗尽再计溺水。
+                float fatigue = Mathf.Clamp01(1f - (state.Stamina - staminaCost) / profile.MaxStamina);
+                riskCost += profile.OceanRiskCost * fatigue * fatigue * distance;
                 float exhausted = Mathf.Max(0f, staminaCost - state.Stamina);
-                if (exhausted > 0f && profile.WaterStaminaDrainPerSecond > 0f)
+                if (exhausted > 0f)
                 {
                     hazards |= HazardFlags.Drowning;
                     healthCost += profile.EstimateEnvironmentalDamage(
@@ -577,7 +609,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 }
             }
 
-            if (profile.IsDamagedByOcean && to.Ocean)
+            if (!profile.IsFlying && profile.IsDamagedByOcean && to.Ocean)
             {
                 healthCost += profile.EstimateEnvironmentalDamage(time * profile.WaterDamagePerSecond);
                 riskCost += profile.OceanRiskCost;
@@ -681,13 +713,16 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
 
     private readonly struct TraversalState
     {
-        private TraversalState(float stamina, float health, float risk)
+        private TraversalState(float stamina, float health, float risk, bool drained = false)
         {
             Stamina = stamina;
             Health = health;
             Risk = risk;
+            Drained = drained;
         }
 
+        /// <summary>沿路是否实际花过体力。</summary>
+        internal bool Drained { get; }
         internal float Stamina { get; }
         internal float Health { get; }
         internal float Risk { get; }
@@ -702,7 +737,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
             float stamina = Mathf.Clamp(Stamina - estimate.StaminaCost +
                                          estimate.TimeSeconds * profile.StaminaRegenPerSecond,
                 0f, profile.MaxStamina);
-            return new TraversalState(stamina, Health - estimate.HealthCost, Risk + estimate.RiskCost);
+            return new TraversalState(stamina, Health - estimate.HealthCost, Risk + estimate.RiskCost,
+                Drained || estimate.StaminaCost > 0f);
         }
     }
 
@@ -1001,8 +1037,10 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         private bool Dominates(SearchNode first, SearchNode second)
         {
             if (maxLabels == 1) return first.G <= second.G;
+            // 纯陆路上只为恢复体力绕圈不构成另一条通路，涉水后仍保留不同余力的解。
             return first.G <= second.G + 0.001f &&
-                   first.State.Stamina >= second.State.Stamina - 0.001f &&
+                   (first.State.Stamina >= second.State.Stamina - 0.001f ||
+                    !first.State.Drained && !second.State.Drained) &&
                    first.State.Health >= second.State.Health - 0.001f &&
                    first.State.Risk <= second.State.Risk + 0.001f;
         }
@@ -1228,6 +1266,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
         internal bool HasFastSwimming { get; private set; }
         internal bool PreferWater { get; private set; }
         internal bool AllowLava { get; private set; }
+        /// <summary>短路遇到水面后的最大搜索量。</summary>
+        internal int DetourLimit => Config.MaxNodesLong;
         internal int MaxLabelsPerTile { get; private set; }
         internal float CurrentStamina { get; private set; }
         internal float MaxStamina { get; private set; }
@@ -1275,7 +1315,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 CurrentHealth = request.ActorCurrentHealth,
                 MaxHealth = Mathf.Max(1f, request.ActorMaxHealth),
                 StaminaRegenPerSecond = request.StaminaRegenPerSecond,
-                WaterStaminaDrainPerSecond = config.WaterStaminaDrainPerSecond,
+                WaterStaminaDrainPerSecond = request.ActorHasFastSwimming || request.ActorIsFlying ||
+                    request.ActorIsWaterCreature || request.ActorIsBoat ? 0f : config.WaterStaminaDrainPerSecond,
                 DrowningDamagePerSecond = config.DrowningDamagePerSecond,
                 TerrainDamageTicksPerSecond = config.DamageUnitsTicksPerSecond,
                 BlockDamagePerSecond = 3.333f,
@@ -1294,12 +1335,12 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 : profile.MaxHealth * 0.1f * 3.333f;
             float baseSpeed = request.ActorBaseSpeed;
             profile.WalkSpeed = Mathf.Max(0.1f, baseSpeed * config.WalkSpeedScale);
-            profile.SwimSpeed = Mathf.Max(0.05f, profile.WalkSpeed * config.SwimSpeedScale);
+            profile.SwimSpeed = profile.IsFlying || profile.IsWaterCreature ? profile.WalkSpeed :
+                Mathf.Max(0.05f, profile.WalkSpeed * config.SwimSpeedScale);
             profile.SailSpeed = Mathf.Max(0.05f, profile.WalkSpeed * config.SailSpeedScale);
-            if (profile.HasFastSwimming)
+            if (profile.HasFastSwimming && !profile.IsFlying)
             {
                 profile.SwimSpeed *= 5f;
-                profile.WaterStaminaDrainPerSecond *= 0.2f;
             }
 
             profile.PowerLevel = request.ActorPowerLevel;
@@ -1311,12 +1352,8 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 profile.TerrainDamageRiskCost *= 0.25f;
             }
 
-            float bestBaseSpeed = Mathf.Max(profile.WalkSpeed,
-                Mathf.Max(profile.SwimSpeed, profile.SailSpeed));
-            float maxWalkMultiplier = request.AgentKey.World.Kind == PathWorldKind.SubWorld
-                ? Mathf.Max(1f, request.NavigationGrid?.MaxWalkMultiplier ?? 1f)
-                : 1f;
-            profile.BestCaseSpeed = bestBaseSpeed * maxWalkMultiplier;
+            profile.BestCaseSpeed = profile.IsBoat ? profile.SailSpeed :
+                Mathf.Max(profile.SwimSpeed, profile.WalkSpeed * request.NavigationGrid.MaxWalkMultiplier);
             return profile;
         }
 
@@ -1339,8 +1376,7 @@ public sealed class PortalAwarePathGenerator : IPathGenerator
                 speed *= Mathf.Max(tile.WalkMultiplier, 0.05f);
             }
 
-            if (method == MovementMethod.Swim && !IsWaterCreature && !IsBoat && state.Stamina <= 0f &&
-                !HasFastSwimming)
+            if (method == MovementMethod.Swim && WaterStaminaDrainPerSecond > 0f && state.Stamina <= 0f)
             {
                 speed *= Config.ExhaustedSwimSpeedScale;
             }
