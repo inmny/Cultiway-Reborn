@@ -127,7 +127,7 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class FireballShape : SpellShape
+    private sealed class FireballShape : SpellShape, ISpellShadowArt
     {
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, Vector3.Scale(new Vector3(.47f, .47f, .48f), frame.Size), frame.Forward, true);
@@ -149,7 +149,7 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class WaterVeilShape : SpellShape
+    private sealed class WaterVeilShape : SpellShape, ISpellShadowArt
     {
         public override SpellVolume Measure(in SpellFrame frame)
         {

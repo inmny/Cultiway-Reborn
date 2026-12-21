@@ -43,7 +43,7 @@ internal static class HangingBladeV4
         return Vector3.Lerp(step.Origin, step.Aim, progress * progress);
     }
 
-    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, ISceneContacts,
+    private sealed class BladeShape : SpellShape, ISpellShadowArt, IWorldSpellContactFollow, IWorldSpellPlacement, ISceneContacts,
         IRadialLanding, ISpellSweepWarning
     {
         public float Radius => ImpactRadius;

@@ -86,7 +86,7 @@ internal static class VenomPouchV4
         internal Func<WorldTile, bool> Allowed;
     }
 
-    private sealed class PouchShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow
+    private sealed class PouchShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {

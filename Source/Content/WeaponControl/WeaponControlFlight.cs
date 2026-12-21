@@ -203,7 +203,7 @@ internal sealed class WeaponControlFlight
     }
 
     /// <summary>共用画面只输出一件原器物。同一世界时间内暂停或换镜头都不推进运动。</summary>
-    internal static void AppendSpatial(List<SpatialVisualMeshInstance> meshes)
+    internal static void AppendSpatial(List<SpatialVisualMeshInstance> meshes, PixelWorldCanvas ground)
     {
         double now = SimulationTime.DiagnosticTime;
         foreach (var entry in active)
@@ -217,6 +217,9 @@ internal sealed class WeaponControlFlight
             var pose = flight.Sample(now);
             if (!SpatialVisualEffects.IsRelevant(pose.Point, 1f)) continue;
             float size = flight.liftSeconds == 0f ? flight.scale : Mathf.Max(.05f, flight.owner.actor_scale);
+            Vector3 centre = pose.Point + pose.Facing * flight.model.Bounds.center * size;
+            Vector3 tip = pose.Point + pose.Facing * flight.strikingEnd * (size / flight.scale);
+            ground.ShadowEdge(2f * centre - tip, tip, flight.ContactRadius * (size / flight.scale));
             meshes.Add(new SpatialVisualMeshInstance(flight.model, pose.Point, pose.Facing, Vector3.one * size,
                 Color.white, drawNative: true));
         }

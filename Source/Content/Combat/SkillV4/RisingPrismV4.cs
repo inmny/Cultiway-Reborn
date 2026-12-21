@@ -42,7 +42,7 @@ internal static class RisingPrismV4
 
     private static float Floor(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
-    private sealed class PrismShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class PrismShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

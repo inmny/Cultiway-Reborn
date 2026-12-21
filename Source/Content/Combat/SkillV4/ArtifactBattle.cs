@@ -347,7 +347,7 @@ internal sealed partial class ArtifactBattle : IDisposable
         if (Flight) body = position - (Vector3)forward * 1.05f + Vector3.forward * (1 - rise);
         if (impact > 0) body = centre + Vector3.forward * (height * .38f + ArtifactAbilities.FallHeight(Clamp01(now / impact)) * 1.75f);
         body = Vector3.Lerp(body, start + Vector3.forward * 1.6f, recall);
-        return model.Place(body, height * (1 - recall * .75f), angle, (1 - recall) * Clamp01(now * 9), draw);
+        return model.Place(body, height * (1 - recall * .75f), angle, (1 - recall) * Clamp01(now * 9), draw ? ground : null, Flight);
     }
 
     /// <summary>普通飞剑的预备阵沿用成品份数、逐发间隔和齐发选择，各剑共用一场接续额度。</summary>
@@ -441,7 +441,7 @@ internal sealed partial class ArtifactBattle : IDisposable
                     Vector3 blade = blades[i];
                     Vector2 heading = (Vector2)(target - blade);
                     float angle = Atan2(heading.y, heading.x) * Rad2Deg - 90;
-                    model.Place(Vector3.Lerp(blade, position, recall), VolleyBladeHeight, angle, 1 - recall);
+                    model.Place(Vector3.Lerp(blade, position, recall), VolleyBladeHeight, angle, 1 - recall, ground, blade: true);
                     if (now >= departure[i] && !arrived[i])
                         air.Bar(Pixel(blade), Pixel(blade - (Vector3)heading.normalized * 1.65f), 1.2f, "#9cf8ff", .74f);
                 }
@@ -450,7 +450,7 @@ internal sealed partial class ArtifactBattle : IDisposable
                 for (int i = 0; i < count; i++)
                 {
                     Vector2 heading = passages[i].Duration > 0f ? passages[i].Direction : (Vector2)(start - blades[i]);
-                    model.Place(Vector3.Lerp(blades[i], start, recall), ArrayBladeHeight, Atan2(heading.y, heading.x) * Rad2Deg - 90f, 1 - recall);
+                    model.Place(Vector3.Lerp(blades[i], start, recall), ArrayBladeHeight, Atan2(heading.y, heading.x) * Rad2Deg - 90f, 1 - recall, ground, blade: true);
                 }
             foreach (var wave in waves)
             {

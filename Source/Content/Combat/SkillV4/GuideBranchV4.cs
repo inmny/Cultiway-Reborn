@@ -59,7 +59,7 @@ internal static class GuideBranchV4
         art.StartPull(source);
     }
 
-    private sealed class GuideShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, ISpellPartArt
+    private sealed class GuideShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

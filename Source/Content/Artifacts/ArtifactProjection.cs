@@ -57,11 +57,11 @@ internal readonly struct ArtifactProjection(string id, SpellRecipe recipe, float
         var models = new LocalSpellModels();
         var asset = Libraries.Manager.ArtifactAbilityLibrary.get(ability);
         if (!models.Load(appearance, asset.area_body?.Outlet ?? ArtifactBodyAnchorRef.ForwardTip)) return false;
-        Vector3 Outlet(float elapsed, bool draw) => models.Artifact(order.Source.Foot, true, elapsed, -1, 1f, draw);
+        Vector3 Outlet(float elapsed, PixelWorldCanvas ground) => models.Artifact(order.Source.Foot, true, elapsed, -1, 1f, ground);
         bool started = false;
         foreach (var plan in plans)
         {
-            var cast = plan.Cast(order.Scene, order.Source, order.Target, order.Root, Outlet(0, false), started ? null : models);
+            var cast = plan.Cast(order.Scene, order.Source, order.Target, order.Root, Outlet(0, null), started ? null : models);
             if (cast == null) continue;
             cast.ProjectFrom(source.Follow.CanRelease, Outlet, !started);
             source.Follow.TrackProjectile(cast);

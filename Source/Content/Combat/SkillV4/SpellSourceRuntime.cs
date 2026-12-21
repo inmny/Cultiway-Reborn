@@ -51,6 +51,8 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         internal int Cursor, Pending;
         internal float End = -1f, LastDraw = -1f;
         internal Rect Body;
+        /// <summary>直接以各个出口的地图坐标跟随，云口高度不同也不会拉偏地影。</summary>
+        internal Vector2 Foot;
         internal Vector2 CloudCentre;
         internal float CloudWidth;
         /// <summary>整阵的原始施放意图及这一轮借用的模型。</summary>
@@ -208,11 +210,12 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
             float fade = group.End < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (now - group.End) / FadeTime);
             if (rise * (1f - fade) <= .008f) continue;
 
-            if (group.LastDraw < 0f) group.Body = Guide(group, now, project);
-            else if (group.End < 0f)
+            if (group.LastDraw < 0f || group.End < 0f)
             {
-                float move = 1f - Mathf.Exp((group.LastDraw - now) * 15f);
+                float move = group.LastDraw < 0f ? 1f : 1f - Mathf.Exp((group.LastDraw - now) * 15f);
                 group.Body = Blend(group.Body, Guide(group, now, project), move);
+                if (group.Source.Kind is SpellSourceKind.Cloud or SpellSourceKind.Array)
+                    group.Foot = Vector2.Lerp(group.Foot, Guide(group, now, static point => point).center, move);
             }
             group.LastDraw = now;
             if (group.Binding != null)
@@ -222,7 +225,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
             }
             if (world.Local != null && group.Source.Kind == SpellSourceKind.Artifact)
                 world.Models.Artifact(group.Aim.Source, group.Source.Expanded, age: now - group.Begins,
-                    group.Pulse < 0 ? -1f : now - group.Pulse, rise * (1f - fade), draw: true);
+                    group.Pulse < 0 ? -1f : now - group.Pulse, rise * (1f - fade), world.Visuals.Shade);
             if (group.Source.Kind != SpellSourceKind.Cloud)
             {
                 var layer = group.Source.Kind == SpellSourceKind.Array ? world.Visuals.RearSurface : canvas;
@@ -301,6 +304,9 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         centre.y -= group.Body.height * .27f;
         group.CloudCentre = centre;
         group.CloudWidth = breadth;
+        Vector3 shade = (Vector3)group.Foot + Vector3.forward * group.Source.Height;
+        world.Visuals.Shade.Shadow(shade, breadth / density, scale / density + group.Body.height * .22f / density,
+            .65f * opacity, outline: PixelShadow.Outline.Cloud);
         Ink ink = group.Colors;
         float pulse = group.Pulse < 0f ? 0f : Mathf.Clamp01(1f - (now - group.Pulse) / .24f);
         // 叠画连续的暗沿、背光面、受光面。三层取同一条起伏曲线，避免退场时只剩一圈亮点。

@@ -180,6 +180,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
     {
         elapsed = time;
         canvas.Clear();
+        shade?.Clear();
         behind?.Surface.Clear();
         fire?.Begin();
     }
@@ -219,6 +220,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         if (destination is not { } target) return;
         Vector3 Flight(float t) => Vector3.Lerp(foot, target, t * t) + tilt * (Mathf.Sin(t * Mathf.PI) * 1.5f);
         Vector3 head = Flight(progress);
+        Shade.Shadow(head, .16f, .095f, fade);
         Vector3 tail = Flight(Mathf.Max(0, progress - .22f));
         layer.Line(tail, head, .17f, tone, .57f);
         layer.Line(tail, head, .062f, "#fff5d8", .9f);
@@ -369,6 +371,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         }
         foreach (int seed in retired) pictures.Remove(seed);
         retired.Clear();
+        shade?.PublishShadows();
         behind?.Surface.Publish();
         if (Cast?.Local?.Runtime != null) canvas.Figures = Cast.Models.Draws;
         canvas.Publish();
@@ -389,6 +392,7 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
         foreach (PartPicture picture in pictures.Values) picture.Art.Dispose();
         foreach (GroundSurfaceV4 surface in ground.Values) surface.Dispose();
         fire?.Dispose();
+        shade?.Dispose();
         behind?.Surface.Dispose();
         canvas.Dispose();
     }

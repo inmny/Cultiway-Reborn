@@ -189,7 +189,11 @@ internal static class ElementalStormsV4
                 rear.Line(start, end, .13f, "#302936", strength * (.42f + .30f * beat));
                 rear.Line(start, end, .064f, rim, strength * (.45f + .27f * beat));
             }
-            DrawBody(frame, brush, radius * WorldSpellEffects.GroundScale(frame.Size), strength, beat);
+            float width = radius * WorldSpellEffects.GroundScale(frame.Size);
+            if (brush is WorldSpellBrush painter)
+                painter.Shade.Shadow(frame.Position, width * .72f, width * .48f, strength * .59f,
+                    outline: PixelShadow.Outline.Cloud);
+            DrawBody(frame, brush, width, strength, beat);
         }
 
         /// <summary>按风暴自身材质画移动主体。</summary>

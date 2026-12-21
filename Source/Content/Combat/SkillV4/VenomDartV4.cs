@@ -61,7 +61,7 @@ internal static class VenomDartV4
         internal readonly Dictionary<long, AbilityCapsule> Before = new();
     }
 
-    private sealed class DartShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class DartShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;

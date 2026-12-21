@@ -40,7 +40,7 @@ internal static partial class RecipientSpellV4
         return (body.A + body.B) * .5f;
     }
 
-    private sealed class WispShape() : RecipientShape<WispArt>(0f, FlyWisp, false, chooseAtSlot: true)
+    private sealed class WispShape() : RecipientShape<WispArt>(0f, FlyWisp, false, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => FinishAfter;
         protected override float Fade => FinishAfter;

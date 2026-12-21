@@ -37,7 +37,7 @@ internal static class FeatherBrakeV4
         if (after.z < 0f && after.z > before.z) art.Confirm(after.z - before.z);
     }
 
-    private sealed class BrakeShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
+    private sealed class BrakeShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
     {
         private static bool AtRecipient(SpellInstance part) => part.Recipe.Origin == (OriginRule)SpellOrigins.AtSlot &&
             part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still;

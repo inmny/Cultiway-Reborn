@@ -19,17 +19,19 @@ internal sealed class SnowballDrawing : IDisposable
     /// <summary>碎屑的背面、雪面和粉末颜色。</summary>
     private const string CrumbShade = "#8199AF", CrumbSnow = "#CCDADD", Powder = "#F7F2DF";
 
-    /// <summary>像素中心和独立的原版脚下影子。</summary>
+    /// <summary>像素中心和贴地画布。</summary>
     private static readonly Vector2 Middle = Vector2.one * (Size * .5f);
     private readonly PixelWorldCanvas air;
-    private readonly SpriteRenderer shadow;
+    private readonly PixelWorldCanvas shadow;
+    /// <summary>巨相的平面倍率。</summary>
+    private float scale = 1f;
 
     /// <summary>本次施放的固定种子、地面取样和本帧画布落点。</summary>
     private readonly int seed;
     private readonly Func<Vector2, float> floor;
     private Vector2 screenOrigin;
 
-    /// <summary>建立透明主体画布和原版球形投影。</summary>
+    /// <summary>建立透明主体画布和共用球形投影。</summary>
     /// <param name="root">所属世界的施放画层。</param>
     /// <param name="seed">本次施放的种子。</param>
     /// <param name="floor">读取共用地表高度的入口。</param>
@@ -38,24 +40,26 @@ internal sealed class SnowballDrawing : IDisposable
         this.seed = seed;
         this.floor = floor;
         air = new PixelWorldCanvas(root, "雪球 · 雪团与粉屑", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
-        var shadowObject = new GameObject("雪球 · 原版投影");
-        shadowObject.transform.SetParent(root, false);
-        shadow = shadowObject.AddComponent<SpriteRenderer>();
-        shadow.enabled = false;
-        shadow.sprite = SpriteTextureLoader.getSprite("shadows/projectiles/shadow_ball");
-        shadow.sortingLayerName = RenderSortingLayerNames.MapLayer_2;
+        shadow = new PixelWorldCanvas(root, "雪球 · 地影", RenderSortingLayerNames.Objects_4, -120, Size, Size, Density);
+    }
+
+    /// <summary>实体与地影共用平面倍率。</summary>
+    internal void SetSize(Vector3 size)
+    {
+        scale = size.x;
+        air.SetWorldScale(size.x, size.y);
+        shadow.SetWorldScale(size.x, size.y);
     }
 
     /// <summary>每帧跟着实际球心或触点移动画布，先清除上一帧。</summary>
     /// <param name="anchor">雪球当前的世界锚点。</param>
-    internal void SetSize(Vector3 size) => air.SetWorldScale(size.x, size.y);
-
     internal void BeginFrame(Vector3 anchor)
     {
         screenOrigin = ScreenAt(anchor);
         air.Place(screenOrigin, false);
         air.Clear();
-        shadow.enabled = false;
+        shadow.Place(anchor, false);
+        shadow.Clear();
     }
 
     /// <summary>球身从挂点长成。亮帽随飞行稍稍翻转，球影留在地图坐标。</summary>
@@ -184,20 +188,14 @@ internal sealed class SnowballDrawing : IDisposable
         }
     }
 
-    /// <summary>绘制原版圆影，使用球心正下方的地图坐标与当前离地高度。</summary>
+    /// <summary>绘制贴地圆影，使用球心正下方的地图坐标与当前离地高度。</summary>
     /// <param name="centre">当前球心。</param>
     /// <param name="radius">当前球半径。</param>
     /// <param name="opacity">球从成形到碎开的可见程度。</param>
     private void PaintShadow(Vector3 centre, float radius, float opacity)
     {
-        if (shadow.sprite == null || opacity <= 0f) return;
-        float height = InverseLerp(0f, 1.8f, centre.z - floor(centre));
-        float width = radius * Lerp(1.82f, 2.22f, height);
-        Vector3 size = shadow.sprite.bounds.size;
-        shadow.transform.position = new Vector3(centre.x, centre.y, 0f);
-        shadow.transform.localScale = new Vector3(width / size.x, width * .66f / size.y, 1f);
-        shadow.color = new Color(1f, 1f, 1f, opacity * Lerp(.85f, .46f, height));
-        shadow.enabled = true;
+        centre.z -= floor(centre);
+        shadow.Shadow(centre, radius * scale, radius * scale * .62f, opacity);
     }
 
     /// <summary>同一次投掷的雪帽连续翻过一小段，左右投掷沿各自的方向翻转。</summary>
@@ -227,13 +225,16 @@ internal sealed class SnowballDrawing : IDisposable
     private float Noise(int key) => PixelMotion.Noise(seed, key);
 
     /// <summary>把本帧的像素交给原版相机。</summary>
-    internal void Publish() => air.Publish();
+    internal void Publish()
+    {
+        shadow.Publish();
+        air.Publish();
+    }
 
     /// <summary>施放退出时一起回收雪粒和投影。</summary>
     public void Dispose()
     {
         air.Dispose();
-        shadow.enabled = false;
-        UnityEngine.Object.Destroy(shadow.gameObject);
+        shadow.Dispose();
     }
 }

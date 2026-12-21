@@ -46,7 +46,7 @@ internal static class LateralBoltV4
         internal ConstructionWorldScope Scope { get; } = scope;
     }
 
-    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class BoltShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {

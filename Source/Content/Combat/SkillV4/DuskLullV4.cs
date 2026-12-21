@@ -64,7 +64,7 @@ internal static class DuskLullV4
             World.world.units.get(data.id) == Actor && DuskLullV4.CanTarget(world, Actor);
     }
 
-    private sealed class ShadowShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class ShadowShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
     {
         private static Target Track(WorldSpellCast world, in CastStep step)
         {

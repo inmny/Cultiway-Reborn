@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Const;
 using PixelFx;
 using UnityEngine;
 
@@ -39,6 +40,8 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private readonly List<Vector2> cutData = new();
     private Vector2 centre, scale = Vector2.one;
     private PixelImage background;
+    /// <summary>本帧需要贴地绘制的实体。位置使用世界坐标，不跟随高空画稿的纵向偏移。</summary>
+    private List<PixelShadow> shadows;
     private bool mirror, visible;
     private Vector4 sandAxis;
     private Vector2 sandOrigin;
@@ -116,6 +119,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     internal void Clear()
     {
         background = null;
+        shadows?.Clear();
         strokes.Clear();
         points.Clear();
         sandDensity = 0f;
@@ -123,6 +127,54 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         walls = null;
         cutData.Clear();
         cutThrough = -1;
+    }
+
+    /// <summary>为独立场地或主世界借用同一排序的地影层。</summary>
+    internal static PixelWorldCanvas ShadowPlane(Transform root, Rect bounds)
+    {
+        var plane = new PixelWorldCanvas(root, "战斗地影", RenderSortingLayerNames.Objects_4, -120,
+            Mathf.CeilToInt(bounds.width), Mathf.CeilToInt(bounds.height), 1f);
+        plane.Place(bounds.center, false);
+        return plane;
+    }
+
+    /// <summary>无投影的帧只在从有到无时通知共用画层。</summary>
+    internal void PublishShadows()
+    {
+        if (shadows is { Count: > 0 }) Publish();
+        else Hide();
+    }
+
+    /// <summary>在地面画层上投影当前形体，尺寸均为世界格中的半径。</summary>
+    internal void Shadow(Vector3 centre, float halfLength, float halfWidth, float strength = 1f,
+        Vector2 direction = default, PixelShadow.Outline outline = PixelShadow.Outline.Round)
+    {
+        if (!Config.shadows_active || strength <= .01f || halfLength <= .01f || halfWidth <= .01f) return;
+        (shadows ??= new List<PixelShadow>()).Add(new PixelShadow(centre, direction, halfLength, halfWidth, strength, outline));
+    }
+
+    /// <summary>把定向包围体内接椭球的三根半轴投到地面，求投影椭圆的两条主轴。</summary>
+    internal void ShadowModel(Vector3 centre, Vector2 x, Vector2 y, Vector2 z, float strength)
+    {
+        float xx = x.x * x.x + y.x * y.x + z.x * z.x;
+        float yy = x.y * x.y + y.y * y.y + z.y * z.y;
+        float xy = x.x * x.y + y.x * y.y + z.x * z.y;
+        float difference = Mathf.Sqrt((xx - yy) * (xx - yy) + 4f * xy * xy);
+        float length = Mathf.Sqrt((xx + yy + difference) * .5f);
+        float width = Mathf.Sqrt(Mathf.Max(0f, (xx + yy - difference) * .5f));
+        Vector2 axis = xx >= yy ? new Vector2(xx - yy + difference, 2f * xy) : new Vector2(2f * xy, yy - xx + difference);
+        Shadow(centre, length, Mathf.Max(width, Mathf.Min(.07f, length * .35f)), strength, axis);
+    }
+
+    /// <summary>从真实首尾的平面分量取得方向和长度。竖直指地时只剩端面。</summary>
+    internal void ShadowEdge(Vector3 start, Vector3 end, float halfWidth, float strength = 1f, bool blade = false)
+    {
+        Vector2 axis = end - start;
+        float span = axis.magnitude;
+        var centre = (start + end) * .5f;
+        if (span < halfWidth * 2f) Shadow(centre, halfWidth, halfWidth * .7f, strength);
+        else Shadow(centre, span * .5f, halfWidth, strength, axis,
+            blade ? PixelShadow.Outline.Blade : PixelShadow.Outline.Shaft);
     }
 
     /// <summary>整张画布共用一幅像素底稿，前景仍可追加实时绘制的形状。</summary>
@@ -172,6 +224,8 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         Vector2 pixels = new(width, height);
         Vector2 span = Vector2.Scale(pixels, scale) / density;
         if (!batch.SetCanvas(new Rect(origin - span * .5f, span), pixels, mirror, view)) return;
+        if (shadows != null)
+            foreach (var shadow in shadows) shadow.Submit(batch, view, origin - centre);
         if (Figures != null)
         {
             static Vector3 Project(System.Numerics.Vector3 v) => new(v.X, v.Y + .83f * v.Z, 0);

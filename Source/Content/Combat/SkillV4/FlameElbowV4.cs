@@ -31,7 +31,7 @@ internal static class FlameElbowV4
     private static Vector3 AtMouth(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)(aim.Forward * Lead) + Vector3.forward * Lift;
 
-    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IStrikeReach
+    private sealed class ElbowShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt, IStrikeReach
     {
         public (float Min, float Max) StraightReach(Vector3 size)
         {

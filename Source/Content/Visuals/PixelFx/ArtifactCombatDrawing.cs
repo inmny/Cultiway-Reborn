@@ -142,7 +142,6 @@ internal static class ArtifactCombatDrawing
         float gloss = Max(motion.EdgePower * .55f, (1f - InverseLerp(0f, .18f, age)) * .88f);
         var picture = actual.WithPixelBody(new SpatialPixelBody(
             new Color(.62f, .92f, 1f, Max(gloss, .72f * contact)), tip, bladeScale, offset));
-        motion.BodyFoot = picture.ProjectNative(centre);
         motion.BodyRadius = Max(.20f, Abs(actual.Model.Bounds.extents.x * actual.Scale.x) * bladeScale);
         motion.EdgeFrom = picture.ProjectNative(edge.A);
         motion.EdgeTo = picture.ProjectNative(tip);
@@ -247,7 +246,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>画飞行主体以外的效果，并返回本拍是否提交了拖尾。</summary>
     private static bool PaintMotion(Motion motion, double now)
     {
-        Vector2 foot = motion.IsFall ? motion.Foot : motion.BodyFoot;
+        Vector2 foot = motion.Foot;
         float radius = motion.BodyRadius;
         if (motion.IsFall)
         {
@@ -274,7 +273,8 @@ internal static class ArtifactCombatDrawing
             return false;
         }
 
-        ground.Disc(Pixel(foot), radius * Density, radius * .40f * Density, Steel.Dark, .39f);
+        Vector3 span = motion.EdgeTo - motion.EdgeFrom;
+        ground.ShadowEdge(motion.EdgeFrom - span * .24f, motion.EdgeTo, radius, blade: true);
         // 挡点当帧仍用拦截反馈，下一帧再从真实回线生长新尾迹。
         if (now <= motion.BlockedAt) return false;
         Vector3 start = Vector3.Lerp(motion.EdgeFrom, motion.EdgeTo, .67f);
@@ -403,7 +403,6 @@ internal static class ArtifactCombatDrawing
         internal double LastContact = double.NegativeInfinity, BlockedAt = double.NegativeInfinity;
         private Vector3 blockPoint, blockInward;
         internal Vector3 LastPoint = foot, EdgeFrom, EdgeTo, SurfacePoint = foot;
-        internal Vector2 BodyFoot = foot;
         internal float BodyRadius = .46f, EdgePower, FallSpeed;
         internal bool Grounded { get; private set; }
         internal bool IsFall => Reach > 0f;

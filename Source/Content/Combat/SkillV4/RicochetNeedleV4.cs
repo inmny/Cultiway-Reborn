@@ -11,7 +11,7 @@ using static Cultiway.Content.Combat.BasicSpells.RicochetNeedleCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
+internal sealed class RicochetNeedleV4 : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
 {
     private const SpellEventKind Stop = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.WaterReached;
 

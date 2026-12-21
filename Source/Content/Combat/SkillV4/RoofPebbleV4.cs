@@ -49,7 +49,7 @@ internal static class RoofPebbleV4
         });
     }
 
-    private sealed class RoofShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class RoofShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)
         {

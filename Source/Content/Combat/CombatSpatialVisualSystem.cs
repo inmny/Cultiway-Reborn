@@ -43,6 +43,10 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     private readonly List<SpatialVisualMeshInstance> images = new();
     /// <summary>借用人物前层，像素薄片全部退场时归还。</summary>
     private PixelWorldSharedLayers.Layer imageLayer;
+    /// <summary>空间模型在原版视图里的垂足，和法术使用同一个地面批次。</summary>
+    private PixelWorldCanvas shade;
+    private PixelWorldCanvas Shade => shade ??= PixelWorldCanvas.ShadowPlane(PixelWorldCast.WorldEffectRoot(World.world),
+        new Rect(-16f, -16f, MapBox.width + 32, MapBox.height + 32));
     /// <summary>只登记读取查询，不增加施法、支付与命中入口。</summary>
     /// <param name="world">现有世界实体库。</param>
     internal CombatSpatialVisualSystem(EntityStore world)
@@ -69,6 +73,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         NativeFireGlow.Ensure();
         Meshes.Clear();
         NativeProjectileFlights.Prune();
+        shade?.Clear();
         bool drawNative = MapBox.isRenderGameplay();
         if (drawNative)
         {
@@ -85,22 +90,24 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
                 Color color = node.GetComponent<YuanshenDharmaAppearance>().element_color;
                 color.a = identity.role == YuanshenNodeRole.Avatar ? .86f : identity.role == YuanshenNodeRole.Manifestation ? .52f : .72f;
                 float height = Mathf.Clamp(node.GetComponent<Scale>().y * 6f, .6f, 5f);
+                Shade.Shadow(foot, height * .32f, height * .13f, color.a);
                 ActorProjection.Append(Meshes, ActorProjection.Read(actor), foot + Vector3.forward * (height * .5f),
                     height, color, "yuanshen:projection", identity.owner_actor_id);
             }
             Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime());
             MagicShieldVfx.Append(mages, Meshes);
-            TalismanVfxManager.Append(Meshes);
+            TalismanVfxManager.Append(Meshes, Shade);
             Meshes.AddRange(RenderStatusAnimationSystem.Meshes);
             SampleSpriteBodies();
             SampleProjections();
-            WeaponControl.WeaponControlFlight.AppendSpatial(Meshes);
-            PixelFxPresentation.Append(Meshes);
+            WeaponControl.WeaponControlFlight.AppendSpatial(Meshes, Shade);
+            PixelFxPresentation.Append(Meshes, Shade);
             GroundWeaponService.Append(Meshes);
             SampleArtifacts();
             ArtifactCombatDrawing.Draw(World.world.getCurWorldTime());
         }
+        shade?.PublishShadows();
         nativeBatch.Clear();
         images.Clear();
         Shader shader = drawNative ? PixelWorldBatch.SupportedShader() : null;
@@ -149,8 +156,12 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             float length = axis.magnitude;
             if (length <= .001f) return;
             float width = blade.Radius * 2f;
-            if (projection.LeavesWake && SpatialVisualEffects.IsRelevant(projection.Pose.Position, 2f))
-                ArtifactCombatDrawing.ProjectedBlade(entity)?.AddPoint(blade.A, projection.Pose.Position, now);
+            if (SpatialVisualEffects.IsRelevant(projection.Pose.Position, length + width))
+            {
+                Shade.ShadowEdge(blade.A - axis * .16f, blade.B, Mathf.Max(width, .105f), projection.Pose.Tint.a, blade: true);
+                if (projection.LeavesWake)
+                    ArtifactCombatDrawing.ProjectedBlade(entity)?.AddPoint(blade.A, projection.Pose.Position, now);
+            }
             if (entity.HasComponent<ArtifactSpatialAttackMotion>())
             {
                 Color light = Color.Lerp(projection.Tint, Color.white, .33f);
@@ -177,8 +188,23 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
                 !ArtifactAppearanceRenderer.TryGetSpatialPose(entity, out SpatialVisualMeshInstance pose)) return;
             pose = GoldenBellSpatialVisualCue.PaintBody(entity, pose, now);
             pose = ArtifactSectorDrawing.PaintBody(entity, pose, now);
-            Meshes.Add(ArtifactCombatDrawing.PaintBody(entity, pose));
+            pose = ArtifactCombatDrawing.PaintBody(entity, pose);
+            Meshes.Add(pose);
+            if (pose.NativePixelBody.HasValue && ArtifactCombatDrawing.Find(entity) == null) ProjectBody(pose);
         });
+    }
+
+    /// <summary>取显化后的三根模型轴在地图上的跨度，竖起的器身只投下底面。</summary>
+    private void ProjectBody(in SpatialVisualMeshInstance pose)
+    {
+        Bounds bounds = pose.NativeModel.Bounds;
+        Vector3 centre = pose.ProjectNative(pose.TransformPoint(bounds.center));
+        Vector3 half = Vector3.Scale(bounds.extents, pose.Scale) * (pose.NativePixelBody?.Scale ?? 1f);
+        if (!SpatialVisualEffects.IsRelevant(centre, half.magnitude)) return;
+        Quaternion rotation = (pose.NativePixelBody?.Rotation ?? Quaternion.identity) * pose.Rotation;
+        centre.z -= pose.NativeGround;
+        Shade.ShadowModel(centre, rotation * Vector3.right * half.x, rotation * Vector3.up * half.y,
+            rotation * Vector3.forward * half.z, pose.Tint.a * .87f);
     }
 
     /// <summary>实际装备或独立运动也参与法宝显示。</summary>
@@ -222,6 +248,8 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     {
         Meshes.Clear();
         images.Clear();
+        shade?.Dispose();
+        shade = null;
         PixelWorldSharedLayers.SetImages(ref imageLayer, null, null, images);
         SpatialSpriteMesh.Clear();
         SpatialCombatFeedback.Clear();

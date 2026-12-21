@@ -73,6 +73,8 @@ internal sealed class SpellRehearsal : IDisposable
     private SubWorldCombat.Fighter counterpart;
     private double finishedAt;
     private TalismanVfxManager.Activation paper;
+    /// <summary>封存纸张的显隐独立于所封法术的寿命。</summary>
+    private PixelWorldCanvas paperShadow;
     private float inscriptionScale = 1f;
     private readonly List<PixelDraw> foreground = new();
     internal void UseFigure(Sprite sprite)
@@ -443,11 +445,14 @@ internal sealed class SpellRehearsal : IDisposable
         foreground.Clear();
         if (paper != null)
         {
+            paperShadow ??= PixelWorldCanvas.ShadowPlane(viewport.transform, new Rect(0, 0, Scene.Grid.Width, Scene.Grid.Height));
+            paperShadow.Clear();
             float window = Mathf.Min(recipe.Preparation, TalismanVfxManager.PreparationWindow);
             float remaining = recipe.Preparation - (float)Scene.Time;
             if (primary.HasReleased || remaining <= window && window > 0)
                 paper.Sample(Scene.Fighters[0].Foot, window > 0 ? 1 - remaining / window : 1,
-                    primary.HasReleased, Scene.Time, foreground);
+                    primary.HasReleased, Scene.Time, foreground, paperShadow);
+            paperShadow.PublishShadows();
         }
         if (terrain != null) foreground.AddRange(terrain.Models.Draws);
         if (counter != null) foreground.AddRange(counter.Models.Draws);
@@ -510,6 +515,7 @@ internal sealed class SpellRehearsal : IDisposable
         if (disposed) return;
         disposed = true;
         End();
+        paperShadow?.Dispose();
         Artifact?.Dispose();
         viewport.Release();
     }

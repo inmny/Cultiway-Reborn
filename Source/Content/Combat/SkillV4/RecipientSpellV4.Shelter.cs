@@ -38,7 +38,7 @@ internal static partial class RecipientSpellV4
         context.EmitStatus(ApplyGuard(world.Caster, actor, ArmorBonus * world.EffectScale), SpatialActorPose.Foot(actor));
     }
 
-    private sealed class ShelterShape() : RecipientShape<ShelterArt>(.35f, FlyShelter, true, chooseAtSlot: true)
+    private sealed class ShelterShape() : RecipientShape<ShelterArt>(.35f, FlyShelter, true, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => Duration + .46f;
         protected override float Fade => MissTime;

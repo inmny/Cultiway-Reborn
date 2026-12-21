@@ -49,7 +49,7 @@ internal static class FrostAwlV4
         internal Dictionary<long, AbilityCapsule> Before = new(), After = new();
     }
 
-    private sealed class AwlShape : SpellShape, ITipLanding, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class AwlShape : SpellShape, ISpellShadowArt, ITipLanding, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;

@@ -29,7 +29,7 @@ internal static class IceScreenV4
     private static Vector3 GroundSlot(in CastAim aim, Vector3 slot) => new(slot.x, slot.y, 0f);
 
     /// <summary>从实际朝向和尺寸得到矩形挡面，原画法按相同坐标绘制。</summary>
-    private sealed class ScreenShape : SpellShape, IWorldSpellPlacement
+    private sealed class ScreenShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement
     {
         /// <summary>直接施放核对距离，所有阵位都检查挡面覆盖的干地和任务许可。</summary>
         /// <param name="cast">本次施放的来源和任务范围。</param>

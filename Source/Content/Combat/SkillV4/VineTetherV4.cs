@@ -48,7 +48,7 @@ internal static class VineTetherV4
             pull: true, stopped: _ => { if (art != null) art.Pulling = false; });
     }
 
-    private sealed class VineShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class VineShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

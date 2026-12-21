@@ -35,7 +35,7 @@ internal static partial class RecipientSpellV4
             effect.Emit(new SpellEvent(SpellEventKind.ResourceDrained, touch.Point, actor.id, drained, touch.Direction));
     }
 
-    private sealed class ErodeShape() : RecipientShape<ErodeArt>(.3f, FlyErode, false, chooseAtSlot: true)
+    private sealed class ErodeShape() : RecipientShape<ErodeArt>(.3f, FlyErode, false, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => Fracture;
         protected override float TailLength(in SpellFrame frame) => ErodeArt.Scale(frame) > 1f ? .48f : Tail;

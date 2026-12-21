@@ -43,7 +43,7 @@ internal static partial class RecipientSpellV4
     }
 
     private sealed class FeatherShape()
-        : RecipientShape<FeatherArt>(.3f, FlyFeather, true, chooseAtSlot: true)
+        : RecipientShape<FeatherArt>(.3f, FlyFeather, true, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => NudgeFeatherCast.Fade;
         protected override float TailLength(in SpellFrame frame) => FeatherArt.Size(frame.Size) > 1f ? GrandFade : Tail;

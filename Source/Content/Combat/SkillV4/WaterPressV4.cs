@@ -95,7 +95,7 @@ internal static class WaterPressV4
     }
 
     /// <summary>让水楔尖端、实际触地范围和画法读取四代当前的阵位姿态。</summary>
-    private sealed class PressShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class PressShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

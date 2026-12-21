@@ -42,7 +42,7 @@ internal static class ThunderKnockV4
             context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, touch.Target, applied.Remaining, touch.Direction));
     }
 
-    private sealed class KnockShape : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+    private sealed class KnockShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

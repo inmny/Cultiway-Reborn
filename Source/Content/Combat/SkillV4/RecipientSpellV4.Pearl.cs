@@ -38,7 +38,7 @@ internal static partial class RecipientSpellV4
         return (body.A + body.B) * .5f;
     }
 
-    private sealed class PearlShape() : RecipientShape<PearlArt>(.25f, FlyPearl, false)
+    private sealed class PearlShape() : RecipientShape<PearlArt>(.25f, FlyPearl, false), ISpellShadowArt
     {
         protected override float Tail => SpiritPearlCast.BrightAfter;
         protected override float Fade => SpiritPearlCast.FadeAfter;

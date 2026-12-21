@@ -17,7 +17,7 @@ internal interface ISplitFlight
 }
 
 internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.Fragment piece = null)
-    : SpellShape, ISpellPartArt, IWorldSpellLaunch, ISceneContacts, ISplitFlight
+    : SpellShape, ISpellShadowArt, ISpellPartArt, IWorldSpellLaunch, ISceneContacts, ISplitFlight
 {
     private static readonly TrajectoryRule FrostFlight = SpellTrajectories.Advance(SplitFrostCast.LeafSpeed);
     private static readonly TrajectoryRule ChaosFlight = SpellTrajectories.Advance(ChaosSplintersCast.MainSpeed);

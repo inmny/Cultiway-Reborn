@@ -42,7 +42,7 @@ internal static class RockPalmV4
         return Vector3.Lerp(step.Origin, target, Mathf.Clamp01(age / Travel(step)));
     }
 
-    private sealed class PalmShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch
+    private sealed class PalmShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch
     {
         public bool CanSchedule(SpellRecipe recipe) => true;
 

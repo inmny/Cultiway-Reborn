@@ -42,7 +42,7 @@ internal static class DowndraftV4
         new(target, target.current_position, attackKingdom: world.AttackKingdom,
             runtimeData: world.Order.RuntimeData);
 
-    private sealed class CloudShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch
+    private sealed class CloudShape : SpellShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellLaunch
     {
         private static bool Eligible(WorldSpellCast cast, Actor actor) =>
             cast.Allows(actor.current_position) && CanTarget(cast.Caster, Order(cast, actor));

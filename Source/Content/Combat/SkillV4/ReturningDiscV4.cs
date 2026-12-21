@@ -10,7 +10,7 @@ using static Cultiway.Content.Combat.BasicSpells.ReturningDiscCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch,
+internal sealed class ReturningDiscV4 : SpellShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch,
     IWorldSpellReturningProjectile, ISpellPartArt
 {
     public void Bind(WorldSpellCast cast, SpellInstance part)

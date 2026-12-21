@@ -379,9 +379,11 @@ public sealed partial class SpellInstance
         }
         float formTime = Recipe.Source is { LockAhead: > 0f } locked ? locked.LockAhead :
             Recipe.FormsRing ? SpellRingFormation.FormSeconds : Recipe.Preparation;
-        Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size,
+        var forming = new SpellFrame(Step.Origin, Step.Forward, Frame.Size,
             age, Mathf.Clamp01(age / formTime), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
-            movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing), brush);
+            movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing);
+        Recipe.Shape.DrawPreparation(forming, brush);
+        if (brush is ISpellDetailBrush details) details.PaintShadow(forming, Recipe, forming.Progress);
     }
 
     public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
@@ -392,6 +394,7 @@ public sealed partial class SpellInstance
     {
         Recipe.Shape.Draw(Frame, brush);
         var details = brush as ISpellDetailBrush;
+        details?.PaintShadow(Frame, Recipe, 1f);
         bool enlarged = details != null && SpellScale.Horizontal(Frame.Size) > 1.12f;
         if (!enlarged && Traits.Count == 0) return;
         SpellVolume volume = Volume;

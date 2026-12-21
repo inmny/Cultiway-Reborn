@@ -53,7 +53,7 @@ internal static class BouncingSeedV4
     private static Vector3 Ballistic(Vector3 from, Vector3 end, float duration, float age) =>
         Vector3.LerpUnclamped(from, end, age / duration) + Vector3.forward * (.5f * Gravity * age * (duration - age));
 
-    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISceneMotion, IWorldSpellOpeningProjectile
+    private sealed class SeedShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISceneMotion, IWorldSpellOpeningProjectile
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

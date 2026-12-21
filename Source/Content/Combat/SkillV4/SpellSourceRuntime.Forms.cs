@@ -41,14 +41,22 @@ internal sealed partial class SpellSourceRuntime
             case SpellSourceKind.Array:
                 Vector2 centre = vertical ? g.Body.center : project(g.Centre);
                 float size = (vertical ? 2.2f * unit + g.Body.width * .52f : 2.8f * unit) * (g.Source.Expanded ? 1.35f : 1f);
-                Seal(c, centre, size * (.34f + .66f * rise), vertical ? .41f : .88f, age, a, ink, pulse);
+                size *= .34f + .66f * rise;
+                Vector3 foot = vertical ? (Vector3)g.Foot + Vector3.forward * g.Source.Height : g.Centre;
+                world.Visuals.Shade.Shadow(foot, size / unit, size / unit * (vertical ? .62f : .22f), a * .61f);
+                Seal(c, centre, size, vertical ? .41f : .88f, age, a, ink, pulse);
                 break;
             case SpellSourceKind.Gate when g.Gates != null:
                 for (int i = 0; i < g.Gates.Length; i++)
+                {
+                    world.Visuals.Shade.Shadow(g.Gates[i], .88f, .26f, a);
                     Rift(c, project(g.Gates[i]), unit, age, a, ink, false, i);
+                }
                 break;
             case SpellSourceKind.Core:
-                Vector2 core = project(CorePosition(g, age));
+                Vector3 point = CorePosition(g, age);
+                Vector2 core = project(point);
+                world.Visuals.Shade.Shadow(point, rise, .55f * rise, a);
                 for (int j = 7; j > 0; j--)
                 {
                     Vector2 tail = project(CorePosition(g, Max(0f, age - j * .046f)));
@@ -74,9 +82,15 @@ internal sealed partial class SpellSourceRuntime
             Vector2 p = project(outlet.Point);
             float live = outlet.End < 0f ? SmoothStep(0f, 1f, (now - outlet.Opened) * 4f) : after;
             if (g.MovingGateScale > 0f && !outlet.Vertical)
+            {
+                world.Visuals.Shade.Shadow(outlet.Point, .88f * g.MovingGateScale, .26f * g.MovingGateScale, a * live);
                 Rift(c, p, unit * g.MovingGateScale, age, live * a, ink, false, outlet.Slot);
+            }
             else if (g.Source.Kind == SpellSourceKind.Gate && outlet.Vertical)
+            {
+                world.Visuals.Shade.Shadow(outlet.Point, .88f, .53f, a * live);
                 Rift(c, p, unit, age, live * a, ink, true, outlet.Slot);
+            }
             if (g.Source.Kind == SpellSourceKind.Vein)
                 Fault(c, p, unit, live * a, ink, outlet.Slot, after, since);
             float flash = Max(after, outlet.End < 0f ? outlet.Near * .46f : 0f);
@@ -236,6 +250,7 @@ internal sealed partial class SpellSourceRuntime
     {
         Vector3 centre = g.Centre;
         float figureHeight = (g.Source.Expanded ? 1.35f : 1f) * (4.2f + a * 1.8f);
+        world.Visuals.Shade.Shadow(centre, figureHeight * .33f, figureHeight * .14f, a * .82f);
         if (world.Local != null)
         {
             world.Models.Figure(centre, figureHeight, g.FigureFacesRight, g.Colors.Wisp, a);

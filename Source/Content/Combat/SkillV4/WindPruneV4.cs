@@ -77,7 +77,7 @@ internal static class WindPruneV4
     }
 
     /// <summary>刃片外观使用原裁枝，接触使用原树冠和地格扫掠。</summary>
-    private sealed class PruneShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class PruneShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
     {
         /// <summary>每份阵位单独锁定所点的实际树，不能打到中途替换的树。</summary>
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)

@@ -69,7 +69,7 @@ internal static class DampenRayV4
         ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor), Vector3.zero);
 
     /// <summary>短签的实芯前行，旧画稿和障碍查询都沿同一条签轴。</summary>
-    private sealed class RayShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class RayShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             targets.GetValue(cast, static _ => new())[part.Step.Index] = new RayTarget(null, 0) { Launch = part.Step.Origin };

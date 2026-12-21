@@ -35,7 +35,7 @@ internal static class RollingStoneV4
         return new AbilityCapsule(0, centre, centre, radius, null);
     }
 
-    private sealed class StoneShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class StoneShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

@@ -259,13 +259,15 @@ internal static class PatchKnightArrowFollows
 
     private enum ArrowFlash { Release, Hit, Guard, Ground }
 
-    /// <summary>读原版箭在当前帧的真实位置和高度，实际飞行的箭沿原版箭身绘制尾迹和可能的装饰。</summary>
     /// <summary>贴着真实离手位置绘制一道短的箭尾气流。</summary>
-    internal static void DrawWake(WorldSpellBrush brush, Vector3 at, Vector2 direction, KnightArrowFlight flight, bool strong)
+    internal static void DrawWake(WorldSpellBrush brush, Vector3 at, Vector2 direction, KnightArrowFlight flight, bool strong,
+        bool nativeArrow = false)
     {
         Vector3 along = direction;
         float span = flight == KnightArrowFlight.Pierce ? 1.95f : strong ? 1.22f : .64f;
         float thickness = strong ? .09f : .045f;
+        // 主图的箭由原版投射物自带阴影，独立场地以相同的箭头、方向补画。
+        if (!nativeArrow) brush.Shade.ShadowEdge(at - along * Mathf.Min(.78f, span), at, .065f);
         brush.Line(at - along * span, at - along * .05f, thickness * 1.70f, "#58442F", .82f);
         brush.Line(at - along * (span * .83f), at - along * .055f, thickness, "#E5AB59", .99f);
         brush.Line(at - along * (span * .62f), at, thickness * .44f, "#FFF5CA", 1f);
@@ -348,7 +350,7 @@ internal static class PatchKnightArrowFollows
                     brush.Line(landing - across * .21f, landing + across * .21f, .07f, "#72483A", .70f);
                     brush.Line(landing - (Vector3)direction * .16f, landing + (Vector3)direction * .16f, .035f, "#F0C77A", .85f);
                 }
-                DrawWake(brush, point, direction, arrow.Flight, arrow.Strong);
+                DrawWake(brush, point, direction, arrow.Flight, arrow.Strong, nativeArrow: true);
                 if (tags is not { Length: > 0 }) continue;
                 var frame = new SpellFrame(point, direction, Vector3.one,
                     (float)(Map.getCurWorldTime() - started), 1f, projectile.GetHashCode());
