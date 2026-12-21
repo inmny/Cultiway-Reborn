@@ -99,6 +99,8 @@ internal static partial class InscribedDevices
         device.Connected = Network(device);
         item.Set(device);
         stock.DeleteEntity();
+        if (World.world.units.get(device.Owner) is {} maintainer)
+            HistoryFacts.Item(maintainer, item, "Repair");
     }
 
     /// <summary>只选能独立完成整道工序的材料，原矿和熔坯先按实际向上取整的损耗验算。</summary>

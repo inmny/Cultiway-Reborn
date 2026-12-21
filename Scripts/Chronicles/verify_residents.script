@@ -1,0 +1,78 @@
+using System;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+using Newtonsoft.Json.Linq;
+using HarmonyLib;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Game.Resume();
+Config.paused=true;
+LocalizedTextManager.instance.setLanguage("cz");
+for(int n=0;n<30;n++) await Game.NextFrame();
+var world=World.world;
+var initial=world.map_stats;
+Config.current_map_template="continent";
+Config.customMapSize="small";
+Randy.resetSeed(82417);
+world.generateNewMap();
+await Game.WaitUntil(()=>world.map_stats!=initial && !SmoothLoader.isLoading() && Cultiway.WorldboxGame.I.SpiritVeins.IsReady,3600);
+Config.paused=true;
+var site=world.zone_calculator.zones.FirstOrDefault(z=>z.canStartCityHere() && z.isGoodForNewCity());
+if(site==null) throw new Exception("本图无可用城址");
+var founder=world.units.createNewUnit("human",site.centerTile,pAdultAge:true);
+var kingdom=world.kingdoms.makeNewCivKingdom(founder);
+founder.setCulture(world.cultures.newCulture(founder,true));
+founder.joinLanguage(world.languages.newLanguage(founder,true));
+kingdom.setUnitMetas(founder);
+world.units.checkContainer();
+world.cultures.checkLists();
+world.languages.checkLists();
+var city=world.cities.buildNewCity(founder,site);
+founder.joinCity(city);
+kingdom.setCapital(city);
+world.cities.checkLists();
+world.kingdoms.checkLists();
+for(int n=0;n<10;n++) await Game.NextFrame();
+const int count=100000000, batch=100000;
+long first=world.map_stats.id_unit;
+var rows = new JArray();
+for(int i=0;i<count/batch;i++) rows.Add(new JObject { ["People"]=batch, ["Year"]=WorldCalendar.Year(world.getCurWorldTime())-22-i%38,
+    ["Subspecies"]=founder.subspecies.id, ["Species"]=founder.asset.id, ["Lifespan"]=150, ["Adult"]=15,
+    ["Rations"]=batch*20, ["Home"]=-1000-i });
+city.data.set("Cultiway.Residents.V1",new JObject { ["Residents"]=rows }.ToString());
+var registry=typeof(People).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister",true);
+AccessTools.Method(registry,"Clear").Invoke(null,null);
+var blocks=People.Town(city,"age").Blocks;
+int active=world.units.Count;
+var values=new int[batch];
+long heap=GC.GetTotalMemory(true);
+var timer=System.Diagnostics.Stopwatch.StartNew();
+for(int k=0;k<count;k+=batch)
+{
+    for(int j=0;j<batch;j++) values[j]=(k+j)%251;
+    if(!People.Record(city,first+k,"远征",values)) throw new Exception("经历写入失败 "+k);
+    if(k<1000000 && !People.Record(city,first+k,"水患救援",values)) throw new Exception("灾区写入失败");
+    if(k%1000000==0) await Game.NextFrame();
+}
+double write=timer.Elapsed.TotalSeconds;
+long heapDelta=GC.GetTotalMemory(true)-heap;
+int queryActive=world.units.Count;
+var queryBlocks=People.Town(city,"age").Blocks;
+timer.Restart();
+for(int j=0;j<10000;j++)
+{
+    int offset=(int)((long)j*15485863%count);
+    var records=People.History(first+offset).ToArray();
+    if(records.Length!=(offset<1000000?2:1)||records.Any(x=>x.Value!=offset%251)) throw new Exception("个人结果串位");
+}
+var ms=timer.Elapsed.TotalMilliseconds;
+if(world.units.Count!=queryActive || queryBlocks!=People.Town(city,"age").Blocks || world.units.get(first)!=null) throw new Exception("查询导致显化或拆户");
+var excerpts = new[]{0,1,999999,1000000,99999999}.Select(relative=>{
+    long id=first+relative;
+    var story=People.Biography(id);
+    var records=People.History(id).ToArray();
+    if(story.Count(f=>f.Kind=="Participate")!=records.Length || world.units.get(id)!=null) throw new Exception("分层传记错位");
+    return new {id, scores=records.Select(r=>r.Value).ToArray(), sample=string.Join(" ",Narrator.Current.Write(story,WorldChronicle.Person(id),Prose.Brief).Select(p=>p.Text))};
+}).ToArray();
+return new {excerpts,count,blocks,first,active,queryBlocks,queryActive,write,heapDelta,reads=10000,ms};

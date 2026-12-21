@@ -110,6 +110,7 @@ internal sealed class PersonalPlan
         {
             WantsSect = true;
             actor.data.set(Desire, true);
+            HistoryFacts.Membership(actor, "FoundingPlan");
             Testing.SimulationLab.Active?.Session.Record("ai.founding.intent", actor.id);
         }
         if (!WantsSect) return;

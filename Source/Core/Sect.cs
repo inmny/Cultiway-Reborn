@@ -54,6 +54,9 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
 
     public override void triggerOnRemoveObject()
     {
+        if (Chronicles.WorldChronicle.Active && data != null)
+            Chronicles.WorldChronicle.Book.Append(new Chronicles.Fact(Chronicles.WorldChronicle.Stamp(null), "End",
+                new[] { new Chronicles.Witness("sect:" + id, name) }, major: true));
         Content.Autonomy.PopulationRegister.DisbandSect(id);
         ReleaseMembers();
         SectTreasureService.Release(this);
@@ -114,6 +117,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
             "BuildSect",
             $"created sect={SectVerifyLog.Sect(this)} founder={SectVerifyLog.Actor(founder)} doctrine={data.DoctrineCultibookId ?? "null"} members={countUnits()} scriptures={data.ScriptureBookIDs.Count}");
         WorldLogUtils.LogSectFounded(this, founder);
+        Content.HistoryFacts.Membership(founder, "Found");
     }
 
     public override void loadData(SectData pData)
@@ -226,6 +230,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
         if (profile.Office != SectRoles.Leader)
         {
             WorldLogUtils.LogSectJoined(this, actor);
+            Content.HistoryFacts.Membership(actor, "JoinSect");
         }
         CultivationAchievementService.OnSectMemberJoined(this);
         Testing.ExperimentSession.Current?.Record("sect.joined", actor.id);
@@ -240,6 +245,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
         var ae = actor.GetExtend();
         if (ae.sect != this) return false;
 
+        if (actor.isAlive()) Content.HistoryFacts.Membership(actor, "Leave");
         bool wasLeader = data.LeaderActorID == actor.data.id;
         DetachMember(actor);
         SectVerifyLog.Log("LeaveSect", $"sect={SectVerifyLog.Sect(this)} actor={SectVerifyLog.Actor(actor)} wasLeader={wasLeader}");
@@ -394,6 +400,7 @@ public class Sect : MetaObjectWithTraits<SectData, SectTrait>, IHasInventory
         SetLeader(nextLeader);
         SectVerifyLog.Log("Succession", $"sect={SectVerifyLog.Sect(this)} leader={SectVerifyLog.Actor(nextLeader)}");
         WorldLogUtils.LogSectSuccession(this, nextLeader);
+        Content.HistoryFacts.Membership(nextLeader, "Succeed");
         return true;
     }
 

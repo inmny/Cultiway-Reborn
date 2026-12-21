@@ -368,6 +368,16 @@ internal sealed partial class SubWorldManager
 
     internal Rect WorldBounds(long instanceId) => spatialLayout.Get(instanceId).WorldBounds;
 
+    /// <summary>定位留档地点。已毁的空间不能跳转到同坐标的主世界地块。</summary>
+    internal void LocateHistory(long space, int x, int y)
+    {
+        if (!acceptingOperations || x < 0 || y < 0) return;
+        var point = new Vector2(x + .5f, y + .5f);
+        if (space == 0) cameraNavigator.FocusMainWorld(point);
+        else if (runtimes.ContainsKey(space)) cameraNavigator.FocusAt(space, spatialLayout.Get(space).ToWorld(point));
+        navigationSection.Refresh();
+    }
+
     /// <summary>聚焦指定小世界的地图中心。</summary>
     internal void Focus(long instanceId)
     {

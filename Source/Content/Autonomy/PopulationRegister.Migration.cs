@@ -191,7 +191,11 @@ internal static partial class PopulationRegister
         book.Month = month;
         book.Residents.AddRange(group.Residents);
         book.Arrived += size;
-        if (delivered) book.SettlingUntil = month + 6;
+        if (delivered)
+        {
+            book.SettlingUntil = month + 6;
+            RememberArrival(source,target,group,size);
+        }
         group.Residents.Clear();
         Store(home, book);
         return true;
@@ -291,6 +295,7 @@ internal static partial class PopulationRegister
             target.Month = book.Month;
             target.Residents.AddRange(group.Residents);
             target.Arrived += taken;
+            RememberArrival(city,destination,group,taken);
             target.SettlingUntil = book.Month + 6;
             Store(destination, target);
             return true;

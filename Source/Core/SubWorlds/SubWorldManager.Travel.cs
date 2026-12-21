@@ -61,6 +61,18 @@ internal sealed partial class SubWorldManager
     internal double TimeOf(Actor actor) => actor?.data != null && visitors.TryGetValue(actor.id, out var guest) &&
         guest.Valid && guest.Actor == actor ? guest.Runtime.Clock.LocalTime : World.world.getCurWorldTime();
 
+    /// <summary>从访客本地位置记事，不能拿主世界的入口冒充事发地点。</summary>
+    internal bool TryHistoryPlace(Actor actor, out long space, out int x, out int y)
+    {
+        space = x = y = 0;
+        if (!visitors.TryGetValue(actor.id, out var guest) || !guest.Valid || guest.Actor != actor) return false;
+        var point = guest.Local.GetComponent<Position>().value;
+        space = guest.Runtime.InstanceId;
+        x = Mathf.FloorToInt(point.x);
+        y = Mathf.FloorToInt(point.y);
+        return true;
+    }
+
     /// <summary>把真实访客的脚位投到所属视图。仅供画面使用，战斗查询仍用当地坐标。</summary>
     internal bool TryProject(Actor actor, out Vector3 foot)
     {
@@ -141,6 +153,7 @@ internal sealed partial class SubWorldManager
         bool following = MoveCamera.isCameraFollowingUnit(actor);
         ShiftPersonal(actor, runtime.Clock.LocalTime - World.world.getCurWorldTime());
         Suspend(runtime, actor, local, origin.x, origin.y);
+        Chronicles.WorldChronicle.Travel(actor, "Enter");
         runtime.GateRippleAt = runtime.Clock.LocalTime;
         if (following)
         {
@@ -302,6 +315,8 @@ internal sealed partial class SubWorldManager
     /// <summary>撤掉本地人物，让原人物恢复自己的原版批次和当前位置。</summary>
     private void Return(Visitor visitor, WorldTile landing)
     {
+        if (acceptingOperations && landing != null && visitor.Valid && visitor.Actor.isAlive())
+            Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit");
         if (!visitors.Remove(visitor.Identity)) return;
         if (visitor.Valid && SimulationTime.IsBound)
             ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime);

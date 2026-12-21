@@ -26,6 +26,8 @@ public sealed class WorldSaveCoordinator
     private readonly Dictionary<long, SavedVitals> pendingVitals = new();
     /// <summary>只在整份世界读取期间保留原版资源副本，不影响运行中的复制或重生。</summary>
     private bool loadingActors;
+    /// <summary>恢复资料时不触发新的历史。</summary>
+    internal bool Restoring => loadingActors;
     /// <summary>人物境界就绪后、原版限制生命值之前接回知识和状态。</summary>
     public event Action<ActorExtend> ActorRestored;
     /// <summary>人物、宗门和建筑均就绪后连接世界对象。</summary>

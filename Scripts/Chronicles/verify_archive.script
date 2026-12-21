@@ -1,0 +1,50 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+var book = new Chronicle(2, 1);
+var pair = new[] {new Witness("actor:1", "陆平"), new Witness("actor:2", "陆平", "teacher"), new Witness("space:8", "山中", "place")};
+var event1 = new Fact(new HistoryStamp(80, 9, 8, 800), "JoinMaster", pair, major:true);
+var first = book.Append(event1);
+pair[0] = new Witness("actor:1", "陆安");
+Check(first.Lead.Name == "陆平" && first.At.Local == 800 && first.At.Space == 8,"2 身份及时间");
+Check(book.Read("space:8").Single() == book.Read("actor:2").Single(), "3 共用事实");
+var timer = System.Diagnostics.Stopwatch.StartNew();
+var workers = Enumerable.Range(0,4).Select(i => Task.Run(() => {
+    var batch = Enumerable.Range(0,32).Select(j => new Fact(new HistoryStamp(90,10),"Study", pair,"卷"+i, j, "p"+i, first.Id)).ToArray();
+    book.Commit(batch);
+})).ToArray();
+Task.WaitAll(workers);
+Check(book.Count == 129 && book.Read("actor:1",200).Select(e=>e.Id).Distinct().Count()==129,"4 并行批次");
+book.Watch("actor:2", true);
+var copy = book.Capture();
+var loaded = Chronicle.Restore(copy);
+Check(loaded.Read("@p0").Length==32 && loaded.Watching("actor:2") && loaded.Find(first.Id).At.Local==800,"5 分块");
+copy.Ordinary[0]="broken";
+bool rejected = false;
+try { Chronicle.Restore(copy); } catch { rejected = true; }
+Check(rejected && loaded.Count==129,"5 损坏页");
+var tail=loaded.Read("actor:1",3);
+Check(loaded.Read("actor:1",2,tail[2].Id)[0].Id == tail[2].Id-1 && loaded.Read(query:"卷2").Length==32 && loaded.Read(since:11).Length==0,"7 查询");
+Check(loaded.Read("@p3").All(f=>loaded.Find(f.Cause)==loaded.Find(first.Id)),"8 来源链");
+loaded.Watch("actor:2",false);
+for (int i=0;i<280;i++) loaded.Append(new Fact(new HistoryStamp(120, 110), "Study", pair));
+Check(loaded.Count<=257 && loaded.Find(1)!=null && loaded.Read("@p2").Length==0 && loaded.Totals(1)["Study"]==128 && loaded.Totals(2)["Study"]==280,"9 退场与汇总");
+for(int i=0;i<140;i++) loaded.Append(new Fact(new HistoryStamp(220,201),"Found",pair,major:true));
+var archived=Chronicle.Restore(loaded.Capture());
+Check(archived.Find(1)?.Lead.Name=="陆平" && archived.Read("space:8",1000).Last().Id==1 &&
+    archived.Read("actor:1",1,before:2)[0].Id==1 && archived.Find(2)==null,"旧卷和热区的交叉分页");
+var isolated = new Chronicle();
+var batch = new Witness("batch:7", "赤铜", "output");
+var own = isolated.Append(new Fact(new HistoryStamp(2,1), "Craft", new[]{pair[0],batch},process:"order"));
+var other = isolated.Append(new Fact(new HistoryStamp(4,1), "Study", pair));
+var next = isolated.Append(new Fact(new HistoryStamp(6,1), "Forge", new[]{pair[0],new Witness(batch.Key,batch.Name,"ingredient")},
+    reason:"confirmed", links:new[]{new HistoryLink(other.Id,HistoryRelation.Purpose)}));
+var fresh = Chronicle.Restore(isolated.Capture()).Find(next.Id);
+Check(fresh.Reason=="confirmed" && fresh.Links.Count==2 && fresh.Links[1].Id==own.Id && fresh.Links[1].Relation==HistoryRelation.Dependency,"多条前事读回");
+try { isolated.Commit(new[]{event1,new Fact(new HistoryStamp(10,2),"Study",pair,links:new[]{new HistoryLink(4,HistoryRelation.Trigger)})}); }
+catch(ArgumentException) {}
+Check(isolated.Total==3 && archived.Find(1)!=own,"隔离和整批撤销");
+return new { stages = new[]{2,3,4,5,7,8,9},elapsedMs=timer.Elapsed.TotalMilliseconds,archived.Total,archived.Count,archived.Summarized,kept=loaded.Find(1).Lead.Name,rejected };

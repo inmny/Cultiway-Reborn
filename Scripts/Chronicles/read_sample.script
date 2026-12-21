@@ -1,0 +1,44 @@
+using System;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+using Cultiway.Content.UI.Atlas;
+using Cultiway.UI;
+using UnityEngine.UI;
+using System.Threading.Tasks;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused=true;
+LocalizedTextManager.instance.setLanguage("cz");
+Game.Resume();
+ScrollWindow.hideAllEvent(false);
+var old=WorldChronicle.Book;
+World.world.save_manager.loadWorld(@"__SAMPLE__");
+await Game.WaitUntil(()=>!SmoothLoader.isLoading() && old!=WorldChronicle.Book,3600);
+Config.paused=true;
+async Task Frames(int n) {for(int j=0;j<n;j++) await Game.NextFrame();}
+await Frames(40);
+var book=WorldChronicle.Book;
+var pen=Narrator.Current;
+int year=WorldCalendar.Year(World.world.getCurWorldTime());
+var centuries=book.Periods().Select(n=>pen.Century(book,n,year).Text).ToArray();
+var best=book.Read(limit:book.Count).Where(f=>f.Lead.Key.StartsWith("actor:")).GroupBy(f=>f.Lead.Key)
+    .OrderByDescending(g=>g.Select(x=>x.Kind).Distinct().Count()).Take(10)
+    .Select(g=>new {person=g.Key,life=pen.Write(book.Read(g.Key,1000),g.Key).Select(p=>p.Text).ToArray()}).ToArray();
+var skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray();
+if(book.Total==0 || skipped.Length!=0) throw new Exception("未读回史册 "+string.Join("/",skipped));
+var record=book.Read(limit:book.Count).FirstOrDefault(f=>f.Kind=="Enter");
+if(record!=null)
+{
+    HarmonyLib.AccessTools.Method(typeof(WindowChronicle),"Open").Invoke(null,new object[]{record.Lead});
+    await Frames(45);
+    Screen.Capture("long-person.png");
+    await Frames(6);
+    ScrollWindow.getCurrentWindow().GetComponentsInChildren<Button>().First(b=>b.name=="Periods").onClick.Invoke();
+    await Frames(15);
+    Screen.Capture("long-period.png");
+    await Frames(6);
+    ScrollWindow.hideAllEvent(false);
+    await Frames(20);
+}
+return new {year,book.Total,centuries,best,skipped,records=book.Read(limit:book.Count).Select(f=>new {f.Id,f.Kind,year=f.At.Year,f.At.Space,f.At.Local,name=f.Lead.Name,actor=f.Lead.Key,roles=f.Parties.Select(p=>new{p.Role,p.Key,p.Name}).ToArray()}).ToArray()};

@@ -24,6 +24,7 @@ internal static class WorldSaveContent
                 })
             { BeforeActors = true });
         WorldEnvironmentSaveService.Initialize();
+        HistoryFacts.Initialize();
         var actors = ModClass.I.WorldSaves.Actors;
         actors.Register(new SaveSection<ActorExtend, Core.Combat.PersonalProtection>("combat_protection", "随身护持", 1,
             Core.Combat.PersonalProtection.Capture, (actor, data) => actor.Protection = data));

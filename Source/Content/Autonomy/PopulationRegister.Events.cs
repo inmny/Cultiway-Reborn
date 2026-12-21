@@ -75,12 +75,35 @@ internal static partial class PopulationRegister
             Pages.Write("history." + key, run.First, run.Length, result);
     }
 
+    /// <summary>迁入完成后只对真正到达的区间登记去向。离开原城后仍可查到原地。</summary>
+    private static void RememberArrival(City from, City to, Census group, int count)
+    {
+        if (count <= 0 || !Core.Chronicles.WorldChronicle.Active) return;
+        var at = Core.Chronicles.WorldChronicle.Stamp(null);
+        var site = to.getTile();
+        var fact = Core.Chronicles.WorldChronicle.Book.Append(new Core.Chronicles.Fact(
+            new Core.Chronicles.HistoryStamp(at.Time, at.Year, x:site?.x ?? -1, y:site?.y ?? -1),"Migrate",
+            new[] { new Core.Chronicles.Witness("city:" + from.id,from.name),
+                new Core.Chronicles.Witness("city:" + to.id,to.name,"destination") }, value:count));
+        string key = "arrival/" + fact.Id + "/" + to.name;
+        Occasions[key] = at.Time;
+        var result = new Newtonsoft.Json.Linq.JObject { ["amount"] = 1 };
+        foreach (var row in group.Residents)
+        foreach (var range in row.Units) Pages.Write("history." + key, range.First, range.Length, result);
+    }
+
     /// <summary>经过明确提交的事件可以在演员接管后继续读取。</summary>
     internal static IEnumerable<(string Event, double Time, int Value)> History(long id)
     {
-        foreach (var pair in Occasions.OrderBy(p => p.Value))
-            if (Pages.At("history." + pair.Key, id) is { } piece)
-                yield return (pair.Key, pair.Value, piece.Numeric ? piece.Number(id) : (int)piece.Value["amount"]);
+        var rows = new List<(string Event, double Time, int Value)>();
+        foreach (string field in Pages.HistoryFields(id))
+        {
+            if (Pages.At(field, id) is not { } piece) continue;
+            string key = field.Substring("history.".Length);
+            if (Occasions.TryGetValue(key, out double time))
+                rows.Add((key, time, piece.Numeric ? piece.Number(id) : (int)piece.Value["amount"]));
+        }
+        return rows.OrderBy(row => row.Time).ThenBy(row => row.Event, StringComparer.Ordinal);
     }
 
     /// <summary>人物死亡后解除双方的有效边，保留已发生的履历。</summary>

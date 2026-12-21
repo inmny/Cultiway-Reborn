@@ -106,6 +106,7 @@ internal static partial class MaterialWorkshop
             owner.AddSpecialItem(product);
             Deduct(input, a.Units);
             Deduct(second, b.Units);
+            HistoryFacts.Item(actor, product, "Process");
             return true;
         }
         catch

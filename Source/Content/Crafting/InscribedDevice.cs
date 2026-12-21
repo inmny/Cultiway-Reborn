@@ -469,6 +469,8 @@ internal static partial class InscribedDevices
             Commit(ref current, outletIndex, spell.Cost, scene?.Time ?? SimulationTime.Now);
             if (scene != null) scene.Runtime.Battle.DeviceReleases++;
             item.Set(current);
+            if (current.Broken(outletIndex) && World.world.units.get(current.Owner) is {} owner)
+                HistoryFacts.Item(owner, item, "Damage");
         }
         if (spell.PayOnEffect)
         {

@@ -1,0 +1,37 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+var book=new Chronicle();
+var hero=new Witness("actor:1","陆安");
+var stranger=new Witness("actor:2","陆安");
+Fact Add(int year,string kind,Witness actor,string thread="",string item="")
+{
+    var witnesses=item==""?new[]{actor}:new[]{actor,new Witness(item,"铁剑","item")};
+    return book.Append(new Fact(new HistoryStamp(year,year),kind,witnesses,process:thread));
+}
+Add(10,"Failed",hero,"p1");
+Add(12,"Damage",hero,item:"item:1");
+Add(14,"Failed",hero,"p1");
+Add(15,"Failed",stranger,"p2");
+Add(16,"Repair",hero,item:"item:2");
+Add(18,"Advance",hero,"p1");
+Add(41,"Repair",hero,item:"item:1");
+var facts=book.Read();
+var job=Task.Run(()=>HistoryOutline.Plan(facts,hero.Key));
+await Game.WaitUntil(()=>job.IsCompleted,360);
+var lines=job.Result;
+if(lines.Length!=4 || lines.Single(l=>l.Pivot.Kind=="Advance").Evidence.Count!=3 ||
+    !lines.Last().Evidence.Select(x=>x.Id).SequenceEqual(new long[]{2,7}) ||
+    lines.SelectMany(l=>l.Evidence).Distinct().Count()!=7) throw new Exception("交错主线错配");
+var detached=HistoryOutline.Plan(facts.Where(f=>f.Id>2),hero.Key);
+if(detached.Sum(l=>l.Evidence.Count)!=5) throw new Exception("补写缺失事实");
+LocalizedTextManager.instance.setLanguage("cz");
+var origin=Add(45,"Gather",stranger,item:"item:7");
+var obtained=Add(80,"Consume",hero,item:"item:7");
+var pen=Narrator.Current;
+if(pen.Write(new[]{obtained},hero.Key,Prose.Life,book).Single().Origin!=origin) throw new Exception("未找到原主");
+var other=Chronicle.Restore(book.Capture());
+if(pen.Write(new[]{obtained},hero.Key,Prose.Life,other).Single().Origin!=null) throw new Exception("跨档混用序号");
+return lines.Select(l=>new {turn=l.Pivot.Kind,ids=l.Evidence.Select(f=>f.Id).ToArray()}).ToArray();

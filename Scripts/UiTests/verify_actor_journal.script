@@ -1,3 +1,4 @@
+using Cultiway.Core.Chronicles;
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -113,7 +114,13 @@ ScrollWindow.hideAllEvent(false);
 await Frames(25);
 // 同一游戏进程经正式存档切换世界。只读查看不应写入新的经历。
 long id = actor.id;
-actor.data.get("cw.biography.v1", out string history);
+string[] History() => WorldChronicle.Book.Read(WorldChronicle.Person(id)).Select(f =>
+    $"{f.Id}/{f.At.Time:R}/{f.Kind}/{f.Subject}/{f.Value}/{f.Lead.Name}").ToArray();
+var history = History();
+Check(history.Length > 0 && history.Any(t => t.Contains("/Create/")), "史册未记录创法");
+// 老档同一人物原有条目仍应保留，切图后与新版事实同时可读。
+const string legacy = "[{\"Kind\":\"Graduate\",\"Time\":1}]";
+actor.data.set("cw.biography.v1",legacy);
 var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "journal-roundtrip");
 SaveManager.saveWorldToDirectory(folder);
 World.world.save_manager.loadWorld(folder);
@@ -123,7 +130,7 @@ await Frames(45);
 var loaded = World.world.units.get(id);
 Check(loaded != null, "读档后未找到原人物");
 loaded.data.get("cw.biography.v1", out string loadedHistory);
-Check(!string.IsNullOrEmpty(history) && loadedHistory == history, "跨世界读回的经历有变化");
+Check(loadedHistory == legacy && History().SequenceEqual(history), "跨世界读回的经历有变化");
 SelectedUnit.select(loaded);
 WindowNewCreatureInfo.Show();
 await Frames(35);

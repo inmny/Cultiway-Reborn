@@ -1,0 +1,147 @@
+using Cultiway.Core.Chronicles;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Cultiway.Core;
+using Cultiway.Core.Progression;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Content.Components;
+using Cultiway.Content.Events;
+using Cultiway.Utils.Extension;
+using HarmonyLib;
+using Newtonsoft.Json;
+using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+LocalizedTextManager.instance.setLanguage("cz");
+string template = "continent";
+// 三份独立配置只改变创世、日历和观测长度。
+string scenario = "mixed";
+int seed = 82417;
+float daySeconds = .18f;
+int duration = 300;
+string folder = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+if (File.Exists(Path.Combine(folder, "start.json"))) throw new InvalidOperationException("请保留上一次运行，指定新的调查目录");
+// 开发者账户会在模组载入时打开这些选项，必须在建图前关闭。
+var boosts = new[] { DebugOption.FastCultures, DebugOption.CityInfiniteResources,
+    DebugOption.CityFastConstruction, DebugOption.CityFastUpgrades };
+foreach (var boost in boosts) DebugConfig.setOption(boost, false);
+Config.isEditor = false;
+var mod = Cultiway.ModClass.I;
+typeof(Cultiway.ModClass).GetField("autoCreateDeveloperSubWorld", BindingFlags.Instance | BindingFlags.NonPublic)
+    .SetValue(mod, false);
+mod.GeneralLogicSystems.SetMonitorPerf(true);
+mod.GeneralRenderSystems.SetMonitorPerf(true);
+mod.Geo.SetMonitorPerf(true);
+Game.Resume();
+Config.setWorldSpeed("x1", false);
+Application.runInBackground = true;
+UnityEngine.Screen.SetResolution(800, 450, false);
+Randy.resetSeed(seed);
+Config.customMapSize = "small";
+Config.current_map_template = template;
+World.world.generateNewMap();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+Game.Resume();
+await Game.WaitUntil(() => Cultiway.WorldboxGame.I.SpiritVeins.IsReady, 3600);
+Config.paused = true;
+var map = World.world;
+string[] enabledBoosts = boosts.Where(b=>DebugConfig.isOn(b)).Select(b=>b.ToString()).ToArray();
+if (enabledBoosts.Length != 0) throw new InvalidOperationException("创世后开发加成仍开启");
+if (!WorldCalendar.SetDaySeconds(daySeconds))
+    throw new InvalidOperationException("无法设置短日对照");
+var sites = map.zone_calculator.zones.Where(z => z.canStartCityHere() && z.isGoodForNewCity())
+    .Select(z => z.centerTile).Where(t => t.main_type.ground && !t.Type.block && !t.Type.damage_units).ToList();
+var chosen = new List<WorldTile>();
+int Distance(WorldTile a, WorldTile b) => (a.x-b.x)*(a.x-b.x) + (a.y-b.y)*(a.y-b.y);
+if (sites.Count < 4) throw new InvalidOperationException("可用聚落位置不足 " + sites.Count);
+var center = map.GetTile(MapBox.width / 2, MapBox.height / 2);
+chosen.Add(sites.OrderBy(t => Distance(center,t)).First());
+while (chosen.Count < 4) chosen.Add(sites.OrderByDescending(t => chosen.Min(s => Distance(s,t))).First());
+int initial = map.units.units_only_civ.Count;
+int founders = 0;
+var settlements = new List<string>();
+foreach (var site in chosen)
+{
+    bool eastern = scenario == "eastern" || scenario == "shortday" || (scenario == "mixed" && chosen.IndexOf(site)%2==0);
+    string species = eastern ? Cultiway.Content.Actors.EasternHuman.id : "human";
+    settlements.Add(species);
+    var tiles = site.zone.tiles.Where(t => t.main_type.ground && !t.Type.block && !t.Type.damage_units && !t.Type.liquid)
+        .OrderBy(t => Distance(site, t)).Take(16).ToArray();
+    for (int i=0; i<16; i++)
+        if (map.units.createNewUnit(species, tiles[i % tiles.Length], pAdultAge:true) != null) founders++;
+}
+if (founders != 64) throw new InvalidOperationException("创世未完成");
+
+map.units.checkContainer();
+// 保留出生、采集和灾害原规则，开局给四支人各一座城以观察组织传承。
+foreach(var t in chosen)
+{
+    var settlers=map.units.getSimpleList().Where(a=>a.asset.civ && a.current_tile?.zone==t.zone && a.isAlive()).ToArray();
+    if(settlers.Length==0) continue;
+    var founder=settlers[0];
+    var kingdom=map.kingdoms.makeNewCivKingdom(founder);
+    founder.setCulture(map.cultures.newCulture(founder,true));
+    founder.joinLanguage(map.languages.newLanguage(founder,true));
+    kingdom.setUnitMetas(founder);
+    map.cultures.checkLists();
+    map.languages.checkLists();
+    var city=map.cities.buildNewCity(founder,t.zone);
+    foreach(var a in settlers) a.joinCity(city);
+    kingdom.setCapital(city);
+    map.cities.checkLists();
+    map.kingdoms.checkLists();
+}
+int towns=map.cities.list.Count;
+int Year() => WorldCalendar.Year(map.getCurWorldTime());
+var timer=Stopwatch.StartNew();
+int begin=Year(), last=begin;
+var book=WorldChronicle.Book;
+var marks=new List<string>();
+Game.Resume();
+Config.setWorldSpeed("x40",false);
+Config.time_scale_asset.render_skip=true;
+Config.paused=false;
+try
+{
+    while(Year()<begin+duration && timer.Elapsed.TotalSeconds<1400)
+    {
+        await Game.NextFrame();
+        if(Year()>=last+10)
+        {
+            last=Year();
+            marks.Add($"{last} {map.getCivWorldPopulation()} {book.Total} {timer.Elapsed.TotalSeconds:F2}");
+            File.WriteAllLines(Path.Combine(folder,"decades.txt"),marks);
+        }
+    }
+}
+finally
+{
+    Config.paused=true;
+    Config.setWorldSpeed("x1",false);
+}
+timer.Stop();
+if(Year()<begin+duration) throw new Exception("观测未跑足，停在第"+Year()+"年");
+var stopwatch=Stopwatch.StartNew();
+var stored=book.Capture();
+var captureMs=stopwatch.Elapsed.TotalMilliseconds;
+long encoded=stored.Ordinary.Concat(stored.Milestones).Concat(stored.Earlier).Sum(v=>(long)v.Length);
+var pen=Narrator.Current;
+var centuries=book.Periods().Select(n=>pen.Century(book,n,Year()).Text).ToArray();
+var best=book.Read(limit:book.Count).Where(f=>f.Lead.Key.StartsWith("actor:")).GroupBy(f=>f.Lead.Key).OrderByDescending(g=>g.Select(x=>x.Kind).Distinct().Count()).Take(8).Select(g=>new { person=g.Key,life=pen.Write(book.Read(g.Key),g.Key).Select(p=>p.Text).ToArray() }).ToArray();
+var path=Path.Combine(folder,"chronicle-long");
+Directory.CreateDirectory(path);
+stopwatch.Restart();
+SaveManager.saveWorldToDirectory(path);
+var saveMs=stopwatch.Elapsed.TotalMilliseconds;
+var mapBytes=new FileInfo(Path.Combine(path,"map.wbox")).Length;
+var all=book.Read(limit:book.Count);
+var links=all.Sum(e=>e.Links.Count+(e.Cause>0?1:0));
+var kinds=all.GroupBy(f=>f.Kind).ToDictionary(g=>g.Key,g=>g.Count());
+return new {scenario,seed,daySeconds,begin,end=Year(),towns,founders,marks,elapsed=timer.Elapsed.TotalSeconds,
+    population=map.getCivWorldPopulation(),book.Total,book.Count,book.Summarized,links,kinds,captureMs,encoded,saveMs,mapBytes,centuries,best,path};

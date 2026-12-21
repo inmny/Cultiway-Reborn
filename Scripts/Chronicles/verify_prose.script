@@ -1,0 +1,106 @@
+// 只在独立游戏回放。两版使用相同输入，建索引、序列化和翻页等待均排除在计时之外。
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Stopwatch = System.Diagnostics.Stopwatch;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused = true;
+LocalizedTextManager.instance.setLanguage("cz");
+var pen = Narrator.Current;
+var live = WorldChronicle.Book;
+var total = live.Total;
+var input = JObject.Parse(File.ReadAllText(@"__INPUT__"));
+var people = new List<(string world, Chronicle book, string key, Fact[] facts)>();
+var facts = new List<Fact>();
+var different = new List<string>();
+foreach (var pair in input)
+{
+    var archive = new Chronicle();
+    foreach (var row in pair.Value["facts"])
+    {
+        int value = (int)row["value"];
+        if ((string)row["kind"] == "Death")
+            value = (string)row["death"] == "" ? -1 : (int)Enum.Parse(typeof(AttackType),(string)row["death"]);
+        var actors = row["parties"].Select(p=>new Witness((string)p[0],(string)p[1],(string)p[2])).ToArray();
+        var at = new HistoryStamp((long)row["id"],(int)row["year"],(long)row["space"],(double)row["local"]);
+        var links = row["links"].Select(l=>new HistoryLink((long)l["Id"],(HistoryRelation)Enum.Parse(typeof(HistoryRelation),(string)l["type"]))).ToArray();
+        var f = archive.Append(new Fact(at,(string)row["kind"],actors,(string)row["subject"],value,(string)row["process"],
+            (long)row["cause"],(string)row["kind"] is "Advance" or "Family",links:links));
+        facts.Add(f);
+        var text = pen.Write(new[]{f},null,Prose.Annals).Single().Text;
+        if (text != (string)row["original"]) different.Add(pair.Key + "/" + f.Id + " " + text);
+    }
+    foreach (var v in pair.Value["people"])
+        people.Add((pair.Key,archive,(string)v["key"],v["ids"].Select(n=>archive.Find((long)n)).Reverse().ToArray()));
+}
+if (people.Count!=808 || facts.Count!=2940) throw new Exception("样本数量不符");
+var styles = Enum.GetValues(typeof(Prose)).Cast<Prose>().ToArray();
+var outputs = new List<object>();
+foreach (var person in people)
+{
+    var revisions = new Dictionary<string,object>();
+    foreach (var style in styles)
+    {
+        var story = pen.Write(person.facts,person.key,style,person.book);
+        if (style != Prose.Brief && !story.SelectMany(p=>p.Evidence).Select(f=>f.Id).SequenceEqual(person.facts.Reverse().Select(f=>f.Id)))
+            throw new Exception("证据遗漏或重排 " + person.world+person.key);
+        if (styles.Length >= 4 && style == Prose.Brief && (story.Sum(t=>t.Evidence.Count)>3 || story.SelectMany(t=>t.Evidence).Any(f=>!person.facts.Contains(f))))
+            throw new Exception("简述使用卷外材料");
+        revisions.Add(style.ToString(),story.Select(t=>new {text=t.Text,head=t.Heading,proof=t.Evidence.Select(f=>f.Id).ToArray(),origin=t.Origin?.Id}).ToArray());
+    }
+    outputs.Add(new { person.world,person.key,revisions });
+}
+var clock = new Stopwatch();
+var metrics = new Dictionary<string,List<double>>();
+foreach (string task in new[]{"life","long","annals"})
+{
+    var times = new List<double>();
+    var rows = people.Where(p=>task!="long" || p.facts.Length>=10).ToArray();
+    for (int i=-2;i<11;i++)
+    {
+        await Game.NextFrame();
+        clock.Restart();
+        if (task == "annals")
+            foreach (var f in facts) pen.Write(new[]{f},null,Prose.Annals);
+        else
+            foreach (var person in rows) pen.Write(person.facts,person.key,Prose.Life,person.book);
+        clock.Stop();
+        if (i>=0) times.Add(clock.Elapsed.TotalMilliseconds);
+    }
+    metrics.Add(task,times);
+}
+if (styles.Length >= 4)
+{
+    // 另列 16 篇热读。包含异步接口、键核对和返回副本，等待绘制不计时。
+    var repeat = new List<double>();
+    var selected = people.Where(p=>p.facts.Length>=10).Take(16).ToArray();
+    foreach (var person in selected)
+    {
+        var task = pen.WriteAsync(person.facts,person.key,Prose.Life,CancellationToken.None,person.book);
+        await Game.WaitUntil(()=>task.IsCompleted,180);
+        if (task.Result.Length == 0) throw new Exception("重读无内容");
+    }
+    for(int i=-2;i<11;i++)
+    {
+        await Game.NextFrame();
+        clock.Restart();
+        for(int n=0;n<50;n++)
+            foreach (var person in selected)
+            {
+                var task = pen.WriteAsync(person.facts,person.key,Prose.Life,CancellationToken.None,person.book);
+                if (!task.IsCompleted || task.Result.Length == 0) throw new Exception("未命中缓存");
+            }
+        clock.Stop();
+        if(i>=0) repeat.Add(clock.Elapsed.TotalMilliseconds);
+    }
+    metrics.Add("repeat",repeat);
+}
+if (live!=WorldChronicle.Book || total!=live.Total) throw new Exception("污染正在运行的世界");
+File.WriteAllText(@"__OUTPUT__",JsonConvert.SerializeObject(new {different,metrics,outputs}));
+return new {actors=people.Count,events=facts.Count,changed=different.Count,examples=different.Take(3).ToArray(),metrics};

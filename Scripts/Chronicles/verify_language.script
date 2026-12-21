@@ -1,0 +1,82 @@
+// 隔离史册上的语言、视角、异步重读与淘汰测试。
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused = true;
+LocalizedTextManager.instance.setLanguage("cz");
+var pen = Narrator.Current;
+var book = new Chronicle();
+var hero = new Witness("actor:1","林青");
+var namesake = new Witness("actor:2","林青");
+var place = new Witness("city:1","河东","place");
+var other = new Witness("city:2","河东","place");
+var herb = new Witness("item:1","灵草","item");
+var stranger = new Witness("actor:3","");
+Fact Add(int year, string kind, params Witness[] participants) =>
+    book.Append(new Fact(new HistoryStamp(year,year),kind,participants));
+var checks = new List<string>();
+void Check(bool ok,string label) { if(!ok) throw new Exception(label); checks.Add(label); }
+string Read(params Fact[] rows) => string.Concat(pen.Write(rows,hero.Key,Prose.Life,book).Select(p=>p.Text));
+var first = Add(1,"Born",hero,place);
+var second = Add(2,"Wound",hero,other);
+var third = Add(5,"Gather",hero,other,herb);
+var parent = Add(6,"Born",namesake,new Witness(hero.Key,hero.Name,"parent"));
+var hit = Add(7,"Wound",namesake,new Witness(hero.Key,hero.Name,"opponent"));
+var killed = Add(9,"Kill",stranger,new Witness(hero.Key,hero.Name,"victim"));
+Check(Read(first,second).Split(new[]{"河东"},StringSplitOptions.None).Length==3,"同名异地");
+Check(Read(first,second).Contains("元年") && !Read(first,second).Contains("于元年生于"),"纪年与出生地");
+Check(Read(parent).Contains("添了一个孩子") && Read(hit).Contains("重创") && !Read(hit).Contains("死"),"同名施受");
+Check(Read(hit).Contains("同名者"),"同名者区分");
+Check(!Read(killed).Contains("佚名之手"),"未署名的对手");
+var again = new Fact(new HistoryStamp(3,3),"Wound",new[]{hero,other,new Witness("actor:9","","opponent")});
+Check(Read(second,again).Contains("两次"),"未署名对手不妨碍按伤者合叙");
+var all = book.Read(hero.Key);
+var expected = Read(all);
+Check(Read(all.Reverse().ToArray())==expected,"逆序输入");
+var jobs=Enumerable.Range(0,16).Select(i=>pen.WriteAsync(all,hero.Key,(Prose)(i%4),CancellationToken.None,book)).ToArray();
+await Game.WaitUntil(()=>jobs.All(t=>t.IsCompleted),240);
+Check(jobs.Select((task,i)=>task.Result.Select(p=>p.Text).SequenceEqual(pen.Write(all,hero.Key,(Prose)(i%4),book).Select(p=>p.Text))).All(x=>x),"并发四文体");
+Task<Passage[]> Open(Chronicle source,Fact[] rows) => pen.WriteAsync(rows,hero.Key,Prose.Life,CancellationToken.None,source);
+var warm=Open(book,all);
+await Game.WaitUntil(()=>warm.IsCompleted,240);
+var repeat=Open(book,all);
+Check(repeat.IsCompleted && !ReferenceEquals(repeat.Result,warm.Result) && ReferenceEquals(repeat.Result[0],warm.Result[0]),"缓存只共享只读段落");
+repeat.Result[0]=null;
+Check(Open(book,all).Result[0]!=null,"读者数组隔离");
+var copy=Chronicle.Restore(book.Capture());
+var clone=Open(copy,copy.Read(hero.Key));
+var section=Open(book,new[]{third});
+await Game.WaitUntil(()=>clone.IsCompleted && section.IsCompleted,240);
+Check(!ReferenceEquals(clone.Result[0],warm.Result[0]) && clone.Result[0].Evidence[0]==copy.Find(first.Id),"跨档同号隔离");
+Check(section.Result.Single().Evidence.Single()==third,"搜索子集");
+Check(pen.WriteAsync(all,hero.Key,Prose.Life,new CancellationToken(true),book).IsCanceled,"命中缓存前取消");
+Add(11,"Born",namesake);
+var changed=Open(book,all);
+await Game.WaitUntil(()=>changed.IsCompleted,240);
+Check(!ReferenceEquals(changed.Result[0],warm.Result[0]),"更换版本");
+var rows=Enumerable.Range(1,17).Select(i=>new Fact(new HistoryStamp(i,i),"Born",new[]{hero})).ToArray();
+var batch=Task.Run(()=>
+{
+    var oldest=Open(book,new[]{rows[0]}).Result[0];
+    foreach(var row in rows.Skip(1)) Open(book,new[]{row}).Wait();
+    return !ReferenceEquals(oldest,Open(book,new[]{rows[0]}).Result[0]);
+});
+await Game.WaitUntil(()=>batch.IsCompleted,600);
+Check(batch.Result,"超额淘汰");
+var otherBook = new Chronicle();
+var former = new Witness(hero.Key,hero.Name,"previous");
+var victor = new Witness("actor:5","孙桐");
+for(int i=0;i<6;i++)
+{
+    var ore = new Witness("item:"+i,"灵石"+i,"item");
+    otherBook.Append(new Fact(new HistoryStamp(i,i),"Gather",new[]{hero,ore}));
+    otherBook.Append(new Fact(new HistoryStamp(12,12),"Loot",new[]{victor,former,ore}));
+}
+otherBook.Append(new Fact(new HistoryStamp(12,12),"Kill",new[]{victor,new Witness(hero.Key,hero.Name,"victim")}));
+var account=pen.Write(otherBook.Read(hero.Key),hero.Key,Prose.Life,otherBook);
+Check(account.Last().Evidence.Count==7 && account.Last().Text.Contains("六件物品"),"多件异源物品随原主归段");
+return new {checks,expected};
