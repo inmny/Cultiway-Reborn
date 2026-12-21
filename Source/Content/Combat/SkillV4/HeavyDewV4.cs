@@ -82,7 +82,7 @@ internal static class HeavyDewV4
     }
 
     /// <summary>复用原露团扁盒、落地圆、挡面碎水与余滴。</summary>
-    private sealed class DewShape : SpellShape, IWorldSpellContacts, IWorldSpellPlacement
+    private sealed class DewShape : SpellShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellPlacement
     {
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume) =>
             CanPlaceAt(world.Caster, step.Aim, new ActiveAbilityTarget(null, step.Aim, worldScope: world.Order.WorldScope));

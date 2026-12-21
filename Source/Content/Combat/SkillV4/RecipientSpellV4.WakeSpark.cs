@@ -34,7 +34,7 @@ internal static partial class RecipientSpellV4
         context.EmitStatus(CombatStatusEffects.RemoveVanillaResult(ally, art.Stun.asset.id), SpatialActorPose.Foot(ally));
     }
 
-    private sealed class WakeShape() : RecipientShape<WakeArt>(0f, FlyWake, true, chooseAtSlot: true)
+    private sealed class WakeShape() : RecipientShape<WakeArt>(0f, FlyWake, true, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => RecoilTime;
         protected override float TailLength(in SpellFrame frame) => frame.Size.z > 1f ? BridgeRecoilTime : Tail;

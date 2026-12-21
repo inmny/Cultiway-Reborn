@@ -77,7 +77,7 @@ internal sealed partial class SpellSourceRuntime
                 break;
             case SpellSourceKind.Artifact:
                 if (world.Local != null)
-                    point = world.Models.Artifact(anchor, source.Expanded, age, group.Pulse < 0 ? -1f : now - group.Pulse, 1f, draw: false);
+                    point = world.Models.Artifact(anchor, source.Expanded, age, group.Pulse < 0 ? -1f : now - group.Pulse, 1f, ground: null);
                 else if (!SampleBody(group, out point)) group.Invalid = true;
                 break;
         }

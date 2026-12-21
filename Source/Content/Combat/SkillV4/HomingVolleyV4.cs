@@ -212,8 +212,6 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, ISceneMoti
         float opacity = Mathf.Lerp(1f, .4f, Mathf.InverseLerp(.85f, 1f, frame.Progress));
         if (brush is WorldSpellBrush world)
             world.ContinueArt<ArrowPicture>(frame.Seed)?.DrawTrail(frame.Position, frame.Age, opacity, world);
-        Vector2 shadow = new(.21f, .09f);
-        brush.Disc((Vector2)frame.Position, shadow, "#232d39", .36f * opacity);
         DrawArrow(frame.Position, frame.Forward, frame.Size, opacity, brush);
     }
 

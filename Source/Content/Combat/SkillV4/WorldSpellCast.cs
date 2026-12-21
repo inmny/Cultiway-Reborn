@@ -139,11 +139,11 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     }
 
     /// <summary>阵位共享同一器口，只有首份投影负责画原件。</summary>
-    internal void ProjectFrom(Func<bool> valid, Func<float, bool, Vector3> outlet, bool draw)
+    internal void ProjectFrom(Func<bool> valid, Func<float, PixelWorldCanvas, Vector3> outlet, bool draw)
     {
         HasPrepaidSource = valid;
-        projectileOutlet = () => outlet(elapsed, false);
-        if (draw) projectBody = age => outlet(age, true);
+        projectileOutlet = () => outlet(elapsed, null);
+        if (draw) projectBody = age => outlet(age, brush.Shade);
     }
     private bool interruptedWaves;
     /// <summary>由共同构造执行的招式只在收到实际结果后排入接续。</summary>
@@ -414,6 +414,7 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
             Cancel();
             return;
         }
+        brush.Begin(elapsed);
         if (Local != null)
         {
             Models.Begin();
@@ -422,7 +423,6 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
                 foreach (var part in runner.Parts)
                     if (RequiresBody(part)) part.Ended = true;
         }
-        brush.Begin(elapsed);
         if (!detached && (casterActionControl?.Interrupted == true ||
             PresentAuthor is { } author && (author.isInMagnet() || CombatControl.BlocksCast(author))))
             interruptedWaves = true;

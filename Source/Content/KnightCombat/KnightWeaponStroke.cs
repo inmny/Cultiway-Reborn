@@ -64,6 +64,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private readonly Vector2[] fan = new Vector2[4];
     private Vector2 origin;
     private PixelWorldCanvas air, ground;
+    /// <summary>仅保存本拍实际兵器的两端。挥动余光不继续投影。</summary>
+    private StrokeSample? currentWeapon;
     private bool readEnd;
 
     /// <summary>这层只显示，不取得动作控制；真正的能力仍按原入口完整执行。</summary>
@@ -252,6 +254,16 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         { Complete(); return; }
         air.Clear();
         ground.Clear();
+        if (currentWeapon is { } held)
+        {
+            ground.ShadowEdge(held.Hand, held.Tip, .10f, .84f);
+            if (held.RimSide != default || held.RimUp != default)
+            {
+                float radius = Mathf.Max(held.RimSide.magnitude, held.RimUp.magnitude) / CanvasDensity;
+                ground.Shadow(held.Tip, radius, radius * .44f, .78f);
+            }
+            currentWeapon = null;
+        }
         if (landAge is >= 0f and < ImpactLife) DrawGroundImpact(landAge);
         preview?.Draw(ground, origin, CanvasSize * .5f, CanvasDensity);
         if (weapon == "spear") DrawSpear(elapsed, linger);
@@ -307,6 +319,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             rimUp = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.forward * .35f));
         }
         var sample = new StrokeSample(hand, tip, direction, elapsed, stage, rimSide, rimUp);
+        currentWeapon = sample;
         if (active) SweepSurface(sample);
         else previousGroundSample = null;
         if (path.Count == 0) path.Add(sample);

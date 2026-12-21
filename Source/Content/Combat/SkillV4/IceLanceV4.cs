@@ -71,7 +71,7 @@ internal static class IceLanceV4
         }
     }
 
-    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, ISceneContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, ISpellPartArt
+    private sealed class LanceShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;

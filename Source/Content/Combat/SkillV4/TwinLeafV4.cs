@@ -28,7 +28,7 @@ internal static class TwinLeafV4
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * LaunchLead + Vector3.forward * .44f;
 
-    private sealed class LeafShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+    private sealed class LeafShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

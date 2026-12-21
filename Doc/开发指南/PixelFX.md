@@ -23,6 +23,21 @@
 - 出手读实际放出点，伤害反馈等扣血确认，阻挡读真实交点。持续状态从有效实例恢复。暂停、换图、读档和对象回收要覆盖挂点失效和结束后的余势。
 - 像素制作细节见[像素动画](../../.agents/skills/pixelfx-authoring/references/pixel-animation.md)，录制见[接入与验收](../../.agents/skills/pixelfx-authoring/references/integration.md)。
 
+## 战斗地影
+
+原版地图、洞天和演武场在各自的地面画层绘制。用形体的世界坐标 `x、y` 作为垂足，离地高度 `z` 控制边缘和浓淡。垂足跟随实际朝向和位移。爆炸半径、落点预警、地面材质和拖尾各有自己的绘制时机，均不扩大投影。地影只参与显示。
+
+| 画面来源 | 接入方式 |
+|---|---|
+| 常规离地法体 | [施放实例](../../Source/Core/Skills/Spells/SpellRunner.cs)把蓄势和出手时的同一帧交给[四代画笔](../../Source/Content/Combat/SkillV4/WorldSpellBrush.Shadows.cs)。默认由 `Measure` 的半轴和方向确定圆影或长影，纯地表、落区和穿戴另由原画稿表现。 |
+| 自己有投影的画稿 | 形态声明 `ISpellShadowArt`，让原画稿控制从成形到碎裂的投影，避免重复。冰棱、水弹保留已有轮廓。[飞剑](../../Source/Content/Combat/SkillV4/SpiritBladeV4.cs)同拍读取剑柄和剑尖，使用带护手的刃影。 |
+| 天云、法阵、虚门和法相 | [施法源](../../Source/Content/Combat/SkillV4/SpellSourceRuntime.cs)按实际出口位置投影。整片云的中心和地面位置沿同一时间线移动。独立投送头和已经离手的法体各自投影。 |
+| 器物、构造和战技 | [地面画布](../../Source/Core/Visuals/WorldEffects/PixelWorldCanvas.cs)提供 `Shadow`、`ShadowEdge`、`ShadowModel`。分别传半长与半宽、同拍首尾、三个世界半轴。构造模型的绝对高度先减去地形高度。原版箭保留已有箭影，演武来箭从飞行位置补影。 |
+
+[轮廓素材](../../Source/Core/Visuals/WorldEffects/PixelShadow.cs)共用四张 48 × 24 的像素图。地图画层按视口剔除，在同一个[渲染批次](../../Source/Core/Visuals/WorldEffects/PixelWorldBatch.cs)内限制相近垂足的累计浓度。每份可见投影送出一个四边形，沿用 `WorldEffects` 的图像采样和透明混合。新投影服从原版 `Config.shadows_active`。老画稿里与地面读招合绘的暗沿和落点仍由原画稿控制。
+
+已有地面画布可直接提交世界坐标。独立的地影画布使用 `ShadowPlane`，在 `Clear` 之后写入，本帧用 `PublishShadows` 提交，随施放或世界一起释放。主图和演武场分别持有画布，只共用只读轮廓。用[地影实机检查](../../Scripts/UiTests/verify_combat_shadows.script)验证开关、移动、收势和手绘地影去重，再用[演武目录检查](../../Scripts/UiTests/verify_duel_world.script)验证正常施放、挡实与清场。
+
 ## 角色投影和修炼能力
 
 [角色投影](../../Source/Content/Visuals/PixelFx/ActorProjection.cs)读取原版整身帧。首次请求可用本人着色的待机帧，进入可见列表后取人物动作、器官、持物、握点和朝向。法相施法源锁定整阵起手方向，真身随本人转向，幻身和被法幡带走的魂影只保留离体时的样子。元神节点用自己的位置和存续时间。普通分念继续用原指示图。

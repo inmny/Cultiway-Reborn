@@ -112,7 +112,7 @@ internal static class CopperHookV4
         flights.TryGetValue(cast, out var parts) && parts.TryGetValue(seed, out var flight) ? flight : null;
 
     /// <summary>铜钩的体积、原铜面画法和对原版人物的收腕控制。</summary>
-    private sealed class HookShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class HookShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

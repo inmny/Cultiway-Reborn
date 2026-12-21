@@ -28,7 +28,7 @@ internal static partial class RecipientSpellV4
     }
 
     private sealed class LooseBoughShape()
-        : RecipientShape<LooseBoughArt>(0f, FlyBough, false, SpellOrigins.AtSource, chooseAtSlot: true)
+        : RecipientShape<LooseBoughArt>(0f, FlyBough, false, SpellOrigins.AtSource, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => OpenTime;
         protected override float Fade => EmptyTime;

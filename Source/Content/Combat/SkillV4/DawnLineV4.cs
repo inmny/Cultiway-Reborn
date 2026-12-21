@@ -82,7 +82,7 @@ internal static class DawnLineV4
     }
 
     /// <summary>给共用执行器提供曙线的轮廓及原像素画法。</summary>
-    private sealed class LightShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class LightShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             flights.GetOrCreateValue(cast)[part.Step.Index] = new Flight(part, cast);

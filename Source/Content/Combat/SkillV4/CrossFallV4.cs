@@ -69,7 +69,7 @@ internal static class CrossFallV4
                 direction: footprint.Forward, ground: context.Result.Ground));
     }
 
-    private sealed class FallShape : SpellShape, IWorldSpellContacts, IWorldSpellPlacement, IWorldSpellLaunch
+    private sealed class FallShape : SpellShape, ISpellShadowArt, IWorldSpellContacts, IWorldSpellPlacement, IWorldSpellLaunch
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             CanReceive(WallSparkContact.TileAt(World.world, step.Aim)) &&

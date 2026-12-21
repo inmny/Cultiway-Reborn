@@ -136,7 +136,7 @@ internal static class HoppingCoalV4
     }
 
     /// <summary>让四代安排阵位、起手与绘制，保留跳炭原来的专属画稿。</summary>
-    private sealed class CoalShape : SpellShape, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class CoalShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             hops.GetValue(cast, static _ => new())[part.Step.Index] = new CoalHop(cast, part);

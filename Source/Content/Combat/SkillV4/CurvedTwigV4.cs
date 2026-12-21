@@ -41,7 +41,7 @@ internal static class CurvedTwigV4
         return point;
     }
 
-    private sealed class TwigShape : SpellShape, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class TwigShape : SpellShape, ISpellShadowArt, IWorldSpellBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

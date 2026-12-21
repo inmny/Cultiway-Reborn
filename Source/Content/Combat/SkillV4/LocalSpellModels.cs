@@ -59,12 +59,21 @@ internal sealed class LocalSpellModels
         return true;
     }
 
-    internal Vector3 Place(Vector3 centre, float height, float angle, float opacity, bool draw = true)
+    internal Vector3 Place(Vector3 centre, float height, float angle, float opacity, PixelWorldCanvas ground, bool blade)
     {
         var rotation = Quaternion.Euler(0, 0, angle);
         Vector3 right = Axis(rotation * Vector3.right) * height;
         Vector3 up = Axis(rotation * Vector3.up) * height;
-        if (draw) Add(body, centre, right, up, Color.white, opacity);
+        if (ground != null)
+        {
+            Add(body, centre, right, up, Color.white, opacity);
+            if (blade)
+            {
+                Vector3 extent = rotation * Vector3.up * (height * .44f);
+                ground.ShadowEdge(centre - extent, centre + extent, height * .13f, opacity, blade: true);
+            }
+            else ground.Shadow(centre, height * .43f, height * .22f, opacity);
+        }
         return centre + right * outlet.x + up * outlet.y;
         static Vector3 Axis(Vector2 line) => new(line.x, 0f, line.y);
     }
@@ -91,19 +100,14 @@ internal sealed class LocalSpellModels
         outlet = FormMath.RotateEuler(tip - view.Target, view.Rotation) * (view.Scale / size);
     }
 
-    internal Vector3 Artifact(Vector3 foot, bool expanded, float age, float since, float opacity, bool draw)
+    internal Vector3 Artifact(Vector3 foot, bool expanded, float age, float since, float opacity, PixelWorldCanvas ground)
     {
         if (body == null) LoadStandardBody();
         if (profile == null || enlarged != expanded) profile = ArtifactBodyDrawing.BorrowedProfile(enlarged = expanded);
         var pose = profile.Motion.Sample(age, since);
         Vector3 centre = foot + Vector3.forward * pose.Height;
         float size = Mathf.Lerp(profile.OpeningHeight, profile.HeldHeight, Mathf.Clamp01(age));
-        var rotation = Quaternion.Euler(0, 0, pose.Angle.z);
-        Vector3 right = Axis(rotation * Vector3.right) * size;
-        Vector3 up = Axis(rotation * Vector3.up) * size;
-        if (draw) Add(body, centre, right, up, Color.white, opacity);
-        return centre + right * outlet.x + up * outlet.y;
-        static Vector3 Axis(Vector2 line) => new(line.x, 0f, line.y);
+        return Place(centre, size, pose.Angle.z, opacity, ground, blade: false);
     }
 
     private void Add(PixelImage image, Vector3 centre, Vector3 right, Vector3 up, Color32 color, float alpha) =>

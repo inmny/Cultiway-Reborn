@@ -23,7 +23,7 @@ internal static class BarkScaleV4
     private static bool CanPlant(WorldSpellCast world, Vector2 point) => world.Allows(point) &&
         BarkScaleCast.CanPlace(world.Caster, new ActiveAbilityTarget(null, point, worldScope: world.Order.WorldScope));
 
-    private sealed class ScaleShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellProjectileBarrier
+    private sealed class ScaleShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellProjectileBarrier
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) => CanPlant(cast, step.Aim);
 

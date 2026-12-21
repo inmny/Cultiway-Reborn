@@ -34,7 +34,7 @@ internal static partial class RecipientSpellV4
             context.Emit(new SpellEvent(SpellEventKind.ResourceDrained, hit.Point, actor.id, spent, hit.Direction));
     }
 
-    private sealed class NailShape() : RecipientShape<NailArt>(0f, FollowFoot, true, SpellOrigins.AtSlot, chooseAtSlot: true)
+    private sealed class NailShape() : RecipientShape<NailArt>(0f, FollowFoot, true, SpellOrigins.AtSlot, chooseAtSlot: true), ISpellShadowArt
     {
         protected override float Tail => FinishAfter;
         protected override float TailLength(in SpellFrame frame) => NailArt.Scale(frame) > 1f ? GrandFinishAfter : Tail;

@@ -24,7 +24,7 @@ internal static class BackBladeV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class BladeShape : SpellShape, ISceneBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class BladeShape : SpellShape, ISpellShadowArt, ISceneBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

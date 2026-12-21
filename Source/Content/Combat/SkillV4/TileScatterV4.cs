@@ -10,7 +10,7 @@ using static Cultiway.Content.Combat.BasicSpells.TileScatterCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
+internal sealed class TileScatterV4 : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts, ISpellPartArt
 {
     public void Bind(WorldSpellCast cast, SpellInstance part)
     {

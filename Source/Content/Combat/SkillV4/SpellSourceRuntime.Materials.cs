@@ -39,6 +39,7 @@ internal sealed partial class SpellSourceRuntime
         float progress = age / source.Transit;
         Vector3 head = source.Position(part, age);
         float radius = .20f + .13f * progress;
+        if (brush is WorldSpellBrush world) world.Shade.Shadow(head, radius, radius * .61f);
         for (int index = 0; index < 5; index++)
         {
             float phase = index * 2.4f + part.Step.Index;

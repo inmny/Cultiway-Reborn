@@ -63,7 +63,7 @@ internal static class MoonCrescentV4
         }
     }
 
-    private sealed class CrescentShape : SpellShape, IWorldSpellPlacement
+    private sealed class CrescentShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             step.Aim.z <= .03f && IsLand(TileAt(World.world, step.Aim),

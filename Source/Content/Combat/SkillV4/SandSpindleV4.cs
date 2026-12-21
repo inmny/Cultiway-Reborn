@@ -64,7 +64,7 @@ internal static class SandSpindleV4
         }
     }
 
-    private sealed class SpindleShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class SpindleShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

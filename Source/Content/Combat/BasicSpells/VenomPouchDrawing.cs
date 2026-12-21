@@ -22,9 +22,6 @@ internal sealed class VenomPouchDrawing : IDisposable
     /// <summary>墙面与离地液滴画在高层，贴地溅射画在人物脚边。</summary>
     private readonly PixelWorldCanvas ground, upper;
 
-    /// <summary>直接借用原版球形投影，跟着滴心的实际地图坐标走。</summary>
-    private readonly SpriteRenderer shadow;
-
     /// <summary>只在触地那一拍从玩法位置取样。画面沿这份地面范围展开。</summary>
     private readonly bool[] openPixels = new bool[Size * Size];
     private readonly Vector2[] splashData = new Vector2[LobeWords + (Size * Size + 47) / 48];
@@ -55,7 +52,7 @@ internal sealed class VenomPouchDrawing : IDisposable
     /// <summary>主体附近的几块相连厚液及其压扁后的位置。</summary>
     private readonly Lobe[] lobes = new Lobe[LobeCount];
 
-    /// <summary>为一次施放建立独立画层，投影沿用原版图片。</summary>
+    /// <summary>为一次施放建立独立画层，滴影随浓滴形成。</summary>
     /// <param name="root">所属世界的画层根。</param>
     /// <param name="seed">本次施放的种子。</param>
     internal VenomPouchDrawing(Transform root, int seed)
@@ -63,12 +60,6 @@ internal sealed class VenomPouchDrawing : IDisposable
         this.seed = seed;
         ground = new PixelWorldCanvas(root, "毒囊 · 厚液", RenderSortingLayerNames.Objects_4, -102, Size, Size, Density);
         upper = new PixelWorldCanvas(root, "毒囊 · 浓滴", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
-        var shadowObject = new GameObject("毒囊 · 原版投影");
-        shadowObject.transform.SetParent(root, false);
-        shadow = shadowObject.AddComponent<SpriteRenderer>();
-        shadow.enabled = false;
-        shadow.sprite = SpriteTextureLoader.getSprite("shadows/projectiles/shadow_ball");
-        shadow.sortingLayerName = RenderSortingLayerNames.MapLayer_2;
     }
 
     /// <summary>照着真实轨迹转动滴身。沿来向的腹部较重，尾部仍与腹部连成一块。</summary>
@@ -81,17 +72,10 @@ internal sealed class VenomPouchDrawing : IDisposable
     {
         float formed = SmoothStep(0f, 1f, gather);
         float size = Lerp(.43f, 1f, formed);
-        float high = InverseLerp(0f, 1.5f, height);
-        shadow.enabled = formed > .04f && shadow.sprite != null;
-        if (shadow.enabled)
-        {
-            float diameter = size * Lerp(.63f, .80f, high);
-            Vector2 native = shadow.sprite.bounds.size;
-            shadow.transform.position = foot;
-            shadow.transform.localScale = new Vector3(diameter / native.x, diameter * .66f / native.y, 1f);
-            shadow.color = new Color(1f, 1f, 1f, formed * Lerp(.86f, .49f, high));
-        }
-
+        ground.Place(foot, false);
+        ground.Clear();
+        ground.Shadow(new Vector3(foot.x, foot.y, height), size * .36f, size * .21f, formed);
+        ground.Publish();
         upper.Place(foot + Vector2.up * height, false);
         upper.Clear();
         if (formed > 0f) PaintBody(axis, progress, size);
@@ -130,7 +114,7 @@ internal sealed class VenomPouchDrawing : IDisposable
         water = submerged;
         this.floor = floor;
         this.allows = allows;
-        shadow.enabled = false;
+        ground.Hide();
         ground.Place(point, false);
         upper.Place(ScreenPoint(point), false);
         if (wall || water) return;
@@ -258,11 +242,9 @@ internal sealed class VenomPouchDrawing : IDisposable
     /// <param name="value">归一化位置或经过比例。</param>
     private static float Square(float value) => value * value;
 
-    /// <summary>释放本次画层和投影对象，原版共用图片由游戏保管。</summary>
+    /// <summary>释放本次画层。</summary>
     public void Dispose()
     {
-        shadow.enabled = false;
-        UnityEngine.Object.Destroy(shadow.gameObject);
         ground.Dispose();
         upper.Dispose();
     }

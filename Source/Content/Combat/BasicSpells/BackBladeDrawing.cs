@@ -70,6 +70,8 @@ internal sealed class BackBladeDrawing : IDisposable
         int count = Outline.Length;
         float collapse = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.027f, .146f, after));
         float alpha = (1f - collapse) * Mathf.Lerp(.78f, 1f, opening);
+        canvas.ShadowEdge(blade.A, Vector3.Lerp(Tip(blade), blade.A, collapse * .69f),
+            Mathf.Lerp(.055f, .31f, opening), alpha);
         float shine = after < 0f ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.32f, .84f, opening)) :
             1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.015f, .076f, after));
         for (int index = 0; index < count; index++)

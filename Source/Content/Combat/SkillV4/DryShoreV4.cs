@@ -28,7 +28,7 @@ internal static class DryShoreV4
         return new Vector3(point.x, point.y, step.Origin.z * (1f - travel) * (1f - travel));
     }
 
-    private sealed class ShoreShape : SpellShape, IWorldSpellLaunch
+    private sealed class ShoreShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {

@@ -54,7 +54,7 @@ internal static class EmberSickleV4
         internal AbilityCapsule Section(int index) => Boundary(index, Pose, Root, Forward, Side);
     }
 
-    private sealed class SickleShape : SpellShape, IWorldSpellLaunch, ISceneBody, ISpellPartArt
+    private sealed class SickleShape : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneBody, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part) =>
             Art(cast.Visuals, part.Step.Index).Part = part;

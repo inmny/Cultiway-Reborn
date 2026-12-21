@@ -34,6 +34,8 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static readonly HashSet<(long, int, int, int)> worldBursts = new();
     /// <summary>与当前共同画面配对的世界地表。</summary>
     private static AbilityHeightField terrain;
+    /// <summary>只引用本轮已发布的构造快照，和正常画面一起退场。</summary>
+    private static FormVisualInstance[] forms = Array.Empty<FormVisualInstance>();
     /// <summary>记录过异常的效果工厂。</summary>
     private static readonly HashSet<string> failed = new();
     /// <summary>记录本轮出现异常的画法，保留同编号其他版本的执行资格。</summary>
@@ -99,8 +101,28 @@ public sealed partial class PixelFxPresentation : ICanInit
     }
 
     /// <summary>将已完成的像素画面提交给原版绘制。</summary>
-    internal static void Append(List<SpatialVisualMeshInstance> output) =>
+    internal static void Append(List<SpatialVisualMeshInstance> output, PixelWorldCanvas ground)
+    {
         PixelFxMeshView.Append(runtime.Frame, terrain, output);
+        if (!Config.shadows_active) return;
+        for (int index = 0; index < forms.Length; index++)
+        {
+            ref readonly var form = ref forms[index];
+            // 数值触面、地表层和跟随原版身体的部件没有额外的离地实体。
+            if (form.CastId == 0 || form.GroundActorId != 0 || form.BodySegment != BodyVisualSegment.None ||
+                form.HeldSprite != null || form.Layer != null || form.PixelPainter == ArtifactCombatDrawing.ExternalGroundPainter ||
+                form.BuildProgress <= .01f || form.Geometry == null && form.Resource.Meshes.Length == 0) continue;
+            Bounds bounds = form.PoseBounds ?? (form.Geometry != null ? form.Geometry.bounds : form.Resource.RestBounds);
+            Vector3 centre = form.Transform.MultiplyPoint3x4(bounds.center);
+            centre.z -= form.Terrain?.Sample(centre.x, centre.y) ?? 0f;
+            if (centre.z <= .055f) continue;
+            Vector3 x = form.Transform.MultiplyVector(Vector3.right * bounds.extents.x);
+            Vector3 y = form.Transform.MultiplyVector(Vector3.up * bounds.extents.y);
+            Vector3 z = form.Transform.MultiplyVector(Vector3.forward * bounds.extents.z);
+            if (!SpatialVisualEffects.IsRelevant(centre, x.magnitude + y.magnitude + z.magnitude)) continue;
+            ground.ShadowModel(centre, x, y, z, form.BuildProgress * (form.Dye?.a ?? 1f) * (form.Tint?.a ?? 1f));
+        }
+    }
 
     /// <summary>读取已计算完成的能力形体，交回仍需按原样绘制的器物。</summary>
     internal static FormVisualInstance[] Publish(double time, AbilityHeightField ground, FormVisualInstance[] sources)
@@ -110,6 +132,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         foreach (FormVisualInstance instance in sources)
             if (!TryPaint(instance, time, shapes)) retained.Add(instance);
 
+        forms = sources;
         terrain = ground;
         SpatialVisualEffects.BeginFrame();
         runtime.Publish(time, shapes);
@@ -338,6 +361,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         worldBursts.Clear();
         failed.Clear();
         failedPainters.Clear();
+        forms = Array.Empty<FormVisualInstance>();
         terrain = null;
         PixelFxMeshView.Clear();
     }

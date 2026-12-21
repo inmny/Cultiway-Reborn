@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>可离身的金行剑光。每一刃只提供自己的接触轮廓、伤害和画稿。</summary>
-internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, IFlightRemnant, IRadialLanding
+internal sealed class SpiritBladeV4 : SpellShape, ISpellShadowArt, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile, IFlightRemnant, IRadialLanding
 {
     public float Radius => .95f;
 
@@ -30,7 +30,7 @@ internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, 
 
     /// <inheritdoc />
     public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
-        Paint(frame, frame.Behind && brush is WorldSpellBrush world ? world.BehindActors : brush, frame.Progress, false);
+        Paint(frame, brush, frame.Progress, false);
 
     /// <inheritdoc />
     public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, 1f, true);
@@ -53,6 +53,11 @@ internal sealed class SpiritBladeV4 : SpellShape, IWorldSpellDirectionalFollow, 
         var tip = frame.Position + axis * .87f;
         if (collapse > 0f) tip.z = Mathf.Max(0f, tip.z);
         float thickness = scale * frame.Size.x;
+        if (brush is WorldSpellBrush world)
+        {
+            world.Shade.ShadowEdge(hilt - axis * .34f, tip, .32f * thickness, scale, blade: true);
+            if (!flying && frame.Behind) brush = world.BehindActors;
+        }
         if (flying)
         {
             var wake = Vector3.ClampMagnitude(frame.Velocity * .18f, 3.8f);

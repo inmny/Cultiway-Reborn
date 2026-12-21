@@ -43,7 +43,7 @@ internal static class BreakScreenV4
             });
     }
 
-    private sealed class WedgeShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts
+    private sealed class WedgeShape : SpellShape, ISpellShadowArt, IWorldSpellPlacement, IWorldSpellContacts
     {
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume) =>
             (step.IsFollowUp || ((Vector2)step.Aim - world.Caster.current_position).sqrMagnitude <=

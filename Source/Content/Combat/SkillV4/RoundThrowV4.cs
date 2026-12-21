@@ -142,7 +142,7 @@ internal static class RoundThrowV4
         internal readonly Dictionary<long, AbilityCapsule> Previous = new();
     }
 
-    private abstract class RoundShape(float radius, float range) : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private abstract class RoundShape(float radius, float range) : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {

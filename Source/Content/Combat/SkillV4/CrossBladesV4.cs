@@ -25,7 +25,7 @@ internal static class CrossBladesV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron)],
     };
 
-    private sealed class CrossShape : SpellShape, ISceneBody, IWorldSpellLaunch, ISpellPartArt
+    private sealed class CrossShape : SpellShape, ISpellShadowArt, ISceneBody, IWorldSpellLaunch, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

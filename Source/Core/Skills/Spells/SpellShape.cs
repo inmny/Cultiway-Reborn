@@ -44,6 +44,9 @@ public interface ISpellBrush
 /// <summary>在原有主体上按当前轮廓绘制材质细节。</summary>
 internal interface ISpellDetailBrush
 {
+    /// <summary>以本拍法体姿态投影。预备期的显形比例与飞行进度相互独立。</summary>
+    void PaintShadow(in SpellFrame frame, SpellRecipe recipe, float formed);
+
     /// <summary>共用当前帧的真实姿态、结构和材质。</summary>
     void PaintScale(in SpellFrame frame, in SpellVolume volume, SpellRecipe recipe);
 }

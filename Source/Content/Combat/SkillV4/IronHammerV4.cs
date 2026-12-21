@@ -29,7 +29,7 @@ internal static class IronHammerV4
 
     private static Vector3 AtImpact(in CastAim aim, Vector3 slot) => (Vector2)aim.Source + aim.Forward * Reach;
 
-    private sealed class HammerShape : SpellShape, ISceneBody, IWorldSpellLaunch, IStrikeReach
+    private sealed class HammerShape : SpellShape, ISpellShadowArt, ISceneBody, IWorldSpellLaunch, IStrikeReach
     {
         public (float Min, float Max) StraightReach(Vector3 size) =>
             (Mathf.Max(0f, Reach - HalfDepth * size.y), Reach + HalfDepth * size.y);

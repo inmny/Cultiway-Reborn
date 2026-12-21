@@ -42,6 +42,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     private readonly List<Vector4> cuts = new();
     /// <summary>当帧每张可见图只上传一次，多个实例共用它在缓冲中的位置。</summary>
     private readonly Dictionary<PixelImage, int> imageOffsets = new();
+    /// <summary>同一画层、同一帧里相近的垂足最多叠出一层深影，齐发时保留地面纹理。</summary>
+    private Dictionary<Vector2Int, float> shadowDepth;
     private readonly List<uint> imagePixels = new();
     private ComputeBuffer shapeBuffer, pointBuffer, cutBuffer, pixelBuffer;
     private Vector2 origin, worldStep, clipMin, clipMax;
@@ -111,6 +113,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         points.Clear();
         sandAxis = sandGrid = default;
         cuts.Clear();
+        shadowDepth?.Clear();
         imageOffsets.Clear();
         imagePixels.Clear();
         cutIndex = 0;
@@ -147,6 +150,17 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         if (edge.w == 0f) return;
         cuts.Add(edge);
         cutIndex = cuts.Count;
+    }
+
+    /// <summary>只合并接近同一垂足的浓度，形体和朝向仍保持逐件独立。</summary>
+    internal float ShadowOpacity(Vector2 point, float alpha)
+    {
+        shadowDepth ??= new Dictionary<Vector2Int, float>();
+        Vector2Int cell = Vector2Int.RoundToInt(point * 3f);
+        shadowDepth.TryGetValue(cell, out float used);
+        float accepted = Mathf.Min(alpha, Mathf.Max(0f, .62f - used) / (1f - used));
+        shadowDepth[cell] = used + accepted * (1f - used);
+        return accepted;
     }
 
     /// <summary>在合批时保留每个画层自己的像素密度、翻转和拉伸。</summary>

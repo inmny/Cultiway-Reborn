@@ -36,13 +36,13 @@ internal static partial class TalismanVfxManager
         Capture(item, skillContainer, scroll, powerLevel).Release(caster, direction);
 
     /// <summary>原版和空间视角共读同一份纸面和余势。</summary>
-    internal static void Append(List<SpatialVisualMeshInstance> output)
+    internal static void Append(List<SpatialVisualMeshInstance> output, PixelWorldCanvas ground)
     {
         double now = World.world.getCurWorldTime();
         pixels.Clear();
         for (int i = activations.Count - 1; i >= 0; i--)
         {
-            if (activations[i].Draw(now, pixels)) continue;
+            if (activations[i].Draw(now, pixels, ground)) continue;
             activations[i].Listed = false;
             activations.RemoveAt(i);
         }
@@ -128,7 +128,7 @@ internal static partial class TalismanVfxManager
         }
 
         /// <summary>本地施术只交给当前窗口的画层，释放时点由首份真实出手决定。</summary>
-        internal void Sample(Vector3 foot, float progress, bool released, double now, List<PixelDraw> output)
+        internal void Sample(Vector3 foot, float progress, bool released, double now, List<PixelDraw> output, PixelWorldCanvas ground)
         {
             if (phase != Phase.Released)
             {
@@ -140,15 +140,18 @@ internal static partial class TalismanVfxManager
                 phase = released ? Phase.Released : Phase.Preparing;
                 if (released) changedAt = now;
             }
-            Draw(now, output);
+            Draw(now, output, ground);
         }
 
         internal void Reset() => phase = Phase.Hidden;
         private List<PixelDraw> destination;
+        /// <summary>本拍纸张的地面画层，和纸面使用同一场地。</summary>
+        private PixelWorldCanvas shade;
 
-        internal bool Draw(double now, List<PixelDraw> output)
+        internal bool Draw(double now, List<PixelDraw> output, PixelWorldCanvas ground)
         {
             destination = output;
+            shade = ground;
             float age = (float)(now - changedAt);
             switch (phase)
             {
@@ -179,12 +182,14 @@ internal static partial class TalismanVfxManager
             {
                 int frame = Mathf.RoundToInt(Mathf.Clamp01(opening) * (ScrollFrames.Length - 1));
                 var paper = frames[frame];
-                AddImage(paper, point, size * scale * paper.Width / ScrollFrames[ScrollFrames.Length - 1].Width,
-                    size * scale * .45f, Color.white, alpha);
+                float width = size * scale * paper.Width / ScrollFrames[ScrollFrames.Length - 1].Width;
+                shade.Shadow(point, width * .51f, size * scale * .12f, alpha);
+                AddImage(paper, point, width, size * scale * .45f, Color.white, alpha);
             }
             else
             {
                 int frame = Mathf.RoundToInt(Mathf.Clamp01(burn) * (SealFrames.Length - 1));
+                shade.Shadow(point, size * scale * .265f, size * scale * .12f, alpha * (1f - burn));
                 AddImage(frames[frame], point, size * scale * .53f, size * scale, Color.white, alpha);
                 float rise = Mathf.Clamp01(opening);
                 if (burn == 0f && rise > .08f)

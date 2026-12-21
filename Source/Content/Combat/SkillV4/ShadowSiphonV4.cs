@@ -63,7 +63,7 @@ internal static class ShadowSiphonV4
         }, new CastAim(hit.Point, receiver, -outward, source.Id));
     }
 
-    private sealed class ShadowShape(bool returning) : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts, ISpellPartArt
+    private sealed class ShadowShape(bool returning) : SpellShape, ISpellShadowArt, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts, ISpellPartArt
     {
         public void Bind(WorldSpellCast cast, SpellInstance part)
         {

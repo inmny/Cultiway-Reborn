@@ -128,6 +128,7 @@ internal sealed partial class WindCutDrawing : IDisposable
         float fade = index == 1 ? Mathf.InverseLerp(.48f, 1f, closing) : closing;
         float radius = segment.Radius * Mathf.Lerp(1f, .64f, fade);
         var ink = Rgba32.Mix(Wind, Wake, fade).WithAlpha((byte)Mathf.Lerp(255f, 120f, fade));
+        ground.ShadowEdge(segment.A, segment.B, radius, .72f * (1f - fade));
         Stroke(air, segment.A, segment.B, radius, ink,
             index, pressure, closing, segment.A.z - height);
     }

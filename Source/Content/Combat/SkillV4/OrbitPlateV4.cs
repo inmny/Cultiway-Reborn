@@ -11,7 +11,7 @@ using static Cultiway.Content.Combat.BasicSpells.OrbitPlateCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, ISceneMotion, ISpellPartArt
+internal sealed class OrbitPlateV4 : SpellShape, ISpellShadowArt, IWorldSpellBody, ISceneMotion, ISpellPartArt
 {
     public void Bind(WorldSpellCast cast, SpellInstance part)
     {

@@ -288,6 +288,7 @@ internal sealed partial class WorldSpellBrush
         /// <summary>石片上沿受光，下沿保留暗块。</summary>
         private void Chip(Vector3 at, float size, float fade)
         {
+            brush.Shade.Shadow(at, size, size * .58f, fade * .74f);
             var edge = Vector3.right * size + Vector3.forward * (size * .61f);
             brush.Line(at - edge, at + edge, size * 1.65f, ink.Deep, fade);
             at += Vector3.forward * (.53f * size);
@@ -302,6 +303,7 @@ internal sealed partial class WorldSpellBrush
             Vector3 tilt = Vector3.right * (opening ? .22f : -.22f);
             Vector3 top = foot + up + tilt;
             Vector3 centre = (top + foot) * .5f;
+            brush.Shade.Shadow(foot, .71f * power * scale, .18f * scale, power);
             brush.BehindActors.Disc(centre, new Vector2(.41f * power * scale, up.z * .37f), ink.Deep, .92f * power);
             for (int sign = -1; sign <= 1; sign += 2)
             {

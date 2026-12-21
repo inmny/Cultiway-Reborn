@@ -9,7 +9,7 @@ using static Cultiway.Content.Combat.BasicSpells.MetalNeedlesCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
+internal sealed class MetalNeedlesV4 : SpellShape, ISpellShadowArt, IWorldSpellLaunch, ISceneContacts, ISpellPartArt
 {
     public void Bind(WorldSpellCast cast, SpellInstance part)
     {
