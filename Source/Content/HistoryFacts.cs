@@ -95,15 +95,10 @@ internal static class HistoryFacts
     internal static long Item(Actor actor, Entity item, string kind, int count = 1, bool important = false, Actor recipient = null, long request = 0)
     {
         if (!CanWrite(actor) || item.IsNull) return 0;
-        if (!item.TryGetComponent(out WorldSaveIdentity identity))
-        {
-            identity = new WorldSaveIdentity { Id = Guid.NewGuid().ToString("N") };
-            item.AddComponent(identity);
-        }
         var parties = Context(actor);
         string name = item.TryGetComponent(out EntityName title) ? title.value : "";
         if (string.IsNullOrEmpty(name) && item.TryGetComponent(out ItemShape shape)) name = shape.shape_id.Localize();
-        parties.Add(new Witness("object:" + identity.Id, name, "item"));
+        parties.Add(new Witness(WorldSaveIdentity.Key(item), name, "item"));
         if (recipient?.data != null) parties.Add(ActorRef(recipient, kind == "Loot" ? "previous" : "recipient"));
         bool output = kind is "Gather" or "Process";
         if (item.TryGetComponent(out MaterialLot material) && !string.IsNullOrEmpty(material.Batch))
@@ -141,7 +136,10 @@ internal static class HistoryFacts
     /// <summary>原版已经排除了饥饿、溺水等死因上的旧攻击者。只记录实际进入死亡统计的单位。</summary>
     internal static void Died(Actor actor, AttackType cause)
     {
-        if (!CanWrite(actor)) return;
+        // 原版已确认死亡。取消死亡或重复清理尸体都不会再交割在册关系。
+        bool record = CanWrite(actor);
+        Autonomy.PopulationRegister.EndLinks(actor.id, record);
+        if (!record) return;
         Autonomy.People.ConfirmDeath(actor, cause);
         var killer = actor.attackedBy;
         if (!actor.asset.civ && !actor.isFavorite() && !WorldChronicle.Book.Watching(Person(actor.id)) &&

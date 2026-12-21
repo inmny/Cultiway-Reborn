@@ -21,6 +21,16 @@ var book=WorldChronicle.Book;
 if (book==previous || previous.Watching(WorldChronicle.Person(id))) throw new Exception("旧世界引用串入");
 if (!book.Watching(WorldChronicle.Person(id)) || book.Memories(id).Count(f=>f.Kind=="Portrait")<3 ||
     book.Memories(id).Single(f=>f.Kind=="Departed").Lead.Name!="顾长风" || People.Legacy(id).Length!=3) throw new Exception("故人资料不全");
+var attachments=HarmonyLib.AccessTools.Property(typeof(Fact),"Attachments");
+var parts=book.Memories(id).SelectMany(item=>(string[])attachments.GetValue(item)??Array.Empty<string>()).Distinct().ToArray();
+var render=HarmonyLib.AccessTools.Method(typeof(Cultiway.Content.Artifacts.ArtifactAppearanceRenderer),"HistoricalIcon");
+var shapes=parts.Select(value=>Newtonsoft.Json.Linq.JObject.Parse(value)).ToArray();
+if(!shapes.GroupBy(part=>(string)part["Key"]).Any(g=>g.Count()>1))throw new Exception("缺少改装前后的器形");
+foreach(var part in shapes)
+{
+    var appearance=part["Shape"].ToObject<Cultiway.Content.Components.ArtifactAppearance>();
+    if(render.Invoke(null,new object[]{appearance})==null)throw new Exception("旧器形投影失败");
+}
 for(int year=1; year<=10000; year+=37)
 {
     if (book.Read(WorldChronicle.Person(24000000000L+year)).Single().At.Year!=year ||
@@ -28,4 +38,4 @@ for(int year=1; year<=10000; year+=37)
 }
 var skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray();
 if(skipped.Length>0) throw new Exception("跳过存档段 "+string.Join(",",skipped));
-return new {id,read,book.Total,book.SealedBytes,skipped,biography=People.Biography(id).Length};
+return new {versions=parts.Length,id,read,book.Total,book.SealedBytes,skipped,biography=People.Biography(id).Length};

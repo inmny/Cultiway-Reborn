@@ -15,7 +15,11 @@ internal static class PatchWorldPersistence
     private static void EndFile() => PersonPages.SavingFile = false;
 
     [HarmonyPostfix, HarmonyPatch(typeof(SavedMap), nameof(SavedMap.toZip), typeof(string))]
-    private static void AppendPages(string pFilePath) => Content.Autonomy.PopulationRegister.AppendPages(pFilePath);
+    private static void AppendPages(SavedMap __instance, string pFilePath)
+    {
+        Content.Autonomy.PopulationRegister.AppendPages(pFilePath);
+        WorldBlockFile.Append(__instance.mapStats.custom_data, pFilePath);
+    }
 
     [HarmonyPrefix, HarmonyPatch(typeof(SaveManager), nameof(SaveManager.loadData))]
     private static void ReadPages(SavedMap pData, string pPath) => PersonPages.Prepare(pData?.mapStats?.custom_data, pPath);

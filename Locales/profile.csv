@@ -363,3 +363,6 @@ Cultiway.UI.Memorial,故人志,Memorial
 Cultiway.Profile.HistoryBudget,限额 {0}M,Limit {0}M
 Cultiway.Profile.ReduceHistory,历史封卷预算。调低会永久清理超额旧卷，纪念卷保留。,Lower limits discard old volumes. Pinned volumes are kept.
 Cultiway.Profile.Associate,旧交,Acquaintance
+Cultiway.Profile.StandPose,起身,Stand
+Cultiway.Profile.SitPose,静坐,Sit
+Cultiway.Profile.ArchiveSizes,年表 {0:F1} KiB · 人物 {1:F1} KiB · 纪念 {2:F1} KiB · 待封 {3} 卷 · 已整理 {4} 条,Chronicle {0:F1} KiB · People {1:F1} KiB · Memorials {2:F1} KiB · Pending {3} · Reduced {4}

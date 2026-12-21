@@ -11,6 +11,17 @@ internal struct WorldSaveIdentity : IComponent
 {
     /// <summary>随机生成的稳定编号，与内存实体编号无关。</summary>
     public string Id;
+
+    /// <summary>新造实物首次出现在史册或留影时取得同一个存档键。</summary>
+    internal static string Key(Entity item)
+    {
+        if (!item.TryGetComponent(out WorldSaveIdentity identity))
+        {
+            identity = new WorldSaveIdentity { Id = System.Guid.NewGuid().ToString("N") };
+            item.AddComponent(identity);
+        }
+        return "object:" + identity.Id;
+    }
 }
 
 /// <summary>世界物件、知识定义和它们的连接。</summary>

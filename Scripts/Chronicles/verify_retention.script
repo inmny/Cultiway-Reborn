@@ -1,0 +1,49 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+using HarmonyLib;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Config.paused=true;
+Game.Resume();
+void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
+const long first = 50000000001L;
+Witness Person(long id, string role="") => new Witness(WorldChronicle.Person(id),"柳风",role);
+var t=typeof(People).Assembly.GetType("Cultiway.Content.Autonomy.Ancestry",true);
+object Call(string method,params object[] args) => AccessTools.Method(t,method).Invoke(null,args);
+var original=Call("CaptureWorldSave");
+var ids=(long[])Call("Retired");
+int remaining=0;
+try
+{
+    var chain=Enumerable.Range(0,8).ToDictionary(i=>first+i,i=>new[]{first+i+1,-1L});
+    chain[first+100]=new[]{first+101,-1L};
+    Call("RestoreWorldSave",chain);
+    foreach(var id in chain.Keys.Where(i=>i!=first)) Call("Retire",id);
+    var kept=(Dictionary<long,long[]>)Call("CaptureWorldSave");
+    remaining=kept.Count;
+    Check(remaining==5 && kept[first+4][0]==first+5 && !kept.ContainsKey(first+100),"血脉代数与断支");
+}
+finally
+{
+    Call("RestoreWorldSave",original);
+    Call("RestoreRetired",ids);
+}
+var book=new Chronicle(1,1);
+var moment=new HistoryStamp(15,1);
+var maker=Person(first);
+var blade=new Witness("object:blade-1","寒江剑","item");
+var smith=book.Append(new Fact(moment,"Forge",new[]{maker,blade}));
+var teacher=book.Append(new Fact(moment,"JoinMaster",new[]{maker,Person(first+1,"teacher")}));
+book.Append(new Fact(moment,"Forge",new[]{Person(first+2),new Witness("object:blade-2","寒江剑","item")}));
+for(int i=0;i<400;i++)book.Append(new Fact(moment,"Study",new[]{Person(first+3+i)},i.ToString(),major:true));
+book.Remember(new Fact(moment,"Departed",new[]{maker},"{}",1000000),Chronicle.Retention.Population);
+book.Watch(Person(first+123).Key,true);
+for(int i=0;i<400;i++)book.Remember(new Fact(moment,"Portrait",new[]{Person(first+2000000+i)},i.ToString()),Chronicle.Retention.Population);
+book.HistoryBudget=1024;
+book=Chronicle.Restore(book.Capture());
+Check(book.Departures(1)==1000000 && book.Memories(first+123).Single().Value==1 && book.Memories(first+122).Length==0,"纪念裁剪与纪年");
+Check(book.Read(blade.Key).Single().Id==smith.Id && book.Read(Person(first+1).Key).Single().Id==teacher.Id && book.Find(4)==null,"来源被覆盖或串名");
+Check(book.Total==403 && book.Totals(1)["Study"]==400,"压缩改写史实");
+return new {remaining,book.Total,book.Summarized,book.Reduced,book.SealedBytes};

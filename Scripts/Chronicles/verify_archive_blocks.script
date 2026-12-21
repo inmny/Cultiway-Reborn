@@ -1,0 +1,62 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Reflection;
+using Cultiway.Core.Chronicles;
+using HarmonyLib;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))throw new Exception();
+var root=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"isolated-archive");
+Directory.CreateDirectory(root);
+var file=Path.Combine(root,"map.wbox");
+var type=typeof(Chronicle).Assembly.GetType("Cultiway.Core.Persistence.WorldBlockFile",true);
+object Invoke(string name,object target,params object[] args)=>AccessTools.Method(type,name).Invoke(target,args);
+var pages=type.Assembly.GetType("Cultiway.Core.Persistence.PersonPages",true);
+var mode=AccessTools.Field(pages,"SavingFile");
+var data=new SaveCustomData();
+var first=new Chronicle(1,1);
+var second=new Chronicle(1,1);
+var actor=new Witness(WorldChronicle.Person(12000000000L),"归尘");
+void Fill(Chronicle book,int space)
+{
+    for(int i=1;i<=1024;i++)book.Append(new Fact(new HistoryStamp(i,i,space,i*8),"Found",new[]{actor},major:true));
+}
+await Task.WhenAll(Task.Run(()=>Fill(first,11)),Task.Run(()=>Fill(second,34)));
+if(first.Find(1).At.Space!=11 || second.Find(1).At.Space!=34)throw new Exception("同号串卷");
+var previous=mode.GetValue(null);
+ChronicleArchive archive;
+try
+{
+    mode.SetValue(null,true);
+    var writer=Invoke("Begin",null,data);
+    archive=(ChronicleArchive)AccessTools.Method(typeof(Chronicle),"Capture",new[]{type}).Invoke(first,new[]{writer});
+    Invoke("Mark",writer,data);
+    File.WriteAllBytes(file,new byte[]{1,2,3});
+    Invoke("Append",null,data,file);
+}
+finally { mode.SetValue(null,previous); }
+var start=(long)Invoke("Prepare",null,data,root);
+using(var reader=(IDisposable)Invoke("Find",null,data))
+{
+    var entry=archive.Directory.First();
+    var loaded=(Chronicle)AccessTools.Method(typeof(Chronicle),"Restore",new[]{typeof(ChronicleArchive),type}).Invoke(null,new object[]{archive,reader});
+    if(loaded.Find(192).At.Space!=11)throw new Exception("读取错位");
+    using(var bytes=new FileStream(file,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite))
+    {
+        bytes.Position=start+entry.Offset;
+        byte b=(byte)bytes.ReadByte();
+        bytes.Position--;
+        bytes.WriteByte((byte)(b^1));
+    }
+}
+Invoke("Prepare",null,data,root);
+bool rejected=false, saveRejected=false;
+using(var reader=(IDisposable)Invoke("Find",null,data))
+{
+    var damaged=(Chronicle)AccessTools.Method(typeof(Chronicle),"Restore",new[]{typeof(ChronicleArchive),type}).Invoke(null,new object[]{archive,reader});
+    try { damaged.Find(1); } catch(InvalidDataException) { rejected=true; }
+    try { damaged.Capture(); } catch(InvalidDataException) { saveRejected=true; }
+    if (!rejected || !saveRejected || damaged.Find(192).At.Space!=11 || second.Find(1).At.Space!=34)throw new Exception("坏卷没有隔离");
+}
+second.FinishArchives();
+return new {entries=archive.Directory.Length,rejected,saveRejected,worlds=2};

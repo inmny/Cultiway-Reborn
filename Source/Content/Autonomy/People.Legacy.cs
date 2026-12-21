@@ -33,10 +33,10 @@ public static partial class People
             long first = Chronicle.PersonId(f.Lead);
             if (f.Kind == "Contacts")
             {
-                var bytes = Convert.FromBase64String(f.Subject);
-                if (bytes.Length != (long)f.Value * sizeof(int)) continue;
-                int delta = BitConverter.ToInt32(bytes, (int)(id - first) * sizeof(int));
-                if (delta != 0) yield return (id + delta, "Associate", null);
+                int offset = (int)(id - first);
+                int delta = f.Values != null ? f.Values[offset] : BitConverter.ToInt32(Convert.FromBase64String(f.Subject),offset * sizeof(int));
+                if (long.TryParse(f.Reason, out long basis)) yield return (basis + delta, "Associate", null);
+                else if (delta != 0) yield return (id + delta, "Associate", null);
                 continue;
             }
             if (f.Kind == "Descent")
@@ -117,7 +117,7 @@ public static partial class People
         }
         var items = new HashSet<string>();
         foreach (var fact in book.Read(Person(id), 1024))
-            if (fact.Lead.Key == Person(id) && fact.At.Time <= departed.At.Time && fact.Kind is "Forge" or "Compose" or "Create")
+            if (fact.Lead.Key == Person(id) && fact.At.Time <= departed.At.Time && fact.Kind is "Forge" or "Compose" or "Create" or "Improve")
                 foreach (var party in fact.Parties)
                     if (party.Role is "item" or "work") items.Add(party.Key);
         var result = new SortedDictionary<long, Fact>();

@@ -25,14 +25,26 @@ public sealed partial class Chronicle
     private const long BroadWidth = PersonPages.Width * 1024L;
     private readonly long[] reduced = new long[4];
     private long memorySerial, memoryBytes, earlierBytes;
+    private readonly SortedDictionary<int,long> departures = new();
+    /// <summary>名册死亡按实际交割的人数统计，世纪总数独立于可整理的展示明细。</summary>
+    public long Departures(int century) { lock(sync) return departures.TryGetValue(century,out long value) ? value : 0; }
     private long budget = 256L * 1024 * 1024;
     /// <summary>封卷后按编码字节核算。热区、显式纪念和正在提交的尾块可超出目标。</summary>
     public long HistoryBudget
     {
         get { lock (sync) return budget; }
-        set { lock (sync) { budget = Math.Max(1024, value); Trim(); } }
+        set { lock (sync) { FinishArchives(); budget = Math.Max(1024, value); Trim(); } }
     }
     public long SealedBytes { get { lock (sync) return memoryBytes + earlierBytes; } }
+    /// <summary>仅统计已经完成的压缩块，按年表、人物和明确托付分项显示。</summary>
+    public (long Public, long Personal, long Pinned, int Pending) Storage()
+    {
+        lock (sync)
+        {
+            long pinned = memory[0].Sealed.Values.Sum(v => (long)v.Size);
+            return (earlierBytes, memoryBytes - pinned, pinned, packing.Count);
+        }
+    }
     public long Reduced { get { lock (sync) return reduced.Sum(); } }
 
     /// <summary>人物编号来自存档，独立于当前场景与原版对象。</summary>
@@ -51,7 +63,7 @@ public sealed partial class Chronicle
     }
 
     /// <summary>区间中的父母与子女一一对应。普通见证人的编号不随成员偏移。</summary>
-    private static int Extent(Fact item, Witness party) => item.Kind is "Descent" or "Departed" or "Contacts" &&
+    private static int Extent(Fact item, Witness party) => item.Kind is "Descent" or "Departed" or "Contacts" or "Experience" &&
         (party.Key == item.Lead.Key || party.Role == "parent" && item.Process == "paired") ? item.Value : 1;
 
     /// <summary>冻结一个观察结果。只在确认时调用，不触发新闻、因果或年度统计。</summary>
@@ -66,10 +78,15 @@ public sealed partial class Chronicle
         }
         lock (sync)
         {
+            if (item.Kind == "Departed")
+            {
+                int era = CenturyOf(item.At.Year);
+                departures.TryGetValue(era,out long total);
+                departures[era] = total + item.Value;
+            }
             var shelf = memory[(int)priority];
-            shelf.Tail.Items.Add(new Fact(++memorySerial, item, true));
-            shelf.Tail.Encoded = null;
-            if (shelf.Tail.Items.Count < BlockSize) return;
+            shelf.Tail.Add(new Fact(++memorySerial, item, true));
+            if (!shelf.Tail.Full) return;
             Seal(shelf, shelf.Tail);
             shelf.Tail = new Block();
             Trim();
@@ -91,11 +108,16 @@ public sealed partial class Chronicle
                     for (long group = first / 1024; group <= last / 1024; group++) pages.Add(~group);
                 else for (long p = first; p <= last; p++) pages.Add(p);
             }
-        var volume = new Volume(block) { Pages = pages.ToArray() };
+        var volume = new Volume(block, true) { Pages = pages.ToArray(), Protected = HasMemorial(block) };
+        RegisterMemory(shelf,volume);
+    }
+
+    private void RegisterMemory(MemoryShelf shelf, Volume volume)
+    {
         shelf.Sealed.Add(volume.First, volume);
-        if (shelf != memory[(int)Retention.Pinned] && !HasMemorial(block)) shelf.Reclaimable.Add(volume.First);
-        memoryBytes += volume.Data.Length;
-        foreach (long page in pages)
+        if (shelf != memory[(int)Retention.Pinned] ) shelf.Reclaimable.Add(volume.First);
+        QueueVolume(volume, true);
+        foreach (long page in volume.Pages)
         {
             if (!byPage.TryGetValue(page, out var set)) byPage[page] = set = new HashSet<Volume>();
             set.Add(volume);
@@ -112,11 +134,17 @@ public sealed partial class Chronicle
                 long first = PersonId(party);
                 if (first <= 0) continue;
                 int count = Extent(item, party);
-                if (count == 1 ? protectedPeople.Contains(first) : protectedPeople.GetViewBetween(first, first + count - 1).Any())
-                    return true;
+                if (count == 1 && protectedPeople.Contains(first)) return true;
+                if (count > 1)
+                    foreach (var id in protectedPeople.GetViewBetween(first, first+count-1))
+                        if (Present(item,id-first)) return true;
             }
         return false;
     }
+
+    private static bool Present(Fact item, long offset) => item.Kind != "Contacts" ||
+        item.Reason.Length != 0 || (item.Values != null ? item.Values[offset] != 0 :
+            BitConverter.ToInt32(Convert.FromBase64String(item.Subject), (int)offset * sizeof(int)) != 0);
 
     /// <summary>旧人新设纪念或撤销时仅重查所在页。尾块到封卷时统一判定。</summary>
     private void WatchMemories(string key, bool enabled)
@@ -133,8 +161,8 @@ public sealed partial class Chronicle
                 {
                     var shelf = memory[i];
                     if (!shelf.Sealed.ContainsKey(volume.First)) continue;
-                    if (HasMemorial(Open(volume))) shelf.Reclaimable.Remove(volume.First);
-                    else shelf.Reclaimable.Add(volume.First);
+                    volume.Protected = HasMemorial(Open(volume));
+                    shelf.Reclaimable.Add(volume.First);
                     break;
                 }
         }
@@ -149,28 +177,28 @@ public sealed partial class Chronicle
             while (shelf.Reclaimable.Count > 0 && memoryBytes > budget / 2)
             {
                 var oldest = shelf.Sealed[shelf.Reclaimable.Min];
+                if (oldest.Pending != null) break;
                 shelf.Reclaimable.Remove(oldest.First);
+                var kept = oldest.Protected ? KeepWatched(Open(oldest)) : null;
+                if (kept?.Items.Count == oldest.Count && kept.Items.SequenceEqual(Open(oldest).Items)) continue;
                 shelf.Sealed.Remove(oldest.First);
-                memoryBytes -= oldest.Data.Length;
-                reduced[i] += BlockSize;
+                memoryBytes -= oldest.Size;
+                reduced[i] += oldest.Count - (kept?.Items.Count ?? 0);
                 foreach (long page in oldest.Pages)
                 {
                     var set = byPage[page];
                     set.Remove(oldest);
                     if (set.Count == 0) byPage.Remove(page);
                 }
+                if (kept?.Items.Count > 0)
+                {
+                    kept.Compress();
+                    Seal(shelf,kept);
+                    shelf.Reclaimable.Remove(kept.Items[0].Id);
+                }
             }
         }
-        while (earlierBytes > budget / 2 && volumes.Count > 0)
-        {
-            int at = volumes.FindIndex(v => !v.Protected);
-            if (at < 0) break;
-            var old = volumes[at];
-            earlierBytes -= old.Data.Length;
-            volumes.RemoveAt(at);
-            archived -= old.Count;
-            Unindex(old);
-        }
+        TrimPublic();
     }
 
     /// <summary>锁内取卷引用和尾部快照，解压与个人匹配在锁外完成。</summary>
@@ -200,7 +228,7 @@ public sealed partial class Chronicle
                 {
                     var party = item.Parties[i];
                     long first = PersonId(party);
-                    if (first <= 0 || id < first || id - first >= Extent(item, party)) continue;
+                    if (first <= 0 || id < first || id - first >= Extent(item, party) || !Present(item,id-first)) continue;
                     result.Add(item);
                     break;
                 }
@@ -209,12 +237,14 @@ public sealed partial class Chronicle
     }
 
     /// <summary>存档只重打发生变化的尾块，旧块已封存。</summary>
-    private void SaveMemories(ChronicleArchive archive)
+    private void SaveMemories(ChronicleArchive archive, WorldBlockFile file)
     {
+        archive.Departures = new SortedDictionary<int,long>(departures);
+        archive.SealedCounts = memory.Select(s => s.Sealed.Count).ToArray();
         archive.MemorySerial = memorySerial;
         archive.HistoryBudget = budget;
         archive.Reduced = (long[])reduced.Clone();
-        archive.Memories = memory.Select(s => s.Sealed.Values.Select(v => v.Data).Concat(s.Tail.Items.Count == 0 ?
+        archive.Memories = memory.Select(s => (file == null ? s.Sealed.Values.Select(v => v.Export()) : Array.Empty<string>()).Concat(s.Tail.Items.Count == 0 ?
             Array.Empty<string>() : new[] { s.Tail.Pack() }).ToArray()).ToArray();
     }
 
@@ -224,6 +254,8 @@ public sealed partial class Chronicle
         if (archive.Memories == null) return;
         if (archive.Memories.Length != memory.Length || archive.Reduced?.Length != memory.Length || archive.HistoryBudget < 1024)
             throw new InvalidDataException("历史资料目录损坏");
+        if (archive.Departures != null) foreach (var kv in archive.Departures) departures.Add(kv.Key, kv.Value);
+        if (archive.SealedCounts != null && archive.SealedCounts.Length != memory.Length) throw new InvalidDataException("分卷层级有误");
         memorySerial = archive.MemorySerial;
         budget = archive.HistoryBudget;
         archive.Reduced.CopyTo(reduced, 0);
@@ -231,6 +263,7 @@ public sealed partial class Chronicle
         {
             long previous = 0;
             var shelf = memory[i];
+            int position = 0;
             foreach (var block in DecodeBlocks(archive.Memories[i]))
             {
                 if (shelf.Tail.Items.Count > 0) throw new InvalidDataException("历史资料尾块错位");
@@ -242,7 +275,9 @@ public sealed partial class Chronicle
                         if (PersonId(party) > long.MaxValue - Extent(item, party)) throw new InvalidDataException("历史区间越界");
                     previous = item.Id;
                 }
-                if (block.Items.Count == BlockSize) Seal(shelf, block);
+                bool sealedBlock = archive.SealedCounts == null ? block.Items.Count == BlockSize : archive.Directory == null && position < archive.SealedCounts[i];
+                position++;
+                if (sealedBlock) Seal(shelf, block);
                 else shelf.Tail = block;
             }
         }

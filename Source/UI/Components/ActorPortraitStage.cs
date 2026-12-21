@@ -32,8 +32,7 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         height = frame.rect.height;
         frame.gameObject.AddComponent<RectMask2D>();
         UiJournal.Art(frame, "FootShadow", width / 2 - 36, height * FootLevel - 6, 72, 14, UiResources.Shadow);
-        for (int i = 0; i < stars.Length; i++)
-            stars[i] = UiJournal.Block(frame, "Firefly", 0, 0, i % 3 == 0 ? 2 : 1, 1, UiJournal.Style.Gold);
+        CreateMotes(frame, stars);
         holder = UiJournal.Block(frame, "Portrait", 0, 0, width, height, Color.clear).rectTransform;
         SetupPainting();
         for (int i = 0; i < treasures.Length; i++)
@@ -184,6 +183,18 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         if (plant != null) DrawPlant();
         float time = Time.unscaledTime;
         PaintPose(time);
+        Drift(stars, time, width, height);
+        FloatEquipment(treasures, count, time, width, height, holder);
+    }
+
+    internal static void CreateMotes(RectTransform frame, Image[] stars)
+    {
+        for (int i = 0; i < stars.Length; i++)
+            stars[i] = UiJournal.Block(frame, "Firefly", 0, 0, i % 3 == 0 ? 2 : 1, 1, UiJournal.Style.Gold);
+    }
+
+    internal static void Drift(Image[] stars, float time, float width, float height)
+    {
         for (int i = 0; i < stars.Length; i++)
         {
             float phase = Mathf.Repeat(i * .618f + time * (.07f + i % 4 * .016f), 1);
@@ -194,11 +205,21 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
             tint.a = Mathf.Sin(phase * Mathf.PI);
             stars[i].color = tint;
         }
+    }
+
+    /// <summary>在面部高度从背后经过，在衣摆高度转到近处。只在交界时调换图层。</summary>
+    internal static void FloatEquipment(Image[] icons, int count, float time, float width, float height, RectTransform figure)
+    {
         for (int i = 0; i < count; i++)
         {
-            float phase = i * 2.1f + time;
-            treasures[i].rectTransform.anchoredPosition = new Vector2(
-                width * (i == 1 ? .82f : .18f) + 6 * Mathf.Sin(phase), -height * (.46f + i * .105f) + 5 * Mathf.Cos(phase));
+            float phase = i * (2 * Mathf.PI / count) + time * .85f;
+            float depth = Mathf.Sin(phase);
+            var rect = icons[i].rectTransform;
+            rect.anchoredPosition = new Vector2(Mathf.Round(width * (.5f + .34f * Mathf.Cos(phase))),
+                -Mathf.Round(height * (.49f + .25f * depth) + 4 * Mathf.Sin(phase * 3)));
+            rect.localScale = Vector3.one * (.92f + .12f * depth);
+            int plane = figure.GetSiblingIndex();
+            if ((rect.GetSiblingIndex() < plane) != (depth < 0)) rect.SetSiblingIndex(plane);
         }
     }
 }

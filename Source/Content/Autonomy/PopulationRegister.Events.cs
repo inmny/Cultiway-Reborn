@@ -42,15 +42,15 @@ internal static partial class PopulationRegister
         Pages.Keys.Where(key => !key.StartsWith("person.", StringComparison.Ordinal) && key != "actor.money");
 
     private const string EventsKey = "Cultiway.People.Events.1";
-    private static Dictionary<string,double> occasions;
-    private static Dictionary<string,double> Occasions
+    private static Dictionary<string, double> occasions;
+    private static Dictionary<string, double> Occasions
     {
         get
         {
             if (occasions != null) return occasions;
             string json = null;
             World.world.map_stats.custom_data?.get(EventsKey, out json);
-            return occasions = string.IsNullOrEmpty(json) ? new() : JsonConvert.DeserializeObject<Dictionary<string,double>>(json);
+            return occasions = string.IsNullOrEmpty(json) ? new() : JsonConvert.DeserializeObject<Dictionary<string, double>>(json);
         }
     }
 
@@ -59,7 +59,9 @@ internal static partial class PopulationRegister
     {
         if (string.IsNullOrWhiteSpace(relation) || partners == null || !Registered(city, first, partners.Length)) return false;
         string field = "relation." + relation;
-        if (Pages.Range(field, first, first + partners.Length).Any()) return false;
+        foreach (var part in Pages.Range(field, first, first + partners.Length))
+            for (long id = Math.Max(first, part.First); id < Math.Min(part.End, first + partners.Length); id++)
+                if (!part.Excluded(id)) return false;
         for (int i = 0; i < partners.Length; i++)
         {
             long partner = basis + partners[i] - first;
@@ -97,14 +99,14 @@ internal static partial class PopulationRegister
         var at = Core.Chronicles.WorldChronicle.Stamp(null);
         var site = to.getTile();
         var fact = Core.Chronicles.WorldChronicle.Book.Append(new Core.Chronicles.Fact(
-            new Core.Chronicles.HistoryStamp(at.Time, at.Year, x:site?.x ?? -1, y:site?.y ?? -1),"Migrate",
+            new Core.Chronicles.HistoryStamp(at.Time, at.Year, x: site?.x ?? -1, y: site?.y ?? -1), "Migrate",
             new[] { new Core.Chronicles.Witness("city:" + from.id,from.name),
-                new Core.Chronicles.Witness("city:" + to.id,to.name,"destination") }, value:count));
+                new Core.Chronicles.Witness("city:" + to.id,to.name,"destination") }, value: count));
         string key = "arrival/" + fact.Id + "/" + to.name;
         Occasions[key] = at.Time;
         var result = new Newtonsoft.Json.Linq.JObject { ["amount"] = 1 };
         foreach (var row in group.Residents)
-        foreach (var range in row.Units) Pages.Write("history." + key, range.First, range.Length, result);
+            foreach (var range in row.Units) Pages.Write("history." + key, range.First, range.Length, result);
     }
 
     /// <summary>经过明确提交的事件可以在演员接管后继续读取。</summary>
@@ -118,7 +120,61 @@ internal static partial class PopulationRegister
             if (Occasions.TryGetValue(key, out double time))
                 rows.Add((key, time, piece.Numeric ? piece.Number(id) : (int)piece.Value["amount"]));
         }
+        foreach (var entry in WorldChronicle.Book.Memories(id))
+        {
+            if (entry.Kind != "Experience") continue;
+            int at = (int)(id - Chronicle.PersonId(entry.Lead));
+            rows.Add((entry.Process, entry.At.Time, entry.Values[at]));
+        }
         return rows.OrderBy(row => row.Time).ThenBy(row => row.Event, StringComparer.Ordinal);
+    }
+
+    /// <summary>只搬走实际退场者的经历。幸存者保留原页，旧卷接管事件时间和已确认的结果。</summary>
+    private static void ArchiveExperiences(List<Members> runs)
+    {
+        foreach (var run in runs)
+        {
+            for (long from = run.First; from < run.End;)
+            {
+                long end = from + Math.Min(run.End - from, PersonPages.Width - from % PersonPages.Width);
+                foreach (string field in Pages.HistoryFields(from).ToArray())
+                {
+                    string key = field.Substring("history.".Length);
+                    if (!Occasions.TryGetValue(key, out double time)) continue;
+                    var stamp = new HistoryStamp(time, WorldCalendar.Year(time));
+                    bool changed = false;
+                    foreach (var part in Pages.Range(field, from, end))
+                    {
+                        long first = Math.Max(part.First, from);
+                        int count = (int)(Math.Min(part.End, end) - first);
+                        var values = new int[count];
+                        if (part.Numeric)
+                        {
+                            if (part.Numbers != null) Array.Copy(part.Numbers, (int)(first - part.First), values, 0, count);
+                            else
+                            {
+                                var bytes = part.Small ?? part.Disk.Read(part);
+                                int start = (int)(first - part.First);
+                                for (int i = 0; i < count; i++) values[i] = bytes[start + i];
+                            }
+                        }
+                        else
+                        {
+                            int amount = (int)part.Value["amount"];
+                            for (int i = 0; i < count; i++) values[i] = amount;
+                        }
+                        var who = new Witness(WorldChronicle.Person(first), null);
+                        WorldChronicle.Book.Remember(new Fact(stamp, "Experience", new[] { who }, value: count, process: key)
+                        { Values = values }, Chronicle.Retention.Population);
+                        changed = true;
+                    }
+                    if (!changed) continue;
+                    Pages.Write(field, from, (int)(end - from), erase: true);
+                    if (!Pages.ContainsField(field)) Occasions.Remove(key);
+                }
+                from = end;
+            }
+        }
     }
 
     /// <summary>人物死亡后解除双方的有效边，保留已发生的履历。</summary>
@@ -126,63 +182,38 @@ internal static partial class PopulationRegister
 
     private static void EndLinks(List<Members> runs, bool confirmed = true)
     {
-        foreach (string field in Pages.Keys)
+        if (confirmed && WorldChronicle.Active) ArchiveExperiences(runs);
+        foreach (string field in Pages.MutableFields)
         {
-            if (field.StartsWith("history.", StringComparison.Ordinal)) continue;
             if (field.StartsWith("relation.", StringComparison.Ordinal))
             {
                 EndPairs(field, runs, confirmed);
                 continue;
             }
             foreach (var run in runs)
-            foreach (var part in Pages.Range(field, run.First, run.End).ToArray())
-            {
-                long from = Math.Max(run.First, part.First), to = Math.Min(run.End, part.End);
-                Pages.Write(field, from, (int)(to - from), erase: true);
-            }
+                foreach (var part in Pages.Range(field, run.First, run.End).ToArray())
+                {
+                    long from = Math.Max(run.First, part.First), to = Math.Min(run.End, part.End);
+                    Pages.Write(field, from, (int)(to - from), erase: true);
+                }
         }
     }
 
-    /// <summary>先标记同一批中的两端，按受影响的页一次切分。两人同时离世时各自只留一个偏移。</summary>
+    /// <summary>一次交割有效关系，后台封卷时再压缩。零偏移代表本次未触及。</summary>
     private static void EndPairs(string field, List<Members> runs, bool confirmed)
     {
-        const int width = PersonPages.Width;
-        var marks = new Dictionary<long, int[]>();
-        foreach (var run in runs)
-        foreach (var part in Pages.Range(field, run.First, run.End))
-        {
-            long end = Math.Min(run.End, part.End);
-            for (long id = Math.Max(run.First, part.First); id < end; id++)
-            {
-                long other = part.Basis + part.Number(id);
-                Mark(id, other);
-                Mark(other, id);
-            }
-        }
-        if (marks.Count == 0) return;
-        if (confirmed && WorldChronicle.Active)
-        {
-            var at = WorldChronicle.Stamp(null);
-            string relation = field.Substring("relation.".Length);
-            foreach (var entry in marks)
-            {
-                var values = entry.Value;
-                int first = Array.FindIndex(values, delta => delta != 0);
-                int length = Array.FindLastIndex(values, delta => delta != 0) - first + 1;
-                var data = new byte[length * sizeof(int)];
-                Buffer.BlockCopy(values, first * sizeof(int), data, 0, data.Length);
-                var owner = new Witness(WorldChronicle.Person(entry.Key * width + first), null);
-                WorldChronicle.Book.Remember(new Fact(at, "Contacts", new[] { owner },
-                    Convert.ToBase64String(data), length, relation), Chronicle.Retention.Lineage);
-            }
-        }
-        Pages.EraseMarked(field, marks);
+        var lost = new PersonPages.Selection();
+        foreach (var run in runs) lost.Add(run.First, run.End);
+        bool record = confirmed && WorldChronicle.Active;
+        var at = record ? WorldChronicle.Stamp(null) : default;
+        string relation = field.Substring("relation.".Length);
+        Pages.RetirePairs(field, lost, record ? Archive : null);
 
-        void Mark(long id, long other)
+        void Archive(long first, int[] values, long basis)
         {
-            long page = id / width;
-            if (!marks.TryGetValue(page, out var values)) marks[page] = values = new int[width];
-            values[id % width] = checked((int)(other - id));
+            var who = new Witness(WorldChronicle.Person(first), null);
+            WorldChronicle.Book.Remember(new Fact(at, "Contacts", new[] { who }, value: values.Length, process: relation, reason: basis == 0 ? null : basis.ToString())
+            { Values = values }, Chronicle.Retention.Lineage);
         }
     }
 }

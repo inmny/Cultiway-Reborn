@@ -160,7 +160,15 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         Refresh();
     }
 
-    private void ShowBudget() => storage.Text.text = string.Format(Cultiway.UI.CreatureInfoPages.ActorOverview.T("HistoryBudget"), book.HistoryBudget >> 20);
+    private void ShowBudget()
+    {
+        var stats = book.Storage();
+        storage.Text.text = string.Format(Cultiway.UI.CreatureInfoPages.ActorOverview.T("HistoryBudget"), book.HistoryBudget >> 20);
+        var text = string.Format(Cultiway.UI.CreatureInfoPages.ActorOverview.T("ArchiveSizes"),
+            stats.Public / 1024d, stats.Personal / 1024d, stats.Pinned / 1024d, stats.Pending, book.Reduced);
+        UiTooltip.Set(storage.Button.gameObject, storage.Text.text, text);
+        storage.Button.GetComponent<TipButton>().showOnClick = false;
+    }
 
     private void SetBudget(long mib)
     {

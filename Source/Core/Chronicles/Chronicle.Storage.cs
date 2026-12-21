@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Core.Persistence;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -10,6 +11,9 @@ namespace Cultiway.Core.Chronicles;
 /// <summary>世界存档段。完整块复用压缩文本，当前尾块仅在变更后重新生成。</summary>
 public sealed class ChronicleArchive
 {
+    public ChronicleIndex[] Directory;
+    public int[] SealedCounts;
+    public SortedDictionary<int, long> Departures;
     public long Last;
     public int NormalLimit, MajorLimit;
     public string[] Watch;
@@ -38,16 +42,46 @@ public sealed partial class Chronicle
     }
 
     /// <summary>旧卷只在访问时解开。散列仅用于排除无关块，命中后仍比对原键。</summary>
-    private sealed class Volume(Block block)
+    private sealed class Volume
     {
-        internal readonly string Data = block.Pack();
-        internal readonly int Count = block.Items.Count;
-        internal bool Protected;
+        internal volatile Block Pending;
+        internal int Size => Entry?.Length ?? Raw?.Length ?? 0;
+        internal ChronicleIndex Entry;
+        internal WorldBlockFile File;
+        internal byte[] Raw;
+        internal byte[] Bytes() => Raw ?? File.Read(Entry.Offset, Entry.Length, Entry.Digest);
+        internal string Export() => Convert.ToBase64String(Bytes());
+        internal readonly int Count;
+        internal bool Protected, HasSource, Compacted;
         internal long[] Pages;
-        internal readonly long First = block.Items[0].Id;
-        internal readonly long Last = block.Items[block.Items.Count - 1].Id;
-        internal readonly int[] names = block.Items.SelectMany(Keys).Select(k => k.GetHashCode()).Distinct().OrderBy(x => x).ToArray();
-        internal bool Includes(string key) => string.IsNullOrEmpty(key) || Array.BinarySearch(names, key.GetHashCode()) >= 0;
+        internal readonly long First, Last;
+        internal readonly int[] names;
+
+        internal Volume(Block block, bool personal = false)
+        {
+            First = block.Items[0].Id;
+            Last = block.Items[block.Items.Count - 1].Id;
+            Count = block.Items.Count;
+            HasSource = !personal && block.Items.Any(IsSource);
+            if (block.Packed == null) Pending = block;
+            else Raw = block.Packed;
+            names = personal ? Array.Empty<int>() : block.Items.SelectMany(Keys).Select(KeyCode).Distinct().OrderBy(x => x).ToArray();
+        }
+
+        internal Volume(ChronicleIndex index, WorldBlockFile file)
+        {
+            Entry = index;
+            File = file;
+            Count = index.Count;
+            First = index.First;
+            Last = index.Last;
+            names = index.Keys;
+            Pages = index.Pages;
+            Protected = index.Protected;
+            HasSource = index.HasSource;
+            Compacted = index.Compacted;
+        }
+        internal bool Includes(string key) => string.IsNullOrEmpty(key) || Array.BinarySearch(names, KeyCode(key)) >= 0;
     }
 
     // 每份存档独立缓存少量旧卷。查询线程不在索引锁内解压。
@@ -55,10 +89,11 @@ public sealed partial class Chronicle
     private int victim;
     private Block Open(Volume volume)
     {
+        if (volume.Pending is { } pending) return pending;
         lock (recent)
             foreach (var entry in recent)
                 if (entry.Volume == volume) return entry.Block;
-        var block = Block.Unpack(volume.Data, true);
+        var block = Block.Unpack(volume.Bytes(), true);
         lock (recent)
         {
             recent[victim] = (volume, block);
@@ -73,13 +108,24 @@ public sealed partial class Chronicle
     private void IndexVolume(Block block)
     {
         var volume = new Volume(block) { Protected = block.Items.Any(x => x.Parties.Any(p => watched.Contains(p.Key))) };
-        volumes.Add(volume);
+        RegisterVolume(volume);
+    }
+
+    private void RegisterVolume(Volume volume, int position = -1)
+    {
+        if (position < 0) volumes.Add(volume);
+        else volumes.Insert(position, volume);
         archived += volume.Count;
-        earlierBytes += volume.Data.Length;
+        QueueVolume(volume, false);
         foreach (int hash in volume.names)
         {
             if (!past.TryGetValue(hash, out var list)) past[hash] = list = new List<Volume>();
-            list.Add(volume);
+            if (position < 0) list.Add(volume);
+            else
+            {
+                int next = list.FindIndex(item => item.First > volume.First);
+                list.Insert(next < 0 ? list.Count : next, volume);
+            }
         }
     }
 
@@ -99,7 +145,7 @@ public sealed partial class Chronicle
     private void Store(Fact fact)
     {
         var shelf = fact.Major ? milestones : ordinary;
-        if (shelf.Tail == null || shelf.Tail.Items.Count == BlockSize)
+        if (shelf.Tail == null || shelf.Tail.Full)
         {
             if (shelf.Blocks.Count == shelf.Limit)
             {
@@ -125,8 +171,7 @@ public sealed partial class Chronicle
             }
             shelf.Blocks.Enqueue(shelf.Tail = new Block());
         }
-        shelf.Tail.Items.Add(fact);
-        shelf.Tail.Encoded = null;
+        shelf.Tail.Add(fact);
     }
 
     /// <summary>按块压缩名称与身份重复的事实，避免为每位读者持久化一篇正文。</summary>
@@ -134,16 +179,38 @@ public sealed partial class Chronicle
     {
         internal readonly List<Fact> Items = new(BlockSize);
         internal string Encoded;
-
-        internal string Pack()
+        internal byte[] Packed;
+        internal int Weight;
+        internal bool Full => Items.Count == BlockSize || Weight >= 128 * 1024;
+        internal void Add(Fact item)
         {
-            if (Encoded != null) return Encoded;
+            Items.Add(item);
+            Weight += 64 + (item.Subject.Length + item.Process.Length + item.Reason.Length) * sizeof(char)
+                + (item.Values?.Length ?? 0) * sizeof(int);
+            for (int i = 0; i < item.Parties.Count; i++)
+            {
+                var party = item.Parties[i];
+                Weight += (party.Key.Length + party.Name.Length + party.Role.Length) * sizeof(char);
+            }
+            if (item.Attachments != null)
+                foreach (string text in item.Attachments) Weight += text.Length * sizeof(char);
+            Encoded = null;
+            Packed = null;
+        }
+
+        internal string Pack() => Encoded ??= Convert.ToBase64String(Compress());
+
+        internal byte[] Compress()
+        {
+            if (Packed != null) return Packed;
             using var stream = new MemoryStream();
             using (var gzip = new GZipStream(stream, CompressionLevel.Fastest, true))
             using (var output = new BinaryWriter(gzip, Encoding.UTF8))
             {
                 // 正数是首版块长。新版的标识放在块内，旧卷无须全量重新打包。
-                output.Write(-2);
+                // 有器物时才增加卷内字典。相同模板改装后产生独立条目。
+                var resources = Items.Any(f => f.Attachments != null) ? new Dictionary<string, int>() : null;
+                output.Write(resources == null ? -3 : -4);
                 output.Write(Items.Count);
                 foreach (var f in Items)
                 {
@@ -156,7 +223,23 @@ public sealed partial class Chronicle
                     output.Write(f.At.Y);
                     output.Write(f.Kind);
                     output.Write(f.Subject);
+                    if (resources != null)
+                    {
+                        output.Write(checked((byte)(f.Attachments?.Length ?? 0)));
+                        foreach (string part in f.Attachments ?? Array.Empty<string>())
+                        {
+                            if (resources.TryGetValue(part, out int slot)) output.Write(slot);
+                            else
+                            {
+                                resources.Add(part, resources.Count);
+                                output.Write(-1);
+                                output.Write(part);
+                            }
+                        }
+                    }
                     output.Write(f.Value);
+                    output.Write(f.Values != null);
+                    if (f.Values != null) NumberColumn.Write(output, f.Values);
                     output.Write(f.Process);
                     output.Write(f.Cause);
                     output.Write(f.Reason);
@@ -175,17 +258,26 @@ public sealed partial class Chronicle
                     }
                 }
             }
-            return Encoded = Convert.ToBase64String(stream.GetBuffer(), 0, checked((int)stream.Length));
+            return Packed = stream.ToArray();
         }
 
         internal static Block Unpack(string text, bool major)
         {
-            var block = new Block { Encoded = text };
-            using var bytes = new MemoryStream(Convert.FromBase64String(text));
+            var block = Unpack(Convert.FromBase64String(text), major);
+            block.Encoded = text;
+            return block;
+        }
+
+        internal static Block Unpack(byte[] raw, bool major)
+        {
+            var block = new Block();
+            using var bytes = new MemoryStream(raw);
             using var gzip = new GZipStream(bytes, CompressionMode.Decompress);
             using var input = new BinaryReader(gzip, Encoding.UTF8);
             int count = input.ReadInt32();
-            bool extended = count == -2;
+            var resources = count == -4 ? new List<string>() : null;
+            bool numbers = count is -3 or -4;
+            bool extended = numbers || count == -2;
             if (extended) count = input.ReadInt32();
             if (count < 1 || count > BlockSize) throw new InvalidDataException("史册块长度错误");
             for (int i = 0; i < count; i++)
@@ -194,7 +286,25 @@ public sealed partial class Chronicle
                 var at = new HistoryStamp(input.ReadDouble(), input.ReadInt32(), input.ReadInt64(), input.ReadDouble(),
                     input.ReadInt32(), input.ReadInt32());
                 string kind = input.ReadString(), subject = input.ReadString();
+                string[] attachments = null;
+                int size = resources == null ? 0 : input.ReadByte();
+                if (size > 0)
+                {
+                    attachments = new string[size];
+                    for (int j = 0; j < size; j++)
+                    {
+                        int index = input.ReadInt32();
+                        if (index == -1)
+                        {
+                            index = resources.Count;
+                            resources.Add(input.ReadString());
+                        }
+                        if ((uint)index >= resources.Count) throw new InvalidDataException("史册构造引用错误");
+                        attachments[j] = resources[index];
+                    }
+                }
                 int amount = input.ReadInt32();
+                var values = numbers && input.ReadBoolean() ? NumberColumn.Read(input, amount) : null;
                 string process = input.ReadString();
                 long cause = input.ReadInt64();
                 if (cause < 0 || cause >= id) throw new InvalidDataException("史册因果倒置");
@@ -210,17 +320,22 @@ public sealed partial class Chronicle
                 var parties = new Witness[input.ReadByte()];
                 for (int p = 0; p < parties.Length; p++)
                     parties[p] = new Witness(input.ReadString(), input.ReadString(), input.ReadString());
-                block.Items.Add(new Fact(id, new Fact(at, kind, parties, subject, amount, process, cause, reason: reason, links: links), major));
+                block.Add(new Fact(id, new Fact(at, kind, parties, subject, amount, process, cause, reason: reason, links: links)
+                { Values = values, Attachments = attachments }, major));
             }
             if (gzip.ReadByte() != -1) throw new InvalidDataException("史册块末尾有多余数据");
+            block.Packed = raw;
             return block;
         }
     }
 
-    public ChronicleArchive Capture()
+    public ChronicleArchive Capture() => Capture(null);
+
+    internal ChronicleArchive Capture(WorldBlockFile file)
     {
         lock (sync)
         {
+            FinishArchives();
             var archive = new ChronicleArchive
             {
                 NormalLimit = ordinary.Limit,
@@ -228,18 +343,21 @@ public sealed partial class Chronicle
                 Last = sequence,
                 Watch = watched.ToArray(),
                 Periods = new(),
-                Earlier = volumes.Select(v => v.Data).ToArray(),
+                Earlier = file == null ? volumes.Select(v => v.Export()).ToArray() : Array.Empty<string>(),
                 Ordinary = ordinary.Blocks.Select(b => b.Pack()).ToArray(),
                 Milestones = milestones.Blocks.Select(b => b.Pack()).ToArray()
             };
             foreach (var pair in centuries) archive.Periods.Add(pair.Key, new(pair.Value));
-            SaveMemories(archive);
+            SaveMemories(archive, file);
+            if (file != null) archive.Directory = WriteDirectory(file);
             return archive;
         }
     }
 
     /// <summary>先在新实例完整校验，避免坏档污染正在读取的历史。</summary>
-    public static Chronicle Restore(ChronicleArchive archive)
+    public static Chronicle Restore(ChronicleArchive archive) => Restore(archive, null);
+
+    internal static Chronicle Restore(ChronicleArchive archive, WorldBlockFile file)
     {
         var book = new Chronicle(archive.NormalLimit, archive.MajorLimit) { sequence = archive.Last };
         foreach (var key in archive.Watch) book.Watch(key, true);
@@ -276,6 +394,7 @@ public sealed partial class Chronicle
         foreach (var f in book.ordinary.Blocks.Concat(book.milestones.Blocks).SelectMany(b => b.Items).OrderBy(f => f.Id))
             book.Index(f);
         book.LoadMemories(archive);
+        book.LoadDirectory(archive.Directory, file);
         book.Trim();
         return book;
     }

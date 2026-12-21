@@ -132,6 +132,7 @@ public sealed class PersonSnapshot
         if (!columns.TryGetValue(key, out int at)) return PersonMissing.Unknown;
         if (part.Columns[at] is PersonPages.Piece piece)
         {
+            if (piece.Excluded(id)) return PersonMissing.Absent;
             if (piece.Basis != 0) return piece.Basis + piece.Number(id);
             return piece.Number(id);
         }
@@ -300,7 +301,7 @@ public sealed class PersonSnapshot
             bool Constant(string key) => key != "id" && key != "actor.id" && columns.TryGetValue(key, out int at) &&
                 block.Columns[at] is not (null or PersonPages.Piece);
             if (hasNumbers && (where == null || where.Fields.All(Constant)) && (group == null || Constant(group)) &&
-                after == null && sort != "id" && block.Columns[columns[sort]] is PersonPages.Piece { Basis: 0 } numbers)
+                after == null && sort != "id" && block.Columns[columns[sort]] is PersonPages.Piece { Basis: 0, Removed: null } numbers)
             {
                 bool? match = where == null ? true : where.Match(read);
                 if (!match.HasValue) page.Unknown += block.Length;

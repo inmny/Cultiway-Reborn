@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Persistence;
+using Cultiway.Content.Extensions;
 using Cultiway.Core;
 using Cultiway.Core.Chronicles;
 using Cultiway.Core.Components;
@@ -31,6 +32,34 @@ internal sealed class PortraitRecord
     {
         var moments = ActorChronicle.Legacy(data);
         return moments.Count == 0 ? null : moments;
+    }
+
+    /// <summary>当时佩戴的实物与当时的装配分开保存，换件和易主都不会改写旧像。</summary>
+    internal sealed class Ornament
+    {
+        public string Key, Name;
+        public Components.ArtifactAppearance Shape;
+    }
+
+    internal static string[] CaptureEquipment(Actor actor)
+    {
+        return actor.TryReadExtend(out var owner) && owner.HasEquippedArtifacts()
+            ? CaptureEquipment(owner.GetEquippedArtifacts()) : null;
+    }
+
+    internal static string[] CaptureEquipment(IEnumerable<Entity> equipped)
+    {
+        var records = new List<string>();
+        foreach (var item in equipped)
+        {
+            if (item.IsNull || !item.TryGetComponent(out Components.ArtifactAppearance shape)) continue;
+            records.Add(JsonConvert.SerializeObject(new Ornament
+            {
+                Key = WorldSaveIdentity.Key(item), Name = Cultiway.UI.CreatureInfoPages.InventoryPage.Name(item), Shape = shape
+            }));
+            if (records.Count == Cultiway.UI.CreatureInfoPages.ActorProfile.MaxArtifacts) break;
+        }
+        return records.Count == 0 ? null : records.ToArray();
     }
 
     /// <summary>从当前窗口实际使用的原版帧提取小图，不读取屏幕。</summary>
@@ -156,7 +185,8 @@ public static partial class People
         var tier = pin || actor.isFavorite() || WorldChronicle.Book.Watching(Person(actor.id)) ? Chronicle.Retention.Pinned : Chronicle.Retention.Life;
         var image = PortraitRecord.Capture(actor, stage, tier == Chronicle.Retention.Pinned);
         image.Through = WorldChronicle.Book.Total;
-        WorldChronicle.Book.Remember(new Fact(Stamp(actor), "Portrait", PortraitContext(actor).ToArray(), JsonConvert.SerializeObject(image)), tier);
+        WorldChronicle.Book.Remember(new Fact(Stamp(actor), "Portrait", PortraitContext(actor).ToArray(), JsonConvert.SerializeObject(image))
+            { Attachments = PortraitRecord.CaptureEquipment(actor) }, tier);
     }
 
     /// <summary>原版释放装备、伴侣与师徒之前只取必要的值。</summary>
@@ -177,7 +207,8 @@ public static partial class People
         };
         var picture = PortraitRecord.Capture(actor, null, protect || actor.isKing());
         picture.Legacy = PortraitRecord.ReadLegacy(actor.data);
-        snapshot.Person = new Fact(at, "Departed", witnesses.ToArray(), JsonConvert.SerializeObject(picture), 1);
+        snapshot.Person = new Fact(at, "Departed", witnesses.ToArray(), JsonConvert.SerializeObject(picture), 1)
+            { Attachments = PortraitRecord.CaptureEquipment(actor) };
         void Link(long id, string role)
         {
             if (id <= 0 || id == actor.id) return;
@@ -217,11 +248,13 @@ public static partial class People
     /// <summary>与原版计数使用同一确认时点。死因来自最终受击记录。</summary>
     internal static void ConfirmDeath(Actor actor, AttackType cause)
     {
+        Ancestry.Retire(actor.id);
         if (!pending.TryGetValue(actor, out var record)) return;
         pending.Remove(actor);
         if (WorldChronicle.Book != record.World) return;
         var item = record.Person;
-        WorldChronicle.Book.Remember(new Fact(item.At, item.Kind, item.Parties.ToArray(), item.Subject, 1, reason: cause.ToString()), record.Priority);
+        WorldChronicle.Book.Remember(new Fact(item.At, item.Kind, item.Parties.ToArray(), item.Subject, 1, reason: cause.ToString())
+            { Attachments = item.Attachments }, record.Priority);
         foreach (var link in record.Relations) WorldChronicle.Book.Remember(link, record.Priority);
     }
 

@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Autonomy;
+using Cultiway.Content.Artifacts;
+using Newtonsoft.Json;
 using Cultiway.Content.UI.Atlas;
 using Cultiway.Core.Chronicles;
 using Cultiway.UI;
@@ -31,7 +33,13 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
     private readonly Tab[] tabs = new Tab[4];
     private Tab previous, next, watch, back, period, native;
     private Text heading, stamp, rank, signature, page, note, cause;
-    private Image sprite;
+    private Image sprite, weapon;
+    private RectTransform figure;
+    private readonly Image[] ornaments = new Image[Cultiway.UI.CreatureInfoPages.ActorProfile.MaxArtifacts];
+    private readonly Image[] motes = new Image[18];
+    private Tab stance;
+    private int equipped, paintedFrame = -1;
+    private bool meditating;
     private RawImage painting;
     private Texture2D owned;
     private bool original;
@@ -85,12 +93,26 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
             };
         });
         var stage = journal.Stage;
-        sprite = Block(stage, "OldFrame", 64, 47, 118, 118, Color.white);
+        ActorPortraitStage.CreateMotes(stage, motes);
+        figure = Block(stage, "Portrait", 0, 0, 246, 200, Color.clear).rectTransform;
+        sprite = Block(figure, "OldFrame", 64, 47, 118, 118, Color.white);
         sprite.preserveAspect = true;
         painting = new GameObject("InkPortrait", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-        painting.transform.SetParent(stage, false);
+        painting.transform.SetParent(figure, false);
         painting.raycastTarget = false;
         Place(painting.rectTransform, 27, 22, 192, 168);
+        weapon = Block(figure, "Weapon", 137, 58, 92, 92, Color.white);
+        weapon.preserveAspect = true;
+        for (int i = 0; i < ornaments.Length; i++)
+        {
+            ornaments[i] = Block(stage, "Equipped", 0, 0, 52, 52, Color.white);
+            ornaments[i].preserveAspect = true;
+        }
+        stance = new Tab(stage, "Stance", 6, 2, 62, 24, null, () =>
+        {
+            meditating = !meditating;
+            Pose();
+        });
         Art(stage, "Signer", 36, 171, 174, 31, UiInk.Wash);
         signature = Label(stage, "Name", 42, 171, 162, 31, 16, Style.Ivory, TextAnchor.MiddleCenter);
         signature.color = Style.Ivory;
@@ -102,7 +124,7 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
         Art(stage, "DateWash", 49, 214, 148, 31, UiInk.Wash);
         page = Label(stage, "Time", 52, 217, 142, 26, 11, Style.Ivory, TextAnchor.MiddleCenter);
         page.color = Style.Ivory;
-        native = new Tab(stage, "Appearance", 164, 2, 76, 24, null, () => { original = !original; ShowFrame(index); });
+        native = new Tab(stage, "Appearance", 164, 2, 76, 24, null, () => { original = !original; DisplayAppearance(); });
         var paper = journal.Details;
         heading = Label(paper, "Name", 3, 5, 246, 35, 17, Style.Gold);
         heading.supportRichText = false;
@@ -172,7 +194,7 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
         facts = People.Biography(id, title);
         title ??= facts.SelectMany(f => f.Parties).FirstOrDefault(w => Chronicle.PersonId(w) == id).Name;
         subject = new Witness(WorldChronicle.Person(id), string.IsNullOrEmpty(title) ? "#" + id : title);
-        original = false;
+        original = meditating = false;
         back.Text.text = "<  " + T("Back");
         back.Select(false, trail.Count > 0);
         Select(chapter);
@@ -225,12 +247,28 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
         stamp.text = moment == null ? "" : string.Format(T("PictureIndex"), index + 1, images.Length);
         sprite.sprite = model?.Render(person, out owned);
         sprite.enabled = sprite.sprite != null;
-        if (model?.Adult == true && model.Scholar && !original)
+        if (model?.Adult == true && model.Scholar)
             painting.texture = ActorPortraitStage.Paint(model.Sex == ActorSex.Female, model.Skin, model.Shade, ColorAsset.getExistingColorAsset(model.Dye ?? "")?.getColorMainSecond() ?? Color.white);
-        painting.enabled = painting.texture != null;
-        if (painting.enabled) sprite.enabled = false;
-        native.Button.gameObject.SetActive(model?.Scholar == true && model.Adult);
-        native.Text.text = T(original ? "Painting" : "Costume");
+        if (!string.IsNullOrEmpty(model?.Weapon))
+        {
+            ActorPortraitStage.BindWeapon(weapon, AssetManager.items.get(model.Weapon), ColorAsset.getExistingColorAsset(model.Dye ?? ""));
+        }
+        if (moment?.Attachments != null)
+        {
+            foreach (string part in moment.Attachments)
+            {
+                if (equipped == ornaments.Length) break;
+                var item = JsonConvert.DeserializeObject<PortraitRecord.Ornament>(part);
+                var icon = ArtifactAppearanceRenderer.HistoricalIcon(item.Shape);
+                if (icon == null) continue;
+                var display = ornaments[equipped++];
+                display.sprite = icon;
+                display.enabled = true;
+                UiTooltip.Set(display.gameObject, item.Name, page.text);
+                display.gameObject.GetComponent<TipButton>().showOnClick = false;
+            }
+        }
+        DisplayAppearance();
         var evidence = facts.Where(f => moment == null || f.At.Time <= moment.At.Time &&
             (model.Through < 0 || f.Id <= model.Through)).ToArray();
         var level = evidence.FirstOrDefault(f => f.Lead.Key == subject.Key && f.Kind is "Advance" or "Granted")?.Role("level").Name;
@@ -258,14 +296,47 @@ public sealed class WindowMemorial : AbstractWideWindow<WindowMemorial>
         ShowPin();
     }
 
+    /// <summary>同一时期保留两种图像，换装束只切可见层，不重建图集。</summary>
+    private void DisplayAppearance()
+    {
+        painting.enabled = painting.texture != null && !original;
+        sprite.enabled = !painting.enabled && sprite.sprite != null;
+        native.Button.gameObject.SetActive(painting.texture != null);
+        native.Text.text = T(original ? "Painting" : "Costume");
+        stance.Button.gameObject.SetActive(painting.enabled);
+        Place(weapon.rectTransform, painting.enabled ? 137 : 134, painting.enabled ? 58 : 63, 92, 92);
+        Pose();
+    }
+
+    private void Pose()
+    {
+        weapon.enabled = weapon.sprite != null && !(painting.enabled && meditating);
+        stance.Text.text = T(meditating ? "StandPose" : "SitPose");
+        ActorPortraitStage.PaintPose(painting, Time.unscaledTime, meditating, ref paintedFrame);
+    }
+
     private void Update()
     {
         if (book != null && book != WorldChronicle.Book) { GetComponent<ScrollWindow>().clickHide(); return; }
-        if (painting != null && painting.enabled) painting.uvRect = ActorPortraitStage.PoseFrame((int)(Time.unscaledTime * 5) % 16);
+        if (book == null || mode != 0 || !figure.gameObject.activeInHierarchy) return;
+        float time = Time.unscaledTime;
+        ActorPortraitStage.PaintPose(painting, time, meditating, ref paintedFrame);
+        ActorPortraitStage.FloatEquipment(ornaments, equipped, time, 246, 190, figure);
+        ActorPortraitStage.Drift(motes, time, 246, 190);
     }
 
     private void ClearFrame()
     {
+        paintedFrame = -1;
+        weapon.sprite = null;
+        weapon.enabled = false;
+        equipped = 0;
+        foreach (var item in ornaments)
+        {
+            item.sprite = null;
+            item.enabled = false;
+            UiTooltip.Clear(item.gameObject);
+        }
         if (owned != null) { Destroy(sprite.sprite); Destroy(owned); owned = null; }
         if (painting.texture != null) Destroy(painting.texture);
         painting.texture = null;

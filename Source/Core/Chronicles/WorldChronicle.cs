@@ -12,9 +12,13 @@ public static class WorldChronicle
     internal static void Initialize(WorldSaveCoordinator saves)
     {
         saves.World.Register(new SaveSection<MapBox, ChronicleArchive>("chronicles", "世界史册", 1,
-            _ => Book.Capture(), (_, data) => Book = Chronicle.Restore(data))
+            _ => Book.Capture(saves.Blocks), (_, data) => Book = Chronicle.Restore(data, saves.Blocks))
         { BeforeActors = true });
-        saves.WorldCleared += () => Book = new Chronicle();
+        saves.WorldCleared += () =>
+        {
+            Book.ReleaseArchives();
+            Book = new Chronicle();
+        };
     }
 
     public static string Person(long id) => "actor:" + id;

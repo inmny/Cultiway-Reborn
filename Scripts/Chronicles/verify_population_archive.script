@@ -92,11 +92,19 @@ var census=AccessTools.Method(registry,"Local").Invoke(null,new object[]{city});
 var members=(System.Collections.IList)AccessTools.Field(census.GetType(),"Residents").GetValue(census);
 var risk=AccessTools.Method(members[0].GetType(),"ApplyRisk");
 var book=Cultiway.Core.Chronicles.WorldChronicle.Book;
+var finish=AccessTools.Method(typeof(Chronicle),"FinishArchives");
+double Settle()
+{
+    var watch=System.Diagnostics.Stopwatch.StartNew();
+    finish?.Invoke(book,null);
+    return watch.Elapsed.TotalMilliseconds;
+}
 var startHeap=GC.GetTotalMemory(true);
 timer.Restart();
 long lost=0;
 for(int i=0;i<10;i++)lost+=(int)risk.Invoke(members[i],new object[]{1d, 10L,29L,AttackType.Plague});
 var lossMs=timer.Elapsed.TotalMilliseconds;
+var finalizing=Settle();
 var bytes=GC.GetTotalMemory(false)-startHeap;
 if(lost!=1000000||world.units.Count!=queryActive||book.Memories(first+999999).Single(f=>f.Kind=="Departed").Reason!="Plague"||book.Memories(first+1000000).Any(f=>f.Kind=="Departed"))throw new Exception("除名越界");
 for(int i=0;i<10;i++)
@@ -107,6 +115,7 @@ var encoded=book.Capture().Memories.SelectMany(x=>x).Sum(x=>x.Length);
 timer.Restart();
 int scattered=(int)risk.Invoke(members[10],new object[]{.17d,11L,29L,AttackType.Plague});
 var scatteredMs=timer.Elapsed.TotalMilliseconds;
+var finishingScatter=Settle();
 AccessTools.Method(registry,"Store").Invoke(null,new[]{city,census});
 var cityId=city.id;
 for(int i=0;i<10000;i++)
@@ -115,6 +124,25 @@ for(int i=0;i<10000;i++)
     bool dead=book.Memories(at).Any(f=>f.Kind=="Departed");
     if(dead==(bool)AccessTools.Method(registry,"InDirectory").Invoke(null,new object[]{at}))throw new Exception("非连续名单错位");
 }
+// 选一对跨页的旧交，确认旧查询只读原页，重读后幸存一方的有效链接已清除。
+const string field="relation.friend";
+long survivor=0, former=0;
+for(long i=first+1000000;i<first+1100000;i++)
+{
+    long other=Convert.ToInt64(relations.Read(i,field));
+    if(i/4096==other/4096 || !book.Memories(i).Any(f=>f.Kind=="Departed") || book.Memories(other).Any(f=>f.Kind=="Departed")) continue;
+    survivor=other;
+    former=i;
+    break;
+}
+void CheckLinks(City home)
+{
+    if(survivor==0 || !Equals(People.Town(home,field).Read(survivor,field),Cultiway.Core.ActorFiltering.PersonMissing.Absent) ||
+       !People.FormerRelations(survivor).Any(x=>x.Other==former) || !People.FormerRelations(former).Any(x=>x.Other==survivor))
+        throw new Exception("跨页旧交或幸存者有效关系错位");
+}
+if(Convert.ToInt64(relations.Read(survivor,field))!=former) throw new Exception("发布后的旧查询被改写");
+CheckLinks(city);
 var directory=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"archive-population");
 System.IO.Directory.CreateDirectory(directory);
 var old=world.map_stats;
@@ -129,7 +157,40 @@ Config.paused=true;
 var load=timer.Elapsed.TotalMilliseconds;
 if(People.FormerRelations(sample[0]).Single(l=>l.Role=="Associate").Other!=first)throw new Exception("读回旧交错位");
 if(Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Any())throw new Exception("跳过数据段");
+CheckLinks(world.cities.get(cityId));
 var snapshot=People.Town(world.cities.get(cityId),"relation.test");
 if(Convert.ToInt64(snapshot.Read(pairStart+1,"relation.test"))!=pairStart) throw new Exception("关系读回");
 if(People.Biography(first).Count(f=>f.Kind=="Death")!=1 || People.History(first).Count()!=2)throw new Exception("死者读回");
-return new {count,blocks,first,queryActive,write,heapDelta,reads=10000,ms,lost,lossMs,bytes,encoded,scattered,scatteredMs,save,load,archiveBytes,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()};
+long folderBytes=System.IO.Directory.GetFiles(directory).Sum(path=>new System.IO.FileInfo(path).Length);
+var original=AccessTools.Property(typeof(WorldChronicle),"Book");
+var loaded=WorldChronicle.Book;
+var isolated=new Chronicle();
+int independent;
+double freshMs, freshWait;
+try
+{
+    original.SetValue(null,isolated);
+    var fresh=AccessTools.Method(registry,"Local").Invoke(null,new object[]{world.cities.get(cityId)});
+    var row=AccessTools.Method(fresh.GetType(),"Find").Invoke(fresh,new object[]{first+1200000L});
+    timer.Restart();
+    independent=(int)risk.Invoke(row,new object[]{.17d,11L,29L,AttackType.Plague});
+    freshMs=timer.Elapsed.TotalMilliseconds;
+    timer.Restart();
+    finish?.Invoke(isolated,null);
+    freshWait=timer.Elapsed.TotalMilliseconds;
+}
+finally {original.SetValue(null,loaded);}
+// 用相邻两名已经解除旧关系的幸存者确认可重新结交。计时和存档结束后执行。
+var home=world.cities.get(cityId);
+var freed=People.Town(home,field);
+long again=0;
+for(long i=first+1000000;i<first+1099999;i++)
+{
+    if(!Equals(freed.Read(i,field),Cultiway.Core.ActorFiltering.PersonMissing.Absent) ||
+       !Equals(freed.Read(i+1,field),Cultiway.Core.ActorFiltering.PersonMissing.Absent)) continue;
+    if(!People.Pair(home,i,"friend",new long[]{i+1,i}))continue;
+    again=i;
+    break;
+}
+if(again==0 || Convert.ToInt64(People.Town(home,field).Read(again,field))!=again+1)throw new Exception("幸存者无法重新结交");
+return new {survivor,former,again,finalizing,finishingScatter,folderBytes,independent,freshMs,freshWait,count,blocks,first,queryActive,write,heapDelta,reads=10000,ms,lost,lossMs,bytes,encoded,scattered,scatteredMs,save,load,archiveBytes,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()};

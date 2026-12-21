@@ -1,4 +1,10 @@
 using System;
+using System.IO;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Newtonsoft.Json.Linq;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -18,6 +24,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+bool record=false;
 Config.paused=true;
 Game.Resume();
 LocalizedTextManager.instance.setLanguage("cz");
@@ -50,6 +57,19 @@ var other=Make("秦照夜");
 world.units.checkContainer();
 long id=teacher.id;
 var name=Who(teacher);
+var owner=teacher.GetExtend();
+ArtifactBlueprint Plan(string name, ArtifactShapeAsset shape, params ArtifactAtomAsset[] atoms) =>
+    ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape=shape, Atoms=atoms, Level=new ItemLevel { Stage=3, Level=8 }, Name=name
+    }));
+Entity Wear(ArtifactBlueprint plan)
+{
+    var item=ArtifactBlueprintCodec.Materialize(plan,teacher.getName());
+    owner.AddSpecialItem(item);
+    Check(owner.EquipArtifact(item,locked:true,mode:ArtifactEquipMode.Standby,priority:100),"佩器失败");
+    return item;
+}
 Year(9);
 People.Remember(teacher,"少年",true);
 Teach(elder,teacher);
@@ -58,9 +78,22 @@ AccessTools.Method(typeof(Actor),"calcAgeStates").Invoke(teacher,null);
 Cultisyses.Xian.GrantToRealm(teacher.GetExtend(),XianLevels.Jindan);
 Year(40);
 book.Append(new Fact(WorldChronicle.Stamp(teacher),"Graduate",new[]{name,Who(elder,"teacher")},major:true));
-var blade=new Witness("object:blade-"+id,"寒江剑","item");
 Year(62);
+teacher.equipment.setItem(world.items.generateItem(AssetManager.items.get("spear_iron"),pActor:teacher),teacher);
+var sword=Wear(Plan("寒江剑",ItemShapes.Sword,ArtifactAtoms.SwordEdge,ArtifactAtoms.Iron));
+People.Remember(teacher,"初铸寒江",true);
+var attachment=AccessTools.Property(typeof(Fact),"Attachments");
+string[] Parts(Fact f) => (string[])attachment.GetValue(f) ?? Array.Empty<string>();
+var originalPart=Parts(book.Memories(id).First()).Single();
+var blade=new Witness((string)JObject.Parse(originalPart)["Key"],"寒江剑","item");
 book.Append(new Fact(WorldChronicle.Stamp(teacher),"Forge",new[]{name,blade},major:true));
+Year(78);
+var rebuilt=Plan("寒江剑",ItemShapes.Sword,ArtifactAtoms.SwordBreaker,ArtifactAtoms.EarthCore,ArtifactAtoms.VoidStone,ArtifactAtoms.LayeredRealmMark);
+sword.AddComponent(rebuilt.Appearance);
+Wear(Plan("镇狱玄塔",ItemShapes.Tower,ArtifactAtoms.PrisonTower,ArtifactAtoms.EarthCore,ArtifactAtoms.FrostJade,ArtifactAtoms.GuardianHalo));
+People.Remember(teacher,"重铸寒江",true);
+var secondPart=Parts(book.Memories(id).First()).Single(x=>(string)JObject.Parse(x)["Key"]==blade.Key);
+Check(originalPart!=secondPart,"同物改装未更新");
 Year(81);
 Die(elder);
 Year(105);
@@ -73,6 +106,8 @@ Year(129);
 var heir=Who(student);
 book.Append(new Fact(WorldChronicle.Stamp(student),"Graduate",new[]{heir,Who(teacher,"teacher")},major:true));
 Year(135);
+owner.UnequipArtifact(sword);
+Wear(Plan("涤尘钟",ItemShapes.Bell,ArtifactAtoms.PurifyingBell,ArtifactAtoms.ResonantBronze,ArtifactAtoms.ResonanceRings,ArtifactAtoms.SoulJade));
 book.Append(new Fact(WorldChronicle.Stamp(teacher),"Give",new[]{name,blade,Who(student,"recipient")},major:true));
 Year(158);
 Cultisyses.Xian.GrantToRealm(teacher.GetExtend(),XianLevels.Yuanying);
@@ -85,12 +120,15 @@ book.Append(new Fact(WorldChronicle.Stamp(student),"Give",new[]{heir,blade,Who(o
 Year(291);
 book.Append(new Fact(WorldChronicle.Stamp(other),"Repair",new[]{Who(other),blade},major:true));
 world.units.checkContainer();
+var copy=Chronicle.Restore(book.Capture());
+var versions=copy.Memories(id).SelectMany(Parts).Distinct().ToArray();
+Check(versions.Contains(originalPart)&&versions.Contains(secondPart),"原物卸下后丢失旧构造");
 long total=book.Total;
 int living=world.units.Count;
 SelectedUnit.select(student);
 WindowNewCreatureInfo.Show();
 await Frames(60);
-Button ButtonOf(string key)=>ScrollWindow.getCurrentWindow().GetComponentsInChildren<Button>().FirstOrDefault(b=>b.name==key);
+Button ButtonOf(string key)=>ScrollWindow.getCurrentWindow()?.GetComponentsInChildren<Button>().FirstOrDefault(b=>b.name==key);
 void Press(string key)
 {
     var button=ButtonOf(key);
@@ -100,18 +138,47 @@ void Press(string key)
     var ev=new PointerEventData(EventSystem.current){position=RectTransformUtility.WorldToScreenPoint(camera,rect.TransformPoint(rect.rect.center)),eligibleForClick=true};
     var hits=new List<RaycastResult>();
     EventSystem.current.RaycastAll(ev,hits);
-    Check(hits.Count>0 && hits[0].gameObject.GetComponentInParent<Button>()==button,"按钮被挡 "+key);
+    Check(hits.Count>0 && hits[0].gameObject.GetComponentInParent<Button>()==button,"按钮被挡 "+key+" "+hits.FirstOrDefault().gameObject?.name);
     ExecuteEvents.Execute(button.gameObject,ev,ExecuteEvents.pointerDownHandler);
     ExecuteEvents.Execute(button.gameObject,ev,ExecuteEvents.pointerUpHandler);
     ExecuteEvents.Execute(button.gameObject,ev,ExecuteEvents.pointerClickHandler);
 }
 var log=new List<string>();
+var times=new List<double>();
+var dir=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"memorial-film");
+if(record)
+{
+    Directory.CreateDirectory(dir);
+    await Frames(40);
+    World.world.console.Hide();
+    Tooltip.hideTooltipNow();
+}
+// 进阶带来的原版成就弹窗退场后再开始点选。
+double ready=Time.unscaledTime+13;
+while(Time.unscaledTime<ready) await Game.NextFrame();
+double start=Time.unscaledTime;
 async Task Shot(string label)
 {
-    await Frames(45);
-    Screen.Capture("history-"+label+".png");
-    await Frames(3);
-    log.Add(label);
+    log.Add(label+" "+times.Count);
+    if(!record)
+    {
+        await Frames(45);
+        Screen.Capture("history-"+label+".png");
+        await Frames(3);
+        return;
+    }
+    double duration=label is "portrait" or "recall" or "seated" or "costume" ? 4 : label.StartsWith("earlier") ? 2.6 : 1.85;
+    double end=Time.unscaledTime+duration;
+    while(Time.unscaledTime<end)
+    {
+        double t=Time.unscaledTime-start;
+        if(times.Count==0 || t-times.Last()>=.039)
+        {
+            Screen.Capture(Path.Combine(dir,times.Count.ToString("D5")+".png"));
+            times.Add(t);
+        }
+        await Game.NextFrame();
+    }
 }
 bool Contains(string name)=>ScrollWindow.getCurrentWindow().GetComponentsInChildren<Text>().Any(t=>t.text.Contains(name));
 Press("Relations");await Shot("origin");
@@ -120,12 +187,20 @@ Press("NextKin");await Shot("lineage");
 Check(Contains("柳长生"),"祖师未留存");
 Press("VisitPerson");await Shot("portrait");
 Check(Contains("顾长风")&&Contains("故人"),"未进入故人志");
+Image[] Visible(string key) => ScrollWindow.getCurrentWindow().GetComponentsInChildren<Image>().Where(i=>i.enabled&&i.sprite!=null&&i.name==key).ToArray();
+Check(Visible("Equipped").Length>=2 && Visible("Weapon").Length>0,"晚年佩器或持械不可见");
+var testIcon=Visible("Equipped")[0];
+var xy=testIcon.rectTransform.anchoredPosition;
+Press("Stance");await Shot("seated");
+Check(Visible("Weapon").Length==0 && testIcon.rectTransform.anchoredPosition!=xy,"静坐或佩器停滞");
+Press("Stance");
 Press("Memorize");await Shot("pin");
 Check(book.Watching(name.Key),"未保护人物");
 Press("Appearance");await Shot("costume");
 Press("Appearance");await Shot("painting");
 int frames=0;
 while(ButtonOf("EarlierPortrait").interactable && frames<10){Press("EarlierPortrait"); await Shot("earlier-"+(++frames));}
+Check(Visible("Equipped").Length==0 && Visible("Weapon").Length==0,"佩器串期");
 Check(frames>=3&&Contains("少年"),"早期形象缺失");
 Press("LaterPortrait");await Shot("grown");
 Press("Life");await Shot("life");
@@ -142,7 +217,9 @@ Press("PrevPassage");await Shot("sect");
 Press("AppearanceBook");await Shot("recall");
 Press("OpenChronicle");await Shot("chronicle");
 Check(ButtonOf("ReadPerson")!=null,"史册没有人物入口");
-Press("ReadPerson");await Shot("reverse");
+Press("ReadPerson");
+await Game.WaitUntil(()=>ButtonOf("OpenChronicle")!=null,240);
+await Shot("reverse");
 Press("OpenChronicle");await Frames(35);
 Press("All");await Frames(30);
 Press("HistoryBudget");await Frames(3);
@@ -154,4 +231,5 @@ Check(book.HistoryBudget==268435456L,"容量未恢复");
 Check(world.units.Count==living && SelectedUnit.unit==student && book.Total==total,"读卷改变人物或世界史");
 ScrollWindow.hideAllEvent(false);
 await Frames(30);
-return new {id,living,frames,log};
+if(record) File.WriteAllText(Path.Combine(dir,"times.json"),Newtonsoft.Json.JsonConvert.SerializeObject(times));
+return new {id,living,frames,log,dir,count=times.Count,versions=versions.Length};

@@ -14,7 +14,8 @@ internal static partial class PopulationRegister
     /// <summary>同批居民共用外形、姓名词库和出生版本。保留单户已经固定的姓名和颜色。</summary>
     private sealed class FormerHouse
     {
-        public string Species, Name, Dye;
+        public string Species, Name, Dye, Weapon;
+        public bool Scholar;
         public Form[] Forms;
         public List<ActorChronicle.Moment> Legacy;
         public long Subspecies;
@@ -50,6 +51,8 @@ internal static partial class PopulationRegister
             Shade = form?.Shade ?? 0,
             Head = form?.Head ?? -1,
             Dye = house.Dye,
+            Scholar = house.Scholar,
+            Weapon = house.Weapon,
             Legacy = house.Legacy,
             Appeared = -1
         });
@@ -79,6 +82,15 @@ internal static partial class PopulationRegister
             house.Forms = new[] { new Form { Head = data.head, Sex = data.sex, Skin = data.phenotype_index, Shade = data.phenotype_shade } };
             data.get(DyeKey, out house.Dye);
             house.Legacy = PortraitRecord.ReadLegacy(data);
+            house.Scholar = (row.Species == strings.SA.human || row.Species == Actors.EasternHuman.id) &&
+                row.Contents()?["cultivation"]?["data"]?["Xian"] is Newtonsoft.Json.Linq.JObject;
+            if (data.saved_items != null)
+                foreach (long item in data.saved_items)
+                    if (World.world.items.get(item)?.asset is { equipment_type: EquipmentType.Weapon } weapon)
+                    {
+                        house.Weapon = weapon.id;
+                        break;
+                    }
         }
         string shape = JsonConvert.SerializeObject(house, Compact);
         var tier = data == null ? Chronicle.Retention.Population : Chronicle.Retention.Lineage;
@@ -86,7 +98,11 @@ internal static partial class PopulationRegister
         foreach (var run in row.Units)
         {
             var who = new Witness(Person(run.First), house.Name);
-            WorldChronicle.Book.Remember(new Fact(at, "Departed", new[] { who }, shape, run.Length, "residents", reason: cause.ToString()), tier);
+            var holder = data == null ? default : WorldObjectSaveService.Holder(run.First);
+            WorldChronicle.Book.Remember(new Fact(at, "Departed", new[] { who }, shape, run.Length, "residents", reason: cause.ToString())
+            {
+                Attachments = holder.IsNull ? null : PortraitRecord.CaptureEquipment(WorldObjectSaveService.StoredArtifacts(holder))
+            }, tier);
             if (row.Ancestry == null)
                 Lineage(at, run.First, row.Parent, row.Other, run.Length, false);
             else
@@ -100,10 +116,11 @@ internal static partial class PopulationRegister
                 }
             }
             if (data == null) continue;
+            Ancestry.Retire(run.First);
             if (row.Spouse > 0) WorldChronicle.Book.Remember(new Fact(at, "Kin", new[] { who, new Witness(Person(row.Spouse), "", "Partner") }), tier);
             if (row.Partner > 0) WorldChronicle.Book.Remember(new Fact(at, "Kin", new[] { who, new Witness(Person(row.Partner), "", "SpiritCompanion") }), tier);
             var ties = new List<Fact>();
-            People.CollectTeachers(WorldObjectSaveService.Holder(run.First), who, at, ties);
+            People.CollectTeachers(holder, who, at, ties);
             foreach (var tie in ties) WorldChronicle.Book.Remember(tie, tier);
         }
     }

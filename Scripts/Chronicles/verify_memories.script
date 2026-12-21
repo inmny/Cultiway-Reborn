@@ -35,6 +35,8 @@ archive=Chronicle.Restore(archive.Capture());
 archive.HistoryBudget=1024;
 Check(archive.Memories(watched).Length==1,"后设纪念丢失");
 archive.Watch(WorldChronicle.Person(watched),false);
+for (int i = 0; i < 256; i++) archive.Remember(new Fact(when,"Portrait",new[]{new Witness(WorldChronicle.Person(2000+i),"人"+i)},"a"),Chronicle.Retention.Population);
+archive.FinishArchives();
 Check(archive.Memories(watched).Length==0,"已取消的旧卷仍受保护");
 Check(archive.Reduced>0 && archive.Memories(first).Length==2,"11 纪念被淘汰");
 var old=new Chronicle().Capture();

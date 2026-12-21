@@ -98,6 +98,7 @@ namespace Cultiway
 
         private void Update()
         {
+            Core.Chronicles.WorldChronicle.Book.PublishArchives();
             if (!Game.IsLoaded()) return;
             if (SmoothLoader.isLoading())
             {
