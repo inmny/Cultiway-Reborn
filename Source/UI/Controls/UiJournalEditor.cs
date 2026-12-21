@@ -24,13 +24,10 @@ internal sealed class UiJournalEditor
         Action<int> select, Action show, bool selection = false)
     {
         UiWideWindowFit.Attach(context.Background);
-        Journal = new UiJournal(context, UiResources.MoonValley, width);
+        Journal = new UiJournal(context, width);
         var host = Journal.Details;
         float height = host.rect.height;
         float stageWidth = Stage.rect.width;
-        var shade = Art(Stage, "Shade", -10, -3, stageWidth + 26, height + 6, UiResources.Shade);
-        shade.color = Style.Dusk;
-        Art(Stage, "Foot", -32, height - 126, stageWidth + 44, 136, UiResources.Wash);
         host.gameObject.AddComponent<UiJournalEditScope>();
         Name = UiElements.CreateInput(host, "Name", "", name, width - 116, 24);
         StyleSearch(Name);
@@ -64,12 +61,16 @@ internal sealed class UiJournalEditor
         Original = enabled && original;
         compare.Text.text = TextOf(!enabled ? "Current" : Original ? "Original" : "Draft");
         compare.Select(Original, enabled);
-        if (!enabled) compare.Text.color = Style.Gold;
+        if (!enabled) compare.Text.color = UiTheme.Current.Ink.Gold;
     }
 
     internal void Select(int page)
     {
-        if (current != page) Parameters.ResetToTop();
+        if (current != page)
+        {
+            Parameters.ResetToTop();
+            UiInkVolume.Turn(Parameters.Root, page < current);
+        }
         current = page;
         for (int i = 0; i < pages.Length; i++) pages[i].Select(page == i);
     }
@@ -95,8 +96,7 @@ internal sealed class UiJournalEditor
         var shade = Block(parent, "Unsaved", 0, 0, background.rect.width, background.rect.height, Style.Dusk);
         shade.raycastTarget = true;
         float x = (background.rect.width - 324) / 2, y = (background.rect.height - 100) / 2;
-        var panel = Block(shade.transform, "Confirm", x, y, 324, 100, Style.Row).rectTransform;
-        Art(panel, "Binding", 0, 0, 324, 100, UiResources.Binding);
+        var panel = Art(shade.transform, "Confirm", x, y, 324, 100, UiInk.Sheet).rectTransform;
         Label(panel, "Message", 16, 13, 292, 36, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter).text = message;
         var actions = Block(panel, "Actions", 12, 54, 300, 30, Color.clear).rectTransform;
         for (int i = 0; i < choices.Length; i++)

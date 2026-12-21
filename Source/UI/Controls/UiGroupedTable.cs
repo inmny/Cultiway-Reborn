@@ -109,9 +109,12 @@ internal sealed class UiGroupedTable
         icon.enabled = item.Icon != null;
         var title = rect.Find("Name").GetComponent<Text>();
         Place(title.rectTransform, header ? 11 : 34, 0, header ? 122 : 100, 31);
-        title.color = header ? Style.Gold : Style.Ivory;
+        var colors = !header && UiInk.OnPaper(rect) ? UiTheme.Current.Ink : Style;
+        title.color = header ? colors.Gold : colors.Ivory;
         title.text = item.Title;
-        rect.Find("Value").GetComponent<Text>().text = item.Value;
+        var value = rect.Find("Value").GetComponent<Text>();
+        value.color = colors.Jade;
+        value.text = item.Value;
     }
 
     /// <summary>跨人物、跨窗口返回时恢复此人的排序、展开项和位置。</summary>

@@ -22,7 +22,7 @@ internal static class UiElements
         text.fontSize = fontSize;
         text.fontStyle = style;
         text.alignment = alignment;
-        text.color = UiTheme.Current.Palette.PrimaryText;
+        text.color = UiInk.OnPaper(parent) ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Palette.PrimaryText;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = verticalOverflow;
         text.text = value;
@@ -208,7 +208,7 @@ internal static class UiElements
         input.textComponent = text;
         input.placeholder = placeholderText;
         input.text = value;
-        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null) UiJournal.StyleSearch(input);
+        if (UiInk.OnPaper(parent) || parent.GetComponentInParent<UiJournalEditScope>(true) != null) UiJournal.StyleSearch(input);
         return input;
     }
 
@@ -299,7 +299,7 @@ internal static class UiElements
     public static Text CreateSectionTitle(Transform parent, string name, string value, float width)
     {
         Text title = CreateText(parent, name, value, width, 18f, 8, TextAnchor.MiddleLeft, FontStyle.Bold);
-        title.color = UiTheme.Current.Palette.AccentText;
+        title.color = UiInk.OnPaper(parent) ? UiTheme.Current.Ink.Gold : UiTheme.Current.Palette.AccentText;
         return title;
     }
 

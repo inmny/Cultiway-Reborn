@@ -27,7 +27,7 @@ internal sealed partial class JournalInspection
         float top = 55;
         if (journal.Volume.HasValue)
         {
-            bool large = journal.Volume == UiVolume.Rehearsal;
+            bool large = journal.Volume is UiVolume.Rehearsal or UiVolume.Catalog;
             width = large ? 282 : 234;
             top = large ? 33 : 34;
         }

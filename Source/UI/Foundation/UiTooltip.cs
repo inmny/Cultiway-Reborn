@@ -7,6 +7,19 @@ namespace Cultiway.UI;
 /// <summary>统一包装原版 TipButton，保留其悬停、点击和缩放行为。</summary>
 internal static class UiTooltip
 {
+    /// <summary>原版按提示编号复用实例。首次显示时换底图，后续的定位和标题高度仍交给原版。</summary>
+    internal static void ApplyInk(Tooltip tooltip, string type, TooltipData data)
+    {
+        var paper = UiResources.GetSprite(UiInk.Pine);
+        if (tooltip.background.sprite == paper) return;
+        UiJournal.Slice(tooltip.background, UiInk.Pine);
+        if (tooltip.topGraphics != null)
+        {
+            tooltip.topGraphics.type = Image.Type.Sliced;
+            tooltip.topGraphics.overrideSprite = UiResources.GetSprite(UiInk.Row);
+        }
+    }
+
     public static void Set(GameObject target, string title, string description, string detail = null)
     {
         TipButton tipButton = Prepare(target);

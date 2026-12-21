@@ -64,7 +64,11 @@ internal sealed class CivicBook
         for (int i = 0; i < icons.Length; i++)
         {
             int chapter = i;
-            chapters[i] = new Tab(root, prefix + i, 0, 57 + 39 * i, 98, 32, icons[i], () => select(chapter));
+            chapters[i] = new Tab(root, prefix + i, 0, 57 + 39 * i, 98, 32, icons[i], () =>
+            {
+                select(chapter);
+                UiInkVolume.Turn(Pane.Root);
+            });
         }
         Pane = UiScrollPane.CreateVertical(root, "Pages", 548, 254);
         Place(Pane.Root, 114, 50, 548, 254);

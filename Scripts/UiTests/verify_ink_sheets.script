@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.YaoBeasts;
+using Cultiway.Core;
+using Cultiway.Core.ActorFiltering;
+using Cultiway.UI;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN")))
+    throw new Exception("请在独立游戏里验收卷册");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int count)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+ScrollWindow.hideAllEvent(false);
+await Frames(34);
+var opened = new List<string>();
+async Task Open(string id, string title, Action show = null)
+{
+    if (show == null) ScrollWindow.showWindow(id);
+    else show();
+    await Frames(46);
+    if (!ScrollWindow.isCurrentWindow(id)) throw new Exception(id + " 打开失败");
+    var root = ScrollWindow.getCurrentWindow().transform;
+    var page = root.Find("Background/Leaf");
+    if (page == null || page.GetComponentsInChildren<RawImage>().Any(strip => strip.raycastTarget))
+        throw new Exception(title + " 缺少线装页或纸面挡住操作");
+    Screen.Capture("ink-" + title + ".png");
+    await Frames(3);
+    if (id == WindowWorldImpact.Id)
+    {
+        var original = Tooltip.getTooltip("tip").background.sprite;
+        var button = root.GetComponentsInChildren<Button>().First(b => b.name == "Preset0");
+        string tip = WorldboxGame.Tooltips.RawTip.id;
+        Tooltip.show(button.gameObject, tip, new TooltipData { tip_name = "术法与世界", tip_description = "当前世界" });
+        await Frames(12);
+        if (Tooltip.getTooltip(tip).background.sprite.name != "pine" || original != Tooltip.getTooltip("tip").background.sprite)
+            throw new Exception("悬停外观串用");
+        Screen.Capture("ink-tip.png");
+        await Frames(4);
+        Tooltip.hideTooltipNow();
+    }
+    opened.Add(id);
+    ScrollWindow.hideAllEvent(false);
+    await Frames(32);
+}
+await Open(WindowWorldImpact.Id, "impact");
+await Open(WindowSourcelessDamageLevelConfig.Id, "damage");
+await Open(WindowElementRootRainConfig.Id, "elements");
+await Open(WindowUpgradeRainConfig.Id, "upgrade");
+await Open(WindowActorTargetFilter.Id, "filter", () => WindowActorTargetFilter.Open(new ActorFilterSettings(),
+    "Cultiway.UI.WindowUpgradeRainConfig Title", "Cultiway.UpgradeRain.UI.Expression.Empty", "Cultiway.UpgradeRain.UI.Filter.Semantics"));
+await Open("Cultiway.UI.Chronicle", "history");
+await Open("Cultiway.UI.SimulationLab", "lab");
+await Open(WindowRealmNames.WindowId, "names");
+await Open(WindowModInfo.WindowId, "info");
+await Open(WorldboxGame.ListWindows.GeoRegionList.id, "geolist");
+await Open(WorldboxGame.ListWindows.SectList.id, "sectlist");
+await Open(WorldboxGame.ListWindows.SpiritVeinList.id, "veinlist");
+
+// 形态、器官和可编辑位置均由正式的妖兽入口提供。
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block);
+var creature = World.world.units.createNewUnit("snake", tile, pAdultAge: true);
+World.world.units.checkContainer();
+var beast = creature.GetExtend();
+if (!beast.HasCultisys<Yao>()) beast.NewCultisys(Cultisyses.Yao);
+var formed = YaoFormPlanService.TryCreateTrueForm(beast, "yao.dragon", "yao.dragon.base",
+    new YaoOrganRecord { SlotId = YaoContent.Slots.Surface, OrganId = "yao.scale.jiaolong", Rank = 2, Origin = YaoOrganOrigin.GodEdited },
+    new YaoOrganRecord { SlotId = YaoContent.Slots.Head, OrganId = "yao.horn.thunder", Rank = 2, Origin = YaoOrganOrigin.GodEdited });
+if (!formed) throw new Exception("蛟龙形态未生成");
+await Open(Cultiway.Content.UI.WindowYaoOrganEditor.Id, "organs", () => Cultiway.Content.UI.WindowYaoOrganEditor.Open(creature));
+return opened;

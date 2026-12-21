@@ -39,7 +39,8 @@ public sealed class WindowWorldImpact : AbstractWideWindow<WindowWorldImpact>
             refresh.Add(() =>
             {
                 bool enabled = WorldInfluence.Allows(flag);
-                UiJournal.SetKeySurface(button.image, enabled);
+                UiJournal.Slice(button.image, enabled ? UiInk.Pine : UiInk.Inset);
+                label.color = enabled ? UiJournal.Style.Ivory : UiTheme.Current.Ink.Muted;
                 label.text = (enabled ? "◆ " : "◇ ") + text;
             });
         }

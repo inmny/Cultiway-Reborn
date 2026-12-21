@@ -27,8 +27,6 @@ public sealed class WanfaEditorRow : APrefabPreview<WanfaEditorRow>
         InlineControls = transform.Find("Header/InlineControls");
         _action = transform.Find("Header/Action").GetComponent<Button>();
         UiJournal.SetKeySurface(_action.GetComponent<Image>(), false);
-        _title.color = UiJournal.Style.Gold;
-        _detail.color = UiJournal.Style.Muted;
         _title.fontSize = UiJournalStyle.Body;
         _detail.fontSize = UiJournalStyle.Caption;
         UiJournal.Fit(_title, 7);
@@ -52,7 +50,7 @@ public sealed class WanfaEditorRow : APrefabPreview<WanfaEditorRow>
         }
         _title.text = title;
         _detail.text = detail;
-        _chrome.SetState(UiControlState.Normal);
+        _chrome.Bind(UiControlState.Normal, _title, _detail);
         _action.gameObject.SetActive(action != null);
         _action.interactable = interactable;
         _action.onClick.RemoveAllListeners();

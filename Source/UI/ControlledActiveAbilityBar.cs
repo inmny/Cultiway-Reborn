@@ -131,8 +131,8 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
                 left |= index >= 0 && index < first;
                 right |= index >= first + columns;
             }
-            UiJournal.SetKeySurface((Image)previous.targetGraphic, left);
-            UiJournal.SetKeySurface((Image)next.targetGraphic, right);
+            UiJournal.Slice((Image)previous.targetGraphic, left ? UiInk.Red : UiInk.Pine);
+            UiJournal.Slice((Image)next.targetGraphic, right ? UiInk.Red : UiInk.Pine);
         }
         for (int i = 0; i < columns && first + i < _abilities.Count; i++)
             _slots[i].Refresh(caster, links.Contains(_abilities[first + i]));
@@ -175,12 +175,12 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
     {
         groups = [new(transform, ControlledQuickChoice.Group.Artifact, Choose),
             new(transform, ControlledQuickChoice.Group.Weapon, Choose), new(transform, ControlledQuickChoice.Group.Paper, Choose)];
-        var plaque = UiJournal.Art(transform, "Selection", 0, 0, NameWidth, HeaderHeight, UiResources.Inscription);
+        var plaque = UiJournal.Art(transform, "Selection", 0, 0, NameWidth, HeaderHeight, UiInk.Wash);
         _header = UiJournal.Label(plaque.transform, "CurrentAbility", 47, 0, NameWidth - 94, HeaderHeight, 9,
             UiJournal.Style.Gold, TextAnchor.MiddleCenter);
         phase = UiJournal.Label(plaque.transform, "Phase", 36, -18, 38, 16, 9, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
-        var channel = UiJournal.Art(phase.transform, "Channel", 38, 1, 127, 14, UiResources.Channel);
-        progress = UiJournal.Art(channel.transform, "Progress", 9, 4, 109, 6, UiResources.Liquid);
+        var channel = UiJournal.Art(phase.transform, "Channel", 38, 1, 127, 14, UiInk.Folder + "meter");
+        progress = UiJournal.Art(channel.transform, "Progress", 2, 2, 123, 10, UiInk.Folder + "fill");
         progress.type = Image.Type.Filled;
         progress.fillMethod = Image.FillMethod.Horizontal;
         phase.gameObject.SetActive(false);
@@ -200,7 +200,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
 
     private Button Arrow(string icon, int step)
     {
-        var key = UiJournal.Art(transform, step < 0 ? "Previous" : "Next", 0, 0, 22, 22, UiResources.Key);
+        var key = UiJournal.Art(transform, step < 0 ? "Previous" : "Next", 0, 0, 22, 22, UiInk.Pine);
         UiJournal.Art(key.transform, "Arrow", 4, 4, 14, 14, icon);
         return UiJournal.Action(key, () => Turn(step));
     }
@@ -436,7 +436,7 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         rootRect.sizeDelta = new Vector2(size, size);
 
         Image background = root.GetComponent<Image>();
-        UiJournal.Slice(background, UiResources.SampleSeat);
+        UiJournal.Slice(background, UiInk.Pine);
         Button button = root.GetComponent<Button>();
         button.targetGraphic = background;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -455,7 +455,7 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         Image cooldownOverlay = cooldownOverlayObject.GetComponent<Image>();
         UiLayout.Stretch(cooldownOverlay.rectTransform, metrics.SpacingXs, metrics.SpacingXs,
             metrics.SpacingXs, metrics.SpacingXs);
-        cooldownOverlay.sprite = UiResources.GetSprite(UiResources.Key);
+        cooldownOverlay.sprite = UiResources.GetSprite(UiInk.Pine);
         cooldownOverlay.type = Image.Type.Filled;
         cooldownOverlay.fillMethod = Image.FillMethod.Radial360;
         cooldownOverlay.color = new Color(0f, 0f, 0f, 0.58f);
@@ -560,7 +560,7 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         if (changed || _selected != selected)
         {
             _selected = selected;
-            UiJournal.Slice((Image)_button.targetGraphic, selected ? UiResources.SampleSelected : UiResources.SampleSeat);
+            UiJournal.Slice((Image)_button.targetGraphic, selected ? UiInk.Red : UiInk.Pine);
         }
     }
 

@@ -218,7 +218,7 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 
 ## 十、卷册主题与详情窗口
 
-人物志、万法阁和国家政策使用 `UiInkVolume`。以 `UiInk.Size` 作为窗口注册尺寸，沿用 `UiWindowContext` 的真实按钮与 `UiWideWindowFit`。浅色正文从 `UiTheme.Current.Ink` 取色，复用件由 `UiJournal` 解析所在窗口的纸面。切页在绑定结束后调用 `UiInkVolume.Turn`，禁止在每次刷新时重复播放。轴头和按键按 `ink/sprites.json` 的切片保护端饰，山水按原比例裁切。复用卷册时按[整窗视觉验收](../Doc/系统/UI/人物志与图鉴.md#整窗视觉验收)检查开关动画、四角、题签和点击区。
+独立窗口复用 `UiInkVolume`。人物、演武、图鉴和对开国策用 `UiInk.Size` 注册。参数窗口和经营单页用 `UiMapSheet.Management`，克隆的名录和详情用 `UiNativeBook`。各类卷册沿用 `UiWindowContext` 的真实按钮与 `UiWideWindowFit`。浅色正文从 `UiTheme.Current.Ink` 取色，复用件由 `UiJournal` 解析所在窗口的纸面。切页在绑定结束后调用 `UiInkVolume.Turn`，禁止在每次刷新时重复播放。轴头和按键按 `ink/sprites.json` 的切片保护端饰，山水按原比例裁切。复用卷册时按[整窗视觉验收](../Doc/系统/UI/人物志与图鉴.md#整窗视觉验收)检查开关动画、四角、题签和点击区。
 
 - 从 `UiTheme.Current.Journal` 取墨底、玉色、铜边、资源条和文字的语义色。字号、分栏宽度、主导航行距和每排页签数在 `UiJournalStyle` 统一调整。原版字体跟随当前语言。
 - 通过 `UiWindowContext.Bind` 取得原版窗口节点，用 `UiWideWindowFit.Attach` 适配尺寸。`ApplyJournalFrame` 就地换题签、返回和关闭的图件，保留原版按钮、历史、窗口动画和滚动条模板。

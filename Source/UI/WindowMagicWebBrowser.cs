@@ -111,7 +111,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
     }
 
     public const string Id = "Cultiway.UI.WindowMagicWebBrowser";
-    public static readonly Vector2 WindowSize = new(600f, 280f);
+    public static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Catalog);
 
     private const int MaxItemLevel = 35;
 
@@ -168,7 +168,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiResources.MoonValley);
+        var journal = new UiJournal(context, UiVolume.Catalog);
         menu = journal.Menu(context);
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<EntryModel>(journal.Details, "Magic", item => item.Entry.Signature, Describe,

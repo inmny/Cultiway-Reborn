@@ -126,7 +126,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
 
         pageDescription = UiElements.CreateText(ContentTransform, "PageDescription", string.Empty, ContentWidth, 20f,
             7, TextAnchor.MiddleCenter, FontStyle.Normal, VerticalWrapMode.Overflow);
-        pageDescription.color = UiTheme.Current.Palette.MutedText;
+        pageDescription.color = UiTheme.Current.Ink.Muted;
 
         purposePage = CreatePage(ContentTransform, "PurposePage");
         foreach (var choice in new[] { SubWorldPurpose.Station, SubWorldPurpose.Ruins, SubWorldPurpose.Ecology })
@@ -171,7 +171,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         templateTitle = UiElements.CreateSectionTitle(templateText.transform, "Name", string.Empty, 140f);
         templateDescription = UiElements.CreateText(templateText.transform, "Description", string.Empty,
             140f, 22f, 7, TextAnchor.UpperLeft, FontStyle.Normal, VerticalWrapMode.Truncate);
-        templateDescription.color = UiTheme.Current.Palette.MutedText;
+        templateDescription.color = UiTheme.Current.Ink.Muted;
 
         GameObject sizeRow = UiLayout.Create(settingsPage.transform, "SizeRow", true, ContentWidth, 26f, 4f,
             TextAnchor.MiddleLeft);
@@ -192,7 +192,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
 
         status = UiElements.CreateText(settingsPage.transform, "Status", string.Empty, ContentWidth, 30f, 7,
             TextAnchor.MiddleCenter, FontStyle.Normal, VerticalWrapMode.Truncate);
-        status.color = UiTheme.Current.Palette.MutedText;
+        status.color = UiTheme.Current.Ink.Muted;
 
         GameObject settingsActions = UiLayout.Create(settingsPage.transform, "Actions", true, ContentWidth, 28f, 5f,
             TextAnchor.MiddleCenter);
@@ -365,7 +365,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         selectedHeight = template.allow_custom_size ? StandardSizes[selectedSizeIndex].Height : template.height;
         RefreshSect();
         status.text = string.Empty;
-        status.color = UiTheme.Current.Palette.MutedText;
+        status.color = UiTheme.Current.Ink.Muted;
     }
 
     private void RefreshTemplateButtons()
@@ -460,7 +460,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         if (template.generation_profile_id == "empty")
         {
             status.text = "Cultiway.SubWorld.Create.NoSettings".Localize();
-            status.color = UiTheme.Current.Palette.MutedText;
+            status.color = UiTheme.Current.Ink.Muted;
         }
     }
 
@@ -572,7 +572,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         selectedHeight = StandardSizes[selectedSizeIndex].Height;
         createButton.interactable = true;
         status.text = string.Empty;
-        status.color = UiTheme.Current.Palette.MutedText;
+        status.color = UiTheme.Current.Ink.Muted;
         RefreshSizeView();
         RefreshSettingsRows();
     }
@@ -592,7 +592,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             UnityEngine.Debug.LogException(exception);
             RefreshSect();
             status.text = "Cultiway.SubWorld.Create.Error".Localize();
-            status.color = UiTheme.Current.Palette.Error;
+            status.color = UiTheme.Current.Ink.Health;
         }
     }
 

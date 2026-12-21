@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Cultiway.UI;
 
 /// <summary>卷册材质随窗口选定，内部章节沿用同一套纸面和控件。</summary>
-internal enum UiVolume { Portrait, Rehearsal, Register }
+internal enum UiVolume { Portrait, Rehearsal, Catalog, Register }
 
 /// <summary>像素卷册专用图件。独立图层都按一个源像素对应一个画布单位排版。</summary>
 internal static class UiInk
@@ -18,7 +18,7 @@ internal static class UiInk
     internal static Vector2 Size(UiVolume volume) => volume switch
     {
         UiVolume.Portrait => new Vector2(600, 324),
-        UiVolume.Rehearsal => new Vector2(660, 352),
+        UiVolume.Rehearsal or UiVolume.Catalog => new Vector2(660, 352),
         _ => new Vector2(640, 380)
     };
 
@@ -26,6 +26,10 @@ internal static class UiInk
     internal static string Surface(string path) => path switch
     {
         UiResources.Key or UiResources.Rest => Button,
+        UiResources.Choice or UiResources.SampleSeat => Inset,
+        UiResources.SampleSelected => Red,
+        UiResources.Back => Folder + "back",
+        UiResources.Dismiss => Folder + "close",
         UiResources.Chosen => Red,
         UiResources.Inscription or UiResources.LitLeaf => Row,
         UiResources.Leaf or UiResources.Socket or UiResources.Inkwell => Inset,

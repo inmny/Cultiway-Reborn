@@ -90,7 +90,7 @@ public sealed partial class WindowRailwayInfo
         }
         stationSprite.sprite = station.getLastColoredSprite() ?? UiResources.GetSprite(CivicArt.Station);
         stationState.text = T(reason);
-        stationState.color = reason == "Ready" ? Style.Jade : Style.Gold;
+        stationState.color = reason == "Ready" ? UiTheme.Current.Ink.Jade : UiTheme.Current.Ink.Gold;
         bool hasEntrance = RailwayStationService.GetPassengerTile(station) != null;
         entranceState.text = reason == "NoEntrance" ? T("EntranceDescription") :
             T(hasEntrance ? "EntranceReady" : "NoEntrance");
@@ -151,9 +151,9 @@ public sealed partial class WindowRailwayInfo
             view.sprite.color = i == selectedCar ? Color.white : new Color(.85f, .85f, .85f);
             Place(view.number.rectTransform, 0, 72, w, 18);
             view.number.text = i == 0 ? T("Locomotive") : i.ToString();
-            view.number.color = i == selectedCar ? Style.Gold : Style.Muted;
+            view.number.color = i == selectedCar ? Style.Gold : UiTheme.Current.Ink.Muted;
             var cursor = view.button.GetComponent<Image>();
-            cursor.color = i == selectedCar ? new Color(1, 1, 1, .42f) : Color.clear;
+            cursor.color = i == selectedCar ? Color.white : Color.clear;
         }
         for (int i = count; i < cars.Count; i++) cars[i].button.gameObject.SetActive(false);
         int used = train.getHealth(), capacity = train.getMaxHealth();

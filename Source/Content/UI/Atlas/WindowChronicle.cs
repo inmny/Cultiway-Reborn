@@ -76,13 +76,12 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         limits = UiJournalEditor.Confirm(BackgroundTransform, controls, Profile("ReduceHistory"),
             ("Light", "64 MiB", () => SetBudget(64)), ("Normal", "256 MiB", () => SetBudget(256)),
             ("Large", "1 GiB", () => SetBudget(1024)), ("Cancel", Profile("Back"), () => limits.Hide()));
-        var mountains = Art(host, "Landscape", 223, 16, 323, 95, UiResources.MoonValley);
-        mountains.color = new Color(1, 1, 1, .55f);
-        Art(host, "Ink", 223, 49, 323, 78, UiResources.Wash);
+        var sky = Art(host, "MountainWash", 228, 16, 308, 80, UiInk.Folder + "spells_sky");
+        sky.color = new Color(1, 1, 1, .16f);
         memorial = new Tab(host,"ReadPerson",461,31,78,26,null,()=>CreatureInfoPages.WindowMemorial.Open(Chronicle.PersonId(focus)));
         memorial.Text.text = Cultiway.UI.CreatureInfoPages.ActorOverview.T("AppearanceBook");
         storage = new Tab(host,"HistoryBudget",453,31,86,26,null,limits.Show);
-        heading = Label(host, "Subject", 230, 25, 308, 40, 16, Style.Gold, TextAnchor.MiddleCenter);
+        heading = Label(host, "Subject", 230, 25, 218, 40, 16, Style.Gold, TextAnchor.MiddleCenter);
         search = UiSearchField.Create(host, "Find", "", T("Search"), 193, 22).Input;
         StyleSearch(search);
         Place((RectTransform)search.transform, 20, 51, 193, 22);

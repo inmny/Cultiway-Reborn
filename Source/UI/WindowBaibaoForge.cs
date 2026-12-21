@@ -280,7 +280,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
         _saveButton.interactable = problem == null && IsDirty();
         editor.SetComparison(false, _undo.Count > 0 || _existing && IsDirty());
         RefreshHeader();
-        _draftState.color = problem == null ? UiJournal.Style.Jade : UiTheme.Current.Palette.Error;
+        _draftState.color = problem == null ? UiTheme.Current.Ink.Jade : UiTheme.Current.Ink.Health;
         if (problem != null) _draftState.text = problem;
         RefreshPreview();
         RefreshPage();
@@ -433,8 +433,8 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
                 Transform strength = row.UseInlineControls(94f, shapeAtom ? 0f : 28f);
                 Button decrease = UiElements.CreateButton(strength, "Decrease", "-", 24f, 21f,
                     () => StepAtomStrength(entry.atom_id, -0.25f));
-                UiElements.CreateText(strength, "Value", entry.strength.ToString("0.00"), 42f, 21f, 7,
-                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                UiElements.CreateText(strength, "Value", entry.strength.ToString("0.00"), 42f, 21f, 8,
+                    TextAnchor.MiddleCenter, FontStyle.Bold).color = UiJournal.Style.Ivory;
                 Button increase = UiElements.CreateButton(strength, "Increase", "+", 24f, 21f,
                     () => StepAtomStrength(entry.atom_id, 0.25f));
                 UiTooltip.Set(decrease.gameObject, "Cultiway.Baibao.UI.Action.DecreaseStrength".Localize(),
@@ -753,7 +753,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             _draft = previous;
             RefreshAll();
             _draftState.text = error.Message;
-            _draftState.color = UiTheme.Current.Palette.Error;
+            _draftState.color = UiTheme.Current.Ink.Health;
             return;
         }
         _undo.Push(previous);

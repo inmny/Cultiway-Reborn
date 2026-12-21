@@ -50,7 +50,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
     {
         browsing = true;
         catalogTitle.Text.text = trialLabel ?? title.text + "  ·  " + subtitle.text;
-        if ((creation != null || artifact != null) && spell == null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
+        if ((creation != null || artifact != null) && spell == null)
+        {
+            int extent = journal.Volume == UiVolume.Catalog ? 216 : 160;
+            Place(picture.rectTransform, (stage.rect.width - extent) / 2, showList ? 49 : 42, extent, extent);
+        }
         catalogTitle.Button.gameObject.SetActive(showList || journal.Volume == UiVolume.Rehearsal || onShelf);
         if (onShelf) SetShelfView(showList);
         if (journal.Volume == UiVolume.Rehearsal)
@@ -60,7 +64,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         }
         journal.Details.gameObject.SetActive(showList);
         details.gameObject.SetActive(!showList);
-        if (!showList) UiInkVolume.Turn(details);
+        UiInkVolume.Turn(showList ? journal.Details : details, showList);
     }
 
     /// <summary>目录附加的来源和研究记录也参与详情翻页。</summary>
@@ -98,12 +102,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         stage = Pane(journal.Stage);
         details = Pane(journal.Details);
         float width = stage.rect.width;
-        bool pavilion = journal.Volume == UiVolume.Rehearsal;
-        if (journal.Volume == null)
-        {
-            var dusk = Art(stage, "Dusk", -100, -3, width + 162, 262, UiResources.Shade);
-            dusk.color = Style.Dusk;
-        }
+        bool pavilion = journal.Volume is UiVolume.Rehearsal or UiVolume.Catalog;
         note = Label(stage, "Mode", 0, 8, width, 19, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
         if (journal.Volume != null)
         {
@@ -148,7 +147,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             }
         };
         catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
-        catalogTitle.Button.image.sprite = UiResources.GetSprite(pavilion ? UiInk.Pine : UiResources.Inscription);
+        catalogTitle.Button.image.sprite = UiResources.GetSprite(UiInk.Pine);
         catalogTitle.Text.color = Style.Gold;
         catalogTitle.Text.rectTransform.offsetMin = new Vector2(40, 0);
         catalogTitle.Text.rectTransform.offsetMax = new Vector2(-40, 0);
@@ -169,14 +168,14 @@ internal sealed partial class JournalInspection : MonoBehaviour
             }
             if (pavilion)
             {
-                Place((RectTransform)catalogTitle.Button.transform, 2, 6, 142, 25);
+                Place((RectTransform)catalogTitle.Button.transform, 2, 6, journal.Volume == UiVolume.Rehearsal ? 142 : width - 4, 25);
                 catalogTitle.Text.rectTransform.offsetMin = new Vector2(8, 0);
                 catalogTitle.Text.rectTransform.offsetMax = new Vector2(-8, 0);
-                BuildIndexControls();
+                if (journal.Volume == UiVolume.Rehearsal) BuildIndexControls();
                 catalogTitle.Text.color = Style.Ivory;
             }
         }
-        if (journal.Volume.HasValue) BuildShelf();
+        if (journal.Volume is UiVolume.Portrait or UiVolume.Rehearsal) BuildShelf();
         factsPane = Block(details, "Facts", 0, 0, details.rect.width, 214, Color.clear).rectTransform;
         Art(factsPane, "Socket", 9, 8, 44, 44, UiResources.Socket);
         emblem = Block(factsPane, "Icon", 16, 15, 30, 30, Color.white);
@@ -220,7 +219,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             var line = i + start < lines.Count ? lines[i + start] : default;
             keys[i].text = line.Key;
             values[i].text = line.Value;
-            var palette = journal.Volume.HasValue ? UiTheme.Current.Ink : Style;
+            var palette = UiTheme.Current.Ink;
             values[i].color = line.Link == null ? palette.Ivory : palette.Jade;
             var button = values[i].GetComponent<Button>();
             button?.onClick.RemoveAllListeners();

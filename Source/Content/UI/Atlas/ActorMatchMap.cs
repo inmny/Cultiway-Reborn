@@ -62,7 +62,9 @@ internal sealed class ActorMatchMap : MonoBehaviour
     private void Build()
     {
         Art(page, "Heading", 377, 0, 172, 28, UiResources.Inscription);
-        Label(page, "Observation", 382, 0, 162, 28, 11, Style.Gold, TextAnchor.MiddleCenter).text = T("Observation");
+        var heading = Label(page, "Observation", 382, 0, 162, 28, 11, Style.Gold, TextAnchor.MiddleCenter);
+        heading.text = T("Observation");
+        heading.color = Style.Ivory;
         detail = CivicMap.Create(page, 379, 32, Columns * 8, Rows * 8);
         count = Label(page, "Nearby", 379, 155, 90, 21, 9, Style.Jade);
         coordinates = Label(page, "Coordinates", 467, 155, 80, 21, 9, Style.Muted, TextAnchor.MiddleRight);

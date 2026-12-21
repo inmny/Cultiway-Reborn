@@ -175,14 +175,14 @@ public sealed class WindowElementRootRainConfig : AbstractWideWindow<WindowEleme
                 "\n" +
                 string.Format("Cultiway.ElementRootRain.UI.Format.ExpectedCultivationRate".Localize(),
                     rateText);
-            _summary.color = UiTheme.Current.Palette.PrimaryText;
+            _summary.color = UiTheme.Current.Ink.Ivory;
             _diagram.SetValues(weights, root.Type.GetName(),
                 string.Format("Cultiway.ElementRootDiagram.Tooltip.Strength".Localize(), strengthText));
         }
         else
         {
             _summary.text = "Cultiway.ElementRootRain.UI.InvalidRatios".Localize();
-            _summary.color = UiTheme.Current.Palette.Warning;
+            _summary.color = UiTheme.Current.Ink.Gold;
             _diagram.SetValues(weights);
         }
     }

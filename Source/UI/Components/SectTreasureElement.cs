@@ -157,7 +157,7 @@ internal class SectTreasureElement : WindowMetaElement<Sect, SectData>
         row.transform.localScale = Vector3.one;
 
         Image background = row.GetComponent<Image>();
-        background.sprite = UiResources.GetSprite(UiResources.WindowInner);
+        background.sprite = UiResources.GetSprite(UiInk.Pine);
         background.type = Image.Type.Sliced;
 
         GameObject label = new("Label", typeof(RectTransform), typeof(Text), typeof(Shadow));

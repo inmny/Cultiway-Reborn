@@ -192,6 +192,12 @@ Click("Navigation/Reset");
 Check(Playing()==1,"重置后演示未恢复");
 await Close();
 Check(web.Query(new MagicWebQuery{MaxResults=1000}).All(e=>access[e.Signature]==e.LastAccessWorldTime),"查看改变了魔网存续时间");
+// 换世界或重载外观目录会销毁已烘焙的图件，保留收藏后再次取图。
+var archived = service.Blueprints.ToArray();
+Check(archived.All(plan => service.GetIcon(plan) != null && service.GetWorldSprite(plan) != null), "收藏图件不全");
+ArtifactAppearanceRenderer.ClearCache();
+await Frames(3);
+Check(archived.All(plan => service.GetIcon(plan) != null && service.GetWorldSprite(plan) != null), "复用已释放的图件");
 int plans = service.Blueprints.Count;
 foreach(var plan in service.Blueprints.Where(plan=>!original.Contains(plan.Id)).ToList()) service.Delete(plan.Id);
 if (issues.Count != 0) throw new Exception(string.Join(" / ", issues));

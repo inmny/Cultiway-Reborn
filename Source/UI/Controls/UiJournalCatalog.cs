@@ -260,7 +260,7 @@ internal sealed class UiJournalCatalog<T>
             icon.sprite = face.Icon;
             icon.enabled = face.Icon != null;
             mark.text = face.Mark;
-            mark.color = face.Tint ?? (ink && !selected ? UiTheme.Current.Ink.Gold : Style.Gold);
+            mark.color = ink && selected ? Style.Gold : face.Tint ?? (ink ? UiTheme.Current.Ink.Gold : Style.Gold);
             title.text = face.Name;
             var palette = ink && !(selected && row) ? UiTheme.Current.Ink : Style;
             title.color = selected ? palette.Jade : palette.Ivory;

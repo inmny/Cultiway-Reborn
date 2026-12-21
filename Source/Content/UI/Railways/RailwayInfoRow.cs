@@ -30,8 +30,8 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
         locate = transform.Find("Locate").GetComponent<Button>();
         open = transform.Find("Open").GetComponent<Button>();
         chrome = UiListRowChrome.From(gameObject);
-        title.color = UiJournal.Style.Gold;
-        detail.color = UiJournal.Style.Ivory;
+        title.color = UiTheme.Current.Ink.Gold;
+        detail.color = UiTheme.Current.Ink.Ivory;
         UiJournal.Fit(title, 9);
         UiJournal.Fit(detail, 8);
         UiJournal.SetKeySurface(locate.GetComponent<Image>(), false);

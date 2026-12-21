@@ -27,6 +27,7 @@ internal sealed class BaibaoArtifactPreview
         float width = stage.rect.width;
         Art(stage, "Inscription", 0, 39, width, 28, UiResources.Inscription);
         caption = Label(stage, "Caption", 37, 39, width - 74, 28, UiJournalStyle.Body, Style.Gold, TextAnchor.MiddleCenter);
+        caption.color = Style.Gold;
         picture = new GameObject("Model", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         picture.transform.SetParent(stage, false);
         var orbit = picture.gameObject.AddComponent<ArtifactOrbit>();
@@ -40,7 +41,9 @@ internal sealed class BaibaoArtifactPreview
         Place(picture.rectTransform, (width - 156) / 2, 63, 156, 156);
         sample = Block(stage, "Sprite", (width - 114) / 2, 82, 114, 114, Color.white);
         sample.preserveAspect = true;
+        Art(stage, "EffectWash", 0, 217, width, 28, UiInk.Wash);
         effects = Label(stage, "Effects", 3, 219, width - 6, 25, UiJournalStyle.Caption, Style.Ivory, TextAnchor.MiddleCenter);
+        effects.color = Style.Ivory;
         rotate = Command(stage, 0, 4, "Turn", TextOf("Turn"), () =>
         {
             angle = Mathf.Repeat(angle + 30, 360);

@@ -37,7 +37,7 @@ public sealed partial class WindowVillageDuties
         var parent = pages[4].transform;
         var actions = UiLayout.Create(parent, "Staffing", true, 520, 25, 4);
         occupationSummary = UiElements.CreateText(actions.transform, "Workforce", "", 381, 25, 10, TextAnchor.MiddleLeft);
-        occupationSummary.color = UiJournal.Style.Gold;
+        occupationSummary.color = UiTheme.Current.Ink.Gold;
         var reset = Button(actions.transform, "AutomaticOccupations", 130, () =>
         {
             foreach (var input in occupationFields.Values) input.SetTextWithoutNotify("");

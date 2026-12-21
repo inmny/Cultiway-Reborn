@@ -78,7 +78,7 @@ public class WindowModInfo : TabbedWindow
 
         Text authors = UiElements.CreateText(information.transform, "Authors", $"作者: {declaration.Author}",
             HeaderTextWidth, 11f, 6, TextAnchor.MiddleLeft);
-        authors.color = UiTheme.Current.Palette.MutedText;
+        authors.color = UiTheme.Current.Ink.Muted;
         authors.resizeTextForBestFit = true;
         authors.resizeTextMinSize = 4;
         authors.resizeTextMaxSize = 6;

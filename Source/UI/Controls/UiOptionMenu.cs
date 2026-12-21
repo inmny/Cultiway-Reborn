@@ -86,7 +86,7 @@ internal sealed class UiOptionMenu
         else
         {
             _frame.Root.position = config.JournalDetails.TransformPoint(config.JournalDetails.rect.center);
-            _frame.Background.enabled = false;
+            _frame.Background.enabled = UiInk.OnPaper(parent);
             _frame.Root.gameObject.AddComponent<UiJournalScope>();
         }
         _innerWidth = config.PanelWidth - _frame.Insets.Horizontal;
@@ -141,18 +141,20 @@ internal sealed class UiOptionMenu
         UiTooltip.Set(_close.gameObject, config.CloseTooltipTitle, config.CloseTooltipDescription);
         if (config.JournalDetails != null)
         {
-            if (UiInk.OnPaper(parent))
-            {
-                _frame.Background.enabled = true;
-                UiJournal.Slice(_frame.Background, UiInk.Sheet);
-                _empty.Text.color = UiTheme.Current.Ink.Muted;
-            }
-            _title.color = UiInk.OnPaper(parent) ? UiTheme.Current.Ink.Gold : UiJournal.Style.Gold;
-            UiJournal.StyleSearch(_search);
-            UiJournal.SetTabSurface(_close.GetComponent<Image>(), true);
+            _title.color = UiJournal.Style.Gold;
             _close.transform.Find("Icon").gameObject.SetActive(false);
             UiLayout.Stretch(_close.GetComponentInChildren<Text>(true).rectTransform, 14, 14, 0, 0);
             _close.GetComponent<TipButton>().showOnClick = false;
+        }
+        if (UiInk.OnPaper(parent))
+        {
+            _title.color = UiTheme.Current.Ink.Gold;
+            _empty.Text.color = UiTheme.Current.Ink.Muted;
+        }
+        if (config.JournalDetails != null || UiInk.OnPaper(parent))
+        {
+            UiJournal.StyleSearch(_search);
+            UiJournal.SetTabSurface(_close.GetComponent<Image>(), true);
         }
         if (config.LocalizeLabels)
         {
@@ -248,7 +250,6 @@ internal sealed class UiOptionMenu
         else
         {
             UiJournal.SetKeySurface(button.GetComponent<Image>(), selected);
-            if (UiInk.OnPaper(button.transform)) label.color = selected ? UiJournal.Style.Ivory : UiTheme.Current.Ink.Ivory;
         }
     }
 

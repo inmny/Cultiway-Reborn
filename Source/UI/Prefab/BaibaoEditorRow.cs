@@ -36,8 +36,6 @@ public sealed class BaibaoEditorRow : APrefabPreview<BaibaoEditorRow>
         _inlineControls = transform.Find("Header/InlineControls");
         _action = transform.Find("Header/Action").GetComponent<Button>();
         UiJournal.SetKeySurface(_action.GetComponent<Image>(), false);
-        _title.color = UiJournal.Style.Gold;
-        _detail.color = UiJournal.Style.Muted;
         _title.fontSize = UiJournalStyle.Body;
         _detail.fontSize = UiJournalStyle.Caption;
         UiJournal.Fit(_title, 7);
@@ -58,7 +56,7 @@ public sealed class BaibaoEditorRow : APrefabPreview<BaibaoEditorRow>
         _icon.sprite = icon ?? SpriteTextureLoader.getSprite(BaibaoUiIcons.Composition);
         _icon.preserveAspect = true;
         UiTooltip.Set(_icon.gameObject, title, detail);
-        _chrome.SetState(selected ? UiControlState.Selected : UiControlState.Normal);
+        _chrome.Bind(selected ? UiControlState.Selected : UiControlState.Normal, _title, _detail);
 
         bool showAction = action != null || !string.IsNullOrEmpty(actionLabel);
         _action.gameObject.SetActive(showAction);

@@ -39,25 +39,52 @@ internal sealed class UiInkVolume : MonoBehaviour
         {
             Art(paper, "Paper", 0, 0, size.x, size.y, UiInk.Folder + material + "_paper");
             self.Landscape(volume, material);
-            var axis = UiInk.Folder + material + "_axis";
             self.reveal = paper.gameObject.AddComponent<RectMask2D>();
-            self.leftAxis = Art(context.Background, "LeftAxis", -12, -12, 28, size.y + 24, axis).rectTransform;
-            self.rightAxis = Art(context.Background, "RightAxis", size.x - 16, -12, 28, size.y + 24, axis).rectTransform;
-            self.rightAxis.localScale = new Vector3(-1, 1, 1);
+            self.Axes(context.Background, material);
         }
+        context.ApplyJournalFrame(false);
+        return self;
+    }
+
+    /// <summary>横向工作卷沿用演武台画心。边框用九切片，山景裁在预览栏内。</summary>
+    internal static UiInkVolume Workbench(UiWindowContext context, float previewWidth)
+    {
+        var frame = (RectTransform)context.Background;
+        var self = frame.gameObject.AddComponent<UiInkVolume>();
+        float width = frame.rect.width, height = frame.rect.height;
+        self.Paper = Art(frame, "Journal", 0, 0, width, height, UiInk.Folder + "spells_paper").rectTransform;
+        self.Paper.gameObject.AddComponent<UiJournalScope>();
+        self.reveal = self.Paper.gameObject.AddComponent<RectMask2D>();
+        self.Axes(frame, "spells");
+        self.Scene("spells", 6, 7, previewWidth - 10, 180);
         context.ApplyJournalFrame(true);
         return self;
+    }
+
+    private void Axes(Transform parent, string material)
+    {
+        var size = Paper.rect.size;
+        var axis = UiInk.Folder + material + "_axis";
+        leftAxis = Art(parent, "LeftAxis", -12, -12, 28, size.y + 24, axis).rectTransform;
+        rightAxis = Art(parent, "RightAxis", size.x - 16, -12, 28, size.y + 24, axis).rectTransform;
+        rightAxis.localScale = new Vector3(-1, 1, 1);
     }
 
     /// <summary>横向裁画，固定石台高度。远山视差和飞鸟在近景松竹之后。</summary>
     private void Landscape(UiVolume volume, string material)
     {
         bool portrait = volume == UiVolume.Portrait;
-        int w = portrait ? 338 : 428;
-        int crop = portrait ? 0 : 36;
-        var area = Block(Paper, "Landscape", portrait ? 6 : Paper.rect.width - w - 6 + crop, 7, w - crop, 270, Color.clear).rectTransform;
-        area.gameObject.AddComponent<RectMask2D>();
+        float width = portrait ? 338 : 392;
+        Scene(material, portrait ? 6 : Paper.rect.width - width - 6, 7, width, portrait ? 0 : 36);
+    }
+
+    private void Scene(string material, float x, float y, float visible, float crop)
+    {
         string prefix = UiInk.Folder + material;
+        float w = UiResources.GetSprite(prefix + "_sky").rect.width;
+        crop = Mathf.Min(crop, Mathf.Max(0, w - visible));
+        var area = Block(Paper, "Landscape", x, y, visible, 270, Color.clear).rectTransform;
+        area.gameObject.AddComponent<RectMask2D>();
         sky = Art(area, "Sky", -crop, 0, w, 270, prefix + "_sky").rectTransform;
         skyOrigin = sky.anchoredPosition;
         for (int i = 0; i < birds.Length; i++)

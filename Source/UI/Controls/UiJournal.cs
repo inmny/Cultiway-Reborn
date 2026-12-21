@@ -59,30 +59,15 @@ internal sealed class UiJournal
     /// <summary>演武与详情据此分配可用的留白。</summary>
     internal UiVolume? Volume { get; }
 
-    /// <summary>按实际窗口尺寸分配中间的展示宽度。</summary>
-    /// <param name="context">属于当前窗口的原版节点。</param>
-    /// <param name="landscape">整幅底画，按内容选择。</param>
-    /// <param name="editorWidth">编辑器把导航移到参数上方，给固定预览和宽参数行让出空间。</param>
-    public UiJournal(UiWindowContext context, string landscape, float editorWidth = 0)
+    /// <summary>参数书案左侧留画心，右侧保持编辑器需要的实际宽度。</summary>
+    internal UiJournal(UiWindowContext context, float editorWidth)
     {
-        var background = (RectTransform)context.Background;
-        float w = background.rect.width, h = background.rect.height;
-        var shell = Art(background, "Journal", 0, 0, w, h, landscape).rectTransform;
-        shell.gameObject.AddComponent<UiJournalScope>();
-        float inner = h - 2 * Margin;
-        float right = editorWidth > 0 ? editorWidth : DetailWidth;
-        float left = Margin;
-        if (editorWidth == 0)
-        {
-            Art(shell, "Shade", 0, 0, RailWidth + 42, h, UiResources.Shade);
-            Navigation = Block(shell, "Navigation", Margin, Margin, RailWidth, inner, Color.clear).rectTransform;
-            left += RailWidth + Gap;
-        }
-        else Art(shell, "Ink", w - Margin - right - 42, 1, right + 53, h - 2, UiResources.Wash);
-        Stage = Block(shell, "Stage", left, Margin, w - left - Gap - right - Margin, inner, Color.clear).rectTransform;
-        Details = Block(shell, "Details", w - Margin - right, Margin, right, inner, Color.clear).rectTransform;
-        Art(shell, "Binding", 0, 0, w, h, UiResources.Binding);
-        context.ApplyJournalFrame();
+        var frame = (RectTransform)context.Background;
+        float height = frame.rect.height - 2 * Margin;
+        float width = frame.rect.width - 2 * Margin - Gap - editorWidth;
+        var paper = UiInkVolume.Workbench(context, width + 2 * Margin).Paper;
+        Stage = Block(paper, "Stage", Margin, Margin, width, height, Color.clear).rectTransform;
+        Details = Block(paper, "Details", Margin + width + Gap, Margin, editorWidth, height, Color.clear).rectTransform;
     }
 
     /// <summary>窗口仅提供阅读位置，跨窗时机交给原版历史。</summary>
@@ -94,8 +79,6 @@ internal sealed class UiJournal
     /// <summary>六枚主签避开原版返回按钮。</summary>
     internal Tab Link(int index, string id, string icon, UnityAction select)
     {
-        if (Volume != UiVolume.Rehearsal)
-            return new Tab(Navigation, id, 4, 39 + index * NavigationStep, 86, 30, icon, select);
         if (index < 4) return new Tab(Navigation, id, 2 + index * 63, 4, 61, 25, null, select);
         return new Tab(Navigation, id, 2 + (index - 4) * 84, 300, 81, 25, icon, select);
     }
@@ -179,7 +162,7 @@ internal sealed class UiJournal
         colors.highlightedColor = new Color(1.32f, 1.32f, 1.32f);
         colors.pressedColor = Style.Muted;
         colors.selectedColor = Color.white;
-        colors.disabledColor = new Color(.65f, .65f, .65f);
+        colors.disabledColor = UiInk.OnPaper(image.transform) ? new Color(.84f, .84f, .84f, .72f) : new Color(.65f, .65f, .65f);
         colors.fadeDuration = .08f;
         button.colors = colors;
         if (onClick != null) button.onClick.AddListener(onClick);
@@ -187,13 +170,23 @@ internal sealed class UiJournal
     }
 
     internal static void SetTabSurface(Image image, bool selected) =>
-        Slice(image, selected ? UiResources.Chosen : UiResources.Rest);
+        SetButton(image, selected, UiResources.Rest);
 
     internal static void SetRowSurface(Image image, bool selected) =>
         Slice(image, selected ? UiResources.LitLeaf : UiResources.Leaf);
 
     internal static void SetKeySurface(Image image, bool selected) =>
-        Slice(image, selected ? UiResources.Chosen : UiResources.Key);
+        SetButton(image, selected, UiResources.Key);
+
+    /// <summary>复用按键时同步切换底色和题字，保留图标及内嵌的业务内容。</summary>
+    private static void SetButton(Image image, bool selected, string normal)
+    {
+        Slice(image, selected ? UiResources.Chosen : normal);
+        if (!UiInk.OnPaper(image.transform)) return;
+        var caption = image.transform.Find("Text") ?? image.transform.Find("Label");
+        if (caption != null && caption.TryGetComponent<Text>(out var label))
+            label.color = selected ? Style.Ivory : UiTheme.Current.Ink.Ivory;
+    }
 
     /// <summary>原版模板可能持有覆盖图。改用卷册图件时一并归还，端饰由图件边界保护。</summary>
     internal static void Slice(Image image, string path)

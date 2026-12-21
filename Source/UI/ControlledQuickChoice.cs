@@ -22,7 +22,7 @@ internal sealed class ControlledQuickChoice
     internal ControlledQuickChoice(Transform parent, Group category, Action<int> select)
     {
         group = category;
-        seat = UiJournal.Art(parent, category.ToString(), 0, 0, 30, 30, UiResources.Socket);
+        seat = UiJournal.Art(parent, category.ToString(), 0, 0, 30, 30, UiInk.Pine);
         icon = UiJournal.Block(seat.transform, "Source", 5, 4, 20, 20, Color.white);
         icon.preserveAspect = true;
         count = UiJournal.Label(seat.transform, "Count", 12, 18, 16, 11, 8, UiJournal.Style.Gold, TextAnchor.MiddleRight);
@@ -57,7 +57,7 @@ internal sealed class ControlledQuickChoice
         icon.enabled = icon.sprite != null;
         count.text = total > 1 ? total.ToString() : string.Empty;
         UiJournal.Place(seat.rectTransform, x, 25, 30, 30);
-        seat.color = selected ? UiJournal.Style.Jade : Color.white;
+        UiJournal.Slice(seat, selected ? UiInk.Red : UiInk.Pine);
         UiTooltip.Set(seat.gameObject, ("Cultiway.Hud." + group).Localize(), data.Name,
             string.Format("Cultiway.Hud.Cycle".Localize(), total));
         return true;

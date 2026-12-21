@@ -102,6 +102,24 @@
       "BorderT": 4,
       "PivotY": 0.5,
       "PixelsPerUnit": 1
+    },
+    {
+      "Path": "spells_paper.png",
+      "BorderL": 38,
+      "BorderB": 9,
+      "BorderR": 38,
+      "BorderT": 9,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
+    },
+    {
+      "Path": "actor_paper.png",
+      "BorderL": 38,
+      "BorderB": 9,
+      "BorderR": 38,
+      "BorderT": 9,
+      "PivotY": 0.5,
+      "PixelsPerUnit": 1
     }
   ]
 }

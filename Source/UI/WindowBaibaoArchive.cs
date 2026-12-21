@@ -17,7 +17,7 @@ namespace Cultiway.UI;
 public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive>
 {
     public const string Id = "Cultiway.UI.WindowBaibaoArchive";
-    public static readonly Vector2 WindowSize = new(600f, 280f);
+    public static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Catalog);
     private static Actor _pendingActor;
     private static WindowBaibaoArchive _instance;
 
@@ -42,7 +42,7 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
         _instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiResources.MoonValley);
+        var journal = new UiJournal(context, UiVolume.Catalog);
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<Entity>(journal.Details, "Artifact", item => item.Id.ToString(),
             Describe, Refresh, Pick, item => Show(item, true), inspection.Close);
@@ -126,7 +126,7 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
         string grade = item.TryGetComponent(out ItemLevel level) ? level.GetName() : "";
         string mark = archived ? "✓" : selecting && _selectedArtifactIds.Contains(item.Id) ? "+" : null;
         return new(item.GetComponent<SpecialItem>().GetSprite(), Name(item),
-            archived ? Caption("Archived") : grade, mark, archived ? Style.Muted : Style.Gold);
+            archived ? Caption("Archived") : grade, mark, archived ? UiTheme.Current.Ink.Muted : UiTheme.Current.Ink.Gold);
     }
 
     private void Pick(Entity item)
