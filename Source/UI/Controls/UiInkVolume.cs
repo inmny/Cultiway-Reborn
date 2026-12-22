@@ -42,6 +42,8 @@ internal sealed class UiInkVolume : MonoBehaviour
     internal RectTransform Paper { get; private set; }
     /// <summary>窗口外层，用于放置不参与画卷排版的个性化入口。</summary>
     internal RectTransform Outer => window == null ? null : (RectTransform)window.Background.parent;
+    internal RectTransform Frame => window == null ? null : (RectTransform)window.Background;
+    internal UiWindowCustomization Customization { get; private set; }
     internal UiPresentation Current { get; private set; } = UiPresentations.Register;
     private UiPresentation overrides;
     internal bool Hud { get; private set; }
@@ -68,6 +70,7 @@ internal sealed class UiInkVolume : MonoBehaviour
         Place(leftAxis.rectTransform, -12, -12, 28, target.y + 24);
         Place(rightAxis.rectTransform, target.x - 16, -12, 28, target.y + 24);
         UiWindowContext.PositionBackButton(frame);
+        Resized?.Invoke();
     }
 
     private void PositionClose()
@@ -79,6 +82,7 @@ internal sealed class UiInkVolume : MonoBehaviour
     private UiLandscape landscape;
     private readonly UiPageTransition transition = new();
     internal event System.Action<UiPageLayout> Arrange;
+    internal event System.Action Resized;
 
     internal static UiInkVolume Open(UiWindowContext context, UiVolume volume) =>
         Open(context, UiPresentations.Default(volume));
@@ -101,6 +105,7 @@ internal sealed class UiInkVolume : MonoBehaviour
         self.leftAxis = Axis(frame, false);
         self.rightAxis = Axis(frame, true);
         self.Apply(presentation);
+        self.Customization = new UiWindowCustomization(self);
         return self;
     }
 
@@ -132,6 +137,7 @@ internal sealed class UiInkVolume : MonoBehaviour
         foreach (var text in GetComponentsInChildren<UiPaperText>(true)) text.Refresh();
         foreach (var text in GetComponentsInChildren<UiBorrowedText>(true)) text.Refresh();
         foreach (var part in GetComponentsInChildren<UiControlPart>(true)) part.Refresh();
+        Customization?.RefreshVisual();
     }
 
     private void OnTransformParentChanged()

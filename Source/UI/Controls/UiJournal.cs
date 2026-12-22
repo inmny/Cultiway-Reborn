@@ -24,6 +24,8 @@ internal sealed class UiJournal
 
     /// <summary>全幅页面与目录共用画心，保留卷轴和底签。</summary>
     internal readonly RectTransform Spread;
+    /// <summary>窗口外右下角的统一个性化入口。</summary>
+    internal UiWindowCustomization Customization => Document.Customization;
     /// <summary>全幅时收起左右栏，避免隐藏的按钮接收输入。</summary>
     internal void ShowSpread(bool open)
     {

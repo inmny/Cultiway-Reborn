@@ -15,7 +15,7 @@ internal sealed class UiWidePage : MonoBehaviour
 
 public partial class WindowNewCreatureInfo
 {
-    private Tab styleButton, layoutButton, deskButton;
+    private Tab styleButton, layoutButton;
     private UiStyleChoice choice;
     private UiStyleDesk desk;
     private bool compact;
@@ -30,16 +30,13 @@ public partial class WindowNewCreatureInfo
             choice.Save();
             FitPage();
         });
-        desk = new UiStyleDesk(layout.Stage.parent, () => actor, selected =>
+        layout.Customization.Configure(() => choice, selected =>
         {
             choice = selected;
             choice.Save();
             FitPage(true);
-        });
-        deskButton = StyleCommand(journal.Document.Outer, "StyleCollection", 0, () => desk.Open(choice));
-        deskButton.Text.text = ActorOverview.T("ComposeStyle");
-        UiTooltip.Set(deskButton.Button.gameObject, "Cultiway.Style.Desk", "Cultiway.Style.Hint");
-        deskButton.Button.GetComponent<TipButton>().showOnClick = false;
+        }, () => actor);
+        desk = layout.Customization.Desk;
         foreach (var page in new[] { layout.Spread.gameObject, directory.gameObject, inspection.gameObject, desk.Root.gameObject })
             page.AddComponent<UiWidePage>().Changed = FitPage;
         FitPage(true);
@@ -48,18 +45,7 @@ public partial class WindowNewCreatureInfo
     private Tab StyleCommand(Transform host, string name, int y, UnityEngine.Events.UnityAction action)
     {
         var tab = new Tab(host, name, 0, y, 78, 25, null, action);
-        if (host == journal.Document.Outer)
-        {
-            var rect = tab.Button.image.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(1, 0);
-            rect.pivot = new Vector2(1, 1);
-            rect.anchoredPosition = new Vector2(-4, -8);
-            tab.Button.transform.SetAsLastSibling();
-        }
-        else
-        {
-            tab.Button.transform.SetSiblingIndex(journal.Spread.GetSiblingIndex());
-        }
+        tab.Button.transform.SetSiblingIndex(journal.Spread.GetSiblingIndex());
         return tab;
     }
 
@@ -91,10 +77,8 @@ public partial class WindowNewCreatureInfo
         styleButton.Button.GetComponent<TipButton>().showOnClick = false;
         Place(styleButton.Button.image.rectTransform, compact ? 270 : 266, compact ? 18 : 241, 42, 25);
         Place(layoutButton.Button.image.rectTransform, compact ? 270 : 266, compact ? 47 : 213, 42, 25);
-        Place(deskButton.Button.image.rectTransform, -4, -8, 78, 25);
-        deskButton.Button.image.rectTransform.anchorMin = deskButton.Button.image.rectTransform.anchorMax = new Vector2(1, 0);
-        deskButton.Button.image.rectTransform.pivot = new Vector2(1, 1);
-        deskButton.Button.image.rectTransform.anchoredPosition = new Vector2(-4, -8);
+        journal.Customization.Reposition();
+        journal.Customization.RefreshVisual();
         Place(previousActor.Button.image.rectTransform, compact ? 61 : 12, 5, compact ? 102 : 222, compact ? 23 : 30);
         Place(recent.Button.image.rectTransform, compact ? 61 : 10, 8, compact ? 102 : 226, 20);
         portrait.PreferAvatar(style.Widgets.Native);

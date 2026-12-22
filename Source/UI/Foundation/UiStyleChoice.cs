@@ -11,6 +11,14 @@ internal struct UiStyleChoice
     internal bool Compact;
     private static (string Key, UiPresentation Style)[] Options => UiPresentations.Choices;
     internal static UiStyleChoice Default => new() { Controls = -1, Scene = -1, Motion = -1 };
+    internal static UiStyleChoice DefaultChoice() => Default;
+
+    internal static UiStyleChoice From(UiPresentation presentation)
+    {
+        int theme = Array.FindIndex(Options, option => ReferenceEquals(option.Style.Theme, presentation.Theme));
+        if (theme < 0) theme = presentation.Theme?.Native == true ? Options.Length - 1 : 0;
+        return new UiStyleChoice { Theme = theme, Controls = -1, Scene = -1, Motion = -1 };
+    }
 
     private static int Read(string id) => Array.FindIndex(Options, item => item.Key == PlayerPrefs.GetString(Prefix + id, ""));
 

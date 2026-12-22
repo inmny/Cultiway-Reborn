@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using Cultiway.Utils.Extension;
@@ -27,6 +28,9 @@ internal sealed class UiStyleDesk
     private static string T(string name) => ("Cultiway.Style." + name).Localize();
     private static string StyleName(int index) => index < 0 ? T("Inherit") :
         ("Cultiway.Profile.Style." + UiStyleChoice.Key(index)).Localize();
+
+    internal static Actor FallbackActor() =>
+        SelectedUnit.unit ?? World.world?.units?.getSimpleList()?.FirstOrDefault(actor => actor != null && actor.isAlive());
 
     internal UiStyleDesk(Transform parent, Func<Actor> subject, Action<UiStyleChoice> apply)
     {
@@ -192,12 +196,13 @@ internal sealed class UiStyleDesk
         string title = edit && longTitle ? T("Long") : T("Short");
         string path = edit && alternate ? "cultiway/icons/iconKnight" : "cultiway/icons/iconCultivation";
         Sprite symbol = UiResources.GetSprite(path);
-        var actor = subject();
+        var actor = subject?.Invoke() ?? FallbackActor();
         if (group == 0)
         {
-            float max = actor.getMaxHealth();
+            float max = actor == null ? 100 : actor.getMaxHealth();
             UiResourceMeter.Create(host, left, 12, extent).Set(edit && longTitle ? title : T("Life"),
-                edit ? max * percent / 100 : actor.getHealth(), max, Style.Health, edit && alternate ? symbol : null);
+                edit ? max * percent / 100 : actor == null ? max : actor.getHealth(), max, Style.Health,
+                edit && alternate ? symbol : null);
             UiResourceMeter.Create(host, left, 36, extent).Set(T("Mana"), edit ? 100 - percent : 35, 100, Style.Mana);
         }
         else if (group == 1)
@@ -206,14 +211,15 @@ internal sealed class UiStyleDesk
             var key = Label(stat, "Key", 2, 0, 65, 18, 9, Style.Muted);
             var value = Label(stat, "Value", 71, 0, extent - 74, 18, 10, Style.Ivory, TextAnchor.MiddleRight);
             key.text = title;
-            value.text = actor.getName();
+            value.text = actor?.getName() ?? T("Preview");
             var row = UiFactRow.Attach(stat, key, value, selected && edit ? 1 : 0);
             row.Refresh();
             var age = Prefab.CharacterPanelIconValue.Instantiate(host, pName: "Age");
             Place((RectTransform)age.transform, left, 33, 64, 20);
-            age.Setup(new CharacterPanelIconValueState(actor.getAge().ToString(), "ui/icons/iconAge", T("Age")));
+            int ageValue = actor?.getAge() ?? 18;
+            age.Setup(new CharacterPanelIconValueState(ageValue.ToString(), "ui/icons/iconAge", T("Age")));
             var caption = UiCountHeading.Create(host, left + 69, 32, extent - 69);
-            caption.Set(title, actor.getAge(), symbol);
+            caption.Set(title, ageValue, symbol);
         }
         else if (group == 2)
         {

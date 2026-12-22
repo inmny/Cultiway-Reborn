@@ -130,6 +130,8 @@ internal static class UiResources
 /// <summary>跨功能复用的动作图标；领域图标继续由所属功能声明。</summary>
 internal static class UiIcons
 {
+    public const string CustomizePalette = "ui/icons/iconColorCustomization";
+    public const string CustomizeBrush = "ui/icons/iconEdit";
     public const string Spell = "cultiway/icons/iconMagic";
     public const string Search = "ui/icons/iconBrowse";
     public const string Favorite = "ui/icons/iconFavoriteStar";
