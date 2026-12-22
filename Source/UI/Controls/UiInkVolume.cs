@@ -40,6 +40,8 @@ internal sealed class UiInkVolume : MonoBehaviour
     }
 
     internal RectTransform Paper { get; private set; }
+    /// <summary>窗口外层，用于放置不参与画卷排版的个性化入口。</summary>
+    internal RectTransform Outer => window == null ? null : (RectTransform)window.Background.parent;
     internal UiPresentation Current { get; private set; } = UiPresentations.Register;
     private UiPresentation overrides;
     internal bool Hud { get; private set; }
