@@ -21,10 +21,10 @@ internal sealed class UiJournalEditor
     internal RectTransform Stage => Journal.Stage;
 
     internal UiJournalEditor(UiWindowContext context, float width, string name, string[] labels,
-        Action<int> select, Action show, bool selection = false)
+        Action<int> select, Action show, bool selection = false, UiPresentation style = default)
     {
         UiWideWindowFit.Attach(context.Background);
-        Journal = new UiJournal(context, width);
+        Journal = new UiJournal(context, width, style);
         var host = Journal.Details;
         float height = host.rect.height;
         float stageWidth = Stage.rect.width;
@@ -84,7 +84,8 @@ internal sealed class UiJournalEditor
         float width = host.rect.width / count;
         var tab = new Tab(host, id, index * width, y, width - 1, 28, null, choose);
         tab.Text.text = text;
-        tab.Select(primary);
+        if (primary) UiCommandFace.Action(tab.Button);
+        else tab.Select(false);
         return tab.Button;
     }
 

@@ -173,7 +173,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
 
     private void BuildVisuals()
     {
-        UiInkVolume.AttachHud((RectTransform)transform);
+        UiInkVolume.AttachHud((RectTransform)transform, UiPresentations.Knight);
         groups = [new(transform, ControlledQuickChoice.Group.Artifact, Choose),
             new(transform, ControlledQuickChoice.Group.Weapon, Choose), new(transform, ControlledQuickChoice.Group.Paper, Choose)];
         var plaque = UiJournal.Art(transform, "Selection", 0, 0, NameWidth, HeaderHeight, UiInk.Wash);
@@ -456,7 +456,7 @@ internal sealed class ControlledActiveAbilitySlot : MonoBehaviour
         Image cooldownOverlay = cooldownOverlayObject.GetComponent<Image>();
         UiLayout.Stretch(cooldownOverlay.rectTransform, metrics.SpacingXs, metrics.SpacingXs,
             metrics.SpacingXs, metrics.SpacingXs);
-        cooldownOverlay.sprite = UiResources.GetSprite(UiInk.Pine);
+        UiPaperArt.Bind(cooldownOverlay, UiInk.Pine);
         cooldownOverlay.type = Image.Type.Filled;
         cooldownOverlay.fillMethod = Image.FillMethod.Radial360;
         cooldownOverlay.color = new Color(0f, 0f, 0f, 0.58f);

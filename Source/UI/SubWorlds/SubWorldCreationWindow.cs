@@ -106,7 +106,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         instance = this;
         manager = openingManager ?? throw new InvalidOperationException("创建小世界窗口缺少 SubWorldManager");
         var context = UiWindowContext.Bind(BackgroundTransform, hideOriginalScrollView: false);
-        UiMapSheet.Management(context);
+        UiMapSheet.Management(context, style: UiPresentations.Valley);
         var scrollbar = context.ScrollbarTemplate.GetComponentInChildren<Scrollbar>(true);
         UiScrollPane.StyleJournalScrollbar(scrollbar, (RectTransform)scrollbar.transform.Find("Background"));
         ConfigureNativeContent();
@@ -206,6 +206,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             "Cultiway.SubWorld.Create.Cancel.Description".Localize());
         createButton = UiElements.CreateIconTextButton(settingsActions.transform, "Create", UiIcons.Add,
             "Cultiway.SubWorld.Create.Confirm".Localize(), 82f, 26f, TryCreate);
+        UiCommandFace.Action(createButton);
         UiTooltip.Set(createButton.gameObject, "Cultiway.SubWorld.Create.Confirm".Localize(),
             "Cultiway.SubWorld.Create.Confirm.Description".Localize());
 

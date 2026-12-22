@@ -48,7 +48,8 @@ internal sealed class UiJournalCatalog<T>
     private readonly Action refresh;
     private readonly InputField search;
     private readonly Tab mode, previous, next;
-    private readonly Text count, empty;
+    private readonly Text count;
+    private readonly UiEmptyState empty;
     private readonly Cell[] cells;
     /// <summary>人物志在分类签下容纳五列四行，宽卷保留图标题名。</summary>
     private readonly bool learned;
@@ -93,7 +94,9 @@ internal sealed class UiJournalCatalog<T>
             () => { if (cancel == null) Toggle(); else cancel(); });
         canCompare = cancel == null;
         Rule(host, x, y + 28, Width);
-        empty = Label(host, "Empty", x, top, Width, space, UiJournalStyle.Body, Style.Muted, TextAnchor.MiddleCenter);
+        empty = new UiEmptyState(host, "", Width, 40);
+        Place(empty.Root, x, top + (space - 40) / 2, Width, 40);
+        empty.SetVisible(false);
         for (int i = 0; i < cells.Length; i++)
         {
             int slot = i;
@@ -130,7 +133,8 @@ internal sealed class UiJournalCatalog<T>
         int index = selection == null ? -1 : items.FindIndex(item => key(item) == selection);
         if (index < 0) selection = null;
         else offset = index / Capacity * Capacity;
-        empty.text = items.Count == 0 ? emptyMessage : "";
+        empty.Text.text = emptyMessage;
+        empty.SetVisible(items.Count == 0);
         Render();
     }
 
@@ -199,6 +203,7 @@ internal sealed class UiJournalCatalog<T>
     {
         items.Clear();
         foreach (var cell in cells) cell.Clear();
+        empty.SetVisible(false);
         if (!forget) return;
         search.SetTextWithoutNotify("");
         selection = null;

@@ -12,7 +12,14 @@ internal static class UiTooltip
     {
         if (!tooltip.TryGetComponent<UiTipSurface>(out var surface))
             surface = tooltip.gameObject.AddComponent<UiTipSurface>();
-        surface.Show(tooltip, UiInkVolume.SharedControls ?? UiPresentations.Mountain.Theme);
+        var anchor = tooltip._last_object switch
+        {
+            GameObject host => host,
+            Component component when component != null => component.gameObject,
+            _ => null
+        };
+        var volume = anchor != null ? anchor.GetComponentInParent<UiInkVolume>(true) : null;
+        surface.Show(tooltip, volume != null ? volume.Current.Widgets : UiInkVolume.SharedControls ?? UiPresentations.Mountain.Theme);
     }
 
     public static void Set(GameObject target, string title, string description, string detail = null)

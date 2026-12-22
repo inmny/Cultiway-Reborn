@@ -40,9 +40,9 @@ internal sealed class UiJournal
     internal UiJournal(UiWindowContext context, UiVolume volume, UiPresentation style = default)
         : this(context, style.Over(UiPresentations.Default(volume)), false) => Volume = volume;
 
-    internal UiJournal(UiWindowContext context, float editorWidth)
+    internal UiJournal(UiWindowContext context, float editorWidth, UiPresentation style)
         : this(context, new UiPresentation(UiPageLayout.Editor(((RectTransform)context.Background).rect.size,
-            editorWidth)).Over(UiPresentations.Valley), true) { }
+            editorWidth)).Over(style).Over(UiPresentations.Valley), true) { }
 
     internal UiJournal(UiWindowContext context, UiPresentation presentation, bool title = false)
     {
@@ -211,7 +211,7 @@ internal sealed class UiJournal
 
     internal static void StyleSearch(InputField search)
     {
-        Slice(search.GetComponent<Image>(), UiResources.Inkwell);
+        Slice(search.GetComponent<Image>(), search.TryGetComponent<UiSearchFace>(out _) ? UiInk.Search : UiResources.Inkwell);
         search.targetGraphic = search.GetComponent<Image>();
         var colors = UiInk.OnPaper(search.transform) ? UiTheme.Current.Ink : Style;
         search.textComponent.color = colors.Ivory;

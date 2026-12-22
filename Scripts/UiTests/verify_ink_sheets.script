@@ -34,8 +34,22 @@ async Task Open(string id, string title, Action show = null)
     if (!ScrollWindow.isCurrentWindow(id)) throw new Exception(id + " 打开失败");
     var root = ScrollWindow.getCurrentWindow().transform;
     var page = root.Find("Background/Leaf");
-    if (page == null || page.GetComponentsInChildren<RawImage>().Any(strip => strip.raycastTarget))
-        throw new Exception(title + " 缺少线装页或纸面挡住操作");
+    if (page == null || page.GetComponentsInChildren<Graphic>().Any(strip => strip.raycastTarget))
+        throw new Exception(title + " 缺少底页或纸面挡住操作");
+    var paper = page.Find("Paper")?.GetComponent<Image>();
+    var expected = title switch
+    {
+        "damage" => "knight", "elements" or "upgrade" => "actor", "lab" => "magic", "organs" => "beast",
+        _ => null
+    };
+    if (expected != null)
+    {
+        if (paper == null || paper.sprite.name != expected + "_paper" ||
+            page.Find("RightAxis").GetComponent<Image>().sprite.name != expected + "_axis")
+            throw new Exception(title + " 窗口与轴头不匹配");
+    }
+    else if (page.GetComponentsInChildren<RawImage>().Length == 0)
+        throw new Exception(title + " 线装页为空");
     Screen.Capture("ink-" + title + ".png");
     await Frames(3);
     if (id == WindowWorldImpact.Id)
@@ -50,6 +64,37 @@ async Task Open(string id, string title, Action show = null)
         Screen.Capture("ink-tip.png");
         await Frames(4);
         Tooltip.hideTooltipNow();
+    }
+    if (title == "organs" && !root.GetComponentsInChildren<Image>().Any(i => i.name == "Actor" && i.enabled && i.sprite != null))
+        throw new Exception("妖兽肖像缺失");
+    if (title == "damage")
+    {
+        var slider = root.GetComponentInChildren<SliderExtended>();
+        var initial = slider.value;
+        var pane = slider.GetComponentInParent<ScrollRect>();
+        if (pane.content.Cast<RectTransform>().Any(row => row.rect.width > pane.viewport.rect.width + .1f))
+            throw new Exception("伤害设置行超出可视区");
+        var share = typeof(WindowNewCreatureInfo).Assembly.GetType("Cultiway.UI.UiInkVolume")
+            .GetMethod("Share", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        int notifications = 0;
+        slider.onValueChanged.AddListener(_ => notifications++);
+        try
+        {
+            string[] handles = { "red", "magic_red", "knight_red", "beast_red", "special_buttonRed" };
+            for (int i = 0; i < handles.Length; i++)
+            {
+                share.Invoke(null, new object[]{i});
+                await Frames(4);
+                if (slider.handleRect.GetComponent<Image>().sprite.name != handles[i] ||
+                    paper.sprite.name != "knight_paper")
+                    throw new Exception("控件继承或窗口搭配错误 " + i);
+            }
+            Screen.Capture("ink-shared-native.png");
+            await Frames(4);
+        }
+        finally { share.Invoke(null, new object[]{-1}); }
+        if (notifications != 0 || slider.value != initial || slider.handleRect.GetComponent<Image>().sprite.name != "knight_red")
+            throw new Exception("换肤改变了值或没有恢复默认搭配");
     }
     opened.Add(id);
     ScrollWindow.hideAllEvent(false);

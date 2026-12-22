@@ -45,9 +45,9 @@ internal sealed class UiInkVolume : MonoBehaviour
     internal bool Hud { get; private set; }
 
     /// <summary>附体只接入控件与读数，沿用地图上的亮字和原有命中区域。</summary>
-    internal static void AttachHud(RectTransform host)
+    internal static void AttachHud(RectTransform host, UiPresentation style = default)
     {
-        var scope = Scope(host, new UiPresentation(theme: UiPresentations.Mountain.Theme, motion: UiMotion.Still));
+        var scope = Scope(host, new UiPresentation(theme: style.Theme ?? UiPresentations.Mountain.Theme, motion: UiMotion.Still));
         scope.Hud = true;
     }
     private UiWindowContext window;
@@ -96,11 +96,20 @@ internal sealed class UiInkVolume : MonoBehaviour
         self.Paper.gameObject.AddComponent<UiJournalScope>();
         self.surface = Block(self.Paper, "Paper", 0, 0, size.x, size.y, Color.white);
         self.reveal = self.Paper.gameObject.AddComponent<RectMask2D>();
-        self.leftAxis = Block(frame, "LeftAxis", -12, -12, 28, size.y + 24, Color.white);
-        self.rightAxis = Block(frame, "RightAxis", size.x - 16, -12, 28, size.y + 24, Color.white);
-        self.rightAxis.rectTransform.localScale = new Vector3(-1, 1, 1);
+        self.leftAxis = Axis(frame, false);
+        self.rightAxis = Axis(frame, true);
         self.Apply(presentation);
         return self;
+    }
+
+    /// <summary>单页和画卷共用轴头。两端按原像素保留，只有中段跟随窗口高度。</summary>
+    internal static Image Axis(RectTransform frame, bool right, string sprite = null)
+    {
+        var size = frame.rect.size;
+        var axis = Block(frame, right ? "RightAxis" : "LeftAxis", right ? size.x - 16 : -12, -12, 28, size.y + 24, Color.white);
+        if (right) axis.rectTransform.localScale = new Vector3(-1, 1, 1);
+        if (sprite != null) UiJournal.Slice(axis, sprite);
+        return axis;
     }
 
     /// <summary>嵌套区域默认只继承。指定自身画心时才会增加一层景物。</summary>

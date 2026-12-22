@@ -49,7 +49,7 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
     {
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiVolume.Catalog);
+        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Mountain);
         inspection = JournalInspection.Build(journal);
         _optionMenu = journal.Menu(context);
         catalog = new UiJournalCatalog<ArtifactBlueprint>(journal.Details, "Blueprint", plan => plan.Id,

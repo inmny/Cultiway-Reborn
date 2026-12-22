@@ -168,7 +168,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiVolume.Catalog);
+        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Magic);
         menu = journal.Menu(context);
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<EntryModel>(journal.Details, "Magic", item => item.Entry.Signature, Describe,
@@ -322,7 +322,8 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         groups.Select(group != null);
         source.Text.text = Web("Filter.Source." + _sourceFilter);
         source.Select(_sourceFilter != SourceFilter.All);
-        sort.Text.text = Web("Sort." + _sortMode) + (_sortDescending ? " ↓" : " ↑");
+        sort.Text.text = Web("Sort." + _sortMode);
+        UiCommandFace.Sort(sort.Button, _sortDescending);
         int active = (_entityFilter == null ? 0 : 1) + (_trajectoryFilter == null ? 0 : 1) +
             (_minItemLevel == 0 && _maxItemLevel == MaxItemLevel ? 0 : 1) + _elementFilters.Count + _semanticFilters.Count +
             (mage != null && _understandableOnly ? 1 : 0) + (mage != null && _hideKnown ? 1 : 0);

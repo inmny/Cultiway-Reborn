@@ -12,14 +12,16 @@ namespace Cultiway.UI;
 internal sealed class UiStyleDesk
 {
     internal readonly RectTransform Root;
-    private readonly Tab[] pickers = new Tab[5], groups = new Tab[4];
+    private readonly Tab[] pickers = new Tab[5], groups = new Tab[8];
     private readonly Tab width, icon, words, state, amount, share;
     private readonly Text source;
+    private readonly InputField customWidth;
     private readonly Action<UiStyleChoice> accept;
     private readonly Func<Actor> subject;
     private UiStyleChoice draft;
     private RectTransform samples;
-    private int group, size = 1, percent = 65;
+    private const int MinimumWidth = 214, MaximumWidth = 370;
+    private int group, extent = 282, percent = 65;
     private bool alternate, longTitle, selected = true, shared;
 
     private static string T(string name) => ("Cultiway.Style." + name).Localize();
@@ -37,11 +39,11 @@ internal sealed class UiStyleDesk
         Art(Root, "Paper", 0, 0, 600, 324, UiInk.Folder + "actor_paper").raycastTarget = true;
         Label(Root, "Heading", 25, 12, 136, 30, 17, Style.Gold).text = T("Desk");
         Rule(Root, 23, 47, 554);
-        string[] names = { "Meter", "Data", "Tabs", "Icons" };
+        string[] names = { "Meter", "Data", "Tabs", "Icons", "Settings", "Lists", "Pigment", "Notice" };
         for (int i = 0; i < groups.Length; i++)
         {
             int page = i;
-            groups[i] = Command(names[i], 177 + i * 99, 14, 94, () => { group = page; Paint(); });
+            groups[i] = Command(names[i], 163 + i * 52, 14, 50, () => { group = page; Paint(); });
         }
 
         string[] options = { "Layout", "Theme", "Controls", "Scene", "Motion" };
@@ -57,19 +59,35 @@ internal sealed class UiStyleDesk
             draft = UiStyleChoice.Default;
             group = 0;
             shared = false;
-            size = 1;
+            extent = 282;
             percent = 65;
             selected = true;
             alternate = longTitle = false;
             Paint();
         });
-        width = Command("Width", 177, 234, 75, () => { size = (size + 1) % 3; Paint(); });
+        customWidth = UiElements.CreateInput(Root, "ExactWidth", "", "", 82, 22);
+        customWidth.contentType = InputField.ContentType.IntegerNumber;
+        customWidth.characterLimit = 3;
+        UiNumberStep.Attach(customWidth, 82, MinimumWidth, MaximumWidth);
+        Place((RectTransform)customWidth.transform.parent, 313, 281, 82, 22);
+        customWidth.onValueChanged.AddListener(raw =>
+        {
+            if (!int.TryParse(raw, out int next) || next < MinimumWidth || next > MaximumWidth || extent == next) return;
+            extent = next;
+            Paint();
+        });
+        customWidth.onEndEdit.AddListener(_ => customWidth.SetTextWithoutNotify(extent.ToString()));
+        width = Command("Width", 177, 234, 75, () =>
+        {
+            extent = extent < 282 ? 282 : extent < 350 ? 350 : MinimumWidth;
+            Paint();
+        });
         icon = Command("Symbol", 257, 234, 75, () => { alternate = !alternate; Paint(); });
         words = Command("Caption", 337, 234, 75, () => { longTitle = !longTitle; Paint(); });
         state = Command("State", 417, 234, 75, () => { selected = !selected; Paint(); });
         amount = Command("Amount", 497, 234, 75, () => { percent = percent == 100 ? 0 : Math.Min(100, percent + 20); Paint(); });
         Rule(Root, 23, 269, 554);
-        source = Label(Root, "Source", 121, 280, 274, 24, 9, Style.Muted);
+        source = Label(Root, "Source", 119, 280, 188, 24, 9, Style.Muted);
         Command("Cancel", 407, 279, 78, Hide);
         Command("Apply", 490, 279, 82, Commit).Select(true);
     }
@@ -132,10 +150,10 @@ internal sealed class UiStyleDesk
         for (int i = 0; i < groups.Length; i++) groups[i].Select(i == group);
         share.Select(shared);
         share.Text.text = T(shared ? "All" : "Local");
-        int extent = 214 + 68 * size;
+        customWidth.SetTextWithoutNotify(extent.ToString());
         width.Text.text = T("Width") + " " + extent;
         amount.Text.text = percent + "%";
-        amount.Select(false, group == 0);
+        amount.Select(false, group is 0 or 4 or 6);
         icon.Select(alternate);
         words.Select(longTitle);
         state.Select(selected, group != 0);
@@ -154,7 +172,11 @@ internal sealed class UiStyleDesk
             0 => "windows/unit · HealthBar / Mana",
             1 => "ui/KeyValueFieldStats · IconValue",
             2 => "ui/WindowMetaTabButton · TabToggleGeneric",
-            _ => "ui/UnitAvatarElement · EquipmentButton"
+            3 => "ui/UnitAvatarElement · EquipmentButton",
+            4 => "ui/SettingButton · Switch / SliderArea",
+            5 => "SearchField · SortButtonGeneric · UnfoldButton",
+            6 => "ColorElement · PrefabWorldBoxButton",
+            _ => "list_window_list · MapTagButton · ToggleButton"
         };
     }
 
@@ -210,7 +232,7 @@ internal sealed class UiStyleDesk
                 filter.Button.interactable = edit;
             }
         }
-        else
+        else if (group == 3)
         {
             var avatar = UiNativeParts.Copy(Part.Avatar, host);
             UiJournal.Place(avatar, left, 9, 48, 48);
@@ -226,6 +248,70 @@ internal sealed class UiStyleDesk
                 face.Set(i == 0 ? symbol : UiResources.GetSprite(i == 1 ? "ui/icons/iconDamage" :
                     i == 2 ? "ui/icons/iconMana" : "cultiway/icons/iconTab"), i == 0 && edit && selected,
                     isLocked: i == 3, isFavorite: i == 1);
+            }
+        }
+        else
+        {
+            var groupArea = Block(host, "Controls", left, 0, extent, 66, Color.clear).rectTransform;
+            groupArea.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = edit;
+            if (group == 4)
+            {
+                var slider = UiElements.CreateNativeSlider(groupArea, "Strength", extent - 60, 24, 0, 100, edit ? percent : 65);
+                Place((RectTransform)slider.transform.parent, 0, 34, extent - 60, 24);
+                var value = Label(groupArea, "Reading", extent - 58, 34, 52, 22, 11, Style.Gold, TextAnchor.MiddleCenter);
+                value.text = (edit ? percent : 65) + "%";
+                slider.wholeNumbers = true;
+                slider.onValueChanged.AddListener(next =>
+                {
+                    percent = (int)next;
+                    amount.Text.text = value.text = percent + "%";
+                });
+                UiCommandFace.Switch(Key("Switch", title, 0, 6, extent - 65), !edit || selected);
+                var toggle = UiElements.CreateIconToggle(groupArea, "Toggle", path, !edit || selected, 28, 23);
+                Place((RectTransform)toggle.transform, extent - 58, 6, 28, 23);
+                var box = UiElements.CreateToggle(groupArea, "Check", "", !edit || selected, 18, 22);
+                Place((RectTransform)box.transform, extent - 21, 6, 18, 22);
+            }
+            else if (group == 5)
+            {
+                var search = UiSearchField.Create(groupArea, "Find", title, T("Short"), extent - 90, 24,
+                    edit && alternate ? path : UiIcons.Search);
+                Place((RectTransform)search.Input.transform, 0, 6, extent - 90, 24);
+                UiCommandFace.Sort(Key("Order", T("Age"), extent - 85, 6, 85), edit && selected);
+                UiCommandFace.Fold(Key("Branch", title + "  12", 0, 35, extent), edit && selected);
+            }
+            else if (group == 6)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    int index = i;
+                    float hue = Mathf.Repeat(.08f + i * .15f + (alternate && edit ? .5f : 0), 1);
+                    var button = UiElements.CreateSwatchButton(groupArea, "Pigment" + i,
+                        Color.HSVToRGB(hue, .7f, .88f), 23, () => { percent = index * 20; Paint(); },
+                        i == (edit && selected ? Mathf.RoundToInt(percent / 20f) : 0));
+                    Place((RectTransform)button.transform, i * (extent - 23) / 5, 5, 23, 23);
+                }
+                UiCommandFace.Action(Key("Action", title, 0, 34, extent));
+            }
+            else
+            {
+                var hint = new UiEmptyState(groupArea, T("Empty"), extent, 26, path);
+                Place(hint.Root, 0, 5, extent, 26);
+                var tag = UiElements.CreateIconTextButton(groupArea, "Tag", path, title, extent - 40, 23, Toggle);
+                Place((RectTransform)tag.transform, 0, 36, extent - 40, 23);
+                var flag = UiElements.CreateStateIconToggle(groupArea, "Flag", UiIcons.ToggleOff, UiIcons.ToggleOn,
+                    !edit || selected, 32, 23);
+                Place((RectTransform)flag.transform, extent - 32, 36, 32, 23);
+            }
+
+            void Toggle() { selected = !selected; Paint(); }
+
+            Button Key(string id, string text, int x, int top, int w)
+            {
+                var button = UiElements.CreateButton(groupArea, id, text, w, 24, Toggle);
+                Place((RectTransform)button.transform, x, top, w, 24);
+                button.GetComponentInChildren<Text>().fontSize = 10;
+                return button;
             }
         }
     }

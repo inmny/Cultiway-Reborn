@@ -61,16 +61,15 @@ internal sealed class UiGroupedTable
 
     private void Refresh(bool reset)
     {
-        string order = ascending ? " ▲" : " ▼";
-        name.Text.text = titleKey.Localize() + (byName ? order : "");
-        value.Text.text = valueKey.Localize() + (byName ? "" : order);
-        name.Select(byName);
-        value.Select(!byName);
+        name.Text.text = titleKey.Localize();
+        value.Text.text = valueKey.Localize();
+        UiCommandFace.SortColumn(name, byName, !ascending);
+        UiCommandFace.SortColumn(value, !byName, !ascending);
         shown.Clear();
         foreach (var group in source.GroupBy(item => item.Group))
         {
             bool closed = folded.Contains(group.Key);
-            shown.Add(new Item { Header = true, Group = group.Key, Title = (closed ? "+  " : "−  ") + group.Key,
+            shown.Add(new Item { Header = true, Group = group.Key, Title = group.Key, Icon = UiCommandFace.Arrow(!closed),
                 Value = group.Count().ToString(), Inspect = () =>
                 {
                     if (!folded.Remove(group.Key)) folded.Add(group.Key);
@@ -108,7 +107,7 @@ internal sealed class UiGroupedTable
         icon.sprite = item.Icon;
         icon.enabled = item.Icon != null;
         var title = rect.Find("Name").GetComponent<Text>();
-        Place(title.rectTransform, header ? 11 : 34, 0, header ? 122 : 100, 31);
+        Place(title.rectTransform, 34, 0, 100, 31);
         var colors = !header && UiInk.OnPaper(rect) ? UiTheme.Current.Ink : Style;
         title.color = header ? colors.Gold : colors.Ivory;
         title.text = item.Title;

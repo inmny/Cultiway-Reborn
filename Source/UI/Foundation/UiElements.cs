@@ -8,8 +8,6 @@ namespace Cultiway.UI;
 /// <summary>创建无业务含义的原子 UI 元素。</summary>
 internal static class UiElements
 {
-    private static GameObject _settingButtonTemplate;
-
     public static Text CreateText(Transform parent, string name, string value, float width, float height,
         int fontSize = 7, TextAnchor alignment = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal,
         VerticalWrapMode verticalOverflow = VerticalWrapMode.Truncate)
@@ -75,6 +73,7 @@ internal static class UiElements
         float width, float height, UnityAction action)
     {
         Button button = CreateButton(parent, name, label, width, height, action);
+        if (UiInk.OnPaper(parent)) UiJournal.Slice(button.image, UiInk.Tag);
         Text text = button.GetComponentInChildren<Text>();
         text.rectTransform.offsetMin = new Vector2(18f, 0f);
 
@@ -97,7 +96,8 @@ internal static class UiElements
         obj.transform.SetParent(parent, false);
         UiLayout.SetSize(obj.transform, width, height);
         Image background = obj.GetComponent<Image>();
-        UiResources.ApplySurface(background, UiSurface.Button);
+        if (UiInk.OnPaper(parent)) UiJournal.Slice(background, UiInk.Toggle);
+        else UiResources.ApplySurface(background, UiSurface.Button);
 
         GameObject baseIcon = new("Icon", typeof(RectTransform), typeof(Image));
         baseIcon.transform.SetParent(obj.transform, false);
@@ -133,7 +133,8 @@ internal static class UiElements
         obj.transform.SetParent(parent, false);
         UiLayout.SetSize(obj.transform, width, height);
         Image background = obj.GetComponent<Image>();
-        UiResources.ApplySurface(background, UiSurface.Button);
+        if (UiInk.OnPaper(parent)) UiJournal.Slice(background, UiInk.Toggle);
+        else UiResources.ApplySurface(background, UiSurface.Button);
 
         GameObject inactiveIcon = new("Inactive", typeof(RectTransform), typeof(Image));
         inactiveIcon.transform.SetParent(obj.transform, false);
@@ -218,10 +219,7 @@ internal static class UiElements
     public static SliderExtended CreateNativeSlider(Transform parent, string name, float width, float height,
         float minValue, float maxValue, float value)
     {
-        _settingButtonTemplate ??= Resources.Load<GameObject>(UiResources.SettingButtonPrefab);
-        Transform sliderAreaTemplate = _settingButtonTemplate.transform.Find("SliderArea") ??
-                                       throw new InvalidOperationException("原版 ui/SettingButton 缺少 SliderArea");
-        GameObject sliderArea = UnityEngine.Object.Instantiate(sliderAreaTemplate.gameObject, parent, false);
+        var sliderArea = UiNativeParts.Copy(UiNativeParts.Part.Slider, parent).gameObject;
         sliderArea.name = name;
         sliderArea.SetActive(true);
         UiLayout.SetSize(sliderArea.transform, width, height);
@@ -234,16 +232,7 @@ internal static class UiElements
         slider.maxValue = maxValue;
         slider.wholeNumbers = false;
         slider.navigation = new Navigation { mode = Navigation.Mode.None };
-        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null)
-        {
-            if (slider.fillRect?.GetComponent<Image>() is { } fill) fill.color = UiJournal.Style.Jade;
-            if (slider.handleRect?.GetComponent<Image>() is { } handle)
-            {
-                UiJournal.Slice(handle, UiResources.Clasp);
-                handle.preserveAspect = true;
-                slider.transition = Selectable.Transition.None;
-            }
-        }
+        if (UiInk.OnPaper(parent)) sliderArea.AddComponent<UiSliderFace>().Refresh();
         slider.SetValueWithoutNotify(Mathf.Clamp(value, minValue, maxValue));
         return slider;
     }
@@ -266,7 +255,7 @@ internal static class UiElements
         GameObject check = new("Check", typeof(RectTransform), typeof(Image));
         check.transform.SetParent(box.transform, false);
         UiLayout.Stretch(check.GetComponent<RectTransform>(), 2f, 2f, 2f, 2f);
-        check.GetComponent<Image>().color = UiTheme.Current.Palette.Success;
+        UiResources.SetImage(check.GetComponent<Image>(), UiIcons.ToggleOn);
 
         Text text = CreateText(obj.transform, "Label", label, width - 16f, height);
         RectTransform textRect = text.rectTransform;
@@ -309,8 +298,7 @@ internal static class UiElements
         UnityAction action, bool selected)
     {
         Button button = CreateIconButton(parent, name, UiResources.Sample, size, size, action, 3f);
-        UiResources.SetImage(button.GetComponent<Image>(), selected ? UiResources.SampleSelected : UiResources.SampleSeat);
-        button.transform.Find("Icon").GetComponent<Image>().color = color;
+        UiSwatchFace.Attach(button, color, selected);
         return button;
     }
 }

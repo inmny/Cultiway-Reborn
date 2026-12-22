@@ -25,6 +25,11 @@ Cultiway.Style.Meter,资源条,Meters
 Cultiway.Style.Data,属性与标题,Stats
 Cultiway.Style.Tabs,页签与分类,Tabs
 Cultiway.Style.Icons,头像与物品,Icons
+Cultiway.Style.Settings,调节,Settings
+Cultiway.Style.Lists,检索,Search
+Cultiway.Style.Pigment,配色,Colors
+Cultiway.Style.Notice,提示,Notices
+Cultiway.Style.Empty,没有符合条件的条目,No matches
 Cultiway.Style.Symbol,换图标,Icon
 Cultiway.Style.Caption,长标题,Long text
 Cultiway.Style.Width,宽,Width

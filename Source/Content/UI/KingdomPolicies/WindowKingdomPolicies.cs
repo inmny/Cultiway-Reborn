@@ -25,11 +25,12 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     private static bool bindRequested;
     private KingdomPolicyData draft;
     private Text heading, scope, policyName, explanation, effect, feedback, schoolAgeLabel;
-    private Image flag, cloth;
+    private UiKingdomBanner banner;
     private RawImage scene;
     private CivicFlow flow;
     private InputField schoolAge;
     private RectTransform ageRow, body;
+    private UiInkVolume chapter;
     private UiOptionMenu menu;
     private Tab cityChoice, configure, apply, cancel, on, off, changes, map;
     /// <summary>核阅时固定草案，只有盖印会把已核阅的内容写入国家。</summary>
@@ -95,10 +96,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         var volume = UiInkVolume.Open(context, UiVolume.Register);
         var host = ArtBook.Panel(volume.Paper, "KingdomPolicies", 582, 332);
         var owner = host.gameObject.AddComponent<CanvasGroup>();
-        cloth = Block(host, "Cloth", 3, 0, 28, 28, Color.white);
-        cloth.preserveAspect = true;
-        flag = Block(host, "Banner", 5, 2, 24, 24, Color.white);
-        flag.preserveAspect = true;
+        banner = UiKingdomBanner.Create(host, 3, 0, 28);
         heading = Label(host, "Name", 35, 0, 118, 30, 17, Style.Ivory);
         scope = Label(host, "Scope", 153, 3, 110, 25, 10, Style.Muted, TextAnchor.MiddleRight);
         map = new Tab(host, "Map", 1, 304, 96, 25, UiIcons.World,
@@ -125,6 +123,7 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             y += 19;
         }
         body = ArtBook.Panel(host, "Policy", 267, 298);
+        chapter = UiInkVolume.Scope(body, default);
         Place(body, 315, 0, 267, 298);
         policyName = Label(body, "Title", 0, 0, 192, 31, 16, Style.Ivory);
         var seal = Art(body, "Seal", 199, 1, 46, 23, UiInk.Seal);
@@ -309,12 +308,15 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     private void Refresh()
     {
         nextRefresh = Time.unscaledTime + 1;
+        bool military = selected == Card.ArmyOrganization;
+        if (military != (chapter.Current.Theme == UiPresentations.Knight.Theme))
+            chapter.Apply(military ? UiPresentations.Knight : default);
         cities.Clear();
         modified.Clear();
         var country = Kingdom;
         bool valid = country != null && country.isAlive() && draft != null;
         heading.text = valid ? country.name : T("InvalidKingdom");
-        cloth.enabled = flag.enabled = valid;
+        banner.Show(valid ? country : null);
         map.Select(false, valid);
         if (!valid)
         {
@@ -329,10 +331,6 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
             return;
         }
         if (!menu.IsVisible) body.gameObject.SetActive(true);
-        cloth.sprite = country.getElementBackground();
-        cloth.color = country.getColor().getColorMainSecond();
-        flag.sprite = country.getElementIcon();
-        flag.color = country.getColor().getColorBanner();
         cities.AddRange(country.cities.Where(c => c.isAlive()));
         map.Text.text = LocalizedTextManager.getText("Cultiway.Atlas.Title");
         scope.text = ArtBook.F("Reach", cities.Count);

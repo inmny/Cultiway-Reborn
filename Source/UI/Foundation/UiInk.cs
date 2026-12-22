@@ -16,6 +16,10 @@ internal static class UiInk
     internal const string Button = Folder + "sand", Inset = Folder + "recess", Red = Folder + "red",
         Danger = Folder + "@danger", Pine = Folder + "pine", Socket = Folder + "recess", Wash = Folder + "inkstroke", Row = Folder + "rowstroke",
         Sheet = Folder + "sheet", Seal = Folder + "seal", Gem = Folder + "gem";
+    /// <summary>同一动作在原版借用不同预制体。纸本按功能选用切片。</summary>
+    internal const string Action = Folder + "@action", Switch = Folder + "@switch", Toggle = Folder + "@toggle",
+        Search = Folder + "@search", Tag = Folder + "@tag", Fold = Folder + "@fold", Empty = Folder + "@empty";
+
     /// <summary>闭合的外框按真实纸面尺寸布置，轴头超出纸边十二格。</summary>
     internal static Vector2 Size(UiVolume volume) => volume switch
     {

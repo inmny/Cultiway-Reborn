@@ -73,6 +73,18 @@ internal sealed class UiPaperArt : MonoBehaviour
         if (scope != null) Apply(scope.Current);
     }
 
+    private static Image OriginalLayer(string key) => key switch
+    {
+        UiInk.Action => UiNativeParts.Layer(UiNativeParts.Part.Action),
+        UiInk.Switch => UiNativeParts.Layer(UiNativeParts.Part.Switch),
+        UiInk.Toggle => UiNativeParts.Layer(UiNativeParts.Part.Toggle),
+        UiInk.Tag => UiNativeParts.Layer(UiNativeParts.Part.Tag),
+        UiInk.Search => UiNativeParts.Layer(UiNativeParts.Part.Search),
+        UiInk.Fold => UiNativeParts.Layer(UiNativeParts.Part.Fold),
+        UiInk.Empty => UiNativeParts.Layer(UiNativeParts.Part.Empty),
+        _ => null
+    };
+
     private void Apply(UiPresentation style)
     {
         var skin = IsControl ? style.Widgets : style.Theme;
@@ -84,7 +96,8 @@ internal sealed class UiPaperArt : MonoBehaviour
             _ => skin.Surface(key)
         };
         bool hiddenByOwner = !image.enabled && last != null;
-        last = path == null ? null : UiResources.GetSprite(path);
+        var native = skin.Native ? OriginalLayer(key) : null;
+        last = native != null ? native.sprite : path == null ? null : UiResources.GetSprite(path);
         image.sprite = last;
         image.enabled = !hiddenByOwner && last != null;
         if (image.type == Image.Type.Filled) return;

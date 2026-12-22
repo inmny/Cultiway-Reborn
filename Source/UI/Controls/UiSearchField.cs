@@ -16,9 +16,9 @@ internal sealed class UiSearchField
     }
 
     public static UiSearchField Create(Transform parent, string name, string value, string placeholder,
-        float width, float height)
+        float width, float height, string iconPath = UiIcons.Search)
     {
-        return Enhance(UiElements.CreateInput(parent, name, value, placeholder, width, height));
+        return Enhance(UiElements.CreateInput(parent, name, value, placeholder, width, height), iconPath);
     }
 
     public static UiSearchField Enhance(InputField input, string iconPath = UiIcons.Search)
@@ -34,6 +34,7 @@ internal sealed class UiSearchField
         image.raycastTarget = false;
         input.textComponent.rectTransform.offsetMin = new Vector2(20f, 1f);
         input.placeholder.GetComponent<RectTransform>().offsetMin = new Vector2(20f, 1f);
+        if (UiInk.OnPaper(input.transform)) input.gameObject.AddComponent<UiSearchFace>().Bind(image);
         return new UiSearchField(input, image);
     }
 }

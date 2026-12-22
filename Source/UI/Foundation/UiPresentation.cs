@@ -69,6 +69,9 @@ internal sealed class UiSkin
 
     internal string Surface(string key)
     {
+        if (key is UiInk.Switch or UiInk.Action or UiInk.Toggle or UiInk.Tag) return Surface(UiInk.Button);
+        if (key is UiInk.Search or UiInk.Empty) return Surface(UiInk.Inset);
+        if (key == UiInk.Fold) return Surface(UiInk.Pine);
         if (key == UiInk.Danger) return Native ? UiResources.DestructiveButton : Surface(UiInk.Red);
         if (key == UiInk.Folder + "actor_paper" || key == UiInk.Folder + "spells_paper") return Paper;
         if (surfaces != null && surfaces.TryGetValue(key, out var path)) return path;
@@ -176,6 +179,7 @@ internal static class UiPresentations
         var parts = new Dictionary<string, string>();
         foreach (var part in new[] { "silk", "sand", "red", "pine", "recess", "rule", "inkstroke", "rowstroke", "back", "close", "gem", "meter" })
             parts.Add(Ink + part, prefix + part);
+        parts.Add(UiInk.Sheet, prefix + "paper");
         return new UiSkin(prefix + "paper", prefix + "axis", Paper, parts, new Dictionary<Color, Color>
         {
             [Text.Ivory] = Rgb(body), [Text.Gold] = Rgb(heading), [Text.Jade] = Rgb(link), [Text.Muted] = Rgb(muted)

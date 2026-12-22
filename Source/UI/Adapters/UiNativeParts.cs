@@ -11,7 +11,8 @@ internal static class UiNativeParts
 {
     internal enum Part
     {
-        Health, Mana, Stamina, ShortHealth, Avatar, Stat, Value, Title, SideTab, Filter, Trait, Equipment, Action
+        Health, Mana, Stamina, ShortHealth, Avatar, Stat, Value, Title, SideTab, Filter, Trait, Equipment, Action,
+        Switch, Slider, Search, Sort, Fold, Toggle, Tag, Color, Cancel, Empty, Kingdom
     }
 
     private const string Content = "Background/Scroll View/Viewport/Content/";
@@ -33,6 +34,17 @@ internal static class UiNativeParts
         Part.Trait => ("ui/unit_window_elements/ActorTraitButton", "TiltEffect"),
         Part.Equipment => ("ui/EquipmentButton", "TiltEffect"),
         Part.Action => ("ui/PrefabWorldBoxButton", null),
+        Part.Switch => (UiResources.SettingButtonPrefab, "OptionArea/Switch"),
+        Part.Slider => (UiResources.SettingButtonPrefab, "SliderArea"),
+        Part.Search => ("windows/actor_asset", Content + "FieldsList/SearchField"),
+        Part.Sort => ("ui/SortButtonGeneric", null),
+        Part.Fold => ("ui/UnfoldButton", "Background"),
+        Part.Toggle => ("ui/ToggleButton", null),
+        Part.Tag => ("ui/MapTagButton", null),
+        Part.Color => ("ui/ColorElement", null),
+        Part.Cancel => ("ui/CancelButton", null),
+        Part.Kingdom => ("ui/PrefabBannerKingdom", null),
+        Part.Empty => ("ui/list_window_list", "No Items/InnerBG"),
         _ => throw new ArgumentOutOfRangeException(nameof(part))
     };
 
@@ -66,6 +78,13 @@ internal static class UiNativeParts
         foreach (var graphic in rect.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
         foreach (var tip in rect.GetComponentsInChildren<TipButton>(true)) tip.enabled = false;
         foreach (var text in rect.GetComponentsInChildren<LocalizedText>(true)) text.enabled = false;
+    }
+
+    /// <summary>只借原件的图层。按钮和输入框继续由宿主处理焦点、快捷键及业务回调。</summary>
+    internal static Image Layer(Part part, string child = null)
+    {
+        var root = Template(part).transform;
+        return (child == null ? root : root.Find(child)).GetComponent<Image>();
     }
 
     internal static StatBar Meter(Part part, Transform host, float width, float height)

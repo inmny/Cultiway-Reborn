@@ -177,6 +177,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
             pages[i] = i is 0 or 1 or 2 or 5 ? CivicArt.Panel(pane.Content, "Page" + i, 520, 240).gameObject :
                 UiLayout.Create(pane.Content, "Page" + i, false, 520, 200, m.SpacingSm, TextAnchor.UpperCenter);
         }
+        UiInkVolume.Scope((RectTransform)pages[2].transform, UiPresentations.Knight);
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();
         feedback = UiJournal.Label(book.Footer, "Feedback", 4, 0, 419, 30, 10, UiJournal.Style.Muted);
         var cancel = Button(book.Footer, "Cancel", 106, ReloadDraft);

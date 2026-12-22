@@ -24,7 +24,8 @@ internal sealed class CivicBook
     /// <summary>对象名称和归属。</summary>
     private readonly Text title, affiliation;
     /// <summary>对象的实际形象和所属国旗。</summary>
-    private readonly Image portrait, cloth, flag;
+    private readonly Image portrait;
+    private readonly UiKingdomBanner banner;
     /// <summary>左侧目录。</summary>
     private readonly Tab[] chapters;
     /// <summary>在切换语言和切换页面时从同一处取得章节名。</summary>
@@ -52,9 +53,7 @@ internal sealed class CivicBook
         portrait = Block(root, "Portrait", 4, 4, 31, 31, Color.white);
         portrait.preserveAspect = true;
         title = Label(root, "Title", 47, 1, 198, 37, 16, Style.Gold);
-        cloth = Block(root, "Cloth", 250, 6, 26, 26, Color.white);
-        flag = Block(root, "Flag", 254, 10, 18, 18, Color.white);
-        cloth.preserveAspect = flag.preserveAspect = true;
+        banner = UiKingdomBanner.Create(root, 250, 6, 26);
         affiliation = Label(root, "Affiliation", 281, 1, 127, 37, 11, Style.Ivory);
         Atlas = new Tab(root, "Atlas", 412, 5, 102, 28, UiIcons.World, atlas);
         Related = new Tab(root, "Related", 520, 5, 142, 28, null, related);
@@ -91,15 +90,8 @@ internal sealed class CivicBook
         title.text = name;
         portrait.sprite = sprite;
         portrait.enabled = sprite != null;
-        cloth.enabled = flag.enabled = country != null;
+        banner.Show(country);
         affiliation.text = country?.name ?? "";
-        if (country != null)
-        {
-            cloth.sprite = country.getElementBackground();
-            cloth.color = country.getColor().getColorMainSecond();
-            flag.sprite = country.getElementIcon();
-            flag.color = country.getColor().getColorBanner();
-        }
         Atlas.Text.text = LocalizedTextManager.getText("Cultiway.Atlas.Title");
         Related.Text.text = related;
         SetKeySurface(Related.Button.GetComponent<Image>(), false);

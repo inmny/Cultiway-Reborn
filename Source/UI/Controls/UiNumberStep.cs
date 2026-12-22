@@ -34,7 +34,7 @@ internal sealed class UiNumberStep : MonoBehaviour, IPointerDownHandler, IPointe
             var step = button.gameObject.AddComponent<UiNumberStep>();
             step.change = () =>
             {
-                if (!input.interactable) return;
+                if (!input.IsInteractable() || input.readOnly) return;
                 int.TryParse(input.text, out int value);
                 input.text = Math.Max(min, Math.Min(max, (long)value + delta)).ToString();
             };

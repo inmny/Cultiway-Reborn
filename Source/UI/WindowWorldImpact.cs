@@ -35,14 +35,7 @@ public sealed class WindowWorldImpact : AbstractWideWindow<WindowWorldImpact>
             string text = $"{Id}.Switch{i}".Localize();
             var button = UiElements.CreateButton(line, flag.ToString(), text, 99, 26,
                 () => { WorldInfluence.Rules.Allowed ^= flag; Refresh(); });
-            var label = button.GetComponentInChildren<Text>(true);
-            refresh.Add(() =>
-            {
-                bool enabled = WorldInfluence.Allows(flag);
-                UiJournal.Slice(button.image, enabled ? UiInk.Pine : UiInk.Inset);
-                label.color = enabled ? UiJournal.Style.Ivory : UiTheme.Current.Ink.Muted;
-                label.text = (enabled ? "◆ " : "◇ ") + text;
-            });
+            refresh.Add(() => UiCommandFace.Switch(button, WorldInfluence.Allows(flag)));
         }
         var parameters = Row("Strength");
         void Number(int index, float min, float max, float step, Func<WorldImpactRules, float> read,

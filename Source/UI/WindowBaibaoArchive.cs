@@ -42,7 +42,7 @@ public sealed class WindowBaibaoArchive : AbstractWideWindow<WindowBaibaoArchive
         _instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiVolume.Catalog);
+        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Mountain);
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<Entity>(journal.Details, "Artifact", item => item.Id.ToString(),
             Describe, Refresh, Pick, item => Show(item, true), inspection.Close);

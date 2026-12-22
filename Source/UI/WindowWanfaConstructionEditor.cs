@@ -81,7 +81,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
         var context = UiWindowContext.Bind(BackgroundTransform);
         string[] pages = { "Properties", "Path", "BodyMotion", "Placement", "ImpactPage", "StepsPage" };
         editor = new UiJournalEditor(context, 532, T("Name"), pages.Select(T).ToArray(),
-            index => { page = index; Refresh(); }, RestartPerformancePreview, selection: true);
+            index => { page = index; Refresh(); }, RestartPerformancePreview, selection: true, style: UiPresentations.Knight);
         var host = editor.Journal.Details;
         nameInput = editor.Name;
         nameInput.characterLimit = 128;

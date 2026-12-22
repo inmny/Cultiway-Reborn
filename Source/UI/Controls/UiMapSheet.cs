@@ -17,12 +17,23 @@ internal static class UiMapSheet
     }
 
     /// <summary>按窗口尺寸铺纸，书线和边角保持原像素密度。</summary>
-    internal static void Bind(RectTransform host)
+    internal static void Bind(RectTransform host, UiPresentation style = default)
     {
-        UiInkVolume.Scope(host, UiPresentations.Register);
+        var scope = UiInkVolume.Scope(host, style.Over(UiPresentations.Register));
         var size = host.rect.size;
         var page = Block(host, "Leaf", 0, 0, size.x, size.y, Color.clear).rectTransform;
         page.SetAsFirstSibling();
+        var skin = scope.Current.Theme;
+        if (skin != UiPresentations.Register.Theme)
+        {
+            if (!skin.Native) Art(page, "Paper", 0, 0, size.x, size.y, UiInk.Folder + "actor_paper");
+            if (skin.Axis != null)
+            {
+                UiInkVolume.Axis(page, false, skin.Axis);
+                UiInkVolume.Axis(page, true, skin.Axis);
+            }
+            return;
+        }
         var book = UiResources.GetSprite(UiInk.Folder + "book");
         var texture = book.texture;
         var r = book.rect;
@@ -54,13 +65,13 @@ internal static class UiMapSheet
     }
 
     /// <summary>经营卷保留原生窗口导航和标题，章节由各自布局负责。</summary>
-    internal static void Management(UiWindowContext context, bool showTitle = true)
+    internal static void Management(UiWindowContext context, bool showTitle = true, UiPresentation style = default)
     {
         var host = (RectTransform)context.Background;
         UiWideWindowFit.Attach(host);
         host.gameObject.AddComponent<UiJournalScope>();
         host.gameObject.AddComponent<UiJournalEditScope>();
-        Bind(host);
-        context.ApplyJournalFrame(showTitle);
+        Bind(host, style);
+        context.ApplyJournalFrame(showTitle, style.Theme);
     }
 }

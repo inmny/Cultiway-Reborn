@@ -119,7 +119,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
         var context = UiWindowContext.Bind(BackgroundTransform);
         var labels = Enum.GetNames(typeof(EditorPage)).Select(id => ("Cultiway.Baibao.UI.Tab." + id).Localize()).ToArray();
         editor = new UiJournalEditor(context, 356, "Cultiway.Baibao.UI.Placeholder.ArtifactName".Localize(),
-            labels, i => SelectPage((EditorPage)i), RefreshPreview);
+            labels, i => SelectPage((EditorPage)i), RefreshPreview, style: UiPresentations.Mountain);
         _nameInput = editor.Name;
         _nameInput.characterLimit = 24;
         _nameInput.onEndEdit.AddListener(ApplyCustomName);
