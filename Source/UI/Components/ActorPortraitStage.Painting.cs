@@ -19,7 +19,16 @@ internal sealed partial class ActorPortraitStage
     /// <summary>切换肖像的命中范围。</summary>
     private Button switchAppearance;
     /// <summary>当前姿态与原版肖像的显示偏好。</summary>
-    private bool sitting, showNative;
+    private bool sitting, showNative, preferAvatar;
+
+    /// <summary>默认形象随整窗切换。仍可点击人物在原身与立绘间切换。</summary>
+    internal void PreferAvatar(bool prefer)
+    {
+        if (prefer == preferAvatar) return;
+        preferAvatar = prefer;
+        showNative = prefer;
+        if (painting.texture != null) DisplayAppearance();
+    }
     /// <summary>最近一次提交的图集帧号。</summary>
     private int paintedFrame = -1;
 
@@ -48,6 +57,7 @@ internal sealed partial class ActorPortraitStage
         var texture = Paint(actor.isSexFemale(), actor.data.phenotype_index, actor.data.phenotype_shade,
             actor.kingdom.getColor().getColorMainSecond());
         if (texture == null) return;
+        showNative = preferAvatar;
         painting.texture = texture;
         BindWeapon(brushWeapon, actor.hasWeapon() ? actor.getWeaponAsset() : null, actor.kingdom.getColor());
         switchAppearance.gameObject.SetActive(true);

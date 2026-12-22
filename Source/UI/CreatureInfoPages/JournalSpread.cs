@@ -18,9 +18,9 @@ internal abstract class JournalSpread : MonoBehaviour, IWorldBoundCreatureInfoPa
     {
         var landscape = Block(Paper, "Wash", 7, 7, 586, 270, Color.clear).rectTransform;
         landscape.gameObject.AddComponent<RectMask2D>();
-        Art(landscape, "Sky", 0, 0, 338, 270, UiInk.Folder + "actor_sky").color = new Color(1, 1, 1, .16f);
-        Art(landscape, "Pine", 0, 0, 338, 270, UiInk.Folder + "actor_front").color = new Color(1, 1, 1, .09f);
-        var distant = Art(landscape, "Valley", 158, 0, 428, 270, UiInk.Folder + "spells_front");
+        Art(landscape, "Sky", 0, 0, 338, 270, UiInk.Sky).color = new Color(1, 1, 1, .16f);
+        Art(landscape, "Pine", 0, 0, 338, 270, UiInk.Foreground).color = new Color(1, 1, 1, .09f);
+        var distant = Art(landscape, "Valley", 158, 0, 428, 270, UiInk.Distant);
         distant.color = new Color(1, 1, 1, .12f);
         title = Label(Paper, "Heading", 25, 12, 221, 31, UiJournalStyle.Title, Style.Gold);
         title.supportRichText = false;

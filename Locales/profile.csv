@@ -1,4 +1,11 @@
 key,cz,en
+Cultiway.Profile.Style,画风,Style
+Cultiway.Profile.Style.Next,切换人物志画风,Switch journal style
+Cultiway.Profile.Style.Xian,修仙,Ink
+Cultiway.Profile.Style.Magic,魔法,Arcane
+Cultiway.Profile.Style.Knight,骑士,Knight
+Cultiway.Profile.Style.Beast,妖兽,Beast
+Cultiway.Profile.Style.Native,原版,Classic
 Cultiway.Profile.Overview,总览,Overview
 Cultiway.Profile.Practice,修炼,Practice
 Cultiway.Profile.SkillPage,法术,Spells
@@ -324,7 +331,7 @@ Cultiway.Profile.VisitPerson,查看人物,Profile
 Cultiway.Profile.InspectGroup,查看详情,Details
 Cultiway.Profile.UnavailablePerson,此人已离开,No longer present
 Cultiway.Profile.Rehearse,演武,Replay
-Cultiway.Profile.Years,年表,Dates
+Cultiway.Profile.Timeline,年表,Dates
 Cultiway.Profile.Passages,篇章,Part
 Cultiway.Profile.Reading,正在展卷,Opening…
 Cultiway.Profile.Evidence,本段取自 {0} 条纪事,{0} records

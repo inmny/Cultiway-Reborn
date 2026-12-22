@@ -152,7 +152,7 @@ public partial class WindowNewCreatureInfo
         directory = Block(layout.Stage.parent, "Contents", 0, 0, 600, 277, Color.clear).rectTransform;
         directory.gameObject.AddComponent<RectMask2D>();
         Art(directory, "Paper", 0, 0, 600, 324, UiInk.Folder + "actor_paper").raycastTarget = true;
-        Art(directory, "Mountains", 6, 7, 338, 270, UiInk.Folder + "actor_sky").color = new Color(1, 1, 1, .13f);
+        Art(directory, "Mountains", 6, 7, 338, 270, UiInk.Sky).color = new Color(1, 1, 1, .13f);
         directoryHeading = Label(directory, "Heading", 26, 15, 202, 28, UiJournalStyle.Title, Style.Gold);
         editPins = new Tab(directory, "EditPins", 492, 16, 83, 26, null, () =>
         {

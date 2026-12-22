@@ -15,6 +15,43 @@ public partial class WindowNewCreatureInfo
     internal static bool HasParent => _instance.trail.Count > 0;
     internal static Actor ViewedActor => _instance?.actor;
 
+    /// <summary>偏好属于玩家，与人物体系、存档和目录固定签分别保存。</summary>
+    private const string StyleKey = "Cultiway.Journal.Style";
+    private static readonly (string Key, UiPresentation Style)[] Styles =
+    {
+        ("Xian", UiPresentations.Mountain), ("Magic", UiPresentations.Magic),
+        ("Knight", UiPresentations.Knight), ("Beast", UiPresentations.Beast),
+        ("Native", UiPresentations.Original)
+    };
+
+    private void BuildStyles(UiJournal layout)
+    {
+        var key = UnityEngine.PlayerPrefs.GetString(StyleKey, "");
+        int index = Math.Max(0, Array.FindIndex(Styles, entry => entry.Key == key));
+        var style = new UiJournal.Tab(layout.Stage.parent, "ChangeStyle", 266, 241, 42, 25, null, null);
+        style.Button.onClick.AddListener(Next);
+        style.Button.transform.SetSiblingIndex(layout.Spread.GetSiblingIndex());
+        void Next()
+        {
+            index = (index + 1) % Styles.Length;
+            Apply();
+            UnityEngine.PlayerPrefs.SetString(StyleKey, Styles[index].Key);
+            UnityEngine.PlayerPrefs.Save();
+        }
+
+        void Apply()
+        {
+            var entry = Styles[index];
+            layout.Apply(entry.Style);
+            style.Text.text = ActorOverview.T("Style." + entry.Key);
+            UiTooltip.Set(style.Button.gameObject, "Cultiway.Profile.Style", "Cultiway.Profile.Style.Next");
+            style.Button.GetComponent<TipButton>().showOnClick = false;
+            portrait.PreferAvatar(entry.Style.Theme.Native);
+        }
+
+        Apply();
+    }
+
     private void BuildLinks(UiJournal layout)
     {
         spreadBack = new UiJournal.Tab(layout.Spread, "JournalBack", 20, 15, 72, 25, null, GoBack);

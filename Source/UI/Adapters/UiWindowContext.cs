@@ -32,15 +32,73 @@ internal sealed class UiWindowContext
         return new UiWindowContext(background, originalScrollView, scrollbarTemplate);
     }
 
+    /// <summary>第一次装帧前捕获本实例的原版美术，保留点击与原版历史逻辑。</summary>
+    private Action restoreFrame;
+
+    private void Remember(Image image)
+    {
+        var color = image.color;
+        var sprite = image.sprite;
+        var type = image.type;
+        var position = image.rectTransform.anchoredPosition;
+        restoreFrame += () =>
+        {
+            image.color = color;
+            image.sprite = sprite;
+            image.type = type;
+            image.rectTransform.anchoredPosition = position;
+        };
+    }
+
     /// <summary>替换本窗口的装饰。原生按钮、动画、提示与历史回调继续工作。</summary>
-    internal void ApplyJournalFrame(bool showTitle)
+    internal void ApplyJournalFrame(bool showTitle, UiSkin skin = null)
     {
         var window = Background.parent;
         var frame = (RectTransform)Background;
-        float center = frame.rect.width / 2;
-        frame.GetComponent<Image>().color = Color.clear;
         var title = Find<Text>(frame, "Title");
         var plate = frame.Find("TitleBackground")?.GetComponent<Image>();
+        var close = Find<Image>(window, "CloseBackground");
+        var back = Find<RectTransform>(window, "BackButtonContainer");
+        var arrow = Find<Image>(back, "BackButtonBackground");
+        var previous = Find<Image>(back, "PreviousWindowIcon");
+        var closeIcon = Find<Image>(close.transform, "Close Button/Icon");
+        var backIcon = Find<Image>(arrow.transform, "Button/Icon");
+        var button = Find<Image>(previous.transform, "Button");
+        var backdrop = frame.GetComponent<Image>();
+        if (restoreFrame == null)
+        {
+            foreach (var image in new[] { backdrop, close, closeIcon, arrow, backIcon, previous, button }) Remember(image);
+            var rect = title.rectTransform;
+            var anchorMin = rect.anchorMin;
+            var anchorMax = rect.anchorMax;
+            var position = rect.anchoredPosition;
+            var size = rect.sizeDelta;
+            var color = title.color;
+            var fontSize = title.fontSize;
+            var alignment = title.alignment;
+            var fit = title.resizeTextForBestFit;
+            restoreFrame += () =>
+            {
+                rect.anchorMin = anchorMin;
+                rect.anchorMax = anchorMax;
+                rect.sizeDelta = size;
+                rect.anchoredPosition = position;
+                title.color = color;
+                title.fontSize = fontSize;
+                title.alignment = alignment;
+                title.resizeTextForBestFit = fit;
+            };
+        }
+        if (skin?.Native == true)
+        {
+            restoreFrame();
+            title.enabled = showTitle;
+            if (plate != null) plate.enabled = false;
+            return;
+        }
+        string Part(string path) => skin?.Surface(path) ?? path;
+        float center = frame.rect.width / 2;
+        backdrop.color = Color.clear;
         title.enabled = showTitle;
         if (plate != null) plate.enabled = showTitle;
         if (showTitle)
@@ -57,16 +115,10 @@ internal sealed class UiWindowContext
             plate.transform.SetAsLastSibling();
             title.transform.SetAsLastSibling();
         }
-        var close = Find<Image>(window, "CloseBackground");
-        close.color = Color.clear;
-        Replace(Find<Image>(close.transform, "Close Button/Icon"), UiInk.Folder + "close");
-        var back = Find<RectTransform>(window, "BackButtonContainer");
-        var arrow = Find<Image>(back, "BackButtonBackground");
-        arrow.color = Color.clear;
-        Replace(Find<Image>(arrow.transform, "Button/Icon"), UiInk.Folder + "back");
-        var previous = Find<Image>(back, "PreviousWindowIcon");
-        Replace(previous, UiInk.Socket);
-        Find<Image>(previous.transform, "Button").color = Color.clear;
+        close.color = arrow.color = button.color = Color.clear;
+        Replace(closeIcon, Part(UiInk.Folder + "close"));
+        Replace(backIcon, Part(UiInk.Folder + "back"));
+        Replace(previous, Part(UiInk.Socket));
 
         var point = frame.InverseTransformPoint(close.rectTransform.TransformPoint(close.rectTransform.rect.center));
         point.x = -point.x;

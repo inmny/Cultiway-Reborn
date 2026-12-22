@@ -32,42 +32,54 @@ internal sealed class UiJournal
         Details.gameObject.SetActive(!open);
     }
 
-    /// <summary>按当前卷面布置展示区。物品详情和演武仍与普通卷册共用插槽。</summary>
-    internal UiJournal(UiWindowContext context, UiVolume volume)
+    /// <summary>窗口的内容模式供演武和目录选择交互方式，外观可以单独替换。</summary>
+    internal UiVolume? Volume { get; }
+    internal readonly UiInkVolume Document;
+    private readonly UiPresentation defaults;
+
+    internal UiJournal(UiWindowContext context, UiVolume volume, UiPresentation style = default)
+        : this(context, style.Over(UiPresentations.Default(volume)), false) => Volume = volume;
+
+    internal UiJournal(UiWindowContext context, float editorWidth)
+        : this(context, new UiPresentation(UiPageLayout.Editor(((RectTransform)context.Background).rect.size,
+            editorWidth)).Over(UiPresentations.Valley), true) { }
+
+    internal UiJournal(UiWindowContext context, UiPresentation presentation, bool title = false)
     {
-        var paper = UiInkVolume.Open(context, volume).Paper;
-        if (volume == UiVolume.Portrait)
+        defaults = presentation;
+        Document = UiInkVolume.Open(context, presentation, title);
+        var paper = Document.Paper;
+        var layout = Document.Current.Layout;
+        if (layout.Navigation.HasValue)
+            Navigation = layout.Spread.HasValue
+                ? Art(paper, "Navigation", 0, 0, 0, 0, UiInk.Folder + "silk").rectTransform
+                : Block(paper, "Navigation", 0, 0, 0, 0, Color.clear).rectTransform;
+        if (layout.Spread.HasValue)
         {
-            Navigation = Art(paper, "Navigation", 10, 277, 580, 40, UiInk.Folder + "silk").rectTransform;
-            Navigation.GetComponent<Image>().type = Image.Type.Tiled;
-            Spread = Block(paper, "Spread", 0, 0, 600, 277, Color.clear).rectTransform;
+            Spread = Block(paper, "Spread", 0, 0, 0, 0, Color.clear).rectTransform;
             Spread.gameObject.AddComponent<RectMask2D>();
-            Art(Spread, "Paper", 0, 0, 600, 324, UiInk.Folder + "actor_paper").raycastTarget = true;
+            Art(Spread, "Paper", 0, 0, paper.rect.width, paper.rect.height, UiInk.Folder + "actor_paper").raycastTarget = true;
             Spread.gameObject.SetActive(false);
-            Stage = Block(paper, "Stage", 18, 8, 246, 268, Color.clear).rectTransform;
-            Details = Block(paper, "Details", 312, 16, DetailWidth, 256, Color.clear).rectTransform;
         }
-        else
-        {
-            Navigation = Block(paper, "Navigation", 19, 10, 254, 330, Color.clear).rectTransform;
-            Stage = Block(paper, "Stage", 281, 8, 358, 330, Color.clear).rectTransform;
-            Details = Block(paper, "Details", 16, 45, DetailWidth, 256, Color.clear).rectTransform;
-        }
-        Volume = volume;
+        Stage = Block(paper, "Stage", 0, 0, 0, 0, Color.clear).rectTransform;
+        Details = Block(paper, "Details", 0, 0, 0, 0, Color.clear).rectTransform;
+        Document.Arrange += Arrange;
+        Arrange(layout);
     }
 
-    /// <summary>演武与详情据此分配可用的留白。</summary>
-    internal UiVolume? Volume { get; }
+    internal void Apply(UiPresentation style) => Document.Apply(style.Over(defaults));
 
-    /// <summary>参数书案左侧留画心，右侧保持编辑器需要的实际宽度。</summary>
-    internal UiJournal(UiWindowContext context, float editorWidth)
+    private void Arrange(UiPageLayout layout)
     {
-        var frame = (RectTransform)context.Background;
-        float height = frame.rect.height - 2 * Margin;
-        float width = frame.rect.width - 2 * Margin - Gap - editorWidth;
-        var paper = UiInkVolume.Workbench(context, width + 2 * Margin).Paper;
-        Stage = Block(paper, "Stage", Margin, Margin, width, height, Color.clear).rectTransform;
-        Details = Block(paper, "Details", Margin + width + Gap, Margin, editorWidth, height, Color.clear).rectTransform;
+        Set(Navigation, layout.Navigation);
+        Set(Spread, layout.Spread);
+        Set(Stage, layout.Stage);
+        Set(Details, layout.Details);
+
+        static void Set(RectTransform target, Rect? slot)
+        {
+            if (target != null && slot is Rect r) Place(target, r.x, r.y, r.width, r.height);
+        }
     }
 
     /// <summary>窗口仅提供阅读位置，跨窗时机交给原版历史。</summary>
@@ -99,7 +111,7 @@ internal sealed class UiJournal
     internal static Image Art(Transform host, string name, float x, float y, float w, float h, string path)
     {
         var art = Block(host, name, x, y, w, h, Color.white);
-        art.sprite = UiResources.GetSprite(UiInk.OnPaper(host) ? UiInk.Surface(path) : path);
+        UiPaperArt.Bind(art, path);
         art.enabled = art.sprite != null;
         if (art.hasBorder) art.type = Image.Type.Sliced;
         return art;
@@ -192,7 +204,7 @@ internal sealed class UiJournal
     internal static void Slice(Image image, string path)
     {
         image.overrideSprite = null;
-        image.sprite = UiResources.GetSprite(UiInk.OnPaper(image.transform) ? UiInk.Surface(path) : path);
+        UiPaperArt.Bind(image, path);
         image.type = Image.Type.Sliced;
         image.color = Color.white;
     }
@@ -275,16 +287,15 @@ internal sealed class UiJournal
         internal readonly Button Button;
         internal readonly Text Text;
         private readonly Image surface, symbol;
-        private readonly Sprite chosen, rest;
         /// <summary>选中态朱底白字，普通态浅底墨字。</summary>
         private readonly bool paper;
 
         public Tab(Transform host, string name, float x, float y, float w, float h, string icon, UnityAction click)
         {
             surface = Art(host, name, x, y, w, h, UiResources.Rest);
-            rest = surface.sprite;
+            var rest = UiResources.GetSprite(UiInk.OnPaper(host) ? UiInk.Button : UiResources.Rest);
             paper = UiInk.OnPaper(host);
-            chosen = UiResources.GetSprite(paper ? UiInk.Red : UiResources.Chosen);
+            var chosen = UiResources.GetSprite(paper ? UiInk.Red : UiResources.Chosen);
             Button = Action(surface, click);
             // 按两种状态中较宽的端饰留白，切换选中项时文字位置稳定。
             float left = Mathf.Max(rest.border.x, chosen.border.x) / surface.pixelsPerUnit;
@@ -315,7 +326,7 @@ internal sealed class UiJournal
         /// <summary>空分组保留位置，但不允许打开空白内容。</summary>
         internal void Select(bool selected, bool available = true)
         {
-            surface.sprite = selected ? chosen : rest;
+            Slice(surface, selected ? UiResources.Chosen : UiResources.Rest);
             Text.color = selected ? Style.Gold : available ? Style.Ivory : Style.Divider;
             if (paper) Text.color = selected ? Style.Ivory : available ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Muted;
             Button.interactable = available;

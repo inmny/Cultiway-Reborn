@@ -10,6 +10,8 @@ internal static class UiInk
 {
     /// <summary>图件根目录，边界随同目录的切片定义载入。</summary>
     internal const string Folder = "cultiway/ui/ink/";
+    /// <summary>插画槽使用当前场景的图层，静态装饰仍能直接指定资源。</summary>
+    internal const string Sky = Folder + "@sky", Foreground = Folder + "@front", Distant = Folder + "@distant";
     /// <summary>共用按键、浅槽、印章和选中笔触。</summary>
     internal const string Button = Folder + "sand", Inset = Folder + "recess", Red = Folder + "red",
         Pine = Folder + "pine", Socket = Folder + "recess", Wash = Folder + "inkstroke", Row = Folder + "rowstroke",

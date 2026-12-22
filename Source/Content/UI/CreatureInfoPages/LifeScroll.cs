@@ -161,7 +161,7 @@ internal sealed class LifeScroll : JournalSpread
     {
         int page = selected / rows.Length;
         int pages = (facts.Length + rows.Length - 1) / rows.Length;
-        count.text = pages > 0 ? $"{T("Years")}  {page + 1} / {pages}" : "";
+        count.text = pages > 0 ? $"{T("Timeline")}  {page + 1} / {pages}" : "";
         newer.Select(false, page > 0);
         older.Select(false, page + 1 < pages);
         view = null;

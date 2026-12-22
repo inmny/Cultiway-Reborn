@@ -14,15 +14,17 @@ internal static class UiElements
         int fontSize = 7, TextAnchor alignment = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal,
         VerticalWrapMode verticalOverflow = VerticalWrapMode.Truncate)
     {
-        GameObject obj = new(name, typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+        bool paper = UiInk.OnPaper(parent);
+        GameObject obj = new(name, typeof(RectTransform), paper ? typeof(UiPaperText) : typeof(Text), typeof(LayoutElement));
         obj.transform.SetParent(parent, false);
         UiLayout.SetSize(obj.transform, width, height);
         Text text = obj.GetComponent<Text>();
+        if (text is UiPaperText label) label.Refresh();
         text.font = UiTheme.Current.Font;
         text.fontSize = fontSize;
         text.fontStyle = style;
         text.alignment = alignment;
-        text.color = UiInk.OnPaper(parent) ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Palette.PrimaryText;
+        text.color = paper ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Palette.PrimaryText;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = verticalOverflow;
         text.text = value;

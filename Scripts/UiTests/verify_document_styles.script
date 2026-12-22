@@ -1,0 +1,211 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+
+async Task Frames(int count = 6)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+
+async Task Capture(string name)
+{
+    await Frames();
+    Screen.Capture(name + ".png");
+    await Frames(3);
+}
+
+void Check(bool ok, string why)
+{
+    if (!ok) throw new Exception(why);
+}
+
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.neighbours.All(n => n.main_type.ground));
+var actor = World.world.units.createNewUnit("human", tile, pAdultAge: true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"), pActor: actor), actor);
+if (!owner.HasElementRoot()) owner.AddComponent(new ElementRoot(new float[] { 0, 0, 1, 0, 0, 0, 0, 0 }));
+var book = new CultibookAsset { id = "test.styles." + actor.id, Name = "太虚剑典", FinalStats = new BaseStats() };
+Cultiway.Content.Libraries.Manager.CultibookLibrary.add(book);
+owner.Master(book, 90);
+owner.SetMainCultibook(book);
+var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+{
+    Shape = ItemShapes.Sword,
+    Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+    Level = ItemLevel.FromValue(20),
+    Name = "青冥"
+});
+var sword = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+owner.AddSpecialItem(sword);
+Check(owner.EquipArtifact(sword, locked: true, mode: ArtifactEquipMode.Standby, priority: 100), "法宝装备失败");
+actor.updateStats();
+var flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+var learn = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities")
+    .GetMethod("TryLearn", flags, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+foreach (var id in new[] { "v4.fireball", "v4.hanging_blade", "v4.frost_bank", "v4.lightning", "v4.fire_pillar" })
+    learn.Invoke(null, new object[] { owner, id });
+
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(31);
+var info = (WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance", flags).GetValue(null);
+var bg = info.transform.Find("Background") as RectTransform;
+Button Btn(string id) => info.GetComponentsInChildren<Button>(false).First(b => b.name == id);
+var visited = new List<string>();
+var actorField = typeof(WindowNewCreatureInfo).GetField("actor", BindingFlags.Instance | BindingFlags.NonPublic);
+var details = bg.Find("Journal/Details");
+var stage = bg.Find("Journal/Stage");
+string Current() => string.Join(",", info.GetComponentsInChildren<Cultiway.UI.Prefab.CreatureInfoPage>(false).Select(p => p.name));
+int Equipment() => stage.GetComponentsInChildren<Image>().Count(i => i.name == "Equipped" && i.enabled && i.sprite != null);
+int Spells() => details.Find("Overview").GetComponentsInChildren<Image>().Count(i => i.name == "Icon" && i.sprite != null);
+Check(Current() == "" && Equipment() == 1 && Spells() == 5, "首屏展示错误");
+Check(info.GetComponentsInChildren<Text>().Any(t => t.text == "太虚剑典"), "功法未显示");
+var change = Btn("ChangeStyle");
+for (int attempts = 0; attempts < 5 && change.GetComponentInChildren<Text>().text != "修仙"; attempts++)
+    change.onClick.Invoke();
+var doc = bg.Find("Journal");
+var painting = stage.Find("Portrait/PortraitArt").GetComponent<RawImage>();
+var texture = painting.texture;
+var nameplate = details.Find("Overview/FullName").GetComponent<Text>();
+string[] keys = { "Xian", "Magic", "Knight", "Beast", "Native" };
+var pictures = new HashSet<Sprite>();
+var colors = new HashSet<Color>();
+var initial = bg.Find("Journal/Paper").GetComponent<Image>().sprite;
+var start = Time.unscaledTime;
+async Task Wait(float seconds)
+{
+    float until = Time.unscaledTime + seconds;
+    while (Time.unscaledTime < until) await Game.NextFrame();
+}
+World.world.console.Hide();
+Tooltip.hideTooltipNow();
+await Wait(.6f);
+for (int i = 0; i <= keys.Length; i++)
+{
+    if (i > 0)
+    {
+        var rect = (RectTransform)change.transform;
+        var canvas = change.image.canvas;
+        var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        var pointer = new PointerEventData(EventSystem.current)
+        {
+            position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center))
+        };
+        var hits = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(pointer, hits);
+        Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == change, "切换键被遮挡");
+        ExecuteEvents.Execute(change.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+    }
+    await Wait(.6f);
+    var key = keys[i % keys.Length];
+    var native = key == "Native";
+    Check(details.Find("Overview/Age").GetComponent<Text>().text.Contains("岁"), "年龄未显示");
+    Check(SelectedUnit.unit == actor && nameplate.text == actor.getName(), "人物变化 " + key);
+    Check(Spells() == 5 && Equipment() == 1 && painting.texture == texture, "重建了内容 " + key);
+    Check(doc.Find("Landscape").gameObject.activeSelf != native, "背景错误 " + key);
+    Check(bg.Find("LeftAxis").GetComponent<Image>().enabled != native, "边饰错误 " + key);
+    var backdrop = bg.GetComponent<Image>();
+    Check((backdrop.color.a > .01f) == native, "原版框错误 " + key);
+    var wash = doc.Find("Contents/Mountains").GetComponent<Image>();
+    Check(wash.enabled != native && (native || wash.sprite == doc.Find("Landscape/Sky").GetComponent<Image>().sprite),
+        "未展开的目录背景未同步 " + key);
+    var icon = change.image.sprite;
+    Check(icon != null && doc.Find("Paper").GetComponent<Image>().enabled != native, "控件缺失 " + key);
+    colors.Add(nameplate.color);
+    pictures.Add(icon);
+    if (i < keys.Length) await Capture("style-" + key);
+    visited.Add(key + " " + icon.name + " " + nameplate.color);
+}
+Check(doc.Find("Paper").GetComponent<Image>().sprite == initial, "返回时纸面未恢复");
+Check(colors.Count == 5 && pictures.Count == 5, "五种主题没有分别生效 " + string.Join(",", visited));
+Btn("Practice").onClick.Invoke();
+await Frames();
+var chapter = Current();
+Check(chapter != "", "没有进入修炼章节");
+for (int i = 0; i < keys.Length; i++)
+{
+    change.onClick.Invoke();
+    await Frames(2);
+    Check(Current() == chapter, "切换时重置了章节");
+    if (i == 3)
+    {
+        await Wait(.6f);
+        var label = details.GetComponentsInChildren<Text>().First(t => t.text == "仙道");
+        Check(label.color.grayscale > .6f, "深底上的池化文字过暗");
+        await Capture("native-practice");
+    }
+}
+Btn("Overview").onClick.Invoke();
+await Wait(.5f);
+Check(doc == bg.Find("Journal") && painting.texture == texture, "整窗或肖像被重建");
+// 通过正式组合入口让骑士外框、魔法背景、静止动效、修仙底签共存。
+const BindingFlags member = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+var form = typeof(WindowNewCreatureInfo);
+var journal = form.GetField("journal", member).GetValue(info);
+Type Ui(string name) => form.Assembly.GetType("Cultiway.UI." + name, true);
+object Preset(string key) => Ui("UiPresentations").GetField(key, flags).GetValue(null);
+object Part(object style, string key) => style.GetType().GetField(key, member).GetValue(style);
+object Combine(object layout, object theme, object scene, object motion) =>
+    Ui("UiPresentation").GetConstructors(member).Single().Invoke(new object[]{layout,theme,scene,motion});
+var blank = Activator.CreateInstance(Ui("UiPageLayout"));
+var still = Ui("UiMotion").GetField("Still", flags).GetValue(null);
+var theme = Part(Preset("Knight"),"Theme");
+var scene = Part(Preset("Magic"),"Scene");
+var nav = (RectTransform)doc.Find("Navigation");
+var navStyle = Combine(blank, Part(Preset("Mountain"),"Theme"), null, null);
+var local = Ui("UiInkVolume").GetMethod("Scope", flags).Invoke(null,new object[]{nav,navStyle});
+var localStyle = local.GetType().GetProperty("Current",member);
+var apply = journal.GetType().GetMethod("Apply",member);
+var originalPosition = ((RectTransform)details).anchoredPosition;
+var layout = Ui("UiPageLayout").GetConstructors(member).Single().Invoke(
+    new object[]{ null, null, new Rect(308,16,260,256),null,null,null });
+apply.Invoke(journal,new[]{Combine(layout,theme,scene,still)});
+await Frames(8);
+var localSettings = localStyle.GetValue(local);
+Check(Part(localSettings,"Scene")==scene && Part(localSettings,"Motion")==still, "区域未继承父级的景与动效");
+Check(((RectTransform)details).anchoredPosition == originalPosition + Vector2.left*4, "布局局部覆盖未生效");
+Check(change.image.sprite.name == "knight_sand" && nav.Find("Overview").GetComponent<Image>().sprite.name == "red",
+    "局部主题影响整窗或被父级覆盖");
+var sky = doc.Find("Landscape/Sky").GetComponent<Image>();
+var pos = sky.rectTransform.anchoredPosition;
+await Wait(.5f);
+Check(sky.sprite.name == "magic_sky" && pos==sky.rectTransform.anchoredPosition,"切换动效后仍在移动");
+await Capture("style-Mixed");
+local.GetType().GetMethod("Apply",member).Invoke(local,new[]{Combine(blank,null,null,null)});
+Check(nav.Find("Overview").GetComponent<Image>().sprite.name == "knight_red", "移除局部覆盖后没有恢复继承");
+apply.Invoke(journal,new[]{Preset("Mountain")});
+Check(((RectTransform)details).anchoredPosition==originalPosition, "移除布局覆盖后仍有偏移");
+ScrollWindow.hideAllEvent(false);
+await Frames(32);
+Check(actorField.GetValue(info) == null && painting.texture == null, "关窗后人物未解绑");
+return new { actor=actor.id, visited, chapter, seconds=Time.unscaledTime-start };

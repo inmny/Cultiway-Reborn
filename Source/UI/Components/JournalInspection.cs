@@ -147,7 +147,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             }
         };
         catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
-        catalogTitle.Button.image.sprite = UiResources.GetSprite(UiInk.Pine);
+        Slice(catalogTitle.Button.image, UiInk.Pine);
         catalogTitle.Text.color = Style.Gold;
         catalogTitle.Text.rectTransform.offsetMin = new Vector2(40, 0);
         catalogTitle.Text.rectTransform.offsetMax = new Vector2(-40, 0);

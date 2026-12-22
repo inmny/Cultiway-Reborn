@@ -10,7 +10,7 @@ internal static class UiMapSheet
     /// <summary>附体指令和参数选择共用小幅笺纸，保留原框的输入范围和布局边距。</summary>
     internal static void Pocket(UiWindowFrame frame)
     {
-        frame.Root.gameObject.AddComponent<UiInkVolume>();
+        UiInkVolume.Scope((RectTransform)frame.Root.transform, UiPresentations.Register);
         frame.Root.gameObject.AddComponent<UiJournalScope>();
         frame.Root.gameObject.AddComponent<UiJournalEditScope>();
         UiJournal.Slice(frame.Background, UiInk.Sheet);
@@ -19,7 +19,7 @@ internal static class UiMapSheet
     /// <summary>按窗口尺寸铺纸，书线和边角保持原像素密度。</summary>
     internal static void Bind(RectTransform host)
     {
-        host.gameObject.AddComponent<UiInkVolume>();
+        UiInkVolume.Scope(host, UiPresentations.Register);
         var size = host.rect.size;
         var page = Block(host, "Leaf", 0, 0, size.x, size.y, Color.clear).rectTransform;
         page.SetAsFirstSibling();

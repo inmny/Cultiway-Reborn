@@ -1,0 +1,112 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Cultiway.UI;
+
+/// <summary>保存文字的原始语义色，切换主题时不从已换色的像素反推。富文本和业务颜色照常使用。</summary>
+internal sealed class UiPaperText : Text
+{
+    [SerializeField] private Color source = Color.white;
+    private UiSkin skin;
+
+    public override Color color
+    {
+        get => base.color;
+        set
+        {
+            source = value;
+            base.color = skin?.Letter(value) ?? value;
+        }
+    }
+
+    internal void Refresh()
+    {
+        skin = GetComponentInParent<UiInkVolume>(true)?.Current.Theme;
+        color = source;
+    }
+
+    protected override void OnTransformParentChanged()
+    {
+        base.OnTransformParentChanged();
+        Refresh();
+    }
+}
+
+/// <summary>只登记参与换肤的界面图件。物品、角色、法术图标由各自的展示组件管理。</summary>
+internal sealed class UiPaperArt : MonoBehaviour
+{
+    private Image image;
+    private Sprite last;
+    private string key;
+    internal bool Highlighted => key == UiInk.Red || key == UiInk.Row && image.color.a > .5f;
+
+    internal static void Bind(Image image, string path)
+    {
+        var scope = image.GetComponentInParent<UiInkVolume>(true);
+        string key = scope == null ? path : UiInk.Surface(path);
+        if (scope == null || key == null || !key.StartsWith(UiInk.Folder, System.StringComparison.Ordinal))
+        {
+            image.sprite = UiResources.GetSprite(key);
+            return;
+        }
+        if (!image.TryGetComponent<UiPaperArt>(out var binding))
+            binding = image.gameObject.AddComponent<UiPaperArt>();
+        binding.key = key;
+        binding.image = image;
+        binding.Apply(scope.Current);
+    }
+
+    internal void Refresh()
+    {
+        if (image == null || image.sprite != last) return;
+        var scope = GetComponentInParent<UiInkVolume>(true);
+        if (scope != null) Apply(scope.Current);
+    }
+
+    private void Apply(UiPresentation style)
+    {
+        var path = key switch
+        {
+            UiInk.Sky => style.Scene.Sky,
+            UiInk.Foreground => style.Scene.Foreground,
+            UiInk.Distant => style.Scene.Distant,
+            _ => style.Theme.Surface(key)
+        };
+        bool hiddenByOwner = !image.enabled && last != null;
+        last = path == null ? null : UiResources.GetSprite(path);
+        image.sprite = last;
+        image.enabled = !hiddenByOwner && last != null;
+        if (image.type == Image.Type.Filled) return;
+        if (key == UiInk.Folder + "silk" && !style.Theme.Native) image.type = Image.Type.Tiled;
+        else image.type = image.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
+    }
+}
+
+/// <summary>已有预制体保留原版 Text。仅在借到卷册时记录逻辑颜色，池中复用时接收新的业务颜色。</summary>
+internal sealed class UiBorrowedText : MonoBehaviour
+{
+    private Text label;
+    private Color source, applied;
+
+    internal static void Bind(Text target, bool highlighted)
+    {
+        if (!target.TryGetComponent<UiBorrowedText>(out var item))
+            item = target.gameObject.AddComponent<UiBorrowedText>();
+        if (item.label == null || item.applied != target.color)
+            item.source = UiJournal.Style.OnPaper(target.color);
+        item.label = target;
+        item.highlighted = highlighted;
+        item.Refresh();
+    }
+
+    private bool highlighted;
+
+    internal void Refresh()
+    {
+        if (label == null) return;
+        var volume = GetComponentInParent<UiInkVolume>(true);
+        if (volume == null) return;
+        applied = highlighted ? UiJournal.Style.Ivory : volume.Current.Theme.Letter(source);
+        label.color = applied;
+    }
+}
