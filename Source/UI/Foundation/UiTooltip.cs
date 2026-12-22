@@ -7,17 +7,12 @@ namespace Cultiway.UI;
 /// <summary>统一包装原版 TipButton，保留其悬停、点击和缩放行为。</summary>
 internal static class UiTooltip
 {
-    /// <summary>原版按提示编号复用实例。首次显示时换底图，后续的定位和标题高度仍交给原版。</summary>
+    /// <summary>仅模组注册的提示参与。回到原版控件时恢复实例原有边框和顶部。</summary>
     internal static void ApplyInk(Tooltip tooltip, string type, TooltipData data)
     {
-        var paper = UiResources.GetSprite(UiInk.Pine);
-        if (tooltip.background.sprite == paper) return;
-        UiJournal.Slice(tooltip.background, UiInk.Pine);
-        if (tooltip.topGraphics != null)
-        {
-            tooltip.topGraphics.type = Image.Type.Sliced;
-            tooltip.topGraphics.overrideSprite = UiResources.GetSprite(UiInk.Row);
-        }
+        if (!tooltip.TryGetComponent<UiTipSurface>(out var surface))
+            surface = tooltip.gameObject.AddComponent<UiTipSurface>();
+        surface.Show(tooltip, UiInkVolume.SharedControls ?? UiPresentations.Mountain.Theme);
     }
 
     public static void Set(GameObject target, string title, string description, string detail = null)
@@ -102,5 +97,33 @@ internal static class UiTooltip
         RectTransform placeholderRect = input.placeholder.GetComponent<RectTransform>();
         placeholderRect.offsetMax = new Vector2(-18f, placeholderRect.offsetMax.y);
         return icon;
+    }
+}
+
+/// <summary>保存当前提示的原始材质，避免切换后污染同一编号的后续提示。</summary>
+internal sealed class UiTipSurface : MonoBehaviour
+{
+    private Sprite paper, heading;
+    private Image.Type bodyType, headingType;
+    private bool captured;
+
+    internal void Show(Tooltip tip, UiSkin skin)
+    {
+        if (!captured)
+        {
+            paper = tip.background.sprite;
+            bodyType = tip.background.type;
+            if (tip.topGraphics != null)
+            {
+                heading = tip.topGraphics.overrideSprite;
+                headingType = tip.topGraphics.type;
+            }
+            captured = true;
+        }
+        tip.background.sprite = skin.Native ? paper : UiResources.GetSprite(skin.Surface(UiInk.Pine));
+        tip.background.type = skin.Native ? bodyType : Image.Type.Sliced;
+        if (tip.topGraphics == null) return;
+        tip.topGraphics.type = skin.Native ? headingType : Image.Type.Sliced;
+        tip.topGraphics.overrideSprite = skin.Native ? heading : UiResources.GetSprite(skin.Surface(UiInk.Row));
     }
 }

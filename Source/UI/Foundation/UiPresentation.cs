@@ -26,6 +26,10 @@ internal readonly struct UiPageLayout
     internal static readonly UiPageLayout Portrait = new(new Rect(10, 277, 580, 40), new Rect(18, 8, 246, 268),
         new Rect(312, 16, UiJournalStyle.DetailWidth, 256), new Rect(0, 0, 600, 277), new Rect(6, 7, 338, 270));
 
+    /// <summary>固定详情栏尺寸，换到竖向信息流时只重排头像、页签和正文。</summary>
+    internal static readonly UiPageLayout Compact = new(new Rect(17, 21, 32, 321), new Rect(55, 13, 246, 68),
+        new Rect(54, 90, UiJournalStyle.DetailWidth, 256), landscape: new Rect(51, 9, 271, 76), crop: 4);
+
     internal static readonly UiPageLayout Catalog = new(new Rect(19, 10, 254, 330), new Rect(281, 8, 358, 330),
         new Rect(16, 45, UiJournalStyle.DetailWidth, 256), landscape: new Rect(262, 7, 392, 270), crop: 36);
 
@@ -65,6 +69,7 @@ internal sealed class UiSkin
 
     internal string Surface(string key)
     {
+        if (key == UiInk.Danger) return Native ? UiResources.DestructiveButton : Surface(UiInk.Red);
         if (key == UiInk.Folder + "actor_paper" || key == UiInk.Folder + "spells_paper") return Paper;
         if (surfaces != null && surfaces.TryGetValue(key, out var path)) return path;
         return parent == null ? key : parent.Surface(key);
@@ -123,17 +128,22 @@ internal readonly struct UiPresentation
     internal readonly UiSkin Theme;
     internal readonly UiScenery Scene;
     internal readonly UiMotion Motion;
+    /// <summary>控件可指定独立素材及行为。未指定时沿用当前区域的主题。</summary>
+    internal readonly UiSkin Controls;
+    internal UiSkin Widgets => Controls ?? Theme;
 
-    internal UiPresentation(UiPageLayout layout = default, UiSkin theme = null, UiScenery scene = null, UiMotion motion = null)
+    internal UiPresentation(UiPageLayout layout = default, UiSkin theme = null, UiScenery scene = null,
+        UiMotion motion = null, UiSkin controls = null)
     {
         Layout = layout;
         Theme = theme;
         Scene = scene;
         Motion = motion;
+        Controls = controls;
     }
 
     internal UiPresentation Over(UiPresentation parent) => new(Layout.Over(parent.Layout), Theme ?? parent.Theme,
-        Scene ?? parent.Scene, Motion ?? parent.Motion);
+        Scene ?? parent.Scene, Motion ?? parent.Motion, Controls ?? parent.Controls);
 }
 
 /// <summary>素材与动效的默认搭配。可移到任何有相应插槽的窗口。</summary>
@@ -175,16 +185,22 @@ internal static class UiPresentations
     internal static readonly UiPresentation Original = new(theme: new UiSkin(UiResources.WindowInner, null, Paper,
         new Dictionary<string, string>
         {
-            [UiInk.Button] = UiResources.Button, [UiInk.Red] = UiResources.DestructiveButton,
+            [UiInk.Button] = UiResources.Button, [UiInk.Red] = "ui/tab_button_sort_selected",
             [UiInk.Pine] = UiResources.Button, [UiInk.Inset] = UiResources.WindowInner,
             [UiInk.Wash] = UiResources.WindowInner, [UiInk.Row] = UiResources.WindowInner,
-            [Ink + "silk"] = UiResources.WindowInner, [Ink + "rule"] = UiResources.Rule,
+            [Ink + "silk"] = UiResources.WindowInner, [Ink + "rule"] = null,
             [Ink + "meter"] = UiResources.WindowInner, [UiInk.Gem] = null
         }, new Dictionary<Color, Color>
         {
             [Text.Ivory] = Color.white, [Text.Gold] = Rgb(0xffde8a), [Text.Jade] = Rgb(0x8be7ff),
             [Text.Muted] = Rgb(0xc7d4df), [Text.Health] = Rgb(0xff9494), [Text.Divider] = Rgb(0xc2b89a)
         }, native: true), scene: UiScenery.Empty, motion: UiMotion.Still);
+
+    /// <summary>整窗、局部选择器与图鉴共用同一套预设顺序与本地化键。</summary>
+    internal static readonly (string Key, UiPresentation Style)[] Choices =
+    {
+        ("Xian", Mountain), ("Magic", Magic), ("Knight", Knight), ("Beast", Beast), ("Native", Original)
+    };
 
     internal static UiPresentation Default(UiVolume volume) => volume switch
     {

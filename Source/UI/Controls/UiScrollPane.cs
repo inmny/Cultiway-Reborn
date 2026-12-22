@@ -164,7 +164,10 @@ internal sealed class UiScrollPane
     /// <summary>滚动比例和拖动仍由 Scrollbar 驱动。令握扣有固定尺寸，长短列表都能抓住。</summary>
     internal static void StyleJournalScrollbar(Scrollbar scrollbar, RectTransform background)
     {
-        if (background != null && background.TryGetComponent<Image>(out var rail))
+        if (background == null || scrollbar.targetGraphic is not Image originalHandle) return;
+        var skin = scrollbar.gameObject.AddComponent<UiScrollbarFace>();
+        skin.Capture(background.GetComponent<Image>(), originalHandle);
+        if (background.TryGetComponent<Image>(out var rail))
         {
             UiJournal.Slice(rail, UiResources.Rail);
             background.anchoredPosition = Vector2.zero;
@@ -183,6 +186,7 @@ internal sealed class UiScrollPane
         var grip = UiJournal.Art(handle.transform, "Clasp", 0, 0, 13, 15, UiResources.Clasp).rectTransform;
         grip.anchorMin = grip.anchorMax = new Vector2(.5f, .5f);
         grip.anchoredPosition = Vector2.zero;
+        skin.Bind(grip);
     }
 
     /// <summary>应用无独立外框语义的普通表面和统一 Viewport 留白。</summary>
@@ -266,5 +270,36 @@ internal sealed class UiScrollPane
     public void ResetToTop()
     {
         ScrollRect.verticalNormalizedPosition = 1f;
+    }
+}
+
+/// <summary>滚动条不替换拖动组件。选择原版时用实例保存的轨道和滑块。</summary>
+internal sealed class UiScrollbarFace : UiControlPart
+{
+    private Image rail, handle;
+    private Sprite track, runner;
+    private RectTransform grip;
+
+    internal void Capture(Image background, Image thumb)
+    {
+        rail = background;
+        handle = thumb;
+        track = rail.sprite;
+        runner = thumb.sprite;
+    }
+
+    internal void Bind(RectTransform clasp)
+    {
+        grip = clasp;
+        Refresh();
+    }
+
+    protected override void Render()
+    {
+        if (grip == null) return;
+        var skin = Appearance.Widgets;
+        rail.sprite = skin.Native ? track : UiResources.GetSprite(skin.Surface(UiInk.Inset));
+        handle.sprite = skin.Native ? runner : UiResources.GetSprite(skin.Surface(UiInk.Pine));
+        grip.gameObject.SetActive(!skin.Native);
     }
 }

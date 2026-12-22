@@ -21,7 +21,8 @@ internal sealed class UiPaperText : Text
 
     internal void Refresh()
     {
-        skin = GetComponentInParent<UiInkVolume>(true)?.Current.Theme;
+        var volume = GetComponentInParent<UiInkVolume>(true);
+        skin = volume == null ? null : UiPaperArt.SkinFor(transform, volume.Current);
         color = source;
     }
 
@@ -35,9 +36,18 @@ internal sealed class UiPaperText : Text
 /// <summary>只登记参与换肤的界面图件。物品、角色、法术图标由各自的展示组件管理。</summary>
 internal sealed class UiPaperArt : MonoBehaviour
 {
-    private Image image;
-    private Sprite last;
-    private string key;
+    [SerializeField] private Image image;
+    [SerializeField] private Sprite last;
+    [SerializeField] private string key;
+    internal static UiSkin SkinFor(Transform host, UiPresentation style)
+    {
+        if (style.Controls == null) return style.Theme;
+        var part = host.GetComponentInParent<UiPaperArt>(true);
+        return part != null && part.IsControl ? style.Widgets : style.Theme;
+    }
+
+    private bool IsControl => key != UiInk.Folder + "actor_paper" && key != UiInk.Folder + "spells_paper"
+        && key != UiInk.Sheet && key != UiInk.Sky && key != UiInk.Foreground && key != UiInk.Distant;
     internal bool Highlighted => key == UiInk.Red || key == UiInk.Row && image.color.a > .5f;
 
     internal static void Bind(Image image, string path)
@@ -65,19 +75,20 @@ internal sealed class UiPaperArt : MonoBehaviour
 
     private void Apply(UiPresentation style)
     {
+        var skin = IsControl ? style.Widgets : style.Theme;
         var path = key switch
         {
             UiInk.Sky => style.Scene.Sky,
             UiInk.Foreground => style.Scene.Foreground,
             UiInk.Distant => style.Scene.Distant,
-            _ => style.Theme.Surface(key)
+            _ => skin.Surface(key)
         };
         bool hiddenByOwner = !image.enabled && last != null;
         last = path == null ? null : UiResources.GetSprite(path);
         image.sprite = last;
         image.enabled = !hiddenByOwner && last != null;
         if (image.type == Image.Type.Filled) return;
-        if (key == UiInk.Folder + "silk" && !style.Theme.Native) image.type = Image.Type.Tiled;
+        if (key == UiInk.Folder + "silk" && !skin.Native) image.type = Image.Type.Tiled;
         else image.type = image.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
     }
 }
@@ -106,7 +117,7 @@ internal sealed class UiBorrowedText : MonoBehaviour
         if (label == null) return;
         var volume = GetComponentInParent<UiInkVolume>(true);
         if (volume == null) return;
-        applied = highlighted ? UiJournal.Style.Ivory : volume.Current.Theme.Letter(source);
+        applied = highlighted ? UiJournal.Style.Ivory : UiPaperArt.SkinFor(transform, volume.Current).Letter(source);
         label.color = applied;
     }
 }

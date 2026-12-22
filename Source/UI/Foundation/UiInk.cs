@@ -14,7 +14,7 @@ internal static class UiInk
     internal const string Sky = Folder + "@sky", Foreground = Folder + "@front", Distant = Folder + "@distant";
     /// <summary>共用按键、浅槽、印章和选中笔触。</summary>
     internal const string Button = Folder + "sand", Inset = Folder + "recess", Red = Folder + "red",
-        Pine = Folder + "pine", Socket = Folder + "recess", Wash = Folder + "inkstroke", Row = Folder + "rowstroke",
+        Danger = Folder + "@danger", Pine = Folder + "pine", Socket = Folder + "recess", Wash = Folder + "inkstroke", Row = Folder + "rowstroke",
         Sheet = Folder + "sheet", Seal = Folder + "seal", Gem = Folder + "gem";
     /// <summary>闭合的外框按真实纸面尺寸布置，轴头超出纸边十二格。</summary>
     internal static Vector2 Size(UiVolume volume) => volume switch
@@ -46,5 +46,5 @@ internal static class UiInk
     };
 
     /// <summary>只在创建或重新绑定时读取窗口主题，不改变全局主题。</summary>
-    internal static bool OnPaper(Transform host) => host.GetComponentInParent<UiInkVolume>(true) != null;
+    internal static bool OnPaper(Transform host) => host.GetComponentInParent<UiInkVolume>(true) is { Hud: false };
 }

@@ -67,16 +67,34 @@ internal static class UiNativeBook
     /// <summary>原按钮替换底图时同步朱签，避免逐帧扫描所有页签。</summary>
     private static void Track(Image image)
     {
-        var normal = UiResources.GetSprite(UiInk.Button);
-        var selected = UiResources.GetSprite(UiInk.Red);
-        void Refresh()
+        if (!image.TryGetComponent<UiBoundTab>(out _)) image.gameObject.AddComponent<UiBoundTab>().Refresh();
+    }
+}
+
+/// <summary>原图保留原版选中状态。模拟页签切换和主动换肤共用一次重绘。</summary>
+internal sealed class UiBoundTab : UiControlPart
+{
+    private Image image;
+    private Image.Type original;
+
+    private void OnEnable()
+    {
+        if (image == null) Refresh();
+    }
+
+    protected override void Render()
+    {
+        // 原版初始化名录时还会克隆页签，新实例重新取得自己的图件和脏标记回调。
+        if (image == null)
         {
-            bool active = image.sprite?.name is "tab_button_vertical_selected" or "tab_button_sort_selected";
-            var next = active ? selected : normal;
-            if (image.overrideSprite != next) image.overrideSprite = next;
+            image = GetComponent<Image>();
+            original = image.type;
+            image.RegisterDirtyVerticesCallback(Refresh);
         }
-        image.type = Image.Type.Sliced;
-        image.RegisterDirtyVerticesCallback(Refresh);
-        Refresh();
+        bool active = image.sprite?.name is "tab_button_vertical_selected" or "tab_button_sort_selected";
+        var skin = Appearance.Widgets;
+        image.type = skin.Native ? original : Image.Type.Sliced;
+        var next = skin.Native ? image.sprite : UiResources.GetSprite(skin.Surface(active ? UiInk.Red : UiInk.Button));
+        if (image.overrideSprite != next) image.overrideSprite = skin.Native ? null : next;
     }
 }

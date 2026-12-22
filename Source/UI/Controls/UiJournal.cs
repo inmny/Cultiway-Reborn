@@ -289,6 +289,14 @@ internal sealed class UiJournal
         private readonly Image surface, symbol;
         /// <summary>选中态朱底白字，普通态浅底墨字。</summary>
         private readonly bool paper;
+        private UiTabFace face;
+        private bool upright, active;
+
+        internal void SetVertical(bool vertical)
+        {
+            upright = vertical;
+            Select(active, Button.interactable);
+        }
 
         public Tab(Transform host, string name, float x, float y, float w, float h, string icon, UnityAction click)
         {
@@ -326,11 +334,15 @@ internal sealed class UiJournal
         /// <summary>空分组保留位置，但不允许打开空白内容。</summary>
         internal void Select(bool selected, bool available = true)
         {
+            active = selected;
             Slice(surface, selected ? UiResources.Chosen : UiResources.Rest);
             Text.color = selected ? Style.Gold : available ? Style.Ivory : Style.Divider;
             if (paper) Text.color = selected ? Style.Ivory : available ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Muted;
             Button.interactable = available;
             if (symbol != null) symbol.color = available ? Color.white : new Color(1, 1, 1, .3f);
+            if (!paper) return;
+            face ??= surface.gameObject.AddComponent<UiTabFace>();
+            face.Bind(surface, symbol, Text, selected, upright);
         }
     }
 }

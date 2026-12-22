@@ -44,6 +44,7 @@ internal sealed class CharacterPanelExtensionHost : MonoBehaviour
         canvas = inner.GetComponentInParent<Canvas>();
         root = new GameObject("BattleHud", typeof(RectTransform)).GetComponent<RectTransform>();
         root.SetParent(inner, false);
+        UiInkVolume.AttachHud(root);
         // 原版 Inner 仅是底部锚线，高度为零。上沿位置由实际画布给出。
         root.anchorMin = Vector2.zero;
         root.anchorMax = Vector2.right;

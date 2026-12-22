@@ -1,4 +1,46 @@
 key,cz,en
+Cultiway.Profile.Compact,紧凑,Compact
+Cultiway.Profile.Wide,宽幅,Wide
+Cultiway.Profile.ComposeStyle,搭配,Styles
+Cultiway.Style.Desk,控件图鉴,Control gallery
+Cultiway.Style.Hint,对照原版组件并调整布局与画风,Compare controls and compose a look
+Cultiway.Style.Layout,布局,Layout
+Cultiway.Style.Theme,主题,Theme
+Cultiway.Style.Scene,背景,Scenery
+Cultiway.Style.Controls,控件,Controls
+Cultiway.Style.Motion,动效,Motion
+Cultiway.Style.Motion0,开卷,Scroll
+Cultiway.Style.Motion1,星辉,Starlight
+Cultiway.Style.Motion2,展开,Unfold
+Cultiway.Style.Motion3,晨雾,Mist
+Cultiway.Style.Motion4,静止,Still
+Cultiway.Style.Inherit,随主题,Inherit
+Cultiway.Style.None,留空,None
+Cultiway.Style.Shared,应用范围,Scope
+Cultiway.Style.All,控件 · 全模组,Mod controls
+Cultiway.Style.Local,仅人物志,Journal only
+Cultiway.Style.Reference,原版参照,Original
+Cultiway.Style.Preview,试排,Preview
+Cultiway.Style.Meter,资源条,Meters
+Cultiway.Style.Data,属性与标题,Stats
+Cultiway.Style.Tabs,页签与分类,Tabs
+Cultiway.Style.Icons,头像与物品,Icons
+Cultiway.Style.Symbol,换图标,Icon
+Cultiway.Style.Caption,长标题,Long text
+Cultiway.Style.Width,宽,Width
+Cultiway.Style.State,状态,State
+Cultiway.Style.Amount,数值,Value
+Cultiway.Style.Selected,选中,Selected
+Cultiway.Style.Ordinary,普通,Normal
+Cultiway.Style.Reset,恢复默认,Reset
+Cultiway.Style.Cancel,取消,Cancel
+Cultiway.Style.Apply,应用,Apply
+Cultiway.Style.Age,年龄,Age
+Cultiway.Style.Long,本门传承与所学术法,Inherited abilities
+Cultiway.Style.Short,传承,Legacy
+Cultiway.Style.Other,所学,Learned
+Cultiway.Style.Life,生命,Health
+Cultiway.Style.Mana,法力,Mana
 Cultiway.Profile.Style,画风,Style
 Cultiway.Profile.Style.Next,切换人物志画风,Switch journal style
 Cultiway.Profile.Style.Xian,修仙,Ink

@@ -173,6 +173,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
 
     private void BuildVisuals()
     {
+        UiInkVolume.AttachHud((RectTransform)transform);
         groups = [new(transform, ControlledQuickChoice.Group.Artifact, Choose),
             new(transform, ControlledQuickChoice.Group.Weapon, Choose), new(transform, ControlledQuickChoice.Group.Paper, Choose)];
         var plaque = UiJournal.Art(transform, "Selection", 0, 0, NameWidth, HeaderHeight, UiInk.Wash);

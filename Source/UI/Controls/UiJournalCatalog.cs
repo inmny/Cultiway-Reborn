@@ -208,6 +208,7 @@ internal sealed class UiJournalCatalog<T>
     /// <summary>同一格在网格与对照行间切换，图标只使用静态缩略图。</summary>
     private sealed class Cell
     {
+        private readonly UiIconSeat seat;
         private readonly Image root, socket, icon;
         private readonly bool ink;
         private readonly UiBoundPress press;
@@ -227,6 +228,7 @@ internal sealed class UiJournalCatalog<T>
             socket = Art(root.transform, "Socket", 0, 0, 36, 36, UiResources.Socket);
             icon = Block(root.transform, "Icon", 0, 0, 26, 26, Color.white);
             icon.preserveAspect = true;
+            if (ink) seat = UiIconSeat.Attach(socket, icon, UiNativeParts.Part.Equipment);
             title = Label(root.transform, "Name", 0, 0, 1, 1, UiJournalStyle.Body, Style.Ivory);
             summary = Label(root.transform, "Summary", 0, 0, 1, 1, UiJournalStyle.Caption, Style.Muted, TextAnchor.MiddleRight);
             mark = Label(root.transform, "Mark", 0, 0, 16, 15, UiJournalStyle.Caption, Style.Gold, TextAnchor.MiddleCenter);
@@ -257,8 +259,12 @@ internal sealed class UiJournalCatalog<T>
             Place(icon.rectTransform, left + 4, 5, size - 8, size - 8);
             Place(mark.rectTransform, left + size - 9, 0, 16, 15);
             if (row && ink) Place(icon.rectTransform, left, 1, size, size);
-            icon.sprite = face.Icon;
-            icon.enabled = face.Icon != null;
+            if (seat != null) seat.Set(face.Icon, selected, row);
+            else
+            {
+                icon.sprite = face.Icon;
+                icon.enabled = face.Icon != null;
+            }
             mark.text = face.Mark;
             mark.color = ink && selected ? Style.Gold : face.Tint ?? (ink ? UiTheme.Current.Ink.Gold : Style.Gold);
             title.text = face.Name;
@@ -284,7 +290,8 @@ internal sealed class UiJournalCatalog<T>
         internal void Clear()
         {
             press.Bind(null);
-            icon.sprite = null;
+            if (seat != null) seat.Clear();
+            else icon.sprite = null;
             UiTooltip.Clear(root.gameObject);
             root.gameObject.SetActive(false);
         }

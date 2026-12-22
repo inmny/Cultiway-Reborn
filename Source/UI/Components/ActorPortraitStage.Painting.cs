@@ -20,6 +20,28 @@ internal sealed partial class ActorPortraitStage
     private Button switchAppearance;
     /// <summary>当前姿态与原版肖像的显示偏好。</summary>
     private bool sitting, showNative, preferAvatar;
+    private Actor portraitOwner;
+    private UiUnitAvatarElement framed;
+    private bool compact;
+
+    /// <summary>原版头像沿用人物所在地块与旗帜。紧凑栏按原尺寸显示。</summary>
+    internal void SetCompact(bool value)
+    {
+        compact = value;
+        UiJournal.Place(holder, value ? 30 - width / 2 : 0, value ? 34 - height / 2 : 0, width, height);
+        foreach (var star in stars) star.enabled = !value;
+        shadow.enabled = !value;
+        UiJournal.Place(inscription.rectTransform, value ? 61 : 0, value ? 34 : height - 37,
+            value ? 98 : width, value ? 23 : 29);
+        UiJournal.Place(nameplate.rectTransform, value ? 66 : 12, value ? 34 : height - 36,
+            value ? 88 : width - 24, value ? 23 : 27);
+        if (specimen != null)
+        {
+            specimen.rectTransform.localScale = Vector3.one * (value ? .25f : 1);
+            specimen.rectTransform.anchoredPosition = value ? Vector2.zero : Vector2.up * 17;
+        }
+        if (portraitOwner != null) DisplayAppearance();
+    }
 
     /// <summary>默认形象随整窗切换。仍可点击人物在原身与立绘间切换。</summary>
     internal void PreferAvatar(bool prefer)
@@ -27,7 +49,7 @@ internal sealed partial class ActorPortraitStage
         if (prefer == preferAvatar) return;
         preferAvatar = prefer;
         showNative = prefer;
-        if (painting.texture != null) DisplayAppearance();
+        if (portraitOwner != null) DisplayAppearance();
     }
     /// <summary>最近一次提交的图集帧号。</summary>
     private int paintedFrame = -1;
@@ -101,9 +123,28 @@ internal sealed partial class ActorPortraitStage
     /// <summary>两种表现共用姓名、脚点与随身法宝。</summary>
     private void DisplayAppearance()
     {
-        avatar.gameObject.SetActive(showNative);
-        painting.enabled = !showNative;
-        brushWeapon.enabled = !showNative && !sitting && brushWeapon.sprite != null;
+        bool painted = painting.texture != null && !showNative && !compact;
+        bool useFrame = !painted && (compact || preferAvatar) && portraitOwner != null && !portraitOwner.isRekt();
+        if (useFrame && framed == null)
+        {
+            var rect = UiNativeParts.Copy(UiNativeParts.Part.Avatar, holder);
+            framed = rect.GetComponent<UiUnitAvatarElement>();
+            UiNativeParts.DisplayOnly(rect);
+            rect.gameObject.SetActive(true);
+            framed.show(portraitOwner);
+        }
+        if (framed != null)
+        {
+            var rect = (RectTransform)framed.transform;
+            rect.gameObject.SetActive(useFrame);
+            UiJournal.Place(rect, width / 2 - 24, height / 2 - 24, 48, 48);
+            rect.localScale = Vector3.one * (compact ? 1 : 2);
+        }
+        avatar.gameObject.SetActive(!painted && !useFrame);
+        painting.enabled = painted;
+        brushWeapon.enabled = painted && !sitting && brushWeapon.sprite != null;
+        if (painting.texture == null) return;
+        switchAppearance.gameObject.SetActive(!compact);
         UiTooltip.Set(switchAppearance.gameObject, "Cultiway.Profile.Portrait", showNative ? "Cultiway.Profile.Painting" : "Cultiway.Profile.Costume");
         switchAppearance.GetComponent<TipButton>().showOnClick = false;
         PaintPose(Time.unscaledTime);
@@ -139,6 +180,13 @@ internal sealed partial class ActorPortraitStage
     /// <summary>释放当前人的临时染色图，保留公共未着色图集。</summary>
     private void ClearPainting()
     {
+        portraitOwner = null;
+        if (framed != null)
+        {
+            framed.gameObject.SetActive(false);
+            Destroy(framed.gameObject);
+            framed = null;
+        }
         if (painting.texture != null) Destroy(painting.texture);
         painting.texture = null;
         brushWeapon.sprite = null;

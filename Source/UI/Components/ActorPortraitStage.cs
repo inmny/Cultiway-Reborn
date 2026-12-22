@@ -18,6 +18,7 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
     private Actor plant;
     private int plantState;
     private Text nameplate;
+    private Image inscription, shadow;
     private RectTransform holder;
     private readonly Image[] stars = new Image[18];
     private readonly Image[] treasures = new Image[CreatureInfoPages.ActorProfile.MaxArtifacts];
@@ -31,7 +32,7 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         width = frame.rect.width;
         height = frame.rect.height;
         frame.gameObject.AddComponent<RectMask2D>();
-        UiJournal.Art(frame, "FootShadow", width / 2 - 36, height * FootLevel - 6, 72, 14, UiResources.Shadow);
+        shadow = UiJournal.Art(frame, "FootShadow", width / 2 - 36, height * FootLevel - 6, 72, 14, UiResources.Shadow);
         CreateMotes(frame, stars);
         holder = UiJournal.Block(frame, "Portrait", 0, 0, width, height, Color.clear).rectTransform;
         SetupPainting();
@@ -43,8 +44,8 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
             icon.raycastTarget = true;
             treasures[i] = icon;
         }
-        var plate = UiJournal.Art(frame, "Inscription", 0, height - 37, width, 29, UiResources.Inscription);
-        float inset = plate.sprite.border.x / plate.pixelsPerUnit;
+        inscription = UiJournal.Art(frame, "Inscription", 0, height - 37, width, 29, UiResources.Inscription);
+        float inset = inscription.sprite.border.x / inscription.pixelsPerUnit;
         nameplate = UiJournal.Label(frame, "ActorName", inset, height - 36, width - 2 * inset, 27,
             UiJournalStyle.Body, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
         nameplate.color = UiJournal.Style.Ivory;
@@ -91,6 +92,7 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
             specimen.texture = NaturalPictures.Texture(144);
             plantState = 0;
             DrawPlant();
+            SetCompact(compact);
             return;
         }
         avatar = Instantiate(Resources.Load<UnitAvatarLoader>(UiResources.UnitAvatar), holder, false);
@@ -109,7 +111,9 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
         else avatar.load(actor);
         ((RectTransform)avatar.transform).anchoredPosition = new Vector2(0, height * (.5f - FootLevel) + 7 * avatar.transform.localScale.y);
         foreach (Graphic graphic in avatar.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+        portraitOwner = actor;
         BindPainting(actor);
+        if (painting.texture == null) DisplayAppearance();
     }
 
     /// <summary>仅展示已有器物。切回总览时刷新，原版肖像保留动画进度。</summary>
@@ -181,6 +185,16 @@ internal sealed partial class ActorPortraitStage : MonoBehaviour
     private void Update()
     {
         if (plant != null) DrawPlant();
+        if (compact)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var rect = treasures[i].rectTransform;
+                rect.anchoredPosition = new Vector2(175 + i * 27, -46);
+                rect.localScale = Vector3.one * .55f;
+            }
+            return;
+        }
         float time = Time.unscaledTime;
         PaintPose(time);
         Drift(stars, time, width, height);

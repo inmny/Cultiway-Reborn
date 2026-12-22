@@ -1,36 +1,93 @@
 using UnityEngine;
 using UnityEngine.UI;
+using Part = Cultiway.UI.UiNativeParts.Part;
 
 namespace Cultiway.UI;
 
-/// <summary>带名称、数值和高光刻面的共用资源条。数值使用实际量，条长限制在轨道内。</summary>
-internal sealed class UiResourceMeter
+/// <summary>可调宽度与图标的资源条。共用 StatBar 负责遮罩、计数、点击重播和停用回收。</summary>
+internal sealed class UiResourceMeter : UiControlPart
 {
-    private readonly Text title, amount;
-    private readonly Image fill;
+    private Text title;
+    private StatBar bar;
+    private Part current;
+    private Image track, fill, icon;
+    private Sprite originalTrack, originalFill, originalIcon, customIcon;
+    private Color tint;
+    private float value, maximum;
 
-    internal UiResourceMeter(Transform parent, float x, float y, float total)
+    internal static UiResourceMeter Create(Transform host, float x, float y, float width)
     {
-        bool ink = UiInk.OnPaper(parent);
-        const int labelWidth = 48;
-        title = UiJournal.Label(parent, "Resource", x, y, labelWidth, 18, UiJournalStyle.Caption, UiJournal.Style.Ivory);
-        amount = UiJournal.Label(parent, "Amount", x + total - 80, y, 80, 18, UiJournalStyle.Caption,
-            UiJournal.Style.Ivory, TextAnchor.MiddleRight);
-        float width = total - labelWidth - 80;
-        var track = UiJournal.Art(parent, "Track", x + labelWidth, y + 2, width, 14, UiResources.Channel);
-        fill = ink ? UiJournal.Art(track.transform, "Fill", 1, 1, width - 2, 12, UiResources.Liquid)
-            : UiJournal.Art(track.transform, "Fill", 9, 4, width - 18, 6, UiResources.Liquid);
-        fill.type = Image.Type.Filled;
-        fill.fillMethod = Image.FillMethod.Horizontal;
-        fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        var root = UiJournal.Block(host, "Meter", x, y, width, 18, Color.clear);
+        var meter = root.gameObject.AddComponent<UiResourceMeter>();
+        meter.title = UiJournal.Label(root.transform, "Resource", 0, 0, 46, 18, UiJournalStyle.Caption, UiJournal.Style.Ivory);
+        return meter;
     }
 
-    /// <summary>无上限时显示实际量，不伪造满条。</summary>
-    internal void Set(string label, float value, float maximum, Color color)
+    internal void Set(string label, float amount, float max, Color color, Sprite symbol = null, Part? template = null)
     {
+        value = amount;
+        maximum = max;
+        tint = color;
+        customIcon = symbol;
         title.text = label;
-        amount.text = maximum > 0 ? $"{value:0} / {maximum:0}" : $"{value:0}";
-        fill.color = color;
-        fill.fillAmount = maximum > 0 ? Mathf.Clamp01(value / maximum) : 0;
+        var source = template ?? (color == UiJournal.Style.Health ? Part.Health : Part.Mana);
+        if (bar == null || current != source)
+        {
+            if (bar != null)
+            {
+                bar.gameObject.SetActive(false);
+                Destroy(bar.gameObject);
+            }
+            current = source;
+            bar = UiNativeParts.Meter(source, transform, 160, 15);
+            icon = bar.transform.Find("Icon").GetComponent<Image>();
+            icon.name = "ResourceIcon";
+            track = bar.transform.Find("Background").GetComponent<Image>();
+            fill = bar.bar.GetComponent<Image>();
+            originalTrack = track.sprite;
+            originalFill = fill.sprite;
+            originalIcon = icon.sprite;
+            bar.textField.fontSize = 9;
+            bar.textField.resizeTextForBestFit = false;
+            bar.textField.verticalOverflow = VerticalWrapMode.Overflow;
+            bar.textField.horizontalOverflow = HorizontalWrapMode.Overflow;
+            bar.gameObject.SetActive(true);
+        }
+        Refresh();
+    }
+
+    protected override void Render()
+    {
+        if (bar == null) return;
+        var skin = Appearance.Widgets;
+        var frame = bar.GetComponent<Image>();
+        icon.sprite = customIcon ?? originalIcon;
+        frame.sprite = skin.Native ? UiNativeParts.Template(current).GetComponent<Image>().sprite :
+            UiResources.GetSprite(skin.Surface(UiInk.Folder + "meter"));
+        track.sprite = skin.Native ? originalTrack : null;
+        fill.sprite = skin.Native ? originalFill : UiResources.GetSprite(UiInk.Folder + "fill");
+        fill.color = tint;
+        Resize();
+        if (maximum > 0)
+            bar.setBar(Mathf.Clamp(value, 0, maximum), maximum, "/" + Mathf.RoundToInt(maximum).ToText(4), pReset: false);
+        else
+        {
+            bar.resetTween();
+            bar.textField.text = value.ToString("0.#");
+        }
+        UiTooltip.Set(bar.gameObject, title.text, maximum > 0 ? $"{value:0.#} / {maximum:0.#}" : value.ToString("0.#"));
+    }
+
+    private void OnRectTransformDimensionsChange()
+    {
+        if (bar != null) Resize();
+    }
+
+    private void Resize()
+    {
+        var width = ((RectTransform)transform).rect.width;
+        float labelWidth = width < 120 ? 0 : 46;
+        title.enabled = labelWidth > 0;
+        UiJournal.Place((RectTransform)bar.transform, labelWidth, 1, width - labelWidth, 16);
     }
 }

@@ -121,6 +121,16 @@ public partial class WindowNewCreatureInfo
         contents.SetIcon("cultiway/icons/" + (open || active >= 0 ? "iconCraftMagicScroll" : current.Icon));
         contents.Text.text = ActorOverview.T(open ? "Back" : active < 0 ? current.Id : "Directory");
         contents.Select(open || active < 0);
+        for (int i = 0; i <= Slots; i++)
+        {
+            var tab = i == Slots ? contents : sections[i];
+            if (compact)
+            {
+                UiTooltip.Set(tab.Button.gameObject, tab.Text.text, "");
+                tab.Button.GetComponent<TipButton>().showOnClick = false;
+            }
+            else UiTooltip.Clear(tab.Button.gameObject);
+        }
     }
 
     /// <summary>换签时交换已占用的位置，普通点按直接跳转。</summary>

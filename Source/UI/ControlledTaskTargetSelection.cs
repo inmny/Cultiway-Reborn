@@ -72,6 +72,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
 
     private void Awake()
     {
+        UiInkVolume.AttachHud((RectTransform)transform);
         instance = this;
         RectTransform rect = GetComponent<RectTransform>();
         UiLayout.Stretch(rect);

@@ -78,7 +78,7 @@ internal static class UiResources
             UiJournal.Slice(image, surface switch
             {
                 UiSurface.Button => UiInk.Button,
-                UiSurface.DestructiveButton => UiInk.Red,
+                UiSurface.DestructiveButton => UiInk.Danger,
                 _ => UiInk.Inset
             });
             return;
