@@ -18,11 +18,15 @@ internal sealed class PixelPreviewTerrain
     private Rect framing;
     private RectInt bounds;
     private int changes;
+    /// <summary>纸上演武的普通道路由画中石台承托。实际作用的地表始终保留。</summary>
+    internal bool Paper { get; set; }
+    private bool paintedPaper;
 
     internal void Draw(CommandBuffer commands, RenderTexture target, SubWorldCombat combat, Rect view)
     {
-        if (scene != combat || framing != view || changes != combat.Changes)
+        if (scene != combat || framing != view || changes != combat.Changes || paintedPaper != Paper)
         {
+            paintedPaper = Paper;
             scene = combat;
             changes = scene.Changes;
             framing = view;
@@ -172,6 +176,15 @@ internal sealed class PixelPreviewTerrain
             if (scene.Scorched.Contains(cell)) tint = Color32.Lerp(tint, burn, 7f / 30f);
             if (scene.Burning.Contains(cell))
                 tint = Color32.Lerp(tint, new Color32(255, 84, 12, 255), (x + y * 3) % 5 == 0 ? .95f : .45f);
+            if (Paper && !scene.Scorched.Contains(cell) && !scene.Burning.Contains(cell) && !scene.Frozen.Contains(cell))
+            {
+                var tile = scene.Grid.GetTerrainType(cell);
+                if (tile == TopTileLibrary.grass_high || tile == TileLibrary.soil_high)
+                {
+                    // 避免淡色的纸面上留下一团黑影。战场发生变化后，土路和草地的状态也可读。
+                    fade *= scene.Changes == 0 ? 0f : .46f;
+                }
+            }
             tint.a = (byte)(255 * fade);
             pixels[index] = tint;
         }

@@ -120,7 +120,7 @@ public class InventoryPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJourna
         catalog.Clear(true);
     }
 
-    private static string Name(Entity item) => item.HasName ? item.Name.value :
+    internal static string Name(Entity item) => item.HasName ? item.Name.value :
         LMTools.GetOrFallback(item.GetComponent<SpecialItem>().Shape.shape_id, JournalInspection.T("Item"));
 
     private static UiJournalCatalog<InventoryEntry>.Face Describe(InventoryEntry entry)

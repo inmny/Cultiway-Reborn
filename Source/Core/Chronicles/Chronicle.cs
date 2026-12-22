@@ -51,6 +51,10 @@ public sealed class Fact
     public IReadOnlyList<HistoryLink> Links { get; }
     public bool Major { get; }
     public IReadOnlyList<Witness> Parties { get; }
+    /// <summary>冻结后由本卷持有的数值切片，展示层通过编号读取。</summary>
+    internal int[] Values { get; set; }
+    /// <summary>可跨同一卷多次复用的不可变构造，随所属事实一同回收。</summary>
+    internal string[] Attachments { get; set; }
     public Witness Lead => Parties[0];
 
     /// <summary>只接受已经脱离游戏对象的值，调用方可在提交后复用数组。</summary>
@@ -82,6 +86,8 @@ public sealed class Fact
         Parties = source.Parties;
         Subject = source.Subject;
         Value = source.Value;
+        Values = source.Values;
+        Attachments = source.Attachments;
         Process = source.Process;
         Reason = source.Reason;
         Links = links ?? source.Links;
@@ -126,8 +132,15 @@ public sealed partial class Chronicle
         if (string.IsNullOrEmpty(key)) return;
         lock (sync)
         {
-            if (enabled) watched.Add(key);
-            else watched.Remove(key);
+            if (enabled ? !watched.Add(key) : !watched.Remove(key)) return;
+            WatchMemories(key, enabled);
+            if (past.TryGetValue(KeyCode(key), out var affected))
+                foreach (var volume in affected)
+                {
+                    volume.Protected = watched.Any(volume.Includes);
+                    volume.Compacted = false;
+                }
+            if (!enabled) Trim();
         }
     }
 
@@ -137,7 +150,7 @@ public sealed partial class Chronicle
         lock (sync)
         {
             Validate(value);
-            bool major = value.Major || watched.Count > 0 && value.Parties.Any(p => watched.Contains(p.Key));
+            bool major = value.Major || IsSource(value) || watched.Count > 0 && value.Parties.Any(p => watched.Contains(p.Key));
             var fact = new Fact(sequence + 1, value, major, ResolveLinks(value));
             sequence = fact.Id;
             Index(fact);
@@ -252,7 +265,8 @@ public sealed partial class Chronicle
             }
             if (volumes.Count == 0 || result.Count == limit && result[limit - 1].Id > volumes[volumes.Count - 1].Last)
                 return result.ToArray();
-            older = volumes.ToArray();
+            older = string.IsNullOrEmpty(key) ? volumes.ToArray() :
+                past.TryGetValue(KeyCode(key), out var indexed) ? indexed.ToArray() : Array.Empty<Volume>();
         }
         int found = 0;
         for (int i = older.Length - 1; i >= 0 && found < limit; i--)

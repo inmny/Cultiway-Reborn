@@ -156,6 +156,8 @@ public class Manager
         scroll_window.init();
         scroll_window.create(true);
 
+        UiNativeBook.Bind(window.transform, true);
+        UiJournal.Slice(list_window._list_element_prefab.GetComponent<Image>(), UiInk.Row);
         return list_window;
     }
 
@@ -288,6 +290,7 @@ public class Manager
         scroll_window.create(true);
 
 
+        UiNativeBook.Bind(window.transform, false);
         return meta_window;
     }
 
@@ -832,7 +835,7 @@ public class Manager
                 SpriteTextureLoader.getSprite("ui/icons/iconDamage")
             )
         );
-        WindowNewCreatureInfo.CreateAndInit("Cultiway.UI.WindowNewCreatureInfo");
+        WindowNewCreatureInfo.CreateAndInit("Cultiway.UI.WindowNewCreatureInfo", UiInk.Size(UiVolume.Portrait));
         GeoRegionWindow.Init();
         SectWindow.Init();
         SelectedGeoRegionTab.Init();

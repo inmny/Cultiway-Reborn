@@ -44,6 +44,7 @@ internal sealed class CharacterPanelExtensionHost : MonoBehaviour
         canvas = inner.GetComponentInParent<Canvas>();
         root = new GameObject("BattleHud", typeof(RectTransform)).GetComponent<RectTransform>();
         root.SetParent(inner, false);
+        UiInkVolume.AttachHud(root);
         // 原版 Inner 仅是底部锚线，高度为零。上沿位置由实际画布给出。
         root.anchorMin = Vector2.zero;
         root.anchorMax = Vector2.right;
@@ -51,12 +52,12 @@ internal sealed class CharacterPanelExtensionHost : MonoBehaviour
         root.anchoredPosition = Vector2.zero;
         player = new Fighter(root, false);
         opponent = new Fighter(root, true);
-        var key = Art(root, "ControlHelp", 0, 0, 24, 24, UiResources.Key);
+        var key = Art(root, "ControlHelp", 0, 0, 24, 24, UiInk.Pine);
         key.rectTransform.anchorMax = key.rectTransform.anchorMin = Vector2.right;
         key.rectTransform.anchoredPosition = new Vector2(-21, 19);
         help = Action(key, () => hints.gameObject.SetActive(!hints.gameObject.activeSelf));
         Label(key.transform, "Help", 0, 0, 24, 24, 13, Style.Gold, TextAnchor.MiddleCenter).text = "?";
-        var pocket = Art(root, "Inventory", 0, 0, 25, 25, UiResources.Key);
+        var pocket = Art(root, "Inventory", 0, 0, 25, 25, UiInk.Pine);
         pocket.rectTransform.anchorMin = pocket.rectTransform.anchorMax = Vector2.zero;
         pocket.rectTransform.anchoredPosition = new Vector2(52, 23);
         Art(pocket.transform, "Bag", 4, 4, 17, 17, "ui/icons/iconFavoriteItems");
@@ -142,10 +143,10 @@ internal sealed class CharacterPanelExtensionHost : MonoBehaviour
         internal Fighter(Transform parent, bool enemy)
         {
             this.enemy = enemy;
-            panel = Art(parent, enemy ? "Opponent" : "Possessed", 0, 0, 204, 56, UiResources.Key).rectTransform;
+            panel = Art(parent, enemy ? "Opponent" : "Possessed", 0, 0, 204, 56, UiInk.Pine).rectTransform;
             panel.pivot = panel.anchorMin = panel.anchorMax = new Vector2(enemy ? .5f : 0, 1);
             panel.anchoredPosition = new Vector2(enemy ? 0 : 9, -12);
-            Art(panel, "Seat", 5, 5, 45, 45, UiResources.Socket);
+            Art(panel, "Seat", 5, 5, 45, 45, UiInk.Inset);
             portrait = Block(panel, "Portrait", 11, 9, 32, 36, Color.white);
             portrait.preserveAspect = true;
             name = Label(panel, "Name", 53, 3, 93, 17, 11, enemy ? Style.Health : Style.Gold);
@@ -231,8 +232,8 @@ internal sealed class CharacterPanelExtensionHost : MonoBehaviour
 
         internal Gauge(Transform parent, float x, float y, float width)
         {
-            track = Art(parent, "Channel", x, y, width, 15, UiResources.Channel);
-            fill = Art(track.transform, "Liquid", 9, 4, width - 18, 7, UiResources.Liquid);
+            track = Art(parent, "Channel", x, y, width, 15, UiInk.Folder + "meter");
+            fill = Art(track.transform, "Liquid", 2, 2, width - 4, 11, UiInk.Folder + "fill");
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Horizontal;
             icon = Block(track.transform, "Source", -3, 0, 15, 15, Color.white);

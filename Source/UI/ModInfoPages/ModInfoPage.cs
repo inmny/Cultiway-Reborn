@@ -8,12 +8,12 @@ namespace Cultiway.UI.ModInfoPages;
 
 public abstract class ModInfoPage : IUiTabbedPage
 {
-    protected static Color PrimaryTextColor => UiJournal.Style.Ivory;
-    protected static Color MutedTextColor => UiJournal.Style.Muted;
-    protected static Color AccentTextColor => UiJournal.Style.Gold;
-    protected static Color GoodColor => UiTheme.Current.Palette.Success;
-    protected static Color WarnColor => UiTheme.Current.Palette.Warning;
-    protected static readonly Color CoolColor = new(0.33f, 0.73f, 0.9f, 1f);
+    protected static Color PrimaryTextColor => UiTheme.Current.Ink.Ivory;
+    protected static Color MutedTextColor => UiTheme.Current.Ink.Muted;
+    protected static Color AccentTextColor => UiTheme.Current.Ink.Gold;
+    protected static Color GoodColor => UiTheme.Current.Ink.Jade;
+    protected static Color WarnColor => UiTheme.Current.Ink.Health;
+    protected static Color CoolColor => UiTheme.Current.Ink.Mana;
 
     public abstract string Id { get; }
     public abstract string TitleKey { get; }
@@ -181,9 +181,8 @@ public abstract class ModInfoPage : IUiTabbedPage
         SetLayoutSize(badge.transform, width, 13f);
 
         Image image = badge.GetComponent<Image>();
-        image.sprite = UiResources.GetSprite(UiResources.WindowInner);
-        image.type = Image.Type.Sliced;
-        image.color = new Color(color.r, color.g, color.b, 0.75f);
+        UiJournal.Slice(image, UiInk.Pine);
+        image.color = Color.Lerp(Color.white, color, .25f);
 
         Text label = AddText(badge.transform, "Text", text, 5, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
         RectTransform rect = label.GetComponent<RectTransform>();
@@ -204,7 +203,7 @@ public abstract class ModInfoPage : IUiTabbedPage
         bar.transform.localScale = Vector3.one;
         SetLayoutSize(bar.transform, width, 7f);
         Image barBackground = bar.GetComponent<Image>();
-        barBackground.sprite = UiResources.GetSprite(UiResources.WindowInner);
+        barBackground.sprite = UiResources.GetSprite(UiInk.Folder + "meter");
         barBackground.type = Image.Type.Sliced;
         barBackground.color = new Color(0.12f, 0.13f, 0.11f, 0.85f);
 
@@ -218,7 +217,7 @@ public abstract class ModInfoPage : IUiTabbedPage
         fillRect.offsetMax = new Vector2(-1f, -1f);
 
         Image fillImage = fill.GetComponent<Image>();
-        fillImage.sprite = UiResources.GetSprite(UiResources.WindowInner);
+        fillImage.sprite = UiResources.GetSprite(UiInk.Folder + "fill");
         fillImage.type = Image.Type.Sliced;
         fillImage.color = color;
         return group;
@@ -235,7 +234,7 @@ public abstract class ModInfoPage : IUiTabbedPage
         divider.transform.SetParent(parent, false);
         divider.transform.localScale = Vector3.one;
         SetLayoutSize(divider.transform, width, 1f);
-        divider.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.16f);
+        divider.GetComponent<Image>().color = UiTheme.Current.Ink.Divider;
         return divider.transform;
     }
 

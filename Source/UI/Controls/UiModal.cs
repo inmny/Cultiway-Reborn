@@ -20,6 +20,7 @@ internal sealed class UiModal
         Panel.transform.SetAsLastSibling();
         Panel.SetActive(true);
         _owner.interactable = false;
+        UiInkVolume.Turn((RectTransform)Panel.transform);
     }
 
     public void Hide()

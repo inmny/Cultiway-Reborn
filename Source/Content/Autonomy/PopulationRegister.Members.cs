@@ -185,9 +185,10 @@ internal static partial class PopulationRegister
             return result;
         }
 
-        internal void ReleaseOwners()
+        internal void ReleaseOwners(AttackType cause)
         {
-            foreach (var run in Units) EndLinks(run.First, run.End);
+            ArchiveLoss(this, cause);
+            EndLinks(Units);
             if (Identity == null) return;
             ReleaseEquipment(IdAt(0), this);
             LeaveSeat(IdAt(0), this);
@@ -197,13 +198,13 @@ internal static partial class PopulationRegister
         }
 
         /// <summary>按永久编号所在的固定小区间确定伤亡。一次只交割连续段，避免逐人为大城创建对象。</summary>
-        internal int ApplyRisk(double probability, long month, long cause)
+        internal int ApplyRisk(double probability, long month, long cause, AttackType reason)
         {
             if (People == 0 || !(probability > 0)) return 0;
             if (probability >= 1)
             {
                 int all = People;
-                Lose(all);
+                Lose(all, reason);
                 return all;
             }
             // 固定区间内随机截取一段。跨页时使用相同起点、相同长度，重排存储不会重抽。
@@ -239,17 +240,17 @@ internal static partial class PopulationRegister
             if (hits == null) return 0;
             double supply = Rations;
             var lost = Extract(hits);
-            lost.ReleaseOwners();
+            lost.ReleaseOwners(reason);
             Rations = supply;
             return lost.People;
         }
 
         /// <summary>死亡只除名。原本剩余的全户粮食留给幸存者。</summary>
-        internal void Lose(int count)
+        internal void Lose(int count, AttackType reason)
         {
             if (count <= 0) return;
             double supply = Rations;
-            Take(count).ReleaseOwners();
+            Take(count).ReleaseOwners(reason);
             Rations = supply;
         }
     }

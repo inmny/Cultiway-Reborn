@@ -22,30 +22,66 @@ internal sealed class UiJournal
     /// <summary>左侧导航、中央展示与详情插槽，坐标从各栏左上角起算。</summary>
     public readonly RectTransform Navigation, Stage, Details;
 
-    /// <summary>按实际窗口尺寸分配中间的展示宽度。</summary>
-    /// <param name="context">属于当前窗口的原版节点。</param>
-    /// <param name="landscape">整幅底画，按内容选择。</param>
-    /// <param name="editorWidth">编辑器把导航移到参数上方，给固定预览和宽参数行让出空间。</param>
-    public UiJournal(UiWindowContext context, string landscape, float editorWidth = 0)
+    /// <summary>全幅页面与目录共用画心，保留卷轴和底签。</summary>
+    internal readonly RectTransform Spread;
+    /// <summary>窗口外右下角的统一个性化入口。</summary>
+    internal UiWindowCustomization Customization => Document.Customization;
+    /// <summary>全幅时收起左右栏，避免隐藏的按钮接收输入。</summary>
+    internal void ShowSpread(bool open)
     {
-        var background = (RectTransform)context.Background;
-        float w = background.rect.width, h = background.rect.height;
-        var shell = Art(background, "Journal", 0, 0, w, h, landscape).rectTransform;
-        shell.gameObject.AddComponent<UiJournalScope>();
-        float inner = h - 2 * Margin;
-        float right = editorWidth > 0 ? editorWidth : DetailWidth;
-        float left = Margin;
-        if (editorWidth == 0)
+        Spread.gameObject.SetActive(open);
+        Stage.gameObject.SetActive(!open);
+        Details.gameObject.SetActive(!open);
+    }
+
+    /// <summary>窗口的内容模式供演武和目录选择交互方式，外观可以单独替换。</summary>
+    internal UiVolume? Volume { get; }
+    internal readonly UiInkVolume Document;
+    private readonly UiPresentation defaults;
+
+    internal UiJournal(UiWindowContext context, UiVolume volume, UiPresentation style = default)
+        : this(context, style.Over(UiPresentations.Default(volume)), false) => Volume = volume;
+
+    internal UiJournal(UiWindowContext context, float editorWidth, UiPresentation style)
+        : this(context, new UiPresentation(UiPageLayout.Editor(((RectTransform)context.Background).rect.size,
+            editorWidth)).Over(style).Over(UiPresentations.Valley), true) { }
+
+    internal UiJournal(UiWindowContext context, UiPresentation presentation, bool title = false)
+    {
+        defaults = presentation;
+        Document = UiInkVolume.Open(context, presentation, title);
+        var paper = Document.Paper;
+        var layout = Document.Current.Layout;
+        if (layout.Navigation.HasValue)
+            Navigation = layout.Spread.HasValue
+                ? Art(paper, "Navigation", 0, 0, 0, 0, UiInk.Folder + "silk").rectTransform
+                : Block(paper, "Navigation", 0, 0, 0, 0, Color.clear).rectTransform;
+        if (layout.Spread.HasValue)
         {
-            Art(shell, "Shade", 0, 0, RailWidth + 42, h, UiResources.Shade);
-            Navigation = Block(shell, "Navigation", Margin, Margin, RailWidth, inner, Color.clear).rectTransform;
-            left += RailWidth + Gap;
+            Spread = Block(paper, "Spread", 0, 0, 0, 0, Color.clear).rectTransform;
+            Spread.gameObject.AddComponent<RectMask2D>();
+            Art(Spread, "Paper", 0, 0, paper.rect.width, paper.rect.height, UiInk.Folder + "actor_paper").raycastTarget = true;
+            Spread.gameObject.SetActive(false);
         }
-        else Art(shell, "Ink", w - Margin - right - 42, 1, right + 53, h - 2, UiResources.Wash);
-        Stage = Block(shell, "Stage", left, Margin, w - left - Gap - right - Margin, inner, Color.clear).rectTransform;
-        Details = Block(shell, "Details", w - Margin - right, Margin, right, inner, Color.clear).rectTransform;
-        Art(shell, "Binding", 0, 0, w, h, UiResources.Binding);
-        context.ApplyJournalFrame();
+        Stage = Block(paper, "Stage", 0, 0, 0, 0, Color.clear).rectTransform;
+        Details = Block(paper, "Details", 0, 0, 0, 0, Color.clear).rectTransform;
+        Document.Arrange += Arrange;
+        Arrange(layout);
+    }
+
+    internal void Apply(UiPresentation style) => Document.Apply(style.Over(defaults));
+
+    private void Arrange(UiPageLayout layout)
+    {
+        Set(Navigation, layout.Navigation);
+        Set(Spread, layout.Spread);
+        Set(Stage, layout.Stage);
+        Set(Details, layout.Details);
+
+        static void Set(RectTransform target, Rect? slot)
+        {
+            if (target != null && slot is Rect r) Place(target, r.x, r.y, r.width, r.height);
+        }
     }
 
     /// <summary>窗口仅提供阅读位置，跨窗时机交给原版历史。</summary>
@@ -55,8 +91,11 @@ internal sealed class UiJournal
         ? group : Stage.parent.gameObject.AddComponent<CanvasGroup>();
 
     /// <summary>六枚主签避开原版返回按钮。</summary>
-    internal Tab Link(int index, string id, string icon, UnityAction select) =>
-        new(Navigation, id, 4, 39 + index * NavigationStep, 86, 30, icon, select);
+    internal Tab Link(int index, string id, string icon, UnityAction select)
+    {
+        if (index < 4) return new Tab(Navigation, id, 2 + index * 63, 4, 61, 25, null, select);
+        return new Tab(Navigation, id, 2 + (index - 4) * 84, 300, 81, 25, icon, select);
+    }
 
     /// <summary>用同一套题签和右栏位置展示分类、排序与物品命令。</summary>
     internal UiOptionMenu Menu(UiWindowContext context, UnityAction close = null, int searchThreshold = 10) =>
@@ -74,7 +113,7 @@ internal sealed class UiJournal
     internal static Image Art(Transform host, string name, float x, float y, float w, float h, string path)
     {
         var art = Block(host, name, x, y, w, h, Color.white);
-        art.sprite = UiResources.GetSprite(path);
+        UiPaperArt.Bind(art, path);
         art.enabled = art.sprite != null;
         if (art.hasBorder) art.type = Image.Type.Sliced;
         return art;
@@ -106,7 +145,7 @@ internal sealed class UiJournal
     {
         var text = UiElements.CreateText(host, name, "", w, h, size, align, size >= Body ? FontStyle.Bold : FontStyle.Normal);
         Place(text.rectTransform, x, y, w, h);
-        text.color = color;
+        text.color = UiInk.OnPaper(host) ? Style.OnPaper(color) : color;
         text.raycastTarget = false;
         Fit(text, 7);
         return text;
@@ -121,8 +160,11 @@ internal sealed class UiJournal
     }
 
     /// <summary>玉钉居中，两端的金线渐隐。</summary>
-    internal static void Rule(Transform parent, float x, float y, float width) =>
+    internal static void Rule(Transform parent, float x, float y, float width)
+    {
         Art(parent, "Rule", x, y - 4, width, 9, UiResources.Rule);
+        if (UiInk.OnPaper(parent)) Art(parent, "Stud", x + Mathf.Floor(width / 2) - 4, y - 4, 9, 9, UiInk.Gem);
+    }
 
     /// <summary>导航、标签与概览快捷入口共用点击和焦点反馈。</summary>
     internal static Button Action(Image image, UnityAction onClick)
@@ -134,7 +176,7 @@ internal sealed class UiJournal
         colors.highlightedColor = new Color(1.32f, 1.32f, 1.32f);
         colors.pressedColor = Style.Muted;
         colors.selectedColor = Color.white;
-        colors.disabledColor = new Color(.65f, .65f, .65f);
+        colors.disabledColor = UiInk.OnPaper(image.transform) ? new Color(.84f, .84f, .84f, .72f) : new Color(.65f, .65f, .65f);
         colors.fadeDuration = .08f;
         button.colors = colors;
         if (onClick != null) button.onClick.AddListener(onClick);
@@ -142,29 +184,40 @@ internal sealed class UiJournal
     }
 
     internal static void SetTabSurface(Image image, bool selected) =>
-        Slice(image, selected ? UiResources.Chosen : UiResources.Rest);
+        SetButton(image, selected, UiResources.Rest);
 
     internal static void SetRowSurface(Image image, bool selected) =>
         Slice(image, selected ? UiResources.LitLeaf : UiResources.Leaf);
 
     internal static void SetKeySurface(Image image, bool selected) =>
-        Slice(image, selected ? UiResources.Chosen : UiResources.Key);
+        SetButton(image, selected, UiResources.Key);
+
+    /// <summary>复用按键时同步切换底色和题字，保留图标及内嵌的业务内容。</summary>
+    private static void SetButton(Image image, bool selected, string normal)
+    {
+        Slice(image, selected ? UiResources.Chosen : normal);
+        if (!UiInk.OnPaper(image.transform)) return;
+        var caption = image.transform.Find("Text") ?? image.transform.Find("Label");
+        if (caption != null && caption.TryGetComponent<Text>(out var label))
+            label.color = selected ? Style.Ivory : UiTheme.Current.Ink.Ivory;
+    }
 
     /// <summary>原版模板可能持有覆盖图。改用卷册图件时一并归还，端饰由图件边界保护。</summary>
     internal static void Slice(Image image, string path)
     {
         image.overrideSprite = null;
-        image.sprite = UiResources.GetSprite(path);
+        UiPaperArt.Bind(image, path);
         image.type = Image.Type.Sliced;
         image.color = Color.white;
     }
 
     internal static void StyleSearch(InputField search)
     {
-        Slice(search.GetComponent<Image>(), UiResources.Inkwell);
+        Slice(search.GetComponent<Image>(), search.TryGetComponent<UiSearchFace>(out _) ? UiInk.Search : UiResources.Inkwell);
         search.targetGraphic = search.GetComponent<Image>();
-        search.textComponent.color = Style.Ivory;
-        search.placeholder.color = Style.Muted;
+        var colors = UiInk.OnPaper(search.transform) ? UiTheme.Current.Ink : Style;
+        search.textComponent.color = colors.Ivory;
+        search.placeholder.color = colors.Muted;
     }
 
     /// <summary>具有图标、名称和一行摘要的可复用卷册条目。</summary>
@@ -199,6 +252,16 @@ internal sealed class UiJournal
             state = Label(row.transform, "State", 51, 24, 177, 17, Caption, Style.Jade);
         }
 
+        /// <summary>在原有年标旁用墨迹标出正在阅读的事实。</summary>
+        internal void Highlight(bool selected)
+        {
+            var image = button.image;
+            Slice(image, UiInk.Row);
+            if (!selected) image.color = Color.clear;
+            title.color = selected ? Style.Ivory : UiTheme.Current.Ink.Ivory;
+            state.color = selected ? Style.Gold : UiTheme.Current.Ink.Muted;
+        }
+
         internal void Bind(Sprite sprite, string name, string summary, UnityAction select)
         {
             press.Bind(select);
@@ -226,13 +289,23 @@ internal sealed class UiJournal
         internal readonly Button Button;
         internal readonly Text Text;
         private readonly Image surface, symbol;
-        private readonly Sprite chosen, rest;
+        /// <summary>选中态朱底白字，普通态浅底墨字。</summary>
+        private readonly bool paper;
+        private UiTabFace face;
+        private bool upright, active;
+
+        internal void SetVertical(bool vertical)
+        {
+            upright = vertical;
+            Select(active, Button.interactable);
+        }
 
         public Tab(Transform host, string name, float x, float y, float w, float h, string icon, UnityAction click)
         {
             surface = Art(host, name, x, y, w, h, UiResources.Rest);
-            rest = surface.sprite;
-            chosen = UiResources.GetSprite(UiResources.Chosen);
+            var rest = UiResources.GetSprite(UiInk.OnPaper(host) ? UiInk.Button : UiResources.Rest);
+            paper = UiInk.OnPaper(host);
+            var chosen = UiResources.GetSprite(paper ? UiInk.Red : UiResources.Chosen);
             Button = Action(surface, click);
             // 按两种状态中较宽的端饰留白，切换选中项时文字位置稳定。
             float left = Mathf.Max(rest.border.x, chosen.border.x) / surface.pixelsPerUnit;
@@ -250,15 +323,28 @@ internal sealed class UiJournal
             label.anchorMax = Vector2.one;
             label.offsetMin = new Vector2(left, 0);
             label.offsetMax = new Vector2(-right, 0);
+            if (paper) Text.color = UiTheme.Current.Ink.Ivory;
+        }
+
+        /// <summary>复用同一处图标槽，避免换签改变文字起点。</summary>
+        internal void SetIcon(string path, int size = 17)
+        {
+            symbol.sprite = UiResources.GetSprite(path);
+            symbol.rectTransform.sizeDelta = new Vector2(size, size);
         }
 
         /// <summary>空分组保留位置，但不允许打开空白内容。</summary>
         internal void Select(bool selected, bool available = true)
         {
-            surface.sprite = selected ? chosen : rest;
+            active = selected;
+            Slice(surface, selected ? UiResources.Chosen : UiResources.Rest);
             Text.color = selected ? Style.Gold : available ? Style.Ivory : Style.Divider;
+            if (paper) Text.color = selected ? Style.Ivory : available ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Muted;
             Button.interactable = available;
             if (symbol != null) symbol.color = available ? Color.white : new Color(1, 1, 1, .3f);
+            if (!paper) return;
+            face ??= surface.gameObject.AddComponent<UiTabFace>();
+            face.Bind(surface, symbol, Text, selected, upright);
         }
     }
 }

@@ -1,0 +1,75 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+using Cultiway.Content;
+using Cultiway.Utils.Extension;
+using HarmonyLib;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Game.Resume(); Config.paused=true;
+for(int i=0;i<25;i++) await Game.NextFrame();
+var book=WorldChronicle.Book;
+void Check(bool valid,string what) { if (!valid) throw new Exception(what); }
+long origin=7500000000L;
+Witness Who(long id,string role="") => new Witness(WorldChronicle.Person(id),"沈"+id,role);
+for(int i=0;i<40;i++)
+{
+    var first=origin+10000L*(i+1);
+    book.Remember(new Fact(new HistoryStamp(i*100,i*20+1),"Descent",new[]{Who(first),Who(first-10000,"parent")},value:5000,process:"paired"),Chronicle.Retention.Lineage);
+}
+long last=origin+404999;
+for(int i=0;i<40;i++)
+{
+    long child=last-10000L*i;
+    Check(People.FormerRelations(child).Single(x=>x.Role=="Parent").Other==child-10000,"谱系错位");
+    Check(People.FormerRelations(child-10000).Single(x=>x.Role=="Child").Other==child,"逆向错位");
+}
+var tile=World.world.tiles_list.First(t=>t.main_type.ground && !t.Type.block);
+var unit=World.world.units.createNewUnit("human",tile,pAdultAge:true);
+var relative=World.world.units.createNewUnit("human",tile,pAdultAge:true);
+World.world.units.checkContainer();
+unit.setName("言归"); relative.setName("言归");
+unit.becomeLoversWith(relative);
+KnightBloodline.RecordBirth(last+1,unit,relative);
+Check(People.FormerRelations(last+1).Count(x=>x.Role=="Parent")==2,"旧血统");
+long master=unit.id, pupil=relative.id;
+var start=WorldChronicle.Stamp(unit);
+book.Append(new Fact(start,"JoinMaster",new[]{Who(pupil),Who(master,"teacher")},major:true));
+book.Append(new Fact(start,"Graduate",new[]{Who(pupil),Who(master,"teacher")},major:true));
+var sword=new Witness("object:legacy-a","寒江剑","item");
+book.Append(new Fact(start,"Forge",new[]{Who(master),sword},major:true));
+AccessTools.Method(typeof(Actor),"die").Invoke(unit,new object[]{false,AttackType.Age,true,true});
+var later=new HistoryStamp(start.Time+5000,start.Year+100,101,700);
+book.Append(new Fact(later,"Found",new[]{Who(pupil),new Witness("sect:recorded","云门","sect")},major:true));
+book.Append(new Fact(later,"Give",new[]{Who(pupil),sword,Who(origin,"recipient")},major:true));
+book.Append(new Fact(later,"Repair",new[]{Who(origin),sword},major:true));
+book.Append(new Fact(later,"Repair",new[]{Who(origin),new Witness("object:legacy-b","寒江剑","item")},major:true));
+var legacy=People.Legacy(master);
+Check(legacy.Length==3 && legacy.All(f=>f.At.Space==101),"误连同名作品或身后影响 "+legacy.Length);
+var links=People.FormerRelations(pupil).Where(link=>link.Other==master).ToArray();
+Check(links.Any(l=>l.Role=="Teacher") && links.Any(l=>l.Role=="Partner"),"双重身份");
+var contract=new[]{Who(origin),Who(origin+10,"SpiritCompanion")};
+book.Remember(new Fact(new HistoryStamp(1,1),"Bond",contract),Chronicle.Retention.Lineage);
+book.Remember(new Fact(new HistoryStamp(2,3),"Unbond",contract),Chronicle.Retention.Lineage);
+Check(People.FormerRelations(origin,2).Any(x=>x.Role=="SpiritCompanion") && !People.FormerRelations(origin,3).Any(x=>x.Role=="SpiritCompanion") &&
+    People.FormerRelations(origin+10).Single(x=>x.Role=="SpiritKeeper").Other==origin,"契约时段");
+var former=new[]{Who(origin),new Witness("culture:9999999","旧越","culture"),new Witness("kingdom:9999999","南越国","kingdom"),new Witness("sect:9999999","天泉门","sect")};
+book.Remember(new Fact(start,"Portrait",former,"{}"),Chronicle.Retention.Life);
+var context=Chronicle.Restore(book.Capture()).Memories(origin).First(f=>f.Kind=="Portrait");
+Check(context.Role("culture").Name=="旧越" && context.Role("kingdom").Name=="南越国" && context.Role("sect").Name=="天泉门","旧名消失");
+var meter=System.Diagnostics.Stopwatch.StartNew();
+var copy=new Chronicle(2,1);
+for(int year=1;year<=10000;year++)copy.Append(new Fact(new HistoryStamp(year*360,year,year%3,year*12),"Found",new[]{Who(origin+year)},major:true));
+var data=copy.Capture();
+long write=meter.ElapsedMilliseconds;
+meter.Restart();
+var load=Chronicle.Restore(data);
+long read=meter.ElapsedMilliseconds;
+meter.Restart();
+var checks=Enumerable.Range(0,4).Select(index=>Task.Run(()=>{
+    for(int i=index+1;i<=10000;i+=4) Check(load.Read(WorldChronicle.Person(origin+i)).Single().At.Year==i,"旧卷串号");
+})).ToArray();
+await Task.WhenAll(checks);
+Check(load.Periods().Length==100,"世纪错位");
+return new { generations=40,legacy=legacy.Select(f=>f.Kind).ToArray(),links=links.Length,write,read,lookups=meter.ElapsedMilliseconds,load.SealedBytes };

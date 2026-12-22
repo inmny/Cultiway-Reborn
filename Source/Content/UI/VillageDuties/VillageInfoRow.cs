@@ -31,8 +31,8 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
         detail = transform.Find("Labels/Detail").GetComponent<Text>();
         first = transform.Find("First").GetComponent<Button>();
         second = transform.Find("Second").GetComponent<Button>();
-        title.color = UiJournal.Style.Gold;
-        detail.color = UiJournal.Style.Ivory;
+        title.color = UiTheme.Current.Ink.Gold;
+        detail.color = UiTheme.Current.Ink.Ivory;
         UiJournal.Fit(title, 9);
         UiJournal.Fit(detail, 8);
         UiJournal.SetKeySurface(first.GetComponent<Image>(), false);

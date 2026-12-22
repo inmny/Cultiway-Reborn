@@ -16,10 +16,8 @@ public sealed class WindowSourcelessDamageLevelConfig : AbstractWindow<WindowSou
 {
     public const string Id = "Cultiway.UI.WindowSourcelessDamageLevelConfig";
 
-    private const float ContentWidth = 190f;
     private const float RowHeight = 22f;
-    private const float LabelWidth = 56f;
-    private const float SliderWidth = 86f;
+    private const float LabelWidth = 46f;
     private const float InputWidth = 36f;
     private const float RowSpacing = 4f;
 
@@ -28,7 +26,7 @@ public sealed class WindowSourcelessDamageLevelConfig : AbstractWindow<WindowSou
     protected override void Init()
     {
         var context = UiWindowContext.Bind(BackgroundTransform);
-        UiMapSheet.Management(context);
+        UiMapSheet.Management(context, style: UiPresentations.Knight);
         var box = (RectTransform)BackgroundTransform;
         var pane = UiScrollPane.CreateVertical(box, "DamageList", box.rect.width - 42, box.rect.height - 54);
         pane.Root.localPosition = Vector3.down * 5;
@@ -41,13 +39,13 @@ public sealed class WindowSourcelessDamageLevelConfig : AbstractWindow<WindowSou
         layout.childForceExpandWidth = false;
         layout.childForceExpandHeight = false;
 
-
+        float width = pane.Viewport.rect.width - layout.padding.horizontal;
         UiElements.CreateSectionTitle(pane.Content, "Header",
-            "Cultiway.SourcelessDamage.Header".Localize(), ContentWidth);
+            "Cultiway.SourcelessDamage.Header".Localize(), width);
 
         foreach (AttackType type in SourcelessDamageLevels.Categories)
         {
-            BuildRow(pane.Content, type);
+            BuildRow(pane.Content, type, width);
         }
 
         SourcelessDamageLevels.Changed += Refresh;
@@ -65,22 +63,26 @@ public sealed class WindowSourcelessDamageLevelConfig : AbstractWindow<WindowSou
         SourcelessDamageLevels.Changed -= Refresh;
     }
 
-    private void BuildRow(Transform parent, AttackType type)
+    private void BuildRow(Transform parent, AttackType type, float width)
     {
-        var row = UiLayout.Create(parent, $"Row.{type}", true, ContentWidth, RowHeight, RowSpacing,
-            TextAnchor.MiddleLeft);
+        var row = UiLayout.Create(parent, $"Row.{type}", true, width, RowHeight, RowSpacing,
+            TextAnchor.MiddleCenter);
 
         UiJournal.SetRowSurface(row.AddComponent<Image>(), false);
-        UiElements.CreateText(row.transform, "Label", GetAttackTypeLabel(type),
-            LabelWidth, RowHeight, 7, TextAnchor.MiddleLeft);
+        var label = UiElements.CreateText(row.transform, "Label", GetAttackTypeLabel(type),
+            LabelWidth, RowHeight, 9, TextAnchor.MiddleCenter);
+        UiJournal.Fit(label, 6);
 
-        var slider = UiElements.CreateNativeSlider(row.transform, "Slider", SliderWidth, RowHeight,
+        float trackWidth = width - LabelWidth - InputWidth - 2 * RowSpacing;
+        var slider = UiElements.CreateNativeSlider(row.transform, "Slider", trackWidth, RowHeight,
             0f, SourcelessDamageLevels.MaxLevel, SourcelessDamageLevels.GetLevel(type));
         slider.wholeNumbers = true;
 
         var input = UiElements.CreateInput(row.transform, "Input",
             SourcelessDamageLevels.GetLevel(type).ToString("0"),
             "0", InputWidth, RowHeight);
+        input.textComponent.alignment = TextAnchor.MiddleCenter;
+        input.textComponent.fontSize = 9;
         input.contentType = InputField.ContentType.IntegerNumber;
         input.characterLimit = 4;
 

@@ -1,0 +1,49 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅供独立环境");
+var parts = typeof(WindowNewCreatureInfo).Assembly.GetType("Cultiway.UI.UiNativeParts", true);
+var flags = BindingFlags.Static | BindingFlags.NonPublic;
+var kind = parts.GetNestedType("Part", BindingFlags.NonPublic);
+var root = new GameObject("PartsProbe", typeof(RectTransform));
+root.transform.SetParent(CanvasMain.instance.canvas_windows.transform, false);
+var samples = new List<string>();
+try
+{
+    foreach (object id in Enum.GetValues(kind))
+    {
+        GameObject Template() => (GameObject)parts.GetMethod("Template", flags).Invoke(null, new object[]{ id, true });
+        var source = Template();
+        var original = source.name;
+        var rect = (RectTransform)parts.GetMethod("Copy", flags).Invoke(null, new object[]{ id, root.transform });
+        if (rect.gameObject == source || rect.gameObject.activeSelf || Template() != source) throw new Exception(original);
+        rect.name = "copy";
+        if (source.name != original) throw new Exception("副本污染原件");
+        samples.Add(id + " " + original + " " + string.Join(",", source.GetComponents<Component>().Select(c => c.GetType().Name)));
+        if (rect.TryGetComponent<StatBar>(out var bar))
+        {
+            rect.sizeDelta = new Vector2(140, 16);
+            rect.gameObject.SetActive(true);
+            bar.setBar(40, 100, "/100");
+        }
+    }
+    float start = Time.unscaledTime;
+    while (Time.unscaledTime < start + .8f) await Game.NextFrame();
+    var meters = root.GetComponentsInChildren<StatBar>();
+    foreach (var bar in meters)
+        if (Mathf.Abs(bar.bar.rect.width - bar.mask.rect.width * .4f) > 1.1f)
+            throw new Exception("原版遮罩读数错误 " + bar.bar.rect.width + "/" + bar.mask.rect.width);
+    if (meters.Length != 4) throw new Exception("条目缺失");
+}
+finally
+{
+    UnityEngine.Object.Destroy(root);
+}
+await Game.NextFrame();
+if (root != null) throw new Exception("未回收");
+return samples;

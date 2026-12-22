@@ -162,7 +162,16 @@ public static class ArtifactAppearanceRenderer
 
     private static RenderedAppearance GetRendered(Entity item, ArtifactAppearanceRenderKind kind)
     {
-        if (!item.TryGetComponent(out ArtifactAppearance appearance)) return null;
+        return item.TryGetComponent(out ArtifactAppearance appearance) ? GetRendered(appearance, kind) : null;
+    }
+
+    /// <summary>从只读构造取得相同的原版图标，沿用器形和变体缓存。</summary>
+    internal static Sprite HistoricalIcon(ArtifactAppearance appearance) =>
+        GetRendered(appearance, ArtifactAppearanceRenderKind.Icon)?.Sprites.Main;
+
+    private static RenderedAppearance GetRendered(ArtifactAppearance appearance, ArtifactAppearanceRenderKind kind)
+    {
+        if (string.IsNullOrEmpty(appearance.template_key)) return null;
         ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
         return catalog.Templates.TryGetValue(appearance.template_key, out ArtifactAppearanceTemplateDef template)
             ? GetRendered(appearance, template, catalog, kind)

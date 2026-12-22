@@ -22,6 +22,8 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
     private static Witness next;
     private readonly Tab[] rows = new Tab[PageSize], links = new Tab[6];
     private readonly Stack<long> cursors = new();
+    private Tab memorial, storage;
+    private UiModal limits;
     private Tab prev, older, watch, locate, world, periods, follows, style;
     private Text heading, body, caption, page;
     private InputField search;
@@ -38,6 +40,24 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
     private Task<Passage[]> pending;
     private float queryAt;
     private int chunk;
+    /// <summary>人物卷和天下史册共用段落的相关人物、地点及作品，按身份去重。</summary>
+    internal static Witness[] References(Passage passage, string subject, int limit)
+    {
+        var witnesses = passage.Evidence.Reverse().SelectMany(f => f.Parties);
+        if (passage.Origin is { } origin) witnesses = new[] { origin.Lead }.Concat(witnesses);
+        return witnesses.Where(p => p.Key != subject && !string.IsNullOrWhiteSpace(p.Name) &&
+                !p.Key.StartsWith("batch:", StringComparison.Ordinal))
+            .GroupBy(p => p.Key).Select(g => g.First()).Take(limit).ToArray();
+    }
+
+    /// <summary>对参与者使用其所在视角的事件题名。</summary>
+    internal static string EventTitle(Fact fact, string person)
+    {
+        if (fact.Kind == "Born" && person != null && fact.Parties.Any(p => p.Role == "parent" && p.Key == person)) return T("Child");
+        string verb = T(fact.Kind).Split('|')[0];
+        return fact.Lead.Key != person && fact.Lead.Name.Length > 0 ? fact.Lead.Name + " · " + verb : verb;
+    }
+
     private static string T(string key) => ("Cultiway.Chronicle." + key).Localize();
 
     internal static void Open(Witness who = default)
@@ -48,12 +68,20 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
 
     protected override void Init()
     {
-        var host = BackgroundTransform;
-        UiMapSheet.Management(UiWindowContext.Bind(host));
-        var mountains = Art(host, "Landscape", 223, 16, 323, 95, UiResources.MoonValley);
-        mountains.color = new Color(1, 1, 1, .55f);
-        Art(host, "Ink", 223, 49, 323, 78, UiResources.Wash);
-        heading = Label(host, "Subject", 230, 25, 308, 40, 16, Style.Gold, TextAnchor.MiddleCenter);
+        UiMapSheet.Management(UiWindowContext.Bind(BackgroundTransform));
+        var area = ((RectTransform)BackgroundTransform).rect;
+        var host = Block(BackgroundTransform, "Book", 0, 0, area.width, area.height, Color.clear).rectTransform;
+        var controls = host.gameObject.AddComponent<CanvasGroup>();
+        string Profile(string key) => Cultiway.UI.CreatureInfoPages.ActorOverview.T(key);
+        limits = UiJournalEditor.Confirm(BackgroundTransform, controls, Profile("ReduceHistory"),
+            ("Light", "64 MiB", () => SetBudget(64)), ("Normal", "256 MiB", () => SetBudget(256)),
+            ("Large", "1 GiB", () => SetBudget(1024)), ("Cancel", Profile("Back"), () => limits.Hide()));
+        var sky = Art(host, "MountainWash", 228, 16, 308, 80, UiInk.Folder + "spells_sky");
+        sky.color = new Color(1, 1, 1, .16f);
+        memorial = new Tab(host,"ReadPerson",461,31,78,26,null,()=>CreatureInfoPages.WindowMemorial.Open(Chronicle.PersonId(focus)));
+        memorial.Text.text = Cultiway.UI.CreatureInfoPages.ActorOverview.T("AppearanceBook");
+        storage = new Tab(host,"HistoryBudget",453,31,86,26,null,limits.Show);
+        heading = Label(host, "Subject", 230, 25, 218, 40, 16, Style.Gold, TextAnchor.MiddleCenter);
         search = UiSearchField.Create(host, "Find", "", T("Search"), 193, 22).Input;
         StyleSearch(search);
         Place((RectTransform)search.transform, 20, 51, 193, 22);
@@ -86,7 +114,10 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         Rule(host, 230, 268, 310);
         watch = new Tab(host, "Watch", 228, 277, 102, 25, null, () =>
         {
-            book.Watch(focus.Key, !book.Watching(focus.Key));
+            bool enabled = !book.Watching(focus.Key);
+            book.Watch(focus.Key, enabled);
+            if (enabled && Chronicle.PersonId(focus) > 0 && World.world.units.get(Chronicle.PersonId(focus)) is { } actor && actor.isAlive())
+                Autonomy.People.Remember(actor, null, true);
             ShowWatch();
         });
         style = new Tab(host, "Prose", 333, 277, 102, 25, null, () => { prose = (Prose)(((int)prose + 1) % StyleCount); Refresh(); });
@@ -115,11 +146,34 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         world.Select(person.Key == null && !century && !following);
         periods.Select(century);
         follows.Select(following);
+        bool personal = Chronicle.PersonId(focus) > 0;
+        memorial.Button.gameObject.SetActive(personal);
+        storage.Button.gameObject.SetActive(!InVolume);
+        ShowBudget();
+        Place(heading.rectTransform,230,25,personal || !InVolume ? 217 : 308,40);
         heading.supportRichText = false;
         heading.text = person.Name ?? T(century ? "Century" : following ? "Watch" : "Title");
         ShowWatch();
         cursors.Clear();
         chunk = 0;
+        Refresh();
+    }
+
+    private void ShowBudget()
+    {
+        var stats = book.Storage();
+        storage.Text.text = string.Format(Cultiway.UI.CreatureInfoPages.ActorOverview.T("HistoryBudget"), book.HistoryBudget >> 20);
+        var text = string.Format(Cultiway.UI.CreatureInfoPages.ActorOverview.T("ArchiveSizes"),
+            stats.Public / 1024d, stats.Personal / 1024d, stats.Pinned / 1024d, stats.Pending, book.Reduced);
+        UiTooltip.Set(storage.Button.gameObject, storage.Text.text, text);
+        storage.Button.GetComponent<TipButton>().showOnClick = false;
+    }
+
+    private void SetBudget(long mib)
+    {
+        limits.Hide();
+        book.HistoryBudget = mib << 20;
+        ShowBudget();
         Refresh();
     }
 
@@ -242,7 +296,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
             rows[i].Text.text = byCentury ? passage.Text.Split('·')[0] :
                 anchor.At.Year + " · " + (anchor.Lead.Name.Length > 0 ? anchor.Lead.Name : T("Unnamed")) + " · " + T(anchor.Kind).Split('|')[0];
             if (!byCentury && anchor.Kind == "Born" && focus.Key != null && anchor.Parties.Any(p => p.Role == "parent" && p.Key == focus.Key))
-                rows[i].Text.text = anchor.At.Year + " · " + T("Child");
+                rows[i].Text.text = anchor.At.Year + " · " + EventTitle(anchor, focus.Key);
             if (!string.IsNullOrEmpty(passage.Heading))
                 rows[i].Text.text = passage.Evidence[0].At.Year + " · " + passage.Heading;
             rows[i].Text.supportRichText = false;
@@ -264,15 +318,8 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
         caption.text = book.Summarized > 0 ? T("Gap") : evidence;
         if (passage.Evidence.Count > 4) caption.text = passage.Evidence[0].At.Year + " — " + selected.At.Year + "  ·  " + passage.Evidence.Count + " " + T("Recent");
         if (selected?.At.Space > 0 && passage.Evidence.Count == 1) caption.text += "   ·   " + selected.At.Local.ToString("0.#") + " s";
-        var witnesses = passage.Evidence.Reverse().SelectMany(f => f.Parties);
-        if (passage.Origin is { } origin)
-        {
-            caption.text += "  ·  " + T("Origin") + " #" + origin.Id;
-            witnesses = new[] { origin.Lead }.Concat(witnesses);
-        }
-        references = witnesses
-            .Where(p => p.Key != focus.Key && !string.IsNullOrWhiteSpace(p.Name) && !p.Key.StartsWith("batch:", StringComparison.Ordinal))
-            .GroupBy(p => p.Key).Select(g => g.First()).Take(links.Length).ToArray();
+        if (passage.Origin is { } origin) caption.text += "  ·  " + T("Origin") + " #" + origin.Id;
+        references = References(passage, focus.Key, links.Length);
         for (int i = 0; i < links.Length; i++)
         {
             links[i].Button.gameObject.SetActive(i < references.Length);
@@ -292,6 +339,7 @@ public sealed class WindowChronicle : AbstractWideWindow<WindowChronicle>
 
     public override void OnNormalDisable()
     {
+        limits.Hide();
         CancelRead();
         reading = null;
         chapters = null;

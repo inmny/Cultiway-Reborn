@@ -223,6 +223,19 @@ internal static partial class SpellV4Catalog
     private static bool HasDistinctPositions(SpellV4Cadence cadence) => cadence.Mode != SpellArrangementMode.Spread ||
         cadence.GroundPattern == SpellGroundPattern.HitSites || cadence.Count <= Math.Abs(cadence.Extent) * 2 + 1;
 
+    /// <summary>演武在当前术式的副本上试排，已有编排仅调整齐发开关，原术与存档不受影响。</summary>
+    internal static CompiledSpellV4 PreviewCadence(string id, bool together)
+    {
+        var design = SpellV4Creations.DesignOf(id)?.CopyForEdit() ?? new SpellV4Design { Basis = id };
+        if (design.IsKnight || design.Swarm != null || design.Arrangement != null) return null;
+        var cadence = design.Cadence ?? ArrangementOptions(design.Basis).FirstOrDefault(CanFireTogether);
+        if (!CanFireTogether(cadence)) return null;
+        design.Rules = 3;
+        cadence.Together = together;
+        design.Cadence = cadence;
+        return SpellV4Creations.TryCompile(design);
+    }
+
     private static bool CanFireTogether(SpellV4Cadence cadence) =>
         cadence.Mode is SpellArrangementMode.Spread or SpellArrangementMode.Ring;
 

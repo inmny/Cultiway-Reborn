@@ -72,6 +72,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
 
     private void Awake()
     {
+        UiInkVolume.AttachHud((RectTransform)transform);
         instance = this;
         RectTransform rect = GetComponent<RectTransform>();
         UiLayout.Stretch(rect);
@@ -87,8 +88,7 @@ internal sealed class ControlledTaskTargetSelection : MonoBehaviour
         statusRect.pivot = new Vector2(0.5f, 1f);
         statusRect.anchoredPosition = new Vector2(0f, -8f);
         statusRect.sizeDelta = new Vector2(260f, 30f);
-        UiResources.ApplySurface(status.GetComponent<Image>(), UiSurface.WindowInner,
-            UiTheme.Current.Palette.InnerPanelTint);
+        UiJournal.Slice(status.GetComponent<Image>(), UiInk.Pine);
 
         var icon = new GameObject("Icon", typeof(RectTransform), typeof(Image));
         icon.transform.SetParent(status.transform, false);

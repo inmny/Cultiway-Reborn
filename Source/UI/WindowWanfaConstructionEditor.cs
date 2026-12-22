@@ -81,7 +81,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
         var context = UiWindowContext.Bind(BackgroundTransform);
         string[] pages = { "Properties", "Path", "BodyMotion", "Placement", "ImpactPage", "StepsPage" };
         editor = new UiJournalEditor(context, 532, T("Name"), pages.Select(T).ToArray(),
-            index => { page = index; Refresh(); }, RestartPerformancePreview, selection: true);
+            index => { page = index; Refresh(); }, RestartPerformancePreview, selection: true, style: UiPresentations.Knight);
         var host = editor.Journal.Details;
         nameInput = editor.Name;
         nameInput.characterLimit = 128;
@@ -179,7 +179,7 @@ public sealed partial class WindowWanfaConstructionEditor : AbstractWideWindow<W
                 UiTooltip.Clear(summary.gameObject);
             }
 
-            state.color = valid ? UiTheme.Current.Palette.PrimaryText : UiTheme.Current.Palette.Error;
+            state.color = valid ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Health;
             undoButton.interactable = undo.Count > 0; redoButton.interactable = redo.Count > 0;
             copyButton.interactable = valid && HasLearner;
             replaceButton.interactable = copyButton.interactable && access.List(learner.GetExtend()).Any(e => e.Id == session.SourceId);

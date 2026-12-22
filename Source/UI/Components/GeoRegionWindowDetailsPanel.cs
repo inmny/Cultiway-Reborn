@@ -256,7 +256,7 @@ internal class GeoRegionWindowDetailsPanel : MonoBehaviour
         sectionObject.transform.localScale = Vector3.one;
 
         Image image = sectionObject.GetComponent<Image>();
-        image.sprite = UiResources.GetSprite(UiResources.WindowInner);
+        image.sprite = UiResources.GetSprite(UiInk.Pine);
         image.type = Image.Type.Sliced;
         image.color = Color.white;
         image.raycastTarget = false;
@@ -293,7 +293,7 @@ internal class GeoRegionWindowDetailsPanel : MonoBehaviour
         text.font = Cultiway.UI.UiTheme.Current.Font;
         text.fontSize = 10;
         text.fontStyle = FontStyle.Bold;
-        text.color = new Color(1f, 0.60730225f, 0.1102941f, 0.18039216f);
+        text.color = new Color(UiJournal.Style.Gold.r, UiJournal.Style.Gold.g, UiJournal.Style.Gold.b, .42f);
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         text.verticalOverflow = VerticalWrapMode.Overflow;
         text.resizeTextForBestFit = true;

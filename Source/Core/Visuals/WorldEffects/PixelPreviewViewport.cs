@@ -15,6 +15,8 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
     private PixelWorldBatch batch;
     private CommandBuffer commands;
     private int objects;
+    /// <summary>卷册以插图作为底画，全地貌模式显示演武地图。</summary>
+    internal bool Paper { get => terrain.Paper; set => terrain.Paper = value; }
     internal bool Painted { get; private set; }
     internal void ResetPaint() => Painted = false;
     internal RenderTexture Ground { get; private set; }

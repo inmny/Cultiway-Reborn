@@ -11,6 +11,9 @@ internal sealed class SpellV4Summary
     internal const string Prefix = "Cultiway.SpellDetails.";
     /// <summary>带实际生效条件的后招顺序。</summary>
     internal readonly string Follow;
+    /// <summary>短题签直接取首段的条件与术名，完整描述仍供详情和检索使用。</summary>
+    internal readonly string FirstCondition, FirstSpell;
+    internal readonly SpellEventKind FirstEvent;
     /// <summary>可用于筛选的稳定编号与词条名称。</summary>
     internal Dictionary<string, string> Affixes { get; private set; }
 
@@ -54,7 +57,14 @@ internal sealed class SpellV4Summary
                     string when = LMTools.GetOrKey(Prefix + "on." + stage.On);
                     if (stage.Gather > 0) when += "·" + LMTools.GetOrKey(Prefix + "gather") + "≥" + stage.Gather;
                     if (stage.Condition != StageCondition.Always) when += "·" + LMTools.GetOrKey(Prefix + stage.Condition);
-                    Follow += (Follow == null ? "" : " / ") + when + "·" + LMTools.GetOrKey(destination.Label);
+                    string name = LMTools.GetOrKey(destination.Label);
+                    if (Follow == null)
+                    {
+                        FirstCondition = when;
+                        FirstSpell = name;
+                        FirstEvent = stage.On;
+                    }
+                    Follow += (Follow == null ? "" : " / ") + when + "·" + name;
                     if (stage.Repeat > 1) Follow += " ×" + stage.Repeat;
                 }
             if (design.Follow is not { } next || !SpellV4Catalog.TryGet(next, out var child)) break;
@@ -62,7 +72,14 @@ internal sealed class SpellV4Summary
                 ? LMTools.GetOrKey(Prefix + "on." + design.On)
                 : LMTools.GetOrKey("Cultiway.SkillV4.DamageFollow." + design.DamageFrequency);
             if (design.Imprint != ImprintTiming.Default) trigger += "·" + LMTools.GetOrKey(Prefix + "imprint." + design.Imprint);
-            Follow += (Follow == null ? "" : " → ") + trigger + "·" + LMTools.GetOrKey(child.Label);
+            string nextName = LMTools.GetOrKey(child.Label);
+            if (Follow == null)
+            {
+                FirstCondition = trigger;
+                FirstSpell = nextName;
+                FirstEvent = design.On;
+            }
+            Follow += (Follow == null ? "" : " → ") + trigger + "·" + nextName;
             design = SpellV4Creations.DesignOf(next);
         }
 

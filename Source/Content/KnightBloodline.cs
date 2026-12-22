@@ -18,37 +18,9 @@ namespace Cultiway.Content;
 /// </summary>
 public static class KnightBloodline
 {
-    /// <summary>父母表：孩子 ActorData id → (父 id, 母 id)。独立于角色存活，可跨死亡回溯。</summary>
-    private static readonly Dictionary<long, (long p1, long p2)> _parents = new();
-
-    /// <summary>保存已死亡祖先的谱系，后代读档后仍能回溯血脉。</summary>
-    internal static Dictionary<long, long[]> CaptureWorldSave()
-    {
-        var data = new Dictionary<long, long[]>();
-        foreach (var entry in _parents) data.Add(entry.Key, [entry.Value.p1, entry.Value.p2]);
-        return data;
-    }
-
-    /// <summary>在人物重算属性前恢复血统，不重新触发出生或毕业。</summary>
-    /// <param name="data">待保存或恢复的资料。</param>
-    internal static void RestoreWorldSave(Dictionary<long, long[]> data)
-    {
-        foreach (var entry in data)
-            if (entry.Key < 0 || entry.Value?.Length != 2) throw new System.IO.InvalidDataException("骑士谱系无效");
-        _parents.Clear();
-        foreach (var entry in data) _parents.Add(entry.Key, (entry.Value[0], entry.Value[1]));
-    }
-
-    /// <summary>makeBaby Postfix 调用：记录一次出生的父母关系。</summary>
-    public static void RecordBirth(long child_id, Actor pParent1, Actor pParent2)
-    {
-        _parents[child_id] = (pParent1?.data.id ?? -1L, pParent2?.data.id ?? -1L);
-    }
-
-    public static void ClearWorldState()
-    {
-        _parents.Clear();
-    }
+    /// <summary>保留原版出生入口。各体系共用同一份谱系。</summary>
+    public static void RecordBirth(long child_id, Actor pParent1, Actor pParent2) => Autonomy.Ancestry.RecordBirth(child_id, pParent1, pParent2);
+    public static void ClearWorldState() => Autonomy.Ancestry.ClearWorldState();
 
     /// <summary>注册 9 级快照触发器与后裔加成 stats builder。在 Manager.Init 中调用。</summary>
     public static void Init()
@@ -154,7 +126,7 @@ public static class KnightBloodline
             var next = new List<long>();
             for (int i = 0; i < frontier.Count; i++)
             {
-                if (!_parents.TryGetValue(frontier[i], out var par)) continue;
+                if (!Autonomy.Ancestry.TryParents(frontier[i], out var par)) continue;
                 best = Consider(par.p1, g, best, ref best_eff, ref best_gen);
                 best = Consider(par.p2, g, best, ref best_eff, ref best_gen);
                 if (par.p1 > 0) next.Add(par.p1);

@@ -82,7 +82,7 @@ internal sealed class ControlledTaskCommandSlot : MonoBehaviour
             : availability.Enabled ? UiControlState.Normal : UiControlState.Disabled);
 
         UiJournal.SetRowSurface((Image)button.targetGraphic, selected);
-        label.color = selected ? UiJournal.Style.Gold : availability.Enabled ? UiJournal.Style.Ivory : UiJournal.Style.Muted;
+        label.color = selected ? UiJournal.Style.Gold : availability.Enabled ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Muted;
         statusIcon.SetActive(!availability.Enabled);
         if (!availability.Enabled)
         {

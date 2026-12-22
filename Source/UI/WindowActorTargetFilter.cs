@@ -48,7 +48,7 @@ public sealed class WindowActorTargetFilter : AbstractWideWindow<WindowActorTarg
 
         _context = UiElements.CreateText(root.transform, "Context", string.Empty, RootWidth,
             ContextHeight, 8, TextAnchor.MiddleLeft, FontStyle.Bold);
-        _context.color = UiTheme.Current.Palette.AccentText;
+        _context.color = UiTheme.Current.Ink.Gold;
         _editor = new ActorFilterEditor(root.transform, RootWidth, ExpressionHeight, BrowserHeight,
             context.ScrollbarTemplate, _placeholderSettings,
             "Cultiway.ActorTargetFilter.UI.Expression.Empty",

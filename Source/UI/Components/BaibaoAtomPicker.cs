@@ -415,7 +415,7 @@ internal sealed class BaibaoAtomPicker
     {
         Text text = UiElements.CreateText(_detailPane.Content, "Detail", value, 114f, height, 9,
             alignment, style);
-        text.color = style == FontStyle.Bold ? UiJournal.Style.Gold : UiJournal.Style.Ivory;
+        text.color = style == FontStyle.Bold ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Ivory;
         UiJournal.Fit(text, 7);
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Truncate;

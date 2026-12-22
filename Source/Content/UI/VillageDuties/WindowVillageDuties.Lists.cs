@@ -237,6 +237,7 @@ public sealed partial class WindowVillageDuties
         pageText.text = F("Pages", peoplePage + 1, totalPages, listed);
         string[] filters = { "All", "Kind.Soldier", "Kind.Worker", "Kind.Manager", "Kind.Special", "Reserve", "ActiveMilitary" };
         UiElements.SetButtonLabel(filter, T(filters[filterIndex])); UiElements.SetButtonLabel(sorting, T(sortIndex == 0 ? "SortMerit" : "SortName"));
+        UiCommandFace.Sort(sorting, sortIndex == 0);
         peopleRows.ResetToStart(); int count = 0;
         foreach (long id in roster)
         {

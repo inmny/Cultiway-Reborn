@@ -38,8 +38,10 @@ public sealed partial class WindowWanfaConstructionEditor
         performanceImage.transform.SetParent(stage, false);
         UiJournal.Place(performanceImage.rectTransform, 0, 53, w, w / 2);
         performanceImage.raycastTarget = false;
-        performanceStatus = UiJournal.Label(stage, "PreviewStatus", 2, 165, w - 4, 32, UiJournalStyle.Caption,
+        UiJournal.Art(stage, "StatusInk", 0, 165, w, 32, UiInk.Wash);
+        performanceStatus = UiJournal.Label(stage, "PreviewStatus", 9, 165, w - 18, 32, UiJournalStyle.Caption,
             UiJournal.Style.Gold, TextAnchor.MiddleCenter);
+        performanceStatus.color = UiJournal.Style.Ivory;
         performanceX = UiElements.CreateInput(stage, "PreviewX", "", "X", 52, 24);
         performanceY = UiElements.CreateInput(stage, "PreviewY", "", "Y", 52, 24);
         UiJournal.StyleSearch(performanceX);

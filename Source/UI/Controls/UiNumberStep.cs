@@ -22,16 +22,19 @@ internal sealed class UiNumberStep : MonoBehaviour, IPointerDownHandler, IPointe
         UiLayout.SetSize(field, width - 42, field.rect.height);
         input.textComponent.alignment = TextAnchor.MiddleCenter;
         input.textComponent.fontSize = 10;
+        bool paper = UiInk.OnPaper(input.transform);
+        if (paper) UiJournal.StyleSearch(input);
         Add(-1, UiIcons.Previous).transform.SetAsFirstSibling();
         Add(1, UiIcons.Next);
 
         Button Add(int delta, string icon)
         {
             var button = UiElements.CreateIconButton(group.transform, delta > 0 ? "More" : "Less", icon, 20, 22, null);
+            if (paper) UiJournal.Slice(button.image, UiInk.Button);
             var step = button.gameObject.AddComponent<UiNumberStep>();
             step.change = () =>
             {
-                if (!input.interactable) return;
+                if (!input.IsInteractable() || input.readOnly) return;
                 int.TryParse(input.text, out int value);
                 input.text = Math.Max(min, Math.Min(max, (long)value + delta)).ToString();
             };

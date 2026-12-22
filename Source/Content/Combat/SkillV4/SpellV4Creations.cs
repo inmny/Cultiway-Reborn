@@ -603,7 +603,7 @@ internal static class SpellV4Creations
     }
 
     /// <summary>同一词条集可用于多招，两个词条互相覆盖时本草稿略过。</summary>
-    private static CompiledSpellV4 TryCompile(SpellV4Design draft)
+    internal static CompiledSpellV4 TryCompile(SpellV4Design draft)
     {
         try { return SpellV4Catalog.CompileDesign(draft); }
         catch (Exception error) when (error is ArgumentException or InvalidDataException) { return null; }

@@ -208,7 +208,7 @@ internal static class BaibaoWorldToolSession
     private static void ClearWorldState()
     {
         EndGrantSession();
-        BaibaoPavilionService.Instance.GrantTargetFilter.ClearWorldExpression();
+        BaibaoPavilionService.Instance.ClearWorldState();
     }
 
     private sealed class UpdateSystem : BaseSystem, IWorldStateClearable

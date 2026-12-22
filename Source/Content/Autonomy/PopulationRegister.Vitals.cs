@@ -31,7 +31,7 @@ internal static partial class PopulationRegister
             if (row.People == 0 || row.Original()?.saved_traits?.Contains("immune") == true ||
                 World.world.subspecies.get(row.Subspecies)?.getActorBirthTraits()?.getTraitsAsStrings()?.Contains("immune") == true) continue;
             int risk = book.Exposure * (row.Shortfall > 0 ? 3 : 1);
-            deaths += row.ApplyRisk(risk / 10000d, book.Month, 29);
+            deaths += row.ApplyRisk(risk / 10000d, book.Month, 29, AttackType.Plague);
         }
         if (deaths == 0) return;
         book.Residents.RemoveAll(row => row.People == 0);
@@ -65,6 +65,6 @@ internal static partial class PopulationRegister
             World.world.subspecies.get(row.Subspecies)?.getActorBirthTraits()?.getTraitsAsStrings()?.Contains("immortal") == true;
         if (row.Immortal.Value) return 0;
         double annual = Math.Min(.9, 1 / (1 + Math.Exp(-5 * (over / (double)row.Lifespan - .5))));
-        return row.ApplyRisk(1 - Math.Pow(1 - annual, 1d / 12), month, 33);
+        return row.ApplyRisk(1 - Math.Pow(1 - annual, 1d / 12), month, 33, AttackType.Age);
     }
 }

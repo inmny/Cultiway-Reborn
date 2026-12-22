@@ -467,7 +467,7 @@ public class SectWindow : WindowMetaGeneric<Sect, SectData>, ITraitWindow<SectTr
         }
 
         Image backgroundImage = container.GetComponent<Image>();
-        backgroundImage.sprite = UiResources.GetSprite(UiResources.WindowInner);
+        backgroundImage.sprite = UiResources.GetSprite(UiInk.Pine);
         backgroundImage.type = Image.Type.Sliced;
 
         HorizontalLayoutGroup layout = container.GetComponent<HorizontalLayoutGroup>();

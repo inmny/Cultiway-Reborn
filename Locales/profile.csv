@@ -1,4 +1,58 @@
 key,cz,en
+Cultiway.Profile.Compact,紧凑,Compact
+Cultiway.Profile.Wide,宽幅,Wide
+Cultiway.Profile.ComposeStyle,搭配,Styles
+Cultiway.Style.Desk,控件图鉴,Control gallery
+Cultiway.Style.Hint,对照原版组件并调整布局与画风,Compare controls and compose a look
+Cultiway.Style.Layout,布局,Layout
+Cultiway.Style.Theme,主题,Theme
+Cultiway.Style.Scene,背景,Scenery
+Cultiway.Style.Controls,控件,Controls
+Cultiway.Style.Motion,动效,Motion
+Cultiway.Style.Motion0,开卷,Scroll
+Cultiway.Style.Motion1,星辉,Starlight
+Cultiway.Style.Motion2,展开,Unfold
+Cultiway.Style.Motion3,晨雾,Mist
+Cultiway.Style.Motion4,静止,Still
+Cultiway.Style.Inherit,随主题,Inherit
+Cultiway.Style.None,留空,None
+Cultiway.Style.Shared,应用范围,Scope
+Cultiway.Style.All,控件 · 全模组,Mod controls
+Cultiway.Style.Local,仅人物志,Journal only
+Cultiway.Style.Reference,原版参照,Original
+Cultiway.Style.Preview,试排,Preview
+Cultiway.Style.Meter,资源条,Meters
+Cultiway.Style.Data,属性与标题,Stats
+Cultiway.Style.Tabs,页签与分类,Tabs
+Cultiway.Style.Icons,头像与物品,Icons
+Cultiway.Style.Settings,调节,Settings
+Cultiway.Style.Lists,检索,Search
+Cultiway.Style.Pigment,配色,Colors
+Cultiway.Style.Notice,提示,Notices
+Cultiway.Style.Empty,没有符合条件的条目,No matches
+Cultiway.Style.Symbol,换图标,Icon
+Cultiway.Style.Caption,长标题,Long text
+Cultiway.Style.Width,宽,Width
+Cultiway.Style.State,状态,State
+Cultiway.Style.Amount,数值,Value
+Cultiway.Style.Selected,选中,Selected
+Cultiway.Style.Ordinary,普通,Normal
+Cultiway.Style.Reset,恢复默认,Reset
+Cultiway.Style.Cancel,取消,Cancel
+Cultiway.Style.Apply,应用,Apply
+Cultiway.Style.Age,年龄,Age
+Cultiway.Style.Long,本门传承与所学术法,Inherited abilities
+Cultiway.Style.Short,传承,Legacy
+Cultiway.Style.Other,所学,Learned
+Cultiway.Style.Life,生命,Health
+Cultiway.Style.Mana,法力,Mana
+Cultiway.Profile.Style,画风,Style
+Cultiway.Profile.Style.Next,切换人物志画风,Switch journal style
+Cultiway.Profile.Style.Xian,修仙,Ink
+Cultiway.Profile.Style.Magic,魔法,Arcane
+Cultiway.Profile.Style.Knight,骑士,Knight
+Cultiway.Profile.Style.Beast,妖兽,Beast
+Cultiway.Profile.Style.Native,原版,Classic
 Cultiway.Profile.Overview,总览,Overview
 Cultiway.Profile.Practice,修炼,Practice
 Cultiway.Profile.SkillPage,法术,Spells
@@ -285,3 +339,84 @@ Cultiway.Table.Status,状态,Status
 Cultiway.Table.Time,剩余时间,Time left
 Cultiway.Table.Harmful,负面状态,Harmful
 Cultiway.Table.Other,其他状态,Other effects
+Cultiway.Profile.Portrait,人物画,Portrait
+Cultiway.Profile.Painting,切换到丹青人物,Show illustrated portrait
+Cultiway.Profile.Costume,切换到本人装束,Show actual outfit
+Cultiway.Inspect.Marked,收藏,Stars
+Cultiway.Inspect.Bookmarked,已收藏,Starred
+Cultiway.Inspect.NoMarks,本界还没有收藏的术法,No bookmarks in this world
+Cultiway.Inspect.TryTogether,试齐发,Volley
+Cultiway.Inspect.TrySequence,试逐发,Sequence
+Cultiway.Inspect.Sequence,逐发,Sequence
+Cultiway.Inspect.Together,齐发,Volley
+Cultiway.Inspect.TerrainView,地貌,Terrain
+Cultiway.Inspect.VisitPavilion,万法阁,Pavilion
+Cultiway.Profile.Worn,佩器 · {0},Equipped · {0}
+Cultiway.Profile.Directory,目录,Index
+Cultiway.Profile.EditPins,编排底签,Pin pages
+Cultiway.Profile.FinishPins,编排完成,Done
+Cultiway.Profile.ChoosePin,点下方书签放置,Choose a tab below
+Cultiway.Profile.ResetPins,恢复默认,Reset
+Cultiway.Profile.Shelf.Self,自身,Self
+Cultiway.Profile.Shelf.Training,修行,Practice
+Cultiway.Profile.Shelf.Belongings,身外,Belongings
+Cultiway.Profile.Shelf.Society,世间,World
+Cultiway.Inspect.Details,术式详情,Details
+Cultiway.Inspect.Rows,列表,List
+Cultiway.Inspect.SealMark,创,✦
+Cultiway.Catalog.MatchCount,共 {0} 项,{0} entries
+Cultiway.Profile.FindPage,查找分组或章节,Find a section or page
+Cultiway.Profile.NoPages,暂无相符的章节,No matching pages
+Cultiway.Profile.AllKin,全部,All
+Cultiway.Profile.Teaching,师承,Lineage
+Cultiway.Profile.Family,亲族,Family
+Cultiway.Profile.Affiliation,交游,Bonds
+Cultiway.Profile.KinCount,相连 {0} 位 · 拖动或滚轮缩放,{0} linked · Drag or zoom
+Cultiway.Profile.Refocus,换为中心,Center here
+Cultiway.Profile.Recenter,归位,Reset
+Cultiway.Profile.VisitPerson,查看人物,Profile
+Cultiway.Profile.InspectGroup,查看详情,Details
+Cultiway.Profile.UnavailablePerson,此人已离开,No longer present
+Cultiway.Profile.Rehearse,演武,Replay
+Cultiway.Profile.Timeline,年表,Dates
+Cultiway.Profile.Passages,篇章,Part
+Cultiway.Profile.Reading,正在展卷,Opening…
+Cultiway.Profile.Evidence,本段取自 {0} 条纪事,{0} records
+Cultiway.Profile.UnfoldKin,展开,Expand
+Cultiway.Profile.FoldKin,收起,Fold
+Cultiway.Profile.NextKin,展一代,Go deeper
+Cultiway.Profile.FoldAllKin,收拢,Fold all
+Cultiway.Profile.NoMoreKin,此支已到末端,End of branch
+Cultiway.Profile.KinPath,{0} 的{1},{0} · {1}
+Cultiway.Profile.KinGrandTeacher,师祖,Grandmaster
+Cultiway.Profile.KinElderTeacher,太师祖,Great-grandmaster
+Cultiway.Profile.KinGrandPupil,徒孙,Second-generation disciple
+Cultiway.Profile.KinLaterPupil,{0}代弟子,Disciple generation {0}
+Cultiway.Profile.KinEarlierTeacher,上溯{0}代师祖,Teacher {0} generations back
+Cultiway.Profile.KinGrandparent,祖辈,Grandparent
+Cultiway.Profile.KinGreatGrandparent,曾祖辈,Great-grandparent
+Cultiway.Profile.KinGrandchild,孙辈,Grandchild
+Cultiway.Profile.KinGreatGrandchild,曾孙辈,Great-grandchild
+Cultiway.Profile.KinAncestor,上溯{0}代,Ancestor {0} generations back
+Cultiway.Profile.KinDescendant,下传{0}代,Descendant {0} generations on
+Cultiway.Profile.LateMark,故,†
+Cultiway.Profile.LatePerson,故人,Departed
+Cultiway.Profile.ViewRecord,入卷,Read
+Cultiway.Profile.Provenance,追溯流传,Trace
+Cultiway.Profile.Afterlife,身后影响,Legacy
+Cultiway.Profile.AppearanceBook,留影,Portraits
+Cultiway.Profile.SourceBook,天下史册,Chronicle
+Cultiway.Profile.NoPortrait,未留肖像,Portrait lost
+Cultiway.Profile.PortraitAt,{0}年  ·  {1}岁,Year {0}  ·  Age {1}
+Cultiway.Profile.PictureIndex,旧影  {0} / {1},Portrait {0} / {1}
+Cultiway.Profile.AllYears,历代,All years
+Cultiway.Profile.PastYear,{0}年,Year {0}
+Cultiway.Profile.PinPerson,留作纪念,Remember
+Cultiway.Profile.Remembered,已纪念,Pinned
+Cultiway.UI.Memorial,故人志,Memorial
+Cultiway.Profile.HistoryBudget,限额 {0}M,Limit {0}M
+Cultiway.Profile.ReduceHistory,历史封卷预算。调低会永久清理超额旧卷，纪念卷保留。,Lower limits discard old volumes. Pinned volumes are kept.
+Cultiway.Profile.Associate,旧交,Acquaintance
+Cultiway.Profile.StandPose,起身,Stand
+Cultiway.Profile.SitPose,静坐,Sit
+Cultiway.Profile.ArchiveSizes,年表 {0:F1} KiB · 人物 {1:F1} KiB · 纪念 {2:F1} KiB · 待封 {3} 卷 · 已整理 {4} 条,Chronicle {0:F1} KiB · People {1:F1} KiB · Memorials {2:F1} KiB · Pending {3} · Reduced {4}

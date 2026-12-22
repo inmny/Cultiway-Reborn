@@ -79,7 +79,7 @@ public class CharacterPanelIconValue : APrefabPreview<CharacterPanelIconValue>
 
     private static GameObject LoadOriginalIconValue()
     {
-        GameObject source = Resources.Load<GameObject>("ui/IconValue");
+        GameObject source = UiNativeParts.Template(UiNativeParts.Part.Value, false);
         if (source != null)
         {
             return Object.Instantiate(source);

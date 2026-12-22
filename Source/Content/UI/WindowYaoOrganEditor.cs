@@ -65,7 +65,7 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
     {
         _instance = this;
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
-        UiMapSheet.Management(context);
+        UiMapSheet.Management(context, style: UiPresentations.Beast);
         var root = UiLayout.Create(BackgroundTransform, "OrganEditorRoot", false, 520f, RootHeight, 4f);
         root.transform.localPosition = new Vector3(0f, -8f);
         _rootCanvas = root.AddComponent<CanvasGroup>();
@@ -121,7 +121,7 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
     {
         if (_rowPool == null) return;
         _rowPool.Clear();
-        portrait.sprite = _actor?.data != null ? ActorPortraitStage.Frame(_actor) : null;
+        portrait.sprite = _actor?.data != null ? ActorPortraitStage.Frame(_actor) ?? _actor.asset.getSpriteIcon() : null;
         portrait.enabled = portrait.sprite != null;
         if (!TryReadEditingForm(out YaoBody body, out YaoFormRecord form, out ActorExtend extend))
         {

@@ -170,21 +170,26 @@ public sealed class BaibaoPavilionService
         return true;
     }
 
-    public Sprite GetIcon(ArtifactBlueprint blueprint)
+    /// <summary>卷内图标与原器身共用绘制缓存，换图时目录只归还引用。</summary>
+    internal void ClearWorldState()
     {
-        string signature = $"icon|{ArtifactBlueprintSignature.Build(blueprint)}";
-        if (_iconCache.TryGetValue(signature, out Sprite sprite)) return sprite;
-        sprite = RenderSprite(blueprint, false);
-        if (sprite != null) _iconCache[signature] = sprite;
-        return sprite;
+        _iconCache.Clear();
+        GrantTargetFilter.ClearWorldExpression();
     }
 
+    /// <summary>获取收藏蓝图的缩略图。</summary>
+    public Sprite GetIcon(ArtifactBlueprint blueprint) => CachedSprite(blueprint, false);
+
     /// <summary>取得法宝在世界中使用的正向贴图，专属器形可以通过器形接口覆盖。</summary>
-    public Sprite GetWorldSprite(ArtifactBlueprint blueprint)
+    public Sprite GetWorldSprite(ArtifactBlueprint blueprint) => CachedSprite(blueprint, true);
+
+    /// <summary>图件重载也会释放旧贴图，取用时检查 Unity 对象是否仍然有效。</summary>
+    private Sprite CachedSprite(ArtifactBlueprint blueprint, bool world)
     {
-        string signature = $"world|{ArtifactBlueprintSignature.Build(blueprint)}";
-        if (_iconCache.TryGetValue(signature, out Sprite sprite)) return sprite;
-        sprite = RenderSprite(blueprint, true);
+        string signature = (world ? "world|" : "icon|") + ArtifactBlueprintSignature.Build(blueprint);
+        if (_iconCache.TryGetValue(signature, out var sprite) && sprite != null && sprite.texture != null)
+            return sprite;
+        sprite = RenderSprite(blueprint, world);
         if (sprite != null) _iconCache[signature] = sprite;
         return sprite;
     }

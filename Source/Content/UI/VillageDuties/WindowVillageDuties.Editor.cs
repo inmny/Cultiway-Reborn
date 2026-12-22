@@ -55,6 +55,7 @@ public sealed partial class WindowVillageDuties
         calendarMap = CivicMap.Create(host, 0, 0, 520, 78);
         UiJournal.Block(host, "Shade", 0, 54, 520, 24, UiJournal.Style.Dusk);
         monthHeading = UiJournal.Label(host, "Now", 10, 54, 500, 24, 11, UiJournal.Style.Gold);
+        monthHeading.color = UiJournal.Style.Gold;
         for (int i = 0; i < 12; i++)
         {
             int index = i;
@@ -95,7 +96,8 @@ public sealed partial class WindowVillageDuties
             var toggle = months[i];
             toggle.SetIsOnWithoutNotify(work);
             UiJournal.SetRowSurface(toggle.GetComponent<Image>(), work);
-            monthNames[i].color = month == Date.getCurrentMonth() ? UiJournal.Style.Gold : UiJournal.Style.Ivory;
+            var ink = work ? UiJournal.Style : UiTheme.Current.Ink;
+            monthNames[i].color = month == Date.getCurrentMonth() ? ink.Gold : ink.Ivory;
             monthNames[i].text = LocalizedTextManager.getText(AssetManager.months.getMonth(month).getLocaleID()) +
                 "\n" + T(work ? "Work" : "Rest");
             monthIcons[i].sprite = work ? CivicArt.Icon("build") : UiResources.GetSprite(CivicArt.Home);
@@ -104,7 +106,7 @@ public sealed partial class WindowVillageDuties
             string harvest = FarmSeasonRules.HarvestMonth(month) ? CivicArt.T(FarmSeasonRules.CanHarvest(
                 FarmSeasonRules.Spring, 12, month) ? "CutSpring" : "CutWinter") : "";
             seasons[i].text = seasonal ? planting + "\n" + harvest : "";
-            seasons[i].color = work ? UiJournal.Style.Jade : UiJournal.Style.Gold;
+            seasons[i].color = work ? UiTheme.Current.Ink.Jade : UiTheme.Current.Ink.Gold;
         }
     }
 
@@ -246,7 +248,7 @@ public sealed partial class WindowVillageDuties
         if (!ReadFarmDraft(out int width, out int height, out int maxArea))
         {
             apply.interactable = false;
-            feedback.color = UiTheme.Current.Palette.Error;
+            feedback.color = UiTheme.Current.Ink.Health;
             feedback.text = T("Farm.InvalidSettings");
             if (page == 5 && editFarm)
             {
@@ -257,7 +259,7 @@ public sealed partial class WindowVillageDuties
         }
         bool valid = ReadDraft(out var proposed);
         apply.interactable = valid;
-        feedback.color = valid ? UiTheme.Current.Palette.MutedText : UiTheme.Current.Palette.Error;
+        feedback.color = valid ? UiTheme.Current.Ink.Muted : UiTheme.Current.Ink.Health;
         if (!valid)
         {
             feedback.text = T("InvalidPolicy");
@@ -280,7 +282,7 @@ public sealed partial class WindowVillageDuties
             1 => KingdomPolicyCard.WorkCalendar, 2 => KingdomPolicyCard.ArmyOrganization,
             4 => KingdomPolicyCard.OccupationPlanning, 5 => KingdomPolicyCard.PrivateFarms, _ => (KingdomPolicyCard)0 };
         if (required != 0 && !KingdomPolicyService.Has(City, required))
-        { feedback.color = UiTheme.Current.Palette.Warning; feedback.text = WindowKingdomPolicies.T("InactiveSettings"); }
+        { feedback.color = UiTheme.Current.Ink.Gold; feedback.text = WindowKingdomPolicies.T("InactiveSettings"); }
         if (page == 2 && armyPage == 0)
         {
             bool sample = previewUnit < 0 || previewUnit == 0 && previewLevel == 0;
@@ -289,7 +291,7 @@ public sealed partial class WindowVillageDuties
                 var label = scaleLabels[i];
                 label.Text.text = i == 3 && proposed.FormationColumns == 0
                     ? F("AutoColumns", VillageRectangularFormationPlanner.Columns(proposed)) : T("Scale." + i);
-                label.Text.color = sample && i == previewLevel ? UiJournal.Style.Gold : UiJournal.Style.Ivory;
+                label.Select(sample && i == previewLevel);
                 UiTooltip.Set(label.Button.gameObject, label.Text.text, T(i == 3 ? "Columns" : "Quantity." + i));
             }
             formationCaption.text = formation.Bind(City, data, proposed, previewUnit, previewLevel);
@@ -307,7 +309,7 @@ public sealed partial class WindowVillageDuties
         if (armyNameChanged) VillageMilitaryService.RenameArmy(city, armyName.text);
         ReloadDraft();
         feedback.text = T("Applied");
-        feedback.color = UiJournal.Style.Jade;
+        feedback.color = UiTheme.Current.Ink.Jade;
     }
 
     /// <summary>共用安全区内的名称编辑与任命预览，不改变原版窗口返回行为。</summary>

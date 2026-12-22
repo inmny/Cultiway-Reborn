@@ -262,7 +262,7 @@ internal static partial class PopulationRegister
             // 同原版每次营养扣至零时受到一次最大生命比例的饥饿伤害。
             int hits = Math.Clamp(5 - (int)Math.Ceiling(balance / rate), 1, 4);
             row.Wounds += hits * Math.Max(1, (int)Math.Round(100 * SimGlobals.m.starvation_damage_multiplier));
-            if (row.Wounds >= 100) row.Lose(row.People);
+            if (row.Wounds >= 100) row.Lose(row.People, AttackType.Starvation);
         }
     }
 

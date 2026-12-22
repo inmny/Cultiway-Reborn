@@ -233,6 +233,9 @@ public sealed partial class WindowVillageDuties
             view.task.text = actions?.Length > 0 ? T("Farm.Action." + actions[0].Key) : CivicArt.T("State" + reason);
             view.icon.sprite = (actor != null ? ActorPortraitStage.Frame(actor) : null) ?? CivicArt.Icon("field");
             view.row.color = selectedFarm == ownerId ? Color.white : Color.clear;
+            var ink = selectedFarm == ownerId ? UiJournal.Style : UiTheme.Current.Ink;
+            view.title.color = ink.Ivory;
+            view.task.color = ink.Gold;
             if (selectedFarm != ownerId) continue;
             int usable = plots.SelectMany(p => p.Cells()).Count(c => FamilyFarmService.CanFarm(state, FamilyFarmService.Tile(c)));
             int cultivated = plots.SelectMany(p => p.Cells()).Count(c => FamilyFarmService.Tile(c).Type.farm_field);

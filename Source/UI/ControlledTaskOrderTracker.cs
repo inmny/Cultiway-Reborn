@@ -59,6 +59,7 @@ internal sealed class ControlledTaskOrderTracker : MonoBehaviour
 
     private void Awake()
     {
+        UiInkVolume.AttachHud((RectTransform)transform);
         instance = this;
         RectTransform root = GetComponent<RectTransform>();
         UiLayout.Stretch(root);

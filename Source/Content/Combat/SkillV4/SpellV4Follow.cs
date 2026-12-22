@@ -199,6 +199,11 @@ internal sealed class SpellV4Follow
         recipe.FollowPermission = permission;
         recipe.PaymentResource = resource;
         long identity = definition.TargetMode == ActiveAbilityTargetMode.Point ? 0 : localTarget?.Id ?? selected?.getID() ?? 0;
+        if (world.OnFollowRelease is { } observe)
+        {
+            var reason = effect.Result.Kind;
+            onReleased += _ => observe(definition.Id, reason);
+        }
         if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, identity), onReleased))
         {
             world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");

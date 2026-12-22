@@ -42,7 +42,7 @@ public sealed class WindowSimulationLab : AbstractWideWindow<WindowSimulationLab
     protected override void Init()
     {
         var host = BackgroundTransform;
-        UiMapSheet.Management(UiWindowContext.Bind(host));
+        UiMapSheet.Management(UiWindowContext.Bind(host), style: UiPresentations.Magic);
         CivicArt.Picture(host, 22, 24, 224, 73, 9);
         headline = Label(host, "Name", 264, 24, 205, 24, 14, Style.Gold);
         progress = Label(host, "Progress", 264, 48, 205, 22, 11, Style.Jade);

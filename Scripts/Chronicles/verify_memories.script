@@ -1,0 +1,50 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using Cultiway.Core.Chronicles;
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+void Check(bool value, string text) { if (!value) throw new Exception(text); }
+const long first = 12500000000L;
+var book = new Chronicle(2,1);
+var person = new Witness(WorldChronicle.Person(first), "林琅");
+var when = new HistoryStamp(123.5, 17, 55, 88, 6, 4);
+book.Remember(new Fact(when,"Portrait",new[]{person},"a"),Chronicle.Retention.Pinned);
+book.Remember(new Fact(new HistoryStamp(180,23),"Portrait",new[]{person},"b"),Chronicle.Retention.Life);
+Check(book.Memories(first,17).Single().At.Local==88 && book.Memories(first,17).Single().At.Space==55 && new Chronicle().Memories(first).Length==0,"2 误认世界或时钟");
+var timer = Stopwatch.StartNew();
+var tasks=Enumerable.Range(0,4).Select(t=>Task.Run(()=>{
+    for(int i=0;i<2500;i++) {
+        int year=t*2500+i+1;
+        var row = new Fact(new HistoryStamp(year*20,year),"Departed",new[]{new Witness(WorldChronicle.Person(first+year*1000000L),"凡人")},"group",1000000);
+        book.Remember(row,Chronicle.Retention.Population);
+    }
+})).ToArray();
+await Task.WhenAll(tasks);
+var copy=book.Capture();
+long commit=timer.ElapsedMilliseconds;
+timer.Restart();
+var archive=Chronicle.Restore(copy);
+long restore=timer.ElapsedMilliseconds;
+Check(archive.Memories(first).First().Subject=="b" && archive.Memories(first,17).Single().Subject=="a","4 时期丢失");
+Check(archive.Memories(first+10000999999L).Single().At.Year==10000 && archive.Memories(first+10001000000L).Length==0,"3 区间越界");
+long bytes=archive.SealedBytes;
+long watched=first+1000000+666;
+archive.Watch(WorldChronicle.Person(watched),true);
+archive=Chronicle.Restore(archive.Capture());
+archive.HistoryBudget=1024;
+Check(archive.Memories(watched).Length==1,"后设纪念丢失");
+archive.Watch(WorldChronicle.Person(watched),false);
+for (int i = 0; i < 256; i++) archive.Remember(new Fact(when,"Portrait",new[]{new Witness(WorldChronicle.Person(2000+i),"人"+i)},"a"),Chronicle.Retention.Population);
+archive.FinishArchives();
+Check(archive.Memories(watched).Length==0,"已取消的旧卷仍受保护");
+Check(archive.Reduced>0 && archive.Memories(first).Length==2,"11 纪念被淘汰");
+var old=new Chronicle().Capture();
+old.Memories=null;
+old.Reduced=null;
+Check(Chronicle.Restore(old).Memories(first).Length==0,"旧版空目录");
+copy.Memories[3][0]="broken";
+bool rejected=false;
+try { Chronicle.Restore(copy); } catch { rejected=true; }
+Check(rejected && Chronicle.Restore(new Chronicle().Capture()).Memories(first).Length==0,"损坏卷未被拒绝");
+return new {years=10000,workers=4,commit,restore,bytes,rejected,archive.Reduced};

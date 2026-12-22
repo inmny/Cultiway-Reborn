@@ -48,6 +48,9 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
     private static string Detail(string key) => LMTools.GetOrKey(SpellV4Summary.Prefix + key);
     private static string Trait(string key) => LMTools.GetOrKey("Cultiway.SkillV4.Interaction." + key);
 
+    /// <summary>编辑器保留自身参数区宽度，独立于万法阁的绘卷尺寸。</summary>
+    internal static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Catalog);
+
     internal static void Open(string id, string group)
     {
         pending = SpellV4Creations.DesignOf(id)?.CopyForEdit() ?? new SpellV4Design
@@ -62,7 +65,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiResources.MoonValley);
+        var journal = new UiJournal(context, UiVolume.Catalog);
         inspection = JournalInspection.Build(journal);
         menu = journal.Menu(context);
         var host = fieldsPanel = journal.Details;
@@ -211,7 +214,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
     private void Warn(string text)
     {
         status.text = text;
-        status.color = UiTheme.Current.Palette.Error;
+        status.color = UiTheme.Current.Ink.Health;
         UiTooltip.Set(status.gameObject, TextOf("Edit"), text);
     }
 
@@ -250,7 +253,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
         for (int i = 0; i < fields.Length; i++)
         {
             if (values[i].text.Length == 0) values[i].text = TextOf("Default");
-            values[i].color = i == focus ? Style.Jade : Style.Ivory;
+            values[i].color = i == focus ? UiTheme.Current.Ink.Jade : UiTheme.Current.Ink.Ivory;
             tabs[i].Select(i == focus, !showingOriginal && (i != 0 || !design.IsKnight));
         }
         prior.interactable = undo.Count > 0;
@@ -258,7 +261,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
         reset.interactable = compare.interactable = Changed;
         UiElements.SetButtonLabel(compare, TextOf(showingOriginal ? "After" : "Before"));
         save.interactable = Changed && !showingOriginal && compiled != null;
-        status.color = showingOriginal ? Style.Gold : Style.Jade;
+        status.color = showingOriginal ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Jade;
         UiTooltip.Clear(status.gameObject);
         status.text = TextOf(showingOriginal ? "Comparing" : Changed ? "Pending" : "Start");
     }
@@ -286,7 +289,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
         for (int i = 0; i < fields.Length; i++)
         {
             tabs[i].Select(i == index, i != 0 || !draft.IsKnight);
-            values[i].color = i == index ? Style.Jade : Style.Ivory;
+            values[i].color = i == index ? UiTheme.Current.Ink.Jade : UiTheme.Current.Ink.Ivory;
         }
         var options = new List<UiOptionMenuOption>();
         switch (index)

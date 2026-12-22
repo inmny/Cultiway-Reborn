@@ -82,6 +82,7 @@ public class Manager : ICanInit
         var laboratory = PowerButtonCreator.CreateSimpleButton("Cultiway.Lab.Title",
             () => ScrollWindow.showWindow(WindowSimulationLab.Id), CivicArt.Icon("clock"));
         Cultiway.UI.Manager.AddButton(TabButtonType.DEBUG, PowerTabSections.DebugMain, 50, "debug.simulation", laboratory);
+        WindowMemorial.CreateAndInit(WindowMemorial.Id, UiInk.Size(UiVolume.Portrait));
         WindowChronicle.CreateAndInit(WindowChronicle.Id, new Vector2(566, 322));
         var chronicle = PowerButtonCreator.CreateSimpleButton("Cultiway.Chronicle.Title", () => WindowChronicle.Open(),
             CivicArt.Icon("book"));
@@ -251,10 +252,11 @@ public class Manager : ICanInit
             actor => actor.GetExtend().GetLearnedSkillsInOrder().Count > 0 ||
                      SourceGrantedSkillService.HasAny(actor.GetExtend()) ||
                      Core.Skills.ConstructionEditing.Access.List(actor.GetExtend()).Count > 0,
-            Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show);
+            Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show,
+            _ => "Cultiway.Profile.SkillPage".Localize(), CreaturePageLayout.Catalog);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
-        WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowWanfaPavilion.WindowSize);
+        WindowSpellWorkshop.CreateAndInit(WindowSpellWorkshop.Id, WindowSpellWorkshop.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowSpellWorkshop.ClearWorldState);
         WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);

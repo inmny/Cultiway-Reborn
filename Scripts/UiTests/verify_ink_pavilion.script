@@ -1,0 +1,96 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Cultiway.UI;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能在独立游戏验证");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Wait(int frames = 12)
+{
+    for (int i = 0; i < frames; i++) await Game.NextFrame();
+}
+ScrollWindow.hideAllEvent(false);
+await Wait(26);
+ScrollWindow.showWindow(WindowWanfaPavilion.Id);
+await Wait(40);
+var root = ScrollWindow.getCurrentWindow().transform.Find("Background/Journal");
+Button Find(string name) => root.GetComponentsInChildren<Button>().First(b => b.name == name);
+void Check(bool state, string message)
+{
+    if (!state) throw new Exception(message);
+}
+
+// 从控件中心做射线检测，避免蒙层遮挡真实点击。
+void Click(string name)
+{
+    var button = Find(name);
+    var rect = (RectTransform)button.transform;
+    var canvas = button.image.canvas;
+    var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+    var ev = new PointerEventData(EventSystem.current)
+    {
+        position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center))
+    };
+    var hits = new List<RaycastResult>();
+    EventSystem.current.RaycastAll(ev, hits);
+    Check(hits.Count > 0 && hits.First().gameObject.GetComponentInParent<Button>() == button, "射线未命中 " + name);
+    ExecuteEvents.Execute(button.gameObject, ev, ExecuteEvents.pointerDownHandler);
+    ExecuteEvents.Execute(button.gameObject, ev, ExecuteEvents.pointerUpHandler);
+    ExecuteEvents.Execute(button.gameObject, ev, ExecuteEvents.pointerClickHandler);
+}
+string Read(string name) => Find(name).GetComponentInChildren<Text>().text;
+Click("Basis");
+var search = root.Find("Details/Search").GetComponent<InputField>();
+search.text = "火球";
+await Wait();
+string original = Read("Read");
+Click("Rhythm");
+await Wait();
+string sequence = Read("Read");
+Click("Rhythm");
+await Wait();
+string volley = Read("Read");
+Check(sequence.Contains("逐发") && volley.Contains("齐发"), "未切换放行方式");
+Check(sequence.Split('×').Last() == volley.Split('×').Last(), "切换节拍改变阵位数");
+Click("Terrain");
+await Wait();
+Click("Terrain");
+Click("Replay");
+await Wait();
+string old = Read("Bookmark");
+Click("Bookmark");
+await Wait();
+Check(Read("Bookmark") != old, "收藏状态未改变");
+Click("Marked");
+await Wait();
+if (old == "收藏")
+{
+    search.text = "火球";
+    await Wait();
+    Check(Read("Read") == original, "收藏错误地记录了试排副本");
+}
+else
+{
+    Click("Basis");
+    search.text = "火球";
+    await Wait();
+}
+Click("Bookmark");
+await Wait();
+Click("Basis");
+search.text = "查无此物123";
+await Wait();
+Check(!root.Find("Inspection").gameObject.activeSelf, "空页残留演武");
+search.text = "";
+await Wait();
+Click("Technique");
+await Wait();
+ScrollWindow.hideAllEvent(false);
+await Wait(25);
+return new { original, sequence, volley };

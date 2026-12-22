@@ -48,3 +48,8 @@ Cultiway.Policies.Education.Name,儿童教育,Children's education
 Cultiway.Policies.HomelessRelief.Name,流浪救助,Homeless relief
 Cultiway.Policies.HomelessRelief.Description,允许无住房的本国居民到本城空置住宅内睡觉；仅临时借宿且不改变住房归属。没有可用空房时仍露宿。默认关闭。,Homeless residents may sleep in empty homes in their own town. Temporary shelter does not change home ownership. Without an available home they sleep outdoors. Disabled by default.
 Cultiway.Policies.Education.Description,适龄孩童空闲时进入本村图书馆阅读城市藏书。童工任务优先；书籍和功法沿用原有学习效果与资格。默认关闭。,Eligible children read town books inside a local library when idle. Work comes first. Books and cultivation manuals keep their existing effects and requirements. Disabled by default.
+Cultiway.Policies.Review,核阅政令,Review
+Cultiway.Policies.Seal,盖印颁行,Enact
+Cultiway.Policies.Proposed,拟令,Draft
+Cultiway.Policies.Revise,返回修订,Revise
+Cultiway.Policies.Changed,现行国策已变更 · 请重新拟定,Policies changed. Draft again.

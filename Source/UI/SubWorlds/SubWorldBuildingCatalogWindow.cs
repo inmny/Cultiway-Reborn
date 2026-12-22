@@ -68,7 +68,7 @@ public sealed class SubWorldBuildingCatalogWindow : AbstractWindow<SubWorldBuild
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
-        UiMapSheet.Management(context);
+        UiMapSheet.Management(context, style: UiPresentations.Valley);
         var details = new GameObject("CatalogBody", typeof(RectTransform), typeof(CanvasGroup));
         details.transform.SetParent(BackgroundTransform, false);
         UiLayout.Stretch((RectTransform)details.transform);

@@ -1,0 +1,278 @@
+{
+  "Default": {
+    "PixelsPerUnit": 1,
+    "PivotY": 0.5
+  },
+  "Specific": [
+    {
+      "Path": "magic_paper.png",
+      "BorderL": 38,
+      "BorderR": 38,
+      "BorderT": 9,
+      "BorderB": 9,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_axis.png",
+      "BorderL": 0,
+      "BorderR": 0,
+      "BorderT": 48,
+      "BorderB": 48,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_sand.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_red.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_pine.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_recess.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_inkstroke.png",
+      "BorderL": 11,
+      "BorderR": 11,
+      "BorderT": 4,
+      "BorderB": 4,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_rowstroke.png",
+      "BorderL": 11,
+      "BorderR": 11,
+      "BorderT": 4,
+      "BorderB": 4,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_meter.png",
+      "BorderL": 2,
+      "BorderR": 2,
+      "BorderT": 3,
+      "BorderB": 3,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "magic_rule.png",
+      "BorderL": 9,
+      "BorderR": 9,
+      "BorderT": 0,
+      "BorderB": 0,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_paper.png",
+      "BorderL": 38,
+      "BorderR": 38,
+      "BorderT": 9,
+      "BorderB": 9,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_axis.png",
+      "BorderL": 0,
+      "BorderR": 0,
+      "BorderT": 48,
+      "BorderB": 48,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_sand.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_red.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_pine.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_recess.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_inkstroke.png",
+      "BorderL": 11,
+      "BorderR": 11,
+      "BorderT": 4,
+      "BorderB": 4,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_rowstroke.png",
+      "BorderL": 11,
+      "BorderR": 11,
+      "BorderT": 4,
+      "BorderB": 4,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_meter.png",
+      "BorderL": 2,
+      "BorderR": 2,
+      "BorderT": 3,
+      "BorderB": 3,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "knight_rule.png",
+      "BorderL": 9,
+      "BorderR": 9,
+      "BorderT": 0,
+      "BorderB": 0,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_paper.png",
+      "BorderL": 38,
+      "BorderR": 38,
+      "BorderT": 9,
+      "BorderB": 9,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_axis.png",
+      "BorderL": 0,
+      "BorderR": 0,
+      "BorderT": 48,
+      "BorderB": 48,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_sand.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_red.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_pine.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_recess.png",
+      "BorderL": 6,
+      "BorderR": 6,
+      "BorderT": 6,
+      "BorderB": 6,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_inkstroke.png",
+      "BorderL": 11,
+      "BorderR": 11,
+      "BorderT": 4,
+      "BorderB": 4,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_rowstroke.png",
+      "BorderL": 11,
+      "BorderR": 11,
+      "BorderT": 4,
+      "BorderB": 4,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_meter.png",
+      "BorderL": 2,
+      "BorderR": 2,
+      "BorderT": 3,
+      "BorderB": 3,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    },
+    {
+      "Path": "beast_rule.png",
+      "BorderL": 9,
+      "BorderR": 9,
+      "BorderT": 0,
+      "BorderB": 0,
+      "PixelsPerUnit": 1,
+      "PivotY": 0.5
+    }
+  ]
+}
