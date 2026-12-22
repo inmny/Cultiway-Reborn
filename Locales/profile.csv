@@ -53,6 +53,11 @@ Cultiway.Profile.Style.Magic,魔法,Arcane
 Cultiway.Profile.Style.Knight,骑士,Knight
 Cultiway.Profile.Style.Beast,妖兽,Beast
 Cultiway.Profile.Style.Native,原版,Classic
+Cultiway.UI.WindowGlobalUiSettings Title,全局界面配置,Global interface settings
+Cultiway.UI.WindowGlobalUiSettings.Tab.Surfaces,全局界面,Global surfaces
+Cultiway.UI.WindowGlobalUiSettings.Tab.Surfaces Description,为附体 HUD 和地图工具选择统一的画风。选择随界面默认时，各界面继续使用自己的预设。,Choose a shared style for the possession HUD and map tools. Inherit keeps each surface's default.
+Cultiway.UI.WindowGlobalUiSettings.Hud,附体 HUD,Possession HUD
+Cultiway.UI.WindowGlobalUiSettings.MapTool,地图工具,Map tools
 Cultiway.Profile.Overview,总览,Overview
 Cultiway.Profile.Practice,修炼,Practice
 Cultiway.Profile.SkillPage,法术,Spells

@@ -823,6 +823,14 @@ public class Manager
                 SpriteTextureLoader.getSprite("cultiway/icons/iconCultivation")
             )
         );
+        WindowGlobalUiSettings.Init();
+        AddButton(TabButtonType.INFO, PowerTabSections.InfoMain, 220, WindowGlobalUiSettings.WindowId,
+            PowerButtonCreator.CreateWindowButton(
+                "Cultiway.UI.WindowGlobalUiSettings Title",
+                WindowGlobalUiSettings.WindowId,
+                SpriteTextureLoader.getSprite("ui/icons/iconWorldInfo")
+            )
+        );
         WindowWorldImpact.CreateAndInit(WindowWorldImpact.Id, new Vector2(600f, 360f));
         AddButton(TabButtonType.INFO, PowerTabSections.InfoMain, 310, WindowWorldImpact.Id,
             PowerButtonCreator.CreateWindowButton($"{WindowWorldImpact.Id} Title", WindowWorldImpact.Id,

@@ -32,6 +32,15 @@ internal sealed class UiWindowContext
         return new UiWindowContext(background, originalScrollView, scrollbarTemplate);
     }
 
+    /// <summary>原版窗口只需要外置入口时保留原有内容，不要求改造滚动区。</summary>
+    internal static UiWindowContext BindNative(Transform background)
+    {
+        if (background == null)
+            throw new InvalidOperationException("原版窗口缺少 Background");
+        return new UiWindowContext(background, background.Find("Scroll View"),
+            background.Find("Scroll View/Scrollbar Vertical Mask"));
+    }
+
     /// <summary>第一次装帧前捕获本实例的原版美术，保留点击与原版历史逻辑。</summary>
     private Action restoreFrame;
 

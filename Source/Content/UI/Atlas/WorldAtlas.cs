@@ -158,7 +158,7 @@ internal sealed partial class WorldAtlas : MonoBehaviour
         sheet.anchorMin = sheet.anchorMax = sheet.pivot = Vector2.one;
         sheet.anchoredPosition = new Vector2(-7, -8);
         sheet.GetComponent<Image>().color = Color.clear;
-        UiMapSheet.Bind(sheet);
+        UiMapSheet.BindMapTool(sheet);
         Art(sheet, "Title", 31, 7, 182, 23, UiInk.Wash);
         var heading = Label(sheet, "AtlasName", 60, 7, 124, 22, 12, Style.Gold, TextAnchor.MiddleCenter);
         heading.color = Style.Ivory;

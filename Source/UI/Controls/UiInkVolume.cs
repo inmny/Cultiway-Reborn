@@ -47,12 +47,52 @@ internal sealed class UiInkVolume : MonoBehaviour
     internal UiPresentation Current { get; private set; } = UiPresentations.Register;
     private UiPresentation overrides;
     internal bool Hud { get; private set; }
+    internal UiGlobalSurface GlobalSurface { get; private set; }
+    private UiPresentation globalFallback;
 
     /// <summary>附体只接入控件与读数，沿用地图上的亮字和原有命中区域。</summary>
     internal static void AttachHud(RectTransform host, UiPresentation style = default)
     {
-        var scope = Scope(host, new UiPresentation(theme: style.Theme ?? UiPresentations.Mountain.Theme, motion: UiMotion.Still));
+        var fallback = new UiPresentation(theme: style.Theme ?? UiPresentations.Mountain.Theme,
+            motion: UiMotion.Still, controls: style.Controls ?? style.Theme ?? UiPresentations.Mountain.Theme);
+        var scope = ScopeGlobal(host, UiGlobalSurface.Hud, fallback);
         scope.Hud = true;
+    }
+
+    internal static UiInkVolume ScopeGlobal(RectTransform host, UiGlobalSurface surface, UiPresentation fallback)
+    {
+        var self = Scope(host, fallback);
+        self.GlobalSurface = surface;
+        self.globalFallback = fallback;
+        self.Apply(fallback);
+        return self;
+    }
+
+    internal static void RefreshGlobalSurfaces()
+    {
+        foreach (var volume in Resources.FindObjectsOfTypeAll<UiInkVolume>())
+        {
+            if (volume == null || volume.GlobalSurface == UiGlobalSurface.None ||
+                !volume.gameObject.scene.IsValid()) continue;
+            volume.Apply(volume.globalFallback);
+        }
+    }
+
+    internal static UiInkVolume AttachNativeWindow(Transform background)
+    {
+        if (background == null) return null;
+        var host = background as RectTransform;
+        if (host == null) return null;
+        var context = UiWindowContext.BindNative(background);
+        var self = host.GetComponent<UiInkVolume>() ?? Scope(host, UiPresentations.Original);
+        self.window = context;
+        self.initialSize = host.rect.size;
+        self.close = host.parent?.Find("CloseBackground") as RectTransform;
+        self.closeOrigin = self.close == null ? Vector2.zero : self.close.anchoredPosition;
+        self.Customization ??= new UiWindowCustomization(self);
+        self.Customization.Reposition();
+        self.Customization.RefreshVisual();
+        return self;
     }
     private UiWindowContext window;
     private bool title;
@@ -147,6 +187,8 @@ internal sealed class UiInkVolume : MonoBehaviour
     /// <summary>重新绑定时模板、业务图标、滚动位置和预览实例留在原位。</summary>
     internal void Apply(UiPresentation style)
     {
+        if (GlobalSurface != UiGlobalSurface.None)
+            style = UiGlobalSurfaceSettings.Resolve(GlobalSurface, globalFallback);
         overrides = style;
         foreach (var scope in GetComponentsInChildren<UiInkVolume>(true)) scope.Resolve();
         foreach (var art in GetComponentsInChildren<UiPaperArt>(true)) art.Refresh();

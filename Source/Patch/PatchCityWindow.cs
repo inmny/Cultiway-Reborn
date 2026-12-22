@@ -40,6 +40,9 @@ internal static class PatchCityWindow
                 __instance.gameObject.AddComponent<AdditionCityWindow>();
         }
 
+        // CityWindow 由原版创建，但仍使用同一套窗口外置入口。
+        UiInkVolume.AttachNativeWindow(__instance.transform.Find("Background"));
+
         StringBuilder sb = new();
         sb.AppendLine(__instance.meta_object.id.ToString());
         info_text.text = sb.ToString();
