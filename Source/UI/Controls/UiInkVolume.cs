@@ -75,6 +75,7 @@ internal sealed class UiInkVolume : MonoBehaviour
 
     private void PositionClose()
     {
+        if (close == null) return;
         close.anchoredPosition = closeOrigin + (Paper.rect.size - initialSize) * .5f;
     }
     private Image surface, leftAxis, rightAxis;
@@ -128,6 +129,21 @@ internal sealed class UiInkVolume : MonoBehaviour
         return self;
     }
 
+    /// <summary>把经营卷的已有画心提升为顶层窗口，接入外置入口而不重建原有内容。</summary>
+    internal static UiInkVolume AttachWindow(UiWindowContext context)
+    {
+        var host = (RectTransform)context.Background;
+        var self = host.GetComponent<UiInkVolume>() ?? Scope(host, UiPresentations.Register);
+        self.window = context;
+        self.initialSize = host.rect.size;
+        self.close = (RectTransform)host.parent.Find("CloseBackground");
+        self.closeOrigin = self.close == null ? Vector2.zero : self.close.anchoredPosition;
+        self.Customization ??= new UiWindowCustomization(self);
+        self.Customization.Reposition();
+        self.Customization.RefreshVisual();
+        return self;
+    }
+
     /// <summary>重新绑定时模板、业务图标、滚动位置和预览实例留在原位。</summary>
     internal void Apply(UiPresentation style)
     {
@@ -156,14 +172,20 @@ internal sealed class UiInkVolume : MonoBehaviour
         if (window != null)
         {
             var skin = Current.Theme;
-            surface.enabled = !skin.Native;
-            surface.sprite = skin.Native ? null : UiResources.GetSprite(skin.Paper);
-            surface.type = surface.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
-            Place(surface.rectTransform, 0, skin.Top, Paper.rect.width, Paper.rect.height + skin.ExtraHeight);
-            reveal.enabled = skin.ExtraHeight == 0 || Current.Motion.Unroll;
-            leftAxis.enabled = rightAxis.enabled = skin.Axis != null;
-            leftAxis.sprite = rightAxis.sprite = skin.Axis == null ? null : UiResources.GetSprite(skin.Axis);
-            leftAxis.type = rightAxis.type = Image.Type.Sliced;
+            if (surface != null)
+            {
+                surface.enabled = !skin.Native;
+                surface.sprite = skin.Native ? null : UiResources.GetSprite(skin.Paper);
+                surface.type = surface.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
+                Place(surface.rectTransform, 0, skin.Top, Paper.rect.width, Paper.rect.height + skin.ExtraHeight);
+                reveal.enabled = skin.ExtraHeight == 0 || Current.Motion.Unroll;
+            }
+            if (leftAxis != null && rightAxis != null)
+            {
+                leftAxis.enabled = rightAxis.enabled = skin.Axis != null;
+                leftAxis.sprite = rightAxis.sprite = skin.Axis == null ? null : UiResources.GetSprite(skin.Axis);
+                leftAxis.type = rightAxis.type = Image.Type.Sliced;
+            }
             PositionClose();
             window.ApplyJournalFrame(title, skin);
             if (skin.Native) PositionClose();
@@ -181,7 +203,7 @@ internal sealed class UiInkVolume : MonoBehaviour
 
     private void OpenFrame()
     {
-        if (window != null)
+        if (window != null && reveal != null && leftAxis != null && rightAxis != null)
             transition.Open(Current.Motion, reveal, leftAxis.rectTransform, rightAxis.rectTransform);
     }
 

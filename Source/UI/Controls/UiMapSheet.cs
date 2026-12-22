@@ -72,6 +72,7 @@ internal static class UiMapSheet
         host.gameObject.AddComponent<UiJournalScope>();
         host.gameObject.AddComponent<UiJournalEditScope>();
         Bind(host, style);
+        UiInkVolume.AttachWindow(context);
         context.ApplyJournalFrame(showTitle, style.Theme);
     }
 }
