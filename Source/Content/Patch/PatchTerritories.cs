@@ -66,7 +66,8 @@ internal static class PatchTerritories
     [HarmonyPostfix, HarmonyPatch(typeof(TileZone), nameof(TileZone.canBeClaimedByCity))]
     private static void CanClaim(TileZone __instance, City pCity, ref bool __result)
     {
-        if (__result && Config.game_loaded && !Config.worldLoading) __result = TerritoryService.CanClaim(pCity, __instance);
+        if (__result && Config.game_loaded && !Config.worldLoading)
+            __result = SettlementSupport.CanExpand(pCity) && TerritoryService.CanClaim(pCity, __instance);
     }
 
     /// <summary>在修改原版领地列表之前守住边界，首次领取时绑定唯一村庄。</summary>

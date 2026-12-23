@@ -350,7 +350,7 @@ public sealed class LogicSkillPersistentSystem : BaseSystem
 
     private static bool AreEnemies(Kingdom left, Kingdom right)
     {
-        return left != null && right != null && left.isEnemy(right);
+        return left?.asset != null && right?.asset != null && left.isEnemy(right);
     }
 
     private static Vector2 Normalize(Vector3 direction)

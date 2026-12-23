@@ -61,6 +61,8 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         public bool Outbound = true;
         /// <summary>车辆已出发，读档后继续这一趟。</summary>
         public bool InTransit;
+        /// <summary>通行权中断后只回发起城，读档时继续撤离，不再接客装货。</summary>
+        public bool Returning;
         /// <summary>靠边让行时记录来车，原路线位置仍指向回到路心的格子。</summary>
         public long YieldTo;
         /// <summary>已经走完全线，常态无需求时可以停靠。</summary>
@@ -112,7 +114,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         if (instance == null || instance.map != World.world.map_stats) yield break;
         foreach (var route in instance.routes.Values.ToArray())
             if (route.Home is { } home && home.isAlive() && route.Other is { } other && other.isAlive() &&
-                !route.NeedsRepair && route.Tiles.Length >= 2)
+                !route.Returning && !route.NeedsRepair && route.Tiles.Length >= 2)
                 yield return (home, other, route.Tiles);
     }
 
@@ -226,6 +228,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             }
             if (wagon?.isAlive() != true)
             {
+                route.Returning = false;
                 route.InTransit = false;
                 if (permitted && !route.NeedsRepair && route.Tiles.Length > 1 && now >= route.ReadyAt)
                     wagon = TryBuild(route);
@@ -235,7 +238,10 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
                 wagon.setKingdom(home.kingdom);
                 connectionsDirty = true;
             }
-            bool serving = permitted && stopsMatch && !route.NeedsRepair && wagon?.isAlive() == true;
+            // 既处理途中断交，也处理停在对方城里和旧存档中已被标为待修的车。
+            if (wagon?.isAlive() == true && ShouldReturn(route, wagon))
+                BeginReturn(route, wagon);
+            bool serving = !route.Returning && permitted && stopsMatch && !route.NeedsRepair && wagon?.isAlive() == true;
             if (serving != route.Serving)
             {
                 route.Serving = serving;
@@ -256,7 +262,13 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     {
         foreach (var route in routes.Values)
         {
-            if (!route.NeedsRepair || now < route.ReadyAt ||
+            if (!route.Returning || !route.NeedsRepair || now < route.ReadyAt || route.Wagon?.is_moving != false) continue;
+            planning = PlanReturn(route, now);
+            return;
+        }
+        foreach (var route in routes.Values)
+        {
+            if (route.Returning || !route.NeedsRepair || now < route.ReadyAt ||
                 !RailTrackRoutePlanner.HasPermission(route.Home?.kingdom, route.Other?.kingdom)) continue;
             if (!route.InTransit && !CanOperate(route.Home, route.Other)) continue;
             planning = PlanRoute(route, now);
@@ -308,16 +320,20 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             yield break;
         }
         var middle = wagon?.isAlive() == true ? wagon.current_tile : null;
+        var grade = CitySurfaceSystem.BridgeFor(home, other);
         var path = new List<WorldTile>();
-        bool HasRouteOwner() => home.kingdom == owner && owner.isAlive() && owner.data == ownerData;
+        bool HasRouteOwner() => !route.Returning && home.kingdom == owner && owner.isAlive() && owner.data == ownerData;
         bool Allowed(WorldTile tile) => HasRouteOwner() && (CanTraverse(tile, owner) ||
-            RoadBridge.CanSpan(tile) && (tile.zone?.city?.kingdom is not { } landlord ||
+            RoadBridge.CanSpan(tile, grade) && (tile.zone?.city?.kingdom is not { } landlord ||
                 RailTrackRoutePlanner.HasPermission(owner, landlord))) &&
             !RoadConstruction.CoversDestination(tile, fromStop) && !RoadConstruction.CoversDestination(tile, toStop);
         bool repairFromRoad = middle != null && middle != start && middle != target;
         int wagonIndex = 0;
         foreach (object _ in IntercityRoads.Plan(start, repairFromRoad ? middle : target, path, Allowed))
+        {
             yield return null;
+            if (route.Returning) yield break;
+        }
         if (path.Count == 0)
         {
             ReleasePassengers(route.Wagon);
@@ -328,7 +344,10 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         {
             var onward = new List<WorldTile>();
             foreach (object _ in IntercityRoads.Plan(middle, target, onward, Allowed))
+            {
                 yield return null;
+                if (route.Returning) yield break;
+            }
             if (onward.Count == 0)
             {
                 ReleasePassengers(route.Wagon);
@@ -345,7 +364,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             newRoute && !SightSystem.CanStartTrade(owner, other.kingdom) ||
             (route.InTransit ? !RailTrackRoutePlanner.HasPermission(owner, other.kingdom) : !CanOperate(home, other)) ||
             start != StopTile(Stop(home)) || target != StopTile(Stop(other)) || !path.All(Allowed) ||
-            !RoadBridge.BuildRoute(path))
+            !RoadBridge.BuildRoute(path, CitySurfaceSystem.BridgeFor(home, other)))
         {
             ReleasePassengers(route.Wagon);
             yield break;
@@ -435,7 +454,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         int end = route.Outbound ? route.Tiles.Length - 1 : 0;
         int direction = route.Outbound ? 1 : -1;
         if (route.YieldTo != 0 && ResumeAfterPassing(route, wagon, owner, now)) return;
-        if (!CanTraverse(here, owner))
+        if (!route.Returning && !CanTraverse(here, owner))
         {
             DelayForRepair(route, wagon, now);
             return;
@@ -451,21 +470,27 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             }
             route.Position = reached;
         }
-        Pave(here);
+        if (!route.Returning) Pave(here);
         if (route.Position == end)
         {
+            if (route.Returning && here != StopTile(Stop(home)))
+            {
+                DelayForRepair(route, wagon, now);
+                return;
+            }
             var city = route.Outbound ? other : home;
             ReleasePassengers(wagon);
             UnloadCargo(wagon, city);
             route.InTransit = false;
             route.Outbound = !route.Outbound;
-            route.Opened = true;
+            if (!route.Returning) route.Opened = true;
+            route.Returning = false;
             route.ReadyAt = now + 3;
             return;
         }
 
         var next = GetTile(route, route.Position + direction);
-        if (!CanTraverse(next, owner) || !here.neighbours.Contains(next) || !RoadBridge.CanStep(here, next))
+        if (!CanDrive(route, next, owner) || !here.neighbours.Contains(next) || !RoadBridge.CanStep(here, next))
         {
             DelayForRepair(route, wagon, now);
             return;
@@ -476,20 +501,21 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
             int exitIndex = route.Position + 2 * direction;
             var exit = exitIndex >= 0 && exitIndex < route.Tiles.Length ? GetTile(route, exitIndex) : null;
             if (exit == null || exit.x + here.x != 2 * next.x || exit.y + here.y != 2 * next.y ||
-                !CanTraverse(exit, owner) || exit.top_type == TopTileTypes.TrainTrack)
+                !CanDrive(route, exit, owner) || exit.top_type == TopTileTypes.TrainTrack)
             {
                 DelayForRepair(route, wagon, now);
                 return;
             }
             if (TrainTransportSystem.CrossingClosed(next)) return;
         }
-        if (here.top_type != TopTileTypes.TrainTrack && WaitForWagon(route, wagon, next, direction)) return;
+        if (here.top_type != TopTileTypes.TrainTrack &&
+            (WaitForForeignWagon(route, wagon, next) || WaitForWagon(route, wagon, next, direction))) return;
         // 先清理挡路的墙和建筑，车辆才有路可以驶入。
-        if (next.Type.wall || next.building != null) Pave(next);
+        if (!route.Returning && (next.Type.wall || next.building != null)) Pave(next);
         Move(route, wagon, next);
     }
 
-    /// <summary>从车辆所在位置尝试绕行，遇到危险或失去通行权时先就地疏散。</summary>
+    /// <summary>从车辆所在位置尝试绕行。撤离中或仍在桥上的乘客留在车内。</summary>
     /// <param name="route">被截断的商路。</param>
     /// <param name="wagon">停在受阻路段的车辆。</param>
     /// <param name="now">当前模拟时刻。</param>
@@ -498,7 +524,7 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
         route.NeedsRepair = true;
         route.Serving = false;
         route.ReadyAt = now;
-        if (!IsOpenGround(wagon.current_tile) || !RailTrackRoutePlanner.HasPermission(route.Home?.kingdom, route.Other?.kingdom))
+        if (!route.Returning && !RoadBridge.IsDeck(wagon.current_tile) && !IsOpenGround(wagon.current_tile))
             ReleasePassengers(wagon);
         RequestRefresh();
     }
@@ -521,7 +547,13 @@ public sealed partial class WagonTransportSystem : BaseSystem, IWorldStateCleara
     /// <param name="country">实际发车国家。</param>
     private static bool CanTraverse(WorldTile tile, Kingdom country) =>
         (RailwayCrossing.IsDeck(tile) ? RailTrackRoutePlanner.IsSafeGround(tile) : OfficialRoadSystem.CanTraverse(tile, country)) &&
-        (tile.zone?.city?.kingdom is not { } owner || RailTrackRoutePlanner.HasPermission(country, owner));
+        HasAccess(tile, country);
+
+    /// <summary>常规运输经过外国领地时需要双向友好。</summary>
+    /// <param name="tile">车辆所在或即将进入的地块。</param>
+    /// <param name="country">发车国。</param>
+    private static bool HasAccess(WorldTile tile, Kingdom country) =>
+        tile.zone?.city?.kingdom is not { } owner || RailTrackRoutePlanner.HasPermission(country, owner);
 
     /// <summary>停车与普通通行共用陆地安全条件。</summary>
     /// <param name="tile">准备检查的地块。</param>

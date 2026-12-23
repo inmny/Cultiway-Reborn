@@ -14,6 +14,7 @@ internal sealed class FamilyFarmContent : ICanInit
     /// <summary>注册内容和低频更新，解除风车选址绑定并让农田允许城市建设。</summary>
     public void Init()
     {
+        FamilyCropCatalog.Initialize();
         RawGrain = AssetManager.resources.add(new ResourceAsset {
             id = FamilyFarmService.RawGrainId, path_icon = ResourceLibrary.wheat.path_icon,
             path_gameplay_sprite = ResourceLibrary.wheat.path_gameplay_sprite,

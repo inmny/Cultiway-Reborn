@@ -110,6 +110,10 @@ internal static class UiIcons
 {
     /// <summary>水上交通工具。</summary>
     public const string Boat = "ui/icons/iconBoat";
+    /// <summary>原版石料图标。</summary>
+    public const string Stone = "ui/icons/iconStone";
+    /// <summary>原版钢材图标。</summary>
+    public const string Steel = "ui/icons/iconCraftSteel";
     public const string Search = "ui/icons/iconBrowse";
     public const string Favorite = "ui/icons/iconFavoriteStar";
     public const string Equipped = "ui/icons/iconFavoriteWeapon";

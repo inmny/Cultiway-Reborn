@@ -16,7 +16,7 @@ public static partial class FamilyFarmService
     /// <summary>家庭农务总是使用新任务，公有制只借该任务完成原粮运输与加工。</summary>
     /// <param name="actor">原版农民。</param>
     public static bool NeedsFamilyTask(Actor actor) => actor.city != null && (IsPrivate(actor.city) ||
-        actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0 || actor.city.getResourcesAmount(RawGrainId) > 0);
+        FamilyCropCatalog.CarriedResource(actor) != null || actor.city.getResourcesAmount(RawGrainId) > 0);
 
     /// <summary>关闭原粮制度后直接获得麦粮；已存在的原粮仍能按原流程加工。</summary>
     /// <param name="city">实际采收人物的村庄。</param>
@@ -25,10 +25,15 @@ public static partial class FamilyFarmService
     /// <summary>两种制度共用真实作物移除与基础收成发放，加成由共同采收入口结算。</summary>
     /// <param name="actor">实际采收人物。</param>
     /// <param name="crop">已经通过归属和农时检查的作物。</param>
-    internal static void HarvestGrain(Actor actor, Building crop)
+    internal static void HarvestCrop(Actor actor, Building crop)
     {
-        int amount = crop.asset.resources_given.Where(r => r.id == RawGrainId || r.id == "wheat").Sum(r => r.amount);
-        crop.extractResources(actor); actor.addToInventory(HarvestResource(actor.city), amount);
+        var definition = FamilyCropCatalog.For(crop);
+        if (definition == null) return;
+        int amount = crop.asset.resources_given.Where(r => r.id == definition.ResourceId).Sum(r => r.amount);
+        crop.extractResources(actor);
+        string output = definition.ResourceId == RawGrainId || definition.ResourceId == "wheat"
+            ? HarvestResource(actor.city) : definition.ResourceId;
+        actor.addToInventory(output, amount);
     }
 
     /// <summary>产权切换保留在田作物，停止季节制时从当前外观继续原版生长。</summary>
@@ -56,7 +61,8 @@ public static partial class FamilyFarmService
                     if (!state.Data.Grounds.ContainsKey(cell)) state.Data.Grounds.Add(cell, null);
                 }
                 if (!next.Has(KingdomPolicyCard.SeasonalFarming))
-                    crop.data.grow_time = Math.Max(crop.data.grow_time, crop.component_wheat._current_level * crop.asset.growth_time);
+                    if (crop.component_wheat != null)
+                        crop.data.grow_time = Math.Max(crop.data.grow_time, crop.component_wheat._current_level * crop.asset.growth_time);
             }
         }
         state.NextExpansion.Clear(); state.Sites = null; state.InnerDirty = true; Save(city);
@@ -72,7 +78,7 @@ public static partial class FamilyFarmService
             var tile = Tile(cell);
             if (tile.zone?.city != city || tile.building?.asset.wheat != true || !tile.building.isUsable()) continue;
             city.calculated_crops.Add(tile);
-            if (tile.building.component_wheat.isMaxLevel()) city.calculated_grown_wheat.Add(tile);
+            if (tile.building.component_wheat != null && tile.building.component_wheat.isMaxLevel()) city.calculated_grown_wheat.Add(tile);
         }
         foreach (var tile in city.calculated_grown_wheat.ToArray())
             if (!state.Data.Retiring.ContainsKey(Cell(tile)) && !FamilyCropCalendar.Ready(tile.building)) city.calculated_grown_wheat.Remove(tile);
@@ -98,7 +104,7 @@ public static partial class FamilyFarmService
                 !tile.isSameIsland(actor.current_tile) || tile.isTargeted() && !tile.isTargetedBy(actor) ||
                 RailTrackRoutePlanner.IsReservedForTrack(tile)) continue;
             bool retired = state.Data.Retiring.TryGetValue(cell, out long id) && id == crop.id;
-            if (harvest ? !(retired ? crop.component_wheat.isMaxLevel() : FamilyCropCalendar.Ready(crop)) :
+            if (harvest ? crop.component_wheat == null || !(retired ? crop.component_wheat.isMaxLevel() : FamilyCropCalendar.Ready(crop)) :
                 retired || !FamilyCropFertilizer.CanFertilize(crop)) continue;
             int value = Toolbox.SquaredDistTile(actor.current_tile, tile);
             if (value >= distance) continue;

@@ -17,6 +17,12 @@ public partial class GodPowers
     /// <summary>点击短水道建桥。</summary>
     [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
     public static GodPower BuildBridge { get; private set; }
+    /// <summary>架设石桥或升级木桥。</summary>
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower BuildStoneBridge { get; private set; }
+    /// <summary>架设钢桥或升级已有桥面。</summary>
+    [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
+    public static GodPower BuildSteelBridge { get; private set; }
     /// <summary>整跨拆桥，保留水道。</summary>
     [CloneSource(PowerLibrary.TEMPLATE_TERRAFORM_TILES)]
     public static GodPower RemoveBridge { get; private set; }
@@ -36,13 +42,22 @@ public partial class GodPowers
             SpriteTextureLoader.getSprite(UiIcons.Delete));
         Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1800,
             "world.railway.paint", paint, erase);
-        ConfigureRailwayPower(BuildBridge, "cultiway_build_bridge", "iconBoat", RoadBridge.Paint);
+        ConfigureRailwayPower(BuildBridge, "cultiway_build_bridge", "iconBoat",
+            (tile, _) => RoadBridge.Paint(tile, BridgeGrade.Wood));
+        ConfigureRailwayPower(BuildStoneBridge, "cultiway_build_stone_bridge", "iconStone",
+            (tile, _) => RoadBridge.Paint(tile, BridgeGrade.Stone));
+        ConfigureRailwayPower(BuildSteelBridge, "cultiway_build_steel_bridge", "iconCraftSteel",
+            (tile, _) => RoadBridge.Paint(tile, BridgeGrade.Steel));
         ConfigureRailwayPower(RemoveBridge, "cultiway_remove_bridge", "iconDemolish", RoadBridge.Erase);
-        BuildBridge.draw_lines = RemoveBridge.draw_lines = false;
+        BuildBridge.draw_lines = BuildStoneBridge.draw_lines = BuildSteelBridge.draw_lines = RemoveBridge.draw_lines = false;
         Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1810,
             "world.bridge", PowerButtonCreator.CreateGodPowerButton(BuildBridge.id,
                 SpriteTextureLoader.getSprite(UiIcons.Boat)),
             PowerButtonCreator.CreateGodPowerButton(RemoveBridge.id, SpriteTextureLoader.getSprite(UiIcons.Delete)));
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1820,
+            "world.bridge.upgraded", PowerButtonCreator.CreateGodPowerButton(BuildStoneBridge.id,
+                SpriteTextureLoader.getSprite(UiIcons.Stone)),
+            PowerButtonCreator.CreateGodPowerButton(BuildSteelBridge.id, SpriteTextureLoader.getSprite(UiIcons.Steel)));
     }
 
     /// <summary>详情页入口沿用原版神力的选择、光标和取消行为。</summary>

@@ -61,6 +61,16 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
     /// <param name="city">需要铺路的村庄。</param>
     internal static int CompletedHallLevel(City city) => HallLevel(FindCompletedHall(city));
 
+    /// <summary>城内按本城道路等级建桥，城际路线沿用两端较高的道路等级。</summary>
+    /// <param name="city">修路城市。</param>
+    /// <param name="other">城际路线另一端。</param>
+    internal static BridgeGrade BridgeFor(City city, City other = null)
+    {
+        int level = Math.Max(CompletedHallLevel(city), CompletedHallLevel(other));
+        return level >= AsphaltHallLevel ? BridgeGrade.Steel :
+            level >= BrickHallLevel ? BridgeGrade.Stone : BridgeGrade.Wood;
+    }
+
     /// <summary>在城市的大厅中找到已经完工且等级最高的一座。</summary>
     /// <param name="city">需要铺路的村庄。</param>
     private static Building FindCompletedHall(City city)
@@ -172,7 +182,7 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
                     if (level >= BrickHallLevel &&
                         (existing || repair && i > 0 && i + 1 < route.tiles.Length &&
                          RoadConstruction.IsRoad(tiles[route.tiles[i - 1]]) && RoadConstruction.IsRoad(tiles[route.tiles[i + 1]])) &&
-                        RoadConstruction.CanLay(tile))
+                        (RoadBridge.IsDeck(tile) || RoadConstruction.CanLay(tile)))
                         (level >= AsphaltHallLevel ? asphalt : brick).Add(tile);
                     if (++scanned % 256 == 0) yield return null;
                 }
@@ -186,6 +196,7 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
     {
         if (IsBrick(tile.top_type) || IsAsphalt(tile.top_type) || !RoadConstruction.CanLay(tile)) return false;
         RoadConstruction.Pave(tile, TopTileTypes.BrickRoad);
+        RoadBridge.UpgradeFromBank(tile, BridgeGrade.Stone);
         return true;
     }
 
@@ -194,8 +205,13 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
     /// <param name="centers">本轮选中的石板和柏油中心格。</param>
     private static void PaveBrickSection(WorldTile center, HashSet<WorldTile> centers)
     {
+        if (RoadBridge.IsDeck(center)) { RoadBridge.Upgrade(center, BridgeGrade.Stone); return; }
         if (IsAsphalt(center.top_type) || !RoadConstruction.CanLay(center)) return;
-        if (center.top_type != TopTileTypes.BrickRoad) RoadConstruction.Pave(center, TopTileTypes.BrickRoad);
+        if (center.top_type != TopTileTypes.BrickRoad)
+        {
+            RoadConstruction.Pave(center, TopTileTypes.BrickRoad);
+            RoadBridge.UpgradeFromBank(center, BridgeGrade.Stone);
+        }
 
         var city = center.zone.city;
         var horizontalSide = centers.Contains(center.tile_left) || centers.Contains(center.tile_right)
@@ -331,11 +347,14 @@ internal sealed partial class CitySurfaceSystem : BaseSystem, IWorldStateClearab
     /// <param name="canLayAsphalt">判断地块所属村庄是否具备四级大厅。</param>
     private static void PaveSection(WorldTile center, HashSet<WorldTile> roads, Func<City, bool> canLayAsphalt)
     {
+        if (RoadBridge.IsDeck(center)) { RoadBridge.Upgrade(center, BridgeGrade.Steel); return; }
         bool horizontal = roads.Contains(center.tile_left) || roads.Contains(center.tile_right);
         bool vertical = roads.Contains(center.tile_up) || roads.Contains(center.tile_down);
 
         if (!RoadConstruction.CanLay(center)) return;
+        bool upgrading = !IsAsphalt(center.top_type);
         RoadConstruction.Pave(center, CenterSurface(center, horizontal, vertical, roads));
+        if (upgrading) RoadBridge.UpgradeFromBank(center, BridgeGrade.Steel);
         if (!horizontal && !vertical) return;
 
         // 横路拓上下，竖路拓左右，交会处检查周围八格。已排队修支路的格子留给筑路工。

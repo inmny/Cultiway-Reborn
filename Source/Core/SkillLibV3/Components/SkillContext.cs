@@ -56,11 +56,26 @@ public struct SkillContext : IComponent
         return SpatialSourceObj ?? SourceObj;
     }
 
-    /// <summary>
-    /// 返回本次释放用于敌我判定的阵营；显式攻击阵营优先于来源阵营快照。
-    /// </summary>
+    /// <summary>返回仍有效的攻击阵营。已解散的国家不能再参与敌我判断。</summary>
     public readonly Kingdom ResolveAttackKingdom()
     {
-        return AttackKingdom ?? SourceKingdom;
+        TryResolveAttackKingdom(out var kingdom);
+        return kingdom;
+    }
+
+    /// <summary>保留有效的施法归属。阵营失效后先核实施法者身份，再尝试当前阵营和原始来源阵营。</summary>
+    /// <param name="kingdom">可用阵营，原本就没有阵营的技能允许为空。</param>
+    /// <returns>原本有阵营却已无法恢复归属时返回假。</returns>
+    public readonly bool TryResolveAttackKingdom(out Kingdom kingdom)
+    {
+        kingdom = AttackKingdom ?? SourceKingdom;
+        if (kingdom == null || kingdom.asset != null) return true;
+
+        kingdom = null;
+        if (!SourceObj.isRekt() && SourceObj.getData()?.id == SourceId && SourceObj.kingdom?.asset != null)
+            kingdom = SourceObj.kingdom;
+        else if (SourceKingdom?.asset != null)
+            kingdom = SourceKingdom;
+        return kingdom != null;
     }
 }

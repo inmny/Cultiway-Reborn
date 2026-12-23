@@ -38,6 +38,48 @@ namespace Cultiway.Content
         [CloneSource("road")]
         public static TopTileType BridgeVertical { get; private set; }
 
+        /// <summary>东西向石桥。</summary>
+        [CloneSource("road")]
+        public static TopTileType StoneBridgeHorizontal { get; private set; }
+
+        /// <summary>南北向石桥。</summary>
+        [CloneSource("road")]
+        public static TopTileType StoneBridgeVertical { get; private set; }
+
+        /// <summary>东西向钢桥。</summary>
+        [CloneSource("road")]
+        public static TopTileType SteelBridgeHorizontal { get; private set; }
+
+        /// <summary>南北向钢桥。</summary>
+        [CloneSource("road")]
+        public static TopTileType SteelBridgeVertical { get; private set; }
+
+        /// <summary>石桥横向桥面的下侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType StoneBridgeHorizontalBottom { get; private set; }
+        /// <summary>石桥横向桥面的上侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType StoneBridgeHorizontalTop { get; private set; }
+        /// <summary>石桥纵向桥面的左侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType StoneBridgeVerticalLeft { get; private set; }
+        /// <summary>石桥纵向桥面的右侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType StoneBridgeVerticalRight { get; private set; }
+
+        /// <summary>钢桥横向桥面的下侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType SteelBridgeHorizontalBottom { get; private set; }
+        /// <summary>钢桥横向桥面的上侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType SteelBridgeHorizontalTop { get; private set; }
+        /// <summary>钢桥纵向桥面的左侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType SteelBridgeVerticalLeft { get; private set; }
+        /// <summary>钢桥纵向桥面的右侧护栏。</summary>
+        [CloneSource("road")]
+        public static TopTileType SteelBridgeVerticalRight { get; private set; }
+
         /// <summary>铺在三级主路和四级支路上的砖石。</summary>
         [CloneSource("road")]
         public static TopTileType BrickRoad { get; private set; }
@@ -113,13 +155,20 @@ namespace Cultiway.Content
             TrainTrack.setDrawLayer(TileZIndexes.nothing);
 
             RoadTravelSpeed.Register(TopTileLibrary.road, RoadTravelSpeed.Dirt);
-            foreach (var bridge in new[] { BridgeHorizontal, BridgeVertical })
+            foreach (var (grade, speed, color) in new[] {
+                (BridgeGrade.Wood, RoadTravelSpeed.Dirt, "#B58650"),
+                (BridgeGrade.Stone, RoadTravelSpeed.Brick, "#918474"),
+                (BridgeGrade.Steel, RoadTravelSpeed.Asphalt, "#3A3736") })
+            foreach (bool horizontal in new[] { true, false })
             {
-                RoadTravelSpeed.RegisterBridge(bridge);
-                bridge.color_hex = "#B58650";
-                bridge.can_build_on = false;
-                bridge.can_be_set_on_fire = false;
-                bridge.setDrawLayer(TileZIndexes.road);
+                foreach (var bridge in RoadBridge.AllDecks(grade, horizontal))
+                {
+                    RoadTravelSpeed.RegisterBridge(bridge, speed);
+                    bridge.color_hex = color;
+                    bridge.can_build_on = false;
+                    bridge.can_be_set_on_fire = false;
+                    bridge.setDrawLayer(TileZIndexes.road);
+                }
             }
             foreach (var brick in new[] { BrickRoad, BrickRoadShoulder })
             {
@@ -288,9 +337,21 @@ namespace Cultiway.Content
             Dictionary<string, List<Sprite>> spritesByAssetId =
                 new Dictionary<string, List<Sprite>>(StringComparer.OrdinalIgnoreCase);
 
+            // 原版道路的锚点略高于中心。相同画布的桥和铺装沿用它，避免桥头上下错一像素。
+            Sprite road = SpriteTextureLoader.getSpriteList("tiles/road").First();
+            Vector2 roadPivot = new(road.pivot.x / road.rect.width, road.pivot.y / road.rect.height);
             for (int i = 0; i < sources.Count; i++)
             {
                 TileSpriteSource source = sources[i];
+                bool alignRoad = source.Width == road.rect.width && source.Height == road.rect.height &&
+                    (source.AssetId == BridgeHorizontal.id || source.AssetId == BridgeVertical.id ||
+                     source.AssetId == StoneBridgeHorizontal.id || source.AssetId == StoneBridgeVertical.id ||
+                     source.AssetId == SteelBridgeHorizontal.id || source.AssetId == SteelBridgeVertical.id ||
+                     source.AssetId == StoneBridgeHorizontalBottom.id || source.AssetId == StoneBridgeHorizontalTop.id ||
+                     source.AssetId == StoneBridgeVerticalLeft.id || source.AssetId == StoneBridgeVerticalRight.id ||
+                     source.AssetId == SteelBridgeHorizontalBottom.id || source.AssetId == SteelBridgeHorizontalTop.id ||
+                     source.AssetId == SteelBridgeVerticalLeft.id || source.AssetId == SteelBridgeVerticalRight.id ||
+                     source.AssetId == BrickRoad.id || source.AssetId == AsphaltRoad.id);
                 int cellX = i % columns;
                 int cellY = i / columns;
                 int atlasX = cellX * cellWidth;
@@ -303,7 +364,7 @@ namespace Cultiway.Content
                 Sprite sprite = Sprite.Create(
                     atlasTexture,
                     new Rect(spriteX, spriteY, source.Width, source.Height),
-                    new Vector2(0.5f, 0.5f),
+                    alignRoad ? roadPivot : new Vector2(0.5f, 0.5f),
                     source.AssetId == TrainTrack.id ? source.Width / TileCellWidth : 1f,
                     (uint)RuntimeAtlasPadding,
                     SpriteMeshType.FullRect,
@@ -374,30 +435,7 @@ namespace Cultiway.Content
 
             sources.Add(CrossingTile(false));
             sources.Add(CrossingTile(true));
-            sources.Add(BridgeTile(true));
-            sources.Add(BridgeTile(false));
             return sources;
-        }
-
-        /// <summary>木桥与道路一样每格四像素，两侧为木梁和桩头，中间交替铺设深浅木板。</summary>
-        private static TileSpriteSource BridgeTile(bool horizontal)
-        {
-            const int size = (int)TileCellWidth;
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                int rgb = y switch
-                {
-                    0 => x == 0 ? 0xa37343 : 0x68412a,
-                    size - 1 => x == 0 ? 0xd6a362 : 0x865830,
-                    _ => x % 2 == 0 ? 0xd9ab72 : 0xb7824e
-                };
-                pixels[horizontal ? y * size + x : x * size + y] =
-                    new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
-            }
-            return new TileSpriteSource { AssetId = horizontal ? BridgeHorizontal.id : BridgeVertical.id,
-                Name = "planks", Width = size, Height = size, Pixels = pixels };
         }
 
         /// <summary>在图集里绘制木板道口。钢轨中心与原六像素直轨对齐，两侧刷黄黑警示条。</summary>

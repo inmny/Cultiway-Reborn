@@ -47,6 +47,8 @@ public static partial class FamilyFarmService
         internal int Cell;
         /// <summary>需要保持有效的作物或仓库编号。</summary>
         internal long BuildingId;
+        /// <summary>搬运或交付的资源编号。</summary>
+        internal string ResourceId;
     }
 
     /// <summary>每名人物至多认领一次动作，结束工作时释放。</summary>
@@ -70,7 +72,8 @@ public static partial class FamilyFarmService
         // 先核对作息与农时，再安排收粮和加工，最后选择田间工作。
         Release(actor);
         if (!VillageDutyService.IsResident(actor)) return false;
-        bool carrying = actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0;
+        string carriedResource = FamilyCropCatalog.CarriedResource(actor);
+        bool carrying = carriedResource != null;
         if (!actor.canWork() && !carrying) return false;
         bool regular = VillageDutyService.CanTakeCivilianJob(actor);
         if (!regular && !CanSeasonalWork(actor)) return false;
@@ -83,9 +86,9 @@ public static partial class FamilyFarmService
         }
         if (carrying)
         {
-            var storage = FindGrainStorage(actor);
+            var storage = FindCropStorage(actor, carriedResource);
             if (storage == null) { state.Reasons[owner] = "WaitingMill"; return false; }
-            return Claim(actor, storage.current_tile, FarmAction.Deliver, storage);
+            return Claim(actor, storage.current_tile, FarmAction.Deliver, storage, carriedResource);
         }
         if (!IsPrivate(actor.city)) return regular && TryMilling(actor);
         bool shortage = actor.city.getTotalFood() < Math.Max(40, actor.city.status.population * 2);
@@ -134,7 +137,7 @@ public static partial class FamilyFarmService
             if (!tile.isSameIsland(actor.current_tile) || tile.isTargeted() && !tile.isTargetedBy(actor)) continue;
             bool retired = state.Data.Retiring.TryGetValue(cell, out long finalCrop);
             var crop = tile.building;
-            bool ripe = crop?.asset.wheat == true && crop.isUsable() && crop.component_wheat.isMaxLevel();
+            bool ripe = crop?.asset.wheat == true && crop.component_wheat != null && crop.isUsable() && crop.component_wheat.isMaxLevel();
             bool match = action switch {
                 FarmAction.Harvest => ripe && (retired ? finalCrop == crop.id : FamilyCropCalendar.Ready(crop)),
                 FarmAction.Plant => !retired && (!KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming) ||
@@ -171,6 +174,16 @@ public static partial class FamilyFarmService
             .ThenBy(b => Toolbox.SquaredDistTile(actor.current_tile, b.current_tile)).FirstOrDefault();
     }
 
+    private static Building FindCropStorage(Actor actor, string resourceId)
+    {
+        if (resourceId == RawGrainId || resourceId == "wheat") return FindGrainStorage(actor);
+        var resource = AssetManager.resources.get(resourceId);
+        if (resource == null) return null;
+        return actor.city.storages.Where(b => UsableStorage(b, actor) &&
+                (!resource.food || b.asset.storage_only_food) && b.hasSpaceForResource(resource))
+            .OrderBy(b => Toolbox.SquaredDistTile(actor.current_tile, b.current_tile)).FirstOrDefault();
+    }
+
     /// <summary>风车每处两个实际工位，已满时让其余人员继续农活。</summary>
     /// <param name="actor">准备参与加工或搬运原粮的农民。</param>
     private static bool TryMilling(Actor actor)
@@ -196,12 +209,12 @@ public static partial class FamilyFarmService
     /// <param name="tile">本轮目标。</param>
     /// <param name="action">本轮动作。</param>
     /// <param name="building">需在结算时再次确认的目标建筑。</param>
-    private static bool Claim(Actor actor, WorldTile tile, FarmAction action, Building building)
+    private static bool Claim(Actor actor, WorldTile tile, FarmAction action, Building building, string resourceId = null)
     {
         var state = State(actor.city);
         long owner = action == FarmAction.Harvest && state.Land.TryGetValue(Cell(tile), out var plot) ? plot.Owner : OwnerOf(actor);
         works.Add(actor.id, new FarmWork { CityId = actor.city.id, Owner = owner, Action = action,
-            Cell = Cell(tile), BuildingId = building?.id ?? 0 });
+            Cell = Cell(tile), BuildingId = building?.id ?? 0, ResourceId = resourceId });
         actor.beh_tile_target = tile; actor.beh_building_target = building;
         if (action is FarmAction.Clear or FarmAction.Till or FarmAction.Plant or FarmAction.Harvest or FarmAction.Fertilize)
             actor.setTileTarget(tile);
@@ -243,14 +256,16 @@ public static partial class FamilyFarmService
             case FarmAction.Plant:
                 if (tile.hasBuilding() || !tile.Type.farm_field || KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming) &&
                     FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) == 0) return false;
-                FamilyCropCalendar.Register(World.world.buildings.addBuilding("wheat", tile)); actor.addLoot(SimGlobals.m.coins_for_planting); break;
+                FamilyCropCalendar.Register(World.world.buildings.addBuilding(
+                    FamilyCropCatalog.SelectBuilding(actor.city, tile), tile));
+                actor.addLoot(SimGlobals.m.coins_for_planting); break;
             case FarmAction.Harvest:
-                if (building?.asset.wheat != true || !building.component_wheat.isMaxLevel()) return false;
+                if (building?.asset.wheat != true || building.component_wheat == null || !building.component_wheat.isMaxLevel()) return false;
                 bool retired = state.Data.Retiring.TryGetValue(work.Cell, out long finalCrop);
                 if (!retired && !FamilyCropCalendar.Ready(building)) return false;
                 if (retired ? finalCrop != building.id : !CanFarm(state, tile) ||
                     !state.Land.TryGetValue(work.Cell, out var owned) || owned.Owner != work.Owner) return false;
-                HarvestGrain(actor, building);
+                HarvestCrop(actor, building);
                 if (retired) CleanRetired(state, work.Cell);
                 break;
             case FarmAction.Fertilize:
@@ -264,7 +279,7 @@ public static partial class FamilyFarmService
                 if (amount <= 0) return false;
                 building.takeResource(resource, amount); actor.addToInventory(resource, amount); break;
             case FarmAction.Deliver:
-                string delivered = actor.inventory.getResource(RawGrainId) > 0 ? RawGrainId : "wheat";
+                string delivered = work.ResourceId ?? FamilyCropCatalog.CarriedResource(actor);
                 if (!UsableStorage(building, actor) || delivered == RawGrainId && building.asset.storage_only_food && building.asset.type != "type_windmill") return false;
                 int carried = Math.Min(actor.inventory.getResource(delivered), AssetManager.resources.get(delivered).storage_max - building.getResourcesAmount(delivered));
                 if (carried <= 0) return false;
@@ -296,7 +311,7 @@ public static partial class FamilyFarmService
     public static bool CanSeasonalWork(Actor actor)
     {
         if (!VillageDutyService.IsResident(actor) || actor.isWarrior()) return false;
-        if (actor.inventory.getResource(RawGrainId) > 0 || actor.inventory.getResource("wheat") > 0) return true;
+        if (FamilyCropCatalog.CarriedResource(actor) != null) return true;
         if (!actor.canWork() || !KingdomPolicyService.Has(actor.city, KingdomPolicyCard.SeasonalFarming)) return false;
         bool farmer = actor.citizen_job == CitizenJobLibrary.farmer ||
             VillageMilitary.VillageMilitaryService.Get(actor.city).Occupations.TryGetValue(actor.id, out string role) && role == "farmer";
@@ -304,7 +319,7 @@ public static partial class FamilyFarmService
         if (!IsPrivate(actor.city)) return FindPublicTarget(actor, FarmAction.Harvest) != null ||
             FarmSeasonRules.SowingSeason(Date.getCurrentMonth()) != 0 && actor.city.calculated_farm_fields.Any(t =>
                 !t.hasBuilding() && t.zone?.city == actor.city && t.isSameIsland(actor.current_tile));
-        return actor.inventory.getResource(RawGrainId) > 0 && FarmSeasonRules.HarvestMonth(Date.getCurrentMonth()) ||
+        return FamilyCropCatalog.CarriedResource(actor) == RawGrainId && FarmSeasonRules.HarvestMonth(Date.getCurrentMonth()) ||
             FindFieldTarget(actor, FarmAction.Harvest) != null || FindFieldTarget(actor, FarmAction.Plant) != null;
     }
 
@@ -314,7 +329,7 @@ public static partial class FamilyFarmService
     {
         if (!IsPrivate(actor.city) || !VillageDutyService.IsResident(actor) ||
             !VillageDutyService.CanTakeCivilianJob(actor) || VillageDutyService.Classify(actor) != VillageResidentKind.Worker ||
-            actor.inventory.getResource(RawGrainId) != 0 || MillingAvailable(actor)) return false;
+            FamilyCropCatalog.CarriedResource(actor) != null || MillingAvailable(actor)) return false;
         var data = State(actor.city).Data;
         long owner = OwnerOf(actor);
         return (data.ConstructionCropOwners.ContainsValue(owner) || data.Plots.Where(p => p.Owner == owner)
@@ -341,7 +356,7 @@ public static partial class FamilyFarmService
         if (!VillageDutyService.IsResident(actor) || tile == null || tile.zone?.city != actor.city ||
             !VillageDutyService.CanTakeCivilianJob(actor) && !CanSeasonalWork(actor)) return false;
         var state = State(actor.city); int cell = Cell(tile);
-        if (harvest && state.Data.Retiring.TryGetValue(cell, out long crop)) return tile.building?.id == crop && tile.building.component_wheat.isMaxLevel();
+        if (harvest && state.Data.Retiring.TryGetValue(cell, out long crop)) return tile.building?.id == crop && tile.building.component_wheat != null && tile.building.component_wheat.isMaxLevel();
         if (!IsPrivate(actor.city)) return !RailTrackRoutePlanner.IsReservedForTrack(tile) &&
             (tile.Type.farm_field || tile.Type.can_be_farm) && !tile.Type.road && !tile.Type.block &&
             (harvest ? FamilyCropCalendar.Ready(tile.building) : !tile.hasBuilding() || tile.building.asset.wheat || tile.building.canRemoveForFarms());

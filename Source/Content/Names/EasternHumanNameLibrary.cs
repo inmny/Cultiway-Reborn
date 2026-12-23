@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Cultiway.Content.Const;
 using Newtonsoft.Json;
 
 namespace Cultiway.Content.Names;
@@ -113,6 +114,15 @@ internal static class EasternHumanNameLibrary
         }
 
         ModClass.LogInfo($"({nameof(EasternHumanNameLibrary)}) 已加载 {Styles.Count} 个风格的名称词库");
+    }
+
+    /// <summary>按文化的服饰风格选择东人词库，尚未选过服饰时使用通用词库。</summary>
+    /// <param name="culture">取名所用的文化，可为空。</param>
+    internal static string StyleOf(Culture culture)
+    {
+        int skinId = -1;
+        culture?.data.get(ContentCultureDataKeys.SkinID_int, out skinId, -1);
+        return skinId >= 0 && EasternHumanSkinStyles.TryGetKey(skinId, out string key) ? key : "1";
     }
 
     /// <summary>按风格 key 查询词库；未加载或缺失时返回 false，由调用方回退原版命名。</summary>

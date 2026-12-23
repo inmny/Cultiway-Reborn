@@ -9,12 +9,11 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-HERE = ROOT/'Art/Worldfall/Cultiway.Gui/native-unit-v2'
+ROOT = Path(__file__).resolve().parents[2]
+HERE = ROOT/'Art/Worldfall/Cultiway.Gui/native-unit-v3'
 sys.path.insert(0, str(ROOT/'Scripts/Worldfall'))
-from blender_worldfall import Asset, packed_color
-from unit_model_tools import finish, read, write, level_of, variant_of, digest
+from blender_worldfall import Asset
+from unit_model_tools import finish, read, write, level_of, digest
 
 BUDGETS = {'near':4000, 'middle':2300, 'far':1000}
 DETAIL = {'near':(16,12,10,7), 'middle':(10,8,6,4), 'far':(8,6,6,3)}
@@ -79,9 +78,16 @@ class Form:
             if open_arc:
                 for j in (0,sides):
                     for k in range(len(sections)-1):
+                        if sections[k][4]==sections[k+1][4]==0:
+                            continue
                         a,b=k*count+j,(k+1)*count+j
                         face=(a,b,b+layer_size,a+layer_size)
                         faces.append(face if j==0 else face[::-1])
+                # 上部已闭合的帽面合并左右端点，使两侧共用法线。
+                seam={offset+k*count+sides:offset+k*count
+                      for k,section in enumerate(sections) if section[4]==0
+                      for offset in (0,layer_size)}
+                faces=[tuple(seam.get(i,i) for i in face) for face in faces]
         elif cap:
             faces.append(tuple(reversed(range(count))))
             faces.append(tuple((len(sections)-1)*count+j for j in range(count)))
@@ -163,15 +169,20 @@ class Form:
         for i,face in enumerate(faces):
             a,b,c=(vertices[k] for k in face)
             if (b-a).cross(c-a).y>0:faces[i]=face[::-1]
-        self.add('face_details',vertices,faces,slot,False)
+        self.add('face_details',vertices,faces,slot,True)
 
     def head(self):
         female=self.female
         width=.94 if female else 1
-        sections=[(.902,.060*width,.068,-.004),(.93,.086*width,.089,-.005),
-            (.975,.108*width,.108,.0),(1.035,.117*width,.113,.004),
-            (1.092,.111*width,.109,.008),(1.145,.087*width,.090,.012),(1.18,.035*width,.043,.012)]
-        if self.level=='far':sections=[sections[i] for i in (0,2,3,6)]
+        sections=[(.902,.048*width,.057,-.009),(.917,.073*width,.079,-.010),
+            (.943,.092*width,.095,-.007),(.972,.106*width,.106,-.003),
+            (1.004,.115*width,.113,0),(1.033,.117*width,.114,.004),
+            (1.073,.115*width,.112,.007),(1.111,.105*width,.103,.009),
+            (1.145,.087*width,.090,.012),(1.18,.035*width,.043,.012)]
+        if self.level=='far':
+            sections=[sections[i] for i in (0,3,5,7,9)]
+        elif self.level=='middle':
+            sections=[sections[i] for i in (0,2,3,5,6,7,9)]
         vertices,faces=self.loft('head',sections,'skin',sides=self.n)
         triangles=[]
         for face in faces:
@@ -186,17 +197,20 @@ class Form:
         for sign in (-1,1):
             x=sign*(.046 if not female else .043)
             ew=.030 if not female else .032
-            self.face_patch([(x-ew,1.051),(x-ew*.48,1.070),(x+ew*.45,1.070),(x+ew,1.052),
-                (x+ew*.45,1.039),(x-ew*.45,1.039)],'eyes',.0024)
-            self.face_patch([(x-.010,1.043),(x+.010,1.043),(x+.010,1.066),(x-.010,1.066)],'hair',.004)
+            self.face_patch([(x+ew*math.cos(a),1.054+.016*math.sin(a))
+                             for a in (math.tau*j/10 for j in range(10))],'eyes',.0024)
+            self.face_patch([(x+.011*math.cos(a),1.054+.013*math.sin(a))
+                             for a in (math.tau*j/8 for j in range(8))],'hair',.004)
             if self.level!='far':
-                self.face_patch([(x-sign*ew,1.080),(x-sign*ew*.35,1.085),(x+sign*ew,1.094),
-                    (x+sign*ew,1.088),(x-sign*ew*.35,1.076)],'hair',.0024)
+                lift=.004 if self.warrior else 0
+                self.face_patch([(x+sign*ew*t,z+lift*t) for t,z in
+                    [(-1,1.081),(-.4,1.088),(.24,1.091),(.76,1.090),(1,1.087),
+                     (.4,1.085),(-.25,1.082),(-.78,1.078)]],'hair',.0024)
         self.face_patch([(-.030,.963),(-.011,.959),(.010,.959),(.030,.965),(.017,.968),(-.013,.967)],'mouth',.0025)
         # 共享完整头皮随head存在；长短发差异另挂原互斥部件。
         self.loft('head',[(1.068,.113*width,.109,.012,math.radians(70)),
             (1.13,.096*width,.098,.012,math.radians(55)),(1.178,.034*width,.043,.013,0)],
-            'hair',sides=8 if self.level=='far' else self.n,thickness=.006)
+            'hair',sides={'near':8,'middle':6,'far':4}[self.level],thickness=.006)
         if self.level=='near':
             for sign in (-1,1):
                 self.tube('hair_short',[(sign*.103,.0,.990),(sign*.108,.01,.953)], [.012,.007], 'hair', sides=6)
@@ -216,30 +230,40 @@ class Form:
         width = (.157 if self.female else .17) + (.018 if self.warrior else 0)
         top = self.height
         # 战士帽身在后脑鼓起，平民用前窄后高的尖帽。
-        h = .046 if self.warrior else 0
+        h = .034 if self.warrior else 0
         sections = [
-            (.832,width*.90,.142,.006,.60),
-            (.955,width,.162,.000,.84),
-            (1.066,width,.176,.006,.79),
-            (1.150,width*.92,.173,.012,.56),
-            (1.207,width*.80,.154,.020,0),
-            (1.271,width*(.54+h*4),.107+h*.58,.049,0),
-            (1.333,width*.35,.068,.092 if self.warrior else .080,0),
-            (top,.009,.013,.151 if self.warrior else .079,0)]
+            (.845,width*.84,.130,.004,.45),
+            (.896,width*.94,.151,.005,.66),
+            (.974,width,.167,.006,.83),
+            (1.059,width,.176,.008,.81),
+            (1.119,width*.978,.178,.010,.70),
+            (1.164,width*.93,.171,.013,.51),
+            (1.193,width*.878,.163,.017,.27),
+            (1.201,width*.86,.161,.018,0),
+            (1.253,width*(.732+h*2),.137+h*.34,.034,0),
+            (1.305,width*(.537+h*2),.104+h*.43,.056,0),
+            (1.353,width*.28,.064,.087+h*.25,0),
+            (top,.009,.013,.123+h,0)]
         if self.level=='far':
-            sections=[sections[i] for i in (0,2,3,4,5,7)]
+            sections=[sections[i] for i in (0,2,4,6,7,9,11)]
         elif self.level=='middle':
-            sections.pop(6)
+            sections=[sections[i] for i in (0,2,3,5,6,7,9,11)]
         self.loft('head',sections,dark,sides=self.n,thickness=.012)
         if self.level!='far':
             for sign in (-1,1):
-                points=[(sign*rx*math.sin(a),cy-ry*math.cos(a)-.004,z)
-                        for z,rx,ry,cy,a in sections[:5]]
-                self.tube('head',points,[.012,.012,.011,.012,.012],edge,sides=6)
-        mantle = [(.742,.207,.127,.008,1.04),(.827,.195,.153,.010,.71),
-                  (.894,.145,.129,.010,.54),(.925,.116,.113,.012,.59)]
+                points=[]
+                for z,rx,ry,cy,a in sections:
+                    points.append((sign*rx*math.sin(a),cy-ry*math.cos(a)-.004,z))
+                    if a==0:
+                        break
+                self.tube('head',points,[.010]*len(points),edge,sides=6)
+        mantle=[(.752,.188,.129,.012,.97),(.81,.199,.144,.010,.76),
+                (.857,.176,.142,.008,.59),(.893,.141,.129,.010,.53),
+                (.922,.11,.109,.012,.56)]
         if self.level=='far':
             mantle=[mantle[0],mantle[1],mantle[-1]]
+        elif self.level=='middle':
+            mantle.pop(3)
         self.loft('torso',mantle,dark,thickness=.012)
 
     def robe(self, waist, cloth):
@@ -247,17 +271,20 @@ class Form:
         n = self.n
         flare = .174 if self.female else .185
         hem = .239 if self.female else .264
-        bands=[(hem,flare,.145,.047,1.),(hem+.019,flare,.145,.045,1.),
-               (.356,flare*.91,.125,.014,.50),(.44,waist*1.04,.097,0,.06),
-               (.48,waist,.094,0,0)]
+        bands=[(hem,flare*.995,.142,.057,1.),(hem+.018,flare,.145,.052,.98),
+               (.338,flare*.955,.137,.029,.59),(.381,flare*.846,.119,.013,.31),
+               (.418,waist*1.083,.106,.005,.12),(.452,waist*.998,.095,0,.02),
+               (.48,waist,.093,0,0)]
         if self.level=='far':
-            bands=[bands[0],bands[2],bands[-1]]
+            bands=[bands[i] for i in (0,2,4,6)]
+        elif self.level=='middle':
+            bands=[bands[i] for i in (0,1,2,4,6)]
         vertices=[]
         for z,rx,ry,cy,fall in bands:
             for j in range(n):
                 a=2*math.pi*j/n
-                wave=.063*math.cos(a)+.022*math.sin(2*a)
-                fold=1+.048*fall*math.cos(4*a)
+                wave=.069*math.cos(a)+.014*math.sin(2*a)
+                fold=1+.017*fall*math.cos(4*a)
                 vertices.append((rx*math.sin(a)*fold,cy-ry*math.cos(a)*fold,z+fall*wave))
         for i in range(len(bands)-1):
             for j in range(n):
@@ -274,35 +301,43 @@ class Form:
         self.add('robe_skirt',vertices[:n],[tuple(reversed(range(n)))],'pants',False)
         self.add('robe_skirt',vertices[-n:],[tuple(range(n))],cloth,False)
         curl=(1 if self.female else -1)*(.88 if self.warrior else 1)
-        tail=[(.070,.004,.005,.196,0,curl*.126),
-              (.081,.016,.020,.162,0,curl*.081),
-              (.118,.037,.049,.109,0,curl*.037),
-              (.178,.071,.076,.064,0,curl*.003),
-              (.248,.097,.091,.028,0,-curl*.009),
-              (.344,waist*.89,.09,.009,0,0),(.45,waist*.96,.090,0,0,0)]
+        tail=[(.070,.004,.005,.201,0,curl*.139),
+              (.077,.012,.017,.175,0,curl*.107),
+              (.096,.027,.036,.139,0,curl*.072),
+              (.127,.043,.056,.098,0,curl*.038),
+              (.163,.061,.072,.064,0,curl*.009),
+              (.202,.083,.086,.042,0,-curl*.008),
+              (.252,.097,.093,.025,0,-curl*.014),
+              (.309,waist*.91,.092,.014,0,-curl*.008),
+              (.368,waist*.93,.09,.006,0,0),(.45,waist*.96,.090,0,0,0)]
         if self.level=='far':
-            tail=[tail[i] for i in (0,2,3,5,6)]
-        self.loft('robe_skirt',tail,'skin')
+            tail=[tail[i] for i in (0,2,4,6,9)]
+        elif self.level=='middle':
+            tail=[tail[i] for i in (0,2,3,4,5,6,9)]
+        self.loft('robe_skirt',tail,'skin',sides=min(self.n,12))
 
     def body(self):
         """沿肩腰比例收束交领与腰封，战士另加贴身分层护甲。"""
         waist=.106 if self.female else .12
         shoulder=.15 if self.female else .17
         dark='shirt_dark' if self.warrior else 'shirt'
-        sections=[(.411,waist,.085,0),(.485,waist,.092,0),
-                  (.66,waist*1.14,.106,0),(.788,shoulder,.108,0),
-                  (.86,shoulder*.81,.09,0),(.928,.066,.062,0)]
+        sections=[(.411,waist,.085,0),(.485,waist*.99,.092,0),
+                  (.573,waist*1.044,.098,0),(.66,waist*1.18,.106,0),
+                  (.764,shoulder,.109,0),(.843,shoulder*.90,.096,0),(.928,.066,.062,0)]
         if self.level=='far':
-            sections=[sections[i] for i in (0,3,5)]
-        self.loft('torso',sections,'shirt')
-        self.loft('hips',[(.407,waist,.09,0),(.492,waist*1.04,.099,0)],'belt')
+            sections=[sections[i] for i in (0,4,6)]
+        # 战士内袍大部分被胸甲覆盖，保留外甲与腰封的细分。
+        lining={'near':9,'middle':10,'far':6}[self.level] if self.warrior else self.n
+        self.loft('torso',sections,'shirt',sides=lining)
+        belt=[(.427,waist*1.09,.108,.002),(.457,waist*1.05,.102,0),(.492,waist*1.04,.099,0)]
+        self.loft('hips',belt if self.level=='near' else belt[::2],'belt')
         self.robe(waist,dark)
         if self.level!='far':
             self.ribbon('torso',[(-.087,-.068,.873),(-.038,-.108,.790),
                                 (.023,-.111,.705),(.104,-.076,.617)],.037,.015,'shirt_dark')
             self.ribbon('torso',[(.087,-.068,.873),(.049,-.102,.805),
                                 (0,-.111,.739)],.037,.015,'shirt_dark')
-            self.ribbon('hips',[(0,-.102,.458),(.016,-.122,.395),(.047,-.133,.311)],.034,.012,'belt')
+            self.ribbon('hips',[(0,-.102,.458),(.016,-.109,.395),(.041,-.105,.343)],.034,.012,'belt')
             self.ellipsoid('hips',(0,-.105,.456),(.032,.015,.030),'accent',sides=6,rings=3,smooth=False)
         if self.warrior:
             self.armour(waist,shoulder)
@@ -332,20 +367,30 @@ class Form:
             shoulder=sign*(.1316 if female else .14)
             elbow=sign*(.159800008 if female else .17)
             wrist=elbow+sign*.009
-            upper_points=[(shoulder,0,.843),(elbow,0,.72),(elbow,0,.594)]
-            upper_radii=[(.070,.070),(.068,.073),(.065,.068)]
-            lower_points=[(elbow,0,.636),(wrist,-.005,.555),(wrist,-.012,.491)]
-            lower_radii=[(.066,.069),(.076,.073),(.092,.079)]
+            # 自肩峰到手肘逐圈放缓，袖口的包边与袖筒共用截面。
+            upper_points=[(shoulder,0,.873),(shoulder,0,.86),(shoulder+sign*.009,0,.831),
+                          (elbow,0,.776),(elbow,0,.719),(elbow,0,.659),(elbow,0,.593)]
+            upper_radii=[(.016,.018),(.045,.045),(.065,.069),(.069,.075),
+                         (.072,.077),(.068,.073),(.062,.066)]
+            lower_points=[(elbow,0,.634),(elbow,-.001,.592),(wrist,-.006,.541),
+                          (wrist,-.012,.503),(wrist,-.012,.492),(wrist,-.012,.484)]
+            lower_radii=[(.063,.066),(.066,.07),(.081,.076),(.096,.082),(.097,.083),(.093,.080)]
             if female:
                 upper_radii=[(x*.93,y*.95) for x,y in upper_radii]
                 lower_radii=[(x*.94,y*.95) for x,y in lower_radii]
             if self.level=='far':
-                upper_points=[upper_points[0],upper_points[-1]];upper_radii=[upper_radii[0],upper_radii[-1]]
-                lower_points=[lower_points[0],lower_points[-1]];lower_radii=[lower_radii[0],lower_radii[-1]]
+                upper_keep,lower_keep=(0,2,4,6),(0,2,5)
+            elif self.level=='middle':
+                upper_keep,lower_keep=(0,1,2,4,6),(0,1,2,3,5)
+            else:
+                upper_keep,lower_keep=range(7),range(6)
+            upper_points,upper_radii=([values[i] for i in upper_keep] for values in (upper_points,upper_radii))
+            lower_points,lower_radii=([values[i] for i in lower_keep] for values in (lower_points,lower_radii))
             self.tube(upper,upper_points,upper_radii,'shirt_dark' if warrior else 'shirt')
             self.tube(lower,lower_points,lower_radii,'shirt_dark' if warrior else 'shirt')
             if self.level!='far':
-                self.tube(lower,[(wrist,-.012,.501),(wrist,-.012,.486)],[(.094,.081),(.095,.081)],'belt')
+                rim=self.limb_n*(2 if self.level=='near' else 1)
+                self.data[lower]['s'][-rim-2:-2]=[self.model['source']['SlotNames'].index('belt')]*rim
             self.hand(lower,sign,wrist)
 
     def hand(self,part,sign,x):
@@ -365,7 +410,7 @@ class Form:
         for part,values in self.data.items():
             obj=self.model['parts'][part]
             pivot=Vector(obj['wf_pivot'])
-            mesh=bpy.data.meshes.new(obj.name+'.native-v2')
+            mesh=bpy.data.meshes.new(obj.name+'.native-v3')
             mesh.from_pydata([Vector(v)-pivot for v in values['v']],[],values['f'])
             mesh.update()
             old=obj.data
@@ -409,9 +454,9 @@ def main():
                     parent=old['Parts'][part['Parent']]['Name'] if part['Parent']>=0 else None,
                     slots=sorted({old['SlotNames'][s] for s in form.data[part['Name']]['s']}))
                     for part in old['Parts']]
-    write(HERE/'part-tree.json',dict(parts=tree,source=digest(source),revision='native-unit-v2'))
+    write(HERE/'part-tree.json',dict(parts=tree,source=digest(source),revision='native-unit-v3'))
     bpy.context.view_layer.update()
-    finish(asset,HERE,BUDGETS,'沿用已确认的无足人形骨架、脸型与双手，重构兜帽、披领、交领、袖口、分层甲片、腰封、斜袍和卷尾。',
+    finish(asset,HERE,BUDGETS,'保留原生无足骨架与甲片，圆化帽口、眉颊、披领、肩袖和腰袍轮廓，连续弯曲单尾。',
            sources=[source,Path(__file__).resolve(),*sorted((ROOT/'GameResources/actors/species/civs/Cultiway.Gui').rglob('*.png'))])
     target=HERE/'models.candidate.json'
     result=read(target)

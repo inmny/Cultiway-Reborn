@@ -99,7 +99,7 @@ internal static class PatchFamilyFarmActions
     {
         if (pActor.beh_building_target?.asset.wheat != true) return true;
         bool valid = FamilyFarmService.CanUseTarget(pActor, pActor.beh_building_target.current_tile, true);
-        if (valid) FamilyFarmService.HarvestGrain(pActor, pActor.beh_building_target);
+        if (valid) FamilyFarmService.HarvestCrop(pActor, pActor.beh_building_target);
         __result = valid ? BehResult.Continue : BehResult.Stop; return false;
     }
 

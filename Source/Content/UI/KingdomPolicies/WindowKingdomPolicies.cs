@@ -50,8 +50,10 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     private Text schoolAgeLabel;
     /// <summary>编辑具体村庄参数的选择入口。</summary>
     private Button cityChoice;
-    /// <summary>保存和撤销按钮。</summary>
-    private Button apply, cancel;
+    /// <summary>本国应用、全世界同步和撤销草稿按钮。</summary>
+    private Button apply, syncAll, cancel;
+    /// <summary>最近一次同步中实际更新的国家数量。</summary>
+    private int syncedCount;
     /// <summary>本次操作的结果。</summary>
     private Text feedback;
     /// <summary>结果对应的本地化编号。</summary>
@@ -136,9 +138,10 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         }
         UiLayout.SetSize(content.transform, 500, contentHeight);
         var footer = UiLayout.Create(root.transform, "Actions", true, 560, m.ControlMedium, m.SpacingSm);
-        apply = UiElements.CreateButton(footer.transform, "Apply", "", 92, m.ControlMedium, ApplyDraft);
+        apply = UiElements.CreateButton(footer.transform, "Apply", "", 92, m.ControlMedium, () => ApplyDraft(false));
+        syncAll = UiElements.CreateButton(footer.transform, "SyncAll", "", 112, m.ControlMedium, () => ApplyDraft(true));
         cancel = UiElements.CreateButton(footer.transform, "Cancel", "", 92, m.ControlMedium, ReloadDraft);
-        feedback = UiElements.CreateText(footer.transform, "Feedback", "", 368, m.ControlMedium, 7, TextAnchor.MiddleLeft);
+        feedback = UiElements.CreateText(footer.transform, "Feedback", "", 264 - 3 * m.SpacingSm, m.ControlMedium, 7, TextAnchor.MiddleLeft);
         cityMenu = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig {
             PanelWidth = 300, ColumnCount = 2, SearchPlaceholder = T("SearchCity"), EmptyText = T("NoCity"),
             CloseText = T("Close"), CloseTooltipTitle = "Cultiway.Policies.Close", CloseTooltipDescription = "Cultiway.Policies.Close" });
@@ -228,14 +231,23 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         binding = false; feedbackKey = "ScopeHint"; Refresh();
     }
 
-    /// <summary>先完成输入检查，再提交国家政策与世界日长。</summary>
-    private void ApplyDraft()
+    /// <summary>先校验政策草稿。同步时只提交政策，世界日长仍由本国应用按钮单独保存。</summary>
+    /// <param name="all">是否同步给当前世界的全部文明国家。</param>
+    private void ApplyDraft(bool all)
     {
         var kingdom = Kingdom;
-        if (kingdom == null || draft == null) return;
+        if (kingdom.isRekt() || kingdom.asset?.civ != true || draft == null) return;
         var proposed = draft.Copy();
         if (!int.TryParse(schoolAge.text, out proposed.SchoolAdmissionAge) || !proposed.IsValid())
         { feedbackKey = "InvalidAdmissionAge"; Refresh(); return; }
+        if (all)
+        {
+            syncedCount = KingdomPolicyService.ApplyToAll(proposed);
+            draft = proposed;
+            feedbackKey = "Synced";
+            Refresh();
+            return;
+        }
         if (!float.TryParse(daySeconds.text, NumberStyles.Float, CultureInfo.InvariantCulture, out float seconds) ||
             !WorldCalendar.ValidDaySeconds(seconds)) { feedbackKey = "InvalidDayLength"; Refresh(); return; }
         if (KingdomPolicyService.Apply(kingdom, proposed) && WorldCalendar.SetDaySeconds(seconds))
@@ -247,8 +259,8 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     private void Refresh()
     {
         nextRefresh = Time.unscaledTime + 1;
-        var kingdom = Kingdom; bool valid = kingdom != null && kingdom.isAlive() && draft != null;
-        apply.interactable = valid; cancel.interactable = valid; daySeconds.interactable = valid;
+        var kingdom = Kingdom; bool valid = !kingdom.isRekt() && kingdom.asset?.civ == true && draft != null;
+        apply.interactable = syncAll.interactable = valid; cancel.interactable = valid; daySeconds.interactable = valid;
         schoolAge.interactable = valid;
         cityChoice.interactable = valid && SelectedCity != null;
         foreach (var view in cards.Values)
@@ -263,7 +275,9 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
         schoolAgeLabel.text = T("SchoolAdmissionAge");
         cityChoice.GetComponentInChildren<Text>().text = T("City") + ": " + (SelectedCity?.name ?? T("NoCity"));
         apply.GetComponentInChildren<Text>().text = T("Apply"); cancel.GetComponentInChildren<Text>().text = T("Cancel");
-        feedback.text = T(feedbackKey); binding = true;
+        syncAll.GetComponentInChildren<Text>().text = T("SyncAll");
+        feedback.text = feedbackKey == "Synced" ? string.Format(T(feedbackKey), syncedCount) : T(feedbackKey);
+        binding = true;
         foreach (var pair in cards)
         {
             var view = pair.Value; bool enabled = draft.Has(pair.Key);

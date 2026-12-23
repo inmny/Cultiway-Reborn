@@ -182,7 +182,8 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
         var endBuilding = from.Anchor.building;
         var start = startBuilding == null ? to.Anchor : RoadConstruction.Entrance(startBuilding, from.Anchor, endBuilding);
         var endTile = endBuilding == null ? from.Anchor : RoadConstruction.Entrance(endBuilding, to.Anchor, startBuilding);
-        bool CanBuild(WorldTile tile) => (CanTraverse(tile, from.Country) || RoadBridge.CanSpan(tile) &&
+        var grade = CitySurfaceSystem.BridgeFor(from.City, to.City);
+        bool CanBuild(WorldTile tile) => (CanTraverse(tile, from.Country) || RoadBridge.CanSpan(tile, grade) &&
             CanCrossTerritory(tile, from.Country)) &&
             !RoadConstruction.CoversDestination(tile, startBuilding) && !RoadConstruction.CoversDestination(tile, endBuilding);
         if (start != null && endTile != null)
@@ -193,7 +194,8 @@ public sealed class OfficialRoadSystem : BaseSystem, IWorldStateClearable
                 yield return null;
             }
         }
-        if (path.Count == 0 || !path.TrueForAll(CanBuild) || !RoadBridge.BuildRoute(path))
+        if (path.Count == 0 || !path.TrueForAll(CanBuild) ||
+            !RoadBridge.BuildRoute(path, CitySurfaceSystem.BridgeFor(from.City, to.City)))
         {
             failedPairs.Add(Pair(from.City, to.City));
             yield break;

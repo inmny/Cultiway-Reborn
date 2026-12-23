@@ -1820,8 +1820,8 @@ public static class CombatWorldService
                 SkillPersistentKind.Shield => SkillImpactKind.Shield,
                 _ => SkillImpactKind.Field
             };
-            bool hostile = actor.kingdom != null &&
-                           obstacle.Kingdom != null &&
+            bool hostile = actor.kingdom?.asset != null &&
+                           obstacle.Kingdom?.asset != null &&
                            actor.kingdom.isEnemy(obstacle.Kingdom);
             result[i] = new CombatObstacleSnapshot(
                 obstacle.SourceId,

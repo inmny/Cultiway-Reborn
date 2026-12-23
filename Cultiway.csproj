@@ -21,6 +21,18 @@
     <PropertyGroup Condition="'$(WorldfallAssemblyPath)' != ''">
         <DefineConstants>$(DefineConstants);S3COND2_WORLDFALL</DefineConstants>
     </PropertyGroup>
+    <PropertyGroup>
+        <ChineseNameAssemblyPath>..\..\worldbox_Data\StreamingAssets\mods\NML\CompiledMods\CHINESENAME.dll</ChineseNameAssemblyPath>
+    </PropertyGroup>
+    <PropertyGroup Condition="Exists('$(ChineseNameAssemblyPath)')">
+        <DefineConstants>$(DefineConstants);CHINESENAME</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(ChineseNameAssemblyPath)')">
+        <Reference Include="CHINESENAME">
+            <HintPath>$(ChineseNameAssemblyPath)</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
     <ItemGroup>
         <!-- 临时分析与测试代码不参与模组编译。 -->
         <Compile Remove="tmp/**/*.cs"/>

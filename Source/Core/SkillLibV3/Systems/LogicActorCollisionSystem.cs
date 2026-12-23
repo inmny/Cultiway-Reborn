@@ -73,7 +73,7 @@ public class LogicActorCollisionSystem : QuerySystem<SkillContext, SkillEntity, 
             lb_fixed.Clamp(world_min, world_max);
             rt_fixed.Clamp(world_min, world_max);
 
-            var caster_kingdom = context.ResolveAttackKingdom();
+            if (!context.TryResolveAttackKingdom(out var caster_kingdom)) return;
 
             for (var x = lb_fixed.x; x <= rt_fixed.x; x++)
             for (var y = lb_fixed.y; y <= rt_fixed.y; y++)
@@ -107,7 +107,7 @@ public class LogicActorCollisionSystem : QuerySystem<SkillContext, SkillEntity, 
         Kingdom casterKingdom,
         BaseSimObject target)
     {
-        if (target == null || target.isRekt()) return;
+        if (target == null || target.isRekt() || target.kingdom is { asset: null }) return;
 
         bool explicitTarget = context.TargetObj == target;
         if (config.ExplicitTargetOnly && !explicitTarget) return;

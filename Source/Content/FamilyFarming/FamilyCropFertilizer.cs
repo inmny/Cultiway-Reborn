@@ -16,7 +16,7 @@ public static class FamilyCropFertilizer
 
     /// <summary>仅未成熟、尚未施肥且仍可用的小麦接受肥料。</summary>
     /// <param name="crop">待施肥的作物。</param>
-    public static bool CanFertilize(Building crop) => crop?.asset.wheat == true && crop.isUsable() &&
+    public static bool CanFertilize(Building crop) => crop?.asset.wheat == true && crop.component_wheat != null && crop.isUsable() &&
         !crop.component_wheat.isMaxLevel() && (KingdomPolicyService.Has(crop, KingdomPolicyCard.FertilizerYield)
             ? !IsFertilized(crop) : !KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming) || FamilyCropCalendar.Season(crop) == 0);
 
@@ -37,10 +37,14 @@ public static class FamilyCropFertilizer
     /// <param name="actor">实际获得收成的人物。</param>
     public static void AddHarvestBonus(Building crop, Actor actor)
     {
-        if (actor == null || crop.asset.wheat != true || !crop.isUsable() ||
+        if (actor == null || crop?.asset.wheat != true || crop.component_wheat == null || !crop.isUsable() ||
             !crop.component_wheat.isMaxLevel() || !IsFertilized(crop)) return;
         crop.data.set(FertilizedKey, false);
-        int extra = crop.asset.resources_given.Where(r => r.id == FamilyFarmService.RawGrainId || r.id == "wheat").Sum(r => r.amount);
-        actor.addToInventory(FamilyFarmService.HarvestResource(actor.city), extra);
+        var definition = FamilyCropCatalog.For(crop);
+        if (definition == null) return;
+        int extra = crop.asset.resources_given.Where(r => r.id == definition.ResourceId).Sum(r => r.amount);
+        string output = definition.ResourceId == FamilyFarmService.RawGrainId || definition.ResourceId == "wheat"
+            ? FamilyFarmService.HarvestResource(actor.city) : definition.ResourceId;
+        actor.addToInventory(output, extra);
     }
 }

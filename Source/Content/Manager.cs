@@ -63,6 +63,7 @@ internal class Manager
         }
 
         EasternHumanBuildingSkinSprites.Load();
+        ColonyService.Init();
 
         // Content 的语义扩展已经全部注册，此时统一解析别名、父级和蕴含关系。
         ModClass.L.SemanticLibrary.LinkAndValidate();

@@ -29,7 +29,7 @@ public static class FamilyCropCalendar
     /// <param name="crop">准备收割的作物。</param>
     public static bool Ready(Building crop)
     {
-        if (crop?.asset.wheat != true || !crop.isUsable()) return false;
+        if (crop?.asset.wheat != true || crop.component_wheat == null || !crop.isUsable()) return false;
         if (!KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return crop.component_wheat.isMaxLevel();
         int season = Season(crop);
         return season == 0 ? crop.component_wheat.isMaxLevel() && FarmSeasonRules.HarvestMonth(Date.getCurrentMonth()) :
@@ -39,6 +39,7 @@ public static class FamilyCropCalendar
     /// <param name="crop">原版麦类建筑。</param>
     public static bool Update(Building crop)
     {
+        if (crop?.component_wheat == null) return false;
         if (!KingdomPolicyService.Has(crop, KingdomPolicyCard.SeasonalFarming)) return true;
         int season = Season(crop);
         if (season == 0) return true;

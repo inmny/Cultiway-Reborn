@@ -3,7 +3,7 @@ Cultiway.UI.KingdomPolicies Title,国家政策,National policies
 Cultiway.Policies.Title,国家政策,National policies
 Cultiway.Policies.Open,查看与设置,View and configure
 Cultiway.Policies.Scope,政策对本国所有村庄生效。公有制与私有制二选一；家庭经营的收获仍进入村庄仓库。,Policies apply to all villages in this nation. Choose one land system; family harvests still enter village stores.
-Cultiway.Policies.ScopeHint,调整后点击应用；详细参数仍在村庄窗口设置。,Apply to save changes. Configure local details in the village window.
+Cultiway.Policies.ScopeHint,同步会覆盖各国政策和入学年龄，保留各村参数和世界日长。,Sync replaces policies and school age. Village settings and day length stay unchanged.
 Cultiway.Policies.DayLength,一天实际用时（秒）,Seconds per day
 Cultiway.Policies.DayHint,全世界共用；默认6秒。范围0.1–86400秒；按1倍速计算并随暂停及倍速变化。一天12时；改动保留日期与年龄。,Shared by the whole world. Default: 6 seconds; range: 0.1–86400 at 1×. Follows game speed and pause. Each day has 12 hours; dates and ages are preserved.
 Cultiway.Policies.Configure,参数,Details
@@ -13,9 +13,14 @@ Cultiway.Policies.NoCity,暂无村庄,No village
 Cultiway.Policies.SearchCity,搜索村庄,Search villages
 Cultiway.Policies.Close,关闭,Close
 Cultiway.Policies.Apply,应用,Apply
+Cultiway.Policies.SyncAll,同步到所有国家,Sync to all nations
+Cultiway.Policies.Synced,已更新 {0} 个国家的政策。世界日长未改动。,Updated {0} nations. Day length unchanged.
+Cultiway.Policies.CultureTraits,文化特性,Culture traits
+Cultiway.Policies.SyncCultures,同步到所有文化,Sync to all cultures
+Cultiway.Policies.CulturesSynced,已更新 {0} 个文化的特性，保留各族名称、服饰和外观。,Updated {0} cultures. Names and appearance preserved.
 Cultiway.Policies.Cancel,撤销草稿,Discard draft
 Cultiway.Policies.Applied,已应用国家政策和世界日长。,National policies and world day length applied.
-Cultiway.Policies.Unsaved,草稿尚未应用；点击“应用”后生效。,Draft not applied. Click Apply to activate these changes.
+Cultiway.Policies.Unsaved,应用保存本国设置和日长。同步只覆盖各国政策和入学年龄。,Apply saves this nation and day length. Sync replaces policies and school age only.
 Cultiway.Policies.LoyaltySummary,政策忠诚度修正：已生效 {0} → 草稿 {1}；固定加减不逐月累积。,Policy loyalty: active {0} → draft {1}. A fixed modifier; it does not accumulate over time.
 Cultiway.Policies.LoyaltyEffect,启用时：城市忠诚度 {0},While enabled: city loyalty {0}
 Cultiway.Policies.SchoolAdmissionAge,入学年龄（岁）,Admission age (years)

@@ -23,7 +23,7 @@ internal static class CityStreetPlanner
         building.current_tile?.zone?.city is { } city && city.isAlive() &&
         building.current_tile.region?.island != null && !building.current_tile.Type.liquid;
 
-    /// <summary>认定仍可步行使用的道路，底层被改成水域时会断开。</summary>
+    /// <summary>各类桥梁按桥面通行，普通道路的底层变成水域时断开。</summary>
     /// <param name="tile">准备经过的路格。</param>
     internal static bool IsPassableRoad(WorldTile tile) => RoadConstruction.IsRoad(tile) &&
         tile.Type?.road == true && CanWalk(tile);
@@ -36,20 +36,23 @@ internal static class CityStreetPlanner
     {
         var seen = new HashSet<WorldTile>();
         var open = new Queue<WorldTile>();
-        foreach (var (access, _) in RoadConstruction.Frontages(building)) Add(access);
+        foreach (var (access, _) in RoadConstruction.Frontages(building))
+            if (!RoadBridge.IsDeck(access)) Add(access);
         for (int distance = 1; distance < WalkingDistance && open.Count != 0; distance++)
         {
             int count = open.Count;
             while (count-- > 0)
             {
-                foreach (var tile in open.Dequeue().neighbours) Add(tile);
+                var current = open.Dequeue();
+                foreach (var tile in current.neighbours) Add(tile, current);
             }
         }
         return seen;
 
-        void Add(WorldTile tile)
+        void Add(WorldTile tile, WorldTile previous = null)
         {
-            if (InTownOrOutside(tile, city) && CanWalk(tile) && blocked?.Invoke(tile) != true && seen.Add(tile))
+            if (InTownOrOutside(tile, city) && CanWalk(tile) && blocked?.Invoke(tile) != true &&
+                (previous == null || RoadBridge.CanStep(previous, tile)) && seen.Add(tile))
                 open.Enqueue(tile);
         }
     }
@@ -110,7 +113,8 @@ internal static class CityStreetPlanner
             var tile = open.Dequeue();
             if (ends.Contains(tile)) return true;
             foreach (var next in tile.neighbours)
-                if (InTownOrOutside(next, city) && !blocked(next) && IsPassableRoad(next) && visited.Add(next))
+                if (InTownOrOutside(next, city) && !blocked(next) && IsPassableRoad(next) &&
+                    RoadBridge.CanStep(tile, next) && visited.Add(next))
                     open.Enqueue(next);
         }
         return false;
@@ -151,7 +155,8 @@ internal static class CityStreetPlanner
                 if (IsPassableRoad(tile)) paved++;
                 foreach (var next in tile.neighbours)
                     if (InTownOrOutside(next, city) && (IsPassableRoad(next) ||
-                        pending.ContainsKey(next.tile_id) && CanPave(next, hub, city)) && seen.Add(next))
+                        pending.ContainsKey(next.tile_id) && CanPave(next, hub, city)) &&
+                        RoadBridge.CanStep(tile, next) && seen.Add(next))
                         component.Add(next);
                 if (++checkedTiles % 192 == 0)
                 {
@@ -183,6 +188,7 @@ internal static class CityStreetPlanner
         route.Clear();
         if (targets.Count == 0 || !CanServe(from) || from.city != city) yield break;
         var origin = (from.id, from.current_tile, from.asset.fundament);
+        var grade = CitySurfaceSystem.BridgeFor(city);
         var best = new Dictionary<WorldTile, (int fresh, int steps, WorldTile previous)>();
         var open = new PriorityQueuePreview<(WorldTile tile, int fresh, int steps)>(64, SearchOrder);
         foreach (var t in existingStarts ?? Approaches(from, city))
@@ -212,7 +218,10 @@ internal static class CityStreetPlanner
             {
                 if (!InTownOrOutside(next, city)) continue;
                 bool road = IsPassableRoad(next);
-                if (!road && (!allowPaving || current.fresh >= MaximumRoadSteps + 1 || !CanPave(next, from, city))) continue;
+                // 水面只在选线时借用，桥向和两岸由共用架桥规则检查。每格桥面也计入施工额度。
+                if (!road && (!allowPaving || current.fresh >= MaximumRoadSteps + 1 ||
+                    !CanPlan(next, from, city, grade))) continue;
+                if (!RoadBridge.CanStep(current.tile, next)) continue;
                 Visit(next, current.tile, current.fresh + (road ? 0 : 1), current.steps + 1);
             }
         }
@@ -239,28 +248,41 @@ internal static class CityStreetPlanner
         Comparer<(WorldTile tile, int fresh, int steps)>.Create((left, right) =>
             (left.fresh, left.steps).CompareTo((right.fresh, right.steps)));
 
-    /// <summary>核实路线的两个端点仍在门外，并且沿途能走通或完成施工。</summary>
+    /// <summary>先复核两端和沿途地形，再为选定的街道一次架好整跨桥梁。只查旧路时不施工。</summary>
     /// <param name="from">路线的起点建筑。</param>
     /// <param name="to">路线的终点建筑。</param>
     /// <param name="city">管理街道的村庄。</param>
     /// <param name="path">已经排好顺序的道路。</param>
     /// <param name="allowPaving">是否接受等候施工的路格。</param>
-    internal static bool Fits(Building from, Building to, City city, List<WorldTile> path, bool allowPaving)
+    internal static bool TryConnect(Building from, Building to, City city, List<WorldTile> path, bool allowPaving)
     {
         if (path.Count == 0 || !ReachesDoor(from, path[0]) || !ReachesDoor(to, path[path.Count - 1])) return false;
+        bool needsBridge = false;
+        var grade = CitySurfaceSystem.BridgeFor(city);
         WorldTile last = null;
         foreach (var tile in path)
         {
             if (!InTownOrOutside(tile, city) || !IsPassableRoad(tile) &&
-                (!allowPaving || !CanPave(tile, from, city)) ||
-                last != null && !last.neighbours.Contains(tile)) return false;
+                (!allowPaving || !CanPlan(tile, from, city, grade)) ||
+                last != null && (!last.neighbours.Contains(tile) || !RoadBridge.CanStep(last, tile))) return false;
+            needsBridge |= tile.Type.liquid;
             last = tile;
         }
-        return true;
+        return !needsBridge ||
+               allowPaving && city.hasCulture() && city.culture.canUseRoads() && RoadBridge.BuildRoute(path, grade);
 
         bool ReachesDoor(Building building, WorldTile tile) => Approaches(building, city).Contains(tile) ||
             allowPaving && ConstructionEntrances(building, city).Contains(tile);
     }
+
+    /// <summary>桥只能在路线中间，建筑门口和工人的铺路位置仍须是陆地。</summary>
+    /// <param name="tile">已检查归属的沿途地格。</param>
+    /// <param name="from">街道起点建筑。</param>
+    /// <param name="city">施工村庄。</param>
+    /// <param name="grade">本次街道施工可用的桥面材料。</param>
+    private static bool CanPlan(WorldTile tile, Building from, City city, BridgeGrade grade) => tile.Type.liquid
+        ? !RoadConstruction.CoversDestination(tile, from) && RoadBridge.CanSpan(tile, grade)
+        : CanPave(tile, from, city);
 
     /// <summary>构造新支路时保护这栋建筑和前方已有的其他设施。</summary>
     /// <param name="tile">拟铺地格。</param>
@@ -278,6 +300,7 @@ internal static class CityStreetPlanner
 
     /// <summary>普通行人能经过的地面，不穿过房屋和城墙。</summary>
     /// <param name="tile">正在检查的地格。</param>
-    private static bool CanWalk(WorldTile tile) => RailTrackRoutePlanner.IsSafeGround(tile) &&
+    private static bool CanWalk(WorldTile tile) =>
+        (RailTrackRoutePlanner.IsSafeGround(tile) || RoadBridge.IsDeck(tile) && !tile.isOnFire()) &&
         !tile.Type.wall && (tile.building == null || tile.building.asset.flora);
 }

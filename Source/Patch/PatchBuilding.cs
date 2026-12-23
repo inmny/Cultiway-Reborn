@@ -12,11 +12,34 @@ using Cultiway.Core.BuildingComponents;
 using Cultiway.Utils.Extension;
 using HarmonyLib;
 using strings;
+using UnityEngine;
 
 namespace Cultiway.Patch;
 
 internal static class PatchBuilding
 {
+    /// <summary>建筑贴图引用失效时保留原始贴图，避免原版染色流程持续抛空引用异常。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Building), nameof(Building.calculateColoredSprite))]
+    private static bool calculateColoredSprite_guard_prefix(Building __instance, Sprite pMainSprite, ref Sprite __result)
+    {
+        if (__instance == null || pMainSprite == null || pMainSprite.texture == null ||
+            __instance.asset == null || __instance.kingdom == null)
+        {
+            __result = pMainSprite;
+            return false;
+        }
+
+        var atlas = __instance.asset.atlas_asset;
+        if (atlas == null || atlas._dictionary_sprites == null || atlas._atlas == null || atlas._atlas.texture == null)
+        {
+            __result = pMainSprite;
+            __instance.last_main_sprite = pMainSprite;
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>东方人族大厅只有在所属文化选择现代风格后，才能从第 3 级升到第 4 级（内部编号 2→3）。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(Building), nameof(Building.canBeUpgraded))]
     private static bool canBeUpgraded_eastern_hall_modern_prefix(Building __instance, ref bool __result)

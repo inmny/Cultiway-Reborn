@@ -12,7 +12,7 @@ public static class SkillTargetRelationResolver
         if (source == target) return true;
         if (!target.isActor()) return false;
         if (HasHostileRelation(source, target)) return false;
-        if (source.kingdom == null || target.kingdom == null) return false;
+        if (source.kingdom?.asset == null || target.kingdom?.asset == null) return false;
         if (source.kingdom == target.kingdom) return true;
         var sourceAlliance = source.kingdom.getAlliance();
         return sourceAlliance != null && sourceAlliance == target.kingdom.getAlliance();
@@ -26,7 +26,9 @@ public static class SkillTargetRelationResolver
     {
         if (source == null || target == null || source.isRekt() || target.isRekt() || source == target)
             return false;
-        Kingdom sourceKingdom = attackKingdom ?? source.kingdom;
+        if (target.kingdom is { asset: null }) return false;
+        Kingdom sourceKingdom = attackKingdom?.asset != null ? attackKingdom : source.kingdom;
+        if (sourceKingdom is { asset: null }) return false;
         return sourceKingdom?.isEnemy(target.kingdom) == true ||
                target.isActor() && target.a.hasStatusTantrum();
     }
@@ -39,6 +41,7 @@ public static class SkillTargetRelationResolver
     {
         if (source == null || target == null || source.isRekt() || target.isRekt() || source == target)
             return false;
+        if (target.kingdom is { asset: null } || source.kingdom is { asset: null }) return false;
         if (IsSharedHostile(source, target, attackKingdom)) return true;
         return source.isActor() &&
                target.isActor() &&

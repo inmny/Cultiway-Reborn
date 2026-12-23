@@ -49,6 +49,22 @@ public static class KingdomPolicyService
     /// <param name="card">需要检查的卡片。</param>
     public static bool Has(Building crop, KingdomPolicyCard card) => Has(crop.current_tile?.zone?.city ?? crop.city, card);
 
+    /// <summary>把已校验的政策草稿应用到当前世界的文明国家，只刷新发生变化的国家。</summary>
+    /// <param name="draft">本次同步的政策卡片和入学年龄。</param>
+    /// <returns>实际更新的国家数量。</returns>
+    internal static int ApplyToAll(KingdomPolicyData draft)
+    {
+        int changed = 0;
+        foreach (var kingdom in World.world.kingdoms)
+        {
+            if (kingdom.isRekt() || kingdom.asset?.civ != true) continue;
+            var current = Get(kingdom);
+            if (current.Cards == draft.Cards && current.SchoolAdmissionAge == draft.SchoolAdmissionAge) continue;
+            if (Apply(kingdom, draft)) changed++;
+        }
+        return changed;
+    }
+
     /// <summary>提交独立草稿并保留正在运输的材料、在田作物与原版Army。</summary>
     /// <param name="kingdom">玩家编辑的国家。</param>
     /// <param name="draft">尚未污染已保存设置的完整草稿。</param>

@@ -5,9 +5,26 @@ using HarmonyLib;
 
 namespace Cultiway.Content.Patch;
 
-/// <summary>在原版村庄、军队和人物详情中提供制度与军功入口。</summary>
+/// <summary>在原版详情中提供制度、文化同步与军功入口。</summary>
 internal static class PatchVillageDutyInfo
 {
+    /// <summary>使用原版文化详情行，点击时读取最新编辑结果。</summary>
+    /// <param name="__instance">当前文化详情窗口。</param>
+    [HarmonyPostfix, HarmonyPatch(typeof(CultureWindow), nameof(CultureWindow.showStatsRows))]
+    private static void CultureEntry(CultureWindow __instance)
+    {
+        var source = __instance.meta_object;
+        if (source.isRekt()) return;
+        var row = __instance.showStatRow("Cultiway.Policies.CultureTraits",
+            WindowKingdomPolicies.T("SyncCultures"), pIconPath: "iconCultureList");
+        row.on_click_value = () =>
+        {
+            if (source.isRekt() || __instance.meta_object != source || World.world.cultures.get(source.id) != source) return;
+            int count = CultureTraits.SyncToAll(source);
+            WorldTip.showNowTop(string.Format(WindowKingdomPolicies.T("CulturesSynced"), count), false);
+        };
+    }
+
     /// <summary>国家详情直接进入本国政策卡。</summary>
     /// <param name="__instance">原版国家详情窗口。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(KingdomWindow), nameof(KingdomWindow.showStatsRows))]

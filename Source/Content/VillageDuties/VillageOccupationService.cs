@@ -73,11 +73,19 @@ public static partial class VillageOccupationService
             voluntary.TryGetValue(job, out int extra);
             temporary.TryGetValue(job, out int helpers);
             int slots = (int)Math.Min(int.MaxValue, (long)targets[job.id] + extra + helpers);
+            // 小村可能全是管理者和特殊居民。仅在篝火施工期间开放一个临时岗位，不写入固定职业。
+            if (job == CitizenJobLibrary.builder && slots == 0 && !data.Policy.OccupationTargets.ContainsKey(job.id) &&
+                NeedsBonfireBuilder(city)) slots = 1;
             int previous = city.jobs.countCurrentJobs(job);
             city.jobs.jobs[job] = slots;
             city.jobs._total_tasks = (int)Math.Min(int.MaxValue, Math.Max(0L, (long)city.jobs._total_tasks + slots - previous));
         }
     }
+
+    /// <summary>篝火完工、被拆掉或施工项目改变时自动结束临时支援。</summary>
+    /// <param name="city">当前施工的村庄。</param>
+    private static bool NeedsBonfireBuilder(City city) =>
+        city.under_construction_building?.asset?.type == strings.S_BuildingType.type_bonfire && city.hasBuildingToBuild();
 
     /// <summary>读取普通工人目标，未完成首次岗位计算时显示现有岗位数。</summary>
     /// <param name="city">职业所属的村庄。</param>
@@ -200,6 +208,8 @@ public static partial class VillageOccupationService
         if (job.common_job && !job.only_leaders && (actor.isKing() || actor.isCityLeader()) && actor.city != null &&
             VillageMilitaryService.Get(actor.city).OrdinaryWorkStaffed && VillageDutyService.IsWorkMonth(actor.city)) return false;
         if (!KingdomPolicyService.Has(actor.city, KingdomPolicyCard.OccupationPlanning)) return true;
+        if (job == CitizenJobLibrary.builder && NeedsBonfireBuilder(actor.city) && PlannedWorkers(actor.city, job) == 0)
+            return actor.isAdult() && !actor.isWarrior() && VillageDutyService.Classify(actor) == VillageResidentKind.Special;
         if (!IsWorker(actor)) return true;
         EnsureWorld();
         if (supports.TryGetValue(actor.id, out string support)) return support == job.id && FamilyFarming.FamilyFarmService.CanSupportOtherWork(actor);

@@ -1,4 +1,4 @@
-"""用项目的马、东人和马车原图制作开放式商队马车。Blender 后台运行，追加 -- check 用于独立回导。"""
+"""Blender 后台制作马车。用 -- --driver 文件路径 指定东人候选，另用 -- check 独立回导。"""
 import json
 import math
 import sys
@@ -11,15 +11,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'Scripts/Worldfall'))
 import unit_model_tools as unit
 import leaf_card_tools as view
+import blender_worldfall
 from blender_worldfall import Asset, packed_color, vec
 from compile_model_files import compile_file
 
 ID = 'Cultiway.Wagon'
 FAMILY = 'creature_cultiway_' + ID
-OUT = ROOT / 'Art/Worldfall' / ID / 'cargo-v2'
+OUT = ROOT / 'Art/Worldfall' / ID / 'round-driver-v3'
 MODELS = ROOT / 'Content/Worldfall/Models'
 HORSE = MODELS / 'Cultiway.Horse/models.json'
-PERSON = MODELS / 'Cultiway.EasternHuman/models.json'
+PERSON = (ROOT / sys.argv[sys.argv.index('--driver')+1] if '--driver' in sys.argv
+          else MODELS / 'Cultiway.EasternHuman/models.json')
 TARGET = OUT / 'models.candidate.json'
 LEVELS = ('near', 'middle', 'far')
 BUDGETS = dict(zip(LEVELS, (8100, 5400, 2950)))
@@ -27,7 +29,7 @@ PALETTE = [('oak', '895938', 3), ('edge', 'b17a48', 3), ('frame', '4b2e1b', 3),
            ('iron', '888888', 10), ('steel', 'bcbcbc', 10), ('leather', '40251b', 0),
            ('brass', 'e6b65e', 10), ('seat', '743826', 7), ('madder', 'a34131', 7),
            ('indigo', '387475', 7), ('hemp', 'e6bf83', 0)]
-NOTE = '沿用马匹原骨架与东人面貌。改车夫坐姿和握缰动作，四轮独立绕横轴旋转，车斗内三个货件按库存分别显示。'
+NOTE = '车夫沿用新版东人的圆润轮廓、平滑法线和坐姿。原有四轮、马匹、挽具和三个货件保持不变。'
 
 
 def pose(part, rotation, offset, scale):
@@ -41,6 +43,38 @@ def pose(part, rotation, offset, scale):
 
 
 OMITTED = {'robe_skirt', 'hair_short', 'hair_long', 'beard'}
+
+
+def simplify_distant_face(person):
+    """远景保留眼睛，去掉小于一个像素的耳鼻嘴，发髻沿用原高度改用八面。"""
+    for part in person['Parts']:
+        if part['Name'] not in ('head', 'face_details'):
+            continue
+        kept = []
+        slots = []
+        for i, slot in enumerate(part['Slot']):
+            material = person['SlotNames'][slot]
+            indices = part['Tri'][3*i:3*i+3]
+            points = [Vector(part['Pos'][3*j:3*j+3]) for j in indices]
+            if material == 'face_lip':
+                continue
+            if material == 'skin' and (all(abs(p.x) > .091 for p in points)
+                                       or all(abs(p.x) < .013 and p.y < -.08 for p in points)):
+                continue
+            if material == 'hair' and all(p.z > 1.119 for p in points):
+                continue
+            kept.extend(indices)
+            slots.append(slot)
+        if part['Name'] == 'head':
+            first = len(part['Pos']) // 3
+            for normal in [(1,0,0),(0,1,0),(-1,0,0),(0,-1,0),(0,0,-1),(0,0,1)]:
+                part['Pos'].extend(Vector((0,.052,1.147)) + Vector(normal)*.028)
+                part['Nrm'].extend(normal)
+            for i in range(4):
+                a, b = first+i, first+(i+1)%4
+                kept.extend([a,b,first+5,b,a,first+4])
+                slots.extend([person['SlotNames'].index('hair')]*2)
+        part.update(Tri=kept, Slot=slots)
 
 
 def add_driver(model, person, used_slots):
@@ -100,6 +134,8 @@ def seed():
                   for p in m['Parts'] if p['Name'] not in OMITTED for i in p['Slot']}
     for model, suffix in zip(doc['Models'], suffixes, strict=True):
         person = drivers[people['Family'] + suffix]
+        if suffix == '_f':
+            simplify_distant_face(person)
         model['Name'] = FAMILY + suffix
         model['Info'].update(kingdom_slots='shirt,shirt_dark', country_slots='shirt,shirt_dark',
                              cultiway_asset=ID, wagon_bed_z='0.62', wheel_radius='0.295')
@@ -113,10 +149,16 @@ def seed():
             model['SlotColor'].append(packed_color(bytes.fromhex(color)))
             model['SlotFlags'].append(0)
             model['SlotKind'].append(kind)
-    path = ROOT / 'Art/Worldfall/Seeds' / (ID + '.json')
+    # 共享导出器从固定相对目录读取初稿，版本内单独存放，避免覆盖上轮。
+    path = OUT / 'Art/Worldfall/Seeds' / (ID + '.json')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, separators=(',', ':')), encoding='utf-8')
-    asset = Asset(ID)
+    original_root = blender_worldfall.ROOT
+    try:
+        blender_worldfall.ROOT = OUT
+        asset = Asset(ID)
+    finally:
+        blender_worldfall.ROOT = original_root
     for model in asset.models.values():
         for part in model['source']['Parts']:
             if part['Pos']:
@@ -238,6 +280,11 @@ def build():
         hand = (s*.196,-.174,.954)
         arm = 'driver_lower_arm_L' if s < 0 else 'driver_lower_arm_R'
         asset.ellipsoid(arm,hand,(.027,.035,.031),'skin',sides=7,rings=4,levels=LEVELS[:2])
+        # 坐姿的膝头贴合弯折处，握拳时指节也采用与东人手臂一致的平滑表面。
+        thigh = 'driver_upper_leg_L' if s < 0 else 'driver_upper_leg_R'
+        for level, sides, rings in [('near',10,5), ('middle',6,3)]:
+            asset.ellipsoid(thigh,(s*.0546,-.101,.710),(.044,.049,.051),'pants',
+                            sides=sides,rings=rings,levels=(level,))
         rod(bit,(s*.226,-.671,.742),.009)
         rod((s*.226,-.671,.742),hand,.009)
     # 车夫右手上举的短鞭，弯梢朝向马背。
@@ -245,6 +292,11 @@ def build():
     rod((.217,-.278,1.28),(.23,-.392,1.341),.009,levels=LEVELS[:2])
     rod((.23,-.392,1.341),(.235,-.537,1.29),.007,levels=LEVELS[:2])
     cargo(asset)
+    for model in asset.models.values():
+        for obj in model['collection'].objects:
+            if '.ellipsoid' in obj.name:
+                for face in obj.data.polygons:
+                    face.use_smooth = True
     sources = [HORSE,PERSON,*sorted((ROOT/'GameResources/actors/wagon').glob('*.png'))]
     unit.finish(asset, OUT, BUDGETS, NOTE, sources=sources,
                 assumptions=['侧图遮住远侧车轮，镜像补全。车夫采用东人男装，坐姿去除垂地衣摆。'])

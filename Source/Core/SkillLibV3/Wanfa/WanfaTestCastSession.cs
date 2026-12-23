@@ -92,10 +92,11 @@ internal static class WanfaTestCastSession
 
     private static Actor FindRandomEnemy(Actor caster)
     {
+        if (caster.kingdom?.asset == null) return null;
         using var enemies = new ListPool<Actor>();
         foreach (var candidate in World.world.units.units_only_alive)
         {
-            if (candidate == caster || !caster.kingdom.isEnemy(candidate.kingdom)) continue;
+            if (candidate == caster || candidate.kingdom is { asset: null } || !caster.kingdom.isEnemy(candidate.kingdom)) continue;
             enemies.Add(candidate);
         }
         return enemies.Count == 0 ? null : enemies.GetRandom();

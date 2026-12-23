@@ -288,7 +288,7 @@ public static partial class FamilyFarmService
         if (tile.zone?.city != state.City) { state.Data.Grounds.Remove(cell); return; }
         if (state.Data.Retiring.ContainsKey(cell)) return;
         var crop = tile.building;
-        bool harvest = crop?.asset.wheat == true && crop.isUsable() &&
+        bool harvest = crop?.asset.wheat == true && crop.component_wheat != null && crop.isUsable() &&
             (keepCurrentCrop || crop.component_wheat.isMaxLevel());
         state.Data.Retiring.Add(cell, harvest ? crop.id : 0);
         if (!harvest && crop?.asset.wheat == true) crop.startDestroyBuilding();
@@ -320,7 +320,7 @@ public static partial class FamilyFarmService
         if (city == null) return true;
         var state = State(city); int cell = Cell(crop.current_tile);
         if (state.Data.Retiring.TryGetValue(cell, out long finalCrop))
-            return finalCrop == crop.id && !crop.component_wheat.isMaxLevel() && FamilyCropCalendar.Update(crop);
+            return finalCrop == crop.id && crop.component_wheat != null && !crop.component_wheat.isMaxLevel() && FamilyCropCalendar.Update(crop);
         if (!IsPrivate(city)) return FamilyCropCalendar.Update(crop);
         if (IsInner(state, crop.current_tile)) { RetireCell(state, cell); return false; }
         return FamilyCropCalendar.Update(crop);
@@ -341,7 +341,7 @@ public static partial class FamilyFarmService
             else
             {
                 city.calculated_farm_fields.Add(tile);
-                if (tile.building?.asset.wheat == true)
+                if (tile.building?.asset.wheat == true && tile.building.component_wheat != null)
                 {
                     city.calculated_crops.Add(tile);
                     if (tile.building.component_wheat.isMaxLevel()) city.calculated_grown_wheat.Add(tile);
@@ -352,7 +352,7 @@ public static partial class FamilyFarmService
         {
             var tile = Tile(pair.Key);
             var crop = tile.building;
-            if (crop?.id == pair.Value && crop.asset.wheat && crop.component_wheat.isMaxLevel())
+            if (crop?.id == pair.Value && crop.asset.wheat && crop.component_wheat != null && crop.component_wheat.isMaxLevel())
                 city.calculated_grown_wheat.Add(tile);
         }
         city.calculated_place_for_farms.checkAddRemove(); city.calculated_farm_fields.checkAddRemove();

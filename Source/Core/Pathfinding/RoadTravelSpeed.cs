@@ -17,9 +17,11 @@ internal static class RoadTravelSpeed
     private static readonly HashSet<TopTileType> bridges = new();
 
     /// <summary>登记可供船只从下方通过的道路。</summary>
-    internal static void RegisterBridge(TopTileType surface)
+    /// <param name="surface">桥面地皮。</param>
+    /// <param name="speed">与连接道路相同的通行倍率。</param>
+    internal static void RegisterBridge(TopTileType surface, float speed)
     {
-        Register(surface, Dirt);
+        Register(surface, speed);
         bridges.Add(surface);
     }
 

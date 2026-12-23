@@ -57,6 +57,7 @@ public class Manager
 
         SkillLogicSystemGroup.Add(new LogicQueuedSkillCastSystem());
         SkillLogicSystemGroup.Add(new LogicSkillCastSequenceSystem());
+        SkillLogicSystemGroup.Add(new LogicSkillKingdomSystem());
         SkillLogicSystemGroup.Add(new SkillCooldownSystem());
         SkillLogicSystemGroup.Add(new LogicSkillAnimationLifecycleSystem());
         SkillLogicSystemGroup.Add(new LogicTrajectorySystem());

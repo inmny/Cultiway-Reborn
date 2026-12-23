@@ -13,7 +13,11 @@ Cultiway.Village.Sight.Explored,此处已探明，请选择黑色区域。,Alrea
 Cultiway.Village.Sight.Auto,自动探索,Auto survey
 Cultiway.Village.Sight.Back,上一页,Prev
 Cultiway.Village.Sight.More,下一页,Next
-cultiway_build_bridge,架设木桥,Build bridge
+cultiway_build_bridge,架设木桥,Build wooden bridge
 cultiway_build_bridge_description,点击两岸间一至四格的水面。桥上行人行车，桥下通船。,Click a span of 1 to 4 water tiles. People and carts cross above boats.
-cultiway_remove_bridge,拆除木桥,Remove bridge
-cultiway_remove_bridge_description,点击桥面拆除整跨木桥，保留水面。,Click a bridge to remove its deck and keep the water.
+cultiway_build_stone_bridge,架设石桥,Build stone bridge
+cultiway_build_stone_bridge_description,两格宽，跨越最多8格水面，通行速度与石路相同。点击木桥可整跨升级。,Two tiles wide and spans up to 8 water tiles at stone road speed. Click a wooden bridge to upgrade it.
+cultiway_build_steel_bridge,架设钢桥,Build steel bridge
+cultiway_build_steel_bridge_description,三格宽，跨越最多16格水面，通行速度与柏油路相同。点击木桥或石桥可整跨升级。,Three tiles wide and spans up to 16 water tiles at asphalt road speed. Click a wooden or stone bridge to upgrade it.
+cultiway_remove_bridge,拆除桥梁,Remove bridge
+cultiway_remove_bridge_description,点击桥面拆除整座木桥、石桥或钢桥，保留水面。,Click a bridge to remove its deck and keep the water.

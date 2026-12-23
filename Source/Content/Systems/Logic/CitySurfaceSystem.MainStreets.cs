@@ -39,7 +39,8 @@ internal sealed partial class CitySurfaceSystem
             bool exit = false;
             foreach (var next in tile.neighbours)
             {
-                if (!IsCenter(next) || !RoadConstruction.CanLay(next)) continue;
+                if (!IsCenter(next) || !RoadBridge.CanStep(tile, next) ||
+                    !RoadBridge.IsDeck(next) && !RoadConstruction.CanLay(next)) continue;
                 if (next.zone.city != city) { exit = true; continue; }
                 if (previous.ContainsKey(next)) continue;
                 previous[next] = tile;

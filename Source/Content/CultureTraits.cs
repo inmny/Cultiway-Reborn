@@ -45,6 +45,30 @@ namespace Cultiway.Content
         /// <summary>允许自动注册本类声明的文化特性。</summary>
         protected override bool AutoRegisterAssets() => true;
 
+        /// <summary>把当前文化的特性同步给其他存续文化，保留各自的衣着开关和外观数据。</summary>
+        /// <param name="source">玩家在文化详情中选中的文化。</param>
+        /// <returns>实际修改的文化数量。</returns>
+        internal static int SyncToAll(Culture source)
+        {
+            // 先固定来源，再按差异增删，沿用原版的互斥检查和属性刷新。
+            var traits = new HashSet<CultureTrait>(source.getTraits());
+            traits.Remove(CultureSkin);
+            int changed = 0;
+            foreach (var target in World.world.cultures)
+            {
+                if (target == source || target.isRekt()) continue;
+                bool modified = false;
+                foreach (var old in target.getTraits().ToArray())
+                    if (old != CultureSkin && !traits.Contains(old))
+                        modified |= target.removeTrait(old);
+                foreach (var trait in traits)
+                    if (!target.hasTrait(trait))
+                        modified |= target.addTrait(trait);
+                if (modified) changed++;
+            }
+            return changed;
+        }
+
         /// <summary>设置文化特性的分类、图标和互斥关系。</summary>
         protected override void OnInit()
         {

@@ -40,7 +40,8 @@ internal sealed partial class CityStreetSystem
     /// <summary>让新建筑或孤立路段接入主街。路网刚起步时，从附近设施引出第一条路。</summary>
     /// <param name="id">需要接路的建筑编号。</param>
     /// <param name="allowPaving">本次是否可以修支路。</param>
-    private IEnumerable Attach(long id, bool allowPaving)
+    /// <param name="sameBankOnly">主街隔水且无法架桥时，仍可接入本岸街道。</param>
+    private IEnumerable Attach(long id, bool allowPaving, bool sameBankOnly = false)
     {
         var from = World.world.buildings.get(id);
         if (!CityStreetPlanner.CanServe(from)) yield break;
@@ -51,9 +52,9 @@ internal sealed partial class CityStreetSystem
             !CityStreetPlanner.Approaches(from, city).Any(CityStreetPlanner.IsPassableRoad))) yield break;
 
         var hub = city.getBuildingOfType("type_hall");
-        if (!CityStreetPlanner.CanServe(hub) || !hub.current_tile.isSameIsland(at))
+        if (!CanTarget(hub))
             hub = city.getBuildingOfType("type_bonfire");
-        bool hasHub = CityStreetPlanner.CanServe(hub) && hub.current_tile.isSameIsland(at);
+        bool hasHub = CanTarget(hub);
         long hubId = hasHub ? hub.id : -1;
         var main = new HashSet<WorldTile>();
         if (allowPaving && hasHub)
@@ -79,7 +80,7 @@ internal sealed partial class CityStreetSystem
         // 有主街时只用和它实际连通的路格作为终点，避免绕到附近一块孤立路面。
         foreach (var to in city.buildings.ToArray())
         {
-            if (to != from && CityStreetPlanner.CanServe(to) && at.region?.island == to.current_tile.region.island)
+            if (to != from && CanTarget(to))
             {
                 int distance = Toolbox.SquaredDistTile(at, to.current_tile);
                 if (distance < bestDistance || distance == bestDistance && to.id < nearestId)
@@ -106,7 +107,7 @@ internal sealed partial class CityStreetSystem
         {
             var nearest = World.world.buildings.get(nearestId);
             hub = hasHub ? World.world.buildings.get(hubId) : null;
-            if (hub != from && CityStreetPlanner.CanServe(hub) && hub.city == city && hub.current_tile.isSameIsland(at) &&
+            if (hub != from && CanTarget(hub) &&
                 Toolbox.SquaredDistTile(at, hub.current_tile) <= CityStreetPlanner.MaximumRoadSteps * CityStreetPlanner.MaximumRoadSteps)
                 nearest = hub;
             if (!CityStreetPlanner.CanServe(nearest) || nearest.city != city) yield break;
@@ -116,10 +117,18 @@ internal sealed partial class CityStreetSystem
 
         var route = new List<WorldTile>();
         foreach (var step in CityStreetPlanner.Search(from, city, exits.Keys, allowPaving, route, existingStarts)) yield return step;
-        if (route.Count == 0 || !StillAtOrigin() || existingStarts == null && byBuilding.ContainsKey(id)) yield break;
+        if (!StillAtOrigin() || existingStarts == null && byBuilding.ContainsKey(id)) yield break;
+        if (route.Count == 0)
+        {
+            // 河道过宽、桥头被占时，不让对岸的主街阻止本岸村民修路。
+            if (!sameBankOnly && allowPaving && existingStarts == null &&
+                exits.Keys.Any(tile => tile.region?.island != at.region.island))
+                foreach (var step in Attach(id, true, true)) yield return step;
+            yield break;
+        }
         var target = World.world.buildings.get(exits[route[route.Count - 1]].id);
         if (!CityStreetPlanner.CanServe(target) || target.city != city) yield break;
-        if (!CityStreetPlanner.Fits(from, target, city, route, allowPaving)) yield break;
+        if (!CityStreetPlanner.TryConnect(from, target, city, route, allowPaving)) yield break;
         var link = new StreetLink { From = id, To = target.id, Tiles = route.Select(t => t.tile_id).ToArray() };
         if (links.TryGetValue(Key(link), out var replaced))
         {
@@ -132,6 +141,9 @@ internal sealed partial class CityStreetSystem
 
         bool StillAtOrigin() => CityStreetPlanner.CanServe(from) && from.id == id &&
             from.current_tile == at && from.city == city;
+
+        bool CanTarget(Building building) => CityStreetPlanner.CanServe(building) && building.city == city &&
+            (allowPaving && !sameBankOnly || at.region?.island == building.current_tile.region.island);
 
         static bool Prefer((long id, int distance, bool connected) candidate, (long id, int distance, bool connected) prior)
         {
@@ -149,8 +161,8 @@ internal sealed partial class CityStreetSystem
         var buildings = World.world.buildings;
         from = buildings.get(link.From);
         to = buildings.get(link.To);
-        return CityStreetPlanner.CanServe(from) && CityStreetPlanner.CanServe(to) && from.city == to.city &&
-               from.current_tile.region.island == to.current_tile.region.island ? from.city : null;
+        // 桥被冲毁后两岸暂时分离，保留建筑关系供后续修复。
+        return CityStreetPlanner.CanServe(from) && CityStreetPlanner.CanServe(to) && from.city == to.city ? from.city : null;
     }
 
     /// <summary>先查现有绕道，再试原址补通，最后寻找能合法施工的替代路线。</summary>
@@ -167,7 +179,7 @@ internal sealed partial class CityStreetSystem
 
         var tiles = World.world.tiles_list;
         var old = link.Tiles.Select(id => tiles[id]).ToList();
-        if (CityStreetPlanner.Fits(from, to, city, old, false))
+        if (CityStreetPlanner.TryConnect(from, to, city, old, false))
         {
             blocked.Remove(link);
             yield break;
@@ -179,9 +191,9 @@ internal sealed partial class CityStreetSystem
         foreach (var step in CityStreetPlanner.Search(from, city, targetRoads, false, route)) yield return step;
         if (GetEnds(link, out from, out to) != city || !links.ContainsKey(Key(link))) yield break;
 
-        if (!CityStreetPlanner.Fits(from, to, city, route, false))
+        if (!CityStreetPlanner.TryConnect(from, to, city, route, false))
         {
-            if (CityStreetPlanner.Fits(from, to, city, old, true))
+            if (CityStreetPlanner.TryConnect(from, to, city, old, true))
             {
                 blocked.Remove(link);
                 QueueWorks(city, old);
@@ -190,7 +202,7 @@ internal sealed partial class CityStreetSystem
             targetRoads.UnionWith(CityStreetPlanner.ConstructionEntrances(to, city));
             foreach (var step in CityStreetPlanner.Search(from, city, targetRoads, true, route)) yield return step;
             if (GetEnds(link, out from, out to) != city || !links.ContainsKey(Key(link))) yield break;
-            if (!CityStreetPlanner.Fits(from, to, city, route, true))
+            if (!CityStreetPlanner.TryConnect(from, to, city, route, true))
             {
                 blocked.Add(link);
                 foreach (int id in link.Tiles)

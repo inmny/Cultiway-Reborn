@@ -23,19 +23,33 @@ public class SectTraitsEditor : TraitsEditor<SectTrait, SectTraitButton, SectTra
 
     public override List<SectTrait> all_augmentations_list => ModClass.L.SectTraitLibrary.list;
 
+    /// <summary>仅为宗门窗口配置特性编辑器及其独立模板。</summary>
+    /// <param name="window">从国家窗口复制的宗门窗口。</param>
+    /// <param name="content">宗门窗口的内容节点。</param>
     internal static void Setup(SectWindow window, Transform content)
     {
         Transform traitsContent = content.Find("content_traits_editor")
                                   ?? throw new InvalidOperationException("SectWindow 缺少原版 content_traits_editor");
-        var replacedButtons = new List<KingdomTraitButton>();
 
         ConfigureTraitTab(window);
         ConfigureTraitTitle(traitsContent);
         ConfigureTraitLocalizedTexts(window);
-        ReplaceEditors(window, replacedButtons);
-        ReplaceContainers(window, replacedButtons);
-        ReplaceSelectedContainers(window, replacedButtons);
-        DestroyReplacedButtons(replacedButtons);
+        foreach (var editor in window.GetComponentsInChildren<KingdomTraitsEditor>(true))
+            ReplaceEditor(editor);
+        foreach (var source in window.GetComponentsInChildren<KingdomTraitsContainer>(true))
+        {
+            var target = source.gameObject.AddComponent<SectTraitsContainer>();
+            source.CopyCompatibleSerializedFieldsTo(target);
+            target._prefab_trait = CloneButton(source._prefab_trait);
+            Object.DestroyImmediate(source);
+        }
+        foreach (var source in window.GetComponentsInChildren<KingdomSelectedContainerTraits>(true))
+        {
+            var target = source.gameObject.AddComponent<SectSelectedContainerTraits>();
+            source.CopyCompatibleSerializedFieldsTo(target);
+            target._prefab_trait = CloneButton(source._prefab_trait);
+            Object.DestroyImmediate(source);
+        }
     }
 
     private static void ConfigureTraitTab(SectWindow window)
@@ -90,112 +104,54 @@ public class SectTraitsEditor : TraitsEditor<SectTrait, SectTraitButton, SectTra
         }
     }
 
-    private static void ReplaceEditors(SectWindow window, List<KingdomTraitButton> replacedButtons)
+    /// <summary>仅在宗门窗口副本上更换编辑器，原版按钮和分组模板由各自的副本承载。</summary>
+    /// <param name="source">宗门窗口内的原版编辑器组件。</param>
+    private static void ReplaceEditor(KingdomTraitsEditor source)
     {
-        KingdomTraitsEditor[] editors = window.GetComponentsInChildren<KingdomTraitsEditor>(true);
-        for (int i = 0; i < editors.Length; i++)
-        {
-            ReplaceEditor(editors[i], replacedButtons);
-        }
-    }
-
-    private static void ReplaceEditor(KingdomTraitsEditor source, List<KingdomTraitButton> replacedButtons)
-    {
-        SectTraitsEditor target = source.GetComponent<SectTraitsEditor>() ?? source.gameObject.AddComponent<SectTraitsEditor>();
+        var target = source.gameObject.AddComponent<SectTraitsEditor>();
         source.CopyCompatibleSerializedFieldsTo(target);
-
-        target.prefab_augmentation = ReplaceButton(source.prefab_augmentation, replacedButtons);
-        target.prefab_editor_augmentation = ReplaceEditorButton(source.prefab_editor_augmentation, replacedButtons);
-        target.prefab_augmentation_group = ReplaceGroup(source.prefab_augmentation_group);
+        target.prefab_augmentation = CloneButton(source.prefab_augmentation);
+        target.prefab_editor_augmentation = CloneEditorButton(source.prefab_editor_augmentation);
+        target.prefab_augmentation_group = CloneGroup(source.prefab_augmentation_group);
         target.window_title_text?.setKeyAndUpdate(TraitTabTitleKey);
-
         Object.DestroyImmediate(source);
     }
 
-    private static void ReplaceContainers(SectWindow window, List<KingdomTraitButton> replacedButtons)
-    {
-        KingdomTraitsContainer[] containers = window.GetComponentsInChildren<KingdomTraitsContainer>(true);
-        for (int i = 0; i < containers.Length; i++)
-        {
-            ReplaceContainer(containers[i], replacedButtons);
-        }
-    }
-
-    private static void ReplaceContainer(KingdomTraitsContainer source, List<KingdomTraitButton> replacedButtons)
-    {
-        SectTraitsContainer target = source.GetComponent<SectTraitsContainer>() ?? source.gameObject.AddComponent<SectTraitsContainer>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        target._prefab_trait = ReplaceButton(source._prefab_trait, replacedButtons);
-
-        Object.DestroyImmediate(source);
-    }
-
-    private static void ReplaceSelectedContainers(SectWindow window, List<KingdomTraitButton> replacedButtons)
-    {
-        KingdomSelectedContainerTraits[] containers = window.GetComponentsInChildren<KingdomSelectedContainerTraits>(true);
-        for (int i = 0; i < containers.Length; i++)
-        {
-            ReplaceSelectedContainer(containers[i], replacedButtons);
-        }
-    }
-
-    private static void ReplaceSelectedContainer(KingdomSelectedContainerTraits source, List<KingdomTraitButton> replacedButtons)
-    {
-        SectSelectedContainerTraits target = source.GetComponent<SectSelectedContainerTraits>() ?? source.gameObject.AddComponent<SectSelectedContainerTraits>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        target._prefab_trait = ReplaceButton(source._prefab_trait, replacedButtons);
-
-        Object.DestroyImmediate(source);
-    }
-
-    private static SectTraitButton ReplaceButton(KingdomTraitButton source, List<KingdomTraitButton> replacedButtons)
+    /// <summary>原版国家底栏也引用此模板，先放入未激活的模板库再替换副本上的组件。</summary>
+    /// <param name="source">原版共享的国家特性按钮。</param>
+    private static SectTraitButton CloneButton(KingdomTraitButton source)
     {
         if (source == null) return null;
-
-        SectTraitButton target = source.GetComponent<SectTraitButton>() ?? source.gameObject.AddComponent<SectTraitButton>();
-        if (!replacedButtons.Contains(source))
-        {
-            replacedButtons.Add(source);
-        }
-
+        var copy = Object.Instantiate(source, ModClass.I.PrefabLibrary, false);
+        var target = copy.gameObject.AddComponent<SectTraitButton>();
+        Object.DestroyImmediate(copy);
         return target;
     }
 
-    private static SectTraitEditorButton ReplaceEditorButton(KingdomTraitEditorButton source, List<KingdomTraitButton> replacedButtons)
+    /// <summary>编辑按钮与特性按钮在同一物体上，整体复制以保留选中图标的内部引用。</summary>
+    /// <param name="source">原版共享的国家特性编辑按钮。</param>
+    private static SectTraitEditorButton CloneEditorButton(KingdomTraitEditorButton source)
     {
         if (source == null) return null;
-
-        SectTraitEditorButton target = source.GetComponent<SectTraitEditorButton>() ?? source.gameObject.AddComponent<SectTraitEditorButton>();
-        target.selected_icon = source.selected_icon;
-        target.augmentation_button = ReplaceButton(source.augmentation_button, replacedButtons);
-
-        Object.DestroyImmediate(source);
+        var copy = Object.Instantiate(source, ModClass.I.PrefabLibrary, false);
+        var target = copy.gameObject.AddComponent<SectTraitEditorButton>();
+        target.selected_icon = copy.selected_icon;
+        target.augmentation_button = copy.gameObject.AddComponent<SectTraitButton>();
+        Object.DestroyImmediate(copy.GetComponent<KingdomTraitButton>());
+        Object.DestroyImmediate(copy);
         return target;
     }
 
-    private static SectTraitGroupElement ReplaceGroup(KingdomTraitGroupElement source)
+    /// <summary>为宗门单独复制分组标题、计数器和按钮容器。</summary>
+    /// <param name="source">原版共享的国家特性分组。</param>
+    private static SectTraitGroupElement CloneGroup(KingdomTraitGroupElement source)
     {
         if (source == null) return null;
-
-        SectTraitGroupElement target = source.GetComponent<SectTraitGroupElement>() ?? source.gameObject.AddComponent<SectTraitGroupElement>();
-        source.CopyCompatibleSerializedFieldsTo(target);
-
-        Object.DestroyImmediate(source);
+        var copy = Object.Instantiate(source, ModClass.I.PrefabLibrary, false);
+        var target = copy.gameObject.AddComponent<SectTraitGroupElement>();
+        copy.CopyCompatibleSerializedFieldsTo(target);
+        Object.DestroyImmediate(copy);
         return target;
-    }
-
-    private static void DestroyReplacedButtons(List<KingdomTraitButton> replacedButtons)
-    {
-        for (int i = 0; i < replacedButtons.Count; i++)
-        {
-            KingdomTraitButton button = replacedButtons[i];
-            if (button != null)
-            {
-                Object.DestroyImmediate(button);
-            }
-        }
     }
 
     private static void SetImageSprite(Transform transform, Sprite sprite)

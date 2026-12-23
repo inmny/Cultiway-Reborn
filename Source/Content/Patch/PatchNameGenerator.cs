@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using Cultiway.Content.Const;
 using Cultiway.Content.Names;
 using HarmonyLib;
 
@@ -18,14 +16,11 @@ namespace Cultiway.Content.Patch;
 /// </summary>
 internal static class PatchNameGenerator
 {
-    /// <summary>与换装循环一致的默认风格：未选过服饰风格时按“通用”命名。</summary>
-    private const string DefaultStyleKey = "1";
-
     [HarmonyPrefix, HarmonyPatch(typeof(NameGenerator), nameof(NameGenerator.generateName))]
     private static bool generateName_prefix(Actor pActor, MetaType pType, ActorSex pSex, ref string __result)
     {
         if (pActor == null) return true;
-        if (!TryResolveStyleKey(pActor, out string style_key)) return true;
+        if (!TryResolveStyleKey(pActor, pType, out string style_key)) return true;
         if (!EasternHumanNameLibrary.TryGet(style_key, out NameStyleData data)) return true;
 
         string name = EasternHumanNameComposer.Compose(data, pType, pSex);
@@ -40,7 +35,7 @@ internal static class PatchNameGenerator
     {
         // 亚种按种族资产判断是否东人，风格跟随文化解析。
         if (pAsset?.id != Actors.EasternHuman.id) return true;
-        if (!TryResolveSubspeciesStyleKey(pTile, out string style_key)) return true;
+        string style_key = ResolveSubspeciesStyleKey(pTile);
         if (!EasternHumanNameLibrary.TryGet(style_key, out NameStyleData data)) return true;
 
         string name = EasternHumanNameComposer.Compose(data, MetaType.Subspecies, ActorSex.None);
@@ -61,10 +56,11 @@ internal static class PatchNameGenerator
 
     /// <summary>
     /// 亚种的服饰风格跟随文化：出生地所在城市的文化优先，
-    /// 其次世界上第一个东人文化；都找不到（如世界初生时）用 <see cref="DefaultStyleKey"/>。
+    /// 其次世界上第一个东人文化，都找不到时用通用风格。
     /// 该文化没选过风格时同样落到默认风格。
     /// </summary>
-    private static bool TryResolveSubspeciesStyleKey(WorldTile pTile, out string style_key)
+    /// <param name="pTile">亚种出生地。</param>
+    private static string ResolveSubspeciesStyleKey(WorldTile pTile)
     {
         Culture culture = pTile?.zone_city?.culture;
         if (culture == null && World.world != null)
@@ -79,25 +75,16 @@ internal static class PatchNameGenerator
             }
         }
 
-        style_key = DefaultStyleKey;
-        if (culture != null)
-        {
-            culture.data.get(ContentCultureDataKeys.SkinID_int, out int skin_id, -1);
-            if (skin_id >= 0 && EasternHumanSkinStyles.TryGetKey(skin_id, out string key))
-            {
-                style_key = key;
-            }
-        }
-
-        return true;
+        return EasternHumanNameLibrary.StyleOf(culture);
     }
 
     /// <summary>
-    /// 解析该名称应使用的服饰风格。按顺序确定种族与文化来源：
-    /// 单位自身文化 → 双亲文化（对齐原版 NameGenerator 的无文化回退）→ 单位自身种族；
-    /// 种族不是东人返回 false。文化不存在或未选风格时用 <see cref="DefaultStyleKey"/>。
+    /// 人名按本人种族判断，其他名称沿用文化的起源种族。缺少文化时参考双亲。
     /// </summary>
-    private static bool TryResolveStyleKey(Actor pActor, out string style_key)
+    /// <param name="pActor">发起取名的单位。</param>
+    /// <param name="pType">名称类别。</param>
+    /// <param name="style_key">选中的东人词库。</param>
+    private static bool TryResolveStyleKey(Actor pActor, MetaType pType, out string style_key)
     {
         style_key = null;
         Culture culture = pActor.culture;
@@ -113,14 +100,10 @@ internal static class PatchNameGenerator
             }
         }
 
-        string race_id = culture != null ? culture.getActorAsset()?.id : pActor.asset?.id;
+        string race_id = pType == MetaType.Unit || culture == null ? pActor.asset?.id : culture.getActorAsset()?.id;
         if (race_id != Actors.EasternHuman.id) return false;
 
-        int skin_id = -1;
-        culture?.data.get(ContentCultureDataKeys.SkinID_int, out skin_id, -1);
-        style_key = skin_id >= 0 && EasternHumanSkinStyles.TryGetKey(skin_id, out string key)
-            ? key
-            : DefaultStyleKey;
+        style_key = EasternHumanNameLibrary.StyleOf(culture);
         return true;
     }
 }

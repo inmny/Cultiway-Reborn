@@ -6,5 +6,5 @@
     "GUID": "CULTIWAY",
     "RepoUrl": "https://github.com/inmny/Cultiway-Reborn",
     "iconPath": "icon.png",
-    "OptionalDependencies": ["s3cond2.worldfall"]
+    "OptionalDependencies": ["s3cond2.worldfall", "CHINESENAME"]
 }
