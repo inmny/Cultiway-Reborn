@@ -26,7 +26,7 @@ internal sealed class LegacyGroundTravel(SkillVfxElementAsset element, float sta
     {
         var skill = emission.SkillContainer;
         SkillEntityAsset asset = skill.GetComponent<SkillContainer>().Asset;
-        if (emission.RuntimeData.WorldScope != null || asset.WorldVisualProfile?.SuppressDefaultFlyOver == true ||
+        if (emission.RuntimeData.WorldScope != null ||
             !asset.PrefabEntity.HasComponent<ColliderSphere>()) return null;
         string trajectory = SkillBlueprintTrajectory.ResolveEffectiveId(skill);
         var manager = ModClass.I.SkillServices;

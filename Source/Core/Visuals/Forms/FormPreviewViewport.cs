@@ -74,7 +74,8 @@ internal sealed class FormPreviewViewport : IDisposable
         {
             // 地图画法按俯视方向投影。核对立体接触时，让轮廓和器形使用同一份网格姿态。
             bool inspectMesh = showContacts && visual.Resource.Meshes.Length > 0 && visual.PartCount > 0;
-            if (inspectMesh || !PixelFxPresentation.TryPaint(visual, time, pixels)) remaining.Add(visual);
+            if (inspectMesh || !PixelFxPresentation.TryPaint(visual, time, pixels) &&
+                (visual.DynamicGeometry || visual.Resource.Meshes.Length > 0)) remaining.Add(visual);
         }
 
         float size = Mathf.Max(.46f, bounds.extents.magnitude * 1.06f);

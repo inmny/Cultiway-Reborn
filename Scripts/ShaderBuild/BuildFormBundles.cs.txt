@@ -15,9 +15,9 @@ namespace CultiwayAssets.Editor
         /// <summary>需要构建的平台与文件名。</summary>
         private static readonly (BuildTarget Target, string Name)[] Targets =
         {
-            (BuildTarget.StandaloneLinux64, "cultiway_forms_linux"),
-            (BuildTarget.StandaloneWindows64, "cultiway_forms_windows"),
-            (BuildTarget.StandaloneOSX, "cultiway_forms_osx")
+            (BuildTarget.StandaloneLinux64, "cultiway_surfaces_linux"),
+            (BuildTarget.StandaloneWindows64, "cultiway_surfaces_windows"),
+            (BuildTarget.StandaloneOSX, "cultiway_surfaces_osx")
         };
 
         /// <summary>读取模组目录，导入几何，保存纯部位描述，再构建发布资源。</summary>
@@ -26,10 +26,8 @@ namespace CultiwayAssets.Editor
             string[] args = Environment.GetCommandLineArgs();
             string root = args[Array.IndexOf(args, "-cultiwayRoot") + 1];
             string source = Path.Combine(root, "artifacts/skill_rebuild/form_sources");
-            string manifest = Path.Combine(root, "Content/Forms");
-            string shapes = Path.Combine(root, "Content/AbilityShapes");
+            string shapes = Path.Combine(root, "Content/ActionGeometry");
             string output = Path.Combine(root, "Content/AssetBundles");
-            Directory.CreateDirectory(manifest);
             Directory.CreateDirectory(shapes);
             Directory.CreateDirectory(output);
             Directory.CreateDirectory("Assets/Cultiway/Forms");
@@ -38,18 +36,16 @@ namespace CultiwayAssets.Editor
                 "Assets/Cultiway/Shaders/FormSurface.shader", "Assets/Cultiway/Shaders/NativeObject.shader",
                 "Assets/Cultiway/Shaders/FormTransparency.shader"
             };
-            var organMounts = JsonUtility.FromJson<OrganMounts>(File.ReadAllText(Path.Combine(root, "Content/CreatureVisuals/organ_mounts_3d.json")));
-            var models = new HashSet<string>(organMounts.Models.Select(item => item.Form), StringComparer.Ordinal) { "hand", "limb" };
             string[] ids = File.ReadAllLines(Path.Combine(source, "manifest.txt"));
             if (ids.Length == 0 || ids.Distinct().Count() != ids.Length ||
                 ids.Any(id => string.IsNullOrWhiteSpace(id) || Path.GetFileName(id) != id))
                 throw new InvalidDataException("本轮形体清单不完整");
-            var stale = Directory.GetFiles(manifest, "*.json").Concat(Directory.GetFiles(shapes, "*.json"))
+            var stale = Directory.GetFiles(shapes, "*.json")
                 .Select(path => Path.GetFileNameWithoutExtension(path)).Except(ids).ToArray();
             if (stale.Length != 0) throw new InvalidDataException("请先迁移退出发布的形体 " + string.Join(", ", stale));
             string[] sources = ids.OrderBy(id => id, StringComparer.Ordinal)
                 .Select(id => Path.Combine(source, id + ".json")).ToArray();
-            string surfaceFile = Path.Combine(shapes, "surfaces.bin.gz");
+            string surfaceFile = Path.Combine(shapes, "contacts.bin.gz");
             string pending = surfaceFile + ".tmp";
             using (var archive = new BinaryWriter(new GZipStream(File.Create(pending), System.IO.Compression.CompressionLevel.Optimal)))
             {
@@ -61,108 +57,6 @@ namespace CultiwayAssets.Editor
                     if (form.Id != Path.GetFileNameWithoutExtension(file))
                         throw new InvalidDataException("清单与形体编号不符 " + file);
                     WriteSurface(archive, form);
-                    bool retained = models.Contains(form.Id) || form.Held?.Groups?.Length > 0;
-                    IEnumerable<PartSource> displayParts = retained ? form.Parts.SelectMany(p =>
-                        new[] { p }.Concat(p.Details ?? Array.Empty<PartSource>())) : Array.Empty<PartSource>();
-                    foreach (PartSource part in displayParts)
-                    {
-                        if (part.Normals?.Length != part.Positions.Length ||
-                            part.Uv?.Length != part.Positions.Length / 3 * 2)
-                            throw new InvalidDataException(form.Id + "/" + part.Id + "：法线或表面坐标数量与顶点不符");
-                        string path = $"Assets/Cultiway/Forms/{form.Id}_{part.Id}.asset";
-                        Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-                        if (mesh == null)
-                        {
-                            mesh = new Mesh();
-                            AssetDatabase.CreateAsset(mesh, path);
-                        }
-
-                        // 重新导入也从空通道开始，避免已删除的成形或骨架数据留在旧资源。
-                        mesh.Clear(keepVertexLayout: false);
-                        mesh.name = form.Id + "/" + part.Id;
-                        mesh.indexFormat = IndexFormat.UInt32;
-                        mesh.vertices = Enumerable.Range(0, part.Positions.Length / 3).Select(i =>
-                                new Vector3(part.Positions[i * 3], part.Positions[i * 3 + 1], part.Positions[i * 3 + 2]))
-                            .ToArray();
-                        mesh.normals = Enumerable.Range(0, part.Normals.Length / 3).Select(i =>
-                            new Vector3(part.Normals[i * 3], part.Normals[i * 3 + 1], part.Normals[i * 3 + 2])).ToArray();
-                        mesh.uv = Enumerable.Range(0, part.Uv.Length / 2)
-                            .Select(i => new Vector2(part.Uv[i * 2], part.Uv[i * 2 + 1])).ToArray();
-                        if (part.HasBuildData)
-                        {
-                            if (!part.Skin || part.BuildData?.Length != mesh.vertexCount * 4 ||
-                                part.BuildData.Any(v => float.IsNaN(v) || float.IsInfinity(v)))
-                                throw new InvalidDataException(path + "：成形中心或顶点顺序不完整");
-                            var build = new System.Collections.Generic.List<Vector4>(mesh.vertexCount);
-                            for (int i = 0; i < mesh.vertexCount; i++)
-                            {
-                                int at = i * 4;
-                                if (part.BuildData[at + 3] < 0f || part.BuildData[at + 3] > 1f)
-                                    throw new InvalidDataException(path + "：顶点成形顺序无效");
-                                build.Add(new Vector4(part.BuildData[at], part.BuildData[at + 1], part.BuildData[at + 2],
-                                    part.BuildData[at + 3]));
-                            }
-
-                            mesh.SetUVs(4, build);
-                        }
-
-                        if (part.HasSurfaceData)
-                        {
-                            if (part.SurfaceData?.Length != mesh.vertexCount * 2)
-                                throw new InvalidDataException(path + "：局部厚度资料数量不完整");
-                            var surface = new System.Collections.Generic.List<Vector2>(mesh.vertexCount);
-                            for (int i = 0; i < mesh.vertexCount; i++)
-                            {
-                                float thickness = part.SurfaceData[i * 2], foam = part.SurfaceData[i * 2 + 1];
-                                if (float.IsNaN(thickness) || float.IsInfinity(thickness) || thickness < 0f ||
-                                    float.IsNaN(foam) || foam < 0f || foam > 1f)
-                                    throw new InvalidDataException(path + "：局部厚度或泡沫覆盖无效");
-                                surface.Add(new Vector2(thickness, foam));
-                            }
-
-                            mesh.SetUVs(3, surface);
-                        }
-
-                        if (part.Skin)
-                        {
-                            if (part.SkinIndices?.Length != mesh.vertexCount * 4 ||
-                                part.SkinWeights?.Length != mesh.vertexCount * 4)
-                                throw new InvalidDataException(path + "：顶点权重数量不完整");
-                            var indices = new System.Collections.Generic.List<Vector4>(mesh.vertexCount);
-                            var weights = new System.Collections.Generic.List<Vector4>(mesh.vertexCount);
-                            for (int i = 0; i < mesh.vertexCount; i++)
-                            {
-                                int at = i * 4;
-                                float sum = 0f;
-                                for (int j = 0; j < 4; j++)
-                                {
-                                    int index = part.SkinIndices[at + j];
-                                    float weight = part.SkinWeights[at + j];
-                                    if (index < 0 || index >= form.Controls.Length || float.IsNaN(weight) ||
-                                        float.IsInfinity(weight) || weight < 0f)
-                                        throw new InvalidDataException(path + "：控制索引或权重无效");
-                                    sum += weight;
-                                }
-
-                                if (Mathf.Abs(sum - 1f) > .00001f) throw new InvalidDataException(path + "：权重没有归一");
-                                indices.Add(new Vector4(part.SkinIndices[at], part.SkinIndices[at + 1],
-                                    part.SkinIndices[at + 2], part.SkinIndices[at + 3]));
-                                weights.Add(new Vector4(part.SkinWeights[at], part.SkinWeights[at + 1],
-                                    part.SkinWeights[at + 2], part.SkinWeights[at + 3]));
-                            }
-
-                            mesh.SetUVs(1, indices);
-                            mesh.SetUVs(2, weights);
-                        }
-
-                        mesh.triangles = part.Triangles;
-                        mesh.RecalculateBounds();
-                        mesh.RecalculateTangents();
-                        EditorUtility.SetDirty(mesh);
-                        paths.Add(path);
-                        part.MeshAsset = path;
-                    }
-
                     string description = JsonUtility.ToJson(new FormManifest
                     {
                         Version = form.Version,
@@ -173,10 +67,9 @@ namespace CultiwayAssets.Editor
                         Parts = form.Parts.Select(part => new PartManifest
                         {
                             Id = part.Id, Roles = part.Roles, Surface = part.Surface, Pivot = part.Pivot,
-                            MeshAsset = part.MeshAsset, Skin = part.Skin, Control = part.Control,
-                            HasSurfaceData = part.HasSurfaceData, HasBuildData = part.HasBuildData,
+                            Skin = part.Skin, Control = part.Control,
+                            HasBuildData = part.HasBuildData,
                             UseMatterSurface = part.UseMatterSurface,
-                            DetailMeshes = (part.Details ?? Array.Empty<PartSource>()).Select(d => d.MeshAsset).ToArray()
                         }).ToArray(),
                         Anchors = form.Anchors,
                         Grips = form.Grips,
@@ -189,9 +82,8 @@ namespace CultiwayAssets.Editor
                     }, true);
                     // 可选地表遮挡只写给明确声明的资源，既有说明不增加无效字段。
                     if (form.HideBelowGround) description = description.Insert(1, "\n    \"HideBelowGround\": true,");
-                    string destination = Path.Combine(retained ? manifest : shapes, form.Id + ".json");
+                    string destination = Path.Combine(shapes, form.Id + ".json");
                     File.WriteAllText(destination, description);
-                    File.Delete(Path.Combine(retained ? shapes : manifest, form.Id + ".json"));
                 }
             }
             if (File.Exists(surfaceFile)) File.Replace(pending, surfaceFile, null);
@@ -249,6 +141,12 @@ namespace CultiwayAssets.Editor
             output.Write(form.Parts.Length);
             foreach (PartSource part in form.Parts)
             {
+                int count = part.Positions.Length / 3;
+                if (count == 0 || part.Positions.Length % 3 != 0 || part.Triangles.Length % 3 != 0 ||
+                    part.Triangles.Any(i => i < 0 || i >= count) ||
+                    part.Skin && (part.SkinIndices?.Length != 4 * count || part.SkinWeights?.Length != 4 * count) ||
+                    part.HasBuildData && part.BuildData?.Length != 4 * count)
+                    throw new InvalidDataException(form.Id + "/" + part.Id + " 碰撞表面数据不完整");
                 output.Write(part.Id);
                 var points = new Vector3[part.Positions.Length / 3];
                 for (int i = 0; i < points.Length; i++)
@@ -280,14 +178,6 @@ namespace CultiwayAssets.Editor
                 output.Write(point.z);
             }
         }
-
-        /// <summary>当前世界使用的实际器官模型清单。</summary>
-        [Serializable]
-        private sealed class OrganMounts { public OrganMount[] Models; }
-
-        /// <summary>实际器官的稳定形体编号。</summary>
-        [Serializable]
-        private sealed class OrganMount { public string Form; }
 
         /// <summary>制作工具输出的完整几何资料。</summary>
         [Serializable]
@@ -343,17 +233,8 @@ namespace CultiwayAssets.Editor
         [Serializable]
         private sealed class PartSource : PartManifest
         {
-            /// <summary>中景和远景完整几何，低面数部件为空。</summary>
-            public PartSource[] Details;
-
             /// <summary>顶点。</summary>
             public float[] Positions;
-
-            /// <summary>法向。</summary>
-            public float[] Normals;
-
-            /// <summary>表面坐标。</summary>
-            public float[] Uv;
 
             /// <summary>三角形连接。</summary>
             public int[] Triangles;
@@ -364,9 +245,6 @@ namespace CultiwayAssets.Editor
             /// <summary>每顶点四个归一权重。</summary>
             public float[] SkinWeights;
 
-            /// <summary>每顶点的局部厚度及泡沫覆盖。</summary>
-            public float[] SurfaceData;
-
             /// <summary>每顶点成形中心及成形顺序。</summary>
             public float[] BuildData;
         }
@@ -375,9 +253,6 @@ namespace CultiwayAssets.Editor
         [Serializable]
         private class PartManifest
         {
-            /// <summary>中景与远景共享网格路径，完整网格仍由MeshAsset提供。</summary>
-            public string[] DetailMeshes;
-
             /// <summary>部位用途。</summary>
             public string[] Roles;
 
@@ -390,17 +265,11 @@ namespace CultiwayAssets.Editor
             /// <summary>枢轴。</summary>
             public float[] Pivot;
 
-            /// <summary>已构建网格路径。</summary>
-            public string MeshAsset;
-
             /// <summary>整个部件的刚性控制。</summary>
             public string Control;
 
             /// <summary>是否使用顶点蒙皮。</summary>
             public bool Skin;
-
-            /// <summary>是否带局部厚度及泡沫覆盖。</summary>
-            public bool HasSurfaceData;
 
             /// <summary>是否保留逐段成形资料。</summary>
             public bool HasBuildData;

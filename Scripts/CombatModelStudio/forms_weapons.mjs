@@ -72,7 +72,7 @@ export function makeWeaponForms() {
       {Id:'forward',Anchor:'forward',Up:[0,1,0],Diameter:.11,Scale:[.2,.6]}],[],{Groups:['spear'],Scale:.42});
 
   // 细锤柄的简化截面在远景会整段消失，保留原来 288 个三角面。
-  const hammerParts=[{...part('handle',shaft(.06,2.4,.48),'wood'),KeepFullDetail:true},part('head',hammerHead(),'metal'),
+  const hammerParts=[{...part('handle',shaft(.06,2.4,.48),'wood')},part('head',hammerHead(),'metal'),
     part('collar',new T.TorusGeometry(.085,.025,8,20).translate(0,0,1.35),'metal'),
     part('pommel',new T.SphereGeometry(.095,16,8).scale(1,1,1.35).translate(0,0,-.71),'metal')];
   const hammerContacts=[];
@@ -105,7 +105,7 @@ export function makeWeaponForms() {
   axeOutline.closePath();
   const axeHead = new T.ExtrudeGeometry(axeOutline,{depth:.082,bevelEnabled:true,bevelSize:.034,
     bevelThickness:.034,bevelSegments:2,curveSegments:8,steps:1}).translate(0,0,-.041).rotateX(Math.PI/2);
-  const axeParts = [{...part('haft',shaft(.062,2.48,.43),'wood'),KeepFullDetail:true},
+  const axeParts = [{...part('haft',shaft(.062,2.48,.43),'wood')},
     part('blade',axeHead,'metal'),
     part('socket',new T.CylinderGeometry(.11,.10,.52,16).rotateX(Math.PI/2).translate(0,0,1.59),'metal'),
     part('heel',new T.CylinderGeometry(.074,.075,.15,16).rotateX(Math.PI/2).translate(0,0,-.74),'metal')];

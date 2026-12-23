@@ -184,12 +184,7 @@ internal static class FormationTargetConstruction
                 {
                     new ConstructionNode
                     {
-                        PixelPainter = painter ?? matter switch
-                        {
-                            "earth" => OfficialEffects.StoneBurst,
-                            "fire" => OfficialEffects.EmberBurst,
-                            _ => null
-                        },
+                        PixelPainter = painter,
                         Id = "burst", Form = form, Matter = matter, Scale = Mathf.Min(1.5f, 1f / radius), Volume = 0f,
                         ContactRole = ConstructionContactRole.Decoration, ActiveUntil = duration * .52f,
                         Operations = new[]

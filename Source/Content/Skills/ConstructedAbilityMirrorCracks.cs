@@ -130,7 +130,6 @@ public sealed partial class ConstructedAbilityService
                 MirrorCrackConfirmed?.Invoke(new ConstructedMirrorCrack(running.Id, hit.TargetID, arrival.Part,
                     mirrorPoint, original, clock, settlement));
                 if (generation != worldGeneration) return;
-                MirrorContactFeedback(mirrorPoint, original, settlement);
                 if (!receiver.isAlive() || receiver.data?.id != hit.TargetID || !running.Cast.IsNodePresent(node))
                 {
                     crack.Stopped = true;
@@ -141,15 +140,5 @@ public sealed partial class ConstructedAbilityService
             BreakMirror(crack, clock);
             running.Cast.EndNode(node);
         }
-    }
-
-    /// <summary>原身与镜面用同一份实际伤害或护盾消耗发生局部碎光。</summary>
-    private static void MirrorContactFeedback(Vector3 mirror, Vector3 original, DamageSettlement result)
-    {
-        if (result.HealthLost <= 0 && result.ShieldAbsorbed <= 0f) return;
-        Color colour = result.ShieldAbsorbed > 0f ? new Color(.32f, .67f, .85f, .88f) : new Color(.92f, .94f, 1f, .94f);
-        Vector3 upward = new(.08f, -.10f, .62f);
-        SpatialVisualEffects.Particle(mirror, upward, colour, .13f, .19f, SpatialParticleMaterial.Fragment, -2f);
-        SpatialVisualEffects.Particle(original, -upward * .22f, colour, .16f, .22f, SpatialParticleMaterial.Fragment, -2f);
     }
 }

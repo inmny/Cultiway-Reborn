@@ -76,7 +76,7 @@ export function makeSwordCurtain(sword, distantGrip) {
         normals.push(...new T.Vector3(...source.Normals.slice(j,j+3)).applyQuaternion(rotation).toArray().map(round));
       }
       parts.push({...source,Id:`${id}_${source.Id}`,Positions:positions,Normals:normals,Triangles:[...source.Triangles],
-        Pivot:[x,0,0],Control:id,Roles:undefined,Details:undefined});
+        Pivot:[x,0,0],Control:id,Roles:undefined});
     }
     for(const source of sword.Contacts) contacts.push({...source,Id:`${id}_${source.Id}`,Part:offset+source.Part,
       A:transform(source.A),B:transform(source.B),Radius:source.Radius*scale,AControl:id,BControl:id});

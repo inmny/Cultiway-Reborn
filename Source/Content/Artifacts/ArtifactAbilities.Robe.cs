@@ -321,79 +321,8 @@ public partial class ArtifactAbilities
 
     private static void ConfigureRobeAbilityVisuals()
     {
-        ConfigureCloudRobeShieldVisuals();
-        ConfigureHeavenlyConcealmentVisuals();
-        ConfigureDamageDiversionVisuals();
-    }
-
-    private static void ConfigureCloudRobeShieldVisuals()
-    {
-        var ward = new ArtifactLocalVisualCue(ArtifactLocalVisualKind.FoldedShield)
-        {
-            anchor = ArtifactVisualAnchorKind.Controller,
-            color_role = ArtifactVisualColorRole.Primary,
-            alpha = .84f,
-        };
-        CloudRobeShield.Visualize(Theme(SkillVfxElements.Water.AccentColor)
-            .Loop("cloud_robe_shield", ward, HasRecoveringShield, "artifact.cloud_robe_shield",
-                ArtifactVisualStackPolicy.Strongest, RecoveringShieldRatio)
-            .Signal(ArtifactVisualChannels.Guard, ShieldImpact(.08f), .27f,
-                "artifact.cloud_robe_shield.hit", ArtifactVisualStackPolicy.Strongest));
-    }
-
-    private static void ConfigureHeavenlyConcealmentVisuals()
-    {
-        ArtifactLocalVisualCue veil = new(ArtifactLocalVisualKind.Veil)
-        {
-            anchor = ArtifactVisualAnchorKind.Controller,
-            color_role = ArtifactVisualColorRole.Primary,
-            alpha = .88f,
-        };
-        ArtifactLocalVisualCue fold = new(ArtifactLocalVisualKind.Veil)
-        {
-            anchor = ArtifactVisualAnchorKind.Point,
-            color_role = ArtifactVisualColorRole.Glow,
-            scale = .067f,
-            alpha = .8f,
-            loop = false,
-        };
-        ArtifactLocalVisualCue reveal = new(ArtifactLocalVisualKind.Veil)
-        {
-            anchor = ArtifactVisualAnchorKind.Controller,
-            color_role = ArtifactVisualColorRole.Primary,
-            scale = .11f,
-            alpha = .72f,
-            loop = false,
-        };
-        HeavenlyConcealment.Visualize(
-            Theme(SkillVfxElements.Wind.AccentColor)
-                .Loop(
-                    "heavenly_concealment",
-                    veil,
-                    IsActivityActive,
-                    "artifact.heavenly_concealment",
-                    ArtifactVisualStackPolicy.Strongest
-                )
-                .Signal(ArtifactVisualChannels.Guard, fold, .24f, "artifact.heavenly_concealment.hit",
-                    ArtifactVisualStackPolicy.SinglePerController, spatialOnly: true)
-                .Signal("veil_reveal", reveal, .28f, spatialOnly: true)
-        );
-    }
-
-    private static void ConfigureDamageDiversionVisuals()
-    {
-        var diversion = new ArtifactLocalVisualCue(ArtifactLocalVisualKind.WindFold)
-        {
-            anchor = ArtifactVisualAnchorKind.Point,
-            color_role = ArtifactVisualColorRole.Primary,
-            scale = .11f,
-            alpha = .84f,
-            loop = false,
-        };
-        DamageDiversion.Visualize(
-            Theme(SkillVfxElements.Wind.AccentColor)
-                .Signal(ArtifactVisualChannels.Counter, diversion, .34f)
-                .Signal(ArtifactVisualChannels.Hit, ShieldImpact(.10f), .24f)
-        );
+        CloudRobeShield.Visualize(Theme(SkillVfxElements.Water.AccentColor));
+        HeavenlyConcealment.Visualize(Theme(SkillVfxElements.Wind.AccentColor));
+        DamageDiversion.Visualize(Theme(SkillVfxElements.Wind.AccentColor));
     }
 }

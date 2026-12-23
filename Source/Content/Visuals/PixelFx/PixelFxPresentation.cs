@@ -23,15 +23,11 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static readonly List<PixelDraw> shapes = new();
     /// <summary>原版身体、装备等仍使用原来的表面。</summary>
     private static readonly List<FormVisualInstance> retained = new();
-    /// <summary>旧稳定形体编号已解析出的共用画法。</summary>
-    private static readonly Dictionary<string, string> shapeKeys = new(StringComparer.Ordinal);
     /// <summary>正式施放对应的可持续运行的作者效果。</summary>
     private static readonly Dictionary<long, long> effects = new();
     /// <summary>自主画法从本次受理时点开始推进。</summary>
     private static readonly Dictionary<long, ConstructedCastStarted> castStarts = new();
     private static readonly Dictionary<long, ActorProjection.Pose> afterimages = new();
-    /// <summary>同一次世界推进合并邻近地块的视觉余势。</summary>
-    private static readonly HashSet<(long, int, int, int)> worldBursts = new();
     /// <summary>与当前共同画面配对的世界地表。</summary>
     private static AbilityHeightField terrain;
     /// <summary>只引用本轮已发布的构造快照，和正常画面一起退场。</summary>
@@ -85,7 +81,6 @@ public sealed partial class PixelFxPresentation : ICanInit
         RiceArtCast.Register();
         CityArtCast.Register();
         PixelFxCreationDraw.Init(CreationAlgorithms);
-        new OfficialEffects().Register(runtime.Registry);
         FormationField.Register(runtime.Registry);
         FormationInk.Register(runtime.Registry);
         runtime.Error += error => UnityEngine.Debug.LogException(error);
@@ -134,9 +129,7 @@ public sealed partial class PixelFxPresentation : ICanInit
 
         forms = sources;
         terrain = ground;
-        SpatialVisualEffects.BeginFrame();
         runtime.Publish(time, shapes);
-        worldBursts.Clear();
         return retained.Count == sources.Length ? sources : retained.ToArray();
     }
 
@@ -150,7 +143,7 @@ public sealed partial class PixelFxPresentation : ICanInit
 
         string surface = instance.Resource.PartCount == 0 ? instance.Surface : instance.SurfaceFor(0);
         string appearance = surface ?? instance.Matter?.Id ?? id;
-        Rgba32 palette = OfficialEffects.ColorFor(FormResource.MaterialFamily(appearance));
+        Rgba32 palette = EffectPalette.ColorFor(FormResource.MaterialFamily(appearance));
         if ((instance.Dye ?? instance.Tint) is Color explicitTint)
         {
             Color32 color = explicitTint;
@@ -200,15 +193,10 @@ public sealed partial class PixelFxPresentation : ICanInit
             }
             else
             {
-                if (!shapeKeys.TryGetValue(id, out string key)) shapeKeys.Add(id, key = OfficialEffects.ShapeFor(id));
-                if (key == null || key == chosen || !TryDraw(key, in pose, output))
-                {
-                    if (PixelFxExport.Recording)
-                        PixelFxExport.Drawn(cast.SourceId, instance.CastId, cast.AbilityId, id, "model",
-                            transform.MultiplyPoint3x4(bounds.center), size, fallback || key != null);
-                    return false;
-                }
-                painter = key;
+                if (PixelFxExport.Recording && (instance.DynamicGeometry || instance.Resource.Meshes.Length > 0))
+                    PixelFxExport.Drawn(cast.SourceId, instance.CastId, cast.AbilityId, id, "model",
+                        transform.MultiplyPoint3x4(bounds.center), size, fallback);
+                return false;
             }
         }
         if (PixelFxExport.Recording)
@@ -239,7 +227,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         try
         {
             effects[value.CastId] = runtime.Play(factory,
-                new EffectStart(input, OfficialEffects.ColorFor(value.AbilityId), unchecked((int)value.CastId)));
+                new EffectStart(input, EffectPalette.ColorFor(value.AbilityId), unchecked((int)value.CastId)));
         }
         catch (Exception error)
         {
@@ -263,7 +251,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         };
         if (!kind.HasValue) return;
         Signal(value.CastId, value.AbilityId, value.WorldTime, value.Fact.Point, Vector3.zero,
-            kind.Value, kind == EffectEventKind.Released && value.Fact.Node < 0, 1, value.Fact.Node,
+            kind.Value, 1, value.Fact.Node,
             value.Fact.Instance, value.SourceId, value.Fact.TargetId, value.Fact.Marker);
     }
 
@@ -273,11 +261,11 @@ public sealed partial class PixelFxPresentation : ICanInit
         bool blocked = value.Result is ApplyAttackState.Block or ApplyAttackState.Deflect;
         if (!blocked && value.Result != ApplyAttackState.Hit) return;
         Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
-            blocked ? EffectEventKind.Clash : EffectEventKind.Contact, true, 1f, value.Node,
+            blocked ? EffectEventKind.Clash : EffectEventKind.Contact, 1f, value.Node,
             value.TargetContactNumber, value.SourceId, value.TargetId);
         if (value.Damage.HealthLost > 0)
             Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
-                EffectEventKind.Damage, false, value.Damage.HealthLost, value.Node,
+                EffectEventKind.Damage, value.Damage.HealthLost, value.Node,
                 value.TargetContactNumber, value.SourceId, value.TargetId);
     }
 
@@ -286,29 +274,28 @@ public sealed partial class PixelFxPresentation : ICanInit
     {
         if (value.Damage.HealthLost > 0)
             Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
-                EffectEventKind.Damage, false, value.Damage.HealthLost, value.Node, value.TargetContactNumber,
+                EffectEventKind.Damage, value.Damage.HealthLost, value.Node, value.TargetContactNumber,
                 value.SourceId, value.TargetId);
     }
 
-    /// <summary>同一次交锋只绘制一份共用接触余势。</summary>
+    /// <summary>向交锋双方分发各自的接触事件。</summary>
     private static void Clash(ConstructedClash value)
     {
-        Signal(value.LeftCast, "clash", value.WorldTime, value.Position, value.Normal, EffectEventKind.Clash, true, 2f);
-        Signal(value.RightCast, "clash", value.WorldTime, value.Position, -value.Normal, EffectEventKind.Clash, false, 2f);
+        Signal(value.LeftCast, "clash", value.WorldTime, value.Position, value.Normal, EffectEventKind.Clash, 2f);
+        Signal(value.RightCast, "clash", value.WorldTime, value.Position, -value.Normal, EffectEventKind.Clash, 2f);
     }
 
     /// <summary>反射使用正式的反射方向。</summary>
     private static void Reflection(ConstructedReflection value) =>
         Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.OutgoingVelocity,
-            EffectEventKind.Reflected, true, 1.3f);
+            EffectEventKind.Reflected, 1.3f);
 
-    /// <summary>真实地块接触后才开始显示地面余势。</summary>
+    /// <summary>将真实地块变化交给本次施放。</summary>
     private static void WorldContact(ConstructedWorldContact value)
     {
         if (!value.TriggerOnly && !value.Result.Changed) return;
-        bool draw = worldBursts.Add((value.CastId, value.Node, value.X >> 2, value.Y >> 2));
         Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
-            EffectEventKind.WorldResult, draw, .8f);
+            EffectEventKind.WorldResult, .8f);
     }
 
     /// <summary>结束消息可交付余势，清掉对应施放的持续实例。</summary>
@@ -323,25 +310,15 @@ public sealed partial class PixelFxPresentation : ICanInit
         runtime.End(effect, in input);
     }
 
-    /// <summary>分发给一次施放与可独立结束的局部效果。</summary>
+    /// <summary>向已登记的施放分发事件并记录实机回执。</summary>
     private static void Signal(long cast, string ability, double time, Vector3 point, Vector3 direction,
-        EffectEventKind kind, bool local, float strength, int node = -1, int sequence = 0,
+        EffectEventKind kind, float strength, int node = -1, int sequence = 0,
         long source = 0, long target = 0, string marker = null)
     {
         var value = new EffectEvent(kind, time, PixelFxMeshView.Shared(point), PixelFxMeshView.Shared(direction),
             strength, node, sequence, source, target, marker);
         PixelFxExport.Note(ability, cast, in value);
         if (effects.TryGetValue(cast, out long effect)) runtime.Send(effect, in value);
-        if (!local) return;
-        try
-        {
-            runtime.Play("cultiway:contact", new EffectStart(value, OfficialEffects.ColorFor(ability),
-                unchecked((int)cast + (int)(time * 879) + Mathf.RoundToInt(point.x * 137 + point.y * 31))));
-        }
-        catch (Exception error)
-        {
-            if (failed.Add("cultiway:contact")) UnityEngine.Debug.LogException(error);
-        }
     }
 
     /// <summary>切换世界时丢掉全部状态和等待确认的旧结果。</summary>
@@ -358,7 +335,6 @@ public sealed partial class PixelFxPresentation : ICanInit
         castStarts.Clear();
         afterimages.Clear();
         ActorProjection.Clear();
-        worldBursts.Clear();
         failed.Clear();
         failedPainters.Clear();
         forms = Array.Empty<FormVisualInstance>();

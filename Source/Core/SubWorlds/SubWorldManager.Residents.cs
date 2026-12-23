@@ -87,18 +87,6 @@ internal sealed partial class SubWorldManager
                 if (animation.LandingEffect is { } effect)
                     Content.SubWorlds.SubWorldContent.Impact(visitor.Runtime, actor,
                         visitor.Local.GetComponent<Components.Position>().value, effect, 5);
-                if (animation.Vertical && TryProject(actor, out var point))
-                {
-                    for (int n = 0; n < 24; n++)
-                    {
-                        float angle = n * 2.4f;
-                        float speed = 1.5f + n % 5;
-                        var velocity = new UnityEngine.Vector3(UnityEngine.Mathf.Cos(angle) * speed,
-                            UnityEngine.Mathf.Sin(angle) * speed, 2 + n % 4);
-                        Visuals.SpatialVisualEffects.Particle(point, velocity, new UnityEngine.Color(1f, .57f, .19f),
-                            .12f + n % 3 * .045f, .48f, gravity: 10f);
-                    }
-                }
                 actor.checkDeath();
             }
             Return(visitor, null);

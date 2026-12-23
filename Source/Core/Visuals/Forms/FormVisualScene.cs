@@ -160,7 +160,7 @@ public readonly struct FormVisualInstance
     /// <summary>两端显示共用同一份已发布几何。</summary>
     /// <param name="part">实际部件。</param>
     /// <param name="level">已经按实际视点确定的显示等级。</param>
-    internal Mesh MeshFor(int part, int level = 0) => Geometry ?? (Layer == null ? Resource.DetailMesh(part, level) : FormLayerMeshes.Get(Layer));
+    internal Mesh MeshFor(int part, int level = 0) => Geometry ?? (Layer == null ? Resource.Meshes[part] : FormLayerMeshes.Get(Layer));
 }
 
 /// <summary>保存最后一次完整发布的形体状态，不持有动作时钟或游戏修改入口。</summary>

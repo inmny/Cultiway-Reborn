@@ -436,47 +436,8 @@ public partial class ArtifactAbilities
         _ => default,
     };
 
-    private static void ConfigureGourdAbilityVisuals() => ConfigureSpiritGourdReserveVisuals();
-
-    private static void ConfigureSpiritGourdReserveVisuals()
+    private static void ConfigureGourdAbilityVisuals()
     {
-        ArtifactLocalVisualCue reserve = new(ArtifactLocalVisualKind.GatheredWakan)
-        {
-            anchor = ArtifactVisualAnchorKind.Artifact,
-            offset = new Vector3(0f, 0f, .21f),
-            scale = .058f,
-            alpha = .78f,
-        };
-        ArtifactLocalVisualCue intake = new(ArtifactLocalVisualKind.GatheredWakan)
-        {
-            anchor = ArtifactVisualAnchorKind.Artifact,
-            color_role = ArtifactVisualColorRole.Primary,
-            offset = new Vector3(0f, 0f, .24f),
-            scale = .088f,
-            alpha = .92f,
-            loop = false,
-        };
-        ArtifactLocalVisualCue release = new(ArtifactLocalVisualKind.GatheredWakan)
-        {
-            anchor = ArtifactVisualAnchorKind.Controller,
-            color_role = ArtifactVisualColorRole.Glow,
-            offset = new Vector3(0f, 0f, .05f),
-            scale = .083f,
-            alpha = .86f,
-            loop = false,
-        };
-        SpiritGourdReserve.Visualize(
-            Theme(SkillVfxElements.Water.AccentColor)
-                .Loop(
-                    "spirit_gourd_reserve",
-                    reserve,
-                    context => ResolveStoredRatio(context, ArtifactStorageOperations.Wakan) > 0.02f,
-                    "artifact.spirit_gourd_reserve",
-                    ArtifactVisualStackPolicy.Strongest,
-                    context => ResolveStoredRatio(context, ArtifactStorageOperations.Wakan)
-                )
-                .Signal(ArtifactVisualChannels.Store, intake, .25f)
-                .Signal(ArtifactVisualChannels.Restore, release, .34f)
-        );
+        SpiritGourdReserve.Visualize(Theme(SkillVfxElements.Water.AccentColor));
     }
 }

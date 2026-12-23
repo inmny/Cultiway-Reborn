@@ -77,12 +77,6 @@ public sealed class FormPartDescription
     /// <summary>局部控制枢轴。</summary>
     public float[] Pivot;
 
-    /// <summary>资源包中的网格路径。</summary>
-    public string MeshAsset;
-
-    /// <summary>中景和远景共享网格，空值表示该部件保留完整几何。</summary>
-    public string[] DetailMeshes = Array.Empty<string>();
-
     /// <summary>整个刚性部件随动的控制，空值留在模型空间。</summary>
     public string Control;
 
@@ -418,15 +412,6 @@ public sealed partial class FormResource
     internal FormPartGeometry GeometryForPart(int part) =>
         geometry[part] ??= new FormPartGeometry(Description.Parts[part], Meshes[part]);
 
-    /// <summary>只用于显示的中远景几何，实际作用始终使用原完整资料。</summary>
-    private readonly Mesh[][] detailMeshes;
-
-    /// <summary>按已确定的显示等级取得共享几何，不读取磁盘或改变实际姿态。</summary>
-    /// <param name="part">真实部件索引。</param><param name="level">近、中、远分别为0、1、2。</param>
-    public Mesh DetailMesh(int part, int level) => level == 0 || detailMeshes[part].Length == 0
-        ? Meshes[part]
-        : detailMeshes[part][level - 1];
-
     /// <summary>工作计算使用的不可变骨架资料。</summary>
     public readonly FormRig Rig;
 
@@ -543,35 +528,8 @@ public sealed partial class FormResource
                                             description.Parts.Any(part =>
                                                 !part.Skin && string.IsNullOrEmpty(part.Control))))
             throw new InvalidDataException(description.Id + "：贴地资源需要为所有部件绑定骨架或控制点");
-        detailMeshes = new Mesh[meshes.Length][];
         for (int i = 0; i < PartCount; i++)
-        {
-            FormPartDescription part = description.Parts[i];
-            PartControls[i] = Rig.Control(part.Control);
-            if (meshes.Length == 0) continue;
-            string[] paths = part.DetailMeshes ?? Array.Empty<string>();
-            if (paths.Length != 0 && paths.Length != 2)
-                throw new InvalidDataException(description.Id + "/" + part.Id + "：显示细节需要同时提供中景和远景网格");
-            detailMeshes[i] = paths.Select(Generation.LoadOwned<Mesh>).ToArray();
-            foreach (Mesh mesh in new[] { meshes[i] }.Concat(detailMeshes[i]))
-            {
-                if (mesh.uv.Length != mesh.vertexCount || mesh.normals.Length != mesh.vertexCount)
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：显示细节缺少表面坐标或法线");
-                if (part.HasSurfaceData &&
-                    mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord3) != 2)
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：缺少局部厚度资料");
-                if (part.HasBuildData && (!part.Skin ||
-                                          mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute
-                                              .TexCoord4) != 4))
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：逐段成形需要骨架与截面中心资料");
-                if (part.Skin && (Rig.Count == 0 || !string.IsNullOrEmpty(part.Control) ||
-                                  mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord1) !=
-                                  4 ||
-                                  mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord2) !=
-                                  4))
-                    throw new InvalidDataException(description.Id + "/" + part.Id + "：蒙皮缺少骨架、权重或混用刚性控制");
-            }
-        }
+            PartControls[i] = Rig.Control(description.Parts[i].Control);
 
         Anchors = new FormAnchorBinding[description.Anchors.Length];
         for (int i = 0; i < Anchors.Length; i++)
@@ -742,7 +700,7 @@ internal sealed partial class FormResourceGeneration
 
     /// <summary>预读本版本的可取样表面和形体范围。</summary>
     /// <param name="directory">数值形体资料所在目录。</param>
-    internal void LoadGeometry(string directory) => geometry = FormPartGeometry.ReadArchive(Path.Combine(directory, "surfaces.bin.gz"));
+    internal void LoadGeometry(string directory) => geometry = FormPartGeometry.ReadArchive(Path.Combine(directory, "contacts.bin.gz"));
 
     /// <summary>读取一个已构建形体，资源边界出错时给出具体路径。</summary>
     /// <param name="id">形体资源文件名，不带路径和扩展名。</param>
@@ -751,7 +709,7 @@ internal sealed partial class FormResourceGeneration
         if (forms.TryGetValue(id, out FormResource found)) return found;
         if (complete) throw new InvalidDataException("当前资源版本没有形体：" + id + "；可用形体：" + string.Join("、", Ids));
         if (id != Path.GetFileName(id)) throw new ArgumentException("形体编号不能包含路径", nameof(id));
-        string path = FormResources.DescriptionPath(ModClass.I.GetDeclaration().FolderPath, id, out bool numerical);
+        string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "ActionGeometry", id + ".json");
         FormDescription data = JsonConvert.DeserializeObject<FormDescription>(File.ReadAllText(path));
         if (data?.Version != FormDescription.FormatVersion || data.Id != id || data.Parts == null ||
             data.Anchors == null || data.Contacts == null)
@@ -760,7 +718,6 @@ internal sealed partial class FormResourceGeneration
         if (!geometry.TryGetValue(id, out FormPartGeometry[] parts) || parts.Length != data.Parts.Length)
             throw new InvalidDataException("部位取样资料不完整：" + path);
         geometry.Remove(id);
-        var meshes = numerical ? Array.Empty<Mesh>() : new Mesh[data.Parts.Length];
         var ids = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < parts.Length; i++)
         {
@@ -768,17 +725,13 @@ internal sealed partial class FormResourceGeneration
             if (!ids.Add(part.Id) || part.Pivot?.Length != 3 || part.Id != parts[i].Id ||
                 part.Skin != (parts[i].Weights != null) || part.HasBuildData != (parts[i].Builds != null))
                 throw new InvalidDataException("重复部位或缺少三维枢轴：" + path + "/" + part.Id);
-            if (numerical) continue;
-            meshes[i] = LoadOwned<Mesh>(part.MeshAsset);
-            if (meshes[i] == null || meshes[i].uv.Length != meshes[i].vertexCount)
-                throw new InvalidDataException("网格缺失或表面坐标不完整：" + part.MeshAsset);
         }
 
         foreach (FormAnchorDescription anchor in data.Anchors)
             if (anchor.Part < 0 || anchor.Part >= parts.Length || anchor.Position?.Length != 3 ||
                 anchor.Direction?.Length != 3)
                 throw new InvalidDataException("挂点部位或位置无效：" + path + "/" + anchor.Id);
-        found = new FormResource(data, meshes, this, parts);
+        found = new FormResource(data, Array.Empty<Mesh>(), this, parts);
         forms.Add(id, found);
         references.Add(new WeakReference<FormResource>(found));
         return found;
@@ -1030,7 +983,7 @@ internal sealed partial class FormResourceGeneration
                 _ => throw new PlatformNotSupportedException("当前平台没有形体资源包")
             };
             string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath,
-                "Content/AssetBundles/cultiway_forms_" + platform);
+                "Content/AssetBundles/cultiway_surfaces_" + platform);
             bundle = AssetBundle.LoadFromFile(path);
             if (bundle == null) throw new InvalidDataException("形体资源包无法加载：" + path);
             return bundle;

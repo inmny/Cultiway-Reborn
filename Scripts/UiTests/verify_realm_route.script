@@ -110,12 +110,14 @@ await Open();
 await Press("Use");
 Check(HasPage("YuanshenPage"), "化神查看元神");
 var soul = inspection.Find("Stage/Route/YuanshenPage");
-Check(soul.Find("Spirit").GetComponent<Image>().enabled && soul.Find("Aura").GetComponent<RawImage>().texture is RenderTexture, "元神使用本人投影与像素光效");
+var spirit = soul.Find("Spirit").GetComponent<Image>();
+Check(spirit.enabled && spirit.sprite != null && spirit.sprite == soul.Find("InnerSelf").GetComponent<Image>().sprite &&
+    soul.Find("Aura") == null, "元神使用本人投影且不创建退役光圈");
 await Capture("spirit");
 await Press("Left");
 Check(HasPage("YuanyingPage"), "元婴谱系");
 var infant = inspection.Find("Stage/Route/YuanyingPage");
-Check(soul.Find("Aura").GetComponent<RawImage>().texture == null && !infant.Find("Spirit").GetComponent<Image>().enabled, "收起元神时释放纹理");
+Check(!soul.gameObject.activeInHierarchy && infant.Find("Aura") == null && !infant.Find("Spirit").GetComponent<Image>().enabled, "收起元神后仅显示元婴本体");
 var body = (RectTransform)infant.Find("InnerSelf");
 float startY = body.anchoredPosition.y;
 await Frames(12);

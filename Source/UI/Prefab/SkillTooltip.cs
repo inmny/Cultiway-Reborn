@@ -34,8 +34,6 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         public string BottomDescription;
         /// <summary>自行绘制的术式只需要资产图标。</summary>
         public Sprite Icon;
-        public SkillEntityAnimation Animation;
-        public float BaseFrameInterval = 0.1f;
         public readonly List<(string Label, string Value, string Color)> Lines = new();
         public readonly List<SkillModifierTooltipModel> Modifiers = new();
     }
@@ -50,7 +48,6 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
     private GameObject _modifierGrid;
     private LayoutElement _modifierGridLayout;
     private ObjectPoolGenericMono<SkillModifierIcon> _modifierPool;
-    private readonly SkillAnimationPreviewPlayer _animationPreview = new();
 
     protected override void OnInit()
     {
@@ -130,8 +127,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         }
         _tooltip.setBottomDescription(model.BottomDescription);
 
-        _animationPreview.Configure(model.Animation, model.BaseFrameInterval);
-        _avatar.sprite = model.Icon ?? _animationPreview.CurrentSprite;
+        _avatar.sprite = model.Icon;
         _avatar.transform.parent.gameObject.SetActive(_avatar.sprite != null);
 
         _modifierPool.clear();
@@ -149,14 +145,6 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         }
     }
 
-    private void Update()
-    {
-        if (_animationPreview.Advance(Time.unscaledDeltaTime))
-        {
-            _avatar.sprite = _animationPreview.CurrentSprite;
-        }
-    }
-
     private static ViewModel Build(SkillBlueprint blueprint, Entity runtimeContainer, string nameOverride)
     {
         var model = new ViewModel
@@ -169,13 +157,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         var entity = string.IsNullOrWhiteSpace(blueprint.EntityAssetId)
             ? null
             : ModClass.I.SkillServices.SkillLib.get(blueprint.EntityAssetId);
-        SkillEntityAnimation animation = null;
-        if (entity != null && entity.IsAnimationIndexValid(blueprint.AnimationIndex))
-        {
-            animation = entity.GetAnimation(blueprint.AnimationIndex);
-            model.Animation = animation;
-        }
-
+        model.Icon = entity?.Icon;
         var trajectory = string.IsNullOrWhiteSpace(blueprint.TrajectoryAssetId)
             ? null
             : ModClass.I.SkillServices.TrajLib.get(blueprint.TrajectoryAssetId);
@@ -229,10 +211,6 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         if (!compiled.IsNull)
         {
             var container = compiled.GetComponent<SkillContainer>();
-            if (animation != null)
-            {
-                model.BaseFrameInterval = container.MotionProfile.FrameInterval;
-            }
             AddLine(model, "Cultiway.Wanfa.UI.Overview.ItemLevel".Localize(),
                 SkillCastResourceFormatter.FormatItemLevel(container.CastResourceRequirement,
                     compiled.GetComponent<ItemLevel>()));

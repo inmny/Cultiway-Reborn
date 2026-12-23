@@ -606,8 +606,6 @@ public partial class ActorExtend
         if (victim.data == identity)
         {
             ConfirmReaction(settlement);
-            if (!contactOwnsFeedback)
-                CombatImpactVisuals.OnHealthLost(this, attacker, lost, damage_composition, attack_type_for_vanilla, metallic_weapon);
         }
         if (lost > 0) HealthLossConfirmed?.Invoke(victim.data == identity ? victim : null, attacker, lost, contactPoint);
         RestoreSpatialRetaliationTarget(attacker, attributionAttacker);

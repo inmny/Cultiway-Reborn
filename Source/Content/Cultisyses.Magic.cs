@@ -258,7 +258,6 @@ public partial class Cultisyses
         if (mana_cost > 0 && target.Base.getMana() >= mana_cost)
         {
             target.Base.setMana(target.Base.getMana() - mana_cost);
-            Visuals.MagicShieldVfx.OnAbsorb(target.Base);
             return shield_power_level;
         }
         return 0;

@@ -178,7 +178,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
         view.Detail = FormDetail.Native(view.Projection, camera);
         FormDrawItem item = view.Draw;
         item.Mesh = view.Layer != null ? FormLayerMeshes.Get(view.Layer) :
-            view.Dynamic ? item.Mesh : view.Resource.DetailMesh(view.Part, view.Detail);
+            view.Dynamic ? item.Mesh : view.Resource.Meshes[view.Part];
         item.Normal = item.Transform.inverse.transpose;
         view.Draw = item;
         return item;

@@ -94,7 +94,7 @@ var declaration = mod.GetDeclaration();
 string originalRoot = declaration.FolderPath;
 var location = declaration.GetType().GetProperty("FolderPath", flags);
 string resourceCopy = Path.Combine(output, "resources");
-string form = Path.Combine(resourceCopy, "Content/Forms/sword.json");
+string form = Path.Combine(resourceCopy, "Content/ActionGeometry/sword.json");
 void ReloadCopy()
 {
     location.SetValue(declaration, resourceCopy);
@@ -118,7 +118,7 @@ try
         "新旧实际作用形状应各用自己的资源版本");
 
     var broken = (JObject)changed.DeepClone();
-    broken["Parts"][0]["MeshAsset"] = "Assets/Cultiway/Forms/does-not-exist.asset";
+    broken["Parts"][0]["Id"] = "missing-part";
     File.WriteAllText(form, broken.ToString());
     bool rejected = false;
     try { ReloadCopy(); }

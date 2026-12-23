@@ -9,7 +9,7 @@
 | 招式的一次演出 | [毒矢画法](../../Source/Content/Combat/BasicSpells/VenomDartDrawing.cs)负责出手、飞行和触点。[毒矢玩法](../../Source/Content/Combat/SkillV4/VenomDartV4.cs)在确认伤害后才应用中毒，由状态画面接手。 |
 | 合批 | [地图画布](../../Source/Core/Visuals/WorldEffects/PixelWorldCanvas.cs)记录位置和形状。[共用画层](../../Source/Core/Visuals/WorldEffects/PixelWorldSharedLayers.cs)汇总相同世界节点、排序层和顺序的画布。像素轮廓、材质和裁边由显卡计算。 |
 | 修仙地图效果 | [突破演出](../../Source/Content/Visuals/BreakthroughDrawing.cs)从共用进阶入口读取仙道、魔法、骑士和妖修的成功结果，并按各自进度成形和退场。[常驻境界](../../Source/Content/Systems/Render/RealmDisplayRenderSystem.cs)直接读取角色拥有的全部体系与灵根。[共用像素素材](../../Source/Content/Visuals/CultivationInk.cs)也用于闭关、灵根雨、飞行与灵穴征兆。 |
-| 万法阁 | [内置画法](../../Source/Content/Visuals/PixelFx/Painters/OfficialEffects.cs)与[创法组合](../../Source/Core/PixelFx/PixelComposition.cs)随模组编译。[形体预览](../../Source/Core/Visuals/Forms/FormPreviewViewport.cs)复用世界着色器。 |
+| 万法阁 | [内置画法](../../Source/Content/Visuals/PixelFx/PixelFxPresentation.cs)与[创法组合](../../Source/Core/PixelFx/PixelComposition.cs)随模组编译。[形体预览](../../Source/Core/Visuals/Forms/FormPreviewViewport.cs)复用世界着色器。 |
 | 可复用的材料 | [毒滴和毒斑](../../Content/ShaderSources/WorldEffectVenom.cginc)共用轮廓和明暗。火、雷、地表和天气画法由同一个着色器入口引用。 |
 
 世界规则负责时点、位置和接触结果。画法专注于从这些资料生成演出。新增效果先看现有形状、噪声、裁边和颜色写法能否组合，每种真实遮挡顺序保留自己需要的画层。
@@ -44,7 +44,7 @@
 
 [状态显示](../../Source/Content/Visuals/Status/RenderStatusAnimationSystem.Projection.cs)按状态关系展示真身、剑胎、灵台和五行。真身仅在实际截去超额伤害时亮起，反震的飞屑从确实发生推移的目标处飞出。随身剑胎与追击剑气、环绕法球与命中时的元素球各用同一份[像素图案](../../Source/Content/Visuals/PixelFx/FormationInk.cs)。龙相与阴阳领域按[接触球的直径](../../Source/Content/Skills/FormationAreaConstruction.cs)绘制，退场时缩减亮度，作用期由接触节点单独控制。
 
-纯像素节点可在 `pivot` 上指定 `PixelPainter`。它以局部单位盒为画幅，`Scale` 决定尺寸，`ActiveUntil` 至 `DisappearAt` 是余势。子节点仍可单独负责接触。空支点只负责组织。未指定专用画法时先查[正式形体登记](../../Source/Content/Visuals/PixelFx/Painters/PublishedFormEffects.cs)，没有登记的实体交回自己的模型。例如巨神与雷霆巨神保留各自的部件与动作。
+纯像素节点可在 `pivot` 上指定 `PixelPainter`。它以局部单位盒为画幅，`Scale` 决定尺寸，`ActiveUntil` 至 `DisappearAt` 是余势。子节点仍可单独负责接触。空支点只负责组织。没有画法的纯数值部位只参与动作与碰撞。不会再从形体名生成像素贴片。
 
 ## 从录像追查画面来源
 

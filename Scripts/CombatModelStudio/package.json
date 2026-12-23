@@ -6,7 +6,6 @@
     "generate": "node forms.mjs"
   },
   "dependencies": {
-    "meshoptimizer": "1.3.0",
     "three": "0.180.0"
   }
 }

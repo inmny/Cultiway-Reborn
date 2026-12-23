@@ -4,13 +4,11 @@ import {join} from 'node:path';
 
 const [root, selected] = process.argv.slice(2);
 const source = join(root, 'artifacts/skill_rebuild/form_sources');
-const destination = join(root, 'Content/Forms');
 const files = selected ? [`${selected}.json`] : readFileSync(join(source, 'manifest.txt'), 'utf8').trim().split(/\s+/).map(id => id + '.json');
 for (const file of files) {
   const authored = JSON.parse(readFileSync(join(source, file), 'utf8'));
   if (!authored.Contacts.some(contact => contact.HalfExtents || contact.Sector || contact.Path || contact.Footprint)) continue;
-  const shape = join(root, 'Content/AbilityShapes', file);
-  const path = existsSync(shape) ? shape : join(destination, file);
+  const path = join(root, "Content/ActionGeometry", file);
   const published = JSON.parse(readFileSync(path, 'utf8'));
   if (published.Id !== authored.Id || published.Version !== authored.Version ||
       published.Parts.length !== authored.Parts.length || published.Parts.some((part, i) => part.Id !== authored.Parts[i].Id)) {

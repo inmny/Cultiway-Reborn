@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Components;
-using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Modifiers;
 using Cultiway.Core.Skills.Impacts;
@@ -65,8 +64,6 @@ public class SkillEntityAsset : Asset
     internal string NamingBaseKey { get; set; }
     /// <summary>技能列表、编辑器与主动能力入口使用的独立图标。</summary>
     public Sprite Icon { get; internal set; }
-    /// <summary>技能在世界中结算时使用的结构化视觉配置。</summary>
-    public SkillWorldVisualProfile WorldVisualProfile { get; private set; }
     /// <summary>该实体能否作为角色持有、改进和释放的技能容器模板。</summary>
     public bool CanBeLearned { get; private set; }
     public EntityStore World => ModClass.I.SkillServices.World;
@@ -102,20 +99,9 @@ public class SkillEntityAsset : Asset
         return this;
     }
 
-    /// <summary>设置技能在世界中的声明式视觉配置。</summary>
-    public SkillEntityAsset SetWorldVisual(SkillWorldVisualProfile profile)
-    {
-        WorldVisualProfile = profile ?? throw new ArgumentNullException(nameof(profile));
-        return this;
-    }
+    /// <summary>只读取技能显式提供的图标。</summary>
+    public Sprite ResolveIcon(int animationIndex) => Icon;
 
-    /// <summary>解析指定变体图标，未单独提供时从像素画法生成。</summary>
-    public Sprite ResolveIcon(int animationIndex)
-    {
-        if (Icon != null) return Icon;
-        if (!IsAnimationIndexValid(animationIndex)) return null;
-        return PixelFxSkillSprites.Resolve(GetAnimation(animationIndex).Runtime.EffectPath);
-    }
 
     /// <summary>声明技能只能由指定类型的人物载体执行。</summary>
     public SkillEntityAsset RequireCarrier(SkillCarrierRequirement requirement)

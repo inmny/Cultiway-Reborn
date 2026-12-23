@@ -434,8 +434,7 @@ public sealed partial class ConstructedAbilityService
         {
             running.WorldChanges++;
             ShowTimeWear(hit.Tile, result, LogicTime);
-            if (!AddWorldUtilityVisual(running, node, hit.Tile, result.Flags, LogicTime))
-                ShowWorldChange(result.Flags, hit.Tile.posV3);
+            AddWorldUtilityVisual(running, node, hit.Tile, result.Flags, LogicTime);
         }
         WorldContactConfirmed?.Invoke(new ConstructedWorldContact(running.Id, running.SourceId, owner,
             running.Cast.Plan.Id, rule.Action.Id, node, hit.Tile.pos.x, hit.Tile.pos.y, hit.Point, hit.Normal,
@@ -459,23 +458,6 @@ public sealed partial class ConstructedAbilityService
         if (previousMain != tile.main_type || previousTop != tile.top_type || previousHeight != tile.Height)
             simulation.RefreshTerrainAt(tile);
         return true;
-    }
-
-    /// <summary>从实际改变的地块取材质和位置；纯触发与空结果不出粒子。</summary>
-    /// <param name="flags">已提交结果的变化类别。</param><param name="position">变化地块的世界位置。</param>
-    private static void ShowWorldChange(SkillEffectOutcomeFlags flags, Vector3 position)
-    {
-        var profile = flags switch
-        {
-            _ when (flags & SkillEffectOutcomeFlags.WaterFilled) != 0 => SkillWorldVisualProfiles.FillWater,
-            _ when (flags & SkillEffectOutcomeFlags.WaterDrained) != 0 => SkillWorldVisualProfiles.DrainWater,
-            _ when (flags & SkillEffectOutcomeFlags.TerrainRaised) != 0 => SkillWorldVisualProfiles.RaiseTerrain,
-            _ when (flags & SkillEffectOutcomeFlags.TerrainLowered) != 0 => SkillWorldVisualProfiles.LowerTerrain,
-            _ when (flags & SkillEffectOutcomeFlags.FloraCreated) != 0 => SkillWorldVisualProfiles.NatureGrowthField,
-            _ when (flags & SkillEffectOutcomeFlags.CropFertilized) != 0 => SkillWorldVisualProfiles.Fertilize,
-            _ => null,
-        };
-        if (profile != null) SkillWorldVisualRuntime.ShowLocal(profile, position);
     }
 
     /// <summary>预估与正式提交共用同一接触次数、间隔和不同地块预算，不在这里改变世界。</summary>

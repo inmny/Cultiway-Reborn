@@ -97,7 +97,7 @@ var pieces = new List<FormVisualInstance>(); cast.AppendVisuals(pieces);
 Check(pieces.Count == 4 && pieces.All(p => p.Resource.Meshes.Length == 1 && !p.Resource.Structure.Supports("separate")), "正式碎解仍产生四个不同几何，单分件不冒称能继续按原连接拆开");
 Check(pieces.Single(p => p.Resource.Description.Parts[0].Id == "grip").Resource.Structure.Parts("weapon.grip").SequenceEqual(new[] { 0 }), "独立握柄保留用途并重映射实际部位索引");
 // 未知发布格式必须整组拒绝，不能破坏已经持有的当前资源。
-string path = Path.Combine(root, "Content/Forms/sword.json"), original = File.ReadAllText(path);
+string path = Path.Combine(root, "Content/ActionGeometry/sword.json"), original = File.ReadAllText(path);
 DateTime written = File.GetLastWriteTimeUtc(path);
 try
 {

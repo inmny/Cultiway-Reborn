@@ -14,11 +14,11 @@ public partial class ArtifactAbilities
     private static void ConfigureVisuals()
     {
         ConfigureFlyingSwordVisuals();
-        DingAlchemyAssist.Visualize(ProductionVisuals());
+        DingAlchemyAssist.Visualize(Theme(SkillVfxElements.Fire.AccentColor));
         ConfigureGuardianWardVisuals();
         ConfigureMirrorInsightVisuals();
-        ConfigureVitalityRenewalVisuals();
-        ConfigureSpiritReservoirVisuals();
+        VitalityRenewal.Visualize(Theme(SkillVfxElements.Wood.AccentColor));
+        SpiritReservoir.Visualize(Theme(SkillVfxElements.Pos.AccentColor));
         ConfigureShapeAbilityVisuals();
         ConfigureVehicleAbilityVisuals();
         ConfigureArtifactSpiritAbilityVisuals();
@@ -31,31 +31,6 @@ public partial class ArtifactAbilities
                 fallback_theme = ArtifactVisualTheme.FromPrimary(SkillVfxElements.Metal.AccentColor),
         });
     }
-
-    private static readonly ArtifactLocalVisualCue productionFlame = new(ArtifactLocalVisualKind.Flame)
-    {
-        anchor = ArtifactVisualAnchorRef.Appearance("core", "center"),
-        color_role = ArtifactVisualColorRole.Primary,
-        scale = .066f,
-        alpha = .87f,
-        scale_pulse_amplitude = .06f,
-    };
-
-    private static readonly ArtifactLocalVisualCue productionGlow = new(ArtifactLocalVisualKind.GatheredWakan)
-    {
-        anchor = ArtifactVisualAnchorRef.Appearance("core", "center"),
-        color_role = ArtifactVisualColorRole.Glow,
-        offset = new Vector3(0f, 0f, .22f),
-        scale = .079f,
-        alpha = .92f,
-        loop = false,
-    };
-
-    private static ArtifactAbilityVisualProfile ProductionVisuals() => Theme(SkillVfxElements.Fire.AccentColor)
-        .Signal(ArtifactVisualChannels.CraftStep, productionFlame, .4f,
-            "artifact.production.flame", ArtifactVisualStackPolicy.SinglePerArtifact)
-        .Signal(ArtifactVisualChannels.CraftResult, productionGlow, .52f,
-            "artifact.production.result", ArtifactVisualStackPolicy.SinglePerArtifact);
 
     private static void ConfigureGuardianWardVisuals()
     {
@@ -82,12 +57,7 @@ public partial class ArtifactAbilities
                 "artifact.guardian.ready",
                 ArtifactVisualStackPolicy.Strongest,
                 context => context.ability.GetNumber(DamageReduction))
-            .Signal(
-                ArtifactVisualChannels.Guard,
-                ShieldImpact(.13f),
-                .32f,
-                "artifact.guardian.guard",
-                ArtifactVisualStackPolicy.Strongest));
+            );
     }
 
     private static void ConfigureMirrorInsightVisuals()
@@ -115,76 +85,8 @@ public partial class ArtifactAbilities
                            context.ability.GetNumber(CriticalBonus)));
     }
 
-    private static void ConfigureVitalityRenewalVisuals()
-    {
-        ArtifactLocalVisualCue healPulse = new(ArtifactLocalVisualKind.Root)
-        {
-            anchor = ArtifactVisualAnchorKind.Controller,
-            color_role = ArtifactVisualColorRole.Primary,
-            offset = new Vector3(0f, 0f, .10f),
-            scale = .092f,
-            alpha = .94f,
-            loop = false,
-        };
-        VitalityRenewal.Visualize(Theme(SkillVfxElements.Wood.AccentColor)
-            .Signal(
-                ArtifactVisualChannels.Restore,
-                healPulse,
-                .46f,
-                "artifact.vitality.heal",
-                ArtifactVisualStackPolicy.MergeIntensity));
-    }
-
-    private static void ConfigureSpiritReservoirVisuals()
-    {
-        ArtifactLocalVisualCue reservoir = new(ArtifactLocalVisualKind.GatheredWakan)
-        {
-            anchor = ArtifactVisualAnchorKind.Artifact,
-            color_role = ArtifactVisualColorRole.Primary,
-            offset = new Vector3(0f, 0f, .30f),
-            scale = .085f,
-            alpha = .82f,
-        };
-        SpiritReservoir.Visualize(Theme(SkillVfxElements.Pos.AccentColor)
-            .Loop(
-                "spirit_reservoir",
-                reservoir,
-                HasArtifactStatBonus,
-                "artifact.spirit_reservoir",
-                ArtifactVisualStackPolicy.MergeIntensity,
-                ResolveSpiritReservoirVisualIntensity));
-    }
-
     private static bool HasArtifactStatBonus(ArtifactAbilityVisualContext context) =>
         ArtifactAbilityLifecycle.MeetsState(context.control_state, context.asset.lifecycle.stats_minimum_state);
-
-    private static ArtifactLocalVisualCue Sparkle(
-        ArtifactVisualAnchorKind anchor,
-        float scale,
-        float alpha,
-        bool loop)
-    {
-        return new ArtifactLocalVisualCue(ArtifactLocalVisualKind.Spark)
-        {
-            anchor = anchor,
-            color_role = ArtifactVisualColorRole.Glow,
-            offset = new Vector3(0f, 0.05f, 0.18f),
-            scale = scale,
-
-            alpha = alpha,
-            scale_pulse_amplitude = 0.08f,
-            loop = loop,
-        };
-    }
-
-    private static float ResolveSpiritReservoirVisualIntensity(ArtifactAbilityVisualContext context)
-    {
-        ActorBinder binder = context.controller.GetComponent<ActorBinder>();
-        if (!binder.AE.HasCultisys<Xian>()) return 0.2f;
-        ref Xian xian = ref binder.AE.GetCultisys<Xian>();
-        float capacity = Mathf.Max(1f, binder.Actor.stats[BaseStatses.MaxWakan.id]);
-        return Mathf.Lerp(0.2f, 1f, 1f - Mathf.Clamp01(xian.wakan / capacity));
-    }
 
     private static ArtifactAbilityVisualProfile Theme(Color color)
     {
@@ -194,176 +96,8 @@ public partial class ArtifactAbilities
         };
     }
 
-    private static ArtifactAreaVisualCue Area(
-        ArtifactVisualAnchorRef anchor,
-        Func<ArtifactAbilityVisualContext, float> resolveRadius,
-        ArtifactVisualColorRole role,
-        float lineAlpha,
-        float fillAlpha,
-        string styleKey
-    )
-    {
-        return new ArtifactAreaVisualCue
-        {
-            style_key = styleKey,
-            anchor = anchor,
-            color_role = role,
-            ResolveRadius = resolveRadius,
-            line_alpha = lineAlpha,
-            fill_alpha = fillAlpha,
-            line_width = 0.075f,
-            pulse_amplitude = 0.025f,
-            pulse_speed = 3f,
-        };
-    }
-
-    private static ArtifactGlyphVisualCue Glyph(
-        ArtifactVisualAnchorRef anchor,
-        Func<ArtifactAbilityVisualContext, float> resolveRadius,
-        ArtifactVisualColorRole role,
-        string styleKey,
-        bool matchActorScale = false
-    )
-    {
-        return new ArtifactGlyphVisualCue
-        {
-            style_key = styleKey,
-            anchor = anchor,
-            color_role = role,
-            ResolveRadius = resolveRadius,
-            line_width = 0.06f,
-            alpha = 0.68f,
-            inner_ratio = 0.62f,
-            start_scale = 0.65f,
-            end_scale = 1f,
-            pulse_amplitude = 0.025f,
-            match_actor_scale = matchActorScale,
-        };
-    }
-
-    private static ArtifactParticleVisualCue Burst(
-        ArtifactVisualAnchorRef anchor,
-        ArtifactVisualColorRole role,
-        int count,
-        float spread = 0.28f
-    )
-    {
-        return new ArtifactParticleVisualCue
-        {
-            anchor = anchor,
-            color_role = role,
-            style = SkillParticleStyle.Default,
-            particle_count = count,
-            spread = spread,
-        };
-    }
-
-    private static ArtifactBeamVisualCue Beam(
-        ArtifactVisualAnchorRef from,
-        ArtifactVisualAnchorRef to,
-        ArtifactVisualColorRole role,
-        string styleKey
-    )
-    {
-        return new ArtifactBeamVisualCue
-        {
-            style_key = styleKey,
-            from = from,
-            to = to,
-            color_role = role,
-            width = 0.045f,
-            alpha = 0.88f,
-            glow_alpha = 0.3f,
-            match_actor_scale = false,
-        };
-    }
-
-    private static ArtifactModelPulseVisualCue Pulse(
-        float startScale,
-        float endScale,
-        float amplitude
-    )
-    {
-        return new ArtifactModelPulseVisualCue
-        {
-            color_role = ArtifactVisualColorRole.Glow,
-            start_scale = startScale,
-            end_scale = endScale,
-            pulse_amplitude = amplitude,
-            pulse_speed = 8f,
-            tint_blend = 0.48f,
-            fade_out = true,
-        };
-    }
-
     private static bool IsActivityActive(ArtifactAbilityVisualContext context)
     {
         return context.runtime.activity_kind != ArtifactAbilityActivityKind.None;
-    }
-
-    private static bool IsDeploymentActive(ArtifactAbilityVisualContext context)
-    {
-        return context.runtime.activity_kind == ArtifactAbilityActivityKind.Deployment;
-    }
-
-    private static ArtifactSectorVisualCue AbilitySector(
-        ArtifactVisualColorRole role,
-        string styleKey,
-        bool transient = false
-    )
-    {
-        return new ArtifactSectorVisualCue
-        {
-            style_key = styleKey,
-            anchor = ArtifactVisualAnchorKind.Point,
-            color_role = role,
-            ResolveRadius = context => context.ability.GetNumber(AttackRange),
-            ResolveAngle = context => context.ability.GetNumber(ConeAngle),
-            line_width = 0.07f,
-            line_alpha = 0.68f,
-            fill_alpha = 0.09f,
-            start_scale = (transient ? 0.18f : 1f),
-            end_scale = 1f,
-            fade_out = transient,
-            match_actor_scale = false,
-        };
-    }
-
-    private static ArtifactAreaVisualCue ExpandingArea(
-        ArtifactVisualAnchorRef anchor,
-        Func<ArtifactAbilityVisualContext, float> resolveRadius,
-        ArtifactVisualColorRole role,
-        string styleKey
-    )
-    {
-        ArtifactAreaVisualCue area = Area(anchor, resolveRadius, role, 0.78f, 0.07f, styleKey);
-        area.start_scale = 0.12f;
-        area.end_scale = 1.15f;
-        area.fade_out = true;
-        return area;
-    }
-
-    private static ArtifactGlyphVisualCue ActivityGlyph(
-        ArtifactVisualAnchorRef anchor,
-        Func<ArtifactAbilityVisualContext, float> resolveRadius,
-        ArtifactVisualColorRole role,
-        int sides,
-        float rotationSpeed,
-        string styleKey
-    )
-    {
-        ArtifactGlyphVisualCue glyph = Glyph(anchor, resolveRadius, role, styleKey);
-        glyph.sides = sides;
-        glyph.rotation_speed = rotationSpeed;
-        glyph.start_scale = 1f;
-        glyph.end_scale = 1f;
-        return glyph;
-    }
-
-    private static float ResolveStoredRatio(ArtifactAbilityVisualContext context, string key)
-    {
-        ArtifactStorageState storage = context.artifact.GetComponent<ArtifactStorageState>();
-        return ArtifactStorageOperations.GetAmount(in storage, key)
-            / Mathf.Max(1f, ArtifactStorageOperations.GetCapacity(in storage, key));
     }
 }

@@ -54,7 +54,7 @@ foreach (float angle in new[] { 0f, 90f, 180f, 270f })
 }
 // 资源重载可改变新施放条件；已取得的旧握持不得被新尺寸提前作废。
 var retained = Activator.CreateInstance(type, Flags, null, new object[] { actor, plan.Body, Vector3.right, new Vector3(68, 65.5f, 0), bodyHeight }, null);
-string swordPath = Path.Combine(root, "Content/Forms/sword.json"), originalSword = File.ReadAllText(swordPath);
+string swordPath = Path.Combine(root, "Content/ActionGeometry/sword.json"), originalSword = File.ReadAllText(swordPath);
 try
 {
     var changed = Newtonsoft.Json.Linq.JObject.Parse(originalSword); changed["Grips"][0]["Diameter"] = 5;

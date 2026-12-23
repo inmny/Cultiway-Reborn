@@ -640,7 +640,7 @@ internal sealed partial class BodyActionBinding
         }
     }
 
-    /// <summary>动作的肢段、掌部、持物与独立器官使用实际显示网格和相同变换。</summary>
+    /// <summary>动作的肢段、掌部、持物与独立器官使用实际碰撞表面和相同变换。</summary>
     /// <param name="pose">本次共同姿态。</param>
     internal BodySurfacePose ActionSurface(in BodyPose pose)
     {
@@ -667,8 +667,8 @@ internal sealed partial class BodyActionBinding
                     };
                     string group = role == "hand.right" ? "arm.right.lower" :
                         role == "hand.left" ? "arm.left.lower" : null;
-                    parts.Add(new BodySurfacePart(role, form.Resource.Meshes[i].vertices,
-                        form.Resource.Meshes[i].triangles,
+                    parts.Add(new BodySurfacePart(role, form.Resource.GeometryForPart(i).Positions,
+                        form.Resource.GeometryForPart(i).Triangles,
                         form.BodySegment == BodyVisualSegment.None && weapon != null ? "item" : null, group: group));
                 }
 

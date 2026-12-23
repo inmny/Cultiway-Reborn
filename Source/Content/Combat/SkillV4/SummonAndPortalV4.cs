@@ -234,7 +234,6 @@ internal static class SummonAndPortalV4
             spirit.current_position = point;
             spirit.updatePos();
             FindEnemy();
-            ActorManifestationVisual.Show(spirit, true);
             Report("唤灵出现", point, 0f, Vector2.zero, spirit.id);
         }
 
@@ -299,7 +298,6 @@ internal static class SummonAndPortalV4
         protected override void OnCancel()
         {
             if (!IsPresent()) return;
-            if (spirit.isAlive()) ActorManifestationVisual.Show(spirit, false);
             Report("唤灵消散", spirit.current_position, age, Vector2.zero, spirit.id);
             spirit.dieAndDestroy(AttackType.None);
         }

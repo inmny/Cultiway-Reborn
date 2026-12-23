@@ -4,6 +4,5 @@
   "Motion": "break",
   "HeightDelta": 0.5,
   "DefinitionScale": 1.4,
-  "DefinitionCost": 6,
-  "MissingMesh": "Assets/Cultiway/Forms/does-not-exist.asset"
+  "DefinitionCost": 6
 }

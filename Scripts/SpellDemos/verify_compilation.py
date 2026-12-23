@@ -23,7 +23,7 @@ SUITES = {
     "versions": ("定义与资源版本重建", (("verify_compilation_versions", "compiler-versions"),)),
 }
 INPUT_FOLDERS = (
-    "Content/Skills", "Content/Forms", "Content/AbilityShapes", "Doc/技能系统全面重构/构造输入", "Doc/技能系统全面重构/合成输入",
+    "Content/Skills", "Content/ActionGeometry", "Doc/技能系统全面重构/构造输入", "Doc/技能系统全面重构/合成输入",
     "Doc/技能系统全面重构/编译验证输入", "Scripts/WorldSaveTests/Fixtures/world-format-1",
 )
 
@@ -55,7 +55,7 @@ def prepare_resources(folder):
     content.mkdir(parents=True)
     for source in (PROJECT / "Content").iterdir():
         destination = content / source.name
-        if source.name in ("Forms", "AbilityShapes"):
+        if source.name == "ActionGeometry":
             shutil.copytree(folder / "inputs/Content" / source.name, destination)
         else:
             destination.symlink_to(source, target_is_directory=source.is_dir())
@@ -98,7 +98,7 @@ def main():
             source = original.read_text()
             source = source.replace("artifacts/skill_rebuild/" + previous, target.relative_to(PROJECT).as_posix())
             for name_in in INPUT_FOLDERS:
-                if name_in not in ("Content/Forms", "Content/AbilityShapes"):
+                if name_in != "Content/ActionGeometry":
                     source = source.replace(name_in, relative + "/inputs/" + name_in)
             # 资源副本位于范围目录，不受本项脚本输出目录的深度影响。
             source = source.replace("COMPILATION_RESOURCE_COPY", relative + "/versions/resources")

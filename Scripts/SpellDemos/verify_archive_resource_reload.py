@@ -30,7 +30,7 @@ def main():
     content = output / 'resources/Content'
     content.mkdir(parents=True)
     for item in (PROJECT / 'Content').iterdir():
-        if item.name == 'Forms':
+        if item.name == 'ActionGeometry':
             shutil.copytree(item, content / item.name)
         else:
             (content / item.name).symlink_to(item, target_is_directory=item.is_dir())

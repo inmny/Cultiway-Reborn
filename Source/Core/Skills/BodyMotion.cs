@@ -972,7 +972,7 @@ public sealed partial class CompiledBodyAction
         {
             var limb = ConstructionReferences.Resolve("Body/Effector/limb",
                 () => Cultiway.Core.Visuals.Forms.FormResources.Load("limb"), "Form", "limb");
-            JointRadius = limb.Meshes.SelectMany(mesh => mesh.vertices)
+            JointRadius = Enumerable.Range(0, limb.PartCount).SelectMany(i => limb.GeometryForPart(i).Positions)
                 .Max(point => new Vector2(point.x, point.y).magnitude) * UpperWidth;
             ContactReach = MaximumTorsoOffset + ShoulderSide + JointRadius +
                            (Part.Contact == BodyContactPart.Elbow ? UpperArm : 0f);

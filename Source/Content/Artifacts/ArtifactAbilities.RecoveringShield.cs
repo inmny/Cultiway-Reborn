@@ -70,12 +70,4 @@ public partial class ArtifactAbilities
 
     private static float RecoveringShieldRatio(ArtifactAbilityVisualContext context) =>
         context.runtime.GetNumber(ShieldCurrent) / Mathf.Max(1f, context.ability.GetNumber(ShieldCapacity));
-
-    private static ArtifactLocalVisualCue ShieldImpact(float size) =>
-        new(ArtifactLocalVisualKind.ShieldImpact)
-        {
-            anchor = ArtifactVisualAnchorKind.Controller,
-            scale = size,
-            loop = false,
-        };
 }

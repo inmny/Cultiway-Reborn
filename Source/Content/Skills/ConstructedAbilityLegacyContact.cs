@@ -14,7 +14,7 @@ public sealed partial class ConstructedAbilityService
     {
         var skill = emission.SkillContainer;
         SkillEntityAsset asset = skill.GetComponent<SkillContainer>().Asset;
-        if (emission.RuntimeData.WorldScope != null || asset.WorldVisualProfile?.SuppressDefaultGroundImpact == true ||
+        if (emission.RuntimeData.WorldScope != null ||
             asset.ImpactProfile.IsBarrier || asset.ImpactProfile.CanResolveAtPosition) return null;
         SkillVfxElementAsset element = ModClass.I.SkillServices.ResolveGroundEffectElement(skill, emission.RuntimeData);
         return element?.HasGroundImpact == true ? element : null;

@@ -26,7 +26,7 @@ internal sealed class BodyFist
             Fingers[second] = Fingers[first] * Bend(second, thumb ? -42f : -94f, 0f);
             if (thumb) continue;
 
-            Bounds bone = hand.Meshes[first].bounds;
+            Bounds bone = hand.BoundsForPart(first);
             float radius = Mathf.Min(bone.extents.x, bone.extents.z);
             Vector3 start = bone.center, end = bone.center;
             start.y = bone.min.y + radius;

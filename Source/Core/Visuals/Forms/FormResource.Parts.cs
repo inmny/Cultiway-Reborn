@@ -99,7 +99,6 @@ public sealed partial class FormResource
         };
         geometry = new[] { source.GeometryForPart(part) };
         Meshes = source.Meshes.Length == 0 ? Array.Empty<Mesh>() : new[] { source.Meshes[part] };
-        detailMeshes = Meshes.Length == 0 ? Array.Empty<Mesh[]>() : new[] { source.detailMeshes[part] };
         PartControls = new[] { source.PartControls[part] };
         Contacts = source.Contacts.Where(contact => contact.Part == part).ToArray();
         Anchors = anchors.Select(i => source.Anchors[i]).ToArray();

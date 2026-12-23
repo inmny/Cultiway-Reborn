@@ -186,7 +186,7 @@ try
     Check(Vector3.Distance(rear.Body.Sample(.552f, in comparisonFrame).Hand,
             forward.Body.Sample(.552f, in comparisonFrame).Hand) > comparisonFit.Height * .05f,
         "同一目标距离下前后握法改变实际手臂行程，而非只移动贴图");
-    string formPath = Path.Combine(root, "Content/Forms/spear.json");
+    string formPath = Path.Combine(root, "Content/ActionGeometry/spear.json");
     string original = File.ReadAllText(formPath);
     DateTime written = File.GetLastWriteTimeUtc(formPath);
     try
