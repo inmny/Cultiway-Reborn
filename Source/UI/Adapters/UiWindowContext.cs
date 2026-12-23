@@ -35,6 +35,21 @@ internal sealed class UiWindowContext
     /// <summary>第一次装帧前捕获本实例的原版美术，保留点击与原版历史逻辑。</summary>
     private Action restoreFrame;
 
+    /// <summary>读取已打开的游戏窗口。保留滚动区、标题和返回键原始位置。</summary>
+    internal static UiWindowContext Inspect(RectTransform frame)
+    {
+        var scroll = frame.Find("Scroll View");
+        var root = frame.parent;
+        if (!scroll || !frame.GetComponent<Image>() || !frame.Find("Title")?.GetComponent<Text>() ||
+            !root.Find("CloseBackground")?.GetComponent<Image>() ||
+            !root.Find("CloseBackground/Close Button/Icon")?.GetComponent<Image>() ||
+            !root.Find("BackButtonContainer/BackButtonBackground")?.GetComponent<Image>() ||
+            !root.Find("BackButtonContainer/BackButtonBackground/Button/Icon")?.GetComponent<Image>() ||
+            !root.Find("BackButtonContainer/PreviousWindowIcon")?.GetComponent<Image>() ||
+            !root.Find("BackButtonContainer/PreviousWindowIcon/Button")?.GetComponent<Image>()) return null;
+        return new UiWindowContext(frame, scroll, scroll.Find("Scrollbar Vertical Mask"));
+    }
+
     private void Remember(Image image)
     {
         var color = image.color;
@@ -68,6 +83,8 @@ internal sealed class UiWindowContext
         if (restoreFrame == null)
         {
             foreach (var image in new[] { backdrop, close, closeIcon, arrow, backIcon, previous, button }) Remember(image);
+            int originalOrder = back.GetSiblingIndex();
+            int titleOrder = title.transform.GetSiblingIndex();
             var rect = title.rectTransform;
             var anchorMin = rect.anchorMin;
             var anchorMax = rect.anchorMax;
@@ -76,9 +93,13 @@ internal sealed class UiWindowContext
             var color = title.color;
             var fontSize = title.fontSize;
             var alignment = title.alignment;
+            var minSize = title.resizeTextMinSize;
+            var maxSize = title.resizeTextMaxSize;
             var fit = title.resizeTextForBestFit;
             restoreFrame += () =>
             {
+                back.SetSiblingIndex(originalOrder);
+                title.transform.SetSiblingIndex(titleOrder);
                 rect.anchorMin = anchorMin;
                 rect.anchorMax = anchorMax;
                 rect.sizeDelta = size;
@@ -86,6 +107,8 @@ internal sealed class UiWindowContext
                 title.color = color;
                 title.fontSize = fontSize;
                 title.alignment = alignment;
+                title.resizeTextMinSize = minSize;
+                title.resizeTextMaxSize = maxSize;
                 title.resizeTextForBestFit = fit;
             };
         }
@@ -105,7 +128,7 @@ internal sealed class UiWindowContext
         {
             float width = Mathf.Min(190, frame.rect.width - 76);
             plate ??= UiJournal.Block(frame, "TitleBackground", 0, 0, width, 28, Color.white);
-            UiJournal.Slice(plate, UiInk.Pine);
+            UiJournal.Slice(plate, frame.GetComponent<UiInkVolume>() ? UiInk.Pine : Part(UiInk.Pine));
             UiJournal.Place(plate.rectTransform, center - width / 2, -16, width, 28);
             UiJournal.Place(title.rectTransform, center - width / 2 + 9, -14, width - 18, 23);
             title.alignment = TextAnchor.MiddleCenter;

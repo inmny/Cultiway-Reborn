@@ -13,7 +13,7 @@ internal sealed class UiStyleDesk
 {
     internal readonly RectTransform Root;
     private readonly Tab[] pickers = new Tab[5], groups = new Tab[8];
-    private readonly Tab width, icon, words, state, amount, share;
+    private readonly Tab width, icon, words, state, amount;
     private readonly Text source;
     private readonly InputField customWidth;
     private readonly Action<UiStyleChoice> accept;
@@ -22,11 +22,15 @@ internal sealed class UiStyleDesk
     private RectTransform samples;
     private const int MinimumWidth = 214, MaximumWidth = 370;
     private int group, extent = 282, percent = 65;
-    private bool alternate, longTitle, selected = true, shared;
+    private bool alternate, longTitle, selected = true;
 
     private static string T(string name) => ("Cultiway.Style." + name).Localize();
-    private static string StyleName(int index) => index < 0 ? T("Inherit") :
-        ("Cultiway.Profile.Style." + UiStyleChoice.Key(index)).Localize();
+    internal static string StyleName(string key) => key switch
+    {
+        "" => T("Inherit"),
+        "Default" or "Match" or "Valley" => T(key),
+        _ => ("Cultiway.Profile.Style." + key).Localize()
+    };
 
     internal UiStyleDesk(Transform parent, Func<Actor> subject, Action<UiStyleChoice> apply)
     {
@@ -53,12 +57,11 @@ internal sealed class UiStyleDesk
             Label(Root, options[i], 26, 56 + 35 * i, 49, 25, 10, Style.Muted).text = T(options[i]);
             pickers[i] = Command(options[i], 77, 56 + 35 * i, 78, () => Cycle(index));
         }
-        share = Command("Shared", 26, 234, 129, () => { shared = !shared; Paint(); });
+        Command("GalleryBack", 26, 234, 129, Hide);
         Command("Reset", 26, 279, 84, () =>
         {
-            draft = UiStyleChoice.Default;
+            draft = new UiStyleChoice();
             group = 0;
-            shared = false;
             extent = 282;
             percent = 65;
             selected = true;
@@ -101,8 +104,7 @@ internal sealed class UiStyleDesk
 
     internal void Open(UiStyleChoice current)
     {
-        draft = current;
-        shared = UiInkVolume.SharedControls != null;
+        draft = current.Copy();
         Root.SetAsLastSibling();
         Root.gameObject.SetActive(true);
         Paint();
@@ -122,34 +124,26 @@ internal sealed class UiStyleDesk
 
     private void Commit()
     {
-        UiInkVolume.Share(shared ? (draft.Controls < 0 ? draft.Theme : draft.Controls) : -1);
         Hide();
         accept(draft);
     }
 
     private void Cycle(int index)
     {
-        switch (index)
-        {
-            case 0: draft.Compact = !draft.Compact; break;
-            case 1: draft.Theme = (draft.Theme + 1) % UiPresentations.Choices.Length; break;
-            case 2: draft.Controls = UiStyleChoice.Next(draft.Controls); break;
-            case 3: draft.Scene = UiStyleChoice.Next(draft.Scene); break;
-            case 4: draft.Motion = UiStyleChoice.Next(draft.Motion); break;
-        }
+        draft.Cycle(new[] { "Layout", "Theme", "Controls", "Scene", "Motion" }[index]);
         Paint();
     }
 
     private void Paint()
     {
-        pickers[0].Text.text = ("Cultiway.Profile." + (draft.Compact ? "Compact" : "Wide")).Localize();
-        pickers[1].Text.text = StyleName(draft.Theme);
-        pickers[2].Text.text = StyleName(draft.Controls);
-        pickers[3].Text.text = draft.Scene == 4 ? T("None") : StyleName(draft.Scene);
-        pickers[4].Text.text = draft.Motion < 0 ? T("Inherit") : T("Motion" + draft.Motion);
+        var fields = new[] { "Layout", "Theme", "Controls", "Scene", "Motion" };
+        for (int i = 0; i < fields.Length; i++)
+        {
+            string key = draft[fields[i]];
+            pickers[i].Text.text = key is "Wide" or "Compact" ? ("Cultiway.Profile." + key).Localize() :
+                i == 3 && key == "Native" ? T("None") : StyleName(key);
+        }
         for (int i = 0; i < groups.Length; i++) groups[i].Select(i == group);
-        share.Select(shared);
-        share.Text.text = T(shared ? "All" : "Local");
         customWidth.SetTextWithoutNotify(extent.ToString());
         width.Text.text = T("Width") + " " + extent;
         amount.Text.text = percent + "%";
@@ -164,9 +158,9 @@ internal sealed class UiStyleDesk
             Object.Destroy(samples.gameObject);
         }
         samples = Block(Root, "Samples", 173, 50, 403, 180, Color.clear).rectTransform;
-        var choice = draft.Resolve();
+        var choice = draft.Compose(UiPresentations.Mountain);
         Sample(0, UiPresentations.Original.Theme, T("Reference"), 214, false);
-        Sample(89, choice.Widgets, T("Preview") + " · " + StyleName(draft.Controls < 0 ? draft.Theme : draft.Controls), extent, true);
+        Sample(89, choice.Widgets, T("Preview") + " · " + StyleName(System.Array.Find(UiPresentations.Choices, p => p.Style.Theme == choice.Widgets).Key), extent, true);
         source.text = group switch
         {
             0 => "windows/unit · HealthBar / Mana",
@@ -192,12 +186,13 @@ internal sealed class UiStyleDesk
         string title = edit && longTitle ? T("Long") : T("Short");
         string path = edit && alternate ? "cultiway/icons/iconKnight" : "cultiway/icons/iconCultivation";
         Sprite symbol = UiResources.GetSprite(path);
-        var actor = subject();
+        var actor = subject?.Invoke();
+        if (actor != null && actor.isRekt()) actor = null;
         if (group == 0)
         {
-            float max = actor.getMaxHealth();
+            float max = actor?.getMaxHealth() ?? 100;
             UiResourceMeter.Create(host, left, 12, extent).Set(edit && longTitle ? title : T("Life"),
-                edit ? max * percent / 100 : actor.getHealth(), max, Style.Health, edit && alternate ? symbol : null);
+                edit ? max * percent / 100 : actor?.getHealth() ?? 65, max, Style.Health, edit && alternate ? symbol : null);
             UiResourceMeter.Create(host, left, 36, extent).Set(T("Mana"), edit ? 100 - percent : 35, 100, Style.Mana);
         }
         else if (group == 1)
@@ -206,14 +201,14 @@ internal sealed class UiStyleDesk
             var key = Label(stat, "Key", 2, 0, 65, 18, 9, Style.Muted);
             var value = Label(stat, "Value", 71, 0, extent - 74, 18, 10, Style.Ivory, TextAnchor.MiddleRight);
             key.text = title;
-            value.text = actor.getName();
+            value.text = actor?.getName() ?? T("Other");
             var row = UiFactRow.Attach(stat, key, value, selected && edit ? 1 : 0);
             row.Refresh();
             var age = Prefab.CharacterPanelIconValue.Instantiate(host, pName: "Age");
             Place((RectTransform)age.transform, left, 33, 64, 20);
-            age.Setup(new CharacterPanelIconValueState(actor.getAge().ToString(), "ui/icons/iconAge", T("Age")));
+            age.Setup(new CharacterPanelIconValueState((actor?.getAge() ?? 20).ToString(), "ui/icons/iconAge", T("Age")));
             var caption = UiCountHeading.Create(host, left + 69, 32, extent - 69);
-            caption.Set(title, actor.getAge(), symbol);
+            caption.Set(title, actor?.getAge() ?? 20, symbol);
         }
         else if (group == 2)
         {
@@ -234,10 +229,14 @@ internal sealed class UiStyleDesk
         }
         else if (group == 3)
         {
-            var avatar = UiNativeParts.Copy(Part.Avatar, host);
-            UiJournal.Place(avatar, left, 9, 48, 48);
-            avatar.gameObject.SetActive(true);
-            avatar.GetComponent<UiUnitAvatarElement>().show(actor);
+            if (actor != null)
+            {
+                var avatar = UiNativeParts.Copy(Part.Avatar, host);
+                Place(avatar, left, 9, 48, 48);
+                avatar.gameObject.SetActive(true);
+                avatar.GetComponent<UiUnitAvatarElement>().show(actor);
+            }
+            else Art(host, "Symbol", left, 9, 48, 48, path).preserveAspect = true;
             Label(host, "Title", left + 56, 8, extent - 60, 16, 9, Style.Gold).text = title;
             for (int i = 0; i < 4; i++)
             {

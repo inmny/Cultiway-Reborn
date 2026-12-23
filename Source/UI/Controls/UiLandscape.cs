@@ -25,7 +25,7 @@ internal sealed class UiLandscape
 
     internal void Hide() => area.gameObject.SetActive(false);
 
-    internal void Show(Rect slot, float crop, UiScenery scene)
+    internal void Show(Rect slot, float crop, UiScenery scene, float intensity = 1)
     {
         Place(area, slot.x, slot.y, slot.width, slot.height);
         area.gameObject.SetActive(true);
@@ -38,6 +38,7 @@ internal sealed class UiLandscape
         origin = sky.rectTransform.anchoredPosition.x;
         accent = scene.Accent;
         count = accent switch { UiAccent.Birds => 3, UiAccent.Mist => 2, UiAccent.None => 0, _ => details.Length };
+        count = Mathf.RoundToInt(count * intensity);
         for (int i = 0; i < details.Length; i++)
         {
             var item = details[i];

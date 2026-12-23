@@ -37,17 +37,17 @@ internal sealed class UiJournal
     internal readonly UiInkVolume Document;
     private readonly UiPresentation defaults;
 
-    internal UiJournal(UiWindowContext context, UiVolume volume, UiPresentation style = default)
-        : this(context, style.Over(UiPresentations.Default(volume)), false) => Volume = volume;
+    internal UiJournal(UiWindowContext context, UiVolume volume, UiPresentation style = default, UiFamily? family = null)
+        : this(context, style.Over(UiPresentations.Default(volume)), false, family ?? (volume == UiVolume.Portrait ? UiFamily.Portrait : UiFamily.Catalog)) => Volume = volume;
 
     internal UiJournal(UiWindowContext context, float editorWidth, UiPresentation style)
         : this(context, new UiPresentation(UiPageLayout.Editor(((RectTransform)context.Background).rect.size,
-            editorWidth)).Over(style).Over(UiPresentations.Valley), true) { }
+            editorWidth)).Over(style).Over(UiPresentations.Valley), true, UiFamily.Workshop) { }
 
-    internal UiJournal(UiWindowContext context, UiPresentation presentation, bool title = false)
+    internal UiJournal(UiWindowContext context, UiPresentation presentation, bool title, UiFamily family)
     {
         defaults = presentation;
-        Document = UiInkVolume.Open(context, presentation, title);
+        Document = UiInkVolume.Open(context, presentation, title, family);
         var paper = Document.Paper;
         var layout = Document.Current.Layout;
         if (layout.Navigation.HasValue)

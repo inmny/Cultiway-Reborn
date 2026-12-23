@@ -74,8 +74,11 @@ async Task Open(string id, string title, Action show = null)
         var pane = slider.GetComponentInParent<ScrollRect>();
         if (pane.content.Cast<RectTransform>().Any(row => row.rect.width > pane.viewport.rect.width + .1f))
             throw new Exception("伤害设置行超出可视区");
-        var share = typeof(WindowNewCreatureInfo).Assembly.GetType("Cultiway.UI.UiInkVolume")
-            .GetMethod("Share", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
+        var choice = typeof(WindowNewCreatureInfo).Assembly.GetType("Cultiway.UI.UiStyleChoice");
+        var original = choice.GetMethod("Read",flags).Invoke(null,new object[]{"All"});
+        var save = choice.GetMethod("Save",flags);
+        string[] styles = { "Xian", "Magic", "Knight", "Beast", "Native" };
         int notifications = 0;
         slider.onValueChanged.AddListener(_ => notifications++);
         try
@@ -83,7 +86,9 @@ async Task Open(string id, string title, Action show = null)
             string[] handles = { "red", "magic_red", "knight_red", "beast_red", "special_buttonRed" };
             for (int i = 0; i < handles.Length; i++)
             {
-                share.Invoke(null, new object[]{i});
+                var edit = Activator.CreateInstance(choice,true);
+                choice.GetProperty("Item",flags).SetValue(edit,styles[i],new object[]{"Controls"});
+                save.Invoke(edit,new object[]{"All"});
                 await Frames(4);
                 if (slider.handleRect.GetComponent<Image>().sprite.name != handles[i] ||
                     paper.sprite.name != "knight_paper")
@@ -92,7 +97,7 @@ async Task Open(string id, string title, Action show = null)
             Screen.Capture("ink-shared-native.png");
             await Frames(4);
         }
-        finally { share.Invoke(null, new object[]{-1}); }
+        finally { save.Invoke(original,new object[]{"All"}); }
         if (notifications != 0 || slider.value != initial || slider.handleRect.GetComponent<Image>().sprite.name != "knight_red")
             throw new Exception("换肤改变了值或没有恢复默认搭配");
     }

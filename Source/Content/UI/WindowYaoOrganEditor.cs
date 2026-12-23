@@ -65,7 +65,7 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
     {
         _instance = this;
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
-        UiMapSheet.Management(context, style: UiPresentations.Beast);
+        UiMapSheet.Management(context, style: UiPresentations.Beast, family: UiFamily.Beast);
         var root = UiLayout.Create(BackgroundTransform, "OrganEditorRoot", false, 520f, RootHeight, 4f);
         root.transform.localPosition = new Vector3(0f, -8f);
         _rootCanvas = root.AddComponent<CanvasGroup>();

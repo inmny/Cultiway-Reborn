@@ -15,72 +15,35 @@ internal sealed class UiWidePage : MonoBehaviour
 
 public partial class WindowNewCreatureInfo
 {
-    private Tab styleButton, layoutButton, deskButton;
-    private UiStyleChoice choice;
-    private UiStyleDesk desk;
     private bool compact;
+    private UiStyleHost appearance;
 
     private void BuildStyles(UiJournal layout)
     {
-        choice = UiStyleChoice.Load();
-        styleButton = StyleCommand("ChangeStyle", 241, NextStyle);
-        layoutButton = StyleCommand("ChangeLayout", 213, () =>
-        {
-            choice.Compact = !choice.Compact;
-            choice.Save();
-            FitPage();
-        });
-        desk = new UiStyleDesk(layout.Stage.parent, () => actor, selected =>
-        {
-            choice = selected;
-            choice.Save();
-            FitPage(true);
-        });
-        deskButton = StyleCommand("StyleCollection", 185, () => desk.Open(choice));
-        deskButton.Text.text = ActorOverview.T("ComposeStyle");
-        UiTooltip.Set(deskButton.Button.gameObject, "Cultiway.Style.Desk", "Cultiway.Style.Hint");
-        deskButton.Button.GetComponent<TipButton>().showOnClick = false;
-        foreach (var page in new[] { layout.Spread.gameObject, directory.gameObject, inspection.gameObject, desk.Root.gameObject })
-            page.AddComponent<UiWidePage>().Changed = FitPage;
-        FitPage(true);
+        appearance = layout.Document.GetComponent<UiStyleHost>();
+        appearance.Subject = () => actor;
+        appearance.Arrange = FitPage;
+        foreach (var page in new[] { layout.Spread.gameObject, directory.gameObject, inspection.gameObject })
+            page.AddComponent<UiWidePage>().Changed = Reflow;
+        appearance.Refresh();
     }
 
-    private Tab StyleCommand(string name, int y, UnityEngine.Events.UnityAction action)
+    private bool Narrow(bool requested) => requested && !journal.Spread.gameObject.activeSelf &&
+        !directory.gameObject.activeSelf && !inspection.gameObject.activeSelf;
+
+    private void Reflow()
     {
-        var tab = new Tab(journal.Stage.parent, name, 266, y, 42, 25, null, action);
-        tab.Button.transform.SetSiblingIndex(journal.Spread.GetSiblingIndex());
-        return tab;
+        if (appearance && journal?.Document && isActiveAndEnabled && compact != Narrow(appearance.Compact))
+            appearance.Refresh();
     }
 
-    private void NextStyle()
+    /// <summary>只重排展示位置，保留当前人物、章节、演武和阅读位置。</summary>
+    private void FitPage(UiPresentation style, bool requested)
     {
-        choice.Theme = (choice.Theme + 1) % UiPresentations.Choices.Length;
-        choice.Scene = choice.Motion = choice.Controls = -1;
-        choice.Save();
-        FitPage(true);
-    }
-
-    private void FitPage() => FitPage(false);
-
-    /// <summary>不重新绑定角色或切换章节。目录与演武继续读原有的选择和滚动位置。</summary>
-    private void FitPage(bool force)
-    {
-        if (journal == null || styleButton == null || !this || !journal.Document) return;
-        bool narrow = choice.Compact && !desk.Root.gameObject.activeSelf && !journal.Spread.gameObject.activeSelf && !directory.gameObject.activeSelf &&
-                      !inspection.gameObject.activeSelf;
-        if (!force && compact == narrow) return;
-        compact = narrow;
-        var style = choice.Resolve();
+        compact = Narrow(requested);
         journal.Document.Resize(compact ? new Vector2(336, 362) : null);
         if (compact) style = new UiPresentation(UiPageLayout.Compact).Over(style);
         journal.Apply(style);
-        styleButton.Text.text = ActorOverview.T("Style." + UiStyleChoice.Key(choice.Theme));
-        layoutButton.Text.text = ActorOverview.T(compact ? "Wide" : "Compact");
-        UiTooltip.Set(styleButton.Button.gameObject, "Cultiway.Profile.Style", "Cultiway.Profile.Style.Next");
-        styleButton.Button.GetComponent<TipButton>().showOnClick = false;
-        Place(styleButton.Button.image.rectTransform, compact ? 270 : 266, compact ? 18 : 241, 42, 25);
-        Place(layoutButton.Button.image.rectTransform, compact ? 270 : 266, compact ? 47 : 213, 42, 25);
-        Place(deskButton.Button.image.rectTransform, compact ? 224 : 266, compact ? 18 : 185, 42, 25);
         Place(previousActor.Button.image.rectTransform, compact ? 61 : 12, 5, compact ? 102 : 222, compact ? 23 : 30);
         Place(recent.Button.image.rectTransform, compact ? 61 : 10, 8, compact ? 102 : 226, 20);
         portrait.PreferAvatar(style.Widgets.Native);

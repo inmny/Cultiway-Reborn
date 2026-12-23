@@ -14,7 +14,7 @@ Cultiway.Style.Motion1,星辉,Starlight
 Cultiway.Style.Motion2,展开,Unfold
 Cultiway.Style.Motion3,晨雾,Mist
 Cultiway.Style.Motion4,静止,Still
-Cultiway.Style.Inherit,随主题,Inherit
+Cultiway.Style.Inherit,继承,Inherit
 Cultiway.Style.None,留空,None
 Cultiway.Style.Shared,应用范围,Scope
 Cultiway.Style.All,控件 · 全模组,Mod controls
@@ -420,3 +420,44 @@ Cultiway.Profile.Associate,旧交,Acquaintance
 Cultiway.Profile.StandPose,起身,Stand
 Cultiway.Profile.SitPose,静坐,Sit
 Cultiway.Profile.ArchiveSizes,年表 {0:F1} KiB · 人物 {1:F1} KiB · 纪念 {2:F1} KiB · 待封 {3} 卷 · 已整理 {4} 条,Chronicle {0:F1} KiB · People {1:F1} KiB · Memorials {2:F1} KiB · Pending {3} · Reduced {4}
+Cultiway.UI.Palette Title,丹青阁,Appearance
+Cultiway.UI.Palette Title Description,搭配窗口画风与控件,Customize windows and controls
+Cultiway.Style.Studio,丹青阁,Appearance
+Cultiway.Style.Compose,搭配,Edit
+Cultiway.Style.Global,全局,All windows
+Cultiway.Style.Current,当前窗口,This window
+Cultiway.Style.Category,界面类别,Category
+Cultiway.Style.Revert,恢复继承,Inherit all
+Cultiway.Style.Default,推荐,Default
+Cultiway.Style.Match,随主题,Match theme
+Cultiway.Style.Valley,松烟,Valley
+Cultiway.Style.GalleryBack,返回搭配,Back
+Cultiway.Style.SavePreset,收藏搭配,Bookmark
+Cultiway.Style.LoadPreset,取用收藏,Recall
+Cultiway.Style.Undo,撤销,Undo
+Cultiway.Style.View,看原窗,Preview window
+Cultiway.Style.Return,继续搭配,Continue
+Cultiway.Style.Speed,动效速度,Motion speed
+Cultiway.Style.Scale,窗口大小,Scale
+Cultiway.Style.Opacity,纸面浓度,Opacity
+Cultiway.Style.Accent,点景密度,Scenery
+Cultiway.Style.Access,原版接入,Game UI
+Cultiway.Style.Off,原貌,Off
+Cultiway.Style.Frame,外框,Frame
+Cultiway.Style.Basic,基础控件,Controls
+Cultiway.Style.Full,完整主题,Full
+Cultiway.Style.Enhanced,布局增强,Enhanced
+Cultiway.Style.Family.Portrait,人物详情,Characters
+Cultiway.Style.Family.Catalog,图鉴收藏,Collections
+Cultiway.Style.Family.Magic,魔法研究,Magic
+Cultiway.Style.Family.Knight,武器战斗,Combat
+Cultiway.Style.Family.Beast,生灵,Creatures
+Cultiway.Style.Family.Civic,国家经营,Civic
+Cultiway.Style.Family.World,世界管理,World
+Cultiway.Style.Family.Workshop,创造编辑,Workshop
+Cultiway.Style.Family.Map,地图交互,Map
+Cultiway.Style.Family.Hud,附体战斗,Possession
+Cultiway.Style.Family.Native,原版窗口,Game windows
+Cultiway.Style.Sample,试排样张,Sample
+Cultiway.Style.Saved,已收藏,Saved
+Cultiway.Style.NativeHelp,原版窗口需先选择接入程度,Choose a game UI level to start

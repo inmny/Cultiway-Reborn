@@ -168,7 +168,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Magic);
+        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Magic, UiFamily.Magic);
         menu = journal.Menu(context);
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<EntryModel>(journal.Details, "Magic", item => item.Entry.Signature, Describe,

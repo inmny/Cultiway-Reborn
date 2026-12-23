@@ -65,7 +65,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiVolume.Catalog);
+        var journal = new UiJournal(context, UiVolume.Catalog, family: UiFamily.Workshop);
         inspection = JournalInspection.Build(journal);
         menu = journal.Menu(context);
         var host = fieldsPanel = journal.Details;

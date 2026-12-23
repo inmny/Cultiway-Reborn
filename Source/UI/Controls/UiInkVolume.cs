@@ -7,37 +7,11 @@ namespace Cultiway.UI;
 /// <summary>窗口或局部区域持有一份组合。只在创建、换肤或换父级时解析继承关系。</summary>
 internal sealed class UiInkVolume : MonoBehaviour
 {
-    private const string SharedKey = "Cultiway.Journal.SharedControls";
-    private static UiSkin sharedControls;
-    private static bool readShared;
+    internal static UiSkin SharedControls => UiStyleChoice.Style(
+        UiStyleChoice.Read(UiStyleChoice.Global)["Controls"], default).Theme;
 
-    /// <summary>本机偏好只控制模组控件。首次读取在主线程，切换时同步刷新已有窗口。</summary>
-    internal static UiSkin SharedControls
-    {
-        get
-        {
-            if (readShared) return sharedControls;
-            var key = PlayerPrefs.GetString(SharedKey, "");
-            foreach (var entry in UiPresentations.Choices)
-                if (entry.Key == key) sharedControls = entry.Style.Theme;
-            readShared = true;
-            return sharedControls;
-        }
-    }
-
-    internal static void Share(int index)
-    {
-        var skin = index < 0 ? null : UiPresentations.Choices[index].Style.Theme;
-        if (SharedControls == skin) return;
-        sharedControls = skin;
-        PlayerPrefs.SetString(SharedKey, UiStyleChoice.Key(index));
-        foreach (var volume in Resources.FindObjectsOfTypeAll<UiInkVolume>())
-        {
-            if (volume == null || volume.Paper == null || !volume.gameObject.scene.IsValid()) continue;
-            if (volume.transform.parent?.GetComponentInParent<UiInkVolume>(true) != null) continue;
-            volume.Apply(volume.overrides);
-        }
-    }
+    internal float PaperOpacity { get; set; } = 1;
+    internal float Intensity { get; set; } = 1;
 
     internal RectTransform Paper { get; private set; }
     internal UiPresentation Current { get; private set; } = UiPresentations.Register;
@@ -49,6 +23,7 @@ internal sealed class UiInkVolume : MonoBehaviour
     {
         var scope = Scope(host, new UiPresentation(theme: style.Theme ?? UiPresentations.Mountain.Theme, motion: UiMotion.Still));
         scope.Hud = true;
+        UiStyleHost.Register(scope, UiFamily.Hud).Refresh();
     }
     private UiWindowContext window;
     private bool title;
@@ -82,7 +57,7 @@ internal sealed class UiInkVolume : MonoBehaviour
         Open(context, UiPresentations.Default(volume));
 
     /// <summary>画布尺寸由外层窗口管理。卷内排版只消费可用空间。</summary>
-    internal static UiInkVolume Open(UiWindowContext context, UiPresentation presentation, bool showTitle = false)
+    internal static UiInkVolume Open(UiWindowContext context, UiPresentation presentation, bool showTitle = false, UiFamily family = UiFamily.Civic)
     {
         var frame = (RectTransform)context.Background;
         var self = frame.gameObject.AddComponent<UiInkVolume>();
@@ -99,6 +74,7 @@ internal sealed class UiInkVolume : MonoBehaviour
         self.leftAxis = Axis(frame, false);
         self.rightAxis = Axis(frame, true);
         self.Apply(presentation);
+        UiStyleHost.Register(self, family);
         return self;
     }
 
@@ -142,13 +118,14 @@ internal sealed class UiInkVolume : MonoBehaviour
         transition.Finish();
         var parent = window == null && transform.parent != null ? transform.parent.GetComponentInParent<UiInkVolume>(true) : null;
         var inherited = parent == null
-            ? new UiPresentation(controls: SharedControls).Over(UiPresentations.Register)
+            ? UiPresentations.Register
             : parent.Current;
         Current = overrides.Over(inherited);
         if (window != null)
         {
             var skin = Current.Theme;
             surface.enabled = !skin.Native;
+            surface.color = new Color(1, 1, 1, PaperOpacity);
             surface.sprite = skin.Native ? null : UiResources.GetSprite(skin.Paper);
             surface.type = surface.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
             Place(surface.rectTransform, 0, skin.Top, Paper.rect.width, Paper.rect.height + skin.ExtraHeight);
@@ -164,7 +141,7 @@ internal sealed class UiInkVolume : MonoBehaviour
         if (area.HasValue && Current.Scene.Sky != null)
         {
             landscape ??= new UiLandscape(Paper, surface == null ? 0 : 1);
-            landscape.Show(area.Value, Current.Layout.Crop ?? 0, Current.Scene);
+            landscape.Show(area.Value, Current.Layout.Crop ?? 0, Current.Scene, Intensity);
         }
         else landscape?.Hide();
         Arrange?.Invoke(Current.Layout);

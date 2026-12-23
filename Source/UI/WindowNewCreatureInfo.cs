@@ -172,7 +172,6 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
 
     private void UnbindActor()
     {
-        desk?.Hide();
         HideDirectory();
         inspection?.Close();
         actor = null;

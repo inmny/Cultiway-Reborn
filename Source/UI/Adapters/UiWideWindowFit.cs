@@ -15,6 +15,7 @@ internal sealed class UiWideWindowFit : MonoBehaviour
     private Vector3 originalScale;
     /// <summary>上一帧已处理的屏幕及界面比例。</summary>
     private Vector2 frameSize;
+    private float requested = 1;
     private float width = -1f, height, parentScale, toolbarScale;
 
     /// <summary>在窗口初始化时登记尺寸，保留原版窗口动画和所有子控件。</summary>
@@ -29,6 +30,13 @@ internal sealed class UiWideWindowFit : MonoBehaviour
         fit.originalScale = window.localScale;
     }
 
+    internal void SetScale(float scale)
+    {
+        if (Mathf.Approximately(requested, scale)) return;
+        requested = scale;
+        width = -1;
+    }
+
     /// <summary>重新打开时按当前界面大小计算，不保留上一次的屏幕条件。</summary>
     private void OnEnable() => width = -1f;
 
@@ -41,7 +49,7 @@ internal sealed class UiWideWindowFit : MonoBehaviour
         width = Screen.width; height = Screen.height; parentScale = unit; toolbarScale = tools;
         // 两侧留出工具栏同等宽度，仍沿用原版居中的窗口及滑动动画。
         float available = width - 2f * (toolbar.rect.width * tools + 12f);
-        float fit = Mathf.Min(1f, available / ((background.rect.width + 16f) * unit),
+        float fit = Mathf.Min(requested, available / ((background.rect.width + 16f) * unit),
             (height - 24f) / ((background.rect.height + 60f) * unit));
         transform.localScale = originalScale * fit;
     }

@@ -18,10 +18,7 @@ internal sealed class UiSliderFace : UiControlPart
             rail = slider.transform.Find("Background").GetComponent<Image>();
             fill = slider.fillRect.GetComponent<Image>();
             handle = slider.handleRect.GetComponent<Image>();
-            stud = UiJournal.Block(slider.handleRect, "Clasp", 0, 0, 11, 11, Color.white);
-            stud.rectTransform.anchorMin = stud.rectTransform.anchorMax = new Vector2(.5f, .5f);
-            stud.rectTransform.anchoredPosition = Vector2.zero;
-            stud.preserveAspect = true;
+            stud = Clasp(slider.handleRect);
         }
         var skin = Appearance.Widgets;
         stud.enabled = !skin.Native;
@@ -46,6 +43,16 @@ internal sealed class UiSliderFace : UiControlPart
             image.type = Image.Type.Sliced;
             image.color = Color.white;
         }
+    }
+
+    /// <summary>实机设置和模组数值行共用固定像素的握扣。</summary>
+    internal static Image Clasp(RectTransform handle)
+    {
+        var symbol = UiJournal.Block(handle, "Clasp", 0, 0, 11, 11, Color.white);
+        symbol.rectTransform.anchorMin = symbol.rectTransform.anchorMax = Vector2.one * .5f;
+        symbol.rectTransform.anchoredPosition = Vector2.zero;
+        symbol.preserveAspect = true;
+        return symbol;
     }
 
     private static void Restore(Image image, string path)

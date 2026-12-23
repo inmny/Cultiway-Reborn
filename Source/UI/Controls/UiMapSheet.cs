@@ -4,29 +4,53 @@ using static Cultiway.UI.UiJournal;
 
 namespace Cultiway.UI;
 
+/// <summary>只缓存底页的装帧和尺寸。</summary>
+internal sealed class UiLeaf : MonoBehaviour
+{
+    internal UiSkin Skin;
+    internal Vector2 Size;
+    private CanvasGroup fade;
+    internal CanvasGroup Fade => fade ??= gameObject.AddComponent<CanvasGroup>();
+}
+
 /// <summary>经营、参数和地图侧卷共用线装册的单页。按原像素取四角、书线和纸纹，避免把书脊压到正文中间。</summary>
 internal static class UiMapSheet
 {
     /// <summary>附体指令和参数选择共用小幅笺纸，保留原框的输入范围和布局边距。</summary>
     internal static void Pocket(UiWindowFrame frame)
     {
-        UiInkVolume.Scope((RectTransform)frame.Root.transform, UiPresentations.Register);
+        var scope = UiInkVolume.Scope((RectTransform)frame.Root.transform, UiPresentations.Register);
+        UiStyleHost.Register(scope, UiFamily.Hud).Refresh();
         frame.Root.gameObject.AddComponent<UiJournalScope>();
         frame.Root.gameObject.AddComponent<UiJournalEditScope>();
         UiJournal.Slice(frame.Background, UiInk.Sheet);
     }
 
     /// <summary>按窗口尺寸铺纸，书线和边角保持原像素密度。</summary>
-    internal static void Bind(RectTransform host, UiPresentation style = default)
+    internal static void Bind(RectTransform host, UiPresentation style = default, UiFamily family = UiFamily.Map)
     {
         var scope = UiInkVolume.Scope(host, style.Over(UiPresentations.Register));
+        var owner = UiStyleHost.Register(scope, family);
         var size = host.rect.size;
         var page = Block(host, "Leaf", 0, 0, size.x, size.y, Color.clear).rectTransform;
         page.SetAsFirstSibling();
-        var skin = scope.Current.Theme;
+        if (family == UiFamily.Map) owner.Refresh();
+        else Paint(page, scope.Current.Theme, 1);
+    }
+
+    /// <summary>同一卷内保留正文、滚动和输入，仅在切换装帧时重做底图。</summary>
+    internal static void Paint(RectTransform page, UiSkin skin, float opacity)
+    {
+        var size = page.rect.size;
+        var leaf = page.GetComponent<UiLeaf>() ?? page.gameObject.AddComponent<UiLeaf>();
+        leaf.Fade.alpha = opacity;
+        if (leaf.Skin == skin && leaf.Size == size) return;
+        leaf.Skin = skin;
+        leaf.Size = size;
+        UiLayout.ClearChildren(page, true);
         if (skin != UiPresentations.Register.Theme)
         {
-            if (!skin.Native) Art(page, "Paper", 0, 0, size.x, size.y, UiInk.Folder + "actor_paper");
+            Art(page, "Paper", 0, 0, size.x, size.y, UiInk.Folder + "actor_paper");
             if (skin.Axis != null)
             {
                 UiInkVolume.Axis(page, false, skin.Axis);
@@ -65,13 +89,16 @@ internal static class UiMapSheet
     }
 
     /// <summary>经营卷保留原生窗口导航和标题，章节由各自布局负责。</summary>
-    internal static void Management(UiWindowContext context, bool showTitle = true, UiPresentation style = default)
+    internal static void Management(UiWindowContext context, bool showTitle = true, UiPresentation style = default, UiFamily family = UiFamily.World)
     {
         var host = (RectTransform)context.Background;
         UiWideWindowFit.Attach(host);
         host.gameObject.AddComponent<UiJournalScope>();
         host.gameObject.AddComponent<UiJournalEditScope>();
-        Bind(host, style);
+        Bind(host, style, family);
+        var owner = host.GetComponent<UiStyleHost>();
+        owner.SheetContext = context;
+        owner.SheetTitle = showTitle;
         context.ApplyJournalFrame(showTitle, style.Theme);
     }
 }

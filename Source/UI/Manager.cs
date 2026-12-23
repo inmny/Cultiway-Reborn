@@ -807,6 +807,11 @@ public class Manager
 
     public void PostInit()
     {
+        UiStyleHost.Install();
+        WindowPalette.CreateAndInit(WindowPalette.Id, new Vector2(600, 324));
+        AddButton(TabButtonType.INFO, PowerTabSections.InfoMain, 110, WindowPalette.Id,
+            PowerButtonCreator.CreateWindowButton(WindowPalette.Id + " Title", WindowPalette.Id,
+                SpriteTextureLoader.getSprite(UiStyleTab.Icon)));
         WindowModInfo.Init();
         AddButton(TabButtonType.INFO, PowerTabSections.InfoMain, 100, WindowModInfo.WindowId,
             PowerButtonCreator.CreateWindowButton(

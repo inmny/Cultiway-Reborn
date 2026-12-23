@@ -45,7 +45,7 @@ internal sealed class CivicBook
         UnityEngine.Events.UnityAction atlas, UnityEngine.Events.UnityAction related)
     {
         this.chapterName = chapterName;
-        UiMapSheet.Management(context);
+        UiMapSheet.Management(context, family: UiFamily.Civic);
         var root = CivicArt.Panel(context.Background, name, Width, 350);
         root.localPosition = Vector3.down * 5;
         Owner = root.gameObject.AddComponent<CanvasGroup>();

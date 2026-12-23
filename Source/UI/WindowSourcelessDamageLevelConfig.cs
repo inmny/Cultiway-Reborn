@@ -26,7 +26,7 @@ public sealed class WindowSourcelessDamageLevelConfig : AbstractWindow<WindowSou
     protected override void Init()
     {
         var context = UiWindowContext.Bind(BackgroundTransform);
-        UiMapSheet.Management(context, style: UiPresentations.Knight);
+        UiMapSheet.Management(context, style: UiPresentations.Knight, family: UiFamily.Knight);
         var box = (RectTransform)BackgroundTransform;
         var pane = UiScrollPane.CreateVertical(box, "DamageList", box.rect.width - 42, box.rect.height - 54);
         pane.Root.localPosition = Vector3.down * 5;
