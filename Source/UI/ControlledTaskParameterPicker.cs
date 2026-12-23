@@ -61,9 +61,7 @@ internal sealed class ControlledTaskParameterPicker
 
         frame = UiWindowFrame.CreateContentSize(parent, "TaskParameterPicker",
             PanelWidth, PanelHeight, UiTheme.Current.Metrics.SpacingMd);
-        frame.Root.gameObject.AddComponent<UiJournalScope>();
-        frame.Root.gameObject.AddComponent<UiJournalEditScope>();
-        UiJournal.Slice(frame.Background, UiResources.Key);
+        UiMapSheet.Pocket(frame);
         frame.Root.anchorMin = frame.Root.anchorMax = new Vector2(0.5f, 0.5f);
         frame.Root.pivot = new Vector2(0.5f, 0.5f);
         frame.Root.anchoredPosition = Vector2.zero;
@@ -78,7 +76,7 @@ internal sealed class ControlledTaskParameterPicker
             TextAnchor.MiddleLeft, FontStyle.Bold);
         Button close = UiElements.CreateIconButton(header.transform, "Close", UiIcons.Cancel, 24f, 22f,
             Cancel);
-        title.color = UiJournal.Style.Gold;
+        title.color = UiTheme.Current.Ink.Gold;
         UiJournal.Slice((Image)close.targetGraphic, UiResources.Key);
         UiTooltip.Set(close.gameObject, "Cultiway.ControlledTask.UI.Cancel".Localize(),
             "Cultiway.ControlledTask.UI.ParameterCancelDescription".Localize());
@@ -132,7 +130,7 @@ internal sealed class ControlledTaskParameterPicker
 
         error = UiElements.CreateText(layoutObject.transform, "Error", string.Empty, PanelWidth, 22f, 6,
             TextAnchor.MiddleLeft);
-        error.color = UiTheme.Current.Palette.Error;
+        error.color = UiTheme.Current.Ink.Health;
 
         GameObject footer = UiLayout.Create(layoutObject.transform, "Footer", true, PanelWidth, 25f, 4f,
             TextAnchor.MiddleCenter);

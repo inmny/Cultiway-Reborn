@@ -56,6 +56,14 @@ internal static partial class WorldObjectSaveService
         public Entity GetRelationKey() => Selection.artifact;
     }
 
+    /// <summary>托管人物的只读佩器选择。读取时保留托管关系，不唤醒持有人。</summary>
+    internal static IEnumerable<Entity> StoredArtifacts(Entity holder)
+    {
+        if (holder.IsNull) yield break;
+        var items = holder.GetRelations<StoredEquipment>();
+        for (int i = 0; i < items.Length; i++) yield return items[i].Selection.artifact;
+    }
+
     private static void Transfer(Entity from, Entity to)
     {
         while (from.GetRelations<EquippedArtifactRelation>().Length > 0)

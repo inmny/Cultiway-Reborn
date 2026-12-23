@@ -51,9 +51,8 @@ public sealed class YaoOrganSlotRow : APrefabPreview<YaoOrganSlotRow>
         _slotName.text = slotName;
         _organName.text = organName;
         _detail.text = detail;
-        _chrome.SetState(UiControlState.Normal);
-        _slotName.color = UiJournal.Style.Gold;
-        _detail.color = UiJournal.Style.Muted;
+        _chrome.Bind(UiControlState.Normal, _slotName, _detail);
+        _organName.color = UiTheme.Current.Ink.Jade;
         _icon.gameObject.SetActive(!string.IsNullOrEmpty(iconPath));
         if (!string.IsNullOrEmpty(iconPath)) _icon.sprite = UiResources.GetSprite(iconPath);
 

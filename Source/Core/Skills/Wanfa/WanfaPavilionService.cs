@@ -17,6 +17,11 @@ public sealed class WanfaPavilionService
     internal bool SetConstructionFavorite(AbilityDefinition definition, bool favorite) =>
         library.SetConstructionFavorite(definition, favorite);
 
+    /// <summary>本机术式书签与构造收藏共用一份收藏册。</summary>
+    internal bool Marked(string key) => library.Marked(key);
+    /// <summary>切换一个法术或战技的本机标记。</summary>
+    internal void ToggleBookmark(string key) => library.ToggleBookmark(key);
+
     public void Init()
     {
         library = new WanfaPavilionLibraryStore(ModClass.I.Persistence);

@@ -157,12 +157,12 @@ internal sealed partial class WorldAtlas : MonoBehaviour
         sheet.gameObject.AddComponent<UiJournalScope>();
         sheet.anchorMin = sheet.anchorMax = sheet.pivot = Vector2.one;
         sheet.anchoredPosition = new Vector2(-7, -8);
-        var sky = Art(sheet, "Mountains", 5, 5, 234, 110, UiResources.MoonValley);
-        sky.color = new Color(1, 1, 1, .47f);
-        Art(sheet, "Ink", 4, 3, 235, 165, UiResources.Wash).color = new Color(1, 1, 1, .78f);
+        sheet.GetComponent<Image>().color = Color.clear;
         UiMapSheet.Bind(sheet);
-        Art(sheet, "Title", 31, 7, 182, 23, UiResources.Inscription);
-        Label(sheet, "AtlasName", 60, 7, 124, 22, 12, Style.Gold, TextAnchor.MiddleCenter).text = T("Title");
+        Art(sheet, "Title", 31, 7, 182, 23, UiInk.Wash);
+        var heading = Label(sheet, "AtlasName", 60, 7, 124, 22, 12, Style.Gold, TextAnchor.MiddleCenter);
+        heading.color = Style.Ivory;
+        heading.text = T("Title");
         Action(Art(sheet, "Close", 213, 7, 21, 21, UiResources.Dismiss), Close);
         Action(Art(sheet, "Back", 10, 7, 21, 21, UiResources.Back), Back);
         for (int i = 0; i < layers.Length; i++)
@@ -252,7 +252,7 @@ internal sealed partial class WorldAtlas : MonoBehaviour
             Pin.transform.GetChild(0).GetComponent<Image>().sprite = icon.sprite;
             name.text = item.Name;
             subtitle.text = item.Note;
-            name.color = item.Choose != null || item.Point.HasValue ? Style.Gold : Style.Ivory;
+            name.color = item.Choose != null || item.Point.HasValue ? UiTheme.Current.Ink.Gold : UiTheme.Current.Ink.Ivory;
             if (lastName != item.Name || lastNote != item.Note)
             {
                 lastName = item.Name;

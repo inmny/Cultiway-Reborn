@@ -32,6 +32,7 @@ internal sealed class UiItemDrag : MonoBehaviour, IBeginDragHandler, IDragHandle
         var banner = UiJournal.Art(target.transform, "Command", x, 48, 104, 30, UiResources.Inscription);
         UiJournal.Label(banner.transform, "Action", 0, 0, 104, 30, UiJournalStyle.Body, UiJournal.Style.Gold,
             TextAnchor.MiddleCenter).text = offer.Label;
+        banner.GetComponentInChildren<Text>().color = UiJournal.Style.Ivory;
         ghost = UiJournal.Block(stage.parent, "DraggedItem", 0, 0, 34, 34, Color.white);
         ghost.sprite = transform.Find("Icon").GetComponent<Image>().sprite;
         ghost.raycastTarget = false;

@@ -21,9 +21,8 @@ public class SectScriptureBookRow : APrefabPreview<SectScriptureBookRow>
     private const string ExperienceIconPath = "ui/icons/iconExperience";
     private const string ManaIconPath = "ui/icons/iconMana";
     private const string BooksReadIconPath = "ui/icons/iconBooksRead";
-    private static readonly Color TitleColor = new(1f, 0.60730225f, 0.1102941f, 1f);
-    private static readonly Color SecondaryTextColor = new(0.4f, 0.4f, 0.4f, 1f);
-    private static readonly Color FallbackBackgroundColor = new(0.7735849f, 0.7735849f, 0.7735849f, 0.6313726f);
+    private static Color TitleColor => UiJournal.Style.Gold;
+    private static Color SecondaryTextColor => UiJournal.Style.Muted;
 
     [SerializeField]
     private Image _cover;
@@ -103,8 +102,7 @@ public class SectScriptureBookRow : APrefabPreview<SectScriptureBookRow>
         SetRect(obj.GetComponent<RectTransform>(), new Vector2(RowWidth, RowHeight), Vector2.zero);
 
         Image background = obj.GetComponent<Image>();
-        background.sprite = Resources.Load<ListWindow>("windows/list_kingdoms")?._list_element_prefab.GetComponent<Image>()?.sprite;
-        background.color = background.sprite == null ? FallbackBackgroundColor : Color.white;
+        UiJournal.Slice(background, UiInk.Row);
         background.raycastTarget = true;
 
         LayoutElement layout = obj.GetComponent<LayoutElement>();

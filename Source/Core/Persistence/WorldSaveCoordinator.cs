@@ -34,6 +34,8 @@ public sealed class WorldSaveCoordinator
     public event Action WorldRestored;
     /// <summary>清除内容层的待连接资料。</summary>
     public event Action WorldCleared;
+    /// <summary>仅在当前快照段读写期间提供，避免后台任务误用另一份地图。</summary>
+    internal WorldBlockFile Blocks { get; private set; }
 
     /// <summary>只保存已有角色状态，不在保存过程中触发出生或随机成长。</summary>
     public void CaptureActor(ActorExtend actor)
@@ -62,7 +64,11 @@ public sealed class WorldSaveCoordinator
         string json = "";
         snapshot.mapStats.custom_data?.get(WorldDataKey, out json, "");
         lock (EntityStoreLock.GlobalLock)
-            World.Restore(global::World.world, json, LastReport, "世界", section => section.BeforeActors, false);
+        {
+            Blocks = WorldBlockFile.Find(snapshot.mapStats.custom_data);
+            try { World.Restore(global::World.world, json, LastReport, "世界", section => section.BeforeActors, false); }
+            finally { Blocks = null; }
+        }
     }
 
     /// <summary>在原版限制生命与资源之前复制文件中的实际数值。</summary>
@@ -79,8 +85,16 @@ public sealed class WorldSaveCoordinator
     {
         snapshot.mapStats.custom_data ??= new SaveCustomData();
         lock (EntityStoreLock.GlobalLock)
-            snapshot.mapStats.custom_data.set(WorldDataKey, World.Capture(global::World.world,
-                ModClass.I.GetDeclaration().Version));
+        {
+            var data = snapshot.mapStats.custom_data;
+            Blocks = WorldBlockFile.Begin(data);
+            try
+            {
+                data.set(WorldDataKey, World.Capture(global::World.world, ModClass.I.GetDeclaration().Version));
+                Blocks?.Mark(data);
+            }
+            finally { Blocks = null; }
+        }
     }
 
     /// <summary>原版全部对象读取后恢复世界资料，再保留原档和报告。</summary>

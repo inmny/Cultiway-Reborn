@@ -32,37 +32,101 @@ internal sealed class UiWindowContext
         return new UiWindowContext(background, originalScrollView, scrollbarTemplate);
     }
 
+    /// <summary>第一次装帧前捕获本实例的原版美术，保留点击与原版历史逻辑。</summary>
+    private Action restoreFrame;
+
+    private void Remember(Image image)
+    {
+        var color = image.color;
+        var sprite = image.sprite;
+        var type = image.type;
+        var position = image.rectTransform.anchoredPosition;
+        restoreFrame += () =>
+        {
+            image.color = color;
+            image.sprite = sprite;
+            image.type = type;
+            image.rectTransform.anchoredPosition = position;
+        };
+    }
+
     /// <summary>替换本窗口的装饰。原生按钮、动画、提示与历史回调继续工作。</summary>
-    internal void ApplyJournalFrame()
+    internal void ApplyJournalFrame(bool showTitle, UiSkin skin = null)
     {
         var window = Background.parent;
         var frame = (RectTransform)Background;
-        float center = frame.rect.width / 2;
-        frame.GetComponent<Image>().color = Color.clear;
-        // 原版窄窗只有标题文字，宽窗另有可直接复用的题签底板。
-        Image plate = frame.Find("TitleBackground")?.GetComponent<Image>() ??
-                      UiJournal.Art(frame, "TitleBackground", 0, 0, 248, 42, UiResources.Plaque);
-        Text title = Find<Text>(frame, "Title");
-        Replace(plate, UiResources.Plaque);
-        UiJournal.Place(plate.rectTransform, center - 124, -28, 248, 42);
-        UiJournal.Place(title.rectTransform, center - 52, -18, 104, 23);
-        title.alignment = TextAnchor.MiddleCenter;
-        title.color = UiTheme.Current.Journal.Gold;
-        title.fontSize = UiJournalStyle.Title;
-        UiJournal.Fit(title, UiJournalStyle.Caption);
-        plate.transform.SetAsLastSibling();
-        title.transform.SetAsLastSibling();
-
+        var title = Find<Text>(frame, "Title");
+        var plate = frame.Find("TitleBackground")?.GetComponent<Image>();
         var close = Find<Image>(window, "CloseBackground");
-        close.color = Color.clear;
-        Replace(Find<Image>(close.transform, "Close Button/Icon"), UiResources.Dismiss);
         var back = Find<RectTransform>(window, "BackButtonContainer");
         var arrow = Find<Image>(back, "BackButtonBackground");
-        arrow.color = Color.clear;
-        Replace(Find<Image>(arrow.transform, "Button/Icon"), UiResources.Back);
         var previous = Find<Image>(back, "PreviousWindowIcon");
-        Replace(previous, UiResources.Socket);
-        Find<Image>(previous.transform, "Button").color = Color.clear;
+        var closeIcon = Find<Image>(close.transform, "Close Button/Icon");
+        var backIcon = Find<Image>(arrow.transform, "Button/Icon");
+        var button = Find<Image>(previous.transform, "Button");
+        var backdrop = frame.GetComponent<Image>();
+        if (restoreFrame == null)
+        {
+            foreach (var image in new[] { backdrop, close, closeIcon, arrow, backIcon, previous, button }) Remember(image);
+            int originalOrder = back.GetSiblingIndex();
+            int titleOrder = title.transform.GetSiblingIndex();
+            var rect = title.rectTransform;
+            var anchorMin = rect.anchorMin;
+            var anchorMax = rect.anchorMax;
+            var position = rect.anchoredPosition;
+            var size = rect.sizeDelta;
+            var color = title.color;
+            var fontSize = title.fontSize;
+            var alignment = title.alignment;
+            var minSize = title.resizeTextMinSize;
+            var maxSize = title.resizeTextMaxSize;
+            var fit = title.resizeTextForBestFit;
+            restoreFrame += () =>
+            {
+                back.SetSiblingIndex(originalOrder);
+                title.transform.SetSiblingIndex(titleOrder);
+                rect.anchorMin = anchorMin;
+                rect.anchorMax = anchorMax;
+                rect.sizeDelta = size;
+                rect.anchoredPosition = position;
+                title.color = color;
+                title.fontSize = fontSize;
+                title.alignment = alignment;
+                title.resizeTextMinSize = minSize;
+                title.resizeTextMaxSize = maxSize;
+                title.resizeTextForBestFit = fit;
+            };
+        }
+        if (skin?.Native == true)
+        {
+            restoreFrame();
+            title.enabled = showTitle;
+            if (plate != null) plate.enabled = false;
+            return;
+        }
+        string Part(string path) => skin?.Surface(path) ?? path;
+        float center = frame.rect.width / 2;
+        backdrop.color = Color.clear;
+        title.enabled = showTitle;
+        if (plate != null) plate.enabled = showTitle;
+        if (showTitle)
+        {
+            float width = Mathf.Min(190, frame.rect.width - 76);
+            plate ??= UiJournal.Block(frame, "TitleBackground", 0, 0, width, 28, Color.white);
+            UiJournal.Slice(plate, frame.GetComponent<UiInkVolume>() ? UiInk.Pine : Part(UiInk.Pine));
+            UiJournal.Place(plate.rectTransform, center - width / 2, -16, width, 28);
+            UiJournal.Place(title.rectTransform, center - width / 2 + 9, -14, width - 18, 23);
+            title.alignment = TextAnchor.MiddleCenter;
+            title.color = UiTheme.Current.Journal.Ivory;
+            title.fontSize = UiJournalStyle.Title;
+            UiJournal.Fit(title, UiJournalStyle.Caption);
+            plate.transform.SetAsLastSibling();
+            title.transform.SetAsLastSibling();
+        }
+        close.color = arrow.color = button.color = Color.clear;
+        Replace(closeIcon, Part(UiInk.Folder + "close"));
+        Replace(backIcon, Part(UiInk.Folder + "back"));
+        Replace(previous, Part(UiInk.Socket));
 
         var point = frame.InverseTransformPoint(close.rectTransform.TransformPoint(close.rectTransform.rect.center));
         point.x = -point.x;

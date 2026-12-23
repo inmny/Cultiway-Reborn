@@ -9,13 +9,15 @@ using Newtonsoft.Json.Linq;
 namespace Cultiway.Core.Persistence;
 
 /// <summary>编号固定的个人列。写入只替换受影响的页，已经发布给查询线程的片段保持只读。</summary>
-internal sealed class PersonPages : IDisposable
+internal sealed partial class PersonPages : IDisposable
 {
     internal const int Width = 4096;
     /// <summary>提交完整一代后推进。旧模拟结果不得覆盖后写入的个人差异。</summary>
     internal long Revision { get; private set; }
     private const string Key = "Cultiway.People.Pages.1";
     private readonly Dictionary<string, Dictionary<long, Piece[]>> columns = new(StringComparer.Ordinal);
+    // 仅登记每块实际占用的列和页数。万年轮换后整块清空时无需继续保存空目录。
+    private readonly Dictionary<long, Dictionary<string, int>> fieldsByBlock = new();
     private readonly HashSet<long> dirty = new();
     private readonly HashSet<long> saved = new();
     private readonly Dictionary<long, string> blocks = new();
@@ -26,6 +28,9 @@ internal sealed class PersonPages : IDisposable
     private const int BatchBytes = 16 * 1024 * 1024;
     private const int BatchCount = 12;
     internal IEnumerable<string> Keys => columns.Keys;
+    private readonly HashSet<string> mutable = new(StringComparer.Ordinal);
+    internal IEnumerable<string> MutableFields => mutable;
+    internal bool ContainsField(string field) => columns.TryGetValue(field, out var pages) && pages.Count != 0;
     /// <summary>参与经历按页反查，查询一个人只检查该页实际出现过的经历。</summary>
     private readonly Dictionary<long, HashSet<string>> histories = new();
 
@@ -34,7 +39,7 @@ internal sealed class PersonPages : IDisposable
 
     private void LinkHistory(string key, long page)
     {
-        if (!key.StartsWith("history.", StringComparison.Ordinal)) return;
+        if (!key.StartsWith("history.", StringComparison.Ordinal)) { mutable.Add(key); return; }
         if (!histories.TryGetValue(page, out var keys)) histories.Add(page, keys = new());
         keys.Add(key);
     }
@@ -111,6 +116,20 @@ internal sealed class PersonPages : IDisposable
     internal sealed class Piece
     {
         public long First;
+        /// <summary>大编号关系以首号加页内差值保存，旧列基址为零。</summary>
+        internal long Basis;
+        internal long PartnerEnd;
+        internal ulong[] Removed;
+        internal int RemovedCount;
+        internal bool Excluded(long id) => Removed != null && SelectionPage.IsSet(Removed,id);
+        internal Piece WithMask(ulong[] mask, int count)
+        {
+            var copy = (Piece)MemberwiseClone();
+            copy.Removed = mask;
+            copy.RemovedCount += count;
+            copy.Summary = null;
+            return copy;
+        }
         public int Count;
         public JObject Value;
         public int[] Numbers;
@@ -130,7 +149,12 @@ internal sealed class PersonPages : IDisposable
         internal Piece Slice(long first, long end)
         {
             int count = checked((int)(end - first));
-            var slice = new Piece { First = first, Count = count, Value = Value };
+            var slice = new Piece { First = first, Count = count, Value = Value, Basis = Basis, PartnerEnd = PartnerEnd };
+            if (Removed != null)
+            {
+                slice.Removed = Removed;
+                for(long id=first;id<end;id++) if (Excluded(id)) slice.RemovedCount++;
+            }
             if (!Numeric) return slice;
             int offset = (int)(first - First);
             if (Numbers == null)
@@ -149,7 +173,7 @@ internal sealed class PersonPages : IDisposable
                 if (value < low) low = value;
                 if (value > high) high = value;
             }
-            if (count >= 64) slice.Summary = new Bounds(sum, low, high);
+            if (Basis == 0 && Removed == null && count >= 64) slice.Summary = new Bounds(sum, low, high);
             if (low < 0 || high > byte.MaxValue)
             {
                 slice.Numbers = new int[count];
@@ -165,7 +189,7 @@ internal sealed class PersonPages : IDisposable
     }
 
     /// <summary>覆盖连续人物。先分好页并复制外部数组，调用者后续修改数组不会污染人物。</summary>
-    internal void Write(string key, long first, int count, JObject data = null, int[] numbers = null, bool erase = false)
+    internal void Write(string key, long first, int count, JObject data = null, int[] numbers = null, bool erase = false, long basis = 0)
     {
         if (first <= 0 || count < 1 || first > long.MaxValue - count || numbers != null && numbers.Length != count)
             throw new ArgumentOutOfRangeException(nameof(count));
@@ -174,7 +198,7 @@ internal sealed class PersonPages : IDisposable
             if (erase) return;
             columns.Add(key, pages = new());
         }
-        var input = new Piece { First = first, Count = count, Value = data, Numbers = numbers };
+        var input = new Piece { First = first, Count = count, Value = data, Numbers = numbers, Basis = basis, PartnerEnd = basis > 0 ? first + count : 0 };
         // 先完成跨页切片和可能失败的临时写入。整批准备好后才替换，读者始终看到完整的一代。
         var changes = new List<(long Page, Piece[] Parts)>();
         for (long at = first; at < input.End;)
@@ -197,11 +221,32 @@ internal sealed class PersonPages : IDisposable
             changes.Add((page, result.ToArray()));
             at = end;
         }
+        Publish(key, pages, changes);
+    }
+
+    private void TrackPage(long page, string key, int change)
+    {
+        long block = page / BlockPages;
+        if (!fieldsByBlock.TryGetValue(block, out var fields)) fieldsByBlock.Add(block, fields = new());
+        fields.TryGetValue(key, out int count);
+        if (count + change > 0) fields[key] = count + change;
+        else fields.Remove(key);
+        if (fields.Count == 0) fieldsByBlock.Remove(block);
+    }
+
+    private void Publish(string key, Dictionary<long, Piece[]> pages, List<(long Page, Piece[] Parts)> changes)
+    {
         foreach (var change in changes)
         {
-            if (change.Parts.Length == 0) pages.Remove(change.Page);
+            if (change.Parts.Length == 0)
+            {
+                if (pages.Remove(change.Page)) TrackPage(change.Page, key, -1);
+                if (histories.TryGetValue(change.Page,out var keys) && keys.Remove(key) && keys.Count==0)
+                    histories.Remove(change.Page);
+            }
             else
             {
+                if (!pages.ContainsKey(change.Page)) TrackPage(change.Page, key, 1);
                 pages[change.Page] = change.Parts;
                 LinkHistory(key, change.Page);
             }
@@ -209,6 +254,7 @@ internal sealed class PersonPages : IDisposable
             dirty.Add(block);
             directory.Remove(block);
         }
+        if (pages.Count == 0 && key.StartsWith("history.",StringComparison.Ordinal)) columns.Remove(key);
         Revision++;
     }
 
@@ -256,7 +302,7 @@ internal sealed class PersonPages : IDisposable
             var piece = pieces[mid];
             if (id < piece.First) hi = mid - 1;
             else if (id >= piece.End) lo = mid + 1;
-            else return piece;
+            else return piece.Excluded(id) ? null : piece;
         }
         return null;
     }
@@ -284,23 +330,37 @@ internal sealed class PersonPages : IDisposable
         using var stream = new MemoryStream(Math.Min(2 * 1024 * 1024, lastLength));
         using var writer = new BinaryWriter(stream);
         var raw = new byte[Width * sizeof(int)];
-        foreach (var column in columns)
+        foreach (var field in fieldsByBlock[block].Keys)
             for (long page = block * BlockPages; page < (block + 1) * BlockPages; page++)
             {
-                if (!column.Value.TryGetValue(page, out var pieces)) continue;
+                if (!columns[field].TryGetValue(page, out var pieces)) continue;
                 foreach (var part in pieces)
                 {
-                    writer.Write(column.Key);
+                    writer.Write(field);
                     writer.Write(part.First);
                     writer.Write(part.Count);
-                    if (part.Small != null || part.Disk != null)
+                    if (part.Removed != null)
                     {
-                        writer.Write((byte)2);
+                        writer.Write((byte)6);
+                        foreach (ulong value in part.Removed) writer.Write(value);
+                    }
+                    if (part.Numbers != null && part.Basis > 0)
+                    {
+                        writer.Write((byte)5);
+                        writer.Write(part.Basis);
+                        writer.Write(part.PartnerEnd);
+                        NumberColumn.Write(writer,part.Numbers);
+                    }
+                    else if (part.Small != null || part.Disk != null)
+                    {
+                        writer.Write((byte)(part.Basis == 0 ? 2 : 4));
+                        if (part.Basis != 0) writer.Write(part.Basis);
                         writer.Write(part.Small ?? part.Disk.Read(part), 0, part.Count);
                     }
                     else if (part.Numbers != null)
                     {
-                        writer.Write((byte)1);
+                        writer.Write((byte)(part.Basis == 0 ? 1 : 3));
+                        if (part.Basis != 0) writer.Write(part.Basis);
                         int length = part.Count * sizeof(int);
                         Buffer.BlockCopy(part.Numbers, 0, raw, 0, length);
                         writer.Write(raw, 0, length);
@@ -318,7 +378,12 @@ internal sealed class PersonPages : IDisposable
 
     internal void Save(SaveCustomData target)
     {
-        saved.UnionWith(dirty);
+        saved.RemoveWhere(id => !fieldsByBlock.ContainsKey(id));
+        foreach (long id in dirty)
+        {
+            if (fieldsByBlock.ContainsKey(id)) saved.Add(id);
+            else if (blocks.Remove(id)) target.set(Key + "." + id, "");
+        }
         if (SavingFile && saved.Count >= 4)
         {
             foreach (long block in blocks.Keys) target.set(Key + "." + block, "");
@@ -356,7 +421,7 @@ internal sealed class PersonPages : IDisposable
         else Performance.SimulationWorkerPool.Instance.RunIndexed(0, chunks.Count, i => action(chunks[i]));
     }
 
-    private static byte[] Checksum(byte[] data)
+    internal static byte[] Checksum(byte[] data)
     {
         using var hash = SHA256.Create();
         return hash.ComputeHash(data);
@@ -440,14 +505,16 @@ internal sealed class PersonPages : IDisposable
     internal static void Prepare(SaveCustomData source, string folder)
     {
         if (source == null) return;
+        long pagesEnd = WorldBlockFile.Prepare(source, folder);
         source.get(Key, out string index, "");
         if (string.IsNullOrEmpty(index) || !index.StartsWith(Tail, StringComparison.Ordinal)) return;
         if (string.IsNullOrEmpty(folder)) throw new InvalidDataException("请从完整的地图文件加载人物资料");
         using var input = File.OpenRead(Path.Combine(folder, "map.wbox"));
         using var reader = new BinaryReader(input);
-        input.Seek(-16, SeekOrigin.End);
+        if (pagesEnd == 0) pagesEnd = input.Length;
+        input.Position = pagesEnd - 16;
         long start = reader.ReadInt64();
-        if (reader.ReadInt64() != Signature || start <= 0 || start >= input.Length - 16) throw new InvalidDataException("缺少人物资料尾标");
+        if (reader.ReadInt64() != Signature || start <= 0 || start >= pagesEnd - 16) throw new InvalidDataException("缺少人物资料尾标");
         input.Position = start;
         var store = new PersonPages();
         int count = int.Parse(index.Substring(Tail.Length));
@@ -461,7 +528,7 @@ internal sealed class PersonPages : IDisposable
                 {
                     long block = reader.ReadInt64();
                     int length = reader.ReadInt32();
-                    if (length < 0 || length > input.Length - input.Position - 48 || !store.saved.Add(block))
+                    if (length < 0 || length > pagesEnd - input.Position - 48 || !store.saved.Add(block))
                         throw new InvalidDataException("人物资料块损坏");
                     chunks.Add(new Chunk(block) { Digest = reader.ReadBytes(32), Data = reader.ReadBytes(length) });
                     bytes += length;
@@ -475,7 +542,7 @@ internal sealed class PersonPages : IDisposable
                 foreach (var chunk in chunks) store.Decode(chunk.Id, chunk.Data);
                 chunks.Clear();
             }
-            if (input.Position != input.Length - 16) throw new InvalidDataException("人物块计数不符");
+            if (input.Position != pagesEnd - 16) throw new InvalidDataException("人物块计数不符");
             if (incoming.TryGetValue(source, out var old)) old.Dispose();
             incoming.Remove(source);
             incoming.Add(source, store);
@@ -521,11 +588,30 @@ internal sealed class PersonPages : IDisposable
             if (first <= 0 || page / BlockPages != block || count <= 0 || count > Width - first % Width)
                 throw new InvalidDataException("人物页越界");
             var part = new Piece { First = first, Count = count };
-            switch (reader.ReadByte())
+            int encoding = reader.ReadByte();
+            if (encoding==6)
+            {
+                if (!field.StartsWith("relation.",StringComparison.Ordinal)) throw new InvalidDataException("人物位图所属列错误");
+                part.Removed = new ulong[Width/64];
+                for(int i=0;i<part.Removed.Length;i++) part.Removed[i]=reader.ReadUInt64();
+                for(long id=first;id<part.End;id++) if(part.Excluded(id)) part.RemovedCount++;
+                encoding=reader.ReadByte();
+            }
+            if (encoding is 3 or 4 or 5)
+            {
+                part.Basis = reader.ReadInt64();
+                if (part.Basis <= 0 || !field.StartsWith("relation.", StringComparison.Ordinal)) throw new InvalidDataException("关系首号无效");
+                if(encoding!=5) encoding -= 2;
+            }
+            switch (encoding)
             {
                 case 0:
                     string json = reader.ReadString();
                     if (json.Length > 0) part.Value = JObject.Parse(json);
+                    break;
+                case 5:
+                    part.PartnerEnd = reader.ReadInt64();
+                    part.Numbers = NumberColumn.Read(reader, count);
                     break;
                 case 1:
                     part.Numbers = new int[count];
@@ -540,7 +626,11 @@ internal sealed class PersonPages : IDisposable
             Retain(field, part);
             LinkHistory(field, page);
             if (!columns.TryGetValue(field, out var pages)) columns.Add(field, pages = new());
-            if (!pages.TryGetValue(page, out var previous)) pages.Add(page, new[] { part });
+            if (!pages.TryGetValue(page, out var previous))
+            {
+                TrackPage(page, field, 1);
+                pages.Add(page, new[] { part });
+            }
             else
             {
                 if (previous[previous.Length-1].End > first) throw new InvalidDataException("重复的个人记录");

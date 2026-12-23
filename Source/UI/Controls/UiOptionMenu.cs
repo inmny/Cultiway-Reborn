@@ -86,7 +86,7 @@ internal sealed class UiOptionMenu
         else
         {
             _frame.Root.position = config.JournalDetails.TransformPoint(config.JournalDetails.rect.center);
-            _frame.Background.enabled = false;
+            _frame.Background.enabled = UiInk.OnPaper(parent);
             _frame.Root.gameObject.AddComponent<UiJournalScope>();
         }
         _innerWidth = config.PanelWidth - _frame.Insets.Horizontal;
@@ -142,11 +142,19 @@ internal sealed class UiOptionMenu
         if (config.JournalDetails != null)
         {
             _title.color = UiJournal.Style.Gold;
-            UiJournal.StyleSearch(_search);
-            UiJournal.SetTabSurface(_close.GetComponent<Image>(), true);
             _close.transform.Find("Icon").gameObject.SetActive(false);
             UiLayout.Stretch(_close.GetComponentInChildren<Text>(true).rectTransform, 14, 14, 0, 0);
             _close.GetComponent<TipButton>().showOnClick = false;
+        }
+        if (UiInk.OnPaper(parent))
+        {
+            _title.color = UiTheme.Current.Ink.Gold;
+            _empty.Text.color = UiTheme.Current.Ink.Muted;
+        }
+        if (config.JournalDetails != null || UiInk.OnPaper(parent))
+        {
+            UiJournal.StyleSearch(_search);
+            UiJournal.SetTabSurface(_close.GetComponent<Image>(), true);
         }
         if (config.LocalizeLabels)
         {
@@ -210,7 +218,9 @@ internal sealed class UiOptionMenu
         button.name = node.Group ? $"Group{index}" : $"Option{node.Index}";
         Text label = button.GetComponentInChildren<Text>(true);
         bool filtering = _search.text.Trim().Length > 0;
-        string title = node.Group ? $"{(node.Folded && !filtering ? "+" : "−")}  {node.Label}   {node.Total}" : option.Label;
+        string prefix = UiInk.OnPaper(button.transform) ? "" : node.Folded && !filtering ? "+  " : "−  ";
+        string title = node.Group ? $"{prefix}{node.Label}   {node.Total}" : option.Label;
+        UiCommandFace.ResetRow(button);
         label.text = title;
         float indent = node.Depth * 9;
         label.rectTransform.offsetMin = new Vector2(18 + indent, 0);
@@ -220,7 +230,7 @@ internal sealed class UiOptionMenu
         if (tree.Grouped) label.alignment = TextAnchor.MiddleLeft;
         else label.alignment = TextAnchor.MiddleCenter;
         UiTooltip.Clear(button.gameObject);
-        if (label.preferredWidth > CellWidth - 18f) UiTooltip.Set(button.gameObject, FullLabelKey, title);
+        if (label.preferredWidth > CellWidth - 18f - indent - (node.Group ? 20 : 0)) UiTooltip.Set(button.gameObject, FullLabelKey, title);
         button.onClick.RemoveAllListeners();
         button.interactable = !node.Group || !filtering;
         button.onClick.AddListener(() =>
@@ -238,8 +248,12 @@ internal sealed class UiOptionMenu
         bool selected = node.Group || option.Selected;
         UiElements.SetButtonIcon(button, node.Group ? UiIcons.Favorite : selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
         if (option?.Preview?.Invoke() is Sprite sprite) icon.sprite = sprite;
-        if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, selected);
-        else UiJournal.SetKeySurface(button.GetComponent<Image>(), selected);
+        if (node.Group && UiInk.OnPaper(button.transform)) UiCommandFace.Fold(button, node.Folded && !filtering);
+        else if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, selected);
+        else
+        {
+            UiJournal.SetKeySurface(button.GetComponent<Image>(), selected);
+        }
     }
 
     private float CellWidth => tree.Grouped ? (_cellWidth + GridSpacing) * _config.ColumnCount - GridSpacing : _cellWidth;

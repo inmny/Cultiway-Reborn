@@ -14,6 +14,14 @@ internal static class UiStateStyle
     public static void ApplyVisual(Button button, UiControlState state)
     {
         Image image = button.GetComponent<Image>();
+        if (UiInk.OnPaper(image.transform))
+        {
+            bool active = state is UiControlState.Selected or UiControlState.Destructive or UiControlState.Error;
+            UiJournal.SetKeySurface(image, active);
+            if (state == UiControlState.Disabled && button.GetComponentInChildren<Text>(true) is { } label)
+                label.color = UiTheme.Current.Ink.Muted;
+            return;
+        }
         if (state is UiControlState.Normal or UiControlState.Selected && button.GetComponentInParent<UiJournalEditScope>(true) != null)
         {
             UiJournal.SetKeySurface(image, state == UiControlState.Selected);

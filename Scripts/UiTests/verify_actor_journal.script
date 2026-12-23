@@ -89,13 +89,32 @@ Check(created != null, "未实际创法");
 await Press("Recent", "life");
 Check(Shows("创法") && Shows("金丹"), "缺少实授境界或创法记录");
 await Press("Later");
-Check(Shows("诞生"), "出生记录未能回看");
+Check(Shows("始见") || Shows("初见") || Shows("出生"), "入世记录未能回看");
 await Press("Earlier");
-await Press("JournalEntry", "creation", "创法");
+async Task OpenCreation()
+{
+    _ = journal.GetComponentsInChildren<Button>().Single(b => b.name == "JournalEntry" &&
+        b.GetComponentsInChildren<Text>().Any(t => t.text.Contains("创法")));
+    if (!journal.GetComponentsInChildren<Button>().Any(b=>b.name=="OpenMoment" && b.GetComponentInChildren<Text>().text=="演武"))
+        await Press("JournalEntry", text:"创法");
+    await Press("OpenMoment", "creation");
+}
+foreach(string mode in new[]{"Biography", "Brief", "Annals", "Life"})
+{
+    await Press("Prose"+mode);
+    await Game.WaitUntil(()=>journal.GetComponentsInChildren<Text>().Any(t=>t.name=="Passage"&&t.text.Length>0), 300);
+}
+await OpenCreation();
 Check(journal.Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture is RenderTexture, "生平演武未启动");
 await Press("DismissDetail");
 await Press("Relations", "kin");
-await Press("JournalEntry", "teacher", "顾长风");
+Check(Shows("顾长风") && Shows("师父"), "未找到师父节点");
+await Press("ZoomIn");
+await Press("Refocus", "teacher");
+Check(Shows("弟子") && Shows("沈青玄"), "换中心后未反查弟子");
+await Press("JournalBack");
+Check(Shows("125%") && Shows("师父"), "未恢复原缩放和中心人物");
+await Press("VisitPerson");
 Check(SelectedUnit.unit == actor, "查看师父改变了世界选中对象");
 await Press("Relations", "disciples");
 Check(Shows("弟子") && Shows("沈青玄"), "未反查到弟子");
@@ -135,7 +154,8 @@ SelectedUnit.select(loaded);
 WindowNewCreatureInfo.Show();
 await Frames(35);
 await Press("Life", "restored-life");
-await Press("JournalEntry", "restored-spell", "创法");
+await OpenCreation();
+Screen.Capture("journal-restored-spell.png");
 Check(journal.Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture is RenderTexture, "存档恢复后未能演武");
 ScrollWindow.hideAllEvent(false);
 await Frames(25);

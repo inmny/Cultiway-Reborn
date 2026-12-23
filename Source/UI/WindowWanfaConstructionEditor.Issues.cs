@@ -30,7 +30,7 @@ public sealed partial class WindowWanfaConstructionEditor
         state.text = constructionIssue?.ResourceKind == null ? string.Format(T("Invalid"), error.Message) :
             string.Format(T("IssueResource"), T("IssueResource." + constructionIssue.ResourceKind),
                 string.IsNullOrEmpty(constructionIssue.ResourceId) ? T("IssueUnnamedResource") : constructionIssue.ResourceId, constructionIssue.Path);
-        state.color = UiTheme.Current.Palette.Error;
+        state.color = UiTheme.Current.Ink.Health;
         UiTooltip.Set(state.gameObject, T("LocateIssue"), state.text);
         locateIssueButton.gameObject.SetActive(constructionIssue != null &&
             (IssueTarget(constructionIssue.Path).HasValue || IssueTarget(constructionIssue.Related).HasValue));

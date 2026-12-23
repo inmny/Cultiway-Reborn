@@ -141,9 +141,9 @@ internal sealed class ControlledTaskOptionListRow : MonoBehaviour
         layout.flexibleWidth = 0f;
 
         label.text = option?.Label ?? string.Empty;
-        label.color = option?.Enabled == true
-            ? UiTheme.Current.Palette.PrimaryText
-            : UiTheme.Current.Palette.MutedText;
+        label.color = isSelected ? UiJournal.Style.Ivory : option?.Enabled == true
+            ? UiTheme.Current.Ink.Ivory
+            : UiTheme.Current.Ink.Muted;
         ControlledTaskOptionView.SetIcon(icon, iconButton, option);
         ControlledTaskOptionView.SetTooltip(icon, option);
         selectedMarker.gameObject.SetActive(isSelected);

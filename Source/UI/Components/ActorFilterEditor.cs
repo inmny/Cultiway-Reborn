@@ -188,7 +188,7 @@ internal sealed class ActorFilterEditor : IDisposable
         {
             _expressionText.text = _emptyExpressionKey.Localize();
             _expressionText.alignment = TextAnchor.MiddleCenter;
-            _expressionText.color = new Color(1f, 1f, 1f, 0.72f);
+            _expressionText.color = UiTheme.Current.Ink.Muted;
         }
         else
         {
@@ -196,7 +196,7 @@ internal sealed class ActorFilterEditor : IDisposable
             var errorKey = GetErrorKey(state.Error);
             if (!state.IsComplete && errorKey != null) _expressionText.text += $"\n{errorKey.Localize()}";
             _expressionText.alignment = TextAnchor.MiddleLeft;
-            _expressionText.color = state.IsComplete ? Color.white : new Color(1f, 0.82f, 0.25f, 1f);
+            _expressionText.color = state.IsComplete ? UiTheme.Current.Ink.Ivory : UiTheme.Current.Ink.Gold;
         }
         _expressionTip.textOnClickDescription = _expressionText.text;
 

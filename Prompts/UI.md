@@ -218,7 +218,7 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 
 ## 十、卷册主题与详情窗口
 
-人物志用整幅山水底画和一套铜木玉饰。复用卷册时按[整窗视觉验收](../Doc/系统/UI/人物志与图鉴.md#整窗视觉验收)检查开关动画、四角、题签和点击区。
+独立窗口复用 `UiInkVolume`。人物、演武、图鉴和对开国策用 `UiInk.Size` 注册。参数窗口和经营单页用 `UiMapSheet.Management`，克隆的名录和详情用 `UiNativeBook`。各类卷册沿用 `UiWindowContext` 的真实按钮与 `UiWideWindowFit`。浅色正文从 `UiTheme.Current.Ink` 取色，复用件由 `UiJournal` 解析所在窗口的纸面。切页在绑定结束后调用 `UiInkVolume.Turn`，禁止在每次刷新时重复播放。轴头和按键按 `ink/sprites.json` 的切片保护端饰，山水按原比例裁切。复用卷册时按[整窗视觉验收](../Doc/系统/UI/人物志与图鉴.md#整窗视觉验收)检查开关动画、四角、题签和点击区。
 
 - 从 `UiTheme.Current.Journal` 取墨底、玉色、铜边、资源条和文字的语义色。字号、分栏宽度、主导航行距和每排页签数在 `UiJournalStyle` 统一调整。原版字体跟随当前语言。
 - 通过 `UiWindowContext.Bind` 取得原版窗口节点，用 `UiWideWindowFit.Attach` 适配尺寸。`ApplyJournalFrame` 就地换题签、返回和关闭的图件，保留原版按钮、历史、窗口动画和滚动条模板。
@@ -228,7 +228,7 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 - 编辑窗口参照[创法与炼器](../Doc/系统/UI/人物志与图鉴.md#创法与炼器)。宽参数页使用 `UiJournalEditor` 固定预览和确认区，术式推演复用 `JournalInspection.ShowDraft`。可选项和校验交给玩法规则，明确确认后才写回。
 - 右侧多页内容用 `UiJournalChapters`。按当前实体筛选可用页，将切页回调与标题解析器交给控件。内容插入 `Content`，只为访问过的页实例化一次。页面保存世界引用或悬停回调时实现 `IWorldBoundCreatureInfoPage`，归还池化条目时清理回调。
 - 人物扩展页面在玩法登记处用 `RegisterPage(CreatureInfoSection, ...)` 声明所属分组。首屏数据通过 `ActorProfileReader` 读取。新玩法不应在导航层增加按页面名称判断的分支。
-- 人物志跨页查看使用 `WindowNewCreatureInfo.VisitChapter`，跨人物用 `Visit`，显示人物从 `ViewedActor` 读取。`ActorJournalPage` 分页绑定四行，生平使用 `SetupTimeline`。展示能力时使用 `ActiveAbilityService.Inspect`，会写入角色状态的提供方另行实现 `IAbilityInspection`。
+- 人物志跨页查看使用 `WindowNewCreatureInfo.VisitChapter`，跨人物用 `Visit`，显示人物从 `ViewedActor` 读取。`ActorJournalPage` 分页绑定能力，关系图与生平采用 `CreaturePageLayout.Spread`、`JournalSpread` 及 `IJournalReading`，年表沿用 `UiJournal.Entry`。展示能力时使用 `ActiveAbilityService.Inspect`，会写入角色状态的提供方另行实现 `IAbilityInspection`。
 - 卷册内的图标与摘要行可用 `UiJournal.Entry`。使用 `JournalInspection.Build` 为每本卷册创建一份查看页，保留原列表的选择和滚动位置。预览只绑定当前对象，关闭窗口和换世界时调用 `Close`。查看与使用物品分开，操作前重新核实所属关系和可用条件。
 - 卷册图鉴使用 `UiJournalCatalog<T>` 的分页、搜索和对照行。业务层提供稳定标识和可见格子的资料，完整器身和演武在 `JournalInspection.SelectEntry` 中绑定。切换视图沿用当前演示，选择失效、关窗或清世界时归还画面。
 - 经营窗口的主区域优先展示真实地块、编组或当前制度场景。名称与主要读数用 10 至 11 号字，次要说明用 9 号字，长说明可放在提示里。选项、当前生效状态和确认区分开，改动在确认前可撤回。

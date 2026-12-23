@@ -1,0 +1,114 @@
+using System;
+using System.Linq;
+using Cultiway.Core;
+using Cultiway.Core.Chronicles;
+using Cultiway.Content.Autonomy;
+using Newtonsoft.Json.Linq;
+using HarmonyLib;
+if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CULTIWAY_DEV_RUN"))) throw new Exception();
+Game.Resume();
+Config.paused=true;
+LocalizedTextManager.instance.setLanguage("cz");
+for(int n=0;n<30;n++) await Game.NextFrame();
+var world=World.world;
+var initial=world.map_stats;
+Config.current_map_template="continent";
+Config.customMapSize="small";
+Randy.resetSeed(82417);
+world.generateNewMap();
+await Game.WaitUntil(()=>world.map_stats!=initial && !SmoothLoader.isLoading() && Cultiway.WorldboxGame.I.SpiritVeins.IsReady,3600);
+Config.paused=true;
+var site=world.zone_calculator.zones.FirstOrDefault(z=>z.canStartCityHere() && z.isGoodForNewCity());
+if(site==null) throw new Exception("本图无可用城址");
+var founder=world.units.createNewUnit("human",site.centerTile,pAdultAge:true);
+var kingdom=world.kingdoms.makeNewCivKingdom(founder);
+founder.setCulture(world.cultures.newCulture(founder,true));
+founder.joinLanguage(world.languages.newLanguage(founder,true));
+kingdom.setUnitMetas(founder);
+world.units.checkContainer();
+world.cultures.checkLists();
+world.languages.checkLists();
+var city=world.cities.buildNewCity(founder,site);
+founder.joinCity(city);
+kingdom.setCapital(city);
+world.cities.checkLists();
+world.kingdoms.checkLists();
+for(int n=0;n<10;n++) await Game.NextFrame();
+const int count=100000000, batch=1250000;
+world.map_stats.id_unit=5000000000L;
+long first=world.map_stats.id_unit;
+var rows = new JArray();
+for(int i=0;i<count/batch;i++) rows.Add(new JObject { ["People"]=batch, ["Year"]=WorldCalendar.Year(world.getCurWorldTime())-22-i%38,
+    ["Subspecies"]=founder.subspecies.id, ["Species"]=founder.asset.id, ["Lifespan"]=150, ["Adult"]=15,
+    ["Rations"]=batch*20, ["Home"]=-1000-i });
+city.data.set("Cultiway.Residents.V1",new JObject { ["Residents"]=rows }.ToString());
+var registry=typeof(People).Assembly.GetType("Cultiway.Content.Autonomy.PopulationRegister",true);
+AccessTools.Method(registry,"Clear").Invoke(null,null);
+var blocks=People.Town(city,"age").Blocks;
+// 同一存档轮换八十批户籍。按年调用实际除名与发号入口，按十年记录随机交往和个人经历。
+var census=AccessTools.Method(registry,"Local").Invoke(null,new object[]{city});
+var members=(System.Collections.IList)AccessTools.Field(census.GetType(),"Residents").GetValue(census);
+var type=members[0].GetType();
+var lose=AccessTools.Method(type,"Lose");
+var grow=AccessTools.Method(type,"Grow");
+var birthday=AccessTools.Field(type,"Year");
+var store=AccessTools.Method(registry,"Store");
+var book=WorldChronicle.Book;
+var checkpoints=new[]{100,500,1000,3000,5000,10000};
+var samples=new JArray();
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"long-world");
+System.IO.Directory.CreateDirectory(dir);
+var rng=new System.Random(37216);
+var values=new int[40960];
+var friends=new long[40960];
+var order=Enumerable.Range(0,values.Length).ToArray();
+var timer=System.Diagnostics.Stopwatch.StartNew();
+long last=0,anchor=0;
+var cityId=city.id;
+var finish=AccessTools.Method(typeof(Chronicle),"FinishArchives");
+var times=new double[10000];
+for(int y=1;y<=10000;y++)
+{
+    world.map_stats.world_time=360*WorldCalendar.DaySeconds*y;
+    var row=members[(y-1)%80];
+    timer.Restart();
+    lose.Invoke(row,new object[]{batch,AttackType.Age});
+    times[y-1]=timer.Elapsed.TotalMilliseconds;
+    last=world.map_stats.id_unit;
+    birthday.SetValue(row,y);
+    grow.Invoke(row,new object[]{batch});
+    var at=new HistoryStamp(world.getCurWorldTime(),y,1+y%3,y*20);
+    book.Remember(new Fact(at,"Descent",new[]{new Witness(WorldChronicle.Person(last),""),
+        new Witness(WorldChronicle.Person(last-25L*batch),"","parent")},value:batch,process:"paired"),Chronicle.Retention.Lineage);
+    book.Append(new Fact(at,"Found",new[]{new Witness(WorldChronicle.Person(last),"开山者"+y)},major:true));
+    if(y==10){anchor=last;book.Watch(WorldChronicle.Person(anchor),true);}
+    if(y%10!=0)continue;
+    store.Invoke(null,new[]{city,census});
+    for(int i=order.Length-1;i>0;i--){int j=rng.Next(i+1);(order[i],order[j])=(order[j],order[i]);}
+    for(int i=0;i<order.Length;i++){friends[order[i]]=last+order[i^1];values[i]=rng.Next(256);}
+    if(!People.Record(city,last,"岁考"+y,values)||!People.Pair(city,last,"friend",friends)) throw new Exception("个人资料错位 "+y);
+    if(y%100==0)await Game.NextFrame();
+    if(!checkpoints.Contains(y))continue;
+    timer.Restart();
+    finish?.Invoke(book,null);
+    var drain=timer.Elapsed.TotalMilliseconds;
+    timer.Restart();
+    SaveManager.saveWorldToDirectory(dir);
+    var elapsed=timer.Elapsed.TotalMilliseconds;
+    long bytes=System.IO.Directory.GetFiles(dir).Sum(file=>new System.IO.FileInfo(file).Length);
+    var active=(int)AccessTools.Field(census.GetType(),"Count").GetValue(census);
+    if(active!=count || !People.History(last).Any() || !book.Watching(WorldChronicle.Person(anchor)))throw new Exception("档案丢失");
+    samples.Add(new JObject { ["year"]=y,["count"]=active,["bytes"]=bytes,["sealed"]=book.SealedBytes,["save"]=elapsed,["wait"]=drain });
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"trace.json"),samples.ToString());
+}
+var old=world.map_stats;
+timer.Restart();
+world.save_manager.loadWorld(dir);
+await Game.WaitUntil(()=>world.map_stats!=old&&!SmoothLoader.isLoading(),6000);
+Config.paused=true;
+var load=timer.Elapsed.TotalMilliseconds;
+if(!People.History(last).Any() || !WorldChronicle.Book.Watching(WorldChronicle.Person(anchor)) || !People.History(anchor).Any() ||
+    !WorldChronicle.Book.Memories(anchor).Any(f=>f.Kind=="Departed")||Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Any())throw new Exception("跨代读回");
+Array.Sort(times);
+System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"check.txt"),anchor+" "+last+" "+cityId);
+return new {dir,load,last,anchor,median=times[5000],p99=times[9900],peak=times.Last(),total=times.Sum(),stages=samples.ToString()};

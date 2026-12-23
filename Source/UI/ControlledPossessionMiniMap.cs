@@ -96,7 +96,7 @@ internal sealed class ControlledPossessionMiniMap : MonoBehaviour
     private void BuildVisuals()
     {
         Image frame = GetComponent<Image>();
-        UiJournal.Slice(frame, UiResources.Key);
+        UiJournal.Slice(frame, UiInk.Pine);
         frame.raycastTarget = false;
 
         GameObject mapObject = new("Map", typeof(RectTransform), typeof(RawImage));

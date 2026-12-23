@@ -24,9 +24,7 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
         _title = transform.Find("Labels/Title").GetComponent<Text>();
         _detail = transform.Find("Labels/Detail").GetComponent<Text>();
         _title.fontSize = UiJournalStyle.Body;
-        _title.color = UiJournal.Style.Gold;
         _detail.fontSize = UiJournalStyle.Caption;
-        _detail.color = UiJournal.Style.Ivory;
         UiJournal.Fit(_detail, 7);
         _action = transform.Find("Action").GetComponent<Button>();
     }
@@ -49,7 +47,7 @@ public sealed class BaibaoAtomCatalogRow : APrefabPreview<BaibaoAtomCatalogRow>
         _detail.text = string.IsNullOrEmpty(traitSummary)
             ? BaibaoPresentation.GetAtomCategoryName(atom.category)
             : traitSummary;
-        _chrome.SetState(focused ? UiControlState.Selected : UiControlState.Normal);
+        _chrome.Bind(focused ? UiControlState.Selected : UiControlState.Normal, _title, _detail);
 
         (_focus.GetComponent<UiBoundPress>() ?? _focus.gameObject.AddComponent<UiBoundPress>()).Bind(atom);
         (_action.GetComponent<UiBoundPress>() ?? _action.gameObject.AddComponent<UiBoundPress>()).Bind((atom, selected));

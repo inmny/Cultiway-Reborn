@@ -15,12 +15,14 @@ internal static class EquippedWeaponVisualService
                owner.hasWeapon() && ReferenceEquals(owner.getWeapon(), weapon);
     }
 
-    public static Sprite ResolveSprite(Actor owner, EquipmentAsset weaponAsset)
-    {
-        Sprite sprite = ItemRendering.getItemMainSpriteFrame(weaponAsset);
-        if (sprite == null || !weaponAsset.is_colored) return sprite;
+    public static Sprite ResolveSprite(Actor owner, EquipmentAsset weaponAsset) =>
+        ResolveSprite(weaponAsset, owner.kingdom?.getColor());
 
-        ColorAsset color = owner.kingdom.getColor();
+    internal static Sprite ResolveSprite(EquipmentAsset weaponAsset, ColorAsset color)
+    {
+        if (weaponAsset == null) return null;
+        Sprite sprite = ItemRendering.getItemMainSpriteFrame(weaponAsset);
+        if (sprite == null || !weaponAsset.is_colored || color == null) return sprite;
         long spriteId = DynamicSprites.getItemSpriteID(sprite, color);
         return DynamicSprites.getCachedAtlasItemSprite(spriteId, sprite, color);
     }

@@ -16,16 +16,28 @@ namespace Cultiway.UI;
 public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfaPavilion>
 {
     public const string Id = "Cultiway.UI.WindowWanfaPavilion";
-    public static readonly Vector2 WindowSize = new(600f, 280f);
+    public static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Rehearsal);
     private UiOptionMenu _optionMenu;
     private bool listening;
     private SpellIndex index;
+    /// <summary>从人物志跳转只传本次要看的编号，不携带人物或战斗对象。</summary>
+    private static string pending;
+    private static bool pendingTechnique;
+
+    /// <summary>打开当前世界的基础术、战技或自创术所在页。</summary>
+    internal static void Visit(string id, bool technique)
+    {
+        if (ScrollWindow.isAnimationActive()) return;
+        pending = id;
+        pendingTechnique = technique;
+        ScrollWindow.showWindow(Id);
+    }
 
     protected override void Init()
     {
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiResources.MoonValley);
+        var journal = new UiJournal(context, UiVolume.Rehearsal);
         index = new SpellIndex(journal, ShowCreationChoices, ShowConstructionLibrary, RecordPixelFx);
         _optionMenu = journal.Menu(context, () =>
         {
@@ -41,7 +53,8 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
             WanfaPavilionService.Instance.WorldStateClearing += ClearConstructionMenus;
             listening = true;
         }
-        index.Open();
+        index.Open(pending, pendingTechnique);
+        pending = null;
     }
 
     public override void OnNormalDisable()

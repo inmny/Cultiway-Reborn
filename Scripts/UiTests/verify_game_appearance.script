@@ -1,0 +1,127 @@
+using System;
+using System.Reflection;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.UI;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限测试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+var assembly = typeof(WindowNewCreatureInfo).Assembly;
+var hostType = assembly.GetType("Cultiway.UI.UiStyleHost", true);
+var choice = assembly.GetType("Cultiway.UI.UiStyleChoice", true);
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+var save = choice.GetMethod("Save", flags);
+var read = choice.GetMethod("Read", flags);
+var original = read.Invoke(null, new object[] { "All" });
+void Check(bool ok, string reason)
+{
+    if (!ok) throw new Exception(reason);
+}
+
+async Task Wait()
+{
+    float end = Time.unscaledTime + .72f;
+    do { await Game.NextFrame(); } while (Time.unscaledTime < end);
+}
+
+async Task Close()
+{
+    ScrollWindow.hideAllEvent(false);
+    await Wait();
+}
+
+void SetGlobal(string theme)
+{
+    var edit = Activator.CreateInstance(choice, true);
+    var option = choice.GetProperty("Item", flags);
+    option.SetValue(edit, theme, new object[] { "Theme" });
+    option.SetValue(edit, "120", new object[] { "Scale" });
+    save.Invoke(edit, new object[] { "All" });
+}
+
+await Close();
+var world=World.world;
+bool Ground(WorldTile t) => t != null && t.main_type.ground && !t.Type.block && !t.Type.liquid &&
+    !t.Type.damage_units && !t.isOnFire();
+var site = world.zone_calculator.zones
+    .Where(z => z.centerTile.x > 25 && z.centerTile.x < MapBox.width - 25 &&
+        z.centerTile.y > 20 && z.centerTile.y < MapBox.height - 20 && z.canStartCityHere() && z.isGoodForNewCity())
+    .OrderByDescending(z => z.neighbours_all.Append(z).Sum(n => n.tiles.Count(Ground)))
+    .ThenByDescending(z => z.neighbours_all.Sum(n => n.tiles.Count(t => t.Type.is_biome)))
+    .First();
+var founder = world.units.createNewUnit("human", site.centerTile, pAdultAge: true);
+founder.setName("沈青玄");
+var kingdom = world.kingdoms.makeNewCivKingdom(founder);
+founder.setCulture(world.cultures.newCulture(founder, true));
+founder.joinLanguage(world.languages.newLanguage(founder, true));
+kingdom.setUnitMetas(founder);
+world.units.checkContainer();
+world.cultures.checkLists();
+world.languages.checkLists();
+var city = world.cities.buildNewCity(founder, site);
+founder.joinCity(city);
+kingdom.setCapital(city);
+world.cities.checkLists();
+world.kingdoms.checkLists();
+
+var checkedWindows = new List<string>();
+try
+{
+    SetGlobal("Magic");
+    foreach (string id in new[] { "unit", "kingdom", "world_laws", "settings" })
+    {
+        SelectedUnit.select(founder);
+        SelectedMetas.selected_kingdom = kingdom;
+        ScrollWindow.showWindow(id);
+        await Wait();
+        Check(ScrollWindow.isCurrentWindow(id), "打开失败 " + id);
+        var root = ScrollWindow.getCurrentWindow().transform;
+        var frame = root.Find("Background").GetComponent<Image>();
+        var scale = root.localScale;
+        var sprite = frame.sprite;
+        var tint = frame.color;
+        Check(hostType.GetProperty("Current", flags).GetValue(null) == null, "原版窗口成为当前样式宿主 " + id);
+        Check(!frame.GetComponent(hostType) && !root.Find("AppearanceTab") && !frame.transform.Find("Binding"),
+            "原版窗口出现装帧节点 " + id);
+        var notifications = 0;
+        foreach (var slider in root.GetComponentsInChildren<Slider>())
+            slider.onValueChanged.AddListener(_ => notifications++);
+        SetGlobal("Knight");
+        await Wait();
+        Check(root.localScale == scale && frame.sprite == sprite && frame.color == tint, "全局外观进入原版窗口 " + id);
+        Check(notifications == 0, "原版滑杆收到通知");
+        Check(!root.Find("AppearanceTab"), "发布全局偏好后挂入画签");
+        Screen.Capture("original-" + id + ".png");
+        await Wait();
+        checkedWindows.Add(id);
+        await Close();
+        SetGlobal("Magic");
+    }
+    ScrollWindow.showWindow("Cultiway.UI.Palette");
+    await Wait();
+    var panel = ScrollWindow.getCurrentWindow().transform;
+    var buttons = panel.GetComponentsInChildren<Button>(true);
+    Check(!buttons.Any(b => b.name is "SetAccess" or "Scope.Group.Native"), "还有原版接入选项");
+    Check(buttons.Count(b => b.name.StartsWith("Scope.Group.")) == 10, "分类数异常");
+    Screen.Capture("mod-palette.png");
+    await Wait();
+    await Close();
+    ScrollWindow.showWindow(WindowWorldImpact.Id);
+    await Wait();
+    var mod = ScrollWindow.getCurrentWindow().transform;
+    Check(mod.Find("AppearanceTab/Palette").gameObject.activeInHierarchy, "模组窗口未取得画签");
+    Check(mod.Find("Background/Leaf/Paper").GetComponent<Image>().sprite.name == "magic_paper", "模组未继承主题");
+    Screen.Capture("mod-impact.png");
+    await Wait();
+}
+finally
+{
+    ScrollWindow.hideAllEvent(false);
+    save.Invoke(original, new object[] { "All" });
+}
+return checkedWindows;

@@ -111,7 +111,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
     }
 
     public const string Id = "Cultiway.UI.WindowMagicWebBrowser";
-    public static readonly Vector2 WindowSize = new(600f, 280f);
+    public static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Catalog);
 
     private const int MaxItemLevel = 35;
 
@@ -168,7 +168,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiResources.MoonValley);
+        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Magic, UiFamily.Magic);
         menu = journal.Menu(context);
         inspection = JournalInspection.Build(journal);
         catalog = new UiJournalCatalog<EntryModel>(journal.Details, "Magic", item => item.Entry.Signature, Describe,
@@ -322,7 +322,8 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         groups.Select(group != null);
         source.Text.text = Web("Filter.Source." + _sourceFilter);
         source.Select(_sourceFilter != SourceFilter.All);
-        sort.Text.text = Web("Sort." + _sortMode) + (_sortDescending ? " ↓" : " ↑");
+        sort.Text.text = Web("Sort." + _sortMode);
+        UiCommandFace.Sort(sort.Button, _sortDescending);
         int active = (_entityFilter == null ? 0 : 1) + (_trajectoryFilter == null ? 0 : 1) +
             (_minItemLevel == 0 && _maxItemLevel == MaxItemLevel ? 0 : 1) + _elementFilters.Count + _semanticFilters.Count +
             (mage != null && _understandableOnly ? 1 : 0) + (mage != null && _hideKnown ? 1 : 0);
@@ -343,7 +344,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         if (_sortMode == SortMode.Lifetime) summary = Lifetime(item);
         if (_sortMode == SortMode.ItemLevel) summary = item.ItemLevelName;
         if (_sortMode == SortMode.ModifierCount) summary = Web("Sort.ModifierCount") + " " + item.ModifierNames.Length;
-        return new(ActorSkillRow.DisplayIcon(skill), item.Name, summary, item.Entry.IsDefault ? null : "+");
+        return new(SkillTooltip.DisplayIcon(skill), item.Name, summary, item.Entry.IsDefault ? null : "+");
     }
 
     private static string Lifetime(EntryModel item) => item.Entry.IsDefault ? Web("Lifetime.Permanent") :

@@ -1,0 +1,120 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只供独立游戏使用");
+Config.paused = true;
+Game.Resume();
+var assembly = typeof(WindowNewCreatureInfo).Assembly;
+var hostType = assembly.GetType("Cultiway.UI.UiStyleHost", true);
+var choice = assembly.GetType("Cultiway.UI.UiStyleChoice", true);
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var read = choice.GetMethod("Read", flags);
+var save = choice.GetMethod("Save", flags);
+var cache = (IDictionary)choice.GetField("saved", flags).GetValue(null);
+var item = choice.GetProperty("Item", flags);
+var keys = new[] { "All", "Group.World", "Window." + WindowWorldImpact.Id };
+object Current() => hostType.GetProperty("Current", flags).GetValue(null);
+object Read(string scope) => read.Invoke(null, new object[] { scope });
+object Edit(string field, string key)
+{
+    var value = Activator.CreateInstance(choice, true);
+    item.SetValue(value, key, new object[] { field });
+    return value;
+}
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+async Task Wait()
+{
+    float end = Time.unscaledTime + .65f;
+    do { await Game.NextFrame(); } while (Time.unscaledTime < end);
+}
+
+// 先从旧偏好载入，再清除新偏好，检查重启读取时旧值不会复活。
+string modern = "Cultiway.Appearance.1.All";
+string legacy = "Cultiway.Journal.SharedControls";
+var prefs = new Dictionary<string, string>();
+foreach (string key in new[] { legacy, modern })
+    prefs[key] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+try
+{
+    PlayerPrefs.DeleteKey(modern);
+    PlayerPrefs.SetString(legacy, "Knight");
+    cache.Remove("All");
+    Check((string)item.GetValue(Read("All"), new object[] { "Controls" }) == "Knight", "旧控件迁移失败");
+    save.Invoke(Edit("Controls", ""), new object[] { "All" });
+    cache.Remove("All");
+    Check((string)item.GetValue(Read("All"), new object[] { "Controls" }) == "", "清空后旧值重新生效");
+}
+finally
+{
+    foreach (var pair in prefs)
+    {
+        if (pair.Value == null) PlayerPrefs.DeleteKey(pair.Key);
+        else PlayerPrefs.SetString(pair.Key, pair.Value);
+    }
+    PlayerPrefs.Save();
+    cache.Remove("All");
+}
+
+var originals = Array.ConvertAll(keys, Read);
+var observed = new List<string>();
+try
+{
+    ScrollWindow.hideAllEvent(false);
+    await Wait();
+    foreach (var id in new[] { WindowWorldImpact.Id, "settings", "world_laws", WindowWorldImpact.Id })
+    {
+        ScrollWindow.showWindow(id);
+        await Wait();
+        var host = (Component)Current();
+        var root = ScrollWindow.getCurrentWindow().transform;
+        if (id == WindowWorldImpact.Id)
+        {
+            Check(host && host.transform == root.Find("Background") && host.GetComponents(hostType).Length == 1, "模组窗口登记错误 " + id);
+            Check(root.Find("AppearanceTab/Palette").gameObject.activeInHierarchy, "模组画签缺失");
+            string Face() => root.Find("Background/Impact/Presets/Preset0").GetComponent<Image>().sprite.name;
+            void Apply(int index, string field, string key)
+            {
+                save.Invoke(Edit(field, key), new object[] { keys[index] });
+                observed.Add(Face());
+            }
+            Apply(2, "Theme", "");
+            Apply(1, "Theme", "");
+            Apply(0, "Theme", "Magic");
+            Check(Face() == "magic_sand", "全局继承失败");
+            Apply(1, "Theme", "Knight");
+            Check(Face() == "knight_sand", "分类继承失败");
+            Apply(2, "Theme", "Default");
+            Check(Face() == "sand", "推荐搭配失效");
+            Apply(2, "Controls", "Beast");
+            Check(Face() == "beast_sand", "单独更换控件失败");
+            Check(root.Find("Background/Leaf/Paper").GetComponent<Image>().sprite.name == "knight_paper", "类别底图丢失");
+            var drafts = (IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), choice));
+            drafts[keys[2]] = Edit("Theme", "Magic");
+            hostType.GetMethod("Preview", flags).Invoke(host, new object[] { drafts });
+            Check(Face() == "magic_sand", "试排未生效");
+            hostType.GetMethod("Refresh", flags).Invoke(host, null);
+            Check(Face() == "beast_sand", "撤销失败");
+        }
+        else
+        {
+            Check(!host && !root.Find("AppearanceTab"), "原版窗口出现画签 " + id);
+        }
+        ScrollWindow.hideAllEvent(false);
+        await Wait();
+        Check(Current() == null, "关闭后仍持有窗口");
+    }
+}
+finally
+{
+    for (int i = 0; i < keys.Length; i++) save.Invoke(originals[i], new object[] { keys[i] });
+}
+return observed;

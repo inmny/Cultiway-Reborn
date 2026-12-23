@@ -67,7 +67,7 @@ public class WindowRealmNames : TabbedWindow
             Transform card = CreateCard(root, "Realm Name Settings", ContentWidth);
             Text description = CreateAutoText(card, "Description",
                 LMTools.GetOrKey("Cultiway.UI.WindowRealmNames Description"), 6);
-            description.color = UiTheme.Current.Palette.MutedText;
+            description.color = UiTheme.Current.Ink.Muted;
 
             GameObject actions = UiLayout.Create(card, "Actions", true, InnerWidth, RowHeight,
                 UiTheme.Current.Metrics.SpacingSm, TextAnchor.MiddleLeft);
@@ -81,7 +81,7 @@ public class WindowRealmNames : TabbedWindow
             GameObject divider = new("Divider", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             divider.transform.SetParent(card, false);
             UiLayout.SetSize(divider.transform, InnerWidth, 1f);
-            divider.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.16f);
+            divider.GetComponent<Image>().color = UiTheme.Current.Ink.Divider;
 
             for (int level = 0; level < LevelCount; level++) AddRealmNameRow(card, level);
         }
@@ -92,7 +92,7 @@ public class WindowRealmNames : TabbedWindow
                 UiTheme.Current.Metrics.SpacingSm, TextAnchor.MiddleLeft);
             Text label = UiElements.CreateText(row.transform, $"Level {level} Label", $"第{level + 1:00}境",
                 LabelWidth, RowHeight, 6, TextAnchor.MiddleLeft, FontStyle.Bold);
-            label.color = UiTheme.Current.Palette.AccentText;
+            label.color = UiTheme.Current.Ink.Gold;
 
             InputField input = UiElements.CreateInput(row.transform, $"Level {level} Input",
                 GetConfigText(level), GetDefaultLevelName(level), InputWidth, RowHeight);

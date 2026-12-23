@@ -40,6 +40,16 @@ internal sealed class UiListRowChrome
         return new UiListRowChrome(root.GetComponent<Image>(), root.GetComponent<Button>());
     }
 
+    /// <summary>行从对象池取出后按当前选中状态绑定标题和摘要。嵌入的按钮单独跟随自身状态。</summary>
+    internal void Bind(UiControlState state, Text title, Text detail)
+    {
+        SetState(state);
+        var colors = state == UiControlState.Selected || !UiInk.OnPaper(Background.transform)
+            ? UiJournal.Style : UiTheme.Current.Ink;
+        title.color = colors.Gold;
+        detail.color = colors.Ivory;
+    }
+
     public void SetState(UiControlState state)
     {
         if (journal)

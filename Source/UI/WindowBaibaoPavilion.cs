@@ -24,7 +24,7 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
     }
 
     public const string Id = "Cultiway.UI.WindowBaibaoPavilion";
-    public static readonly Vector2 WindowSize = new(600f, 280f);
+    public static readonly Vector2 WindowSize = UiInk.Size(UiVolume.Catalog);
     private static readonly string[] SortNamePaths =
     {
         "Cultiway.Baibao.UI.Sort.Manual",
@@ -49,7 +49,7 @@ public sealed class WindowBaibaoPavilion : AbstractWideWindow<WindowBaibaoPavili
     {
         var context = UiWindowContext.Bind(BackgroundTransform);
         UiWideWindowFit.Attach(BackgroundTransform);
-        var journal = new UiJournal(context, UiResources.MoonValley);
+        var journal = new UiJournal(context, UiVolume.Catalog, UiPresentations.Mountain);
         inspection = JournalInspection.Build(journal);
         _optionMenu = journal.Menu(context);
         catalog = new UiJournalCatalog<ArtifactBlueprint>(journal.Details, "Blueprint", plan => plan.Id,

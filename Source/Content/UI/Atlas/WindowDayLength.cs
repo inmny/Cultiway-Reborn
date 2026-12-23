@@ -18,7 +18,7 @@ public sealed class WindowDayLength : AbstractWideWindow<WindowDayLength>
     private Tab save;
     protected override void Init()
     {
-        UiMapSheet.Management(UiWindowContext.Bind(BackgroundTransform));
+        UiMapSheet.Management(UiWindowContext.Bind(BackgroundTransform), style: UiPresentations.Magic);
         CivicArt.Picture(BackgroundTransform, 22, 23, 276, 83, 9);
         label = Label(BackgroundTransform, "Length", 22, 111, 155, 26, 11, Style.Gold);
         seconds = UiElements.CreateInput(BackgroundTransform, "Seconds", "", "6", 112, 25);

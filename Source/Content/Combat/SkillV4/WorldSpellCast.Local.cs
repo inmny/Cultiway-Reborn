@@ -441,8 +441,14 @@ internal sealed partial class WorldSpellCast
         return new DamageSettlement(lost, absorbed);
     }
 
+    /// <summary>仅演武主术订阅。反击和场景布置各有自己的施放。</summary>
+    internal Action<SpellEvent> OnPrincipalEvent;
+    /// <summary>实际放出后招时才把成品编号交给演武。</summary>
+    internal Action<string, SpellEventKind> OnFollowRelease;
+
     private void ObserveLocal(SpellInstance part, in SpellEvent result)
     {
+        if (!part.IsFollowUp) OnPrincipalEvent?.Invoke(result);
         switch (result.Kind)
         {
             case SpellEventKind.Released:

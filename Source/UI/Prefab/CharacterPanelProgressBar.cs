@@ -85,11 +85,10 @@ public class CharacterPanelProgressBar : APrefabPreview<CharacterPanelProgressBa
 
     private static GameObject LoadOriginalHealthBar()
     {
-        GameObject possessionUi = Resources.Load<GameObject>("ui/PossessionUI");
-        Transform source = possessionUi == null ? null : possessionUi.transform.FindRecursive("HealthBar");
+        var source = UiNativeParts.Template(UiNativeParts.Part.ShortHealth, false);
         if (source != null)
         {
-            return Object.Instantiate(source.gameObject);
+            return Object.Instantiate(source);
         }
 
         return CreateFallbackBar();

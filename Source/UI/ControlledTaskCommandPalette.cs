@@ -206,10 +206,9 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
         UiWindowFrame panel = UiWindowFrame.CreateContentSize(transform, "TaskCommandPanel",
             PanelWidth, PanelHeight, UiTheme.Current.Metrics.SpacingXs);
-        UiJournal.Slice(panel.Background, UiResources.Key);
-        UiJournal.Slice((Image)entryButton.targetGraphic, UiResources.Key);
+        UiMapSheet.Pocket(panel);
+        UiJournal.Slice((Image)entryButton.targetGraphic, UiInk.Pine);
         panelRect = panel.Root;
-        panelRect.gameObject.AddComponent<UiJournalScope>();
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0f);
         panelRect.pivot = new Vector2(0.5f, 0f);
         commandCanvasGroup = panel.Root.gameObject.AddComponent<CanvasGroup>();
@@ -244,7 +243,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
         Text title = UiElements.CreateText(row, "Title", "Cultiway.ControlledTask.UI.Title".Localize(),
             230f, 22f, 11, TextAnchor.MiddleLeft, FontStyle.Bold);
-        title.color = UiJournal.Style.Gold;
+        title.color = UiTheme.Current.Ink.Gold;
         title.rectTransform.anchorMin = Vector2.zero;
         title.rectTransform.anchorMax = Vector2.one;
         title.rectTransform.offsetMin = new Vector2(25f, 1f);
@@ -358,12 +357,12 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         detailTitle = UiElements.CreateText(parent, "DetailTitle", string.Empty, 190f, 17f, 10,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         SetTopRect(detailTitle.rectTransform, new Vector2(7f, -200f), new Vector2(190f, 17f));
-        detailTitle.color = UiTheme.Current.Palette.AccentText;
+        detailTitle.color = UiTheme.Current.Ink.Gold;
 
         targetModeText = UiElements.CreateText(parent, "TargetMode", string.Empty, 108f, 17f, 9,
             TextAnchor.MiddleRight);
         SetTopRightRect(targetModeText.rectTransform, new Vector2(-7f, -200f), new Vector2(108f, 17f));
-        targetModeText.color = UiTheme.Current.Palette.MutedText;
+        targetModeText.color = UiTheme.Current.Ink.Muted;
 
         detailBody = UiElements.CreateText(parent, "DetailBody", string.Empty, 298f, 31f, 9,
             TextAnchor.UpperLeft, FontStyle.Normal, VerticalWrapMode.Truncate);
@@ -387,7 +386,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         hintRect.anchorMin = hintRect.anchorMax = Vector2.zero;
         hintRect.pivot = Vector2.zero;
         hintRect.anchoredPosition = new Vector2(7f, 6f);
-        hint.color = UiTheme.Current.Palette.MutedText;
+        hint.color = UiTheme.Current.Ink.Muted;
     }
 
     private void Open()
@@ -397,6 +396,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         sessionActorId = actor.getID();
         panelOpen = true;
         panelRect.gameObject.SetActive(true);
+        UiInkVolume.Turn(panelRect);
         AcquireRightPanel();
         confirmationCommandId = null;
         submissionReasonLocaleKey = null;
@@ -526,22 +526,22 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         if (!string.IsNullOrEmpty(submissionReasonLocaleKey))
         {
             detailBody.text = submissionReasonLocaleKey.Localize();
-            detailBody.color = UiTheme.Current.Palette.Error;
+            detailBody.color = UiTheme.Current.Ink.Health;
         }
         else if (!resolved.Availability.Enabled)
         {
             detailBody.text = resolved.Availability.ReasonLocaleKey.Localize();
-            detailBody.color = UiTheme.Current.Palette.Warning;
+            detailBody.color = UiTheme.Current.Ink.Gold;
         }
         else if (confirmationCommandId == resolved.Command.id)
         {
             detailBody.text = "Cultiway.ControlledTask.UI.ConfirmDescription".Localize();
-            detailBody.color = UiTheme.Current.Palette.Warning;
+            detailBody.color = UiTheme.Current.Ink.Gold;
         }
         else
         {
             detailBody.text = resolved.Command.DescriptionLocaleKey.Localize();
-            detailBody.color = UiTheme.Current.Palette.PrimaryText;
+            detailBody.color = UiTheme.Current.Ink.Ivory;
         }
 
         actionButton.interactable = resolved.Availability.Enabled;
@@ -635,7 +635,7 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         UiStateStyle.ApplyVisual(entryButton,
             panelOpen ? UiControlState.Selected : canOpen ? UiControlState.Normal : UiControlState.Disabled);
 
-        UiJournal.SetKeySurface((Image)entryButton.targetGraphic, panelOpen);
+        UiJournal.Slice((Image)entryButton.targetGraphic, panelOpen ? UiInk.Red : UiInk.Pine);
         int enabled = 0;
         IReadOnlyList<ControlledTaskCommandAsset> commands = CommandLibrary.Commands;
         if (canOpen)

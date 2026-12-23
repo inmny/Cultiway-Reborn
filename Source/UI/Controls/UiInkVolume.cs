@@ -1,0 +1,193 @@
+using UnityEngine;
+using UnityEngine.UI;
+using static Cultiway.UI.UiJournal;
+
+namespace Cultiway.UI;
+
+/// <summary>窗口或局部区域持有一份组合。只在创建、换肤或换父级时解析继承关系。</summary>
+internal sealed class UiInkVolume : MonoBehaviour
+{
+    internal static UiSkin SharedControls => UiStyleChoice.Style(
+        UiStyleChoice.Read(UiStyleChoice.Global)["Controls"], default).Theme;
+
+    internal float PaperOpacity { get; set; } = 1;
+    internal float Intensity { get; set; } = 1;
+
+    internal RectTransform Paper { get; private set; }
+    internal UiPresentation Current { get; private set; } = UiPresentations.Register;
+    private UiPresentation overrides;
+    internal bool Hud { get; private set; }
+
+    /// <summary>附体只接入控件与读数，沿用地图上的亮字和原有命中区域。</summary>
+    internal static void AttachHud(RectTransform host, UiPresentation style = default)
+    {
+        var scope = Scope(host, new UiPresentation(theme: style.Theme ?? UiPresentations.Mountain.Theme, motion: UiMotion.Still));
+        scope.Hud = true;
+        UiStyleHost.Register(scope, UiFamily.Hud).Refresh();
+    }
+    private UiWindowContext window;
+    private bool title;
+    private Vector2 initialSize, closeOrigin;
+    private RectTransform close;
+
+    internal void Resize(Vector2? size)
+    {
+        var frame = (RectTransform)window.Background;
+        var target = size ?? initialSize;
+        if (target == frame.sizeDelta) return;
+        transition.Finish();
+        frame.sizeDelta = target;
+        Place(Paper, 0, 0, target.x, target.y);
+        Place(leftAxis.rectTransform, -12, -12, 28, target.y + 24);
+        Place(rightAxis.rectTransform, target.x - 16, -12, 28, target.y + 24);
+        UiWindowContext.PositionBackButton(frame);
+    }
+
+    private void PositionClose()
+    {
+        close.anchoredPosition = closeOrigin + (Paper.rect.size - initialSize) * .5f;
+    }
+    private Image surface, leftAxis, rightAxis;
+    private RectMask2D reveal;
+    private UiLandscape landscape;
+    private readonly UiPageTransition transition = new();
+    internal event System.Action<UiPageLayout> Arrange;
+
+    internal static UiInkVolume Open(UiWindowContext context, UiVolume volume) =>
+        Open(context, UiPresentations.Default(volume));
+
+    /// <summary>画布尺寸由外层窗口管理。卷内排版只消费可用空间。</summary>
+    internal static UiInkVolume Open(UiWindowContext context, UiPresentation presentation, bool showTitle = false, UiFamily family = UiFamily.Civic)
+    {
+        var frame = (RectTransform)context.Background;
+        var self = frame.gameObject.AddComponent<UiInkVolume>();
+        self.window = context;
+        self.title = showTitle;
+        self.initialSize = frame.rect.size;
+        self.close = (RectTransform)frame.parent.Find("CloseBackground");
+        self.closeOrigin = self.close.anchoredPosition;
+        var size = frame.rect.size;
+        self.Paper = Block(frame, "Journal", 0, 0, size.x, size.y, Color.clear).rectTransform;
+        self.Paper.gameObject.AddComponent<UiJournalScope>();
+        self.surface = Block(self.Paper, "Paper", 0, 0, size.x, size.y, Color.white);
+        self.reveal = self.Paper.gameObject.AddComponent<RectMask2D>();
+        self.leftAxis = Axis(frame, false);
+        self.rightAxis = Axis(frame, true);
+        self.Apply(presentation);
+        UiStyleHost.Register(self, family);
+        return self;
+    }
+
+    /// <summary>单页和画卷共用轴头。两端按原像素保留，只有中段跟随窗口高度。</summary>
+    internal static Image Axis(RectTransform frame, bool right, string sprite = null)
+    {
+        var size = frame.rect.size;
+        var axis = Block(frame, right ? "RightAxis" : "LeftAxis", right ? size.x - 16 : -12, -12, 28, size.y + 24, Color.white);
+        if (right) axis.rectTransform.localScale = new Vector3(-1, 1, 1);
+        if (sprite != null) UiJournal.Slice(axis, sprite);
+        return axis;
+    }
+
+    /// <summary>嵌套区域默认只继承。指定自身画心时才会增加一层景物。</summary>
+    internal static UiInkVolume Scope(RectTransform host, UiPresentation style)
+    {
+        if (!host.TryGetComponent<UiInkVolume>(out var self)) self = host.gameObject.AddComponent<UiInkVolume>();
+        self.Paper ??= host;
+        self.Apply(style);
+        return self;
+    }
+
+    /// <summary>重新绑定时模板、业务图标、滚动位置和预览实例留在原位。</summary>
+    internal void Apply(UiPresentation style)
+    {
+        overrides = style;
+        foreach (var scope in GetComponentsInChildren<UiInkVolume>(true)) scope.Resolve();
+        foreach (var art in GetComponentsInChildren<UiPaperArt>(true)) art.Refresh();
+        foreach (var text in GetComponentsInChildren<UiPaperText>(true)) text.Refresh();
+        foreach (var text in GetComponentsInChildren<UiBorrowedText>(true)) text.Refresh();
+        foreach (var part in GetComponentsInChildren<UiControlPart>(true)) part.Refresh();
+    }
+
+    private void OnTransformParentChanged()
+    {
+        if (Paper != null && window == null) Apply(overrides);
+    }
+
+    private void Resolve()
+    {
+        transition.Finish();
+        var parent = window == null && transform.parent != null ? transform.parent.GetComponentInParent<UiInkVolume>(true) : null;
+        var inherited = parent == null
+            ? UiPresentations.Register
+            : parent.Current;
+        Current = overrides.Over(inherited);
+        if (window != null)
+        {
+            var skin = Current.Theme;
+            surface.enabled = !skin.Native;
+            surface.color = new Color(1, 1, 1, PaperOpacity);
+            surface.sprite = skin.Native ? null : UiResources.GetSprite(skin.Paper);
+            surface.type = surface.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
+            Place(surface.rectTransform, 0, skin.Top, Paper.rect.width, Paper.rect.height + skin.ExtraHeight);
+            reveal.enabled = skin.ExtraHeight == 0 || Current.Motion.Unroll;
+            leftAxis.enabled = rightAxis.enabled = skin.Axis != null;
+            leftAxis.sprite = rightAxis.sprite = skin.Axis == null ? null : UiResources.GetSprite(skin.Axis);
+            leftAxis.type = rightAxis.type = Image.Type.Sliced;
+            PositionClose();
+            window.ApplyJournalFrame(title, skin);
+            if (skin.Native) PositionClose();
+        }
+        Rect? area = window == null ? overrides.Layout.Landscape : Current.Layout.Landscape;
+        if (area.HasValue && Current.Scene.Sky != null)
+        {
+            landscape ??= new UiLandscape(Paper, surface == null ? 0 : 1);
+            landscape.Show(area.Value, Current.Layout.Crop ?? 0, Current.Scene, Intensity);
+        }
+        else landscape?.Hide();
+        Arrange?.Invoke(Current.Layout);
+        OpenFrame();
+    }
+
+    private void OpenFrame()
+    {
+        if (window != null)
+            transition.Open(Current.Motion, reveal, leftAxis.rectTransform, rightAxis.rectTransform);
+    }
+
+    internal static void Turn(RectTransform page, bool backward = false)
+    {
+        var volume = page.GetComponentInParent<UiInkVolume>(true);
+        if (volume != null && page.gameObject.activeInHierarchy)
+            volume.transition.Turn(page, backward, volume.Current.Motion);
+    }
+
+    /// <summary>旧预制体保留专有数值色，只把标题和普通文字转换为当前纸面语义。</summary>
+    internal static void BindPage(Transform page)
+    {
+        if (!UiInk.OnPaper(page)) return;
+        foreach (var label in page.GetComponentsInChildren<Text>(false))
+        {
+            if (label is UiPaperText) continue;
+            var background = label.transform.parent.GetComponent<Image>();
+            bool highlighted = background != null && background.TryGetComponent<UiPaperArt>(out var art) &&
+                art.Highlighted;
+            UiBorrowedText.Bind(label, highlighted);
+        }
+    }
+
+    internal static void Impress(RectTransform seal)
+    {
+        var volume = seal.GetComponentInParent<UiInkVolume>(true);
+        if (volume != null) volume.transition.Impress(seal, volume.Current.Motion);
+    }
+
+    private void OnEnable() => OpenFrame();
+
+    private void Update()
+    {
+        transition.Tick(Time.unscaledTime);
+        if (Current.Motion.Speed > 0) landscape?.Draw(Time.unscaledTime * Current.Motion.Speed);
+    }
+
+    private void OnDisable() => transition.Finish();
+}

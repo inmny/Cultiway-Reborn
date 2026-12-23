@@ -26,6 +26,9 @@ public class Tooltips : ExtendLibrary<TooltipAsset, Tooltips>
 
     protected override bool AutoRegisterAssets() => true;
 
+    /// <summary>只为本库新增的提示登记墨底，原版人物和书籍追加内容时继续由原版管理。</summary>
+    protected override void PostInit(TooltipAsset asset) => asset.callback += Cultiway.UI.UiTooltip.ApplyInk;
+
     protected override void OnInit()
     {
         Cultibook.prefab_id = "tooltips/tooltip_cultiway_cultibook";

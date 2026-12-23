@@ -1,4 +1,5 @@
 using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills.Wanfa;
 using Cultiway.Content.Libraries;
 using System;
 using System.Collections.Generic;
@@ -30,6 +31,8 @@ internal sealed class SpellIndex
     private readonly List<SpellEntry> entries = new();
     private readonly UiJournalCatalog<SpellEntry> catalog;
     private readonly Text subtitle;
+    /// <summary>本机收藏按原术标识索引，不保存演武临时副本。</summary>
+    private static WanfaPavilionService Library => WanfaPavilionService.Instance;
     private string category = "Basis";
 
     internal SpellIndex(UiJournal layout, Action designs, Action library, Action export)
@@ -46,14 +49,16 @@ internal sealed class SpellIndex
             Link(0, "Basis", UiIcons.Spell, () => Browse("Basis")),
             Link(1, "Technique", UiIcons.Equipped, () => Browse("Technique")),
             Link(2, "Created", "cultiway/icons/iconCultivation", () => Browse("Created")),
-            Link(3, "Designs", UiIcons.Edit, designs),
-            Link(4, "Favorites", UiIcons.Favorite, library),
-            Link(5, "Record", UiIcons.Save, export)
+            Link(3, "Marked", null, () => Browse("Marked")),
+            Link(4, "Designs", UiIcons.Edit, designs),
+            Link(5, "Favorites", UiIcons.Favorite, library),
+            Link(6, "Record", UiIcons.Save, export)
         };
-        UiTooltip.Set(navigation[5].Button.gameObject, "Cultiway.PixelFx.Record", "Cultiway.PixelFx.RecordHint");
-        Art(layout.Stage, "Inscription", 0, 212, layout.Stage.rect.width, 29, UiResources.Inscription);
-        subtitle = Label(layout.Stage, "Category", 45, 212, layout.Stage.rect.width - 90, 29,
+        UiTooltip.Set(navigation[6].Button.gameObject, "Cultiway.PixelFx.Record", "Cultiway.PixelFx.RecordHint");
+        Art(layout.Stage, "Inscription", 45, 240, layout.Stage.rect.width - 90, 26, UiInk.Wash);
+        subtitle = Label(layout.Stage, "Category", 45, 240, layout.Stage.rect.width - 90, 26,
             UiJournalStyle.Title, Style.Gold, TextAnchor.MiddleCenter);
+        subtitle.color = Style.Ivory;
         layout.Remember(() =>
         {
             string section = category;
@@ -61,20 +66,25 @@ internal sealed class SpellIndex
             return () => { Browse(section, false); catalog.Restore(point); };
         });
         catalog = new UiJournalCatalog<SpellEntry>(layout.Details, "Spell", entry => entry.Id, Describe,
-            Filter, item => Show(item, false), item => Show(item, true), inspection.Close);
+            Filter, Show, Show, inspection.Close, ledger: true);
     }
 
-    internal void Open()
+    internal void Open(string id, bool technique)
     {
         foreach (var tab in navigation) tab.Text.text = T(tab.Button.name);
-        Browse(category, false);
+        if (id == null) Browse(category, false);
+        else
+        {
+            string section = SpellV4Creations.Find(id) != null ? "Created" : technique ? "Technique" : "Basis";
+            Browse(section, false, id);
+        }
     }
 
-    private void Browse(string section, bool reset = true)
+    private void Browse(string section, bool reset = true, string focus = null)
     {
         entries.Clear();
         category = section;
-        if (section == "Created")
+        if (section is "Created" or "Marked")
         {
             foreach (var composition in SpellV4Creations.Registered)
             {
@@ -82,13 +92,16 @@ internal sealed class SpellIndex
                 else if (composition.Knight != null) AddTechnique(composition.Knight.Technique, composition);
             }
         }
-        else if (section == "Technique")
+        if (section is "Technique" or "Marked")
         {
             foreach (var technique in KnightTechniqueCatalog.All) AddTechnique(technique, null);
         }
-        else foreach (var entry in SpellV4Catalog.Recipes) Add(entry.Definition, false);
+        if (section is "Basis" or "Marked")
+            foreach (var entry in SpellV4Catalog.Recipes) Add(entry.Definition, false);
+        if (section == "Marked") entries.RemoveAll(entry => !Library.Marked(entry.Id));
         ShowSection(null);
-        if (reset) catalog.Reset();
+        if (focus != null) catalog.Restore(new UiJournalCatalog<SpellEntry>.Position("", focus, 0, true));
+        else if (reset) catalog.Reset();
         else Filter();
     }
 
@@ -131,18 +144,28 @@ internal sealed class SpellIndex
     }
 
     private void Filter() => catalog.Bind(entries.Where(entry => catalog.Matches(entry.Search)), T("Search"),
-        entries.Count == 0 ? T("NoCreations") : T("NoMatch"));
+        entries.Count == 0 ? T(category == "Marked" ? "NoMarks" : "NoCreations") : T("NoMatch"));
 
     private static UiJournalCatalog<SpellEntry>.Face Describe(SpellEntry entry) => new(
         entry.Technique?.ResolveIcon() ?? UiResources.GetSprite("cultiway/icons/" + entry.Spell?.Icon) ?? UiResources.GetSprite(UiIcons.Spell),
-        entry.Name, entry.Summary);
+        entry.Name, entry.Summary, Library.Marked(entry.Id) ? "★" : null);
 
-    private void Show(SpellEntry entry, bool docked)
+    private void Show(SpellEntry entry)
     {
-        inspection.SelectEntry(entry, docked, () =>
+        inspection.SelectSpell(entry, () =>
         {
             if (entry.Technique != null) inspection.ShowTechnique(entry.Technique, entry.Variant);
             else inspection.ShowSpell(entry.Spell);
+            inspection.IndexControls(entry.Id, entry.Spell != null, () =>
+            {
+                Library.ToggleBookmark(entry.Id);
+                if (category == "Marked")
+                {
+                    entries.Remove(entry);
+                    ShowSection(null);
+                }
+                Filter();
+            });
             string group = entry.Variant?.Design.WeaponGroup ?? entry.Technique?.WeaponGroup ?? entry.Technique?.Style.WeaponGroups.FirstOrDefault();
             if (entry.Spell != null || entry.Technique?.ActiveUse?.ConstructionFor(group)?.Body != null)
                 inspection.OfferEdit(() => WindowSpellWorkshop.Open(entry.Id, group));

@@ -2,11 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Combat.SkillV4;
-using Cultiway.Content.Extensions;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Core;
+using Cultiway.Core.Chronicles;
 using Cultiway.Core.Components;
-using Cultiway.Core.Libraries;
 using Cultiway.Core.Progression;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
@@ -38,179 +37,77 @@ internal static class ActorJournal
         sources["Cultiway.Inspect.Status"] = (nameof(StatusEffectPage), "Cultiway.Inspect.Status");
         sources["Cultiway.Profile.Sect"] = (nameof(SectPage), "Cultiway.Profile.Sect");
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Life, "Chronicle", _ => true,
-            ActorJournalPage.SetupTimeline, Life, _ => T("Chronicle"));
+            LifeScroll.Setup, LifeScroll.Show, _ => T("Chronicle"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, "Kin", _ => true,
-            ActorJournalPage.Setup, Relations, _ => T("Kin"));
+            KinScroll.Setup, KinScroll.Show, _ => T("Kin"), CreaturePageLayout.Spread);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Combat, "Abilities", _ => true,
             ActorJournalPage.Setup, Abilities, _ => T("Abilities"));
     }
 
-    private static string Dated(double time, string label) => string.Format(T("Dated"), WorldCalendar.Year(time), label);
-
-    private static BaseCultisysAsset SystemOf(ActorChronicle.Moment entry) =>
-        ProgressionService.RegisteredCultisyses.FirstOrDefault(p => p.id == entry.Subject);
-
-    private static string Describe(ActorChronicle.Moment entry)
+    /// <summary>把有明确归属的史实接回对应页面，浏览旧记录不授予已失去的能力。</summary>
+    internal static (Sprite Icon, string Action, Action Open) Link(Actor actor, Fact fact)
     {
-        string subject = entry.Name;
-        if (entry.Kind is "Advance" or "Granted" or "Failed")
+        var owner = actor.GetExtend();
+        Sprite icon = Icon("cultilog/log_cat_book");
+        if (fact.Lead.Key != WorldChronicle.Person(actor.id)) return (icon, null, null);
+        switch (fact.Kind)
         {
-            var path = SystemOf(entry);
-            if (path != null && entry.Rank >= 0 && entry.Rank < path.LevelNumber)
-                subject = path.GetLevelName(entry.Rank);
+            case "Advance": case "Granted": case "Failed":
+                var path = ProgressionService.RegisteredCultisyses.FirstOrDefault(p => p.id == fact.Subject);
+                if (path == null || fact.Value < 0 || fact.Value >= path.LevelNumber) break;
+                icon = JournalInspection.RankIcon(path, fact.Value);
+                if (path.IsOwnedBy(owner))
+                    return (icon, T("Practice"), () => WindowNewCreatureInfo.Inspection.ShowRoute(path, owner, fact.Value));
+                break;
+            case "Create":
+                icon = Icon("cultilog/log_cat_skill");
+                foreach (var skill in owner.GetLearnedSkillsInOrder())
+                {
+                    if (skill.IsNull || !skill.TryGetComponent(out SkillContainer data)) continue;
+                    if (data.SkillEntityAssetID != fact.Subject &&
+                        !(skill.TryGetComponent(out SpecializedActiveAbility special) && special.EntryId == fact.Subject)) continue;
+                    return (SkillTooltip.DisplayIcon(data), T("Rehearse"), () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, T("Created")));
+                }
+                break;
+            case "JoinSect":
+                icon = Icon("iconSect");
+                if (owner.sect != null && fact.Role("sect").Key == "sect:" + owner.sect.id && WindowNewCreatureInfo.HasChapter(nameof(SectPage)))
+                    return (icon, T("Sect"), () => WindowNewCreatureInfo.VisitChapter(nameof(SectPage)));
+                break;
+            case "Study":
+                if (WindowNewCreatureInfo.HasChapter(nameof(CultibookPage)))
+                    return (icon, T("Manual"), () => WindowNewCreatureInfo.VisitChapter(nameof(CultibookPage)));
+                break;
+            case "Graduate": case "JoinMaster":
+                icon = Icon("iconMasterApprentice");
+                break;
         }
-        if (entry.Kind == "Create" && string.IsNullOrEmpty(subject) && SpellV4Catalog.TryGet(entry.Subject, out var spell))
-            subject = spell.Label.Localize();
-        return string.Format(T(entry.Kind), subject ?? T("None"));
+        return (icon, null, null);
     }
 
-    /// <summary>旧人物可以从师徒关系恢复拜师日期。其他缺日期的成果只在修炼页展示。</summary>
-    private static List<ActorChronicle.Moment> Events(Actor actor)
+    /// <summary>总览和年表按同一人物视角称呼事情。玩家投放的成年人只记入世。</summary>
+    internal static string Describe(Fact fact, string person)
     {
-        var entries = ActorChronicle.Read(actor);
-        foreach (var entry in Autonomy.People.History(actor.id))
-            entries.Add(entry.Event.StartsWith("injury/", StringComparison.Ordinal)
-                ? new ActorChronicle.Moment { Time = entry.Time, Kind = "SevereWound", Name = entry.Value.ToString() }
-                : entry.Event.StartsWith("arrival/", StringComparison.Ordinal)
-                    ? new ActorChronicle.Moment { Time = entry.Time, Kind = "Arrived", Name = entry.Event.Split(new[]{'/'},3).Last() }
-                    : new ActorChronicle.Moment { Time = entry.Time, Kind = "Participation", Name = entry.Event + " · " + entry.Value });
-        var owner = actor.GetExtend();
-        if (owner.HasMaster())
+        if (fact.Lead.Key != person) return Atlas.WindowChronicle.EventTitle(fact, person);
+        if (fact.Kind == "Wound" && fact.Id == 0) return string.Format(T("SevereWound"), fact.Value);
+        if (fact.Kind == "Participate" && fact.Id == 0) return string.Format(T("Participation"), fact.Subject + " · " + fact.Value);
+        string subject = fact.Kind switch
         {
-            var relation = owner.GetMasterRelation();
-            long master = Persistence.WorldObjectSaveService.PersonId(relation.Master);
-            double joined = relation.ApprenticeTime;
-            if (joined > 0 && !entries.Any(e => e.Kind == "JoinMaster" && e.Person == master && Math.Abs(e.Time - joined) < 1))
-                entries.Add(new ActorChronicle.Moment { Time = joined, Kind = "JoinMaster", Name = owner.GetMaster()?.getName() ?? Autonomy.People.Read(master)?.name, Person = master });
-        }
-        if (owner.sect != null && actor.GetSectJoinTime() >= 0)
-            entries.Add(new ActorChronicle.Moment { Time = actor.GetSectJoinTime(), Kind = "JoinSect", Name = owner.sect.name });
-        // 旧拜师时间按单精度保存。同一帧入门的角色可能因精度误差排在出生以前。
-        entries.Reverse();
-        var ordered = entries.OrderByDescending(e => e.Time).ToList();
-        ordered.Add(new ActorChronicle.Moment { Time = actor.data.created_time, Kind = "Born" });
-        return ordered;
+            "Granted" or "Failed" or "Advance" => fact.Role("level").Name,
+            "JoinMaster" or "Graduate" => fact.Role("teacher").Name,
+            "Create" or "Study" => fact.Role("work").Name,
+            "JoinSect" => fact.Role("sect").Name,
+            _ => null
+        };
+        if (subject != null && subject.Length > 0) return string.Format(T(fact.Kind), subject);
+        return Atlas.WindowChronicle.EventTitle(fact, person);
     }
 
     private static string Recent(Actor actor)
     {
-        var moment = Events(actor)[0];
-        return Dated(moment.Time, Describe(moment)) + "  >";
-    }
-
-    private static void Life(CreatureInfoPage page, Actor actor)
-    {
-        var list = ActorJournalPage.Begin(page, T("None"));
-        var owner = actor.GetExtend();
-        var subject = Core.Chronicles.WorldChronicle.ActorRef(actor);
-        list.Biography(T("Biography"), () => Atlas.WindowChronicle.Open(subject));
-        foreach (var entry in Events(actor))
-        {
-            string detail = Date.getDate(entry.Time);
-            Sprite icon = Icon("cultilog/log_cat_book");
-            Action open = null;
-            switch (entry.Kind)
-            {
-                case "Advance": case "Granted": case "Failed":
-                    var path = SystemOf(entry);
-                    if (path == null) break;
-                    icon = JournalInspection.RankIcon(path, entry.Rank);
-                    detail += "  ·  " + path.GetName();
-                    if (path.IsOwnedBy(owner)) open = () => WindowNewCreatureInfo.Inspection.ShowRoute(path, owner, entry.Rank);
-                    break;
-                case "Create":
-                    icon = Icon("cultilog/log_cat_skill");
-                    foreach (var skill in owner.GetLearnedSkillsInOrder())
-                    {
-                        if (skill.IsNull || !skill.TryGetComponent(out SkillContainer data)) continue;
-                        if (data.SkillEntityAssetID != entry.Subject &&
-                            !(skill.TryGetComponent(out SpecializedActiveAbility special) && special.EntryId == entry.Subject)) continue;
-                        icon = ActorSkillRow.DisplayIcon(data);
-                        open = () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, T("Created"));
-                        break;
-                    }
-                    break;
-                case "JoinSect":
-                    icon = Icon("iconSect");
-                    open = () => WindowNewCreatureInfo.VisitChapter(nameof(SectPage));
-                    break;
-                case "Study":
-                    if (WindowNewCreatureInfo.HasChapter(nameof(CultibookPage)))
-                        open = () => WindowNewCreatureInfo.VisitChapter(nameof(CultibookPage));
-                    break;
-                case "Graduate": case "JoinMaster":
-                    icon = Icon("iconMasterApprentice");
-                    var master = World.world.units.get(entry.Person);
-                    if (master != null && !master.isRekt()) open = () => WindowNewCreatureInfo.Visit(master);
-                    break;
-            }
-            list.Add(icon, Describe(entry), detail, open);
-        }
-        list.Render();
-    }
-
-    /// <summary>师徒按关系反向索引查询。血亲沿原版家庭记录读取。</summary>
-    private static void Relations(CreatureInfoPage page, Actor actor)
-    {
-        var list = ActorJournalPage.Begin(page, T("NoKin"));
-        var owner = actor.GetExtend();
-        void Person(Actor other, string role, string extra = null)
-        {
-            if (other == null || other.isRekt() || other == actor) return;
-            var system = Cultisyses.GetDisplayCultisys(other.GetExtend());
-            int level = system?.GetCurrentLevel(other.GetExtend()) ?? -1;
-            string detail = extra ?? (level >= 0 && level < system.LevelNumber
-                ? system.GetLevelName(level) : other.asset.getLocalizedName());
-            list.Add(ActorPortraitStage.Frame(other) ?? Icon("iconMasterApprentice"), T(role) + "  ·  " + other.getName(), detail,
-                () => WindowNewCreatureInfo.Visit(other));
-        }
-        void Kin(Friflo.Engine.ECS.Entity entity, string role, MasterApprenticeRelation relation)
-        {
-            string detail = string.Format(T("Transmission"), relation.TransferredCultibookCount, relation.TransferredSkillCount);
-            if (entity.TryGetComponent(out ActorBinder binder)) { Person(binder.Actor, role, detail); return; }
-            long id = Persistence.WorldObjectSaveService.PersonId(entity);
-            if (Autonomy.People.Read(id) is not { } data) return;
-            list.Add(Icon("iconMasterApprentice"), T(role) + "  ·  " + data.name, detail, () =>
-            {
-                if (Autonomy.People.Activate(id) is { } found) WindowNewCreatureInfo.Visit(found);
-            });
-        }
-        if (owner.HasMaster())
-        {
-            var link = owner.GetMasterRelation();
-            Kin(link.Master, "Teacher", link);
-        }
-        foreach (var entity in owner.E.GetIncomingLinks<MasterApprenticeRelation>().Entities)
-            if (entity.TryGetRelation<MasterApprenticeRelation, Friflo.Engine.ECS.Entity>(owner.E, out var relation))
-                Kin(entity, relation.IsSuccessor ? "Successor" : "Student", relation);
-        void Registered(long id, string role)
-        {
-            if (id <= 0 || Autonomy.People.Read(id) is not { } data) return;
-            list.Add(Icon("iconMasterApprentice"), T(role) + "  ·  " + data.name, "", () =>
-            {
-                if (Autonomy.People.Activate(id) is { } found) WindowNewCreatureInfo.Visit(found);
-            });
-        }
-        if (owner.sect != null)
-        {
-            list.Add(Icon("iconSect"), owner.sect.name, T("Sect"), () => WindowNewCreatureInfo.VisitChapter(nameof(SectPage)));
-            if (owner.sect.GetLeaderActor() is { } leader) Person(leader, "SectHead");
-            else Registered(owner.sect.data.LeaderActorID, "SectHead");
-        }
-        if (actor.clan != null)
-        {
-            list.Add(Icon("cultilog/log_cat_sect"), actor.clan.name, T("Clan"), () => WindowNewCreatureInfo.VisitChapter(nameof(ForcePage)));
-            var steward = Autonomy.ClanLineage.Steward(actor.clan);
-            Person(steward, steward == actor.clan.getChief() ? "ClanChief" : "ClanSteward");
-            Person(Autonomy.ClanLineage.Successor(actor.clan), "ClanHeir");
-        }
-        if (YaoBeasts.SpiritBond.Other(actor) is { } partner)
-            Person(partner, YaoBeasts.SpiritBond.IsKeeper(actor) ? "SpiritCompanion" : "SpiritKeeper");
-        foreach (var parent in actor.getParents()) Person(parent, "Parent");
-        if (actor.lover != null) Person(actor.lover, "Partner");
-        else Registered(Autonomy.PopulationRegister.SpouseOf(actor.id), "Partner");
-        foreach (var child in actor.getChildren(false)) Person(child, "Child");
-        list.Render();
+        var recent = Autonomy.People.Biography(actor.id, actor.getName()).FirstOrDefault();
+        return recent == null ? actor.getBirthday() : string.Format(T("Dated"), recent.At.Year,
+            Describe(recent, WorldChronicle.Person(actor.id))) + "  >";
     }
 
     /// <summary>已学容器包含暂未装备对应兵器的战技。装备与其他来源再由统一能力入口补齐。</summary>
@@ -234,7 +131,7 @@ internal static class ActorJournal
                 var grant = granted.Find(g => g.SkillContainer == source);
                 string origin = string.IsNullOrEmpty(grant.DetailLocaleKey) ? T("Innate") : grant.DetailLocaleKey.Localize();
                 string title = source.HasName ? source.Name.value : LMTools.GetOrFallback(container.Asset?.NamingBaseKey ?? container.SkillEntityAssetID, origin);
-                list.Add(ActorSkillRow.DisplayIcon(container), title, origin, () => WindowNewCreatureInfo.Inspection.ShowSkill(source, origin));
+                list.Add(SkillTooltip.DisplayIcon(container), title, origin, () => WindowNewCreatureInfo.Inspection.ShowSkill(source, origin));
                 continue;
             }
             var ability = ActiveAbilityService.Describe(caster, handle);
@@ -260,7 +157,7 @@ internal static class ActorJournal
                 else if (creator != null && !creator.isRekt()) source += "  ·  " + creator.getName();
             }
             string name = skill.HasName ? skill.Name.value : LMTools.GetOrFallback(data.Asset?.NamingBaseKey ?? data.SkillEntityAssetID, source);
-            list.Add(ActorSkillRow.DisplayIcon(data), name, source, () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, source));
+            list.Add(SkillTooltip.DisplayIcon(data), name, source, () => WindowNewCreatureInfo.Inspection.ShowSkill(skill, source));
         }
         list.Render();
     }

@@ -32,10 +32,8 @@ internal readonly struct UiFrameInsets
 internal static class UiResources
 {
     /// <summary>卷册共用像素图件。各窗口的题材背景独立传入。</summary>
-    internal const string MoonValley = "cultiway/ui/moon_valley";
     private const string journal = "cultiway/ui/journal/";
-    internal const string Binding = journal + "binding", Plaque = journal + "plaque",
-        Back = journal + "return", Dismiss = journal + "dismiss", Shade = journal + "shade",
+    internal const string Back = journal + "return", Dismiss = journal + "dismiss",
         Chosen = journal + "chosen", Rest = journal + "rest", Inscription = journal + "inscription",
         Socket = journal + "socket", Channel = journal + "channel", Liquid = journal + "liquid",
         Rule = journal + "rule", Shadow = journal + "shadow",
@@ -75,6 +73,16 @@ internal static class UiResources
 
     public static void ApplySurface(Image image, UiSurface surface, Color? tint = null)
     {
+        if (surface != UiSurface.None && UiInk.OnPaper(image.transform))
+        {
+            UiJournal.Slice(image, surface switch
+            {
+                UiSurface.Button => UiInk.Button,
+                UiSurface.DestructiveButton => UiInk.Danger,
+                _ => UiInk.Inset
+            });
+            return;
+        }
         string path = surface switch
         {
             UiSurface.Button => Button,
@@ -95,7 +103,7 @@ internal static class UiResources
     public static UiFrameInsets ApplyWindowFrame(Image image, float minimumContentInset = 0f,
         Color? tint = null)
     {
-        Sprite sprite = GetSprite(WindowEmpty);
+        Sprite sprite = GetSprite(UiInk.OnPaper(image.transform) ? UiInk.Sheet : WindowEmpty);
         image.sprite = sprite;
         image.type = Image.Type.Sliced;
         image.color = tint ?? UiTheme.Current.Palette.Normal;

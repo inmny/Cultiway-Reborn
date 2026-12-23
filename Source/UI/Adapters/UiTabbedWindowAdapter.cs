@@ -71,6 +71,7 @@ internal static class UiTabbedWindowAdapter
         UiMapSheet.Management(context);
         ConfigureWindow(window.transform, scrollWindow, options);
         ConfigurePages(window.transform, scrollWindow, options, pages);
+        UiNativeBook.Decorate(context, false);
         window.AddComponent<TWindow>();
 
         ScrollWindow._all_windows.Add(options.WindowId, scrollWindow);

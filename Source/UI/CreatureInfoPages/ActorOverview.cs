@@ -30,10 +30,13 @@ internal sealed class ActorProfile
 internal sealed class ActorOverview
 {
     internal readonly RectTransform Root;
-    private readonly Text realm, identity, age, caption, empty;
+    private readonly Text fullName, realm, identity, age, empty;
+    private readonly UiCountHeading caption;
     private readonly Image emblem;
     private readonly UiResourceMeter health, reserve;
     private readonly Text[] keys = new Text[4], values = new Text[4];
+    private readonly UiFactRow[] rows = new UiFactRow[4];
+    private readonly UiIconSeat[] seats = new UiIconSeat[6];
     private readonly Image[] slots = new Image[6];
     private readonly Button more, openPath, openProgress, openRealm;
     private readonly Button[] chapters = new Button[2];
@@ -49,23 +52,26 @@ internal sealed class ActorOverview
         this.openPractice = openPractice;
         Root = Block(host, "Overview", 0, 0, UiJournalStyle.DetailWidth, host.GetComponent<RectTransform>().rect.height,
             Color.clear).rectTransform;
-        Art(Root, "PathSetting", 9, 8, 44, 44, UiResources.Socket);
-        emblem = Block(Root, "Path", 16, 15, 30, 30, Color.white);
+        fullName = Label(Root, "FullName", 12, 0, 124, 29, 21, Style.Ivory);
+        Rule(Root, 15, 54, 230);
+        emblem = Block(Root, "Path", 204, 9, 38, 38, Color.white);
         emblem.preserveAspect = true;
-        realm = Label(Root, "Realm", 62, 10, 130, 22, UiJournalStyle.Title, Style.Gold);
-        age = Label(Root, "Age", 193, 10, 51, 22, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
-        identity = Label(Root, "Origin", 62, 30, 182, 26, UiJournalStyle.Caption, Style.Muted);
+        realm = Label(Root, "Realm", 12, 29, 106, 22, 12, Style.Gold);
+        age = Label(Root, "Age", 136, 6, 59, 18, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
+        identity = Label(Root, "Origin", 120, 27, 83, 25, UiJournalStyle.Caption, Style.Muted);
         identity.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-        health = new UiResourceMeter(Root, 16, 61, 228);
-        reserve = new UiResourceMeter(Root, 16, 82, 228);
+        health = UiResourceMeter.Create(Root, 16, 61, 228);
+        reserve = UiResourceMeter.Create(Root, 16, 82, 228);
         Rule(Root, 15, 107, 230);
         for (int i = 0; i < keys.Length; i++)
         {
             float y = 113 + 19 * i;
+            var row = Block(Root, "Stat", 12, y, 236, 18, Color.clear).rectTransform;
             keys[i] = Label(Root, "Key", 16, y, 65, 18, UiJournalStyle.Caption, Style.Muted);
             values[i] = Label(Root, "Value", 82, y, 162, 18, UiJournalStyle.Body, i == 0 ? Style.Jade : Style.Ivory,
                 TextAnchor.MiddleRight);
+            rows[i] = UiFactRow.Attach(row, keys[i], values[i], i);
         }
         for (int i = 0; i < chapters.Length; i++)
         {
@@ -78,15 +84,16 @@ internal sealed class ActorOverview
         openProgress = values[1].gameObject.AddComponent<Button>();
         openProgress.targetGraphic = values[1];
         Rule(Root, 15, 193, 230);
-        caption = Label(Root, "Learned", 16, 197, 143, 17, UiJournalStyle.Body, Style.Gold);
+        caption = UiCountHeading.Create(Root, 14, 194, 148);
         var button = Art(Root, "OpenSpells", 175, 196, 70, 18, UiResources.Rest);
         more = Action(button, () => openSpells());
-        moreLabel = Label(button.transform, "All", 0, 0, 69, 18, UiJournalStyle.Caption, Style.Jade, TextAnchor.MiddleRight);
+        moreLabel = Label(button.transform, "All", 0, 0, 69, 18, UiJournalStyle.Caption, Style.Jade, TextAnchor.MiddleCenter);
         empty = Label(Root, "NoSpells", 16, 215, 226, 28, UiJournalStyle.Caption, Style.Muted);
         for (int i = 0; i < slots.Length; i++)
         {
             var slot = Art(Root, "Spell" + i, 13 + i * 39, 215, 35, 35, UiResources.Socket);
             slots[i] = Block(slot.transform, "Icon", 6, 6, 23, 23, Color.white);
+            seats[i] = UiIconSeat.Attach(slot, slots[i]);
             slots[i].preserveAspect = true;
             slots[i].gameObject.AddComponent<Button>().targetGraphic = slots[i];
             slots[i].raycastTarget = true;
@@ -98,6 +105,7 @@ internal sealed class ActorOverview
     {
         var ae = actor.GetExtend();
         Clear();
+        fullName.text = actor.getName();
         realm.text = profile.Realm ?? actor.asset.getLocalizedName();
         age.text = string.Format(T("Years"), actor.getAge());
         emblem.sprite = profile.EmblemImage ?? UiResources.GetSprite(profile.Emblem ?? "cultiway/icons/iconTab") ??
@@ -117,7 +125,7 @@ internal sealed class ActorOverview
             };
             reserve.Set(resource.LabelKey.Localize(), resource.ProgressValue, resource.ProgressMax, color);
         }
-        else reserve.Set(T("Stamina"), actor.getStamina(), actor.getMaxStamina(), Style.Energy);
+        else reserve.Set(T("Stamina"), actor.getStamina(), actor.getMaxStamina(), Style.Energy, template: UiNativeParts.Part.Stamina);
 
         Line(0, "Activity", actor.hasTask() ? actor.ai.task.getLocalizedText() : T("Idle"));
         if (profile.Harvest.Count > 0)
@@ -128,7 +136,7 @@ internal sealed class ActorOverview
                 var action = profile.Harvest[i];
                 Line(i + 2, action.Label, action.Value);
                 if (action.Run == null) continue;
-                values[i + 2].color = Style.Jade;
+                values[i + 2].color = UiTheme.Current.Ink.Jade;
                 values[i + 2].raycastTarget = true;
                 chapters[i].onClick.AddListener(() =>
                 {
@@ -154,7 +162,7 @@ internal sealed class ActorOverview
             Line(1, "Progress", profile.Requirement ?? profile.Progress);
             if (profile.Requirement != null)
             {
-                values[1].color = Style.Gold;
+                values[1].color = UiTheme.Current.Ink.Gold;
                 UiTooltip.Set(values[1].gameObject, profile.Progress, profile.Requirement);
             }
             for (int i = 0; i < 2; i++)
@@ -167,7 +175,7 @@ internal sealed class ActorOverview
                 var (fact, chapter) = profile.Facts[i];
                 if (chapter != null)
                 {
-                    values[i + 2].color = Style.Jade;
+                    values[i + 2].color = UiTheme.Current.Ink.Jade;
                     values[i + 2].raycastTarget = true;
                     chapters[i].onClick.AddListener(() => openPractice(chapter));
                 }
@@ -184,8 +192,9 @@ internal sealed class ActorOverview
             Line(3, "Speed", actor.stats["speed"].ToString("0.#"));
         }
 
+        foreach (var row in rows) row.Refresh();
         var learned = ae.GetLearnedSkillsInOrder();
-        caption.text = string.Format(T("Learned"), learned.Count);
+        caption.Set(T("LearnedSource"), learned.Count, UiResources.GetSprite("cultiway/icons/iconCraftMagicScroll"));
         more.gameObject.SetActive(learned.Count > 0);
         moreLabel.text = T("All");
         empty.text = T("NoSpells");
@@ -197,8 +206,8 @@ internal sealed class ActorOverview
             if (i >= learned.Count) continue;
             var skill = learned[i];
             if (!skill.TryGetComponent(out SkillContainer container)) continue;
-            icon.sprite = ActorSkillRow.DisplayIcon(container);
-            icon.GetComponent<Button>().onClick.AddListener(() => WindowNewCreatureInfo.Inspection.ShowSkill(skill));
+            seats[i].Set(SkillTooltip.DisplayIcon(container));
+            icon.GetComponent<Button>().onClick.AddListener(() => WindowNewCreatureInfo.VisitSkill(skill.Id.ToString()));
             UiTooltip.Set(icon.gameObject, () => { if (!skill.IsNull) SkillTooltip.Show(icon.gameObject, skill); });
             icon.GetComponent<TipButton>().showOnClick = false;
         }
@@ -213,23 +222,24 @@ internal sealed class ActorOverview
     /// <summary>主动释放悬停回调对原技能的引用。</summary>
     internal void Clear()
     {
+        fullName.text = "";
         UiTooltip.Clear(values[1].gameObject);
         for (int i = 0; i < chapters.Length; i++)
         {
             chapters[i].onClick.RemoveAllListeners();
-            values[i + 2].color = Style.Ivory;
+            values[i + 2].color = UiTheme.Current.Ink.Ivory;
             values[i + 2].raycastTarget = false;
         }
         openPath.onClick.RemoveAllListeners();
         openRealm.onClick.RemoveAllListeners();
         openProgress.onClick.RemoveAllListeners();
         emblem.raycastTarget = realm.raycastTarget = values[1].raycastTarget = false;
-        values[1].color = Style.Ivory;
+        values[1].color = UiTheme.Current.Ink.Ivory;
+        foreach (var seat in seats) seat.Clear();
         foreach (var icon in slots)
         {
             icon.GetComponent<Button>().onClick.RemoveAllListeners();
             UiTooltip.Clear(icon.gameObject);
-            icon.sprite = null;
         }
     }
 }
