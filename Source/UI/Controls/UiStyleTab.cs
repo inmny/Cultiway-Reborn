@@ -80,9 +80,7 @@ internal sealed class UiStyleTab : MonoBehaviour, IPointerEnterHandler, IPointer
 
     private void RefreshSkin()
     {
-        var skin = host.Original ? host.Access > 0
-            ? host.Effective.Compose(UiPresentations.Mountain).Theme : UiPresentations.Mountain.Theme
-            : host.Volume.Current.Theme;
+        var skin = host.Volume.Current.Theme;
         if (skin.Native) skin = UiPresentations.Mountain.Theme;
         if (selected == skin) return;
         selected = skin;
@@ -156,11 +154,10 @@ internal sealed class UiStyleTab : MonoBehaviour, IPointerEnterHandler, IPointer
     {
         var scope = UiStyleChoice.Window(host.Id);
         var edit = UiStyleChoice.Read(scope).Copy();
-        var current = host.Effective.Compose(host.Original && host.Access > 0 ? UiPresentations.Mountain : host.Recommendation);
+        var current = host.Effective.Compose(host.Recommendation);
         int index = System.Array.FindIndex(UiPresentations.Choices, p => p.Style.Theme == current.Theme);
         edit["Theme"] = UiStyleChoice.Key((index + 1) % UiPresentations.Choices.Length);
         foreach (var field in new[] { "Controls", "Scene", "Motion" }) edit[field] = "Match";
-        if (host.Original && host.Access == 0) edit["Access"] = "Full";
         edit.Save(scope);
     }
 

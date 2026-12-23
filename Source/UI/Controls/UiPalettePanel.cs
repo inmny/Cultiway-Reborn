@@ -82,7 +82,7 @@ internal sealed class UiPalettePanel
         int line = 0;
         void Scope(string id, string label)
         {
-            var tab = new Tab(paper, "Scope." + id, 23, 46 + line++ * 18, 99, 18, null, () => Select(id));
+            var tab = new Tab(paper, "Scope." + id, 23, 46 + line++ * 19, 99, 19, null, () => Select(id));
             tab.Text.text = T(label);
             scopes.Add(id, tab);
         }
@@ -125,7 +125,7 @@ internal sealed class UiPalettePanel
         line = 0;
         foreach (string field in UiStyleChoice.Options.Keys)
         {
-            int top = 47 + line++ * 23;
+            int top = 47 + line++ * 25;
             Label(paper, field, 394, top, 65, 21, 10, Style.Muted).text = T(field);
             var tab = new Tab(paper, "Set" + field, 462, top, 114, 21, null, () => Cycle(field, 1));
             tab.Button.gameObject.AddComponent<UiStyleReset>().Restore = () => Cycle(field, -1);
@@ -207,7 +207,6 @@ internal sealed class UiPalettePanel
     {
         if (int.TryParse(key, out int value)) return value + "%";
         if (key is "Wide" or "Compact") return ("Cultiway.Profile." + key).Localize();
-        if (field == "Access" && key != "") return T(key);
         if (field == "Scene" && key == "Native") return T("None");
         if (field == "Motion" && key != "" && key != "Default" && key != "Match")
             return T("Motion" + Array.FindIndex(UiPresentations.Choices, choice => choice.Key == key));
@@ -220,11 +219,9 @@ internal sealed class UiPalettePanel
         bool group = scope.StartsWith("Group.", StringComparison.Ordinal);
         bool local = !global && scope == UiStyleChoice.Window(host.Id);
         var family = group ? (UiFamily)Enum.Parse(typeof(UiFamily), scope.Substring(6)) : host?.Family ?? UiFamily.Portrait;
-        bool native = family == UiFamily.Native;
         bool all = scope == UiStyleChoice.Global;
         var basis = !global && host.Family == family ? host.Recommendation : UiStyleHost.Typical(family);
         var plan = UiStyleChoice.Resolve(family, local ? host.Id : null, drafts: edits);
-        if (native && UiStyleHost.Level(plan) > 0) basis = UiPresentations.Mountain;
         var chosen = plan.Compose(basis);
         heading.text = scopes[scope].Text.text;
         foreach (var pair in fields)
@@ -233,11 +230,10 @@ internal sealed class UiPalettePanel
             var tab = pair.Value;
             bool enabled = key switch
             {
-                "Access" => all || native,
                 "Layout" => all || (local ? host.SupportsLayout : family == UiFamily.Portrait),
-                "Scene" or "Accent" => all || (!native && (local ? basis.Layout.Landscape.HasValue : family is
-                    UiFamily.Portrait or UiFamily.Catalog or UiFamily.Workshop or UiFamily.Magic or UiFamily.Knight)),
-                "Speed" or "Motion" => all || !native && family != UiFamily.Hud,
+                "Scene" or "Accent" => all || (local ? basis.Layout.Landscape.HasValue : family is
+                    UiFamily.Portrait or UiFamily.Catalog or UiFamily.Workshop or UiFamily.Magic or UiFamily.Knight),
+                "Speed" or "Motion" => all || family != UiFamily.Hud,
                 "Opacity" or "Scale" => all || family is not (UiFamily.Map or UiFamily.Hud),
                 _ => true
             };
@@ -259,7 +255,7 @@ internal sealed class UiPalettePanel
         sampleKeys.gameObject.SetActive(chosen.Scene.Sky == null);
         sampleTitle.text = T("Sample");
         meter.Set(T("Life"), 72, 100, Style.Health);
-        hint.text = native && UiStyleHost.Level(plan) == 0 ? T("NativeHelp") : string.Join("  ·  ",
+        hint.text = string.Join("  ·  ",
             new[] { "Theme", "Controls", "Motion" }.Select(k => Caption(k, plan[k] == "" ? "Default" : plan[k])));
     }
 }

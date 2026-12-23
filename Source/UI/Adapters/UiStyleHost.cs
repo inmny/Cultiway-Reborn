@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Cultiway.UI;
 
 /// <summary>稳定的功能类别，供本机偏好和窗口推荐搭配使用。</summary>
-internal enum UiFamily { Portrait, Catalog, Magic, Knight, Beast, Civic, World, Workshop, Map, Hud, Native }
+internal enum UiFamily { Portrait, Catalog, Magic, Knight, Beast, Civic, World, Workshop, Map, Hud }
 
 /// <summary>每个窗口只登记一次。显示回调接管当前入口，关闭和销毁时释放引用。</summary>
 internal sealed class UiStyleHost : MonoBehaviour
@@ -22,8 +22,6 @@ internal sealed class UiStyleHost : MonoBehaviour
     internal bool Compact => Effective["Layout"] == "Compact";
     internal UiWindowContext SheetContext;
     internal bool SheetTitle;
-    private UiGameWindow game;
-    internal bool Original => Family == UiFamily.Native;
     internal bool SupportsLayout => Arrange != null;
     internal Action<UiPresentation, bool> Arrange;
     internal Func<Actor> Subject;
@@ -32,16 +30,11 @@ internal sealed class UiStyleHost : MonoBehaviour
     private static int revision;
     private static readonly HashSet<UiStyleHost> visible = new();
 
-    internal int Access => Level(Effective);
-    internal static int Level(UiStyleChoice choice) =>
-        Math.Max(0, Array.IndexOf(UiStyleChoice.Options["Access"], choice["Access"]));
-
     internal static UiPresentation Typical(UiFamily family) => family switch
     {
         UiFamily.Knight => UiPresentations.Knight,
         UiFamily.Beast => UiPresentations.Beast,
         UiFamily.Magic => UiPresentations.Magic,
-        UiFamily.Native => UiPresentations.Original,
         UiFamily.Catalog or UiFamily.Workshop => UiPresentations.Valley,
         UiFamily.Portrait or UiFamily.Hud => UiPresentations.Mountain,
         _ => UiPresentations.Register
@@ -73,15 +66,8 @@ internal sealed class UiStyleHost : MonoBehaviour
         var window = ScrollWindow.getCurrentWindow();
         if (window == null || window.screen_id != id) return;
         var frame = window.transform.Find("Background");
-        if (frame == null) return;
-        if (!frame.TryGetComponent<UiStyleHost>(out var host))
-        {
-            if (frame.GetComponent<UiInkVolume>() != null || !Resources.Load<ScrollWindow>("windows/" + id)) return;
-            host = frame.gameObject.AddComponent<UiStyleHost>();
-            host.Family = UiFamily.Native;
-            host.Window = window;
-            host.Recommendation = UiPresentations.Original;
-        }
+        // 只有模组建窗时主动登记的宿主才参与。原版与第三方窗口由各自的管理器负责。
+        if (!frame || !frame.TryGetComponent<UiStyleHost>(out var host) || host.Window != window) return;
         Current = host;
         if (host.applied != revision) host.Refresh();
         Changed?.Invoke(host);
@@ -113,13 +99,6 @@ internal sealed class UiStyleHost : MonoBehaviour
     {
         applied = drafts == null ? revision : -1;
         Effective = UiStyleChoice.Resolve(Family, Id, drafts);
-        if (Original)
-        {
-            if (Access > 0) game ??= UiGameWindow.Attach(this);
-            game?.Apply(Effective);
-            UiStyleTab.UpdateSkin(this);
-            return;
-        }
         var style = Effective.Compose(Recommendation);
         if (Window && Window.TryGetComponent<UiWideWindowFit>(out var fit))
             fit.SetScale(Effective.Percent("Scale") / 100f);
@@ -144,7 +123,6 @@ internal sealed class UiStyleHost : MonoBehaviour
     private void OnDisable()
     {
         visible.Remove(this);
-        if (game != null) { game.Restore(); applied = -1; }
         if (Current == this) Hide(Id);
     }
 }

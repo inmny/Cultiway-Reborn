@@ -35,21 +35,6 @@ internal sealed class UiWindowContext
     /// <summary>第一次装帧前捕获本实例的原版美术，保留点击与原版历史逻辑。</summary>
     private Action restoreFrame;
 
-    /// <summary>读取已打开的游戏窗口。保留滚动区、标题和返回键原始位置。</summary>
-    internal static UiWindowContext Inspect(RectTransform frame)
-    {
-        var scroll = frame.Find("Scroll View");
-        var root = frame.parent;
-        if (!scroll || !frame.GetComponent<Image>() || !frame.Find("Title")?.GetComponent<Text>() ||
-            !root.Find("CloseBackground")?.GetComponent<Image>() ||
-            !root.Find("CloseBackground/Close Button/Icon")?.GetComponent<Image>() ||
-            !root.Find("BackButtonContainer/BackButtonBackground")?.GetComponent<Image>() ||
-            !root.Find("BackButtonContainer/BackButtonBackground/Button/Icon")?.GetComponent<Image>() ||
-            !root.Find("BackButtonContainer/PreviousWindowIcon")?.GetComponent<Image>() ||
-            !root.Find("BackButtonContainer/PreviousWindowIcon/Button")?.GetComponent<Image>()) return null;
-        return new UiWindowContext(frame, scroll, scroll.Find("Scrollbar Vertical Mask"));
-    }
-
     private void Remember(Image image)
     {
         var color = image.color;

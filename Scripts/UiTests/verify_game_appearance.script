@@ -5,25 +5,46 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using Cultiway.UI;
-using Cultiway.Utils.Extension;
+
 if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限测试环境");
-Config.paused=true;
+Config.paused = true;
 Game.Resume();
 LocalizedTextManager.instance.setLanguage("cz");
-var assembly=typeof(WindowNewCreatureInfo).Assembly;
-Type UI(string id)=>assembly.GetType("Cultiway.UI."+id,true);
-var flags=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
-object Property(object x,string key)=> (x as Type ?? x.GetType()).GetProperty(key,flags).GetValue(x is Type?null:x);
-object Host()=>Property(UI("UiStyleHost"),"Current");
-async Task Wait(float s=.55f){float end=Time.unscaledTime+s;do {await Game.NextFrame();}while(Time.unscaledTime<end);}
-void Check(bool ok,string id){if(!ok)throw new Exception(id);}
-Transform Win()=>ScrollWindow.getCurrentWindow().transform;
-async Task Close(){ScrollWindow.hideAllEvent(false);await Wait();}
-async Task Open(string id){ScrollWindow.showWindow(id);await Wait(.76f);Check(ScrollWindow.isCurrentWindow(id),id);}
+var assembly = typeof(WindowNewCreatureInfo).Assembly;
+var hostType = assembly.GetType("Cultiway.UI.UiStyleHost", true);
+var choice = assembly.GetType("Cultiway.UI.UiStyleChoice", true);
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+var save = choice.GetMethod("Save", flags);
+var read = choice.GetMethod("Read", flags);
+var original = read.Invoke(null, new object[] { "All" });
+void Check(bool ok, string reason)
+{
+    if (!ok) throw new Exception(reason);
+}
+
+async Task Wait()
+{
+    float end = Time.unscaledTime + .72f;
+    do { await Game.NextFrame(); } while (Time.unscaledTime < end);
+}
+
+async Task Close()
+{
+    ScrollWindow.hideAllEvent(false);
+    await Wait();
+}
+
+void SetGlobal(string theme)
+{
+    var edit = Activator.CreateInstance(choice, true);
+    var option = choice.GetProperty("Item", flags);
+    option.SetValue(edit, theme, new object[] { "Theme" });
+    option.SetValue(edit, "120", new object[] { "Scale" });
+    save.Invoke(edit, new object[] { "All" });
+}
+
 await Close();
-async Task Shot(string title){await Wait(.35f);Screen.Capture("p-"+title+".png");await Wait(.15f);}
 var world=World.world;
 bool Ground(WorldTile t) => t != null && t.main_type.ground && !t.Type.block && !t.Type.liquid &&
     !t.Type.damage_units && !t.isOnFire();
@@ -33,8 +54,6 @@ var site = world.zone_calculator.zones
     .OrderByDescending(z => z.neighbours_all.Append(z).Sum(n => n.tiles.Count(Ground)))
     .ThenByDescending(z => z.neighbours_all.Sum(n => n.tiles.Count(t => t.Type.is_biome)))
     .First();
-int sx = site.centerTile.x, sy = site.centerTile.y;
-WorldTile Tile(int x, int y) => world.GetTile(sx + x, sy + y);
 var founder = world.units.createNewUnit("human", site.centerTile, pAdultAge: true);
 founder.setName("沈青玄");
 var kingdom = world.kingdoms.makeNewCivKingdom(founder);
@@ -49,98 +68,60 @@ founder.joinCity(city);
 kingdom.setCapital(city);
 world.cities.checkLists();
 world.kingdoms.checkLists();
-var type=UI("UiStyleChoice");
-object Read(string key) => type.GetMethod("Read",flags).Invoke(null,new object[]{key});
-void Save(object choice,string key)=>type.GetMethod("Save",flags).Invoke(choice,new object[]{key});
-object Style(string name,string access){
- var obj=Activator.CreateInstance(type,true);
- void Set(string k,string v)=>type.GetProperty("Item",flags).SetValue(obj,v,new object[]{k});
- Set("Theme",name);Set("Access",access);
- return obj;
+
+var checkedWindows = new List<string>();
+try
+{
+    SetGlobal("Magic");
+    foreach (string id in new[] { "unit", "kingdom", "world_laws", "settings" })
+    {
+        SelectedUnit.select(founder);
+        SelectedMetas.selected_kingdom = kingdom;
+        ScrollWindow.showWindow(id);
+        await Wait();
+        Check(ScrollWindow.isCurrentWindow(id), "打开失败 " + id);
+        var root = ScrollWindow.getCurrentWindow().transform;
+        var frame = root.Find("Background").GetComponent<Image>();
+        var scale = root.localScale;
+        var sprite = frame.sprite;
+        var tint = frame.color;
+        Check(hostType.GetProperty("Current", flags).GetValue(null) == null, "原版窗口成为当前样式宿主 " + id);
+        Check(!frame.GetComponent(hostType) && !root.Find("AppearanceTab") && !frame.transform.Find("Binding"),
+            "原版窗口出现装帧节点 " + id);
+        var notifications = 0;
+        foreach (var slider in root.GetComponentsInChildren<Slider>())
+            slider.onValueChanged.AddListener(_ => notifications++);
+        SetGlobal("Knight");
+        await Wait();
+        Check(root.localScale == scale && frame.sprite == sprite && frame.color == tint, "全局外观进入原版窗口 " + id);
+        Check(notifications == 0, "原版滑杆收到通知");
+        Check(!root.Find("AppearanceTab"), "发布全局偏好后挂入画签");
+        Screen.Capture("original-" + id + ".png");
+        await Wait();
+        checkedWindows.Add(id);
+        await Close();
+        SetGlobal("Magic");
+    }
+    ScrollWindow.showWindow("Cultiway.UI.Palette");
+    await Wait();
+    var panel = ScrollWindow.getCurrentWindow().transform;
+    var buttons = panel.GetComponentsInChildren<Button>(true);
+    Check(!buttons.Any(b => b.name is "SetAccess" or "Scope.Group.Native"), "还有原版接入选项");
+    Check(buttons.Count(b => b.name.StartsWith("Scope.Group.")) == 10, "分类数异常");
+    Screen.Capture("mod-palette.png");
+    await Wait();
+    await Close();
+    ScrollWindow.showWindow(WindowWorldImpact.Id);
+    await Wait();
+    var mod = ScrollWindow.getCurrentWindow().transform;
+    Check(mod.Find("AppearanceTab/Palette").gameObject.activeInHierarchy, "模组窗口未取得画签");
+    Check(mod.Find("Background/Leaf/Paper").GetComponent<Image>().sprite.name == "magic_paper", "模组未继承主题");
+    Screen.Capture("mod-impact.png");
+    await Wait();
 }
-var trace=new List<string>();
-foreach (var id in new[]{"unit","kingdom","world_laws","settings"}){
- SelectedUnit.select(founder); SelectedMetas.selected_kingdom=kingdom;
- await Open(id);
- var root=Win();
- var frame=root.Find("Background").GetComponent<Image>();
- var scroll=root.GetComponent<ScrollWindow>().scrollRect;
- var background=frame.sprite;
- var tint=frame.color;
- var scale=root.localScale;
- var key="Window."+id;
- var original=Read(key);
- var choice=id switch { "unit"=>"Xian","kingdom"=>"Knight","settings"=>"Magic",_=>"Beast" };
- var logos=root.GetComponentsInChildren<Image>().Where(x=>x.sprite!=null&&x.sprite.name.StartsWith("banner_")).Select(x=>(x,x.sprite,x.color)).ToArray();
- var bars=root.GetComponentsInChildren<StatBar>().Select(x=>(x,x.textField.text)).ToArray();
- int notifications=0;
- foreach(var slider in root.GetComponentsInChildren<Slider>())slider.onValueChanged.AddListener(_=>notifications++);
- var list=root.GetComponentsInChildren<Image>().Where(x=>x.sprite!=null).ToArray();
- try{
-  var settings=Property(Host(),"Original");
-  Check((bool)settings,"原版归属 "+id);
-  await Shot("before-"+id);
-  foreach(var depth in new[]{"Frame","Basic","Full","Enhanced"}){
-   Save(Style(choice,depth),key);await Wait(.2f);
-   Check(frame.color.a==0&&frame.transform.Find("Binding").gameObject.activeSelf,"未装帧 "+id);
-   int count=list.Count(x=>x!=null&&x.overrideSprite!=x.sprite);
-   trace.Add(id+" "+depth+" "+count);
-   if(depth=="Frame")Check(count==0,"只用外框时控件被替换");
-   else Check(count>0,"控件未接入");
-   foreach(var (image,sprite,color) in logos) Check(image.sprite==sprite&&image.color==color,"旗帜变色");
-   foreach(var (bar,value) in bars) Check(bar.textField.text==value,"读数改变");
-   Check(notifications==0,"触发设置变化");
-   if(depth=="Full")await Shot("full-"+id);
-  }
-  await Shot("after-"+id);
-  var watch=System.Diagnostics.Stopwatch.StartNew();
-  for(int sample=0;sample<20;sample++)
-    UI("UiStyleHost").GetMethod("Refresh",flags).Invoke(Host(),null);
-  watch.Stop();
-  trace.Add(id+" 平均重绘 "+(watch.Elapsed.TotalMilliseconds/20).ToString("F3")+" ms");
-  if(scroll!=null && scroll.content!=null){
-   scroll.verticalNormalizedPosition=.48f;
-   await Wait(.32f);
-   await Shot("scroll-"+id);
-  }
-  if(id=="world_laws")
-  {
-   var field=typeof(WorldLawElement).GetField("_asset",flags);
-   var law=root.GetComponentsInChildren<WorldLawElement>().First(element=>
-   {
-    var asset=(WorldLawAsset)field.GetValue(element);
-    return asset!=null && asset.can_turn_off && !asset.requires_premium && world.world_laws.dict.ContainsKey(asset.id);
-   });
-   var data=world.world_laws.dict[((WorldLawAsset)field.GetValue(law)).id];
-   bool before=data.boolVal;
-   law.click();
-   Check(data.boolVal!=before,"世界规则未生效");
-   law.click();
-   Check(data.boolVal==before,"世界规则恢复失败");
-   trace.Add("世界规则往返");
-  }
-  if(id=="kingdom" || id=="unit")
-  {
-   var tabs=root.GetComponent<ScrollWindow>().tabs;
-   var originalTab=tabs.getActiveTab();
-   var another=tabs.getContentTabs().First(tab=>tab!=originalTab && tab.gameObject.activeInHierarchy);
-   tabs.showTab(another);
-   await Wait(.25f);
-   Check(tabs.getActiveTab()==another,"分页失败");
-   tabs.showTab(originalTab);
-   await Wait(.25f);
-   Check(tabs.getActiveTab()==originalTab,"分页恢复失败");
-   trace.Add("切页往返 "+id);
-  }
-  if(id=="settings"){
-   var setting=root.GetComponentsInChildren<SliderExtended>().First();
-   Check(setting.handleRect.GetComponent<Image>().overrideSprite.name=="magic_red","滑杆外观");
-  }
- }finally{Save(original,key);}
- await Wait(.3f);
- Check(root.localScale==scale && frame.color==tint && frame.sprite==background,"外框恢复 "+id);
- Check(!frame.transform.Find("Binding").gameObject.activeSelf,"新底图仍在");
- Check(list.All(x=>x==null||x.overrideSprite==x.sprite),"仍有覆盖图 "+id);
- await Close();
+finally
+{
+    ScrollWindow.hideAllEvent(false);
+    save.Invoke(original, new object[] { "All" });
 }
-return trace;
+return checkedWindows;

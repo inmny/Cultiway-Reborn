@@ -441,12 +441,6 @@ Cultiway.Style.Speed,动效速度,Motion speed
 Cultiway.Style.Scale,窗口大小,Scale
 Cultiway.Style.Opacity,纸面浓度,Opacity
 Cultiway.Style.Accent,点景密度,Scenery
-Cultiway.Style.Access,原版接入,Game UI
-Cultiway.Style.Off,原貌,Off
-Cultiway.Style.Frame,外框,Frame
-Cultiway.Style.Basic,基础控件,Controls
-Cultiway.Style.Full,完整主题,Full
-Cultiway.Style.Enhanced,布局增强,Enhanced
 Cultiway.Style.Family.Portrait,人物详情,Characters
 Cultiway.Style.Family.Catalog,图鉴收藏,Collections
 Cultiway.Style.Family.Magic,魔法研究,Magic
@@ -457,7 +451,5 @@ Cultiway.Style.Family.World,世界管理,World
 Cultiway.Style.Family.Workshop,创造编辑,Workshop
 Cultiway.Style.Family.Map,地图交互,Map
 Cultiway.Style.Family.Hud,附体战斗,Possession
-Cultiway.Style.Family.Native,原版窗口,Game windows
 Cultiway.Style.Sample,试排样张,Sample
 Cultiway.Style.Saved,已收藏,Saved
-Cultiway.Style.NativeHelp,原版窗口需先选择接入程度,Choose a game UI level to start

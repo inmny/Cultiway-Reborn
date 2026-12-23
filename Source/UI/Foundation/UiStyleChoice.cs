@@ -29,7 +29,6 @@ internal sealed class UiStyleChoice
         ["Scale"] = new[] { "80", "90", "100", "110", "120" },
         ["Opacity"] = new[] { "70", "80", "90", "100" },
         ["Accent"] = new[] { "0", "25", "50", "75", "100" },
-        ["Access"] = new[] { "Off", "Frame", "Basic", "Full", "Enhanced" }
     };
 
     internal static bool HasPreset => PlayerPrefs.HasKey(Prefix + Preset);

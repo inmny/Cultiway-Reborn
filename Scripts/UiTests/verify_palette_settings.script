@@ -76,9 +76,10 @@ try
         await Wait();
         var host = (Component)Current();
         var root = ScrollWindow.getCurrentWindow().transform;
-        Check(host && host.transform == root.Find("Background") && host.GetComponents(hostType).Length == 1, "窗口重复登记 " + id);
         if (id == WindowWorldImpact.Id)
         {
+            Check(host && host.transform == root.Find("Background") && host.GetComponents(hostType).Length == 1, "模组窗口登记错误 " + id);
+            Check(root.Find("AppearanceTab/Palette").gameObject.activeInHierarchy, "模组画签缺失");
             string Face() => root.Find("Background/Impact/Presets/Preset0").GetComponent<Image>().sprite.name;
             void Apply(int index, string field, string key)
             {
@@ -102,6 +103,10 @@ try
             Check(Face() == "magic_sand", "试排未生效");
             hostType.GetMethod("Refresh", flags).Invoke(host, null);
             Check(Face() == "beast_sand", "撤销失败");
+        }
+        else
+        {
+            Check(!host && !root.Find("AppearanceTab"), "原版窗口出现画签 " + id);
         }
         ScrollWindow.hideAllEvent(false);
         await Wait();
