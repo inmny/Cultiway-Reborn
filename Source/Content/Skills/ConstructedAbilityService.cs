@@ -452,7 +452,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="sourceInstance">原来源的运行容器编号，仅用于本世界并存计数，不写入能力资料。</param>
     /// <param name="spatialSource">实际提供出生及随动位置的人物载体，省略时使用归属人物。</param>
     /// <param name="sourceIsWorld">已从同轮身体表面取得绝对坐标，无需再叠加地表。</param>
-    /// <param name="legacyArea">已学法术原有的范围地块与建筑规则。</param>
     /// <param name="groundTravel">已学法术原有的行进掠地规则。</param>
     /// <param name="groundContact">已学法术原有的命中地块规则。</param>
     /// <param name="buildingContact">已学法术原来允许接触建筑的规则。</param>
@@ -461,17 +460,16 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="selectionAlreadyChecked">已从原入口按原射程核对选择，实际作用范围仍由构造接触决定。</param>
     /// <param name="artifactArea">原法宝圆面确认接触时兑现的状态、伤害或净化。</param>
     /// <param name="commitEffect">资料和位置通过核对后，提交必须成功的来源动作。</param>
-    /// <param name="utilityTravel">原功能术的连接与行进作用，缺省使用普通构造规则。</param>
     /// <param name="reportPreview">试放窗口接收本次执行的实际存续状态。</param>
     /// <param name="cacheDefinition">是否长期保留编译结果。逐发生成的临时资料由本次施放持有。</param>
     internal static bool StartPrepaid(ActorExtend caster, AbilityDefinition definition,
         in ActiveAbilityTarget target, Vector3? sourcePosition, SkillCastPayment payment = null,
         GetHitEvent? damage = null, Vector3? direction = null, int sourceInstance = 0, BaseSimObject spatialSource = null,
-        bool sourceIsWorld = false, LegacyAreaImpact legacyArea = null, LegacyGroundTravel groundTravel = null,
+        bool sourceIsWorld = false, LegacyGroundTravel groundTravel = null,
         SkillVfxElementAsset groundContact = null, LegacyBuildingContact buildingContact = null,
         string formationFamily = null, FormationAreaContact? formationArea = null, bool explicitReactionTarget = false,
         FormationTargetContact formationTarget = default, bool selectionAlreadyChecked = false,
-        ArtifactAreaContact? artifactArea = null, Func<bool> commitEffect = null, LegacyUtilityTravel utilityTravel = default,
+        ArtifactAreaContact? artifactArea = null, Func<bool> commitEffect = null,
         Action<Func<bool>> reportPreview = null, bool cacheDefinition = true, Action<SpellEvent, Vector2> spellResult = null,
         string[] spellDecorations = null, Func<bool> castStillValid = null, Action spellFinished = null)
     {
@@ -487,11 +485,11 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 target.AttackKingdom, target.RuntimeData, target.WorldScope);
         bool accepted = Start(caster, plan, aim, target.RuntimeData.Origin, out long castId, sourcePosition,
             true, payment, sourceDamage: damage, sourceDirection: direction, sourceInstance: sourceInstance,
-            spatialSource: spatialSource?.a, sourceIsWorld: sourceIsWorld, legacyArea: legacyArea,
+            spatialSource: spatialSource?.a, sourceIsWorld: sourceIsWorld,
             groundTravel: groundTravel, groundContact: groundContact, buildingContact: buildingContact,
             formationFamily: formationFamily, formationArea: formationArea, explicitReactionTarget: explicitReactionTarget,
             formationTarget: formationTarget, selectionAlreadyChecked: selectionAlreadyChecked || reportPreview != null,
-            artifactArea: artifactArea, commitEffect: commitEffect, utilityTravel: utilityTravel,
+            artifactArea: artifactArea, commitEffect: commitEffect,
             preview: reportPreview != null, spellResult: spellResult, spellDecorations: spellDecorations,
             castStillValid: castStillValid, spellFinished: spellFinished);
         if (accepted && reportPreview != null)
@@ -507,17 +505,14 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="position">环境出生位置。</param><param name="damage">已经确定的无攻击者伤害及境界。</param>
     /// <param name="sourceInstance">原环境容器，供同来源并存计数。</param>
     /// <param name="sourceIsWorld">该出生位置是否已包含地形高度。</param>
-    /// <param name="legacyArea">旧来源按落地中心结算的额外作用。</param>
-    /// <param name="utilityTravel">原功能术的连接与行进作用。</param>
     internal static long StartWorld(AbilityDefinition definition, in ActiveAbilityTarget target,
-        Vector3 position, GetHitEvent damage, int sourceInstance = 0, bool sourceIsWorld = false,
-        LegacyAreaImpact legacyArea = null, LegacyUtilityTravel utilityTravel = default)
+        Vector3 position, GetHitEvent damage, int sourceInstance = 0, bool sourceIsWorld = false)
     {
         CompiledAbility plan = ValidateDefinition(definition);
         if (plan.Body != null || plan.Binding?.Anchor == AbilityAnchor.Carrier || damage.HasAttacker) return 0;
         return Start(null, plan, target, target.RuntimeData.Origin, out long castId,
             position, prepaid: true, sourceDamage: damage, sourceInstance: sourceInstance,
-            sourceIsWorld: sourceIsWorld, legacyArea: legacyArea, utilityTravel: utilityTravel) ? castId : 0;
+            sourceIsWorld: sourceIsWorld) ? castId : 0;
     }
 
     /// <summary>发起来源主动撤销自己保存的施放；实际退出和额度归还仍由共同推进完成。</summary>
@@ -563,7 +558,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="spatialSource">本次真实人物载体，与资源及伤害归属分开保存。</param>
     /// <param name="practice">是否由实际训练任务练习姿态而不产生战斗接触。</param>
     /// <param name="sourceIsWorld">明确出生点已经采集世界高度。</param>
-    /// <param name="legacyArea">已学法术原有的范围地块与建筑规则。</param>
     /// <param name="groundTravel">已学法术原有的行进掠地规则。</param>
     /// <param name="groundContact">已学法术原有的命中地块规则。</param>
     /// <param name="buildingContact">已学法术原来允许接触建筑的规则。</param>
@@ -580,13 +574,13 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin, out long castId, Vector3? sourcePosition = null,
         bool prepaid = false, SkillCastPayment sourcePayment = null, Entity carrierSource = default,
         GetHitEvent? sourceDamage = null, Vector3? sourceDirection = null, int sourceInstance = 0, Actor spatialSource = null,
-        bool practice = false, bool sourceIsWorld = false, LegacyAreaImpact legacyArea = null,
+        bool practice = false, bool sourceIsWorld = false,
         LegacyGroundTravel groundTravel = null, SkillVfxElementAsset groundContact = null,
         LegacyBuildingContact buildingContact = null, string formationFamily = null,
         FormationAreaContact? formationArea = null, bool explicitReactionTarget = false,
         FormationTargetContact formationTarget = default, bool selectionAlreadyChecked = false,
         ArtifactAreaContact? artifactArea = null, Func<bool> commitEffect = null, float effectScale = 1f,
-        Func<Vector3?> trackSource = null, LegacyUtilityTravel utilityTravel = default, bool preview = false,
+        Func<Vector3?> trackSource = null, bool preview = false,
         Action<SpellEvent, Vector2> spellResult = null, string[] spellDecorations = null, Func<bool> castStillValid = null,
         Action spellFinished = null)
     {
@@ -756,10 +750,9 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             var cast = new AbilityCast(plan, Matrix4x4.TRS(point, Quaternion.identity, Vector3.one), frame, inputs,
                 damage.Damage, simulation.terrain, principal, plan.HasPropagation ? PropagationGroundMap.Capture(simulation.terrain) : null);
             bool fixedWorldUse = !prepaid && !preview && !practice && target.WorldScope == null &&
-                                 trackSource == null && carrier == null && legacyArea == null && groundTravel == null &&
+                                 trackSource == null && carrier == null && groundTravel == null &&
                                  groundContact == null && buildingContact == null && formationFamily == null &&
-                                 !formationArea.HasValue && !formationTarget.TracksTarget && !artifactArea.HasValue &&
-                                 utilityTravel.TrackTarget == null && utilityTravel.Gravity.Strength == 0f;
+                                 !formationArea.HasValue && !formationTarget.TracksTarget && !artifactArea.HasValue;
             var running = new RunningCast
             {
                 Id = ++nextCastId,
@@ -773,8 +766,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 ReservedResidues = plan.ResidueCount,
                 ReservedMaterialCells = plan.ResidueCells,
                 Cast = cast,
-                AreaImpact = legacyArea,
-                AreaImpactNode = legacyArea == null ? -1 : Array.FindIndex(plan.Nodes, node => node.Path == legacyArea.Path),
                 GroundTravel = groundTravel,
                 GroundContact = groundContact,
                 BuildingContact = buildingContact,
@@ -799,9 +790,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 SpatialSource = spatialSource,
                 SpatialSourceId = spatialSourceId,
                 TrackSource = trackSource,
-                UtilityTravel = utilityTravel,
-                UtilityGravityGround = utilityTravel.Gravity.Strength <= 0f ? 0f : plan.Binding?.Anchor == AbilityAnchor.Source
-                    ? source.z - sourcePosition.GetValueOrDefault().z : point.z - target.Position.z,
                 Target = targetActor,
                 TargetId = targetActor?.id ?? 0,
                 LastTarget = point + Vector3.forward * targetHeight * .5f,
@@ -1268,9 +1256,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         /// <summary>纯数值运行状态。</summary>
         internal AbilityCast Cast;
 
-        /// <summary>尚未确认的旧范围地块、建筑作用，只在共同爆发部位生效时使用一次。</summary>
-        internal LegacyAreaImpact AreaImpact;
-        internal int AreaImpactNode;
         /// <summary>本次施放实际允许的原掠地作用，只在已经确认的行进中读取。</summary>
         internal LegacyGroundTravel GroundTravel;
         /// <summary>每次真实接触都可以生效的原地块作用，由共用接触规则控制频次。</summary>
@@ -1309,17 +1294,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
 
         /// <summary>元神等独立的非人物载体，失效不回落到肉身。</summary>
         internal Func<Vector3?> TrackSource;
-
-        /// <summary>原功能术独立跟随目标或在行进时施加引力。</summary>
-        internal LegacyUtilityTravel UtilityTravel;
-
-        internal Func<Vector3> TrackTarget => UtilityTravel.TrackTarget;
-
-        /// <summary>已提交的引力时点数，接触拆步不会重复施力。</summary>
-        internal int UtilityGravityTicks;
-
-        /// <summary>独立引力中心从原执行的离地坐标换成共同坐标时增加的地面高度。</summary>
-        internal float UtilityGravityGround;
 
         /// <summary>实际载体仍是原来源且能够提供位置。</summary>
         internal bool SpatialSourceLive => InitialOwner.SpatialLive;

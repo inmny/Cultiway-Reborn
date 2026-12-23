@@ -159,7 +159,7 @@ public sealed partial class ConstructedAbilityService
         if (!shape.Continuous || shape.To.Node != 0 || shape.To.Until != 1f ||
             GroundProvider != null || terrain != null || actors.Count != 0 ||
             casts.Count != 1 || active.Count != 1 || active[0] != running ||
-            !running.TerrainOnlyProcess || running.Replaced || running.TrackTarget != null ||
+            !running.TerrainOnlyProcess || running.Replaced ||
             !running.Cast.IsCurrent(shape.From) || !running.Cast.IsCurrent(shape.To) ||
             running.Cast.ContactSweepForce(0) > 0f || running.Cast.Plan.HasWorldContactEvents) return false;
 
@@ -291,8 +291,7 @@ public sealed partial class ConstructedAbilityService
                 if (earliest > 1 || earliest > until || !WorldOperationAllowed(running, shape.To.Node, shape.To.Shape, rule, tile)) continue;
                 AbilityCapsule surface = WorldTileShape(tile, rule.TileCentreOnly);
                 bool pulse = rule.Contact.Mode == ConstructionContactMode.Pulse;
-                // 外部跟随在本步采集时已跳到真实目标，前后形状相同。周期可在步内到点，不扫过转移空隙。
-                bool endpoint = endpointOnly || !shape.Continuous && !(pulse && running.TrackTarget != null);
+                bool endpoint = endpointOnly || !shape.Continuous;
                 if (pulse && endpoint && earliest < 1f - .000001f) continue;
                 if (endpoint) earliest = 1;
                 AbilityCapsule start = Slice(shape.From, shape.To, earliest);

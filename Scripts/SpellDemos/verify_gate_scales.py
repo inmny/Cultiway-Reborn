@@ -8,7 +8,7 @@ import shutil
 import tempfile
 
 import baseline_scenarios as baseline
-from common import write_json
+from common import with_construction_fixtures, write_json
 from verify_weapon_flight_archive import world_helpers
 
 
@@ -35,7 +35,7 @@ def main():
     script.write_text('using Cultiway.Const;\nusing Cultiway.Core.Components;\n' + helpers
                       + f'\nlong sourceId = {prepared["actor"]};\nlong readerId = {prepared["reader"]};\nbool testCity = {str("city" in args.case).lower()};\n'
                       + f'bool testWorld = {str("world" in args.case).lower()};\n'
-                      + Path(__file__).with_suffix('.script').read_text())
+                      + with_construction_fixtures(Path(__file__).with_suffix('.script').read_text(), "WorldUtility"))
     baseline.connect(False, validate_runtime=False)
     try:
         result = baseline.call('run', str(script), '145000')

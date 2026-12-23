@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from common import PROJECT, write_json
+from common import with_construction_fixtures, PROJECT, write_json
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     helpers = Path(__file__).with_name('verify_contact_candidates.script').read_text().split(
         'if (__CONTACT_SWEEP_SECTION__', 1)[0]
     helpers = helpers.replace('__CONTACT_BATCH_FIXTURE__', json.dumps(str(fixture)))
-    source = Path(__file__).with_suffix('.script').read_text().replace(
+    source = with_construction_fixtures(Path(__file__).with_suffix('.script').read_text(), "WorldUtility").replace(
         '__CONSTRUCTION_TIME_SECTION__', json.dumps(args.section))
     script = folder / 'input.script'
     script.write_text('using Cultiway.Content;\nusing Cultiway.Content.Components;\n'

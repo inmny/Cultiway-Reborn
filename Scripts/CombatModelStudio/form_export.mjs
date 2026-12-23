@@ -1,6 +1,6 @@
 /** 带部件、权重、骨架和动作的统一制作交换，不扁平化为面色。 */
 import * as T from 'three';
-import {mkdirSync, writeFileSync} from 'node:fs';
+import {mkdirSync, writeFileSync, readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {details} from './form_detail.mjs';
 
@@ -94,7 +94,7 @@ export function write(id, parts, anchors, contacts, controls = [], motions = [],
       : [c.A,c.B].filter(Boolean))])}));
   const value = {Version: 8, Id: id, Structure: {...description, Changes: changes}, Parts: parts, Anchors: anchors, Grips: grips, Held: held ?? {Groups: [], Scale: 0}, Actions: actions, Contacts: contacts, Controls: controls, Motions: motions,
     ...(conform ? {ConformToGround:true} : {}), ...(facing ?? {})};
-  writeFileSync(output + id + '.json', JSON.stringify(value));
+  publish(value);
   console.log(`${id}: ${parts.length} 个部件，${controls.length} 个控制，${motions.length} 个动作，${parts.reduce((sum, item) => sum + item.Triangles.length / 3, 0)} 个三角形`);
   return value;
 }
@@ -156,4 +156,27 @@ export function dissolve(controls,evaluate) {
   const clip=motion('dissolve',.25,false,controls,12,evaluate);
   for(const key of clip.Keys)key.Fade=round(T.MathUtils.smoothstep(key.At,0,clip.Duration));
   return clip;
+}
+
+// 只发布本轮实际写出的对象。目录里上一次失败的残片不能进入几何档。
+const published = new Set();
+function publish(value) {
+  if (!/^[a-z0-9_]+$/.test(value.Id) || published.has(value.Id))
+    throw new Error('形体编号非法或重复 ' + value.Id);
+  writeFileSync(output + value.Id + '.json', JSON.stringify(value));
+  published.add(value.Id);
+}
+
+export function beginExport() {
+  writeFileSync(output + 'manifest.txt', '');
+  const folder = new URL('./explicit/', import.meta.url);
+  for (const name of readdirSync(folder).filter(file => file.endsWith('.json')).sort()) {
+    const entry = JSON.parse(readFileSync(new URL(name, folder)));
+    if (entry.Id + '.json' !== name) throw new Error(name);
+    publish(entry);
+  }
+}
+
+export function finishExport() {
+  writeFileSync(output + 'manifest.txt', [...published].sort().join('\n') + '\n');
 }

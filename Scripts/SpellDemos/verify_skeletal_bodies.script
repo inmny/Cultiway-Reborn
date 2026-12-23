@@ -28,23 +28,33 @@ Vector3 BoundPoint(Vector3 point,FormInfluenceDescription[] influences,string co
     if(influences!=null&&influences.Length>0){Vector3 sum=Vector3.zero;foreach(var item in influences)sum+=pose.Skin[resource.Rig.Control(item.Control)].MultiplyPoint3x4(point)*item.Weight;return sum;}
     return string.IsNullOrEmpty(control)?point:pose.Skin[resource.Rig.Control(control)].MultiplyPoint3x4(point);
 }
-foreach(var entry in new[]{(Id:"spirit_colossus",Clip:"palm_press",Anchor:"palm.right"),(Id:"spirit_arm",Clip:"grasp",Anchor:"palm"),(Id:"water_whale",Clip:"swim",Anchor:"tail_tip")}){
+foreach(var entry in new[]{(Id:"spirit_arm",Clip:"grasp",Anchor:"palm"),(Id:"water_whale",Clip:"swim",Anchor:"tail_tip")}){
     var resource=FormResources.Load(entry.Id);var motion=resource.Rig.Motion(entry.Clip);var pose=resource.Rig.CreatePose();
     Check(resource.Rig.Count>0&&resource.Rig.Count<=32&&resource.Structure.Supports("motion"),entry.Id+"真正发布的控制结构及制作动作有效");
-    var vertices=resource.Meshes.Select(m=>m.vertices).ToArray();var indices=resource.Meshes.Select(m=>new List<Vector4>()).ToArray();var weights=resource.Meshes.Select(m=>new List<Vector4>()).ToArray();
+    // 数值形体没有显示网格。取与碰撞取样相同的发布几何，避免空数组使权重检查空跑。
+    var geometryForPart = typeof(FormResource).GetMethod("GeometryForPart", Flags);
+    var parts = Enumerable.Range(0, resource.PartCount)
+        .Select(part => geometryForPart.Invoke(resource, new object[] { part })).ToArray();
+    var vertices = parts.Select(g => (Vector3[])g.GetType().GetField("Positions", Flags).GetValue(g)).ToArray();
+    var indices = parts.Select(g => (Vector4[])g.GetType().GetField("Controls", Flags).GetValue(g)).ToArray();
+    var weights = parts.Select(g => (Vector4[])g.GetType().GetField("Weights", Flags).GetValue(g)).ToArray();
+    Check(vertices.Length > 0 && vertices.All(points => points.Length > 0), entry.Id+"具备可检查的部件顶点");
     var seams=new Dictionary<Vector3,List<(int Part,int Vertex)>>();float weightError=0,normalError=0;
     for(int part=0;part<vertices.Length;part++){
-        Mesh mesh=resource.Meshes[part];if(!resource.Description.Parts[part].Skin)continue;mesh.GetUVs(1,indices[part]);mesh.GetUVs(2,weights[part]);
-        var normals=mesh.normals;
+        if(!resource.Description.Parts[part].Skin)continue;
+        var normals=resource.Meshes.Length>0 ? resource.Meshes[part].normals : null;
+        Check(indices[part].Length==vertices[part].Length && weights[part].Length==vertices[part].Length,
+            entry.Id+"/"+part+"蒙皮索引和权重覆盖全部顶点");
         for(int vertex=0;vertex<vertices[part].Length;vertex++){
-            Vector4 w=weights[part][vertex];weightError=Mathf.Max(weightError,Mathf.Abs(w.x+w.y+w.z+w.w-1));normalError=Mathf.Max(normalError,Mathf.Abs(normals[vertex].magnitude-1));
+            Vector4 w=weights[part][vertex];weightError=Mathf.Max(weightError,Mathf.Abs(w.x+w.y+w.z+w.w-1));
+            if(normals!=null)normalError=Mathf.Max(normalError,Mathf.Abs(normals[vertex].magnitude-1));
             if(!seams.TryGetValue(vertices[part][vertex],out var group))seams.Add(vertices[part][vertex],group=new List<(int,int)>());group.Add((part,vertex));
         }
     }
     var joins=seams.Values.Where(g=>g.Select(v=>v.Part).Distinct().Count()>1).ToArray();
-    Check(weightError<.00001f&&normalError<.00002f,entry.Id+"实际发布权重归一且保留连续法向",new{weightError,normalError});
+    Check(weightError<.00001f&&normalError<.00002f,entry.Id+"实际发布权重归一，有显示网格时检查法向归一",new{weightError,normalError});
     if(entry.Id!="water_whale")Check(joins.Length>20,entry.Id+"语义部位之间存在真实共享表面边缘",new{points=joins.Length});
-    // 本轮两个连续表面要求共用边缘；已有水鲸的鳍采用相交蒙皮部件，不要求共顶点。
+    // 灵臂的连续表面要求共用边缘；已有水鲸的鳍采用相交蒙皮部件，不要求共顶点。
     if(entry.Id!="water_whale")foreach(var connection in resource.Structure.Connections) {
         if(!resource.Description.Parts[connection.Parent].Skin||!resource.Description.Parts[connection.Child].Skin)continue;
         int shared=joins.Count(g=>g.Any(v=>v.Part==connection.Parent)&&g.Any(v=>v.Part==connection.Child));
@@ -84,11 +94,6 @@ foreach(var entry in new[]{(Id:"spirit_colossus",Clip:"palm_press",Anchor:"palm.
     Check(outside<.00003f,entry.Id+"动作边界包含所有真实变形顶点",new{outside,examined});
     Check(seamError<.00003f,entry.Id+"不同部位在连续姿态中保持接合",new{seamError});
     Check(contactError<.00003f&&attachmentError<.00003f,entry.Id+"作用端点及器物挂点使用相同姿态",new{contactError,attachmentError});
-    if(entry.Id=="spirit_colossus"){
-        resource.Rig.Sample(motion,0,pose);var left=resource.Description.Anchors.Single(a=>a.Id=="foot.left");Vector3 start=BoundPoint(P(left.Position),left.Influences,left.Control,resource,pose);
-        resource.Rig.Sample(motion,motion.Duration*.53f,pose);Vector3 end=BoundPoint(P(left.Position),left.Influences,left.Control,resource,pose);
-        Check(Vector3.Distance(start,end)<.00001f,"原地发掌保持足部站立，没有用全身平移假装发力");
-    }
     var half=Definition(entry.Id,entry.Clip,motion.Duration*.5f);var fast=new AbilityCast(AbilityCompiler.Compile(half),Matrix4x4.identity);fast.Advance(motion.Duration*.25f,Vector3.zero);
     var normal=new AbilityCast(AbilityCompiler.Compile(Definition(entry.Id,entry.Clip)),Matrix4x4.identity);normal.Advance(motion.Duration*.5f,Vector3.zero);
     var aViews=new List<FormVisualInstance>();var bViews=new List<FormVisualInstance>();fast.AppendVisuals(aViews);normal.AppendVisuals(bViews);
@@ -96,9 +101,9 @@ foreach(var entry in new[]{(Id:"spirit_colossus",Clip:"palm_press",Anchor:"palm.
     Check(speedError<.0001f,entry.Id+"改动作时长仍按同一相位驱动",new{speedError});
 }
 // 真实制作阶段控制作用窗口，调速后时间也相应改变。
-var window=Definition("spirit_colossus","palm_press",1.2f);window.Root.ActiveFromMarker="contact";window.Root.ActiveUntilMarker="recover";
+var window=Definition("spirit_arm","palm_press",1.2f);window.Root.ActiveFromMarker="contact";window.Root.ActiveUntilMarker="recover";
 var gated=new AbilityCast(AbilityCompiler.Compile(window),Matrix4x4.identity);var hitShapes=new List<AbilityCapsule>();gated.Advance(.6f,Vector3.zero);gated.AppendContacts(hitShapes);Check(hitShapes.Count==0,"蓄势阶段没有提前作用区");
-gated.Advance(.06f,Vector3.zero);hitShapes.Clear();gated.AppendContacts(hitShapes);Check(hitShapes.Count>0,"制作接触阶段按调速后时点生效");gated.Advance(.11f,Vector3.zero);hitShapes.Clear();gated.AppendContacts(hitShapes);Check(hitShapes.Count==0,"制作收势阶段停止作用区");
+gated.Advance(.09f,Vector3.zero);hitShapes.Clear();gated.AppendContacts(hitShapes);Check(hitShapes.Count>0,"制作接触阶段按调速后时点生效");gated.Advance(.11f,Vector3.zero);hitShapes.Clear();gated.AppendContacts(hitShapes);Check(hitShapes.Count==0,"制作收势阶段停止作用区");
 // 在同一暂停世界中展示共同构造姿态；推进的是资源验证施放，不冒称实际角色出手。
 Game.Resume();Config.paused=true;ControllableUnit.clear(false);World.world.save_manager.loadWorld(Path.Combine(root,"artifacts/skill_rebuild/performance-baseline/cultiway/worlds/none"));
 await Game.NextFrame();await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);await Frames();
@@ -113,11 +118,11 @@ try{
         if(mode=="worldfall"){Call(mod,"SetGodView",true);await Game.WaitUntil(()=>(bool)Get(mod,"GodShown")&&(float)Get(mod,"GodAlpha")>=.999f,3600);Set(mod,"_godTip",.7f);Set(mod,"_godTipRate",0f);}
         for(int n=0;n<(record?72:6);n++){
             float phase=record?(n%36)/35f:(n%3)/2f;bool second=record?n>=36:n>=3;
-            var definitions=new[]{Definition("spirit_colossus",second?"brace":"palm_press"),Definition("spirit_arm",second?"grasp":"palm_press"),Definition("water_whale","swim")};
+            var definitions=new[]{Definition("spirit_arm",second?"grasp":"palm_press"),Definition("water_whale","swim")};
             var instances=new List<FormVisualInstance>();
             for(int i=0;i<definitions.Length;i++){
-                definitions[i].Root.ContactRole=ConstructionContactRole.Decoration;definitions[i].Root.Scale=new[]{1.35f,2f,.35f}[i];definitions[i].Root.Rotation=new[]{0f,0f,35f};
-                var cast=new AbilityCast(AbilityCompiler.Compile(definitions[i]),Matrix4x4.Translate(new Vector3(new[]{58.5f,65f,72f}[i],64.5f,new[]{.1f,.8f,1.1f}[i])));
+                definitions[i].Root.ContactRole=ConstructionContactRole.Decoration;definitions[i].Root.Scale=new[]{2f,.35f}[i];definitions[i].Root.Rotation=new[]{0f,0f,35f};
+                var cast=new AbilityCast(AbilityCompiler.Compile(definitions[i]),Matrix4x4.Translate(new Vector3(new[]{65f,72f}[i],64.5f,new[]{.1f,.8f,1.1f}[i])));
                 float duration=FormResources.Load(definitions[i].Root.Form).Rig.Motion(definitions[i].Root.Operations[0].Clip).Duration;
                 cast.Advance(phase*duration,Vector3.zero);cast.AppendVisuals(instances);
             }

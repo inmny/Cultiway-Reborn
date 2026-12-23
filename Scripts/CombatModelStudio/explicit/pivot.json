@@ -1,0 +1,1 @@
+{"Version":8,"Id":"pivot","Parts":[],"Anchors":[],"Contacts":[],"Controls":[],"Motions":[],"Structure":{"Kind":"anchor","UnitInTiles":1,"Generation":{"Source":"Scripts/CombatModelStudio/explicit/pivot.json","Entry":"explicit-definition","Parameters":[]},"Connections":[],"Changes":["transform"]},"Held":{"Groups":[],"Scale":0}}

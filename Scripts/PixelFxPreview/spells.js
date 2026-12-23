@@ -6,7 +6,7 @@ window.Spells = (() => {
 
     const hit = 1.60;
     const earth = ["#2d302a", "#514838", "#836a46", "#ba9562"];
-    const blueStone = ["#23363e", "#3c5260", "#657c83", "#b4cbd0"];
+
     const steel = ["#243946", "#6b8897", "#9dd3dd", "#effff4"];
     const water = ["#214852", "#398596", "#80dbda", "#effffc"];
 
@@ -221,124 +221,6 @@ window.Spells = (() => {
         return {contact: swordEnd, reaction: hit, hit: age >= 0, source: aim.tip, receiverFeet};
     }
 
-    function hammerShape(ctx, grip, face) {
-        const heading = Math.atan2(face[1] - grip[1], face[0] - grip[0]);
-        const c = Math.cos(heading);
-        const s = Math.sin(heading);
-        const at = (x, y) => [face[0] + c * x - s * y, face[1] + s * x + c * y];
-        const shape = (points, color) => poly(ctx, points.map(point => at(...point)), color);
-        bar(ctx, grip, at(-10, 0), 2.6, "#29323c");
-        bar(ctx, grip, at(-9, 0), 1, "#ae9768");
-        shape([[-18,-14],[-4,-15],[1,-11],[1,10],[-5,14],[-18,12],[-22,7],[-22,-9]], "#253241");
-        shape([[-19,-11],[-5,-15],[-5,11],[-17,12],[-20,7]], "#597582");
-        shape([[-18,-11],[-5,-14],[-7,-8],[-17,-5],[-20,-7]], "#9fb5b7");
-        shape([[-5,-14],[0,-10],[0,10],[-6,13],[-7,8],[-7,-8]], "#7eaeba");
-        bar(ctx, at(-4,-8), at(-4,8), .7, "#d0eee6");
-        shape([[-18,-1],[-14,-6],[-9,-1],[-14,3]], "#264f63");
-        spark(ctx, ...at(-14,-1), 3, "#bbfaff");
-    }
-
-    function bolt(ctx, a, b, seed, color, luminous = 1) {
-        if (luminous <= 0) return;
-        const parts = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6);
-        const points = [a];
-        for (let i = 1; i < parts; i++) {
-            const [x, y] = mixPoint(a, b, i / parts);
-            points.push([x + (noise(i, seed) - .5) * 10, y + (noise(i, seed + 1) - .5) * 10]);
-        }
-        points.push(b);
-        ctx.save();
-        ctx.globalAlpha = luminous;
-        for (let i = 1; i < points.length; i++) {
-            bar(ctx, points[i - 1], points[i], 1.7, "#4e91b2");
-            bar(ctx, points[i - 1], points[i], .7, color);
-        }
-        ctx.restore();
-    }
-
-    const hammerPoint = [147, 86];
-    const thunderTarget = [174, 86];
-    const currentSpeed = 111;
-    const currentDelay = .066;
-    const thunderReaction = hit + currentDelay + (thunderTarget[0] - hammerPoint[0]) / currentSpeed;
-
-    function thunder(ctx, t) {
-        const age = t - hit;
-        const build = ease(t, .14, .84);
-        const load = ease(t, .74, 1.26);
-        const strike = between(t, 1.28, hit) ** 2.6;
-        const recoil = ease(age, .14, .45);
-        const clear = 1 - ease(age, 1.29, 2.44);
-        const alpha = build * clear;
-        const x = 92 + 8 * strike - 4 * recoil;
-        const feet = 88;
-        const headY = feet - 53 * build - 5 * load + 10 * strike - 4 * recoil;
-        const waist = feet - 23 * build + 6 * strike;
-        const shoulder = [x + 8, headY + 12];
-        const hammer = age < 0
-            ? mixPoint(mixPoint([106, 67], [88, 17], load), hammerPoint, strike)
-            : [hammerPoint[0] - 8 * recoil, hammerPoint[1] - 10 * recoil];
-        const grip = [x + 13 + 7 * strike, headY + 12 - 10 * load + 18 * strike - 5 * recoil];
-        const front = Math.max(0, Math.min(51, (age - currentDelay) * currentSpeed));
-        fracture(ctx, hammerPoint, age, 62, 20, blueStone, 198);
-        if (alpha > 0) {
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            shade(ctx, x + 3, feet, 31, 6, 1.1);
-            // 石甲按块移动，脚掌在出锤前后都压在同一片地上。
-            bar(ctx, [x - 8, waist], [84, feet - 4], 6, "#304552");
-            bar(ctx, [x + 10, waist], [115, feet - 4], 7, "#263b45");
-            stone(ctx, 84, feet - 2, 9, -.12, blueStone, 13);
-            stone(ctx, 115, feet - 2, 10, .12, blueStone, 20);
-            stone(ctx, x + 1, (waist + headY) / 2 + 11, 20 * build, -.12 + .4 * strike, blueStone, 27);
-            stone(ctx, x - 12, headY + 13, 10 * build, .42, blueStone, 39);
-            stone(ctx, x + 10, headY + 14, 12 * build, -.36 + .68 * strike, blueStone, 74);
-            poly(ctx, [[x-8,headY+7],[x-9,headY-3],[x-5,headY-9],[x+5,headY-10],[x+11,headY-3],
-                [x+10,headY+7],[x+4,headY+11],[x-4,headY+9]], "#324955");
-            poly(ctx, [[x-8,headY-3],[x-4,headY-9],[x+5,headY-10],[x+10,headY-4],
-                [x+3,headY-3],[x-1,headY+3],[x-6,headY+1]], "#8499a0");
-            pixel(ctx, x + 2, headY, 6, 2, "#bffaff");
-            const elbow = mixPoint(shoulder, grip, .6);
-            const other = [grip[0] - 5, grip[1] + 3];
-            bar(ctx, [x - 13, headY + 16], other, 5, "#3d5157");
-            bar(ctx, shoulder, elbow, 5.8, "#687f83");
-            bar(ctx, elbow, grip, 4.7, "#94a5a1");
-            hammerShape(ctx, grip, hammer);
-            stone(ctx, ...grip, 5, .4 + strike, blueStone, 32);
-            if (load > .26 && age < 0) {
-                glow(ctx, hammer[0], hammer[1], 11 + 8 * load, 10, "104,204,255", load);
-                const frame = Math.floor(t * 14);
-                bolt(ctx, [hammer[0] - 18, hammer[1] - 7], [hammer[0] + 10, hammer[1] + 4],
-                    frame, "#d6f9fe", load * (.34 + .63 * noise(frame, 34)));
-            }
-            ctx.restore();
-        }
-
-        const collect = ease(t, .27, .85) * (1 - ease(age, .30, .82));
-        actor(ctx, "caster", 47 + 3 * collect, 89, {flip: true, frame: collect > .35 ? 3 : 0,
-            lean: -.17 * collect, crouch: 1.5 * collect});
-        arm(ctx, [52, 76], [55 + 3 * collect, 74 - 6 * collect], collect > .5);
-        const receiverFeet = enemy(ctx, ...thunderTarget, t, thunderReaction, 20);
-        if (age >= 0) {
-            chips(ctx, hammerPoint, age - .023, {count: 42, seed: 628, colors: blueStone});
-            const flash = 1 - ease(age, .075, .46);
-            glow(ctx, ...hammerPoint, 27, 19, "105,191,255", flash);
-            if (age < .087) {
-                spark(ctx, ...hammerPoint, 10, "#effffe");
-                bolt(ctx, [hammerPoint[0] - 8, 5], hammerPoint, 49 + Math.floor(age * 30), "#e4faff");
-            }
-            if (front > 1) {
-                const bright = 1 - ease(age, .34, .75);
-                const end = [hammerPoint[0] + front, hammerPoint[1]];
-                bolt(ctx, hammerPoint, end, 83 + Math.floor(t * 19), "#dbffff", bright);
-                if (front > 11) bolt(ctx, mixPoint(hammerPoint, end, .42),
-                    [end[0] - 6, end[1] + 12], 65 + Math.floor(t * 17), "#99def9", .72 * bright);
-            }
-        }
-        return {contact: hammerPoint, reaction: thunderReaction, hit: t >= thunderReaction,
-            source: hammer, receiverFeet, ground: front > 0 ? [hammerPoint[0] + front, hammerPoint[1]] : null};
-    }
-
     const whaleImpact = [90, 91];
     const waveTarget = [90, 60];
     const waveDelay = .06;
@@ -478,10 +360,6 @@ window.Spells = (() => {
             poster: 1.69, stop: .079, draw: sword,
             note: "残剑归拢成大剑，剑尖切到地面才扬起碎刃。刃形和斩过的亮面各自可见。",
             beats: [[.78, "残剑归拢"], [hit, "剑尖触地"], [1.86, "碎刃前飞"], [2.89, "主刃消散"]]},
-        {id: "thunder", name: "雷神凿世", school: "雷法", map: "field", stage: "稻地",
-            poster: 1.84, stop: .107, draw: thunder,
-            note: "石像抬锤发力。锤面凿地后，裂层和雷光抵达对手脚下，对手才被推出去。",
-            beats: [[1.22, "踏稳举锤"], [hit, "锤面触地"], [thunderReaction, "雷到脚下"], [2.76, "余力收住"]]},
         {id: "whale", name: "天鲸覆城", school: "水法", map: "coast", stage: "浅海与岸边",
             poster: 1.95, stop: .043, draw: whale,
             note: "鲸腹压回水面，厚浪随后推到岸上。近处对手被推开，远处角色留在原地。",

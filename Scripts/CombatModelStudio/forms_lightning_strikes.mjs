@@ -17,19 +17,9 @@ function tube(rows,sides=8) {
   })),sides);
 }
 
-/** 每个旧索引有具体线形、分岔和颜色。坐标以真实尖端为零。 */
+/** 渡劫雷击的线形、分岔和颜色。坐标以真实尖端为零。 */
 const strikes=[
   {height:3.62,width:.20,color:'thunder_amber',edge:'thunder_arc',forks:3,phase:.17,bends:[.04,-.16,.34,-.21,.18,.07,0]},
-  {height:4.68,width:.127,color:'thunder_core',edge:'thunder_arc_fork',forks:4,phase:.67,bends:[-.16,.09,.33,-.29,.35,-.04,0]},
-  {height:2.48,width:.194,color:'thunder_cyan',edge:'thunder_core',forks:2,phase:1.16,bends:[.02,.23,-.06,-.27,.19,.02,0]},
-  {height:3.06,width:.214,color:'thunder_core',edge:'thunder_cyan',forks:4,phase:1.66,bends:[.23,.06,.07,.32,-.38,-.14,0]},
-  {height:3.53,width:.156,color:'thunder_cyan',edge:'thunder_body',forks:3,phase:2.21,bends:[-.15,.21,.34,-.17,.26,-.07,0]},
-  {height:3.72,width:.169,color:'thunder_arc',edge:'thunder_body',forks:3,phase:2.47,bends:[.17,-.20,.31,-.14,.26,-.06,0]},
-  {height:3.43,width:.18,color:'thunder_green',edge:'thunder_core',forks:3,phase:2.74,bends:[.03,.19,-.19,.31,-.19,.10,0]},
-  {height:3.67,width:.186,color:'thunder_rose',edge:'thunder_arc_fork',forks:4,phase:3.17,bends:[.14,-.17,.23,-.24,.21,.05,0]},
-  {height:3.42,width:.18,color:'thunder_amber',edge:'thunder_core',forks:3,phase:3.51,bends:[-.08,.17,-.10,.27,-.24,.09,0]},
-  {height:4.27,width:.254,color:'lightning_dense',edge:'thunder_arc',forks:4,phase:4.12,bends:[.16,-.14,.45,-.23,.26,-.11,0]},
-  {height:4.03,width:.29,color:'thunder_body',edge:'thunder_cyan',forks:5,phase:5.14,bends:[-.27,.36,-.28,.44,-.41,.06,0]}
 ];
 
 function strike(index,{height,width,color,edge,forks,phase,bends}) {
@@ -88,7 +78,7 @@ function strikeImpact() {
     Object.fromEntries(parts.map(part=>[part.Id,['impact.volume']]))));
 }
 
-/** 发布十一个独立三维索引及其共用的实际落点表现。 */
+/** 发布雷击通道与落点。 */
 export function makeLightningStrikeForms() {
   strikes.forEach((profile,index)=>strike(index,profile));
   strikeImpact();

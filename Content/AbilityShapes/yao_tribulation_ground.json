@@ -38,7 +38,7 @@
     "Kind": "surface",
     "UnitInTiles": 1,
     "Generation": {
-      "Source": "Content/Forms/yao_tribulation_ground.json",
+      "Source": "Scripts/CombatModelStudio/explicit/yao_tribulation_ground.json",
       "Entry": "explicit-definition",
       "Parameters": []
     },

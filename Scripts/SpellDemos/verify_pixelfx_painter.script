@@ -32,12 +32,16 @@ void Check(bool condition, string message)
     results.Add(message);
 }
 
+var retired = new[] { "spirit_colossus", "thunder_colossus", "thunder_eruption", "thunder_impact_bed",
+    "thunder_strata", "utility_young_growth", "utility_rain_condensate", "utility_ripe_grain", "ice_burst" }
+    .Concat(Enumerable.Range(1, 17).Select(i => "fireball_" + i))
+    .Concat(Enumerable.Range(1, 10).Select(i => "lightning_strike_" + i))
+    .Concat(Enumerable.Range(0, 4).Select(i => "earth_spikes_" + i))
+    .Concat(Enumerable.Range(1, 4).Select(i => "water_orb_" + i))
+    .Concat(Enumerable.Range(1, 3).SelectMany(i => new[] { "water_arrow_" + i, "water_blade_" + i }));
+Check(retired.All(id => !FormResources.Ids.Contains(id) && OfficialEffects.ShapeFor(id) == null),
+    "退役编号不再出现在形体目录或默认画法中");
 Check(OfficialEffects.ShapeFor("verify:unknown") == null, "未知形体不会被画成碎片");
-foreach (string id in new[] { "spirit_colossus", "thunder_colossus" })
-{
-    var model = new FormVisualInstance(FormResources.Load(id), Matrix4x4.identity);
-    Check(model.PartCount > 0 && !Draw(model) && outputs.Count == 0, id + " 交回构造模型自身的真实表面");
-}
 var defaultFigure = Figure();
 var missingFigure = Figure("verify:missing-painter");
 Check(Draw(defaultFigure) && outputs.Count > 0, "内建像素画法绘制现有飞石形体");

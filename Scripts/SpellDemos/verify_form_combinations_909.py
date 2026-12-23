@@ -45,7 +45,7 @@ def main():
     read = lambda name: (Path(__file__).parent / name).read_text()
     if args.section == 'catalog':
         write_json(folder / 'bundles.json', release_bundles(PROJECT))
-        write_json(folder / 'ids.json', sorted(path.stem for path in (PROJECT / 'Content/Forms').glob('*.json')))
+        write_json(folder / 'ids.json', sorted(path.stem for folder in ('Forms','AbilityShapes') for path in (PROJECT/'Content'/folder).glob('*.json')))
         header = read('verify_body_footwork.script').split('const BindingFlags F', 1)[0]
         header += f'\nstring folder = {json.dumps(str(folder))};\n'
     elif args.section == 'scale-meshes':
@@ -62,12 +62,12 @@ def main():
         if args.forms:
             ids = args.forms.split(',')
         elif args.section == 'scale-worldfall':
-            ids = ('tidal_wave water_flow water_wave warhammer ritual_mirror spirit_colossus wood_wall water_whale '
+            ids = ('tidal_wave water_flow water_wave warhammer ritual_mirror spirit_arm wood_wall water_whale '
                    'sword fireball ice_lance wind_vortex earth_ridge lightning_strike poison_mist yang_bolt '
                    'yin_blade chaos_orb').split()
         else:
             descriptions = [(path.stem, json.loads(path.read_text())['Structure']['Kind'])
-                            for path in sorted((PROJECT / 'Content/Forms').glob('*.json'))
+                            for folder in ('Forms','AbilityShapes') for path in sorted((PROJECT/'Content'/folder).glob('*.json'))
                             if path.stem not in ('pivot', 'world_domain')]
             ids = [key for key, _ in sorted(descriptions, key=lambda pair: pair[::-1])] + ['fire_body']
         if not ids or len(ids) != len(set(ids)):

@@ -6,73 +6,6 @@ namespace Cultiway.Content;
 /// <summary>辅助与功能法术使用的声明式世界视觉配置。</summary>
 internal static class SkillWorldVisualProfiles
 {
-
-    /// <summary>即时治疗的局部生命反馈。</summary>
-    public static SkillWorldVisualProfile Healing { get; } = Local(
-        SkillLocalEffectVisualKind.Healing,
-        Color32(82, 222, 151),
-        Color32(39, 142, 101),
-        Color32(222, 255, 236));
-
-    /// <summary>回春法阵及其沿种籽环传播的恢复脉冲。</summary>
-    public static SkillWorldVisualProfile RejuvenationField { get; } = new()
-    {
-        Field = new SkillFieldVisualProfile
-        {
-            BoundaryColor = Color32(79, 211, 150, 205),
-            PrimaryRing = Ring(
-                SkillGlyphShape.Leaf,
-                8,
-                0.78f,
-                -6f,
-                Color32(61, 191, 129)),
-            AccentRing = Ring(
-                SkillGlyphShape.Mark,
-                4,
-                0.58f,
-                3f,
-                Color32(188, 250, 218),
-                0.12f,
-                0.24f,
-                0.36f)
-        },
-        LocalEffect = SkillLocalEffectVisualKind.Rejuvenation,
-        PrimaryColor = Color32(73, 205, 142),
-        SecondaryColor = Color32(30, 125, 87),
-        GlowColor = Color32(220, 255, 235)
-    };
-
-    /// <summary>两层分段净化波和按距离延迟的目标反馈。</summary>
-    public static SkillWorldVisualProfile PurificationWave { get; } = new()
-    {
-        AreaImpact = SkillAreaImpactVisualKind.PurificationWave,
-        LocalEffect = SkillLocalEffectVisualKind.Purification,
-        PrimaryColor = Color32(108, 224, 238),
-        SecondaryColor = Color32(51, 145, 174),
-        GlowColor = Color32(235, 255, 255)
-    };
-
-    /// <summary>战意祝福的火星反馈。</summary>
-    public static SkillWorldVisualProfile BattleBlessing { get; } = Local(
-        SkillLocalEffectVisualKind.BattleBlessing,
-        Color32(239, 83, 51),
-        Color32(153, 42, 35),
-        Color32(255, 198, 83));
-
-    /// <summary>守护祝福的金属环与菱片反馈。</summary>
-    public static SkillWorldVisualProfile GuardBlessing { get; } = Local(
-        SkillLocalEffectVisualKind.GuardBlessing,
-        Color32(218, 184, 92),
-        Color32(91, 113, 124),
-        Color32(244, 239, 196));
-
-    /// <summary>迅捷祝福的青色流线反馈。</summary>
-    public static SkillWorldVisualProfile HasteBlessing { get; } = Local(
-        SkillLocalEffectVisualKind.HasteBlessing,
-        Color32(72, 211, 221),
-        Color32(44, 118, 155),
-        Color32(218, 255, 250));
-
     /// <summary>抬升地形时的尘土与碎石反馈。</summary>
     public static SkillWorldVisualProfile RaiseTerrain { get; } = Local(
         SkillLocalEffectVisualKind.RaiseTerrain,
@@ -137,42 +70,6 @@ internal static class SkillWorldVisualProfiles
         PrimaryColor = Color32(77, 181, 69),
         SecondaryColor = Color32(77, 106, 48),
         GlowColor = Color32(217, 250, 158)
-    };
-
-    /// <summary>净土法阵、过滤楔环、辅助记号环与按污染类别区分的局部反馈。</summary>
-    public static SkillWorldVisualProfile CleanLandField { get; } = new()
-    {
-        Field = new SkillFieldVisualProfile
-        {
-            BoundaryColor = Color32(189, 220, 216, 205),
-            PrimaryRing = Ring(
-                SkillGlyphShape.Wedge,
-                8,
-                0.78f,
-                -8f,
-                Color32(151, 198, 194)),
-            AccentRing = Ring(
-                SkillGlyphShape.Mark,
-                4,
-                0.56f,
-                4f,
-                Color32(225, 244, 239),
-                0.12f,
-                0.24f,
-                0.36f)
-        },
-        LocalEffect = SkillLocalEffectVisualKind.CleanLand,
-        PrimaryColor = Color32(150, 205, 210),
-        SecondaryColor = Color32(113, 92, 126),
-        GlowColor = Color32(239, 255, 250)
-    };
-
-    /// <summary>召云本身直接由原版云实体表现，不叠加地面占位动画。</summary>
-    public static SkillWorldVisualProfile SummonRainCloud { get; } = new()
-    {
-        PrimaryColor = Color32(104, 174, 226),
-        SecondaryColor = Color32(72, 103, 137),
-        GlowColor = Color32(210, 236, 250)
     };
 
     /// <summary>施肥成功时使用原版肥料颗粒和低矮生长脉冲。</summary>

@@ -18,7 +18,6 @@ DEV = PROJECT / ".agents/skills/develop/scripts/dev.py"
 ARTS = {
     "palm": ("寸掌葬岳", "压身、短踏、掌面接触，裂土随后掀起"),
     "sword": ("剑冢开天", "残剑归拢，巨刃下斩入地，金属碎屑分开飞散"),
-    "thunder": ("雷神凿世", "石像举锤，先凿地，再沿地面传雷"),
 }
 
 
@@ -89,9 +88,6 @@ def report_line(output, key):
         return "实际伤害 0"
     first = hits[0]
     detail = f'实际伤害 {first["HealthLost"]}，受击发生在 {first["Time"]:.2f} 秒'
-    if key == "thunder":
-        ground = next(entry for entry in row["events"] if entry["Phase"] == "锤面凿地")
-        detail = f'先凿地 {ground["Time"]:.2f} 秒，' + detail
     return detail
 
 

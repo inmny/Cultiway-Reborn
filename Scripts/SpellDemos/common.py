@@ -893,3 +893,13 @@ def main(all_spells):
         if recording_requested:
             (CONTROL / "cancel").touch()
         parser.exit(1, str(error) + "\n")
+
+
+def with_construction_fixtures(script, group):
+    """仅在演示脚本中登记本组样例，避免发布测试构造。"""
+    data = Path(__file__).with_name("fixtures") / (group + ".json")
+    items = json.loads(data.read_text(encoding="utf-8"))
+    payload = json.dumps(json.dumps(items, ensure_ascii=False, separators=(",", ":")), ensure_ascii=False)
+    return ("foreach (var exampleForm in Newtonsoft.Json.JsonConvert.DeserializeObject<"
+            f"Cultiway.Core.Skills.AbilityDefinition[]>({payload}))\n"
+            "    Cultiway.Content.Skills.ConstructedAbilityService.Register(exampleForm);\n" + script)

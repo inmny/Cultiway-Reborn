@@ -3,7 +3,7 @@
         "Kind": "articulated",
         "UnitInTiles": 1.0,
         "Generation": {
-            "Source": "Content/Forms/time_fold_imprint.json",
+            "Source": "Scripts/CombatModelStudio/explicit/time_weathering_stamp.json",
             "Entry": "shared-engraved-meshes",
             "Parameters": [
                 {

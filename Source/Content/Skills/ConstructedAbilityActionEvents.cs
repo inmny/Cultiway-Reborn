@@ -51,8 +51,6 @@ public sealed partial class ConstructedAbilityService
         // 完成与中断的订阅者应看到已经归还的身体，独立形体仍由本施放维护。
         if (running.BodyControlled && !running.Cast.ControlsBody) ReleaseBody(running);
         long generation = worldGeneration;
-        ConfirmLegacyAreaImpact(running);
-        if (generation != worldGeneration) return;
         if (running.FormationFamily is string family && running.Cast.TryGetActionActivation(0, out _))
         {
             running.FormationFamily = null;

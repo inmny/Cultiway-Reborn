@@ -83,37 +83,6 @@ function arrow() {
     waterPart('flow_vanes',foil,p=>.07+.21*Math.abs(p.x))
   ],arrowContacts,{length:2.71,span:.76});
 
-  // 水锥的两股水绕真实中轴合拢，水层前缘较紧，近尾处间距宽。
-  const jet=rows([[-.51,.01,.01],[-.27,.285,.22],[.16,.255,.20],[.64,.19,.17],
-    [1.10,.14,.13],[1.74,.075,.076],[2.08,.007,.007]]);
-  const pieces=[waterPart('cone',jet,p=>.05+.07*Math.max(0,1-p.z))], sh=spine(jet);
-  for(const sign of [-1,1]) {
-    const wrap=Array.from({length:32},(_,i)=>{
-      const t=i/31,r=.33*Math.pow(1-t,.67),a=t*2*Math.PI*1.3+(sign>0?0:Math.PI);
-      const thickness=.10*Math.pow(Math.sin(Math.PI*t),.56)+.007;
-      return [r*Math.cos(a),r*Math.sin(a),-.49+2.34*t,thickness,thickness*.76];
-    });
-    pieces.push(waterPart(sign>0?'left_flow':'right_flow',wrap,p=>.17+.17*Math.max(0,1-p.z)));
-  }
-  publish('water_arrow',1,pieces,sh,{length:2.59,streams:2});
-
-  const flat=rows([[-.46,.009,.01],[-.32,.25,.091,-.035],[-.04,.395,.13,-.075],[.56,.34,.137,-.02],
-    [1.19,.29,.128],[1.62,.21,.106,.05],[1.91,.07,.051,.07],[2.03,.007,.006,.08]]);
-  const flatContacts=spine(flat);
-  for(const x of [-.18,.17])flatContacts.push([[x,0,-.13],[x,0,1.19],.093]);
-  publish('water_arrow',2,[waterPart('pressed_shuttle',flat,p=>.04+.21*Math.abs(p.x)/.4,12)],flatContacts,
-    {length:2.49,flatness:.37});
-
-  const dart=rows([[-.74,.009,.008],[-.54,.115,.085],[-.22,.195,.14,0,-.058],[.22,.225,.17,.035,-.025],
-    [.79,.164,.127,.035],[1.31,.055,.06],[1.55,.008,.008]]);
-  const gates=[waterPart('short_dart',dart,p=>.08+.2*Math.max(0,p.z),18)]; const gateContacts=spine(dart);
-  for(const sign of [-1,1]) {
-    const shoulder=rows([[-.38,.008,.008,.21*sign,.004],[-.16,.08,.085,.28*sign,.06],
-      [.22,.113,.095,.28*sign,.075],[.56,.063,.064,.26*sign,.045],[.79,.008,.008,.20*sign]]);
-    gateContacts.push(...spine(shoulder,gates.length));
-    gates.push(waterPart(sign>0?'first_fold':'second_fold',shoulder,p=>.18+.15*Math.abs(p.x)));
-  }
-  publish('water_arrow',3,gates,gateContacts,{length:2.29,folds:2});
 }
 
 function waterOrb() {
@@ -138,31 +107,6 @@ function waterOrb() {
   const pool=[body('drop',[.45,.42,.47],0,.09),
     waterPart('wrapped_lip',defaultRows,p=>.24+.26*Math.max(0,p.y),14,new T.Vector3(0,0,1))];
   publish('water_orb',0,pool,[[[0,0,-.10],[0,0,.13],.305],...spine(defaultRows,1)],{radius:.49,rolls:1.06});
-  const rim=spiral(-.30,.87,.52,.37,.148);
-  const core=[body('inner_cistern',[.34,.33,.38]),
-    waterPart('rolled_ring',rim,p=>.21+.37*Math.max(0,p.z),18,new T.Vector3(0,0,1))];
-  publish('water_orb',1,core,[[[0,0,-.03],[0,0,.11],.26],...spine(rim,1)],{radius:.52,rolls:.87});
-  publish('water_orb',2,[body('rounded_droplet',[.49,.325,.391],.024,.07)],
-    [[[-.155,0,0],[.155,0,0],.23]],{radius:.49,depth:.391});
-  const drop=[
-    [.12,.015,-.73,.008,.008],[.06,.045,-.47,.17,.12],[-.02,.02,-.13,.36,.28],
-    [0,-.02,.14,.43,.36],[.03,-.025,.39,.31,.24],[.05,-.02,.56,.009,.007]
-  ];
-  publish('water_orb',3,[waterPart('heavy_front',drop,p=>.10+.14*Math.max(0,p.z),22)],spine(drop),
-    {length:1.29,span:.86});
-
-  // 四股水沿各自回旋的水量接触，中心洞在旋转中始终空着。
-  const flows=[],surfaces=[];
-  for(let i=0;i<4;i++) {
-    const rows=Array.from({length:18},(_,j)=>{
-      const t=j/17,a=i*Math.PI/2+.16+t*1.12,r=.38+.09*Math.sin(t*Math.PI);
-      const width=.01+.117*Math.pow(Math.sin(t*Math.PI),.56);
-      return [r*Math.cos(a),r*Math.sin(a),.18*Math.cos(a+.8)-.15*t,width,width*.93];
-    });
-    surfaces.push(...spine(rows,flows.length));
-    flows.push(waterPart(`current_${i}`,rows,p=>.18+.24*Math.max(0,p.y),12,new T.Vector3(0,0,1)));
-  }
-  publish('water_orb',4,flows,surfaces,{outerRadius:.59,streams:4});
 }
 
 function blade() {
@@ -188,12 +132,6 @@ function blade() {
   }
   sheet(0,u=>[u*1.8,0,.43-.58*u*u+.035*Math.sin(u*9)],3.60,.35,.17,
     u=>[u*1.69,.066,.13-.51*u*u]);
-  sheet(1,u=>[u*1.79,.10+.17*u+.06*Math.sin(u*3),.22+.52*u+.29*u*u-.43*u*u*u],3.58,.31,.16,
-    u=>[u*1.67,.15+.12*u,.02+.48*u+.25*u*u-.42*u*u*u]);
-  sheet(2,u=>[u*1.25,.025,.34-.54*u*u],2.50,.20,.12,null);
-  sheet(3,u=>[u*1.63,.032*Math.cos(u*4),.60-.76*Math.abs(u)-.09*u*u],3.26,.31,.19,
-    u=>[u*1.48,-.04,.33-.69*Math.abs(u)]);
 }
 
-/** 每个旧索引一一对应，共用发射规则的同时允许更换实际水体材料。 */
 export function makeWaterProjectileForms() { arrow();waterOrb();blade(); }

@@ -1,11 +1,11 @@
 /** 原样发布有厚度的作用形状；Unity 的网格导入器不处理这些几何声明。 */
-import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [root, selected] = process.argv.slice(2);
 const source = join(root, 'artifacts/skill_rebuild/form_sources');
 const destination = join(root, 'Content/Forms');
-const files = selected ? [`${selected}.json`] : readdirSync(source).filter(file => file.endsWith('.json')).sort();
+const files = selected ? [`${selected}.json`] : readFileSync(join(source, 'manifest.txt'), 'utf8').trim().split(/\s+/).map(id => id + '.json');
 for (const file of files) {
   const authored = JSON.parse(readFileSync(join(source, file), 'utf8'));
   if (!authored.Contacts.some(contact => contact.HalfExtents || contact.Sector || contact.Path || contact.Footprint)) continue;

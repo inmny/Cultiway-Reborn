@@ -274,10 +274,6 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 {
                     ConfirmLegacyGroundTravel(running, generation);
                     if (generation != worldGeneration) yield break;
-                    ConfirmUtilityGravity(running, generation);
-                    if (generation != worldGeneration) yield break;
-                    ConfirmLegacyAreaImpact(running);
-                    if (generation != worldGeneration) yield break;
                 }
                 if (hit.HasValue && hit.Value.WorldRecord > 0)
                 {
@@ -881,7 +877,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         foreach (RunningCast running in active)
         {
             if (replay && running.IndependentPose) continue;
-            if (refresh && running.TrackTarget == null && !terrainNeedsRefresh && !changedActors.ContainsKey(running.SourceId) &&
+            if (refresh && !terrainNeedsRefresh && !changedActors.ContainsKey(running.SourceId) &&
                 !changedActors.ContainsKey(running.TargetId) && !changedActors.ContainsKey(running.SpatialSourceId) &&
                 !(running.WeaponConstraint?.Active == true &&
                   changedActors.ContainsKey(running.WeaponConstraint.Owner.SourceId))) continue;
@@ -900,13 +896,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             running.LastSourceFoot = foot;
             running.LastSourceHeight = height;
             running.InitialOwner.LastFoot = foot;
-            if (running.TrackTarget != null)
-            {
-                Vector3 target = running.TrackTarget();
-                target.z += terrain?.Sample(target.x, target.y) ?? 0f;
-                running.LastTargetFoot = running.LastTarget = target;
-            }
-            else if (running.Target?.data?.id == running.TargetId && running.Target.isAlive() &&
+            if (running.Target?.data?.id == running.TargetId && running.Target.isAlive() &&
                 running.Target.hasHealth() &&
                 actorIndices.TryGetValue(running.TargetId, out int targetIndex))
             {

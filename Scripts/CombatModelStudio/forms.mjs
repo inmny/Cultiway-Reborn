@@ -1,6 +1,6 @@
 /** 导出可寻址部位和完整表面坐标，供 Unity 离线构建及共同形体描述使用。 */
 import * as T from 'three';
-import {part, write, structure} from './form_export.mjs';
+import {beginExport,finishExport,part, write, structure} from './form_export.mjs';
 import {makeWhale} from './forms_whale.mjs';
 import {makeWave} from './forms_wave.mjs';
 import {makeFlow} from './forms_flow.mjs';
@@ -8,7 +8,6 @@ import {makeHorn} from './forms_horn.mjs';
 import {makeOrganForms} from './forms_organs.mjs';
 import {makeRigidForms} from './forms_rigid.mjs';
 import {makeBodyForms} from './forms_bodies.mjs';
-import {makeThunderEruption} from './forms_thunder_eruption.mjs';
 import {makeGrowingForms} from './forms_growth.mjs';
 import {makeHangingTree} from './forms_hanging_tree.mjs';
 import {makeFractureSlab} from './forms_changes.mjs';
@@ -44,15 +43,15 @@ import {makeGroundWaves} from './forms_ground_waves.mjs';
 import {makeRemainingFields} from './forms_remaining_fields.mjs';
 import {makeSupport} from './forms_support.mjs';
 import {makeTerrainChanges} from './forms_terrain_changes.mjs';
-import {makeWorldUtility} from './forms_world_utility.mjs';
 import {makePolarity} from './forms_polarity.mjs';
 import {makeSharedShapes} from './forms_shared_shapes.mjs';
+
+beginExport();
 
 makeHorn();
 makeOrganForms();
 makeRigidForms();
 makeBodyForms();
-makeThunderEruption();
 makeGrowingForms();
 makeHangingTree();
 makeFractureSlab();
@@ -85,7 +84,6 @@ makeFields();
 makeFivePhases();
 makeSupport();
 makeTerrainChanges();
-makeWorldUtility();
 makePolarity();
 makeAegises();
 makeWaterCurtain();
@@ -236,3 +234,4 @@ write('hand', handParts, handAnchors.concat([
 makeWhale();
 makeWave();
 makeFlow();
+finishExport();

@@ -40,7 +40,15 @@ namespace CultiwayAssets.Editor
             };
             var organMounts = JsonUtility.FromJson<OrganMounts>(File.ReadAllText(Path.Combine(root, "Content/CreatureVisuals/organ_mounts_3d.json")));
             var models = new HashSet<string>(organMounts.Models.Select(item => item.Form), StringComparer.Ordinal) { "hand", "limb" };
-            string[] sources = Directory.GetFiles(source, "*.json").OrderBy(value => value, StringComparer.Ordinal).ToArray();
+            string[] ids = File.ReadAllLines(Path.Combine(source, "manifest.txt"));
+            if (ids.Length == 0 || ids.Distinct().Count() != ids.Length ||
+                ids.Any(id => string.IsNullOrWhiteSpace(id) || Path.GetFileName(id) != id))
+                throw new InvalidDataException("本轮形体清单不完整");
+            var stale = Directory.GetFiles(manifest, "*.json").Concat(Directory.GetFiles(shapes, "*.json"))
+                .Select(path => Path.GetFileNameWithoutExtension(path)).Except(ids).ToArray();
+            if (stale.Length != 0) throw new InvalidDataException("请先迁移退出发布的形体 " + string.Join(", ", stale));
+            string[] sources = ids.OrderBy(id => id, StringComparer.Ordinal)
+                .Select(id => Path.Combine(source, id + ".json")).ToArray();
             string surfaceFile = Path.Combine(shapes, "surfaces.bin.gz");
             string pending = surfaceFile + ".tmp";
             using (var archive = new BinaryWriter(new GZipStream(File.Create(pending), System.IO.Compression.CompressionLevel.Optimal)))
@@ -50,6 +58,8 @@ namespace CultiwayAssets.Editor
                 foreach (string file in sources)
                 {
                     FormSource form = JsonUtility.FromJson<FormSource>(File.ReadAllText(file));
+                    if (form.Id != Path.GetFileNameWithoutExtension(file))
+                        throw new InvalidDataException("清单与形体编号不符 " + file);
                     WriteSurface(archive, form);
                     bool retained = models.Contains(form.Id) || form.Held?.Groups?.Length > 0;
                     IEnumerable<PartSource> displayParts = retained ? form.Parts.SelectMany(p =>

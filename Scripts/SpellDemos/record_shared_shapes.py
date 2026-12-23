@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from common import PROJECT, caption_font, write_json
+from common import with_construction_fixtures, PROJECT, caption_font, write_json
 
 GROUPS = {
     "shot": ("碎块飞射", {"Rock.Shot": "飞石", "Ice.Shot": "飞冰"}),
@@ -35,7 +35,7 @@ def run(view, cases, video, output):
     source = source.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")',
                             'Path.Combine(folder, "input-world")')
     source = source.replace("    ConstructedAbilityService.Register(d);\n", "")
-    body = Path(__file__).with_suffix(".script").read_text()
+    body = with_construction_fixtures(Path(__file__).with_suffix(".script").read_text(), "SharedShape")
     args = "new[] { " + ", ".join(json.dumps(key) for key in cases) + " }"
     body = body.replace("EXAMPLES", args).replace("VIEW_WORLDFALL", str(view == "worldfall").lower())
     body = body.replace("RECORD_VIDEO", str(video).lower())

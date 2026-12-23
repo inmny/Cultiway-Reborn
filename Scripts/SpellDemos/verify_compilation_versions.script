@@ -27,7 +27,7 @@ const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Static | Binding
             Check(ReferenceEquals(originalPlan, access.Validate(ConstructionEditing.Copy(definition))), "相同定义及资源版本共用完整计划");
             var originalResource = FormResources.Load((string)fixture["Resource"]); var material = originalResource.Surface("water", true); var mesh = originalResource.Meshes[0];
             var declaration = Cultiway.ModClass.I.GetDeclaration(); var location = declaration.GetType().GetProperty("FolderPath", Flags);
-            string resourceFile = Path.Combine(copyRoot, "Content/Forms", (string)fixture["Resource"] + ".json"); var baseline = JObject.Parse(File.ReadAllText(resourceFile));
+            string resourceFile = new[] { "Forms", "AbilityShapes" }.Select(group => Path.Combine(copyRoot, "Content", group, (string)fixture["Resource"] + ".json")).Single(File.Exists); var baseline = JObject.Parse(File.ReadAllText(resourceFile));
             int publishedVersion = 0; float changedHeight = 0; CompiledAbility changedPlan = null;
             try
             {

@@ -15,7 +15,7 @@ public sealed partial class ConstructedAbilityService
     {
         AbilityCast cast = item.Cast;
         if (!item.BodyControlled || item.Movement != null || item.Connection != null || item.WeaponConstraint != null ||
-            item.Carrier != null || item.HasTransfers || item.TrackSource != null || item.TrackTarget != null ||
+            item.Carrier != null || item.HasTransfers || item.TrackSource != null ||
             item.BodyGuardRemaining > 0f || item.WorldScope != null || !cast.QuietWindow(0f)) return false;
         float end = cast.Age + step;
         // 已知空档内的中间步仍按原浮点顺序记账。靠近边界用原规则重算，避免减法舍入越界。
@@ -65,7 +65,7 @@ public sealed partial class ConstructedAbilityService
     private bool CanSeek(RunningCast running, in ContactChoice contact)
     {
         if (!running.Cast.AnalyticStep || running.Movement != null || running.Connection != null ||
-            running.TrackSource != null || running.TrackTarget != null || running.BodyGuardRemaining > 0 ||
+            running.TrackSource != null || running.BodyGuardRemaining > 0 ||
             contact.Left.Running == running || contact.Right?.Running == running ||
             contact.Actor.Id == running.SourceId || contact.Flight != null || contact.Environment.HasValue) return false;
         return Stationary(running.SpatialSourceId) && (running.Target == null || Stationary(running.TargetId));

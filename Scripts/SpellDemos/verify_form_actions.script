@@ -21,8 +21,8 @@ using Cultiway.Core.Visuals.Forms;
         void Reject(Action action, string name) { try { action(); Check(false, name); } catch (Exception e) when (e is InvalidDataException || e is TargetInvocationException && e.InnerException is InvalidDataException) { Check(true, name); } }
         FormActionDescription Copy(FormAction action) => JsonConvert.DeserializeObject<FormActionDescription>(JsonConvert.SerializeObject(action.Resource.Description.Actions.Single(a => a.Id == action.Id)));
         FormAction Make(FormResource resource, FormActionDescription source) => (FormAction)typeof(FormAction).GetConstructors(Flags).Single().Invoke(new object[] { resource, source });
-        var giant = FormResources.Load("spirit_colossus"); var arm = FormResources.Load("spirit_arm"); var whale = FormResources.Load("water_whale");
-        var actions = new[] { giant.Action("palm_press"), giant.Action("brace"), arm.Action("grasp"), arm.Action("palm_press"), whale.Action("tail_sweep") };
+        var arm = FormResources.Load("spirit_arm"); var whale = FormResources.Load("water_whale");
+        var actions = new[] { arm.Action("grasp"), arm.Action("palm_press"), whale.Action("tail_sweep") };
         var rootMatrix = Matrix4x4.TRS(new Vector3(8, 6, 2), Quaternion.Euler(12, -8, 75), Vector3.one);
         foreach (var action in actions)
         {
@@ -43,25 +43,18 @@ using Cultiway.Core.Visuals.Forms;
             Reject(() => action.Create(1, action.Rate.y + 1), action.Id + "拒绝超出动作速度");
             Reject(() => action.Create(1, 1, action.Turn.y + 1), action.Id + "拒绝超出转向");
         }
-        var press = actions[0]; var left = giant.Anchors.Single(a => a.Id == "foot.left"); var right = giant.Anchors.Single(a => a.Id == "foot.right"); var planted = press.Create(2, 1.5f, 25);
-        planted.Sample(0, rootMatrix); Vector3 leftStart = (planted.Transform * left.Frame(planted.Pose)).GetColumn(3), rightStart = (planted.Transform * right.Frame(planted.Pose)).GetColumn(3);
-        planted.Sample(press.Motion.MarkerTime("contact") / planted.Rate, rootMatrix);
-        Check(Vector3.Distance(leftStart, (planted.Transform * left.Frame(planted.Pose)).GetColumn(3)) < .00001f && Vector3.Distance(rightStart, (planted.Transform * right.Frame(planted.Pose)).GetColumn(3)) < .00001f, "巨神实际双足在发掌时保持原支撑点");
-        var mismatched = Copy(press); mismatched.Supports[1].Anchor = "palm.right"; var badSupport = Make(giant, mismatched).Create(); badSupport.Sample(1.3f, Matrix4x4.identity);
-        Check(!badSupport.Supported && badSupport.SupportError > .1f, "相互冲突的支撑如实报告，不把整体平移冒充全部支撑成立");
-        var copiedSource = Copy(press); var copied = Make(giant, copiedSource); copiedSource.Scale[0] = 90; copiedSource.Supports[0].Slack = 90; copiedSource.Contacts[0].PartnerRole = "fake";
+        var press = actions[1]; var copiedSource = Copy(press); var copied = Make(arm, copiedSource); copiedSource.Scale[0] = 90; copiedSource.Contacts[0].PartnerRole = "fake";
         Check(copied.Scale.x == press.Scale.x && copied.Bind("palm", arm, "palm") != null, "运行动作不引用可编辑范围和接触字符串数组");
-        var invalid = Copy(press); invalid.Supports[0].Anchor = "missing"; Reject(() => Make(giant, invalid), "资源边界拒绝不存在的支撑挂点");
-        invalid = Copy(press); invalid.Contacts[0].From = "missing"; Reject(() => Make(giant, invalid), "资源边界拒绝不存在的接触阶段");
-        invalid = Copy(press); invalid.Contacts[0].Until = "gather"; Reject(() => Make(giant, invalid), "资源边界拒绝倒置接触阶段");
-        var piece = (FormResource)typeof(FormResource).GetMethod("Part", Flags).Invoke(giant, new object[] { 2 }); Reject(() => piece.Action("brace"), "分件不继承整身支撑和双方关系");
+        var invalid = Copy(press); invalid.Contacts[0].From = "missing"; Reject(() => Make(arm, invalid), "资源边界拒绝不存在的接触阶段");
+        invalid = Copy(press); invalid.Contacts[0].Until = "gather"; Reject(() => Make(arm, invalid), "资源边界拒绝倒置接触阶段");
+        var piece = (FormResource)typeof(FormResource).GetMethod("Part", Flags).Invoke(arm, new object[] { 2 }); Reject(() => piece.Action("palm_press"), "分件不继承整身支撑和双方关系");
         Reject(() => arm.Action("grasp").Bind("weapon", FormResources.Load("sword"), "tip"), "实际剑尖不能冒充握柄");
-        Reject(() => whale.Action("tail_sweep").Bind("tail", giant, "crown"), "非人尾击要求的躯干部位不能由头部冒充");
+        Reject(() => whale.Action("tail_sweep").Bind("tail", arm, "grip"), "非人尾击要求的躯干部位不能由握点冒充");
 
-        var pairs = new[] { (actions[0], "palm", arm, "palm", .8f), (actions[1], "palm", arm, "palm", .8f),
-(actions[2], "weapon", FormResources.Load("sword"), "grip", .8f), (actions[2], "weapon", FormResources.Load("ritual_mirror"), "grip", 1f),
-(actions[2], "handle", FormResources.Load("ritual_vessel"), "grip.left", 1.2f), (actions[2], "handle", FormResources.Load("ritual_vessel"), "grip.right", 1.2f),
-(actions[3], "palm", giant, "palm.left", 1.1f), (actions[4], "tail", giant, "chest", .8f) };
+        var pairs = new[] {
+            (actions[0], "weapon", FormResources.Load("sword"), "grip", .8f), (actions[0], "weapon", FormResources.Load("ritual_mirror"), "grip", 1f),
+            (actions[0], "handle", FormResources.Load("ritual_vessel"), "grip.left", 1.2f), (actions[0], "handle", FormResources.Load("ritual_vessel"), "grip.right", 1.2f),
+            (actions[1], "palm", arm, "palm", 1.1f), (actions[2], "tail", whale, "front", .8f) };
         foreach (var (action, id, other, anchorId, scale) in pairs)
         {
             var data = action.Resource.Description.Actions.Single(a => a.Id == action.Id).Contacts.Single(c => c.Id == id);
@@ -78,10 +71,10 @@ using Cultiway.Core.Visuals.Forms;
             state.Sample(0, rootMatrix); Check(!pair.TryAlign(state, scale, out _, otherPose), action.Id + "接触前不生效/" + anchorId);
             state.Sample(action.Motion.MarkerTime(data.Until) / state.Rate + .0001f, rootMatrix); Check(!pair.TryAlign(state, scale, out _, otherPose), action.Id + "解除阶段立即退出/" + anchorId);
         }
-        var tailState = actions[4].Create(); var tail = whale.Anchors.Single(a => a.Id == "tail_tip"); tailState.Sample(0, Matrix4x4.identity); Vector3 tailStart = tail.Frame(tailState.Pose).GetColumn(3); tailState.Sample(1.104f, Matrix4x4.identity); Vector3 tailEnd = tail.Frame(tailState.Pose).GetColumn(3);
+        var tailState = actions[2].Create(); var tail = whale.Anchors.Single(a => a.Id == "tail_tip"); tailState.Sample(0, Matrix4x4.identity); Vector3 tailStart = tail.Frame(tailState.Pose).GetColumn(3); tailState.Sample(1.104f, Matrix4x4.identity); Vector3 tailEnd = tail.Frame(tailState.Pose).GetColumn(3);
         whale.Contacts[4].Sample(tailState.Pose, out var tailA, out var tailB, out _);
         Check(Vector3.Distance(tailStart, tailEnd) > 1 && Mathf.Abs(tailA.z - tailB.z) < .0001f, "水鲸真实尾鳍横扫，同一骨架驱动挂点和作用轴线", new { displacement = Vector3.Distance(tailStart, tailEnd), a = new[] { tailA.x, tailA.y, tailA.z }, b = new[] { tailB.x, tailB.y, tailB.z } });
-        bool worker = await Task.Run(() => { var state = actions[4].Create(.5f, 1.2f, -25); state.Sample(.9f, rootMatrix); return state.Supported && state.Pose.Bounds.size.magnitude > 1; });
+        bool worker = await Task.Run(() => { var state = actions[2].Create(.5f, 1.2f, -25); state.Sample(.9f, rootMatrix); return state.Supported && state.Pose.Bounds.size.magnitude > 1; });
         Check(worker, "独占动作可在工作线程取样，不访问游戏对象或读取网格");
 
         Game.Resume(); Config.paused = true; ControllableUnit.clear(false); World.world.save_manager.loadWorld(Path.Combine(root, "artifacts/skill_rebuild/performance-baseline/cultiway/worlds/none")); await Game.NextFrame(); await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
@@ -101,12 +94,12 @@ using Cultiway.Core.Visuals.Forms;
                     float phase = n / (record ? 95f : 8f); var instances = new List<FormVisualInstance>();
                     for (int i = 0; i < actions.Length; i++)
                     {
-                        var action = actions[i]; float size = i == 4 ? .32f : i == 2 || i == 3 ? 1.4f : 1.2f;
-                        float localPhase = i == 2 ? n % (record ? 32 : 3) / (record ? 31f : 2f) : phase;
+                        var action = actions[i]; float size = i == 2 ? .32f : 1.4f;
+                        float localPhase = i == 0 ? n % (record ? 32 : 3) / (record ? 31f : 2f) : phase;
                         var state = action.Create(size, 1.3f, i % 2 == 0 ? -20 : 20);
-                        var position = new Vector3(51 + i * 7, 71, i == 2 ? 1.6f : .2f); state.Sample(action.Motion.Duration * localPhase / state.Rate, Matrix4x4.Translate(position));
+                        var position = new Vector3(51 + i * 7, 71, i == 0 ? 1.6f : .2f); state.Sample(action.Motion.Duration * localPhase / state.Rate, Matrix4x4.Translate(position));
                         instances.Add(new FormVisualInstance(action.Resource, state.Transform, skin: state.Pose.Skin, poseBounds: state.Pose.Bounds));
-                        if (i == 2)
+                        if (i == 0)
                         {
                             var model = phase < .34f ? "sword" : phase < .67f ? "ritual_mirror" : "ritual_vessel";
                             var other = FormResources.Load(model); string point = model == "ritual_vessel" ? "grip.left" : "grip";
@@ -115,10 +108,10 @@ using Cultiway.Core.Visuals.Forms;
                         }
                         else
                         {
-                            var other = i == 4 ? giant : arm;
+                            var other = i == 2 ? whale : arm;
                             var otherPose = other.Rig.CreatePose(); other.Rig.Sample(null, 0, otherPose);
-                            var pair = action.Bind(i == 4 ? "tail" : "palm", other, i == 4 ? "chest" : "palm");
-                            if (pair.TryAlign(state, i == 4 ? .45f : .6f, out var placement, otherPose))
+                            var pair = action.Bind(i == 2 ? "tail" : "palm", other, i == 2 ? "front" : "palm");
+                            if (pair.TryAlign(state, i == 2 ? .45f : .6f, out var placement, otherPose))
                                 instances.Add(new FormVisualInstance(other, placement, skin: otherPose.Skin, poseBounds: otherPose.Bounds));
                         }
                     }

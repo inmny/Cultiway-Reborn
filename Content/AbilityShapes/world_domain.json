@@ -26,7 +26,7 @@
     "Kind": "volume",
     "UnitInTiles": 1,
     "Generation": {
-      "Source": "Content/Forms/world_domain.json",
+      "Source": "Scripts/CombatModelStudio/explicit/world_domain.json",
       "Entry": "explicit-definition",
       "Parameters": []
     },

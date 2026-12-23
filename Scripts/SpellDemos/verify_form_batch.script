@@ -81,7 +81,7 @@ try
             float phase = n / (record ? 71f : 5f); var instances = new List<FormVisualInstance>();
             for (int group = 0; group < 3; group++) for (int i = 0; i < 6; i++)
                 {
-                    string form = group == 0 ? "spirit_colossus" : group == 1 ? "water_whale" : "root_network", clip = group == 0 ? "palm_press" : group == 1 ? "swim" : "form"; float scale = group == 0 ? .7f : group == 1 ? .3f : .38f;
+                    string form = group == 0 ? "spirit_arm" : group == 1 ? "water_whale" : "root_network", clip = group == 0 ? "palm_press" : group == 1 ? "swim" : "form"; float scale = group == 0 ? .7f : group == 1 ? .3f : .38f;
                     var cast = new AbilityCast(AbilityCompiler.Compile(Definition(form, clip, scale)), Matrix4x4.Translate(new Vector3(50 + i * 6, group == 0 ? 63 : group == 1 ? 74 : 68, .3f))); cast.Advance(phase * 2.3f + i * .07f, Vector3.zero); var views = new List<FormVisualInstance>(); cast.AppendVisuals(views); foreach (var v in views) instances.Add(new FormVisualInstance(v.Resource, v.Transform, v.Parts, v.Surface, v.Tint, v.GroundAnchor, v.GroundActorId, v.Skin, v.PoseBounds, v.MatterSurface, Color.HSVToRGB(i / 6f, .35f, 1), v.Matter, v.Terrain, v.Layer, v.BodySegment, v.BuildProgress));
                 }
             FormVisualScene.Publish(Producer, instances.ToArray()); await Frames(); object stats = mode == "native" ? nativeStats : worldfallStats;

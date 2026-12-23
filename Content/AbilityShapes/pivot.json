@@ -10,7 +10,7 @@
     "Kind": "anchor",
     "UnitInTiles": 1,
     "Generation": {
-      "Source": "Content/Forms/pivot.json",
+      "Source": "Scripts/CombatModelStudio/explicit/pivot.json",
       "Entry": "explicit-definition",
       "Parameters": []
     },
