@@ -35,7 +35,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         new(.50f,.24f), new(.28f,.59f), new(-.26f,.68f), new(-.57f,.38f),
     ];
 
-    private readonly Vector2[] small = new Vector2[Curl.Length];
+    private static readonly Vector2[] small = new Vector2[Curl.Length];
     private readonly Dictionary<int, Outlet> outlets = new();
     private readonly List<Group> groups = new();
 
@@ -309,6 +309,14 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
             .65f * opacity, outline: PixelShadow.Outline.Cloud);
         Ink ink = group.Colors;
         float pulse = group.Pulse < 0f ? 0f : Mathf.Clamp01(1f - (now - group.Pulse) / .24f);
+        CloudMass(canvas, centre, breadth, scale, unit, roll, ink, opacity, pulse, fade, seed);
+        DrawMaterial(canvas, group, centre, new Vector2(breadth, scale), density, opacity, roll, seed);
+    }
+
+    /// <summary>主线程共用云腹、云峰与卷须画稿。画布提交时立刻复制轮廓。</summary>
+    private static void CloudMass(PixelWorldCanvas canvas, Vector2 centre, float breadth, float scale, float unit,
+        float roll, Ink ink, float opacity, float pulse, float fade, int seed)
+    {
         // 叠画连续的暗沿、背光面、受光面。三层取同一条起伏曲线，避免退场时只剩一圈亮点。
         CloudBand(canvas, centre, breadth, scale, roll, ink.Deep, .82f * opacity, 0f);
         CloudBand(canvas, centre, breadth, scale, roll, ink.Belly, opacity, .14f);
@@ -340,11 +348,10 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
             Paint(canvas, Curl, wisp, unit * (.38f + .67f * t), scale * .23f,
                 ink.Ridge, opacity * Mathf.Sin(t * Mathf.PI) * .77f, roll + i);
         }
-        DrawMaterial(canvas, group, centre, new Vector2(breadth, scale), density, opacity, roll, seed);
     }
 
     /// <summary>亮沿只铺在迎光的半边，另一半留给后面的云峰。</summary>
-    private void CloudFold(PixelWorldCanvas canvas, Vector2 point, float radius, float height,
+    private static void CloudFold(PixelWorldCanvas canvas, Vector2 point, float radius, float height,
         Ink ink, float opacity, float phase, float pulse)
     {
         canvas.Disc(point, radius, height, ink.Belly, opacity);
@@ -358,11 +365,11 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
         Paint(canvas, Curl, curl, radius * .52f, height * .35f, ink.Wisp, opacity * (.46f + .38f * pulse), phase);
     }
 
-    private readonly Vector2[] bank = new Vector2[50];
+    private static readonly Vector2[] bank = new Vector2[50];
     private readonly Vector2[] mistBand = new Vector2[18];
 
     /// <summary>沿同一云层的上下沿闭合轮廓。受光面在云腹留下随风起伏的阴影。</summary>
-    private void CloudBand(PixelWorldCanvas canvas, Vector2 centre, float width, float height, float roll,
+    private static void CloudBand(PixelWorldCanvas canvas, Vector2 centre, float width, float height, float roll,
         string color, float opacity, float inset)
     {
         int samples = bank.Length / 2;
@@ -427,7 +434,7 @@ internal sealed partial class SpellSourceRuntime(WorldSpellCast world)
     }
 
     /// <summary>重用点位缓冲，按云团的实际像素密度把轮廓交给原版画层。</summary>
-    private void Paint(PixelWorldCanvas canvas, Vector2[] contour, Vector2 centre, float width, float height,
+    private static void Paint(PixelWorldCanvas canvas, Vector2[] contour, Vector2 centre, float width, float height,
         string color, float alpha, float roll = 0f)
     {
         for (int index = 0; index < small.Length; index++)

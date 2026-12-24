@@ -26,46 +26,10 @@ internal sealed partial class SpellSourceRuntime
                     Shard(floor, p + a * 17, a * 4, Vector2.Perpendicular(a) * 2, "#d9caff", .9f);
                 }
             }
-        if (d.BlockUntil != null)
-            foreach (int i in f.Ring)
-            {
-                if (f.Next[i] == 0 || d.BlockUntil[i] <= now) continue;
-                var a = Pixel(f.Points[i]);
-                var b = Pixel(f.Points[f.Next[i]]);
-                float light = Clamp01((float)(d.BlockUntil[i] - now) * 2);
-                Vector2 lift = Vector2.down * d.Pattern.Height * Density * light;
-                floor.Poly("#5ed5fc", .28f * light, a, b, b + lift, a + lift);
-                floor.Bar(a + lift, b + lift, 1.6f, "#c3fcff", light);
-                for (int k = 0; k <= 12; k++)
-                {
-                    var basePoint = Vector2.Lerp(a, b, k / 12f);
-                    floor.Bar(basePoint, basePoint + lift, 1, "#92eeff", .72f * light);
-                }
-            }
-        if (d.Pattern.Layers > 0 && d.Delivered > 0)
-        {
-            float wave = Clamp01((float)(now - d.LastSupply));
-            Vector2 centre = Pixel(f.Points[0]);
-            for (int r = d.Pattern.Layers; r >= 0; r--)
-            {
-                float size = (r + .9f + wave) * Density;
-                floor.Disc(centre, size, size, "#85ffbd", .18f * (1 - wave));
-                for (int i = 0; i < 9; i++)
-                {
-                    var mote = centre + Radial(i * 2 * PI / 9 + r * 2 + wave) * size;
-                    mote.y -= wave * 34;
-                    Shard(sky, mote, Vector2.down * 4, Vector2.right * 1.5f, "#deffc6", 1 - wave);
-                }
-            }
-        }
-        if (d.Momentum > 0 && now <= d.Expires)
-            for (int i = 0; i < d.Momentum; i++)
-            {
-                var dir = Radial(i * PI * 2 / d.Pattern.Steps + (float)(now % (PI * 2)));
-                var p = Pixel(f.Points[0]) + dir * 42;
-                Shard(floor, p, dir * 10, Vector2.Perpendicular(dir) * 5, "#f3b35f", .94f);
-                Shard(floor, p, dir * 7, Vector2.Perpendicular(dir) * 2, "#fffbd6", 1);
-            }
+        float clock = (float)(now % (PI * 100));
+        if (d.Pattern.Height > 0) DrawCurtain(floor, sky, d, now, clock);
+        if (d.Pattern.Layers > 0 && d.Delivered > 0) DrawInflow(floor, sky, d, now, clock);
+        if (d.Pattern.Steps > 0 && f.Sources != 0) DrawUnison(floor, sky, d, now, clock);
         foreach (var echo in f.Echoes)
         {
             float t = Clamp01((float)((now - echo.Begin) / (echo.End - echo.Begin)));
@@ -75,27 +39,12 @@ internal sealed partial class SpellSourceRuntime
             float reach = Density * echo.Radius;
             if (echo.Burst)
             {
-                // 同心冲击波只到结算半径。五色分段保留各旗的实际颜色。
-                float r = reach * (1 - Pow(1 - t, 4));
-                floor.Disc(p, r, r, ink.Face, .34f * fade);
-                for (int i = 0; i < 60; i++)
-                {
-                    var color = d.Colors == null ? ink : Palette(d.Colors[i * d.Colors.Length / 60]);
-                    var a = Radial(i * PI / 30 + t);
-                    var b = Radial((i + 1) * PI / 30 + t);
-                    floor.Bar(p + a * r, p + b * r, 6, color.Face, .84f * fade);
-                    floor.Bar(p + a * r, p + b * r, 1.8f, color.Flash, fade);
-                    if (i % 3 == 0) Shard(sky, p + a * r * .84f, a * (12 + 18 * fade),
-                        Vector2.Perpendicular(a) * 3, color.Wisp, fade);
-                }
-                if (echo.Material == Lightning)
-                    for (int i = -1; i <= 1; i++)
-                        Arc(sky, p + new Vector2(i * 58, -218), p, ink, fade, t + i, 2.6f);
+                DrawBurst(floor, sky, d, echo, t, fade);
                 continue;
             }
             if (echo.Material == Lightning)
             {
-                Arc(sky, Pixel(echo.From), p, ink, fade, t, 1);
+                Fork(sky, Pixel(echo.From), p, fade, t, 2.6f);
                 continue;
             }
             if (echo.Material == Metal)
@@ -139,19 +88,4 @@ internal sealed partial class SpellSourceRuntime
         }
     }
 
-    /// <summary>从真实放电起点到受击者，折线两头固定。</summary>
-    private static void Arc(PixelWorldCanvas c, Vector2 from, Vector2 to, Ink ink, float light, float phase, float size)
-    {
-        var perpendicular = Vector2.Perpendicular((to - from).normalized);
-        var last = from;
-        for (int n = 1; n <= 10; n++)
-        {
-            Vector2 next = Vector2.Lerp(from, to, n * .1f);
-            if (n < 10) next += perpendicular * (Sin(n * 16 + Floor(phase * 10)) * 7 * size);
-            c.Bar(last, next, 4 * size, ink.Face, .85f * light);
-            c.Bar(last, next, 2 * size, ink.Wisp, light);
-            c.Bar(last, next, size, ink.Flash, light);
-            last = next;
-        }
-    }
 }

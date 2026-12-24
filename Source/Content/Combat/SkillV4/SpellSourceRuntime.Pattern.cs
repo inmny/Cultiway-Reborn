@@ -32,7 +32,7 @@ internal sealed partial class SpellSourceRuntime
         float age = (float)(now - d.LastRelease);
         float flash = opened < 1 || d.Released == 0 || age < 0f ? 0 : 1 - Clamp01(age / .64f);
         float load = d.Remaining == 0 ? 0 : Clamp01((float)(now - d.BeginAt) / Max(.01f, plan.Prepare));
-        bool barrier = d.Work == DeviceWork.Ward;
+        bool barrier = d.Work == DeviceWork.Ward && plan.Height <= 0;
         float strength = d.Work == DeviceWork.Gather ? .65f : energy;
         float tension = load * Clamp01(plan.Prepare);
         if (d.RelayPoint is { } relay && plan.Mount != ArrayMount.Fixed && d.Remaining > 0)
@@ -126,7 +126,7 @@ internal sealed partial class SpellSourceRuntime
                     c.Bar(u, v, 1.25f, ink.Wisp, tension);
                 }
             }
-            if (d.Work == DeviceWork.Gather && d.Delivered > 0 && d.SupplyPath != 0 &&
+            if (d.Work == DeviceWork.Gather && plan.Layers == 0 && d.Delivered > 0 && d.SupplyPath != 0 &&
                 (d.SupplyPath & d.Edge(i)) != 0 && age is >= 0 and < 1.14f)
             {
                 // 每一段向当前实际父节点回流，弧线的两侧依次收束。
