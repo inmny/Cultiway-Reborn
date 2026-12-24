@@ -15,59 +15,68 @@ internal static partial class OmenDrawing
 
     private static PixelImage EmberCore()
     {
-        var body = new PixelSurface(32,32);
-        body.Shade(new PixelRect(0,0,32,32), (x,y) =>
+        var body = new PixelSurface(32, 32);
+        body.Shade(new PixelRect(0, 0, 32, 32), (x, y) =>
         {
-            float grain = Mathf.PerlinNoise(x*.21f,y*.21f);
-            float r = Mathf.Sqrt((x-15.5f)*(x-15.5f)+(y-15.5f)*(y-15.5f)) + (grain-.5f)*4;
-            if (r>15) return null;
-            if (r>13) return new Rgba32(244,92,23,208);
-            if (r>11 || Mathf.Abs(grain-.5f)<.039f) return new Rgba32(255,244,173);
-            if (r>9 || grain>.61f) return new Rgba32(255,155,44);
-            if (grain>.5f) return new Rgba32(162,62,31);
-            return grain>.36f ? new Rgba32(99,49,43) : new Rgba32(62,36,43);
+            float grain = Mathf.PerlinNoise(x * .21f, y * .21f);
+            float r = Mathf.Sqrt((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) + (grain - .5f) * 4;
+            if (r > 15) return null;
+            if (r > 13) return new Rgba32(244, 92, 23, 208);
+            if (r > 11 || Mathf.Abs(grain - .5f) < .039f) return new Rgba32(255, 244, 173);
+            if (r > 9 || grain > .61f) return new Rgba32(255, 155, 44);
+            if (grain > .5f) return new Rgba32(162, 62, 31);
+            return grain > .36f ? new Rgba32(99, 49, 43) : new Rgba32(62, 36, 43);
         });
         return body.Capture();
     }
 
     private static readonly PixelImage[] StormBanks = { CloudBank(0), CloudBank(7), CloudBank(23) };
-    /// <summary>多层云腹、暗槽与光沿。云团形状只在建立共享画稿时计算。</summary>
+    /// <summary>把有前后遮挡的云瓣压成顶视像素图。每瓣保留背阴轮廓、云顶和受光的薄边。</summary>
     private static PixelImage CloudBank(int seed)
     {
-        var cloud = new PixelSurface(96, 48);
-        cloud.Shade(new PixelRect(0, 0, 96, 48), (x, y) =>
+        var cloud = new PixelSurface(112, 80);
+        cloud.Shade(new PixelRect(0, 0, 112, 80), (x, y) =>
         {
-            float u = (x-47.5f)/46, v = (y-23.5f)/22;
-            float cloudiness = Mathf.PerlinNoise(seed + x*.057f,y*.105f);
-            float grain = Mathf.PerlinNoise(seed + x*.18f,y*.25f);
-            float d = 1-u*u-v*v+(cloudiness-.57f)*.98f+(grain-.55f)*.27f;
-            if(d<=0 || Mathf.Abs(u)>=1 || Mathf.Abs(v)>=1) return null;
-            float h = cloudiness*.55f + grain*.23f + d*.24f + v*.13f - u*.08f;
-            int tone = Mathf.Clamp((int)(h*9),0,8);
-            int alpha = (int)(Mathf.Clamp01(d*3.1f)*197);
-            if (d < .21f && v-u > .12f)
-                return new Rgba32(158,182,222,(byte)alpha);
-            return new Rgba32((byte)(26+tone*13),(byte)(29+tone*14),(byte)(52+tone*17),(byte)alpha);
+            float height = -2f;
+            float light = 0;
+            float rough = Mathf.PerlinNoise(x * .084f + seed, y * .087f) - .5f;
+            float grain = Mathf.PerlinNoise(x * .25f, y * .28f + seed) - .5f;
+            // 以云瓣共同的最高表面决定明暗。交叠处只留一段受光缘，不勾完整圆圈。
+            for (int i = 0; i < 24; i++)
+            {
+                float f = Mathf.Sqrt(1 - i / 24f);
+                float radius = 9 + (1 - f) * 14 + PixelMotion.Noise(seed, i) * 6;
+                float angle = i * 2.4f + seed;
+                float u = (x - 55 - Mathf.Cos(angle) * f * 34) / (radius * 1.28f);
+                float v = (y - 39 - Mathf.Sin(angle) * f * 22) / radius;
+                float d = 1 - u * u - v * v + rough * .85f + grain * .27f - .27f * f;
+                if (d <= height) continue;
+                height = d;
+                light = .31f * (v - u) + .51f * d + .49f * rough + .17f * grain;
+            }
+            if (height < 0) return null;
+            float edge = Mathf.Clamp01(Mathf.Min(Mathf.Min(x, 111 - x), Mathf.Min(y, 79 - y)) * .16f);
+            byte a = (byte)(edge * (118 + Mathf.Clamp01(height * 1.4f) * 84));
+            if (height < .17f && light > .37f) return new Rgba32(196, 213, 236, a);
+            if (light > .78f) return new Rgba32(148, 164, 195, a);
+            if (light > .58f) return new Rgba32(100, 121, 161, a);
+            if (light > .39f) return new Rgba32(72, 88, 127, a);
+            if (light > .19f) return new Rgba32(42, 55, 89, a);
+            return new Rgba32(22, 31, 61, a);
         });
         return cloud.Capture();
     }
 
-    /// <summary>由密到疏的光幕。局部画稿沿带宽拼接，避免远景只剩一排等长光针。</summary>
+    /// <summary>折叠的单束光丝从亮脊上方逐渐褪去，上下边界不留整块矩形。</summary>
     private static readonly PixelImage Curtain = LightSheet();
     private static PixelImage LightSheet()
     {
-        var sheet = new PixelSurface(48, 32);
-        sheet.Shade(new PixelRect(0, 0, 48, 32), (x, y) =>
+        var sheet = new PixelSurface(12, 64);
+        sheet.Shade(new PixelRect(0, 0, 12, 64), (x, y) =>
         {
-            float u = x / 47f, v = y / 31f;
-            float wave = .15f + .07f * Mathf.Sin(u * 6.28f);
-            float depth = v - wave;
-            if (depth < 0) return null;
-            float grain = Mathf.PerlinNoise(u * 9, 1.6f);
-            float edge = Mathf.Max(0, Mathf.Sin(u * Mathf.PI));
-            float a = Mathf.Clamp01(edge * edge * Mathf.Pow(Mathf.Max(0, 1 - depth * 1.25f), 2) * (.56f + grain));
-            if (depth < .04f) return new Rgba32(229, 255, 255, (byte)(174 * edge * edge));
-            return new Rgba32(168, 255, 223, (byte)(Mathf.Clamp01(a) * 174));
+            float f = y / 63f;
+            float a = Mathf.Sin(x / 11f * Mathf.PI) * Mathf.Pow(1 - f, 2.2f);
+            return new Rgba32(219, 255, 251, (byte)(Mathf.Clamp01(a) * 243));
         });
         return sheet.Capture();
     }

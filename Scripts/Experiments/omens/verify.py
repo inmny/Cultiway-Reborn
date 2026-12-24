@@ -16,6 +16,7 @@ CASES = {
     "rush": ("legacy",),
     "sky_reel": ("legacy",),
     "sky_camera": ("save",),
+    "sky_study": ("save",),
     "sky_lighting": ("legacy",),
     "basins": ("save","legacy"),
     "fronts": ("legacy",),
@@ -54,11 +55,13 @@ CASES = {
 def script(key):
     conflict = key in ('betray', 'late')
     base = {
+        'sky_study': 'sky_camera',
         'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
         'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
     }.get(key, key)
     body = read(HERE / (base + '.script'))
     for flag, selected in (
+        ('study', key == 'sky_study'),
         ('filming', key in ('hunt_reel', 'wounded_reel')),
         ('compete', key == 'rush'),
         ('retreat', key == 'retreat'),
@@ -74,7 +77,7 @@ def exercise(key, output, name, sample=None, reference=None):
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         directory = Path(tmp)
         text = script(key)
-        if key == 'sky_camera' and reference:
+        if key in ('sky_camera', 'sky_study') and reference:
             baseline = json.loads(read(reference))
             radii = {item['key']: float(item['size']) for item in baseline['results']}
             if len(radii) != 12 or any(not 0 < value < 100000 for value in radii.values()):
@@ -144,10 +147,10 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     if args.case == 'compare':
         compare(root, args.name)
-    elif args.case in ('prepare','sky_camera') and args.sample is None:
+    elif args.case in ('prepare','sky_camera','sky_study') and args.sample is None:
         parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'sky_study', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample, args.reference)
 
 
