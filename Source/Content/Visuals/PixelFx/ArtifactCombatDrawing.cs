@@ -25,6 +25,8 @@ internal static class ArtifactCombatDrawing
     private static readonly List<int> finished = new();
     private static readonly List<Feedback> feedback = new();
     private static PixelWorldCanvas ground, air;
+    /// <summary>阵图按普通法术的颗粒落笔，仍与阵旗和法宝共用地图坐标。</summary>
+    private static PixelWorldCanvas arrayFloor, arraySky;
     /// <summary>共用的离地拖尾层，画在原版模型背后。</summary>
     private static PixelWorldCanvas wake;
     private static Rect area;
@@ -157,6 +159,9 @@ internal static class ArtifactCombatDrawing
             Crafting.InscribedDevices.Active.Count == 0)
         {
             ground?.Hide();
+            air?.Hide();
+            arrayFloor?.Hide();
+            arraySky?.Hide();
             return;
         }
         EnsureCanvases();
@@ -197,10 +202,29 @@ internal static class ArtifactCombatDrawing
         }
         var behind = ArtifactAreaDrawing.HasFields ? WakeCanvas() : wake ?? ground;
         bool drewAreas = ArtifactAreaDrawing.Draw(ground, behind, air, now, out bool drewBehind);
+        bool drewArrays = false;
+        arrayFloor?.Clear();
+        arraySky?.Clear();
         foreach (var item in Crafting.InscribedDevices.Active)
         {
             if (item.IsNull || !item.TryGetComponent(out Crafting.InscribedDevice device) || device.Owner == 0) continue;
-            drewAreas |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(ground, air, device, now);
+            if (device.Pattern == null)
+            {
+                drewAreas |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(ground, air, device, now);
+                continue;
+            }
+            if (arrayFloor == null) CreateLayers(Combat.SkillV4.WorldSpellBrush.Density, "阵图", out arrayFloor, out arraySky);
+            drewArrays |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(arrayFloor, arraySky, device, now);
+        }
+        if (drewArrays)
+        {
+            arrayFloor.PublishGeometry(Density);
+            arraySky.PublishGeometry(Density);
+        }
+        else
+        {
+            arrayFloor?.Hide();
+            arraySky?.Hide();
         }
         if (drewWake || drewBehind) wake?.Publish();
         else wake?.Hide();
@@ -226,6 +250,10 @@ internal static class ArtifactCombatDrawing
         ground = null;
         air?.Dispose();
         air = null;
+        arrayFloor?.Dispose();
+        arrayFloor = null;
+        arraySky?.Dispose();
+        arraySky = null;
         wake?.Dispose();
         wake = null;
     }
@@ -234,13 +262,19 @@ internal static class ArtifactCombatDrawing
     {
         if (ground != null) return;
         area = new Rect(-16f, -24f, MapBox.width + 32f, MapBox.height + 96f);
+        CreateLayers(Density, "法宝", out ground, out air);
+    }
+
+    /// <summary>两层覆盖相同的世界范围，采样密度只决定像素大小。</summary>
+    private static void CreateLayers(float density, string name, out PixelWorldCanvas floor, out PixelWorldCanvas sky)
+    {
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
-        int width = CeilToInt(area.width * Density), height = CeilToInt(area.height * Density);
-        ground = new PixelWorldCanvas(root, "法宝 · 地影与触地", RenderSortingLayerNames.Objects_4, -102, width, height, Density);
-        air = new PixelWorldCanvas(root, "法宝 · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8,
-            width, height, Density, joinNativeScene: true);
-        ground.Place(area.center, false);
-        air.Place(area.center, false);
+        int width = CeilToInt(area.width * density), height = CeilToInt(area.height * density);
+        floor = new PixelWorldCanvas(root, name + " · 地影与触地", RenderSortingLayerNames.Objects_4, -102, width, height, density);
+        sky = new PixelWorldCanvas(root, name + " · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8,
+            width, height, density, joinNativeScene: true);
+        floor.Place(area.center, false);
+        sky.Place(area.center, false);
     }
 
     /// <summary>画飞行主体以外的效果，并返回本拍是否提交了拖尾。</summary>

@@ -2,6 +2,8 @@ using System.Linq;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core;
+using Cultiway.Core.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
@@ -103,7 +105,8 @@ internal static partial class InscribedDevices
             }
         }
         // 满势只在最后一次真实命中处结算一次。小范围集中，大范围分摊威力。
-        if (d.Momentum >= plan.Steps)
+        bool burst = d.Momentum >= plan.Steps;
+        if (burst)
         {
             d.Momentum = d.NextBeat = 0;
             d.Bursts++;
@@ -117,6 +120,12 @@ internal static partial class InscribedDevices
                 CombatDamageEffects.DealReactionDamage(owner, unit, hit, composition);
         }
         item.Set(d);
+        // 与普通范围术共用地表材质与断面。画面只读此次已确认的合击，不能改变结算。
+        if (burst && SpatialVisualEffects.IsRelevant(at, plan.BurstRadius))
+            GroundImpactDrawing.Play(new SpellEvent(SpellEventKind.Ground, at, direction: direction),
+                Vector2.one * plan.BurstRadius, GroundImpactMarks.Wave | GroundImpactMarks.Fractures |
+                GroundImpactMarks.Debris | GroundImpactMarks.Dust | GroundImpactMarks.Sparks, d.Released,
+                point => InDomain(d, point));
     }
 
     /// <summary>每片余焰使用与初次触发相同的接触规则。</summary>

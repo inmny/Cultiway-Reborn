@@ -34,45 +34,8 @@ internal static partial class ArtifactAreaDrawing
             if (closing > 0f) phase = Lerp(phase, 1.17f, closing * closing);
             float turn = (index + grain * .68f + packet * .31f) * 2f * PI / lanes;
             Vector2 launch = area.Center + Polar(turn, radius * Lerp(.80f, .94f, grain));
-            var path = new IntakePath(launch, anchor, Lerp(.78f, 1.07f, grain), .46f + grain * .38f);
-            float size = Clamp(radius * .115f, .48f, 1.62f) * Lerp(.83f, 1.14f, grain);
-
-            // 宽雾先翻滚，中段在来向上拉长，临近器口时挤成小股。
-            if (phase < 1f)
-            {
-                float gathered = SmoothStep(0f, 1f, Clamp01((phase - .46f) / .54f));
-                float shape = Lerp(1f, .16f, gathered);
-                float pull = SmoothStep(0f, 1f, Clamp01(phase / .17f));
-                float fade = opacity * pull * (1f - SmoothStep(0f, 1f, Clamp01((phase - .91f) / .09f)));
-                Vector3 head = path.At(phase);
-                Vector3 tail = path.At(phase - .14f);
-                Vector3 thrust = head - tail;
-                float length = Max(size * .61f, thrust.magnitude * .58f) * Lerp(1f, .42f, gathered);
-                Mist(ground, new Vector2(head.x, head.y), thrust, size * .87f * shape, size * .63f * shape,
-                    age + grain * 7f, IntakeMist, fade * .56f * (1f - gathered));
-                Spark(behind, head - thrust * .37f, size * shape * .67f, IntakeMist.Mid, fade * .32f);
-                Mist(behind, head - thrust * .27f, thrust, length, size * shape,
-                    age + grain * 7f, IntakeMist, fade * 1.41f);
-            }
-            // 几片带重量的碎屑落后于雾头，靠近时拖影变长，亮块缩到器口。
-            for (int shard = 0; shard < 5; shard++)
-            {
-                float grainShard = PixelMotion.Noise(pathSeed, shard + 5);
-                float travel = phase - Lerp(.025f, .10f, grainShard) - shard * .013f;
-                if (travel <= 0f || travel > 1f) continue;
-                Vector3 head = path.At(travel);
-                Vector3 tail = path.At(travel - .055f);
-                Vector2 across = Vector2.Perpendicular((Vector2)(head - tail)).normalized;
-                Vector3 offset = (Vector3)across * ((grainShard - .48f) * size * 1.56f * (1f - travel));
-                head += offset;
-                tail += offset;
-                float spin = (grainShard + travel) * 12f;
-                float scale = Lerp(.13f, .30f, grainShard) * Lerp(1f, .49f, travel);
-                float fade = opacity * SmoothStep(0f, 1f, Clamp01(travel * 12f)) * (1f - Pow(travel, 10f));
-                if (travel > .29f)
-                    Line(behind, tail, head, scale * .77f, colors.Bright, fade * (travel - .07f));
-                IntakeShard(behind, head, spin, scale, fade, shard % 2 == 0 ? IntakeGrit : colors);
-            }
+            IntakeLane(ground, behind, launch, anchor, Clamp(radius * .115f, .48f, 1.62f),
+                phase, age, pathSeed, colors, opacity);
             float swallow = 1f - Clamp01(Abs(phase - 1.04f) / .095f);
             mouthLight = Max(mouthLight, swallow);
         }
@@ -97,6 +60,52 @@ internal static partial class ArtifactAreaDrawing
         // 器口中心保持暗色，大股气流在下方的器身背层结束。
         if (mouthLight > 0f && !area.Frame.Sampled)
             Spark(front, anchor, .16f * mouthLight, colors.Core, opacity * mouthLight);
+    }
+
+    /// <summary>器口与阵旗共用的单股吸入。起点、终点、宽度和相位由真实来源给出。</summary>
+    internal static void IntakeLane(PixelWorldCanvas ground, PixelWorldCanvas behind, Vector3 launch, Vector3 anchor,
+        float size, float phase, float age, int pathSeed, ArtPalette colors, float opacity)
+    {
+        float grain = PixelMotion.Noise(pathSeed, 0);
+        var path = new IntakePath(launch, anchor, Lerp(.78f, 1.07f, grain), .46f + grain * .38f);
+        size *= Lerp(.83f, 1.14f, grain);
+
+        // 宽雾先翻滚，中段在来向上拉长，临近器口时挤成小股。
+        if (phase < 1f)
+        {
+            float gathered = SmoothStep(0f, 1f, Clamp01((phase - .46f) / .54f));
+            float shape = Lerp(1f, .16f, gathered);
+            float pull = SmoothStep(0f, 1f, Clamp01(phase / .17f));
+            float fade = opacity * pull * (1f - SmoothStep(0f, 1f, Clamp01((phase - .91f) / .09f)));
+            Vector3 head = path.At(phase);
+            Vector3 tail = path.At(phase - .14f);
+            Vector3 thrust = head - tail;
+            float length = Max(size * .61f, thrust.magnitude * .58f) * Lerp(1f, .42f, gathered);
+            Mist(ground, new Vector2(head.x, head.y), thrust, size * .87f * shape, size * .63f * shape,
+                age + grain * 7f, IntakeMist, fade * .56f * (1f - gathered));
+            Spark(behind, head - thrust * .37f, size * shape * .67f, IntakeMist.Mid, fade * .32f);
+            Mist(behind, head - thrust * .27f, thrust, length, size * shape,
+                age + grain * 7f, IntakeMist, fade * 1.41f);
+        }
+        // 几片带重量的碎屑落后于雾头，靠近时拖影变长，亮块缩到器口。
+        for (int shard = 0; shard < 5; shard++)
+        {
+            float grainShard = PixelMotion.Noise(pathSeed, shard + 5);
+            float travel = phase - Lerp(.025f, .10f, grainShard) - shard * .013f;
+            if (travel <= 0f || travel > 1f) continue;
+            Vector3 head = path.At(travel);
+            Vector3 tail = path.At(travel - .055f);
+            Vector2 across = Vector2.Perpendicular((Vector2)(head - tail)).normalized;
+            Vector3 offset = (Vector3)across * ((grainShard - .48f) * size * 1.56f * (1f - travel));
+            head += offset;
+            tail += offset;
+            float spin = (grainShard + travel) * 12f;
+            float scale = Lerp(.13f, .30f, grainShard) * Lerp(1f, .49f, travel);
+            float fade = opacity * SmoothStep(0f, 1f, Clamp01(travel * 12f)) * (1f - Pow(travel, 10f));
+            if (travel > .29f)
+                Line(behind, tail, head, scale * .77f, colors.Bright, fade * (travel - .07f));
+            IntakeShard(behind, head, spin, scale, fade, shard % 2 == 0 ? IntakeGrit : colors);
+        }
     }
 
     /// <summary>一片能看见翻转和亮边的浮尘碎屑。</summary>
@@ -190,7 +199,7 @@ internal static partial class ArtifactAreaDrawing
     }
 
     /// <summary>让贴地与离地的云都复用触地扬尘的翻卷层次。</summary>
-    private static void Mist(PixelWorldCanvas canvas, Vector3 center, Vector3 direction, float length,
+    internal static void Mist(PixelWorldCanvas canvas, Vector3 center, Vector3 direction, float length,
         float width, float age, ArtPalette palette, float opacity)
     {
         if (opacity < .015f || length < .055f || width < .055f) return;
@@ -206,15 +215,16 @@ internal static partial class ArtifactAreaDrawing
             along * .12f, palette.Dark, palette.Bright, palette.Core, opacity * .60f, 1f - curl);
     }
 
-    private static void Flame(PixelWorldCanvas canvas, Vector3 root, float halfWidth, float height,
-        float lean, float age, float heat)
+    /// <summary>器炉和阵域共用炎柱的火舌，宽度和高度按世界格计算。</summary>
+    internal static void Flame(PixelWorldCanvas canvas, Vector3 root, float halfWidth, float height,
+        float lean, float age, float heat, float density = Density)
     {
         if (height < .11f || halfWidth < .05f) return;
-        Vector2 point = Pixel(root);
-        float reach = (halfWidth * 2.1f + Abs(lean)) * Density + 2f;
-        float pixels = height * Density;
+        Vector2 point = Pixel(root) * (density / Density);
+        float reach = (halfWidth * 2.1f + Abs(lean)) * density + 2f;
+        float pixels = height * density;
         canvas.SpellInk(PixelSpellInk.PillarBody, new Rect(point.x - reach, point.y - pixels,
-            reach * 2f, pixels + 1.5f), new Vector4(point.x, point.y, pixels, halfWidth * Density),
-            new Vector4(lean * Density, .5f - heat * .4f, heat * .53f, age));
+            reach * 2f, pixels + 1.5f), new Vector4(point.x, point.y, pixels, halfWidth * density),
+            new Vector4(lean * density, .5f - heat * .4f, heat * .53f, age));
     }
 }

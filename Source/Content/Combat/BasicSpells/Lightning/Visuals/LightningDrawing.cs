@@ -40,7 +40,8 @@ internal sealed partial class LightningDrawing : IDisposable
     private readonly SpellAppearance appearance;
     private readonly int width, rows;
     /// <summary>接通后的稳定放电路径，在同一通道上改变亮度。</summary>
-    private readonly Vector2[] joints = new Vector2[25];
+    internal const int JointCount = 25;
+    private readonly Vector2[] joints = new Vector2[JointCount];
     /// <summary>每条侧弧从主干的哪个拐点分出。</summary>
     private static readonly int[] ForkRoots = [8, 17];
 
@@ -104,7 +105,7 @@ internal sealed partial class LightningDrawing : IDisposable
         {
             Vector3 end = grounded ? (Vector3)centre : contact.Shields[contact.Shields.Count - 1];
             Vector2 sky = Air(new Vector3(centre.x, centre.y, Height));
-            DrawChannel(Air(end), sky, radius, age, grounded ? impact : 1f, seed, finalWave);
+            DrawChannel(air, joints, width, Air(end), sky, radius, age, grounded ? impact : 1f, seed, finalWave);
             DrawGrandCrown(sky, Air(end), age, grand, seed);
             foreach (Vector3 shield in contact.Shields) ShieldLight(Air(shield), age, seed);
         }
@@ -150,7 +151,8 @@ internal sealed partial class LightningDrawing : IDisposable
     /// <param name="strength">抵达这个接触点的亮度。</param>
     /// <param name="seed">同一个落点的固定种子。</param>
     /// <param name="finalWave">是否为第二波。</param>
-    private void DrawChannel(Vector2 end, Vector2 start, float radius, float age, float strength, int seed, bool finalWave)
+    internal static void DrawChannel(PixelWorldCanvas air, Vector2[] joints, float width, Vector2 end,
+        Vector2 start, float radius, float age, float strength, int seed, bool finalWave)
     {
         float length = end.y - start.y;
         if (length <= .5f) return;
@@ -168,7 +170,7 @@ internal sealed partial class LightningDrawing : IDisposable
             joints[index] = Vector2.Lerp(end, start, along) + new Vector2(bend * bendScale, 0f);
         }
 
-        if (age < .119f) DrawForks(length, bendScale, age, sway, seed);
+        if (age < .119f) DrawForks(air, joints, width, length, bendScale, age, sway, seed);
 
         float flash = 1f - Smooth(.026f, .116f, age);
         float contact = strength * (1f - Smooth(.053f, .097f, age));
@@ -191,7 +193,7 @@ internal sealed partial class LightningDrawing : IDisposable
             float hot = Max(foot, flash * .56f * Smooth(.33f, .75f, band));
             Vector2 from = Vector2.Lerp(joints[index], joints[index + 1], gap * .39f);
             Vector2 to = Vector2.Lerp(joints[index], joints[index + 1], 1f - gap * .32f);
-            DrawArc(air, from, to, thin + swelling * fromBand + footWidth * fromFoot,
+            AirArc(air, from, to, thin + swelling * fromBand + footWidth * fromFoot,
                 thin + swelling * toBand + footWidth * toFoot,
                 light * Lerp(Lerp(.77f, .91f, band), 1f, foot), hot, flash * band,
                 coreLimit: Lerp(1.94f, 3.75f, foot));
@@ -216,7 +218,8 @@ internal sealed partial class LightningDrawing : IDisposable
     /// <param name="age">接通后经过的世界秒数。</param>
     /// <param name="sway">主干偏向画布的左侧或右侧。</param>
     /// <param name="seed">同一个落点的固定种子。</param>
-    private void DrawForks(float length, float size, float age, float sway, int seed)
+    private static void DrawForks(PixelWorldCanvas air, Vector2[] joints, float width,
+        float length, float size, float age, float sway, int seed)
     {
         for (int branch = 0; branch < ForkRoots.Length; branch++)
         {
@@ -241,11 +244,19 @@ internal sealed partial class LightningDrawing : IDisposable
                 float kink = (Noise(seed, root * 7 + section + 113) - .5f) * 6f;
                 Vector2 next = origin + new Vector2(side * (span * Sqrt(along) + kink), drop * along);
                 float nextHalf = Lerp(Max(.75f, size), .39f, along) * Lerp(.60f, 1f, pulse);
-                DrawArc(air, previous, next, half, nextHalf, pulse * Lerp(1f, .56f, along));
+                AirArc(air, previous, next, half, nextHalf, pulse * Lerp(1f, .56f, along));
                 previous = next;
                 half = nextHalf;
             }
         }
+    }
+
+    /// <summary>世界法术与阵域共用雷弧的边缘和高亮，地表裁剪仍由各自的触点决定。</summary>
+    internal static void AirArc(PixelWorldCanvas canvas, Vector2 from, Vector2 to, float fromHalf, float toHalf,
+        float intensity, float heat = 0f, float edge = 0f, float coreLimit = 1.94f)
+    {
+        if (intensity < .025f) return;
+        canvas.Lightning(from, to, new Vector4(fromHalf, toHalf, intensity, heat), new Vector4(edge, coreLimit), false);
     }
 
     /// <summary>从亮芯向外铺蓝白底光，只有粗亮段的一侧短暂带暗缘。</summary>
@@ -265,7 +276,7 @@ internal sealed partial class LightningDrawing : IDisposable
         if (intensity < .025f) return;
         var state = new Vector4(fromHalf, toHalf, intensity, heat);
         if (material == SurfaceKind.Hidden)
-            canvas.Lightning(from, to, state, new Vector4(edge, coreLimit), false);
+            AirArc(canvas, from, to, fromHalf, toHalf, intensity, heat, edge, coreLimit);
         else
         {
             float reach = Max(fromHalf, toHalf) + Lerp(.85f, 3.45f, heat);

@@ -187,6 +187,35 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     /// <summary>提交这一帧的画面。</summary>
     internal IReadOnlyList<PixelDraw> Figures;
 
+    /// <summary>将按另一密度起稿的几何轮廓换算到本画布。只在本帧全部落笔后调用一次。</summary>
+    /// <param name="unitsPerTile">画稿中一格使用的长度。专用着色笔由调用者按实际画布像素提交。</param>
+    internal void PublishGeometry(float unitsPerTile)
+    {
+        float k = density / unitsPerTile;
+        for (int n = 0; n < points.Count; n++) points[n] *= k;
+        for (int n = 0; n < strokes.Count; n++)
+        {
+            var stroke = strokes[n];
+            switch (stroke.Kind)
+            {
+                case Mark.Disc:
+                case Mark.Box:
+                    strokes[n] = new Stroke(stroke.Kind, stroke.Shape * k, stroke.Color, stroke.Alpha);
+                    break;
+                case Mark.Lightning:
+                case Mark.LightningTrace:
+                    var state = stroke.State;
+                    state.x *= k;
+                    state.y *= k;
+                    var detail = stroke.Detail;
+                    detail.y *= k;
+                    strokes[n] = new Stroke(stroke.Kind, stroke.Shape * k, stroke.Color, stroke.Alpha, state, detail);
+                    break;
+            }
+        }
+        Publish();
+    }
+
     internal void Publish()
     {
         visible = true;

@@ -88,7 +88,7 @@ internal static partial class ArtifactAreaDrawing
     }
 
     /// <summary>实体压痕与弯折的暖色刻纹。</summary>
-    private static void Stamp(PixelWorldCanvas canvas, Vector3 origin, float size, ArtPalette colors, float opacity)
+    internal static void Stamp(PixelWorldCanvas canvas, Vector3 origin, float size, ArtPalette colors, float opacity)
     {
         Vector3 X(float x, float y) => origin + new Vector3(x * size, y * size * .72f);
         Quad(canvas, X(-1.05f, -.91f), X(.91f, -.91f), X(1.05f, .86f), X(-.91f, .99f), colors.Dark, opacity);

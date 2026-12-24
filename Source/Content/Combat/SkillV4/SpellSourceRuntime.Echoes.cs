@@ -44,7 +44,7 @@ internal sealed partial class SpellSourceRuntime
             }
             if (echo.Material == Lightning)
             {
-                Fork(sky, Pixel(echo.From), p, fade, t, 2.6f);
+                Fork(sky, Pixel(echo.From), p, (1 - t) * fade, FloorToInt(echo.Point.x * 7 + echo.Point.y));
                 continue;
             }
             if (echo.Material == Metal)
@@ -58,15 +58,16 @@ internal sealed partial class SpellSourceRuntime
             floor.Disc(p, size, size, ink.Face, fade * .23f);
             for (int n = 0; n < 24; n++)
             {
+                float grain = PixelFx.PixelMotion.Noise(23, n);
                 float phase = n * PI / 12;
                 Vector2 dir = Radial(phase);
-                Vector2 end = p + dir * size;
+                Vector2 end = p + dir * size * (.84f + .16f * grain);
                 Vector2 tangent = Vector2.Perpendicular(dir);
                 float sway = Sin(phase * 7 + t * 19);
                 switch (echo.Material)
                 {
                     case Water:
-                        floor.Bar(end, p + Radial(phase + .26f) * size, 2, ink.Flash, .8f * fade);
+                        floor.Bar(end, p + Radial(phase + .12f + grain * .14f) * size, 1 + grain, ink.Wisp, .8f * fade);
                         break;
                     case Wood:
                         var elbow = p + dir * size * .65f + tangent * (7 * sway);
@@ -75,10 +76,14 @@ internal sealed partial class SpellSourceRuntime
                         Shard(floor, elbow, dir * 8 + tangent * 5, tangent * 3, ink.Wisp, fade);
                         break;
                     case Fire:
+                        Vector2 ember = echo.Point + new Vector2(dir.x, -dir.y) * (size / Density * (.21f + .7f * grain));
+                        ArtifactAreaDrawing.Flame(sky, ember, (.32f + .65f * grain) * fade,
+                            (1.25f + 1.45f * grain + .56f * sway) * fade, sway * .4f, t * 2.5f + grain,
+                            fade, WorldSpellBrush.Density);
+                        break;
                     case Earth:
-                        bool flame = echo.Material == Fire;
-                        var foot = flame ? p + dir * size * (.4f + .56f * Repeat(n * .618f, 1)) : end;
-                        var tip = new Vector2(flame ? 4 * sway : dir.x * 6, flame ? -24 - 10 * sway : -28) * fade;
+                        var foot = end;
+                        var tip = new Vector2(dir.x * (4 + grain * 7), -19 - 21 * grain) * fade;
                         Shard(sky, foot + tip * .43f, tip * .65f, Vector2.right * 8, ink.Belly, .9f * fade);
                         Shard(sky, foot + tip * .48f, tip * .56f, Vector2.right * 5, ink.Ridge, fade);
                         Shard(sky, foot + tip * .35f, tip * .39f, Vector2.right * 2, ink.Wisp, fade);
@@ -87,5 +92,4 @@ internal sealed partial class SpellSourceRuntime
             }
         }
     }
-
 }

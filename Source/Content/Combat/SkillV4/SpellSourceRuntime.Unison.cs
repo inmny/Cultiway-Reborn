@@ -1,198 +1,150 @@
+using Cultiway.Content.Combat.BasicSpells.Lightning;
 using Cultiway.Content.Crafting;
 using Cultiway.Core.Visuals.WorldEffects;
+using PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Visuals.PixelFx.ArtifactCombatDrawing;
 using static UnityEngine.Mathf;
 using static Cultiway.Content.Combat.SkillV4.SpellV4Decorations;
+using Art = Cultiway.Content.Visuals.PixelFx.ArtifactAreaDrawing;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed partial class SpellSourceRuntime
 {
-    /// <summary>旗印随命中逐枚点亮。阵势在地面汇合，空中的雷云只在蓄势和实际落雷时出现。</summary>
+    /// <summary>法术主线程逐道提交。普通落雷与合阵共用同一条主干、岔路与余闪画法。</summary>
+    private static readonly Vector2[] channel = new Vector2[LightningDrawing.JointCount];
+
+    /// <summary>旗印压在地面，命中的旗位吐出同色灵雾。出手时雾头收拢，露出法体和接触点。</summary>
     private static void DrawUnison(PixelWorldCanvas floor, PixelWorldCanvas sky, in InscribedDevice d, double now, float clock)
     {
         var f = d.Field;
-        var centre = Pixel(f.Points[0]);
-        float radius = f.Extent * Density;
-        float level = Clamp01((float)d.Momentum / d.Pattern.Steps);
         float load = d.Remaining > 0 ? Clamp01((float)(now - d.BeginAt) / Max(.01f, d.Pattern.Prepare)) : 0;
-        float after = d.Released > 0 ? Clamp01(1 - (float)(now - d.LastRelease) * 2) : 0;
+        float age = d.Released > 0 ? (float)(now - d.LastRelease) : 10;
         float flash = 0;
         foreach (var echo in f.Echoes)
             if (echo.Burst) flash = Clamp01((float)((echo.End - now) / (echo.End - echo.Begin)));
-        float strength = Max(level, Max(flash, Max(after, load * .48f)));
-        if (strength <= 0) return;
-        floor.Disc(centre, radius, radius, "#181732", .32f * strength);
-        // 各旗向内托起对应材质的印。准备末招时，所有亮起的旗同时向本次瞄准点归拢。
         if (d.Colors != null)
         {
             float near = d.Momentum == d.Pattern.Steps - 1 ? load : 0;
             foreach (int i in f.Ring)
             {
                 if ((f.Sources & 1 << i) == 0) continue;
-                var ink = NodeInk(d, i);
-                bool lit = i <= d.Momentum;
-                float active = d.PreparingOutlet == i ? load : d.Outlet == i ? after : 0;
-                float light = Max(active, Max(lit ? 1 : 0, flash));
+                float active = d.PreparingOutlet == i ? load : d.Outlet == i ? Clamp01(1 - age * 2) : 0;
+                float light = Max(active, Max(i <= d.Momentum ? 1 : 0, flash));
                 if (light <= 0) continue;
-                var foot = Pixel(f.Points[i]);
-                var dir = (foot - centre).normalized;
-                var tangent = Vector2.Perpendicular(dir);
-                var stamp = centre + (foot - centre) * .73f;
-                float h = 30 + 16 * active + 5 * Sin(clock * 3 + i);
-                var top = stamp + Vector2.down * h;
-                floor.Disc(stamp, 31, 12, ink.Deep, .57f * light);
-                sky.Bar(stamp, top, 13, ink.Face, light * .28f);
-                sky.Bar(stamp, top, 2, ink.Wisp, light);
-                if (near > 0) Spiral(sky, top, Pixel(d.AimPoint), ink, near, .73f, 12, near);
-                Seal(sky, top, (23 + 7 * active) * light, 1, clock, light, ink, active);
-                for (int n = -1; n <= 1; n++)
+                var color = Pigment(NodeInk(d, i));
+                var stamp = Vector2.Lerp(f.Points[0], f.Points[i], .76f);
+                Art.Stamp(floor, stamp, 1.15f + .37f * active, color, light);
+                var inward = (f.Points[0] - stamp).normalized;
+                for (int j = 0; j < 4; j++)
                 {
-                    var p = foot + tangent * (n * 12) + Vector2.down * (30 + h);
-                    Shard(sky, p, Vector2.down * (23 - 8 * Abs(n)), Vector2.right * 5, ink.Face, light);
-                    Shard(sky, p, Vector2.down * (19 - 8 * Abs(n)), Vector2.right * 2, ink.Wisp, light);
+                    float t = Repeat(clock * .82f + j * .25f + i * .3f, 1);
+                    Vector3 at = (Vector3)stamp + Vector3.forward * (t * 3.4f) +
+                        (Vector3)inward * (t * t * 1.8f) + Vector3.right * (.43f * Sin(j * 4 + clock * 4));
+                    Art.Mist(sky, at, (Vector3)inward * t + Vector3.forward, .81f + .61f * active,
+                        .79f * (1 - t * .6f), clock + j, color, light * Sin(PI * t));
                 }
+                if (near > 0) Art.IntakeLane(floor, sky, stamp, d.AimPoint, 1.25f, near, clock, i, color, 1);
             }
         }
         if (d.Material != Lightning || d.Pattern.Targets == 0) return;
-        // 以阵眼上方为云心。云丘遮住远侧旗尖，露出近侧人物与各发落点。
-        float rise = Max(load, Max(after, SmoothStep(0, 1, flash * 2)));
+        float rise = Max(load, Max(Clamp01(1 - age * 2), SmoothStep(0, 1, flash * 2)));
         if (rise <= 0) return;
-        var eye = SkyEye(centre, radius);
-        float span = radius * (.24f + .82f * rise);
-        float roll = clock * 1.94f;
-        var cloud = new Ink("#15162a", "#252342", "#413972", "#847ed1", "#c4d9ff", "#f7fcff");
-        floor.Disc(centre, radius * 1.12f, radius, cloud.Deep, .35f * rise);
-        CloudMass(sky, eye, span, 39 * rise, 22, roll, cloud, rise, after, 1 - rise, 19);
-        var mouth = eye + new Vector2(0, 7);
-        sky.Disc(mouth, span * .61f, 14 * rise, cloud.Deep, rise);
-        for (int n = 0; n < 3; n++)
+
+        // 云层按实际阵域铺开，地影跟随云腹，短闪之间保留较暗的空隙。
+        var eye = SkyEye(f);
+        float span = f.Extent * Density * (.24f + .82f * rise);
+        var cloud = Palette(Lightning);
+        float pulse = Clamp01(1 - age * 6);
+        for (int i = -3; i <= 3; i++)
         {
-            float phase = clock * (1 + .25f * n) + n * PI * .67f;
-            Vector2 last = mouth;
-            for (int k = 1; k <= 16; k++)
-            {
-                float u = k / 16f;
-                var p = mouth + Radial(phase + u * 2.8f, .18f) * (u * span * .75f);
-                sky.Bar(last, p, 3.7f * (1 - u) + 1, cloud.Ridge, rise);
-                sky.Bar(last, p, 1.6f * (1 - u) + .5f, cloud.Wisp, rise * (.55f + after * .45f));
-                last = p;
-            }
+            var shadow = Pixel(f.Points[0]) + new Vector2(span * i * .23f, -span * (.31f + .09f * Sin(i * 5 + clock)));
+            floor.Disc(shadow, span * .42f, span * (.46f - .06f * Abs(i)), cloud.Deep, .12f * rise);
         }
-        sky.Disc(mouth, 21 * rise, 8 * rise, cloud.Flash, rise);
-        for (int sign = -1; sign <= 1; sign += 2)
+        CloudMass(sky, eye, span, 36 * rise, 21, clock * 1.9f, cloud, rise, pulse, 1 - rise, 19);
+        for (int i = 0; i < 6; i++)
         {
-            var rim = mouth + Vector2.right * (sign * span * .81f);
-            Fork(sky, mouth, rim, rise * (.38f + .62f * after), clock + sign, 2.2f);
+            float t = Repeat(clock * .64f + i * .17f, 1);
+            var mouth = eye + new Vector2((i - 2.5f) * span * .28f, 6 + 5 * Sin(clock * 3 + i));
+            sky.Disc(mouth, span * .23f, 9, cloud.Deep, .56f * rise);
+            if (t < .32f) Fork(sky, mouth, mouth + new Vector2(.26f * span, -14), rise * Sin(t * PI / .32f), i);
         }
-        if (after > .5f && flash <= 0)
-            Fork(sky, mouth, Pixel(d.AimPoint), after * 2 - 1, clock, 4.3f);
+        if (age < .25f && flash <= 0)
+            LightningDrawing.DrawChannel(sky, channel, float.MaxValue, Pixel(d.AimPoint), eye, 3.2f, age, 1, d.Released, false);
     }
 
-    /// <summary>给近处战场留出视野，云层高度随阵图变化。</summary>
-    private static Vector2 SkyEye(Vector2 centre, float radius) =>
-        centre + Vector2.down * Clamp(radius * .68f, 94, 205);
+    /// <summary>云口与雷击一同取阵眼上方的世界位置。</summary>
+    private static Vector2 SkyEye(ArrayField field) =>
+        Pixel(field.Points[0]) + Vector2.down * Clamp(field.Extent * Density * .68f, 94, 205);
 
-    /// <summary>由一次已结算的合击产生。旗光先贯入命中点，外圈沿结算半径展开，碎屑晚于亮芯落地。</summary>
+    /// <summary>光先收向实际落点，再分成各旗材质的翻卷和碎屑。地面另由共用的触地画法处理。</summary>
     private static void DrawBurst(PixelWorldCanvas floor, PixelWorldCanvas sky, in InscribedDevice d,
         ArrayEcho echo, float t, float fade)
     {
         var f = d.Field;
         var p = Pixel(echo.Point);
-        float reach = echo.Radius * Density;
-        float shock = 1 - Pow(1 - t, 5);
-        float r = reach * shock;
-        float heat = Pow(1 - t, 2);
+        float age = t * (float)(echo.End - echo.Begin);
+        float heat = 1 - SmoothStep(0, 1, Clamp01(age * 3.1f));
         bool thunder = echo.Material == Lightning;
-        var ink = Palette(echo.Material);
-        floor.Disc(p, reach * 1.05f, reach * 1.05f, ink.Deep, .57f * fade);
-        floor.Disc(p, r, r, ink.Face, .55f * fade);
+        if (thunder)
+        {
+            var crown = SkyEye(f);
+            for (int i = -1; i <= 1; i++)
+            {
+                float since = age - (i == 0 ? 0 : i < 0 ? .1f : .18f);
+                if (since is < 0 or > .27f) continue;
+                var origin = crown + Vector2.right * (i * f.Extent * Density * .49f);
+                LightningDrawing.DrawChannel(sky, channel, float.MaxValue, p, origin, i == 0 ? 9 : 4,
+                    since, 1, d.Released * 31 + i, true);
+            }
+        }
         foreach (int i in f.Ring)
         {
             if ((f.Sources & 1 << i) == 0) continue;
-            var root = Pixel(f.Points[i]);
-            var tint = NodeInk(d, i);
-            if (thunder) Fork(floor, root, p, heat, t + i, 2.2f);
-            else Spiral(floor, root, p, tint, t * 2, 1.18f + t * 1.6f, 24 * (1 - t), heat);
-        }
-        // 三层同心波的角速度和亮度各自衰减，五色沿用真实阵旗上的术式。
-        for (int i = 0; i < 60; i++)
-        {
-            var color = d.Colors == null ? ink : Palette(d.Colors[i * d.Colors.Length / 60]);
-            float a = i * PI / 30 + shock * 1.9f;
-            var dir = Radial(a);
-            var next = Radial(a + PI / 30);
-            float height = (12 + 16 * Sin(i * 17)) * heat;
-            var edge = p + dir * r;
-            floor.Bar(edge, p + next * r, 7, color.Face, fade);
-            floor.Bar(edge, p + next * r, 1.8f, color.Flash, fade);
-            floor.Bar(p + dir * r * .81f, p + next * r * .81f, 1.3f, "#ffe7ac", fade);
-            if (i % 2 != 0) continue;
-            var tangent = Vector2.Perpendicular(dir);
-            var shard = p + dir * (r * (.65f + Repeat(i * .257f, .32f))) +
-                Vector2.down * (Sin(t * PI) * (19 + 28 * Abs(Sin(i * 3))) + height);
-            Shard(sky, shard, dir * (6 + 29 * heat), tangent * 4, color.Ridge, fade);
-            Shard(sky, shard, dir * (4 + 17 * heat), tangent * 2, color.Flash, fade);
-        }
-        if (thunder)
-        {
-            var crown = SkyEye(Pixel(f.Points[0]), f.Extent * Density);
-            for (int i = -1; i <= 1; i++)
+            var color = Pigment(NodeInk(d, i));
+            if (thunder && heat > 0) Fork(floor, Pixel(f.Points[i]), p, heat, i);
+            var along = (f.Points[i] - echo.Point).normalized;
+            var across = Vector2.Perpendicular(along);
+            // 扬起的雾随冲击向外翻，脚下的尘屑留给地形决定。
+            for (int j = 0; j < 5; j++)
             {
-                var origin = crown + Vector2.right * (i * f.Extent * Density * .53f);
-                Fork(sky, origin, p, fade * (i == 0 ? 1 : .81f), t + i, (i == 0 ? 10 : 4) * (heat + .48f));
+                float grain = PixelMotion.Noise(i * 17, j);
+                float u = Clamp01((t - grain * .14f) * 1.25f);
+                float surge = 1 - Pow(1 - u, 4);
+                float width = echo.Radius * (.11f + .11f * grain);
+                float lift = echo.Radius * (.51f + .62f * grain) * Sin(Sqrt(u) * PI);
+                Vector2 shift = (along * (.26f + grain * .51f) + across * ((j - 2) * .1f)) * (echo.Radius * surge);
+                Vector3 point = (Vector3)(echo.Point + shift) + Vector3.forward * lift;
+                float opacity = Sin(PI * Sqrt(u)) * fade;
+                Art.Mist(sky, point, (Vector3)along + Vector3.forward * (2 - 3 * u),
+                    width * 1.6f, width, age + i + j, color, opacity * 1.26f);
+                Vector2 tip = Pixel(point);
+                sky.Box(tip.x, tip.y, 3 + grain * 4, 4 + grain * 5, color.Core, opacity);
             }
         }
-        else
-        {
-            var tip = p + Vector2.down * (reach * 1.53f * (1 - .46f * t));
-            sky.Bar(p, tip, 16 * heat, "#fff2ba", heat);
-            for (int i = 0; i < f.Ring.Length; i++)
-            {
-                var color = NodeInk(d, f.Ring[i]);
-                var last = p;
-                for (int n = 1; n <= 20; n++)
-                {
-                    float u = n / 20f;
-                    var band = Radial(i * 2 * PI / f.Ring.Length + 6 * u - t * 11, .22f);
-                    var end = Vector2.Lerp(p, tip, u) + band * reach * (.13f + .42f * u) * Sin(PI * u);
-                    sky.Bar(last, end, 10 * fade, color.Face, fade * .86f);
-                    sky.Bar(last, end, 5 * fade, color.Ridge, fade);
-                    sky.Bar(last, end, 1.5f, color.Flash, fade);
-                    last = end;
-                }
-            }
-        }
-        sky.Disc(p, reach * .74f, reach * .43f, ink.Wisp, .52f * heat);
-        sky.Disc(p, 36 * heat, 23 * heat, ink.Flash, fade);
-        Shard(sky, p, Vector2.right * (reach * .94f * heat), Vector2.down * 6, ink.Flash, fade);
+        if (heat <= 0) return;
+        var ink = Palette(echo.Material);
+        float size = echo.Radius * Density * heat;
+        sky.Disc(p, size * .52f, size * .35f, ink.Wisp, .46f * heat);
+        sky.Disc(p, size * .22f, size * .16f, ink.Flash, heat);
+        Shard(sky, p, Vector2.right * size, Vector2.down * 6, ink.Flash, heat);
     }
 
-    /// <summary>电弧固定两端，主干分出更细的侧枝。折点按世界时间分段变化。</summary>
-    private static void Fork(PixelWorldCanvas canvas, Vector2 from, Vector2 to, float opacity, float time, float width)
+    /// <summary>沿稳定的折点传导，白芯先退，细段稍晚熄灭。</summary>
+    private static void Fork(PixelWorldCanvas canvas, Vector2 from, Vector2 to, float opacity, int seed)
     {
-        if (opacity < .03f) return;
         var axis = to - from;
         var normal = Vector2.Perpendicular(axis.normalized);
-        float span = Min(27, axis.magnitude * .12f);
-        float seed = Floor(time * 11) + from.x * .039f;
+        float span = Min(23, axis.magnitude * .19f);
         Vector2 last = from;
-        for (int n = 1; n <= 16; n++)
+        for (int n = 1; n <= 15; n++)
         {
-            float u = n / 16f;
-            float noise = Sin(n * 3.71f + seed) * .63f + Sin(n * 11.92f + seed * 5.2f) * .37f;
-            var p = Vector2.Lerp(from, to, u) + normal * (noise * span * Sin(u * PI));
-            float size = width * (.76f + .24f * noise);
-            canvas.Lightning(last, p, new Vector4(size, size * 1.17f, opacity, .96f), new Vector4(1, size * .62f), false);
-            if (n % 4 == 1 && width > 2)
-            {
-                var branch = normal * (n % 8 == 1 ? span : -span);
-                var elbow = p + axis * .12f + branch;
-                canvas.Lightning(p, elbow, new Vector4(size * .51f, 1, opacity, .5f), new Vector4(.6f, 1), false);
-                canvas.Lightning(elbow, elbow + branch * 1.1f + axis * .04f,
-                    new Vector4(1, .35f, opacity, .4f), new Vector4(.5f, 1), false);
-            }
+            float u = n / 15f;
+            float noise = PixelMotion.Noise(seed, n);
+            var p = Vector2.Lerp(from, to, u) + normal * ((noise - .5f) * span * Sin(u * PI));
+            float width = (.85f + 2.3f * noise) * opacity;
+            LightningDrawing.AirArc(canvas, last, p, width, width * .68f, opacity, opacity * .86f, .6f);
             last = p;
         }
     }

@@ -12,9 +12,9 @@ internal static partial class ArtifactAreaDrawing
 {
     private static readonly Vector2[] triangle = new Vector2[3];
     private static readonly Vector2[] panel = new Vector2[4];
-    private static readonly ArtPalette Glass = new("#123044", "#377dab", "#7beffa", "#e2fffc");
+    internal static readonly ArtPalette Glass = new("#123044", "#377dab", "#7beffa", "#e2fffc");
     private static readonly ArtPalette Brass = new("#43312c", "#995234", "#f3a95d", "#fff1bd");
-    private static readonly ArtPalette Jade = new("#213a32", "#378c67", "#83e2ae", "#e1ffb9");
+    internal static readonly ArtPalette Jade = new("#213a32", "#378c67", "#83e2ae", "#e1ffb9");
     private static readonly ArtPalette Ash = new("#33252a", "#984037", "#ed7357", "#ffd88e");
     private static readonly ArtPalette Indigo = new("#272741", "#5754a4", "#a899fb", "#f0ddff");
     private static readonly ArtPalette Fire = new("#442321", "#ab492b", "#ff9a3d", "#fff2a0");

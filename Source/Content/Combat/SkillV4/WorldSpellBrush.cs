@@ -20,7 +20,8 @@ internal sealed partial class WorldSpellBrush : ISpellBrush, ISpellGroupBrush, I
 {
     /// <summary>原版法体画层把一格高度投到地图纵轴上的距离。</summary>
     internal const float HeightProjection = .83f;
-    private const float Density = 12f;
+    /// <summary>四代法体和常驻阵图在地图上共用的每格像素数。</summary>
+    internal const float Density = 12f;
     private const float WaterRise = .17f, WaterDrain = .24f;
     private readonly Transform root;
     internal Transform Root => root;
