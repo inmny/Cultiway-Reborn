@@ -127,7 +127,10 @@ internal static class ActorJournal
             string.Format(T("FortuneBorn"), q.MaxValue, q.Burden));
         list.Add(Icon("iconWakan"), T("FortuneSources"), string.Format(T("FortuneSourceValues"),
             fate.SkyRatio, fate.LandRatio, fate.SocietyRatio));
-        list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
+        if (OpportunityWorld.Current.Chosen.TryGetValue(actor.id,out var destiny))
+            list.Add(Icon("iconCultivation"), T("Mandate") + " · " + (destiny.Source ?? T("MandateBorn")),
+                string.Format(T("MandateDetail"),destiny.Credit, Math.Max(0,destiny.Until-FortuneWorld.Current.Month)));
+        else list.Add(Icon("iconCultivation"), T("FortuneLast"), last);
         var id = actor.id;
         string action = q.Blessed ? "FortuneUsed" : q.Value >= cap ? "FortuneFull" :
             fate.LandRatio <= 0 ? "FortuneDry" : "FortuneOffer";

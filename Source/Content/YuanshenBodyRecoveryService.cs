@@ -210,7 +210,7 @@ public static class YuanshenBodyRecoveryService
             return false;
         }
 
-        bool succeeded = state.voluntary || Fortune.Chance(source, FortuneUse.Contest, state.success_chance, target.GetExtend());
+        bool succeeded = state.voluntary || Fortune.Chance(source, FortuneUse.Contest, state.success_chance, target.GetExtend(), possession: true);
         if (!succeeded)
         {
             FailPossession(source, target, state.token);

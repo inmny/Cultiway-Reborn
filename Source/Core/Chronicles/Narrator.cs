@@ -120,6 +120,10 @@ public sealed partial class Narrator
         }
         string where = includePlace && style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
             ? "在" + place : "";
+        if (f.Kind=="Reveal") return f.Subject + "留下的洞府重现于世";
+        if (f.Kind=="Mandate") return name + where + "得天地眷顾";
+        if (f.Kind=="Relic") return name + where + "取得" + f.Subject + "留下的法宝";
+        if (f.Kind=="Succession") return name + where + "承了" + f.Subject + "的衣钵";
         if (f.Kind is "Fortune" or "IllFortune")
             return name + where + (f.Kind == "Fortune" ? "转危为安" : "遭逢厄运") +
                 "（" + ("Cultiway.Profile.Fortune" + f.Subject).Localize() + "）";

@@ -1,0 +1,22 @@
+// 让一名散修在现场感知，师父和另一位无关修士在感知范围外同一落脚点。
+var far=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.damage_units&&!t.Type.block&&t.region!=null&&
+    !t.hasBuilding()&&t.isSameIsland(door)&&Math.Abs(t.x-door.x)+Math.Abs(t.y-door.y)>=35)
+    .OrderBy(t=>Math.Abs(t.x-door.x)+Math.Abs(t.y-door.y)).First();
+var mentor=Human(far,2,"明月道人");
+var stranger=Human(far,2,"旁观者");
+var pupil=Human(World.world.GetTile(door.x,door.y-1),1,"江迟");
+pupil.E.AddRelation(new MasterApprenticeRelation{Master=mentor.E,ApprenticeTime=(float)World.world.getCurWorldTime()});
+var known=(IDictionary)Read(site,"Reports");
+var start=World.world.getCurWorldTime();
+var clock=Read(space,"Clock");
+double local=(double)Read(clock,"LocalTime");
+Call(clock,"SetPaused",true);
+Config.paused=false;
+await Game.WaitUntil(()=>World.world.getCurWorldTime()-start>3,600);
+Check(known.Count==0 && (double)Read(clock,"LocalTime")==local,"独立停表时不得外派或推进");
+Call(clock,"SetPaused",false);
+await Game.WaitUntil(()=>known.Contains(pupil.Base.id),1000);
+Config.paused=true;
+var delta=Math.Abs(mentor.Base.current_tile.x-door.x)+Math.Abs(mentor.Base.current_tile.y-door.y);
+Check(delta>23 && known.Contains(mentor.Base.id) && !known.Contains(stranger.Base.id),"不得远程全知");
+return new{delta,known=known.Count,local,now=(double)Read(clock,"LocalTime")};

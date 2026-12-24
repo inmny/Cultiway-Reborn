@@ -157,6 +157,8 @@ internal sealed partial class SubWorldSimulation
     {
         CheckOutpost(runtime);
         if (runtime.Clock.IsPaused) return;
+        var claim = OpportunityWorld.Current.Active(runtime.InstanceId);
+        claim?.Present.Clear();
         bool occupied = false;
         foreach (var visitor in worlds.GetVisitors(runtime).ToArray())
         {
@@ -192,6 +194,7 @@ internal sealed partial class SubWorldSimulation
                 if (!runtime.Tasks.IsRunning(visitor.Local, ActorTaskPlan.Withdraw)) runtime.TryWithdraw(visitor.Local);
                 continue;
             }
+            if (claim != null && Approach(claim, runtime, visitor.Actor, visitor.Local)) continue;
             if (runtime.Layer != null && runtime.Layer.InterruptedHarvest.Remove(visitor.Actor.id, out int resource) &&
                 runtime.TryGather(visitor.Local, resource)) continue;
             if (runtime.WithdrawalFailures.ContainsKey(visitor.Local))
@@ -203,6 +206,11 @@ internal sealed partial class SubWorldSimulation
                 !Explore(worlds, runtime, visitor.Actor, visitor.Local) &&
                 !ContinueBuilding(runtime, visitor.Actor, visitor.Local))
                 runtime.TryWithdraw(visitor.Local);
+        }
+        if (claim != null)
+        {
+            ResolveVisits(worlds,runtime,claim);
+            return;
         }
         if (runtime.Layer?.Parent > 0 || occupied || travelling.ContainsValue(runtime.InstanceId) || runtime.Clock.IsPaused) return;
         var gate = World.world.buildings.get(runtime.EntranceId);

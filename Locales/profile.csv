@@ -472,6 +472,10 @@ Cultiway.Profile.FortuneCraft,制作,Crafting
 Cultiway.Profile.FortuneDefense,交锋,Combat
 Cultiway.Profile.FortuneSurvival,避劫,Survival
 Cultiway.Profile.FortuneContest,争机,Contest
+Cultiway.Profile.FortuneInherit,认主,Recognition
+Cultiway.Profile.Mandate,天命,Mandate
+Cultiway.Profile.MandateBorn,应运而生,Born under an omen
+Cultiway.Profile.MandateDetail,天地余泽 {0:0.#} · 余 {1} 月,Favor {0:0.#} · {1} months left
 Cultiway.Profile.FortuneBlood,血脉,Bloodline
 Cultiway.Profile.FortuneGrowth,繁育,Growth
 Cultiway.Profile.FortuneDiscovery,发现,Discovery

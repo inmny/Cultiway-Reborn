@@ -83,7 +83,7 @@ def digest(path):
     return hashlib.sha256((path/'map.wbox').read_bytes()).hexdigest()
 
 
-def run(plan, save, output, name='default'):
+def run(plan, save, output, name='default', *, setup=None):
     plan = dict(plan)
     validate(plan)
     if bool(plan.get('template')) == bool(save):
@@ -112,7 +112,12 @@ def run(plan, save, output, name='default'):
                 raise ValueError('复制期间输入改变')
         write(folder/'plan.json',plan)
         script = folder/'run.script'
-        script.write_text(read(HERE/'run.script').replace('__FOLDER__',str(folder).replace('"','""')), encoding='utf-8')
+        text = read(HERE/'run.script')
+        if setup is not None:
+            if plan['mode'] != 'prepared':
+                raise ValueError('额外的场景准备仅适用于构造组')
+            text = setup(text)
+        script.write_text(text.replace('__FOLDER__',str(folder).replace('"','""')), encoding='utf-8')
         case = dev(name, 'run', script, '--timeout', plan['timeout'] + 60)
         inputs = Path(case['evidence']).parents[1] / 'inputs.json'
         snapshot = json.loads(read(inputs))['sha256']

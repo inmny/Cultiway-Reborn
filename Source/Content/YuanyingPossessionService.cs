@@ -144,7 +144,7 @@ public static class YuanyingPossessionService
         }
 
         SoulContestResult contest = SoulContestResolver.Resolve(sourceExtend, target.GetExtend());
-        if (!Fortune.Chance(sourceExtend, FortuneUse.Contest, contest.SuccessChance, target.GetExtend()))
+        if (!Fortune.Chance(sourceExtend, FortuneUse.Contest, contest.SuccessChance, target.GetExtend(), possession: true))
         {
             CombatStatusEffects.ApplyStatus(
                 target,

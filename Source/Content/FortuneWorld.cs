@@ -73,6 +73,7 @@ public sealed class FortuneWorld
 
     internal static void Initialize(WorldSaveCoordinator saves)
     {
+        OpportunityWorld.Initialize(saves);
         saves.World.Register(new SaveSection<MapBox, FortuneWorld>("fortune", "天地气运", 1,
             _ => Current, (_, x) => Current = x, x => x.Validate()) { BeforeActors = true });
         saves.WorldCleared += () => Current = new();
@@ -225,6 +226,7 @@ public sealed class FortuneWorld
             }
             Ground(field);
             Society();
+            OpportunityWorld.Current.Month(this);
             ExperimentSession.Current?.Add("fortune.month",1);
         }
     }

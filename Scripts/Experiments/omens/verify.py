@@ -1,0 +1,102 @@
+"""独立游戏内组装机缘场景。准备与对照只读取输入副本。"""
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from run import read, write, dev, digest, run
+
+CASES = {
+    "origins": (),
+    "opening": ("legacy", "door"),
+    "vault": ("save", "legacy"),
+    "rumor": ("legacy", "door"),
+    "contest": ("legacy", "door", "fund"),
+    "gather": ("legacy", "door", "fund"),
+    "destiny": ("save",),
+    "prepare": ("save",),
+    "reload": ("save",),
+}
+
+
+def script(key):
+    return ''.join(read(HERE / (part + '.inc')) for part in ('people', *CASES[key])) + read(HERE / (key + '.script'))
+
+
+def exercise(key, output, name, sample=None):
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        directory = Path(tmp)
+        text = script(key)
+        if key == 'reload':
+            for label in ('sleep', 'awake'):
+                saved = output / label / 'sample-0'
+                local = directory / label
+                shutil.copytree(saved, local)
+                if digest(local) != digest(saved):
+                    raise ValueError('回读样本复制时发生变化')
+                text = text.replace('__' + label.upper() + '__', str(local).replace('"', '""'))
+        if '__SAMPLE__' in text:
+            local = directory / 'input'
+            shutil.copytree(sample, local)
+            if digest(local) != digest(sample):
+                raise ValueError('样本复制时发生变化')
+            text = text.replace('__SAMPLE__', str(local).replace('"', '""'))
+        source = directory / 'verify.script'
+        source.write_text(text, encoding='utf8')
+        result = dev(name, 'run', source, '--timeout', '360')['result']['Result']
+        write(output / (key + '.json'), result)
+        if key == 'prepare':
+            shutil.copytree(result['input'], output / 'base')
+
+
+def compare(root, name):
+    # 产生唯一的区别。对照组保留封存状态，实验组允许已有的同一处遗藏自行成熟。
+    site = int(json.loads(read(root / 'prepare.json'))['site'])
+    groups = []
+    for label in ('sleep', 'awake'):
+        def setup(text):
+            return text.replace('    // __PREPARED_SETUP__', f'''
+    var type=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.OpportunityWorld");
+    var omens=AccessTools.Property(type,"Current").GetValue(null);
+    var sites=(System.Collections.IDictionary)AccessTools.Field(type,"Sites").GetValue(omens);
+    object origin=sites[{site}L];
+    if(origin==null)throw new Exception("未找到遗址");
+    if ({str(label == 'sleep').lower()})AccessTools.Field(origin.GetType(),"Prepared").SetValue(origin,true);''').replace('    // __PREPARED_PROBE__', '''
+    var summary=Newtonsoft.Json.JsonConvert.SerializeObject(new{origin,sites=sites.Count,patrons=((System.Collections.IDictionary)AccessTools.Field(type,"Chosen").GetValue(omens)).Count,regions=((System.Collections.IDictionary)AccessTools.Field(type,"Regions").GetValue(omens)).Count});''').replace('/*__PREPARED_FIELDS__*/', 'summary,')
+        plan = dict(mode='prepared', seconds=3600, daySeconds=.1, timeout=1200, sample=36, detail=2,
+                    save=True, seed=82417, speed='x40')
+        result = run(plan, root/'base', root/label, name, setup=setup)
+        groups.append(result)
+    previous, current = groups
+    if (previous['source']['sha256'] != current['source']['sha256'] or
+            previous['run']['samples'][0]['values'] != current['run']['samples'][0]['values'] or
+            previous['run']['steps'] != current['run']['steps']):
+        raise ValueError('输入样本、初始普查或逻辑步数不一致')
+    if json.loads(previous['summary'])['origin']['Published']:
+        raise ValueError('对照组提前显露')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('case', choices=[*CASES, 'compare', 'check'])
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--sample', type=Path)
+    parser.add_argument('--name', default='default')
+    args = parser.parse_args()
+    root = args.output.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    if args.case == 'compare':
+        compare(root, args.name)
+    elif args.case == 'prepare' and args.sample is None:
+        parser.error('prepare 需要 --sample 指向社区样本')
+    else:
+        for case in ([k for k in CASES if k not in ('prepare', 'reload')] if args.case == 'check' else [args.case]):
+            exercise(case, root, args.name, args.sample)
+
+
+if __name__ == '__main__':
+    main()

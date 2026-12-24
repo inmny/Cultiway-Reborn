@@ -85,6 +85,17 @@ internal sealed partial class WonderField
         internal readonly int Plants = plants;
     }
 
+    /// <summary>新图奇观和后来显露的地点共用当地灵脉的朝向、纯度与地貌构造。</summary>
+    internal static RegionLayout Compose(int seed, Profile profile, float[] weights, SpiritVeinLocalInfo info, int complexity)
+    {
+        var layout = RegionLayout.Plan(seed, (int)profile.Benefit, weights,
+            Mathf.Atan2(info.FlowY, info.FlowX), complexity, 64 + 16 * complexity, true);
+        layout.Composition = RegionComposition.Plan(layout, seed, (int)profile.Shape,
+            info.Composition.water, info.Purity, info.Leakage, 0);
+        PopulateShapes(layout);
+        return layout;
+    }
+
     internal static readonly Profile[] Profiles =
     {
         new(SiteBenefit.Mountain, SpiritEyeManifestation.WindEye, 19,
@@ -184,15 +195,12 @@ internal sealed partial class WonderField
             }
             var site = new NaturalSite { Tile = point.tile_id, Seed = random.Next(), Benefit = profile.Benefit, LayoutVersion = 3 };
             int complexity = Mathf.Clamp(Mathf.RoundToInt(info.Convergence + info.FillRatio) + random.Next(2), 0, 2);
-            site.Layout = RegionLayout.Plan(site.Seed, (int)site.Benefit, weights,
-                Mathf.Atan2(info.FlowY, info.FlowX), complexity, 64 + 16 * complexity, true);
-            var plan = RegionComposition.Plan(site.Layout, site.Seed, (int)profile.Shape,
-                info.Composition.water, info.Purity, info.Leakage, 0);
-            site.Layout.Composition = plan;
+            site.Layout = Compose(site.Seed, profile, weights, info, complexity);
+            var plan = site.Layout.Composition;
             // 让首轮三种主体各保留其典型轮廓，承载方式仍可交叉。
             if (i < Profiles.Length && random.Next(3) != 0 && profile.Shape == Landform.Terraces)
                 plan.Space = RegionSpace.Floating;
-            PopulateShapes(site.Layout);
+
             var gate = Profiles[plan.Foundation % Profiles.Length].Gate();
             site.Entrance = SubWorldSimulation.OpenNaturalSite(ModClass.I.SubWorldManager, point, site.Seed,
                 gate, profile.Interior().id, site.Layout);

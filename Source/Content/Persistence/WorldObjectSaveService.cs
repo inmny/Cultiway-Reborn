@@ -286,6 +286,8 @@ internal static partial class WorldObjectSaveService
             if (entity.TryGetComponent(out ActorBinder actor)) actor.AE.MarkCultiwayStatsDirty();
             if (entity.HasComponent<YuanshenNodeState>()) YuanshenNodeLockService.RegisterNode(entity);
         }
+        foreach (var item in Loaded.Values)
+            if (!item.IsNull && item.TryGetComponent(out RelicSeal seal)) OpportunityWorld.Current.Connect(item, seal);
         RemoveUnsupportedSpiritAvatars();
         MagicWebManager.Instance.RestoreWorldSave(pendingLoad.MagicWeb, Resolve, Report);
         RestoreRuntimeIndexes();

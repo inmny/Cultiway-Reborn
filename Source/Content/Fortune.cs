@@ -8,7 +8,7 @@ using Cultiway.Utils.Extension;
 namespace Cultiway.Content;
 
 /// <summary>会进入个人档案的用途编号，新增项只向后追加。</summary>
-public enum FortuneUse { Practice = 1, Breakthrough, Study, Craft, Defense, Survival, Contest, Blood, Growth, Discovery, Blessing }
+public enum FortuneUse { Practice = 1, Breakthrough, Study, Craft, Defense, Survival, Contest, Blood, Growth, Discovery, Blessing, Inherit }
 
 /// <summary>一次正式机会的主线程上下文。只读检查不会取号。线程只接收 FortuneSample。</summary>
 public readonly struct Fortune
@@ -20,6 +20,7 @@ public readonly struct Fortune
     private readonly long person, space;
     private readonly float price, allowed;
     private readonly FortuneUse use;
+    private readonly OpportunityWorld.Destiny patron;
     public readonly double Influence;
     public readonly float Capacity;
     public readonly double Environment, Patronage;
@@ -50,6 +51,8 @@ public readonly struct Fortune
     {
         if (evt.Kind != Core.Progression.ProgressionKind.Major || evt.Mode != Core.Progression.ProgressionMode.Natural ||
             evt.ToLevel <= evt.FromLevel) return;
+        OpportunityWorld.Current.Record(evt.Actor, false, 1 + evt.ToLevel);
+        OpportunityWorld.Current.Sustain(evt.Actor,true);
         var source = new Fortune(evt.Actor, FortuneUse.Breakthrough);
         var pool = source.organization ?? source.land;
         if (pool != null) pool.Stock.RefillAndMeasure(1 + evt.ToLevel);
@@ -58,6 +61,9 @@ public readonly struct Fortune
     /// <summary>真死才归还已积累余额，不在降层、附体和迁居时生成遗泽。</summary>
     internal static void Depart(ActorExtend actor)
     {
+        OpportunityWorld.Current.Release(actor);
+        OpportunityWorld.Current.Record(actor, true, 1);
+        OpportunityWorld.Current.Deposit(actor, false);
         if (!actor.TryGetComponent(out Qiyun q) || q.MaxValue <= 0 || q.Value <= 0) return;
         var source = new Fortune(actor, FortuneUse.Growth);
         if (source.land == null) return;
@@ -107,6 +113,7 @@ public readonly struct Fortune
         {
             FortuneUse.Breakthrough => (24f, .9),
             FortuneUse.Survival => (40f, 1d),
+            FortuneUse.Inherit => (24f, 1d),
             FortuneUse.Contest => (32f, .9),
             FortuneUse.Defense => (.4f, .12),
             FortuneUse.Practice => (1f, .32),
@@ -118,6 +125,14 @@ public readonly struct Fortune
         Patronage = .16 * Affinity(owner, organization);
         double personalShare = 1.25 * personal.Value / (70 + Capacity);
         double luck = personalShare + Environment + Patronage - .016 * personal.Burden;
+        if (space == 0) luck += OpportunityWorld.Current.Resonance(actor, kind);
+        patron = null;
+        if (kind is FortuneUse.Study or FortuneUse.Discovery or FortuneUse.Breakthrough or FortuneUse.Practice or FortuneUse.Growth &&
+            OpportunityWorld.Current.Chosen.TryGetValue(person,out var fate) && fate.Credit>0 && fate.Until>world.Month)
+        {
+            patron = fate;
+            luck += Math.Min(.32, fate.Credit*.04) * (OpportunityWorld.Element(actor)==fate.Element ? 1 : .6);
+        }
         double budget = Math.Min(personal.Value, Math.Max(0, .10 * Capacity - personal.Spent));
         if (price >= 20) budget = personal.Value;
         if (luck < 0) budget = personal.Burden;
@@ -133,7 +148,7 @@ public readonly struct Fortune
 
     /// <summary>抽取一次有实际后果的结果，双方只比较同一分位。作用方和承受方须在同一世界。</summary>
     public static bool Chance(ActorExtend actor, FortuneUse use, double p, ActorExtend rival = null,
-        bool positive = true)
+        bool positive = true, bool possession = false)
     {
         if (!(p > 0) || p >= 1) return p >= 1;
         var a = new Fortune(actor,use);
@@ -145,8 +160,7 @@ public readonly struct Fortune
         // 同向贡献只由实际较强的一方承担；反向厄运可以单独造成转折。
         bool payOther = contest && Math.Abs(b.Influence) > Math.Abs(a.Influence);
         a.Settle(changed && !payOther);
-        // 强夺他人躯体会背负厄运，主动让渡不经过争夺判定。
-        if (use == FortuneUse.Contest && contest && result)
+        if (possession && contest && result)
         {
             ref var winner = ref actor.E.GetComponent<Qiyun>();
             winner.Burden = Math.Min(100, winner.Burden + 24);
@@ -220,6 +234,12 @@ public readonly struct Fortune
             // 组织和地脉对已发生的转机提供有限分担，余额不足由本人支付。
             double help = organization == null ? 0 : organization.Stock.Take(cost * Patronage);
             if (land != null) help += land.Stock.Take(cost * Environment);
+            if (patron!=null)
+            {
+                double extra = Math.Min(patron.Credit,(cost-help)*.45);
+                patron.Credit -= extra;
+                help += extra;
+            }
             result.Value = Math.Max(0, result.Value - (float)(cost - help));
             result.Spent += cost;
             if (sky != null) world.Returned += sky.Stock.RefillAndMeasure(cost * .1);

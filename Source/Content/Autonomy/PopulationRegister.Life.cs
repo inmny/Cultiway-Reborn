@@ -245,6 +245,7 @@ internal static partial class PopulationRegister
             // 新生儿已有永久编号，显化沿用人物查询的先天资料。未轮到的天赋随编号保留。
             var ordinary = new MemberSample(16, Mix(child.Subspecies, book.Month, 7));
             var newborn = child.Units[0];
+            OpportunityWorld.Current.Newborn(city.getTile(), newborn.First, newborn.End, child.Subspecies,book.Month);
             for (long id = newborn.First; id < newborn.End && (rarePlaces > 0 || places > 0); id++)
             {
                 bool gifted = child.PersonalSeed(id) % 2048 == 0 ||

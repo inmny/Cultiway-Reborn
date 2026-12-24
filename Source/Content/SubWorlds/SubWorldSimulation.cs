@@ -62,6 +62,7 @@ internal sealed partial class SubWorldSimulation
         }
         if (time < nextCreation || WorldboxGame.I.SpiritVeins?.IsReady != true) return;
         nextCreation = time + 8;
+        OpportunityWorld.Current.OpenReady(worlds, time);
         PopulateWorld(worlds);
         foreach (Sect sect in WorldboxGame.I.Sects)
             if (!domains.ContainsKey(sect.getID()) && !opening.Contains(sect.getID())) ConsiderOpening(worlds, sect);

@@ -1,0 +1,16 @@
+Focus(door,13);
+Config.paused=false;
+await Game.WaitUntil(()=>World.world.getCurWorldTime()>(double)Read(site,"Opening")+1.1,400);
+Config.paused=true;
+await Shot("open");
+MoveCamera.instance.forceZoom(37f);
+await Shot("far");
+Check((bool)Call(manager,"ObserveEntrance",door.building),"观察");
+var core=(int)Read(site,"Core");
+var grid=Read(space,"Grid");
+int x=(int)Call(grid,"GetX",core), y=(int)Call(grid,"GetY",core);
+Call(manager,"LocateHistory",Read(site,"Space"),x,y);
+MoveCamera.instance.forceZoom(12f);
+await Shot("core");
+Check((bool)Read(site,"HasItem") && (long)Read(site,"Gate")==door.building.getID(),"原物与门基");
+return new{core,x,y,spell=Read(site,"Spell"),gate=Read(site,"Gate")};

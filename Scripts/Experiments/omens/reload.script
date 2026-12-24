@@ -1,0 +1,16 @@
+var folders=new[]{@"__SLEEP__",@"__AWAKE__"};
+var observations=new List<object>();
+foreach(string f in folders)
+{
+    await Load(f);
+    var anchor=sites[1L];
+    var vaults=sites.Values.Cast<object>().Where(s=>(bool)Read(s,"HasItem")).Count();
+    bool held=anchor!=null && (bool)Read(anchor,"HasItem");
+    if(f==folders[0])Check(held && !(bool)Read(anchor,"Published"),"对照组丢失封存原物");
+    if(anchor!=null && (bool)Read(anchor,"Closed"))Check(!held && (long)Read(anchor,"Keeper")>0,"已领取遗物重复");
+    int bytes=System.Text.Encoding.UTF8.GetByteCount(Newtonsoft.Json.JsonConvert.SerializeObject(events));
+    var archive=Cultiway.Core.Chronicles.WorldChronicle.Book;
+    var facts=archive.Read("estate:1").Select(p=>p.Kind).ToArray();
+    observations.Add(new{bytes,vaults,sites=sites.Count,facts,held,skipped=Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.Count});
+}
+return observations;

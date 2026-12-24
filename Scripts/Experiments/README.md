@@ -302,3 +302,19 @@ python3 Scripts/Experiments/fortune/verify.py reload "$DEV_WORKDIR/fortune"
 ```
 
 完整验收口径见[天地人气运](../../Doc/规划/化神阶段/天地人气运.md)。check 顺序运行并行与数学检查、地域和组织、人物志与地图、正式进阶与生产、跨界以及亿人名册。检查脚本由驱动替换输入占位符。compare 以存档摘要、速度、时长、日长、随机种子配对。样本目录中的 sample.json 是实验元数据，存储统计不含此文件。
+
+## 天地机缘和遗府
+
+先启动独立副本。下列命令在仓库根目录运行，输出目录放在本次独立实验临时区。验收准备、限额和实际效果见[天地机缘与异象](../../Doc/规划/机缘道统/天地机缘与异象.md)。
+
+```bash
+python3 Scripts/Experiments/omens/verify.py check "$DEV_WORKDIR/checks"
+python3 Scripts/Experiments/fortune/verify.py prepare "$DEV_WORKDIR/community"
+python3 Scripts/Experiments/omens/verify.py prepare "$DEV_WORKDIR/pair" --sample "$DEV_WORKDIR/community/seed/sample-0"
+python3 Scripts/Experiments/omens/verify.py compare "$DEV_WORKDIR/pair"
+python3 Scripts/Experiments/omens/verify.py reload "$DEV_WORKDIR/pair"
+```
+
+check 将 people、save、legacy、door 和 fund 中需要的共用段与各场景拼接。也可将 check 换成 origins、opening、vault、rumor、contest、gather 或 destiny。欲核对跨层追逐，在同一独立环境执行 UiTests/verify_wonder_pursuit.script。名册额外覆盖随气运的 residents.script 进行。每个 case 都有脚本预置或主动加速，勿用作自然发生率估计。
+
+compare 按相同的 base 读两份输入，控制第一处遗址在本轮保持封存，另一组允许正常显露。两边都运行完整模拟，输出 summary 内的 origin 记录了地点、已获消息、接触和结果。目录体积要排除 sample.json。对照包含后续人口和世界差异，不是单项开销测量。

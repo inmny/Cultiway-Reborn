@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Newtonsoft.Json;
+
+namespace Cultiway.Content;
+
+/// <summary>地域只登记发生过的变动。修行、妖修与战乱共享积累、消散、共鸣和供给。</summary>
+internal sealed partial class OpportunityWorld
+{
+    public sealed class Tide
+    {
+        public int Tile, Element;
+        public double Bloom, Wild, Loss;
+        public long Last;
+        [JsonIgnore] public double Peak => Math.Max(Bloom, Math.Max(Wild, Loss));
+    }
+
+    public Dictionary<int, Tide> Regions = new();
+    private static int Cell(WorldTile tile) => (tile.x >> 5) | (tile.y >> 5) << 16;
+
+    internal void Record(ActorExtend owner, bool death, int strength)
+    {
+        var actor = owner.Base;
+        if (actor.current_tile == null || ModClass.I.SubWorldManager?.IsAway(actor) == true) return;
+        bool wild = owner.HasCultisys<Yao>();
+        if (death && !wild && !actor.asset.civ) return;
+        WorldTile tile = actor.current_tile;
+        int key = Cell(tile);
+        if (!Regions.TryGetValue(key, out var tide))
+            Regions.Add(key, tide = new Tide { Tile = tile.tile_id, Element = Element(owner) });
+        if (death) tide.Loss = Math.Min(60, tide.Loss + strength);
+        else if (wild) tide.Wild = Math.Min(60, tide.Wild + strength);
+        else tide.Bloom = Math.Min(60, tide.Bloom + strength);
+        tide.Last = FortuneWorld.Current.Month;
+    }
+
+    /// <summary>从已累计的地域变化取方向。只使用主图的实际所在地。</summary>
+    internal double Resonance(ActorExtend actor, FortuneUse use)
+    {
+        if (Regions.Count == 0 || actor.Base.current_tile == null ||
+            !Regions.TryGetValue(Cell(actor.Base.current_tile), out var t)) return 0;
+        double effect = actor.HasCultisys<Yao>() ? t.Wild : t.Bloom;
+        if (use == FortuneUse.Survival || use == FortuneUse.Defense) effect -= t.Loss;
+        return Math.Max(-.16, Math.Min(.16, effect * .008));
+    }
+
+    /// <summary>一个月只结算一次。丰饶地脉可以孕育灵潮，损耗和供给取本地账户。</summary>
+    internal void Month(FortuneWorld world)
+    {
+        Expire(world);
+        foreach (var pair in Regions.ToArray())
+        {
+            var t = pair.Value;
+            var land = world.Land(World.world.tiles_list[t.Tile]);
+            t.Wild *= .98;
+            t.Loss *= .965;
+            t.Bloom *= .98;
+            if (land != null)
+            {
+                if (land.Full > .8 && world.Heaven.Element == land.Element)
+                    t.Bloom = Math.Min(60, t.Bloom + land.Stock.Take(.4));
+                // 实际环境交换走原有地图通道。灵潮消耗蓄势，煞气只污染仍有净灵的地块。
+                if (t.Loss > 6)
+                {
+                    land.Stock.Take(.025 * t.Loss);
+                    float taken = WorldWakanService.WithdrawClean(t.Tile, (float)(t.Loss * .02));
+                    float accepted = WorldWakanService.AddDirty(t.Tile, taken);
+                    if (taken > accepted) WorldWakanService.AddClean(t.Tile, taken - accepted);
+                }
+                if (t.Bloom > 6)
+                {
+                    double offer = t.Bloom * .01;
+                    t.Bloom -= land.Stock.RefillAndMeasure(offer) +
+                        WorldWakanService.AddClean(t.Tile, (float)offer);
+                }
+            }
+            if (t.Peak < .1 && world.Month - t.Last > 120) Regions.Remove(pair.Key);
+        }
+        foreach (var site in Sites.Values)
+        {
+            if (site.Prepared || site.Published || site.Closed || site.Charge >= 1) continue;
+            var land = world.Land(site.Ground);
+            if (land == null || land.Full <= .05) continue;
+            double flow = (.003 + .012 * land.Full) * (site.Element == world.Heaven.Element ? 2 : 1);
+            if (land.Element == site.Element) flow *= 1.5;
+            if (Regions.TryGetValue(Cell(site.Ground), out var local)) flow *= 1 + local.Peak / 30;
+            double paid = land.Stock.Take(Math.Min(1 - site.Charge, flow * .05) * 2);
+            site.Charge = Math.Min(1, site.Charge + paid * .5);
+            if (site.Charge > .999999) site.Charge = 1;
+        }
+    }
+}

@@ -1,0 +1,39 @@
+// 预置双方已到达同一处可通行核心并完成候选工时，按同一编号选择发生偏转的一场。
+var baseTile=World.world.GetTile(door.x,door.y-1);
+var low=Human(baseTile,1,"陈雪");
+var high=Human(baseTile,3,"沈牧");
+var list=(IList)Read(site,"Present");
+var work=(IDictionary)Read(site,"Effort");
+var visitors=(IDictionary)Read(manager,"visitors");
+var core=(int)Read(site,"Core");
+foreach(var e in new[]{low,high})
+{
+    var q=Qiyun.Read(e,out var cap); q.Value=e==low?cap:0;q.Burden=0;q.Spent=0;
+    e.E.GetComponent<Qiyun>()=q;
+    Check((bool)Call(manager,"TryEnter",Read(site,"Space"),e.Base),"进入");
+    var body=(Entity)Read(visitors[e.Base.id],"Local");
+    body.GetComponent<Cultiway.Core.Components.Position>().value=(Vector3)Call(space,"GetTileCenter",core);
+    list.Add(e);work.Add(e.Base.id,5d);
+}
+var bids=new[]{low,high}.Select(e=>new FortuneBid(e.Base.id,
+    (1+.12*e.GetCultisys<Xian>().CurrLevel+.20)*((int)T("OpportunityWorld").GetMethod("Element",F).Invoke(null,new object[]{e})==(int)Read(site,"Element")?1.5:1),
+    new Fortune(e,FortuneUse.Inherit).Influence)).ToArray();
+long key=(long)Read(site,"Id");
+long seed=World.world.map_stats.life_dna;
+long instance=(long)Read(site,"Space");
+long pick=Enumerable.Range(1,200).First(i=>FortuneBid.Rank(bids,seed,instance,i,1)==(high.Base.id,low.Base.id));
+// 只在受控测试重置场次号，原物仍关联原址，结算时一并修改寄存编号。
+var sealType=T("RelicSeal");
+var get=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(sealType);
+var set=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(sealType);
+object[] values={null};
+get.Invoke(sword,values);
+Put(values[0],"Site",pick);set.Invoke(sword,values);
+sites.Remove(key);Put(site,"Id",pick);sites.Add(pick,site);Put(events,"Sequence",pick);
+double prev=fortune.Turned;
+Call(events,"Resolve",site);
+Check(low.GetItems().Contains(sword) && !high.GetItems().Contains(sword) && fortune.Turned>prev,"低阶偏转");
+high.NewKillAction(low.Base,null);
+Call(low.Base,"die",false,AttackType.Age,true,false);
+Check(high.GetItems().Contains(sword) && !(bool)Read(site,"HasItem"),"死亡原物易主");
+return new{pick,initial=high.Base.id,actual=Read(site,"Keeper"),reversals=Read(site,"Reversals"),loot=high.Base.id};

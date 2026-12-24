@@ -35,6 +35,15 @@ internal static class FortuneOverlay
             color.a = .48f + level * .49f;
             pixels[i] = color;
         }
+        foreach (var site in OpportunityWorld.Current.Sites.Values)
+        {
+            if (site.Prepared || site.Closed || site.Charge < .65) continue;
+            var tile = site.Ground;
+            for (int y=-3;y<=3;y++)
+            for (int x=-3;x<=3;x++)
+                if (System.Math.Abs(x)+System.Math.Abs(y)<=3 && World.world.GetTile(tile.x+x,tile.y+y) is { } mark)
+                    pixels[mark.tile_id] = new Color32(255,222,131,225);
+        }
         month = current.Month;
         next = now + .5;
         image = pixels;

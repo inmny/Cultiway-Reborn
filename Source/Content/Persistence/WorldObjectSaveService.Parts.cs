@@ -163,6 +163,7 @@ internal static partial class WorldObjectSaveService
             (entity, _) => entity.AddTag<TagOccupied>()));
         Tag<TagConsumed>("craft.consumed");
         Tag<TagSuspendAliveTimeLimit>("life.suspended");
+        Component<RelicSeal>("item.seal");
         Link<InventoryRelation>("inventory");
         Link<StatusRelation>("status");
         Link<SkillMasterRelation>("skill");

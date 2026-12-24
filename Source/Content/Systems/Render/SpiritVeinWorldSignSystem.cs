@@ -17,6 +17,8 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
 {
     /// <summary>脚下灵穴和修士法印占用不同的遮挡顺序。</summary>
     private readonly MapSpriteEffects drawing = new(-8);
+    /// <summary>天命和器影要在树冠和门户之前可读，地面的气脉仍然在脚下。</summary>
+    private readonly MapSpriteEffects signsAbove = new(-1);
     /// <summary>灵脉地形变化时重建位置与材质，储量单独读当前值。</summary>
     private readonly List<WorldSign> signs = new();
     /// <summary>已画出位置的灵脉拓扑版本。</summary>
@@ -35,6 +37,9 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
             foreach (WorldSign sign in signs)
                 if (SpatialVisualEffects.IsRelevant(sign.Position, sign.Width)) Draw(sign, time);
         }
+        signsAbove.Begin();
+        if (MapBox.isRenderGameplay()) OmenDrawing.Draw(drawing,signsAbove);
+        signsAbove.Publish();
         drawing.Publish();
     }
 
@@ -81,6 +86,7 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
         signs.Clear();
         topologyRevision = -1;
         drawing.Clear();
+        signsAbove.Clear();
     }
 
     /// <summary>一处灵穴的稳定位置和画面素材。</summary>

@@ -917,16 +917,11 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         var apprentices = new List<ActorExtend>();
         if (E.IsNull) return apprentices;
 
-        // 查找所有指向此Entity的MasterApprenticeRelation
-        var allActors = World.world.units.units_only_alive;
-        foreach (var actor in allActors)
-        {
-            var apprenticeAe = actor.GetExtend();
-            if (apprenticeAe.HasMaster() && apprenticeAe.GetMaster() == Base)
-            {
-                apprentices.Add(apprenticeAe);
-            }
-        }
+        // 师承关系已有反向索引。新收的弟子可能还没进入原版下一轮的活动名单。
+        foreach (var entity in E.GetIncomingLinks<MasterApprenticeRelation>().Entities)
+            if (entity.TryGetComponent(out ActorBinder pupil) && pupil.Actor?.data != null &&
+                pupil.Actor.isAlive() && pupil.AE.GetMaster() == Base)
+                apprentices.Add(pupil.AE);
 
         return apprentices;
     }

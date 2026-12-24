@@ -1,0 +1,15 @@
+await Load(@"__SAMPLE__");
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var center=city.getTile();
+var legal=T("SubWorlds.SubWorldSimulation").GetMethod("CanOpenNaturalSite",F);
+var tile=World.world.tiles_list.Where(t=>t.region!=null && t.isSameIsland(center)&&!t.Type.block&&t.Type.ground).OrderBy(t=>Math.Abs(t.x-center.x)+Math.Abs(t.y-center.y)).First(t=>(bool)legal.Invoke(null,new object[]{manager,t,Cultiway.Content.Buildings.CloudSpring}));
+var leader=Human(tile,3,"谢秋白");
+Learn(leader,"v4.ice_lance");
+Sword(leader);
+leader.Base.stats[strings.S.lifespan]=1;
+var site=Call(events,"Deposit",leader,true);
+Call(leader.Base,"die",false,AttackType.Age,true,false);
+Check((bool)Read(site,"HasItem") && !(bool)Read(site,"Prepared"),"预置遗址");
+Put(site,"Charge",.997d);
+var input=await Save();
+return new{input,founder=Read(site,"Founder"),tile=tile.tile_id,site=Read(site,"Id")};
