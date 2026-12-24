@@ -57,7 +57,7 @@ internal static class PixelWorldSharedLayers
 
     /// <summary>让既有像素素材和招式笔画进入同一个前层。</summary>
     internal static void SetImages(ref Layer current, Transform root, Shader shader,
-        IReadOnlyList<SpatialVisualMeshInstance> images, int order = ActorOverlayOrder, bool map = false)
+        IReadOnlyList<SpatialVisualMeshInstance> images, int order = ActorOverlayOrder, bool map = false, bool ground = false)
     {
         if (images.Count == 0 || shader == null)
         {
@@ -69,7 +69,8 @@ internal static class PixelWorldSharedLayers
         }
         if (current == null)
         {
-            current = FindOrCreate(root, shader, map ? RenderSortingLayerNames.MapOverlay_6 : RenderSortingLayerNames.EffectsTop_5, order);
+            current = FindOrCreate(root, shader, map ? RenderSortingLayerNames.MapOverlay_6 :
+                ground ? RenderSortingLayerNames.EffectsBack_3 : RenderSortingLayerNames.EffectsTop_5, order);
             current.ImageGroups.Add(images);
         }
         current.Dirty = true;

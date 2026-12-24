@@ -69,14 +69,22 @@ internal sealed partial class OpportunityWorld
     private void Fall(Sky sky, WorldTile tile)
     {
         var rule = sky.Rule;
+        Trace contact = tile.Type.liquid && !tile.Type.lava ? Trace.Water : Trace.None;
         if (rule.Has(Gift.Impact) && tile.Type.ground && !tile.Type.block && !tile.hasBuilding() &&
            MineralDeposits.Available(tile) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
         {
             var rock = World.world.buildings.addBuilding("mineral_adamantine", tile, pCheckForBuild: false);
-            if (rock != null) MineralDeposits.FormDeposit(rock);
+            if (rock != null)
+            {
+                MineralDeposits.FormDeposit(rock);
+                contact |= Trace.Ore;
+            }
         }
         if (rule.Draw(Figure.Fork) && rule.Has(Gift.Charge) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
+        {
             MapBox.spawnLightningSmall(tile, .25f, null);
+            contact |= Trace.Bolt;
+        }
         int radius = Mathf.Clamp(Mathf.RoundToInt(sky.Radius * .105f), 2, 7);
         for (int y = -radius; y <= radius; y++)
             for (int x = -radius; x <= radius; x++)
@@ -90,7 +98,11 @@ internal sealed partial class OpportunityWorld
                 if (rule.Has(Gift.Hot)) WorldWakanService.WithdrawClean(id, .1f);
                 if (rule.Has(Gift.Wet))
                 {
-                    if (ground.isOnFire()) ground.stopFire();
+                    if (ground.isOnFire())
+                    {
+                        ground.stopFire();
+                        if (!ground.isOnFire()) Remember(sky, ground, Trace.Quenched);
+                    }
                     float used = WorldWakanService.WithdrawDirty(id, .15f);
                     WorldWakanService.AddClean(id, used);
                 }
@@ -115,7 +127,11 @@ internal sealed partial class OpportunityWorld
                     if (kind == null) continue;
                     float gain = WorldWakanService.WithdrawClean(person.current_tile.tile_id, PlantHarvest.Need(person, kind));
                     PlantHarvest.Feed(person, kind, gain);
-                    if (gain > 0) PlantEvolution.Record(person, 12);
+                    if (gain > 0)
+                    {
+                        PlantEvolution.Record(person, 12);
+                        Remember(sky, person.current_tile, Trace.Fed);
+                    }
                     continue;
                 }
                 if (!person.TryReadExtend(out var owner)) continue;
@@ -125,6 +141,7 @@ internal sealed partial class OpportunityWorld
                     float received = WorldWakanService.WithdrawClean(id, .4f);
                     float spent = WakanResourceService.Gain(owner, ref owner.GetCultisys<Xian>(), received);
                     if (received > spent) WorldWakanService.AddClean(id, received - spent);
+                    if (spent > 0) Remember(sky, person.current_tile, Trace.Fed);
                 }
                 if (rule.Has(Gift.Wild) && !person.asset.civ && person.asset != Actors.Plant &&
                     owner.HasComponent<YaoAwakeningPotential>() && !owner.HasCultisys<Yao>() &&
@@ -138,6 +155,7 @@ internal sealed partial class OpportunityWorld
         if (rule.Has(Gift.Clean | Gift.Insight)) tide.Bloom = Math.Min(60, tide.Bloom + .75);
         if (rule.Has(Gift.Wild)) tide.Wild = Math.Min(60, tide.Wild + .85);
         if (rule.Has(Gift.Dirty)) tide.Loss = Math.Min(60, tide.Loss + .75);
+        Remember(sky, tile, contact);
         Evolution.Delivered++;
     }
 

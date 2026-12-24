@@ -81,8 +81,13 @@ internal sealed partial class OpportunityWorld
 
         internal float Strength(float u, Vector2 p)
         {
-            Vector2 d = p - Center(u);
-            float x = Vector2.Dot(d, Cross), y = Vector2.Dot(d, Direction) / Depth;
+            return StrengthAt(p - Center(u), Cross, Direction);
+        }
+
+        /// <summary>批量取样时共用已算好的中心和方向。</summary>
+        internal float StrengthAt(Vector2 d, Vector2 cross, Vector2 direction)
+        {
+            float x = Vector2.Dot(d, cross), y = Vector2.Dot(d, direction) / Depth;
             return Mathf.Clamp01((1 - Mathf.Sqrt(x * x + y * y) / Radius) * 1.55f);
         }
         [JsonIgnore] private Pattern definition;
@@ -108,6 +113,18 @@ internal sealed partial class OpportunityWorld
             }
             return Center(u);
         }
+        /// <summary>与正式推进共用落地分位，月长改变时重新求距离触地的模拟秒数。</summary>
+        internal double HitPhase(int index) => (index+.5)/Count;
+        internal double SecondsUntil(int index, double month) =>
+            (Start+HitPhase(index)*Rule.Months-month)*30*WorldCalendar.DaySeconds;
+
+        /// <summary>前兆和正式作用认同一个落点，统一取格心。</summary>
+        internal Vector2 Landing(int index)
+        {
+            var p = Point(index);
+            return new Vector2(Mathf.Floor(p.x)+.5f, Mathf.Floor(p.y)+.5f);
+        }
+
         [JsonIgnore] internal int Count => Rule.Months * (Rule.Has(Gift.Charge | Gift.Impact | Gift.Opening) ? 6 : 8);
         /// <summary>地脉与日月修炼共用天幕底色和扫过的局部峰值。</summary>
         internal float Influence(float u, Vector2 p)
@@ -182,7 +199,7 @@ internal sealed partial class OpportunityWorld
             double part = (now - sky.Start) / sky.Rule.Months;
             while (true)
             {
-                double hit = (sky.Hits + .5) / sky.Count;
+                double hit = sky.HitPhase(sky.Hits);
                 double wave = (sky.Pulses + .5) / sky.Steps;
                 if (Math.Min(hit, wave) > Math.Min(1, part)) break;
                 if (wave < hit)
@@ -191,7 +208,7 @@ internal sealed partial class OpportunityWorld
                     Weather(sky, (float)wave);
                     continue;
                 }
-                var p = sky.Point(sky.Hits++);
+                var p = sky.Landing(sky.Hits++);
                 var tile = World.world.GetTile(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
                 if (tile != null) Fall(sky, tile);
             }

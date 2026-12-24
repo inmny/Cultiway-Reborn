@@ -3,6 +3,8 @@ using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.MapModeVisuals;
 using Cultiway.Content.SpiritVeins;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Visuals.WorldEffects;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Visuals;
@@ -19,6 +21,10 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
     private readonly MapSpriteEffects drawing = new(-8);
     /// <summary>天命和器影要在树冠和门户之前可读，地面的气脉仍然在脚下。</summary>
     private readonly MapSpriteEffects signsAbove = new(-1);
+    /// <summary>地面反射和投影位于原版物体之后，地图模式借远景批次。</summary>
+    private readonly MapSpriteEffects ground = new(1, ground: true);
+    /// <summary>每个显示世界独占的环境光。</summary>
+    private readonly WorldIllumination light = new();
     private readonly MapSpriteEffects horizon = new(60, true);
     /// <summary>灵脉地形变化时重建位置与材质，储量单独读当前值。</summary>
     private readonly List<WorldSign> signs = new();
@@ -40,11 +46,17 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
         }
         signsAbove.Begin();
         horizon.Begin();
+        ground.Begin();
+        bool map = MapBox.isRenderMiniMap();
         if (manager?.IsReady == true)
         {
-            if (MapBox.isRenderMiniMap()) OmenDrawing.Horizon(horizon,OpportunityWorld.Current,(float)(World.world.getCurWorldTime()%6283.1853));
+            if (ModClass.I.SubWorldManager.FocusedInstanceId == null)
+                OmenDrawing.Weather(map ? horizon : ground, map ? horizon : signsAbove, light, OpportunityWorld.Current, map);
+            if (map) OmenDrawing.Horizon(horizon,OpportunityWorld.Current,(float)(World.world.getCurWorldTime()%6283.1853));
             else OmenDrawing.Draw(drawing,signsAbove);
         }
+        light.Publish(PixelWorldCast.WorldEffectRoot(World.world), map);
+        ground.Publish();
         horizon.Publish();
         signsAbove.Publish();
         drawing.Publish();
@@ -94,6 +106,8 @@ internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearab
         topologyRevision = -1;
         drawing.Clear();
         signsAbove.Clear();
+        ground.Clear();
+        light.Clear();
         horizon.Clear();
     }
 

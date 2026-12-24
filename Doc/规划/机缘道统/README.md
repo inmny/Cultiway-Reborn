@@ -157,3 +157,5 @@ LegacyDoctrineRevision
 | `Exhausted` | 可取得内容已经耗尽 | 转为不可寻访的原版废墟或纪念遗址 |
 
 这些状态是入口的运行时摘要，由 `SubWorldRuntime` 中的参与者、目标和物品状态推导。完整遗府和战殁残迹在可交互阶段保持 `BuildingState.Normal`；原版 `BuildingState.Ruins` 只用于 `Exhausted` 终态。
+
+[天象落在世界](天象落在世界.md)记录俯视光照、接触与同机位对照。

@@ -17,7 +17,7 @@ internal static partial class OmenDrawing
         var manager = ModClass.I.SubWorldManager;
         double now = World.world.getCurWorldTime();
         float t = (float)(now % 6283.1853);
-        Atmosphere(pen, above, world, t, false);
+        Landmarks(pen, above, world, t, false);
         foreach (var pair in world.Chosen)
         {
             var actor = World.world.units.get(pair.Key);
@@ -95,7 +95,7 @@ internal static partial class OmenDrawing
     {
         float scale = Mathf.Clamp(World.world.camera.orthographicSize / 36f, 1.25f, 4.5f);
         var manager = ModClass.I.SubWorldManager;
-        Atmosphere(pen, pen, world, t, true);
+        Landmarks(pen, pen, world, t, true);
         // 兴盛的学脉以两页金简记在真实授业地。仅在开宗和年度复核时重建目录。
         foreach (int marker in world.Beacons)
         {

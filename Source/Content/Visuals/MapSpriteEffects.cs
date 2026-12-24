@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Visuals;
 
 /// <summary>已经投影到原版地图的贴图和小粒子，保留原有的遮挡顺序。</summary>
-internal sealed class MapSpriteEffects(int order, bool map = false)
+internal sealed class MapSpriteEffects(int order, bool map = false, bool ground = false)
 {
     /// <summary>可重复使用的同层画稿。</summary>
     private readonly List<SpatialVisualMeshInstance> sprites = new();
@@ -52,7 +52,7 @@ internal sealed class MapSpriteEffects(int order, bool map = false)
     {
         Shader shader = sprites.Count == 0 ? null : PixelWorldBatch.SupportedShader();
         Transform root = shader == null ? null : PixelWorldCast.WorldEffectRoot(World.world);
-        PixelWorldSharedLayers.SetImages(ref layer, root, shader, sprites, order, map);
+        PixelWorldSharedLayers.SetImages(ref layer, root, shader, sprites, order, map, ground);
     }
 
     /// <summary>世界切换时归还自己的画层。</summary>

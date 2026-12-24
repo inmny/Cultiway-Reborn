@@ -1,0 +1,76 @@
+// 输入是同一河岸存档。只控制起点、配方、时间比例、种子和相机，保留正式调度和落地。
+await Load(@"__SAMPLE__");
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+World.world.console.Hide();
+Call(manager,"FocusMainWorld");
+await Frames(35);
+var ground=World.world.tiles_list.First(p=>p.building?.asset.id=="windmill_human_0");
+var origin=new Vector3(ground.x+.5f,ground.y+.5f,0);
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+var stats=Read(events,"Evolution");
+var results=new List<object>();
+var focus=MoveCamera.instance;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"sky-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var frames=new List<object>();
+int[] selection={2,8,5,0,1,3,4,6,7,9,10,11};
+WorldCalendar.SetDaySeconds(.1f);
+Config.setWorldSpeed("x1",false);
+foreach(int index in selection)
+{
+    Config.paused=true;
+    var rule=forms.GetValue(index);
+    var key=(string)Read(rule,"Key");
+    fortune.Heaven.Drawn=0;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+    Put(stats,"Charge",0d);
+    int initial=(int)Read(stats,"Delivered");
+    Check((bool)Call(events,"Launch",rule,ground,fortune),"启动 "+key);
+    var sky=skies[skies.Count-1];
+    Put(sky,"Angle",.26f);
+    Put(sky,"Seed",1324+index);
+    // __REFERENCE__
+    float size=(float)Read(sky,"Radius");
+    bool wide=(bool)Read(sky,"Global");
+    float far=wide?96:64;
+    int first=frames.Count;
+    // 样板从定机位到平移，再来回拉远。其余场次轮换固定、横移和缩放。
+    void CameraAt(float age)
+    {
+        float pan=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,.42f,age))-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,.62f,age));
+        float zoom=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,.74f,age))-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.74f,.98f,age));
+        float f=first==0||index==8||index==5?zoom:index%3==0?1-zoom:index%3==1?0:1;
+        focus.focusOn(origin+new Vector3(3+pan*(wide?46:24),3+pan*9,0));
+        focus.forceZoom(Mathf.Lerp(16,far,f));
+    }
+    CameraAt(0);
+    World.world.console.Hide();
+    Tooltip.hideTooltipNow();
+    await Frames(9);
+    float began=Time.unscaledTime,last=-1;
+    Config.paused=false;
+    while(skies.Contains(sky))
+    {
+        float age=(float)Read(sky,"Phase");
+        CameraAt(age);
+        float t=Time.unscaledTime-began;
+        if(t-last>=.035f)
+        {
+            Screen.Capture(System.IO.Path.Combine(dir,frames.Count.ToString("D5")+".png"));
+            frames.Add(new{age,t,zoom=World.world.camera.orthographicSize,map=MapBox.isRenderMiniMap(),hits=Read(sky,"Hits")});
+            last=t;
+        }
+        await Game.NextFrame();
+    }
+    Config.paused=true;
+    int landed=(int)Read(stats,"Delivered")-initial;
+    Check(landed>0&&(int)Read(sky,"Hits")== (int)Read(sky,"Count"),"落点 "+key);
+    results.Add(new{key,size,landed,first,end=frames.Count,seconds=Time.unscaledTime-began});
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"index.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{results,frames}));
+}
+await Frames(6);
+return new{dir,results,count=frames.Count,ground.x,ground.y};

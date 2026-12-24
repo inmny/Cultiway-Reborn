@@ -15,6 +15,8 @@ CASES = {
     "journeys": ("legacy",),
     "rush": ("legacy",),
     "sky_reel": ("legacy",),
+    "sky_camera": ("save",),
+    "sky_lighting": ("legacy",),
     "basins": ("save","legacy"),
     "fronts": ("legacy",),
     "weathering": ("legacy",),
@@ -68,10 +70,19 @@ def script(key):
     return ''.join(parts) + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
 
 
-def exercise(key, output, name, sample=None):
+def exercise(key, output, name, sample=None, reference=None):
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         directory = Path(tmp)
         text = script(key)
+        if key == 'sky_camera' and reference:
+            baseline = json.loads(read(reference))
+            radii = {item['key']: float(item['size']) for item in baseline['results']}
+            if len(radii) != 12 or any(not 0 < value < 100000 for value in radii.values()):
+                raise ValueError('请提供同存档的十二场 sky_camera.json')
+            choices = ','.join(f'{json.dumps(k)}=>{v!r}f' for k, v in radii.items())
+            text = text.replace('// __REFERENCE__',
+                'float fixedRadius=key switch {' + choices + ',_=>throw new Exception(key)};\n'
+                '    Put(sky,"Extent",fixedRadius);')
         if key in ('reload','epochs_reload'):
             for label in (('sleep', 'awake') if key == 'reload' else ('before','after')):
                 saved = output / label / 'sample-0'
@@ -127,16 +138,17 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--sample', type=Path)
     parser.add_argument('--name', default='default')
+    parser.add_argument('--reference', type=Path, help='sky_camera 沿用同一存档改前实测的各场半径')
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
     if args.case == 'compare':
         compare(root, args.name)
-    elif args.case == 'prepare' and args.sample is None:
-        parser.error('prepare 需要 --sample 指向社区样本')
+    elif args.case in ('prepare','sky_camera') and args.sample is None:
+        parser.error('请用 --sample 指向测试世界，sky_camera 需有人类风车')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
-            exercise(case, root, args.name, args.sample)
+        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'sky_camera', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
+            exercise(case, root, args.name, args.sample, args.reference)
 
 
 if __name__ == '__main__':

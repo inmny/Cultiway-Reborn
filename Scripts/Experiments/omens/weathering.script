@@ -24,15 +24,25 @@ var spot=World.world.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&!t.hasBui
     (bool)T("Crafting.MineralDeposits").GetMethod("Available",F).Invoke(null,new object[]{t}));
 var law=WorldLawLibrary.world_law_disasters_nature;
 bool prior=law.isEnabled();
+string Latest()
+{
+    var list=(Array)Read(events,"Contacts");
+    return Read(list.GetValue(((int)Read(events,"cursor")+list.Length-1)%list.Length),"Result").ToString();
+}
 try{
     law.toggle(false);
     Call(events,"Fall",star,spot);
-    Check(!spot.hasBuilding(),"关闭仍落矿");
+    Check(!spot.hasBuilding()&&!Latest().Contains("Ore"),"关闭仍落矿");
     law.toggle(true);
     Call(events,"Fall",star,spot);
-    Check(spot.hasBuilding(),"开启未落矿");
+    Check(spot.hasBuilding()&&Latest().Contains("Ore"),"开启未落矿");
     var storm=Release("Thunder");
+    law.toggle(false);
     Call(events,"Fall",storm,spot);
+    Check(!Latest().Contains("Bolt"),"关闭灾害仍有击地雷");
+    law.toggle(true);
+    Call(events,"Fall",storm,spot);
+    Check(Latest().Contains("Bolt"),"真实落雷未交给画层");
     var mineral=T("Crafting.MineralDeposits").GetMethod("Read",F).Invoke(null,new object[]{spot.building});
     Check(Convert.ToInt32(Read(mineral,"Latest"))==2,"雷性");
     skies.Remove(storm);
