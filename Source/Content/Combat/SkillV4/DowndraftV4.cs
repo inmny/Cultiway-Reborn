@@ -15,6 +15,7 @@ internal static class DowndraftV4
 
     internal static SpellRecipe Recipe { get; } = new(new CloudShape())
     {
+        Gesture = SpellGesture.Press,
         Windup = Windup,
         NeedsHeight = true,
         Duration = .01f,

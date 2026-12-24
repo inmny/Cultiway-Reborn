@@ -19,6 +19,7 @@ internal static class LightningV4
     /// <summary>四代安排落点和蓄势，普通落雷沿用原术数值。</summary>
     internal static SpellRecipe Recipe { get; } = new(new LightningShape())
     {
+        Gesture = SpellGesture.Thunder,
         Origin = GroundSlot,
         Windup = LightningSkills.Basic.Windup,
         Duration = LightningCast.FinishAfter,

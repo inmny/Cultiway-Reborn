@@ -38,6 +38,7 @@ internal static class ElementalStormsV4
     /// <summary>火龙卷从近身侧起转，边走边烧伤实际触到的人。</summary>
     internal static SpellRecipe FireRecipe { get; } = new(new FireShape())
     {
+        Gesture = SpellGesture.Drift,
         Origin = NearCaster,
         Trajectory = SpellTrajectories.LevelToAim(FireDuration),
         Windup = .38f,
@@ -54,6 +55,7 @@ internal static class ElementalStormsV4
     /// <summary>冰雪涡推进得更慢，覆盖更宽，冻伤后使目标暂时减速。</summary>
     internal static SpellRecipe IceRecipe { get; } = new(new IceShape())
     {
+        Gesture = SpellGesture.Drift,
         Origin = NearCaster,
         Trajectory = SpellTrajectories.LevelToAim(IceDuration),
         Windup = .46f,

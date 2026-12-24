@@ -1,0 +1,80 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+var stages=new List<object>();
+var actorsBefore=World.world.units.getSimpleList().Count;
+var effects=Cultiway.Content.Libraries.Manager.CoreFormationAtomLibrary.list.SelectMany(x=>x.effects??Array.Empty<Cultiway.Content.Libraries.CoreFormationEffectDefinition>()).Where(x=>x!=null).ToArray();
+foreach(var effect in effects)
+{
+    var entry=reader.GetMethod("Passive",flags).Invoke(null,new object[]{effect});
+    Check((string)Read(entry,"Authored")==effect.GetDescription()&&(string)Read(entry,"Trigger")==effect.triggers.ToString(),effect.id);
+}
+Check(effects.Length>0,"effects");
+var designs=new List<object>();
+for(int frequency=1;frequency<=3;frequency++)
+{
+    var result=Build(new{Rules=3,Basis="v4.spirit_blade",Follow="v4.fire_pillar",On=SpellEventKind.Damage,AutoFollow=true,DamageFrequency=frequency,
+        Swarm=new{From=0,To=6,Window=600,Beat=100,Wave=3,Shift=400,Spacing=130,Distribute=false},Companions=new[]{"v4.fireball"}});
+    var page=Book((string)Read(result,"Id"),result);
+    designs.Add(page);
+    for(int mode=0;mode<3;mode++)
+    {
+        using var battle=(IDisposable)api.GetMethod("TryCreate",flags).Invoke(null,new[]{Read(result,"Recipe")});
+        if(mode!=0)api.GetMethod("Restart",flags).Invoke(battle,new object[]{mode==1,mode==2});
+        for(int i=0;i<300&&!(bool)Read(battle,"Finished");i++)api.GetMethod("Advance",flags).Invoke(battle,new object[]{.05f});
+        var scene=Read(battle,"Scene");
+        int paid=(int)Read(scene,"HealthLost"),follow=(int)Read(scene,"FollowUps");
+        Check((bool)Read(battle,"Finished")&&(paid>0||follow==0)&&(frequency!=1||follow<=1),"gate");
+        Check(follow==(frequency==3?(mode==0?5:3):frequency),"unexpected follow count");
+        stages.Add(new{frequency,mode,paid,follow,blocked=Read(scene,"Intercepts")});
+    }
+}
+Check(designs.Select(d=>Draw(d,32)).Distinct().Count()==1,"timing changed drawing");
+Check(designs.Select(d=>(string)Read(d,"Body")).Distinct().Count()==3,"timing collapsed");
+var ink=icons.GetField("ink",flags).GetValue(null);
+var painter=Find("EmblemPainter");
+var plan=Read(designs[0],"Emblem");
+Color32[] Render(int phase)
+{
+    var brush=Activator.CreateInstance(painter,flags,null,new object[]{ink,plan,48,phase},null);
+    return (Color32[])painter.GetMethod("Paint",flags).Invoke(brush,null);
+}
+var frames=Enumerable.Range(0,4).Select(Render).ToArray();
+Check(!frames[0].SequenceEqual(frames[2]),"static");
+var copies=new Color32[128][];
+System.Threading.Tasks.Parallel.For(0,128,i=>copies[i]=Render(i%4));
+Check(copies.Select((data,i)=>data.SequenceEqual(frames[i%4])).All(x=>x),"concurrent painting");
+Check(actorsBefore==World.world.units.getSimpleList().Count,"main world changed");
+return new{effects=effects.Length,workers=copies.Length,stages};

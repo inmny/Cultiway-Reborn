@@ -15,6 +15,7 @@ internal static class StoneWallV4
 {
     internal static SpellRecipe Recipe { get; } = new(new WallShape())
     {
+        Gesture = SpellGesture.Wall,
         Origin = SpellOrigins.AtSlot,
         ConstructedBarrier = Resistance,
         Windup = Warning,

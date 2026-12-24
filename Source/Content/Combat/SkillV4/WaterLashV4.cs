@@ -20,6 +20,7 @@ internal static class WaterLashV4
     /// <summary>手边甩鞭保留原轨迹，其他路线词条可以移动鞭根。</summary>
     internal static SpellRecipe Recipe { get; } = new(new LashShape())
     {
+        Gesture = SpellGesture.Lash,
         Origin = AtFeet,
         Windup = Windup,
         Duration = Swing,

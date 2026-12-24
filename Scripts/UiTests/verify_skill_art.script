@@ -1,0 +1,86 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-art");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var samples=new List<(string id,string name,string icon,string group, SpellRecipe recipe,Func<IDisposable> open)>();
+foreach(object pair in definitions)
+{
+    var def=Read(pair,"Item1");
+    var recipe=(SpellRecipe)Read(pair,"Item2");
+    samples.Add(((string)Read(def,"Id"),LMTools.GetOrKey((string)Read(def,"Label")),(string)Read(def,"Icon"),"",recipe,
+        ()=>(IDisposable)api.GetMethod("TryCreate",flags).Invoke(null,new object[]{recipe})));
+}
+foreach(string group in new[]{"spear","sword","shield","axe","hammer","bow"})
+foreach(var technique in KnightTechniqueCatalog.GetByWeaponGroup(group))
+    samples.Add((technique.id,technique.ResolveName(),technique.ResolveIcon()?.name,group,null,
+        ()=>(IDisposable)api.GetMethod("TryTechnique",flags).Invoke(null,new object[]{technique,group,null})));
+var rows=new List<object>();
+var move=api.GetMethod("Advance",flags);
+foreach(var entry in samples)
+{
+    string key=entry.id+(entry.group==""?"":"."+entry.group);
+    using var session=entry.open();
+    if(session==null) throw new Exception(key);
+    var view=Read(session,"viewport");
+    var draw=view.GetType().GetMethod("Draw",flags);
+    var recipe=entry.recipe;
+    var stamps=new List<int>();
+    var dest=Path.Combine(folder,key);
+    Directory.CreateDirectory(dest);
+    const int width=384,height=320;
+    var sheet=new Texture2D(width*6,height*4,TextureFormat.RGBA32,false);
+    sheet.SetPixels32(new Color32[width*height*24]);
+    var previous=RenderTexture.active;
+    try
+    {
+        for(int i=0;i<120 && !(bool)Read(session,"Finished");i++)
+        {
+            move.Invoke(session,new object[]{.05f});
+            if(stamps.Count>=12) break;
+            if(i!=0 && i!=2 && i!=4 && i!=6 && i!=8 && i!=10 && i!=13 && i!=16 && i!=20 && i!=25 && i!=33 && i!=44) continue;
+            draw.Invoke(view,new object[]{Read(session,"View"),Read(session,"foreground"),null});
+            int at=stamps.Count;
+            for(int layer=0;layer<2;layer++)
+            {
+                RenderTexture.active=(RenderTexture)Read(session,layer==0?"Ground":"Image");
+                sheet.ReadPixels(new Rect(0,0,width,height),at%6*width,(3-layer*2-at/6)*height,false);
+            }
+            stamps.Add(i);
+        }
+        File.WriteAllBytes(Path.Combine(dest,"layers.png"),sheet.EncodeToPNG());
+    }
+    finally
+    {
+        RenderTexture.active=previous;
+        UnityEngine.Object.Destroy(sheet);
+    }
+    rows.Add(new {key,entry.id,entry.name,entry.icon,entry.group,frames=stamps, count=recipe?.Count, layout=recipe?.Layout.ToString(), shape=recipe?.Shape.GetType().Name,
+        material=recipe==null?null:Read(recipe,"Material"),extent=recipe==null?null:Read(recipe,"Extent").ToString(),
+        triggers=recipe==null?null:recipe.Effects.Concat(recipe.ContactEvents).Select(e=>new{on=e.Events.ToString(),result=e.Emits.ToString()}).ToArray()});
+    if(rows.Count%3==0) await Game.NextFrame();
+}
+File.WriteAllText(Path.Combine(folder,"data.json"),JsonConvert.SerializeObject(rows));
+return new {folder,total=rows.Count,spells=samples.Count(s=>s.recipe!=null), distinct=samples.Select(s=>s.icon).Distinct().Count()};

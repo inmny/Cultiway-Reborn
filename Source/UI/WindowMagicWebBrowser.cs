@@ -287,6 +287,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         {
             name, entityId, entityName, trajectoryId, trajectoryName
         };
+        if (spell != null) searchParts.Add(SkillReading.Spell(entityId).Search);
         searchParts.AddRange(modifierNames);
         searchParts.AddRange(semantics.Select(semantic => semantic.id));
         searchParts.AddRange(semantics.Select(semantic => semantic.GetName()));

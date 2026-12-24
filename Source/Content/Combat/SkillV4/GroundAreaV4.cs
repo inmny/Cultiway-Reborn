@@ -157,6 +157,7 @@ internal static class GroundAreaV4
         internal bool Provides(string material) => Array.IndexOf(materials, material) >= 0;
         internal bool Friendly => friendly;
         internal bool Ring => ring;
+        internal GroundSurfaceStyle Surface => style;
         private bool Lightning => style == GroundSurfaceStyle.Lightning;
 
         internal AreaShape WithFootprint(in SpellGroundFootprint footprint) =>

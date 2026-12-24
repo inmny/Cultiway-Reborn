@@ -77,8 +77,9 @@ internal static class CoreFormationEffectPresentation
             }
             displayedEffects++;
 
-            text.AppendLine(definition.GetName());
-            string description = definition.GetDescription();
+            var reading = Combat.SkillV4.SkillReading.Passive(definition);
+            text.AppendLine(reading.Name);
+            string description = reading.Authored;
             if (!string.IsNullOrEmpty(description)) text.AppendLine(description);
 
             if (TryFindDefinition(resolvedEffects, definition, out CoreFormationResolvedEffect effect))

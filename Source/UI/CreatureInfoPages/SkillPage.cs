@@ -102,7 +102,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
             if (move != null || KnightTechniqueCatalog.TryGet(id, out move))
             {
                 summary ??= $"{T("Vigor")} {version?.Knight?.Cost ?? move.VigorCost:0.##}";
-                search += " " + move.ResolveName();
+                search += " " + SkillReading.Technique(move,null,version).Search;
             }
         }
         else if (Cultiway.Content.Skills.ActionLessons.Contains(id))
@@ -112,14 +112,8 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
         else if (SpellV4Catalog.TryGet(id, out var spell))
         {
             var element = SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(id)).GetName();
-            search += " " + element + " " + LMTools.GetOrKey(spell.Label);
+            search += " " + element + " " + SkillReading.Spell(id).Search;
             summary ??= $"{element} · {T("Resource")} {spell.Cost:0.##}";
-        }
-        if (version != null)
-        {
-            var description = new SpellV4Summary(id);
-            if (description.Affixes != null) search += " " + string.Join(" ", description.Affixes.Values);
-            search += " " + description.Follow;
         }
         entries.Add(new Learned { Skill = entity, Origin = origin, Title = name, Key = entity.Id.ToString(),
             Summary = summary ?? T("Spell"), Search = search, Technique = technique, Created = version != null });

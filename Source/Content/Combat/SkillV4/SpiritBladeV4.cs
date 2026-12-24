@@ -13,6 +13,7 @@ internal sealed class SpiritBladeV4 : SpellShape, ISpellShadowArt, IWorldSpellDi
     /// <summary>从身前凝剑，指向地面上方的受击位置。</summary>
     internal static SpellRecipe Recipe { get; } = new(new SpiritBladeV4())
     {
+        Gesture = SpellGesture.Blade,
         Origin = SpellOrigins.AboveSource(1.1f), Windup = .22f, Duration = .62f,
         Trajectory = SpellTrajectories.ToAim(.62f), Contact = new ContactRule(Stops, Stops, force: 3f),
         ContactEvents =

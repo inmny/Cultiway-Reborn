@@ -126,7 +126,7 @@ internal sealed class SpellIndex
     {
         string name = LMTools.GetOrKey(spell.Label);
         string element = SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(spell.Id)).GetName();
-        string terms = name + " " + element;
+        string terms = name + " " + element + " " + SkillReading.Spell(spell.Id).Search;
         if (created)
         {
             var summary = new SpellV4Summary(spell.Id);
@@ -142,7 +142,7 @@ internal sealed class SpellIndex
     private void AddTechnique(KnightTechniqueAsset technique, CompiledSpellV4 variant)
     {
         string name = technique.ResolveName();
-        string terms = name + " " + T("Technique");
+        string terms = name + " " + T("Technique") + " " + SkillReading.Technique(technique,null,variant).Search;
         if (variant?.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
         {
             string result = LMTools.GetOrKey(follow.Label);
@@ -157,7 +157,7 @@ internal sealed class SpellIndex
         entries.Count == 0 ? T(category == "Marked" ? "NoMarks" : "NoCreations") : T("NoMatch"));
 
     private static UiJournalCatalog<SpellEntry>.Face Describe(SpellEntry entry) => new(
-        entry.Technique?.ResolveIcon() ?? (entry.Spell == null ? Lessons.Icon(entry.Id) : UiResources.GetSprite("cultiway/icons/" + entry.Spell.Icon)) ?? UiResources.GetSprite(UiIcons.Spell),
+        SkillIcons.For(entry.Id) ?? entry.Technique?.ResolveIcon() ?? (entry.Spell == null ? Lessons.Icon(entry.Id) : UiResources.GetSprite("cultiway/icons/" + entry.Spell.Icon)) ?? UiResources.GetSprite(UiIcons.Spell),
         entry.Name, entry.Summary, Library.Marked(entry.Id) ? "★" : null);
 
     private void Show(SpellEntry entry)

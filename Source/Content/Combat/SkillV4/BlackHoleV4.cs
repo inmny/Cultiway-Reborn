@@ -43,6 +43,7 @@ internal static class BlackHoleV4
     /// <summary>共用时钟决定真正的脉冲，中心变成无效地面时提前收束。</summary>
     internal static SpellRecipe Recipe { get; } = new(new VortexShape())
     {
+        Gesture = SpellGesture.Vortex,
         Origin = OnGround,
         Windup = Windup,
         Duration = Duration,

@@ -57,7 +57,7 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
             profile.ConstructionFor(caster.Base.getWeaponAsset()?.group_id);
         return new ActiveAbilityDescriptor(
             container.GetComponent<EntityName>().value,
-            technique.ResolveIcon(),
+            SkillIcons.Draw(SkillReading.Technique(technique, caster.Base.getWeaponAsset()?.group_id, Variant(handle)).Emblem) ?? technique.ResolveIcon(),
             profile.Channels,
             profile.TargetMode,
             profile.ActivationMode,

@@ -41,6 +41,9 @@ internal sealed partial class JournalInspection
         chainInk = Art(shelf, "ChainInk", 8, y, width - 16, 21, UiInk.Wash);
         sequenceText = Label(shelf, "Sequence", 16, y, width - 32, 21, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleCenter);
         sequenceText.supportRichText = true;
+        sequenceText.resizeTextForBestFit = true;
+        sequenceText.resizeTextMinSize = 8;
+        sequenceText.resizeTextMaxSize = sequenceText.fontSize;
         sequenceText.color = Style.Ivory;
         readFacts = new Tab(shelf, "ReadFacts", actor ? width - 143 : width - 80, actor ? 6 : 270, actor ? 74 : 76,
             actor ? 25 : 22, null, () => Browse(false));
@@ -111,6 +114,8 @@ internal sealed partial class JournalInspection
         summaryText.text = string.Join("    ", lines.Where(line => line.Key == cost || line.Key == paid || line.Key == range ||
             line.Key == cooldown || line.Key == vigor || line.Key == windup).Select(line => line.Key + " " + line.Value));
         if (summaryText.text.Length == 0) summaryText.text = subtitle.text;
+        if (reading != null) UiTooltip.Set(summaryText.gameObject, title.text, reading.Body);
+        else UiTooltip.Clear(summaryText.gameObject);
         displayedPhase = -1;
         UpdateSequence();
     }
@@ -136,7 +141,19 @@ internal sealed partial class JournalInspection
         if (phase == 3 && SpellV4Catalog.TryGet(spell.LastFollow, out var nextSpell)) nextMove = LMTools.GetOrKey(nextSpell.Label);
         if (nextMove != null) chain += "  →  " + Part(nextMove, 3);
         chainInk.enabled = sequenceText.enabled = opening != null || nextMove != null || spell?.Recipe?.Count > 1;
+        if (!chainInk.enabled && reading != null)
+        {
+            chainInk.enabled = sequenceText.enabled = true;
+            chain = reading.Short;
+            if (chain.Length > 35)
+            {
+                int split = chain.IndexOfAny(new[]{'。','.'});
+                if (split > 0 && split < 35) chain = chain.Substring(0,split+1);
+            }
+        }
         sequenceText.text = chain;
+        if (reading != null) UiTooltip.Set(sequenceText.gameObject,title.text,reading.Body);
+        else UiTooltip.Clear(sequenceText.gameObject);
     }
 
     /// <summary>阅读详情只翻动资料一栏。</summary>

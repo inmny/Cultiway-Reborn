@@ -277,7 +277,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         string name = skill.HasName ? skill.Name.value : string.Empty;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         bool mobile = SpellV4Catalog.CanMoveDuringCast(recipe);
-        return new ActiveAbilityDescriptor(name, assets[spell.Id].Icon,
+        return new ActiveAbilityDescriptor(name, SkillIcons.For(spell.Id) ?? assets[spell.Id].Icon,
             spell.Channel, spell.TargetMode, ActiveAbilityActivationMode.Instant,
             castMobility: mobile ? ActiveAbilityCastMobility.Mobile : spell.Mobility,
             targetRelation: spell.Relation, canCastConcurrently: mobile && CombatFlight.Active(caster.Base),

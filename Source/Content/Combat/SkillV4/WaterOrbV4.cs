@@ -23,6 +23,7 @@ internal static class WaterOrbV4
     /// <summary>默认聚水后朝一个锁定的地面点抛出一发。</summary>
     internal static SpellRecipe Recipe { get; } = new(new OrbShape())
     {
+        Gesture = SpellGesture.ArcSplash,
         Origin = Origin,
         BlastRadius = static _ => WaterOrbCast.Radius,
         Count = 1,

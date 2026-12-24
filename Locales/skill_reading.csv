@@ -1,0 +1,189 @@
+key,cz,en
+Cultiway.Reading.Blade,凝剑刺向目标。剑若落地，余劲会震及四周。,Launch a spirit blade. A blade that hits the ground also strikes around the impact.
+Cultiway.Reading.Orb,掷出火球，碰上敌人或落地时炸开，遇水则熄。,Hurl a fireball that bursts on contact or landing. Water puts it out.
+Cultiway.Reading.ArcSplash,水弹从人群上方掠过，落地才会溅开伤人。,Lob water over the crowd. Only the splash at the landing site can hurt anyone.
+Cultiway.Reading.Lash,甩出水鞭，只有鞭梢抽中的第一个目标会受伤。,Crack a lash of water. Only the first target struck by the tip takes damage.
+Cultiway.Reading.Pillar,脚下先亮起一圈火光，随后烈焰冲天。只有喷发那一刻还在圈内的敌人会被烧伤。,A ring of fire marks the ground. The pillar burns enemies still inside when it erupts.
+Cultiway.Reading.Needle,金针破空而出，各循自己的去路。,Loose metal needles along separate paths.
+Cultiway.Reading.Veil,在来袭的路上立起屏障，拦截飞来的攻击。,Set a barrier in the path of incoming attacks.
+Cultiway.Reading.Ward,护住自身，抵挡来袭的伤害。,Raise a ward to absorb incoming damage.
+Cultiway.Reading.Motion,施术时随身法改变位置。,Move as part of the cast.
+Cultiway.Reading.Strike,贴身出招。,Strike at close range.
+Cultiway.Reading.Behind,反身攻向身后。,Strike behind you.
+Cultiway.Reading.Field,在选定的地方布下术法。,Lay the spell over the chosen ground.
+Cultiway.Reading.Barrage,分出数道法力。,Release several projectiles.
+Cultiway.Reading.Bolt,朝瞄准的方向出手。,Cast in the chosen direction.
+Cultiway.Reading.Seal,在选定的位置施术。,Invoke the spell at the chosen site.
+Cultiway.Reading.Self,以自身为中心施术。,Cast around yourself.
+Cultiway.Reading.restore,修补受损的地面，能复原的地方才会起效。,Restore damaged ground where repairs are possible.
+Cultiway.Reading.clean,抹去地上留下的焦痕。,Remove scorch marks.
+Cultiway.Reading.extinguish,扑灭地火，留下原有的焦痕。,Quench fires without clearing scorch marks.
+Cultiway.Reading.loam,为地面铺上一层沃土。,Spread a layer of fertile soil.
+Cultiway.Reading.grass,在适宜的土壤上催生草木。,Encourage growth on suitable soil.
+Cultiway.Reading.ignite,点燃落处的可燃物。,Ignite flammable ground.
+Cultiway.Reading.frost,使地面结霜。,Freeze the ground.
+Cultiway.Reading.thaw,化开地上的冰霜。,Thaw frozen ground.
+Cultiway.Reading.cool_lava,冷却熔岩，使其凝固。,Cool and solidify lava.
+Cultiway.Reading.level,削平凸起的地面。,Level raised ground.
+Cultiway.Reading.dry_shore,烘干岸边的浅滩。,Dry out shallow shores.
+Cultiway.Reading.wet,润湿地面。,Wet the ground.
+Cultiway.Reading.Damage,击中的敌人会受伤。,Deal damage on a hit.
+Cultiway.Reading.Healed,为伤者恢复生命。,Heal the wounded.
+Cultiway.Reading.Pulled,把目标牵向施力处。,Pull targets inward.
+Cultiway.Reading.StatusCleared,可解除相应的状态。,Remove eligible effects.
+Cultiway.Reading.ResourceRestored,为目标补充消耗的力量。,Replenish the target’s reserves.
+Cultiway.Reading.ResourceDrained,抽走目标的一部分力量。,Drain part of the target’s reserves.
+Cultiway.Reading.Repaired,修复受损的目标。,Repair a damaged target.
+Cultiway.Reading.Grown,催动草木生长。,Encourage plants to grow.
+Cultiway.Reading.Reflected,还能把来袭之物反弹回去。,It can also reflect incoming attacks.
+Cultiway.Reading.Ignited,还可能引燃附近的地面。,It can set nearby ground alight.
+Cultiway.Reading.Split,飞行途中还能分出支流。,Split in flight.
+Cultiway.Reading.Flank,绕向侧面再攻入。,Approach from the flank.
+Cultiway.Reading.Dive,自上而下俯冲。,Dive from above.
+Cultiway.Reading.Return,去而复返，沿回程再扫一遍。,Sweep back along the return path.
+Cultiway.Reading.Cloud,由天上的云气发出。,The spell issues from a cloud overhead.
+Cultiway.Reading.Array,借阵眼发招。,Cast from the formation.
+Cultiway.Reading.Gate,穿过界门出手。,Cast through a gate.
+Cultiway.Reading.Vein,循灵脉发出。,Cast through a spirit vein.
+Cultiway.Reading.Core,借丹核发出。,Project from the core.
+Cultiway.Reading.Avatar,由法相代为施展。,An avatar casts on your behalf.
+Cultiway.Reading.Artifact,借法宝出手。,Cast from an artifact.
+Cultiway.Reading.Imprint,将此术寄在印记之中。,Bind the spell to a mark.
+Cultiway.Reading.Borrow,借场上余势出手。,Draw on a lingering effect.
+Cultiway.Reading.Companion,由同伴接力施放。,An ally relays the cast.
+Cultiway.Reading.Device,由阵器发出。,The device casts the spell.
+Cultiway.Reading.Dharma,借巨相之身施展。,Cast through the giant form.
+Cultiway.Reading.swords,{0}柄飞剑,{0} spirit blades
+Cultiway.Reading.balls,{0}团火球,{0} fireballs
+Cultiway.Reading.shots,{0}发水弹,{0} water orbs
+Cultiway.Reading.pillars,{0}道炎柱,{0} pillars of fire
+Cultiway.Reading.sets,{0}组,{0} groups
+Cultiway.Reading.mixed,{0}与{1}一同入阵。,Combine {0} and {1} in one formation.
+Cultiway.Reading.arrange,{0}排成{1}，变作{2}后{3}。,Form {0} into {1} then shift to {2} and {3}.
+Cultiway.Reading.form,{0}排成{1}，{2}。,Form {0} into {1} and {2}.
+Cultiway.Reading.together,一齐发出,release together
+Cultiway.Reading.waves,分{0}波发出,release in {0} waves
+Cultiway.Reading.regroup,尚有余力的法体最多可再回阵{0}次。,Surviving members can return up to {0} times.
+Cultiway.Reading.open,应{0}之时,on {0}
+Cultiway.Reading.first,第一次造成伤害时,on the first damaging hit of the cast
+Cultiway.Reading.target,每个目标首次被本招所伤时,on the first damaging hit against each target
+Cultiway.Reading.every,每次造成伤害时,on each damaging hit
+Cultiway.Reading.follow,{0}可接「{1}」。,Cast {1} {0}.
+Cultiway.Reading.next,「{0}」{1}又可接「{2}」。,{0} can lead to {2} {1}.
+Cultiway.Reading.member,其中「{0}」{1},for {0} {1}
+Cultiway.Reading.gather,待这一批收势，至少{0}份满足条件才可接招。,At least {0} members must qualify by the end of the wave.
+Cultiway.Reading.delay,再等{0}秒，,after another {0}s
+Cultiway.Reading.repeat,接招时连发{0}次，相隔{1}秒。,Repeat {0} times at {1}s intervals.
+Cultiway.Reading.limit,这一段最多响应{0}次。,This stage can trigger at most {0} times.
+Cultiway.Reading.missing,后招已失传。,The follow-up is unavailable.
+Cultiway.Reading.imprint,寄印在{0}发作。,The mark takes effect at {0}.
+Cultiway.Reading.changed,{0}改为{1},{0} → {1}
+Cultiway.Reading.same,下列招式与触发条件相同。,Same moves and triggers.
+Cultiway.Reading.cost,耗费,Cost
+Cultiway.Reading.count,数量,Count
+Cultiway.Reading.when,触发时机,Trigger
+Cultiway.Reading.back,后招,Follow-up
+Cultiway.Reading.no,无,None
+Cultiway.Reading.now,起手时支付,Pay on cast
+Cultiway.Reading.then,生效时支付,Pay on effect
+Cultiway.Reading.Lifted,并把对手挑离地面时,and the foe is launched
+Cultiway.Reading.Grounded,且对手仍未离地时,and the foe remains grounded
+Cultiway.Reading.Pushed,并把对手击退时,and the foe is pushed back
+Cultiway.Reading.GuardHeld,且防守未破时,and the guard holds
+Cultiway.Reading.GuardBroken,且防守告破时,and the guard breaks
+Cultiway.Reading.event,{0}时,on {0}
+Cultiway.Reading.Converge,离阵后向同一点合击。,Converge on a single point.
+Cultiway.Reading.Train,离阵后首尾相随。,Follow the leader in a train.
+Cultiway.Reading.Enclose,从四面合围。,Close in from all sides.
+Cultiway.Reading.Wheel,沿环阵旋转追击。,Pursue in a rotating ring.
+Cultiway.Reading.repeatHit,造成伤害时,on a damaging hit
+Cultiway.Reading.batches,分{0}组施放,cast in {0} groups
+Cultiway.Reading.colon,{0} · {1},{0} · {1}
+Cultiway.Reading.original,原式,Original
+Cultiway.Reading.everyone,每人至多一次,Once per target
+Cultiway.Reading.Summon,在落点唤出灵体，助战片刻便会消散。,Call up a spirit at the chosen spot to fight briefly at your side.
+Cultiway.Reading.Passage,在两处落脚点之间开一扇临时通道。,Open a temporary passage between two sites.
+Cultiway.Reading.Stasis,让圈内的时间暂时停滞。,Suspend time within the circle.
+Cultiway.Reading.Revive,趁魂魄未散，向同国战死者的遗骸施术，尝试将其唤回。,Cast near the remains of a recently fallen compatriot to try to bring them back.
+Cultiway.Reading.Vortex,外圈只把人往里拉，卷进暗核才会受伤。,The outer ring draws targets in. Only the dark core hurts them.
+Cultiway.Reading.Petrify,石缝从脚下合拢，及时离开原地就能避开石化。,Stone closes around the chosen spot. Step clear to avoid petrification.
+Cultiway.Reading.Charm,向目标射出魅光，途中遇到障碍或挡面便会中断。,Send a charm toward the target. Obstacles and barriers can stop it.
+Cultiway.Reading.Drift,旋涡一路向前，卷入其中的敌人会反复受伤。,The vortex moves forward and repeatedly hurts foes caught inside.
+Cultiway.Reading.Wall,在落处立起一道墙，截断通路。,Raise a wall across the path at the chosen site.
+Cultiway.Reading.Clear,替目标解除{0}。,Remove {0} from the target.
+Cultiway.Reading.Apply,命中后使目标陷入{0}，持续{1}秒。,Inflict {0} for {1}s on a hit.
+Cultiway.Reading.Bless,为目标施加{0}，持续{1}秒。,Grant {0} for {1}s.
+Cultiway.Reading.Give,为目标补回至多{0}点{1}。,Restore up to {0} {1}.
+Cultiway.Reading.Take,从目标身上抽去至多{0}点{1}。,Drain up to {0} {1}.
+Cultiway.Reading.armor_break,破甲,armor break
+Cultiway.Reading.bind,束缚,binding
+Cultiway.Reading.blight,疫病,blight
+Cultiway.Reading.burn,燃烧,burning
+Cultiway.Reading.crippled,残废,crippling
+Cultiway.Reading.curse,诅咒,a curse
+Cultiway.Reading.freeze,冻结,freezing
+Cultiway.Reading.poison,中毒,poisoning
+Cultiway.Reading.silence,沉默,silence
+Cultiway.Reading.sleep,沉睡,sleep
+Cultiway.Reading.slow,迟缓,slowing
+Cultiway.Reading.stun,眩晕,stun
+Cultiway.Reading.ward,护持,ward
+Cultiway.Reading.weaken,虚弱,weakness
+Cultiway.Reading.food,饱食度,nutrition
+Cultiway.Reading.spirit,灵力,spiritual energy
+Cultiway.Reading.stamina,体力,stamina
+Cultiway.Reading.mana,法力,mana
+Cultiway.Reading.confusion,混乱,confusion
+Cultiway.Reading.smoke,烟幕,concealment
+Cultiway.Reading.guard,护身,protection
+Cultiway.Reading.pool.Poison,踏进毒沼就有中毒之险。,Foes entering the pool risk poisoning.
+Cultiway.Reading.pool.Mud,脚下化作泥沼，陷进去的敌人会慢下来。,Turn the ground to mud and slow enemies who step into it.
+Cultiway.Reading.pool.Frost,冰霜从落处向外蔓延，踏上霜面的敌人会慢下来。,Frost spreads from the landing site and slows foes who enter.
+Cultiway.Reading.pool.Spring,泉水涌出，留在泉中的友军会逐渐恢复生命。,Allies standing in the spring gradually regain health.
+Cultiway.Reading.pool.Ring,泉水沿圆环涌出。站在水中才能疗伤，圆心不在其中。,Only the ring of water heals allies. The center is dry.
+Cultiway.Reading.pool.Lightning,电光沿地面铺开，触及雷脉的敌人会被电伤。,Electricity courses along the ground and shocks foes in its path.
+Cultiway.Reading.pool.Ember,落处留下一片余焰，逗留越久，灼伤越重。,Embers linger on the ground and repeatedly scorch enemies who stay.
+Cultiway.Reading.areaTime,这片区域可维持{0}秒。,The area lasts {0}s.
+Cultiway.Reading.volley,一式连出{0}道，各自攻向目标。,Launch {0} projectiles with separate hit checks.
+Cultiway.Reading.pierce,穿过目标后还能继续前进。,The projectile can keep going after piercing a target.
+Cultiway.Reading.homing,追随移动的目标。,Follow the moving target.
+Cultiway.Reading.grow,作用范围逐渐扩大。,The affected area expands over time.
+Cultiway.Reading.harm,命中造成{0}点基础伤害。,A hit deals {0} base damage.
+Cultiway.Reading.heavy,命中造成{0}点基础伤害，威力还随法体大小变化。,A hit deals {0} base damage scaled by size.
+Cultiway.Reading.pulse,每隔{0}秒再次生效。,The effect repeats every {0}s.
+Cultiway.Reading.HitBack,击中后可将敌人推开。,A hit can push the opponent back.
+Cultiway.Reading.Contact,迎面击向敌人，命中时才会造成伤害。,Strike at enemies in the path of the spell.
+Cultiway.Reading.Near,近身击向敌人。,Hit an enemy at close range.
+Cultiway.Reading.SurfaceDamage,打击落点附近的敌人。,Strike enemies near the chosen ground.
+Cultiway.Reading.OnTouch,接触目标时生效。,Takes effect on contact.
+Cultiway.Reading.Time,维持{0}秒。,Lasts {0}s.
+Cultiway.Reading.Unavailable,这门术法的细节尚不完整。,The full details of this spell are unavailable.
+Cultiway.Reading.launch,{0}{1}。,Prepare {0} and {1}.
+Cultiway.Reading.step.Wind,借风掠向选定的落脚点，站稳后才能再动。,Ride the wind toward a foothold and pause to regain balance.
+Cultiway.Reading.step.Retreat,借风向后退开，拉开与对手的距离。,Step back on the wind to gain distance.
+Cultiway.Reading.step.Shade,斜身掠开，避开正面来势。,Slip sideways out of the line of attack.
+Cultiway.Reading.step.Grapple,先抛索，等绳索绷紧再借力前移。,Cast a line and pull forward once it tightens.
+Cultiway.Reading.step.Void,身形一闪，转眼便落在选定的位置。,Blink to the chosen spot.
+Cultiway.Reading.step.Stone,蹬地跃起，再向落脚处坠下。,Leap up and drop onto the chosen foothold.
+Cultiway.Reading.step.Thunder,借雷势跃起，随落雷一同坠下。,Leap into the air and descend with the thunder.
+Cultiway.Reading.step.Fish,借水势跃向前方。,Leap ahead using the water.
+Cultiway.Reading.step.Wave,踏着浪头前行。,Ride a wave forward.
+Cultiway.Reading.stagger,踉跄,stagger
+Cultiway.Reading.stunned,眩晕,stun
+Cultiway.Reading.concealed,隐蔽,concealment
+Cultiway.Reading.stone_skin,石肤,stone skin
+Cultiway.Reading.Extinguished,扑灭目标处的火焰。,Put out flames at the target.
+Cultiway.Reading.Thunder,先标定落点，再引雷劈下。落雷时仍在范围内的敌人会被击中。,Mark a spot for lightning. Enemies still inside when the bolt lands are hit.
+Cultiway.Reading.burning,被灼伤的敌人还可能燃烧。,Burns may set enemies on fire.
+Cultiway.Reading.chilling,冻伤还会拖慢脚步。,The chill also slows enemies.
+Cultiway.Reading.air,气流会改变目标的高度。,The current changes the target’s height.
+Cultiway.Reading.line,沿前路截击来袭之物。,Intercept incoming attacks along the way.
+Cultiway.Reading.foot,落地时才判定作用目标。,Targets are checked on landing.
+Cultiway.Reading.Others,其余变化,Other changes
+Cultiway.Reading.Hit,每次命中,Every hit
+Cultiway.Reading.Strikes,有多个敌人时可分头追击。,Aim at separate enemies.
+Cultiway.Reading.Group,同批出手,Grouped cast
+Cultiway.Reading.Lift,从脚下把敌人掀向空中。,Lift enemies off the ground.
+Cultiway.Reading.Press,把空中的目标压向地面。,Drive airborne targets down.
+Cultiway.Reading.mainKey,主式{0},main {0}
+Cultiway.Reading.followKey,后招{0},follow {0}

@@ -16,6 +16,7 @@ internal static class UpdraftV4
 
     internal static SpellRecipe Recipe { get; } = new(new WindShape())
     {
+        Gesture = SpellGesture.Lift,
         Windup = GatherTime,
         Duration = .01f,
         AfterTravel = .58f,

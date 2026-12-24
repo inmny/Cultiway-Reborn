@@ -91,6 +91,7 @@ internal static class SpellV4Creations
     /// <summary>换世界时释放已经离开的模板和执行资料。</summary>
     internal static void Clear()
     {
+        SkillIcons.Clear();
         if (designs.Count == 0) return;
         LearnedSpellV4Abilities.RemoveCreated(designs.Values.Where(spell => spell.Knight == null).Select(spell => spell.Id));
         foreach (var spell in designs.Values)

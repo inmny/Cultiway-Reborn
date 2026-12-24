@@ -98,6 +98,10 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal Action<SpellEffectContext> Apply { get; } = apply ?? throw new ArgumentNullException(nameof(apply));
     /// <summary>需要先试排程的效果只在实际受理后消耗整次施放的额度。</summary>
     internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
+    /// <summary>伤害操作登记的原始数值，缺失时不能按零解释。</summary>
+    internal float? BaseDamage;
+    /// <summary>该数值是否还受形体大小影响。</summary>
+    internal bool ScalesWithBody;
     /// <summary>连同当前命中目标一起送回直接伤害回执，可供飞行法体决定是否继续。</summary>
     internal bool ConfirmsDirectHit { get; set; }
     /// <summary>生成场景或核对联动条件时沿用正式编排保留的后招资料。</summary>
@@ -149,6 +153,8 @@ public readonly struct ContactRule(SpellEventKind query, SpellEventKind stop, fl
 public sealed class SpellRecipe(SpellShape shape)
 {
     public SpellShape Shape { get; private set; } = shape ?? throw new ArgumentNullException(nameof(shape));
+    /// <summary>基础画法知道的动作语义，不干预执行。</summary>
+    internal SpellGesture Gesture;
     public OriginRule Origin = SpellOrigins.AtSlot;
     public TrajectoryRule Trajectory = SpellTrajectories.Still;
     /// <summary>高处离手时，允许法体提供自带下降和反弹的路线。</summary>

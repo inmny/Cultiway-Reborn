@@ -24,7 +24,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
 {
     /// <summary>人物、魔网和术式目录共用相同的图标解析。</summary>
     internal static Sprite DisplayIcon(SkillContainer skill) =>
-        skill.Asset?.ResolveIcon(skill.AnimationIndex) ?? UiResources.GetSprite(UiIcons.Spell);
+        SkillIcons.For(skill.SkillEntityAssetID) ?? skill.Asset?.ResolveIcon(skill.AnimationIndex) ?? UiResources.GetSprite(UiIcons.Spell);
 
     private sealed class ViewModel
     {
@@ -66,7 +66,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         if (container.TryGetComponent(out SkillContainer skill) && skill.Asset?.SpecializedExecution != null &&
             SpellV4Catalog.TryGet(skill.SkillEntityAssetID, out var spell))
         {
-            var details = new SpellV4Summary(spell.Id);
+            var details = SkillReading.Spell(spell.Id);
             var recipe = SpellV4Catalog.RecipeFor(spell.Id);
             string basis = LMTools.GetOrKey(spell.Label);
             string element = SpellV4Catalog.ResolveElement(recipe).GetName();
@@ -74,9 +74,9 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
             {
                 Name = container.HasName ? container.Name.value : basis,
                 Summary = basis + "\n" + element,
-                Icon = skill.Asset.ResolveIcon(skill.AnimationIndex),
-                Description = details.Affixes == null ? string.Empty : string.Join("、", details.Affixes.Values),
-                BottomDescription = details.Follow ?? string.Empty
+                Icon = DisplayIcon(skill),
+                Description = details.Short + " " + details.MovementText,
+                BottomDescription = details.Continuation
             };
             AddLine(model, "Cultiway.Wanfa.UI.Overview.CastResource".Localize(),
                 SkillCastResourceFormatter.Format(skill.CastResourceRequirement));

@@ -16,6 +16,8 @@ internal sealed class SealedSpellDescription
     internal string Spell, ElementId, ElementName;
     /// <summary>封存成品与本人查看术式时共用同一份词条和后招解释。</summary>
     private readonly SpellV4Summary Details;
+    /// <summary>保留封存名称和消耗，术法本身沿用目录中的同一份机制说明。</summary>
+    internal readonly SkillReading Reading;
     /// <summary>连锁生效的后招。</summary>
     internal string Follow => Details?.Follow;
     /// <summary>封存时的施法层次。</summary>
@@ -49,6 +51,10 @@ internal sealed class SealedSpellDescription
             SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(spell.Id));
         ElementId = element?.id;
         ElementName = element?.GetName();
-        if (spell != null) Details = new SpellV4Summary(spell.Id);
+        if (spell != null)
+        {
+            Reading = SkillReading.Spell(spell.Id);
+            Details = new SpellV4Summary(spell.Id);
+        }
     }
 }

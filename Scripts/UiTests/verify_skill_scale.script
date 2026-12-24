@@ -1,0 +1,79 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+var watch=new System.Diagnostics.Stopwatch();
+var keys=new HashSet<string>();
+var shelf=new List<object>();
+double compilation=0,projection=0;
+for(int i=0;i<10000;i++)
+{
+    int parts=2+(i/128)%10;
+    var data=new{Rules=3,Basis=i%2==0?"v4.fireball":"v4.spirit_blade",
+        Swarm=new{From=(i/2)%8,To=(i/16)%8,Window=(parts-1)*120,Beat=120,Wave=1+i/1280,Shift=400,Spacing=100}};
+    watch.Restart();
+    var item=Build(data);
+    compilation+=watch.Elapsed.TotalMilliseconds;
+    var id=(string)Read(item,"Id");
+    Check(keys.Add(id),id);
+    watch.Restart();
+    shelf.Add(Book(id,item));
+    projection+=watch.Elapsed.TotalMilliseconds;
+    if(i%160==159) await Game.NextFrame();
+}
+watch.Restart();
+var terms=shelf.Select(b=>(string)Read(b,"Search")).ToList();
+double indexing=watch.Elapsed.TotalMilliseconds;
+watch.Restart();
+int found=terms.Count(t=>t.Contains("v4.fireball"));
+double filtering=watch.Elapsed.TotalMilliseconds;
+Check(found==5000,"search");
+void Clear()=>icons.GetMethod("Clear",flags).Invoke(null,null);
+Clear();
+double Render(int start,int len)
+{
+    watch.Restart();
+    for(int i=0;i<len;i++)Check(Draw(shelf[i+start],32)!=null,"render");
+    return watch.Elapsed.TotalMilliseconds;
+}
+double cold=Render(0,48),hot=Render(0,48),scroll=0;
+for(int i=0;i<10000;i+=40)
+{
+    scroll+=Render(i,40);
+    if(i%200==0)await Game.NextFrame();
+}
+int cached=Stat("Count"),bytes=Stat("Bytes"),hits=Stat("Hits"),miss=Stat("Misses");
+Clear();
+Check(Stat("Count")==0&&Stat("Bytes")==0&&cached<=512,"cache");
+return new{count=keys.Count,compilation,projection,indexing,filtering,found,cold,hot,scroll,cached,bytes,hits,miss};

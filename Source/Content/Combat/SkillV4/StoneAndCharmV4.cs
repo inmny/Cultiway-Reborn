@@ -63,6 +63,7 @@ internal static class StoneAndCharmV4
             (charm ? SpellEventKind.Obstacle | SpellEventKind.Blocked : SpellEventKind.None);
         return new SpellRecipe(new ControlShape(charm))
         {
+            Gesture = charm ? SpellGesture.Charm : SpellGesture.Petrify,
             Origin = charm ? SpellOrigins.AboveSource(.5f) : SpellOrigins.AtSlot,
             Trajectory = charm ? FlyCharm : SpellTrajectories.Still,
             Windup = charm ? .19f : .30f,

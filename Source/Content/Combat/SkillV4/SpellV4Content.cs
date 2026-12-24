@@ -23,6 +23,7 @@ internal static class SpellV4Content
 
     internal static readonly SpellRecipe Fireball = new(new FireballShape())
     {
+        Gesture = SpellGesture.Orb,
         BlastRadius = static frame => frame.ImpactRadius(SpellV4Content.BlastRadius),
         Origin = SpellOrigins.AboveSource(1.05f),
         Trajectory = SpellTrajectories.ArcToAim(.8f, 1.65f),

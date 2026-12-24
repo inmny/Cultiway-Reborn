@@ -1,0 +1,75 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+var detail=new List<object>();
+string old=LocalizedTextManager.instance.language;
+try
+{
+    foreach(var lang in new[]{"cz","en"})
+    {
+        if(lang!=LocalizedTextManager.instance.language)LocalizedTextManager.instance.setLanguage(lang);
+        await Game.NextFrame();
+        var all=new List<string>();
+        foreach(object entry in definitions)
+        {
+            string id=(string)Read(Read(entry,"Item1"),"Id");
+            var book=Book(id);
+            string body=(string)Read(book,"Body");
+            Check(!string.IsNullOrWhiteSpace(body)&&!body.Contains("Cultiway."),id+":"+body);
+            all.Add(Read(book,"Name")+" "+body);
+        }
+        File.WriteAllLines(Path.Combine(folder, lang+".txt"),all);
+        object prev=Book("v4.fireball");
+        var texts=new HashSet<string>();
+        for(int i=1;i<=3;i++)
+        {
+            var item=Build(new{Rules=3,Basis="v4.fireball",Follow="v4.fire_pillar",AutoFollow=true,On=SpellEventKind.Damage,DamageFrequency=i});
+            var page=Book((string)Read(item,"Id"),item);
+            string body=(string)Read(page,"Body");
+            string diff=(string)reader.GetMethod("Difference",flags).Invoke(page,new[]{prev});
+            if(lang=="cz")Check(((string)Read(page,"Search")).Contains("后招炎柱"),"follow search");
+            Check(texts.Add(body)&&!string.IsNullOrWhiteSpace(diff)&&((string)Read(page,"Search")).Contains((string)Read(Book("v4.fire_pillar"),"Name")),lang+body);
+            detail.Add(new{lang,body,diff});
+            prev=page;
+        }
+        var stage=Build(new{Rules=3,Basis="v4.spirit_blade",Swarm=new{Window=720},Companions=new[]{"v4.fireball"},
+            Stages=new[]{new{Member=1,Spell="v4.fire_pillar",On=SpellEventKind.Damage,Delay=200,Limit=2,Repeat=2,Interval=150}}});
+        string sequence=(string)Read(Book((string)Read(stage,"Id"),stage),"Body");
+        Check(sequence.Contains("0.2")&&sequence.Contains("0.15"),sequence);
+        detail.Add(new{lang,count=all.Count,sequence});
+    }
+}
+finally { if(old!=LocalizedTextManager.instance.language)LocalizedTextManager.instance.setLanguage(old); }
+return new{folder,detail};

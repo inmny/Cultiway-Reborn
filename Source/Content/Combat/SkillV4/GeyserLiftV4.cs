@@ -15,6 +15,7 @@ internal static class GeyserLiftV4
 
     internal static SpellRecipe Recipe { get; } = new(new SpringShape())
     {
+        Gesture = SpellGesture.Lift,
         Windup = Windup,
         Duration = .01f,
         AfterTravel = 1.55f,
