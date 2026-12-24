@@ -80,7 +80,7 @@ internal static partial class MartialActions
                 ]
             },
             Keys = [
-                new() { Id = "ready", At = 0, Hand = [0.13f, 0.22f, 0.52f], Rotation = [35, -10, 15] },
+                new() { Id = "ready", At = 0, Hand = [0.13f, 0.22f, 0.52f], Rotation = [22, -10, 15] },
                 new() {
                     Id = "haul",
                     At = 0.35f,
@@ -129,7 +129,7 @@ internal static partial class MartialActions
                     Turn = 8,
                     Rotation = [10, -4, 8]
                 },
-                new() { Id = "rest", At = 1.68f, Hand = [0.13f, 0.22f, 0.52f], Rotation = [35, -10, 15] }
+                new() { Id = "rest", At = 1.68f, Hand = [0.13f, 0.22f, 0.52f], Rotation = [22, -10, 15] }
             ],
             Responses = [new() { Result = BodyActionResult.Blocked, RecoverFrom = "gather", Seconds = 0.26f }]
         }
