@@ -9,7 +9,7 @@ namespace Cultiway.Core.Combat.Tactical;
 public static partial class CombatWorldService
 {
     /// <summary>一次战果只给一位同伴接力，原目标及攻击者的身份均须仍然有效。</summary>
-    private sealed class Opening
+    internal sealed class Opening
     {
         /// <summary>引出战机的人物及当时的身份。</summary>
         internal Actor Source;
@@ -19,6 +19,31 @@ public static partial class CombatWorldService
         internal double At, Until, Next;
         /// <summary>原战果类型，强控制优先于普通擦伤。</summary>
         internal string Reason;
+
+        /// <summary>两种场地均由已确认的结果开窗，同一次不能无限续期。</summary>
+        internal bool Offer(Actor source, string reason, float duration, double now)
+        {
+            if (now < this.Next || now < this.Until && (this.Reason != "Hit" || reason == "Hit")) return false;
+            this.Source = source;
+            this.Id = source.id;
+            this.At = now;
+            this.Until = now + duration;
+            this.Reason = reason;
+            return true;
+        }
+
+        /// <summary>攻击者自己不能接力，另一人须能看到仍在场的原攻击者。</summary>
+        internal bool Available(Actor actor, double now) => now < Until && now >= At + .055d &&
+            actor != Source && Source?.data?.id == Id && Source.isAlive();
+
+        /// <summary>同伴出手成功才消耗接力机会。</summary>
+        internal void Consume(CombatActorRuntime runtime, Actor actor, Actor enemy, string ability, double now)
+        {
+            Next = now + 1.10d;
+            Until = now;
+            runtime.NextRelay = now + .65d;
+            RelayStarted?.Invoke(Id, actor.id, enemy.id, Reason, ability, At, now);
+        }
     }
 
     /// <summary>机会跟随受击者，人物回收和换图后自动失效。</summary>
@@ -53,12 +78,7 @@ public static partial class CombatWorldService
             !target.isAlive() || !source.isAlive() || target.kingdom == null || source.kingdom == null || !source.kingdom.isEnemy(target.kingdom)) return;
         double now = CurrentTime;
         var slot = openings.GetOrCreateValue(target.data);
-        if (now < slot.Next || now < slot.Until && (slot.Reason != "Hit" || reason == "Hit")) return;
-        slot.Source = source;
-        slot.Id = source.id;
-        slot.At = now;
-        slot.Until = now + duration;
-        slot.Reason = reason;
+        if (!slot.Offer(source, reason, duration, now)) return;
         if (!threatened.TryGetValue(source.data, out var previous) || previous != target.data)
         {
             threatened.Remove(source.data);
@@ -85,8 +105,7 @@ public static partial class CombatWorldService
 
         bool Attempt(Actor enemy)
         {
-            if (enemy.data == null || !openings.TryGetValue(enemy.data, out var slot) || now >= slot.Until ||
-                now < slot.At + .055d || actor == slot.Source || slot.Source.data?.id != slot.Id ||
+            if (enemy.data == null || !openings.TryGetValue(enemy.data, out var slot) || !slot.Available(actor, now) ||
                 actor.kingdom == null || actor.kingdom != slot.Source.kingdom && LinkedAlly?.Invoke(actor, slot.Source) != true ||
                 !IsEligibleNearbyAlly(actor, slot.Source, 18f * 18f) || !slot.Source.isAlive() ||
                 !CanObserveExchange(actor, enemy) || !PrefersTechniques(actor.GetExtend(), enemy) || !IsInsideSightChunks(actor, slot.Source)) return false;
@@ -94,10 +113,7 @@ public static partial class CombatWorldService
             try
             {
                 if (!TryTimelyAction(actor, runtime, enemy, now, slot.Until, out var ability)) return false;
-                slot.Next = now + 1.10d;
-                slot.Until = now;
-                runtime.NextRelay = now + .65d;
-                RelayStarted?.Invoke(slot.Id, actor.id, enemy.id, slot.Reason, ability, slot.At, now);
+                slot.Consume(runtime, actor, enemy, ability, now);
                 return true;
             }
             finally { runtime.ChoosingExchange = false; }

@@ -7,6 +7,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.SubWorlds.Runtime;
@@ -64,6 +65,49 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         this.root = root;
     }
 
+    /// <summary>已掌握的徒手与持械动作复用同场的真实身体、时间和碰撞。</summary>
+    internal bool BeginLesson(BattleOrder order)
+    {
+        binding = BodyActionBinding.TryCreate(order.Source.Person, plan.Body,
+            (order.Target.Foot - order.Source.Foot).normalized, order.Target.Foot, order.Target.Height);
+        if (binding == null) return false;
+        Start(order.Scene, false, order.Source, order.Target);
+        order.Source.Animate(Motion, order.Scene.Time, Preparation);
+        order.Source.Weapon = this;
+        order.ReadyAt = order.Scene.Time + Preparation;
+        return true;
+    }
+
+    /// <summary>记录实际亮出的这一段及其关闭时刻。没有正式人物的演武不发战斗通知。</summary>
+    private CombatExchange warning;
+    private int observedStage;
+    private long observationId;
+
+    private void ObserveStage(double now)
+    {
+        if (enemy.Tactics == null || caster.Tactics == null || !enemy.Alive || !caster.Alive) return;
+        var body = plan.Body;
+        if (warning != null && (action.Age >= body.Stages[warning.Stage].Until || action.Finished))
+        {
+            double until = warning.Stage + 1 < body.StageCount ? body.Stages[warning.Stage + 1].From : action.BodyUntil;
+            enemy.FinishWarning(warning, now, started + until);
+            warning = null;
+        }
+        while (observedStage < body.StageCount && action.Age >= body.Stages[observedStage].From) observedStage++;
+        if (action.Finished || warning != null || observedStage >= body.StageCount ||
+            enemy.Opponent != caster || !body.Stages[observedStage].Attacks ||
+            !arena.ClearPath(caster.Foot, enemy.Foot)) return;
+        int index = observedStage++;
+        var stage = body.Stages[index];
+        var receiver = ActorHitBoundary.Create(enemy.Foot, enemy.Height, default);
+        var path = ActionSimulation.ExchangePath(body, binding, movement, caster.Foot, Height, null, index, receiver);
+        if (path == null) return;
+        if (observationId == 0) observationId = arena.NextCast();
+        warning = new CombatExchange(observationId, index, caster.Person, enemy.Person, direction,
+            started + stage.From, started + stage.Until, path.Value);
+        enemy.Warn(caster, warning, now);
+    }
+
     private double started;
     private Vector3 direction;
     internal Rect Start(SubWorldCombat scene, bool shield, SubWorldCombat.Fighter performer = null,
@@ -84,19 +128,19 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         testFlight = performer == null && plan.Body.Guard.Enabled;
         released = 0;
         arrows.Clear();
-        if (technique.ActiveUse.Flight.HasValue || testFlight)
+        if (technique?.ActiveUse.Flight != null || testFlight)
             bow ??= new WorldSpellBrush(root, new Rect(0, 0, scene.Grid.Width, scene.Grid.Height));
         var body = plan.Body;
-        var use = technique.ActiveUse.Maneuver;
+        var use = technique?.ActiveUse.Maneuver ?? default;
         float distance = Mathf.Max(use.Min + .1f, use.Range > 0f ? use.Range * .72f : body.ContactReach * .8f);
         start = performer?.Foot ?? new Vector3(28.5f, 32.5f, 0f);
         aim = target?.Foot ?? start + direction * distance;
-        bool self = technique.ActiveUse.TargetMode == Core.Skills.ActiveAbilities.ActiveAbilityTargetMode.Self;
+        bool self = plan.Use.Target == Core.Skills.ActiveAbilities.ActiveAbilityTargetMode.Self;
         if (self) aim = start;
         caster = performer ?? scene.Add(start, true);
         enemy = target ?? scene.Add(self ? start + Vector3.right * 1.25f : aim, false);
         if (shield) enemy.Shield = 35f;
-        binding = new BodyActionBinding(body, direction, aim, Height);
+        binding ??= new BodyActionBinding(body, direction, aim, Height);
         action = NewAction();
         movement = Movement(scene);
         held = caster.Person?.getWeapon();
@@ -104,7 +148,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
         arena = scene;
         Clock = started;
         scene.Casts.Constructions.Add(this);
-        if (performer == null && !self && !technique.ActiveUse.Flight.HasValue && !testFlight) enemy.Move(FindOpponent(scene));
+        if (performer == null && !self && technique?.ActiveUse.Flight == null && !testFlight) enemy.Move(FindOpponent(scene));
         incoming = caster.Foot + new Vector3(Mathf.Max(2f, distance), 0, .55f);
         stroke = new KnightWeaponStroke(0, WeaponCombatProfile.For(group).Art, use.Motion);
         stroke.OpenLocal(root, start, scene);
@@ -220,7 +264,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
     public void Capture()
     {
         after.Clear();
-        if (action.BodyPose.HasValue && !action.Finished && !technique.ActiveUse.Flight.HasValue)
+        if (action.BodyPose.HasValue && !action.Finished && technique?.ActiveUse.Flight == null)
             ActionSimulation.CollectBodyContacts(binding, action, after, true);
     }
 
@@ -251,6 +295,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (action.BodyPose.HasValue)
                 ActionSimulation.CollectBodyContacts(binding, action, before, true);
         }
+        ObserveStage(at);
         var report = caster.WeaponResult;
         if (action.Age >= Preparation && !appliedSelf)
         {
@@ -258,7 +303,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (plan.Use.SelfStatus is { } status) ApplyStatus(arena, caster, status, report);
         }
         var body = plan.Body;
-        if (technique.ActiveUse.Flight is { } flight && action.BodyPose is { } pose && released < body.StageCount &&
+        if (technique?.ActiveUse.Flight is { } flight && action.BodyPose is { } pose && released < body.StageCount &&
             action.Age >= (released == 0 ? body.ReleaseAt : body.Stages[released].From) &&
             (released == 0 || technique.ActiveUse.ReleasesEachStage)) Shoot(pose.Hand, flight, action.Age, released++);
         if (action.Finished && !returned)
@@ -367,7 +412,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
             if (!ValidSource || grounded) return;
             grounded = true;
             stroke.CaptureGroundImpact(contact, direction, action.Age);
-            if (technique.ActiveUse.GroundImpact is { } wave)
+            if (technique?.ActiveUse.GroundImpact is { } wave)
                 wave.Release(arena, caster, technique, Strength, contact, direction, Clock, PushTime, caster.WeaponResult);
             else caster.WeaponResult?.Invoke(new SpellEvent(SpellEventKind.Ground, contact, direction: direction,
                 ground: SpellGroundFootprint.Circle(contact, stroke.GroundRadius, direction)));
@@ -530,6 +575,7 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
                 report?.Invoke(new SpellEvent(SpellEventKind.Ground, origin, direction: direction, ground: area));
             }
         }
+        if (warning != null) warning.Result |= target == enemy ? CombatExchangeResult.TargetContact : CombatExchangeResult.OtherContact;
         action.ConfirmContact(node, fraction, point, target.Id);
         var result = weapon ? WorldSpellCast.Strike(arena, caster, target, payload.Amount, payload.Element, point)
             : WorldSpellCast.ResolveLocal(arena, target, payload.Amount, payload.Element, caster.Power, point, caster);
@@ -598,6 +644,12 @@ internal sealed partial class KnightDuel : IDisposable, ICombatConstruction
 
     public void Dispose()
     {
+        if (warning != null)
+        {
+            warning.Result |= CombatExchangeResult.Interrupted;
+            enemy.FinishWarning(warning, arena.Time, arena.Time);
+            warning = null;
+        }
         cancelled = true;
         bow?.Dispose();
         stroke?.Cancel();

@@ -37,7 +37,7 @@ public sealed partial class ActionSimulation
     private static readonly LearnedActionProvider learnedActions = new();
 
     /// <summary>只接收实际掌握的动作。物件、劫雷和战技直接提交各自已核验的执行计划。</summary>
-    private sealed class LearnedActionProvider : IActiveAbilityProvider
+    private sealed class LearnedActionProvider : ISpatialAbility
     {
         string IActiveAbilityProvider.Id => ProviderId;
 
@@ -63,6 +63,15 @@ public sealed partial class ActionSimulation
             foreach (string id in borrowed.Ids)
                 if (known.Ids?.Contains(id) != true && ActionLessons.Contains(id) && AllowsArtifactCasting(ActionLessons.PlanFor(id)))
                     output.Add(new ActiveAbilityHandle(ProviderId, link.Owner.E, id));
+        }
+
+        /// <summary>只有本人掌握、有实际身体动作且不依赖主图物资和设施的战斗课可在当地施放。</summary>
+        public bool SupportsSpace(ActorExtend caster, ActiveAbilityHandle handle)
+        {
+            var plan = ActionLessons.PlanFor(handle.EntryId);
+            return handle.Source == caster.E && plan.Body != null && plan.Inventory.Length == 0 &&
+                !plan.HasWorldEffects && plan.SoulPact == null && plan.Binding?.Anchor != AbilityAnchor.Carrier &&
+                (plan.Use.Channels & ActiveAbilityChannel.Combat) != 0;
         }
 
         /// <summary>公开当前构造实际声明的战斗或世界用途。</summary>
@@ -171,10 +180,14 @@ public sealed partial class ActionSimulation
             ActiveAbilityControlState control = ResolveUseControl(caster, handle, out context,
                 out plan, out node, out Vector3 origin);
             if (!GeneralSettings.EnableSkillSystems || !control.CanUse ||
-                plan.Body?.ControlsStance == true && !context.Owner.Base.isAttackPossible() ||
+                target.Space == null && plan.Body?.ControlsStance == true && !context.Owner.Base.isAttackPossible() ||
                 target.WorldScope != null && !target.WorldScope.IsValid())
                 return false;
             caster = context.Owner;
+            if (target.Space is { } order)
+                return order.Valid(caster.Base) && !order.Source.Forced && order.Source.Foot.z < .1f &&
+                    (plan.Body.Guard.Enabled || order.Scene.ClearPath(order.Source.Foot, order.Target.Foot) &&
+                     Vector2.Distance(order.Source.Foot, order.Target.Foot) <= Range(caster, plan, order.Target.Person, handle.Source));
             Actor carrier = context.Carrier.Base;
             return TryResolveUseTarget(caster, plan, target, out Actor actor, out Vector3 point, out _, self: carrier) &&
                    (plan.SoulPact == null || CanBeginSoulPact(caster.Base, actor, plan.SoulPact)) &&
@@ -235,6 +248,26 @@ public sealed partial class ActionSimulation
             if (!CanUseFrom(caster, handle, target, out YuanshenNodeHandle node, out SkillCasterContext context,
                     out CompiledAbility plan)) return false;
             using var scope = SkillCasterContextService.Enter(in context);
+            if (target.Space is { } order)
+            {
+                using var payment = ConstructionResources.TryBegin(context.Owner, plan);
+                if (payment == null) return false;
+                var group = plan.Body.WeaponForm == null ? null : caster.Base.getWeaponAsset()?.group_id;
+                var local = new KnightDuel(null, group, plan, order.Root, null)
+                    { Strength = Mathf.Max(1f, caster.Base.stats["damage"]) * context.EffectScale };
+                if (!local.BeginLesson(order)) return false;
+                payment.Commit();
+                SkillStudy.RecordInspirationUse(context.Owner, plan);
+                if (plan.Cooldown > 0f) ActionLessons.Start(context.Owner, plan.Id, plan.Cooldown);
+                if (payment.HasSpend)
+                {
+                    var receipt = target.RuntimeData;
+                    receipt.Origin = origin;
+                    context.Owner.OnSkillCastCompleted(ActionLessons.Container(context.Owner, plan.Id), 1,
+                        SkillCastFundingSource.CasterResources, receipt, spent: true);
+                }
+                return true;
+            }
             return Start(context.Owner, plan, target, origin, out _,
                 carrierSource: handle.Source, spatialSource: context.Carrier.Base, effectScale: context.EffectScale,
                 trackSource: node.OwnerActorId != 0 ? YuanshenNodeCastingService.TrackNode(node) : null);

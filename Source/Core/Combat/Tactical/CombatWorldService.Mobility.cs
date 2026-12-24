@@ -4,6 +4,8 @@ using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
 using UnityEngine;
+using Cultiway.Core.SubWorlds.Runtime;
+using System.Collections.Generic;
 
 namespace Cultiway.Core.Combat.Tactical;
 
@@ -29,7 +31,7 @@ public static partial class CombatWorldService
     internal static System.Predicate<Actor> FlyingStep;
 
     /// <summary>寄身或已学能力变化时替换路线缓存，实际支付和地形每次复查。</summary>
-    private static bool ReadRoutes(Actor actor, CombatActorRuntime runtime)
+    internal static bool ReadRoutes(Actor actor, CombatActorRuntime runtime)
     {
         var context = SkillCasterContextService.Resolve(actor.GetExtend());
         if (!context.IsValid) return false;
@@ -80,58 +82,83 @@ public static partial class CombatWorldService
     private static bool TryBestRoute(Actor actor, CombatActorRuntime runtime, Vector2 goal, double now, CombatExchange window)
     {
         if (!ReadRoutes(actor, runtime) || FlyingStep?.Invoke(actor) == true || CombatControl.BlocksMovement(actor) || now < runtime.NextEvadeAt) return false;
-        Vector2 foot = actor.current_position;
         var caster = actor.GetExtend();
+        if (!PickRoute(actor, runtime, goal, window, now, null, null, null, FieldRisk, out var selected, out var chosen)) return false;
+        if (!ActiveAbilityService.TryUse(caster, selected,
+            new ActiveAbilityTarget(null, chosen.Aim, attackKingdom: actor.kingdom), ActiveAbilityUseOrigin.Autonomous)) return false;
+        RecordStep(runtime, selected, chosen, now, window);
+        CombatMovementService.Invalidate(runtime, clearBearing: false);
+        return true;
+    }
+
+    /// <summary>走位与应招共同比较侧向、后退和突进；每个场地只提供自身的地面与危险。</summary>
+    internal static bool PickRoute(Actor actor, CombatActorRuntime runtime, Vector2 goal, CombatExchange window,
+        double now, SubWorldCombat scene, SubWorldCombat.Fighter body, HashSet<int> occupied,
+        System.Func<Actor, Vector2, float> risk, out ActiveAbilityHandle selected, out CombatStep chosen)
+    {
+        float Cost(Vector2 point) => risk?.Invoke(actor, point) ?? 0f;
+        Vector2? enemy = body == null ? (actor.attack_target as Actor)?.current_position :
+            body.Opponent != null ? (Vector2)body.Opponent.Foot : null;
+        Vector2 foot = body != null ? (Vector2)body.Foot : actor.current_position;
+
         Vector2 forward = window?.Direction.normalized ?? (goal - foot).normalized;
         Vector2 side = new(-forward.y, forward.x);
         if (side == Vector2.zero) side = Vector2.up;
-        float currentRisk = FieldRisk?.Invoke(actor, foot) ?? 0f;
+        float currentRisk = Cost(foot);
         float best = window == null ? .35f : float.NegativeInfinity;
-        ActiveAbilityHandle selected = default;
-        CombatStep chosen = default;
+        selected = default;
+        chosen = default;
         foreach (var (handle, route) in runtime.Routes)
         {
-            if (handle.Source.IsNull || !IsActionReady(actor, new CombatActionKey(handle.ProviderId, handle.Source.Pid, handle.EntryId))) continue;
+            if (handle.Source.IsNull || scene == null && !IsActionReady(actor, new CombatActionKey(handle.ProviderId, handle.Source.Pid, handle.EntryId))) continue;
             for (int attempt = 0; attempt < (window == null ? 1 : 3); attempt++)
             {
                 Vector2 destination = window == null ? goal : foot + (attempt == 0 ? side : attempt == 1 ? -side : -forward) * 4f;
-                if (!route.TryPlanStep(actor, handle, destination, window, now, out var step)) continue;
-                float gain = Vector2.Distance(destination, foot) - Vector2.Distance(destination, step.Landing);
-                float risk = FieldRisk?.Invoke(actor, step.Landing) ?? 0f;
-                float score = gain + currentRisk - risk - step.Travel * 1.1f - step.Recovery - step.Cost * .035f;
-                if (window == null && runtime.Plan is { ClosingForStrike: true, PositioningProfile: { } close } &&
-                    actor.attack_target is Actor opponent && opponent.isAlive())
-                {
-                    float gap = Vector2.Distance(step.Landing, opponent.current_position);
-                    if (gap <= close.MaxRange) score += 3f;
-                    else score -= Mathf.Min(3f, gap - close.MaxRange);
-                }
-                if (window != null) score -= 3f * step.Travel;
-                else if (step.Strikes && (actor.attack_target is not Actor foe ||
-                    (foe.current_position - step.Landing).sqrMagnitude > 1.8f)) score -= 1.5f;
-                if (handle.EntryId == runtime.LastRoute) score -= .95f;
-                if (step.Strikes && actor.attack_target is Actor enemy && enemy.isAlive() &&
-                    (enemy.current_position - step.Landing).sqrMagnitude < 1.8f) score += 3f;
-                if (step.Lift > .28f && currentRisk > 0f) score += 1.6f;
+                if (!route.TryPlanStep(actor, handle, destination, window, now, out var step, scene, body) ||
+                    scene != null && !step.Strikes && occupied.Contains(scene.Site(step.Landing))) continue;
+                float score = RouteScore(runtime, step, handle.EntryId, foot, destination, currentRisk,
+                    Cost(step.Landing), window, enemy);
                 if (score <= best) continue;
                 best = score;
                 selected = handle;
                 chosen = step;
             }
         }
-        if (selected.EntryId == null || selected.Source.IsNull || !ActiveAbilityService.TryUse(caster, selected,
-            new ActiveAbilityTarget(null, chosen.Aim, attackKingdom: actor.kingdom), ActiveAbilityUseOrigin.Autonomous)) return false;
+        return selected.EntryId != null && !selected.Source.IsNull;
+    }
+
+    /// <summary>按能接近多少、落地风险、所需时间和代价比较实际可走的路线。</summary>
+    private static float RouteScore(CombatActorRuntime runtime, CombatStep step, string entry, Vector2 foot,
+        Vector2 destination, float currentRisk, float risk, CombatExchange window, Vector2? enemy)
+    {
+        float gain = Vector2.Distance(destination, foot) - Vector2.Distance(destination, step.Landing);
+        float score = gain + currentRisk - risk - step.Travel * 1.1f - step.Recovery - step.Cost * .035f;
+        if (window == null && runtime.Plan is { ClosingForStrike: true, PositioningProfile: { } close } && enemy.HasValue)
+        {
+            float gap = Vector2.Distance(step.Landing, enemy.Value);
+            score += gap <= close.MaxRange ? 3f : -Mathf.Min(3f, gap - close.MaxRange);
+        }
+        if (window != null) score -= 3f * step.Travel;
+        bool reaches = enemy.HasValue && (enemy.Value - step.Landing).sqrMagnitude < 1.8f;
+        if (step.Strikes) score += reaches ? 3f : window == null ? -1.5f : 0f;
+        if (entry == runtime.LastRoute) score -= .95f;
+        if (step.Lift > .28f && currentRisk > 0f) score += 1.6f;
+        return score;
+    }
+
+    /// <summary>只有真正受理后才占用下一次身法和闪避机会。</summary>
+    internal static void RecordStep(CombatActorRuntime runtime, ActiveAbilityHandle selected, CombatStep chosen,
+        double now, CombatExchange window)
+    {
         runtime.LastRoute = selected.EntryId;
         runtime.NextEvadeAt = now + .55d;
         runtime.NextFootworkAt = now + chosen.Travel + chosen.Recovery + .6d;
         runtime.LastProgressAt = now;
         runtime.NextPlanAt = now + Mathf.Min(.48f, chosen.Travel);
-        CombatMovementService.Invalidate(runtime, clearBearing: false);
         if (window != null)
         {
             window.Defended = true;
             PublishExchange(window, CombatExchangeKind.StepStarted, now, selected.EntryId, chosen.Landing);
         }
-        return true;
     }
 }

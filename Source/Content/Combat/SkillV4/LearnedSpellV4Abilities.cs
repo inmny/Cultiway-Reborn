@@ -421,14 +421,14 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
     internal static bool HasRoute(string id) => SpellV4Catalog.RecipeFor(id)?.Shape is ICombatTravel;
 
     bool ICombatStepRoute.TryPlanStep(Actor actor, ActiveAbilityHandle handle, Vector2 goal, CombatExchange window,
-        double now, out CombatStep step)
+        double now, out CombatStep step, Core.SubWorlds.Runtime.SubWorldCombat scene, Core.SubWorlds.Runtime.SubWorldCombat.Fighter body)
     {
         step = default;
         var caster = actor.GetExtend();
         var spell = Resolve(caster, handle);
         if (spell == null || !ResolveControlState(caster, handle).CanUse) return false;
         var recipe = SpellV4Catalog.RecipeFor(handle.EntryId);
-        return CombatTravel.Plan(actor, spell, recipe, goal, window, now, out step);
+        return CombatTravel.Plan(actor, spell, recipe, goal, window, now, out step, scene, body);
     }
 
     float ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target)

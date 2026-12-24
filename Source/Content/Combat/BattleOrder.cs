@@ -3,6 +3,7 @@ using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
@@ -33,8 +34,13 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
     internal readonly Transform Root = root;
     /// <summary>随原动作结束输入，已经接出的法体继续飞行。</summary>
     internal WorldSpellCast Follow;
+    /// <summary>当前实际占用身体的术，供走位复核是否已经离手。</summary>
+    internal WorldSpellCast Cast;
     /// <summary>当前动作结束前不能再次选招，冷却交给原能力。</summary>
     internal double ReadyAt;
+    /// <summary>身法用已选的落点，救援术用本场实际伤员。</summary>
+    internal CombatStep? Step;
+    internal Fighter Help;
     /// <summary>空间代次、在场引用、控制和敌友关系在提交时再确认。</summary>
     internal bool Valid(Actor actor) => Source.Person == actor && Scene.Owns(Source) && Scene.Owns(Target) &&
         Source.Alive && Target.Alive && !Source.Allied(Target) && !Source.Afflicted(Scene.Time) &&
@@ -47,16 +53,24 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         if (recipe == null || !Valid(actor) || recipe.Source?.Kind == SpellSourceKind.Artifact &&
             !SpellSourceRuntime.CanBorrow(actor)) return false;
-        bool self = spell.TargetMode == ActiveAbilityTargetMode.Self || recipe.SelfTarget || WorldSpellCast.FriendlyTarget(recipe);
-        if (self && spell.Role == BasicSpellRole.Support && Source.Health >= Source.Maximum) return false;
+        bool self = spell.TargetMode == ActiveAbilityTargetMode.Self || recipe.SelfTarget;
+        bool friendly = WorldSpellCast.FriendlyTarget(recipe);
+        var recipient = !self && friendly && Help != null ? Help : Source;
+        if (!Scene.Owns(recipient) || !recipient.Alive || !Source.Allied(recipient) ||
+            Vector2.Distance(Source.Foot, recipient.Foot) > spell.Range) return false;
+        self |= friendly;
+        if (self && spell.Role == BasicSpellRole.Support && recipient.Health >= recipient.Maximum) return false;
         Vector2 offset = Target.Foot - Source.Foot;
         Vector2 facing = offset.normalized;
-        var destination = self ? Source : Target;
+        var destination = self ? recipient : Target;
         Vector3 point = destination.Foot;
-        if (recipe.Shape is ICombatTravel)
+        if (recipe.Shape is ICombatTravel travel)
         {
-            point = Source.Foot + (Vector3)facing * Mathf.Min(recipe.Range, Mathf.Max(0, offset.magnitude - 1f));
-            if (!Scene.Contains(point) || !Scene.ClearPath(Source.Foot, point)) return false;
+            if (Step is not { } step || Source.Forced || CombatControl.BlocksMovement(actor) ||
+                !CombatTravel.Open(Scene, Source.Foot, step.Landing, travel.Step)) return false;
+            point = travel.Travel.BackwardOrFixed ? step.Landing : step.Aim;
+            facing = ((Vector2)point - (Vector2)Source.Foot).normalized;
+            destination = Source;
         }
         else if (!self && (!SpellActorActions.AimAtFoot(recipe, Source.Foot, Source.ScaleCapacity, ref point) ||
                  Vector2.Distance(Source.Foot, point) > spell.Range)) return false;
@@ -81,9 +95,10 @@ internal sealed class BattleOrder(SubWorldCombat scene, Fighter source, Fighter 
         var cast = WorldSpellCast.StartLocal(Scene, Source, Root, recipe, aim, spell.Id, Scene.Casts.Fields,
             power.HasValue, models, power);
         if (cast == null) return null;
+        Cast = cast;
         cast.LocalEffectScale = order.RuntimeData.ResolveEffectScale();
         Source.Animate(SpellActorActions.Resolve(spell.Id, recipe), Scene.Time, recipe.Windup);
-        ReadyAt = Scene.Time + Mathf.Max(.35f, recipe.Windup + .25f);
+        ReadyAt = Scene.Time + (Step is { } step ? step.Travel + step.Recovery : Mathf.Max(.35f, recipe.Windup + .25f));
         return cast;
     }
 }

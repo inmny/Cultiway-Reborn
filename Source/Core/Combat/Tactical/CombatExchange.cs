@@ -73,7 +73,8 @@ public readonly struct CombatExchangeObservation
     {
         CastId = window.CastId; Stage = window.Stage; SourceId = window.SourceId; ObserverId = window.ObserverId;
         Kind = kind; Result = window.Result; WorldTime = now; ActiveFrom = window.ActiveFrom; Until = window.Until;
-        SourcePosition = window.Source.current_position; ObserverPosition = window.Observer.current_position;
+        SourcePosition = window.SourceFoot ?? window.Source.current_position;
+        ObserverPosition = window.ObserverFoot ?? window.Observer.current_position;
         Direction = window.Direction; AbilityId = ability; Aim = aim; ThirdPartyId = thirdPartyId;
     }
 }
@@ -82,6 +83,8 @@ public readonly struct CombatExchangeObservation
 internal sealed class CombatExchange(long castId, int stage, Actor source, Actor observer, Vector2 direction,
     double activeFrom, double until, CombatExchangePath path)
 {
+    /// <summary>独立战场中的真实脚点，主世界直接读取人物。</summary>
+    internal Vector2? SourceFoot, ObserverFoot;
     /// <summary>当初的施放及双方身份。</summary>
     internal readonly long CastId = castId, SourceId = source.id, ObserverId = observer.id;
     /// <summary>实际作用段次。</summary>
@@ -158,7 +161,7 @@ internal interface ICombatStepRoute
 
     /// <summary>按战术站位和可见来招取得实际点选、预计落脚和时点。</summary>
     bool TryPlanStep(Actor actor, ActiveAbilityHandle handle, Vector2 goal, CombatExchange window,
-        double now, out CombatStep step);
+        double now, out CombatStep step, SubWorlds.Runtime.SubWorldCombat scene, SubWorlds.Runtime.SubWorldCombat.Fighter body);
 }
 
 /// <summary>仅对能估计实际出手时间的招式参加短暂的收势回手选择。</summary>

@@ -39,15 +39,41 @@ internal sealed class SubWorldCombat : IFlightSurface
         /// <summary>临时灵体沿用召唤者的真实敌友关系。</summary>
         internal Fighter Principal;
         internal Fighter Opponent;
+        /// <summary>仅正式对战人物持有，撤离后不带往下一层。</summary>
+        internal CombatActorRuntime Tactics;
+        /// <summary>上一次接触的施力者和同伴可借的机会。</summary>
+        internal Fighter LastAttacker;
+        internal CombatWorldService.Opening Opening;
+
+        /// <summary>只向同场、正观察来招的对手发出预警。</summary>
+        internal void Warn(Fighter source, CombatExchange window, double now)
+        {
+            if (Tactics == null || !Alive || !source.Alive || source != Opponent || Allied(source)) return;
+            window.SourceFoot = source.Foot;
+            window.ObserverFoot = Foot;
+            CombatWorldService.TrackExchange(Tactics, window, now, Foot, true);
+        }
+
+        /// <summary>用最新落脚结束这一段，换层后丢弃旧机会。</summary>
+        internal void FinishWarning(CombatExchange window, double now, double until)
+        {
+            if (!Alive || Tactics == null || Opponent?.Person != window.Source) return;
+            window.ObserverFoot = Foot;
+            window.SourceFoot = Opponent.Foot;
+            CombatWorldService.FinishExchange(Tactics, window, now, until, Foot);
+        }
         internal bool Forced => pushDuration > 0;
         internal float BonusDamage;
         internal float Stat(string key) => Person != null ? Person.stats[key] :
             AssetManager.actor_library.get(Species)?.base_stats[key] ?? 0f;
 
-        internal CombatantSnapshot Snapshot(int index, long key, Fighter viewer, SubWorldCombat scene) =>
+        internal CombatantSnapshot Snapshot(int index, long key, Fighter viewer, SubWorldCombat scene,
+            long threatened = 0, Vector2 friend = default) =>
             new(Person, index, key, Foot, Person?.getHealthRatio() ?? (float)Health / Mathf.Max(1, Maximum),
-                Mathf.Max(1, Power), 1f, 1f, true, Person?.isFlying() ?? Foot.z > .1f,
-                false, Opponent == viewer, scene.ClearPath(viewer.Foot, Foot));
+                Mathf.Max(1, Power), 1f, 1f, true, Foot.z > .1f || Person?.isFlying() == true,
+                viewer.LastAttacker == this && scene.Time - viewer.LastHit < 1.2, Opponent == viewer,
+                scene.ClearPath(viewer.Foot, Foot), threatened, friend, threatened == 0 ? 0f : 1f,
+                threatened == 0 ? CombatThreatSource.None : CombatThreatSource.NearbyAlly);
         internal readonly bool Friendly;
         /// <summary>离场时冻结旧层内的敌对关系。旧弹道不能借用新层的人际变化。</summary>
         internal HashSet<long> DepartedEnemies;

@@ -86,7 +86,7 @@ internal sealed partial class SubWorldSimulation
     }
 
     /// <summary>每个空间共用一个动作队列、一张法域表和一组真实目标。局部序号从不跨场查询。</summary>
-    internal sealed class Encounter : ISubWorldEncounter
+    internal sealed partial class Encounter : ISubWorldEncounter
     {
         private readonly SubWorldManager manager;
         private readonly SubWorldRuntime space;
@@ -96,7 +96,7 @@ internal sealed partial class SubWorldSimulation
         private SpellFieldIndex fields => scene.Casts.Fields;
         private List<PixelWorldCast> spells => scene.Casts.Active;
         private readonly Dictionary<long, Participant> people = new();
-        private readonly List<CombatantSnapshot> enemies = new();
+        private readonly List<CombatantSnapshot> enemies = new(), allies = new();
         /// <summary>按当前空间的在场目标建立数值输入，规划阶段不查询原地图。</summary>
         private readonly List<CombatPlanningSnapshot> requests = new();
         private CombatPlan[] results = Array.Empty<CombatPlan>();
@@ -114,7 +114,19 @@ internal sealed partial class SubWorldSimulation
             internal double Next, NextDevice;
             /// <summary>普通近战在动作出手时复验原方向和实际遮挡。</summary>
             internal SceneMelee Strike;
-            internal CombatTechniqueHistory History;
+            /// <summary>每次入场单独记忆，不复用主世界停放人物的交锋状态。</summary>
+            internal CombatActorRuntime Mind => Body.Tactics;
+            /// <summary>当前场地的队伍、短途飞行和上一招收势后保留的站位。</summary>
+            internal CombatGroupKey Group;
+            internal CombatDirective Directive;
+            internal Flight Flight;
+            /// <summary>定身施法到最后一个依赖身体的作用段结束才松开脚步。</summary>
+            internal WorldSpellCast FixedCast;
+            internal int Pending = -1;
+            internal long PendingTarget;
+            internal double PendingUntil;
+            internal KnightTechniqueChains.LocalChain Chain;
+            internal bool Reacting;
             internal int Revision;
             internal readonly Dictionary<string, double> Cooldowns = new();
             internal KnightDuel Weapon => Body.Weapon;
@@ -139,6 +151,7 @@ internal sealed partial class SubWorldSimulation
             internal WorldSpellCast Follow;
             internal void Report(SpellEvent result)
             {
+                Chain?.Report(result);
                 if (result.Kind != SpellEventKind.None) Follow?.SubmitExternal(result);
             }
             internal Actor Actor => Body.Person;
@@ -234,6 +247,7 @@ internal sealed partial class SubWorldSimulation
                 var body = scene.Add(entity.GetComponent<Position>().value, !space.Animals.ContainsKey(local),
                     actor.asset.id, actor.getMaxHealth());
                 body.Person = actor;
+                body.Tactics = new CombatActorRuntime();
                 body.Protection = actor.GetExtend().Protection?.Available(scene.Time);
                 body.Height = SpatialActorPose.Height(actor);
                 body.FacingRight = entity.GetComponent<SubWorldMovement>().FacingRight;
@@ -319,6 +333,13 @@ internal sealed partial class SubWorldSimulation
             if (result.HealthLost > 0) victim.Injuries++;
             victim.Health = actor.data?.health ?? 0;
             victim.LastHit = scene.Time;
+            victim.LastAttacker = source;
+            if (result.HealthLost > 0 && source?.Person != null && !victim.Allied(source))
+            {
+                (victim.Opening ??= new()).Offer(source.Person, "Hit", .58f, scene.Time);
+                if (victim.Tactics?.Exchange is { } incoming && incoming.Source != source.Person)
+                    victim.Tactics.Exchange = null;
+            }
             var layer = space.Battle;
             layer.Battles++;
             layer.LastImpact = scene.Time;
@@ -370,6 +391,14 @@ internal sealed partial class SubWorldSimulation
                 WorldSpellCast.TickEffects(scene, body);
             }
             scene.Flush();
+            // 来招可能短于一次选敌间隔，每个本地步先处理已经观察到的交锋。
+            foreach (var p in people.Values)
+            {
+                if (!p.Body.Alive) continue;
+                if (p.FixedCast != null && !p.FixedCast.Holds(p.Body)) p.FixedCast = null;
+                p.Reacting = Respond(p);
+                if (!p.Reacting && p.Pending >= 0) Walk(p);
+            }
             if (planning)
             {
                 requests.Clear();
@@ -377,6 +406,9 @@ internal sealed partial class SubWorldSimulation
                 foreach (var p in people.Values)
                 {
                     if (!p.Body.Alive || !space.TryGetActor(p.Local, out var local)) continue;
+                    if (CombatWorldService.TryResolveCombatGroup(p.Actor, out p.Group, out var provider))
+                        p.Directive = provider.ResolveDefaultDirective(p.Group, p.Actor);
+                    else p.Directive = CombatDirective.Attack;
                     occupied.Add(scene.Site(p.Body.Foot));
                     int destination = local.GetComponent<SubWorldMovement>().TargetTileIndex;
                     if (destination >= 0) occupied.Add(destination);
@@ -417,13 +449,15 @@ internal sealed partial class SubWorldSimulation
                 {
                     if (p.Weapon.Finished)
                     {
+                        p.Chain?.Finish(p.Body.Foot);
                         p.Weapon.Dispose();
                         p.Body.Weapon = null;
+                        p.Body.WeaponResult = null;
                         p.Follow?.FinishExternal();
                         p.Follow = null;
                     }
                 }
-                busy |= p.Strike.Target != 0 || p.Target != 0 || p.Weapon != null || p.Body.PendingPulse(scene.Time) || p.Body.HasEffects(scene.Time);
+                busy |= p.Flight != null || p.Strike.Target != 0 || p.Target != 0 || p.Weapon != null || p.Body.PendingPulse(scene.Time) || p.Body.HasEffects(scene.Time);
             }
             if (planning) nextPlan = scene.Time + .18;
             space.Battle.ConcurrentCasts = Math.Max(space.Battle.ConcurrentCasts, spells.Count);
@@ -447,33 +481,59 @@ internal sealed partial class SubWorldSimulation
             var actor = p.Actor;
             var body = p.Body;
             enemies.Clear();
+            allies.Clear();
             foreach (var other in people.Values)
             {
                 var enemy = other.Body;
-                if (!enemy.Alive || body.Allied(enemy) || (body.Foot - enemy.Foot).sqrMagnitude > 400) continue;
-                enemies.Add(enemy.Snapshot(enemies.Count, other.Local, body, scene));
+                if (p == other || !enemy.Alive || (body.Foot - enemy.Foot).sqrMagnitude > 400) continue;
+                if (body.Allied(enemy))
+                {
+                    if (Partners(p, other)) allies.Add(enemy.Snapshot(allies.Count, other.Local, body, scene));
+                    continue;
+                }
+                var threatened = people.GetValueOrDefault(other.Target);
+                if (threatened == null || !threatened.Body.Alive || !Partners(p, threatened)) threatened = null;
+                enemies.Add(enemy.Snapshot(enemies.Count, other.Local, body, scene,
+                    threatened?.Local ?? 0, threatened?.Body.Foot ?? default));
             }
             foreach (var enemy in scene.Fighters)
                 if (enemy.Principal != null && enemy.Alive && !body.Allied(enemy) && (body.Foot - enemy.Foot).sqrMagnitude <= 400)
                     enemies.Add(enemy.Snapshot(enemies.Count, -enemy.Id, body, scene));
-            body.Opponent = null;
+
             if (space.Layer?.Following.ContainsKey(p.Actor.id) == true || enemies.Count == 0)
             {
                 if (p.Target != 0 && space.Layer?.Following.ContainsKey(p.Actor.id) != true) space.CancelTask(p.Local);
                 p.Target = 0;
+                p.Pending = -1;
+                body.Opponent = null;
+                p.Mind.Exchange = null;
                 return;
             }
             var input = new CombatPlanningSnapshot
             {
                 ActorId = p.Local, HealthRatio = actor.getHealthRatio(), SelfPower = Mathf.Max(1, body.Power),
-                CurrentTargetId = p.Target, Position = body.Foot, Enemies = enemies.ToArray(),
+                CurrentTargetId = p.Target, Position = body.Foot, Enemies = enemies.ToArray(), Allies = allies.ToArray(),
+                CurrentIntent = p.Mind.Plan?.Intent ?? CombatIntent.None,
+                CurrentStanceKey = p.Mind.Plan?.PositioningActionKey,
+                FormationCohesion = CombatWorldService.ResolveFormationCohesion(body.Foot, allies),
+                Aggression = Mathf.Clamp01(actor.stats["personality_aggression"]),
+                Rationality = Mathf.Clamp(actor.stats["personality_rationality"], -1f, 1f),
+                CanRetreat = CombatWorldService.CanRetreat(actor), Directive = p.Directive,
                 StaminaRatio = actor.data.stamina / Mathf.Max(1f, actor.getMaxStamina()),
                 ManaRatio = actor.GetExtend().HasCultisys<Xian>() ? Mathf.Clamp01(body.Resource / Mathf.Max(1f, actor.stats[BaseStatses.MaxWakan.id]))
                     : actor.data.mana / Mathf.Max(1f, actor.getMaxMana()),
                 Morale = actor.getHealthRatio(), WeaponDistance = CombatWorldService.WeaponDistance?.Invoke(actor.GetExtend()) ?? 0f,
                 CanReachAirborneTarget = body.Resource > 0 || actor.isFlying()
             };
-            if (!CombatPlanner.TrySelectPrimaryEnemy(input, out var picked)) { p.Target = 0; return; }
+            if (!CombatPlanner.TrySelectPrimaryEnemy(input, out var picked))
+            {
+                if (p.Target != 0) space.CancelTask(p.Local);
+                p.Target = 0;
+                p.Pending = -1;
+                body.Opponent = null;
+                p.Mind.Exchange = null;
+                return;
+            }
             if (p.Target == 0)
             {
                 if (space.Tasks.IsRunning(p.Local, Core.ActorAI.ActorTaskPlan.Withdraw))
@@ -485,6 +545,11 @@ internal sealed partial class SubWorldSimulation
                 }
                 space.CancelTask(p.Local);
             }
+            if (p.Target != picked.Id)
+            {
+                p.Pending = -1;
+                p.Mind.Exchange = null;
+            }
             p.Target = picked.Id;
             var target = body.Opponent = Opponent(p.Target);
             if (target == null) return;
@@ -493,13 +558,13 @@ internal sealed partial class SubWorldSimulation
                 SpiritBond.Defend(actor, companion, target.Person);
             if (space.TryGetActor(p.Local, out var subject) && subject.GetComponent<SubWorldMovement>().Animation != null)
                 return;
-            if (p.Weapon != null || scene.FrozenAt(body) || body.Afflicted(scene.Time) || scene.Time < p.Next || p.Strike.Target != 0) return;
-            foreach (var action in spells)
-                if (action is WorldSpellCast spell && spell.Holds(body)) return;
+            if (p.Reacting || p.Flight != null || Busy(p) || scene.Time < p.Next) return;
             CaptureActions(p, input, target);
             if (input.Actions.Length == 0 && input.WeaponDistance <= 0)
                 input.WeaponDistance = SceneMelee.Reach(body, target);
-            if (!space.Tasks.Owns(p.Local)) CapturePositions(input, target);
+            CombatWorldService.ReadFootwork(input, p.Mind, picked, input.Actions, scene.Time, picked.HasLineOfFire,
+                input.PreferTechniques && CombatWorldService.ReadRoutes(actor, p.Mind));
+            if (!space.Tasks.Owns(p.Local) && !CombatControl.BlocksMovement(actor)) CapturePositions(input, target);
             requests.Add(input);
         }
 
@@ -510,6 +575,13 @@ internal sealed partial class SubWorldSimulation
             positions.Clear();
             Vector2 from = input.Position, centre = target.Foot;
             Add(from);
+            foreach (var ally in input.Allies)
+            {
+                Vector2 toEnemy = (centre - ally.Position).normalized;
+                Offer(ally.Position + toEnemy * 1.25f, CombatPositionRole.Interpose, ally.Id);
+                Offer(ally.Position - toEnemy, CombatPositionRole.AllyRally, ally.Id);
+            }
+            if (input.CanRetreat) Offer(from + (from - centre).normalized * 4f, CombatPositionRole.Safe, 0);
             if (input.Actions.Length > 0)
                 CombatWorldService.SampleFootwork(from, centre, input.TargetLead, input.Actions, input.Enemies, Add);
             // 狭路中的动物也需要紧贴目标的可达位置。按格心采样，避免斜向取整漏掉近侧空位。
@@ -531,7 +603,9 @@ internal sealed partial class SubWorldSimulation
             }
             input.Positions = positions.ToArray();
 
-            void Add(Vector2 point)
+            void Add(Vector2 point) => Offer(point, CombatPositionRole.Tactical, 0);
+
+            void Offer(Vector2 point, CombatPositionRole role, long friend)
             {
                 if (!scene.Contains(point)) return;
                 int tile = scene.Site(point);
@@ -548,8 +622,15 @@ internal sealed partial class SubWorldSimulation
                     pressure += 1f / Mathf.Max(1f, gap);
                     if (enemy.SnapshotIndex < 64 && scene.ClearPath(foot, enemy.Position)) visible |= 1UL << enemy.SnapshotIndex;
                 }
-                positions.Add(new CombatPositionCandidate(null, CombatPositionRole.Tactical, foot, pressure, 0, 0,
-                    visible, isCurrentPosition: current));
+                float support = 0, crowding = 0;
+                foreach (var ally in input.Allies)
+                {
+                    float gap = (ally.Position - (Vector2)foot).sqrMagnitude;
+                    support += ally.EstimatedPower / Mathf.Max(1, gap);
+                    if (gap < 1f) crowding++;
+                }
+                positions.Add(new CombatPositionCandidate(null, role, foot, pressure, support, crowding,
+                    visible, friend, current, fields.CostAt(people[input.ActorId].Actor, foot)));
             }
         }
 
@@ -564,17 +645,24 @@ internal sealed partial class SubWorldSimulation
             if (space.TryGetActor(p.Local, out var local))
                 local.GetComponent<SubWorldMovement>().FacingRight = body.FacingRight;
             scene.Attacker = body;
-            if (Choose(p, plan, target)) return;
-            if (p.Strike.Begin(scene, body, target, out p.Next))
+            p.Mind.Plan = plan;
+            if (plan.MovementCommand == CombatMovementCommand.Move)
             {
-                if (space.Tasks.Owns(p.Local)) space.CancelTask(p.Local);
+                CombatWorldService.RememberFlank(p.Mind, plan, body.Foot);
+                p.Pending = scene.Site(plan.Position.Position);
+                p.PendingTarget = p.Target;
+                p.PendingUntil = scene.Time + 1.25;
+            }
+            if (TryOpening(p, target, plan)) return;
+            if (p.Pending >= 0 && TryManeuver(p, target, plan)) return;
+            // 走位和选招各自提交。定身动作保留目的地，离手后复核，移动施法可以当步行进。
+            if (!Choose(p, plan, target) && scene.Time >= p.Mind.Techniques.BasicAttackAfter &&
+                p.Strike.Begin(scene, body, target, out p.Next))
+            {
+                space.CancelTask(p.Local);
                 return;
             }
-            if (space.Tasks.Owns(p.Local) || plan.MovementCommand != CombatMovementCommand.Move) return;
-            int tile = scene.Site(plan.Position.Position);
-            if (occupied.Contains(tile) || !space.Tasks.TryStart(Core.ActorAI.ActorTaskPlan.Roam, p.Local, tile)) return;
-            occupied.Add(tile);
-            space.Battle.Pursuits++;
+            Walk(p);
         }
 
         /// <summary>只在游戏线程采集本人已学的可用能力。规划器只读同一空间的数值快照。</summary>
@@ -592,6 +680,9 @@ internal sealed partial class SubWorldSimulation
             {
                 if (!ActiveAbilityService.TryResolveProvider(handle, out var provider) || provider is not ISpatialAbility spatial ||
                     !spatial.SupportsSpace(owner, handle)) continue;
+                // 纯步法按路线选择，不能当作普通点地攻击。贴身投射从正式攻击配方判断。
+                var recipe = SpellV4Catalog.RecipeFor(handle.EntryId);
+                if (recipe?.Shape is ICombatTravel) continue;
                 if ((ActiveAbilityService.GetChannels(owner, handle) & ActiveAbilityChannel.Combat) == 0 ||
                     p.Cooldowns.TryGetValue(handle.EntryId, out double until) && until > scene.Time ||
                     !ActiveAbilityService.ResolveControlState(owner, handle).CanUse) continue;
@@ -600,7 +691,8 @@ internal sealed partial class SubWorldSimulation
                 var purpose = ActiveAbilityCombatActionProvider.ResolvePurpose(tactical);
                 float range = ActiveAbilityService.ResolveRange(owner, handle, target.Person);
                 if (descriptor.Plan?.Body?.Guard.Enabled == true) purpose |= CombatActionPurpose.Defense;
-                if (LearnedSpellV4Abilities.HasRoute(handle.EntryId)) purpose |= CombatActionPurpose.Mobility;
+                if (SpellV4Catalog.BodyAttack(recipe)) purpose |= CombatActionPurpose.Offense;
+                if (recipe?.Shape is GroundAreaV4.AreaShape area && fields.Covers(p.Actor, area, target.Foot)) continue;
                 if (purpose == CombatActionPurpose.None) continue;
                 options.Add(abilities.Candidate(handle, descriptor, tactical, purpose, range,
                     ActiveAbilityService.ResolveEffectRadius(owner, handle), 12, true, 0,
@@ -609,26 +701,19 @@ internal sealed partial class SubWorldSimulation
             input.Revision = ++p.Revision;
             input.CommittedTargetId = p.Target;
             input.HighFidelity = true;
-            input.PreferTechniques = true;
-            input.Techniques = p.History;
+            input.PreferTechniques = CombatWorldService.PrefersTechniques(owner, target.Person);
+            input.Techniques = p.Mind.Techniques;
             input.Actions = options.ToArray();
         }
 
         /// <summary>只负责把决策提交给正式能力入口。装备、预留、冷却与出手资格由各能力来源统一检查。</summary>
         private bool Choose(Participant p, CombatPlan plan, Fighter target)
         {
-            if (plan.ActionSequence.Length == 0) return false;
-            var site = new BattleOrder(scene, p.Body, target, manager.EffectOrigin(space.InstanceId));
-            var order = new ActiveAbilityTarget(site, default);
-            foreach (var chosen in plan.ActionSequence)
+            foreach (var action in plan.ActionSequence)
             {
-                var handle = (ActiveAbilityHandle)chosen.Candidate.Payload;
-                if (!ActiveAbilityService.TryUse(p.Actor.GetExtend(), handle, order, ActiveAbilityUseOrigin.Autonomous)) continue;
-                p.Follow = site.Follow;
-                if (p.Weapon != null) p.Body.WeaponResult = p.Report;
-                p.Next = site.ReadyAt;
-                p.History.Record(chosen.Candidate.Key, scene.Time);
-                return true;
+                var ally = action.Use is CombatActionUse.Support or CombatActionUse.Defense ?
+                    ReadBody(action.Target.Id) : null;
+                if (Use(p, target, action.Candidate, ally)) return true;
             }
             return false;
         }

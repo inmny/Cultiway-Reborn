@@ -102,6 +102,26 @@ public static partial class CombatWorldService
         CastFromChoices(actor, runtime, plan, choices, now, TacticalCombatSettings.SpellVolleyLimit);
     }
 
+    /// <summary>同一人物多次掠过时优先选择最久没有真正出手的法术。</summary>
+    internal static CombatPlannedAction NextSpell(CombatActorRuntime runtime, ListPool<CombatPlannedAction> choices)
+    {
+        int next = 0;
+        double oldest = double.MaxValue;
+        for (int i = 0; i < choices.Count; i++)
+        {
+            double last = runtime.SpellLastStartedAt.TryGetValue(choices[i].Candidate.Key, out double value)
+                ? value
+                : double.MinValue;
+            if (last >= oldest) continue;
+            oldest = last;
+            next = i;
+        }
+
+        CombatPlannedAction action = choices[next];
+        choices.RemoveAt(next);
+        return action;
+    }
+
     /// <summary>沿用已有轮换、当前射程、冷却、正式施放和结果记录。</summary>
     private static void CastFromChoices(Actor actor, CombatActorRuntime runtime, CombatPlan plan,
         ListPool<CombatPlannedAction> choices, double now, int limit)
@@ -109,20 +129,7 @@ public static partial class CombatWorldService
         int cast = 0;
         while (choices.Count > 0)
         {
-            int next = 0;
-            double oldest = double.MaxValue;
-            for (int i = 0; i < choices.Count; i++)
-            {
-                double last = runtime.SpellLastStartedAt.TryGetValue(choices[i].Candidate.Key, out double value)
-                    ? value
-                    : double.MinValue;
-                if (last >= oldest) continue;
-                oldest = last;
-                next = i;
-            }
-
-            CombatPlannedAction action = choices[next];
-            choices.RemoveAt(next);
+            CombatPlannedAction action = NextSpell(runtime, choices);
             CombatActionCandidate candidate = action.Candidate;
             BaseSimObject target = ResolveActionTarget(actor, plan, action);
             if (target.isRekt() || !IsWithinPlannedActionRange(actor, plan, action, target)) continue;

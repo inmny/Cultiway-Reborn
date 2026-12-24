@@ -971,9 +971,7 @@ public static partial class CombatWorldService
             FlyingStep?.Invoke(actor) == true) return;
         if (snapshot.PreferTechniques && plan.MovementCommand == CombatMovementCommand.Move)
         {
-            Vector2 toward = (plan.PrimaryEnemy.Position - actor.current_position).normalized;
-            float lateral = Vector2.Dot(plan.Position.Position - actor.current_position, new Vector2(-toward.y, toward.x));
-            if (Mathf.Abs(lateral) > .6f) runtime.Flank = Mathf.Sign(lateral);
+            RememberFlank(runtime, plan, actor.current_position);
             if (TryMoveWithLearnedStep(actor, runtime, plan, now)) return;
         }
         CombatMovementService.Apply(actor, runtime, snapshot, plan, now);
@@ -1140,34 +1138,8 @@ public static partial class CombatWorldService
             actionCap,
             runtime);
         snapshot.PreferTechniques = PrefersTechniques(actor.GetExtend(), committedEnemy.Object);
-        if (snapshot.PreferTechniques && visibleEnemyIds.Contains(committedEnemy.Id))
-        {
-            if (runtime.ObservedId == committedEnemy.Id && now > runtime.ObservedAt && now - runtime.ObservedAt < .8d)
-                snapshot.TargetLead = Vector2.ClampMagnitude((committedEnemy.Position - runtime.ObservedFoot) *
-                    (.32f / (float)(now - runtime.ObservedAt)), 2.7f);
-            if (runtime.ObservedId != committedEnemy.Id || now >= runtime.FlankUntil)
-            {
-                runtime.Flank = 0f;
-                runtime.FlankUntil = now + 1.2d;
-            }
-            snapshot.Flank = runtime.Flank;
-            runtime.ObservedAt = now;
-            runtime.ObservedFoot = committedEnemy.Position;
-            runtime.ObservedId = committedEnemy.Id;
-        }
-        if (snapshot.PreferTechniques && ReadRoutes(actor, runtime))
-        {
-            // 施放或受击时可选攻击暂时为空，保留上一拍有效的交战距离。
-            snapshot.ManeuverRange = runtime.ManeuverRange;
-            foreach (var action in actionArray)
-                if (action.IsTechnique && action.Profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control) &&
-                    action.Profile.PreferredRange > 1f && !action.ContactTechnique)
-                {
-                    runtime.ManeuverRange = snapshot.ManeuverRange = Mathf.Clamp(action.Profile.PreferredRange, 3f, 6f);
-                    break;
-                }
-            if (snapshot.ManeuverRange < 2f) snapshot.ManeuverRange = 3f;
-        }
+        ReadFootwork(snapshot, runtime, committedEnemy, actionArray, now, visibleEnemyIds.Contains(committedEnemy.Id),
+            snapshot.PreferTechniques && ReadRoutes(actor, runtime));
         snapshot.Techniques = runtime.Techniques;
         snapshot.Actions = actionArray;
         snapshot.CommittedTargetId = committedEnemy.Id;
@@ -1816,7 +1788,49 @@ public static partial class CombatWorldService
     /// <summary>
     /// 根据最近四名友军的距离估算队形凝聚度。只看最近成员，避免远处同阵营单位让已经成形的小队反复集结。
     /// </summary>
-    private static float ResolveFormationCohesion(
+    /// <summary>只用同一场地中最近看见的脚点预判追击，换敌后重选侧向。</summary>
+    internal static void ReadFootwork(CombatPlanningSnapshot snapshot, CombatActorRuntime runtime,
+        CombatantSnapshot committedEnemy, CombatActionCandidate[] actionArray, double now, bool visible, bool hasRoutes)
+    {
+        if (snapshot.PreferTechniques && visible)
+        {
+            if (runtime.ObservedId == committedEnemy.Id && now > runtime.ObservedAt && now - runtime.ObservedAt < .8d)
+                snapshot.TargetLead = Vector2.ClampMagnitude((committedEnemy.Position - runtime.ObservedFoot) *
+                    (.32f / (float)(now - runtime.ObservedAt)), 2.7f);
+            if (runtime.ObservedId != committedEnemy.Id || now >= runtime.FlankUntil)
+            {
+                runtime.Flank = 0f;
+                runtime.FlankUntil = now + 1.2d;
+            }
+            snapshot.Flank = runtime.Flank;
+            runtime.ObservedAt = now;
+            runtime.ObservedFoot = committedEnemy.Position;
+            runtime.ObservedId = committedEnemy.Id;
+        }
+        if (snapshot.PreferTechniques && hasRoutes)
+        {
+            // 施放或受击时可选攻击暂时为空，保留上一拍有效的交战距离。
+            snapshot.ManeuverRange = runtime.ManeuverRange;
+            foreach (var action in actionArray)
+                if (action.IsTechnique && action.Profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control) &&
+                    action.Profile.PreferredRange > 1f && !action.ContactTechnique)
+                {
+                    runtime.ManeuverRange = snapshot.ManeuverRange = Mathf.Clamp(action.Profile.PreferredRange, 3f, 6f);
+                    break;
+                }
+            if (snapshot.ManeuverRange < 2f) snapshot.ManeuverRange = 3f;
+        }
+    }
+
+    /// <summary>两种场地提交走位前都记住绕行方向。</summary>
+    internal static void RememberFlank(CombatActorRuntime runtime, CombatPlan plan, Vector2 foot)
+    {
+        Vector2 toward = (plan.PrimaryEnemy.Position - foot).normalized;
+        float lateral = Vector2.Dot(plan.Position.Position - foot, new Vector2(-toward.y, toward.x));
+        if (Mathf.Abs(lateral) > .6f) runtime.Flank = Mathf.Sign(lateral);
+    }
+
+    internal static float ResolveFormationCohesion(
         Vector2 position,
         IReadOnlyList<CombatantSnapshot> allies)
     {
@@ -3129,7 +3143,7 @@ public static partial class CombatWorldService
             : Mathf.Clamp01(obj.getHealth() / Mathf.Max(1f, obj.getMaxHealth()));
     }
 
-    private static bool CanRetreat(Actor actor)
+    internal static bool CanRetreat(Actor actor)
     {
         return !actor.hasTrait("madness") &&
                !actor.hasStatusTantrum() &&
@@ -3522,7 +3536,7 @@ public static partial class CombatWorldService
     }
 
     /// <summary>按注册优先级解析角色当前使用的战斗群组。</summary>
-    private static bool TryResolveCombatGroup(
+    internal static bool TryResolveCombatGroup(
         Actor actor,
         out CombatGroupKey key,
         out ICombatGroupProvider provider)

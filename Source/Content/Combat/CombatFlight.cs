@@ -33,18 +33,34 @@ internal sealed class CombatFlight : PixelWorldCast
     /// <summary>原版人物和装备显示都读取当前世界中的同一条路线。</summary>
     internal static bool Active(Actor actor) => actor?.data is { } data && flights.TryGetValue(data, out _);
 
+    /// <summary>两种场地共用御器、腾云门槛，地面与障碍由各自格网复核。</summary>
+    internal static bool Eligible(Actor actor) => !Active(actor) && !actor.isFlying() &&
+        PatchAboutFly.CanStartCultiwayFlight(actor) && actor.GetExtend().TryGetComponent(out Xian xian) &&
+        xian.CurrLevel >= XianSetting.WeaponFlyLevel && (actor.hasWeapon() || xian.CurrLevel >= XianSetting.CloudFlyLevel) &&
+        !CombatControl.BlocksCast(actor) && !CombatControl.BlocksMovement(actor);
+
+    /// <summary>以实际路程计费。</summary>
+    internal static float Cost(float distance) => 4f + distance * .45f;
+    /// <summary>起落总时长。</summary>
+    internal static float Duration(float distance) => .26f + distance * .056f;
+    /// <summary>接触和显示共用同一条抬升曲线。</summary>
+    internal static Vector3 Sample(Vector2 from, Vector2 to, float t, float duration)
+    {
+        Vector3 point = Vector2.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t));
+        point.z = 4f * t * (1f - t) * Mathf.Min(2.2f, duration * 2.8f);
+        return point;
+    }
+
     /// <summary>只从可站稳的干地起飞，目标过远时分段接近。途中重新检查屏障。</summary>
     internal static bool Launch(Actor actor, Vector2 target)
     {
-        if (Active(actor) || actor.isFlying() || !WindStepCast.CanStartGroundStep(actor) || !PatchAboutFly.CanStartCultiwayFlight(actor) ||
-            !actor.GetExtend().TryGetComponent(out Xian xian) || xian.CurrLevel < XianSetting.WeaponFlyLevel ||
-            !actor.hasWeapon() && xian.CurrLevel < XianSetting.CloudFlyLevel || CombatControl.BlocksCast(actor)) return false;
+        if (!Eligible(actor) || !WindStepCast.CanStartGroundStep(actor)) return false;
         Vector2 from = actor.current_position;
         Vector2 delta = Vector2.ClampMagnitude(target - from, 11f);
         Vector2 to = from + delta;
         if (!WindStepCast.GroundStepPathIsOpen(actor, World.world, from, to, null, null)) return false;
         return Start("combat.flight", new PixelWorldCastInput(actor, to),
-            _ => WakanResourceService.TrySpend(actor.GetExtend(), 4f + delta.magnitude * .45f) ? new CombatFlight() : null,
+            _ => WakanResourceService.TrySpend(actor.GetExtend(), Cost(delta.magnitude)) ? new CombatFlight() : null,
             ownsCaster: false, allowDistant: true) != null;
     }
 
@@ -54,7 +70,7 @@ internal sealed class CombatFlight : PixelWorldCast
         owner = Source.data;
         start = last = Source.current_position;
         goal = input.Target;
-        seconds = .26f + Vector2.Distance(start, goal) * .056f;
+        seconds = Duration(Vector2.Distance(start, goal));
         PathFinder.Instance.Cancel(Source);
         Source.stopMovement();
         Source.checkFlipAgainstTargetPosition(goal);
@@ -66,7 +82,8 @@ internal sealed class CombatFlight : PixelWorldCast
     protected override void Advance(float elapsed)
     {
         float t = Mathf.Clamp01(elapsed / seconds);
-        Vector2 next = Vector2.Lerp(start, goal, Mathf.SmoothStep(0f, 1f, t));
+        Vector3 point = Sample(start, goal, t, seconds);
+        Vector2 next = point;
         if (!Source.has_attack_target || Source.isFlying() || CombatControl.BlocksMovement(Source) ||
             ActorActionControl.StopsMovement(Source.id) || !Source.current_position.Equals(last) ||
             !WindStepCast.GroundStepPathIsOpen(Source, Map, last, next, null, null))
@@ -77,7 +94,7 @@ internal sealed class CombatFlight : PixelWorldCast
         }
         Source.current_position = last = next;
         // 按跃击更新高度，避免原版长途飞行标记让持近战武器的对手立即丢失目标。
-        Source.position_height = 4f * t * (1f - t) * Mathf.Min(2.2f, seconds * 2.8f);
+        Source.position_height = point.z;
         WorldTile tile = Map.GetTile(Mathf.FloorToInt(next.x), Mathf.FloorToInt(next.y));
         if (tile != Source.current_tile) Source.setCurrentTile(tile);
         Source.dirty_current_tile = true;

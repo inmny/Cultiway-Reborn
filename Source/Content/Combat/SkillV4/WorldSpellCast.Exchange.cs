@@ -16,39 +16,50 @@ internal sealed partial class WorldSpellCast
     /// <summary>落点预告采用实际半径，运动中的法体只向前外推一小段。</summary>
     private void ObserveAttack(float at)
     {
-        if (Local != null || externalOpen || reflectionCount != 0 || at < nextLook || !SourceAlive) return;
-        double now = Map.getCurWorldTime();
+        if (externalOpen || reflectionCount != 0 || at < nextLook ||
+            (Local == null ? !SourceAlive : LocalCaster.Tactics == null || !LocalCaster.Alive)) return;
+        double now = Local?.Time ?? Map.getCurWorldTime();
         if (warning != null)
         {
             if (now < warning.Until) return;
             FinishWarning(true);
         }
         nextLook = at + .075f;
-        Actor observer = order.Object as Actor ?? caster.attack_target as Actor;
-        if (observer == null || observer.data == null || observer == caster || !observer.isAlive() ||
-            !new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom).Matches(observer) ||
-            !CombatWorldService.CanReact(observer, caster, now)) return;
-        Vector2 foot = observer.current_position;
-        var target = ActorHitBoundary.Create(SpatialActorPose.Foot(observer), SpatialActorPose.Height(observer), Vector3.zero);
+        var localTarget = Local?.Find(originalAim.TargetId);
+        var source = PresentAuthor;
+        Actor observer = Local == null ? order.Object as Actor ?? caster.attack_target as Actor : localTarget?.Person;
+        if (observer?.data == null || observer == source || !observer.isAlive()) return;
+        if (Local == null)
+        {
+            if (!new CombatTargeting.CastEnemies(caster.id, AttackKingdom ?? caster.kingdom).Matches(observer) ||
+                !CombatWorldService.CanReact(observer, caster, now)) return;
+        }
+        else if (localTarget.Tactics is not { } mind || localTarget.Opponent != LocalCaster ||
+            mind.NextEvadeAt > now || mind.Exchange?.Until > now || !CombatWorldService.ReadRoutes(observer, mind) ||
+            !Local.ClearPath(Foot, localTarget.Foot)) return;
+        Vector3 body = localTarget?.Foot ?? SpatialActorPose.Foot(observer);
+        Vector2 foot = body;
+        long victim = localTarget?.Id ?? observer.id;
+        var target = ActorHitBoundary.Create(body, localTarget?.Height ?? SpatialActorPose.Height(observer), Vector3.zero);
         float nearest = .76f;
         CombatExchangePath path = default;
         Vector2 direction = default;
         SpellInstance chosen = null;
         foreach (var part in runner.Parts)
         {
-            if (!part.Started || part.Ended || part.InTransit || part.HasTouched(observer.id) || part.Recipe.SelfTarget) continue;
+            if (!part.Started || part.Ended || part.InTransit || part.HasTouched(victim) || part.Recipe.SelfTarget) continue;
             var frame = part.Frame;
             float lead;
             CombatExchangePath arc;
             Vector2 heading = frame.Forward;
-            if (!part.Released && part.Step.Shape is ISpellOverheadStrike or GroundAreaV4.AreaShape { Friendly: false })
+            if (!part.Released && part.Step.Shape is ISpellOverheadStrike or IWorldSpellGroundBurst or GroundAreaV4.AreaShape { Friendly: false })
             {
                 lead = part.Step.Start + part.PausedSeconds - at;
                 Vector3 site = part.Step.Aim;
-                site.z = observer.position_height + .12f;
+                site.z = body.z + .12f;
                 float radius = Mathf.Max(part.Volume.Half.x, part.Volume.Half.y);
                 arc = new CombatExchangePath(target, site, site, site, radius);
-                heading = (foot - caster.current_position).normalized;
+                heading = (foot - (Vector2)Foot).normalized;
             }
             else if (part.Step.Shape is ISpellSweepWarning sweep &&
                      sweep.TryRead(this, part, foot, out var from, out var to, out lead, out float width))
@@ -74,17 +85,18 @@ internal sealed partial class WorldSpellCast
             path = arc;
             direction = heading;
         }
-        if (chosen == null || !CombatWorldService.CanObserveExchange(observer, caster)) return;
-        warning = new CombatExchange(Id, chosen.Step.Index, caster, observer, direction, now + nearest,
+        if (chosen == null || Local == null && !CombatWorldService.CanObserveExchange(observer, caster)) return;
+        warning = new CombatExchange(Id, chosen.Step.Index, source, observer, direction, now + nearest,
             now + nearest + .09d, path) { IndependentAttack = true };
-        CombatWorldService.ObserveExchange(warning, now);
+        if (localTarget != null) localTarget.Warn(LocalCaster, warning, now);
+        else CombatWorldService.ObserveExchange(warning, now);
     }
 
     /// <summary>接触、拦截或中断都会取消基于躲开的回手。</summary>
     private void ConfirmWarning(SpellInstance part, in SpellEvent result)
     {
         if (warning == null) return;
-        if (result.Target == warning.ObserverId && result.Kind is SpellEventKind.Actor or SpellEventKind.Damage)
+        if (result.Target == (Local == null ? warning.ObserverId : originalAim.TargetId) && result.Kind is SpellEventKind.Actor or SpellEventKind.Damage)
             warning.Result |= CombatExchangeResult.TargetContact;
         if (warning.Stage != part.Step.Index) return;
         if (result.Kind is SpellEventKind.Blocked or SpellEventKind.Intercepted or SpellEventKind.Obstacle)
@@ -96,9 +108,10 @@ internal sealed partial class WorldSpellCast
     private void FinishWarning(bool completed)
     {
         if (warning == null) return;
-        double now = Map.getCurWorldTime();
+        double now = Local?.Time ?? Map.getCurWorldTime();
         if (!completed || now + .02d < warning.ActiveFrom && (warning.Result & CombatExchangeResult.TargetContact) == 0) warning.Result |= CombatExchangeResult.Interrupted;
-        CombatWorldService.CloseExchange(warning, now, now + .48d);
+        if (Local != null) Local.Find(originalAim.TargetId)?.FinishWarning(warning, now, now + .48d);
+        else CombatWorldService.CloseExchange(warning, now, now + .48d);
         warning = null;
     }
 }

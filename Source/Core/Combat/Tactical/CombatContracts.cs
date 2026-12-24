@@ -413,6 +413,8 @@ public sealed class CombatActionCandidate
     internal readonly bool AimAtGround;
     /// <summary>靠人物的身体或手中武器实际接触才能生效的战技。</summary>
     internal readonly bool ContactTechnique;
+    /// <summary>本次实际兵器或身体动作最早可以触敌的时刻。</summary>
+    internal readonly float? ContactDelay;
     /// <summary>只让身体实际可触及的短招影响接敌距离。</summary>
     internal bool IsCloseAttack => ContactTechnique && IsTechnique && Profile.BaseWeight > 0 &&
                                    Profile.MaxRange is > 0f and <= 3.5f;
@@ -423,10 +425,11 @@ public sealed class CombatActionCandidate
         CombatActionProfile profile,
         object payload,
         bool isReady = true,
-        long preferredTargetId = 0, bool aimAtGround = false, bool contactTechnique = false)
+        long preferredTargetId = 0, bool aimAtGround = false, bool contactTechnique = false, float? contactDelay = null)
     {
         AimAtGround = aimAtGround;
         ContactTechnique = contactTechnique;
+        ContactDelay = contactDelay;
         Provider = provider ?? throw new ArgumentNullException(nameof(provider));
         Key = key;
         Profile = profile;
@@ -440,7 +443,7 @@ public sealed class CombatActionCandidate
     {
         return IsReady == isReady
             ? this
-            : new CombatActionCandidate(Provider, Key, Profile, Payload, isReady, PreferredTargetId, AimAtGround, ContactTechnique);
+            : new CombatActionCandidate(Provider, Key, Profile, Payload, isReady, PreferredTargetId, AimAtGround, ContactTechnique, ContactDelay);
     }
 }
 

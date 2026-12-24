@@ -36,9 +36,17 @@ public static partial class CombatWorldService
         var runtime = GetOrCreateActorState(actor);
         // 亲眼看见现有对手起手时仍更新记忆，只有新敌人才需要立即重作普通战斗计划。
         RecordPerceivedContact(actor, window.Source, window.Source.current_position, now, refreshPlan: actor.attack_target != window.Source);
-        if (window.InPath(actor.current_position)) window.Result |= CombatExchangeResult.InPath;
+        TrackExchange(runtime, window, now, actor.current_position, actor.attack_target.isRekt() || actor.attack_target == window.Source);
+    }
+
+    /// <summary>两种场地都先看实际脚点是否在来路内，再按本人的反应时间决定是否来得及。</summary>
+    internal static void TrackExchange(CombatActorRuntime runtime, CombatExchange window, double now,
+        Vector2 foot, bool watching)
+    {
+        var actor = window.Observer;
+        if (window.InPath(foot)) window.Result |= CombatExchangeResult.InPath;
         // 已经关注其他敌人时仍可看到来招，但不会替自己换目标或中断已经支付的步法。
-        if ((actor.attack_target.isRekt() || actor.attack_target == window.Source) &&
+        if (watching &&
             (runtime.Exchange == null || runtime.Exchange.Source == window.Source || runtime.Exchange.Until <= now))
         {
             runtime.Exchange = window;
@@ -58,13 +66,21 @@ public static partial class CombatWorldService
     /// <summary>窗口实际关闭后读取原路径与当下站位，一段只通知一次。</summary>
     internal static void CloseExchange(CombatExchange window, double now, double recoveryUntil)
     {
+        ActorStates.TryGetValue(window.ObserverId, out var runtime);
+        FinishExchange(runtime, window, now, recoveryUntil, window.Observer.current_position);
+    }
+
+    /// <summary>用所属战场的时点与落脚判定是否真正躲过，不到主图寻找同名对手。</summary>
+    internal static void FinishExchange(CombatActorRuntime runtime, CombatExchange window, double now,
+        double recoveryUntil, Vector2 foot)
+    {
         if (window.Closed) return;
         window.Closed = true;
         window.Until = recoveryUntil;
         if (window.Observer.data?.id != window.ObserverId || window.Source.data?.id != window.SourceId) return;
-        if ((window.Result & CombatExchangeResult.InPath) != 0 && !window.InPath(window.Observer.current_position))
+        if ((window.Result & CombatExchangeResult.InPath) != 0 && !window.InPath(foot))
             window.Result |= CombatExchangeResult.LeftPath;
-        if (ActorStates.TryGetValue(window.ObserverId, out var runtime) && runtime.Exchange == window)
+        if (runtime?.Exchange == window)
         {
             // 实际清出的方向才有回手机会，碰人、受阻、中断各自保留原结果。
             if (window.Result != (CombatExchangeResult.InPath | CombatExchangeResult.LeftPath) || recoveryUntil <= now)
@@ -155,23 +171,7 @@ public static partial class CombatWorldService
         var caster = actor.GetExtend();
         using var candidates = new ListPool<CombatActionCandidate>();
         CombatActionService.Collect(caster, enemy, null, 1f, null, candidates);
-        CombatActionCandidate selected = null;
-        float total = 0f;
-        foreach (var candidate in candidates)
-        {
-            var profile = candidate.Profile;
-            if (!candidate.IsReady || profile.BaseWeight <= 0 ||
-                !profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control) ||
-                candidate.Payload is not ActiveAbilityHandle handle ||
-                !IsWithinImmediateActionRange(actor, enemy, enemy, candidate) ||
-                !ActiveAbilityService.TryResolveProvider(handle, out var provider) || provider is not ICombatCounterTiming timing) continue;
-            float delay = timing.CounterSeconds(handle, enemy);
-            float remaining = (float)(until - now);
-            if (!(delay < remaining)) continue;
-            float weight = profile.BaseWeight * (1f + (remaining - delay) / remaining) / (1f + profile.ResourceCost);
-            total += weight;
-            if (Randy.randomFloat(0f, total) <= weight) selected = candidate;
-        }
+        var selected = TimelyAction(candidates, enemy, now, until, actor);
         if (selected == null) return false;
         var use = selected.Profile.HasPurpose(CombatActionPurpose.Offense) ? CombatActionUse.Offense : CombatActionUse.Control;
         Vector3 aim = enemy.GetSimPos();
@@ -186,5 +186,32 @@ public static partial class CombatWorldService
         runtime.ActionPresentationUntil = now + TacticalCombatSettings.ActionPresentationDuration;
         ApplyActionMovementConstraint(actor, runtime, selected, now, false);
         return true;
+    }
+
+    /// <summary>回手和队友接力都必须能在破绽关闭前起效。场内候选由当地的瞄准入口复核。</summary>
+    internal static CombatActionCandidate TimelyAction(System.Collections.Generic.IEnumerable<CombatActionCandidate> candidates,
+        Actor enemy, double now, double until, Actor mapActor = null)
+    {
+        CombatActionCandidate selected = null;
+        float total = 0f;
+        foreach (var candidate in candidates)
+        {
+            var profile = candidate.Profile;
+            if (!candidate.IsReady || profile.BaseWeight <= 0 ||
+                !profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control) ||
+                candidate.Payload is not ActiveAbilityHandle handle ||
+                mapActor != null && !IsWithinImmediateActionRange(mapActor, enemy, enemy, candidate)) continue;
+            float delay;
+            if (candidate.ContactDelay is { } contact) delay = contact;
+            else if (ActiveAbilityService.TryResolveProvider(handle, out var provider) && provider is ICombatCounterTiming timing)
+                delay = timing.CounterSeconds(handle, enemy);
+            else continue;
+            float remaining = (float)(until - now);
+            if (!(delay < remaining)) continue;
+            float weight = profile.BaseWeight * (1f + (remaining - delay) / remaining) / (1f + profile.ResourceCost);
+            total += weight;
+            if (Randy.randomFloat(0f, total) <= weight) selected = candidate;
+        }
+        return selected;
     }
 }

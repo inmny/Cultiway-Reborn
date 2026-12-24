@@ -591,7 +591,8 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
             handle,
             isReady: ready,
             preferredTargetId: preferredTargetId, aimAtGround: ground,
-            contactTechnique: close || descriptor.Plan?.Body?.ControlsStance == true);
+            contactTechnique: close || descriptor.Plan?.Body?.ControlsStance == true,
+            contactDelay: descriptor.Plan?.Body?.ActiveFrom);
     }
 
     internal static CombatActionPurpose ResolvePurpose(ActiveAbilityTacticalProfile tactical)

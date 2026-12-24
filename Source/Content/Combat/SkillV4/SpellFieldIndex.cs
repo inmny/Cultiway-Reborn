@@ -92,6 +92,13 @@ internal sealed class SpellFieldIndex
         internal float CostFor(Actor actor)
         {
             if (Part.Step.Shape is not GroundAreaV4.AreaShape area) return 0f;
+            if (cast.Local != null)
+            {
+                var body = cast.Local.FindPerson(actor.id);
+                if (body == null) return 0f;
+                bool ally = cast.LocalCaster.Allied(body);
+                return area.Friendly ? ally && body.Health < body.Maximum ? -2.5f : 0f : ally ? 0f : 8f;
+            }
             if (area.Friendly)
                 return actor.getHealth() < actor.getMaxHealth() && cast.Caster.data?.id == owner &&
                     SkillTargetRelationResolver.IsFriendly(cast.Caster, actor, kingdom) ? -2.5f : 0f;
@@ -99,7 +106,8 @@ internal sealed class SpellFieldIndex
             return new CombatTargeting.CastEnemies(owner, kingdom).Matches(actor) ? 8f : 0f;
         }
 
-        internal bool OwnedBy(Actor actor) => cast.Caster == actor && owner == actor.id;
+        internal bool OwnedBy(Actor actor) => cast.Local != null
+            ? cast.LocalCaster.Active && cast.LocalCaster.Person == actor : cast.Caster == actor && owner == actor.id;
 
         /// <summary>本人前招可用。人物离场后按落地时的阵营判断，避免把回收后的人物当作原主。</summary>
         /// <param name="world">寻找法域的施放。</param>

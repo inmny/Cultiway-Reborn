@@ -1,0 +1,130 @@
+// 小世界实战回归。四人不学身法，开战后不再发指令，实测岩突和投射都能在交手中换位。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("仅限独立环境");
+const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+object Read(object obj, string key) => obj.GetType().GetField(key, Flags)?.GetValue(obj) ??
+    obj.GetType().GetProperty(key, Flags)?.GetValue(obj);
+object Call(object obj, string name, params object[] args) => obj.GetType().GetMethod(name, Flags).Invoke(obj, args);
+Type FindType(string name) => typeof(Cultiway.ModClass).Assembly.GetType("Cultiway." + name, true);
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception(name);
+}
+Game.Resume();
+Config.paused = false;
+ScrollWindow.hideAllEvent(false);
+Config.current_map_template = "continent";
+var previous = World.world.map_stats;
+Randy.resetSeed(7212);
+World.world.generateNewMap();
+await Game.WaitUntil(() => World.world.map_stats != previous && WorldboxGame.I.SpiritVeins.IsReady && !SmoothLoader.isLoading(), 3600);
+for (int i = 0; i < 60; i++) await Game.NextFrame();
+Config.paused = true;
+var manager = Read(Cultiway.ModClass.I, "SubWorldManager");
+var field = Read(WorldboxGame.I.SpiritVeins, "Wonders");
+var site = ((IList)Read(field, "Sites"))[0];
+var root = ((IEnumerable)Read(manager, "Worlds")).Cast<object>().Single(world =>
+    (long)Read(world, "EntranceId") == (long)Read(site, "Entrance"));
+var layer = Read(root, "Layer");
+var gate = ((IList)Read(layer, "Doors"))[0];
+int portal = (int)Read(gate, "Tile");
+var anchor = World.world.tiles_list[(int)Read(site, "Tile")];
+var learn = FindType("Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", Flags | BindingFlags.Static);
+var movement = FindType("Core.SubWorlds.Runtime.SubWorldMovement");
+var get = typeof(Entity).GetMethods().Single(m => m.Name == "TryGetComponent" && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var add = typeof(Entity).GetMethods().Single(m => m.Name == "AddComponent" && m.IsGenericMethod && m.GetParameters().Length == 1).MakeGenericMethod(movement);
+var visitors = (IDictionary)Read(manager, "visitors");
+var clock = Read(root, "Clock");
+Call(clock, "SetPaused", true);
+var floor = Activator.CreateInstance(FindType("Core.SubWorlds.Runtime.SubWorldCombat"), Flags, null,
+    new object[] { root }, null);
+Vector3 Foot(int tile) => (Vector3)Call(root, "GetTileCenter", tile);
+var tiles = new HashSet<int>(((IEnumerable)Call(root, "ReachableGround", portal, 32)).Cast<int>());
+int width = (int)Read(Read(root, "Grid"), "Width");
+var offsets = new[] { -2 - width, -2 + width, 2 - width, 2 + width };
+int centre = tiles.Where(t => offsets.All(dx => tiles.Contains(t + dx) &&
+    (bool)Call(floor, "ClearPath", Foot(t), Foot(t + dx)))).OrderByDescending(t =>
+        Enumerable.Range(-5, 11).Sum(x => Enumerable.Range(-4, 9).Count(y => tiles.Contains(t + y * width + x)))).First();
+
+var party = new List<Actor>();
+var bodies = new List<Entity>();
+var starts = new List<Vector3>();
+for (int i = 0; i < offsets.Length; i++)
+{
+    var actor = World.world.units.createNewUnit(i < 2 ? "human" : "orc", World.world.GetTile(anchor.x, anchor.y - 1),
+        pAdultAge: true, pSpawnWithItems: false);
+    World.world.units.checkContainer();
+    party.Add(actor);
+    if (i >= 2) actor.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+    var owner = actor.GetExtend();
+    foreach (var skill in ((IEnumerable<Entity>)Call(owner, "GetLearnedSkillsInOrder")).ToArray())
+        Cultiway.Core.Skills.SkillOwnershipService.Forget(owner, skill);
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = XianLevels.Jindan;
+    var spells = i % 2 == 0 ? new[] { "v4.fireball", "v4.ice_lance" } : new[] { "v4.earth_spike" };
+    foreach (string id in spells) Check((bool)learn.Invoke(null, new object[] { owner, id }), "学习 " + id);
+    owner.SetPowerLevel(3);
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Xian>().wakan = 500;
+    Check((bool)Call(manager, "TryEnter", Read(root, "InstanceId"), actor), "入场");
+    var local = (Entity)Read(visitors[actor.id], "Local");
+    int cell = centre + offsets[i];
+    local.GetComponent<Cultiway.Core.Components.Position>().value = Foot(cell);
+    object[] state = { null };
+    get.Invoke(local, state);
+    movement.GetField("CurrentTileIndex", Flags).SetValue(state[0], cell);
+    add.Invoke(local, state);
+    starts.Add(Foot(cell));
+    bodies.Add(local);
+}
+foreach (var left in party.Take(2))
+foreach (var right in party.Skip(2))
+{
+    left.addAggro(right);
+    right.addAggro(left);
+}
+double Now() => (double)Read(clock, "LocalTime");
+double begin = Now();
+int moves = (int)Read(layer, "Pursuits"), casts = (int)Read(layer, "Releases");
+var far = new float[4];
+try
+{
+    Call(clock, "SetPaused", false);
+    Config.paused = false;
+    for (int frame = 0; frame < 1200 && Now() - begin < 10; frame++)
+    {
+        await Game.NextFrame();
+        for (int i = 0; i < 4; i++)
+        {
+            if (party[i]?.data == null || !party[i].isAlive() || bodies[i].IsNull) continue;
+            var foot = bodies[i].GetComponent<Cultiway.Core.Components.Position>().value;
+            far[i] = Mathf.Max(far[i], Vector2.Distance(starts[i], foot));
+        }
+    }
+}
+finally
+{
+    Config.paused = true;
+    Call(clock, "SetPaused", true);
+}
+moves = (int)Read(layer, "Pursuits") - moves;
+casts = (int)Read(layer, "Releases") - casts;
+Check(casts > 0 && moves > 0 && Math.Max(far[0], far[2]) >= 1 && Math.Max(far[1], far[3]) >= 1,
+    "法术释放与实际换位须同时发生，四人最大位移为 " + string.Join("、", far));
+return new { passed = true, elapsed = Now() - begin, moves, casts, far };

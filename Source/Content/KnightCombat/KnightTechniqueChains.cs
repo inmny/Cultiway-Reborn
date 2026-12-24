@@ -16,6 +16,8 @@ using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
+using Cultiway.Core.SubWorlds.Runtime;
+using Fighter = Cultiway.Core.SubWorlds.Runtime.SubWorldCombat.Fighter;
 using PixelFx;
 using UnityEngine;
 using Point = System.Numerics.Vector3;
@@ -636,8 +638,96 @@ internal static class KnightTechniqueChains
         return false;
     }
 
+    /// <summary>在场兵器的真实命中、挡实与落地回报。只持有本次交战的资料。</summary>
+    internal sealed class LocalChain
+    {
+        private readonly Opportunity state = new();
+        private SubWorldCombat scene;
+        private bool linked;
+
+        /// <summary>正式受理后才计入接续层数。</summary>
+        internal void Start(Actor actor, ActiveAbilityHandle handle, Fighter target, Vector2 from, SubWorldCombat arena)
+        {
+            scene = arena;
+            state.Links = linked ? state.Links + 1 : 0;
+            linked = false;
+            state.Weapon = actor.getWeapon();
+            state.Technique = Resolve(handle.EntryId);
+            state.Finish = double.PositiveInfinity;
+            state.Start = from;
+            state.Travel = ((Vector2)target.Foot - from).normalized;
+            state.Touched.Clear();
+            state.Primary = 0;
+            state.Results = Result.None;
+        }
+
+        /// <summary>场内编号只在本地解析，记录真实受术者。</summary>
+        internal void Report(SpellEvent result)
+        {
+            var target = scene.Find(result.Target);
+            var fact = result.Kind switch
+            {
+                SpellEventKind.Damage when result.Amount > 0 => Result.Hit,
+                SpellEventKind.Blocked when result.Amount > 0 => Result.Guard,
+                SpellEventKind.Ground => Result.Ground,
+                SpellEventKind.Arrived when result.Amount >= .4f => Result.Arrived,
+                _ => Result.None
+            };
+            if (target?.Forced == true) fact |= Result.Moved;
+            if (fact != Result.None) Confirm(state, fact, target?.Person?.data?.id ?? 0, scene.Time);
+        }
+
+        /// <summary>收势后按实际移动方向重新计算下一招。</summary>
+        internal void Finish(Vector2 foot)
+        {
+            state.Finish = scene.Time;
+            if ((foot - state.Start).sqrMagnitude > .04f) state.Travel = (foot - state.Start).normalized;
+        }
+
+        /// <summary>用和主图相同的接续资格、夹击和出招评分，只从已学候选中选择。</summary>
+        internal CombatActionCandidate Choose(Actor actor, Fighter body, Fighter target, CombatPlan plan, SubWorldCombat arena)
+        {
+            linked = false;
+            if (!HighKnight(actor.GetExtend()) || !CanContinue(actor, state, arena.Time)) return null;
+            Vector2 delta = target.Foot - body.Foot;
+            Vector2 direction = delta.normalized, side = new(direction.y, -direction.x);
+            int cluster = 0, lane = 0, left = 0, right = 0, near = 0;
+            foreach (var enemy in arena.Fighters)
+            {
+                if (!enemy.Alive || body.Allied(enemy)) continue;
+                Vector2 offset = enemy.Foot - body.Foot;
+                if (offset.sqrMagnitude < 5.76f) near++;
+                if ((offset - delta).sqrMagnitude < 2.65f) cluster++;
+                float along = Vector2.Dot(direction, offset), lateral = Vector2.Dot(offset, side);
+                if (along > .1f && along < delta.magnitude + .78f && lateral * lateral < .63f) lane++;
+                if (offset.sqrMagnitude > 6.25f) continue;
+                if (lateral > .35f) right++;
+                if (lateral < -.35f) left++;
+            }
+            if (!arena.ClearPath(body.Foot, target.Foot)) return null;
+            var current = new Target(target.Person, direction, delta.magnitude, target.Opponent == body,
+                body.Tactics.Exchange is { Closed: false }, cluster, lane, right, left, true);
+            float best = 0;
+            CombatActionCandidate selected = null;
+            foreach (var action in plan.ActionSequence)
+            {
+                var key = action.Candidate.Key;
+                if (key.ProviderId != KnightTechniqueAbilityProvider.ProviderId ||
+                    Resolve(key.EntryId) is not { } technique || technique == state.Technique) continue;
+                var use = technique.ActiveUse.Maneuver;
+                if (current.Distance < use.Min || current.Distance > use.Range) continue;
+                float score = Score(actor, state, current, near, use, true, target.Opponent != null && target.Opponent != body);
+                if (score <= best) continue;
+                best = score;
+                selected = action.Candidate;
+            }
+            linked = selected != null;
+            return selected;
+        }
+    }
+
     /// <summary>不同招式按其作用对战况评分。同一条件可对数个已学招式成立。</summary>
-    private static float Score(Actor source, Opportunity state, in Target target, int near, KnightManeuverUse use, bool linked)
+    private static float Score(Actor source, Opportunity state, in Target target, int near, KnightManeuverUse use, bool linked, bool? cover = null)
     {
         KnightManeuver move = use.Motion;
         float distance = target.Distance;
@@ -685,7 +775,7 @@ internal static class KnightTechniqueChains
             KnightManeuver.Guard when target.Incoming => 3.7f + (distance < 1.45f ? .95f : 0f) +
                 (shield ? (target.WindingUp ? 1.65f : 0f) + (target.Lane >= 2 ? 1.1f : 0f) : 0f) +
                 (use.ReadsWindup && target.WindingUp ? 2.85f : 0f),
-            KnightManeuver.Cover when target.Incoming || KnightFootwork.CanCoverAlly(source, target.Actor) =>
+            KnightManeuver.Cover when target.Incoming || (cover ?? KnightFootwork.CanCoverAlly(source, target.Actor)) =>
                 3.5f + (linked && !same ? 1.45f - .75f * turn : 0f) + (target.Incoming ? 0f : 2.3f) +
                 (shield && target.SplitPressure ? 1.25f : 0f),
             KnightManeuver.Counter => 3.6f + (target.WindingUp ? 4.0f : target.Incoming ? .75f : 0f) +

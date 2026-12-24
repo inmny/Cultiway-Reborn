@@ -347,6 +347,16 @@ internal static partial class SpellV4Catalog
             LightningV4.Recipe, "Cultiway.SkillV4.Lightning");
     }
 
+    /// <summary>直接从身体推出、伤害由首次接触确认的点地攻击，排除身法、造物和持续维持。</summary>
+    internal static bool BodyAttack(SpellRecipe recipe)
+    {
+        if (recipe?.Shape is not (IWorldSpellBody and IWorldSpellLaunch) || recipe.Shape is ISpellTravel ||
+            recipe.SelfTarget || recipe.HasEffectPayment) return false;
+        foreach (var rule in recipe.Effects)
+            if (rule.ConfirmsDirectHit && rule.Repeat == SpellRepeat.OncePerTarget) return true;
+        return false;
+    }
+
     /// <summary>沿用原术的名字、选择条件和正常支付资料，执行时传入四代配方。</summary>
     private static void AddBasis(string id, string material, BasicSpellDefinition original, SpellRecipe recipe, string label)
     {
@@ -360,7 +370,7 @@ internal static partial class SpellV4Catalog
             recipe.Shape is IWorldSpellLaunch and not (IWorldSpellBody or IWorldSpellResolvedAim) &&
             recipe.Trajectory != (TrajectoryRule)SpellTrajectories.Still &&
             (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Damage) != 0;
-        if (recipe.DirectStrike || damagingFlight) original.Channel |= ActiveAbilityChannel.Combat;
+        if (recipe.DirectStrike || damagingFlight || BodyAttack(recipe)) original.Channel |= ActiveAbilityChannel.Combat;
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
     }

@@ -7,12 +7,8 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-public sealed partial class ActionSimulation : ICombatCounterTiming
+public sealed partial class ActionSimulation
 {
-    /// <summary>近身招式以第一个真实作用窗口估算回手时间。</summary>
-    float ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target) =>
-        ActionLessons.PlanFor(handle.EntryId).Body?.ActiveFrom ?? float.PositiveInfinity;
-
     /// <summary>已确认的身体动作交给直接交手者，先结算旧段，再接受新段。</summary>
     private static void ObserveTacticalAction(RunningCast running, in AbilityActionEvent fact)
     {
@@ -70,29 +66,41 @@ public sealed partial class ActionSimulation : ICombatCounterTiming
         if (!timing.Attacks) return null;
         StartingPose(target, out Vector3 foot, out float height);
         var receiver = ActorHitBoundary.Create(foot, height, Vector3.zero);
+        var path = ExchangePath(body, running.Body, running.Movement, running.LastSourceFoot, running.LastSourceHeight,
+            simulation.terrain, stage, receiver);
+        if (!path.HasValue) return null;
+        var window = new CombatExchange(running.Id, stage, running.Source, target, running.Body.Direction,
+            running.StartedAt + timing.From, running.StartedAt + timing.Until, path.Value);
+        CombatWorldService.ObserveExchange(window, now);
+        return window;
+    }
+
+    /// <summary>主图与场内武器按同一套握点和姿态取样，保留实际攻击形状。</summary>
+    internal static CombatExchangePath? ExchangePath(CompiledBodyAction body, BodyActionBinding binding,
+        BodyLocomotion movement, Vector3 foot, float height, AbilityHeightField terrain, int stage, AbilityCapsule receiver)
+    {
+        var timing = body.Stages[stage];
         CombatExchangePath path;
         if (body.Strike is { } strike && (stage + 1 == body.StageCount || timing.Until < body.Stages[stage + 1].From))
         {
-            strike.MeasurePath(running.LastSourceFoot, running.Body.Facing, running.LastSourceHeight,
+            strike.MeasurePath(foot, binding.Facing, height,
                 out var start, out var middle, out var end, out float radius);
             path = new CombatExchangePath(in receiver, start, middle, end, radius, strike.Arc != 0f);
         }
         else
         {
-            var sweeps = MeasureExchangeShapes(running, in timing);
-            if (sweeps.Length == 0) return null;
+            var sweeps = MeasureExchangeShapes(body, binding, movement, foot, height, terrain, in timing);
+            if (sweeps.Length == 0) return default;
             path = new CombatExchangePath(in receiver, sweeps: sweeps);
         }
-        var window = new CombatExchange(running.Id, stage, running.Source, target, running.Body.Direction,
-            running.StartedAt + timing.From, running.StartedAt + timing.Until, path);
-        CombatWorldService.ObserveExchange(window, now);
-        return window;
+        return path;
     }
 
     /// <summary>兵器及复杂身体在原来三个姿态取样，观察者只持有自己的冻结结果。</summary>
-    private static (AbilityCapsule, AbilityCapsule)[] MeasureExchangeShapes(RunningCast running, in CompiledBodyStage timing)
+    private static (AbilityCapsule, AbilityCapsule)[] MeasureExchangeShapes(CompiledBodyAction body,
+        BodyActionBinding binding, BodyLocomotion movement, Vector3 foot, float height, AbilityHeightField terrain,
+        in CompiledBodyStage timing)
     {
-        var body = running.Cast.Plan.Body;
         var paths = simulation.exchangeSweeps;
         paths.Clear();
         var previous = simulation.exchangeShapesA;
@@ -101,14 +109,14 @@ public sealed partial class ActionSimulation : ICombatCounterTiming
         for (int i = 0; i <= 2; i++)
         {
             float age = Mathf.Lerp(timing.From, timing.Until, i * .5f);
-            var move = running.Movement?.Sample(age, running.LastSourceHeight, simulation.terrain);
-            var frame = running.Body.Frame(move?.Root ?? running.LastSourceFoot, running.LastSourceHeight, move?.Support);
+            var move = movement?.Sample(age, height, terrain);
+            var frame = binding.Frame(move?.Root ?? foot, height, move?.Support);
             var pose = body.Sample(age, in frame);
             current.Clear();
-            running.Body.AppendContactShapes(in pose, current, i == 2);
+            binding.AppendContactShapes(in pose, current, i == 2);
             foreach (var shape in current)
             {
-                if (!running.Body.UsesTouchShape(shape.Shape, i == 2 ? (timing.From + timing.Until) * .5f : age)) continue;
+                if (!binding.UsesTouchShape(shape.Shape, i == 2 ? (timing.From + timing.Until) * .5f : age)) continue;
                 AbilityCapsule from = shape;
                 foreach (var old in previous)
                     if (old.Shape == shape.Shape) { from = old; break; }
