@@ -44,10 +44,14 @@ internal sealed partial class OpportunityWorld
     /// <summary>从已累计的地域变化取方向。只使用主图的实际所在地。</summary>
     internal double Resonance(ActorExtend actor, FortuneUse use)
     {
-        if (Regions.Count == 0 || actor.Base.current_tile == null ||
-            !Regions.TryGetValue(Cell(actor.Base.current_tile), out var t)) return 0;
+        if (actor.Base.current_tile == null) return 0;
+        if (!Regions.TryGetValue(Cell(actor.Base.current_tile), out var t))
+            return use == FortuneUse.Craft && During(Epoch.Civil) ? .012 : 0;
         double effect = actor.HasCultisys<Yao>() ? t.Wild : t.Bloom;
         if (use == FortuneUse.Survival || use == FortuneUse.Defense) effect -= t.Loss + t.Scar * .25;
+        if (use == FortuneUse.Growth && During(Epoch.Beasts) && actor.HasCultisys<Yao>()) effect += 3;
+        if (use == FortuneUse.Breakthrough && During(Epoch.Golden)) effect += 2;
+        if (use == FortuneUse.Defense && During(Epoch.Corruption)) effect -= 2;
         return Math.Max(-.16, Math.Min(.16, effect * .008));
     }
 
@@ -56,6 +60,13 @@ internal sealed partial class OpportunityWorld
     {
         Expire(world);
         Review(world.Month);
+        if (Evolution.LastMonth < world.Month)
+        {
+            Maintain(world, ModClass.I.SubWorldManager);
+            Seasons(world);
+            Nourish(world);
+            GatherSky(world);
+        }
         Flow(world.Month);
         foreach (var pair in Regions.ToArray())
         {
@@ -88,7 +99,7 @@ internal sealed partial class OpportunityWorld
         }
         foreach (var site in Sites.Values)
         {
-            if (site.Prepared || site.Published || site.Closed || site.Charge >= 1) continue;
+            if (site.Remnant || site.Prepared || site.Published || site.Closed || site.Charge >= 1) continue;
             var land = world.Land(site.Ground);
             if (land == null || land.Full <= .05) continue;
             double flow = (.003 + .012 * land.Full) * (site.Element == world.Heaven.Element ? 2 : 1);

@@ -93,7 +93,7 @@ internal sealed partial class SubWorldManager
     internal bool Cross(long person, SubWorldPassage gate)
     {
         if (gate == null || gate.Sealed || !visitors.TryGetValue(person, out var visitor) ||
-            !runtimes.TryGetValue(gate.Destination, out var destination) || destination.Clock.IsPaused ||
+            !runtimes.TryGetValue(gate.Destination, out var destination) || destination.Clock.IsPaused || destination.Evacuating && !gate.Ascending ||
             destination == visitor.Runtime || !destination.AllowsMember(visitor.Actor) ||
             visitor.Runtime.Layer?.Doors.Contains(gate) != true || !visitor.Actor.isAlive()) return false;
         CooperativeSimulationRunner.Instance.DrainToBoundary();
@@ -126,6 +126,7 @@ internal sealed partial class SubWorldManager
             destination.RemoveActor(next);
             throw;
         }
+        destination.Dormant=destination.Quiet=false;
         visitors[person] = new Visitor(destination, visitor.Actor, next, visitor.ReturnX, visitor.ReturnY);
         VisitorDeparted?.Invoke(from.InstanceId,person);
         if (animal != null)

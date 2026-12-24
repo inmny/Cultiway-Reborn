@@ -374,7 +374,10 @@ internal sealed partial class WonderField
     }
 
     /// <summary>附近灵气充足时环境效果更强，失效地貌立即停止提供能力。</summary>
-    internal static float Strength(WorldTile tile, SiteBenefit benefit)
+    internal static float Strength(WorldTile tile, SiteBenefit benefit) =>
+        Mathf.Max(SiteStrength(tile,benefit),OpportunityWorld.Current.TreasureBenefit(tile,benefit));
+
+    private static float SiteStrength(WorldTile tile,SiteBenefit benefit)
     {
         var field = WorldboxGame.I?.SpiritVeins?.Wonders;
         if (tile == null || field == null || !field.footprint.TryGetValue(tile.tile_id, out var found) ||

@@ -56,7 +56,7 @@ internal sealed partial class SubWorldSimulation
         var parent = source.Layer.Layout;
         var climate = parent.Composition;
         int depth = climate.Depth + 1;
-        if (depth > 3 || manager.Worlds.Count(w => w.Layer?.Parent > 0) >= 36) return false;
+        if (source.Evacuating || !OpportunityWorld.Current.CanExpand(manager,parent.Size) || depth > 3 || manager.Worlds.Count(w => w.Layer?.Parent > 0) >= 36) return false;
         int seed = door.Seed;
         var origin = parent.Parts[seed % parent.Parts.Length];
         var weights = WonderField.Profiles.Select(p => 1f + parent.Parts.Count(b => b.Surface == (int)p.Benefit)).ToArray();

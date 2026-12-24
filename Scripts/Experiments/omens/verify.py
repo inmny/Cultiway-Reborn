@@ -11,6 +11,13 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "seasons": ("save",),
+    "firmament": ("legacy",),
+    "riches": ("legacy",),
+    "cycle": ("legacy",),
+    "decay": ("save", "legacy", "door", "fund"),
+    "age_space": ("legacy", "door", "fund"),
+    "spaces": ("legacy",),
     "coalition": ("save", "legacy", "door", "fund"),
     "witness": ("legacy", "door"),
     "accord": ("legacy", "door", "fund"),
@@ -27,6 +34,7 @@ CASES = {
     "destiny": ("save",),
     "prepare": ("save",),
     "reload": ("save",),
+    "epochs_reload": ("save",),
 }
 
 
@@ -41,8 +49,8 @@ def exercise(key, output, name, sample=None):
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         directory = Path(tmp)
         text = script(key)
-        if key == 'reload':
-            for label in ('sleep', 'awake'):
+        if key in ('reload','epochs_reload'):
+            for label in (('sleep', 'awake') if key == 'reload' else ('before','after')):
                 saved = output / label / 'sample-0'
                 local = directory / label
                 shutil.copytree(saved, local)
@@ -104,7 +112,7 @@ def main():
     elif args.case == 'prepare' and args.sample is None:
         parser.error('prepare 需要 --sample 指向社区样本')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample)
 
 

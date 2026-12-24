@@ -1,0 +1,38 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+var totals=Read(events,"Evolution");
+var points=World.world.tiles_list.Where(t=>t.Type.ground&&!t.Type.block&&t.x>24&&t.y>24&&t.x<MapBox.width-24&&t.y<MapBox.height-24&&!t.hasBuilding()).ToArray();
+Check(points.Length>12,"空地");
+var result=new List<object>();
+var now=(double)T("OpportunityWorld").GetProperty("SkyTime",F).GetValue(null);
+var step=0;
+foreach(var descriptor in forms)
+{
+    var tile=points[step++*(points.Length/13)];
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Heaven.Drawn=0;
+    fortune.Land(tile).Stock.Value=fortune.Land(tile).Stock.Capacity;
+    int start=(int)Read(totals,"Delivered");
+    Check((bool)Call(events,"Launch",descriptor,tile,fortune),"受理");
+    var front=skies[skies.Count-1];
+    string key=(string)Read(descriptor,"Key");
+    double begin=(double)Read(front,"Start");
+    int months=(int)Read(descriptor,"Months");
+    int hits=(int)Read(front,"Count");
+    MoveCamera.instance.focusOn(new Vector3(tile.x,tile.y,0));
+    MoveCamera.instance.forceZoom(16f);
+    Put(front,"Start",now-months*.49);
+    Call(events,"AdvanceSky",now);
+    await Frames(18);
+    Screen.Capture("sky-"+key+".png");await Frames(3);
+    MoveCamera.instance.forceZoom(88f);await Frames(18);
+    Screen.Capture("sky-map-"+key+".png");await Frames(3);
+    Call(events,"AdvanceSky",begin+months+1);
+    int finish=(int)Read(totals,"Delivered");
+    Check(finish-start>=hits && !skies.Contains(front),"结束 "+key);
+    Call(events,"AdvanceSky",begin+months+1);
+    Check((int)Read(totals,"Delivered")==finish,"重复落地");
+    result.Add(new{key,hits,x=tile.x,y=tile.y});
+}
+return new{result,finds=((IList)Read(events,"Finds")).Count,delivered=Read(totals,"Delivered")};

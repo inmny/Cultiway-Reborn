@@ -1,0 +1,52 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var worlds=((IEnumerable)Read(manager,"Worlds")).Cast<object>().ToList();
+var home=worlds.First(w=>Read(w,"Purpose").ToString()=="Ecology");
+var vacant=worlds.FirstOrDefault(w=>Read(w,"Purpose").ToString()=="Ruins" && ((IDictionary)Read(w,"Animals")).Count==0 &&
+    Read(w,"Settlement")==null);
+var serial=(long)Read(home,"InstanceId");
+var clock=Read(home,"Clock");
+var center=Read(home,"Anchor");
+var point=World.world.GetTile((int)Read(center,"X"),(int)Read(center,"Y"));
+Call(events,"Maintain",fortune,manager);
+var lives=(IDictionary)Read(events,"Lifetimes");
+var entry=lives[serial];
+double initial=(double)Read(entry,"Age");
+Call(clock,"SetPaused",true);
+fortune.Month+=3;
+Call(events,"Maintain",fortune,manager);
+Check(initial==(double)Read(entry,"Age"),"冻结仍收取费用");
+Call(clock,"SetPaused",false);
+var given=fortune.Month;
+for(int i=1;i<=30;i++)
+{
+    fortune.Month++;
+    Call(events,"Maintain",fortune,manager);
+    Call(events,"Retire",manager,100000d+i*2);
+}
+bool quiet=(bool)Read(home,"Quiet");
+bool sleep=vacant!=null&&(bool)Read(vacant,"Dormant");
+if(vacant!=null)
+{
+    Check(sleep,"无人遗迹休眠");
+    Call(manager,"Focus",(long)Read(vacant,"InstanceId"));
+    Call(events,"Retire",manager,100090d);
+    Check(!(bool)Read(vacant,"Dormant"),"遗迹重新唤醒");
+}
+Call(manager,"Focus",serial);
+Call(events,"Retire",manager,100100d);
+Check(!(bool)Read(home,"Dormant")&&!(bool)Read(home,"Quiet"),"观察唤醒");
+Call(manager,"FocusMainWorld");
+Put(entry,"Health",.05d);
+Call(events,"Transition",home,entry,point,fortune.Month);
+fortune.Month=(long)Read(entry,"Deadline");
+Call(events,"Retire",manager,100110d);
+Check(!lives.Contains(serial),"注销");
+var populate=T("SubWorlds.SubWorldSimulation").GetMethod("PopulateWorld",F);
+populate.Invoke(null,new[]{manager});
+bool Has()=>((IEnumerable)Read(manager,"Worlds")).Cast<object>().Any(w=>Read(w,"Purpose").ToString()=="Ecology");
+Check(!Has(),"原地重生");
+fortune.Month=(long)Read(events,"EcologyAfter");
+populate.Invoke(null,new[]{manager});
+Check(Has(),"冷却后展开");
+Check(!(bool)Call(events,"CanExpand",manager,1024),"格网预算");
+return new{serial,quiet,sleep,initial,months=fortune.Month-given,worlds=worlds.Count,retired=Read(Read(events,"Evolution"),"Retired")};

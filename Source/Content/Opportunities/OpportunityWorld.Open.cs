@@ -58,11 +58,11 @@ internal sealed partial class OpportunityWorld
         Site next = null;
         foreach (var s in Sites.Values)
         {
-            if (s.Closed || s.Prepared) continue;
+            if (s.Remnant || s.Closed || s.Prepared) continue;
             if (s.Published) { active++; continue; }
             if (s.Charge >= 1 && now >= s.Retry && (next == null || s.Retry < next.Retry)) next = s;
         }
-        if (next == null || active >= 8 || Sites.Values.Count(s => s.Published) >= 16) return;
+        if (next == null || !CanExpand(manager, 96) || active >= 8 || Sites.Values.Count(s => s.Published) >= 16) return;
         next.Retry = now + 60;
         var from = next.Ground;
         int seed = (int)(FortuneSample.Mix(World.world.map_stats.life_dna, next.Id, next.Founder) & 0x7fffffff);

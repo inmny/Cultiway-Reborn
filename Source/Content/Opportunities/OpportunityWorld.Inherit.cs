@@ -47,22 +47,6 @@ internal sealed partial class OpportunityWorld
         if (people.Length == 0) return;
         site.Participants = people.Length;
         var book = string.IsNullOrEmpty(site.Book) ? null : Libraries.Manager.CultibookLibrary.get(site.Book);
-        bool Teach(ActorExtend person)
-        {
-            bool learned = site.Spell != null && LearnedSpellV4Abilities.TryLearn(person, site.Spell);
-            if (book != null && site.Mastery > 0 && person.GetMaster(book) < Math.Min(50, site.Mastery * .5f))
-            {
-                float mastery = Math.Min(50, site.Mastery * .5f);
-                if (person.GetMainCultibook() == null)
-                {
-                    person.SetMainCultibook(book);
-                    person.AddMainCultibookMastery(mastery);
-                }
-                person.Master(book, mastery);
-                learned = true;
-            }
-            return learned;
-        }
         bool CanStudy(ActorExtend person) =>
             book != null && person.GetMaster(book) < Math.Min(50, site.Mastery * .5f) ||
             site.Spell != null && LearnedSpellV4Abilities.IsRecipe(site.Spell) &&
@@ -93,19 +77,15 @@ internal sealed partial class OpportunityWorld
                 chances[i] = new Fortune(person, FortuneUse.Inherit);
                 bids[i] = new FortuneBid(id, weight, chances[i].Influence);
             }
-            var result = FortuneBid.Rank(bids, World.world.map_stats.life_dna, site.Space, site.Id, channel);
-            int selected = Array.FindIndex(entrants, p => p.Base.id == result.Selected);
-            if (selected < 0 || !award(entrants[selected])) return null;
-            bool changed = result.Neutral != result.Selected;
-            int payer = chances[selected].Influence > 0 ? selected : Array.FindIndex(entrants, p => p.Base.id == result.Neutral);
-            for (int i = 0; i < entrants.Length; i++) chances[i].Settle(changed && i == payer);
+            int selected = AwardIndex(bids, chances, site.Space, site.Id, channel, i => award(entrants[i]), out bool changed);
+            if (selected < 0) return null;
             if (changed) site.Reversals++;
             return entrants[selected];
         }
 
         var receiver = site.HasItem ? Select(1, _ => true, p => Deliver(site, p)) : null;
         if (receiver != null) RecordSite(site, receiver.Base, "Relic");
-        var heir = Select(2, CanStudy, Teach);
+        var heir = Select(2, CanStudy, p => Teach(site, p));
         if (heir != null)
         {
             site.Heir = heir.Base.id;
@@ -119,5 +99,41 @@ internal sealed partial class OpportunityWorld
             site.EndMonth = FortuneWorld.Current.Month;
             BeginDispute(site, people);
         }
+    }
+    /// <summary>候选人与实际交付共用同一分位。交付失败不付费，偏转发生时只让受益者或失运者付一次。</summary>
+    private static int AwardIndex(IReadOnlyList<FortuneBid> bids, IReadOnlyList<Fortune> chances,
+        long space, long source, int channel, Func<int, bool> commit, out bool changed)
+    {
+        var result = FortuneBid.Rank(bids, World.world.map_stats.life_dna, space, source, channel);
+        int selected = -1, neutral = -1;
+        changed = false;
+        for (int i = 0; i < bids.Count; i++)
+        {
+            if (bids[i].Person == result.Selected) selected = i;
+            if (bids[i].Person == result.Neutral) neutral = i;
+        }
+        if (selected < 0 || !commit(selected)) return -1;
+        changed = selected != neutral;
+        int payer = chances[selected].Influence > 0 ? selected : neutral;
+        for (int i = 0; i < chances.Count; i++) chances[i].Settle(changed && i == payer);
+        return selected;
+    }
+
+    private static bool Teach(Site site, ActorExtend person)
+    {
+        var book = string.IsNullOrEmpty(site.Book) ? null : Libraries.Manager.CultibookLibrary.get(site.Book);
+        bool learned = site.Spell != null && LearnedSpellV4Abilities.TryLearn(person, site.Spell);
+        if (book != null && site.Mastery > 0 && person.GetMaster(book) < Math.Min(50, site.Mastery * .5f))
+        {
+            float mastery = Math.Min(50, site.Mastery * .5f);
+            if (person.GetMainCultibook() == null)
+            {
+                person.SetMainCultibook(book);
+                person.AddMainCultibookMastery(mastery);
+            }
+            person.Master(book, mastery);
+            learned = true;
+        }
+        return learned;
     }
 }

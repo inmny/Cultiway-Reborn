@@ -19,5 +19,7 @@ internal sealed class SpiritVeinMonthlySystem : BaseSystem
         }
         if (SimulationTime.Months > 0 || FortuneWorld.Current.Heaven.Stock.Capacity == 0)
             FortuneWorld.Current.Advance(manager);
+        if (OpportunityWorld.Current.Skies.Count>0)
+            OpportunityWorld.Current.AdvanceSky(OpportunityWorld.SkyTime);
     }
 }

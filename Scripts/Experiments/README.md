@@ -318,3 +318,21 @@ python3 Scripts/Experiments/omens/verify.py reload "$DEV_WORKDIR/pair"
 check 将 people、save、legacy、door 和 fund 中需要的共用段与各场景拼接。也可将 check 换成 origins、opening、vault、rumor、contest、gather 或 destiny。新用例 witness 检查原物、消息和地图，accord、betray、late 共用同一份受控分宝脚本，coalition 检查四人两队与读档，currents 检查实际迁徙派工及串并行，lineage 检查两次修订、影响、沉寂与复兴。参见[争宝与道统演化](../../Doc/规划/机缘道统/争宝与道统演化.md)。欲核对跨层追逐，在同一独立环境执行 UiTests/verify_wonder_pursuit.script。名册额外覆盖随气运的 residents.script 进行。每个 case 都有脚本预置或主动加速，勿用作自然发生率估计。
 
 compare 按相同的 base 读两份输入，控制第一处遗址在本轮保持封存，另一组允许正常显露。两边都运行完整模拟，输出 summary 内的 origin 记录了地点、已获消息、接触和结果。目录体积要排除 sample.json。对照包含后续人口和世界差异，不是单项开销测量。
+
+## 天地演化和空间寿命
+
+[实施和验收口径](../../Doc/规划/机缘道统/天地演化与空间寿命.md)。下列命令分别在独立环境运行。只准备一次初始社区和遗府，两个代码版本读取同一份 base。基线和改后各自重新启动，实际运行期间不修改冻结的源文件。
+
+```bash
+python3 Scripts/Experiments/fortune/verify.py prepare "$DEV_WORKDIR/community"
+python3 Scripts/Experiments/omens/verify.py prepare "$DEV_WORKDIR/pair" --sample "$DEV_WORKDIR/community/seed/sample-0"
+python3 Scripts/Experiments/omens/millennium.py "$DEV_WORKDIR/pair/base" "$DEV_WORKDIR/before"
+# 换到待测版本，重启独立游戏
+python3 Scripts/Experiments/omens/millennium.py "$DEV_WORKDIR/pair/base" "$DEV_WORKDIR/after"
+python3 Scripts/Experiments/omens/compare_epochs.py "$DEV_WORKDIR/before" "$DEV_WORKDIR/after" "$DEV_WORKDIR/millennium.json"
+python3 Scripts/Experiments/omens/verify.py epochs_reload "$DEV_WORKDIR"
+```
+
+millennium 的输入为实际存档，使用原有 run.script 和 SimulationLab。日长 0.1、40 倍、36000 模拟秒。每百年取一次样，记录实例编号和托管内存，最后再统计存档目录。compare_epochs 要求输入散列、初始普查、起始实例、种子、日长、速度、年份与步数一致。目录排除实验说明 sample.json，各段按紧凑 JSON 的 UTF-8 字节重算；不将分段长度相加当作实际磁盘占用。两次单样本允许世界自行分岔。
+
+使用 `python3 Scripts/Experiments/omens/verify.py 场景 "$DEV_WORKDIR/checks"` 单项检查。seasons 覆盖选择、并行、扣账和存读，firmament 依次安排十二个真实天象并推进落点，riches 测七类材料的成熟和加工，cycle 调整实际供给检查大势反转，spaces 检查停表、唤醒、冷却与预算，age_space 只推进维持月结至自然崩塌，decay 检查恢复、封门、存读、访客和原物。再用 Scripts/UiTests/verify_wonder_rifts.script 检查共享下层。涉及布置人物、改变库存或加速月份的实验只判断机制，不推算自然频率。

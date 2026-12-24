@@ -21,12 +21,12 @@ internal sealed partial class SubWorldSimulation
     {
         int x = MapBox.width / 2;
         int y = MapBox.height / 2;
-        if (!worlds.Worlds.Any(world => world.Automatic && world.Purpose == SubWorldPurpose.Ecology))
+        if (FortuneWorld.Current.Month>=OpportunityWorld.Current.EcologyAfter && !worlds.Worlds.Any(world => world.Automatic && world.Purpose == SubWorldPurpose.Ecology))
         {
             worlds.Create(SubWorldTemplates.NaturalWorld.id, new SubWorldAnchor(x, y), SiteSeed(17),
                 new SubWorldCreationParameters(48, 48), SubWorldPurpose.Ecology, automatic: true);
         }
-        if (worlds.Worlds.Any(world => world.Automatic && world.TemplateId == SubWorldTemplates.RuinedDaoGround.id &&
+        if (FortuneWorld.Current.Month<OpportunityWorld.Current.RuinsAfter || worlds.Worlds.Any(world => world.Automatic && world.TemplateId == SubWorldTemplates.RuinedDaoGround.id &&
             world.Purpose == SubWorldPurpose.Ruins)) return;
 
         BuildingAsset asset = AssetManager.buildings.get("statue");

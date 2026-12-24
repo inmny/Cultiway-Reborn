@@ -1,0 +1,29 @@
+var key=(long)Read(site,"Space");
+Call(events,"Maintain",fortune,manager);
+var state=((IDictionary)Read(events,"Lifetimes"))[key];
+var record=new List<object>();
+var maintenance=T("OpportunityWorld").GetMethod("Maintain",F);
+var begin=fortune.Month;
+void Until(int wanted)
+{
+    while((int)Read(state,"Stage")<wanted&&fortune.Month-begin<4000)
+    {
+        fortune.Month++;
+        maintenance.Invoke(events,new[]{(object)fortune,manager});
+    }
+    Check((int)Read(state,"Stage")==wanted,"维持阶段未到 "+wanted+" "+Read(state,"Health"));
+    record.Add(new{wanted,age=Read(state,"Age"),stock=Read(state,"Stock"),cost=Read(state,"Spent"),paid=Read(state,"Received"),health=Read(state,"Health"),month=fortune.Month});
+}
+
+Until(1);Until(2);Until(3);
+var deadline=(long)Read(state,"Deadline");
+for(;fortune.Month<deadline;fortune.Month++)
+{
+    Call(events,"Retire",manager,1000000d+fortune.Month*3);
+    Check((bool)Read(site,"Published"),"提前释放");
+}
+for(int n=0;n<32&&(bool)Read(site,"Published");n++)Call(events,"Retire",manager,2000000d+n*3);
+Check(!(bool)Read(site,"Published") && (bool)Read(site,"Remnant"),"原物没有转移");
+Check(!((IEnumerable)Read(manager,"Worlds")).Cast<object>().Any(w=>(long)Read(w,"InstanceId")==key),"残存实例");
+Check(Math.Abs(24+(double)Read(state,"Received")-(double)Read(state,"Spent")-(double)Read(state,"Stock"))<.001,"收支差额");
+return new{record,deadline,scars=Read(state,"Scars"),closed=Read(site,"Remnant")};

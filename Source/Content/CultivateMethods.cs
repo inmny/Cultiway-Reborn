@@ -289,7 +289,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = SolarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
+                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,true) * ResolveEraMultiplier("age_sun") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_sun") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true
@@ -311,7 +311,7 @@ public class CultivateMethods : ExtendLibrary<CultivateMethodAsset, CultivateMet
             {
                 TargetComposition = LunarTarget,
                 GetTileQuality = ResolveOutdoorQuality,
-                GetMultiplier = (_, quality) => ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
+                GetMultiplier = (owner, quality) => OpportunityWorld.Current.Radiance(owner.Base,false) * ResolveEraMultiplier("age_moon") * ResolveOutdoorFallback(quality),
                 GetEraMatch = _ => IsCurrentEra("age_moon") ? 1f : 0f,
                 Resource = CultivationResources.WorldWakan,
                 PreferOutdoors = true

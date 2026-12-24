@@ -145,7 +145,7 @@ internal sealed partial class SubWorldManager
     {
         if (actor?.data == null || !actor.isAlive() || actor.batch == null || actor.current_tile == null ||
             actor.isInsideSomething() || actor.isInMagnet() || IsAway(actor) ||
-            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || !runtime.AllowsVisitors ||
+            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || runtime.Evacuating || !runtime.AllowsVisitors ||
             !runtime.AllowsMember(actor)) return false;
         Building entrance = World.world.buildings.get(runtime.EntranceId);
         if (entrance == null || !entrance.isUsable()) return false;
@@ -282,6 +282,7 @@ internal sealed partial class SubWorldManager
         actor.is_visible = false;
         World.world.units.getJobManager().removeObject(actor, actor.batch);
         parked.add(actor);
+        runtime.Dormant=runtime.Quiet=false;
         visitors.Add(actor.getID(), new Visitor(runtime, actor, local, x, y));
         if (actor.TryGetExtend(out var owner)) Systems.Logic.StatusTickSystem.SetResident(owner.E, true);
     }

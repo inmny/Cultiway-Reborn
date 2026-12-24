@@ -6,7 +6,7 @@ using static Cultiway.Content.Visuals.CultivationInk;
 namespace Cultiway.Content.Visuals;
 
 /// <summary>地面脉络、上升的气柱、实物投影共用空间位置和时钟。只读已确认的世界状态。</summary>
-internal static class OmenDrawing
+internal static partial class OmenDrawing
 {
     private static readonly Color Gold = new(1, .85f, .49f);
     private static Color Fade(Color c, float a) { c.a = Mathf.Clamp01(a); return c; }
@@ -17,6 +17,7 @@ internal static class OmenDrawing
         var manager = ModClass.I.SubWorldManager;
         double now = World.world.getCurWorldTime();
         float t = (float)(now % 6283.1853);
+        Atmosphere(pen,above,world,t,false);
         foreach (var pair in world.Chosen)
         {
             var actor = World.world.units.get(pair.Key);
@@ -94,6 +95,7 @@ internal static class OmenDrawing
     {
         float scale = Mathf.Clamp(World.world.camera.orthographicSize / 36f, 1.25f, 4.5f);
         var manager = ModClass.I.SubWorldManager;
+        Atmosphere(pen,pen,world,t,true);
         // 兴盛的学脉以两页金简记在真实授业地。仅在开宗和年度复核时重建目录。
         foreach (int marker in world.Beacons)
         {

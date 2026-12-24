@@ -103,7 +103,7 @@ internal sealed partial class SubWorldSimulation
     /// <summary>开辟成功后一起登记两端的门和驻地归属，并支付灵气。</summary>
     private static void OpenDomain(SubWorldManager worlds, Sect sect, Actor actor, WorldTile tile, BuildingAsset asset)
     {
-        if (sect.isRekt() || !actor.isAlive() || actor.current_tile == null || Distance(actor.current_tile, tile) > 2 ||
+        if (!OpportunityWorld.Current.CanExpand(worlds,96) || sect.isRekt() || !actor.isAlive() || actor.current_tile == null || Distance(actor.current_tile, tile) > 2 ||
             !EligibleFounder(actor, sect) || !CanPlaceEntrance(worlds, tile, asset)) return;
         ActorExtend cultivator = actor.GetExtend();
         using var payment = WakanResourceService.BeginAbilityRatio(cultivator, OpeningCost);

@@ -114,7 +114,7 @@ internal sealed partial class OpportunityWorld
         double weight = Local(info);
         if (info.Root != key && Editions.TryGetValue(info.Root, out var root) && !root.Quiet)
             weight += Local(root) * .25;
-        return (float)(60 * weight / (4 + weight));
+        return (float)((During(Epoch.Schools) ? 75 : 60) * weight / (4 + weight));
     }
 
     /// <summary>每年整理近期活动。静默只表示多年未见研习，不推断远方传人已经死亡。</summary>

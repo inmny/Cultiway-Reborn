@@ -33,7 +33,7 @@ internal sealed partial class OpportunityWorld
         public long EndMonth;
         public float Mastery;
         public double Charge, Opening, Progress;
-        public bool Prepared, Published, Closed;
+        public bool Prepared, Published, Closed, Remnant;
         public double NextSignal, LastWork, LastArrival;
         /// <summary>达到破禁和个人出力门槛后的共同应答截止时间。后到者不能续期。</summary>
         public double DecideAt;
@@ -57,7 +57,7 @@ internal sealed partial class OpportunityWorld
     internal static void Initialize(WorldSaveCoordinator saves)
     {
         RegisterGroups();
-        saves.WorldRestored += () => { foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
+        saves.WorldRestored += () => { Current.RestoreLifetimes(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.FinalLevel.Stage >= 2 && result.Producer?.Base?.data != null && !result.Product.IsNull)
@@ -66,6 +66,10 @@ internal sealed partial class OpportunityWorld
         saves.World.Register(new SaveSection<MapBox, OpportunityWorld>("opportunities", "天地机缘", 1,
             _ => Current, (_, value) => Current = value, value =>
             {
+                if (value.Skies.Count > 3 || value.Finds.Count > 64 || value.Skies.Any(s => s.Rule == null ||
+                    s.Tile < 0 || s.Tile >= MapBox.width * MapBox.height || s.Hits < 0 || s.Hits > s.Count) ||
+                    value.Finds.Any(f => f.Tile < 0 || f.Tile >= MapBox.width * MapBox.height || !f.Form.Valid || f.Need <= 0 || f.Left < 0))
+                    throw new System.IO.InvalidDataException("天象或灵物资料无效");
                 foreach (var pair in value.Sites)
                     if (pair.Key <= 0 || pair.Key > value.Sequence || pair.Value.Id != pair.Key ||
                         pair.Value.Element is < 0 or > 7 || pair.Value.Tile < 0 || !(pair.Value.Charge >= 0 && pair.Value.Charge <= 1) ||

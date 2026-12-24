@@ -48,10 +48,15 @@ internal sealed partial class SubWorldSimulation
         double time = SimulationTime.Now;
         if (time < nextVisit) return;
         nextVisit = time + 1;
+        OpportunityWorld.Current.Retire(worlds, time);
+        OpportunityWorld.Current.Seek(time);
 
         var domains = new Dictionary<long, SubWorldRuntime>();
         foreach (SubWorldRuntime runtime in worlds.Worlds.ToArray())
         {
+            if (runtime.Evacuating) continue;
+            // 本地没有移动体时允许停表。主图仍然可以发现入口，首次进入会唤醒原实例。
+            if (runtime.Dormant && time < nextCreation) continue;
             if (runtime.Settlement != null)
             {
                 domains[runtime.SectId] = runtime;
@@ -63,9 +68,10 @@ internal sealed partial class SubWorldSimulation
         if (time < nextCreation || WorldboxGame.I.SpiritVeins?.IsReady != true) return;
         nextCreation = time + 8;
         OpportunityWorld.Current.OpenReady(worlds, time);
+        if (!OpportunityWorld.Current.CanExpand(worlds, 96)) return;
         PopulateWorld(worlds);
         foreach (Sect sect in WorldboxGame.I.Sects)
-            if (!domains.ContainsKey(sect.getID()) && !opening.Contains(sect.getID())) ConsiderOpening(worlds, sect);
+            if (!OpportunityWorld.Current.RestingSects.ContainsKey(sect.getID()) && !worlds.Worlds.Any(s => s.SectId == sect.getID()) && !domains.ContainsKey(sect.getID()) && !opening.Contains(sect.getID())) ConsiderOpening(worlds, sect);
     }
 
     /// <summary>修士按差事走到门前，真正到场才进入小世界。</summary>
@@ -85,7 +91,7 @@ internal sealed partial class SubWorldSimulation
     }
 
     /// <summary>寻找处于主世界、可以领取远行差事的真实人物。</summary>
-    private static bool CanTravel(SubWorldManager worlds, Actor actor, WorldTile point) =>
+    internal static bool CanTravel(SubWorldManager worlds, Actor actor, WorldTile point) =>
         CanDepart(worlds, actor) && actor.current_tile.region != null && point?.region != null &&
         actor.current_tile.isSameIsland(point);
 
@@ -102,12 +108,12 @@ internal sealed partial class SubWorldSimulation
         if (center == null || asset?.fundament == null) return false;
         var baseShape = asset.fundament;
         for (int y = center.y - Math.Max(2, baseShape.bottom); y <= center.y + baseShape.top; y++)
-        for (int x = center.x - Math.Max(1, baseShape.left); x <= center.x + Math.Max(1, baseShape.right); x++)
-        {
-            WorldTile tile = World.world.GetTile(x, y);
-            if (tile == null || !tile.Type.ground || tile.Type.block || tile.Type.damage_units || tile.hasBuilding() ||
-                worlds.IsProtectedEntranceTile(tile)) return false;
-        }
+            for (int x = center.x - Math.Max(1, baseShape.left); x <= center.x + Math.Max(1, baseShape.right); x++)
+            {
+                WorldTile tile = World.world.GetTile(x, y);
+                if (tile == null || !tile.Type.ground || tile.Type.block || tile.Type.damage_units || tile.hasBuilding() ||
+                    worlds.IsProtectedEntranceTile(tile)) return false;
+            }
         return World.world.buildings.canBuildFrom(center, asset, null);
     }
 

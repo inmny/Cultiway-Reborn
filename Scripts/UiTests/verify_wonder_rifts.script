@@ -66,4 +66,15 @@ await Game.WaitUntil(()=>door.current_tile==null || door.current_tile.building!=
 Call(Field(),"Refresh");
 Config.paused=true;
 Check((long)Read(Read(child,"Layer"),"Parent")==Id(second) && Open(second)==shared,"另一端未能接管下层");
-return new {first=Id(first),second=Id(second),shared,count, remaining=Worlds().Length};
+var current=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.OpportunityWorld").GetProperty("Current",Flags|BindingFlags.Static).GetValue(null);
+var calendar=FortuneWorld.Current;
+Call(current,"Maintain",calendar,manager);
+object State(long key)=>((IDictionary)Read(current,"Lifetimes"))[key];
+var anchor=World.world.buildings.get((long)Read(second,"EntranceId")).current_tile;
+var state=State(Id(second));
+state.GetType().GetField("Health",Flags).SetValue(state,.06d);
+Call(current,"Transition",second,state,anchor,calendar.Month);
+calendar.Month=(long)Read(state,"Deadline");
+Call(current,"Retire",manager,1e9);
+Check(!Worlds().Any(w=>Id(w)==shared||Id(w)==Id(second)),"孤立子层未随最后一个入口释放");
+return new {first=Id(first),second=Id(second),shared,count, remaining=Worlds().Length,retired=Read(Read(current,"Evolution"),"Retired")};
