@@ -159,6 +159,56 @@ class EnvironmentTests(unittest.TestCase):
         self.put(self.worktree / "Locales/cz.json", '{"name":"新名"}')
         self.assertNotEqual(before["sha256"], dev.mod_inputs(self.worktree)["sha256"])
 
+    def test_chinese_name_follows_toolbox_when_template_has_no_mods(self):
+        """精简模板从调试工具旁取中文名，更新词库和移除模组都使旧缓存失效。"""
+        state = self.setup_environment()
+        naming = self.toolbox.parent / "ChineseName"
+        target = self.environment.game / "Mods/ChineseName"
+        cache = self.environment.game / "worldbox_Data/StreamingAssets/mods/NML/CompiledMods/CULTIWAY.dll"
+        self.environment.snapshot(state)
+        self.assertFalse(target.exists())
+        self.put(cache, "standalone")
+        self.put(naming / "mod.json", '{"GUID":"ChineseName"}')
+        self.put(naming / "Source/Entry.cs", "// naming")
+        self.put(naming / "Content/default.naming.json", "first")
+        self.put(naming / "artifacts/test.txt", "private")
+        self.environment.snapshot(state)
+        self.assertFalse(cache.exists())
+        self.assertFalse((target / "artifacts").exists())
+        self.assertEqual((target / "Source/Entry.cs").read_text(), "// naming")
+        self.put(cache, "integrated")
+        self.environment.snapshot(state)
+        self.assertTrue(cache.exists())
+        self.put(naming / "Content/default.naming.json", "second")
+        with patch.object(self.environment, "check_process", return_value=True):
+            with self.assertRaisesRegex(dev.DevError, "中文名代码或资源已改变"):
+                self.environment.require_current(state)
+        self.assertEqual((target / "Content/default.naming.json").read_text(), "first")
+        self.environment.snapshot(state)
+        self.assertEqual((target / "Content/default.naming.json").read_text(), "second")
+        self.assertFalse(cache.exists())
+        self.put(cache, "integrated")
+        naming.rename(self.base / "removed")
+        self.environment.snapshot(state)
+        self.assertFalse(target.exists())
+        self.assertFalse(cache.exists())
+
+    def test_chinese_name_checks_manifest_and_can_be_skipped(self):
+        """只加载指定模组，本次跳过不会改动安装目录或影响下次默认启动。"""
+        state = self.setup_environment()
+        manifest = self.source / "Mods/ChineseName/mod.json"
+        target = self.environment.game / "Mods/ChineseName"
+        self.put(manifest, '{"GUID":"OTHER"}')
+        self.environment.snapshot(state)
+        self.assertFalse(target.exists())
+        self.put(manifest, '{"GUID":"CHINESENAME"}')
+        self.environment.snapshot(state)
+        self.assertTrue(target.exists())
+        self.environment.snapshot(state, chinese_name=False)
+        self.assertFalse(target.exists())
+        self.environment.snapshot(state)
+        self.assertEqual((target / "mod.json").read_bytes(), manifest.read_bytes())
+
     def test_restart_preserves_artifacts_and_reuses_unchanged_snapshot(self):
         """保存重启保留旧输出，相同输入不删除已经编译的缓存。"""
         state = self.setup_environment()

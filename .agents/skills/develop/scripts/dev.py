@@ -116,6 +116,16 @@ def mod_inputs(worktree):
     return file_digest(paths, worktree)
 
 
+def chinese_name_source(state):
+    """游戏模板可能不带 Mods，另查调试工具旁边的中文名。"""
+    for directory in (Path(state["gameSource"]) / "Mods", Path(state["toolboxSource"]).parent):
+        source = directory / "ChineseName"
+        manifest = source / "mod.json"
+        if manifest.is_file() and read_json(manifest).get("GUID", "").upper() == "CHINESENAME":
+            return source
+    return None
+
+
 class Environment:
     """一个 worktree 下具名环境的路径、归属和生命周期。"""
 
@@ -296,10 +306,23 @@ class Environment:
                          "-o", target / "bin", "--nologo"], timeout=180)
         return client
 
-    def snapshot(self, state):
+    def copy_mod(self, source, target, expected):
+        """只复制发布所需的文件，确保来源和副本都与启动前的清单一致。"""
+        target.mkdir(parents=True)
+        for entry in MOD_ENTRIES:
+            path = source / entry
+            if path.exists():
+                self.copy_path(path, target / entry)
+        if mod_inputs(target) != expected or mod_inputs(source) != expected:
+            raise DevError(f"准备快照时 {target.name} 文件发生变化，请停止写入后重新 start")
+
+    def snapshot(self, state, *, chinese_name=True):
         """启动前冻结代码与资源；不改动正在运行的快照。"""
         before = mod_inputs(self.worktree)
         mods = self.game / "Mods"
+        naming = chinese_name_source(state) if chinese_name else None
+        naming_inputs = mod_inputs(naming) if naming else None
+        naming_target = mods / "ChineseName"
         toolbox = Path(state["toolboxSource"])
         names = [name for name in git(toolbox, "ls-files", "-z").split("\0")
                  if name and (toolbox / name).is_file() and
@@ -308,6 +331,8 @@ class Environment:
         toolbox_inputs = file_digest([toolbox / name for name in names], toolbox)
         if (state.get("inputs", {}).get("sha256") == before["sha256"] and
                 state.get("toolboxInputs") == toolbox_inputs and
+                state.get("inputs", {}).get("chineseName") == naming_inputs and
+                (mod_inputs(naming_target) == naming_inputs if naming else not naming_target.exists()) and
                 mod_inputs(mods / "Cultiway") == before):
             return before["sha256"]
         old_artifacts = mods / "Cultiway/artifacts"
@@ -317,13 +342,9 @@ class Environment:
             shutil.copytree(old_artifacts, artifacts, dirs_exist_ok=True)
         remove_owned(mods, self.directory)
         cultiway = mods / "Cultiway"
-        cultiway.mkdir(parents=True)
-        for entry in MOD_ENTRIES:
-            path = self.worktree / entry
-            if path.exists():
-                self.copy_path(path, cultiway / entry)
-        if mod_inputs(cultiway) != before or mod_inputs(self.worktree) != before:
-            raise DevError("准备快照时开发文件发生变化，请停止写入后重新 start")
+        self.copy_mod(self.worktree, cultiway, before)
+        if naming:
+            self.copy_mod(naming, naming_target, naming_inputs)
         # 工具快照采用受 Git 管理的运行文件，保留本机对这些文件的修改。
         target = mods / "DebugToolbox"
         for name in names:
@@ -337,7 +358,7 @@ class Environment:
         remove_owned(cache / "CompiledMods", self.directory)
         for name in ("mod_compile_records.json", "disabled_mods.txt"):
             (cache / name).unlink(missing_ok=True)
-        state["inputs"] = dict(before, commit=git(self.worktree, "rev-parse", "HEAD"),
+        state["inputs"] = dict(before, chineseName=naming_inputs, commit=git(self.worktree, "rev-parse", "HEAD"),
                                branch=git(self.worktree, "branch", "--show-current"))
         return before["sha256"]
 
@@ -374,6 +395,7 @@ class Environment:
             data = UnityEngine.Application.persistentDataPath,
             game = UnityEngine.Application.dataPath,
             mod = Cultiway.ModClass.I == null ? null : Cultiway.ModClass.I.GetDeclaration().FolderPath,
+            chineseName = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.AIGCLib.ChineseNameIntegration") != null,
             ready = !SmoothLoader.isLoading() && Cultiway.ModClass.I != null && Cultiway.ModClass.I.W != null,
             module = typeof(Cultiway.ModClass).Assembly.ManifestModule.ModuleVersionId.ToString() };'''
         result = self.rpc(state, "eval", code).get("Result", {})
@@ -391,12 +413,17 @@ class Environment:
             raise DevError("本环境游戏尚未运行，请先 start")
         if mod_inputs(self.worktree)["sha256"] != state["inputs"]["sha256"]:
             raise DevError("开发代码或资源已改变，请先 stop，再 start 准备新快照")
+        naming_inputs = state["inputs"].get("chineseName")
+        if naming_inputs:
+            naming = chinese_name_source(state)
+            if not naming or mod_inputs(naming) != naming_inputs:
+                raise DevError("中文名代码或资源已改变，请先 stop，再 start 准备新快照")
         identity = self.probe(state)
         if not identity["ready"]:
             raise DevError("本环境仍在加载，请稍后重试；不会创建另一个游戏")
         return identity
 
-    def start(self, timeout=240):
+    def start(self, timeout=240, *, chinese_name=True):
         """启动独立游戏；超时保留同一进程和日志，供 status 或 stop 处理。"""
         self.require_runtime()
         state = self.load()
@@ -404,12 +431,14 @@ class Environment:
             if state["status"] == "uncertain":
                 raise DevError("上次命令状态不确定，请先 stop 再 start")
             identity = self.require_current(state)
+            if identity["chineseName"] != (chinese_name and chinese_name_source(state) is not None):
+                raise DevError("本次请求与运行中的中文名启用状态不同，请先 stop 再 start")
             state.update(status="running", identity=identity)
             self.save(state)
             return self.status(state)
         if not self.game.exists():
             raise DevError("游戏环境已回收，请先 setup")
-        self.snapshot(state)
+        self.snapshot(state, chinese_name=chinese_name)
         runs = self.directory / "runs"
         previous_runs = owned_directories(runs)
         for old in previous_runs[:max(0, len(previous_runs) + 1 - KEEP_RUNS)]:
@@ -418,6 +447,7 @@ class Environment:
         run = runs / run_id
         (run / "temp").mkdir(parents=True)
         (run / "output").mkdir()
+        state.pop("identity", None)
         state["launch"] = {"id": run_id, "pid": 0}
         env = self.child_environment(state)
         process = self.platform.launch_game(self.game, run, env, state.get("softwareRendering", False))
@@ -516,6 +546,7 @@ class Environment:
                 "platform": self.platform.name, "runtimeIssue": self.platform.runtime_issue,
                 "running": self.check_process(state), "pid": launch.get("pid"),
                 "game": str(self.game), "profile": str(self.profile),
+                "chineseName": state.get("identity", {}).get("chineseName"),
                 "softwareRendering": state.get("softwareRendering", False),
                 "session": str(self.directory / "runs" / launch["id"] / "temp/DebugToolbox/session.json") if launch else None,
                 "evidence": state.get("evidence"), "pr": state.get("pr")}
@@ -653,6 +684,8 @@ def main():
     sub.add_parser("status", help="查看所属环境和连接位置")
     start = sub.add_parser("start", help="同步快照并启动游戏")
     start.add_argument("--timeout", type=int, default=240)
+    start.add_argument("--no-chinese-name", dest="chinese_name", action="store_false",
+                       help="本次启动不加载中文名，用于验证没有这个模组时的行为")
     sub.add_parser("stop", help="仅退出所属游戏，保留测试资料")
     sub.add_parser("clean", help="结束调试，保存简要结果并回收游戏和临时资料")
     run = sub.add_parser("run", help="执行一个游戏内脚本")
@@ -695,7 +728,7 @@ def main():
                     if not path.exists():
                         raise DevError(f"环境需要重新 setup，缺少：{path}")
         elif args.action == "start":
-            result = environment.start(args.timeout)
+            result = environment.start(args.timeout, chinese_name=args.chinese_name)
         elif args.action == "stop":
             result = environment.stop()
         elif args.action == "clean":

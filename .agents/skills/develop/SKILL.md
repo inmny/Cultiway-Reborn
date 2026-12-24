@@ -63,6 +63,7 @@ python3 <工具> status
 python3 <工具> stop
 ```
 
+- 默认启动时先查游戏目录的 `Mods/ChineseName`，再查 DebugToolbox 旁的 `ChineseName`。找到声明为 `CHINESENAME` 的模组就一起复制，未安装时仍可单独调试修仙。`start` 和 `status` 返回的 `chineseName` 表示最近一次启动的修仙是否编入中文名联动。需单独验证修仙时，先 `stop` 再用 `start --no-chinese-name`，只影响这次启动。联动实测可用 `run Scripts/CompatibilityTests/verify_geographic_naming.script`，会在副本中建城并保存重读。
 - 每次 start 在私有游戏内冻结当前代码、资源、本地化和依赖；启动后修改这些输入，需 stop/start 再验证。不能用旧进程验证新代码。
 - `stop` 适用于保存重启和明确还要继续的排查，保留测试存档。按次记录的日志、录像原帧和测试输出在启动时自动只留当前与上一轮。跨两次以上重启的对照，在开始后续录制前导出基线片段。
 - `run` 保存实际脚本和响应。`exec` 为现有验证命令注入同一个客户端、配置、临时目录和输出位置。每次成功验证后，只保留本轮最近六份命令记录。使用共用 `common.py/baseline_scenarios.py` 的入口可接入，固定目录的旧入口按具体需要迁移。
