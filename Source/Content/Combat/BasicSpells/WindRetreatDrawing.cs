@@ -132,7 +132,8 @@ internal sealed class WindRetreatDrawing : EffectInstance
     /// <param name="delay">这侧折薄相对主翼的时差。</param>
     private void DrawWing(float load, float travel, float sign, float size, float delay)
     {
-        float fold = Mathf.InverseLerp(delay, .79f + delay, travel);
+        // 先压实再折起，避免短步刚离地就只剩两道细边。
+        float fold = Mathf.InverseLerp(.18f + delay, 1.16f + delay, travel);
         if (load < .18f || fold >= 1f) return;
 
         float span = (4f + 10f * load + 3f * fold) * size;

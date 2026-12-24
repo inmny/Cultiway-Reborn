@@ -59,7 +59,7 @@ internal static class GroundStepV4
         Vector3.Lerp(step.Origin, step.Aim, Mathf.SmoothStep(0f, 1f, time / GrappleTravel));
 
     private sealed class StepShape(StepKind kind, float windup) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
-        ISceneMotion, IWorldSpellRoute, ICombatTravel
+        ISceneMotion, IWorldSpellRoute, ICombatTravel, ISpellPartArt
     {
         /// <summary>使用本形态的身法画法。</summary>
         public StepKind Step => kind;
@@ -148,11 +148,18 @@ internal static class GroundStepV4
                 actor.checkFlipAgainstTargetPosition(goal);
                 actor.updatePos();
             }
-            float size = part.Recipe.ArtScale;
-            cast.Visuals.UseArt(part.Step.Index, root =>
-                new StepArt(root, kind, foot, heading, goal, unchecked((int)cast.Id - part.Step.Index), size,
-                    kind == StepKind.Grapple ? SpatialActorPose.Height(actor) : 0f));
+            Bind(cast, part);
             return new FootControl(cast, part, stance, right, kind, heading, ground);
+        }
+
+        /// <summary>境界可以拉长步幅，脚边的画面只在演武主动放大时展开巨相。</summary>
+        public void Bind(WorldSpellCast cast, SpellInstance part)
+        {
+            var step = part.Step;
+            Vector2 heading = kind == StepKind.Retreat ? -step.Forward : step.Forward;
+            float height = kind == StepKind.Grapple ? cast.BodyHeight : 0f;
+            cast.Visuals.UseArt(step.Index, root => new StepArt(root, kind, step.Origin, heading, step.Aim,
+                unchecked(cast.Visuals.Seed - step.Index), part.Recipe.TrialScale, height));
         }
 
         private static bool FitsFootRoute(SpellRecipe recipe, in CastStep step, float duration)
@@ -171,14 +178,6 @@ internal static class GroundStepV4
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush { Cast.Local: not null } local)
-            {
-                var start = frame.Position;
-                var aim = frame.Aim;
-                var heading = frame.Forward;
-                int seed = local.Seed - frame.Seed;
-                local.UseArt(frame.Seed, root => new StepArt(root, kind, start, heading, aim, seed, 1f, 1f));
-            }
             if (brush is WorldSpellBrush world)
                 world.ContinueArt<StepArt>(frame.Seed)?.Draw(frame.Position, frame.Progress, 0f,
                     frame.Progress * windup);
@@ -305,7 +304,8 @@ internal static class GroundStepV4
         private readonly WindRetreatDrawing wings = kind == StepKind.Retreat
             ? new WindRetreatDrawing(root, foot, heading, Vector2.Distance(foot, goal), seed, new SpellAppearance(size, 0f)) : null;
         private readonly SideShadeStepDrawing shades = kind == StepKind.Shade
-            ? new SideShadeStepDrawing(root, foot, heading, new SpellAppearance(size, 0f)) : null;
+            ? new SideShadeStepDrawing(root, foot, heading, Vector2.Distance(foot, goal),
+                new SpellAppearance(size, 0f)) : null;
         private readonly WindStepDrawing sails = kind == StepKind.Wind
             ? new WindStepDrawing(root, foot, goal, heading, new SpellAppearance(size, 0f)) : null;
         private readonly VoidStepDrawing voidStep = kind == StepKind.Void

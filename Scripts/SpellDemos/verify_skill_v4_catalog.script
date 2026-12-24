@@ -1885,7 +1885,9 @@ try
         int followedStep = groundStep ? cast.Facts.Count(release => release.Phase.StartsWith("V4 Released") &&
             !rootReleases.Contains(release) && groundSteps.Any(hit => Vector2.Distance(hit.Point, release.Point) < .08f)) : 0;
         Vector2 stepAxis = windRetreat ? Vector2.left : sideShadeStep ? Vector2.up : Vector2.right;
-        float stepLength = windRetreat ? 1.7f : sideShadeStep ? 1f :
+        // 本场四境角色的单段固定步幅按面积倍率开方。点选落点的身法仍核对原目标。
+        float strideScale = Mathf.Sqrt(6.4f);
+        float stepLength = windRetreat ? 1.7f * strideScale : sideShadeStep ? strideScale :
             hopping || sample.parts == 1 ? sample.aim : grappleStep ? 1.45f : 1.075f;
         bool actualSteps = groundSteps.Length == sample.parts && groundSteps.Select((stop, index) =>
                 Vector2.Distance(stop.Point, source + stepAxis * (stepLength * (index + 1))) < .05f &&

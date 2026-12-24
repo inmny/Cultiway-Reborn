@@ -15,9 +15,9 @@ internal static partial class WindStepCast
 
 internal sealed partial class WindStepDrawing : IDisposable
 {
-    private const int CanvasSize = 72;
+    private readonly int canvasSize;
     private const float Density = 12f;
-    private const string Rim = "#234C50", Wind = "#78BCAC", Crest = "#CCEDC7";
+    private const string Rim = "#183F50", Wind = "#64C7CD", Crest = "#D3FFF3";
     private readonly PixelWorldCanvas ground;
     private readonly Vector2 drawingCenter, origin, destination, forward;
     private readonly SpellAppearance appearance;
@@ -30,9 +30,10 @@ internal sealed partial class WindStepDrawing : IDisposable
         this.destination = destination;
         this.forward = forward;
         this.appearance = appearance;
+        canvasSize = Mathf.Max(72, Mathf.CeilToInt((Vector2.Distance(origin, destination) + 1f) * Density));
         drawingCenter = (origin + destination) * .5f;
         ground = new PixelWorldCanvas(root, "引风步 · 脚后风痕", RenderSortingLayerNames.Objects_4,
-            -108, CanvasSize, CanvasSize, Density);
+            -108, canvasSize, canvasSize, Density);
         ground.Place(drawingCenter, false);
         CreateGrandWake(root, observer);
     }
@@ -50,9 +51,10 @@ internal sealed partial class WindStepDrawing : IDisposable
             float speed = settledAt < 0f
                 ? Mathf.Sin(Mathf.PI * progress)
                 : 1f - spread;
-            float length = Mathf.Min(distance, .40f + (settledAt < 0f ? .95f : .49f) * speed);
-            DrawRibbon(position, length, .15f + .21f * spread, .10f + .06f * speed, spread, 1f - spread);
-            DrawRibbon(position, length * .66f, -.19f - .23f * spread, .075f, spread, .72f * (1f - spread));
+            // 风尾越过脚下的光圈，最长留在身后两格内。
+            float length = Mathf.Min(distance, .68f + (settledAt < 0f ? 1.24f : .98f) * speed);
+            DrawRibbon(position, length, .38f + .21f * spread, .12f + .08f * speed, spread, 1f - spread);
+            DrawRibbon(position, length * .78f, -.42f - .23f * spread, .12f, spread, .86f * (1f - spread));
         }
         ground.Publish();
     }
@@ -66,23 +68,23 @@ internal sealed partial class WindStepDrawing : IDisposable
     private void DrawRibbon(Vector2 position, float length, float offset, float width, float spread, float opacity)
     {
         Vector2 side = new(-forward.y, forward.x);
-        float inset = Mathf.Min(length * .35f, .16f + .27f * spread);
-        Vector2 tip = position - forward * inset + side * (offset * .65f);
+        float inset = Mathf.Min(length * .35f, .30f + .27f * spread);
+        Vector2 tip = position - forward * inset + side * (offset * .78f);
         Vector2 tail = position - forward * length + side * offset;
-        Vector2 shoulder = Vector2.Lerp(tail, tip, .72f);
+        Vector2 shoulder = Vector2.Lerp(tail, tip, .58f) + side * (offset * .35f);
         Vector2 edge = side * (width * (1f - .55f * spread));
-        ground.Poly(Rim, opacity * .86f, Pixel(tail), Pixel(shoulder + edge), Pixel(tip), Pixel(shoulder - edge));
+        ground.Poly(Rim, opacity * .96f, Pixel(tail), Pixel(shoulder + edge), Pixel(tip), Pixel(shoulder - edge));
         ground.Poly(Wind, opacity * .9f, Pixel(Vector2.Lerp(tail, shoulder, .30f)),
             Pixel(shoulder + edge * .50f), Pixel(tip), Pixel(shoulder - edge * .36f));
-        ground.Bar(Pixel(shoulder), Pixel(Vector2.Lerp(shoulder, tip, .76f)), .66f,
+        ground.Bar(Pixel(shoulder), Pixel(Vector2.Lerp(shoulder, tip, .70f)), .78f,
             Crest, opacity * (1f - spread));
     }
 
     /// <summary>把地面坐标换成画布中向下增长的像素坐标。</summary>
     /// <param name="point">地图上的真实位置。</param>
     private Vector2 Pixel(Vector2 point) => new(
-        CanvasSize * .5f + (point.x - drawingCenter.x) * Density,
-        CanvasSize * .5f - (point.y - drawingCenter.y) * Density);
+        canvasSize * .5f + (point.x - drawingCenter.x) * Density,
+        canvasSize * .5f - (point.y - drawingCenter.y) * Density);
 
     public void Dispose()
     {

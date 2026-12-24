@@ -29,6 +29,7 @@ internal sealed class SideShadeStepDrawing : EffectInstance
 
     /// <summary>地图上的真正起脚点，以及画布里的起脚点和步向。</summary>
     private readonly Vector2 origin, heel, along;
+    private readonly float halfStep;
 
     /// <summary>最后脚点、归还控制的时刻与余形已播放的秒数。</summary>
     private Vector2 landing;
@@ -40,16 +41,19 @@ internal sealed class SideShadeStepDrawing : EffectInstance
     /// <param name="root">当前世界的招式画层节点。</param>
     /// <param name="origin">原版人物的实际起脚点。</param>
     /// <param name="direction">这次实际要迈步的一侧。</param>
+    /// <param name="distance">本段从起脚到预计落脚的格数。</param>
     /// <param name="appearance">本次影幕的目标大小和展开速度。</param>
-    internal SideShadeStepDrawing(Transform root, Vector2 origin, Vector2 direction, SpellAppearance appearance)
+    internal SideShadeStepDrawing(Transform root, Vector2 origin, Vector2 direction, float distance,
+        SpellAppearance appearance)
     {
         this.origin = origin;
         this.appearance = appearance;
         along = new Vector2(direction.x, -direction.y);
-        float halfStep = SideShadeStepCast.StepDistance * .5f;
-        heel = new Vector2(Size * .5f, Size * .5f) - along * (halfStep * Density);
+        halfStep = distance * .5f;
+        int size = Size + Mathf.CeilToInt(Mathf.Max(0f, distance - SideShadeStepCast.StepDistance) * Density);
+        heel = new Vector2(size * .5f, size * .5f) - along * (halfStep * Density);
         canvas = new PixelWorldCanvas(root, "斜影步 · 脚边余形", RenderSortingLayerNames.Objects_4,
-            -108, Size, Size, Density);
+            -108, size, size, Density);
         canvas.Place(origin + direction * halfStep, false);
         if (appearance.Target <= 1f) return;
         Vector2 centre = origin + direction * halfStep;
@@ -76,7 +80,7 @@ internal sealed class SideShadeStepDrawing : EffectInstance
         {
             float width = Mathf.Min(3.9f, length * .42f) * (1f - .72f * fade);
             float ink = .78f * (1f - fade);
-            Vector2 Edge(float step, float across) => heel + along * (start + step * span) + Vector2.right * across;
+            Vector2 Edge(float step, float across) => heel + along * (start + step * span) + Vector2.Perpendicular(along) * across;
 
             canvas.Poly(Shade, ink, Edge(0f, -.32f * width), Edge(.24f, -width),
                 Edge(.69f, -.8f * width), Edge(1f, -.22f * width), Edge(.82f, .68f * width),
@@ -102,8 +106,8 @@ internal sealed class SideShadeStepDrawing : EffectInstance
         grandFolds.Clear();
         float form = Mathf.Clamp01((appearance.At(growthTime, appearance.Seconds) - 1f) / 5f);
         float retreat = age / GrandTail;
-        Vector2 root = new Vector2(GrandWidth, GrandHeight) * .5f - along * (GrandDensity * .5f);
-        Vector2 Axis(float advance, float across) => root + GrandDensity * (along * advance + Vector2.right * across);
+        Vector2 root = new Vector2(GrandWidth, GrandHeight) * .5f - along * (GrandDensity * halfStep);
+        Vector2 Axis(float advance, float across) => root + GrandDensity * (along * advance + Vector2.Perpendicular(along) * across);
 
         // 收身时先从起脚点压出地纹，踏步后才有离地的折面。
         float charge = Mathf.InverseLerp(-SideShadeStepCast.Windup, 0f, growthTime);

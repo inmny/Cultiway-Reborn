@@ -14,13 +14,15 @@ internal sealed partial class WorldSpellBrush
     /// <summary>部件通过起手检查后才建立脚迹，连续蓄势时复用。</summary>
     internal void PrepareTravel(SpellInstance part, StepKind step)
     {
+        // 贴地身法由自身画稿跟随脚点，只有跳跃和水上身法需要另记沿途高度。
+        if (step is not (StepKind.Stone or StepKind.Thunder or StepKind.Fish or StepKind.Wave)) return;
         traces ??= new List<TravelTrace>(2);
         foreach (var trace in traces)
             if (trace.Part == part) return;
         traces.Add(new TravelTrace(this, part, step));
     }
 
-    /// <summary>只认本段的出发、搭索、落脚和中断。</summary>
+    /// <summary>只认本段的出发、落脚和中断。</summary>
     internal void ObserveTravel(SpellInstance part, in SpellEvent result)
     {
         if (traces == null) return;
@@ -50,14 +52,13 @@ internal sealed partial class WorldSpellBrush
         private readonly Vector2[] outline = new Vector2[8];
         /// <summary>采样只保留近一段路，包含沿途的真实离地高度。</summary>
         private readonly List<Vector3> path = new(16);
-        private Vector3 anchor;
         private float release = -1f, end = -1f;
-        private bool pinned, landed;
+        private bool landed;
         private Vector3 Axis => (Vector3)Part.Step.Forward;
         private Vector3 Side => (Vector3)Vector2.Perpendicular(Part.Step.Forward);
         private Vector3 Start => Part.Step.Origin;
 
-        /// <summary>虚步可能同拍离开和抵达。踏浪触水仍在途中，鱼跃入水已结束。</summary>
+        /// <summary>踏浪触水仍在途中，鱼跃入水已结束。</summary>
         internal void Observe(in SpellEvent hit)
         {
             if (end >= 0f) return;
@@ -66,10 +67,6 @@ internal sealed partial class WorldSpellBrush
                 case SpellEventKind.Released:
                     release = brush.Clock;
                     path.Add(Start);
-                    return;
-                case SpellEventKind.Ground when kind == StepKind.Grapple:
-                    anchor = hit.Point;
-                    pinned = true;
                     return;
                 // 跳跃先报告触地，抵达可能在同一拍，也可能因途中受阻而缺席。
                 case SpellEventKind.Ground when kind is StepKind.Thunder or StepKind.Stone:
@@ -92,7 +89,7 @@ internal sealed partial class WorldSpellBrush
                 Sample(hit.Point);
         }
 
-        /// <summary>保留最后五格左右，静止的蓄力和挂索等待不增加采样。</summary>
+        /// <summary>保留最后五格左右，静止的蓄力不增加采样。</summary>
         private void Sample(Vector3 foot)
         {
             if ((path[^1] - foot).sqrMagnitude < .0001f) return;
@@ -109,8 +106,7 @@ internal sealed partial class WorldSpellBrush
             {
                 if (end >= 0f) return false;
                 float load = InverseLerp(Part.PreparationAt, Part.Step.Start, now - Part.PausedSeconds);
-                if (kind == StepKind.Void) Rift(Start, .32f + load * .68f, false);
-                else Lift(Start, .52f + .48f * load, 0f);
+                Lift(Start, .52f + .48f * load, 0f);
                 return true;
             }
             float age = now - release;
@@ -118,28 +114,21 @@ internal sealed partial class WorldSpellBrush
             if (tail >= 1f) return false;
             if (end < 0f) Sample(brush.Cast.Foot);
             Vector3 foot = path[^1];
-            if (kind == StepKind.Void)
-            {
-                Rift(Start, 1f - Clamp01(age / .28f), false);
-                if (landed) Rift(foot, (1f - tail * tail) * (.8f + .2f * Sin(PI * tail)), true);
-                return true;
-            }
             float fade = 1f - tail * tail;
             float launch = Clamp01(age / .39f);
             if (launch < 1f) Lift(Start, 1f - launch, launch);
-            if (kind == StepKind.Grapple && end < 0f) Tether(foot, age);
             if (path.Count > 1 && tail < .82f) Wake(foot, tail / .82f);
             if (landed) Land(foot, tail, fade);
             return true;
         }
 
         /// <summary>一片弯曲的羽锋。两条弧线共用尖端，明面贴向外缘，内侧露出暗色厚度。</summary>
-        private void Plume(Vector3 root, Vector3 bend, Vector3 tip, float width, float opacity, bool front = false)
+        private void Plume(Vector3 root, Vector3 bend, Vector3 tip, float width, float opacity)
         {
             if (opacity < .025f) return;
             Vector2 a = brush.Pixel(root), b = brush.Pixel(bend), c = brush.Pixel(tip);
             var normal = Vector2.Perpendicular((c - a).normalized) * (width * Density * scale);
-            var layer = front ? brush.canvas : brush.RearSurface;
+            var layer = brush.RearSurface;
             Vector2 left = (a + b) * .5f, right = (b + c) * .5f;
             Vector2 centre = (left + right) * .5f;
             var near = (a + 2f * left + centre) * .25f;
@@ -176,16 +165,13 @@ internal sealed partial class WorldSpellBrush
                 Fork(point + Vector3.forward * .77f, point + Side * (.95f + spread * .44f), power);
                 return;
             }
-            bool wings = kind == StepKind.Retreat;
             for (int sign = -1; sign <= 1; sign += 2)
             {
                 Vector3 outwards = Side * (sign * scale);
                 Vector3 heel = point + outwards * (.12f + spread * .5f);
-                Vector3 tip = heel + outwards * ((wings ? 1.65f : .95f) * power + spread) -
-                    Axis * (.4f + spread) + Vector3.forward * (wings ? 1.15f : .56f);
+                Vector3 tip = heel + outwards * (.95f * power + spread) -
+                    Axis * (.4f + spread) + Vector3.forward * .56f;
                 Plume(heel, heel - Axis * .82f + outwards * .38f, tip, sign * .225f, power);
-                if (wings) Plume(heel, heel - Axis * .55f, tip - outwards * .48f + Vector3.forward * .62f,
-                    sign * .14f, power);
             }
         }
 
@@ -222,47 +208,21 @@ internal sealed partial class WorldSpellBrush
                     Fork(fork, tail + Side * .72f + rise, light * .77f);
                     Star(peak, .24f, light);
                     return;
-                case StepKind.Grapple:
-                    Plume(tail + rise, control + rise, foot + rise, .14f, light);
-                    for (int i = -1; i <= 1; i += 2)
-                        Plume(tail + Side * (.38f * i), control + Side * (.53f * i), foot, .09f, light);
-                    return;
-                case StepKind.Shade:
-                    for (int i = -2; i <= 2; i++)
-                    {
-                        Vector3 shift = Side * (i * .45f * scale);
-                        var root = tail + shift - Axis * (.52f + .26f * Cos(i * 3.5f));
-                        var tip = foot + shift * .52f + Axis * (.74f - .19f * Abs(i));
-                        Plume(root, control + shift * 1.28f - Side * .45f, tip, .265f, light);
-                        Star(root, .13f, light);
-                    }
-                    return;
                 case StepKind.Fish:
                     Plume(tail, control + Vector3.forward * 1.45f, foot, .43f, light);
                     Plume(tail - Axis * .53f, control + Vector3.forward * 2.43f, foot + rise * .4f, .16f, light);
                     Plume(tail, control + Vector3.forward * .36f, foot, .11f, light);
                     return;
             }
-            bool wave = kind == StepKind.Wave;
             for (int sign = -1; sign <= 1; sign += 2)
             {
                 Vector3 across = Side * (sign * scale);
-                Vector3 tip = foot + across * .18f + Axis * .31f + (wave ? Vector3.zero : rise);
+                Vector3 tip = foot + across * .18f + Axis * .31f;
                 Vector3 crest = control + across * (1.17f + fade * .58f) + rise;
-                if (wave)
-                {
-                    var curl = tail + across * 1.43f + Vector3.forward * .24f;
-                    Plume(tip, crest - Axis * .95f, curl, sign * .32f, light);
-                    Plume(tip, crest + across * .65f, curl + rise, sign * .16f, light);
-                    Star(curl, .14f, light);
-                }
-                else
-                {
-                    var back = tail - Axis * (.96f + .31f * sign) + across * .63f + rise;
-                    Plume(back, crest, tip, sign * .29f, light);
-                    Plume(back + across * .66f, crest + across * .16f,
-                        tip - Axis * .53f + across * .44f, sign * .115f, light);
-                }
+                var curl = tail + across * 1.43f + Vector3.forward * .24f;
+                Plume(tip, crest - Axis * .95f, curl, sign * .32f, light);
+                Plume(tip, crest + across * .65f, curl + rise, sign * .16f, light);
+                Star(curl, .14f, light);
             }
             Plume(tail + rise, control + rise, foot + rise, .15f, light * .85f);
         }
@@ -295,47 +255,6 @@ internal sealed partial class WorldSpellBrush
             brush.Line(at - edge * .77f, at + edge * .77f, size, ink.Ridge, fade);
         }
 
-        /// <summary>虚步只开两处竖向裂隙，途中越过的地块不画移动轨迹。</summary>
-        private void Rift(Vector3 foot, float power, bool opening)
-        {
-            if (power < .04f) return;
-            Vector3 up = Vector3.forward * (scale * (1.32f + power));
-            Vector3 tilt = Vector3.right * (opening ? .22f : -.22f);
-            Vector3 top = foot + up + tilt;
-            Vector3 centre = (top + foot) * .5f;
-            brush.Shade.Shadow(foot, .71f * power * scale, .18f * scale, power);
-            brush.BehindActors.Disc(centre, new Vector2(.41f * power * scale, up.z * .37f), ink.Deep, .92f * power);
-            for (int sign = -1; sign <= 1; sign += 2)
-            {
-                Vector3 across = Vector3.right * (power * sign * scale);
-                Plume(foot, centre + across * 1.1f, top, sign * .225f, power);
-                Plume(foot + across * .14f, centre + across * 1.65f, top - up * .21f + across * .18f,
-                    sign * .105f, power * .87f);
-                Vector3 spark = centre + across * (opening ? 1.5f - power * .64f : .81f * power);
-                Star(spark + up * (.24f * sign), .17f, power);
-            }
-            Star(top, .24f * power, power);
-        }
-
-        /// <summary>索尖先送出，挂上锚点后收紧，再让亮节沿绳滑向锚点。</summary>
-        private void Tether(Vector3 foot, float age)
-        {
-            float flight = Clamp01(age / GrappleStepCast.CastTime);
-            var hand = foot + Vector3.forward * .56f;
-            var tip = pinned ? anchor : Vector3.Lerp(hand, Part.Step.Aim, flight);
-            Vector3 bow = (hand + tip) * .5f + Vector3.forward * (.78f * (1f - flight));
-            Plume(hand, bow, tip, .12f, .94f, true);
-            Star(tip + Vector3.forward * .1f, pinned ? .34f : .19f, 1f);
-            if (!pinned) return;
-            Star(Vector3.Lerp(hand, tip, Repeat((age - GrappleStepCast.CastTime) * 6f, 1f)), .16f, 1f);
-            float tension = Clamp01((age - GrappleStepCast.CastTime) / GrappleStepCast.TightenTime);
-            for (int sign = -1; sign <= 1; sign += 2)
-            {
-                var spike = Side * (sign * (.72f - tension * .31f));
-                Plume(tip - Axis * .45f + spike, tip + spike, tip + Axis * .27f, sign * .12f, 1f, true);
-            }
-        }
-
         /// <summary>实际抵达才向前掀开，电弧留在踏雷的接触圈内。碎石和水珠随时间回落。</summary>
         private void Land(Vector3 foot, float tail, float fade)
         {
@@ -344,7 +263,6 @@ internal sealed partial class WorldSpellBrush
                 Scatter(foot, tail, fade);
                 return;
             }
-            bool water = kind is StepKind.Wave or StepKind.Fish;
             float spread = 1f - (1f - tail) * (1f - tail);
             if (kind == StepKind.Thunder)
             {
@@ -371,20 +289,17 @@ internal sealed partial class WorldSpellBrush
                 Vector3 across = Side * (sign * scale);
                 Vector3 root = foot + across * (.12f + .75f * spread);
                 Vector3 crest = root + across * (.76f + .26f * spread) + Axis * .33f;
-                Vector3 tip = crest + Vector3.forward * ((water ? 1.36f : .76f) * fade) - Axis * (.34f + .58f * spread);
+                Vector3 tip = crest + Vector3.forward * (1.36f * fade) - Axis * (.34f + .58f * spread);
                 Plume(root - Axis * .26f, crest + Axis * .29f, tip, sign * .21f * fade, fade);
-                if (water)
-                {
-                    var foam = root + across * .87f - Axis * .86f + Vector3.forward * (.82f * fade);
-                    Plume(root, crest + Vector3.forward * 1.65f, foam, sign * .2f * fade, fade);
-                }
+                var foam = root + across * .87f - Axis * .86f + Vector3.forward * (.82f * fade);
+                Plume(root, crest + Vector3.forward * 1.65f, foam, sign * .2f * fade, fade);
                 for (int i = 0; i < 4; i++)
                 {
                     float drift = .5f + .27f * i;
                     float t = Clamp01(tail * (1f + i * .1f));
                     Vector3 chip = foot + across * (.36f + drift * spread) + Axis * (.43f - .27f * i) +
-                        Vector3.forward * (.14f + (water ? 5.2f : 3.5f) * t * (1f - t) * (1f - .15f * i));
-                    float r = (water ? .138f : .09f) * (1f - t) * scale;
+                        Vector3.forward * (.14f + 5.2f * t * (1f - t) * (1f - .15f * i));
+                    float r = .138f * (1f - t) * scale;
                     if (r < .025f) continue;
                     brush.Disc(chip, new Vector2(r, r * 1.24f), ink.Deep, fade);
                     brush.Disc(chip + Vector3.forward * (r * .48f), new Vector2(r * .76f, r * .69f),

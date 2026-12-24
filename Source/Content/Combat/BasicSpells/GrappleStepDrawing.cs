@@ -44,7 +44,10 @@ internal sealed class GrappleStepDrawing : System.IDisposable
         centre = (origin + destination) * .5f + Vector2.up * .20f;
         reach = Mathf.Clamp(height * .36f, .23f, .48f);
         lift = Mathf.Clamp(height * .42f, .16f, .63f);
-        size = appearance.Target > 1f ? Mathf.CeilToInt((5f + 3.4f * appearance.Target) * Density) : 80;
+        // 收紧前两端都要留出索头和手扣的位置。
+        float span = Vector2.Distance(origin, destination) + 1.6f;
+        if (appearance.Target > 1f) span = Mathf.Max(span, 5f + 3.4f * appearance.Target);
+        size = Mathf.CeilToInt(span * Density);
         ground = new PixelWorldCanvas(root, "搭索 · 钉点", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         metal = new PixelWorldCanvas(root, "搭索 · 扣与索", RenderSortingLayerNames.Objects_4, -62, size, size, Density);
         ground.Place(centre, false);
