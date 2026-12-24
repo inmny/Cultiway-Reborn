@@ -521,9 +521,14 @@ public sealed partial class ActionSimulation : BaseSystem, ISkillBarrierBridge
                 running.CorrelationId));
             if (generation == worldGeneration) PublishActionEvents(running);
             if (generation == worldGeneration && !prepaid && !practice && damage.DamageOrigin == DamageOrigin.Primary &&
-                ownPayment.IsCommitted && ownPayment.Entries.Any(entry => entry.Spent > 0) &&
+                ownPayment.IsCommitted && ownPayment.HasSpend &&
                 !sourceActor.isRekt() && sourceActor.id == sourceId && sourceActor.isAlive())
-                ArtifactAbilityRuntimeBridge.ConstructedCastCommitted(caster);
+            {
+                var receipt = target.RuntimeData;
+                receipt.Origin = origin;
+                caster.OnSkillCastCompleted(ActionLessons.Container(caster, id), 1,
+                    SkillCastFundingSource.CasterResources, receipt, spent: true);
+            }
             return true;
         }
         finally

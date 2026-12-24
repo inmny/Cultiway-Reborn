@@ -48,7 +48,7 @@ internal readonly struct FormationTargetContact
     /// <summary>原派生按地面半径判断，不用三维球体改变圈外或空中的受击规则。</summary>
     internal bool UsesPlanarSpread => Effect is FormationTargetEffect.EmberBurst or FormationTargetEffect.CondensedRelease;
 
-    /// <summary>只有旧追踪投射在目标中途失效后取消，不改变已显形或其他自由构造。</summary>
+    /// <summary>追击和汲灵必须飞到原目标，目标中途失效则停止。</summary>
     internal bool TracksTarget => Effect is FormationTargetEffect.SwordChase or FormationTargetEffect.YinDrain;
 
     /// <summary>保存实际发射的作用和倍率，结算时不重新计算。</summary>
@@ -71,19 +71,23 @@ public sealed partial class ActionSimulation
     /// <param name="contact">本次形成反应和已经确定的倍率。</param>
     /// <param name="settled">点名接触已经完成的原伤害。</param>
     private static ConstructedTargetResponse ApplyFormationTargetContact(RunningCast running, CastAuthority owner, Actor target, long targetId,
-        FormationTargetContact contact, DamageSettlement settled)
+        FormationTargetContact contact, DamageSettlement settled, Core.SubWorlds.Runtime.SubWorldCombat scene = null)
     {
         if (!owner.IsLive || target.data?.id != targetId || !target.isAlive() || !target.hasHealth())
             return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f, damage: settled);
         Actor source = owner.Actor;
         float strength = owner.Damage.Damage;
+        void Publish(StatusReceipt receipt)
+        {
+            if (running != null) PublishStatusResult(running, owner, receipt, BodyFoot(target));
+        }
         switch (contact.Effect)
         {
             case FormationTargetEffect.ArmorBreak:
                 bool alreadyBroken = CombatStatusEffects.HasStatus(target, StatusEffects.ArmorBreak, source);
                 CombatStatusEffects.ApplyStatus(target, StatusEffects.ArmorBreak, 4f, source);
                 if (!alreadyBroken) break;
-                return ResolveFormationReactionDamage(owner, target, strength * .25f, ElementComposition.Static.Iron, settled);
+                return ResolveFormationReactionDamage(scene, owner, target, strength * .25f, ElementComposition.Static.Iron, settled);
             case FormationTargetEffect.Poison:
                 CombatStatusEffects.ApplyTickingStatus(target, StatusEffects.Poison, 5f, strength * .35f / 5f,
                     ElementComposition.Static.Wood, source);
@@ -94,16 +98,21 @@ public sealed partial class ActionSimulation
                     slowed ? .75f : 3f, source);
                 break;
             case FormationTargetEffect.Burn:
-                PublishStatusResult(running, owner, CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, 4f,
-                    strength * .2f / 4f, ElementComposition.Static.Fire, source), BodyFoot(target));
+                Publish(CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, 4f,
+                    strength * .2f / 4f, ElementComposition.Static.Fire, source));
                 break;
             case FormationTargetEffect.EmberBurst:
-                PublishStatusResult(running, owner, CombatStatusEffects.RemoveStatusResult(target, StatusEffects.Burn, source), BodyFoot(target));
+                Publish(CombatStatusEffects.RemoveStatusResult(target, StatusEffects.Burn, source));
                 break;
             case FormationTargetEffect.BodyCounter:
-                Vector2 direction = target.current_position - source.current_position;
+                Vector2 direction = FormationSpace.Direction(source, target);
                 if (direction.sqrMagnitude < .0001f) direction = Vector2.up;
                 Vector2 force = direction.normalized * (2f * contact.EffectScale);
+                if (scene != null)
+                {
+                    scene.FindPerson(target.id)?.Push(scene.Time, force, 0f, .2f);
+                    break;
+                }
                 Vector3 before = ConstructedActorImpulse.Velocity(target);
                 bool pushed = ApplyLegacyGroundSlide(target, source, force.x, force.y);
                 return new ConstructedTargetResponse(targetId, ConstructedActorImpulse.Velocity(target) - before,
@@ -112,14 +121,14 @@ public sealed partial class ActionSimulation
                 long generation = worldGeneration;
                 float drained = DrainFormationWakan(source, target, 8f * contact.EffectScale);
                 if (drained > 0f || generation != worldGeneration) break;
-                PublishStatusResult(running, owner, CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Weaken, 4f, source), BodyFoot(target));
-                return ResolveFormationReactionDamage(owner, target, strength * .25f, owner.Damage.Element, settled);
+                Publish(CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Weaken, 4f, source));
+                return ResolveFormationReactionDamage(scene, owner, target, strength * .25f, owner.Damage.Element, settled);
             case FormationTargetEffect.LifeReturn:
                 CombatResourceEffects.RestoreHealth(source, source.stats[S.health] * .025f * contact.EffectScale);
                 CombatResourceEffects.RestoreWakan(source, 6f * contact.EffectScale);
                 break;
             case FormationTargetEffect.YangCleanse:
-                PublishStatusResult(running, owner, CombatStatusEffects.CleanseResult(source, 1), BodyFoot(source));
+                Publish(CombatStatusEffects.CleanseResult(source, 1));
                 float maximum = Mathf.Max(1f, source.stats[S.health]);
                 CombatResourceEffects.RestoreHealth(source, Mathf.Min(maximum * .075f,
                     maximum * .03f * contact.EffectScale));
@@ -133,14 +142,15 @@ public sealed partial class ActionSimulation
     /// <param name="owner">当前有效控制来源。</param><param name="target">真实接触者。</param>
     /// <param name="amount">原额外伤害。</param><param name="element">实际伤害组成。</param>
     /// <param name="settled">已由本体结算的伤害。</param>
-    private static ConstructedTargetResponse ResolveFormationReactionDamage(CastAuthority owner, Actor target, float amount,
+    private static ConstructedTargetResponse ResolveFormationReactionDamage(Core.SubWorlds.Runtime.SubWorldCombat scene, CastAuthority owner, Actor target, float amount,
         ElementComposition element, DamageSettlement settled)
     {
         var damage = CombatDamageEffects.PrepareEffect(owner.Actor, amount, element,
             attackerPowerLevel: owner.Damage.AttackerPowerLevel, damageOrigin: DamageOrigin.Reaction);
         damage.TargetID = target.id;
         damage.ContactOwnsFeedback = true;
-        var result = GetHitEventSystem.Resolve(damage);
+        var result = scene == null ? GetHitEventSystem.Resolve(damage) :
+            LocalDamage(scene, scene.FindPerson(owner.Id), scene.FindPerson(target.id), amount, element);
         return new ConstructedTargetResponse(damage.TargetID, Vector3.zero, false, 0f, 0f,
             additionalDamage: damage.Damage > 0f, damage: settled + result);
     }

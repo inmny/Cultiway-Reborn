@@ -219,6 +219,7 @@ public class SkillRuntime
                 Steps = frozenPlan.Steps.ToArray(),
                 AttackKingdom = attack_kingdom,
                 FundingSource = funding_source,
+                Spent = payment?.HasSpend == true,
                 Strength = strength,
                 PowerLevel = resolvedPowerLevel,
                 RuntimeData = runtime_data,

@@ -7,6 +7,8 @@ namespace Cultiway.Core.Skills.Components;
 public struct SkillCastSequence : IComponent
 {
     public ActorExtend Caster;
+    /// <summary>整次施放至少有一步实际支付。</summary>
+    internal bool Spent;
     /// <summary>受理时的世界、原人物和空间载体身份。</summary>
     public int Generation;
     /// <summary>人物对象回收后不得把旧序列交给新身份。</summary>

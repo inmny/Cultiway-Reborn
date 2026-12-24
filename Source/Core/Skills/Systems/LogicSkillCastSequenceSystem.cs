@@ -97,6 +97,7 @@ public class LogicSkillCastSequenceSystem : QuerySystem<SkillCastSequence>
                     payment.OnCommitted = () => accepted(request);
                 if (!manager.EmitSkill(request)) { ending = SkillCastSequenceEndReason.ExecutionRejected; return; }
                 if (payment != null && !payment.IsCommitted) payment.Commit();
+                sequence.Spent |= payment?.HasSpend == true;
                 sequence.EmittedCount++; emitted++;
                 if (sequence.Generation != manager.CastGeneration || entity.IsNull) return;
             }
@@ -124,7 +125,7 @@ public class LogicSkillCastSequenceSystem : QuerySystem<SkillCastSequence>
         {
             using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(in sequence.CasterContext);
             sequence.Caster.OnSkillCastCompleted(sequence.SkillContainer, sequence.EmittedCount,
-                sequence.FundingSource, sequence.RuntimeData);
+                sequence.FundingSource, sequence.RuntimeData, spent: sequence.Spent);
         }
         if (sequence.Generation != ModClass.I.SkillServices.CastGeneration) return;
         sequence.Options?.Hooks?.OnEnded(new SkillCastSequenceResult(sequence.Caster, sequence.SkillContainer,

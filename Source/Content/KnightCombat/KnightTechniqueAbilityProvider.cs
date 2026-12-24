@@ -267,6 +267,10 @@ internal sealed class KnightTechniqueAbilityProvider : Combat.ISpatialAbility, I
         if (!started) return false;
         if (!payment.IsCommitted) payment.Commit();
         SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container), technique.Cooldown);
+        // 两种空间均以整招提交为准。持械连段、箭矢和落地波不会再报一遍。
+        var receipt = target.RuntimeData;
+        receipt.Origin = origin;
+        caster.OnSkillCastCompleted(container, 1, SkillCastFundingSource.CasterResources, receipt, spent: payment.HasSpend);
         return true;
     }
 

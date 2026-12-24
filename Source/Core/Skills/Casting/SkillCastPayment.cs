@@ -64,6 +64,18 @@ public sealed class SkillCastPayment : IDisposable
     /// <summary>只读的实际扣费结果；空集合表示免费。</summary>
     public IReadOnlyList<SkillCastPaymentEntry> Entries { get; private set; }
 
+    /// <summary>实际有扣款的步骤才参与付费被动。受理之前可读，取消时不发布。</summary>
+    internal bool HasSpend
+    {
+        get
+        {
+            if (Entries == null) return false;
+            for (int i = 0; i < Entries.Count; i++)
+                if (Entries[i].Spent > 0) return true;
+            return false;
+        }
+    }
+
     /// <summary>支付正式提交后通知付款人编号和实际扣费凭据，撤销时不发布。</summary>
     public static event Action<long, IReadOnlyList<SkillCastPaymentEntry>> Committed;
 

@@ -126,10 +126,6 @@ internal static class ArtifactAbilityRuntimeBridge
         });
     }
 
-    /// <summary>一个构造只有一次共同启动，内部部位和后续接触不增加发射计数。</summary>
-    internal static void ConstructedCastCommitted(ActorExtend payer) =>
-        SkillCastCompleted(payer, default, 1, SkillCastFundingSource.CasterResources);
-
     private static void SkillCastCompleted(
         ActorExtend caster,
         Entity skillContainer,

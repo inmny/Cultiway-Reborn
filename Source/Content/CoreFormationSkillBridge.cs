@@ -16,12 +16,13 @@ internal static class CoreFormationSkillBridge
     /// <summary>注册全部事件桥和最终伤害阶段。</summary>
     internal static void Init()
     {
+        Core.SubWorlds.Runtime.SubWorldRuntime.ResidentTick += AdvanceResident;
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Avoidance, ApplyAvoidance);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Adaptation, ApplyAdaptation);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Shield, ApplyShield);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Cap, ApplyCap);
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Survival, ApplySurvival);
-        ActorExtend.RegisterActionOnDamageResolved(DamageResolved);
+        ActorExtend.DamageSettled += DamageResolved;
         ActorExtend.RegisterActionOnKill(Killed);
         ActorExtend.RegisterActionOnSkillCastCompleted(SkillCastCompleted);
         ActorExtend.RegisterActionOnDeath(InterruptActiveStates);
@@ -113,12 +114,12 @@ internal static class CoreFormationSkillBridge
         ElementComposition composition,
         AttackType attackType)
     {
-        float actualDamage = Mathf.Min(Mathf.Max(0f, damage), Mathf.Max(0f, target.Base.data.health));
+        if (damage <= 0f) return;
         var taken = new CoreFormationEffectEvent
         {
             Kind = CoreFormationEffectEventKind.DamageTaken,
             Other = attacker,
-            Damage = actualDamage,
+            Damage = damage,
             Composition = composition,
             AttackType = attackType,
             IsReaction = CombatDamageEffects.IsResolvingReaction,
@@ -130,7 +131,7 @@ internal static class CoreFormationSkillBridge
         {
             Kind = CoreFormationEffectEventKind.DamageDealt,
             Other = target.Base,
-            Damage = actualDamage,
+            Damage = damage,
             Composition = composition,
             AttackType = attackType,
             IsReaction = CombatDamageEffects.IsResolvingReaction,
@@ -151,20 +152,25 @@ internal static class CoreFormationSkillBridge
     }
 
     /// <summary>把技能完成事件连同出资方式派发给施法者的形成效果。</summary>
-    private static void SkillCastCompleted(
-        ActorExtend caster,
-        Entity skillContainer,
-        int emittedCount,
-        SkillCastFundingSource fundingSource)
+    private static void SkillCastCompleted(Core.EventSystem.Events.SkillCastCompletedEvent cast,
+        Core.Skills.Spells.SpellInstance part)
     {
+        if (!cast.PersonalUse) return;
         var evt = new CoreFormationEffectEvent
         {
             Kind = CoreFormationEffectEventKind.SkillCastCompleted,
-            SkillContainer = skillContainer,
-            EmittedCount = emittedCount,
-            FundingSource = fundingSource,
+            SkillContainer = cast.SkillContainer,
+            EmittedCount = cast.EmittedCount,
+            FundingSource = cast.FundingSource,
+            ReleasedPart = part,
         };
-        Dispatch(caster, CoreFormationEffectTrigger.SkillCastCompleted, evt);
+        Dispatch(cast.Caster, CoreFormationEffectTrigger.SkillCastCompleted, evt);
+    }
+
+    /// <summary>只推进已持有结丹能力的在场访客。</summary>
+    private static void AdvanceResident(ActorExtend owner, float deltaTime)
+    {
+        if (owner.HasComponent<Components.CoreFormationGrantRuntime>()) Advance(owner, deltaTime);
     }
 
     /// <summary>推进一个角色全部形成效果的计时器、资源池和持续形态。</summary>

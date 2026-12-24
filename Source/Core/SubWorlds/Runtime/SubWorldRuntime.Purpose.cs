@@ -20,6 +20,15 @@ internal sealed partial class SubWorldRuntime
     /// <summary>可选自然空间的当地结构与各个出入口。</summary>
     internal SubWorldLayer Layer { get; set; }
 
+    /// <summary>内景所有取灵行为共用当地余量，未发生战斗也可取用。</summary>
+    internal float WithdrawClean(float limit)
+    {
+        if (Layer == null || limit <= 0f) return 0f;
+        float used = UnityEngine.Mathf.Clamp(Layer.Available, 0f, limit);
+        Layer.Available -= used;
+        return used;
+    }
+
     /// <summary>实例创建时选择的用途与驻点所属宗门。</summary>
     internal SubWorldPurpose Purpose { get; set; }
     internal long SectId { get; set; }

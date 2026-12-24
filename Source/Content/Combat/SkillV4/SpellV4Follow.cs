@@ -181,10 +181,16 @@ internal sealed class SpellV4Follow
         var buyer = world.PresentAuthor;
         bool isolated = world.LocalCaster is { Person: null };
         float cost = payOnSchedule || beginPayment != null ? recipe.UpfrontCost : 0f;
-        if (isolated) beginPayment = null;
+        bool sealedSpell = world.SealedBalance.HasValue;
+        if (sealedSpell && cost > world.SealedBalance.Value + .0001f)
+        {
+            world.ReportFollowRejection(effect, definition.Id, "封存余额不足");
+            return false;
+        }
+        if (isolated || sealedSpell) beginPayment = null;
         else if (payOnSchedule && cost > 0 && buyer != null)
             beginPayment = () => Skills.ConstructionResources.TryBegin(buyer.GetExtend(), resource, cost);
-        if (cost > 0 && (isolated ? world.LocalCaster.Resource < cost : buyer == null))
+        if (!sealedSpell && cost > 0 && (isolated ? world.LocalCaster.Resource < cost : buyer == null))
         {
             world.ReportFollowRejection(effect, definition.Id, "载体失效或资源不足");
             return false;
@@ -210,7 +216,8 @@ internal sealed class SpellV4Follow
             return false;
         }
         payment?.Commit();
-        if (isolated) world.LocalCaster.Resource -= cost;
+        if (sealedSpell) world.SpendSealed(cost);
+        else if (isolated) world.LocalCaster.Resource -= cost;
         world.ReportFollowAccepted(effect, definition.Id, recipe, origin, direction);
         return true;
     }

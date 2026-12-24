@@ -12,7 +12,7 @@ from action_scene import FIXTURE, IMPORTS, world_helpers
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--derived', choices=('vital', 'reservoir', 'ward', 'casting', 'survival', 'dragon',
+    parser.add_argument('--derived', choices=('vital', 'reservoir', 'ward', 'delivery', 'echo', 'casting', 'survival', 'dragon',
         'strikes', 'status', 'tracking', 'flight-lost', 'counters', 'blasts', 'blast-lost', 'support'))
     derived = parser.parse_args().derived
     if not os.environ.get("CULTIWAY_DEV_ACTIVE"):

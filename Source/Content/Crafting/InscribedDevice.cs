@@ -477,7 +477,7 @@ internal static partial class InscribedDevices
             shot.EffectSource = canRelease;
             shot.OnEffectPaid = Pay;
         }
-        else shot.OnReleased = Pay;
+        else shot.OnReleased = _ => Pay();
         shot.OnEnded += () =>
         {
             if (pending.TryGetValue(item, out var active) && active == shot) pending.Remove(item);

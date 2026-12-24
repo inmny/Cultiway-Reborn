@@ -157,7 +157,8 @@ public static partial class ActionLessons
         return true;
     }
 
-    private static Entity Container(ActorExtend caster, string id)
+    /// <summary>取得本人的已学容器或借用动作的实际容器。</summary>
+    internal static Entity Container(ActorExtend caster, string id)
     {
         if (TryKnown(caster, out var own) && own.ById.TryGetValue(id, out var skill)) return skill;
         if (ArtifactCastingLink.TryResolve(caster, out var link) && TryKnown(link.Owner, out var borrowed) &&

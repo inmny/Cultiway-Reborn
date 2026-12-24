@@ -113,7 +113,7 @@ internal static class FormationAreaConstruction
                 }
             }
         };
-        Vector3 point = emission.Target?.isRekt() == false ? emission.Target.GetSimPos() : emission.TargetPos;
+        Vector3 point = emission.Scene == null && emission.Target?.isRekt() == false ? emission.Target.GetSimPos() : emission.TargetPos;
         var target = new ActiveAbilityTarget(null, point, runtimeData: emission.RuntimeData,
             worldScope: emission.RuntimeData.WorldScope);
         var force = new GetHitEvent
@@ -123,10 +123,13 @@ internal static class FormationAreaConstruction
             AttackerPowerLevel = emission.PowerLevel, DamageOrigin = emission.RuntimeData.DamageOrigin
         };
         force.BindAttacker(emission.Source);
+        var area = new FormationAreaContact(kind, strength, damage);
+        if (emission.Scene != null)
+            return ActionSimulation.StartLocalFormation(emission, definition, force, area: area, radius: radius);
         return ActionSimulation.StartPrepaid(caster, definition, target, emission.SourcePos,
             emission.Payment, force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             groundContact: ActionSimulation.LegacyContactElement(in emission),
-            formationArea: new FormationAreaContact(kind, strength, damage),
+            formationArea: area,
             reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;
     }

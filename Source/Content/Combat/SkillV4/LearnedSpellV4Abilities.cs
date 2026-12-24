@@ -374,28 +374,29 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, ISpatialAbility, IAbil
         var cast = start();
         if (cast == null) return null;
         cast.FundingResource = resource;
-        if (spell.PayOnEffect) cast.OnEffectPaid = Confirm;
+        bool spent = spell.PayOnEffect || payment?.HasSpend == true;
+        if (spell.PayOnEffect) cast.OnEffectPaid = () => Confirm(null);
         else cast.OnReleased = Confirm;
         payment?.Commit();
         return cast;
 
-        void Confirm()
+        void Confirm(SpellInstance part)
         {
             if (present?.Invoke() == false) return;
             released?.Invoke();
-            NotifyRelease(caster, skill, runtime);
+            NotifyRelease(caster, skill, runtime, part, spent);
         }
     }
 
     /// <summary>正常施放和外部接续都在成品实际释放后回报这门已学法术。</summary>
-    internal static void NotifyRelease(ActorExtend caster, Entity skill, SkillCastRuntimeData runtime)
+    internal static void NotifyRelease(ActorExtend caster, Entity skill, SkillCastRuntimeData runtime, SpellInstance part = null, bool spent = false)
     {
         if (!skill.TryGetComponent<SpecializedActiveAbility>(out var entry) ||
             !assets.TryGetValue(entry.EntryId, out var asset)) return;
         var context = SkillCasterContextService.Resolve(caster);
         using var scope = SkillCasterContextService.Enter(in context);
         if (!IsMagicRecipe(skill)) SkillStudy.RecordSpellUse(caster, asset.Element);
-        caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime);
+        caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime, part, spent);
     }
 
     /// <summary>普通身法与沿用同一移动形态的自创术共用选点。</summary>

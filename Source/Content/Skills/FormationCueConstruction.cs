@@ -57,7 +57,7 @@ internal static class FormationCueConstruction
 
         var asset = skill.GetComponent<SkillContainer>().Asset;
         float duration = asset.ResolveRuntimeLifetime(skill, asset.ImpactProfile.Lifetime * asset.ImpactTuning.LifetimeMultiplier);
-        Vector3 point = emission.Target?.isRekt() == false ? emission.Target.GetSimPos() : emission.TargetPos;
+        Vector3 point = emission.Scene == null && emission.Target?.isRekt() == false ? emission.Target.GetSimPos() : emission.TargetPos;
         var definition = new AbilityDefinition
         {
             Id = asset.id, Name = asset.id.Localize(), Resource = "none", Cost = 0f, Cooldown = 0f,
@@ -90,6 +90,8 @@ internal static class FormationCueConstruction
             worldScope: emission.RuntimeData.WorldScope);
         var force = new GetHitEvent { DamageOrigin = emission.RuntimeData.DamageOrigin };
         force.BindAttacker(emission.Source);
+        if (emission.Scene != null)
+            return ActionSimulation.StartLocalFormation(emission, definition, force, cue: true);
         return ActionSimulation.StartPrepaid(owner, definition, target, emission.SourcePos, emission.Payment,
             force, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             reportPreview: emission.ReportPreview)

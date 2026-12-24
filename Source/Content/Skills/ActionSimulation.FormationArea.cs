@@ -63,15 +63,22 @@ public sealed partial class ActionSimulation
         if (worldGeneration != generation || target.data?.id != id || !target.isAlive())
             return new ConstructedTargetResponse(id, Vector3.zero, false, 0f, 0f,
                 additionalDamage: formation.DragonDamage > 0f, damage: result);
-        bool derived = formation.Kind == FormationAreaKind.DragonMight;
-        CombatStatusEffects.ApplyStatus(target, StatusEffects.Daze, derived ? .6f : .8f, owner.Actor);
-        Vector2 away = target.current_position - (Vector2)running.Cast.ContactOrigin(node);
-        Vector2 force = (away.sqrMagnitude > .0001f ? away.normalized : Vector2.up) *
-            ((derived ? 2.5f : 3f) * formation.Strength);
+        Vector2 force = DragonImpulse(target, owner.Actor, running.Cast.ContactOrigin(node), formation);
         Vector3 before = ConstructedActorImpulse.Velocity(target);
         bool pushed = ApplyLegacyGroundSlide(target, owner.Actor, force.x, force.y);
         float daze = CombatStatusEffects.GetStatusRemaining(target, StatusEffects.Daze);
         return new ConstructedTargetResponse(id, ConstructedActorImpulse.Velocity(target) - before, pushed,
             daze, 0f, additionalDamage: formation.DragonDamage > 0f, damage: result);
+    }
+
+    /// <summary>同一龙威按在场脚点计算震退并对真实身份施加眩晕。</summary>
+    private static Vector2 DragonImpulse(Actor target, Actor source, Vector2 centre, FormationAreaContact formation,
+        Vector2? foot = null)
+    {
+        bool derived = formation.Kind == FormationAreaKind.DragonMight;
+        if (target != null) CombatStatusEffects.ApplyStatus(target, StatusEffects.Daze, derived ? .6f : .8f, source);
+        Vector2 away = (foot ?? target.current_position) - centre;
+        return (away.sqrMagnitude > .0001f ? away.normalized : Vector2.up) *
+            ((derived ? 2.5f : 3f) * formation.Strength);
     }
 }

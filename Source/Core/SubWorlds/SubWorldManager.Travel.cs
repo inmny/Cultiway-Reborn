@@ -61,13 +61,24 @@ internal sealed partial class SubWorldManager
     internal double TimeOf(Actor actor) => actor?.data != null && visitors.TryGetValue(actor.id, out var guest) &&
         guest.Valid && guest.Actor == actor ? guest.Runtime.Clock.LocalTime : World.world.getCurWorldTime();
 
+    /// <summary>取访客所属的场景和当前脚位。身份失效时不能借用主图入口。</summary>
+    internal bool Locate(Actor actor, out SubWorldRuntime space, out Vector3 foot)
+    {
+        space = null;
+        foot = default;
+        if (actor?.data == null || !visitors.TryGetValue(actor.id, out var guest) ||
+            !guest.Valid || guest.Actor != actor) return false;
+        space = guest.Runtime;
+        foot = guest.Local.GetComponent<Position>().value;
+        return true;
+    }
+
     /// <summary>从访客本地位置记事，不能拿主世界的入口冒充事发地点。</summary>
     internal bool TryHistoryPlace(Actor actor, out long space, out int x, out int y)
     {
         space = x = y = 0;
-        if (!visitors.TryGetValue(actor.id, out var guest) || !guest.Valid || guest.Actor != actor) return false;
-        var point = guest.Local.GetComponent<Position>().value;
-        space = guest.Runtime.InstanceId;
+        if (!Locate(actor, out var runtime, out var point)) return false;
+        space = runtime.InstanceId;
         x = Mathf.FloorToInt(point.x);
         y = Mathf.FloorToInt(point.y);
         return true;

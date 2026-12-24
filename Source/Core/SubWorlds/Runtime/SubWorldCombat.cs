@@ -299,13 +299,7 @@ internal sealed class SubWorldCombat : IFlightSurface
     internal float WithdrawClean(Vector2 point, float limit)
     {
         if (!Contains(point)) return 0f;
-        if (Runtime != null)
-        {
-            if (Runtime.Layer == null) return 0;
-            float used = Mathf.Min(limit, Runtime.Layer.Available);
-            Runtime.Layer.Available -= used;
-            return used;
-        }
+        if (Runtime != null) return Runtime.WithdrawClean(limit);
         int site = Site(point);
         remainingWakan ??= new();
         if (!remainingWakan.TryGetValue(site, out float available)) available = 8f;

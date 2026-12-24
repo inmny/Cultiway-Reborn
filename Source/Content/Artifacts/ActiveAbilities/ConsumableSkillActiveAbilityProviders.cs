@@ -208,6 +208,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : Combat.ISpatialAb
         var cast = LearnedSpellV4Abilities.StartCast(actor, spell, order, payload.PowerLevel);
         if (cast == null) return false;
 
+        cast.BindPrepaid(spell.Cost, SpellV4Catalog.RecipeFor(spell.Id));
         cast.PrepaidVisual = TalismanVfxManager.Capture(item, payload.Skill, UsesMana, payload.PowerLevel);
         item.AddTag<TagPendingConsumable>();
         var context = SkillCasterContextService.Resolve(caster);
@@ -231,7 +232,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : Combat.ISpatialAb
             cast.EffectSource = cast.HasPrepaidSource;
             cast.OnEffectPaid = Consume;
         }
-        else cast.OnReleased = Consume;
+        else cast.OnReleased = _ => Consume();
         return true;
     }
 

@@ -28,6 +28,7 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 600 -- python3 Scri
 | 演武 | [局部世界](../UiTests/verify_duel_world.script)、[武器](../UiTests/verify_duel_weapons.script)、[来源](../UiTests/verify_duel_sources.script)、[隔离](../UiTests/verify_duel_isolation.script) | 同一回执驱动演武，关窗后世界和库存完整 |
 | 构造与资源 | [按改动选项](check_skill_changes.py)、[结构定义](../../Doc/规划/程序化战斗结构与动作.md)、[构造示例](../../Doc/开发指南/构造操作.md) | 编译、接触、运行隔离和资源边界 |
 | 存档 | [正式格式测试](../WorldSaveTests/README.md) | 相邻版本、局部恢复、冷启动和再次保存 |
+| 结丹被动 | [派生脚本](verify_formation_area.py) 用 `--derived echo` 核对多体、预付、操练和强化次数，用 `--derived delivery` 核对九种离手点。另运行[两界派生](../UiTests/verify_formation_spaces.script) | 对比实际命中、场内取灵和留守者生命 |
 | 结丹领域 | [四个世界规则场景](verify_formation_area.py) | 施术者、友方、敌方脚下逐格回执，另查圈外、净化、吸灵、收势 |
 | 战技与装备 | [按用例名运行](verify_actions.py)，例如 `thrust miss drop hammer-miss charge-wall skyfall repulse-swap` | 真实持物、伤害、离地、武器归还和换装中断 |
 | 法宝 | [受击和共鸣](verify_artifact_hit_cast_passives.py)、[器灵](verify_artifact_spirit_growth.py) | 扣血位置、同源付款、真实阵亡与复苏 |

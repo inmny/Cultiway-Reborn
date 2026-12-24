@@ -149,7 +149,7 @@ internal static class FormationTargetConstruction
                 }
             };
 
-        var target = new ActiveAbilityTarget(emission.Target, emission.Target.GetSimPos(),
+        var target = new ActiveAbilityTarget(emission.Target, emission.Scene == null ? emission.Target.GetSimPos() : emission.TargetPos,
             attackKingdom: emission.AttackKingdom, runtimeData: emission.RuntimeData, worldScope: emission.RuntimeData.WorldScope);
         var damage = new GetHitEvent
         {
@@ -159,6 +159,8 @@ internal static class FormationTargetConstruction
         };
         var attacker = formation.UsesPlanarSpread || emission.SpatialSource.isRekt() ? emission.Source : emission.SpatialSource;
         damage.BindAttacker(attacker);
+        if (emission.Scene != null)
+            return ActionSimulation.StartLocalFormation(emission, definition, damage, formation);
         return ActionSimulation.StartPrepaid(caster, definition, target, emission.SourcePos, emission.Payment,
             damage, direction: formation.TracksTarget ? forward : null, sourceInstance: skill.Id, spatialSource: emission.SpatialSource,
             groundTravel: formation.TracksTarget ? LegacyGroundTravel.From(in emission, 0f) : null,
