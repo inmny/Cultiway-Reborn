@@ -327,7 +327,10 @@ internal sealed partial class SubWorldSimulation
             layer.Absorbed += result.ShieldAbsorbed;
             layer.Wounds += result.HealthLost;
             if (space.Layer != null && result.HealthLost > 0 && source?.Person != null)
+            {
                 Assault(space, source.Person, actor, victim.Foot, result.HealthLost);
+                OpportunityWorld.Current.Contact(space,source.Person,actor,result.HealthLost);
+            }
             if (result.HealthLost > 0 && victim.Health == 0 && source?.Person?.data != null &&
                 manager.TryGetVisitor(source.Person.id, out long instance, out long local) && instance == space.InstanceId &&
                 space.Animals.TryGetValue(local, out var winner) &&

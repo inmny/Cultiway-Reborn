@@ -1,0 +1,67 @@
+var tile=World.world.GetTile(door.x,door.y-1);
+var party=new[]{Human(tile,2,"江迟"),Human(tile,2,"明月"),Human(tile,2,"方云"),Human(tile,2,"顾彦")};
+var sects=new[]{WorldboxGame.I.Sects.newObject(),WorldboxGame.I.Sects.newObject()};
+for(int i=0;i<2;i++)
+{
+    sects[i].Setup(party[i].Base);
+    sects[i].data.name=i==0?"听风阁":"紫云门";
+    party[3-i].SetSect(sects[i]);
+}
+var visitors=(IDictionary)Read(manager,"visitors");
+var occupied=(IDictionary)Read(site,"Visits");
+var effort=(IDictionary)Read(site,"Effort");
+var here=(IList)Read(site,"Present");
+long scope=(long)Read(site,"Space");
+int core=(int)Read(site,"Core");
+for(int i=0;i<party.Length;i++)
+{
+    var e=party[i];
+    e.Base.removeTrait("greedy");e.Base.removeTrait("deceitful");e.Base.removeTrait("pacifist");e.Base.removeTrait("honest");
+    if(i%2==0) Learn(e,(string)Read(site,"Spell"));
+    Learn(e,i%2==0?"v4.fireball":"v4.earth_spike");
+    e.SetPowerLevel(3); e.GetCultisys<Xian>().wakan=500;
+    Check((bool)Call(manager,"TryEnter",scope,e.Base),"入内");
+    var body=(Entity)Read(visitors[e.Base.id],"Local");
+    body.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",core);
+    occupied[e.Base.id]=0d;effort[e.Base.id]=4d;here.Add(e);
+    Call(events,"Negotiate",site,e);
+}
+var deals=(IList)Read(site,"Agreements");
+var relation=T("OpportunityWorld").GetMethod("Relation",F);
+int Side(long i,long j)=>(int)relation.Invoke(null,new object[]{i,j});
+long Id(int i)=>party[i].Base.id;
+Check(deals.Count==2&&Side(Id(0),Id(1))==1&&Side(Id(2),Id(3))==1,"两宗联合");
+Check((long)Read(deals[0],"Bearer")==Id(0)&&(long)Read(deals[1],"Bearer")==Id(2),"已学者让出参阅");
+party[0].Base.addTrait("greedy");party[2].Base.addTrait("greedy");
+Call(events,"Resolve",site);
+long taken=(long)Read(site,"Keeper"), rival=(long)Read(site,"Raider");
+long guard=taken==Id(0)?Id(1):Id(3),ally=rival==Id(0)?Id(1):Id(3);
+Check(rival>0&&rival!=taken&&Side(guard,rival)==-1&&Side(taken,ally)==-1&&Side(ally,guard)==-1&&Side(guard,taken)==1,"攻守 "+taken+"/"+rival);
+Check(party.Count(e=>e.GetItems().Contains(sword))==1,"原物");
+long awarded=(long)Read(site,"Heir");
+long claim=(long)Read(site,"Id");
+string folder=await Save();
+await Load(folder);
+site=sites[claim];
+Check(Side(rival,taken)==-1&&Side(guard,taken)==1,"存读临时关系");
+var item=(Entity)Read(site,"Carried");
+Check(!item.IsNull&& World.world.units.get(taken).GetExtend().GetItems().Contains(item),"唯一产权");
+// 到达出口后走正式归还，其他两人的契约不得随之丢失。
+space=Call(manager,"Get",scope);
+var visitor=(Entity)Read(((IDictionary)Read(manager,"visitors"))[ally],"Local");
+object[] exit={ally,0};
+Check((bool)space.GetType().GetMethod("TryExitTile",F).Invoke(space,exit),"可达出口");
+var movement=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+var getMove=typeof(Entity).GetMethods().Single(m=>m.Name=="TryGetComponent"&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+var setMove=typeof(Entity).GetMethods().Single(m=>m.Name=="AddComponent"&&m.IsGenericMethod&&m.GetParameters().Length==1).MakeGenericMethod(movement);
+object[] info={null};getMove.Invoke(visitor,info);
+movement.GetField("CurrentTileIndex",F).SetValue(info[0],exit[1]);setMove.Invoke(visitor,info);
+visitor.GetComponent<Position>().value=(Vector3)Call(space,"GetTileCenter",exit[1]);
+Check((bool)Call(manager,"TryLeave",ally)&&Side(rival,ally)==0&&Side(guard,ally)==0&&Side(guard,taken)==1,"出界解除");
+// 其余三人仍在洞内。继续运行到自然散场，必须产生正式战斗回执。
+Config.paused=false;
+await Game.WaitUntil(()=>(bool)Read(site,"Finished") || (int)Read(site,"DroppedAt")>=0 && (long)Read(site,"Raider")==0,3000);
+Config.paused=true;
+Check((int)Read(site,"Strikes")>0,"自主交手");
+Check(Side(rival,taken)==0&&Side(guard,taken)==0,"散场");
+return new{taken,guard,rival,ally,awarded,departed=ally,strikes=Read(site,"Strikes"),transfers=Read(site,"Transfers"),agreements=deals.Count,folder};

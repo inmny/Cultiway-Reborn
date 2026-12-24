@@ -127,6 +127,7 @@ internal sealed partial class SubWorldManager
             throw;
         }
         visitors[person] = new Visitor(destination, visitor.Actor, next, visitor.ReturnX, visitor.ReturnY);
+        VisitorDeparted?.Invoke(from.InstanceId,person);
         if (animal != null)
         {
             animal.Home = gate.Arrival;

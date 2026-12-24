@@ -11,6 +11,13 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "coalition": ("save", "legacy", "door", "fund"),
+    "witness": ("legacy", "door"),
+    "accord": ("legacy", "door", "fund"),
+    "betray": ("legacy", "door", "fund"),
+    "late": ("legacy", "door", "fund"),
+    "currents": ("legacy",),
+    "lineage": ("save", "legacy", "door", "fund"),
     "origins": (),
     "opening": ("legacy", "door"),
     "vault": ("save", "legacy"),
@@ -24,7 +31,10 @@ CASES = {
 
 
 def script(key):
-    return ''.join(read(HERE / (part + '.inc')) for part in ('people', *CASES[key])) + read(HERE / (key + '.script'))
+    conflict = key in ('betray', 'late')
+    body = read(HERE / (('accord' if conflict else key) + '.script'))
+    parts = (read(HERE / (part + '.inc')) for part in ('people', *CASES[key]))
+    return ''.join(parts) + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
 
 
 def exercise(key, output, name, sample=None):

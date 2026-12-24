@@ -120,6 +120,13 @@ public sealed partial class Narrator
         }
         string where = includePlace && style != Prose.Brief && !string.IsNullOrEmpty(place) && f.Kind is not ("Enter" or "Exit" or "Migrate")
             ? "在" + place : "";
+        if (f.Kind=="Lineage")
+            return ("Cultiway.News."+f.Subject).Localize().Replace("$place$", f.Role("work").Name).Replace("$actor$",name);
+        if (f.Kind=="Phenomenon") return ("Cultiway.News."+f.Subject).Localize();
+        if (f.Kind=="Pact") return name + where + "与同道订下分宝之约";
+        if (f.Kind=="Breach") return name + where + "为夺宝而背盟";
+        if (f.Kind=="Raid") return name + where + "出手截夺遗宝";
+        if (f.Kind=="Spoils") return name + where + "取走了易手的遗宝";
         if (f.Kind=="Reveal") return f.Subject + "留下的洞府重现于世";
         if (f.Kind=="Mandate") return name + where + "得天地眷顾";
         if (f.Kind=="Relic") return name + where + "取得" + f.Subject + "留下的法宝";

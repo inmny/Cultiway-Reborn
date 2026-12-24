@@ -164,6 +164,7 @@ internal static partial class WorldObjectSaveService
         Tag<TagConsumed>("craft.consumed");
         Tag<TagSuspendAliveTimeLimit>("life.suspended");
         Component<RelicSeal>("item.seal");
+        Component<RelicOrigin>("item.origin");
         Link<InventoryRelation>("inventory");
         Link<StatusRelation>("status");
         Link<SkillMasterRelation>("skill");

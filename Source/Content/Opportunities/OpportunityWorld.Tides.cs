@@ -13,7 +13,11 @@ internal sealed partial class OpportunityWorld
     public sealed class Tide
     {
         public int Tile, Element;
-        public double Bloom, Wild, Loss;
+        public double Bloom, Wild, Loss, Dry, Scar;
+        public Wave Active;
+        public long MigrateAfter;
+        public int Migrants;
+        public int Downstream = -1;
         public long Last;
         [JsonIgnore] public double Peak => Math.Max(Bloom, Math.Max(Wild, Loss));
     }
@@ -43,7 +47,7 @@ internal sealed partial class OpportunityWorld
         if (Regions.Count == 0 || actor.Base.current_tile == null ||
             !Regions.TryGetValue(Cell(actor.Base.current_tile), out var t)) return 0;
         double effect = actor.HasCultisys<Yao>() ? t.Wild : t.Bloom;
-        if (use == FortuneUse.Survival || use == FortuneUse.Defense) effect -= t.Loss;
+        if (use == FortuneUse.Survival || use == FortuneUse.Defense) effect -= t.Loss + t.Scar * .25;
         return Math.Max(-.16, Math.Min(.16, effect * .008));
     }
 
@@ -51,6 +55,8 @@ internal sealed partial class OpportunityWorld
     internal void Month(FortuneWorld world)
     {
         Expire(world);
+        Review(world.Month);
+        Flow(world.Month);
         foreach (var pair in Regions.ToArray())
         {
             var t = pair.Value;
@@ -73,11 +79,12 @@ internal sealed partial class OpportunityWorld
                 if (t.Bloom > 6)
                 {
                     double offer = t.Bloom * .01;
-                    t.Bloom -= land.Stock.RefillAndMeasure(offer) +
-                        WorldWakanService.AddClean(t.Tile, (float)offer);
+                    double stocked = land.Stock.RefillAndMeasure(offer * .5);
+                    t.Bloom -= stocked + WorldWakanService.AddClean(t.Tile, (float)(offer - stocked));
                 }
             }
-            if (t.Peak < .1 && world.Month - t.Last > 120) Regions.Remove(pair.Key);
+            Waves(t, land, world.Month);
+            if (t.Peak < .1 && t.Dry == 0 && t.Scar == 0 && world.Month - t.Last > 120) Regions.Remove(pair.Key);
         }
         foreach (var site in Sites.Values)
         {

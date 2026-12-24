@@ -24,7 +24,7 @@ internal struct RelicSeal : IComponent
 /// <summary>由世界存档持有。沉寂时只有地点、来源、知识索引和一件可选原物。</summary>
 internal sealed partial class OpportunityWorld
 {
-    internal sealed class Site
+    internal sealed partial class Site
     {
         public long Id, Founder, Death, Space, Gate, Heir, Keeper;
         public string Name, Book, Spell;
@@ -40,6 +40,7 @@ internal sealed partial class OpportunityWorld
         public int Participants, Reversals;
         public long Revealed;
         [JsonIgnore] public readonly List<long> Attending = new();
+        [JsonIgnore] public readonly HashSet<long> Travelling = new();
         public Dictionary<long, double> Reports = new();
         public Dictionary<long, double> Visits = new();
         public Dictionary<long, double> Effort = new();
@@ -55,6 +56,8 @@ internal sealed partial class OpportunityWorld
 
     internal static void Initialize(WorldSaveCoordinator saves)
     {
+        RegisterGroups();
+        saves.WorldRestored += () => { foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {
             if (result.FinalLevel.Stage >= 2 && result.Producer?.Base?.data != null && !result.Product.IsNull)
@@ -81,7 +84,7 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>借物、消耗品、正在施放或加工的器物不得交付。</summary>
-    private static bool Transferable(Entity item) => !item.IsNull && item.HasComponent<Artifact>() &&
+    internal static bool Transferable(Entity item) => !item.IsNull && item.HasComponent<Artifact>() &&
         !item.HasComponent<SectTreasureLoan>() && !item.HasComponent<RelicSeal>() &&
         !item.Tags.HasAny(Tags.Get<TagOccupied, TagConsumed, TagUncompleted, TagRecycle>()) &&
         !item.GetIncomingLinks<SectTreasureRelation>().Entities.Any();
@@ -151,13 +154,20 @@ internal sealed partial class OpportunityWorld
         Sites.Add(site.Id, site);
         if (!item.IsNull)
         {
-            if (owner.IsArtifactEquipped(item)) owner.UnequipArtifact(item, true);
-            owner.ExtractSpecialItem(item);
-            item.AddComponent(new RelicSeal { Site = site.Id, Suspended = item.Tags.Has<TagSuspendAliveTimeLimit>() });
-            item.AddTag<TagSuspendAliveTimeLimit>();
-            InventoryLifecycle.Commit(actor, item, "Seal");
+            Seal(site, owner, item);
         }
         return site;
+    }
+
+    private static void Seal(Site site, ActorExtend owner, Entity item)
+    {
+        site.Treasure = item;
+        var actor = owner.Base;
+        if (owner.IsArtifactEquipped(item)) owner.UnequipArtifact(item, true);
+        owner.ExtractSpecialItem(item);
+        item.AddComponent(new RelicSeal { Site = site.Id, Suspended = item.Tags.Has<TagSuspendAliveTimeLimit>() });
+        item.AddTag<TagSuspendAliveTimeLimit>();
+        InventoryLifecycle.Commit(actor, item, "Seal");
     }
 
     /// <summary>只取出已托付的那件原物。重复申领和过时的读档引用都不能再发一份。</summary>
@@ -166,13 +176,21 @@ internal sealed partial class OpportunityWorld
         if (!site.HasItem || site.Keeper != 0 || !recipient.Base.isAlive()) return false;
         var item = site.Treasure;
         if (item.GetIncomingLinks<InventoryRelation>().Entities.Any()) return false;
+        Take(site, recipient, "Inherit");
+        site.Keeper = recipient.Base.id;
+        return true;
+    }
+
+    private static void Take(Site site, ActorExtend recipient, string operation)
+    {
+        var item = site.Treasure;
         var seal = item.GetComponent<RelicSeal>();
         if (!seal.Suspended) item.RemoveTag<TagSuspendAliveTimeLimit>();
         item.RemoveComponent<RelicSeal>();
+        item.AddComponent(new RelicOrigin { Site = site.Id });
+        site.Carried = item;
         recipient.AddSpecialItem(item);
-        site.Keeper = recipient.Base.id;
         site.Treasure = default;
-        InventoryLifecycle.Commit(recipient.Base, item, "Inherit");
-        return true;
+        InventoryLifecycle.Commit(recipient.Base, item, operation);
     }
 }

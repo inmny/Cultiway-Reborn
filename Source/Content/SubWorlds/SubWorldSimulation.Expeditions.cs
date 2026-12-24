@@ -27,6 +27,7 @@ internal sealed partial class SubWorldSimulation
         {
             site.LastArrival = start = now;
             site.Visits[actor.id] = start;
+            OpportunityWorld.Current.Negotiate(site, owner);
         }
         if (now - start > 120)
         {
@@ -67,14 +68,21 @@ internal sealed partial class SubWorldSimulation
         if (ready && local >= site.DecideAt)
         {
             OpportunityWorld.Current.Resolve(site);
-            foreach (var (actor, id) in manager.GetVisitors(space).ToArray())
+            if (site.Finished) foreach (var (actor, id) in manager.GetVisitors(space).ToArray())
                 if (site.Visits.ContainsKey(actor.id) && space.Combat?.Engaged(id) != true)
                     space.TryWithdraw(id);
             site.Present.Clear();
             return;
         }
         site.Present.Clear();
-        if (site.Visits.Count >= 32) return;
+        Invite(manager, space, site);
+    }
+
+    /// <summary>显露与失落共用传播、资格和差事。迟到的访客只能寻找地上的原物。</summary>
+    private void Invite(SubWorldManager manager, SubWorldRuntime space, Site site)
+    {
+        site.Travelling.RemoveWhere(id => !travelling.ContainsKey(id));
+        if (site.Visits.Count >= 32 && site.DroppedAt < 0) return;
         double now = SimulationTime.Now;
         if (now < site.NextSignal) return;
         site.NextSignal = now + 2;
@@ -113,11 +121,13 @@ internal sealed partial class SubWorldSimulation
             int injured = actor.getHealth() * 2 < actor.getMaxHealth() ? 110 : 0;
             choice.Offer("rest", 28 + injured);
             int affinity = OpportunityWorld.Element(person) == site.Element ? 18 : 0;
-            int need = site.HasItem && !person.HasEquippedArtifacts() ? 14 : 0;
+            var goals = OpportunityWorld.Current.Interest(site, person);
+            int need = (int)(9 * (site.Closed ? goals.Item : Math.Max(goals.Item, goals.Study)));
+            if (affinity > 0 && OpportunityWorld.Current.Chosen.ContainsKey(actor.id)) need += 12;
             choice.Offer("explore", 78 + affinity + need - distance / 2);
             if (choice.Selected != "explore") continue;
             site.Reports[actor.id] = now + 12;
-            if (SendVisitor(manager, space, actor, point)) slots--;
+            if (SendVisitor(manager, space, actor, point)) { site.Travelling.Add(actor.id); slots--; }
         }
     }
 }

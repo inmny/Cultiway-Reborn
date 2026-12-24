@@ -158,6 +158,12 @@ internal sealed partial class SubWorldSimulation
         CheckOutpost(runtime);
         if (runtime.Clock.IsPaused) return;
         var claim = OpportunityWorld.Current.Active(runtime.InstanceId);
+        if(claim?.Closed==true)
+        {
+            OpportunityWorld.Current.Pursue(claim,worlds,runtime);
+            if (claim.DroppedAt>=0 && claim.Raider==0) Invite(worlds,runtime,claim);
+            return;
+        }
         claim?.Present.Clear();
         bool occupied = false;
         foreach (var visitor in worlds.GetVisitors(runtime).ToArray())

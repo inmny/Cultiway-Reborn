@@ -175,6 +175,10 @@ public static class ActorExtendTools
         if (!ae.TryGetComponent(out ActorCultibookState state)) return;
         ref var stateRef = ref ae.GetComponent<ActorCultibookState>();
         stateRef.MainMastery = Mathf.Clamp(stateRef.MainMastery + amount, 0, 100);
+        // 首次掌握由 Master 记入。已有主修的自然精进只记跨过的关口。
+        if (state.MainMastery>0 && (int)(state.MainMastery/25)<(int)(stateRef.MainMastery/25) &&
+            state.MainCultibook is { } book && ae.GetMaster(book)<stateRef.MainMastery)
+            OpportunityWorld.Current.Study(ae.Base,book,state.MainMastery,stateRef.MainMastery);
         ae.MarkCultiwayStatsDirty();
     }
 

@@ -170,7 +170,7 @@ internal static partial class DailyWork
         if (GeneralSettings.EnableAMSystems)
         {
             if (senior && (owner.CanRecruit() || new CondApprenticeNeedTeaching().check(actor)))
-                choice.Offer(ActorJobs.MasterDuty.id, plan.Founding == FoundingStep.Recruit ? 58 : 42);
+                choice.Offer(ActorJobs.MasterDuty.id, (plan.Founding == FoundingStep.Recruit ? 58 : 42) + (OpportunityWorld.Current.Chosen.ContainsKey(actor.id)?18:0));
             if (new CondNeedMaster().check(actor) || new CondMasterCultivating().check(actor))
                 choice.Offer(ActorJobs.ApprenticeDuty.id, 37);
         }

@@ -16,16 +16,34 @@ internal sealed partial class OpportunityWorld
             var space = manager.Worlds.FirstOrDefault(w => w.InstanceId == site.Space);
             var oldGate = World.world.buildings.get(site.Gate);
             bool lost = oldGate == null || !oldGate.isUsable() || space == null;
-            bool old = site.Closed && FortuneWorld.Current.Month - site.EndMonth >= 240;
+            bool old = site.Closed && !site.HasItem && FortuneWorld.Current.Month - site.EndMonth >= 240;
             if (!lost && !old) continue;
             if (space != null && (manager.FocusedInstanceId == site.Space ||
                 manager.GetVisitors(space).Any(p => !space.Animals.ContainsKey(p.Local)) ||
                 manager.Worlds.Any(w => w.Layer?.Parent == site.Space) || !manager.Destroy(site.Space))) continue;
             if (oldGate != null && oldGate.isUsable()) oldGate.startDestroyBuilding();
-            if (site.Closed) Sites.Remove(site.Id);
+            if (site.Closed && !site.HasItem) { Finish(site); Sites.Remove(site.Id); }
+            else if (site.Closed)
+            {
+                Finish(site);
+                site.Closed = false;
+                site.Finished = false;
+                site.Published = false;
+                site.Keeper = site.Target = site.Raider = site.Space = site.Gate = 0;
+                site.Spell = site.Book = null;
+                site.Charge = .5;
+                site.DecideAt = site.LastWork = site.LastArrival = site.Progress = 0;
+                site.DroppedAt = -1;
+                site.Visits.Clear(); site.Effort.Clear(); site.Agreements.Clear(); site.Reports.Clear();
+                site.Service.Clear(); site.Attending.Clear(); site.Announced.Clear();
+                site.TakenBy = site.Heir = 0;
+            }
             else
             {
+                site.Agreements.Clear();
+                site.Service.Clear();
                 site.Space = site.Gate = 0;
+                Publish(site);
                 site.Published = false;
                 site.Charge = .5;
                 site.DecideAt = site.LastArrival = site.LastWork = site.Progress = 0;
@@ -76,6 +94,8 @@ internal sealed partial class OpportunityWorld
             next.Opening = now;
             next.Published = true;
             next.Revealed = RecordSite(next, null, "Reveal");
+            SubWorlds.SubWorldSimulation.ConnectRifts(manager);
+            if (world.Layer?.Neighbour > 0) Notify(WorldLogs.LogPhenomenon, "Rift", tile, null, null);
             return;
         }
     }

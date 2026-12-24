@@ -161,6 +161,7 @@ public static class SectScriptureStudyPlanner
             score = ApplyCultibookLevelFit(score, cultibook, xian.CurrLevel);
         }
 
+        if (score>0) score += OpportunityWorld.Current.Affinity(actor.current_tile,cultibook.id);
         return score + GetItemLevelScore(bookExtend) * 3f;
     }
 

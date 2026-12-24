@@ -287,7 +287,12 @@ internal static partial class WorldObjectSaveService
             if (entity.HasComponent<YuanshenNodeState>()) YuanshenNodeLockService.RegisterNode(entity);
         }
         foreach (var item in Loaded.Values)
-            if (!item.IsNull && item.TryGetComponent(out RelicSeal seal)) OpportunityWorld.Current.Connect(item, seal);
+            if (!item.IsNull)
+            {
+                if (item.TryGetComponent(out RelicSeal seal)) OpportunityWorld.Current.Connect(item, seal);
+                if (item.TryGetComponent(out RelicOrigin origin) && OpportunityWorld.Current.Sites.TryGetValue(origin.Site,out var site))
+                    site.Carried=item;
+            }
         RemoveUnsupportedSpiritAvatars();
         MagicWebManager.Instance.RestoreWorldSave(pendingLoad.MagicWeb, Resolve, Report);
         RestoreRuntimeIndexes();

@@ -99,6 +99,9 @@ internal sealed partial class SubWorldManager
     /// <summary>随身物件按同一时差换算截止时刻。读档恢复本地记录时不重复换算。</summary>
     internal static event Action<ActorExtend, double> PersonalClockShifted;
 
+    /// <summary>人物离开原空间并更新访客表后，通知依赖同场资格的服务。</summary>
+    internal static event Action<long,long> VisitorDeparted;
+
     /// <summary>随身状态只换算时间原点。已读回的本地记录沿用原时间。</summary>
     private static void ShiftPersonal(Actor actor, double delta, double destination)
     {
@@ -331,6 +334,7 @@ internal sealed partial class SubWorldManager
         if (acceptingOperations && landing != null && visitor.Valid && visitor.Actor.isAlive())
             Chronicles.WorldChronicle.Travel(visitor.Actor, "Exit");
         if (!visitors.Remove(visitor.Identity)) return;
+        if (acceptingOperations) VisitorDeparted?.Invoke(visitor.Runtime.InstanceId,visitor.Identity);
         if (visitor.Valid && SimulationTime.IsBound)
             ShiftPersonal(visitor.Actor, World.world.getCurWorldTime() - visitor.Runtime.Clock.LocalTime, World.world.getCurWorldTime());
         var action = visitor.Local.IsNull ? null : visitor.Local.GetComponent<SubWorldMovement>().Animation;

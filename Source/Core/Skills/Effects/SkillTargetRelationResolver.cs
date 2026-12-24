@@ -5,6 +5,8 @@ namespace Cultiway.Core.Skills.Effects;
 /// <summary>统一技能效果、玩家选取和战术 AI 使用的敌我关系判定。</summary>
 public static class SkillTargetRelationResolver
 {
+    /// <summary>同场关系由已发布的只读队伍快照提供。正数友方、负数对手、零沿用原有规则。</summary>
+    internal static System.Func<long,long,int> FieldRelation;
     /// <summary>判断目标是否属于施法者本人，或不存在战斗敌意的同国、同联盟单位。</summary>
     public static bool IsFriendly(BaseSimObject source, BaseSimObject target, Kingdom attackKingdom = null)
     {
@@ -12,6 +14,7 @@ public static class SkillTargetRelationResolver
         if (source == target) return true;
         if (!target.isActor()) return false;
         if (HasHostileRelation(source, target, attackKingdom)) return false;
+        if (source.isActor() && FieldRelation?.Invoke(source.a.id,target.a.id)>0) return true;
         Kingdom sourceKingdom = attackKingdom ?? source.kingdom;
         if (sourceKingdom == null || target.kingdom == null) return false;
         if (sourceKingdom == target.kingdom) return true;
@@ -40,6 +43,11 @@ public static class SkillTargetRelationResolver
     {
         if (source == null || target == null || source.isRekt() || target.isRekt() || source == target)
             return false;
+        if (source.isActor() && target.isActor())
+        {
+            int pact=FieldRelation?.Invoke(source.a.id,target.a.id) ?? 0;
+            if(pact!=0)return pact<0;
+        }
         if (IsSharedHostile(source, target, attackKingdom)) return true;
         return source.isActor() &&
                target.isActor() &&

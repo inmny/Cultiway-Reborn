@@ -8,7 +8,7 @@ pupil.E.AddRelation(new MasterApprenticeRelation{Master=leader.E,ApprenticeTime=
 var animal=World.world.units.createNewUnit("wolf",area[1],pAdultAge:true);
 World.world.units.checkContainer();
 var wild=animal.GetExtend();
-Check(Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(wild),"狼启灵");
+Check(wild.HasCultisys<Yao>() || Cultiway.Content.YaoBeasts.YaoAwakeningService.TryAwakenByRain(wild),"狼启灵");
 var victim=Human(area[2],1,"边军");
 double ordinary=new Fortune(leader,FortuneUse.Study).Probability(.4);
 Call(events,"Record",leader,false,15);
@@ -29,6 +29,11 @@ for(int i=0;i<250 && (double)Read(fate,"Credit")==before;i++)
     Fortune.Chance(leader,FortuneUse.Study,.4);
 double after=(double)Read(fate,"Credit");
 Check(after<before,"庇护未支出");
+long oldTerm=(long)Read(fate,"Until");
+var supply=fortune.Land(area[0]).Stock.Value;
+Call(events,"Sustain",leader,false);
+long renewed=(long)Read(fate,"Until");
+Check(renewed==oldTerm+12 && fortune.Land(area[0]).Stock.Value<supply,"真实供给续期");
 long oldId=leader.Base.id;
 Call(leader.Base,"die",false,AttackType.Age,true,false);
 Check(!chosen.Contains(oldId)&&chosen.Contains(pupil.Base.id),"师承续接");
@@ -49,4 +54,4 @@ var count=chosen.Count;
 fortune.Month+=241;
 Call(events,"Month",fortune);
 Check(!chosen.Contains(next),"到期");
-return new{ordinary,prob,before,after,total,units,count,regions=regions.Count};
+return new{oldTerm,renewed,ordinary,prob,before,after,total,units,count,regions=regions.Count};

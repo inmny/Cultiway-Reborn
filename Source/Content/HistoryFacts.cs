@@ -127,6 +127,7 @@ internal static class HistoryFacts
     internal static void Teaching(Actor author, string key, string name, string original, string previous)
     {
         if (!CanWrite(author)) return;
+        OpportunityWorld.Current.Revise(author,key,name,original,previous);
         var parties = Context(author);
         parties.Add(new Witness("book:" + key, name, "work"));
         if (original != null) parties.Add(new Witness("book:" + original, previous, "original"));

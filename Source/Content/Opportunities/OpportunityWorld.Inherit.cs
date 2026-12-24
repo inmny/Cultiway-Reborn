@@ -24,6 +24,7 @@ internal sealed partial class OpportunityWorld
             WorldCalendar.Year(World.world.getCurWorldTime()), x: tile.x, y: tile.y) : WorldChronicle.Stamp(actor);
         var links = actor != null && site.Revealed > 0 && site.Revealed <= WorldChronicle.Book.Total
             ? new[] { new HistoryLink(site.Revealed, HistoryRelation.Inheritance) } : null;
+        Current.PublicEvent(site, actor, kind);
         return WorldChronicle.Book.Append(new Fact(stamp, kind, parties.ToArray(), site.Name,
             site.Rank, "estate/" + site.Id, major: true, links: links)).Id;
     }
@@ -31,7 +32,7 @@ internal sealed partial class OpportunityWorld
     internal Site Active(long space)
     {
         foreach (var site in Sites.Values)
-            if (site.Space == space && site.Published && !site.Closed) return site;
+            if (site.Space == space && site.Published && (!site.Closed || !site.Finished && site.ChaseUntil > 0)) return site;
         return null;
     }
 
@@ -70,7 +71,15 @@ internal sealed partial class OpportunityWorld
 
         ActorExtend Select(int channel, Func<ActorExtend, bool> eligible, Func<ActorExtend, bool> award)
         {
-            var entrants = people.Where(eligible).OrderBy(p => p.Base.id).ToArray();
+            // 履约一方仅在约定的受领人确实在场且合格时让出该项。两项权益仍各只交付一次。
+            var qualified = people.Where(eligible).OrderBy(p => p.Base.id).ToArray();
+            var entrants = qualified.Where(p =>
+            {
+                var agreement = site.Ally(p.Base.id);
+                if (agreement == null) return true;
+                long intended = channel == 1 ? agreement.Bearer : agreement.Reader;
+                return intended == p.Base.id || !qualified.Any(other => other.Base.id == intended);
+            }).ToArray();
             if (entrants.Length == 0) return null;
             if (entrants.Length == 1) return award(entrants[0]) ? entrants[0] : null;
             var bids = new FortuneBid[entrants.Length];
@@ -79,7 +88,7 @@ internal sealed partial class OpportunityWorld
             {
                 var person = entrants[i];
                 long id = person.Base.id;
-                double weight = 1 + .12 * LearnedSpellV4Abilities.StudyLevel(person) + Math.Min(.5, site.Effort[id] * .04);
+                double weight = 1 + .12 * LearnedSpellV4Abilities.StudyLevel(person) + Math.Min(.5, site.Contribution(id) * .05);
                 if (Element(person) == site.Element) weight *= 1.5;
                 chances[i] = new Fortune(person, FortuneUse.Inherit);
                 bids[i] = new FortuneBid(id, weight, chances[i].Influence);
@@ -105,6 +114,10 @@ internal sealed partial class OpportunityWorld
             RecordSite(site, heir.Base, "Succession");
         }
         site.Closed = !site.HasItem;
-        if (site.Closed) site.EndMonth = FortuneWorld.Current.Month;
+        if (site.Closed)
+        {
+            site.EndMonth = FortuneWorld.Current.Month;
+            BeginDispute(site, people);
+        }
     }
 }

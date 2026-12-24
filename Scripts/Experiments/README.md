@@ -315,6 +315,6 @@ python3 Scripts/Experiments/omens/verify.py compare "$DEV_WORKDIR/pair"
 python3 Scripts/Experiments/omens/verify.py reload "$DEV_WORKDIR/pair"
 ```
 
-check 将 people、save、legacy、door 和 fund 中需要的共用段与各场景拼接。也可将 check 换成 origins、opening、vault、rumor、contest、gather 或 destiny。欲核对跨层追逐，在同一独立环境执行 UiTests/verify_wonder_pursuit.script。名册额外覆盖随气运的 residents.script 进行。每个 case 都有脚本预置或主动加速，勿用作自然发生率估计。
+check 将 people、save、legacy、door 和 fund 中需要的共用段与各场景拼接。也可将 check 换成 origins、opening、vault、rumor、contest、gather 或 destiny。新用例 witness 检查原物、消息和地图，accord、betray、late 共用同一份受控分宝脚本，coalition 检查四人两队与读档，currents 检查实际迁徙派工及串并行，lineage 检查两次修订、影响、沉寂与复兴。参见[争宝与道统演化](../../Doc/规划/机缘道统/争宝与道统演化.md)。欲核对跨层追逐，在同一独立环境执行 UiTests/verify_wonder_pursuit.script。名册额外覆盖随气运的 residents.script 进行。每个 case 都有脚本预置或主动加速，勿用作自然发生率估计。
 
 compare 按相同的 base 读两份输入，控制第一处遗址在本轮保持封存，另一组允许正常显露。两边都运行完整模拟，输出 summary 内的 origin 记录了地点、已获消息、接触和结果。目录体积要排除 sample.json。对照包含后续人口和世界差异，不是单项开销测量。
