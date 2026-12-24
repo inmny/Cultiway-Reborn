@@ -79,6 +79,7 @@ internal static partial class InscribedDevices
         if (d.Remaining > 0 && (d.Field == null || d.Field.Sources != d.Formed)) d.AbortWave();
         if (d.Pattern?.Steps > 0 && d.Field.Sources != (1 << d.Nodes.Length) - 1)
         {
+            if (d.Focus != null) d.AbortWave();
             d.ResetFormation();
             d.Field.Echoes.Clear();
         }

@@ -19,6 +19,8 @@ internal sealed class ArrayField
     /// <summary>当前最长供能路径有几段，用于按先后顺序绘线。</summary>
     internal int Depth;
     internal ArrayObservation Motion;
+    /// <summary>按上一拍的阵界裁好的光路，绘制不用再查地格。</summary>
+    internal Vector2 BeamFrom, BeamTo;
     /// <summary>短时作用随本场撤销。每次实伤最多添一片作用区、两道传导与一次合击。</summary>
     internal readonly System.Collections.Generic.List<ArrayEcho> Echoes = new();
 

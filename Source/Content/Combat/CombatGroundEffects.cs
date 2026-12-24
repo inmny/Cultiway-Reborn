@@ -78,7 +78,8 @@ internal sealed class CombatIgnitionSystem : GenericEventSystem<CombatIgnition>
 /// <summary>有限时间内的地面牵引，结束后共用受力系统归还控制。</summary>
 internal readonly struct CombatGroundPull(
     long source, Kingdom kingdom, long namedTarget, Vector2 centre, float radius, float speed,
-    float duration, float? level, Func<bool> stillActive, Action<long, Vector2> onStarted, Func<bool> confirmPayment)
+    float duration, float? level, Func<bool> stillActive, Action<long, Vector2> onStarted, Func<bool> confirmPayment,
+    Func<Actor, bool> allows = null)
 {
     internal readonly long Source = source, NamedTarget = namedTarget;
     internal readonly Kingdom Kingdom = kingdom;
@@ -87,6 +88,8 @@ internal readonly struct CombatGroundPull(
     internal readonly float? Level = level;
     internal readonly Func<bool> StillActive = stillActive;
     internal readonly Func<bool> ConfirmPayment = confirmPayment;
+    /// <summary>施力范围进一步受阵面或场地约束时在起步前复查。</summary>
+    internal readonly Func<Actor, bool> Allows = allows;
     internal readonly Action<long, Vector2> OnStarted = onStarted;
 }
 
@@ -102,7 +105,7 @@ internal sealed class CombatGroundPullSystem : GenericEventSystem<CombatGroundPu
         bool started = false;
         foreach (Actor actor in CombatTargeting.EnemiesAround(request.Centre, request.Radius, enemies))
         {
-            if (actor.isFlying() || actor.position_height > .0001f || !actor.asset.can_be_moved_by_powers || actor.isImmovable())
+            if (request.Allows?.Invoke(actor) == false || actor.isFlying() || actor.position_height > .0001f || !actor.asset.can_be_moved_by_powers || actor.isImmovable())
                 continue;
             Vector2 given = actor.current_position;
             Vector2 inward = request.Centre - given;

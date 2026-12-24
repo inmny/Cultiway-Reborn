@@ -90,10 +90,13 @@ internal struct InscribedDevice : IComponent
     public int Momentum, Bursts, Interceptions, Reactions;
     /// <summary>下一个能延续接力的旗号，重复波次用放行序号。</summary>
     public int NextBeat;
+    /// <summary>正在合炼的术力与已锁定的方向，离场清空。</summary>
+    public ArrayFocus Focus;
     public double Expires;
     /// <summary>撤阵、换图或破阵时结束接力。已经支付的费用保留。</summary>
     internal void ResetFormation()
     {
+        Focus = null;
         NextBeat = Momentum = 0;
         Expires = 0;
         Locks = null;
@@ -480,6 +483,12 @@ internal static partial class InscribedDevices
         {
             if (device.Mobile) RunWorker(ref device, actor, body, now);
             else if (device.Work != DeviceWork.Ward) Operate(ref device, actor, now);
+            item.Set(device);
+            return;
+        }
+        if (device.Pattern?.Combines == true)
+        {
+            AdvanceFocus(item, ref device, actor, now);
             item.Set(device);
             return;
         }

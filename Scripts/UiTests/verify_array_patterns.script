@@ -251,7 +251,9 @@ void Shoot(){
 if (key == "Cycle")
 {
     if(advanced){
-        AddTarget(3, 0);AddTarget(1, 3);AddTarget(-3, 2);AddTarget(-3, -2);AddTarget(1, -3);
+        // 首尾两端、牵引范围和光路外各布置实物。最后两只远离光束。
+        AddTarget(4, 2);AddTarget(-6, -3);AddTarget(-2, -1);AddTarget(4, -2);AddTarget(2, 5);
+        AddTarget(-5, 5);AddTarget(1, -7);
     }else{
     AddTarget(7, 0);
     AddTarget(2, 7);
@@ -313,6 +315,10 @@ var plan=Field(array,"Pattern");
 int radius=(int)plan.GetType().GetField("Radius",bf).GetValue(plan);
 Check(setup>2 && radius>=12, "缺少展开过程或布阵范围太小");
 int first=Health();
+bool synthesis = diagram == "Confluence";
+int[] before = targets.Select(t => t.getHealth()).ToArray();
+var focusType = asm.GetType("Cultiway.Content.Crafting.ArrayFocus");
+object Focus(string key) => Field(array,"Focus") is {} state ? focusType.GetField(key,bf).GetValue(state) : null;
 int last=0;
 double until=gather?8.6:shield?7.65:storm?9.2:10.1;
 if(advanced) until=gather?9.5:shield?10.5:storm?14.5:11.2;
@@ -351,7 +357,10 @@ for(int i=0;i<1600;i++){
     float root=WorldWakanService.GetClean(cell);
     float loss=(float)Field(array,"Dissipated");
     if(last!=count){order.Add(node);transfers.Add(new{elapsed,count,node,root,loss,delivered=Field(array,"Delivered"),spent=Field(array,"Spent"),material=Field(array,"CastMaterial")});last=count;}
-    log.Add(new{elapsed,momentum=Field(array,"Momentum"),bursts=Field(array,"Bursts"),
+    log.Add(new{elapsed,focus=Focus("Target"),pulled=Focus("Pulled"),drawn=Focus("Drawn"),gain=Focus("Gain"),
+        axisX=Focus("X"),axisY=Focus("Y"),locked=Focus("Locked"),shares=Focus("Shares") is float[] shares ? shares.ToArray() : null,
+        units=synthesis?targets.Select(t=>new {id=t.id,x=t.current_position.x-starting.x-.5f,y=t.current_position.y-starting.y-.5f,hp=t.getHealth()}).ToArray():null,
+        momentum=Field(array,"Momentum"),bursts=Field(array,"Bursts"),
         reactions=Field(array,"Reactions"),intercepts=Field(array,"Interceptions"),locks=Field(array,"Locks"),
         aim=Field(array,"AimId"),hp=Health(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
         spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),outlet=Field(array,"PreparingOutlet"),
@@ -363,7 +372,8 @@ for(int i=0;i<1600;i++){
     await Game.NextFrame();
 }
 }finally{Config.paused=true;await Frames(6);Config.ui_main_hidden=false;}
-var result=new{key=diagram,bursts=Field(array,"Bursts"),reactions=Field(array,"Reactions"),
+int[] lost = targets.Select((t,index) => before[index]-t.getHealth()).ToArray();
+var result=new{key=diagram,lost,bursts=Field(array,"Bursts"),reactions=Field(array,"Reactions"),
     intercepts=Field(array,"Interceptions"),output,radius,setup,first,final=Health(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
     count=Field(array,"Released"),loss=Field(array,"Dissipated"),colors=Field(array,"Colors")};
 File.WriteAllText(Path.Combine(output,"log.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{result,log}));
@@ -378,7 +388,12 @@ if(advanced)
     if(gather) Check(last>=6*flags && (double)Field(array,"Delivered")>100 && paid==0 &&
         Math.Abs((double)Field(array,"Delivered")-(float)result.loss*9)<.001, "并行或传输损耗不符");
     if(shield) Check((int)result.intercepts>=8 && damage.Single()==12 && result.final<first && faces()==flags,"拦截或缺口异常");
-    if(storm || key=="Cycle") Check((int)result.bursts>=1 && result.final<first,"未完成命中接力");
+    if(storm || synthesis) Check((int)result.bursts==1 && result.final<first,"未放行合击");
+    if(synthesis)
+    {
+        Check(order.SequenceEqual(Enumerable.Range(1,5)) && paid==28,"合炼顺序或费用异常");
+        Check(lost.Take(3).All(n=>n>0) && lost.Skip(5).All(n=>n==0),"光路内外命中不符");
+    }
     if(storm) Check(step==2 && paid==6*(float)Field(array,"Cost"),"蓄势恢复或付款不符");
 }
 else if(shield)

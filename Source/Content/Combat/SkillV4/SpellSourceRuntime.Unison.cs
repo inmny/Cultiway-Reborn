@@ -15,7 +15,7 @@ internal sealed partial class SpellSourceRuntime
     /// <summary>法术主线程逐道提交。普通落雷与合阵共用同一条主干、岔路与余闪画法。</summary>
     private static readonly Vector2[] channel = new Vector2[LightningDrawing.JointCount];
 
-    /// <summary>旗印压在地面，命中的旗位吐出同色灵雾。出手时雾头收拢，露出法体和接触点。</summary>
+    /// <summary>多目标术式在蓄势时聚云，每次雷击沿用普通落雷的画法。</summary>
     private static void DrawUnison(PixelWorldCanvas floor, PixelWorldCanvas sky, in InscribedDevice d, double now, float clock)
     {
         var f = d.Field;
@@ -24,30 +24,6 @@ internal sealed partial class SpellSourceRuntime
         float flash = 0;
         foreach (var echo in f.Echoes)
             if (echo.Burst) flash = Clamp01((float)((echo.End - now) / (echo.End - echo.Begin)));
-        if (d.Colors != null)
-        {
-            float near = d.Momentum == d.Pattern.Steps - 1 ? load : 0;
-            foreach (int i in f.Ring)
-            {
-                if ((f.Sources & 1 << i) == 0) continue;
-                float active = d.PreparingOutlet == i ? load : d.Outlet == i ? Clamp01(1 - age * 2) : 0;
-                float light = Max(active, Max(i <= d.Momentum ? 1 : 0, flash));
-                if (light <= 0) continue;
-                var color = Pigment(NodeInk(d, i));
-                var stamp = Vector2.Lerp(f.Points[0], f.Points[i], .76f);
-                Art.Stamp(floor, stamp, 1.15f + .37f * active, color, light);
-                var inward = (f.Points[0] - stamp).normalized;
-                for (int j = 0; j < 4; j++)
-                {
-                    float t = Repeat(clock * .82f + j * .25f + i * .3f, 1);
-                    Vector3 at = (Vector3)stamp + Vector3.forward * (t * 3.4f) +
-                        (Vector3)inward * (t * t * 1.8f) + Vector3.right * (.43f * Sin(j * 4 + clock * 4));
-                    Art.Mist(sky, at, (Vector3)inward * t + Vector3.forward, .81f + .61f * active,
-                        .79f * (1 - t * .6f), clock + j, color, light * Sin(PI * t));
-                }
-                if (near > 0) Art.IntakeLane(floor, sky, stamp, d.AimPoint, 1.25f, near, clock, i, color, 1);
-            }
-        }
         if (d.Material != Lightning || d.Pattern.Targets == 0) return;
         float rise = Max(load, Max(Clamp01(1 - age * 2), SmoothStep(0, 1, flash * 2)));
         if (rise <= 0) return;

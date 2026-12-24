@@ -43,6 +43,8 @@ internal sealed class ArrayPattern
     public float Height;
     /// <summary>一次预选的目标数。每次实伤按材质接力，满额后按半径合击。</summary>
     public int Targets, Steps;
+    /// <summary>多术积势把各旗的力量合成一次投送。普通轮转仍各自投送原术。</summary>
+    internal bool Combines => Steps > 0 && Spells != null;
     public float BurstRadius;
     /// <summary>分区蓄能按支持的旗数扩容，仍要从地格真实取用。</summary>
     internal int Reserves(int flags) => Parallel && Height > 0 ? flags : Waves;
@@ -126,7 +128,7 @@ internal sealed class ArrayDesign(string key, DeviceWork work, int flags, ArrayP
             Zone = ArrayZone.Interior, Radius = 18 }),
         new("Cycle", DeviceWork.Cycle, 5, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
             Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 12, Prepare = .35f },
-            [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth]),
+            ArrayFocus.Cycle),
         new("Storm", DeviceWork.Cast, 4, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
             Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 14, Prepare = 2f, Waves = 3,
             Interval = .42f, Failure = ArrayBreak.Closed }, required: Ink.Lightning),
@@ -135,9 +137,9 @@ internal sealed class ArrayDesign(string key, DeviceWork work, int flags, ArrayP
         new("Rampart", DeviceWork.Ward, 4, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
             Zone = ArrayZone.Interior, Radius = 18, Parallel = true, Height = 7 }),
         new("Confluence", DeviceWork.Cycle, 5, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
-            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 12, Prepare = .35f,
-            Mount = ArrayMount.Conduit, Steps = 5, BurstRadius = 8, Failure = ArrayBreak.Closed },
-            [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth]),
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 12,
+            Steps = ArrayFocus.Cycle.Length, BurstRadius = 8, Prepare = 1.24f, Failure = ArrayBreak.Closed },
+            ArrayFocus.Cycle),
         new("Tribulation", DeviceWork.Cast, 6, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
             Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 14, Prepare = 2, Waves = 6,
             Targets = 3, Steps = 6, BurstRadius = 3, Interval = .28f, Failure = ArrayBreak.Closed }, required: Ink.Lightning)
@@ -213,6 +215,8 @@ internal static partial class InscribedDevices
                 plan.UnitCost = Mathf.Max(plan.UnitCost, member.Cost);
             }
         }
+        if (plan.Combines && (plan.Zone != ArrayZone.Interior || plan.Failure != ArrayBreak.Closed ||
+            plan.Signal != ArraySignal.Pulse || plan.Order != ArrayOrder.Rotate || !ArrayFocus.Accepts(plan))) return false;
         if (plan.Prepare > 0 && (work is not (DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle) ||
             plan.Spells == null && spell.Role != BasicSpellRole.Attack)) return false;
         if (plan.Waves > 1 && (work is not (DeviceWork.Cast or DeviceWork.Lightning or DeviceWork.Cycle) || spell.PayOnEffect || spell.Role != BasicSpellRole.Attack || plan.Spells != null)) return false;

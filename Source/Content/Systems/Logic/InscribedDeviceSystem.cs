@@ -30,7 +30,11 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
                 InscribedDevices.RefreshNetwork(ref device);
             }
             if (device.OpensAt > now) return;
-            if (device.Momentum > 0 && now > device.Expires) device.Momentum = device.NextBeat = 0;
+            if (device.Momentum > 0 && now > device.Expires)
+            {
+                if (device.Focus != null) device.AbortWave();
+                device.ResetFormation();
+            }
             InscribedDevices.Observe(ref device, now);
             if (device.Work == DeviceWork.Ward) InscribedDevices.Wards.Add(item);
             if (device.NextAt <= now || device.Field?.Echoes.Count > 0) due.Add(item);

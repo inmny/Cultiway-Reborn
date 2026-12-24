@@ -232,7 +232,7 @@ internal sealed class EarthSpikeDrawing : IDisposable
     /// <param name="lean">冠部向一侧偏移的像素数。</param>
     /// <param name="broken">岩块松裂的程度。</param>
     /// <param name="alpha">可见程度。</param>
-    private static void Slab(PixelWorldCanvas canvas, Vector2 root, float width, float height, float lean,
+    internal static void Slab(PixelWorldCanvas canvas, Vector2 root, float width, float height, float lean,
         float broken, float alpha)
     {
         Vector2 heel = root + new Vector2(-width * .50f, 0f);
