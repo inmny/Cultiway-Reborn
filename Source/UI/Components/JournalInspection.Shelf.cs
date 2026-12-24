@@ -114,7 +114,7 @@ internal sealed partial class JournalInspection
         summaryText.text = string.Join("    ", lines.Where(line => line.Key == cost || line.Key == paid || line.Key == range ||
             line.Key == cooldown || line.Key == vigor || line.Key == windup).Select(line => line.Key + " " + line.Value));
         if (summaryText.text.Length == 0) summaryText.text = subtitle.text;
-        if (reading != null) UiTooltip.Set(summaryText.gameObject, title.text, reading.Body);
+        if (reading != null) UiTooltip.Set(summaryText.gameObject, title.text, reading.Body, reading.Mechanism);
         else UiTooltip.Clear(summaryText.gameObject);
         displayedPhase = -1;
         UpdateSequence();
@@ -152,7 +152,7 @@ internal sealed partial class JournalInspection
             }
         }
         sequenceText.text = chain;
-        if (reading != null) UiTooltip.Set(sequenceText.gameObject,title.text,reading.Body);
+        if (reading != null) UiTooltip.Set(sequenceText.gameObject,title.text,reading.Body,reading.Mechanism);
         else UiTooltip.Clear(sequenceText.gameObject);
     }
 

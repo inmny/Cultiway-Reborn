@@ -1,0 +1,70 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+var preview=icons.GetNestedType("Preview",flags);
+var data=new List<object>();
+var epoch=icons.GetMethod("Clear",flags);
+epoch.Invoke(null,null);
+var begin=typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Performance.SimulationWorkerPool");
+var pool=begin.GetProperty("Instance",flags)?.GetValue(null)??begin.GetField("Instance",flags).GetValue(null);
+for(int i=0;i<60;i++)
+{
+    string basis=i%2==0?"v4.spirit_blade":"v4.fireball";
+    var v=Build(new{Rules=3,Basis=basis,Swarm=new{From=i%8,To=i/8,Beat=100,Window=400}});
+    var page=Book((string)Read(v,"Id"),v);
+    var plan=Read(page,"Emblem");
+    using var runner=(IDisposable)Activator.CreateInstance(preview,flags,null,new[]{plan},null);
+    object Frame(int n)=>preview.GetMethod("Frame",flags).Invoke(runner,new object[]{n});
+    if(i%3==0)continue;
+    if(i%3==1)
+    {
+        epoch.Invoke(null,null);
+        Check(Frame(2)==null,"stale image");
+        continue;
+    }
+    int wait=0;
+    while((bool)Read(runner,"collecting")&&wait++<60)
+    {
+        await Game.NextFrame();
+        Frame(1);
+    }
+    Check(!(bool)Read(runner,"collecting"),"worker");
+    for(int phase=0;phase<4;phase++)
+        Check((Sprite)Frame(phase)==Draw(page,48,phase),"shared frames");
+    data.Add(new{basis,wait});
+}
+epoch.Invoke(null,null);
+Check(Stat("Count")==0&&Stat("Bytes")==0,"pending");
+return new{complete=data.Count,cancelled=20,invalidated=20,bytes=Stat("Bytes")};

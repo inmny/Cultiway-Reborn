@@ -100,7 +100,7 @@ internal static partial class SpellV4Catalog
             var rule = new EffectRule(stage.On, Run, cooldown: stage.On == SpellEventKind.Travelled ? .16f : 0f,
                 matches: stage.Matches,
                 decorations: SpellV4Decorations.ForFollow(child))
-                { StageLimit = stage.Gather == 0 ? stage.Limit : 0, StageBatches = stage.Repeat, Continuation = child,
+                { AtGround = link.Aim == FollowPoint.Ground, StageLimit = stage.Gather == 0 ? stage.Limit : 0, StageBatches = stage.Repeat, Continuation = child,
                     UsesFormationGround = stage.Gather > 0, GatherMinimum = stage.Gather };
             added.Add(rule);
             recipe.HasEffectPayment |= child.HasEffectPayment;

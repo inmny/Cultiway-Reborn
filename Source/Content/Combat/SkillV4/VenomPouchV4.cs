@@ -31,7 +31,7 @@ internal static class VenomPouchV4
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, ApplyPoison, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, ApplyPoison, SpellRepeat.OncePerTarget, emits: SpellEventKind.StatusApplied) { Meaning = new("Hinder","poison",PoisonDuration) },
         ],
     };
 

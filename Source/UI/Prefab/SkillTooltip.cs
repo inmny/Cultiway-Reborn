@@ -23,8 +23,8 @@ namespace Cultiway.UI.Prefab;
 public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
 {
     /// <summary>人物、魔网和术式目录共用相同的图标解析。</summary>
-    internal static Sprite DisplayIcon(SkillContainer skill) =>
-        SkillIcons.For(skill.SkillEntityAssetID) ?? skill.Asset?.ResolveIcon(skill.AnimationIndex) ?? UiResources.GetSprite(UiIcons.Spell);
+    internal static Sprite DisplayIcon(SkillContainer skill, int size = 32) =>
+        SkillIcons.For(skill.SkillEntityAssetID,size) ?? skill.Asset?.ResolveIcon(skill.AnimationIndex) ?? UiResources.GetSprite(UiIcons.Spell);
 
     private sealed class ViewModel
     {
@@ -75,8 +75,8 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
                 Name = container.HasName ? container.Name.value : basis,
                 Summary = basis + "\n" + element,
                 Icon = DisplayIcon(skill),
-                Description = details.Short + " " + details.MovementText,
-                BottomDescription = details.Continuation
+                Description = details.Lead,
+                BottomDescription = (details.Continuation + " " + details.Mechanism).Trim()
             };
             AddLine(model, "Cultiway.Wanfa.UI.Overview.CastResource".Localize(),
                 SkillCastResourceFormatter.Format(skill.CastResourceRequirement));

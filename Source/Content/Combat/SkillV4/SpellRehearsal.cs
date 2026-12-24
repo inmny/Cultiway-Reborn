@@ -23,13 +23,17 @@ internal sealed class SpellRehearsal : IDisposable
     internal SpellRecipe Recipe => recipe;
     /// <summary>本次演武主招的确认事件和最近一次真正出手的后招。</summary>
     internal SpellEventKind Events { get; private set; }
+    /// <summary>采集器观察这一小段发生的事件，正常演武继续使用累计值。</summary>
+    internal SpellEventKind FrameEvents { get; private set; }
     internal string LastFollow { get; private set; }
     internal SpellEventKind LastTrigger { get; private set; }
 
     /// <summary>复用战斗的实伤资格。试挡吸尽伤害时不能点亮实伤。</summary>
     private void ObserveResult(SpellEvent result)
     {
-        if (result.Kind != SpellEventKind.Damage || SpellDamageGate.IsDamage(result)) Events |= result.Kind;
+        if (result.Kind == SpellEventKind.Damage && !SpellDamageGate.IsDamage(result)) return;
+        Events |= result.Kind;
+        FrameEvents |= result.Kind;
     }
 
     private void ObservePrimary()
@@ -448,6 +452,7 @@ internal sealed class SpellRehearsal : IDisposable
 
     internal void Advance(float delta)
     {
+        FrameEvents = SpellEventKind.None;
         if (Scene == null || Scene.Closed || primary == null && Weapon == null && Artifact == null) return;
         var clock = Scene.Clock;
         clock.Accumulate(delta, true);

@@ -62,7 +62,7 @@ var taken=new HashSet<string>(list.Select(t=>t.compiled==null?t.basis:(string)Re
 foreach(var key in available.Skip(2).Concat(new[]{"v4.water_veil","v4.poison_pool","v4.fire_tornado","v4.blizzard_vortex","v4.black_hole","v4.spring_well","v4.time_stop","v4.thunder_cloud"}))
     if(Book(key)!=null)list.Add((key,null,"base"));
 int valid=0;
-for(int attempt=0;attempt<600&&valid<100;attempt++)
+for(int attempt=0;attempt<6000&&valid<1000;attempt++)
 {
     string basis=available[random.Next(available.Length)];
     var affixes=(string[])catalog.GetMethod("AffixOptions",flags).Invoke(null,new object[]{basis});
@@ -80,7 +80,7 @@ for(int attempt=0;attempt<600&&valid<100;attempt++)
     list.Add((basis,result,"random"));
     valid++;
 }
-Check(valid==100,"random");
+Check(valid==1000,"random");
 var records=new List<object>();
 var identities=new HashSet<string>();
 var painter=Find("EmblemPainter");
@@ -108,17 +108,23 @@ var human=AssetManager.actor_library.get("human");
 var animation=DynamicActorSpriteCreatorUI.getContainerForUI(human,true,human.texture_asset);
 var sprite=DynamicActorSpriteCreatorUI.getUnitSpriteForUI(human,animation.walking.frames[0],animation,true,ActorSex.Male,
     human.getDefaultPhenotypeAsset().phenotype_index,1,WildKingdomsManager.neutral.getColor(),11L,2);
+// 原版的动态图集在当前帧结束时批量提交。首帧直接 Blit 可能读到未上传的灰色方块。
+await Game.NextFrame();
+await Game.NextFrame();
 var rect=sprite.textureRect;
 var prev=RenderTexture.active;
 var tmp=RenderTexture.GetTemporary(sprite.texture.width,sprite.texture.height);
 Graphics.Blit(sprite.texture,tmp);
 RenderTexture.active=tmp;
 var tex=new Texture2D((int)rect.width,(int)rect.height,TextureFormat.RGBA32,false);
-tex.ReadPixels(rect,0,0,false);
+if (sprite.texture.isReadable)
+    tex.SetPixels(sprite.texture.GetPixels((int)rect.x,(int)rect.y,tex.width,tex.height));
+else tex.ReadPixels(rect,0,0,false);
 File.WriteAllBytes(Path.Combine(folder,"actor.png"),tex.EncodeToPNG());
 RenderTexture.active=prev;
 RenderTexture.ReleaseTemporary(tmp);
 UnityEngine.Object.Destroy(tex);
+// 固定前一百个随机样本在完整演武卷中，额外九百式复用同一组采样，保留画稿与说明。
 foreach(var pair in list)
 {
     object item=pair.compiled;
@@ -128,46 +134,54 @@ foreach(var pair in list)
     var facts=Read(page,"Facts");
     var emblem=Read(page,"Emblem");
     string stem=Path.Combine(folder,records.Count.ToString());
-    Sheet(page,stem+".png");
+    bool capture=records.Count<list.Count-valid+100;
     object recipe=item==null?catalog.GetMethod("RecipeFor",flags).Invoke(null,new object[]{id}):Read(item,"Recipe");
     using var session=(IDisposable)api.GetMethod("TryCreate",flags).Invoke(null,new[]{recipe});
     Check(session!=null,"no session "+pair.basis+id);
     var scene=Read(session,"Scene");
     var frames=new List<object>();
-    const int W=192,H=160,Cols=6,Rows=9;
-    var strip=new Texture2D(W*Cols,H*Rows*2,TextureFormat.RGBA32,false);
-    strip.SetPixels32(new Color32[W*H*Cols*Rows*2]);
-    var resize=RenderTexture.GetTemporary(W,H);
-    var previous=RenderTexture.active;
-    try
+    if (!capture)
     {
-        for(int i=0;i<240 && !(bool)Read(session,"Finished");i++)
-        {
+        for(int tick=0;tick<360&&!(bool)Read(session,"Finished");tick++)
             api.GetMethod("Advance",flags).Invoke(session,new object[]{.05f});
-            if(i%(i<68?2:i<112?4:16)!=0 || frames.Count>=Rows*Cols)continue;
-            for(int layer=0;layer<2;layer++)
-            {
-                Graphics.Blit((RenderTexture)Read(session,layer==0?"Ground":"Image"),resize);
-                RenderTexture.active=resize;
-                strip.ReadPixels(new Rect(0,0,W,H),frames.Count%Cols*W,(Rows*2-1-layer*Rows-frames.Count/Cols)*H,false);
-            }
-            var view=(Rect)Read(session,"View");
-            var actors=new List<object>();
-            foreach(var fighter in (IEnumerable)Read(scene,"Fighters"))
-            {
-                var foot=(Vector3)Read(fighter,"Foot");
-                var point=((Vector2)foot-view.min+Vector2.up*foot.z*.83f)*(W/view.width);
-                actors.Add(new{x=point.x,y=H-point.y,w=W/view.width*1.64f,r=Read(fighter,"FacingRight"),hp=Read(fighter,"Health"),max=Read(fighter,"Maximum")});
-            }
-            frames.Add(new{t=Read(scene,"Time"),actors,hits=Read(scene,"HealthLost"),follow=Read(scene,"FollowUps")});
-        }
-        File.WriteAllBytes(stem+"-frames.png",strip.EncodeToPNG());
     }
-    finally
+    else
     {
-        RenderTexture.active=previous;
-        RenderTexture.ReleaseTemporary(resize);
-        UnityEngine.Object.Destroy(strip);
+        const int W=192,H=160,Cols=6,Rows=9;
+        var strip=new Texture2D(W*Cols,H*Rows*2,TextureFormat.RGBA32,false);
+        strip.SetPixels32(new Color32[W*H*Cols*Rows*2]);
+        var resize=RenderTexture.GetTemporary(W,H);
+        var previous=RenderTexture.active;
+        try
+        {
+            for(int i=0;i<240 && !(bool)Read(session,"Finished");i++)
+            {
+                api.GetMethod("Advance",flags).Invoke(session,new object[]{.05f});
+                if(i%(i<68?2:i<112?4:16)!=0 || frames.Count>=Rows*Cols)continue;
+                for(int layer=0;layer<2;layer++)
+                {
+                    Graphics.Blit((RenderTexture)Read(session,layer==0?"Ground":"Image"),resize);
+                    RenderTexture.active=resize;
+                    strip.ReadPixels(new Rect(0,0,W,H),frames.Count%Cols*W,(Rows*2-1-layer*Rows-frames.Count/Cols)*H,false);
+                }
+                var view=(Rect)Read(session,"View");
+                var actors=new List<object>();
+                foreach(var fighter in (IEnumerable)Read(scene,"Fighters"))
+                {
+                    var foot=(Vector3)Read(fighter,"Foot");
+                    var point=((Vector2)foot-view.min+Vector2.up*foot.z*.83f)*(W/view.width);
+                    actors.Add(new{x=point.x,y=H-point.y,w=W/view.width*1.64f,r=Read(fighter,"FacingRight"),hp=Read(fighter,"Health"),max=Read(fighter,"Maximum")});
+                }
+                frames.Add(new{t=Read(scene,"Time"),actors,hits=Read(scene,"HealthLost"),follow=Read(scene,"FollowUps")});
+            }
+            File.WriteAllBytes(stem+"-frames.png",strip.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active=previous;
+            RenderTexture.ReleaseTemporary(resize);
+            UnityEngine.Object.Destroy(strip);
+        }
     }
     Check((bool)Read(session,"Finished"),id+" not settled");
     records.Add(new{id,pair.basis,pair.family,name=Read(page,"Name"),cost=Read(page,"Cost"),description=Read(page,"Body"),search=Read(page,"Search"),
@@ -179,4 +193,30 @@ foreach(var pair in list)
     await Game.NextFrame();
 }
 File.WriteAllText(Path.Combine(folder,"gallery.json"),JsonConvert.SerializeObject(records));
-return new{folder,count=records.Count};
+int written=0;
+var groupBook=new List<object>();
+void SavePage(object page,string group,string kind)
+{
+    Check(!string.IsNullOrWhiteSpace((string)Read(page,"Body")),"missing body: "+Read(page,"Id"));
+    Sheet(page, Path.Combine(folder,"ink-"+written+".png"));
+    groupBook.Add(new{i=written++,id=Read(page,"Id"),name=Read(page,"Name"),body=Read(page,"Body"),mechanism=Read(page,"Mechanism"),search=Read(page,"Search"),basis=Read(Read(page,"Emblem"),"Basis"),signature=Read(Read(page,"Emblem"),"Signature"),group,kind,cost=Read(page,"Cost")});
+}
+foreach(var p in list)
+{
+    SavePage(Book(p.compiled==null?p.basis:(string)Read(p.compiled,"Id"),p.compiled),"",p.family);
+    if(written%12==0)await Game.NextFrame();
+}
+foreach(object row in definitions)
+{
+    SavePage(Book((string)Read(Read(row,"Item1"),"Id")),"","spell");
+    if(written%12==0)await Game.NextFrame();
+}
+foreach(string group in new[]{"spear","sword","shield","axe","hammer","bow"})
+foreach(var asset in KnightTechniqueCatalog.GetByWeaponGroup(group))
+{
+    SavePage(reader.GetMethod("Technique",flags).Invoke(null,new object[]{asset,group,null}),group,"weapon");
+    if(written%12==0)await Game.NextFrame();
+}
+File.WriteAllText(Path.Combine(folder,"proof.json"),JsonConvert.SerializeObject(groupBook));
+
+return new{folder,count=records.Count,written,valid};

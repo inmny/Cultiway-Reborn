@@ -18,6 +18,7 @@ internal static class HangingBladeV4
     internal static SpellRecipe Recipe { get; } = new(new BladeShape())
     {
         Origin = AboveSlot,
+        Gesture = SpellGesture.Falling,
         Trajectory = Fall,
         Windup = FallAt,
         Duration = FallFor,

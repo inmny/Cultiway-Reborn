@@ -21,7 +21,7 @@ internal static class UndertowV4
         Effects =
         [
             new(SpellEventKind.Actor, PullInward, SpellRepeat.OncePerTarget,
-                emits: SpellEventKind.Pulled | SpellEventKind.Blocked),
+                emits: SpellEventKind.Pulled | SpellEventKind.Blocked) { Meaning = new("Pull") },
         ],
     };
 

@@ -13,7 +13,7 @@ internal static class FrostFootingV4
         Windup = FrostFootingCast.GatherTime,
         Duration = .01f,
         ContactEvents = TileWorkV4.TrackContact(Eligible),
-        Effects = [new(SpellEventKind.TileContact, Form, SpellRepeat.OncePerPart, emits: SpellEventKind.TileChanged)],
+        Effects = [new(SpellEventKind.TileContact, Form, SpellRepeat.OncePerPart, emits: SpellEventKind.TileChanged) { Meaning = new("Crossing") }],
     };
 
     private static bool Eligible(WorldSpellCast world, WorldTile tile) =>

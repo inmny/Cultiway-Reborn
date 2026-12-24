@@ -20,7 +20,7 @@ internal static partial class TileProjectileV4
             return tile.main_type == TileLibrary.soil_low && tile.top_type == TopTileLibrary.grass_low &&
                    tile.Type == TopTileLibrary.grass_low;
         },
-        new WashShape(), AtHand, FlyWash, WashFlight);
+        new WashShape(), AtHand, FlyWash, WashFlight, new EffectMeaning("Purify"));
 
     /// <summary>融冰沿原来的暖光行程，只对真正接触且仍冻结的可解冻格子作用。</summary>
     internal static SpellRecipe ThawTile { get; } = TileWorkV4.Build(

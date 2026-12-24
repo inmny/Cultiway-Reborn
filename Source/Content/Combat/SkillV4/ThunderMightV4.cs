@@ -25,7 +25,7 @@ internal static class ThunderMightV4
         Effects =
         [
             new(SpellEventKind.Actor, Apply, SpellRepeat.OncePerTarget,
-                emits: SpellEventKind.StatusApplied | SpellEventKind.Ground | SpellEventKind.Arrived),
+                emits: SpellEventKind.StatusApplied | SpellEventKind.Ground | SpellEventKind.Arrived) { Meaning = new("Aid","might",Duration) },
         ],
     };
 

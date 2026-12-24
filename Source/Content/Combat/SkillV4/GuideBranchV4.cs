@@ -24,7 +24,7 @@ internal static class GuideBranchV4
         Duration = ReachTime,
         AfterTravel = PullTime + RecoverTime + .10f,
         Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Pulled | SpellEventKind.Blocked, SpellEventKind.None),
-        Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart)],
+        Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart) { Meaning = new("Pull") }],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>

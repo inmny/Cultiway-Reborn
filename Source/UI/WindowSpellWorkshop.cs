@@ -423,7 +423,7 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
     {
         SpellV4Catalog.TryGet(id, out var spell);
         string variant = Variant(id);
-        return new(SkillIcons.For(id) ?? UiResources.GetSprite("cultiway/icons/" + spell.Icon) ?? UiResources.GetSprite(UiIcons.Spell),
+        return new(SkillIcons.For(id,followCatalog.IconSize) ?? UiResources.GetSprite("cultiway/icons/" + spell.Icon) ?? UiResources.GetSprite(UiIcons.Spell),
             SpellName(id), variant.Length > 0 ? variant : $"{JournalInspection.T("Resource")} {spell.Cost:0.##}",
             draft.Follow == id ? "+" : null);
     }

@@ -215,8 +215,8 @@ internal sealed partial class JournalInspection
             var design = draft?.Design ?? SpellV4Creations.DesignOf(definition.Id);
             if (design?.Cadence is { Together: false } cadence && cadence.Interval > 0)
                 Add(T("Interval"), string.Format(T("Seconds"), cadence.Interval * .001f));
-            Add(T("Effect"), reading.Short);
-            Add(T("Effect"), reading.MovementText);
+            Add(T("Effect"), reading.Lead);
+            Add(T("Effect"), reading.Mechanism);
             var summary = new SpellV4Summary(definition.Id, draft?.Design);
             if (summary.Affixes != null) Add(T("Traits"), string.Join(" · ", summary.Affixes.Values));
             Add(T("MayFollow"), reading.Continuation);

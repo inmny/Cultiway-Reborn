@@ -46,7 +46,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
             int index = i;
             view.filters[i] = new Tab(root, names[i], 10 + 60 * i, 1, 58, 25, null, () => view.Select(index));
         }
-        view.catalog = new UiJournalCatalog<Learned>(root, "Learned", item => item.Key, Face, view.Filter,
+        view.catalog = new UiJournalCatalog<Learned>(root, "Learned", item => item.Key, view.Face, view.Filter,
             view.Preview, view.Preview, () => Inspection.Close(), learned: true);
     }
 
@@ -120,10 +120,10 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage, IJou
     }
 
     /// <summary>只为当前页读取图标和悬停提示。</summary>
-    private static UiJournalCatalog<Learned>.Face Face(Learned item)
+    private UiJournalCatalog<Learned>.Face Face(Learned item)
     {
         var skill = item.Skill;
-        return new(SkillTooltip.DisplayIcon(skill.GetComponent<SkillContainer>()), item.Title, item.Summary,
+        return new(SkillTooltip.DisplayIcon(skill.GetComponent<SkillContainer>(),catalog.IconSize), item.Title, item.Summary,
             item.Created ? T("SealMark") : null, UiTheme.Current.Ink.Gold,
             button => { if (!skill.IsNull) SkillTooltip.Show(button, skill); });
     }

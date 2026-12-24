@@ -126,13 +126,13 @@ internal sealed class SpellIndex
     {
         string name = LMTools.GetOrKey(spell.Label);
         string element = SpellV4Catalog.ResolveElement(SpellV4Catalog.RecipeFor(spell.Id)).GetName();
-        string terms = name + " " + element + " " + SkillReading.Spell(spell.Id).Search;
+        var page = SkillReading.Spell(spell.Id);
+        string terms = name + " " + element + " " + page.Search;
         if (created)
         {
             var summary = new SpellV4Summary(spell.Id);
-            if (summary.Affixes != null) terms += " " + string.Join(" ", summary.Affixes.Values);
-            terms += " " + summary.Follow;
-            string variant = summary.Affixes?.Values.FirstOrDefault() ?? summary.Follow;
+            string variant = summary.Affixes?.Values.FirstOrDefault() ?? summary.FirstSpell;
+            if (page.Gate!=null) variant = $"{page.Gate} · {summary.FirstSpell}";
             if (!string.IsNullOrWhiteSpace(variant)) name += " · " + variant;
         }
         entries.Add(new SpellEntry { Id = spell.Id, Spell = spell, Name = name, Search = terms,
@@ -156,8 +156,8 @@ internal sealed class SpellIndex
     private void Filter() => catalog.Bind(entries.Where(entry => catalog.Matches(entry.Search)), T("Search"),
         entries.Count == 0 ? T(category == "Marked" ? "NoMarks" : "NoCreations") : T("NoMatch"));
 
-    private static UiJournalCatalog<SpellEntry>.Face Describe(SpellEntry entry) => new(
-        SkillIcons.For(entry.Id) ?? entry.Technique?.ResolveIcon() ?? (entry.Spell == null ? Lessons.Icon(entry.Id) : UiResources.GetSprite("cultiway/icons/" + entry.Spell.Icon)) ?? UiResources.GetSprite(UiIcons.Spell),
+    private UiJournalCatalog<SpellEntry>.Face Describe(SpellEntry entry) => new(
+        SkillIcons.For(entry.Id,catalog.IconSize) ?? entry.Technique?.ResolveIcon() ?? (entry.Spell == null ? Lessons.Icon(entry.Id) : UiResources.GetSprite("cultiway/icons/" + entry.Spell.Icon)) ?? UiResources.GetSprite(UiIcons.Spell),
         entry.Name, entry.Summary, Library.Marked(entry.Id) ? "★" : null);
 
     private void Show(SpellEntry entry)

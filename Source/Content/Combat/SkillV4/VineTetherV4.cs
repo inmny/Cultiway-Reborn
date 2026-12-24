@@ -23,7 +23,7 @@ internal static class VineTetherV4
         AfterTravel = SlideTime + RecoilTime + .08f,
         Contact = new ContactRule(SpellEventKind.Actor, SpellEventKind.None),
         Effects = [new(SpellEventKind.Actor, Pull, SpellRepeat.OncePerPart,
-            emits: SpellEventKind.Pulled | SpellEventKind.Blocked)],
+            emits: SpellEventKind.Pulled | SpellEventKind.Blocked) { Meaning = new("Pull") }],
     };
 
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>

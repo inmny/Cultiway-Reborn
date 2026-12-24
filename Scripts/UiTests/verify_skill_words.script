@@ -48,6 +48,8 @@ try
             var book=Book(id);
             string body=(string)Read(book,"Body");
             Check(!string.IsNullOrWhiteSpace(body)&&!body.Contains("Cultiway."),id+":"+body);
+            if (lang=="cz" && (id=="v4.falling_bough" || id=="v4.hail_fall" || id=="v4.hanging_blade"))
+                Check(body.Contains("从上方落下")&&body.Contains("伤害"),"missing landing: "+body);
             all.Add(Read(book,"Name")+" "+body);
         }
         File.WriteAllLines(Path.Combine(folder, lang+".txt"),all);

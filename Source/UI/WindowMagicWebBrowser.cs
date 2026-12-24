@@ -345,7 +345,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
         if (_sortMode == SortMode.Lifetime) summary = Lifetime(item);
         if (_sortMode == SortMode.ItemLevel) summary = item.ItemLevelName;
         if (_sortMode == SortMode.ModifierCount) summary = Web("Sort.ModifierCount") + " " + item.ModifierNames.Length;
-        return new(SkillTooltip.DisplayIcon(skill), item.Name, summary, item.Entry.IsDefault ? null : "+");
+        return new(SkillTooltip.DisplayIcon(skill,catalog.IconSize), item.Name, summary, item.Entry.IsDefault ? null : "+");
     }
 
     private static string Lifetime(EntryModel item) => item.Entry.IsDefault ? Web("Lifetime.Permanent") :

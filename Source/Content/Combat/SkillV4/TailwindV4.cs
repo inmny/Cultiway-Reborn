@@ -26,7 +26,7 @@ internal static class TailwindV4
         Effects =
         [
             new(SpellEventKind.Actor, Hasten, SpellRepeat.OncePerTarget,
-                emits: SpellEventKind.StatusApplied | SpellEventKind.Arrived),
+                emits: SpellEventKind.StatusApplied | SpellEventKind.Arrived) { Meaning = new("Aid","haste",HasteTime) },
         ],
     };
 

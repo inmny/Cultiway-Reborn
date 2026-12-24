@@ -1,0 +1,66 @@
+// 只在隔离游戏采样正式画层。界面人物、试验地貌不进入图标。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Newtonsoft.Json;
+using Cultiway.Core;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Utils.Extension;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("需要独立游戏副本");
+Game.Resume();
+Config.paused = true;
+await Game.WaitUntil(() => !SmoothLoader.isLoading() && World.world?.units != null, 1800);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-pages");
+Directory.CreateDirectory(folder);
+const BindingFlags flags = BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+object Read(object target,string key) => target.GetType().GetField(key,flags)?.GetValue(target) ??
+    target.GetType().GetProperty(key,flags)?.GetValue(target);
+Type Find(string id) => typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4."+id,true);
+var api=Find("SpellRehearsal");
+var catalog=Find("SpellV4Catalog");
+var definitions=(IEnumerable)catalog.GetProperty("Recipes",flags).GetValue(null);
+var reader=Find("SkillReading");
+var icons=Find("SkillIcons");
+var compile=catalog.GetMethod("CompileDesign",flags);
+object Build(object draft)=>compile.Invoke(null,new[]{Newtonsoft.Json.Linq.JObject.FromObject(draft).ToObject(Find("SpellV4Design"))});
+object Book(string id,object draft=null)=>reader.GetMethod("Spell",flags).Invoke(null,new[]{id,draft});
+Sprite Draw(object book,int size,int phase=0)=>(Sprite)icons.GetMethod("Draw",flags).Invoke(null,new[]{Read(book,"Emblem"),size,phase});
+int Stat(string k)=>(int)icons.GetProperty(k,flags).GetValue(null);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+int total=0,operations=0;
+var verbs=new HashSet<string>();
+foreach(object row in definitions)
+{
+    var recipe=(SpellRecipe)Read(row,"Item2");
+    var page=Book((string)Read(Read(row,"Item1"),"Id"));
+    var facts=Read(page,"Facts");
+    var rules=(Array)Read(facts,"Rules");
+    Check(rules.Length==recipe.Effects.Count+recipe.ContactEvents.Count,"operation count");
+    foreach(var rule in rules)
+        if(Read(Read(rule,"Meaning"),"Verb") is string verb){verbs.Add(verb);operations++;}
+    Check((int)Read(facts,"Count")==recipe.Count,"member count");
+    total++;
+}
+Check(Book("absent.test")==null&&verbs.Contains("Hinder")&&verbs.Contains("Purify"),"operations");
+var result=Build(new{Rules=3,Basis="v4.spirit_blade",Follow="v4.fire_pillar",On=SpellEventKind.Damage,AutoFollow=true,
+    Swarm=new{From=0,To=6,Window=600,Beat=100,Wave=3,Shift=400,Spacing=130,Distribute=false},Companions=new[]{"v4.fireball"}});
+var book=Book((string)Read(result,"Id"),result);
+var part=Read(book,"Facts");
+var picture=Read(part,"Formation");
+var counts=(int[])Read(picture,"Numbers");
+var slots=(Array)Read(picture,"Slots");
+Check(counts.SequenceEqual(new[]{4,3})&&slots.Length==7&&(int)Read(picture,"Releases")==3,"wave order");
+var cast=Read(result,"Recipe");
+var swarm=Read(cast,"Swarm");
+for(int i=0;i<slots.Length;i++)
+{
+    var real=(Vector3)swarm.GetType().GetMethod("Offset",flags).Invoke(swarm,new object[]{i,.55f,Vector2.up,false});
+    Check(Vector3.Distance((Vector3)Read(slots.GetValue(i),"End"),real)<.0001f,"formation");
+}
+return new{total,operations,verbs,counts,releases=Read(picture,"Releases")};

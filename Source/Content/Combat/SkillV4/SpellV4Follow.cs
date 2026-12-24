@@ -85,6 +85,7 @@ internal sealed class SpellV4Follow
                 decorations: Decorate ? SpellV4Decorations.ForFollow(recipe) : null)
             {
                 Continuation = recipe,
+                AtGround = Aim == FollowPoint.Ground,
                 DamageFrequency = frequency,
                 UsesFormationGround = commitOnSchedule && NeedsGround(recipe),
                 TryApplyOnce = commitOnSchedule ? effect => TryCast(effect, recipe, definition, beginPayment, payOnSchedule: payOnSchedule, resource: resource) : null,

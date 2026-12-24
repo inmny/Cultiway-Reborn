@@ -187,3 +187,108 @@ Cultiway.Reading.Lift,从脚下把敌人掀向空中。,Lift enemies off the gro
 Cultiway.Reading.Press,把空中的目标压向地面。,Drive airborne targets down.
 Cultiway.Reading.mainKey,主式{0},main {0}
 Cultiway.Reading.followKey,后招{0},follow {0}
+Cultiway.Reading.element.fire,炽焰,fire
+Cultiway.Reading.element.water,水流,water
+Cultiway.Reading.element.wood,草木之力,wood
+Cultiway.Reading.element.earth,土石,earth
+Cultiway.Reading.element.metal,金气,metal
+Cultiway.Reading.element.ice,寒气,frost
+Cultiway.Reading.element.wind,劲风,wind
+Cultiway.Reading.element.lightning,雷光,lightning
+Cultiway.Reading.element.yang,阳气,yang energy
+Cultiway.Reading.element.yin,阴气,yin energy
+Cultiway.Reading.element.poison,毒气,poison
+Cultiway.Reading.element.chaos,混沌之力,chaos
+Cultiway.Reading.element.space,空间之力,spatial energy
+Cultiway.Reading.element.time,时光,time
+Cultiway.Reading.Hinder,命中后，目标会陷入{0}。,Inflict {0} on contact.
+Cultiway.Reading.HinderFor,令目标陷入「{0}」，持续{1}秒。,Inflict {0} for {1}s.
+Cultiway.Reading.HinderScale,使目标陷入「{0}」。基础时长{1}秒，随施术强度变化。,Inflict {0} for a base duration of {1}s scaled by the caster’s power.
+Cultiway.Reading.Purify,洗去一格地面的腐化，让草皮重新覆上土壤。,Cleanse one patch of corrupted earth and restore its grass.
+Cultiway.Reading.Kindle,点燃碰到的可燃植被。,Ignite flammable vegetation on contact.
+Cultiway.Reading.Crossing,在水面凝起一块可供落脚的薄冰，片刻后便会融化。,Freeze a temporary foothold on the water.
+Cultiway.Reading.Push,以{0}将对手推开。,Push foes back with {0}.
+Cultiway.Reading.Pull,以{0}把碰到的目标往回拉。,Draw targets back with {0}.
+Cultiway.Reading.Blow,借{0}发力，向近处的敌人挥出一击。,Strike a nearby foe with {0}.
+Cultiway.Reading.Slash,引{0}横扫身前。,Sweep {0} across your front.
+Cultiway.Reading.Thrust,聚{0}向前刺出。,Thrust forward with {0}.
+Cultiway.Reading.FoldedElbow,屈肘蓄起{0}，近身撞出。,Drive an elbow charged with {0} into a nearby foe.
+Cultiway.Reading.Heavy,挟{0}重重砸下。,Bring {0} crashing down.
+Cultiway.Reading.PalmPush,一掌送出{0}。,Release {0} with a thrust of the palm.
+Cultiway.Reading.Shoot,凝{0}射向目标。,Launch {0} at the target.
+Cultiway.Reading.Throw,将{0}抛向落点。,Throw {0} toward the chosen spot.
+Cultiway.Reading.Channel,引{0}沿瞄准方向铺开。,Channel {0} in the chosen direction.
+Cultiway.Reading.Directed,催动{0}袭向前方。,Send {0} forward.
+Cultiway.Reading.AtTarget,令{0}在选定处迸发。,Unleash {0} at the chosen spot.
+Cultiway.Reading.AtFeet,以自身为中心向四周荡开{0}。,Send {0} out from around you.
+Cultiway.Reading.Chase,{0}会随目标转向。,The {0} follows the target as it moves.
+Cultiway.Reading.Intercept,以{0}拦截来袭的攻击。,Intercept attacks with {0}.
+Cultiway.Reading.StrikeBack,引{0}反击身后的敌人。,Strike behind you with {0}.
+Cultiway.Reading.StrikeArea,在落点激起{0}，波及周围的敌人。,Release {0} around the point of impact.
+Cultiway.Reading.HitValue,命中时的基础伤害为{0}点。,Base damage on hit is {0}.
+Cultiway.Reading.DamageClause,{0}，命中造成{1}点基础伤害。,{0} for {1} base damage on hit.
+Cultiway.Reading.DamageBody,{0}，基础伤害为{1}点，法体大小也会影响威力。,{0} for {1} base damage scaled by size.
+Cultiway.Reading.OnceEach,同一目标只受这一击。,Each target can be hit once.
+Cultiway.Reading.Rapid,目标若未离开，每隔{0}秒还会受到一次攻击。,Targets that remain can be struck again every {0}s.
+Cultiway.Reading.ShieldProtect,用{0}护住自身，抵挡来袭的伤害。,Ward yourself against damage with {0}.
+Cultiway.Reading.CastHeal,引{0}为伤者恢复生命。,Heal the wounded with {0}.
+Cultiway.Reading.CastClean,以{0}驱散目标身上的相应状态。,Dispel eligible effects with {0}.
+Cultiway.Reading.CastGrowth,借{0}催动草木生长。,Encourage growth using {0}.
+Cultiway.Reading.CastArea,让{0}在选定处持续生效。,Let {0} linger over the chosen ground.
+Cultiway.Reading.HitCondition,只有落地后才会溅开伤人。,Damage is dealt only by the splash on landing.
+Cultiway.Reading.CloudStrike,{0}从云中接连劈下，击中落点附近的敌人。,{0} strike from overhead in succession.
+Cultiway.Reading.qty.Blade,{0}柄飞剑,{0} spirit blades
+Cultiway.Reading.qty.Orb,{0}团火球,{0} fireballs
+Cultiway.Reading.qty.ArcSplash,{0}发水弹,{0} water orbs
+Cultiway.Reading.qty.Pillar,{0}道炎柱,{0} pillars of fire
+Cultiway.Reading.qty.Needle,{0}枚金针,{0} metal needles
+Cultiway.Reading.qty.Thunder,{0}道落雷,{0} bolts of lightning
+Cultiway.Reading.qty.Field,{0}处{1},{0} areas of {1}
+Cultiway.Reading.qty.other,{0}道{1},{0} casts of {1}
+Cultiway.Reading.one.Blade,一柄飞剑,one spirit blade
+Cultiway.Reading.one.Orb,一团火球,one fireball
+Cultiway.Reading.one.ArcSplash,一发水弹,one water orb
+Cultiway.Reading.one.Pillar,一道炎柱,one pillar of fire
+Cultiway.Reading.one.Needle,一枚金针,one metal needle
+Cultiway.Reading.one.Thunder,一道落雷,one bolt of lightning
+Cultiway.Reading.one.Field,一处{1},one area of {1}
+Cultiway.Reading.one.other,一道{1},one cast of {1}
+Cultiway.Reading.conjunction,{0}与{1},{0} and {1}
+Cultiway.Reading.arrayShift,{0}先排成{1}，随后变作{2}，{3}。,Form {0} into {1} then shift to {2} and {3}.
+Cultiway.Reading.arrayKeep,{0}结成{1}，{2}。,Arrange {0} in {1} and {2}.
+Cultiway.Reading.spreadTarget,各自择敌。,Members can aim at different enemies.
+Cultiway.Reading.diffuse,可分头攻向不同目标。,Members can strike different targets.
+Cultiway.Reading.groundTarget,可分别选取不同落点。,Separate sites can be targeted.
+Cultiway.Reading.groundNext,{0}，可在命中处引出「{1}」。,Trigger {1} at the impact site {0}.
+Cultiway.Reading.firstHit,初次伤敌时,on the first damaging hit
+Cultiway.Reading.perHit,每次伤敌时,on each damaging hit
+Cultiway.Reading.eachHit,本术首次伤到每个目标时,on the first damaging hit to each target
+Cultiway.Reading.perSubject,本招对每个目标只计首次伤害。,Only the first damaging hit per target counts.
+Cultiway.Reading.afterWait,{0}，再过{1}秒,{1}s after the event ({0})
+Cultiway.Reading.stageLimit,最多触发{0}次，每次连发{1}次，相隔{2}秒。,Trigger up to {0} times with {1} casts spaced {2}s apart.
+Cultiway.Reading.stageOne,只触发一次。,Trigger once.
+Cultiway.Reading.deltaAdd,新增接续。{0},New follow-up. {0}
+Cultiway.Reading.deltaRemove,移除接续。{0},Removed follow-up. {0}
+Cultiway.Reading.deltaCount,{0}增至{1}。,Increase from {0} to {1}.
+Cultiway.Reading.deltaLess,{0}减至{1}。,Reduce from {0} to {1}.
+Cultiway.Reading.deltaWave,改为{0}。,Now {0}.
+Cultiway.Reading.deltaCost,耗费由{0}变为{1}。,Cost changes from {0} to {1}.
+Cultiway.Reading.deltaGate,改为{0}可接「{1}」。,Can now trigger {1} {0}.
+Cultiway.Reading.deltaSame,主要作用与触发条件相同。,Same main effect and triggers.
+Cultiway.Reading.headFirst,首伤,First hit
+Cultiway.Reading.headEach,逐敌,Each target
+Cultiway.Reading.headEvery,逐次,Every hit
+Cultiway.Reading.detailScope,共{0}组，分{1}个时刻出手。,{0} groups released at {1} distinct times.
+Cultiway.Reading.detailBeat,每批最多{0}组，间隔{1}秒。,Up to {0} groups every {1}s.
+Cultiway.Reading.detailTrip,沿途依次经过{0}。,Follow the path through {0}.
+Cultiway.Reading.direction.Dive,俯冲,Dive
+Cultiway.Reading.direction.Return,折返,Return
+Cultiway.Reading.direction.Flank,绕侧,Flank
+Cultiway.Reading.direction.Native,直行,Straight
+Cultiway.Reading.might,雷威,thunder might
+Cultiway.Reading.haste,疾行,haste
+Cultiway.Reading.Aid,为附近一名友军施加「{0}」，持续{1}秒。,Grant a nearby ally {0} for {1}s.
+Cultiway.Reading.Prune,以风刃剪切触及的树冠。,Cut through tree crowns with a blade of wind.
+Cultiway.Reading.ShieldReflect,架起镜面，将能反射的攻击弹回。,Raise a mirror to turn back deflectable attacks.
+Cultiway.Reading.Brake,卸去目标的冲势，使其慢下来。,Check the target’s momentum.
+Cultiway.Reading.Descent,引{0}从上方落下。,Drop {0} from above.

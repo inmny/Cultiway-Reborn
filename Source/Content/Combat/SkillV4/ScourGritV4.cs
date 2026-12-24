@@ -31,7 +31,7 @@ internal static class ScourGritV4
         ],
         Effects =
         [
-            new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied),
+            new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied) { Meaning = new("Hinder","armor_break",ScourGritCast.BreakDuration) },
         ],
     };
 

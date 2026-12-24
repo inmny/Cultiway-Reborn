@@ -100,6 +100,9 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
     /// <summary>伤害操作登记的原始数值，缺失时不能按零解释。</summary>
     internal float? BaseDamage;
+    /// <summary>无法单从事件位判断的作用与接续目标，供只读展示使用。</summary>
+    internal EffectMeaning Meaning;
+    internal bool AtGround;
     /// <summary>该数值是否还受形体大小影响。</summary>
     internal bool ScalesWithBody;
     /// <summary>连同当前命中目标一起送回直接伤害回执，可供飞行法体决定是否继续。</summary>

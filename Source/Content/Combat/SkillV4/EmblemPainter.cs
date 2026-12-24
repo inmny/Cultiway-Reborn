@@ -6,143 +6,203 @@ using static System.Math;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>归一化画幅上按实际阵位排开姿态，最后在目标像素网格保护轮廓。无场景、随机数或共享写入。</summary>
-internal sealed class EmblemPainter(IReadOnlyDictionary<string,Color32[]> art, SkillEmblem plan, int size, int phase)
+/// <summary>同一份原画只提取一次亮面与暗边，缩小后的副体仍然使用自己的材质。</summary>
+internal sealed class PoseInk
 {
-    private readonly Color32[] canvas = new Color32[size * size];
-    private Color32 light;
-    private static readonly Color32 Edge = new(18,26,39,238);
+    internal const int Side = 96;
+    internal readonly Color32[] Pixels;
+    internal readonly Color32 Light, Shadow;
+
+    internal PoseInk(Color32[] pixels)
+    {
+        Pixels = pixels;
+        int peak = -1;
+        foreach (var c in pixels)
+        {
+            int rank = (c.r+c.g+c.b+3*(Max(c.r,Max(c.g,c.b))-Min(c.r,Min(c.g,c.b))))*c.a;
+            if (rank <= peak) continue;
+            peak = rank;
+            Light = new Color32(c.r,c.g,c.b,216);
+        }
+        Shadow = new Color32((byte)(12+Light.r/10),(byte)(15+Light.g/10),(byte)(24+Light.b/10),236);
+    }
+}
+
+/// <summary>只对正式阵位做镜头和取舍，绘图线程不访问世界、材质或本地化。</summary>
+internal sealed class EmblemPainter(IReadOnlyDictionary<string,PoseInk> art, SkillEmblem plan, int size, int phase)
+{
+    private readonly Color32[] canvas = new Color32[size*size];
     private const double Turn = 2*PI;
+    private Color32 light;
+    private static readonly Color32 Highlight = new(255,247,212,255);
 
     internal Color32[] Paint()
     {
         var pose = art[plan.Basis];
-        int peak = 0;
-        foreach (var c in pose)
-        {
-            int rank = (c.r+c.g+c.b + 3*(Max(c.r,Max(c.g,c.b))-Min(c.r,Min(c.g,c.b))))*c.a;
-            if (rank <= peak) continue;
-            peak = rank;
-            light = c;
-        }
-        // 取亮部色相做背光。过亮的火焰对浅纸也要留出墨边。
-        light.a = 228;
-        int warm = 0, cool = 0;
-        foreach (var c in pose)
-            if (c.a >= 130) { warm += c.r; cool += c.b; }
-        if (warm > cool*1.3) light = new Color32(255,155,62,234);
-        else if (cool > warm*1.15) light = new Color32(110,215,248,234);
+        light = pose.Light;
         bool blade = plan.Gesture == SpellGesture.Blade;
-        bool flying = blade || plan.Gesture is SpellGesture.Orb or SpellGesture.Bolt or SpellGesture.Needle;
-        if (plan.Return || plan.Bond == SwarmBond.Wheel)
-            Curve(.5,.49,.43,.39,.29,.93,0);
+        bool flight = blade || plan.Gesture is SpellGesture.Orb or SpellGesture.Needle or SpellGesture.Bolt;
         if (plan.Source.HasValue) Origin(plan.Source.Value);
+        if (plan.Return || plan.Bond == SwarmBond.Wheel) Curve(.5,.5,.44,.4,.04,.93,.2);
 
-        int count = Min(plan.Copies, size <= 16 ? 3 : size <= 24 ? 4 : 6);
-        double angle = !flying ? 0 : plan.Route switch
-        {
-            SpellFlightRoute.Dive => -1.35, SpellFlightRoute.Flank => 1.02, SpellFlightRoute.Return => 2.55,
-            _ => .64
-        };
-        if (count <= 1)
-        {
-            if (flying)
-            {
-                Ray(.50,.5,angle,.84,.165);
-                Ray(.50,.5,angle,.7,-.138);
-                Curve(.27,.29,.19,.025,.4,.7,angle);
-                Curve(.42,.29,.22,.018,.5,.87,angle);
-            }
-            Stamp(pose,.5,.5,flying ? 1.08 : .96,angle,blade,1);
-            if (blade) Shine(.50+.28*Cos(angle),.50+.28*Sin(angle));
-        }
+        if (plan.Copies > 1) Group(pose,flight);
         else
         {
-            if (plan.To != null)
+            double angle = flight ? .68 : 0;
+            if (plan.Trail != null) angle = Trail(plan.Trail);
+            if (flight)
             {
-                // 每个变化点使用离阵位置。远处断开，不让背面笔触压住主体。
-                double axis = (int)plan.To.Value*PI/8;
-                if (size >= 24)
-                {
-                    Curve(.5,.5,.345,.196,.08,.41,axis);
-                    Curve(.5,.5,.345,.196,.58,.88,axis);
-                }
-                else Curve(.5,.5,.31,.14,.19,.56,axis);
-                Ray(.5,.5,axis,.49,.025);
+                Ray(.5,.5,angle,.79,.102);
+                Ray(.5,.5,angle,.70,-.12);
             }
-            // 起阵看外轮廓，离阵看朝向。密阵留出中心关系，缩小时先减去重复成员。
-            for (int i = count-1; i >= 0; i--)
-            {
-                double u = i/(count-1.0), t = Turn*i/count, x, y, a, width;
-                switch (plan.Layout)
-                {
-                    case "Wings": case "Fan": case "Spread":
-                        x = .46 - .16*Abs(2*u-1); y = .19 + .62*u;
-                        a = .28 + .85*(u-.5); width = .59; break;
-                    case "Ranks": case "Column": case "Line": case "Tempo":
-                        x = .24+.49*u; y = .74-.49*u; a = .78; width = .59; break;
-                    case "Dome": case "Arc":
-                        t = .18+u*(PI-.36); x = .5+.34*Cos(t); y = .26+.39*Sin(t);
-                        a = plan.Layout == "Arc" ? t+.56 : t-PI; width = .42; break;
-                    case "Spiral": case "Funnel":
-                        double radius = .13+.245*u;
-                        x = .5+radius*Cos(t); y = .5+radius*Sin(t);
-                        a = t+(plan.Layout=="Funnel" ? 2.8 : 1.14); width = .45; break;
-                    default:
-                        x = .5+.326*Cos(t); y = .5+.326*Sin(t);
-                        a = t + (plan.Layout == "Halo" ? PI/2 : 0); width = .405; break;
-                }
-                a = plan.Bond switch
-                {
-                    SwarmBond.Converge => Atan2(.5-y,.5-x), SwarmBond.Train => .65,
-                    SwarmBond.Wheel => t+PI/2, SwarmBond.Enclose => t+PI, _ => a
-                };
-                if (count <= 3 && plan.Layout is not ("Wings" or "Ranks")) width *= 1.24;
-                if (plan.Child != null) { x = x*.83+.025; y = y*.86+.124; }
-                if (i == 0) width *= 1.13;
-                if (plan.Layout == "Halo") { x = .5+.84*(x-.5); y = .56+.84*(y-.5); }
-                if (plan.Layout == "Funnel") { x = .5+(x-.5)*1.17; y = .54+(y-.5)*.72; }
-                if (plan.Layout == "Dome") y += .055;
-                if (plan.Waves > 1 && i > 0)
-                {
-                    double lag = .034 * (i % Min(plan.Waves,4));
-                    x -= Cos(a)*lag;
-                    y -= Sin(a)*lag;
-                }
-                // 给斜向的刃尖、护手留一圈余白。
-                double margin = Min(.44,width*.5);
-                x = Max(margin,Min(1-margin,x));
-                y = Max(margin,Min(1-margin,y));
-                if (flying) Ray(x,y,a,width*.78,.033);
-                bool other = i%2 == 1 && plan.Other != null && art.ContainsKey(plan.Other);
-                Stamp(other ? art[plan.Other] : pose,x,y,width, flying || other ? a : 0,
-                    blade && !other, i == 0 ? 1 : .8);
-            }
-            if (plan.To != null)
-            {
-                Shine(.5,.5);
-                int spokes = plan.To is SwarmLayout.Ranks or SwarmLayout.Wings ? 4 : 6;
-                for (int j = 0; j < spokes; j++)
-                {
-                    double t = Turn*j/spokes;
-                    Dot(.5+.117*Cos(t),.5+.117*Sin(t),light);
-                }
-            }
+            bool inset = plan.Child != null || plan.Source.HasValue || plan.Trail != null;
+            Stamp(pose,plan.Child != null ? .43 : .5,plan.Child != null ? .58 : .5,
+                inset ? .77 : flight ? 1.1 : .94,angle,blade,1);
         }
         if (plan.Child != null && art.TryGetValue(plan.Child,out var child))
         {
-            Curve(.756,.175,.21,.083,.14,.87,.14);
-            Stamp(child,.773,.235,.44,0,false,1);
+            Curve(.75,.166,.21,.075,.12,.84,.16);
+            Stamp(child,.767,.239,.43,0,false,1);
+        }
+        return Outline(pose.Shadow);
+    }
+
+    private struct Point
+    {
+        internal double X,Y;
+        internal int Index;
+    }
+
+    /// <summary>用遮挡最少的正投影。先覆盖不同成员，再选分布最远的实际阵位。</summary>
+    private void Group(PoseInk primary,bool flying)
+    {
+        var formation = plan.Formation;
+        var slots = formation.Slots;
+        int count = Min(slots.Length,size <= 16 ? 3 : size <= 24 ? 4 : size <= 32 ? 5 : 7);
+        var points = new Point[count];
+        var trial = new Point[count];
+        double best = -1;
+        for (int camera = 0; camera < 4; camera++)
+        {
+            int represented = 0;
+            double score = 0;
+            for (int i=0;i<count;i++)
+            {
+                double far = -1;
+                for (int k=0;k<slots.Length;k++)
+                {
+                    // 离阵位置决定主体，起阵位置提供动势。高度按世界画笔的投影比例折算。
+                    var p = slots[k];
+                    double z = camera switch { 0 => WorldSpellBrush.HeightProjection, 1 => .23, 2 => 1.32, _ => .64 };
+                    double x = p.End.x*.83+p.Start.x*.17;
+                    double y = (p.End.y+p.End.z*z)*.83+(p.Start.y+p.Start.z*z)*.17;
+                    if (camera == 3) (x,y) = (y,-x);
+                    double distance = i==0 ? (p.Member==0 ? 3 : 1) : double.MaxValue;
+                    for (int j=0;j<i;j++)
+                    {
+                        if (trial[j].Index==k) { distance = -1; break; }
+                        double dx=x-trial[j].X, dy=y-trial[j].Y;
+                        distance = Min(distance,dx*dx+dy*dy);
+                    }
+                    if (distance < 0) continue;
+                    if ((represented & (1<<p.Member)) == 0) distance += 100;
+                    if (distance <= far) continue;
+                    far = distance;
+                    trial[i] = new Point { X=x,Y=y,Index=k };
+                }
+                represented |= 1<<slots[trial[i].Index].Member;
+            }
+            double x0=trial[0].X,x1=x0,y0=trial[0].Y,y1=y0;
+            for (int i=1;i<count;i++)
+            {
+                x0=Min(trial[i].X,x0); x1=Max(trial[i].X,x1);
+                y0=Min(trial[i].Y,y0); y1=Max(trial[i].Y,y1);
+            }
+            double extent = Max(x1-x0,y1-y0);
+            double span = plan.Child==null ? .59 : .49;
+            for (int i=0;i<count;i++)
+            {
+                ref var p = ref trial[i];
+                double row = i/(count-1.0)-.5;
+                p.X = (plan.Child==null?.5:.424)+span*(extent<.001 ? row : (p.X-(x0+x1)*.5)/extent);
+                p.Y = (plan.Child==null?.5:.59)+span*(extent<.001 ? -row : (p.Y-(y0+y1)*.5)/extent);
+                for (int j=0;j<i;j++)
+                {
+                    double dx=p.X-trial[j].X,dy=p.Y-trial[j].Y;
+                    score += Min(.22,dx*dx+dy*dy);
+                }
+            }
+            if (score>best) { best=score; (trial,points)=(points,trial); }
         }
 
-        // 内缘保留原色，透明处按一像素补墨线。细线直接采最亮的有效样点。
-        var result = (Color32[])canvas.Clone();
-        for (int i = 0; i < canvas.Length; i++)
+        double width = count<=3 ? .48 : count<=5 ? .40 : .32;
+        // 用实际出手顺序连起阵脉，不把起阵和离阵画成同一批法体。
+        if (size>=24)
+            for (int i=1;i<count;i++) Line(points[i-1].X,points[i-1].Y,points[i].X,points[i].Y,105);
+        for (int i=count-1;i>=0;i--)
         {
-            if (canvas[i].a > 55) continue;
-            bool border = i >= size && canvas[i-size].a > 148 || i+size < canvas.Length && canvas[i+size].a > 148 ||
-                i%size > 0 && canvas[i-1].a > 148 || i%size+1 < size && canvas[i+1].a > 148;
-            if (border) result[i] = Edge;
+            var p = points[i];
+            var slot = slots[p.Index];
+            var member = primary;
+            if (slot.Member>0 && plan.Members!=null && slot.Member<=plan.Members.Length &&
+                art.TryGetValue(plan.Members[slot.Member-1],out var other)) member = other;
+            var gesture = slot.Member==0 ? plan.Gesture : formation.Gestures[slot.Member];
+            double radial=Atan2(p.Y-.5,p.X-.5);
+            double angle = plan.Bond switch
+            {
+                SwarmBond.Converge => radial+PI, SwarmBond.Enclose => radial-.7,
+                SwarmBond.Wheel => radial+PI*.5, SwarmBond.Train => .65,
+                _ => .61 + slot.Turn*PI/180 + (p.Y-.5)*1.1
+            };
+            bool horizontal = slot.Member==0 ? flying : gesture is SpellGesture.Blade or SpellGesture.Orb or SpellGesture.Needle;
+            if (!horizontal) angle=0;
+            var scale = width*(i==0?1.28:.94);
+            double half = scale*.48;
+            double cx = Max(half,Min(1-half,p.X)),cy = Max(half,Min(1-half,p.Y));
+            if (slot.Delay>0) Ray(cx,cy,angle,scale*.84,-.043);
+            Stamp(member,cx,cy,scale,angle,gesture==SpellGesture.Blade,i==0 ? 1 : slot.Delay>0 ? .77 : .9);
+        }
+        if (size>=32) Shine(.49,.51);
+    }
+
+    /// <summary>绘出实际路线的投影，切线决定主体朝向。</summary>
+    private double Trail(Vector3[] path)
+    {
+        double l=0,r=0,b=0,t=0;
+        foreach (var p in path)
+        {
+            l=Min(l,p.x); r=Max(r,p.x); b=Min(b,p.y+p.z*.83); t=Max(t,p.y+p.z*.83);
+        }
+        double X(Vector3 p)=>.1+.8*(p.x-l)/Max(1,r-l);
+        double Y(Vector3 p)=>.16+.68*(p.y+p.z*.83-b)/Max(1,t-b);
+        for (int i=1;i<path.Length;i++)
+            Line(X(path[i-1]),Y(path[i-1]),X(path[i]),Y(path[i]),190);
+        var a=path[path.Length*3/4];
+        var d=path[path.Length-1];
+        return Atan2(Y(d)-Y(a),X(d)-X(a));
+    }
+
+    private void Line(double x,double y,double u,double v,byte opacity)
+    {
+        int ticks=(int)(Max(Abs(x-u),Abs(y-v))*size)+1;
+        var tint=light;
+        tint.a=opacity;
+        for (int i=0;i<=ticks;i++)
+        {
+            double f=i/(double)ticks;
+            Dot(x+(u-x)*f,y+(v-y)*f,Abs(f-.2*(phase+1))<.045 ? Highlight : tint);
+        }
+    }
+
+    /// <summary>只补外边缘，内部的空隙和亮线保持透明。</summary>
+    private Color32[] Outline(Color32 edge)
+    {
+        var result=(Color32[])canvas.Clone();
+        for (int i=0;i<canvas.Length;i++)
+        {
+            if (canvas[i].a>=80) continue;
+            if (i>=size && canvas[i-size].a>158 || i+size<canvas.Length && canvas[i+size].a>158 ||
+                i%size>0 && canvas[i-1].a>158 || i%size+1<size && canvas[i+1].a>158) result[i]=edge;
         }
         return result;
     }
@@ -215,37 +275,48 @@ internal sealed class EmblemPainter(IReadOnlyDictionary<string,Color32[]> art, S
         }
     }
 
-    private void Stamp(Color32[] pixels,double cx,double cy,double width,double angle,bool blade,double strength)
+    /// <summary>在目标网格取覆盖率和亮面，细线取高光、实心区域混合平均色，避免全图发白。</summary>
+    private void Stamp(PoseInk tile,double cx,double cy,double width,double angle,bool blade,double strength)
     {
-        double ca = Cos(angle), sa = Sin(angle), scale = 64/(width*size);
-        double breadth = blade ? Max(1.55,Min(2.8,52/(width*size))) : 1;
-        int extent = (int)Ceiling(width*size*.78);
-        int samples = size < 32 || width < .7 ? 3 : 2;
-        for (int y = Max(0,(int)(cy*size)-extent); y < Min(size,cy*size+extent); y++)
-        for (int x = Max(0,(int)(cx*size)-extent); x < Min(size,cx*size+extent); x++)
+        const int side = PoseInk.Side;
+        var pixels = tile.Pixels;
+        double ca = Cos(angle), sa = Sin(angle), scale = side/(width*size);
+        double breadth = blade ? Max(1.38,Min(2.8,46/(width*size))) : 1;
+        int extent = (int)Ceiling(width*size*.73);
+        int samples = width*size<16 ? 3 : 2;
+        double div = 1.0/(samples*samples);
+        for (int y=Max(0,(int)(cy*size)-extent);y<Min(size,cy*size+extent);y++)
+        for (int x=Max(0,(int)(cx*size)-extent);x<Min(size,cx*size+extent);x++)
         {
             Color32 best = default;
-            int score = 0, weight = 0;
-            for (int j = 0; j < samples; j++)
-            for (int i = 0; i < samples; i++)
+            int score=0,weight=0,red=0,green=0,blue=0;
+            for (int j=0;j<samples;j++)
+            for (int i=0;i<samples;i++)
             {
-                double dx = (x+(i+.5)/samples-cx*size)*scale, dy = (y+(j+.5)/samples-cy*size)*scale;
-                int px = (int)(32+dx*ca+dy*sa), py = (int)(32+(dy*ca-dx*sa)/breadth);
-                if ((uint)px >= 64 || (uint)py >= 64) continue;
-                var c = pixels[py*64+px];
-                weight += c.a;
-                int rank = c.a*(400+c.r+c.g+c.b);
-                if (rank <= score) continue;
-                best = c;
-                score = rank;
+                double dx=(x+(i+.5)/samples-cx*size)*scale, dy=(y+(j+.5)/samples-cy*size)*scale;
+                int px=(int)(side*.5+dx*ca+dy*sa),py=(int)(side*.5+(dy*ca-dx*sa)/breadth);
+                if ((uint)px>=side || (uint)py>=side) continue;
+                var c=pixels[py*side+px];
+                if (c.a<25) continue;
+                weight+=c.a;
+                red+=c.a*c.r; green+=c.a*c.g; blue+=c.a*c.b;
+                int rank=c.a*(280+c.r+c.g+c.b);
+                if (rank<=score) continue;
+                best=c;
+                score=rank;
             }
-            if (best.a < 45) continue;
-            best.a = (byte)Min(255, best.a*.53 + .85*weight/(samples*samples));
-            best.r = (byte)(best.r*strength);
-            best.g = (byte)(best.g*strength);
-            best.b = (byte)(best.b*strength);
-            int at = y*size+x;
-            if (best.a > 116 || canvas[at].a < best.a) canvas[at] = best;
+            if (best.a<40) continue;
+            int at=y*size+x;
+            double cover=weight*div;
+            double glint=size>=32 && Abs(x+y-size*(.48+phase*.265))<1.15 ? .25 : 0;
+            double body=strength*(1-glint);
+            double mix=cover>190?.42:.75;
+            double avg=(1-mix)/weight;
+            best.r=(byte)Min(255,(red*avg+best.r*mix)*body+glint*255);
+            best.g=(byte)Min(255,(green*avg+best.g*mix)*body+glint*252);
+            best.b=(byte)Min(255,(blue*avg+best.b*mix)*body+glint*224);
+            best.a=(byte)Min(255,best.a*.53+cover*.86);
+            if (best.a>115 || canvas[at].a<best.a) canvas[at]=best;
         }
     }
 }

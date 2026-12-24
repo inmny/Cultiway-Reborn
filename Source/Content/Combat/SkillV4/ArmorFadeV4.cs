@@ -26,7 +26,7 @@ internal static class ArmorFadeV4
         Trajectory = FollowFoot,
         Duration = Flight,
         Contact = new ContactRule(Stops, Stops),
-        Effects = [new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied)],
+        Effects = [new(SpellEventKind.Actor, BreakArmor, SpellRepeat.OncePerPart, emits: SpellEventKind.StatusApplied) { Meaning = new("Hinder","armor_break",ArmorFadeCast.Duration,true) }],
     };
 
     private static Vector3 AtTarget(in CastAim aim, Vector3 slot) => slot;

@@ -395,6 +395,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private SkillReading reading;
     private int inkPhase;
+    private SkillIcons.Preview iconMotion;
+    private UiInkVolume styleVolume;
 
     /// <summary>只有打开的详情大图播放墨光。格子保持静止，关闭后释放当前资料。</summary>
     private void PresentReading(SkillReading page, string name, string kind, Sprite fallback)
@@ -402,8 +404,10 @@ internal sealed partial class JournalInspection : MonoBehaviour
         Present(name,kind,SkillIcons.Draw(page.Emblem,48) ?? fallback);
         reading = page;
         inkPhase = 0;
-        UiTooltip.Set(title.gameObject,name,page.Body);
-        UiTooltip.Set(emblem.gameObject,name,page.Body);
+        styleVolume = GetComponentInParent<UiInkVolume>();
+        string body = page.Body, detail = page.Mechanism;
+        UiTooltip.Set(title.gameObject,name,body,detail);
+        UiTooltip.Set(emblem.gameObject,name,body,detail);
     }
 
     private void Update()
@@ -411,11 +415,13 @@ internal sealed partial class JournalInspection : MonoBehaviour
         if (suspended) return;
         if (reading != null && !paused && emblem.isActiveAndEnabled)
         {
-            int phase = (int)(Time.unscaledTime*5) & 3;
+            float speed = styleVolume?.Current.Motion?.Speed ?? 1f;
+            int phase = (int)(Time.unscaledTime*speed*5) & 3;
             if (phase != inkPhase)
             {
                 inkPhase = phase;
-                emblem.sprite = SkillIcons.Draw(reading.Emblem,48,phase) ?? emblem.sprite;
+                iconMotion ??= new SkillIcons.Preview(reading.Emblem);
+                emblem.sprite = iconMotion.Frame(phase) ?? emblem.sprite;
             }
         }
         if (creation != null && spell == null) creation.Draw(picture, Time.unscaledDeltaTime);
@@ -466,12 +472,6 @@ internal sealed partial class JournalInspection : MonoBehaviour
     internal void Close()
     {
         if (!gameObject.activeSelf) return;
-        if (reading != null)
-        {
-            UiTooltip.Clear(title.gameObject);
-            UiTooltip.Clear(emblem.gameObject);
-            reading = null;
-        }
         Tooltip.hideTooltipNow();
         gameObject.SetActive(false);
         if (resumeSpread) journal.ShowSpread(true);
@@ -485,6 +485,14 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void OnDisable()
     {
+        if (reading != null)
+        {
+            UiTooltip.Clear(title.gameObject);
+            UiTooltip.Clear(emblem.gameObject);
+            iconMotion?.Dispose();
+            iconMotion = null;
+            reading = null;
+        }
         ResetShelf();
         bookmark = null;
         trial = null;

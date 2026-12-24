@@ -12,11 +12,15 @@ internal sealed partial class SkillReading
     internal readonly string Name, Id, Authored, Trigger;
     internal readonly SpellFacts Facts;
     internal readonly SpellV4Design Design;
-    internal readonly SkillEmblem Emblem;
+    private readonly string basis;
+    private SkillEmblem? emblem;
+    /// <summary>检索未显示的条目时不构建图样或查询画稿缓存。</summary>
+    internal SkillEmblem Emblem => emblem ??= new SkillEmblem(basis,Facts,Design);
     internal readonly float Cost;
     internal readonly float Range, Radius;
     private readonly (string Key, SpellEventKind Kind, float Amount, bool Friendly)? change;
     private readonly string surface, step;
+    private readonly Core.Visuals.ActorActions.ActorActionId action;
     internal readonly bool OnEffect;
 
     private SkillReading(string id, string name, string basis, SpellRecipe recipe, SpellV4Design design,
@@ -34,6 +38,7 @@ internal sealed partial class SkillReading
         Facts = recipe == null ? null : new SpellFacts(recipe);
         if (recipe != null)
         {
+            action = SpellActorActions.Resolve(basis,recipe);
             change = RecipientChange.For(recipe)?.Describe();
             if (change == null)
                 foreach (var effect in recipe.Effects)
@@ -46,7 +51,7 @@ internal sealed partial class SkillReading
             if (recipe.Shape is ICombatTravel travel) step = travel.Step.ToString();
         }
         if (recipe?.Shape is GroundAreaV4.AreaShape area) surface = area.Ring ? "Ring" : area.Surface.ToString();
-        Emblem = new SkillEmblem(basis, Facts, design);
+        this.basis = basis;
     }
 
     internal static SkillReading Spell(string id, CompiledSpellV4 draft = null)
