@@ -1,0 +1,43 @@
+// 同一地脉系统的受控取用和休养。读回时核对当月开销与未结需求。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var field=WorldboxGame.I.SpiritVeins;
+var stats=Read(events,"Evolution");
+var tile=World.world.tiles_list[field.Sections.First().CenterTileId];
+var near=World.world.tiles_list.First(t=>Math.Abs(t.x-tile.x)>40);
+var person=Human(ground,2,"试炼者");
+Call(events,"Record",person,false,5);
+var state=Read(events,"Evolution");
+var sequence=new List<object>();
+double D(string k)=>Convert.ToDouble(Read(state,k));
+double Local(WorldTile t)=>Convert.ToDouble(Call(events,"LocalRecovery",t.tile_id));
+double Stock()=>field.Sections.Sum(s=>(double)s.CurrentAmount);
+void Month(bool use)
+{
+    if(use)
+    {
+        var amount=(float)field.Sections.Sum(s=>s.MonthlyRecovery)*5;
+        WorldWakanService.SetClean(tile.tile_id,amount);
+        var got=WorldWakanService.WithdrawClean(tile.tile_id,amount);
+        Call(events,"PracticeAt",tile,amount*4d,(double)got);
+    }
+    double prior=Stock();
+    Call(field,"UpdateMonth");
+    Check(D("Recovery")>=0&&D("Output")>=0&&D("Capacity")>0,"账簿");
+    fortune.Month++;
+    Call(events,"Seasons",fortune);
+    if(fortune.Month%24==0)sequence.Add(new{fortune.Month,root=D("Root"),local=Local(tile),raw=D("Abundance"),status=Read(state,"Age").ToString()});
+}
+for(int i=0;i<130;i++)Month(true);
+var hot=Local(tile);
+var cold=Local(near);
+Check(hot<cold && D("Root")<.4,"超采 "+hot+" "+cold+" "+D("Root"));
+Check(D("LeanYears")>0,"末法 "+D("Abundance"));
+double debt=D("Root"),clock=D("TideMonths");
+for(int i=0;i<560;i++)Month(false);
+Check(D("Root")>debt && Local(tile)>hot && D("RecoveryYears")>0,"休养");
+var end=D("Root");var ticker=D("TideMonths");
+Check(clock-ticker==560||clock+6000-ticker==560,"潮钟");
+var file=await Save();await Load(file);
+state=Read(events,"Evolution");
+Check(Math.Abs(end-D("Root"))<1e-6&&D("TideMonths")==ticker,"重载");
+return new{hot,cold,debt,end,ticker,sequence};

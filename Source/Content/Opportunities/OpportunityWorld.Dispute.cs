@@ -69,7 +69,8 @@ internal sealed partial class OpportunityWorld
             RecordSite(site, raider.Base, "Breach");
         }
         else RecordSite(site, raider.Base, "Raid");
-        site.ChaseUntil = ModClass.I.SubWorldManager.Get(site.Space).Clock.LocalTime + 18;
+        site.ChaseUntil = (site.Lot > 0 ? Core.Performance.SimulationTime.Now :
+            ModClass.I.SubWorldManager.Get(site.Space).Clock.LocalTime) + 18;
         Publish(site);
     }
 
@@ -79,10 +80,15 @@ internal sealed partial class OpportunityWorld
         if (lost <= 0 || source?.data == null || target?.data == null || !sides.TryGetValue(source.id, out var side) ||
             !Sites.TryGetValue(side.Site, out var site) || site.Space != space.InstanceId ||
             Relation(source.id, target.id) >= 0 || site.Finished) return;
+        if (LostGrip(site, source, target, lost)) Drop(site, space, target);
+    }
+
+    /// <summary>护送出力和失守只接受已确认的生命损失。</summary>
+    private static bool LostGrip(Site site, Actor source, Actor target, int lost)
+    {
         site.Strikes++;
         site.Service[source.id] = Math.Min(4, site.Service.GetValueOrDefault(source.id) + 4d * lost / Math.Max(1, target.getMaxHealth()));
-        if (target.id == site.Target && (lost * 6 >= target.getMaxHealth() || target.getHealth() * 2 <= target.getMaxHealth()))
-            Drop(site, space, target);
+        return target.id == site.Target && (lost * 6 >= target.getMaxHealth() || target.getHealth() * 2 <= target.getMaxHealth());
     }
 
     internal bool Drop(Site site, SubWorldRuntime space, Actor actor)

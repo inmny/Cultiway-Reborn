@@ -1,4 +1,4 @@
-"""核对两次千年实验的源、普查、步数和终档；只导出汇总，不分发存档。"""
+"""核对两次同档实验的源、日历、普查、步数、空间与终档。"""
 import argparse
 import json
 from pathlib import Path
@@ -32,11 +32,23 @@ def measure(directory):
     spans = []
     for row in report['history']:
         spans.append(dict(row, archive=json.loads(row['archive'])))
-    if spans[0]['year'] + 1000 != report['ending']:
+    years = int(report['plan']['seconds'] / (360 * report['plan']['daySeconds']))
+    if spans[0]['year'] + years != report['ending']:
         raise ValueError('年数不一致')
+    epochs = report.get('epochs', [])
+    # 时间记录在变更年，最后一个标志按终年截尾。各标志可重叠，不把九项加成总年数。
+    ends = [row['date'] for row in epochs[1:]] + [report['ending']]
+    durations = {
+        title: sum(end - row['date'] for row, end in zip(epochs, ends) if row['label'] & (1 << i))
+        for i, title in enumerate(('Renewal','Golden','Schools','Beasts','Corruption',
+                                    'Decline','Famine','Fracture','Civil'))
+    } if epochs else {}
+    totals = {k: v for k,v in run['counters'].items() if k.startswith(('vein.', 'advance.Natural.'))}
     return dict(snapshot=report['snapshot'], seed=report['seed'], source=report['source']['sha256'],
                 initial=run['samples'][0]['values'], final=run['samples'][-1]['values'],
-                years=1000, days=report['DaySeconds'], speed=report['speed'], samples=spans,
+                years=years, epochs=epochs, days=report['DaySeconds'], samples=spans,
+                speed='150x1' if epochs else report['speed'], duration=durations, totals=totals,
+                population=[(s['time'], s['values'].get('population')) for s in run['samples']],
                 timed={key: run[key] for key in ('elapsed', 'realSeconds', 'steps', 'gc', 'frames', 'p95')},
                 files=files, diskBytes=sum(files.values()), sectionJsonBytes=sizes,
                 roomCount=len(instances), evolution=metrics, inventory=goods,
@@ -49,7 +61,7 @@ def compare(before, after):
     for key in ('seed', 'source', 'initial', 'speed', 'days', 'years'):
         if a[key] != b[key]:
             raise ValueError('输入不一致 ' + key)
-    if a['timed']['steps'] != b['timed']['steps']:
+    if any(a['timed'][k] != b['timed'][k] for k in ('elapsed','steps')):
         raise ValueError('步数不一致')
     if sorted(a['samples'][0]['ids']) != sorted(b['samples'][0]['ids']):
         raise ValueError('起始实例不一致')

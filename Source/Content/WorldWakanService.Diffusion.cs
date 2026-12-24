@@ -11,6 +11,8 @@ public static partial class WorldWakanService
     private static readonly Dictionary<int, float> consumption = new();
 
     internal static float RecentConsumption(int tile) => consumption.TryGetValue(tile, out float value) ? value : 0;
+    /// <summary>消费账在供给完成后移交，借用只到本次月结结束。</summary>
+    internal static Dictionary<int, float> Withdrawals => consumption;
     internal static void CloseConsumptionMonth() => consumption.Clear();
 
     internal static DiffusionState CaptureDiffusion() => new()

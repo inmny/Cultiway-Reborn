@@ -1,0 +1,67 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+var stats=Read(events,"Evolution");
+var results=new List<object>();
+var focus=MoveCamera.instance;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"climate-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+var frames=new List<float>();
+var marks=new List<object>();
+float epoch=Time.unscaledTime;
+double SkyNow()=>(double)T("OpportunityWorld").GetProperty("SkyTime",F).GetValue(null);
+WorldCalendar.SetDaySeconds(.1f);
+Config.setWorldSpeed("x3",false);
+Call(manager,"FocusMainWorld");
+var bystanders=Enumerable.Range(0,10).Select(i=>Human(ground,0,"听雨"+i)).ToArray();
+async Task Shoot(){
+    var t=Time.unscaledTime-epoch;
+    if(frames.Count==0||t-frames.Last()>=.039f)
+    {
+        Screen.Capture(System.IO.Path.Combine(dir,frames.Count.ToString("D5")+".png"));
+        frames.Add(t);
+    }
+    await Game.NextFrame();
+}
+foreach(int index in Enumerable.Range(0,12))
+{
+    Config.paused=true;
+    var rule=forms.GetValue(index);
+    var key=(string)Read(rule,"Key");
+    fortune.Heaven.Drawn=0;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+    Put(stats,"Charge",0d);
+    int initial=(int)Read(stats,"Delivered");
+    Check((bool)Call(events,"Launch",rule,ground,fortune),"启动 "+key);
+    var sky=skies[skies.Count-1];
+    double start=(double)Read(sky,"Start");
+    int duration=(int)Read(rule,"Months");
+    float size=(float)Read(sky,"Radius");
+    bool wide=(bool)Read(sky,"Global");
+    float far=Math.Min(100,Math.Max(53,size*.78f));
+    float close=wide?29:21;
+    focus.focusOn(new Vector3(ground.x+.5f,ground.y+.5f,0));
+    focus.forceZoom(far);
+    World.world.console.Hide();
+    Tooltip.hideTooltipNow();
+    await Frames(6);
+    marks.Add(new{key,at=frames.Count});
+    Config.paused=false;
+    while(skies.Contains(sky)&&SkyNow()<start+duration+.3)
+    {
+        float age=(float)Read(sky,"Phase");
+        var dest=(Vector2)Call(sky,"Center",age);
+        var zoom=Mathf.SmoothStep(0,1,Mathf.Clamp01((age-.43f)*4));
+        focus.focusOn(new Vector3(Mathf.Lerp(ground.x+.5f,dest.x,zoom),Mathf.Lerp(ground.y+.5f,dest.y,zoom),0));
+        focus.forceZoom(Mathf.Lerp(far,close,zoom));
+        await Shoot();
+    }
+    Config.paused=true;
+    int landed=(int)Read(stats,"Delivered")-initial;
+    Check(landed>0,"落点 "+key);
+    results.Add(new{key,size,landed});
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"index.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{marks,results,frames}));
+}
+await Frames(5);
+return new{dir,results,marks,count=frames.Count,visits=Read(stats,"Visits"),escapes=Read(stats,"Escapes")};

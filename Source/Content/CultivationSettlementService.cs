@@ -68,6 +68,9 @@ public static class CultivationSettlementService
         float resourceRequest = outputRequest * resourcePerWakan;
         float spent = Mathf.Clamp(resource.WithdrawUpTo(in resourceContext, resourceRequest), 0f, resourceRequest);
         float gained = WakanResourceService.Gain(actor, ref xian, spent / resourcePerWakan);
+        if (ReferenceEquals(resource, CultivationResources.WorldWakan) && actor.Base.asset.civ &&
+            actor.Base.current_tile != null && ModClass.I.SubWorldManager?.IsAway(actor.Base) != true)
+            OpportunityWorld.Current.PracticeAt(actor.Base.current_tile, resourceRequest, spent);
         Trace(actor, resource, spent, gained);
         return new CultivationSettlementResult(spent, gained);
     }

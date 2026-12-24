@@ -23,7 +23,11 @@ internal sealed partial class OpportunityWorld
         public double Charge;
         public int Emerged, Delivered, Retired, Rescued, Awakened, Gathered, Changes, Peak;
         public long Sequence;
-        public double Paid;
+        public double Paid, Purified;
+        /// <summary>本源只影响再生能力。月度收支不含脉段间转账。</summary>
+        public double Root = 1, Yield = 1, Recovery, Capacity, Withdrawn, Output, Demand, Shortage, Work, Depletion;
+        public long TideMonths;
+        public int FloodYears, LeanYears, RecoveryYears, DecliningYears, Escapes, Visits, Dispatched, Arrived, Bargains, Pursuits, Blows, Dropped, Captured;
     }
     public Trends Evolution = new();
 
@@ -63,7 +67,7 @@ internal sealed partial class OpportunityWorld
         {
             beast += tide.Wild;
             dirty += tide.Loss + tide.Scar * .25;
-            stir += tide.Bloom + tide.Wild + tide.Loss;
+            stir += tide.Cultivation;
         }
         foreach (var city in world.Cities.Values) wealth += city.Full;
         // 地运是可支用的储备。另取真实脉段充盈和纯度，防止未消耗的账面余额掩盖地表枯竭。
@@ -75,19 +79,23 @@ internal sealed partial class OpportunityWorld
             waste += vein.FillRatio * (1 - vein.Purity);
         }
         double density = field.Sections.Count == 0 ? land / count : flux / field.Sections.Count;
-        double raw = .20 * world.Heaven.Full + .35 * land / count + .45 * density;
-        dirty += waste * 2;
+        double raw = density * (.54 + .46 * e.Root) * (1 - .68 * e.Depletion);
+        dirty += 12 * Math.Sqrt(count) * waste / Math.Max(1, field.Sections.Count);
         double normal = Math.Sqrt(count);
         e.Abundance = first ? raw : e.Abundance + (raw - e.Abundance) / 18;
         e.Decade = first ? raw : e.Decade + (raw - e.Decade) / 120;
         e.Pollution += (Math.Min(1, dirty / (normal * 12)) - e.Pollution) / 18;
         e.Wildlife += (beast / (normal * 6) - e.Wildlife) / 18;
         e.Society += (wealth / Math.Max(1, world.Cities.Count) - e.Society) / 24;
-        e.Activity += (Math.Min(1, stir / (normal * 16)) - e.Activity) / 12;
+        e.Activity += (Math.Min(1, stir / normal + e.Work * .5) - e.Activity) / 12;
         e.Practice += (Beacons.Length - e.Practice) / 24;
         if (world.Month % 12 != 0) return;
         var next = Classify(e.Age, e.Abundance, e.Abundance - e.Decade, e.Pollution, e.Society, e.Wildlife,
             e.Practice, e.Pressure, e.Activity);
+        if ((next & Epoch.Golden) != 0) e.FloodYears++;
+        if ((next & Epoch.Famine) != 0) e.LeanYears++;
+        if ((next & Epoch.Renewal) != 0) e.RecoveryYears++;
+        if ((next & Epoch.Decline) != 0) e.DecliningYears++;
         if (next == e.Age) return;
         int began = (int)(next & ~e.Age);
         e.Age = next; e.Since = world.Month; e.Changes++;

@@ -13,7 +13,8 @@ internal sealed partial class OpportunityWorld
     public sealed class Tide
     {
         public int Tile, Element;
-        public double Bloom, Wild, Loss, Dry, Scar;
+        public double Bloom, Wild, Loss, Dry, Scar, Cultivation, Exhaustion;
+        [JsonIgnore] internal double Capacity, Taken;
         public Wave Active;
         public long MigrateAfter;
         public int Migrants;
@@ -38,6 +39,7 @@ internal sealed partial class OpportunityWorld
         if (death) tide.Loss = Math.Min(60, tide.Loss + strength);
         else if (wild) tide.Wild = Math.Min(60, tide.Wild + strength);
         else tide.Bloom = Math.Min(60, tide.Bloom + strength);
+        if (!death && !wild && actor.asset.civ) tide.Cultivation = Math.Min(20, tide.Cultivation + strength);
         tide.Last = FortuneWorld.Current.Month;
     }
 
@@ -68,10 +70,13 @@ internal sealed partial class OpportunityWorld
             GatherSky(world);
         }
         Flow(world.Month);
-        foreach (var pair in Regions.ToArray())
+        order.Clear();
+        order.AddRange(Regions.Keys);
+        foreach (var key in order)
         {
-            var t = pair.Value;
+            var t = Regions[key];
             var land = world.Land(World.world.tiles_list[t.Tile]);
+            t.Cultivation *= .99;
             t.Wild *= .98;
             t.Loss *= .965;
             t.Bloom *= .98;
@@ -95,7 +100,7 @@ internal sealed partial class OpportunityWorld
                 }
             }
             Waves(t, land, world.Month);
-            if (t.Peak < .1 && t.Dry == 0 && t.Scar == 0 && world.Month - t.Last > 120) Regions.Remove(pair.Key);
+            if (t.Peak < .1 && t.Exhaustion < .001 && t.Cultivation < .02 && t.Dry == 0 && t.Scar == 0 && world.Month - t.Last > 120) Regions.Remove(key);
         }
         foreach (var site in Sites.Values)
         {

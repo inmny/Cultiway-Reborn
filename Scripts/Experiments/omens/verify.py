@@ -11,6 +11,17 @@ sys.path.insert(0, str(HERE.parent))
 from run import read, write, dev, digest, run
 
 CASES = {
+    "provinces": ("save",),
+    "journeys": ("legacy",),
+    "rush": ("legacy",),
+    "sky_reel": ("legacy",),
+    "basins": ("save","legacy"),
+    "fronts": ("legacy",),
+    "weathering": ("legacy",),
+    "plunder": ("save","legacy"),
+    "retreat": ("save","legacy"),
+    "hunt_reel": ("save","legacy"),
+    "wounded_reel": ("save","legacy"),
     "seasons": ("save",),
     "firmament": ("legacy",),
     "riches": ("legacy",),
@@ -40,7 +51,19 @@ CASES = {
 
 def script(key):
     conflict = key in ('betray', 'late')
-    body = read(HERE / (('accord' if conflict else key) + '.script'))
+    base = {
+        'betray':'accord', 'late':'accord', 'wounded_reel':'plunder',
+        'hunt_reel':'plunder', 'retreat':'plunder', 'rush':'journeys',
+    }.get(key, key)
+    body = read(HERE / (base + '.script'))
+    for flag, selected in (
+        ('filming', key in ('hunt_reel', 'wounded_reel')),
+        ('compete', key == 'rush'),
+        ('retreat', key == 'retreat'),
+        ('wounded', key == 'wounded_reel'),
+    ):
+        if selected:
+            body = body.replace(f'bool {flag}=false;', f'bool {flag}=true;')
     parts = (read(HERE / (part + '.inc')) for part in ('people', *CASES[key]))
     return ''.join(parts) + body.replace('__TEMPT__', str(conflict).lower()).replace('__LATE__', str(key == 'late').lower())
 
@@ -112,7 +135,7 @@ def main():
     elif args.case == 'prepare' and args.sample is None:
         parser.error('prepare 需要 --sample 指向社区样本')
     else:
-        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload')] if args.case == 'check' else [args.case]):
+        for case in ([k for k in CASES if k not in ('prepare', 'reload', 'epochs_reload', 'provinces', 'sky_reel', 'hunt_reel', 'wounded_reel', 'rush')] if args.case == 'check' else [args.case]):
             exercise(case, root, args.name, args.sample)
 
 

@@ -17,8 +17,8 @@ internal sealed partial class OpportunityWorld
     {
         if (!WorldChronicle.Active) return 0;
         var parties = actor == null ? new List<Witness>() : WorldChronicle.Context(actor);
-        parties.Add(new Witness(WorldChronicle.Person(site.Founder), site.Name, "founder"));
-        parties.Add(new Witness("estate:" + site.Id, site.Name, "estate"));
+        if (site.Founder > 0) parties.Add(new Witness(WorldChronicle.Person(site.Founder), site.Name, "founder"));
+        parties.Add(site.Lot > 0 ? new Witness("harvest:" + site.Lot, site.Name, "place") : new Witness("estate:" + site.Id, site.Name, "estate"));
         var tile = site.Ground;
         var stamp = actor == null ? new HistoryStamp(World.world.getCurWorldTime(),
             WorldCalendar.Year(World.world.getCurWorldTime()), x: tile.x, y: tile.y) : WorldChronicle.Stamp(actor);

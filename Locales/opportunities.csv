@@ -56,3 +56,7 @@ Cultiway.News.Spring,净魂灵水已经凝成。,Spirit water has matured.
 Cultiway.News.Blank,天生器胚已经凝成。,Natural blank has matured.
 Cultiway.News.Fragment,界石已经凝成。,Realm shard has matured.
 Cultiway.News.Stone,星纹陨铁已经凝成。,Star iron has matured.
+Cultiway.News.HarvestPact,$actor$与同伴约定分采$place$。,$actor$ agreed to share $place$.
+Cultiway.News.HarvestRaid,$actor$出手争夺$place$。,$actor$ moved to seize $place$.
+Cultiway.News.HarvestBreach,$actor$为独占$place$而背盟。,$actor$ broke a pact over $place$.
+Cultiway.News.HarvestSpoils,$actor$夺得$place$。,$actor$ seized $place$.

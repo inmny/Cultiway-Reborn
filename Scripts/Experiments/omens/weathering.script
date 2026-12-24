@@ -1,0 +1,51 @@
+// 固定落点核对落地服务，不修改气运命中结果。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var forms=(Array)T("OpportunityWorld").GetField("Patterns",F).GetValue(null);
+var skies=(IList)Read(events,"Skies");
+object Release(string key)
+{
+    var rule=forms.Cast<object>().Single(f=>(string)Read(f,"Key")==key);
+    fortune.Heaven.Drawn=0;
+    fortune.Heaven.Stock.Value=fortune.Heaven.Stock.Capacity;
+    fortune.Land(ground).Stock.Value=fortune.Land(ground).Stock.Capacity;
+    Check((bool)Call(events,"Launch",rule,ground,fortune),"发生 "+key);
+    var sky=skies[skies.Count-1];
+    return sky;
+}
+var wet=Release("Drizzle");
+WorldWakanService.SetClean(ground.tile_id,0);
+WorldWakanService.SetDirty(ground.tile_id,3f);
+Call(events,"Fall",wet,ground);
+float clean=WorldWakanService.GetClean(ground.tile_id),dirty=WorldWakanService.GetDirty(ground.tile_id);
+Check(clean>.1 && dirty<3,"净化");
+skies.Remove(wet);
+var star=Release("Starfall");
+var spot=World.world.tiles_list.First(t=>t.Type.ground&&!t.Type.block&&!t.hasBuilding()&&
+    (bool)T("Crafting.MineralDeposits").GetMethod("Available",F).Invoke(null,new object[]{t}));
+var law=WorldLawLibrary.world_law_disasters_nature;
+bool prior=law.isEnabled();
+try{
+    law.toggle(false);
+    Call(events,"Fall",star,spot);
+    Check(!spot.hasBuilding(),"关闭仍落矿");
+    law.toggle(true);
+    Call(events,"Fall",star,spot);
+    Check(spot.hasBuilding(),"开启未落矿");
+    var storm=Release("Thunder");
+    Call(events,"Fall",storm,spot);
+    var mineral=T("Crafting.MineralDeposits").GetMethod("Read",F).Invoke(null,new object[]{spot.building});
+    Check(Convert.ToInt32(Read(mineral,"Latest"))==2,"雷性");
+    skies.Remove(storm);
+}finally{law.toggle(prior);}
+skies.Remove(star);
+var pack=Enumerable.Range(0,16).Select(i=>World.world.units.createNewUnit("wolf",ground,pAdultAge:true)).ToArray();
+World.world.units.checkContainer();
+Config.paused=false;await Frames(5);Config.paused=true;
+var rain=Release("Nectar");
+int Count()=>pack.Count(w=>w.GetExtend().HasCultisys<Yao>());
+int before=Count();
+foreach(var wolf in pack)if(!wolf.GetExtend().HasComponent<YaoAwakeningPotential>())wolf.GetExtend().AddComponent(new YaoAwakeningPotential());
+for(int i=0;i<24;i++)Call(events,"Fall",rain,ground);
+int delta=Count()-before;
+Check(delta>0,"兽群未启灵");
+return new{clean,dirty,delta,charged=true,blocked=true,restored=law.isEnabled()==prior};

@@ -81,7 +81,7 @@ internal sealed partial class OpportunityWorld
                 income = baseCost * (natural.Valid ? natural.Health * 1.28 : 0);
             else
             {
-                double support = land?.Full ?? 0;
+                double support = (land?.Full ?? 0) * LocalRecovery(ground.tile_id) * (.5 + .5 * Evolution.Root);
                 if (room.Purpose == SubWorldPurpose.Ecology) support = .94 + support * .24;
                 else support = .86 + support * .45;
                 double desired = baseCost * support;

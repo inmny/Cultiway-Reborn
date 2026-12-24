@@ -1,0 +1,73 @@
+// 只布置地形、成熟物和修士。没有预填参与、工时、协议、敌意或指令。
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+bool compete=false;
+Config.setWorldSpeed(compete?"x1":"x3",false);
+var stats=Read(events,"Evolution");
+var list=new Cultiway.Content.Testing.ExperimentScene();
+Cultiway.Content.Testing.ExperimentScene.Landscape(new Newtonsoft.Json.Linq.JArray(
+    Newtonsoft.Json.Linq.JObject.FromObject(new{area=new[]{ground.x-18,ground.y-18,ground.x+18,ground.y+18},grass=true,clean=8})));
+var applicants=new Newtonsoft.Json.Linq.JArray();
+for(int i=0;i<6;i++)
+    applicants.Add(Newtonsoft.Json.Linq.JObject.FromObject(new{name="行者"+i,x=ground.x+(i<3?-1:1)*(compete?3:6),y=ground.y+(compete?1:2)*(i%3-1),realm=2}));
+list.Populate(applicants);
+World.world.units.checkContainer();
+Config.paused=false;await Frames(8);Config.paused=true;
+if(compete)
+{
+    foreach(var id in list.People.Values)
+    {
+        var actor=World.world.units.get(id);
+        actor.removeTrait("pacifist");actor.removeTrait("honest");actor.addTrait("greedy");actor.addTrait("deceitful");
+        actor.setProfession(UnitProfession.Warrior);
+        actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("sword_iron"),pActor:actor),actor);
+        Learn(actor.GetExtend(),"v4.ice_lance");
+        Learn(actor.GetExtend(),"v4.fireball");
+    }
+    Call(manager,"FocusMainWorld");
+    MoveCamera.instance.focusOn(new Vector3(ground.x+.5f,ground.y+.5f,0));
+    MoveCamera.instance.forceZoom(12);
+    await Frames(14);
+}
+var kind=T("OpportunityWorld").GetNestedType("Prize",F);
+var trial=Call(events,"SeedTreasure",ground,Enum.Parse(kind,compete?"Stone":"Fruit"),1,662);
+WorldWakanService.SetClean(ground.tile_id,50);
+for(int j=0;j<13;j++)Call(events,"Nourish",fortune);
+int initial=(int)Read(trial,"Left");
+var start=World.world.getCurWorldTime();
+Config.paused=false;
+if(compete)
+{
+    var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"rush-"+Guid.NewGuid().ToString("N"));
+    System.IO.Directory.CreateDirectory(dir);
+    float initialFrame=Time.unscaledTime;
+    var times=new List<float>();
+    var trace=new List<object>();
+    var last="";
+    double end=36;
+    while(World.world.getCurWorldTime()-start<end&&times.Count<2400)
+    {
+        var dt=Time.unscaledTime-initialFrame;
+        if(times.Count==0||dt-times.Last()>.039f)
+        {
+            Screen.Capture(System.IO.Path.Combine(dir,times.Count.ToString("D5")+".png"));times.Add(dt);
+        }
+        var current=string.Join("/",new[]{"Dispatched","Arrived","Gathered","Pursuits","Blows","Dropped","Captured"}.Select(k=>Read(stats,k)));
+        if(last!=current)
+        {
+            last=current;
+            trace.Add(new{at=times.Count,state=last});
+        }
+        if((int)Read(stats,"Gathered")>0&&!sites.Values.Cast<object>().Any(site=>(long)Read(site,"Lot")>0))
+            end=Math.Min(end,World.world.getCurWorldTime()-start+2);
+        await Game.NextFrame();
+    }
+    Config.paused=true;
+    await Frames(3);
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"index.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{times,trace}));
+    return new{dir,last,trace,frames=times.Count};
+}
+await Game.WaitUntil(()=>(int)Read(stats,"Gathered")>0||World.world.getCurWorldTime()-start>45,3600);
+Config.paused=true;
+var summary=new{initial,left=Read(trial,"Left"),dispatched=Read(stats,"Dispatched"),arrived=Read(stats,"Arrived"),taken=Read(stats,"Gathered"),partners=Read(stats,"Bargains"),elapsed=World.world.getCurWorldTime()-start};
+Check((int)summary.dispatched>0&&(int)summary.taken>0&&(int)summary.left<initial,Newtonsoft.Json.JsonConvert.SerializeObject(summary));
+return summary;

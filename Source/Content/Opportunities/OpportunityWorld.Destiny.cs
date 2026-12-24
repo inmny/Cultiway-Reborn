@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Extensions;
 using Cultiway.Core;
+using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content;
 
@@ -60,6 +61,20 @@ internal sealed partial class OpportunityWorld
     }
 
     internal void Release(ActorExtend actor)
+    {
+        BeforeLoot(actor.Base);
+        ReleaseMandate(actor);
+    }
+
+    /// <summary>原版致死时先移交战利品再调用死亡逻辑，两处都只取仍在原持有人身上的物件。</summary>
+    internal void BeforeLoot(Actor person)
+    {
+        if (person?.data == null) return;
+        if (sides.TryGetValue(person.id,out var side) && Sites.TryGetValue(side.Site,out var site) && site.Lot > 0)
+            Spill(site,person.GetExtend());
+    }
+
+    private void ReleaseMandate(ActorExtend actor)
     {
         if (!Chosen.Remove(actor.Base.id, out var fate)) return;
         if (fate.Credit <= 0) return;

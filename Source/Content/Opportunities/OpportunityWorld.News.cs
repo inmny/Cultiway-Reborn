@@ -50,6 +50,6 @@ internal sealed partial class OpportunityWorld
         if (!site.Announced.Add(kind)) return;
         var asset = kind == "Reveal" ? WorldLogs.LogPhenomenon :
             kind == "Succession" ? WorldLogs.LogTeaching : WorldLogs.LogExpedition;
-        Notify(asset, kind, site.Ground, actor?.getName(), site.Name, kind is "Reveal" or "Succession");
+        Notify(asset, site.Lot > 0 ? "Harvest" + kind : kind, site.Ground, actor?.getName(), site.Name, kind is "Reveal" or "Succession");
     }
 }

@@ -104,9 +104,9 @@ internal sealed partial class SubWorldSimulation
     }
 
     /// <summary>有裂隙的地域按距离就近结对。主图保存已确定的两端，展开顺序不影响选定的地貌。</summary>
-    internal static void ConnectRifts(SubWorldManager manager)
+    internal static void ConnectRifts(SubWorldManager manager, System.Func<SubWorldRuntime,bool> include = null)
     {
-        var available = manager.Worlds.Where(s => s.Layer is { Parent: 0, Neighbour: 0 } &&
+        var available = manager.Worlds.Where(s => (include == null || include(s)) && s.Layer is { Parent: 0, Neighbour: 0 } &&
             s.Layer.Doors.Count != 0 && s.Layer.Doors.All(d => d.Destination == 0) &&
             s.Layer.Layout.Composition.Nodes.Any(n => n.Kind == RegionSource.Passage)).OrderBy(w => w.InstanceId).ToList();
         while (available.Count >= 2)

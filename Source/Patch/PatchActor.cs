@@ -615,8 +615,15 @@ internal static class PatchActor
         bool __state)
     {
         if (__state) return;
+        Content.OpportunityWorld.Current.BeforeLoot(pDeadUnit);
         __instance.GetExtend().NewKillAction(pDeadUnit, pPrevKingdom);
     }
+
+    /// <summary>约定内的局部冲突不把亲友和军团卷入永久仇恨。原有仇恨仍保留。</summary>
+    [HarmonyPrefix, HarmonyPatch(typeof(Actor), "checkAggroAgainst")]
+    private static bool TemporaryConflict(Actor __instance, Actor pAttackedBy) =>
+        pAttackedBy?.data == null || __instance.data == null ||
+        Content.OpportunityWorld.Relation(__instance.id, pAttackedBy.id) >= 0;
 
     [HarmonyPrefix, HarmonyPatch(typeof(Actor), nameof(Actor.die))]
     private static void killHimself_prefix(Actor __instance, ref bool pDestroy, bool pCountDeath)

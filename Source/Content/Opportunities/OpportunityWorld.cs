@@ -57,6 +57,11 @@ internal sealed partial class OpportunityWorld
     internal static void Initialize(WorldSaveCoordinator saves)
     {
         RegisterGroups();
+        ActorExtend.DamageSettled += (victim, source, lost, _, _) =>
+        {
+            if (source != null && source.isActor() && lost > 0)
+                Current.SurfaceHit(source.a, victim.Base, (int)lost);
+        };
         saves.WorldRestored += () => { Current.RestoreLifetimes(); foreach (var site in Current.Sites.Values) if (!site.Finished) Current.Publish(site); };
         Events.ProductionLifecycle.RegisterCompleted(result =>
         {

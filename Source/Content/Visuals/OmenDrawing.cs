@@ -17,7 +17,7 @@ internal static partial class OmenDrawing
         var manager = ModClass.I.SubWorldManager;
         double now = World.world.getCurWorldTime();
         float t = (float)(now % 6283.1853);
-        Atmosphere(pen,above,world,t,false);
+        Atmosphere(pen, above, world, t, false);
         foreach (var pair in world.Chosen)
         {
             var actor = World.world.units.get(pair.Key);
@@ -52,7 +52,7 @@ internal static partial class OmenDrawing
         }
         foreach (var site in world.Sites.Values)
         {
-            if (site.Published && !site.Finished && manager != null)
+            if ((site.Published || site.Lot > 0) && !site.Finished && manager != null)
                 Expedition(above, site, t);
             if (site.Prepared || site.Closed || site.Charge < .6) continue;
             var tile = site.Ground;
@@ -95,7 +95,7 @@ internal static partial class OmenDrawing
     {
         float scale = Mathf.Clamp(World.world.camera.orthographicSize / 36f, 1.25f, 4.5f);
         var manager = ModClass.I.SubWorldManager;
-        Atmosphere(pen,pen,world,t,true);
+        Atmosphere(pen, pen, world, t, true);
         // 兴盛的学脉以两页金简记在真实授业地。仅在开宗和年度复核时重建目录。
         foreach (int marker in world.Beacons)
         {
@@ -154,6 +154,7 @@ internal static partial class OmenDrawing
         }
         foreach (var site in world.Sites.Values)
         {
+            if (site.Lot > 0 && !site.Finished) Expedition(pen, site, t, scale);
             if (!site.Published || site.Closed) continue;
             var tile = site.Ground;
             var pos = new Vector2(tile.x + .5f, tile.y + .5f);
@@ -192,15 +193,23 @@ internal static partial class OmenDrawing
         }
     }
 
-    private static void Expedition(MapSpriteEffects pen, OpportunityWorld.Site site, float t)
+    private static void Expedition(MapSpriteEffects pen, OpportunityWorld.Site site, float t, float scale = 1)
     {
         var manager = ModClass.I.SubWorldManager;
-        var space = manager.Get(site.Space);
-        Vector2 origin = manager.WorldBounds(site.Space).min;
-        if (!SpatialVisualEffects.IsRelevant(manager.WorldBounds(site.Space).center, space.MapData.Width)) return;
+        bool surface = site.Lot > 0;
+        var space = surface ? null : manager.Get(site.Space);
+        if (!surface && (space == null || !SpatialVisualEffects.IsRelevant(manager.WorldBounds(site.Space).center, space.MapData.Width))) return;
+        Vector2 origin = surface ? Vector2.zero : manager.WorldBounds(site.Space).min;
         bool Point(long id, out Vector2 p)
         {
             p = default;
+            if (surface)
+            {
+                var person = World.world.units.get(id);
+                if (person?.data == null || !person.isAlive() || manager.IsAway(person)) return false;
+                p = person.current_position + Vector2.up * 1.6f;
+                return true;
+            }
             if (id <= 0 || !manager.TryGetVisitor(id, out var world, out var local) || world != site.Space || !space.TryGetActor(local, out var actor)) return false;
             p = origin + actor.GetComponent<Core.Components.Position>().v2 + Vector2.up * 1.6f;
             return true;
@@ -222,6 +231,23 @@ internal static partial class OmenDrawing
         foreach (var pair in site.Agreements)
             if (pair.Defector == 0) Thread(pair.Bearer, pair.Reader, new Color(.48f, 1, .92f));
         Thread(site.Raider, site.Target, new Color(1, .36f, .16f));
+        if (surface)
+        {
+            Vector2 seat;
+            bool free = site.DroppedAt >= 0 && site.HasItem;
+            if (free)
+            {
+                var tile = World.world.tiles_list[site.DroppedAt];
+                seat = new Vector2(tile.x + .5f, tile.y + .5f);
+            }
+            else if (!Point(site.Keeper, out seat)) return;
+            else seat += Vector2.up * 1.6f;
+            seat += Vector2.up * (.24f * Mathf.Sin(3 * t));
+            pen.Stamp(RealmSeal(2), seat, 2.8f * scale, Gold);
+            var piece = Nature.NaturalPictures.HarvestSite(new Crafting.NaturalForm(site.NaturalCode), false, 1);
+            if (piece != null) pen.Add(piece, seat, 2.1f * scale / Mathf.Max(.01f, piece.bounds.size.y), Color.white);
+            return;
+        }
         if (site.DroppedAt >= 0 && site.HasItem && ArtifactAppearanceRenderer.GetWorldSprite(site.Treasure) is { } icon)
         {
             Vector2 ground = origin + (Vector2)space.GetTileCenter(site.DroppedAt);

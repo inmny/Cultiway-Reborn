@@ -26,19 +26,36 @@ internal sealed partial class OpportunityWorld
     internal static Transfer[] Compute(Transfer[] entries, bool parallel)
     {
         var next = new Transfer[entries.Length];
-        if (parallel) Parallel.For(0, entries.Length, i => next[i] = entries[i].Proposed());
-        else for (int i = 0; i < entries.Length; i++) next[i] = entries[i].Proposed();
+        Project(entries, next, entries.Length, parallel);
         return next;
     }
+
+    private static void Project(Transfer[] entries, Transfer[] next, int count, bool parallel)
+    {
+        if (parallel) Parallel.For(0, count, i => next[i] = entries[i].Proposed());
+        else for (int i = 0; i < count; i++) next[i] = entries[i].Proposed();
+    }
+
+    [JsonIgnore] private readonly List<(Tide from, int tile)> routes = new();
+    [JsonIgnore] private readonly List<int> order = new();
+    [JsonIgnore] private Transfer[] pending = Array.Empty<Transfer>(), proposals = Array.Empty<Transfer>();
 
     /// <summary>一处每月向一条实际下游或相邻陆地支路扩散，交换总量按接收能力截断。</summary>
     private void Flow(long month)
     {
-        var lines = new List<(Tide from, int tile, Transfer input)>();
-        var field = WorldboxGame.I.SpiritVeins;
-        foreach (var entry in Regions.OrderBy(e => e.Key))
+        routes.Clear();
+        order.Clear();
+        if (pending.Length < Regions.Count)
         {
-            var source = entry.Value;
+            pending = new Transfer[Regions.Count * 2];
+            proposals = new Transfer[pending.Length];
+        }
+        order.AddRange(Regions.Keys);
+        order.Sort();
+        var field = WorldboxGame.I.SpiritVeins;
+        foreach (int key in order)
+        {
+            var source = Regions[key];
             source.Downstream = -1;
             if (source.Peak < 6) continue;
             var point = World.world.tiles_list[source.Tile];
@@ -48,7 +65,7 @@ internal sealed partial class OpportunityWorld
             if (vein?.DownstreamSectionIds.Length > 0)
             {
                 var next = field.GetSection(vein.DownstreamSectionIds[index % vein.DownstreamSectionIds.Length]);
-                if (next != null && Cell(World.world.tiles_list[next.CenterTileId]) != entry.Key) target = next.CenterTileId;
+                if (next != null && Cell(World.world.tiles_list[next.CenterTileId]) != key) target = next.CenterTileId;
             }
             double rate = target >= 0 ? Math.Min(1, Math.Max(0, vein.Patency)) : .36;
             if (target < 0)
@@ -58,19 +75,20 @@ internal sealed partial class OpportunityWorld
                 if (adjacent == null || !adjacent.Type.ground) continue;
                 target = adjacent.tile_id;
             }
-            lines.Add((source, target, new Transfer(source.Bloom, source.Wild, source.Loss, rate)));
+            pending[routes.Count] = new Transfer(source.Bloom, source.Wild, source.Loss, rate);
+            routes.Add((source, target));
         }
-        if (lines.Count == 0) return;
-        var proposals = Compute(lines.Select(i => i.input).ToArray(), lines.Count >= 128);
+        if (routes.Count == 0) return;
+        Project(pending, proposals, routes.Count, routes.Count >= 128);
         static void Move(ref double from, ref double to, double desired)
         {
             double amount = Math.Min(from, Math.Min(Math.Max(0, 60 - to), desired));
             from -= amount;
             to += amount;
         }
-        for (int i = 0; i < lines.Count; i++)
+        for (int i = 0; i < routes.Count; i++)
         {
-            var (from, tile, _) = lines[i];
+            var (from, tile) = routes[i];
             int key = Cell(World.world.tiles_list[tile]);
             if (!Regions.TryGetValue(key, out var to))
                 Regions.Add(key, to = new Tide { Tile = tile, Last = month, Element = from.Element });
@@ -105,7 +123,7 @@ internal sealed partial class OpportunityWorld
         Phase(Wave.Loss, t.Loss);
         if (land != null)
         {
-            t.Dry = Math.Max(0, Math.Min(30, t.Dry + (land.Full < .08 ? 1 : -2)));
+            t.Dry = Math.Max(0, Math.Min(30, t.Dry + (land.Full < .08 || t.Exhaustion > .74 ? 1 : -2)));
             Phase(Wave.Drought, t.Dry);
             if (t.Dry >= 12) t.Bloom *= .8;
         }

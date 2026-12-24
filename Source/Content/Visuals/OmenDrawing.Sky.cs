@@ -32,6 +32,26 @@ internal static partial class OmenDrawing
         return cloud.Capture();
     }
 
+    /// <summary>由密到疏的光幕。局部画稿沿带宽拼接，避免远景只剩一排等长光针。</summary>
+    private static readonly PixelImage Curtain = LightSheet();
+    private static PixelImage LightSheet()
+    {
+        var sheet = new PixelSurface(48, 32);
+        sheet.Shade(new PixelRect(0, 0, 48, 32), (x, y) =>
+        {
+            float u = x / 47f, v = y / 31f;
+            float wave = .15f + .07f * Mathf.Sin(u * 6.28f);
+            float depth = v - wave;
+            if (depth < 0) return null;
+            float grain = Mathf.PerlinNoise(u * 9, 1.6f);
+            float edge = Mathf.Sin(u * Mathf.PI);
+            float a = edge * Mathf.Pow(Mathf.Max(0, 1 - depth * 1.25f), 2) * (.56f + grain);
+            if (depth < .04f) return new Rgba32(229, 255, 255, (byte)(213 * edge));
+            return new Rgba32(168, 255, 223, (byte)(Mathf.Clamp01(a) * 174));
+        });
+        return sheet.Capture();
+    }
+
     private static readonly PixelImage Sun = Sphere(false), Luna = Sphere(true), Shade = SoftDisc();
 
     /// <summary>阴影半径有八级像素渐隐。边缘保留通透度以免遮蔽主图人物。</summary>
@@ -78,26 +98,84 @@ internal static partial class OmenDrawing
         foreach (var sky in world.Skies)
         {
             var rule = sky.Rule;
-            float age = sky.Phase, radius = rule.Radius;
+            float age = sky.Phase, radius = sky.Radius;
             var center = sky.Center(age);
-            if (!SpatialVisualEffects.IsRelevant(center, radius * 2, map)) continue;
+            if (!sky.Global && !SpatialVisualEffects.IsRelevant(center, radius * 2, map)) continue;
             float opacity = Mathf.SmoothStep(0, 1, Mathf.Clamp01(Mathf.Min(age, 1 - age) * 10));
             Color ink = rule.Has(Gift.Dirty) ? new Color(1, .23f, .19f) : rule.Has(Gift.Hot) ? new Color(1, .65f, .19f) :
                 rule.Draw(Figure.Cut) ? new Color(.73f, .45f, 1) : rule.Has(Gift.Insight) ? new Color(.66f, .55f, 1) :
                 rule.Has(Gift.Growth) ? new Color(.47f, 1, .83f) : new Color(.49f, .77f, 1);
             Color rim = Color.Lerp(ink, Color.white, .65f);
             var apex = center + Vector2.up * (map ? 4 : 5.3f);
-            low.Stamp(Shade, center, 2.5f * radius, Fade(new Color(.07f, .06f, .17f), opacity * .47f));
-            for (int j = 0; j < 6; j++)
-                Arc(low, center, radius, .93f, j * 1.0472f + t * .052f, .86f, map ? 5 : 12, .88f * lens, Fade(ink, opacity * .58f));
+            var tilt = Quaternion.Euler(0, 0, sky.Angle * Mathf.Rad2Deg + 90);
+            bool occult = rule.Draw(Figure.Disk) && rule.Draw(Figure.Cut);
+            float peak = Mathf.Sin(age * Mathf.PI);
+            var dusk = occult ? new Color(.025f, .04f, .12f) :
+                rule.Has(Gift.Hot) ? new Color(1, .59f, .18f) :
+                rule.Has(Gift.Dirty) ? new Color(.65f, .045f, .1f) : new Color(.075f, .09f, .23f);
+            if (sky.Global)
+            {
+                var size = new Vector2(MapBox.width, MapBox.height);
+                low.Add(Shade, size * .5f, size * 3, Fade(dusk, opacity * peak * (occult ? .72f : .38f)), Quaternion.identity);
+            }
+            low.Add(Shade, center, new Vector2(2.25f, 2.25f * sky.Depth) * radius, Fade(dusk, opacity * (occult ? .87f : .53f)), tilt);
+            // 风带横切前进方向，近处留出空隙看人和地面。远处交叠的阴面勾出云锋。
+            if (sky.Band && !rule.Has(Gift.Opening))
+            {
+                for (int j = 0; j < (rule.Has(Gift.Insight) ? 96 : 28); j++)
+                {
+                    float x = (j + .5f) / (rule.Has(Gift.Insight) ? 48 : 14) - 1;
+                    float y = .42f * Mathf.Sin(x * 6 + t * .18f) + .19f * Mathf.Sin(x * 12f + t * .23f);
+                    var p = sky.At(age, x, y);
+                    float intensity = opacity * sky.Strength(age, p);
+                    float width = Mathf.Clamp(radius * .38f, 6, 35) * (1 + .17f * Mathf.Sin(j * 7.41f));
+                    low.Stamp(Shade, p, width * 2, Fade(rule.Has(Gift.Insight) ? ink : dusk,
+                        (rule.Has(Gift.Insight) ? .038f : .24f) * intensity));
+                    if (rule.Has(Gift.Insight))
+                    {
+                        float ripple = Mathf.Sin(7 * x - t * .35f);
+                        float crest = Mathf.Sin(19 * x + t * .21f);
+                        float h = (7 + 2 * ripple + 1.4f * crest) * Mathf.Sqrt(lens);
+                        var aurora = rule.Draw(Figure.Conjunction) ? new Color(.15f, 1, .74f) : new Color(.91f, .63f, 1);
+                        var hue = Color.Lerp(ink, aurora, .5f + .46f * ripple);
+                        var foot = p + Vector2.up * (2 + 1.35f * crest);
+                        high.Add(Curtain, foot + Vector2.up * h * .25f, new Vector2(radius * .095f, h * 1.65f),
+                            Fade(hue, .66f * intensity), Quaternion.Euler(0, 0, ripple * 14));
+                        high.Stamp(Stream, foot + Vector2.up * h * .32f, h, Fade(hue, intensity * (.21f + .16f * crest)), 77 + ripple * 8);
+                        if (j % 3 == 1) high.Stamp(Star, foot, .68f * lens, Fade(rim, intensity));
+                    }
+                    if (rule.Draw(Figure.Fork | Figure.Rain))
+                    {
+                        high.Stamp(StormBanks[j % 3], p + Vector2.up * 4, width,
+                            Fade(rule.Draw(Figure.Fork) ? Color.white : rim, intensity * (rule.Draw(Figure.Fork) ? (map ? .65f : .34f) : .28f)));
+                        if (rule.Draw(Figure.Fork) && j % 4 == 1)
+                        {
+                            float flash = Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * 2.8f + j * 5)), 14);
+                            if (flash > .15f) Fissure(high, p + Vector2.up * 4, width * .38f, t, ink, flash * intensity, true, sky.Cross);
+                        }
+                    }
+                }
+            }
+            if (rule.Draw(Figure.Disk | Figure.Moon))
+            {
+                // 同一日月相位控制地表明暗和投在地面的冷暖光。
+                var light = rule.Has(Gift.Dirty) ? ink : Gold;
+                for (int j = 0; j < 12; j++)
+                {
+                    float u = (j - 5.5f) / 6;
+                    var p = center + Vector2.right * (radius * .85f * u) + Vector2.up * Mathf.Sin(2 * u + t * .17f) * radius * .22f;
+                    low.Add(Shade, p, new Vector2(.61f, 1.9f) * radius, Fade(light, opacity * .13f * (1 - Mathf.Abs(u)) * (occult ? 1 - peak : 1)),
+                        Quaternion.Euler(0, 0, 18 + u * 14));
+                }
+            }
             if (rule.Draw(Figure.Fork) && !rule.Draw(Figure.Cut))
             {
                 for (int j = 0; j < 9; j++)
                 {
                     float u = (j * 5 % 9 - 4) * .24f;
                     var head = apex + new Vector2(u * 12 + Mathf.Sin(j + t * .51f) * 1.7f, Mathf.Sin(j * 4.1f + t * .42f) * 1.6f + 2 - u * u * 3);
-                    float size = (10 - u * u * 4 + Mathf.Sin(4 * j)) * lens;
-                    high.Stamp(StormBanks[j % 3], head, size, Fade(Color.white, opacity));
+                    float size = (9 - u * u * 4 + Mathf.Sin(4 * j)) * lens;
+                    high.Stamp(StormBanks[j % 3], head, size, Fade(Color.white, opacity * .87f));
                     if (j % 2 == 0) high.Stamp(Shade, head - Vector2.up * .54f, size * .72f,
                         Fade(rim, opacity * (.08f + .52f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(3 * t + j)), 8))));
                 }
@@ -108,7 +186,7 @@ internal static partial class OmenDrawing
                 {
                     float u = i / 47f, v = u * 9 + t * .57f;
                     float wave = Mathf.Sin(v) + .55f * Mathf.Sin(2.2f * v);
-                    var edge = apex + new Vector2((u - .5f) * radius * 1.85f, wave * 1.75f + 1.6f);
+                    var edge = sky.At(age, (u - .5f) * 1.85f, .2f * Mathf.Sin(9 * u + t * .22f)) + Vector2.up * (wave * 1.75f + 6.8f);
                     float strength = opacity * Mathf.Sin(u * Mathf.PI);
                     if (rule.Draw(Figure.Veil) && !rule.Draw(Figure.Moon | Figure.Fork))
                     {
@@ -124,7 +202,7 @@ internal static partial class OmenDrawing
                         high.Stamp(Stream, trail, lens * 1.7f, Fade(rim, strength * .59f), wave * 15);
                         high.Stamp(Star, trail - Vector2.up * Mathf.Repeat(i * 7.37f - t, 7), .4f * lens, Fade(Gold, strength));
                     }
-                    if (i % 3 == 0 && !rule.Draw(Figure.Fork))
+                    if (i % 3 == 0 && !rule.Draw(Figure.Fork) && !sky.Band)
                     {
                         high.Stamp(CultivationInk.Cloud, edge - Vector2.up * .35f, 3.6f * lens, Fade(Color.black, .17f * strength));
                         high.Stamp(CultivationInk.Cloud, edge, 3.6f * lens, Fade(ink, .42f * strength));
@@ -134,7 +212,7 @@ internal static partial class OmenDrawing
             if (rule.Draw(Figure.Disk | Figure.Moon))
             {
                 bool both = rule.Draw(Figure.Disk) && rule.Draw(Figure.Moon);
-                float size = 5.5f * lens;
+                float size = (map ? Mathf.Max(6.5f * lens, radius * .19f) : 7.8f);
                 var shift = both ? Vector2.right * (rule.Draw(Figure.Cut) ? (age - .5f) * size * 2.7f : .65f * size) : Vector2.zero;
                 var day = apex - (rule.Draw(Figure.Cut) ? Vector2.zero : shift);
                 if (rule.Draw(Figure.Disk))
@@ -155,9 +233,9 @@ internal static partial class OmenDrawing
                     high.Stamp(Luna, apex + shift, size, Fade(stone, opacity));
                 }
             }
-            if (rule.Draw(Figure.Conjunction | Figure.Ring))
+            if (rule.Draw(Figure.Conjunction))
             {
-                float band = 6.4f * lens;
+                float band = Mathf.Max(7.4f * lens, radius * (map ? .37f : .19f));
                 for (int j = 0; j < 5; j++)
                 {
                     float a = j * 1.256637f + t * .14f;
@@ -171,7 +249,7 @@ internal static partial class OmenDrawing
                 }
             }
             if (rule.Draw(Figure.Cut) && !rule.Draw(Figure.Disk))
-                Fissure(high, center, 8 * lens, t * .32f, ink, opacity);
+                Fissure(high, center, radius * (.36f + .49f * peak), t * .32f, ink, opacity, false, sky.Cross);
             for (int j = 0; j < sky.Count; j++)
             {
                 float u = age * sky.Count - j + .5f;
@@ -192,7 +270,12 @@ internal static partial class OmenDrawing
                     }
                 }
                 if (rule.Draw(Figure.Fork) && u > .63f && u < 1.32f)
-                    Fissure(high, at + Vector2.up * 5, 5, t, ink, opacity, !rule.Draw(Figure.Cut));
+                {
+                    float spark = Mathf.Clamp01(1 - Mathf.Abs(1 - u) * 3.1f);
+                    float height = rule.Draw(Figure.Cut) ? 5 : 8 * Mathf.Sqrt(lens);
+                    low.Stamp(Shade, at, 19 * lens, Fade(rim, spark * .85f * opacity));
+                    Fissure(high, at + Vector2.up * height, height, t, ink, opacity * (.27f + .73f * spark), !rule.Draw(Figure.Cut));
+                }
                 if (u >= 1)
                     Arc(low, at, lens * (.55f + (u - 1) * 5), .48f, t, 6.28f, 19, .55f * lens, Fade(rim, (1.55f - u) * 1.7f));
             }
@@ -200,7 +283,8 @@ internal static partial class OmenDrawing
                 for (int j = 0; j < 64; j++)
                 {
                     float h = Mathf.Repeat(j * .618f - t * (.48f + .023f * (j % 7)), 1);
-                    var pos = center + Orbit(j * 2.4f, radius * Mathf.Sqrt(j / 64f), .69f) + Vector2.up * (h * 9 - 2);
+                    var spread = Orbit(j * 2.4f, Mathf.Sqrt(j / 64f), 1);
+                    var pos = sky.At(age, spread.x, spread.y) + Vector2.up * (h * 9 - 2);
                     if (rule.Draw(Figure.Streak))
                     {
                         if (j % 4 != 0) continue;
@@ -276,9 +360,11 @@ internal static partial class OmenDrawing
     }
 
     /// <summary>弯折路径沿局部切线画边，宽度独立于段长，细枝向两端收束。</summary>
-    private static void Fissure(MapSpriteEffects pen, Vector2 center, float radius, float t, Color ink, float opacity, bool arc = false)
+    private static void Fissure(MapSpriteEffects pen, Vector2 center, float radius, float t, Color ink, float opacity, bool arc = false, Vector2 axis = default)
     {
-        var point = center - Vector2.up * radius;
+        if (axis.sqrMagnitude < .1f) axis = Vector2.up;
+        Vector2 across = new(axis.y, -axis.x);
+        var point = center - axis * radius;
         float phase = arc ? Mathf.Floor(t * 7) : t * .56f;
         Color edge = Color.Lerp(ink, Color.white, .62f);
         void Stroke(Vector2 a, Vector2 b, float width, Color color)
@@ -287,27 +373,30 @@ internal static partial class OmenDrawing
             pen.Add(Stream, (a + b) * .5f, new Vector2(step.magnitude * 1.55f, width), Fade(color, opacity),
                 Quaternion.Euler(0, 0, Mathf.Atan2(step.y, step.x) * Mathf.Rad2Deg));
         }
-        for (int i = 1; i <= 24; i++)
+        int steps = arc ? 24 : Mathf.Clamp(Mathf.CeilToInt(radius * 1.65f), 24, 144);
+        float thickness = Mathf.Min(radius, 14f);
+        for (int i = 1; i <= steps; i++)
         {
-            float u = i / 24f;
+            float u = i / (float)steps;
             float pulse = Mathf.Sin(u * Mathf.PI);
-            float kink = (.115f * Mathf.Sin(i * .66f + phase) + .048f * Mathf.Sin(i * 4.62f + phase)) * pulse;
-            var next = center + new Vector2(radius * kink, radius * (2 * u - 1));
-            float w = radius * (arc ? .037f : .017f + .22f * pulse * pulse);
-            Stroke(point, next, w + radius * .18f, ink * .84f);
-            Stroke(point, next, w + radius * .09f, edge);
+            float kink = (.094f * Mathf.Sin(u * 15.84f + phase) + .024f * Mathf.Sin(u * 54 + phase * 1.3f) +
+                .018f * Mathf.Sin(i * 4.62f + phase)) * pulse;
+            var next = center + across * (radius * kink) + axis * (radius * (2 * u - 1));
+            float w = thickness * (arc ? .037f : .012f + .134f * pulse * pulse);
+            Stroke(point, next, w + thickness * .117f, ink * .84f);
+            Stroke(point, next, w + thickness * .052f, edge);
             Stroke(point, next, w, arc ? Color.white : new Color(.12f, .045f, .24f));
-            if (i % 4 == 0)
+            if (i % (steps / 6) == 0)
             {
                 var b = point;
                 for (int j = 0; j < 5; j++)
                 {
-                    var a = b + new Vector2((i % 8 == 0 ? 1 : -1) * radius * .065f, radius * (.058f * Mathf.Sin(j * 4 + i) - .036f));
-                    Stroke(b, a, radius * (.05f - .009f * j), j == 0 ? Color.white : ink);
+                    var a = b + across * ((i % 8 == 0 ? 1 : -1) * radius * .065f) + axis * (radius * (.058f * Mathf.Sin(j * 4 + i) - .036f));
+                    Stroke(b, a, thickness * (.05f - .009f * j), j == 0 ? Color.white : ink);
                     b = a;
                 }
             }
-            if (i % 3 == 0) pen.Stamp(Star, next + Vector2.right * w * .42f, .09f * radius, Fade(Color.white, opacity));
+            if (i % 3 == 0) pen.Stamp(Star, next + across * w * .42f, .063f * thickness, Fade(Color.white, opacity * pulse));
             point = next;
         }
     }

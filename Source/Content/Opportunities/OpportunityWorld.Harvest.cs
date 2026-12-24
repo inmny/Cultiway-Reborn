@@ -33,6 +33,9 @@ internal sealed partial class OpportunityWorld
         [JsonIgnore] internal WorldTile Ground => World.world.tiles_list[Tile];
         [JsonIgnore] internal NaturalForm Form => new(Code);
         [JsonIgnore] internal double Next;
+        [JsonIgnore] internal readonly HashSet<long> Travelling = new();
+        [JsonIgnore] internal double Signal;
+        public double Decide;
         [JsonIgnore] private string part;
         /// <summary>批次使用的部位键。不会因语言、头像或库存顺序变化而改变。</summary>
         [JsonIgnore] internal string Part => part ??= "sky." + Kind;
@@ -60,6 +63,7 @@ internal sealed partial class OpportunityWorld
         return sources.TryGetValue(tile.tile_id, out var source) && source == benefit ? .72f : 0;
     }
     [JsonIgnore] private readonly List<Actor> seekers = new();
+    [JsonIgnore] private readonly List<long> workers = new(24);
 
     /// <summary>落点直接进入地表。额外作用沿用原版雷击、灵脉、材料和修炼入口。</summary>
     private void Fall(Sky sky, WorldTile tile)
@@ -73,10 +77,11 @@ internal sealed partial class OpportunityWorld
         }
         if (rule.Draw(Figure.Fork) && rule.Has(Gift.Charge) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
             MapBox.spawnLightningSmall(tile, .25f, null);
-        for (int y = -2; y <= 2; y++)
-            for (int x = -2; x <= 2; x++)
+        int radius = Mathf.Clamp(Mathf.RoundToInt(sky.Radius * .105f), 2, 7);
+        for (int y = -radius; y <= radius; y++)
+            for (int x = -radius; x <= radius; x++)
             {
-                if (x * x + y * y > 4) continue;
+                if (x * x + y * y > radius * radius) continue;
                 var ground = World.world.GetTile(tile.x + x, tile.y + y);
                 if (ground == null) continue;
                 int id = ground.tile_id;
@@ -127,13 +132,6 @@ internal sealed partial class OpportunityWorld
                     YaoBeasts.YaoAwakeningService.TryAwakenByRain(owner);
             }
         }
-        if (rule.Has(Gift.Opening))
-        {
-            foreach (var site in Sites.Values)
-                if (!site.Prepared && !site.Closed && !site.Published && sky.Cover(site.Ground) > 0)
-                    site.Charge = Math.Min(1, site.Charge + .08);
-            SubWorlds.SubWorldSimulation.ConnectRifts(ModClass.I.SubWorldManager);
-        }
         int cell = Cell(tile);
         if (!Regions.TryGetValue(cell, out var tide)) Regions[cell] = tide = new Tide { Tile = tile.tile_id, Element = rule.Element };
         tide.Last = FortuneWorld.Current.Month;
@@ -169,7 +167,16 @@ internal sealed partial class OpportunityWorld
     private void Ripen(Sky sky)
     {
         if (sky.Rule.Prize == Prize.None) return;
+        // 沉降确有落点时，按实际轨迹选择可以孕育的地块。
         var at = sky.Origin;
+        for (int i = 0; i < sky.Hits; i++)
+        {
+            var p = sky.Point((i + sky.Hits / 2) % sky.Hits);
+            var t = World.world.GetTile((int)p.x, (int)p.y);
+            if (t == null || !t.Type.ground || t.Type.block || t.Type.damage_units || t.hasBuilding()) continue;
+            at = t;
+            break;
+        }
         if (at.Type.ground && !at.Type.block) SeedTreasure(at, sky.Rule.Prize, sky.Rule.Element, sky.Seed);
     }
 
@@ -200,7 +207,9 @@ internal sealed partial class OpportunityWorld
     }
 
     /// <summary>在场、仍有实物且工时有效才允许领取，沿用原有材料消耗与实物历史。</summary>
-    internal bool Claim(DepositLot f, Actor actor)
+    internal bool Claim(DepositLot f, Actor actor) => Collect(f, actor, null);
+
+    private bool Collect(DepositLot f, Actor actor, List<Actor> participants)
     {
         if (!f.Ripe || f.Left <= 0 || !Finds.Contains(f) || !Near(f, actor) || actor.has_attack_target) return false;
         long id = actor.id;
@@ -251,7 +260,8 @@ internal sealed partial class OpportunityWorld
         f.Left--; f.Helpers[id] = -1;
         Evolution.Gathered++;
         HistoryFacts.Item(actor, piece, "Gather");
-        Autonomy.SupplyOrders.Offer(actor, piece);
+        if (participants == null || participants.Count == 1 || !Convene(f, actor, piece, participants))
+            Autonomy.SupplyOrders.Offer(actor, piece);
         return true;
     }
 
@@ -278,40 +288,87 @@ internal sealed partial class OpportunityWorld
         return held < 100 || owner.Base.city is { } city && Autonomy.SupplyOrders.WantsMaterial(city.id, f.Form.Ore);
     }
 
+    /// <summary>远行计划已经包含四秒采集。完成回执按原人物编号计入，不再要求他站在原地等两次扫描。</summary>
+    private bool Visit(DepositLot lot, Actor person)
+    {
+        long id = person.id;
+        if (lot.Travelling.Count >= 4 || lot.Travelling.Contains(id) ||
+            !SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, person, lot.Ground)) return false;
+        if (!MainWorldActorTasks.Instance.TryJourney(person, lot.Ground, true, result =>
+        {
+            lot.Travelling.Remove(id);
+            if (result != ActorTaskResult.Completed || !ReferenceEquals(this, Current) || lot.Left <= 0 ||
+                person?.data == null || person.id != id || !Near(lot, person) ||
+                lot.Helpers.Count >= 24 && !lot.Helpers.ContainsKey(id) || lot.Helpers.GetValueOrDefault(id) < 0) return;
+            lot.Helpers[id] = Math.Max(2, lot.Helpers.GetValueOrDefault(id));
+            lot.Next = 0;
+            Evolution.Arrived++;
+        })) return false;
+        lot.Travelling.Add(id);
+        Evolution.Dispatched++;
+        return true;
+    }
+
+    /// <summary>先看实际在场者，再低频看周围。消息能传多远取决于成熟与否和剩余份额。</summary>
+    private IEnumerable<Actor> Participants(DepositLot lot, double now)
+    {
+        workers.Clear();
+        workers.AddRange(lot.Helpers.Keys);
+        foreach (long id in workers)
+            if (World.world.units.get(id) is { } member && Near(lot, member)) yield return member;
+        if (now < lot.Signal) yield break;
+        lot.Signal = now + (lot.Ripe ? 8 : 16);
+        int radius = lot.Ripe ? (lot.Left == 1 ? 56 : 38) : 23;
+        int read = 0;
+        foreach (var candidate in Finder.getUnitsFromChunk(lot.Ground, 4, radius))
+        {
+            if (++read > 192) break;
+            if (candidate?.data == null || !candidate.asset.civ ||
+                lot.Helpers.ContainsKey(candidate.id) && Near(lot, candidate)) continue;
+            yield return candidate;
+        }
+    }
+
     /// <summary>由原有远行任务抵达。实到者做工，按出力与个人气运排定首取；每个身份一份。</summary>
     internal void Seek(double now)
     {
+        ResolveFields(now);
         foreach (var f in Finds)
         {
             if (f.Left <= 0 || f.Next > now || f.Stored < f.Need * .7f) continue;
             f.Next = now + 8;
             seekers.Clear();
             int free = 4;
-            foreach (var actor in Finder.getUnitsFromChunk(f.Ground, 2, 23).Take(96))
+            foreach (var actor in Participants(f, now))
             {
-                if (actor?.data == null || !actor.asset.civ || actor.has_attack_target || !actor.isAdult() ||
+                if (actor?.data == null || sides.ContainsKey(actor.id) || !actor.asset.civ || actor.has_attack_target || !actor.isAdult() ||
                     ControllableUnit.isControllingUnit(actor) || ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _) ||
                     !actor.TryReadExtend(out var owner) || !owner.HasCultisys<Xian>() || f.Helpers.GetValueOrDefault(actor.id) < 0 || !Needs(owner, f)) continue;
                 f.Next = now + 2;
                 if (Near(f, actor))
                 {
                     if (f.Helpers.Count >= 24 && !f.Helpers.ContainsKey(actor.id)) continue;
-                    f.Helpers[actor.id] = Math.Min(12, f.Helpers.GetValueOrDefault(actor.id) + 1);
+                    int done = f.Helpers.GetValueOrDefault(actor.id);
+                    if (done >= 0) f.Helpers[actor.id] = Math.Min(12, done + 1);
                     if (f.Helpers[actor.id] >= 2) seekers.Add(actor);
                 }
-                else if (free > 0 && SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, f.Ground) &&
-                    MainWorldActorTasks.Instance.TryJourney(actor, f.Ground, true, _ => { })) free--;
+                else if (free > 0 && Visit(f, actor)) free--;
                 if (seekers.Count >= 10) break;
             }
             if (!f.Ripe || seekers.Count == 0) { seekers.Clear(); continue; }
+            if (seekers.Count == 1 && f.Travelling.Count > 0)
+            {
+                if (f.Decide <= 0) f.Decide = now + 4;
+                if (now < f.Decide) continue;
+            }
             chances.Clear(); tickets.Clear();
             foreach (var actor in seekers)
             {
                 var chance = new Fortune(actor.GetExtend(), FortuneUse.Discovery);
                 chances.Add(chance);
-                tickets.Add(new FortuneBid(actor.id, 1 + f.Helpers[actor.id] * .1, chance.Influence));
+                tickets.Add(new FortuneBid(actor.id, 1 + f.Helpers[actor.id] * .1 + (actor.city != null && Autonomy.SupplyOrders.WantsMaterial(actor.city.id, f.Form.Ore) ? .4 : 0), chance.Influence));
             }
-            AwardIndex(tickets, chances, 0, f.Id, f.Left, i => Claim(f, seekers[i]), out _);
+            AwardIndex(tickets, chances, 0, f.Id, f.Left, i => Collect(f, seekers[i], seekers), out _);
             chances.Clear(); seekers.Clear();
         }
     }

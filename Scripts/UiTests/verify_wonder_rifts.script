@@ -42,8 +42,18 @@ foreach (var space in candidates)
     var kind = node.GetType().GetField("Kind",Flags);
     kind.SetValue(node,Enum.Parse(kind.FieldType,"Passage"));
 }
-typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation")
-    .GetMethod("ConnectRifts",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new[]{manager});
+var pair=typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation")
+    .GetMethod("ConnectRifts",BindingFlags.Static|BindingFlags.NonPublic);
+Func<object,bool> one = w => w==candidates[0];
+Func<object,bool> both = w => candidates.Contains(w);
+foreach(var w in candidates)
+{
+    var layer=Read(w,"Layer");
+    layer.GetType().GetField("Neighbour",Flags).SetValue(layer,0L);
+}
+pair.Invoke(null,new object[]{manager,one});
+Check(candidates.All(w=>(long)Read(Read(w,"Layer"),"Neighbour")==0),"不应在范围外配对");
+pair.Invoke(null,new object[]{manager,both});
 var first=candidates.OrderBy(w=>(long)Read(w,"InstanceId")).First();
 var second=candidates.Single(w=>w!=first);
 long Id(object w)=>(long)Read(w,"InstanceId");
