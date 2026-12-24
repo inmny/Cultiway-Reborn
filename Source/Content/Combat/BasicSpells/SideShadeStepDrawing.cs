@@ -11,7 +11,7 @@ internal sealed class SideShadeStepDrawing : EffectInstance
 {
     /// <summary>原版地图上每格的像素数、画布的边长和收影秒数。</summary>
     private const int Density = 16, Size = 36;
-    internal const float Tail = .24f;
+    internal const float Tail = .35f;
 
     /// <summary>巨相画布覆盖三十四格乘二十六格，仍按每格八像素绘制。</summary>
     private const int GrandWidth = 272, GrandHeight = 208, GrandDensity = 8;
@@ -72,26 +72,33 @@ internal sealed class SideShadeStepDrawing : EffectInstance
     {
         canvas.Clear();
         float length = Vector2.Distance(origin, foot) * Density;
-        float fade = Mathf.Clamp01(age / Tail);
+        float fade = Mathf.SmoothStep(0f, 1f, age / Tail);
         float start = length * (.04f + .39f * fade);
         float end = length * (.94f - .14f * fade);
         float span = end - start;
         if (span >= 1f)
         {
-            float width = Mathf.Min(3.9f, length * .42f) * (1f - .72f * fade);
-            float ink = .78f * (1f - fade);
+            float width = Mathf.Min(9.2f, length * .62f) * (1f - .72f * fade);
+            float ink = .90f * (1f - fade);
             Vector2 Edge(float step, float across) => heel + along * (start + step * span) + Vector2.Perpendicular(along) * across;
 
             canvas.Poly(Shade, ink, Edge(0f, -.32f * width), Edge(.24f, -width),
                 Edge(.69f, -.8f * width), Edge(1f, -.22f * width), Edge(.82f, .68f * width),
                 Edge(.46f, .72f * width), Edge(.32f, .27f * width));
-            if (fade < .63f)
-                canvas.Poly(Fold, .68f * (1f - fade / .63f), Edge(.22f, -.57f * width),
-                    Edge(.73f, -.6f * width), Edge(.96f, -.18f * width),
-                    Edge(.56f, .08f * width), Edge(.37f, -.16f * width));
-            if (length >= 7f && fade < .76f)
-                canvas.Bar(Edge(.2f + .21f * fade, .94f * width), Edge(.59f, 1.12f * width),
-                    .54f, Shade, .52f * (1f - fade / .76f));
+            // 两片紫灰折面错开收回，亮边向落脚的一端合拢。
+            if (fade < .78f)
+            {
+                float light = 1f - fade / .78f;
+                canvas.Poly("#675288", light, Edge(.10f, -.42f * width), Edge(.31f, -.86f * width),
+                    Edge(.72f, -.6f * width), Edge(.98f, -.19f * width), Edge(.48f, -.12f * width));
+                canvas.Poly("#AF9AE2", light, Edge(.21f, -.59f * width), Edge(.35f, -.80f * width),
+                    Edge(.83f, -.42f * width), Edge(.46f, -.51f * width));
+                canvas.Poly("#9383BF", light, Edge(.29f, .36f * width), Edge(.56f, .57f * width),
+                    Edge(.95f, -.1f * width), Edge(.62f, .12f * width));
+            }
+            if (length >= 7f)
+                canvas.Poly(Shade, ink, Edge(.02f + .28f * fade, .87f * width),
+                    Edge(.52f, 1.16f * width), Edge(.86f, .72f * width), Edge(.44f, .91f * width));
         }
         canvas.Publish();
         if (grandGround != null) DrawGrand(length / Density, growthTime);

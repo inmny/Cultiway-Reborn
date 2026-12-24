@@ -324,7 +324,7 @@ internal static class GroundStepV4
             StepKind.Shade => size > 1f ? SideShadeStepDrawing.GrandTail : SideShadeStepDrawing.Tail,
             StepKind.Void => voidArrived ? voidGrand != null ? VoidStepGrandDrawing.Lifetime : VoidStepDrawing.Tail : 0f,
             StepKind.Grapple => grappleArrived ? GrappleStepCast.RecoverTime : 0f,
-            _ => WindStepCast.Settle,
+            _ => WindStepDrawing.Tail,
         };
 
         internal void Draw(Vector2 point, float load, float progress, float time)

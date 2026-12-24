@@ -11,14 +11,14 @@ internal sealed class WindRetreatDrawing : EffectInstance
 {
     /// <summary>画布尺寸、每格像素数及落脚后的余势秒数。</summary>
     private const int Size = 68, Density = 14;
-    internal const float Tail = .23f;
+    internal const float Tail = .32f;
     /// <summary>高翅离开人物后折回地面的时间。</summary>
     internal const float HighWingTail = 1.26f;
     /// <summary>高翅支持的最大外观倍率，画布按同一上限留足平面与抬高后的余地。</summary>
     private const float HighWingScaleLimit = 15f;
 
     /// <summary>薄翼的暗缘、翻面、亮边，以及力道最紧时的短亮块。</summary>
-    private const string Rim = "#294955", Fold = "#519691", Wind = "#8EC9B2", Crest = "#E0F2CB";
+    private const string Rim = "#15384B", Fold = "#208B9E", Wind = "#53DBC9", Crest = "#DAFFE5";
 
     /// <summary>一张后置画层容纳原脚点的风翼和实际终点的碎屑。</summary>
     private readonly PixelWorldCanvas canvas;
@@ -133,13 +133,13 @@ internal sealed class WindRetreatDrawing : EffectInstance
     private void DrawWing(float load, float travel, float sign, float size, float delay)
     {
         // 先压实再折起，避免短步刚离地就只剩两道细边。
-        float fold = Mathf.InverseLerp(.18f + delay, 1.16f + delay, travel);
+        float fold = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f + delay, 1.94f + delay, travel));
         if (load < .18f || fold >= 1f) return;
 
-        float span = (4f + 10f * load + 3f * fold) * size;
-        float rootGap = 2.3f + 3f * fold;
-        float depth = (1.2f + 4.6f * load) * size * (1f - .84f * fold);
-        float sweep = 4.8f * fold + (sign > 0f ? 2.4f : -.8f);
+        float span = (7f + 16f * load + 4f * fold) * size;
+        float rootGap = 4f + 4.5f * fold;
+        float depth = (2.1f + 8.4f * load) * size * (1f - .84f * fold);
+        float sweep = 7.5f * fold + (sign > 0f ? 2.4f : -.8f);
         Vector2 Edge(float along, float across) => origin + forward * along + side * (sign * across);
 
         Vector2 root = Edge(-1.6f + sweep * .2f, rootGap);
@@ -153,8 +153,8 @@ internal sealed class WindRetreatDrawing : EffectInstance
         if (fold < .64f)
             canvas.Poly(Wind, 1f, Vector2.Lerp(root, notch, .46f), Vector2.Lerp(foldBack, notch, .42f),
                 Vector2.Lerp(foldBack, tip, .84f), Vector2.Lerp(foldFront, foldBack, .44f), notch);
-        if (load > .72f && fold < .25f)
-            canvas.Bar(Vector2.Lerp(foldBack, notch, .65f), Vector2.Lerp(foldFront, foldBack, .58f), .62f, Crest);
+        if (load > .72f && fold < .58f)
+            canvas.Bar(Vector2.Lerp(foldBack, notch, .65f), Vector2.Lerp(foldFront, foldBack, .58f), 1.08f, Crest);
     }
 
     /// <summary>抓住真实收步的位置，随后人物可以自由离开。</summary>
@@ -206,11 +206,11 @@ internal sealed class WindRetreatDrawing : EffectInstance
             if (phase < 0f || phase >= 1f) continue;
             float speed = PixelMotion.EaseOut(phase);
             float drift = PixelMotion.Noise(seed, shard);
-            float across = (shard % 2 == 0 ? 1f : -1f) * (2.5f + drift * (3.4f + 2.7f * speed));
+            float across = (shard % 2 == 0 ? 1f : -1f) * (5.5f + drift * (3.4f + 2.7f * speed));
             Vector2 tip = landing + forward * (.8f + speed * (6.5f + drift * 7f)) + side * across;
-            float length = 3.6f - 2.8f * phase;
+            float length = 5.8f - 4.6f * phase;
             canvas.Poly(phase < .25f ? Wind : phase < .68f ? Fold : Rim, 1f,
-                tip, tip - forward * (length * .65f) + side, tip - forward * length - side * .55f);
+                tip, tip - forward * (length * .65f) + side * 1.65f, tip - forward * length - side);
         }
         canvas.Publish();
     }

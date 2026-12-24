@@ -10,13 +10,13 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed class VoidStepDrawing : EffectInstance
 {
     /// <summary>沿用每格像素数，给脚点贴近格边时的折片留出空间。</summary>
-    private const int PixelsPerTile = 20, Size = 32;
+    private const int PixelsPerTile = 16, Size = 56;
 
     /// <summary>每张画布的圆心都对准对应的真实脚点。</summary>
     private static readonly Vector2 Foot = new(Size * .5f, Size * .5f);
 
     /// <summary>落脚后只保留这段短促余势。</summary>
-    internal const float Tail = .16f;
+    internal const float Tail = .36f;
 
     /// <summary>冷紫暗缘、背面、主体、亮面和落脚时短亮的芯。</summary>
     private const string Shadow = "#28213F", Fold = "#51417D", Violet = "#8167C8",
@@ -92,6 +92,7 @@ internal sealed class VoidStepDrawing : EffectInstance
             Edge(-reach + 2.7f, 2.3f), Edge(-reach + 4.1f, -.1f));
         departure.Poly(Violet, opacity * (.42f + .19f * squeeze), Edge(-reach + 1.4f, -1.8f),
             Edge(-3.3f, -2.1f), Edge(.5f, -.6f), Edge(-2.5f, -.3f));
+        DrawSeam(departure, false, .42f + .58f * squeeze, trail);
         departure.Publish();
     }
 
@@ -101,6 +102,7 @@ internal sealed class VoidStepDrawing : EffectInstance
     {
         arrival.Clear();
         lip.Clear();
+        DrawSeam(arrival, true, 1f, progress);
         if (progress < .68f)
         {
             float close = progress / .68f;
@@ -139,6 +141,31 @@ internal sealed class VoidStepDrawing : EffectInstance
         }
         arrival.Publish();
         lip.Publish();
+    }
+
+    /// <summary>暗缝在起点向内合，亮缝在落点向外翻，人物身前只留脚下的折片。</summary>
+    /// <param name="canvas">对应实际脚点的后层画布。</param>
+    /// <param name="opening">是否为已经抵达的一侧。</param>
+    /// <param name="load">收身时竖起的幅度。</param>
+    /// <param name="fade">该处收影的进度。</param>
+    private void DrawSeam(PixelWorldCanvas canvas, bool opening, float load, float fade)
+    {
+        if (fade >= 1f) return;
+        float sideSign = (direction.x < 0f ? -1f : 1f) * (opening ? 1f : -1f);
+        float close = Mathf.SmoothStep(0f, 1f, fade);
+        float lift = load * (1f - close * .65f);
+        float width = load * (opening ? 1f + .28f * Mathf.Sin(fade * Mathf.PI) : .86f) * (1f - close);
+        float ink = 1f - close;
+        Vector2 Edge(float x, float y) => Foot + new Vector2(sideSign * (x * width + y * .16f * lift), -y * lift);
+        canvas.Poly(Shadow, ink, Edge(-5f, 0f), Edge(3f, 5f), Edge(6f, 14f), Edge(1f, 23f),
+            Edge(9f, 16f), Edge(11f, 9f), Edge(6f, 2f), Edge(0f, -2f));
+        canvas.Poly(Violet, ink, Edge(-3f, 0f), Edge(5f, 6f), Edge(7f, 14f), Edge(3f, 20f),
+            Edge(9f, 14f), Edge(9f, 9f), Edge(5f, 3f));
+        canvas.Poly(opening ? Glint : Pale, ink, Edge(1f, 2f), Edge(6f, 7f), Edge(7f, 15f),
+            Edge(8.5f, 10f), Edge(6f, 5f));
+        canvas.Poly(Fold, ink, Edge(-7f, 2f), Edge(-10f, 8f), Edge(-6f, 17f),
+            Edge(-7f, 9f), Edge(-3f, 4f));
+        canvas.Bar(Edge(-8f, 7f), Edge(-7.4f, 12f), .72f, Pale, ink);
     }
 
     /// <summary>脚前只露出折片的近面，亮芯贴住脚底，较薄的尖端顺着来向压低。</summary>

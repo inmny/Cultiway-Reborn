@@ -259,12 +259,23 @@ internal sealed class GrappleStepDrawing : System.IDisposable
     /// <param name="age">实际钉入以后过去的世界秒数。</param>
     private void DrawPin(float age)
     {
-        float flash = 1f - Mathf.InverseLerp(.025f, .17f, age);
+        float flash = 1f - Mathf.InverseLerp(.075f, .29f, age);
         if (flash <= 0f) return;
 
         Vector2 at = Pixel(destination);
         Vector2 axis = new Vector2(forward.x, -forward.y * .55f).normalized;
         Vector2 rim = new(-axis.y, axis.x);
+        // 钉入后从受力点弹出两枚短金屑，绳索拉直时向两侧退去。
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+            Vector2 edge = rim * sign;
+            Vector2 root = at + edge * (2f + 5f * (1f - flash));
+            Vector2 end = at + edge * (9f + 3f * (1f - flash)) - axis * (sign > 0 ? 3f : 5f);
+            Vector2 bend = Vector2.Lerp(root, end, .44f);
+            ground.Poly(Dark, flash, root, bend + axis * 2.6f, end, bend - axis * 1.9f);
+            ground.Poly(Gold, flash, root, bend + axis * 1.3f, end, bend - axis);
+            ground.Bar(root, bend, .82f, Glint, flash);
+        }
         ground.Poly(Dark, .78f * flash, at + axis * 2f, at - axis * 2.7f + rim * 1.5f,
             at - axis * 5f, at - axis * 2f - rim * .85f);
         ground.Bar(at - axis * 3.8f, at + axis * 2.2f, .83f, Gold, flash);
@@ -289,10 +300,10 @@ internal sealed class GrappleStepDrawing : System.IDisposable
             Vector2 to = Vector2.Lerp(start, end, along) +
                 cross * (Mathf.Sin(Mathf.PI * along) * Mathf.Lerp(.66f, 1.34f, along) * slack);
             Vector2 seam = Vector2.Lerp(from, to, .78f);
-            metal.Bar(from, to, .93f, Dark, opacity);
-            metal.Bar(from, seam, (index % 2 == 0 ? .89f : .60f), Bronze, opacity);
+            metal.Bar(from, to, 1.85f, Dark, opacity);
+            metal.Bar(from, seam, (index % 2 == 0 ? 1.52f : 1.19f), Bronze, opacity);
             float lit = Mathf.Clamp01((along + tension - 1f) * 5f);
-            metal.Bar(Vector2.Lerp(from, seam, .18f), seam, .53f, lit > .55f ? Face : Gold, opacity);
+            metal.Bar(Vector2.Lerp(from, seam, .18f), seam, .91f, lit > .55f ? Glint : Face, opacity);
             from = to;
         }
     }
@@ -320,6 +331,9 @@ internal sealed class GrappleStepDrawing : System.IDisposable
     private void DrawHead(Vector2 at, Vector2 axis, float opacity, float flash)
     {
         Vector2 cross = new(-axis.y, axis.x);
+        float scale = 1.55f + .26f * flash;
+        cross *= scale;
+        axis *= scale;
         Vector2 shank = at - axis * 2.7f;
         metal.Poly(Dark, opacity, at, shank + cross * 2.25f, shank - axis * 1.9f + cross * 1.4f,
             shank - axis * 1.25f - cross * 1.6f, shank - cross * 1.35f);

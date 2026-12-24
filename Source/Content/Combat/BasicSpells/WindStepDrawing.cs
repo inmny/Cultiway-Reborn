@@ -3,7 +3,6 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using UnityEngine;
-using static Cultiway.Content.Combat.BasicSpells.WindStepCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
@@ -15,9 +14,12 @@ internal static partial class WindStepCast
 
 internal sealed partial class WindStepDrawing : IDisposable
 {
+    /// <summary>脚后风痕收尽的时间，独立于人物收步。</summary>
+    internal const float Tail = .31f;
+
     private readonly int canvasSize;
     private const float Density = 12f;
-    private const string Rim = "#183F50", Wind = "#64C7CD", Crest = "#D3FFF3";
+    private const string Rim = "#103956", Wind = "#29C7CE", Crest = "#C1FFF1";
     private readonly PixelWorldCanvas ground;
     private readonly Vector2 drawingCenter, origin, destination, forward;
     private readonly SpellAppearance appearance;
@@ -30,7 +32,7 @@ internal sealed partial class WindStepDrawing : IDisposable
         this.destination = destination;
         this.forward = forward;
         this.appearance = appearance;
-        canvasSize = Mathf.Max(72, Mathf.CeilToInt((Vector2.Distance(origin, destination) + 1f) * Density));
+        canvasSize = Mathf.Max(72, Mathf.CeilToInt((Vector2.Distance(origin, destination) + 2.4f) * Density));
         drawingCenter = (origin + destination) * .5f;
         ground = new PixelWorldCanvas(root, "引风步 · 脚后风痕", RenderSortingLayerNames.Objects_4,
             -108, canvasSize, canvasSize, Density);
@@ -47,14 +49,14 @@ internal sealed partial class WindStepDrawing : IDisposable
         float distance = Vector2.Dot(position - origin, forward);
         if (distance > 0f)
         {
-            float spread = settledAt < 0f ? 0f : Mathf.InverseLerp(settledAt, settledAt + Settle, time);
-            float speed = settledAt < 0f
-                ? Mathf.Sin(Mathf.PI * progress)
-                : 1f - spread;
-            // 风尾越过脚下的光圈，最长留在身后两格内。
-            float length = Mathf.Min(distance, .68f + (settledAt < 0f ? 1.24f : .98f) * speed);
-            DrawRibbon(position, length, .38f + .21f * spread, .12f + .08f * speed, spread, 1f - spread);
-            DrawRibbon(position, length * .78f, -.42f - .23f * spread, .12f, spread, .86f * (1f - spread));
+            float spread = settledAt < 0f ? 0f : Mathf.InverseLerp(settledAt, settledAt + Tail, time);
+            // 两缕风在脚后向外翻开。收步时留住完整的弧，再从尾部向人物收短。
+            float open = Mathf.SmoothStep(0f, 1f, progress * 2f);
+            float fold = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, 1f, spread));
+            float length = Mathf.Min(distance, 1.4f + 1.25f * open) * (1f - .68f * fold);
+            float offset = .42f + .25f * open + .29f * spread;
+            DrawRibbon(position, length, offset, .34f, fold, 1f - fold);
+            DrawRibbon(position, length * .83f, -offset * .92f, .25f, fold, .96f * (1f - fold));
         }
         ground.Publish();
     }
@@ -68,16 +70,18 @@ internal sealed partial class WindStepDrawing : IDisposable
     private void DrawRibbon(Vector2 position, float length, float offset, float width, float spread, float opacity)
     {
         Vector2 side = new(-forward.y, forward.x);
-        float inset = Mathf.Min(length * .35f, .30f + .27f * spread);
-        Vector2 tip = position - forward * inset + side * (offset * .78f);
-        Vector2 tail = position - forward * length + side * offset;
-        Vector2 shoulder = Vector2.Lerp(tail, tip, .58f) + side * (offset * .35f);
-        Vector2 edge = side * (width * (1f - .55f * spread));
-        ground.Poly(Rim, opacity * .96f, Pixel(tail), Pixel(shoulder + edge), Pixel(tip), Pixel(shoulder - edge));
-        ground.Poly(Wind, opacity * .9f, Pixel(Vector2.Lerp(tail, shoulder, .30f)),
-            Pixel(shoulder + edge * .50f), Pixel(tip), Pixel(shoulder - edge * .36f));
-        ground.Bar(Pixel(shoulder), Pixel(Vector2.Lerp(shoulder, tip, .70f)), .78f,
-            Crest, opacity * (1f - spread));
+        Vector2 tip = position - forward * (.11f * length) + side * (offset * .58f);
+        Vector2 tail = position - forward * length + side * (offset * .60f);
+        Vector2 shoulder = Vector2.Lerp(tail, tip, .62f) + side * (offset * .54f);
+        Vector2 edge = side * (Mathf.Sign(offset) * width * (1f - .65f * spread));
+        Vector2 outer = shoulder + edge, inner = shoulder - edge;
+        Vector2 back = Vector2.Lerp(tail, outer, .52f) + edge * .21f;
+        Vector2 front = Vector2.Lerp(outer, tip, .58f) + edge * .24f;
+        ground.Poly(Rim, opacity, Pixel(tail), Pixel(back), Pixel(outer), Pixel(front), Pixel(tip), Pixel(inner));
+        ground.Poly(Wind, opacity, Pixel(Vector2.Lerp(tail, back, .24f)), Pixel(back - edge * .22f),
+            Pixel(outer - edge * .28f), Pixel(front - edge * .22f), Pixel(tip), Pixel(inner + edge * .37f));
+        ground.Poly(Crest, opacity, Pixel(Vector2.Lerp(back, shoulder, .39f)), Pixel(shoulder + edge * .45f),
+            Pixel(front - edge * .35f), Pixel(Vector2.Lerp(shoulder, tip, .63f)), Pixel(shoulder - edge * .22f));
     }
 
     /// <summary>把地面坐标换成画布中向下增长的像素坐标。</summary>
