@@ -23,6 +23,13 @@ internal sealed class InscribedDeviceSystem : QuerySystem<InscribedDevice>
         {
             if (device.Owner <= 0) return;
             InscribedDevices.Active.Add(item);
+            // 读档后先恢复几何，布阵期间可见但不能拦截、感应或工作。
+            if (device.Pattern != null && device.Field == null)
+            {
+                device.Parents = new int[device.Nodes.Length];
+                InscribedDevices.RefreshNetwork(ref device);
+            }
+            if (device.OpensAt > now) return;
             InscribedDevices.Observe(ref device, now);
             if (device.Work == DeviceWork.Ward) InscribedDevices.Wards.Add(item);
             if (device.NextAt <= now) due.Add(item);

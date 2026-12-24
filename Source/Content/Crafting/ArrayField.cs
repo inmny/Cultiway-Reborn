@@ -10,10 +10,14 @@ internal sealed class ArrayField
 {
     /// <summary>地面位置按原部件序号索引。旗位失效时仍然保留序号和角度。</summary>
     internal readonly Vector2[] Points;
+    /// <summary>相机裁剪、成阵时间与护山粗查均按真实落位计算。</summary>
+    internal readonly float Extent;
     internal readonly int[] Ring;
     /// <summary>以第一面旗为索引的下一面旗。零表示缺口。</summary>
     internal readonly int[] Next;
     internal int Faces, Sources;
+    /// <summary>当前最长供能路径有几段，用于按先后顺序绘线。</summary>
+    internal int Depth;
     internal ArrayObservation Motion;
 
     /// <summary>按线段交点检查穿越。平行贴边和沿线滑行不产生重复触发。</summary>
@@ -36,6 +40,7 @@ internal sealed class ArrayField
     internal ArrayField(InscribedNode[] nodes)
     {
         Points = nodes.Select(InscribedDevices.Center).ToArray();
+        foreach (var p in Points) Extent = Mathf.Max(Extent, Vector2.Distance(Points[0], p));
         Next = new int[nodes.Length];
         Ring = Enumerable.Range(1, nodes.Length - 1).OrderBy(i =>
             Mathf.Atan2(Points[i].y - Points[0].y, Points[i].x - Points[0].x)).ThenBy(i => i).ToArray();
@@ -45,6 +50,14 @@ internal sealed class ArrayField
     internal void Refresh(in InscribedDevice device, int connected)
     {
         Faces = Sources = 0;
+        Depth = 1;
+        for (int i = 1; i < Points.Length; i++)
+        {
+            if ((connected & 1 << i) == 0) continue;
+            int depth = 1;
+            for (int p = device.Parents[i]; p != 0; p = device.Parents[p]) depth++;
+            Depth = Mathf.Max(Depth, depth);
+        }
         Array.Clear(Next, 0, Next.Length);
         for (int i = 0; i < Points.Length; i++)
             if ((connected & (1 << i)) != 0 && device.Emits(i)) Sources |= 1 << i;
@@ -62,7 +75,7 @@ internal sealed class ArrayField
                 int b = Ring[(n + j) % Ring.Length];
                 if ((Sources & (1 << b)) == 0 && device.Pattern.Failure == ArrayBreak.Rejoin) continue;
                 if ((Sources & (1 << b)) != 0 && Cross(Points[a] - Points[0], Points[b] - Points[0]) > .01f &&
-                    InscribedDevices.Linked(device.Nodes[a], device.Nodes[b]) &&
+                    InscribedDevices.Linked(device.Nodes[a], device.Nodes[b], device.Pattern.LinkSpan(Ring.Length, true)) &&
                     GroundCoverageV4.Clear(null, Points[0], Points[a]) && GroundCoverageV4.Clear(null, Points[0], Points[b]))
                 {
                     Next[a] = b;

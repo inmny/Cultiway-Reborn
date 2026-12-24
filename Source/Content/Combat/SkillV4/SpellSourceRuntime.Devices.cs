@@ -11,7 +11,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class SpellSourceRuntime
 {
     /// <summary>先铺实际通路，再画压在线上的阵盘和旗座。只给本次取灵、出手经过的节点亮光。</summary>
-    internal static bool DrawDevice(PixelWorldCanvas ground, in InscribedDevice device, double now)
+    internal static bool DrawDevice(PixelWorldCanvas ground, PixelWorldCanvas air, in InscribedDevice device, double now)
     {
         var ink = NodeInk(device, 0);
         float energy = Clamp01(device.Charge / Max(.01f, device.Capacity));
@@ -20,10 +20,15 @@ internal sealed partial class SpellSourceRuntime
         ulong inbound = supply is >= 0 and < .72f ? device.SupplyPath : 0;
         ulong outbound = release is >= 0 and < .38f ? device.ReleasePath : 0;
         float time = (float)(now % (PI * 50));
+        float opened = device.Unfold(Core.Performance.SimulationTime.Now);
+        float extent = device.Field?.Extent ?? 0;
+        float placed = !device.Mobile && device.Pattern == null && device.PlacedAt > 0
+            ? Clamp01((float)(now - device.PlacedAt) / .5f) : 1;
         bool drew = false;
-        if (device.Field != null && SpatialVisualEffects.IsRelevant(device.Field.Points[0], device.Nodes.Length * 9f))
+        if (device.Field != null && SpatialVisualEffects.IsRelevant(device.Field.Points[0], extent + 6f))
         {
-            DrawPattern(ground, device, now, energy);
+            DrawPattern(ground, device, now, energy, opened);
+            if (opened < 1) DrawDeployment(ground, air, device, opened);
             drew = true;
         }
         for (int i = 1; i < device.Nodes.Length && device.Parents != null; i++)
@@ -35,7 +40,12 @@ internal sealed partial class SpellSourceRuntime
             if (!SpatialVisualEffects.IsRelevant((at + parent) * .5f, .5f * (at - parent).magnitude + 1)) continue;
             Vector2 from = ArtifactCombatDrawing.Pixel(parent), to = ArtifactCombatDrawing.Pixel(at);
             ink = NodeInk(device, i);
-            Conduit(ground, from, to, ink, energy);
+            float progress = opened < 1 ? LineProgress(device, i, opened) :
+                i == device.PlacedNode ? InverseLerp(.32f, 1, placed) : 1;
+            if (progress <= 0) continue;
+            var head = Vector2.Lerp(from, to, progress);
+            Conduit(ground, from, head, ink, energy);
+            if (progress < 1) TraceTip(ground, head, (to - from).normalized, ink);
             ulong edge = device.Edge(i);
             if ((inbound & edge) != 0) Flow(ground, to, from, ink, supply / .72f);
             if ((outbound & edge) != 0) Flow(ground, from, to, ink, release / .38f);
@@ -60,18 +70,30 @@ internal sealed partial class SpellSourceRuntime
             bool linked = (device.Connected & (1 << i)) != 0;
             float flash = outbound != 0 && device.Outlet == i ? 1 - release / .38f : 0;
             bool broken = !device.Standing(i);
+            float raise = i > 0 && opened < 1 ? InverseLerp(1, 1.36f, FlagFlight(i, device.Nodes.Length, opened)) : 1;
+            if (i > 0 && i == device.PlacedNode) raise = Min(raise, placed);
+            if (raise <= 0) continue;
             if (i == 0 && !device.Mobile)
             {
-                ground.Disc(p + Vector2.up * 3, 32, 24, "#191b29", .52f);
-                Seal(ground, p, 30, .74f, linked ? time : 0, linked ? .97f : .48f, ink, linked ? energy : 0);
+                float bloom = SmoothStep(0, 1, Min(opened / .14f, placed));
+                float size = CoreSize(extent) * (bloom + .12f * Sin(PI * bloom));
+                if (size < 1) continue;
+                ground.Disc(p + Vector2.up * 3, size + 2, size * .8f, "#191b29", .52f);
+                Seal(ground, p, size, .74f, linked ? time + 5 * (bloom - 1) : 0,
+                    linked ? .97f : .48f, ink, linked ? Max(energy, 1 - opened) : 0);
             }
             else
             {
                 Socket(ground, p, ink, linked);
+                if (raise < 1)
+                {
+                    tip = Vector2.Lerp(p, tip, SmoothStep(0, 1, raise));
+                    Discharge(ground, p, ink, 1 - raise);
+                }
                 if (!device.Mobile)
                     Banner(ground, p, tip, ink, time + at.x * .54f + at.y, device.Colors == null ? device.Inscription : device.Marks[i - 1],
                         (device.FabricWear?[i] ?? 0) / (float)InscribedDevices.FabricLife,
-                        linked && device.Emits(i), broken);
+                        linked && device.Emits(i), broken, raise);
             }
             // 阵器的镶材使用实际部件色，术式笔路和放电仍由所封法术决定。
             if (!device.Mobile && linked && !broken && device.Parts != null && i < device.Parts.Length &&
@@ -139,7 +161,7 @@ internal sealed partial class SpellSourceRuntime
 
     /// <summary>旗面的深浅褶、金边和术式笔画共用同一段飘动曲线。布边随磨损缺损，断供时垂下。</summary>
     private static void Banner(PixelWorldCanvas c, Vector2 foot, Vector2 outlet, Ink ink, float time, bool[,] marks,
-        float wear, bool linked, bool broken)
+        float wear, bool linked, bool broken, float raise)
     {
         const string dark = "#2b1e2d", copper = "#ab6334", gilt = "#ffcf78";
         Vector2 rise = Vector2.down;
@@ -160,7 +182,9 @@ internal sealed partial class SpellSourceRuntime
         Shard(c, top + rise * 5, rise * 5, Vector2.right * 3.2f, gilt, 1);
         if (linked) Crystal(c, top + rise * 5, 2.8f, 1.1f, ink, 1);
         var phase = time * 3.2f;
-        float width = linked ? 1 : .56f;
+        float unfurl = SmoothStep(0, 1, InverseLerp(.28f, 1, raise));
+        if (unfurl < .02f) return;
+        float width = (linked ? 1 : .56f) * unfurl;
         for (int x = 0; x < 24; x++)
         {
             float u = x / 23f;
@@ -168,7 +192,7 @@ internal sealed partial class SpellSourceRuntime
             float wave = linked ? u * (fold * 2.8f + 1.5f * Cos(phase * .5f)) : u * 8;
             Vector2 start = top + new Vector2(1.6f + x * width, 3 + wave);
             float notch = wear > .5f && x > 12 ? (x * 7 % 5) * wear : 0;
-            float length = 25 - Abs(x - 16) * .22f - notch - Max(0, x - 16) * .88f;
+            float length = (25 - Abs(x - 16) * .22f - notch - Max(0, x - 16) * .88f) * unfurl;
             Vector2 end = start + Vector2.up * length;
             c.Bar(start - Vector2.up, end + Vector2.up, .84f, dark);
             if (x == 23) continue;
@@ -177,7 +201,7 @@ internal sealed partial class SpellSourceRuntime
             c.Bar(start, start + Vector2.up * 1.5f, .65f, x % 7 < 4 ? gilt : copper);
             c.Bar(end, end - Vector2.up * 1.5f, .65f, copper);
             if (x is 2 or 19) c.Bar(start, end, .54f, gilt);
-            if (x < 5 || x > 14 || marks == null || !linked) continue;
+            if (x < 5 || x > 14 || marks == null || !linked || unfurl < .88f) continue;
             for (int y = 0; y < 14; y++)
             {
                 if (!marks[x - 5, y]) continue;

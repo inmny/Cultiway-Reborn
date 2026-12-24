@@ -43,6 +43,16 @@ internal sealed class ArrayPattern
     public float UnitCost;
     /// <summary>演示与操作共用的建议半径，单位为格。</summary>
     public int Radius = 6;
+    /// <summary>常驻阵图的布设半径，旧图按已存数值恢复。</summary>
+    internal const int MaxRadius = 24;
+
+    /// <summary>阵心到旗座留出取整余量。闭合边按外圈相邻两旗的弦长核对。</summary>
+    internal int LinkSpan(int flags, bool chord)
+    {
+        if (Layout == ArrayLayout.Free) return InscribedDevices.Reach;
+        float width = chord && flags >= 3 ? 2 * Radius * Mathf.Sin(Mathf.PI / flags) : 0f;
+        return Mathf.Max(InscribedDevices.Reach, Mathf.CeilToInt(Mathf.Max(Radius, width)) + 1);
+    }
 
     /// <summary>推演时保留阵形，分离下一份方案。</summary>
     internal ArrayPattern Copy()
@@ -59,7 +69,7 @@ internal sealed class ArrayPattern
         Mount is >= ArrayMount.Fixed and <= ArrayMount.Ally &&
         Signal is >= ArraySignal.Pulse and <= ArraySignal.Cross &&
         Order is >= ArrayOrder.Nearest and <= ArrayOrder.Centre && Failure is >= ArrayBreak.Local and <= ArrayBreak.Closed &&
-        Radius is >= 2 and <= 9 && Prepare is >= 0 and <= 6 && Interval is >= 0 and <= 6 &&
+        Radius is >= 2 and <= MaxRadius && Prepare is >= 0 and <= 6 && Interval is >= 0 and <= 6 &&
         Waves >= 1 && Waves <= nodes && UnitCost > 0 && !float.IsInfinity(UnitCost) &&
         (Spells == null || Spells.Length == nodes - 1 && Spells.Length > 0 && Spells.All(id => !string.IsNullOrEmpty(id)));
 
@@ -100,14 +110,14 @@ internal sealed class ArrayDesign(string key, DeviceWork work, int flags, ArrayP
     internal static readonly ArrayDesign[] Library =
     [
         new("Gather", DeviceWork.Gather, 3, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
-            Zone = ArrayZone.Posts, Order = ArrayOrder.Rotate }),
+            Zone = ArrayZone.Posts, Order = ArrayOrder.Rotate, Radius = 16 }),
         new("Shield", DeviceWork.Ward, 3, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
-            Zone = ArrayZone.Interior }),
+            Zone = ArrayZone.Interior, Radius = 18 }),
         new("Cycle", DeviceWork.Cycle, 5, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Wheel,
-            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 5, Prepare = .35f },
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 12, Prepare = .35f },
             [Ink.Metal, Ink.Water, Ink.Wood, Ink.Fire, Ink.Earth]),
         new("Storm", DeviceWork.Cast, 4, new() { Layout = ArrayLayout.Ring, Links = ArrayLinks.Spokes,
-            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Prepare = 2f, Waves = 3,
+            Zone = ArrayZone.Interior, Order = ArrayOrder.Rotate, Radius = 14, Prepare = 2f, Waves = 3,
             Interval = .42f, Failure = ArrayBreak.Closed }, required: Ink.Lightning)
     ];
 }
@@ -147,7 +157,6 @@ internal static partial class InscribedDevices
                 plan.Spells[i] = spell.Id;
             }
         }
-        if (d.Nodes.Length == 4) plan.Radius = Mathf.Min(5, plan.Radius);
         return SetPattern(owner, item, revision, design.Work, plan, true);
     }
 
@@ -213,6 +222,7 @@ internal static partial class InscribedDevices
         d.AbortWave();
         d.SupplyPath = d.ReleasePath = 0;
         d.Contact = null;
+        d.StartDeployment();
         item.Set(d);
         return true;
     }

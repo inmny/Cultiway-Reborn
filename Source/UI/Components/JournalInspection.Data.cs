@@ -388,6 +388,8 @@ internal sealed partial class JournalInspection
             if (device.Pattern is { } plan)
             {
                 Add(T("Layout"), T("Layout." + plan.Layout));
+                if (plan.Layout != ArrayLayout.Free)
+                    Add(T("ArrayRadius"), string.Format(T("Tiles"), plan.Radius));
                 Add(T("Zone"), T("Zone." + plan.Zone));
                 Add(T("Order"), T("Order." + plan.Order));
                 Add(T("LiveFaces"), (device.Field?.Faces ?? 0).ToString());
@@ -548,7 +550,7 @@ internal sealed partial class JournalInspection
                     Add(T("Diagram"), T("ApplyPattern"), () => Run(() => InscribedDevices.SetPattern(owner.GetExtend(),
                         item, device.Revision, job, draft, draft.Layout != ArrayLayout.Free)));
                     Choice("Layout", draft.Layout, v => draft.Layout = v);
-                    Number("ArrayRadius", draft.Radius, () => draft.Radius = draft.Radius >= 9 ? 2 : draft.Radius + 1);
+                    Number("ArrayRadius", draft.Radius, () => draft.Radius = draft.Radius >= ArrayPattern.MaxRadius ? 2 : draft.Radius + 1);
                     Choice("Links", draft.Links, v => draft.Links = v);
                     Choice("Zone", draft.Zone, v =>
                     {

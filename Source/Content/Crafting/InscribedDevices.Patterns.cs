@@ -64,7 +64,7 @@ internal static partial class InscribedDevices
     };
 
     /// <summary>变更姿态、地形和磨损后统一刷新。未部署阵图的旧阵仍使用原有语义。</summary>
-    private static int RefreshNetwork(ref InscribedDevice d)
+    internal static int RefreshNetwork(ref InscribedDevice d)
     {
         if (d.Pattern != null)
         {

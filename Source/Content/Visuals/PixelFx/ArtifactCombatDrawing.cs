@@ -200,7 +200,7 @@ internal static class ArtifactCombatDrawing
         foreach (var item in Crafting.InscribedDevices.Active)
         {
             if (item.IsNull || !item.TryGetComponent(out Crafting.InscribedDevice device) || device.Owner == 0) continue;
-            drewAreas |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(ground, device, now);
+            drewAreas |= Combat.SkillV4.SpellSourceRuntime.DrawDevice(ground, air, device, now);
         }
         if (drewWake || drewBehind) wake?.Publish();
         else wake?.Hide();

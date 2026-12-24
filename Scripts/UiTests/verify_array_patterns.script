@@ -37,13 +37,14 @@ await Frames(16);
 string key = "__CASE__";
 if (key.StartsWith("__")) key = "Shield";
 bool record = "__RECORD__" == "true";
-int offset = key switch { "Gather" => 161, "Shield" => 130, "Cycle" => 95, "Storm" => 60,
+int offset = key switch { "Gather" => 156, "Shield" => 106, "Cycle" => 57, "Storm" => 57,
     _ => throw new Exception("未知阵图") };
 bool shield = key == "Shield", storm = key == "Storm", gather = key == "Gather";
 int flags = key == "Cycle" ? 5 : shield ? 4 : 6;
-var starting = World.world.GetTileSimple(68, offset);
-for (int y = offset-12; y <= offset+12; y++)
-    for (int x = 48; x <= 88; x++)
+int home = storm ? 145 : 68;
+var starting = World.world.GetTileSimple(home, offset);
+for (int y = offset-24; y <= offset+24; y++)
+    for (int x = home-36; x <= home+36; x++)
     {
         var tile = World.world.GetTileSimple(x, y);
         if (tile.building != null)
@@ -138,8 +139,8 @@ Entity Seal()
 }
 
 var camera = World.world.camera;
-camera.transform.position = new Vector3(starting.x + .5f, starting.y + 1.7f, camera.transform.position.z);
-float zoom=key=="Cycle"?7f:storm?9.4f:8.5f;
+camera.transform.position = new Vector3(starting.x + .5f, starting.y + 2.2f, camera.transform.position.z);
+float zoom=key=="Cycle"?15.4f:storm?16.8f:shield?22.4f:18.6f;
 MoveCamera.instance.forceZoom(zoom);
 camera.orthographicSize = zoom;
 World.world.setZoomOrthographic(zoom);
@@ -191,17 +192,37 @@ void Pin(Actor a){
     Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(a,hold,10000f,a);
     a.cancelAllBeh();a.attack_timer=999;a.stopMovement();a.stopForce();a.updateStats();
 }
-Stand(shield ? 3 : -10,shield ? 1 : -5); Pin(actor);
-Actor target=actor;
-if(!gather && !shield){
-    int dx=storm ? 2 : -2;
-    var p=World.world.GetTile(starting.x+dx,starting.y+1);
-    target=World.world.units.createNewUnit("wolf",p,pAdultAge:true);
+// 东旗受损时，受保护者停在原来小阵以外的同一块地上。
+Stand(shield ? 10 : -17,shield ? 3 : -7);
+Pin(actor);
+var targets = new System.Collections.Generic.List<Actor>();
+void AddTarget(int dx, int dy)
+{
+    var p = World.world.GetTile(starting.x + dx, starting.y + dy);
+    Actor enemy = World.world.units.createNewUnit("wolf", p, pAdultAge:true);
     World.world.units.checkContainer();
-    target.addTrait("super_health");Pin(target);
-    target.current_position=new Vector2(p.x+.5f,p.y+.5f);target.setCurrentTile(p);target.updatePos();
-    target.data.health=target.getMaxHealth();actor.addAggro(target);target.addAggro(actor);
+    enemy.addTrait("super_health");
+    Pin(enemy);
+    enemy.current_position = new Vector2(p.x + .5f, p.y + .5f);
+    enemy.setCurrentTile(p);
+    enemy.updatePos();
+    enemy.data.health = enemy.getMaxHealth();
+    actor.addAggro(enemy);
+    enemy.addAggro(actor);
+    targets.Add(enemy);
 }
+if (storm) AddTarget(4, 2);
+// 各方向独立设靶，原术照常验证射程。
+if (key == "Cycle")
+{
+    AddTarget(7, 0);
+    AddTarget(2, 7);
+    AddTarget(-7, 5);
+    AddTarget(-6, -5);
+    AddTarget(2, -7);
+}
+if (targets.Count == 0) targets.Add(actor);
+int Health() => targets.Sum(unit => unit.getHealth());
 var output=Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"pattern-"+key);
 Directory.CreateDirectory(output);
 var log=new System.Collections.Generic.List<object>();
@@ -209,7 +230,7 @@ var hits=new System.Collections.Generic.List<object>();
 var damage=new System.Collections.Generic.List<int>();
 var order=new System.Collections.Generic.List<int>();
 int cell=WorldWakanService.GetTileId(starting.x,starting.y);
-for(int x=-9;x<=9;x++)for(int y=-9;y<=9;y++)
+for(int x=-20;x<=20;x++)for(int y=-20;y<=20;y++)
     WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x+x,starting.y+y),80);
 WorldWakanService.SetClean(cell,0);
 World.world.console.Hide();
@@ -244,14 +265,19 @@ void Hit(double when){
 var transfers=new System.Collections.Generic.List<object>();
 double Now()=>World.world.getCurWorldTime();
 double begin=Now();int step=0;
-int first=target.getHealth();
+double open=(double)Field(array,"OpensAt");
+double setup=open-begin;
+var plan=Field(array,"Pattern");
+int radius=(int)plan.GetType().GetField("Radius",bf).GetValue(plan);
+Check(setup>2 && radius>=12, "缺少展开过程或布阵范围太小");
+int first=Health();
 int last=0;
-double until=gather?9.3:shield?7.65:storm?9.12:10.6;
-double previous=-1;
+double until=gather?8.6:shield?7.65:storm?9.2:10.1;
+double previous=-10;
 Config.paused=false;
 try{
 for(int i=0;i<1600;i++){
-    double elapsed=Now()-begin;
+    double elapsed=Now()-open;
     if(elapsed-previous<.035){await Game.NextFrame();continue;}
     previous=elapsed;
     if(shield){
@@ -266,21 +292,24 @@ for(int i=0;i<1600;i++){
     }
     if(storm && step==1 && elapsed>3.65){Fold();step++;}
     int count=(int)Field(array,"Released");
+    if(elapsed < -.02)
+        Check(count==0 && (int)Field(array,"Remaining")==0 && (double)Field(array,"Delivered")==0 &&
+            (double)Field(array,"Spent")==0,"布阵期间提前工作");
     int node=(int)Field(array,"Outlet");
     float charge=(float)Field(array,"Charge");
     float root=WorldWakanService.GetClean(cell);
     float loss=(float)Field(array,"Dissipated");
     if(last!=count){order.Add(node);transfers.Add(new{elapsed,count,node,root,loss,delivered=Field(array,"Delivered"),spent=Field(array,"Spent"),material=Field(array,"CastMaterial")});last=count;}
-    log.Add(new{elapsed,hp=target.getHealth(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
+    log.Add(new{elapsed,hp=Health(),node,count,charge,faces=faces(),mask=Field(array,"Connected"),
         spent=Field(array,"Spent"),delivered=Field(array,"Delivered"),outlet=Field(array,"PreparingOutlet"),
         age=Now()-(double)Field(array,"BeginAt"),
         left=Field(array,"Remaining"),spell=Field(array,"CastMaterial"),step,root,loss});
     Capture();
-    if(elapsed>until || !target.isAlive())break;
+    if(elapsed>until || targets.Any(unit => !unit.isAlive()))break;
     await Game.NextFrame();
 }
 }finally{Config.paused=true;await Frames(6);Config.ui_main_hidden=false;}
-var result=new{key,output,first,final=target.getHealth(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
+var result=new{key,output,radius,setup,first,final=Health(),frames,wear=Field(array,"Wear"),silk=Field(array,"FabricWear"),hits,transfers,
     count=Field(array,"Released"),loss=Field(array,"Dissipated"),colors=Field(array,"Colors")};
 File.WriteAllText(Path.Combine(output,"log.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{result,log}));
 double paid = (double)Field(array,"Spent");
@@ -292,7 +321,7 @@ bool Pass(Vector2 from,Vector2 to) => (bool)crossing.Invoke(field,new object[]{D
 if(shield)
 {
     Check(damage.SequenceEqual(new[]{0,12,0}) && Math.Abs(paid-4.8)<.001,"完整、破口、恢复的承伤不符");
-    Check(Pass(new Vector2(-8,1),new Vector2(8,1)) && !Pass(new Vector2(1,5),new Vector2(5,1)),
+    Check(Pass(new Vector2(-radius-2,1),new Vector2(radius+2,1)) && !Pass(new Vector2(1,radius-1),new Vector2(radius-1,1)),
         "穿越和贴边判定不符");
 }
 if(gather)

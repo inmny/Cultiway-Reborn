@@ -43,6 +43,25 @@ internal struct InscribedDevice : IComponent
     /// <summary>当前位置与每段投入的部件。第一个位置是阵眼，其他位置是出口。</summary>
     public InscribedNode[] Nodes;
     public int Deployment;
+    /// <summary>展开时钟随世界保存。旧存档没有时间窗，读回时直接使用已成的阵。</summary>
+    public double OpeningAt, OpensAt;
+    /// <summary>单独放置阵盘和接旗沿用原先的半秒准备，读档不补播。</summary>
+    [Newtonsoft.Json.JsonIgnore] internal double PlacedAt;
+    [Newtonsoft.Json.JsonIgnore] internal int PlacedNode;
+
+    /// <summary>通过地形检查后启动布阵。施法、护面和取灵等到同一时刻才开放。</summary>
+    internal void StartDeployment()
+    {
+        if (Pattern == null || Field == null) return;
+        OpeningAt = SimulationTime.Now;
+        OpensAt = OpeningAt + 2.8 + Math.Min(Field.Extent, ArrayPattern.MaxRadius) * .055;
+        NextAt = Math.Max(NextAt, OpensAt);
+    }
+
+    /// <summary>返回当前世界时刻的展开比例；越过最终时刻后不再回放。</summary>
+    internal readonly float Unfold(double now) => OpensAt <= OpeningAt || now >= OpensAt ? 1f :
+        Mathf.Clamp01((float)((now - OpeningAt) / (OpensAt - OpeningAt)));
+
     /// <summary>常驻阵图、下一拍的轮转依据与尚未放行的一批。</summary>
     public ArrayPattern Pattern;
     /// <summary>上一次布成的阵图随物品流转。仿制时只读布置和术式，重新验算材料与所学。</summary>
@@ -151,7 +170,7 @@ internal static partial class InscribedDevices
     internal const int MaxNodes = 8;
     internal const int Endurance = 12;
     internal const int FabricLife = 9;
-    private const int Reach = 9;
+    internal const int Reach = 9;
     private static readonly Dictionary<Entity, WorldSpellCast> pending = new();
     internal static readonly List<Entity> Active = new();
 
@@ -231,6 +250,12 @@ internal static partial class InscribedDevices
         }
         device.Owner = actor.id;
         device.NextAt = Math.Max(device.NextAt, SimulationTime.Now + .5);
+        if (device.Pattern == null && !device.Mobile)
+        {
+            device.PlacedAt = SimulationTime.Now;
+            device.PlacedNode = extending ? device.Nodes.Length - 1 : 0;
+        }
+        device.StartDeployment();
         item.AddComponent(device);
         if (consume) stock.DeleteEntity();
         return true;
@@ -264,6 +289,7 @@ internal static partial class InscribedDevices
         if (device.Pattern == null) device.Work = DeviceWork.Cast;
         device.AbortWave();
         device.Field = null;
+        device.OpeningAt = device.OpensAt = 0;
         device.OffersSeat = false;
         device.Carrier = device.Owner = 0;
         pending.Remove(item);
@@ -285,7 +311,7 @@ internal static partial class InscribedDevices
     internal static Vector2 Center(InscribedNode point) => new(point.x + .5f, point.y + .5f);
 
     /// <summary>连接按地面线路穿越规则检查，墙与断地同时阻断供能。</summary>
-    internal static bool Linked(InscribedNode a, InscribedNode b) => (a.Tile() - b.Tile()).sqrMagnitude <= Reach * Reach &&
+    internal static bool Linked(InscribedNode a, InscribedNode b, int span = Reach) => (a.Tile() - b.Tile()).sqrMagnitude <= span * span &&
         GroundCoverageV4.Clear(null, Center(a), Center(b));
 
     /// <summary>从阵眼扩展可达集合，同一旗经多路接通也只取一次能量。</summary>
@@ -303,6 +329,8 @@ internal static partial class InscribedDevices
     {
         var nodes = device.Nodes;
         if (nodes.Length == 0 || device.Broken(0) || !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(nodes[0])))) return 0;
+        int span = device.Pattern?.LinkSpan(nodes.Length - 1, false) ?? Reach;
+        int rim = device.Pattern?.LinkSpan(nodes.Length - 1, true) ?? Reach;
         int active = 1, frontier = 1;
         while (frontier != 0)
         {
@@ -312,7 +340,7 @@ internal static partial class InscribedDevices
                 if ((frontier & (1 << i)) == 0) continue;
                 for (int j = 1; j < nodes.Length; j++)
                 {
-                    if ((active & (1 << j)) != 0 || !device.Standing(j) || !AllowsLink(device, i, j) || !Linked(nodes[i], nodes[j])) continue;
+                    if ((active & (1 << j)) != 0 || !device.Standing(j) || !AllowsLink(device, i, j) || !Linked(nodes[i], nodes[j], i == 0 ? span : rim)) continue;
                     next |= 1 << j;
                     active |= 1 << j;
                     if (device.Parents != null) device.Parents[j] = i;
@@ -349,7 +377,7 @@ internal static partial class InscribedDevices
     /// <summary>在查询迭代之外处理实体变化，按世界时间低频检查当前部署。</summary>
     internal static void Tick(Entity item, double now)
     {
-        if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner <= 0 || device.NextAt > now) return;
+        if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner <= 0 || device.NextAt > now || device.OpensAt > now) return;
         // 访客由当地战场更新挂点。主图此时既不能从旧位置开火，也不能把离场判成失去装备。
         var worlds = ModClass.I.SubWorldManager;
         if (worlds != null && (worlds.TryGetVisitor(device.Owner, out _, out _) ||

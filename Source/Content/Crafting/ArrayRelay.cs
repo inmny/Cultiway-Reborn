@@ -27,7 +27,7 @@ internal sealed class ArrayRelay(Actor owner, Actor person, SpellStation station
             foreach (var item in InscribedDevices.Active)
             {
                 if (item.IsNull || !item.TryGetComponent(out InscribedDevice host) || !host.OffersSeat ||
-                    host.Owner <= 0 || host.Owner == owner.id || host.Broken(0)) continue;
+                    host.Owner <= 0 || host.OpensAt > SimulationTime.Now || host.Owner == owner.id || host.Broken(0)) continue;
                 Actor member = World.world.units.get(host.Owner);
                 if (member == null || member.isRekt()) continue;
                 var candidate = new ArrayRelay(owner, member, null, item);
@@ -59,7 +59,7 @@ internal sealed class ArrayRelay(Actor owner, Actor person, SpellStation station
             if (person == null || person.isRekt() || !person.isAlive() || person.is_unconscious ||
                 CombatControl.BlocksCast(person) || ModClass.I.SubWorldManager.IsAway(person)) return null;
             if (person != owner && (token.IsNull || !token.TryGetComponent(out InscribedDevice host) ||
-                !host.OffersSeat || host.Owner != person.id || host.Broken(0) ||
+                !host.OffersSeat || host.OpensAt > SimulationTime.Now || host.Owner != person.id || host.Broken(0) ||
                 !SkillTargetRelationResolver.IsFriendly(owner, person) || !person.GetExtend().GetItems().Contains(token))) return null;
             p = person.current_position;
         }

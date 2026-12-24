@@ -75,6 +75,7 @@ internal static partial class InscribedDevices
                 device.Charge -= excess;
             }
         }
+        device.OpeningAt = device.OpensAt = 0;
         device.Pattern = null;
         device.Field = null;
         device.Colors = null;
@@ -278,10 +279,10 @@ internal static partial class InscribedDevices
         foreach (var item in Wards)
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Work != DeviceWork.Ward ||
-                device.Owner <= 0 || device.Charge < .01f || now < device.NextBlock || device.Parents == null) continue;
+                device.Owner <= 0 || device.OpensAt > now || device.Charge < .01f || now < device.NextBlock || device.Parents == null) continue;
             // 先排除远处受击，再检查本次阵路。默认范围仍是每个节点周围四格。
             bool local = device.Pattern == null || device.Pattern.Zone == ArrayZone.Reach;
-            float radius = local ? 4.01f : Reach + 4f;
+            float radius = local ? 4.01f : (device.Field?.Extent ?? device.Pattern.Radius) + 4f;
             bool nearby = false;
             for (int i = 0; i < device.Nodes.Length; i++)
                 if ((Center(device.Nodes[i]) - self.current_position).sqrMagnitude <= radius * radius)

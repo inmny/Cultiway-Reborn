@@ -278,7 +278,7 @@ internal static partial class InscribedDevices
         point = default;
         if (owner == null || artifact.IsNull || !artifact.TryGetComponent(out DeviceAttachment link) ||
             link.Tool != DeviceTool.Relic || link.Host.IsNull || !link.Host.TryGetComponent(out InscribedDevice device) ||
-            device.Owner != owner.id || device.Fittings == null || device.Fittings[link.Slot] != artifact || device.Broken(0)) return false;
+            device.Owner != owner.id || device.OpensAt > Core.Performance.SimulationTime.Now || device.Fittings == null || device.Fittings[link.Slot] != artifact || device.Broken(0)) return false;
         Actor body = device.Mobile ? Carrier(link.Host, device.Carrier) : owner;
         if (body == null || !body.isAlive()) return false;
         point = device.Mount(0, device.Mobile ? body.current_position : null).World;

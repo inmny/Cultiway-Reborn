@@ -33,9 +33,10 @@ internal sealed class ArrayObservation
         events.Clear();
         (before, after) = (after, before);
         after.Clear();
+        float reach = Mathf.Max(13, d.Pattern.LinkSpan(d.Nodes.Length - 1, true) * .5f + 3);
         foreach (var p in d.Field.Points)
         {
-            foreach (var actor in Finder.getUnitsFromChunk(GroundCoverageV4.At(p), 1, 13))
+            foreach (var actor in Finder.getUnitsFromChunk(GroundCoverageV4.At(p), Mathf.CeilToInt(reach / 13f), reach))
             {
                 if (actor == null || actor.isRekt() || !actor.isAlive() || after.ContainsKey(actor.id) ||
                     ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) continue;
