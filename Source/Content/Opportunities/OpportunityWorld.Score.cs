@@ -9,7 +9,7 @@ internal sealed partial class OpportunityWorld
 {
     /// <summary>每个动作只读取一个上游部位，可以由多个下游共享。</summary>
     internal enum Act { Sphere, Occlude, Cloud, Split, Pour, Arc, Scatter, Align, Ribbon, Mist }
-    /// <summary>材质与玩法独立。换水、露或冰不会改变派发给地块的作用。</summary>
+    /// <summary>自然生成时按物质编译作用。单独试拍换材质保留原定结算。</summary>
     internal enum Matter { None, Sun, Moon, Blood, Water, Nectar, Ice }
 
     /// <summary>存档只记录选择、上游序号、相对尺寸和局部偏移。-1 表示天空本身。</summary>
@@ -45,9 +45,23 @@ internal sealed partial class OpportunityWorld
         internal bool Moon { get; }
         internal bool Occult { get; }
         internal bool Red { get; }
+        internal bool HasSplit { get; }
         internal bool Heat { get; }
         internal bool Twin => Sun && Moon;
         internal bool Wet => Rain >= 0 && steps[Rain].Material == Matter.Water;
+
+        internal static bool Allows(Act action, Act? input) => action switch
+        {
+            Act.Sphere => input == null,
+            Act.Occlude => input == Act.Sphere,
+            Act.Split => input is null or Act.Sphere or Act.Cloud or Act.Ribbon,
+            Act.Pour => input is Act.Cloud or Act.Split or Act.Sphere,
+            Act.Arc => input is Act.Cloud or Act.Split or Act.Align,
+            Act.Scatter => input is null or Act.Align or Act.Split,
+            Act.Cloud => input is null or Act.Sphere,
+            Act.Align or Act.Ribbon or Act.Mist => input == null,
+            _ => false
+        };
 
         internal Score(params Cue[] source)
         {
@@ -63,21 +77,22 @@ internal sealed partial class OpportunityWorld
                 if (parent < -1 || parent >= i || !(step.Scale >= .2f && step.Scale <= 3) || !(Math.Abs(step.Offset) <= 1))
                     throw new InvalidDataException("天象部位或尺寸无效 " + i);
                 Act? input = parent < 0 ? null : steps[parent].Action;
-                bool valid = step.Action switch
+                bool valid = Allows(step.Action, input) && step.Action switch
                 {
-                    Act.Sphere => input == null && step.Material is Matter.Sun or Matter.Moon or Matter.Blood,
-                    Act.Occlude => input == Act.Sphere,
-                    Act.Split => cuts[parent + 1] < 0 && input is null or Act.Sphere or Act.Cloud or Act.Ribbon,
-                    Act.Pour => Rain < 0 && input is Act.Cloud or Act.Split or Act.Sphere && step.Material is Matter.Water or Matter.Nectar or Matter.Ice,
-                    Act.Arc => Strike < 0 && input is Act.Cloud or Act.Split or Act.Align,
-                    Act.Scatter => !rocks && input is null or Act.Align or Act.Split,
-                    Act.Cloud => input is null or Act.Sphere,
-                    Act.Align or Act.Ribbon or Act.Mist => input == null,
-                    _ => false
+                    Act.Sphere => step.Material is Matter.Sun or Matter.Moon or Matter.Blood,
+                    Act.Split => cuts[parent + 1] < 0,
+                    Act.Pour => Rain < 0 && step.Material is Matter.Water or Matter.Nectar or Matter.Ice,
+                    Act.Arc => Strike < 0,
+                    Act.Scatter => !rocks,
+                    _ => true
                 };
                 if (!valid || step.Action is not (Act.Sphere or Act.Pour) && step.Material != Matter.None)
                     throw new InvalidDataException($"天象第 {i} 项 {step.Action} 不能接入 {input} 或重复认领释放");
-                if (step.Action == Act.Split) cuts[parent + 1] = i;
+                if (step.Action == Act.Split)
+                {
+                    HasSplit = true;
+                    cuts[parent + 1] = i;
+                }
                 if (step.Action == Act.Pour) Rain = i;
                 if (step.Action == Act.Arc) Strike = i;
                 if (step.Action == Act.Scatter) rocks = true;

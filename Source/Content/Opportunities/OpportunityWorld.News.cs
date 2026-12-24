@@ -34,8 +34,9 @@ internal sealed partial class OpportunityWorld
     {
         if (asset == null || tile == null || !WorldChronicle.Active) return;
         double now = World.world.getCurWorldTime();
-        if (!major && nextNotice.TryGetValue(kind, out var due) && due > now) return;
-        nextNotice[kind] = now + 8;
+        string bucket = kind.StartsWith("Sky/", StringComparison.Ordinal) ? "Sky/" : kind;
+        if (!major && nextNotice.TryGetValue(bucket, out var due) && due > now) return;
+        nextNotice[bucket] = now + 8;
         var message = new WorldLogMessage(asset, kind, who ?? "", where ?? "")
         {
             location = new Vector2(tile.x, tile.y)

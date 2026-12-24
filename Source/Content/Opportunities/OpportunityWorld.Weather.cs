@@ -19,6 +19,7 @@ internal sealed partial class OpportunityWorld
             var point = World.world.tiles_list[segment.CenterTileId];
             float strength = sky.Influence(u, new Vector2(point.x + .5f, point.y + .5f));
             if (strength <= 0) continue;
+            float before = segment.Purity, amount = segment.CurrentAmount;
             float dose = strength / sky.Steps;
             if (rule.Has(Gift.Clean | Gift.Wet))
             {
@@ -28,6 +29,11 @@ internal sealed partial class OpportunityWorld
             }
             if (rule.Has(Gift.Dirty)) segment.Purity = Mathf.Max(0, segment.Purity - dose * .09f);
             if (rule.Has(Gift.Hot)) segment.CurrentAmount = Mathf.Max(0, segment.CurrentAmount - dose * segment.Capacity * .12f);
+            if (sky.Receipt != null)
+            {
+                sky.Receipt.Purity += segment.Purity - before;
+                sky.Receipt.Drained += amount - segment.CurrentAmount;
+            }
         }
         if (rule.Has(Gift.Opening))
         {
@@ -43,9 +49,11 @@ internal sealed partial class OpportunityWorld
                     });
         }
         // 只为即将经过的地带派发有限个机会。正在交战、执行命令或跨界者沿用原任务。
-        bool danger = rule.Has(Gift.Impact | Gift.Hot) || rule.Has(Gift.Bolt);
-        if (!danger && !rule.Has(Gift.Growth | Gift.Insight | Gift.Wild)) return;
-        var where = sky.Point(Math.Min(sky.Count - 1, (int)(u * sky.Count)));
+        int next = Math.Min(sky.Count - 1, (int)(u * sky.Count));
+        var effects = sky.EffectsAt(next);
+        bool danger = (effects & (Gift.Hot | Gift.Impact | Gift.Bolt)) != 0;
+        if (!danger && (effects & (Gift.Growth | Gift.Insight | Gift.Wild)) == 0) return;
+        var where = sky.Point(next);
         var tile = World.world.GetTile((int)where.x, (int)where.y);
         if (tile == null) return;
         int accepted = 0;
@@ -55,7 +63,7 @@ internal sealed partial class OpportunityWorld
                 !SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, tile) ||
                 ControlledTaskOrderService.TryGetActiveOrderId(actor.id, out _)) continue;
             if (!danger && (actor.asset.civ ? !actor.TryReadExtend(out var owner) || !owner.HasCultisys<Xian>() :
-                !rule.Has(Gift.Wild))) continue;
+                (effects & Gift.Wild) == 0)) continue;
             WorldTile aim = tile;
             if (danger)
             {
@@ -68,6 +76,10 @@ internal sealed partial class OpportunityWorld
                 !SubWorlds.SubWorldSimulation.CanTravel(ModClass.I.SubWorldManager, actor, aim)) continue;
             if (!MainWorldActorTasks.Instance.TryJourney(actor, aim, !danger, _ => { })) continue;
             if (danger) Evolution.Escapes++; else Evolution.Visits++;
+            if (sky.Receipt != null)
+            {
+                if (danger) sky.Receipt.Escapes++; else sky.Receipt.Visits++;
+            }
             if (++accepted >= 4) break;
         }
     }

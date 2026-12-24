@@ -1,0 +1,14 @@
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var serial=(Array)Call(events,"Prospects",fortune,false);
+var parallel=(Array)Call(events,"Prospects",fortune,true);
+Check(serial.Length<=48&&Newtonsoft.Json.JsonConvert.SerializeObject(serial)==Newtonsoft.Json.JsonConvert.SerializeObject(parallel),"并行一致");
+double Measure(WorldTile t,string key)=>(double)Read(Call(events,"InspectSky",t,fortune),key);
+double dry=Measure(ground,"Taint");
+WorldWakanService.AddDirty(ground.tile_id,500);
+double dirty=Measure(ground,"Taint");
+WorldWakanService.WithdrawDirty(ground.tile_id,500);
+Check(dirty>dry&&Measure(ground,"Taint")<dirty,"地气变化");
+double water=serial.Cast<object>().Max(b=>(double)Read(b,"Water"));
+double rock=serial.Cast<object>().Max(b=>(double)Read(b,"Rock"));
+Check(water>0&&serial.Cast<object>().Min(b=>(double)Read(b,"Water"))<water,"地理");
+return new{count=serial.Length,water,rock,dry,dirty};

@@ -35,6 +35,14 @@ internal sealed partial class OpportunityWorld
                 (result & Trace.Quenched) != 0 ? SpellV4Decorations.Fire : SpellV4Decorations.Earth;
             SurfaceAftermath.Record(tile, material, 1.1f, sky.Direction, (result & (Trace.Water | Trace.Quenched)) != 0);
         }
+        if (sky.Receipt is { } log)
+        {
+            if ((result & Trace.Fed) != 0) log.Fed++;
+            if ((result & Trace.Bolt) != 0) log.Bolt++;
+            if ((result & Trace.Ore) != 0) log.Ore++;
+            if ((result & Trace.Joined) != 0) log.Linked++;
+            if ((result & Trace.Quenched) != 0) log.Quenched++;
+        }
         Contacts[cursor] = new SkyContact(new Vector2(tile.x + .5f, tile.y + .5f), sky.Seed + sky.Hits,
             World.world.getCurWorldTime(), sky, result);
         cursor = (cursor + 1) % Contacts.Length;

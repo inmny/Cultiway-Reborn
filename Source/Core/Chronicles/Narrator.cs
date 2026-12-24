@@ -25,6 +25,16 @@ public sealed class Passage(string text, Fact[] evidence, string heading = null,
 /// <summary>先冻结本地化词汇。编排和写作只用纯数据，无需当前世界或联网。</summary>
 public sealed partial class Narrator
 {
+    /// <summary>世界消息和史册保留部位键，按查看时的语言组织同一场异象。</summary>
+    internal static string Phenomenon(string name)
+    {
+        const string prefix = "Cultiway.News.Sky";
+        if (name == null || !name.StartsWith("Sky/", StringComparison.Ordinal)) return ("Cultiway.News." + name).Localize();
+        var tokens = name.Substring(4).Split(new[] {'/'}, StringSplitOptions.RemoveEmptyEntries);
+        var pieces = tokens.Select(t => (prefix + "." + t).Localize());
+        return prefix.Localize().Replace("$parts$", string.Join((prefix + ".Join").Localize(), pieces));
+    }
+
     private const string Prefix = "Cultiway.Chronicle.";
     private readonly Dictionary<string, string[]> verbs = new();
     private readonly bool chinese;
@@ -122,7 +132,7 @@ public sealed partial class Narrator
             ? "在" + place : "";
         if (f.Kind=="Lineage")
             return ("Cultiway.News."+f.Subject).Localize().Replace("$place$", f.Role("work").Name).Replace("$actor$",name);
-        if (f.Kind=="Phenomenon") return ("Cultiway.News."+f.Subject).Localize();
+        if (f.Kind=="Phenomenon") return Phenomenon(f.Subject);
         if (f.Kind=="Pact") return name + where + "与同道订下分宝之约";
         if (f.Kind=="Breach") return name + where + "为夺宝而背盟";
         if (f.Kind=="Raid") return name + where + "出手截夺遗宝";

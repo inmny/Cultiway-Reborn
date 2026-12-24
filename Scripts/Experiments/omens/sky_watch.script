@@ -1,0 +1,73 @@
+// 只读等候自然发生。无调时、无指定配方、无额外支付。
+await Load(@"__SAMPLE__");
+LocalizedTextManager.instance.setLanguage("cz");
+ScrollWindow.hideAllEvent(false);
+World.world.console.Hide();
+Call(manager,"FocusMainWorld");
+WorldCalendar.SetDaySeconds(.1f);
+await Frames(20);
+var skies=(IList)Read(events,"Skies");
+var results=new List<object>();
+var frames=new List<object>();
+var focus=MoveCamera.instance;
+var dir=System.IO.Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),"watch-"+Guid.NewGuid().ToString("N"));
+System.IO.Directory.CreateDirectory(dir);
+float since=Time.unscaledTime;
+long last=0;
+while(results.Count<8&&Time.unscaledTime-since<280)
+{
+    Config.setWorldSpeed("x40",false);
+    Game.Resume();
+    Config.paused=false;
+    object sky=null;
+    while(sky==null&&Time.unscaledTime-since<280)
+    {
+        await Game.NextFrame();
+        if(skies.Count>0)
+        {
+            var s=skies[skies.Count-1];
+            if(Read(s,"Composition")!=null&&(long)Read(s,"Id")>last)sky=s;
+        }
+    }
+    if(sky==null)break;
+    Config.paused=true;
+    Config.setWorldSpeed("x1",false);
+    last=(long)Read(sky,"Id");
+    var ground=(WorldTile)Read(sky,"Origin");
+    var anchor=new Vector3(ground.x+.5f,ground.y+.5f,0);
+    float radius=(float)Read(sky,"Radius");
+    string name=(string)Read(sky,"Key");
+    int year=WorldCalendar.Year(World.world.getCurWorldTime());
+    int first=frames.Count;
+    void Look(float u)
+    {
+        float factor=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.43f,.73f,u));
+        focus.focusOn(anchor);
+        focus.forceZoom(Mathf.Lerp(Mathf.Clamp(radius*.85f,49,86),19,factor));
+    }
+    Look(0);
+    Tooltip.hideTooltipNow();
+    World.world.console.Hide();
+    await Frames(4);
+    float start=Time.unscaledTime, prior=-1;
+    Config.paused=false;
+    while(skies.Contains(sky))
+    {
+        float age=(float)Read(sky,"Phase");
+        Look(age);
+        float t=Time.unscaledTime-start;
+        if(t-prior>.035f){
+            Screen.Capture(System.IO.Path.Combine(dir,frames.Count.ToString("D5")+".png"));
+            frames.Add(new{age,t,zoom=World.world.camera.orthographicSize,map=MapBox.isRenderMiniMap(),hits=Read(sky,"Hits")});
+            prior=t;
+        }
+        await Game.NextFrame();
+    }
+    Config.paused=true;
+    Check((int)Read(sky,"Hits")== (int)Read(sky,"Count"),"落点 "+name);
+    results.Add(new{year,ground.x,ground.y,name,radius,first,end=frames.Count,seconds=Time.unscaledTime-start,receipt=Read(sky,"Receipt")});
+    System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"index.json"),Newtonsoft.Json.JsonConvert.SerializeObject(new{results,frames}));
+}
+await Frames(5);
+Check(results.Count>0,"未观察到自然天象");
+return new{dir,count=results.Count,images=frames.Count};

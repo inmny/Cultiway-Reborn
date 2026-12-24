@@ -27,9 +27,8 @@ internal static partial class OmenDrawing
             {
                 float span = Min(MapBox.width, MapBox.height);
                 float radius = Clamp(span * .076f, 8, 34) * layer.Scale;
-                Vector2 origin = new(sky.Origin.x + .5f, sky.Origin.y + .5f);
-                var drift = sky.Center(phase) - origin;
-                Vector2 centre = origin + new Vector2(layer.Offset * radius * 2.65f, radius * 1.15f) + drift * .21f;
+                Vector2 origin = sky.Anchor;
+                Vector2 centre = origin + new Vector2(layer.Offset * radius * 2.65f, radius * 1.15f);
                 centre.x = Clamp(centre.x, radius, Max(radius, MapBox.width - radius));
                 centre.y = Clamp(centre.y, radius, Max(radius, MapBox.height - radius));
                 float half = World.world.camera.orthographicSize;
@@ -41,7 +40,7 @@ internal static partial class OmenDrawing
             if (layer.From < 0) break;
             index = layer.From;
         }
-        return new SkyFace(sky.Center(phase) + Vector2.up * 3, sky.Radius * .83f, sky.Cross, fade);
+        return new SkyFace(sky.Anchor + Vector2.up * 3, sky.Radius * .83f, sky.Cross, fade);
     }
 
     /// <summary>同一组球面法向、陨坑和噪声生成岩壳、熔核和蚀面。各材质首次使用时建一次。</summary>

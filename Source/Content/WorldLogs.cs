@@ -54,7 +54,7 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         asset.color = color;
         asset.text_replacer = (WorldLogMessage message, ref string text) =>
         {
-            text = LocalizedTextManager.getText("Cultiway.News." + message.special1);
+            text = Core.Chronicles.Narrator.Phenomenon(message.special1);
             AssetManager.world_log_library.updateText(ref text, message, "$actor$", 2);
             AssetManager.world_log_library.updateText(ref text, message, "$place$", 3);
         };

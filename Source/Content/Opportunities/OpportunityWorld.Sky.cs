@@ -14,7 +14,7 @@ internal sealed partial class OpportunityWorld
     internal enum Prize { None, Dew, Fruit, Flame, Spring, Blank, Fragment, Stone }
 
     /// <summary>由通用字段组合。名称只供本地化和保存，执行和画笔不按名称分派。</summary>
-    internal sealed class Pattern(string key, Score score, Gift effects, int element, Epoch favor,
+    internal sealed class Pattern(string key, Score score, Gift effects, int element,
         Prize prize, float sun = 0, float moon = 0, int radius = 16, int months = 3, Reach shape = Reach.Basin, int samples = 8)
     {
         public readonly string Key = key;
@@ -24,33 +24,23 @@ internal sealed partial class OpportunityWorld
         public readonly Gift Effects = effects;
         public readonly int Element = element, Radius = radius, Months = months;
         public readonly float Sun = sun, Moon = moon;
-        public readonly Epoch Favor = favor;
         public readonly Prize Prize = prize;
         internal bool Has(Gift effect) => (Effects & effect) != 0;
-        internal double Weight(Trends e, int element, string era)
-        {
-            double w = 1 + (Element == element ? 2 : 0) + ((e.Age & Favor) != 0 ? 3 : 0);
-            if (era == "age_sun" && Sun > 0 || era == "age_moon" && Moon > 0) w += 2;
-            if (Has(Gift.Dirty)) w *= .2 + e.Pollution * 3;
-            if (Has(Gift.Opening)) w *= .18 + e.Pressure * 3;
-            if (Has(Gift.Growth)) w *= .6 + e.Abundance;
-            return w;
-        }
     }
 
     internal static readonly Pattern[] Patterns ={
-        new("Dawn",new(new Cue(Act.Mist)),Gift.Insight|Gift.Clean,6,Epoch.Schools,Prize.Dew,.4f,0,23,shape:Reach.Band|Reach.Sweep),
-        new("Twin",new(new Cue(Act.Sphere,Matter.Sun,offset:-.62f),new Cue(Act.Sphere,Matter.Moon,scale:.79f,offset:.62f)),Gift.Clean|Gift.Growth,5,Epoch.Golden,Prize.Fruit,.6f,.6f,shape:Reach.Heaven),
-        new("Eclipse",new(new Cue(Act.Sphere,Matter.Sun),new Cue(Act.Occlude,from:0)),Gift.Dirty|Gift.Wild,7,Epoch.Decline,Prize.None,-.85f,.3f,20,2,shape:Reach.Heaven|Reach.Sweep),
-        new("Crimson",new(new Cue(Act.Sphere,Matter.Blood),new Cue(Act.Cloud,from:0,scale:.6f)),Gift.Dirty|Gift.Wild,7,Epoch.Corruption,Prize.Fruit,-.5f,.8f,shape:Reach.Heaven),
-        new("Alignment",new(new Cue(Act.Align)),Gift.Insight|Gift.Charge,0,Epoch.Golden,Prize.Blank,.2f,.2f,24,4,shape:Reach.Heaven, samples:6),
-        new("Starfall",new(new Cue(Act.Scatter)),Gift.Impact|Gift.Hot,0,Epoch.Fracture,Prize.Stone,0,0,13,2,shape:Reach.Band, samples:6),
-        new("Nectar",new(new Cue(Act.Sphere,Matter.Moon),new Cue(Act.Pour,Matter.Nectar,0)),Gift.Clean|Gift.Growth|Gift.Wild,5,Epoch.Beasts,Prize.Dew,0,.8f,18,shape:Reach.Band),
-        new("Drizzle",new(new Cue(Act.Cloud),new Cue(Act.Pour,Matter.Water,0)),Gift.Clean|Gift.Wet|Gift.Growth,2,Epoch.Renewal,Prize.Spring,0,0,21,shape:Reach.Band|Reach.Sweep),
-        new("Thunder",new(new Cue(Act.Cloud),new Cue(Act.Arc,from:0)),Gift.Charge|Gift.Bolt,4,Epoch.Civil,Prize.Blank,0,0,14,2,shape:Reach.Band|Reach.Sweep, samples:6),
-        new("Solstice",new(new Cue(Act.Sphere,Matter.Sun)),Gift.Hot,3,Epoch.Famine,Prize.Flame,.8f,-.4f,shape:Reach.Heaven),
-        new("Aurora",new(new Cue(Act.Ribbon)),Gift.Clean|Gift.Insight,1,Epoch.Renewal,Prize.Spring,0,.4f,25,5,shape:Reach.Band|Reach.Heaven),
-        new("SkyRift",new(new Cue(Act.Split)),Gift.Opening,7,Epoch.Fracture,Prize.Fragment,0,0,16,4,shape:Reach.Band, samples:6)
+        new("Dawn",new(new Cue(Act.Mist)),Gift.Insight|Gift.Clean,6,Prize.Dew,.4f,0,23,shape:Reach.Band|Reach.Sweep),
+        new("Twin",new(new Cue(Act.Sphere,Matter.Sun,offset:-.62f),new Cue(Act.Sphere,Matter.Moon,scale:.79f,offset:.62f)),Gift.Clean|Gift.Growth,5,Prize.Fruit,.6f,.6f,shape:Reach.Heaven),
+        new("Eclipse",new(new Cue(Act.Sphere,Matter.Sun),new Cue(Act.Occlude,from:0)),Gift.Dirty|Gift.Wild,7,Prize.None,-.85f,.3f,20,2,shape:Reach.Heaven|Reach.Sweep),
+        new("Crimson",new(new Cue(Act.Sphere,Matter.Blood),new Cue(Act.Cloud,from:0,scale:.6f)),Gift.Dirty|Gift.Wild,7,Prize.Fruit,-.5f,.8f,shape:Reach.Heaven),
+        new("Alignment",new(new Cue(Act.Align)),Gift.Insight|Gift.Charge,0,Prize.Blank,.2f,.2f,24,4,shape:Reach.Heaven, samples:6),
+        new("Starfall",new(new Cue(Act.Scatter)),Gift.Impact|Gift.Hot,0,Prize.Stone,0,0,13,2,shape:Reach.Band, samples:6),
+        new("Nectar",new(new Cue(Act.Sphere,Matter.Moon),new Cue(Act.Pour,Matter.Nectar,0)),Gift.Clean|Gift.Growth|Gift.Wild,5,Prize.Dew,0,.8f,18,shape:Reach.Band),
+        new("Drizzle",new(new Cue(Act.Cloud),new Cue(Act.Pour,Matter.Water,0)),Gift.Clean|Gift.Wet|Gift.Growth,2,Prize.Spring,0,0,21,shape:Reach.Band|Reach.Sweep),
+        new("Thunder",new(new Cue(Act.Cloud),new Cue(Act.Arc,from:0)),Gift.Charge|Gift.Bolt,4,Prize.Blank,0,0,14,2,shape:Reach.Band|Reach.Sweep, samples:6),
+        new("Solstice",new(new Cue(Act.Sphere,Matter.Sun)),Gift.Hot,3,Prize.Flame,.8f,-.4f,shape:Reach.Heaven),
+        new("Aurora",new(new Cue(Act.Ribbon)),Gift.Clean|Gift.Insight,1,Prize.Spring,0,.4f,25,5,shape:Reach.Band|Reach.Heaven),
+        new("SkyRift",new(new Cue(Act.Split)),Gift.Opening,7,Prize.Fragment,0,0,16,4,shape:Reach.Band, samples:6)
     };
 
     /// <summary>一场天象只保存一份轨迹和已结算的游标。每次落点可从种子重建。</summary>
@@ -64,6 +54,11 @@ internal sealed partial class OpportunityWorld
         public int Pulses;
         /// <summary>已选动作与首发时间。旧档沿用默认谱，不重复播放撕裂。</summary>
         public Cue[] Parts;
+        public Weave Composition;
+        public SkyReceipt Receipt;
+        internal Gift EffectsAt(int index) => Composition?.At(index) ?? Rule.Effects;
+        internal bool Sends(int index, Act action) => Composition == null ||
+            Composition.Emitters.Length > 0 && Composition.Emitters[index % Composition.Emitters.Length] == action;
         public double? Born;
         [JsonIgnore] private Score compiled;
         [JsonIgnore] internal Score Plan => compiled ??= Parts == null ? Rule.Default : new Score(Parts);
@@ -79,7 +74,9 @@ internal sealed partial class OpportunityWorld
         [JsonIgnore] internal float Depth => Band ? .43f : 1;
         [JsonIgnore] internal Vector2 Cross => new(-Direction.y, Direction.x);
         [JsonIgnore] internal int Steps => Rule.Months * 3;
-        private float Travel => (Rule.Shape & Reach.Sweep) == 0 ? .58f : Global ? 2.3f : 1.38f;
+        /// <summary>世界锚点在发生时确定。只允许已声明的地面投影扫过，断口不带走周围地形。</summary>
+        [JsonIgnore] internal Vector2 Anchor => new(Origin.x + .5f, Origin.y + .5f);
+        [JsonIgnore] internal bool Sweeps => (Rule.Shape & Reach.Sweep) != 0 && !Plan.HasSplit;
 
         /// <summary>轨迹和散点在同一局部坐标系中取样，长轴横切行进方向。</summary>
         internal Vector2 At(float u, float x, float y)
@@ -100,13 +97,14 @@ internal sealed partial class OpportunityWorld
             return Mathf.Clamp01((1 - Mathf.Sqrt(x * x + y * y) / Radius) * 1.55f);
         }
         [JsonIgnore] private Pattern definition;
-        [JsonIgnore] internal Pattern Rule => definition ??= Array.Find(Patterns, p => p.Key == Key);
+        [JsonIgnore] internal Pattern Rule => definition ??= Composition?.Bind(Key, Parts == null ? throw new System.IO.InvalidDataException("缺少天象部位") : Plan) ?? Array.Find(Patterns, p => p.Key == Key);
         [JsonIgnore] internal WorldTile Origin => World.world.tiles_list[Tile];
         [JsonIgnore] internal float Phase => Mathf.Clamp01((float)((SkyTime - Start) / Rule.Months));
         [JsonIgnore] internal Vector2 Direction => new(Mathf.Cos(Angle), Mathf.Sin(Angle));
         internal Vector2 Center(float u)
         {
-            var pos = new Vector2(Origin.x + .5f, Origin.y + .5f) + Direction * ((u - .5f) * Radius * Travel);
+            if (!Sweeps) return Anchor;
+            var pos = Anchor + Direction * ((u - .5f) * Radius * (Global ? 2.3f : 1.38f));
             return new Vector2(Mathf.Clamp(pos.x, .5f, MapBox.width - .5f), Mathf.Clamp(pos.y, .5f, MapBox.height - .5f));
         }
         internal Vector2 Point(int index)
@@ -149,57 +147,37 @@ internal sealed partial class OpportunityWorld
     public List<Sky> Skies = new();
     internal static double SkyTime => WorldCalendar.CalendarTime(World.world.getCurWorldTime()) / WorldCalendar.DaySeconds / 30d;
 
-    /// <summary>同种子与同一份收支决定候选，不从画层消耗随机数。</summary>
-    internal static int Select(Trends e, long seed, long month, int element, string era)
-    {
-        double sum = 0; foreach (var option in Patterns) sum += option.Weight(e, element, era);
-        double roll = new FortuneSample(seed, 0, 0, month, 244, 0).Unit() * sum;
-        for (int i = 0; i < Patterns.Length; i++) if ((roll -= Patterns[i].Weight(e, element, era)) <= 0) return i;
-        return Patterns.Length - 1;
-    }
+    internal bool Launch(Pattern rule, WorldTile origin, FortuneWorld world) => TryBegin(rule, origin, world, null);
 
-    private void GatherSky(FortuneWorld world)
-    {
-        var e = Evolution;
-        e.Charge = Math.Min(2, e.Charge + (.012 + .024 * world.Heaven.Full + .01 * e.Activity));
-        if (e.Charge < 1 || Skies.Count >= 3 || world.Month - e.LastSky < 18) return;
-        long seed = World.world.map_stats.life_dna;
-        var rule = Patterns[Select(e, seed, world.Month, world.Heaven.Element, World.world.era_manager?.getCurrentAge()?.id)];
-        WorldTile at = null;
-        double best = -1;
-        for (int i = 0; i < 30; i++)
-        {
-            var tile = World.world.tiles_list[(int)(FortuneSample.Mix(seed, world.Month, 52 + i) % (uint)(MapBox.width * MapBox.height))];
-            if (!tile.Type.ground || tile.Type.block || tile.Type.damage_units) continue;
-            var supply = world.Land(tile);
-            if (supply == null || supply.Stock.Value < 1) continue;
-            var sample = new FortuneSample(seed, 0, tile.tile_id, world.Month, 193, supply.Full * 2 - 1);
-            double score = sample.Range(0, 1, 1, 1, out _) + supply.Full * .5 + (supply.Element == rule.Element ? .3 : 0);
-            if (Regions.TryGetValue(Cell(tile), out var tide)) score += Math.Min(.6, tide.Peak * .02);
-            if (score > best) { at = tile; best = score; }
-        }
-        if (at != null && Launch(rule, at, world))
-        {
-            e.Charge -= 1;
-            var active = Skies[Skies.Count - 1];
-            if (PixelFx.PixelMotion.Noise(active.Seed, 101) < .46f)
-                active.Compose(rule.Default.Vary(active.Seed, 0));
-        }
-    }
-
-    internal bool Launch(Pattern rule, WorldTile origin, FortuneWorld world)
+    private bool TryBegin(Pattern rule, WorldTile origin, FortuneWorld world, Weave mix)
     {
         if (origin == null || rule == null) return false;
         var land = world.Land(origin);
         double cost = rule.Months * 2;
-        if (Skies.Count >= 3 || land == null || land.Stock.Value < 1 || world.Heaven.Available < cost) return false;
-        Evolution.Paid += world.Heaven.Withdraw(cost) + land.Stock.Take(1);
+        double local = mix == null ? 1 : 1 + Math.Max(0, rule.Default.Count - 2) * .5;
+        if (Skies.Count >= 3 || land == null || land.Stock.Value < local || world.Heaven.Available < cost) return false;
+        Evolution.Paid += world.Heaven.Withdraw(cost) + land.Stock.Take(local);
         long id = ++Evolution.Sequence;
         int seed = (int)FortuneSample.Mix(World.world.map_stats.life_dna, id, origin.tile_id);
         float span = Math.Min(MapBox.width, MapBox.height);
         double scale = (rule.Shape & Reach.Heaven) != 0 ? .44 : (rule.Shape & Reach.Band) != 0 ? .29 : .17;
         float radius = Math.Max(rule.Radius, (float)(span * scale * (.78 + .22 * land.Full + .15 * Evolution.Root) * rule.Radius / 19));
-        Skies.Add(new Sky { Born = World.world.getCurWorldTime(), Parts = rule.Default.Copy(), Id = id, Extent = radius, Key = rule.Key, Tile = origin.tile_id, Start = Math.Max(world.Month, SkyTime), Seed = seed, Angle = (seed & 255) * .02454369f });
+        SkyReceipt receipt = null;
+        if (mix != null)
+        {
+            var route = new string[rule.Default.Count];
+            for (int i = 0; i < route.Length; i++)
+            {
+                var part = rule.Default[i];
+                route[i] = part.From.ToString();
+            }
+            receipt = new SkyReceipt
+            {
+                Id = id, Tile = origin.tile_id, Name = rule.Key, Cause = mix.Cause, Route = string.Join("/", route),
+                Age = Evolution.Age.ToString(), Start = world.Month, Heaven = cost, Land = local
+            };
+        }
+        Skies.Add(new Sky { Receipt = receipt, Composition = mix, Born = World.world.getCurWorldTime(), Parts = rule.Default.Copy(), Id = id, Extent = radius, Key = rule.Key, Tile = origin.tile_id, Start = Math.Max(world.Month, SkyTime), Seed = seed, Angle = (seed & 255) * .02454369f });
         Evolution.Emerged++;
         Evolution.LastSky = world.Month;
         Announce(rule.Key, origin);
@@ -230,6 +208,7 @@ internal sealed partial class OpportunityWorld
             }
             if (part < 1) { Dispatch(sky, now); continue; }
             Ripen(sky);
+            CompleteSky(sky);
             Skies.RemoveAt(i);
         }
     }

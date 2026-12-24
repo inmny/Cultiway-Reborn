@@ -110,7 +110,7 @@ internal sealed partial class OpportunityWorld
         var time = World.world.getCurWorldTime();
         var where = new HistoryStamp(time, WorldCalendar.Year(time), x: at.x, y: at.y);
         WorldChronicle.Book.Append(new Fact(where, "Phenomenon", new[] { new Witness("area:" + Cell(at), "", "place") }, name, major: true));
-        Notify(WorldLogs.LogPhenomenon, name, at, "", "");
+        Notify(WorldLogs.LogPhenomenon, name, at, "", "", name.StartsWith("Sky/", StringComparison.Ordinal));
     }
 
     internal bool During(Epoch flag) => (Evolution.Age & flag) != 0;

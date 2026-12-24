@@ -69,7 +69,7 @@ internal sealed partial class OpportunityWorld
         {
             double remaining = sky.SecondsUntil(j, month);
             if (remaining > 10f / speed) break;
-            if (remaining <= 0) continue;
+            if (remaining <= 0 || !sky.Sends(j, Act.Pour)) continue;
             bool sent = false;
             foreach (var pending in Falling)
                 if (ReferenceEquals(sky, pending.Source) && pending.Number == j) { sent = true; break; }

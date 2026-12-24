@@ -68,9 +68,12 @@ internal sealed partial class OpportunityWorld
     /// <summary>落点直接进入地表。额外作用沿用原版雷击、灵脉、材料和修炼入口。</summary>
     private void Fall(Sky sky, WorldTile tile)
     {
-        var rule = sky.Rule;
+        var effects = sky.EffectsAt(Math.Max(0, sky.Hits - 1));
+        bool Has(Gift mask) => (effects & mask) != 0;
+        var log = sky.Receipt;
+        if (log != null) log.Delivered++;
         Trace contact = tile.Type.liquid && !tile.Type.lava ? Trace.Water : Trace.None;
-        if (rule.Has(Gift.Impact) && tile.Type.ground && !tile.Type.block && !tile.hasBuilding() &&
+        if (Has(Gift.Impact) && tile.Type.ground && !tile.Type.block && !tile.hasBuilding() &&
            MineralDeposits.Available(tile) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
         {
             var rock = World.world.buildings.addBuilding("mineral_adamantine", tile, pCheckForBuild: false);
@@ -80,7 +83,7 @@ internal sealed partial class OpportunityWorld
                 contact |= Trace.Ore;
             }
         }
-        if (rule.Has(Gift.Bolt) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
+        if (Has(Gift.Bolt) && WorldLawLibrary.world_law_disasters_nature.isEnabled())
         {
             MapBox.spawnLightningSmall(tile, .25f, null);
             contact |= Trace.Bolt;
@@ -93,10 +96,16 @@ internal sealed partial class OpportunityWorld
                 var ground = World.world.GetTile(tile.x + x, tile.y + y);
                 if (ground == null) continue;
                 int id = ground.tile_id;
-                if (rule.Has(Gift.Clean)) WorldWakanService.AddClean(id, .12f);
-                if (rule.Has(Gift.Dirty)) WorldWakanService.AddDirty(id, .09f);
-                if (rule.Has(Gift.Hot)) WorldWakanService.WithdrawClean(id, .1f);
-                if (rule.Has(Gift.Wet))
+                float clean = Has(Gift.Clean) ? WorldWakanService.AddClean(id, .12f) : 0;
+                float dirty = Has(Gift.Dirty) ? WorldWakanService.AddDirty(id, .09f) : 0;
+                float spent = Has(Gift.Hot) ? WorldWakanService.WithdrawClean(id, .1f) : 0;
+                if (log != null)
+                {
+                    log.Clean += clean;
+                    log.Dirty += dirty;
+                    log.Spent += spent;
+                }
+                if (Has(Gift.Wet))
                 {
                     if (ground.isOnFire())
                     {
@@ -104,24 +113,25 @@ internal sealed partial class OpportunityWorld
                         if (!ground.isOnFire()) Remember(sky, ground, Trace.Quenched);
                     }
                     float used = WorldWakanService.WithdrawDirty(id, .15f);
-                    WorldWakanService.AddClean(id, used);
+                    float converted = WorldWakanService.AddClean(id, used);
+                    if (log != null) log.Rinsed += converted;
                 }
-                if (rule.Has(Gift.Charge)) MineralDeposits.ChargeCell(ground);
+                if (Has(Gift.Charge)) MineralDeposits.ChargeCell(ground);
                 if (MineralDeposits.CanMine(ground.building))
                 {
                     var form = MineralDeposits.Read(ground.building);
-                    int mark = rule.Has(Gift.Hot) ? 3 : rule.Has(Gift.Wet) ? 1 : 0;
+                    int mark = Has(Gift.Hot) ? 3 : Has(Gift.Wet) ? 1 : 0;
                     if (form.Valid && mark != 0 && form.Latest != mark)
                         ground.building.data.set(NaturalForm.Key, form.Evolve(mark).Code);
                 }
             }
         // 只看局部实际在场者。先取小批次再提交变化，避免生灵转换改写遍历中的集合。
-        if (rule.Has(Gift.Growth | Gift.Wild | Gift.Insight))
+        if (Has(Gift.Growth | Gift.Wild | Gift.Insight))
         {
             foreach (var person in Finder.getUnitsFromChunk(tile, 1, 4).Take(32).ToArray())
             {
                 if (person?.current_tile == null || !person.isAlive() || ModClass.I.SubWorldManager.IsAway(person)) continue;
-                if (person.asset == Actors.Plant && rule.Has(Gift.Growth))
+                if (person.asset == Actors.Plant && Has(Gift.Growth))
                 {
                     var kind = PlantHarvest.Kind(person);
                     if (kind == null) continue;
@@ -135,7 +145,7 @@ internal sealed partial class OpportunityWorld
                     continue;
                 }
                 if (!person.TryReadExtend(out var owner)) continue;
-                if (rule.Has(Gift.Insight | Gift.Growth) && owner.HasCultisys<Xian>())
+                if (Has(Gift.Insight | Gift.Growth) && owner.HasCultisys<Xian>())
                 {
                     int id = person.current_tile.tile_id;
                     float received = WorldWakanService.WithdrawClean(id, .4f);
@@ -143,18 +153,18 @@ internal sealed partial class OpportunityWorld
                     if (received > spent) WorldWakanService.AddClean(id, received - spent);
                     if (spent > 0) Remember(sky, person.current_tile, Trace.Fed);
                 }
-                if (rule.Has(Gift.Wild) && !person.asset.civ && person.asset != Actors.Plant &&
+                if (Has(Gift.Wild) && !person.asset.civ && person.asset != Actors.Plant &&
                     owner.HasComponent<YaoAwakeningPotential>() && !owner.HasCultisys<Yao>() &&
                     Fortune.Chance(owner, FortuneUse.Growth, .08))
                     YaoBeasts.YaoAwakeningService.TryAwakenByRain(owner);
             }
         }
         int cell = Cell(tile);
-        if (!Regions.TryGetValue(cell, out var tide)) Regions[cell] = tide = new Tide { Tile = tile.tile_id, Element = rule.Element };
+        if (!Regions.TryGetValue(cell, out var tide)) Regions[cell] = tide = new Tide { Tile = tile.tile_id, Element = sky.Rule.Element };
         tide.Last = FortuneWorld.Current.Month;
-        if (rule.Has(Gift.Clean | Gift.Insight)) tide.Bloom = Math.Min(60, tide.Bloom + .75);
-        if (rule.Has(Gift.Wild)) tide.Wild = Math.Min(60, tide.Wild + .85);
-        if (rule.Has(Gift.Dirty)) tide.Loss = Math.Min(60, tide.Loss + .75);
+        if (Has(Gift.Clean | Gift.Insight)) tide.Bloom = Math.Min(60, tide.Bloom + .75);
+        if (Has(Gift.Wild)) tide.Wild = Math.Min(60, tide.Wild + .85);
+        if (Has(Gift.Dirty)) tide.Loss = Math.Min(60, tide.Loss + .75);
         Remember(sky, tile, contact);
         Evolution.Delivered++;
     }
@@ -186,16 +196,20 @@ internal sealed partial class OpportunityWorld
     {
         if (sky.Rule.Prize == Prize.None) return;
         // 沉降确有落点时，按实际轨迹选择可以孕育的地块。
-        var at = sky.Origin;
+        var at = sky.Composition == null ? sky.Origin : null;
         for (int i = 0; i < sky.Hits; i++)
         {
-            var p = sky.Point((i + sky.Hits / 2) % sky.Hits);
+            int index = (i + sky.Hits / 2) % sky.Hits;
+            if (sky.Composition is { Producer: >= 0 } mix && index % mix.Releases.Length != mix.Producer) continue;
+            var p = sky.Point(index);
             var t = World.world.GetTile((int)p.x, (int)p.y);
             if (t == null || !t.Type.ground || t.Type.block || t.Type.damage_units || t.hasBuilding()) continue;
             at = t;
             break;
         }
-        if (at.Type.ground && !at.Type.block) SeedTreasure(at, sky.Rule.Prize, sky.Rule.Element, sky.Seed);
+        if (at == null || !at.Type.ground || at.Type.block) return;
+        var lot = SeedTreasure(at, sky.Rule.Prize, sky.Rule.Element, sky.Seed);
+        if (lot != null && sky.Receipt != null) sky.Receipt.Deposit = lot.Kind.ToString();
     }
 
     private void Nourish(FortuneWorld world)

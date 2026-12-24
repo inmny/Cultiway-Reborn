@@ -13,6 +13,12 @@ for(int index=0;index<12;index++)
     var sky=skies[skies.Count-1];
     float radius=(float)Read(sky,"Radius");
     int count=(int)Read(sky,"Count");
+    var anchor=(Vector2)Read(sky,"Anchor");
+    var start=(Vector2)Call(sky,"Center",0f);
+    var end=(Vector2)Call(sky,"Center",1f);
+    bool moves=index==0||index==2||index==7||index==8;
+    float distance=Vector2.Distance(start,end);
+    Check(moves?distance>0:start==anchor&&end==anchor,"空间锚点 "+Read(rule,"Key"));
     int prior=(int)Read(stats,"Delivered");
     int n=(int)Read(rule,"Months");
     int covered=0;
@@ -26,6 +32,6 @@ for(int index=0;index<12;index++)
     var t=(double)Read(sky,"Start")+n;
     Call(events,"AdvanceSky",t);
     Check((int)Read(stats,"Delivered")-prior==count&&(int)Read(sky,"Pulses")==3*n,"漏结算");
-    results.Add(new{key=Read(rule,"Key"),radius,count,covered});
+    results.Add(new{key=Read(rule,"Key"),radius,count,covered,distance});
 }
 return new{results,evade=Read(stats,"Escapes"),seek=Read(stats,"Visits")};

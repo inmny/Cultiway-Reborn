@@ -129,6 +129,7 @@ internal static partial class OmenDrawing
         {
             double left = sky.SecondsUntil(j, month);
             if (left > lead) break;
+            if (!sky.Sends(j, step.Action)) continue;
             float u = Mathf.Clamp01(1 - (float)(left / lead));
             Vector2 target = sky.Landing(j);
             int seed = sky.Seed + j + 1;
@@ -527,7 +528,7 @@ internal static partial class OmenDrawing
                 if (!steam) air.Stamp(Star, dot, .75f, Fade(Gold, a));
                 continue;
             }
-            if (hit.Rule.Has(Gift.Wet) && (hit.Result & Trace.Water) != 0) Ripples(ground, p, Color.white, age);
+            if ((hit.Source.EffectsAt(hit.Ordinal) & Gift.Wet) != 0 && (hit.Result & Trace.Water) != 0) Ripples(ground, p, Color.white, age);
             if (hit.Result == Trace.Joined)
             {
                 float u = age / 1.25f;
@@ -535,7 +536,7 @@ internal static partial class OmenDrawing
                 Glint(air, p + Vector2.up * 2, Silver, 1 - u, 3);
                 continue;
             }
-            if (hit.Rule.Has(Gift.Impact)) Impact(ground, air, light, hit, age);
+            if ((hit.Source.EffectsAt(hit.Ordinal) & Gift.Impact) != 0 && (hit.Result & ~(Trace.Water | Trace.Ore)) == 0) Impact(ground, air, light, hit, age);
             if ((hit.Result & Trace.Bolt) != 0)
             {
                 var sky = hit.Source;
@@ -585,7 +586,7 @@ internal static partial class OmenDrawing
         bool eclipse = sky.Plan.Occult;
         bool twin = sky.Plan.Twin;
         bool red = shade && !eclipse;
-        if (rule.Has(Gift.Impact)) return;
+        if (rule.Has(Gift.Impact) && sky.Plan.Count == 1) return;
         int stride = map ? Mathf.Max(3, Mathf.CeilToInt(span / 70)) : 1;
         int top = Mathf.Min(MapBox.height, Mathf.CeilToInt(eye.y + half + 7));
         int right = Mathf.Min(MapBox.width, Mathf.CeilToInt(eye.x + span + 7));

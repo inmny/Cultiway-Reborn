@@ -60,3 +60,19 @@ Cultiway.News.HarvestPact,$actor$与同伴约定分采$place$。,$actor$ agreed 
 Cultiway.News.HarvestRaid,$actor$出手争夺$place$。,$actor$ moved to seize $place$.
 Cultiway.News.HarvestBreach,$actor$为独占$place$而背盟。,$actor$ broke a pact over $place$.
 Cultiway.News.HarvestSpoils,$actor$夺得$place$。,$actor$ seized $place$.
+Cultiway.News.Sky,天现异象，$parts$。,An omen rises — $parts$.
+Cultiway.News.Sky.Join,、,·
+Cultiway.News.Sky.Sun,赤日,Blazing Sun
+Cultiway.News.Sky.Moon,皓月,Bright Moon
+Cultiway.News.Sky.Blood,血月,Blood Moon
+Cultiway.News.Sky.Cloud,积云,Cloudbank
+Cultiway.News.Sky.Split,天裂,Sky Rift
+Cultiway.News.Sky.Arc,雷海,Thunderstorm
+Cultiway.News.Sky.Scatter,流星,Starfall
+Cultiway.News.Sky.Mist,紫气,Violet Mist
+Cultiway.News.Sky.Ribbon,极光,Aurora
+Cultiway.News.Sky.Align,星列,Star Alignment
+Cultiway.News.Sky.Occlude,天蚀,Eclipse
+Cultiway.News.Sky.Water,甘霖,Rain
+Cultiway.News.Sky.Nectar,帝流浆,Celestial Nectar
+Cultiway.News.Sky.Ice,冰霰,Hail

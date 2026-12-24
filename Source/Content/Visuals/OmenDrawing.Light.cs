@@ -38,7 +38,7 @@ internal static partial class OmenDrawing
     {
         float width = Min(sky.Radius * .16f, 7.4f);
         float offset = (1 - Alignment(phase)) * Sin(i * 2.4f + phase * 5) * width * 1.6f;
-        return sky.Center(phase) + sky.Direction * ((i - 2) * width) + sky.Cross * offset;
+        return sky.Anchor + sky.Direction * ((i - 2) * width) + sky.Cross * offset;
     }
 
     private static void Converge(MapSpriteEffects ground, MapSpriteEffects air, WorldIllumination light,
@@ -47,7 +47,7 @@ internal static partial class OmenDrawing
         float lockIn = Alignment(phase);
         float width = Min(sky.Radius * .16f, 7.4f);
         Vector2 axis = sky.Direction;
-        Vector2 origin = sky.Center(phase);
+        Vector2 origin = sky.Anchor;
         float passage = Repeat(time * .52f, 1) * 7 - 1;
         var previous = origin;
         for (int i = 0; i < 5; i++)

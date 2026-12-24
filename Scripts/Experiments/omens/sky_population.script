@@ -1,0 +1,36 @@
+// 沿用城册读入格式，只扩大登记数量。比较同一地形下采样与打分的同步耗时。
+await Load(@"__SAMPLE__");
+Call(fortune,"Advance",WorldboxGame.I.SpiritVeins);
+var city=World.world.cities.list.OrderByDescending(t=>t.units.Count).First();
+var registry=T("Autonomy.PopulationRegister");
+int actors=World.world.units.Count;
+var model=city.units.First(a=>a.isAlive()&&a.subspecies!=null);
+var read=registry.GetMethod("Count",F);
+var select=events.GetType().GetMethod("Prospects",F);
+object Probe(int total)
+{
+    var args=new object[]{fortune,true};
+    var prepared=(Array)select.Invoke(events,args);
+    var cost=new double[160];
+    var timer=new System.Diagnostics.Stopwatch();
+    for(int i=0;i<cost.Length;i++){
+        timer.Restart();
+        var sample=(Array)select.Invoke(events,args);
+        timer.Stop();
+        cost[i]=timer.Elapsed.TotalMilliseconds;
+        Check(sample.Length==prepared.Length&&sample.Length<=48,"候选长度");
+    }
+    Array.Sort(cost);
+    Check(actors==World.world.units.Count,"不显化");
+    return new{total,count=prepared.Length,actors,median=cost[80],p95=cost[151]};
+}
+var before=Probe((int)read.Invoke(null,new object[]{city}));
+var now=World.world.getCurWorldTime();
+var cohort=new{People=100000000,Year=WorldCalendar.Year(now)-28,Subspecies=model.subspecies.id,Species=model.asset.id,Lifespan=150,Adult=15};
+var month=typeof(WorldCalendar).GetMethod("MonthIndex",F).Invoke(null,new object[]{now});
+city.data.set("Cultiway.Residents.V1",Newtonsoft.Json.JsonConvert.SerializeObject(new{Residents=new[]{cohort},Month=month}));
+registry.GetMethod("Clear",F).Invoke(null,null);
+int registered=(int)read.Invoke(null,new object[]{city});
+Check(registered==cohort.People,"人口登记 "+registered);
+Call(fortune,"Society");
+return new{before,after=Probe(registered),capacity=fortune.Cities[city.id].Stock.Capacity};
